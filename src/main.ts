@@ -45,7 +45,7 @@ const menu = document.querySelector<HTMLDialogElement>('#menu')!
 const count = document.querySelector('#count')!
 const casualties = document.querySelector('#casualties')!
 const hits = document.querySelector('#hits')!
-const hint = document.querySelector('#hint')!
+const hint = document.querySelector<HTMLElement>('#hint')!
 const action = document.querySelector<HTMLElement>('#action')!
 const gesture = document.querySelector<HTMLElement>('#gesture')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
@@ -56,11 +56,14 @@ worker.onerror = event => report(event.message || 'The simulation worker failed 
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
 let army = armyFor(campaign, rewards)
-let selected: Tool = campaign.roster[0]
+let selected: Tool | undefined
 
 const hotbar = bindHotbar(scene.sheet, tool => {
   selected = tool
-  send({ type: 'select', tool })
+  canvas.inert = tool === undefined
+  hint.hidden = tool === undefined
+  if (tool === undefined) stop()
+  else send({ type: 'select', tool })
   showObjectives()
   refresh()
 })
@@ -138,11 +141,10 @@ function load(next: Level) {
   previous = current = undefined
   number.textContent = String(level.number)
   count.textContent = casualties.textContent = hits.textContent = '0'
-  hotbar.show(army.roster, selected)
+  hotbar.show(army.roster)
   hint.classList.remove('playing')
   menu.close()
   victory.close()
-  canvas.inert = false
   updateDebug?.()
 }
 
@@ -205,7 +207,6 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
     showVictory(level, campaign, rewards, scene.sheet, choice => {
       const next = generateLevel(level.seed, level.number + 1)
       if (choice) rewards.set(level.number, choice)
-      if (choice?.kind === 'unit') selected = choice.troop
       load(next)
     })
   }

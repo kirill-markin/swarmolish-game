@@ -3,16 +3,20 @@ import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { bombard } from '../src/content/bombard.ts'
-import { faction, guard, resolveGuard } from '../src/content/creatures.ts'
+import { faction, guard, resolveGuard, troop } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
+import { reach } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
 import { armor } from '../src/rendering/guard.ts'
 import { wallY } from '../src/rendering/rampart.ts'
+import { damageY, directions, outpostY } from '../src/rendering/soldier.ts'
+import { tile } from '../src/rendering/troop.ts'
+import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
-  deathStride, deathTicks, isVictory, keepOverhang, levelViewport, maxDeaths, projection, radius, stride, swingTicks, towerRadius,
+  deathStride, deathTicks, isVictory, keepOverhang, levelViewport, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
 const pair = {
@@ -101,6 +105,28 @@ test('erasing frees occupied ground without deaths, explosions or extra Reserves
   stroke.setEraser(undefined)
   sweep(stroke, { x: 60, y: 20 }, { x: 60, y: 20 })
   assert.equal(horde.snapshot().count, 1)
+})
+
+test('vanishing troops retain their appearance across snapshots until the spell ends', () => {
+  const horde = createHorde(pair, 12)
+  horde.spawn({ x: 0, y: 20 })
+  horde.select(troop.archer)
+  horde.spawn({ x: 10, y: 20 })
+  const before = horde.snapshot()
+  horde.erase({ x: 5, y: 20 })
+  const erased = horde.snapshot()
+  assert.equal(erased.count, 0)
+  assert.deepEqual(erased.erasures, [
+    { x: 10, y: 20, facing: before.data[stride + 2], kind: troop.archer, tick: 0 },
+    { x: 0, y: 20, facing: before.data[2], kind: troop.infantry, tick: 0 },
+  ])
+  horde.spawn({ x: 0, y: 20 })
+  for (let i = 1; i < vanishTicks; i++) horde.advance()
+  assert.equal(horde.snapshot().count, 1)
+  assert.deepEqual(horde.snapshot().erasures, erased.erasures)
+  horde.advance()
+  assert.equal(horde.snapshot().erasures.length, 0)
+  assert.equal(erased.erasures.length, 2)
 })
 
 test('a swept and held brush feeds a crowd without stacking or penetrating intact keeps', () => {
@@ -193,6 +219,20 @@ test('a guard advances one unit per tick and hits troops up to 29 units away', (
   assert.equal(impact.casualties, 2)
   assert.equal(impact.count, 1)
   assert.ok(impact.data[1] < 0)
+})
+
+test('wand frames fit below guards, beside the bombard ring and above damage and outpost art', () => {
+  const width = armor.u + directions * armor.width
+  assert.ok(reach.u + reach.size <= width - directions * tile)
+  let end = armor.frames * armor.height
+  for (let frame = 0; frame < vanishFrames; frame++) {
+    for (const kind of [troop.infantry, troop.archer]) {
+      const top = vanishRow(frame, kind)
+      assert.ok(top >= end)
+      end = top + tile
+    }
+  }
+  assert.ok(end <= Math.min(damageY, ...Object.values(outpostY)))
 })
 
 test('Last blast, guard strikes and bombard impacts fit between death sprites, guards and walls', () => {

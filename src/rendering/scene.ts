@@ -5,7 +5,7 @@ import { arrival, badge, outpostDamageX, type Outpost } from './outposts.ts'
 import { reach, shellX, towerY } from './bombard.ts'
 import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
-import { deathStride, deathTicks, effectTicks, isVictory, projection, stepMs, stride, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { deathStride, deathTicks, effectTicks, guardStrike, isVictory, projection, stepMs, stride, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { castleY, directions, infantryAttackFrame, movementFrame, tile } from './troop.ts'
 import { abilityY, atlas, bar, collapseTiles, damageY, flame, guardBar, outpostY, passOffset, towerBar } from './soldier.ts'
 import { damageStage, debris, embers, towerDamageX, towerFrames } from './damage.ts'
@@ -366,6 +366,17 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const u = stage ? start + (stage - 1) * 144 : 0
       sprite(x - 72, y - 115, u, stage && !kind ? damageY : row, 144, 152, y + 8)
     }
+    // A strike upfield belongs above its victims but behind the guard. Use the
+    // nearest depth so structures cannot hide the warning in the actor pass.
+    function drawGuardStrike(index: number) {
+      const state = guards[index]
+      const attack = defenders[index].creature.attacks[0]
+      const frame = ringFrame(state.attackTick, attack)
+      if (frame < 0) return
+      const center = guardStrike(state, attack)
+      const x = Math.round(view.cx + center.x), y = Math.round(view.cy + center.y * projection)
+      sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(attack.areaRadius), ring.width, ring.height, view.h)
+    }
     const actors = used
     for (let row = 0; row < rows.length; row++) {
       const y = row - 32
@@ -397,6 +408,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
           const { x, creature } = defenders[index]
           const state = guards[index]
           const frame = guardFrame(state, creature.attacks[0], now.tick + index * 7)
+          if (Math.sin(state.facing) < 0) drawGuardStrike(index)
           cast(x, y, shade.guard)
           sprite(x - armor.width / 2, y - armor.feet, armor.u + direction(state.facing) * armor.width,
             frame * armor.height, armor.width, armor.height, y, faction.enemy)
@@ -494,12 +506,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       }
     }
     for (let i = 0; i < guards.length; i++) {
-      if (guards[i].hp === 0) continue
-      const { x, y, creature } = defenders[i]
-      const attack = creature.attacks[0]
-      const frame = ringFrame(guards[i].attackTick, attack)
-      if (frame < 0) continue
-      sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(attack.areaRadius), ring.width, ring.height)
+      if (guards[i].hp && Math.sin(guards[i].facing) >= 0) drawGuardStrike(i)
     }
     for (const shot of now.shells) {
       if (victory) break

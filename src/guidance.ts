@@ -53,7 +53,7 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
       : bows ? 'Fire through the gate from the bridge' : 'Draw infantry by the gate',
   }
   if (fort) return { action: 'Try the gate or a flank', detail: 'Infantry break through walls slowly' }
-  if (level.number === 2 && guards && bows) return { action: 'Draw a line of archers', detail: 'Keep back from the hammer' }
+  if (level.number === 2 && guards && bows) return { action: 'Draw a line of archers', detail: 'Stay outside the sword’s reach' }
   if (level.number === 6 && bows && keeps) return { action: 'Lead with infantry', detail: 'Draw archers behind them' }
   if (guards) return { action: 'Surround the guard' + (guards > 1 ? 's' : ''), detail: 'Draw from opposite sides' }
   return { action: frame?.casualties ? 'Draw reinforcements' : 'Draw your army', detail: 'Destroy every keep' }

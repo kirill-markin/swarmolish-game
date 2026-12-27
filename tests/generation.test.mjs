@@ -110,7 +110,7 @@ function checkLayout(level) {
     const { body, behavior, attacks: [strike] } = creature
     assert.ok(Number.isSafeInteger(body.maxHp) && body.maxHp >= 280 && body.maxHp <= 360)
     assert.ok(strike.damage >= infantry.body.maxHp && strike.damage <= 30)
-    assert.ok(strike.areaRadius >= body.radius + radius + strike.trigger && strike.areaRadius <= 32)
+    assert.ok(2 * strike.areaRadius >= body.radius + radius + strike.trigger && strike.areaRadius <= 32)
     const distances = buildings.map(b => Math.hypot(b.x - x, b.y - y))
     const gate = level.fort?.gate
     const toGate = gate ? Math.hypot(x - gate.x, y - gate.y) : Infinity
@@ -149,7 +149,7 @@ function checkScreen(level, width, height) {
   }
   for (const { x, y, creature } of level.guards) {
     const feet = Math.round(cy + y * projection)
-    const extent = creature.attacks[0].areaRadius
+    const extent = 2 * creature.attacks[0].areaRadius
     assert.ok(cx + x >= extent && cx + x + extent <= w)
     assert.ok((feet - creature.appearance.height - 16) * height / h >= top)
     assert.ok((feet + extent * projection) * height / h <= bottom)

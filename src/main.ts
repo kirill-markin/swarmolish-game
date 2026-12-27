@@ -1,8 +1,9 @@
+import { assaultSection, protectedGround } from './fort.ts'
 import { bindDebug } from './debug.ts'
 import { generateLevel } from './generation/level.ts'
 import { bindBrush } from './input/brush.ts'
 import { createScene } from './rendering/scene.ts'
-import { isVictory, levelViewport, stepMs, type GameCommand, type GameSnapshot, type Level, type View } from './world.ts'
+import { isVictory, levelViewport, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type View } from './world.ts'
 
 function report(message: string) {
   const error = document.querySelector<HTMLElement>('#error')!
@@ -41,7 +42,16 @@ let sessionId = 0
 let previous: GameSnapshot | undefined
 let current: GameSnapshot | undefined
 let received = 0
-const stop = bindBrush(canvas, () => view, send)
+
+function preview({ x, y }: Point): string {
+  const { fort } = level
+  if (!fort || current?.hp[fort.keep] === 0) return ''
+  if (protectedGround(level, x, y)) return 'Protected'
+  if (current && assaultSection(fort, current.wallHp, x, y) >= 0) return 'Breach'
+  return ''
+}
+
+const { stop, refresh } = bindBrush(canvas, () => view, preview, send)
 const updateDebug = import.meta.env.VITE_DEBUG !== 'false'
   ? bindDebug(() => level, jump, reset, () => load(generateLevel(newSeed(), level.number)))
   : undefined
@@ -58,10 +68,10 @@ function resize() {
 }
 
 function showObjectives(keepCount: number, guardCount: number) {
-  if (keeps.textContent === String(keepCount) && guards.textContent === String(guardCount)) return
   keeps.textContent = String(keepCount)
   guards.textContent = String(guardCount)
-  if (keepCount && guardCount) objective.textContent = 'Destroy all keeps and defeat all guards'
+  if (level.fort && current?.hp[level.fort.keep] !== 0) objective.textContent = 'Rush the gate or draw beside a wall'
+  else if (keepCount && guardCount) objective.textContent = 'Destroy all keeps and defeat all guards'
   else if (keepCount) objective.textContent = 'Destroy every keep'
   else if (guardCount) objective.textContent = 'Defeat every guard'
   else objective.textContent = ''
@@ -109,6 +119,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (previous) recycle(previous)
   previous = current
   current = data
+  if (data.wallHp.some((life, i) => !life && previous?.wallHp[i])) refresh()
   received = performance.now()
   if (data.count !== previous?.count) count.textContent = String(data.count)
   if (data.casualties !== previous?.casualties) {
@@ -116,7 +127,8 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
     if (data.casualties && !previous?.casualties) action.textContent = 'reinforce'
   }
   if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
-  showObjectives(
+  if (!previous || data.hp.some((life, i) => !life && previous!.hp[i])
+    || data.guards.some((g, i) => !g.hp && previous!.guards[i].hp)) showObjectives(
     data.hp.reduce((n, hp) => hp > 0 ? n + 1 : n, 0),
     data.guards.reduce((n, g) => g.hp > 0 ? n + 1 : n, 0),
   )

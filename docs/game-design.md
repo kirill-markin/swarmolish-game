@@ -9,6 +9,7 @@ For future opponents and player builds, generate compatible combinations of spec
 ## Sessions
 
 - Treat each session as a tactical puzzle on one generated map. Win only when every enemy unit, building and fortification on the map has been destroyed.
+- A fortified keep offers a choice between funneling troops through its guarded gate and splitting off a group to open a flank. Destroying the keep collapses all remaining sections, so the player never has to hunt down leftover walls.
 - Give the enemy fewer, stronger units whose main job is to defend. Keep individual player units weaker than their enemy counterparts, even after upgrades and even for the player's largest units.
 - Let the player solve the puzzle by choosing what to spawn, where to draw each stroke and when to concentrate or split the horde. Units choose targets, move and fight automatically.
 

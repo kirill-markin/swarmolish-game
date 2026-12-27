@@ -1,9 +1,11 @@
+import { infantry, type Guard } from './content/creatures.ts'
+
 export const stepMs = 1000 / 30
-export const radius = 4.5
+export const radius = infantry.body.radius
 export const towerRadius = 43
 export const projection = 0.72
 export const stride = 5
-export const swingTicks = 23
+export const swingTicks = infantry.attacks[0].ticks
 
 export type Point = { x: number, y: number }
 export type Brush = Point & { type: 'down' | 'move' | 'up' }
@@ -27,6 +29,7 @@ export type View = ReturnType<typeof viewport>
 
 // World coordinates are relative to the center of the map, before projection.
 export type Building = Readonly<Point & { maxHp: number }>
+export type GuardHome = Readonly<Point & { creature: Guard }>
 export type Level = Readonly<{
   seed: number
   version: number
@@ -34,13 +37,35 @@ export type Level = Readonly<{
   width: number
   height: number
   buildings: readonly Building[]
+  guards: readonly GuardHome[]
 }>
+
+export type GuardSnapshot = Readonly<Point & {
+  hp: number
+  facing: number // Radians, as for infantry.
+  runPhase: number // -1 at rest, otherwise distance along the walk cycle.
+  // -1 outside a strike, otherwise 0 through ticks - 1 including recovery.
+  attackTick: number
+}>
+
+export const deathStride = 4
+export const maxDeaths = 128
+export const deathTicks = 18
 
 export type GameCommand = Brush | { type: 'stop' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
   // In level order, including zeroes for destroyed keeps.
   hp: readonly number[]
+  guards: readonly GuardSnapshot[] // Level order, including dead guards at zero HP.
+  casualties: number // Infantry lost since load.
+  rosterRevision: number // Advance on infantry death, even if a spawn restores count.
+  // Oldest first, age < deathTicks. Each entry is x, y, faction, tick.
+  deaths: Float64Array
+}
+
+export function isVictory({ hp, guards }: Pick<GameSnapshot, 'hp' | 'guards'>): boolean {
+  return hp.every(value => value === 0) && guards.every(g => g.hp === 0)
 }
 
 // Logical pixels above the playable ground for the roof and health bar.

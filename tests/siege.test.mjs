@@ -27,20 +27,18 @@ test('the first siege has a guarded, passable gate with room to draw along all f
 const field = generateLevel(42, 1)
 const fort = enclose(field.buildings[0], 0, span, 20)
 
-test('a flank stroke redirects members of a gate-bound wave without letting anyone walk through stone', () => {
+test('infantry drawn at a distance use the gate or break through the wall ahead', () => {
   const horde = createHorde({ ...field, fort }, 1)
   const stroke = createStroke(horde.spawn)
-  const sweep = (x, y) => {
-    stroke.sample({ type: 'down', x, y: -y })
-    stroke.sample({ type: 'up', x, y })
+  horde.spawn({ x: fort.gate.x, y: 160 })
+  for (const x of [-190, -200]) {
+    stroke.sample({ type: 'down', x, y: -15 })
+    stroke.sample({ type: 'up', x, y: 15 })
   }
-  for (let x = -190; x >= -220; x -= 10) sweep(x, 110)
-  const original = horde.snapshot().count
   const side = fort.walls.findIndex(w => w.x === -extent && w.y === 0)
   const throughGate = new Set(), throughBreach = new Set()
   let frame = horde.snapshot()
-  for (let tick = 0; tick < 240; tick++) {
-    if (tick === 20) sweep(-101, 15)
+  for (let tick = 0; tick < 340; tick++) {
     horde.advance()
     frame = horde.snapshot(frame.data.buffer)
     for (let i = 0; i < frame.data.length; i += stride) {
@@ -48,7 +46,6 @@ test('a flank stroke redirects members of a gate-bound wave without letting anyo
       for (let k = 0; k < fort.walls.length; k++) {
         if (frame.wallHp[k]) assert.ok(!overlaps(fort.walls[k], x, y, radius))
       }
-      if (i >= original * stride) continue
       if (Math.abs(y - extent) < 2 && Math.abs(x - fort.gate.x) < span / 2) throughGate.add(i)
       if (Math.abs(x + extent) < 2 && Math.abs(y) < span / 2) {
         assert.equal(frame.wallHp[side], 0)
@@ -56,10 +53,12 @@ test('a flank stroke redirects members of a gate-bound wave without letting anyo
       }
     }
   }
-  assert.ok(throughGate.size > 0 && throughBreach.size > 0)
+  assert.ok(throughGate.has(0))
+  assert.ok(throughBreach.size > 4)
   assert.equal(frame.wallHp.filter(life => !life).length, 1)
   assert.ok(frame.hp[0] < field.buildings[0].maxHp)
-  assert.equal(frame.hits, fort.maxHp + field.buildings[0].maxHp - frame.hp[0])
+  const wallDamage = frame.wallHp.reduce((sum, life) => sum + fort.maxHp - life, 0)
+  assert.equal(frame.hits, 2 * wallDamage + field.buildings[0].maxHp - frame.hp[0])
   horde.spawn({ x: 0, y: 70 })
   assert.equal(horde.snapshot().count, frame.count)
 })
@@ -71,7 +70,7 @@ test('the last keep takes its walls down with it and replay restores protection'
     horde.spawn({ x: 0, y: 68 })
     horde.spawn(fort.gate)
     assert.equal(horde.snapshot().count, 0)
-    horde.spawn({ x: 0, y: -160 })
+    horde.spawn({ x: fort.gate.x, y: 160 })
     for (let t = 0; t < 300 && !horde.cleared; t++) horde.advance()
     const result = horde.snapshot()
     assert.ok(horde.cleared)

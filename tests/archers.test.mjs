@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { archer, guard, troop } from '../src/content/creatures.ts'
 import { passOffset } from '../src/rendering/soldier.ts'
-import { enclose } from '../src/fort.ts'
+import { enclose, extent } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -49,27 +49,29 @@ test('a released arrow can win after its archer falls', () => {
   assert.equal(horde.snapshot().arrows.length, 0)
 })
 
-test('a volley breaks a wall once, then fires through the breach', () => {
+test('archers fire through the opening made by infantry', () => {
   const buildings = [{ x: 0, y: 0, maxHp: 1 }]
   const fort = enclose(buildings[0], 0, 0, 1)
   const horde = createHorde({ ...field, buildings, fort }, 3)
+  for (const y of [-5, 5]) horde.spawn({ x: 101, y })
   horde.select(troop.archer)
   for (const y of [-10, 0, 10]) horde.spawn({ x: 110, y })
-  for (let t = 0; t < 90 && !horde.snapshot().hits; t++) horde.advance()
+  for (let t = 0; t < 30 && !horde.snapshot().arrows.length; t++) horde.advance()
   const breached = horde.snapshot()
   assert.equal(breached.wallHp.filter(hp => !hp).length, 1)
-  assert.equal(breached.hits, 1)
+  assert.equal(breached.hits, 2)
+  assert.ok(breached.arrows.some(arrow => arrow.x > extent && arrow.target === 0))
   assert.deepEqual(breached.hp, [1])
   for (let t = 0; t < bow.ticks && !horde.cleared; t++) horde.advance()
   assert.ok(horde.cleared)
-  assert.equal(horde.snapshot().hits, 2)
+  assert.equal(horde.snapshot().hits, 3)
 })
 
 test('archers walk around intact walls until they can shoot through the gate', () => {
   const fort = enclose(field.buildings[0], 0, 0, 20)
   const horde = createHorde({ ...field, fort }, 4)
   horde.select(troop.archer)
-  horde.spawn({ x: 130, y: 0 })
+  horde.spawn({ x: 110, y: 0 })
   let frame = horde.snapshot()
   for (let t = 0; t < 180 && !frame.arrows.length; t++) {
     horde.advance()

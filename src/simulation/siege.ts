@@ -25,6 +25,25 @@ export function createSiege(fort: Fort, center: Point, abilities?: Level['abilit
     return false
   }
 
+  function sectionAhead(x: number, y: number): number {
+    const dx = x - center.x, dy = y - center.y
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < extent) return -1
+    const vertical = Math.abs(dx) > Math.abs(dy)
+    const face = vertical ? center.x + Math.sign(dx) * extent : center.y + Math.sign(dy) * extent
+    const along = Math.max(-extent, Math.min(extent, vertical ? dy : dx)) + (vertical ? center.y : center.x)
+    // Take an opening within one section of the approach, including a gap just made by another rank.
+    if (!vertical && face === fort.gate.y && Math.abs(along - fort.gate.x) < span) return -1
+    let section = -1
+    for (let i = 0; i < hp.length; i++) {
+      const wall = fort.walls[i]
+      if (wall.vertical !== vertical || (vertical ? wall.x : wall.y) !== face) continue
+      const offset = Math.abs(along - (vertical ? wall.y : wall.x))
+      if (!hp[i] && offset < span) return -1
+      if (offset <= span / 2) section = i
+    }
+    return section
+  }
+
   // Flood outward once per breach. Each reachable cell points back toward the courtyard.
   function rebuild(): void {
     let end = 0
@@ -88,5 +107,5 @@ export function createSiege(fort: Fort, center: Point, abilities?: Level['abilit
     rebuild()
   }
 
-  return { hp, blocked, approach, damage, visible }
+  return { hp, blocked, sectionAhead, approach, damage, visible }
 }

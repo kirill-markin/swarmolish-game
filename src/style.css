@@ -30,8 +30,7 @@ h1, h2 {
   -webkit-text-stroke: 0.1em #302233;
   filter: drop-shadow(0 0.065em 0 #302233) drop-shadow(0 0.055em 0 #26351f5e);
 }
-h1 { margin-right: auto; }
-h1 span, b, #level, h2 { color: #ffcd55; font-weight: normal; }
+h1 span, b, h2 { color: #ffcd55; font-weight: normal; }
 .panel {
   display: flex;
   align-items: center;
@@ -43,20 +42,10 @@ h1 span, b, #level, h2 { color: #ffcd55; font-weight: normal; }
   color: #fff1ce;
   box-sizing: border-box;
 }
-.stats { height: 58px; gap: 8px; padding: 0 12px; white-space: nowrap; }
-.stats:not(.has-towers) .tower-stat { display: none; }
-@media (max-width: 900px) {
-  .stats.has-towers .hit-stat { display: none; }
-  .stats.has-towers div:has(#casualties) { padding-right: 0; border-right: 0; }
-}
-.stats div { min-width: 46px; }
-.stats div:not(:last-child) { padding-right: 10px; border-right: 2px solid #584243; }
 small { display: block; text-transform: uppercase; letter-spacing: 1px; color: #e7bd82; font-size: 15px; line-height: 1; }
-output { display: block; font-size: 28px; line-height: 0.9; }
-#knight { width: 32px; height: auto; }
 svg { shape-rendering: crispEdges; width: 29px; }
 button { pointer-events: auto; cursor: pointer; justify-content: center; font: inherit; height: 54px; padding: 0; }
-#reset { width: 54px; flex-shrink: 0; }
+#gear { width: 54px; margin-left: auto; flex-shrink: 0; }
 button:hover { background: #553b40; color: #ffcf5f; }
 button:active { transform: translateY(3px); }
 #hint {
@@ -77,7 +66,37 @@ button:active { transform: translateY(3px); }
 #hint.playing { opacity: 0; visibility: hidden; }
 h2 { font-size: 56px; }
 #victory button { padding: 0 22px; }
-#next {
+#menu:not([open]) { display: none; }
+#menu {
+  display: block;
+  width: min(460px, 100vw - 28px);
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  padding: 18px 24px 24px;
+  font-size: 26px;
+  line-height: 1;
+}
+#menu::backdrop { background: #171326a8; }
+#menu h2 { text-align: center; overflow-wrap: anywhere; }
+.stats, .menu-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+.stats {
+  margin: 16px 0 22px;
+  padding: 16px 0;
+  border-block: 2px solid #584243;
+}
+.stats > div + div { border-left: 2px solid #584243; padding-left: 16px; }
+.stats small { font-size: 18px; letter-spacing: 1px; }
+.stats div div { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.stats svg, #knight { width: 1.1em; height: 1.1em; object-fit: contain; }
+.stats output { margin-left: auto; color: #ffda75; }
+.menu-actions button { gap: 8px; }
+.menu-actions svg { width: .8em; }
+#menu button:focus-visible, #gear:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+#resume, #next {
   gap: 12px;
   color: #44242e;
   background: #ffcd55;
@@ -85,7 +104,7 @@ h2 { font-size: 56px; }
   box-shadow: inset 0 3px #fff3ae, inset 0 -5px #da842a, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
   text-shadow: 0 2px #fff3ae;
 }
-#next:hover:enabled { background: #ffe47d; }
+#resume:hover, #next:hover:enabled { background: #ffe47d; }
 #next svg { width: .55em; }
 #cursor {
   display: none;
@@ -99,42 +118,38 @@ h2 { font-size: 56px; }
 @media (max-width: 1100px), (max-height: 480px) {
   header { gap: 11px; inset: 12px 14px auto; }
   h1 { font-size: clamp(24px, 5vw, 44px); }
-  .stats { gap: 5px; padding: 0 8px; height: 45px; }
-  .stats div { min-width: 29px; }
-  .stats div:not(:last-child) { padding-right: 5px; }
-  #knight, svg { width: 20px; }
+  #gear svg { width: 24px; }
   small { font-size: 12px; letter-spacing: 0; }
-  output { font-size: 21px; }
   button { height: 44px; }
-  #reset { width: 42px; }
+  #gear { width: 44px; }
   h2 { font-size: 36px; }
   #victory button { padding: 0 14px; }
   #hint { padding: 4px 14px; font-size: 21px; }
 }
 @media (max-width: 740px) {
   h1 { display: none; }
-  .stats { flex: 1; justify-content: space-evenly; }
 }
 @media (max-width: 580px) {
-  .stats svg, #knight { display: none; }
   #victory button { padding: 0 9px; }
   h2 { font-size: 28px; }
   #next { gap: 6px; }
 }
 @media (max-width: 460px) {
   header { inset: 12px 8px auto; gap: 10px; }
-  .stats { padding: 0 4px; gap: 0; }
-  .stats div { flex: 1; text-align: center; }
-  .stats div:not(:last-child) { padding-right: 0; border-width: 1px; }
-  .stats span { display: none; }
-  output { font-size: min(5.3vw, 21px); }
+}
+@media (max-width: 460px), (max-height: 400px) {
+  #menu { padding: 12px 14px 16px; font-size: clamp(18px, 5.5vw, 22px); }
+  .stats, .menu-actions { gap: 10px; }
+  .stats { margin: 10px 0 14px; padding: 10px 0; }
+  .stats small { font-size: 15px; }
+  .stats > div + div { padding-left: 10px; }
+  .stats div div { gap: 4px; margin-top: 4px; }
 }
 @media (max-height: 270px) {
   header { top: 4px; }
   h1 { font-size: 28px; }
-  .stats, button { height: min(44px, 25vh - 14px); }
+  button { height: min(44px, 25vh - 14px); }
   small { font-size: 10px; }
-  output { font-size: 17px; }
   #hint { font-size: 17px; padding: 1px 10px; }
   #objective { margin-top: 0; }
   h2 { font-size: 26px; }

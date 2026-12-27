@@ -22,9 +22,11 @@ For future opponents and player builds, generate compatible combinations of spec
 
 ## Endless progression between sessions
 
-Choose one of up to three [upgrades](../src/progression.ts) after victory. Offer both infantry and archer options while available. **Next Level** applies the pick for the rest of the run. **Replay** discards the pending pick and keeps the same offers. Each level number awards one upgrade, even after debug jumps or regeneration.
+Each faction has a [plan](../src/progression.ts) with an ordered roster and its own ability and training pools. Start with the first troop. The first victory guarantees the next recruit. Later recruits share the offer with upgrades. Only offer upgrades for troops already unlocked.
 
-Ranks stack up to five per upgrade. Once all are mastered, levels continue with the full army. Refreshing starts a new run.
+- The current army starts with infantry and recruits archers. The second victory offers Shield wall or Fire arrows. Locked slots show when they open.
+- Victories three through five offer three distinct abilities. From the sixth victory, mix in training up to rank five, keeping a new mechanic on offer while one remains. Abilities are learned once and work together. For example, both arrows from Multishot can ignite buildings.
+- **Next Level** applies the pick for the rest of the run. **Replay** discards the pending pick and keeps the same offers. Each level number pays once. Count claimed rewards for the opening sequence so debug jumps cannot skip it. Once the pool runs out, levels continue with the full army. Refreshing starts a new run.
 
 - Reward victories with choices that carry over to future sessions. Generate options to unlock new unit types, improve a favorite attack, weaken an enemy defense, learn a spell or trade one strength for another.
 - Make new creature combinations change how the player uses the brush or tackles defenses.

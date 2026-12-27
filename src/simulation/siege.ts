@@ -1,5 +1,5 @@
 import { extent, overlaps, span, thickness, type Fort } from '../fort.ts'
-import { radius, type Point } from '../world.ts'
+import { radius, type Level, type Point } from '../world.ts'
 
 // Align wall ends to the grid. A legal infantry center rounds outside the inflated wall.
 const cell = 6
@@ -7,7 +7,7 @@ const half = (extent + 2 * span) / cell
 const width = 2 * half + 1
 const directions = [1, -1, width, -width, width + 1, width - 1, -width + 1, -width - 1]
 
-export function createSiege(fort: Fort, center: Point) {
+export function createSiege(fort: Fort, center: Point, abilities?: Level['abilities']) {
   const hp = fort.walls.map(() => fort.maxHp)
   const next = new Int32Array(width * width)
   const queue = new Int32Array(next.length)
@@ -78,7 +78,14 @@ export function createSiege(fort: Fort, center: Point) {
 
   function damage(index: number, amount: number): void {
     hp[index] = Math.max(0, hp[index] - amount)
-    if (!hp[index]) rebuild()
+    if (hp[index]) return
+    if (abilities?.has('sappers')) {
+      const wall = fort.walls[index]
+      fort.walls.forEach((neighbor, i) => {
+        if (wall.vertical === neighbor.vertical && Math.abs(wall.x - neighbor.x) + Math.abs(wall.y - neighbor.y) === span) hp[i] = 0
+      })
+    }
+    rebuild()
   }
 
   return { hp, blocked, approach, damage, visible }

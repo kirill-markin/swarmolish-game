@@ -1,6 +1,6 @@
 import { bombard } from '../content/bombard.ts'
 import { createBattery } from './bombard.ts'
-import { baseRanks, trainArmy } from '../progression.ts'
+import { abilities as skills, baseRanks, trainArmy } from '../progression.ts'
 import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
   deathStride, deathTicks, isVictory, maxDeaths, passTicks, radius, stride, towerRadius,
@@ -20,11 +20,16 @@ export function createHorde(level: Level, sessionId: number) {
   const { troops, block, siegeRange } = trainArmy(level.upgrades ?? baseRanks)
   const bow = troops[troop.archer].attacks[0]
   let shieldCharge = 0
-  const { fort } = level
+  const { fort, roster, abilities } = level
+  const shieldWall = abilities?.has('shieldWall')
+  const lastBlast = abilities?.has('lastBlast')
+  const fire = abilities?.has('fireArrows') && skills.fireArrows
+  const multishot = abilities?.has('multishot')
   const buildings = [...level.buildings, ...level.towers]
-  const siege = fort && createSiege(fort, buildings[fort.keep])
+  const siege = fort && createSiege(fort, buildings[fort.keep], abilities)
   const wallHp = siege?.hp ?? []
   const hp = buildings.map(b => b.maxHp)
+  const burning = buildings.map(() => 0)
   const guards = createGuards(level)
   const objectives = [...buildings, ...guards]
   const sizes = [
@@ -41,8 +46,9 @@ export function createHorde(level: Level, sessionId: number) {
   let targets = new Uint8Array(units.length / stride)
   let movement = new Int8Array(targets.length)
   let health = new Float32Array(targets.length)
+  let shields = new Uint8Array(targets.length)
   const arrows: Arrow[] = []
-  let selected: Troop = troop.infantry
+  let selected: Troop = roster?.[0] ?? troop.infantry
   let count = 0
   let tick = 0
   let hits = 0
@@ -123,11 +129,15 @@ export function createHorde(level: Level, sessionId: number) {
       const nextHealth = new Float32Array(next.length)
       nextHealth.set(health)
       health = nextHealth
+      const nextShields = new Uint8Array(next.length)
+      nextShields.set(shields)
+      shields = nextShields
     }
     grid.insert(units, i, x, y)
     units[i + 5] = selected
     movement[count] = 0
     health[count] = troops[selected].body.maxHp
+    shields[count] = shieldWall && selected === troop.infantry ? 1 : 0
     const section = fort && hp[fort.keep] ? assaultSection(fort, wallHp, x, y) : -1
     targets[count] = section < 0 ? nearest(x, y, selected) : objectives.length + section
     const target = section < 0 ? objectives[targets[count]] : fort!.walls[section]
@@ -137,7 +147,7 @@ export function createHorde(level: Level, sessionId: number) {
     count++
   }
 
-  function recordDeath(x: number, y: number, faction: Faction): void {
+  function recordDeath(x: number, y: number, faction: Faction, blast: boolean): void {
     if (deathLength === deaths.length) {
       deaths.copyWithin(0, deathStride)
       deathLength -= deathStride
@@ -146,6 +156,7 @@ export function createHorde(level: Level, sessionId: number) {
     deaths[deathLength + 1] = y
     deaths[deathLength + 2] = faction
     deaths[deathLength + 3] = tick
+    deaths[deathLength + 4] = Number(blast)
     deathLength += deathStride
   }
 
@@ -160,8 +171,22 @@ export function createHorde(level: Level, sessionId: number) {
     }
     health[index] -= damage
     if (health[index] > 0) return
+    if (shields[index]) {
+      shields[index] = 0
+      health[index] = 1
+      return
+    }
     casualties++
-    recordDeath(units[i], units[i + 1], infantry.faction)
+    const blast = !!lastBlast && units[i + 5] === troop.infantry
+    recordDeath(units[i], units[i + 1], infantry.faction, blast)
+    if (blast) {
+      const x = units[i], y = units[i + 1]
+      for (let k = 0; k < objectives.length; k++) {
+        const enemy = objectives[k]
+        if (enemyHp(k) && (enemy.x - x) ** 2 + (enemy.y - y) ** 2 <= (sizes[k] + skills.lastBlast.radius) ** 2
+          && visible(enemy, x, y)) strike(k, skills.lastBlast.damage)
+      }
+    }
     const last = --count * stride
     grid.compact(units, i, last)
     if (last !== i) {
@@ -169,6 +194,7 @@ export function createHorde(level: Level, sessionId: number) {
       targets[index] = targets[count]
       movement[index] = movement[count]
       health[index] = health[count]
+      shields[index] = shields[count]
     }
     units.fill(0, last, last + stride)
   }
@@ -188,7 +214,7 @@ export function createHorde(level: Level, sessionId: number) {
       g.hp = Math.max(0, g.hp - damage)
       if (!g.hp) {
         g.attackTick = g.runPhase = -1
-        recordDeath(g.x, g.y, level.guards[index].creature.faction)
+        recordDeath(g.x, g.y, level.guards[index].creature.faction, false)
       }
     }
     if (!enemyHp(k)) cleared = isVictory({ hp, guards })
@@ -220,6 +246,19 @@ export function createHorde(level: Level, sessionId: number) {
     return true
   }
 
+  function secondShot(x: number, y: number, first: number): void {
+    for (let k = 0; k < objectives.length; k++) {
+      if (k === first || !enemyHp(k)) continue
+      const goal = objectives[k]
+      const dx = goal.x - x, dy = goal.y - y
+      const distance = Math.hypot(dx, dy)
+      if (distance > sizes[k] + radius + reach(troop.archer, k) || !visible(goal, x, y)) continue
+      const edge = 1 - sizes[k] / distance
+      arrows.push({ x, y, toX: x + dx * edge, toY: y + dy * edge, target: k, impact: tick + bow.flightTicks })
+      return
+    }
+  }
+
   function advance(): void {
     if (cleared) return
     tick++
@@ -231,10 +270,20 @@ export function createHorde(level: Level, sessionId: number) {
     }
     advanceGuards(level, guards, units, grid, clearOfEnemies, visible, hurt)
     battery.advance(tick, hp, units, hurt)
+    if (fire) {
+      for (let k = 0; k < burning.length; k++) {
+        if (!burning[k] || !hp[k]) continue
+        burning[k]--
+        if (burning[k] % fire.interval === 0) strike(k, fire.damage)
+      }
+    }
     let landed = 0
     while (landed < arrows.length && arrows[landed].impact <= tick) {
       const { target } = arrows[landed++]
-      if (enemyHp(target)) strike(target, bow.damage)
+      if (!enemyHp(target)) continue
+      strike(target, bow.damage)
+      // Refresh the duration without resetting the damage cadence.
+      if (fire && hp[target]) burning[target] = fire.pulses * fire.interval + burning[target] % fire.interval
     }
     if (landed) arrows.splice(0, landed)
     if (cleared) return
@@ -283,6 +332,7 @@ export function createHorde(level: Level, sessionId: number) {
         units[i + 4] = swing
         if (attack.shape === 'arrow') {
           if (swing === attack.impactTick - attack.flightTicks) {
+            if (multishot) secondShot(x, y, target)
             const edge = 1 - size / distance
             arrows.push({ x, y, toX: x + tx * edge, toY: y + ty * edge, target, impact: tick + attack.flightTicks })
           }
@@ -338,13 +388,13 @@ export function createHorde(level: Level, sessionId: number) {
     storage.set(units)
     return {
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
-      shells: battery.shells.slice(), arrows: arrows.slice(),
+      burning: burning.slice(), shells: battery.shells.slice(), arrows: arrows.slice(),
       guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision: casualties,
     }
   }
 
   function select(kind: Troop): void {
-    selected = kind
+    if (!roster || roster.includes(kind)) selected = kind
   }
 
   return { spawn, select, advance, snapshot, get cleared() { return cleared } }

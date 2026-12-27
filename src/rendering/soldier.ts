@@ -16,6 +16,7 @@ export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) =
 }))
 export const bar = { u: 256, v: castleY, width: 82, height: 8 }
 export const guardBar = { u: 352, v: castleY, width: 34, height: bar.height }
+export const flame = { u: 144, v: castleY + 110, size: 24 }
 export const shadow = { u: 144, v: castleY + 32 }
 export const towerShadow = { u: 288, v: shadow.v }
 
@@ -51,6 +52,19 @@ export function atlas(): HTMLCanvasElement {
     box(u, v + height + 6, width, height, '#bd263c')
     box(u, v + height + 6, width, height - 2, '#f44939')
     box(u, v + height + 6, width, 2, '#ffb56d')
+  }
+
+  for (let frame = 0; frame < 4; frame++) {
+    const x = flame.u + frame * flame.size + 12
+    const y = flame.v + 16
+    for (const offset of [-6, 0, 6]) {
+      const height = (offset ? 7 : 12) + (frame * 3 + offset + 8) % 4
+      const tip = x + offset + (frame % 2 ? 2 : -2)
+      line(x + offset, y, tip, y - height, '#ec4124', 5)
+      line(x + offset, y, tip, y - height + 4, '#ffb522', 4)
+    }
+    oval(x, y, 7, 4, '#ffe342')
+    oval(x, y, 4, 3, '#fff5ae')
   }
 
   for (let age = 0; age < 5; age++) {

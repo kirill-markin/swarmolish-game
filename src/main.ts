@@ -1,8 +1,8 @@
-import { ranksFor, type Upgrade } from './progression.ts'
+import { armyFor, campaign, type Reward } from './progression.ts'
 import { showVictory, victory } from './victory.ts'
 import { assaultSection, protectedGround } from './fort.ts'
 import { troop, type Troop } from './content/creatures.ts'
-import { archerY } from './rendering/archer.ts'
+import { portrait, portraits } from './roster.ts'
 import { bindDebug } from './debug.ts'
 import { generateLevel } from './generation/level.ts'
 import { bindBrush } from './input/brush.ts'
@@ -36,27 +36,33 @@ const hits = document.querySelector('#hits')!
 const hint = document.querySelector('#hint')!
 const action = document.querySelector('#action')!
 const objective = document.querySelector('#objective')!
-const rewards = new Map<number, Upgrade>()
+const rewards = new Map<number, Reward>()
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
 const brushes = document.querySelector<HTMLElement>('#brushes')!
-const slots = [document.querySelector<HTMLButtonElement>('#infantry')!, document.querySelector<HTMLButtonElement>('#archers')!]
-let selected: Troop = troop.infantry
+let army = armyFor(campaign, rewards)
+let selected = campaign.roster[0]
 
 function select(kind: Troop) {
+  if (!army.roster.includes(kind)) return
   selected = kind
-  slots.forEach((slot, index) => slot.setAttribute('aria-pressed', String(kind === index)))
+  army.roster.forEach((unit, index) => brushes.children[index].setAttribute('aria-pressed', String(kind === unit)))
   send({ type: 'select', troop: kind })
 }
 
-for (const kind of [troop.infantry, troop.archer]) {
-  const button = slots[kind]
-  const portrait = button.querySelector('canvas')!.getContext('2d')!
-  const frame = kind === troop.archer ? archerY + 5 * 32 : 0
-  portrait.drawImage(scene.sheet, 32 + 5, frame + 1, 24, 24, 0, 0, 24, 24)
+function brushButton(kind: Troop, index: number) {
+  const { id, name, effect } = portraits[kind]
+  const button = document.createElement('button')
+  button.className = 'panel'
+  button.id = id
+  button.title = name + ' · ' + effect
+  button.setAttribute('aria-keyshortcuts', String(index + 1))
+  button.innerHTML = `<kbd aria-hidden="true">${index + 1}</kbd>`
+  button.append(portrait(scene.sheet, kind), name)
   button.onclick = () => select(kind)
+  return button
 }
 
 let level: Level
@@ -94,7 +100,8 @@ function showObjectives(keepCount: number, guardCount: number, towerCount: numbe
   keeps.textContent = String(keepCount)
   guards.textContent = String(guardCount)
   towers.textContent = String(towerCount)
-  if (towerCount) objective.textContent = 'Draw infantry inside the white ring'
+  if (towerCount) objective.textContent = army.roster.includes(troop.infantry)
+    ? 'Draw infantry inside the white ring' : 'Draw troops inside the white ring'
   else if (level.fort && current?.hp[level.fort.keep] !== 0) objective.textContent = 'Rush the gate or draw beside a wall'
   else if (keepCount && guardCount) objective.textContent = 'Destroy all keeps and defeat all guards'
   else if (keepCount) objective.textContent = 'Destroy every keep'
@@ -104,8 +111,10 @@ function showObjectives(keepCount: number, guardCount: number, towerCount: numbe
 
 function load(next: Level) {
   level = next
+  army = armyFor(campaign, rewards)
   resize()
-  send({ type: 'load', sessionId: ++sessionId, level: { ...level, upgrades: ranksFor(rewards) } })
+  send({ type: 'load', sessionId: ++sessionId, level: { ...level, ...army } })
+  brushes.replaceChildren(...army.roster.map(brushButton))
   brushes.hidden = false
   select(selected)
   if (previous) recycle(previous)
@@ -137,8 +146,11 @@ window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'radio') return
   if (e.code === 'KeyR') reset()
   if (brushes.hidden || e.shiftKey) return
-  if (e.code === 'Digit1' || e.code === 'Numpad1') select(troop.infantry)
-  if (e.code === 'Digit2' || e.code === 'Numpad2') select(troop.archer)
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
+  if (digit) {
+    const kind = army.roster[Number(digit[1]) - 1]
+    if (kind !== undefined) select(kind)
+  }
 })
 window.addEventListener('resize', resize)
 
@@ -165,9 +177,10 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
     stop()
     canvas.inert = true
     brushes.hidden = true
-    showVictory(level, rewards, choice => {
+    showVictory(level, campaign, rewards, scene.sheet, choice => {
       const next = generateLevel(level.seed, level.number + 1)
       if (choice) rewards.set(level.number, choice)
+      if (choice?.kind === 'unit') selected = choice.troop
       load(next)
     })
   }

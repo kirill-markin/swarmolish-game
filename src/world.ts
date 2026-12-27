@@ -1,4 +1,4 @@
-import type { Ranks } from './progression.ts'
+import type { Ability, Ranks, Roster } from './progression.ts'
 import type { Fort } from './fort.ts'
 import { infantry, type Guard, type Troop } from './content/creatures.ts'
 
@@ -40,6 +40,8 @@ export type Level = Readonly<{
   number: number
   width: number
   height: number
+  roster?: Roster
+  abilities?: ReadonlySet<Ability>
   upgrades?: Ranks
   fort?: Fort
   buildings: readonly Building[]
@@ -55,7 +57,7 @@ export type GuardSnapshot = Readonly<Point & {
   attackTick: number
 }>
 
-export const deathStride = 4
+export const deathStride = 5
 export const maxDeaths = 128
 export const deathTicks = 18
 
@@ -67,13 +69,14 @@ export type GameSnapshot = Snapshot & {
   sessionId: number
   // Keeps followed by bombard towers, including zeroes for destroyed buildings.
   hp: readonly number[]
+  burning: readonly number[] // Remaining fire ticks in building order.
   wallHp: readonly number[]
   guards: readonly GuardSnapshot[] // Level order, including dead guards at zero HP.
   arrows: readonly Arrow[]
   shells: readonly Shell[]
   casualties: number // Troops lost since load.
   rosterRevision: number // Advance on troop death, even if a spawn restores count.
-  // Oldest first, age < deathTicks. Each entry is x, y, faction, tick.
+  // Oldest first, age < deathTicks. Each entry is x, y, faction, tick, explosion flag.
   deaths: Float64Array
 }
 

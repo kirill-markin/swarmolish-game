@@ -29,7 +29,7 @@ const number = document.querySelector('#level')!
 const keeps = document.querySelector('#keeps')!
 const guards = document.querySelector('#guards')!
 const towers = document.querySelector('#towers')!
-const stats = document.querySelector('.stats')!
+const menu = document.querySelector<HTMLDialogElement>('#menu')!
 const count = document.querySelector('#count')!
 const casualties = document.querySelector('#casualties')!
 const hits = document.querySelector('#hits')!
@@ -112,11 +112,11 @@ function load(next: Level) {
   if (current) recycle(current)
   previous = current = undefined
   number.textContent = String(level.number)
-  stats.classList.toggle('has-towers', level.towers.length > 0)
   showObjectives(level.buildings.length, level.guards.length, level.towers.length)
   count.textContent = casualties.textContent = hits.textContent = '0'
   action.textContent = 'summon'
   hint.classList.remove('playing')
+  menu.close()
   victory.close()
   canvas.inert = false
   updateDebug?.()
@@ -130,13 +130,28 @@ function jump(number: number) {
   load(generateLevel(level.seed, number))
 }
 
+function openMenu() {
+  stop()
+  menu.showModal()
+  send({ type: 'pause' })
+}
+
+document.querySelector('#gear')!.addEventListener('click', openMenu)
+document.querySelector('#resume')!.addEventListener('click', () => menu.close())
+menu.onclose = () => {
+  if (!menu.open) send({ type: 'resume' })
+}
 document.querySelector('#reset')!.addEventListener('click', reset)
 document.querySelector('#replay')!.addEventListener('click', reset)
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'radio') return
   if (e.code === 'KeyR') reset()
-  if (brushes.hidden || e.shiftKey) return
+  if (menu.open || victory.open || e.shiftKey) return
+  if (e.code === 'Escape') {
+    e.preventDefault()
+    openMenu()
+  }
   if (e.code === 'Digit1' || e.code === 'Numpad1') select(troop.infantry)
   if (e.code === 'Digit2' || e.code === 'Numpad2') select(troop.archer)
 })
@@ -163,6 +178,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   )
   if (!victory.open && isVictory(data)) {
     stop()
+    menu.close()
     canvas.inert = true
     brushes.hidden = true
     showVictory(level, rewards, choice => {

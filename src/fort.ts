@@ -1,4 +1,3 @@
-import { troop, type Troop } from './content/creatures.ts'
 import { radius, type Level, type Point } from './world.ts'
 
 export const span = 36
@@ -85,23 +84,4 @@ export function protectedGround(level: Level, x: number, y: number): boolean {
   if (!level.fort) return false
   const center = level.buildings[level.fort.keep]
   return Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) < extent + thickness / 2 + radius
-}
-
-export function breachSection(fort: Fort, hp: readonly number[], x: number, y: number, kind: Troop): number {
-  const section = assaultSection(fort, hp, x, y)
-  if (section < 0 || !fort.moat || kind === troop.archer) return section
-  const wall = fort.walls[section]
-  const flank = wall.x < fort.gate.x ? 'left' : 'right'
-  return wall.vertical && fort.moat === flank ? section : -1
-}
-
-export function assaultSection(fort: Fort, hp: readonly number[], x: number, y: number): number {
-  for (let i = 0; i < fort.walls.length; i++) {
-    if (!hp[i]) continue
-    const wall = fort.walls[i]
-    const dx = Math.abs(x - wall.x), dy = Math.abs(y - wall.y)
-    const gap = wall.vertical ? dx : dy
-    if ((wall.vertical ? dy : dx) <= span / 2 && gap < 40) return i
-  }
-  return -1
 }

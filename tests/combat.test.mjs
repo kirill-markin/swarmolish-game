@@ -343,6 +343,7 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
     const horde = createHorde(level, n)
     const stroke = createStroke(horde.spawn)
     let frame = horde.snapshot()
+    let wallHits = 0
     let guardFellFirst = false
     for (let t = 0; t < 6000 && !horde.cleared; t++) {
       const x = (level.width / 2 - 20) * (1 - Math.abs(t % 60 - 30) / 15)
@@ -352,6 +353,10 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
       horde.advance()
       frame = horde.snapshot(frame.data.buffer)
       assert.equal(horde.cleared, isVictory(frame))
+      // Collapse removes the remaining sections without scoring hits.
+      if (level.fort && frame.hp[level.fort.keep]) {
+        wallHits = frame.wallHp.reduce((sum, hp) => sum + 2 * (level.fort.maxHp - hp), 0)
+      }
       assert.ok(frame.deaths.length <= maxDeaths * deathStride)
       if (frame.guards.every(g => !g.hp) && frame.hp.some(Boolean)) guardFellFirst = true
       for (let k = 0; k < frame.guards.length; k++) {
@@ -375,7 +380,7 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
     assert.ok(frame.casualties > 0 && frame.count > 0)
     assert.ok(horde.cleared, 'Stalled on level ' + n)
     if (n === 2) assert.ok(guardFellFirst)
-    assert.equal(frame.hits, [...level.buildings, ...level.towers].reduce((n, b) => n + b.maxHp, 0)
+    assert.equal(frame.hits, wallHits + [...level.buildings, ...level.towers].reduce((n, b) => n + b.maxHp, 0)
       + level.guards.reduce((n, g) => n + g.creature.body.maxHp, 0))
   }
 })

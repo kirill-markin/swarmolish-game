@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
+import { guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { armyFor, baseRanks as base, campaign, maxRank, rewardChoices, upgradeIds } from '../src/progression.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -60,11 +60,11 @@ test('an archer-only faction never receives infantry abilities or training', () 
   const rewards = new Map()
   for (let i = 1; i <= 20; i++) {
     const choices = rewardChoices(plan, 42, i, rewards)
-    assert.ok(choices.every(r => !['lastBlast', 'shieldWall', 'swords', 'shields'].includes(r.id)))
+    assert.ok(choices.every(r => !['lastBlast', 'shieldWall', 'sappers', 'swords', 'shields'].includes(r.id)))
     if (!choices.length) break
     rewards.set(i, choices[0])
   }
-  assert.equal(rewards.size, 4 + 3 * maxRank)
+  assert.equal(rewards.size, 3 + 3 * maxRank)
 })
 
 function attack(kind, x, ticks, upgrades) {
@@ -146,7 +146,8 @@ test('sappers collapse only the neighboring sections on the same face', () => {
   const fort = enclose(field.buildings[0], 0, span, 1)
   const horde = createHorde({ ...field, fort, abilities: new Set(['sappers']) }, 1)
   horde.spawn({ x: -extent - 11, y: 0 })
-  for (let i = 0; i < 8; i++) horde.advance()
+  const [sword] = infantry.attacks
+  for (let i = 0; i <= sword.impactTick + sword.ticks; i++) horde.advance()
   const { wallHp } = horde.snapshot()
   const breach = fort.walls.filter((_, i) => !wallHp[i])
   assert.deepEqual(breach.map(w => w.y), [-span, 0, span])

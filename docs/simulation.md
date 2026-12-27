@@ -1,0 +1,14 @@
+# Simulation and horde movement
+
+## Simulation
+
+- Run fixed ticks in a Web Worker. Keep camera controls responsive on the main thread. Exchange compact snapshots through reusable buffers and interpolate movement between ticks. Show newly spawned units immediately on receipt.
+- Store positions, health, type IDs and other per-unit state in dense typed arrays. Reuse freed slots and scratch buffers. Store common stats once per type.
+- Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit. Resolve simple ranged hits by impact time and draw arrows separately.
+
+## Horde movement
+
+- Share [flow fields](https://www.redblobgames.com/pathfinding/tower-defense/) across units with compatible movement and attack rules. Compute distances outward from valid attack positions. Point each cell toward a closer reachable neighbor so new units can move without a separate path search.
+- Spread melee attackers around the building perimeter. Let archers stop in firing range and route cavalry through gaps wide enough for their footprint. Update affected routes when a wall falls or a target disappears.
+- Keep unit centers at least the sum of their ground radii apart. Use gentle steering before contact and enforce the minimum when resolving movement. Sprites may overlap. Bodies must queue, fan out and fill openings without stacking, jittering or passing through walls.
+- Index units in a spatial grid. Check only cells within the relevant radius for spacing, brush occupancy, enemies, area damage and future healer or standard-bearer effects. Avoid all-pairs scans even at crowded gates.

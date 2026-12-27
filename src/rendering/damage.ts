@@ -53,6 +53,37 @@ export function stones(tile: Brush, x: number, y: number) {
   for (const [dx, dy] of [[-5, 0], [1, -3], [3, 1], [10, 3], [-12, 4]]) chip(tile, x + dx, y + dy)
 }
 
+export const towerFrames = 6
+
+export function paintTowerCollapse(brush: Brush, damaged: HTMLCanvasElement, v: number, stone: readonly string[]) {
+  const { ctx, box, oval } = brush
+  for (let frame = 1; frame < towerFrames; frame++) {
+    ctx.save()
+    ctx.translate(frame * 144 + 72, v + 115)
+    const rand = random(232)
+    oval(0, 3, 25, 12, '#58434a99')
+    for (let j = 0; j < 32; j++) {
+      const x = rand(40) - 20, y = rand(16) - 9
+      box(x - 1, y - 1, 9, 6, '#292237')
+      box(x, y, 7, 4, stone[rand(stone.length)])
+    }
+    const drop = frame * frame * 6
+    if (drop < 85) ctx.drawImage(damaged, 0, 0, 144, 127 - drop, -72, -115 + drop, 144, 127 - drop)
+    const t = frame / (towerFrames - 1)
+    ctx.globalAlpha = Math.min(1, (1 - t) * 2)
+    for (let j = 0; j < 16; j++) {
+      const x = (rand(52) - 26) * (.6 + t), y = 6 - rand(10) - frame * rand(10)
+      oval(x, y, 9, 8, '#b37151')
+      oval(x, y - 3, 9, 7, frame < 3 ? '#ffec9b' : '#f6d79d')
+    }
+    for (let j = 0; j < 15; j++) {
+      const x = (rand(110) - 55) * (.2 + t)
+      chip(brush, x, 6 - (27 + rand(31)) * 4 * t * (1 - t))
+    }
+    ctx.restore()
+  }
+}
+
 export function paintDamageEffects(brush: Brush, v: number) {
   const { ctx, oval, box, line } = brush
   for (let frame = 0; frame < debris.frames; frame++) {

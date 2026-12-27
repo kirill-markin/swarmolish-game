@@ -89,13 +89,11 @@ test('training affects movement, reach and repeated impacts without changing the
 })
 
 test('shields block a share of incoming hits only for infantry', () => {
-  // Cover both starting positions even after the archers back away during windup.
-  const creature = resolveGuard(guard.body.maxHp, guard.attacks[0].damage, 36)
-  const level = { ...field, buildings: [], guards: [{ x: 0, y: 0, creature }], upgrades: { ...base, shields: maxRank } }
+  const level = { ...field, buildings: [], guards: [{ x: 0, y: 0, creature: guard }], upgrades: { ...base, shields: maxRank } }
   for (const kind of [troop.infantry, troop.archer]) {
     const horde = createHorde(level, 2)
     horde.select(kind)
-    for (const x of [-20, 20]) horde.spawn({ x, y: 0 })
+    for (const y of [-5, 5]) horde.spawn({ x: 20, y })
     for (let i = 0; i <= guard.attacks[0].impactTick; i++) horde.advance()
     assert.equal(horde.snapshot().count, kind === troop.infantry ? 1 : 0)
   }

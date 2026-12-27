@@ -68,6 +68,10 @@ export type GuardSnapshot = Readonly<Point & {
   attackTick: number
 }>
 
+export function guardStrike({ x, y, facing }: GuardSnapshot, attack: Guard['attacks'][0]): Point {
+  return { x: x + Math.cos(facing) * attack.areaRadius, y: y + Math.sin(facing) * attack.areaRadius }
+}
+
 export const deathStride = 5
 export const maxDeaths = 128
 export const deathTicks = 18
@@ -110,10 +114,17 @@ export function levelViewport(width: number, height: number, level: Level): View
   const compact = width <= 680 || height <= 480
   const top = Math.min(height / 4, compact ? 72 : 120)
   const bottom = Math.min(height / 4, height * 0.05 + (compact ? 50 : 72))
-  // The hammer sprite extends 48 pixels from a guard whose center can approach within 22.5 of the edge.
-  const side = level.guards.length ? 26 : 0
-  const scale = Math.min(width / (level.width + 2 * side), (height - top - bottom) / (level.height * projection + keepOverhang))
+  // Leave the full warning visible where a pursuing guard can reach the toolbar.
+  let side = 0, below = 0
+  for (const { y, creature } of level.guards) {
+    const edge = creature.body.radius + 2 * radius
+    const reach = 2 * creature.attacks[0].areaRadius
+    const lowest = Math.min(y + creature.behavior.leash, level.height / 2 - edge)
+    side = Math.max(side, Math.ceil(reach - edge))
+    below = Math.max(below, Math.ceil((lowest + reach - level.height / 2) * projection) + 1)
+  }
+  const scale = Math.min(width / (level.width + 2 * side), (height - top - bottom) / (level.height * projection + keepOverhang + below))
   const w = 2 * Math.ceil(width / scale / 2)
   const h = Math.ceil(height / scale)
-  return { w, h, cx: w / 2, cy: Math.round((h + (top - bottom) * h / height + keepOverhang) / 2) }
+  return { w, h, cx: w / 2, cy: Math.round((h + (top - bottom) * h / height + keepOverhang - below) / 2) }
 }

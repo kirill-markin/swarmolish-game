@@ -326,8 +326,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       for (let i = 0; i < sections.length; i++) {
         const { x, y } = sections[i]
         const life = now.wallHp[i]
+        if (!life) breaches[i] ??= demolitionTime
         const frame = life ? Math.floor(3 * (1 - life / fort.maxHp))
-          : Math.min(rubble, 3 + Math.floor((time - (breaches[i] ??= time)) / 90))
+          : reducedMotion.matches ? rubble
+          : Math.min(rubble, 3 + Math.floor((demolitionTime - breaches[i]) / 90))
         const vertical = fort.walls[i].vertical
         const v = wallY + Number(vertical) * wallTile
         sprite(x - 32, y - 40, wallTile * frame, v, wallTile, wallTile, life ? y + (vertical ? sideBase : wallBase) : 0)

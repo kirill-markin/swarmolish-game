@@ -497,7 +497,7 @@ export function createHorde(level: Level, sessionId: number) {
     storage.set(units)
     return {
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
-      burning: burning.slice(), repairs, shells: battery.shells.slice(), arrows: arrows.slice(),
+      burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, shells: battery.shells.slice(), arrows: arrows.slice(),
       erasures: erasures.slice(), guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision,
     }
   }

@@ -1,18 +1,58 @@
-import { keepOverhang, projection, radius, type GuardSnapshot, type Level } from '../world.ts'
+import { keepOverhang, projection, radius, type GuardHome, type GuardSnapshot, type Level } from '../world.ts'
 import type { createGrid } from './grid.ts'
+import { supportingTower } from './support.ts'
 
 export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
 
-export function createGuards(level: Level) {
-  return level.guards.map(({ x, y, creature }) => ({
-    x, y, hp: creature.body.maxHp, facing: Math.PI / 2, runPhase: -1, attackTick: -1, idleTicks: 0,
-  }))
+export const reserveTicks = 150
+const arsenalRecoveryBonus = 10
+type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot) => boolean
+
+function guardState({ x, y, creature, reserveFor }: GuardHome, spawnedAt: number) {
+  const hp = reserveFor === undefined || spawnedAt > 0 ? creature.body.maxHp : 0
+  return { x, y, hp, spawnedAt, facing: Math.PI / 2, runPhase: -1, attackTick: -1, idleTicks: 0 }
+}
+
+export function createGuards(level: Level, hp: readonly number[], grid: ReturnType<typeof createGrid>, clearOfEnemies: ClearOfEnemies) {
+  const guards = level.guards.map(home => guardState(home, 0))
+  const reserves = new Map<number, number>()
+  const ready = level.guards.map(() => reserveTicks)
+  for (const [index, { reserveFor }] of level.guards.entries()) {
+    if (reserveFor === undefined) continue
+    if (level.towers[reserveFor]?.kind !== 'barracks' || reserves.has(reserveFor)) {
+      throw new RangeError(`Guard ${index} needs a dedicated barracks at tower ${reserveFor}`)
+    }
+    reserves.set(reserveFor, index)
+  }
+  for (const [index, tower] of level.towers.entries()) {
+    if (tower.kind === 'barracks' && !reserves.has(index)) throw new RangeError(`Barracks ${index} lacks a reserve guard`)
+  }
+
+  function deploy(tick: number, units: Float32Array) {
+    for (const [tower, index] of reserves) {
+      const g = guards[index]
+      if (g.hp || tick < ready[index] || !hp[level.buildings.length + tower]) continue
+      const home = level.guards[index]
+      const size = home.creature.body.radius
+      if (!clearOfEnemies(home.x, home.y, size, g) || grid.within(units, home.x, home.y, size + radius).length) continue
+      // The horde holds a reference to this slot in its list of objectives.
+      Object.assign(g, guardState(home, tick))
+    }
+  }
+
+  function fallen(index: number, tick: number) {
+    const g = guards[index]
+    g.attackTick = g.runPhase = -1
+    ready[index] = tick + reserveTicks
+  }
+
+  return { guards, deploy, fallen }
 }
 
 export function advanceGuards(
-  level: Level, guards: ReturnType<typeof createGuards>, units: Float32Array,
+  level: Level, hp: readonly number[], guards: ReturnType<typeof guardState>[], units: Float32Array,
   grid: ReturnType<typeof createGrid>,
-  clearOfEnemies: (x: number, y: number, size: number, self: GuardSnapshot) => boolean,
+  clearOfEnemies: ClearOfEnemies,
   visible: (from: GuardSnapshot, x: number, y: number) => boolean,
   hurt: (i: number, damage: number) => void,
 ): void {
@@ -31,7 +71,9 @@ export function advanceGuards(
           if (visible(g, units[i], units[i + 1])) hurt(i, attack.damage)
         }
       }
-      if (g.attackTick < attack.ticks) continue
+      // Only shorten the idle tail, preserving the windup, impact and shock ring.
+      if (g.attackTick < attack.ticks - arsenalRecoveryBonus) continue
+      if (g.attackTick < attack.ticks && supportingTower(level, hp, 'arsenal', g) < 0) continue
       g.attackTick = -1
     }
 

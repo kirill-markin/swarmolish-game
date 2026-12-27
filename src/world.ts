@@ -37,7 +37,11 @@ export type View = ReturnType<typeof viewport>
 
 // World coordinates are relative to the center of the map, before projection.
 export type Building = Readonly<Point & { maxHp: number }>
-export type GuardHome = Readonly<Point & { creature: Guard }>
+export type Tower = Building & { readonly kind?: 'barracks' | 'workshop' | 'arsenal' }
+export type GuardHome = Readonly<Point & {
+  creature: Guard
+  reserveFor?: number // Barracks index in Level.towers.
+}>
 export type Level = Readonly<{
   seed: number
   version: number
@@ -49,12 +53,13 @@ export type Level = Readonly<{
   upgrades?: Ranks
   fort?: Fort
   buildings: readonly Building[]
-  towers: readonly Building[]
+  towers: readonly Tower[]
   guards: readonly GuardHome[]
 }>
 
 export type GuardSnapshot = Readonly<Point & {
   hp: number
+  spawnedAt: number // Zero for initial guards and reserves before their first deployment.
   facing: number // Radians, as for infantry.
   idleTicks: number
   runPhase: number // -1 at rest, otherwise distance along the walk cycle.
@@ -68,15 +73,17 @@ export const deathTicks = 18
 
 export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number }>
+export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 
 export type GameCommand = Brush | { type: 'select', troop: Troop } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
-  // Keeps followed by bombard towers, including zeroes for destroyed buildings.
+  // Keeps followed by all towers, including zeroes for destroyed buildings.
   hp: readonly number[]
   burning: readonly number[] // Remaining fire ticks in building order.
+  repairs: readonly Repair[] // Latest pulse. Workshop indexes Level.towers, target indexes hp.
   wallHp: readonly number[]
-  guards: readonly GuardSnapshot[] // Level order, including dead guards at zero HP.
+  guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.
   arrows: readonly Arrow[]
   shells: readonly Shell[]
   casualties: number // Troops lost since load.

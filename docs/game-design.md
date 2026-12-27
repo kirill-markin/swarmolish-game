@@ -11,6 +11,10 @@ For future opponents and player builds, generate compatible combinations of spec
 - Treat each session as a tactical puzzle on one generated map. Win only when every enemy unit, building and fortification on the map has been destroyed.
 - A fortified keep offers a choice between funneling troops through its guarded gate and splitting off a group to open a flank. Destroying the keep collapses all remaining sections, so the player never has to hunt down leftover walls.
 - [Bombard towers](../src/content/bombard.ts) lob shells over walls at the nearest troop between the white and red rings. The marked ground takes splash damage even if the target moves. Draw infantry inside the white ring to destroy a tower before massing archers, or attack a keep from beyond the tower’s reach. Towers survive the loss of nearby keeps and must be destroyed.
+- Support outposts share the bombard footprint and must also fall. Destroying one cuts off its support immediately.
+  - Barracks train one guard at a time. Training takes five seconds at the start and after each loss. Occupy the post to delay deployment. A guard already in the field fights on after demolition.
+  - Every two seconds, a workshop restores one HP to each surviving keep, bombard tower or other outpost within 210 units. Overlapping repairs do not stack, so even one archer can wear down a defended site.
+  - Arsenals shorten recovery between strikes for guards within 210 units. The warning and impact timing stay the same.
 - Give the enemy fewer, stronger units whose main job is to defend. Keep individual player units weaker than their enemy counterparts, even after upgrades and even for the player's largest units.
 - Let the player solve the puzzle by choosing what to spawn, where to draw each stroke and when to concentrate or split the horde. Units choose targets, move and fight automatically.
 
@@ -35,5 +39,5 @@ Each faction has a [plan](../src/progression.ts) with an ordered roster and its 
 ## Open design questions
 
 - Treat the medieval setting as provisional. Demons, insects or multiple playable races are possibilities. Leave race selection and switching undecided.
-- Explore whether surviving defenders can repair or rebuild after an incomplete assault, and whether the player can build too.
+- Explore whether defenders can rebuild after an incomplete assault and whether the player can build too.
 - Leave procedurally generated bosses and ways to prevent repetitive late-game play open for later design.

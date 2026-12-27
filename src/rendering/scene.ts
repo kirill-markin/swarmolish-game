@@ -1,9 +1,10 @@
 import { bombard } from '../content/bombard.ts'
+import { abilities } from '../progression.ts'
 import { reach, shellX, towerFrames, towerY } from './bombard.ts'
 import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
-import { atlas, bar, castleY, collapseTiles, directions, guardBar, passOffset, shadow, tile, towerShadow } from './soldier.ts'
+import { atlas, bar, castleY, collapseTiles, directions, flame, guardBar, passOffset, shadow, tile, towerShadow } from './soldier.ts'
 import { armor, guardFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from './rampart.ts'
@@ -198,8 +199,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const firstDeath = count + guards.length
     const total = firstDeath + deaths.length / deathStride
     if (links.length < total) links = new Int32Array(2 * total)
-    const capacity = (2 * count + now.arrows.length + 2 * now.shells.length + deaths.length / deathStride
-      + 4 * (sites.length + guards.length) + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
+    const capacity = (2 * count + now.arrows.length + 2 * now.shells.length + 2 * deaths.length / deathStride
+      + 5 * sites.length + 4 * guards.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
@@ -343,6 +344,19 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       sprite(Math.round(px) - 10, Math.round(py) - 10, shellX, towerY, 20, 20, origin.y + (y - origin.y) * t, faction.enemy)
     }
     const overlays = used
+    for (const { x, y, index } of sites) {
+      if (!hp[index] || !now.burning[index]) continue
+      const frame = Math.floor(now.tick / 3) % 4
+      sprite(x - 12, y - 59, flame.u + frame * flame.size, flame.v, flame.size, flame.size)
+    }
+    for (let i = 0; i < deaths.length; i += deathStride) {
+      if (!deaths[i + 4]) continue
+      const age = now.tick - deaths[i + 3] + extraTicks
+      const frame = ringFrame(age, { impactTick: 0 })
+      if (frame < 0) continue
+      const x = Math.round(view.cx + deaths[i]), y = Math.round(view.cy + deaths[i + 1] * projection)
+      sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(abilities.lastBlast.radius), ring.width, ring.height)
+    }
     if (fort && hp[fort.keep]) {
       for (let i = 0; i < sections.length; i++) {
         const life = now.wallHp[i]

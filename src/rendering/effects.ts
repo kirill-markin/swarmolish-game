@@ -1,4 +1,4 @@
-import { guard, type Guard } from '../content/creatures.ts'
+import { guard, type Attack } from '../content/creatures.ts'
 import { projection } from '../world.ts'
 import { fallenGuard } from './guard.ts'
 import type { pixels } from './pixels.ts'
@@ -19,7 +19,7 @@ export function ringRow(radius: number) {
   return ring.v + (radius - firstRadius) * ring.height
 }
 
-export function ringFrame(tick: number, attack: Pick<Guard['attacks'][0], 'impactTick'>) {
+export function ringFrame(tick: number, attack: Pick<Attack, 'impactTick'>) {
   const age = tick - attack.impactTick
   if (tick < 0 || age >= 6) return -1
   return age < 0 ? Math.floor(3 * tick / attack.impactTick) : 3 + Math.floor(age / 2)

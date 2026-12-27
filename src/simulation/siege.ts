@@ -128,13 +128,16 @@ export function createSiege(fort: Fort, center: Point, abilities?: Level['abilit
     return true
   }
 
-  function damage(index: number, amount: number): void {
+  function damage(index: number, amount: number, onSapped: (wall: Point) => void): void {
     hp[index] = Math.max(0, hp[index] - amount)
     if (hp[index]) return
     if (abilities?.has('sappers')) {
       const wall = fort.walls[index]
       fort.walls.forEach((neighbor, i) => {
-        if (wall.vertical === neighbor.vertical && Math.abs(wall.x - neighbor.x) + Math.abs(wall.y - neighbor.y) === span) hp[i] = 0
+        if (hp[i] && wall.vertical === neighbor.vertical && Math.abs(wall.x - neighbor.x) + Math.abs(wall.y - neighbor.y) === span) {
+          hp[i] = 0
+          onSapped(neighbor)
+        }
       })
     }
     rebuild()

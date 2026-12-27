@@ -9,10 +9,20 @@ For future opponents and player builds, generate compatible combinations of spec
 ## Sessions
 
 - Treat each session as a tactical puzzle on one generated map. Win only when every enemy unit, building and fortification on the map has been destroyed.
-- Infantry approaching a fortified keep use a nearby gate or gap. Otherwise they slowly break through the wall ahead. Reserve fast wall demolition for future siege units. Destroying the keep collapses all remaining sections, so the player never has to hunt down leftover walls.
+- Infantry approaching a fortified keep use a nearby gate or gap. Otherwise they automatically attack the dry wall ahead for half damage. Reserve fast wall demolition for future siege units. Destroying the keep collapses all remaining sections, so the player never has to hunt down leftover walls.
 - [Bombard towers](../src/content/bombard.ts) lob shells over walls at the nearest troop between the white and red rings. The marked ground takes splash damage even if the target moves. Draw infantry inside the white ring to destroy a tower before massing archers, or attack a keep from beyond the tower’s reach. Towers survive the loss of nearby keeps and must be destroyed.
+- Support outposts share the bombard footprint and must also fall. Destroying one cuts off its support immediately.
+  - Barracks train one guard at a time. Training takes five seconds at the start and after each loss. Occupy the post to delay deployment. A guard already in the field fights on after demolition.
+  - Every two seconds, a workshop repairs each surviving keep, bombard tower or other outpost within 210 units. Each pulse restores 3% of the target’s maximum HP (at least 1, at most 20), limited by damage and a 25% repair allowance per target per level. Overlapping workshops share the allowance and their pulses do not stack. Destroy the workshop first to shorten the siege.
+  - Arsenals shorten recovery between strikes for guards within 210 units. The warning and impact timing stay the same.
 - Give the enemy fewer, stronger units whose main job is to defend. Keep individual player units weaker than their enemy counterparts, even after upgrades and even for the player's largest units.
 - Let the player solve the puzzle by choosing what to spawn, where to draw each stroke and when to concentrate or split the horde. Units choose targets, move and fight automatically.
+
+## Battle guidance
+
+- Start with the brush gesture and the keep. On later maps, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
+- Match the symbols on outposts to hints and the gear menu. A helmet marks a new deployment, a green cross marks an actual repair and double chevrons mark a guard in arsenal range. Only bombard towers show targeting rings.
+- Keep counts in the gear menu. Count each outpost type separately from bombard towers. A reserve counts as a guard only while alive, even if its barracks falls.
 
 ## Endless levels and difficulty
 
@@ -35,5 +45,5 @@ Each faction has a [plan](../src/progression.ts) with an ordered roster and its 
 ## Open design questions
 
 - Treat the medieval setting as provisional. Demons, insects or multiple playable races are possibilities. Leave race selection and switching undecided.
-- Explore whether surviving defenders can repair or rebuild after an incomplete assault, and whether the player can build too.
+- Explore whether defenders can rebuild after an incomplete assault and whether the player can build too.
 - Leave procedurally generated bosses and ways to prevent repetitive late-game play open for later design.

@@ -4,13 +4,14 @@ import { abilities as skills, baseRanks, trainArmy } from '../progression.ts'
 import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
   crossingTicks, deathStride, deathTicks, eraserRadius, isVictory, maxDeaths, radius, stride, towerRadius, troopSpacing, vanishTicks,
-  type Arrow, type Erasure, type GameSnapshot, type GuardSnapshot, type Level, type Point,
+  type Arrow, type Erasure, type GameSnapshot, type GuardSnapshot, type Level, type Point, type Repair,
 } from '../world.ts'
-import { protectedGround, span, thickness } from '../fort.ts'
+import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
 import { createSiege } from './siege.ts'
 import { createGrid } from './grid.ts'
 import { advanceGuards, createGuards, turns } from './guards.ts'
 import { createPerimeter } from './perimeter.ts'
+import { repairAllowance, repairBuildings, repairInterval } from './support.ts'
 
 // Infantry count consecutive blocked checks. Archers remember when to keep backing up.
 const retreat = -1
@@ -28,17 +29,26 @@ export function createHorde(level: Level, sessionId: number) {
   const multishot = abilities?.has('multishot')
   const buildings = [...level.buildings, ...level.towers]
   const siege = fort && createSiege(fort, buildings[fort.keep], abilities)
+  if (siege?.moat) {
+    for (const [i, home] of level.guards.entries()) {
+      if (siege.blocked(home.x, home.y, home.creature.body.radius)) {
+        throw new RangeError(`Guard ${i} at (${home.x}, ${home.y}) overlaps the fort or moat`)
+      }
+    }
+  }
   const wallHp = siege?.hp ?? []
   const hp = buildings.map(b => b.maxHp)
+  const repairBudget = buildings.map(repairAllowance)
   const burning = buildings.map(() => 0)
-  const guards = createGuards(level)
+  let repairs: Repair[] = []
+  const grid = createGrid()
+  const { guards, deploy, fallen } = createGuards(level, hp, grid, clearOfEnemies)
   const objectives = [...buildings, ...guards]
   const sizes = [
     ...level.buildings.map(() => towerRadius),
     ...level.towers.map(() => bombard.radius),
     ...level.guards.map(g => g.creature.body.radius),
   ]
-  const grid = createGrid()
   const battery = createBattery(level, grid)
   const perimeters = sizes.map(size => createPerimeter(size + radius + infantry.attacks[0].trigger))
   const erasures: Erasure[] = []
@@ -106,7 +116,8 @@ export function createHorde(level: Level, sessionId: number) {
   }
 
   function clearOfEnemies(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
-    if (siege && hp[fort!.keep] && siege.blocked(x, y, size)) return false
+    if (siege?.blocked(x, y, size)) return false
+    if (self?.hp && siege?.moat && crossesWater(siege.moat, self.x, self.y, x, y, size)) return false
     for (let k = 0; k < objectives.length; k++) {
       const enemy = objectives[k]
       if (self === enemy || !enemyHp(k)) continue
@@ -232,13 +243,13 @@ export function createHorde(level: Level, sessionId: number) {
     }
     if (k < buildings.length) {
       hp[k] = Math.max(0, hp[k] - damage)
-      if (!hp[k] && k === fort?.keep) wallHp.fill(0)
+      if (!hp[k] && k === fort?.keep) siege!.collapse()
     } else {
       const index = k - buildings.length
       const g = guards[index]
       g.hp = Math.max(0, g.hp - damage)
       if (!g.hp) {
-        g.attackTick = g.runPhase = -1
+        fallen(index, tick)
         recordDeath(g.x, g.y, level.guards[index].creature.faction, false)
       }
     }
@@ -249,8 +260,9 @@ export function createHorde(level: Level, sessionId: number) {
     const index = i / stride
     const checks = movement[index] + 1
     movement[index] = 0
-    if (units[j + 5] !== troop.archer || units[j + 4] < -1
-      || (units[j + 4] === -1 && movement[j / stride] !== retreat)) return false
+    if (units[j + 5] !== troop.archer || units[j + 4] < -1) return false
+    // At an intact wall the archers ahead are looking for an opening and cannot fire.
+    if (targets[index] < objectives.length && units[j + 4] === -1 && movement[j / stride] !== retreat) return false
     const x = units[i], y = units[i + 1]
     const across = units[j] - x, down = units[j + 1] - y
     if (across * dx + down * dy <= radius * speed) return false
@@ -258,15 +270,18 @@ export function createHorde(level: Level, sessionId: number) {
       movement[index] = checks
       return false
     }
-    if (!visible({ x, y }, units[j], units[j + 1])
-      || !clearOfEnemies(x + across / 2, y + down / 2, radius, null)) return false
+    const midX = x + across / 2, midY = y + down / 2
+    const diameter = Math.hypot(across, down)
+    // The pair traces opposite semicircles around the midpoint.
+    if (siege?.moat && overlapsWater(siege.moat, midX, midY, radius + diameter / 2)) return false
+    if (!visible({ x, y }, units[j], units[j + 1]) || !clearOfEnemies(midX, midY, radius, null)) return false
 
     // Both footprints are equal. Exchange occupied slots without opening a gap for a third unit.
     grid.move(units, i, units[j], units[j + 1])
     grid.move(units, j, x, y)
     units[i + 2] = Math.atan2(down, across)
     units[j + 2] = Math.atan2(-down, -across)
-    units[i + 3] = units[j + 3] = Math.hypot(across, down)
+    units[i + 3] = units[j + 3] = diameter
     units[i + 4] = units[j + 4] = -1 - tick
     return true
   }
@@ -317,7 +332,7 @@ export function createHorde(level: Level, sessionId: number) {
         const gap = Math.hypot(goal.x - nx, goal.y - ny) - sizes[target] - radius
         if (gap < bow.resumeRange || gap > range || !visible(goal, nx, ny)) continue
         // Keep gates and single-section breaches available for the infantry queue.
-        if (siege && hp[fort!.keep] && siege.blocked(nx, ny, 2 * troopSpacing)) continue
+        if (siege?.blocked(nx, ny, 2 * troopSpacing)) continue
         if (Math.abs(nx) > level.width / 2 - radius || Math.abs(ny) > level.height / 2 - radius) continue
         const dx = nx - x, dy = ny - y
         const length = Math.hypot(dx, dy)
@@ -344,7 +359,7 @@ export function createHorde(level: Level, sessionId: number) {
       deaths.copyWithin(0, expired, deathLength)
       deathLength -= expired
     }
-    advanceGuards(level, guards, units, grid, clearOfEnemies, visible, hurt)
+    advanceGuards(level, hp, guards, units, grid, clearOfEnemies, visible, hurt)
     battery.advance(tick, hp, units, hurt)
     if (fire) {
       for (let k = 0; k < burning.length; k++) {
@@ -423,8 +438,8 @@ export function createHorde(level: Level, sessionId: number) {
       units[i + 4] = -1
       if (attack.shape === 'arrow') movement[index] = backing ? retreat : 0
       const turn = backing || wall ? 0 : perimeter.direction(tx, ty, distance)
-      if (!backing && target === fort?.keep) {
-        const waypoint = siege!.approach(x, y)
+      if (!backing && !wall && siege && (target === fort?.keep || siege.moat)) {
+        const waypoint = siege.approach(x, y, goal)
         tx = waypoint.x - x
         ty = waypoint.y - y
         distance = Math.sqrt(tx * tx + ty * ty)
@@ -442,6 +457,10 @@ export function createHorde(level: Level, sessionId: number) {
           // Slide along the map edge, including for strokes that started in the margin.
           if (Math.abs(nx) > level.width / 2 - radius && Math.abs(nx) > Math.abs(x)) nx = x
           if (Math.abs(ny) > level.height / 2 - radius && Math.abs(ny) > Math.abs(y)) ny = y
+          if (siege?.moat && crossesWater(siege.moat, x, y, nx, ny, radius)) {
+            if (overlapsWater(siege.moat, nx, y, radius)) nx = x
+            else ny = y
+          }
           if ((nx - x) * tx + (ny - y) * ty > 0) continue
           if (Math.abs(nx - x) + Math.abs(ny - y) < attack.retreatSpeed / 2) continue
         }
@@ -456,6 +475,7 @@ export function createHorde(level: Level, sessionId: number) {
           continue
         }
         if (checkPass && cos === 1) movement[index] = 0
+        if (siege?.moat && crossesWater(siege.moat, x, y, nx, ny, radius)) continue
         if (!clearOfEnemies(nx, ny, radius, null)) continue
         grid.move(units, i, nx, ny)
         if (!backing) units[i + 2] = Math.atan2(ny - y, nx - x)
@@ -466,6 +486,9 @@ export function createHorde(level: Level, sessionId: number) {
         units[i + 3] = -tick
       }
     }
+    // Resolve support after damage so demolition on a deployment or repair tick wins.
+    deploy(tick, units)
+    if (tick % repairInterval === 0) repairs = repairBuildings(level, buildings, hp, repairBudget, tick)
   }
 
   function snapshot(buffer: ArrayBuffer | undefined): GameSnapshot {
@@ -474,7 +497,7 @@ export function createHorde(level: Level, sessionId: number) {
     storage.set(units)
     return {
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
-      burning: burning.slice(), shells: battery.shells.slice(), arrows: arrows.slice(),
+      burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, shells: battery.shells.slice(), arrows: arrows.slice(),
       erasures: erasures.slice(), guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision,
     }
   }

@@ -1,11 +1,14 @@
 import { bombard } from '../content/bombard.ts'
 import { abilities } from '../progression.ts'
-import { reach, shellX, towerFrames, towerY } from './bombard.ts'
+import { supportingTower } from '../simulation/support.ts'
+import { arrival, badge, outpostDamageX, type Outpost } from './outposts.ts'
+import { reach, shellX, towerY } from './bombard.ts'
 import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { castleY, directions, infantryAttackFrame, movementFrame, tile } from './troop.ts'
-import { atlas, bar, collapseTiles, flame, guardBar, passOffset } from './soldier.ts'
+import { atlas, bar, collapseTiles, damageY, flame, guardBar, outpostY, passOffset } from './soldier.ts'
+import { damageStage, debris, embers, towerDamageX, towerFrames } from './damage.ts'
 import { armor, guardFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from './rampart.ts'
@@ -14,13 +17,17 @@ import { shade, type Shadow } from './shadows.ts'
 import { vanishFrames, vanishRow } from './vanish.ts'
 import { field } from './field.ts'
 
-type Site = Point & { tower: boolean, index: number, maxHp: number, barTop: number }
-type Defender = Point & { creature: Guard, barTop: number }
+type Site = Point & { tower: boolean, kind: Outpost | undefined, row: number, index: number, maxHp: number, barTop: number }
+type Defender = Point & { creature: Guard, barTop: number, buffed: boolean }
 
-function clearBar(x: number, top: number, other: Site | Defender, meter: typeof bar) {
-  if (Math.abs(x - other.x) >= (meter.width + guardBar.width) / 2 + 6) return top
-  if (top >= other.barTop + meter.height + 7 || top + guardBar.height + 7 <= other.barTop) return top
-  return other.barTop - guardBar.height - 8
+function clearBar(guard: Defender, top: number, other: Site | Defender, meter: typeof bar) {
+  const offset = other.x - guard.x
+  const gap = (meter.width + guardBar.width) / 2 + 6
+  const otherBuffed = 'buffed' in other && other.buffed
+  if (offset >= gap + (guard.buffed ? badge.size : 0) || -offset >= gap + (otherBuffed ? badge.size : 0)) return top
+  const height = guardBar.height + 7 + 3 * (Number(guard.buffed) + Number(otherBuffed))
+  if (Math.abs(top - other.barTop) >= height) return top
+  return other.barTop - height
 }
 
 function direction(angle: number) {
@@ -88,6 +95,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   gl.useProgram(program)
   const obscured = gl.getUniformLocation(program, 'obscured')
   const sheet = atlas()
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet)
@@ -102,6 +110,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.vertexAttribDivisor(i, 1)
   }
 
+  let battlefield: Level
   let fort: Level['fort']
   let sections: Point[] = []
   let gate: Point | undefined
@@ -112,7 +121,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let victoryAt: number | undefined
   let minimumFill = 1
   let sessionId: number | undefined
-  const fallen: number[] = []
+  let lastHp: readonly number[] = []
+  const chippedAt: number[] = []
+  const fallen: (number | undefined)[] = []
   let rows = new Int32Array(0)
   let links = new Int32Array(0)
   let instances = new Float32Array(0)
@@ -154,47 +165,85 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     sprite(left, top + 3, u, v + height + 6, fill, height)
   }
 
+  function drawSupport({ guards, hp, tick, repairs }: GameSnapshot) {
+    for (let i = 0; i < guards.length; i++) {
+      const { hp: life, spawnedAt } = guards[i]
+      const age = tick - spawnedAt
+      if (!life || !spawnedAt || age >= arrival.frames * 3) continue
+      const { x, y } = defenders[i]
+      const post = towers[battlefield.guards[i].reserveFor!]
+      if (!reducedMotion.matches) {
+        const u = arrival.u + Math.floor(age / 3) * arrival.size
+        sprite(x - arrival.size / 2, y - 64, u, outpostY.barracks, arrival.size, arrival.size)
+      }
+      sprite(x - 10, y - 37, badge.u, outpostY.barracks, badge.size, badge.size)
+      if (hp[post.index]) sprite(post.x - 10, post.y - 58, badge.u, outpostY.barracks, badge.size, badge.size)
+    }
+    for (const { workshop, target, tick: start } of repairs) {
+      const age = tick - start
+      const from = towers[workshop], to = sites[target]
+      if (age >= 24 || !hp[from.index] || !hp[target]) continue
+      const t = age / 24
+      const lift = reducedMotion.matches ? 0 : Math.round(22 * t)
+      sprite(from.x - 10, from.y - 51 - lift, badge.u, outpostY.workshop, badge.size, badge.size)
+      sprite(to.x - 10, to.y - 51 - lift, badge.u, outpostY.workshop, badge.size, badge.size)
+      if (!reducedMotion.matches) {
+        const x = from.x + (to.x - from.x) * t
+        const y = from.y + (to.y - from.y) * t - 26 * Math.sin(Math.PI * t)
+        sprite(Math.round(x) - 10, Math.round(y) - 51, badge.u, outpostY.workshop, badge.size, badge.size)
+      }
+    }
+  }
+
   function drawHealth({ guards, hp }: GameSnapshot) {
     for (const { x, barTop, index, maxHp, tower } of sites) {
       if (hp[index] > 0) health(x, barTop, hp[index], maxHp, tower ? guardBar : bar)
     }
     for (let i = 0; i < guards.length; i++) {
       if (guards[i].hp === 0) continue
-      const { x, y, creature } = defenders[i]
+      const defender = defenders[i]
+      const { x, y, creature } = defender
+      defender.buffed = supportingTower(battlefield, hp, 'arsenal', guards[i]) >= 0
       let top = y - creature.appearance.height - 16
       // Lift each bar above any already placed bars, including stacked neighbors.
       let previous: number
       do {
         previous = top
         for (const site of sites) {
-          if (hp[site.index] > 0) top = clearBar(x, top, site, site.tower ? guardBar : bar)
+          if (hp[site.index] > 0) top = clearBar(defender, top, site, site.tower ? guardBar : bar)
         }
         for (let j = 0; j < i; j++) {
-          if (guards[j].hp > 0) top = clearBar(x, top, defenders[j], guardBar)
+          if (guards[j].hp > 0) top = clearBar(defender, top, defenders[j], guardBar)
         }
       } while (top < previous)
-      defenders[i].barTop = top
+      defender.barTop = top
       health(x, top, guards[i].hp, creature.body.maxHp, guardBar)
+      if (defender.buffed) sprite(x + guardBar.width / 2 + 3, top - 3, badge.u, outpostY.arsenal, badge.size, badge.size)
     }
   }
 
   function resize(view: View, level: Level): void {
     // Keep the last point of health visible when the map is scaled down.
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
+    battlefield = level
     sites = [...level.buildings, ...level.towers].map(({ x, y, maxHp }, index) => {
       const row = Math.round(view.cy + y * projection)
       const tower = index >= level.buildings.length
-      return { x: Math.round(view.cx + x), y: row, barTop: row - (tower ? 72 : 115) - 16, maxHp, index, tower }
+      const kind = level.towers[index - level.buildings.length]?.kind
+      return {
+        x: Math.round(view.cx + x), y: row, barTop: row - (tower ? 72 : 115) - 16, maxHp, index, tower, kind,
+        row: kind ? outpostY[kind] : tower ? towerY : castleY,
+      }
     })
     towers = sites.slice(level.buildings.length)
-    defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature, barTop: 0 }))
+    defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature, barTop: 0, buffed: false }))
     canvas.width = ground.width = view.w
     canvas.height = ground.height = view.h
     fort = level.fort
     const project = ({ x, y }: Point) => ({ x: Math.round(view.cx + x), y: Math.round(view.cy + y * projection) })
     sections = fort?.walls.map(project) ?? []
     gate = fort && project(fort.gate)
-    background.drawImage(field(view, sites, level.seed, gate, fort && sites[fort.keep]), 0, 0)
+    background.drawImage(field(view, sites, level, gate), 0, 0)
     rows = new Int32Array(view.h + 64)
     gl.viewport(0, 0, view.w, view.h)
     gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
@@ -206,10 +255,13 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (sessionId !== now.sessionId) {
       sessionId = now.sessionId
       fallen.length = breaches.length = 0
+      lastHp = hp
+      for (const { index } of sites) chippedAt[index] = -Infinity
       victoryAt = undefined
     }
     if (victory) victoryAt ??= time
     const extraTicks = victoryAt === undefined ? 0 : (time - victoryAt) / stepMs
+    const demolitionTime = (now.tick + extraTicks) * stepMs
     const firstDeath = count + guards.length
     const firstErasure = firstDeath + deaths.length / deathStride
     const total = firstErasure + erasures.length
@@ -217,7 +269,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const scenery = (total + sites.length + sections.length + 1 + now.arrows.length + now.shells.length) * 8
     const capacity = scenery + (2 * count + erasures.length + now.arrows.length + 2 * now.shells.length + 2 * deaths.length / deathStride
-      + 4 * sites.length + 4 * guards.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
+      + 6 * sites.length + 8 * guards.length + 3 * now.repairs.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
@@ -243,7 +295,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     for (let i = 0; i < guards.length; i++) {
       const current = guards[i]
       if (current.hp === 0) continue
-      const prev = sameSession && current.attackTick < 0 ? old.guards[i] : current
+      const prev = sameSession && current.attackTick < 0 && current.spawnedAt === old.guards[i].spawnedAt
+        ? old.guards[i] : current
       const defender = defenders[i]
       defender.x = Math.round(view.cx + prev.x + (current.x - prev.x) * alpha)
       defender.y = Math.round(view.cy + (prev.y + (current.y - prev.y) * alpha) * projection)
@@ -260,19 +313,21 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     shadowStart = scenery
     used = scenery
     if (!count) {
-      for (const { x, y, index } of towers) {
-        if (hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
+      for (const { x, y, index, kind } of towers) {
+        if (!kind && hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
       }
     }
-    for (const { x, y, index, tower } of sites) {
+    for (const { x, y, index, tower, kind, row } of sites) {
       if (hp[index]) {
-        cast(x, y, tower ? shade.tower : shade.keep)
+        fallen[index] = undefined
+        cast(x, y, kind ? shade.outpost : tower ? shade.tower : shade.keep)
         continue
       }
-      const elapsed = time - (fallen[index] ??= time)
+      const start = fallen[index] ??= demolitionTime
+      const elapsed = reducedMotion.matches ? Infinity : demolitionTime - start
       if (tower) {
         const frame = Math.min(towerFrames - 1, 1 + Math.floor(elapsed / 90))
-        sprite(x - 72, y - 115, frame * 144, towerY, 144, 152)
+        sprite(x - 72, y - 115, frame * 144, row, 144, 152)
       } else {
         const { u, v } = collapseTiles[Math.min(collapseTiles.length - 1, Math.floor(elapsed / 75))]
         sprite(x - 72, y - 115, u, v, 144, 152)
@@ -284,8 +339,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       for (let i = 0; i < sections.length; i++) {
         const { x, y } = sections[i]
         const life = now.wallHp[i]
+        if (!life) breaches[i] ??= demolitionTime
         const frame = life ? Math.floor(3 * (1 - life / fort.maxHp))
-          : Math.min(rubble, 3 + Math.floor((time - (breaches[i] ??= time)) / 90))
+          : reducedMotion.matches ? rubble
+          : Math.min(rubble, 3 + Math.floor((demolitionTime - breaches[i]) / 90))
         const vertical = fort.walls[i].vertical
         if (life) cast(x, y, vertical ? shade.side : shade.wall)
         const v = wallY + Number(vertical) * wallTile
@@ -296,8 +353,12 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         sprite(gate.x - 32, gate.y - 40, 0, gateY, wallTile, gateHeight, gate.y + wallBase)
       }
     }
-    for (const { x, y, index, tower } of sites) {
-      if (hp[index]) sprite(x - 72, y - 115, 0, tower ? towerY : castleY, 144, 152, y + 8)
+    for (const { x, y, index, tower, kind, row, maxHp } of sites) {
+      if (!hp[index]) continue
+      const stage = damageStage(hp[index], maxHp)
+      const start = kind ? outpostDamageX : tower ? towerDamageX : 0
+      const u = stage ? start + (stage - 1) * 144 : 0
+      sprite(x - 72, y - 115, u, stage && !kind ? damageY : row, 144, 152, y + 8)
     }
     const actors = used
     for (let row = 0; row < rows.length; row++) {
@@ -385,11 +446,29 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       sprite(Math.round(px) - 10, Math.round(groundY - height) - 10, shellX, towerY, 20, 20, groundY, faction.enemy)
     }
     const overlays = used
-    for (const { x, y, index } of sites) {
-      if (!hp[index] || !now.burning[index]) continue
-      const frame = Math.floor(now.tick / 3) % 4
-      sprite(x - 12, y - 59, flame.u + frame * flame.size, flame.v, flame.size, flame.size)
+    for (const { x, y, index, tower, maxHp } of sites) {
+      const current = hp[index], life = lastHp[index]
+      if (!current || current > life || reducedMotion.matches) chippedAt[index] = -Infinity
+      if (!current) continue
+      const stage = damageStage(current, maxHp)
+      if (!reducedMotion.matches && current < life
+        && (now.tick - chippedAt[index] >= 10 || stage > damageStage(life, maxHp))) chippedAt[index] = now.tick
+      const age = Math.floor((now.tick - chippedAt[index]) / 1.5)
+      if (age < debris.frames) {
+        const side = (Math.floor(chippedAt[index] / 10) + index) % 2 ? 1 : -1
+        sprite(x + side * (tower ? 15 : 39) - 32, y - 57, debris.u + age * debris.size, damageY, debris.size, debris.size)
+      }
+      if (stage === 3) {
+        const frame = reducedMotion.matches ? 0 : Math.floor((now.tick + index * 5) / 4) % embers.frames
+        sprite(x + (tower ? 2 : -55), y - 54, embers.u + frame * embers.size, damageY, embers.size, embers.size)
+      }
+      if (now.burning[index]) {
+        const frame = reducedMotion.matches ? 0 : Math.floor(now.tick / 3) % 4
+        sprite(x - 12, y - 59, flame.u + frame * flame.size, flame.v, flame.size, flame.size)
+      }
     }
+    lastHp = hp
+    drawSupport(now)
     for (let i = 0; i < deaths.length; i += deathStride) {
       if (!deaths[i + 4]) continue
       const age = now.tick - deaths[i + 3] + extraTicks

@@ -16,7 +16,7 @@ function interpolate(points: Curve, x: number): number {
 }
 
 const opening = {
-  count: 1, towerCount: 0, wallHp: 0, size: 0, variation: 0, health: 600,
+  count: 1, bombardCount: 0, supportCount: 0, wallHp: 0, moat: 0, size: 0, variation: 0, health: 600,
   guardCount: 0, guardVariation: 0, guardHp: guard.body.maxHp,
   damage: guard.attacks[0].damage, strikeRadius: guard.attacks[0].areaRadius,
 }
@@ -35,7 +35,7 @@ type Dimension = {
 const guarded = (s: Settings) => s.guardCount > 0
 const dimensions: Dimension[] = [
   {
-    id: 'count', category: 'objectives', from: 2, compatible: () => true,
+    id: 'count', category: 'objectives', from: 4, compatible: () => true,
     values: [1, 2, 3, 4],
     probability: [[2, 1]],
     intensity: [[0, 1], [60, 4]],
@@ -44,7 +44,7 @@ const dimensions: Dimension[] = [
   {
     id: 'guardCount', category: 'defense', from: 2, compatible: () => true,
     values: [0, 1, 2, 3, 4, 5, 6, 7],
-    probability: [[2, 1]],
+    probability: [[2, 1], [3, 1], [4, 0], [5, 1]],
     intensity: [[0, 0], [10, 1], [20, 1], [40, 5], [50, 6], [70, 7]],
     cost: [[0, 0], [7, 21]],
   },
@@ -92,23 +92,37 @@ const dimensions: Dimension[] = [
   },
   {
     id: 'wallHp', category: 'defense', from: 3, compatible: guarded,
-    values: { min: 0, max: 48 },
-    probability: [[3, 1], [6, 0.65], [12, 0.9]],
+    values: { min: 0, max: 48, spread: 4 },
+    probability: [[3, 1], [5, 1], [6, 0], [7, 1], [8, 0], [9, 0], [10, 1], [11, 0.6], [15, 0.9]],
     intensity: [[0, 16], [20, 20], [80, 48]],
     cost: [[0, 0], [48, 4]],
   },
   {
-    id: 'towerCount', category: 'defense', from: 4, compatible: s => s.count >= 2,
+    id: 'bombardCount', category: 'defense', from: 4, compatible: s => s.count >= 2,
     values: [0, 1, 2],
-    probability: [[4, 1]],
+    probability: [[4, 1], [5, 1], [6, 0], [8, 0], [9, 1]],
     intensity: [[20, 0], [30, 1], [60, 2]],
     cost: [[0, 0], [2, 5]],
+  },
+  {
+    id: 'moat', category: 'defense', from: 7, compatible: s => s.wallHp > 0,
+    values: [0, 1],
+    probability: [[7, 1], [10, 1], [11, 0.55], [25, 0.8]],
+    intensity: [[0, 1]],
+    cost: [[0, 0], [1, 0.5]],
+  },
+  {
+    id: 'supportCount', category: 'defense', from: 8, compatible: guarded,
+    values: [0, 1, 2],
+    probability: [[8, 1], [10, 1], [11, 0.55], [25, 0.9]],
+    intensity: [[0, 1], [42.5, 1], [50, 2]],
+    cost: [[0, 0], [2, 1.5]],
   },
   {
     id: 'health', category: 'objectives', from: 2, compatible: () => true,
     values: { min: opening.health, max: 1000, spread: 40 },
     probability: [[2, 1]],
-    intensity: [[0, opening.health], [80, 1000]],
+    intensity: [[0, opening.health], [50, 850], [70, 900], [80, 1000]],
     cost: [[opening.health, 0], [1000, 14]],
   },
 ]

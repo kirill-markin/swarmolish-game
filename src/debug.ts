@@ -80,7 +80,7 @@ export function bindDebug(getLevel: () => Level, jump: (number: number) => void,
     toggle.setAttribute('aria-expanded', String(!collapsed))
     toggle.textContent = collapsed ? '+' : '−'
   }
-  setCollapsed(matchMedia('(max-width: 600px), (max-height: 380px)').matches)
+  setCollapsed(matchMedia('(max-width: 600px), (max-height: 480px)').matches)
   toggle.onclick = () => setCollapsed(!controls.hidden)
   window.addEventListener('keydown', e => {
     if (e.code !== 'Backquote' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return

@@ -17,11 +17,23 @@ function advance(horde, ticks) {
 test('bombards cover the lanes between keeps after the first siege', () => {
   for (const seed of [0, 42, 123, 0xffffffff]) {
     assert.equal(generateLevel(seed, 3).towers.length, 0)
-    assert.equal(generateLevel(seed, 4).towers.length, 1)
+    const lesson = generateLevel(seed, 4)
+    const [tower] = lesson.towers
+    assert.equal(lesson.towers.length, 1)
+    assert.equal(tower.kind, undefined)
+    assert.ok(Math.abs(tower.y) + bombard.range <= lesson.height / 2)
+    const wave = createHorde(lesson, 1)
+    for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12
+      wave.spawn({ x: tower.x + 43 * Math.cos(angle), y: tower.y + 43 * Math.sin(angle) })
+    }
+    assert.equal(wave.snapshot().count, 24)
+    assert.deepEqual(advance(wave, 1).shells, [])
     assert.equal(generateLevel(seed, 6).towers.length, 0)
     const level = generateLevel(seed, 25)
-    assert.equal(level.towers.length, 2)
-    for (const t of level.towers) {
+    const battery = level.towers.filter(t => !t.kind)
+    assert.equal(battery.length, 2)
+    for (const t of battery) {
       const horde = createHorde(level, 1)
       for (const dx of [-30, 30]) horde.spawn({ x: t.x + dx, y: t.y })
       assert.equal(horde.snapshot().count, 2)
@@ -35,10 +47,10 @@ test('a marked shot misses a runner and hits the troops in its blast at impact',
   const launch = advance(horde, 1)
   assert.deepEqual(launch.shells, [{ x: 90, y: 0, tower: 0, impact: 1 + bombard.flightTicks }])
   horde.select(troop.archer)
-  for (const y of [-12, 12, 32]) horde.spawn({ x: 90, y })
-  assert.equal(advance(horde, bombard.flightTicks - 1).count, 4)
+  for (const y of [-37, -12, 12, 36]) horde.spawn({ x: 90, y })
+  assert.equal(advance(horde, bombard.flightTicks - 1).count, 5)
   const impact = advance(horde, 1)
-  assert.equal(impact.casualties, 2)
+  assert.equal(impact.casualties, 3)
   assert.equal(impact.count, 2)
   assert.ok(impact.data[0] < bombard.minRange)
   assert.equal(advance(horde, bombard.reloadTicks - bombard.flightTicks - 1).shells.length, 0)

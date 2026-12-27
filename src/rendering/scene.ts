@@ -3,7 +3,7 @@ import { reach, shellX, towerFrames, towerY } from './bombard.ts'
 import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
-import { atlas, bar, castleY, collapseTiles, directions, guardBar, shadow, tile, towerShadow } from './soldier.ts'
+import { atlas, bar, castleY, collapseTiles, directions, guardBar, passOffset, shadow, tile, towerShadow } from './soldier.ts'
 import { armor, guardFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from './rampart.ts'
@@ -203,7 +203,14 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
-    const position = (i: number) => i >= shared ? data[i] : old.data[i] + (data[i] - old.data[i]) * alpha
+    const position = (i: number, axis: 0 | 1) => {
+      const current = data[i + axis]
+      if (data[i + 4] < -1) {
+        const age = now.tick + data[i + 4] + 1 + alpha + extraTicks
+        return current + passOffset(data[i + 2], data[i + 3], age, axis)
+      }
+      return i >= shared ? current : old.data[i + axis] + (current - old.data[i + axis]) * alpha
+    }
     // Bucket feet by screen row. Guard indices stay stable even when the infantry compact.
     rows.fill(-1)
     function bucket(n: number, y: number) {
@@ -213,7 +220,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       rows[row] = n
     }
     for (let n = 0; n < count; n++) {
-      bucket(n, Math.round(view.cy + position(n * stride + 1) * projection))
+      bucket(n, Math.round(view.cy + position(n * stride, 1) * projection))
     }
     for (let i = 0; i < guards.length; i++) {
       const current = guards[i]
@@ -291,12 +298,12 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
           continue
         }
         const i = n * stride
-        const x = Math.round(view.cx + position(i))
+        const x = Math.round(view.cx + position(i, 0))
         if (x < -16 || x > view.w + 16) continue
         const dir = direction(data[i + 2])
         const ranged = data[i + 5] === troop.archer
         const swing = data[i + 4]
-        const frame = swing < 0 ? Math.max(0, Math.floor(data[i + 3] / 3))
+        const frame = swing < -1 ? now.tick % 4 : swing < 0 ? Math.max(0, Math.floor(data[i + 3] / 3))
           : ranged ? bowFrame(swing)
           : swing < 4 ? 4 : swing < infantry.attacks[0].impactTick ? 5 : swing < 10 ? 6 : swing < 14 ? 7 : 0
         const v = (ranged ? archerY : 0) + (victory ? 0 : frame * tile)
@@ -309,8 +316,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const age = data[i + 4] - infantry.attacks[0].impactTick
       if (age < 0 || age > 4) continue
       const angle = data[i + 2]
-      const x = view.cx + Math.round(position(i) + Math.cos(angle) * 9)
-      const feet = view.cy + position(i + 1) * projection
+      const x = view.cx + Math.round(position(i, 0) + Math.cos(angle) * 9)
+      const feet = view.cy + position(i, 1) * projection
       const y = Math.round(feet + Math.sin(angle) * 9 * projection) - 13
       sprite(x - 8, y - 8 - age, 144 + age * 16, castleY, 16, 16, Math.round(feet))
     }

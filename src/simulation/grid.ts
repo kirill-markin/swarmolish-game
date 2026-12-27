@@ -54,7 +54,7 @@ export function createGrid() {
     }
   }
 
-  function free(units: Float32Array, x: number, y: number, self: number): boolean {
+  function blocker(units: Float32Array, x: number, y: number, self: number): number {
     const col = cell(x), row = cell(y)
     for (let r = row - 1; r <= row + 1; r++) {
       const buckets = rows[index(r)]
@@ -66,11 +66,11 @@ export function createGrid() {
           if (self === i) continue
           const dx = x - units[i]
           const dy = y - units[i + 1]
-          if (dx * dx + dy * dy < spacing * spacing) return false
+          if (dx * dx + dy * dy < spacing * spacing) return i
         }
       }
     }
-    return true
+    return -1
   }
 
   // A strike can remove soldiers while iterating. Collect offsets before mutating buckets.
@@ -95,5 +95,5 @@ export function createGrid() {
     return nearby
   }
 
-  return { insert, move, compact, free, within }
+  return { insert, move, compact, blocker, within }
 }

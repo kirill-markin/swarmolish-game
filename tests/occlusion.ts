@@ -3,7 +3,7 @@ import { enclose } from '../src/fort.ts'
 import { outposts } from '../src/rendering/outposts.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
+import { deathTicks, effectTicks, projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
 
 const result = document.querySelector('#result')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -40,7 +40,7 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
   const background = frame ?? empty
   function actor(at: number) {
     if (kind === 'guard') return { ...background, guards: [{ ...start.guards[0], x: at, y }] }
-    if (kind === 'arrow') return { ...background, arrows: [{ x: at - 8, y, toX: at + 10, toY: y, impact: 6, target: 0 }] }
+    if (kind === 'arrow') return { ...background, arrows: [{ x: at - 8, y, toX: at + 10, toY: y, impact: 6, target: 0, flaming: false }] }
     const unit = kind === 'impact' ? [at - 9, y, 0, 0, infantry.attacks[0].impactTick, troop.infantry] : [at, y, 0, 0, -1, troop[kind]]
     return { ...background, count: 1, data: new Float32Array(unit) }
   }
@@ -89,11 +89,35 @@ shadow('keep turret', empty, 72, 0, -6)
 shadow('gatepost', empty, 24, 90, 6)
 if (pixel(empty, 36, 90, -2)[3]) failures.push('Gate shadow blocked the entrance')
 const shots = {
-  arrows: [{ x: -173, y: 100, toX: -128, toY: 100, impact: 6, target: 0 }],
+  arrows: [{ x: -173, y: 100, toX: -128, toY: 100, impact: 6, target: 0, flaming: false }],
   shells: [{ x: 100, y: 200, tower: 0, impact: 10 }],
 }
 shadow('arrow', { ...empty, ...shots }, -145, 100, 4)
 shadow('shell', { ...empty, ...shots }, 166, 100, 13)
+
+const flaming = { ...shots.arrows[0], flaming: true }
+const plainTip = pixel({ ...empty, ...shots }, -148, 100, 17)
+const litTip = pixel({ ...empty, arrows: [flaming] }, -148, 100, 17)
+if (plainTip[3] || litTip[0] < 235 || litTip[1] < 100 || litTip[3] !== 255) failures.push('Missing flame around arrowhead')
+const blast = { ...empty, deaths: new Float64Array([-150, 100, 0, 0, 1]) }
+if (!pixel({ ...blast, tick: 4 }, -137, 100, 6)[3]) failures.push('Missing blast outside the fallen soldier')
+if (pixel({ ...blast, tick: deathTicks }, -137, 100, 6)[3]) failures.push('Blast did not fade')
+for (const kind of ['shieldWall', 'shields', 'reserves', 'sappers'] as const) {
+  const pulse = { ...empty, effects: [{ x: -150, y: 100, tick: 0, kind }] }
+  if (!pixel({ ...pulse, tick: 2 }, -150, 100, 10)[3]) failures.push('Missing effect for ' + kind)
+  if (pixel({ ...pulse, tick: effectTicks }, -150, 100, 10)[3]) failures.push('Stale effect for ' + kind)
+}
+
+const hit = { ...empty, hp: [400, 120], tick: 1 }
+const repaired = { ...hit, hp: [415, 120], tick: 61 }
+if (pixel(empty, 0, 0, 123)[3]) failures.push('Keep bar visible before combat')
+if (!pixel(hit, 0, 0, 123)[3] || readPixel(180, 0, 80)[3]) failures.push('Hit should reveal only the keep bar')
+if (readPixel(0, 0, 128)[3] || readPixel(0, 0, 119)[3]) failures.push('Keep bar extends beyond its frame')
+pixel(repaired, 0, 0, 123)
+if (!pixel({ ...repaired, tick: 90 }, 0, 0, 123)[3]) failures.push('Repair did not extend keep bar visibility')
+if (pixel({ ...repaired, tick: 140 }, 0, 0, 123)[3]) failures.push('Keep bar remained after combat')
+if (!pixel({ ...repaired, hp: [415, 90], tick: 141 }, 180, 0, 80)[3]) failures.push('Missing damaged tower bar')
+if (pixel({ ...empty, sessionId: 2 }, 180, 0, 80)[3]) failures.push('Tower bar carried over on replay')
 
 const ruins = {
   ...empty, hp: [keep.maxHp, 0],
@@ -128,7 +152,12 @@ for (const kind of outposts) {
 scene.resize(view, level)
 
 samples.push(-153, 100, 0, 0, -1, troop.archer, -119, 124, 0, 0, -1, troop.infantry)
-const demo = { ...start, ...shots, count: samples.length / stride, data: new Float32Array(samples), guards: [{ ...start.guards[0], x: 0, y: 78 }] }
+const demo: GameSnapshot = {
+  ...start, ...shots, count: samples.length / stride, data: new Float32Array(samples),
+  guards: [{ ...start.guards[0], x: 0, y: 78 }], arrows: [flaming],
+  deaths: new Float64Array([124, 92, 0, -4, 1]),
+  effects: [{ x: -119, y: 124, tick: -2, kind: 'shieldWall' }],
+}
 scene.draw(view, demo, demo, 1, 0)
 const error = gl.getError()
 if (error) failures.push(`WebGL error ${error}`)

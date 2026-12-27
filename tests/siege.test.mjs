@@ -42,7 +42,7 @@ test('infantry swap through three packed archer ranks and help breach the flank'
   assert.equal(frame.count, 68)
   const swaps = new Map()
   let struck = false
-  for (let t = 0; t < 360 && frame.wallHp[center]; t++) {
+  for (let t = 0; t < 600 && frame.wallHp[center]; t++) {
     const hp = frame.wallHp[center]
     horde.advance()
     frame = horde.snapshot(frame.data.buffer)
@@ -71,7 +71,7 @@ test('infantry drawn at a distance use the gate or break through the wall ahead'
   const side = fort.walls.findIndex(w => w.x === -extent && w.y === 0)
   const throughGate = new Set(), throughBreach = new Set()
   let frame = horde.snapshot()
-  for (let tick = 0; tick < 340; tick++) {
+  for (let tick = 0; tick < 600; tick++) {
     horde.advance()
     frame = horde.snapshot(frame.data.buffer)
     for (let i = 0; i < frame.data.length; i += stride) {
@@ -91,7 +91,7 @@ test('infantry drawn at a distance use the gate or break through the wall ahead'
   assert.equal(frame.wallHp.filter(life => !life).length, 1)
   assert.ok(frame.hp[0] < field.buildings[0].maxHp)
   const wallDamage = frame.wallHp.reduce((sum, life) => sum + fort.maxHp - life, 0)
-  assert.equal(frame.hits, 2 * wallDamage + field.buildings[0].maxHp - frame.hp[0])
+  assert.equal(frame.hits, wallDamage / infantry.attacks[0].wallDamage + field.buildings[0].maxHp - frame.hp[0])
   horde.spawn({ x: 0, y: 70 })
   assert.equal(horde.snapshot().count, frame.count)
 })

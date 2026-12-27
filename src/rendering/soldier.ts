@@ -5,6 +5,7 @@ import { paintBombard, reach, towerY } from './bombard.ts'
 import { paintArchers } from './archer.ts'
 import { armor, paintGuards } from './guard.ts'
 import { paintVanish, vanishBottom } from './vanish.ts'
+import { blast, paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
 import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, paintKeep } from './keep.ts'
@@ -15,13 +16,15 @@ import { castleY, directions, tile, troopFrames } from './troop.ts'
 export { directions }
 export const damageY = Math.max(vanishBottom, towerY + reach.size)
 export const outpostY = { barracks: damageY + 152, workshop: damageY + 304, arsenal: damageY + 456 }
-export const atlasHeight = outpostY.arsenal + 152
+export const abilityY = outpostY.arsenal + 152
+export const atlasHeight = abilityY + blast.size
 const collapseY = castleY + 152
 export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) => ({
   u: (frame % 3) * 144, v: collapseY + Math.floor(frame / 3) * 152,
 }))
-export const bar = { u: 256, v: castleY, width: 82, height: 8 }
-export const guardBar = { u: 352, v: castleY, width: 34, height: bar.height }
+export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
+export const guardBar = { u: 352, v: castleY, width: 34, height: 8, border: 3 }
+export const towerBar = { ...bar, u: 400, width: guardBar.width }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
 // The simulation already holds the destination. Walk opposite half circles around the midpoint.
@@ -39,6 +42,7 @@ export function atlas(): HTMLCanvasElement {
   paintGuards(brush, directions)
   paintEffects(brush)
   paintArchers(brush, directions)
+  paintAbilities(brush, abilityY)
   paintRamparts(brush)
   paintBombard(brush, damageY)
   paintDamageEffects(brush, damageY)
@@ -49,14 +53,17 @@ export function atlas(): HTMLCanvasElement {
   }
   paintShadows(brush)
 
-  for (const { u, v, width, height } of [bar, guardBar]) {
-    box(u, v, width + 6, height + 6, '#282235')
-    box(u + 2, v + 1, width + 2, 1, '#e3b571')
-    box(u + 3, v + 3, width, height, '#593444')
-    box(u + 2, v + height + 4, width + 2, 1, '#9d6349')
-    box(u, v + height + 6, width, height, '#bd263c')
-    box(u, v + height + 6, width, height - 2, '#f44939')
-    box(u, v + height + 6, width, 2, '#ffb56d')
+  for (const { u, v, width, height, border } of [bar, towerBar, guardBar]) {
+    const fillY = v + height + 2 * border
+    box(u, v, width + 2 * border, height + 2 * border, '#282235')
+    if (border === 3) {
+      box(u + 2, v + 1, width + 2, 1, '#e3b571')
+      box(u + 2, fillY - 2, width + 2, 1, '#9d6349')
+    }
+    box(u + border, v + border, width, height, '#593444')
+    box(u, fillY, width, height, '#bd263c')
+    box(u, fillY, width, height * .75, '#f44939')
+    box(u, fillY, width, height / 4, '#ffb56d')
   }
 
   for (let frame = 0; frame < 4; frame++) {

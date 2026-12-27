@@ -3,7 +3,7 @@ import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { bombard } from '../src/content/bombard.ts'
-import { faction, guard, resolveGuard, troop } from '../src/content/creatures.ts'
+import { faction, guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
 import { reach, towerY } from '../src/rendering/bombard.ts'
@@ -408,11 +408,16 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
       stroke.sample({ type: t ? 'move' : 'down', x, y })
       stroke.hold()
       horde.advance()
-      frame = horde.snapshot(frame.data.buffer)
+      const previous = frame
+      frame = horde.snapshot(previous.data.buffer)
       assert.equal(horde.cleared, isVictory(frame))
-      // Collapse removes the remaining sections without scoring hits.
       if (level.fort && frame.hp[level.fort.keep]) {
-        wallHits = frame.wallHp.reduce((sum, hp) => sum + 2 * (level.fort.maxHp - hp), 0)
+        wallHits = frame.wallHp.reduce((sum, hp) => sum + (level.fort.maxHp - hp) / infantry.attacks[0].wallDamage, 0)
+      } else if (level.fort && previous.hp[level.fort.keep]) {
+        // Collapse clears wall HP even if infantry hit a section earlier in this tick.
+        const stoneHits = frame.impacts.bladeStone - previous.impacts.bladeStone
+        const buildingHits = previous.hp.reduce((sum, hp, i) => sum + hp - frame.hp[i], 0)
+        wallHits += stoneHits - buildingHits
       }
       assert.ok(frame.deaths.length <= maxDeaths * deathStride)
       if (frame.guards.every(g => !g.hp) && frame.hp.some(Boolean)) guardFellFirst = true

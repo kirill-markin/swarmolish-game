@@ -119,19 +119,29 @@ function turret(x: number, y: number) {
   return brush.canvas
 }
 
-function gatehouse() {
-  const brush = pixels(144, 152)
-  const { canvas, box, oval } = brush
-  box(72, 4, 3, 22, ink)
-  box(73, 4, 1, 20, '#b57539')
-  oval(73, 4, 2, 2, gold)
+function roofFlag({ box, oval }: Brush) {
+  box(73, 4, 3, 21, ink)
+  box(74, 4, 1, 20, '#edaa52')
+  oval(74, 4, 3, 3, ink)
+  oval(74, 4, 2, 2, gold)
+  box(73, 3, 2, 1, light)
   for (let i = 0; i < 28; i++) {
     const y = Math.round(8 + 1.5 * Math.sin(i / 4))
     const cut = Math.max(0, i - 19)
-    box(75 + i, y, 1, 14 - cut, '#741e38')
-    box(75 + i, y, 1, 11 - cut, i > 10 && i < 18 ? '#bc243d' : '#f14236')
-    box(75 + i, y, 1, 2, '#ff8552')
+    box(76 + i, y, 1, 12 - cut, '#741e38')
+    box(76 + i, y, 1, 10 - cut, i > 10 && i < 18 ? '#bc243d' : '#f14236')
+    box(76 + i, y, 1, 2, '#ff8552')
   }
+  box(71, 23, 7, 4, ink)
+  box(70, 25, 9, 3, ink)
+  box(72, 24, 5, 2, gold)
+  box(72, 24, 2, 1, light)
+  box(71, 26, 7, 1, '#b57539')
+}
+
+function gatehouse() {
+  const brush = pixels(144, 152)
+  const { canvas, box } = brush
   stonework(brush, 100, 98, 23, 35, i => -Math.round(1.42 * i), () => 3)
   for (let i = 2; i >= 0; i--) battlement(brush, 97 + i * 6, 87 - i * 8, 9, 5, 6)
   for (const [x, y] of [[40, 56], [120, 68]]) {
@@ -140,6 +150,7 @@ function gatehouse() {
     spire(brush, x, y - 2, 15)
   }
   hall(brush)
+  roofFlag(brush)
   stonework(brush, 24, 86, 77, 35, pitch, i => i < 20 || i > 60 ? 2 : 1)
   for (let i = 0; i < 77; i++) {
     const y = 80 + pitch(i)

@@ -6,6 +6,7 @@ import { portrait, portraits } from './roster.ts'
 import { bindDebug } from './debug.ts'
 import { generateLevel } from './generation/level.ts'
 import { bindBrush } from './input/brush.ts'
+import { bindDemolitionAudio } from './audio.ts'
 import { createScene } from './rendering/scene.ts'
 import { isVictory, levelViewport, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type View } from './world.ts'
 
@@ -23,6 +24,7 @@ window.addEventListener('error', event => report(event.message))
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+const audio = bindDemolitionAudio()
 const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2d')!
 icon.drawImage(scene.sheet, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
 const number = document.querySelector('#level')!
@@ -110,6 +112,7 @@ function showObjectives(keepCount: number, guardCount: number, towerCount: numbe
 }
 
 function load(next: Level) {
+  audio.stop()
   level = next
   army = armyFor(campaign, rewards)
   resize()
@@ -141,6 +144,7 @@ function jump(number: number) {
 
 function openMenu() {
   stop()
+  audio.stop()
   menu.showModal()
   send({ type: 'pause' })
 }
@@ -154,7 +158,7 @@ document.querySelector('#reset')!.addEventListener('click', reset)
 document.querySelector('#replay')!.addEventListener('click', reset)
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
-  if (e.target instanceof HTMLInputElement) return
+  if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
   if (e.code === 'KeyR') reset()
   if (menu.open || victory.open || e.shiftKey) return
   if (e.code === 'Escape') {
@@ -174,6 +178,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (previous) recycle(previous)
   previous = current
   current = data
+  if (previous && !menu.open) audio.damage(previous.hp, data.hp)
   if (data.wallHp.some((life, i) => !life && previous?.wallHp[i])) refresh()
   received = performance.now()
   if (data.count !== previous?.count) count.textContent = String(data.count)

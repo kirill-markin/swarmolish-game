@@ -1,3 +1,5 @@
+import { ranksFor, type Upgrade } from './progression.ts'
+import { showVictory, victory } from './victory.ts'
 import { assaultSection, protectedGround } from './fort.ts'
 import { troop, type Troop } from './content/creatures.ts'
 import { archerY } from './rendering/archer.ts'
@@ -32,8 +34,7 @@ const hits = document.querySelector('#hits')!
 const hint = document.querySelector('#hint')!
 const action = document.querySelector('#action')!
 const objective = document.querySelector('#objective')!
-const victory = document.querySelector<HTMLElement>('#victory')!
-const nextButton = document.querySelector<HTMLButtonElement>('#next')!
+const rewards = new Map<number, Upgrade>()
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
@@ -100,7 +101,7 @@ function showObjectives(keepCount: number, guardCount: number) {
 function load(next: Level) {
   level = next
   resize()
-  send({ type: 'load', sessionId: ++sessionId, level })
+  send({ type: 'load', sessionId: ++sessionId, level: { ...level, upgrades: ranksFor(rewards) } })
   brushes.hidden = false
   select(selected)
   if (previous) recycle(previous)
@@ -111,8 +112,7 @@ function load(next: Level) {
   count.textContent = casualties.textContent = hits.textContent = '0'
   action.textContent = 'summon'
   hint.classList.remove('playing')
-  victory.hidden = true
-  nextButton.disabled = level.number === Number.MAX_SAFE_INTEGER
+  victory.close()
   canvas.inert = false
   updateDebug?.()
 }
@@ -127,11 +127,9 @@ function jump(number: number) {
 
 document.querySelector('#reset')!.addEventListener('click', reset)
 document.querySelector('#replay')!.addEventListener('click', reset)
-nextButton.addEventListener('click', () => {
-  if (!victory.hidden) jump(level.number + 1)
-})
 window.addEventListener('keydown', e => {
-  if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+  if (e.target instanceof HTMLInputElement && e.target.type !== 'radio') return
   if (e.code === 'KeyR') reset()
   if (brushes.hidden || e.shiftKey) return
   if (e.code === 'Digit1' || e.code === 'Numpad1') select(troop.infantry)
@@ -157,13 +155,17 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
     data.hp.reduce((n, hp) => hp > 0 ? n + 1 : n, 0),
     data.guards.reduce((n, g) => g.hp > 0 ? n + 1 : n, 0),
   )
-  if (victory.hidden && isVictory(data)) {
+  if (!victory.open && isVictory(data)) {
     stop()
     canvas.inert = true
     brushes.hidden = true
-    victory.hidden = false
+    showVictory(level, rewards, choice => {
+      const next = generateLevel(level.seed, level.number + 1)
+      if (choice) rewards.set(level.number, choice)
+      load(next)
+    })
   }
-  hint.classList.toggle('playing', data.count > 0 || !victory.hidden)
+  hint.classList.toggle('playing', data.count > 0 || victory.open)
 }
 
 function render(time: number) {

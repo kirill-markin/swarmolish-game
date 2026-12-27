@@ -86,6 +86,7 @@ export type GameSnapshot = Snapshot & {
   // Keeps followed by all towers, including zeroes for destroyed buildings.
   hp: readonly number[]
   burning: readonly number[] // Remaining fire ticks in building order.
+  repairBudget: readonly number[] // Remaining repair allowance in building order.
   repairs: readonly Repair[] // Latest pulse. Workshop indexes Level.towers, target indexes hp.
   wallHp: readonly number[]
   guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.

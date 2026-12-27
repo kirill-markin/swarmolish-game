@@ -192,9 +192,12 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (previous && !menu.open) audio.damage(previous.hp, data.hp)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i].hp))
-  if (enemiesChanged || (data.casualties && !previous?.casualties)) showObjectives()
-  if (enemiesChanged
-    || data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i].x || g.y !== previous?.guards[i].y))) refresh()
+  const guardsMoved = data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i].x || g.y !== previous?.guards[i].y))
+  // Advice is hidden during combat. Recheck support when the field clears and guards return home.
+  const updateAdvice = !data.count && (previous?.count || guardsMoved
+    || data.repairBudget.some((budget, i) => !budget && previous?.repairBudget[i]))
+  if (enemiesChanged || updateAdvice || (data.casualties && !previous?.casualties)) showObjectives()
+  if (enemiesChanged || guardsMoved) refresh()
   received = performance.now()
   if (data.count !== previous?.count) count.textContent = String(data.count)
   if (data.casualties !== previous?.casualties) casualties.textContent = String(data.casualties)

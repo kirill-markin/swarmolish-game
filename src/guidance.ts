@@ -1,5 +1,5 @@
 import { troop, type Troop } from './content/creatures.ts'
-import { supportingTower } from './simulation/support.ts'
+import { repairAllowance, supportingTower } from './simulation/support.ts'
 import type { GameSnapshot, Level, Tower } from './world.ts'
 
 export function objectives(level: Level, frame: GameSnapshot | undefined) {
@@ -21,14 +21,20 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
   const { keeps, guards, barracks, workshop, arsenal, towers } = left
   const fort = level.fort && frame?.hp[level.fort.keep] !== 0 ? level.fort : undefined
   const bows = roster.includes(troop.archer)
-  if (arsenal && (guards || barracks)) {
+  const hp = frame?.hp ?? [...level.buildings, ...level.towers].map(site => site.maxHp)
+  if (arsenal && level.guards.some((home, i) => {
+    const guard = frame?.guards[i]
+    if (guard?.hp) return supportingTower(level, hp, 'arsenal', guard) >= 0
+    const available = home.reserveFor === undefined ? !frame : hp[level.buildings.length + home.reserveFor]
+    return available && supportingTower(level, hp, 'arsenal', home) >= 0
+  })) {
     return { kind: 'arsenal', action: 'Destroy the arsenal', detail: 'Nearby guards strike faster' }
   }
   if (barracks) return { kind: 'barracks', action: 'Raze the barracks', detail: 'Stop new guards from joining' }
   if (workshop) {
     const sites = [...level.buildings, ...level.towers]
-    const hp = frame?.hp ?? sites.map(site => site.maxHp)
-    if (sites.some((site, i) => hp[i] && supportingTower(level, hp, 'workshop', site) >= 0)) {
+    if (sites.some((site, i) => hp[i] && (frame?.repairBudget[i] ?? repairAllowance(site)) > 0
+      && supportingTower(level, hp, 'workshop', site) >= 0)) {
       return { kind: 'workshop', action: 'Destroy the workshop', detail: 'Cut off nearby repairs' }
     }
   }
@@ -41,7 +47,7 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
   if (fort?.moat) return {
     action: 'Cross the bridge',
     detail: fort.moat !== 'full' ? `Infantry can breach the ${fort.moat} flank`
-      : bows ? 'Archers can shoot across water' : 'Draw infantry by the gate',
+      : bows ? 'Fire through the gate from the bridge' : 'Draw infantry by the gate',
   }
   if (fort) return { action: 'Try the gate or a flank', detail: 'Infantry break through walls slowly' }
   if (level.number === 2 && guards && bows) return { action: 'Draw a line of archers', detail: 'Keep back from the hammer' }

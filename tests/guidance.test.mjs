@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolveGuard, troop } from '../src/content/creatures.ts'
+import { enclose, span } from '../src/fort.ts'
 import { battleHint, objectives } from '../src/guidance.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -41,10 +42,40 @@ test('objectives separate support sites and count only deployed guards, includin
 })
 
 test('workshop advice depends on a surviving building within repair range', () => {
-  const hint = hp => {
-    const frame = { hp, guards: [] }
+  const hint = (hp, repairBudget = [150, 0, 30, 0, 25]) => {
+    const frame = { hp, guards: [], repairBudget }
     return battleHint(level, frame, [troop.infantry], objectives(level, frame))
   }
   assert.equal(hint([600, 1, 120, 0, 0]).detail, 'Cut off nearby repairs')
+  assert.equal(hint([600, 1, 120, 0, 0], [150, 0, 0, 0, 0]).detail, 'Draw troops beside it')
   assert.equal(hint([600, 1, 0, 0, 0]).detail, 'Draw troops beside it')
+})
+
+test('arsenal priority follows deployed guards and available reserve posts', () => {
+  const post = { ...level.guards[0], x: -250 }
+  const map = { ...level, guards: [post] }
+  const hint = frame => battleHint(map, frame, [troop.infantry], objectives(map, frame))
+  assert.equal(hint(undefined).kind, 'barracks')
+  const start = createHorde(map, 1).snapshot()
+  assert.equal(hint(start).kind, 'barracks')
+  const active = { ...start, guards: [{ hp: 1, x: -180, y: 30 }] }
+  assert.equal(hint(active).kind, 'arsenal')
+  assert.equal(hint({ ...active, guards: [{ ...post, hp: 1 }] }).kind, 'barracks')
+})
+
+test('ordinary archers get a reachable firing position on a full moat', () => {
+  for (const offset of [-span, span]) {
+    const keep = { x: 0, y: 0, maxHp: 1 }
+    const fort = { ...enclose(keep, 0, offset, 10), moat: 'full' }
+    const map = { ...level, buildings: [keep], guards: [], towers: [], fort }
+    const tip = battleHint(map, undefined, [troop.infantry, troop.archer], objectives(map))
+    assert.equal(tip.detail, 'Fire through the gate from the bridge')
+    const battle = createHorde(map, 1)
+    battle.select(troop.archer)
+    battle.spawn({ x: fort.gate.x, y: fort.gate.y + 18 })
+    for (let t = 0; t < 45 && !battle.cleared; t++) battle.advance()
+    const frame = battle.snapshot()
+    assert.ok(battle.cleared)
+    assert.equal(frame.data[1], fort.gate.y + 18)
+  }
 })

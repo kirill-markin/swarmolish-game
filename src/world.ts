@@ -64,7 +64,7 @@ export const deathTicks = 18
 export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number }>
 
-export type GameCommand = Brush | { type: 'select', troop: Troop } | { type: 'stop' } | Recycle | { type: 'load', sessionId: number, level: Level }
+export type GameCommand = Brush | { type: 'select', troop: Troop } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
   // Keeps followed by bombard towers, including zeroes for destroyed buildings.

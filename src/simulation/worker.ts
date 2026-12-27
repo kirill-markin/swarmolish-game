@@ -8,6 +8,7 @@ const buffers: ArrayBuffer[] = []
 let pending = 0
 let initial: GameSnapshot | undefined
 let dirty = false
+let paused = false
 
 // Keep the load frame and coalesce later ticks, including victory, until a buffer returns.
 function flush(): void {
@@ -27,6 +28,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       flush()
       break
     case 'load':
+      paused = false
       horde = createHorde(data.level, data.sessionId)
       stroke = createStroke(horde.spawn, data.level)
       initial = horde.snapshot(buffers.pop())
@@ -39,8 +41,15 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'stop':
       stroke?.stop()
       break
+    case 'pause':
+      paused = true
+      stroke?.stop()
+      break
+    case 'resume':
+      paused = false
+      break
     default:
-      if (!horde || horde.cleared) return
+      if (paused || !horde || horde.cleared) return
       stroke?.sample(data)
       if (data.type === 'down') {
         dirty = true
@@ -50,7 +59,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
 }
 
 setInterval(() => {
-  if (!horde || horde.cleared) return
+  if (paused || !horde || horde.cleared) return
   stroke?.hold()
   horde.advance()
   dirty = true

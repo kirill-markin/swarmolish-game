@@ -100,7 +100,7 @@ test('a closing guard repeatedly interrupts shooting until the archer recovers a
   const guards = [{ x: 0, y: 0, creature: guard }]
   const horde = createHorde({ ...field, buildings: [], guards }, 5)
   horde.select(troop.archer)
-  horde.spawn({ x: 58, y: 0 })
+  horde.spawn({ x: 80, y: 0 })
   let retreats = 0, recoveries = 0
   let previous = horde.snapshot()
   for (let t = 0; t < 260; t++) {

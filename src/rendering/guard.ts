@@ -1,145 +1,101 @@
-import { guard, type Guard } from '../content/creatures.ts'
+import type { Guard } from '../content/creatures.ts'
 import { projection, type GuardSnapshot } from '../world.ts'
+import { cleave, glowing, greatsword, silver } from './greatsword.ts'
 import { idlePose } from './idle.ts'
-import type { pixels } from './pixels.ts'
+import { gold, ink, type Brush } from './masonry.ts'
+import { cuirass, greave, helm, mantle, pauldron } from './plate.ts'
 
-type Brush = ReturnType<typeof pixels>
-
-const ink = '#282235', steel = '#514759', glint = '#a6b0c2'
-const red = '#d83238', shade = '#851c36', gold = '#ffcb44', light = '#ffedbf'
-
-// Step, body lift, lean, hammer reach and hammer height above ground.
+// Stride, lift, lean, then grip and point in local (forward, side, height) coordinates.
 const poses = [
-  [0, 0, 0, 26, 34], [0, 1, 0, 26, 36],
-  [0, 2, 1, 26, 35], [5, -1, 2, 23, 32], [0, 2, 1, 26, 34], [-5, -1, 2, 25, 31],
-  [0, -4, 2, 25, 19], [0, 0, -1, 26, 40], [0, 2, -3, 21, 54],
-  [0, 2, -4, 17, 58], [0, -2, 1, 29, 34],
-  [0, -9, 6, 21, 8], [0, -6, 4, 22, 12], [0, -3, 2, 24, 21],
-  [0, -1, 2, 26, 33], [0, -3, 4, 26, 32],
-  [0, 0, 0, 23, 31], [0, 1, 0, 20, 28],
+  [0, 0, 0, 9, 17, 23, 24, 33, 56], [0, 1, 0, 9, 17, 24, 22, 33, 58],
+  [0, 2, 1, 10, 17, 24, 28, 32, 54], [6, -1, 2, 7, 17, 22, 22, 34, 54],
+  [0, 2, 1, 10, 17, 24, 28, 32, 54], [-6, -1, 2, 13, 16, 23, 34, 31, 51],
+  [0, -3, 2, 13, 16, 18, 38, 31, 43], [0, 0, -1, 5, 17, 29, 13, 35, 60],
+  [0, 1, -3, -3, 16, 35, -16, 36, 61], [0, 1, -4, -7, 16, 38, -31, 36, 55],
+  [0, 0, -1, 10, 15, 35, 32, 31, 58], [0, -2, 3, 17, 12, 27, 49, 22, 40],
+  [0, -6, 6, 21, 6, 14, 54, 0, 2], [0, -5, 5, 21, 3, 13, 53, -8, 2],
+  [0, -2, 3, 16, 9, 17, 49, 16, 15],
+  [0, -1, 2, 10, 17, 23, 26, 34, 55], [0, -2, 3, 11, 17, 22, 28, 34, 53],
+  [0, 0, 0, 10, 15, 24, 28, 26, 57], [0, 1, 0, 11, 14, 26, 31, 20, 59],
 ]
-export const armor = { u: 512, width: 96, height: 104, feet: 74, frames: poses.length }
+export const armor = { u: 512, width: 116, height: 114, feet: 72, frames: poses.length }
 
 export function guardFrame(state: GuardSnapshot, attack: Guard['attacks'][0], tick: number) {
   const { attackTick, runPhase } = state
   if (attackTick < 0) {
     if (runPhase >= 0) return 2 + Math.floor(runPhase / 3)
     const pose = idlePose(state.x, state.y, state.idleTicks)
-    return pose ? 13 + pose : Math.floor(tick / 19) % 2
+    return pose ? 14 + pose : Math.floor(tick / 19) % 2
   }
   const age = attackTick - attack.impactTick
   if (age < 0) {
+    if (age >= -2) return 11
+    if (age >= -4) return 10
     const t = attackTick / attack.impactTick
-    return t < 0.2 ? 6 : t < 0.4 ? 7 : t < 0.65 ? 8 : t < 0.85 ? 9 : 10
+    return t < .2 ? 6 : t < .4 ? 7 : t < .65 ? 8 : 9
   }
-  const recovery = age / (attack.ticks - attack.impactTick)
-  return recovery < 0.18 ? 11 : recovery < 0.37 ? 12 : recovery < 0.59 ? 13 : 0
-}
-
-function helm({ box, oval, line }: Brush, x: number, y: number, dx: number, dy: number, flutter: number) {
-  // A swept horsehair crest and the same brass trim as the keep banners.
-  const tail = x - dx * 15, end = y - 11 + flutter - 3 * dy
-  line(x - 3, y - 19, tail - 3, end - 3, ink, 7)
-  line(x - 2, y - 19, tail - 2, end - 4, shade, 5)
-  line(x - 1, y - 19, tail - 1, end - 5, '#ff5739', 3)
-  oval(x, y - 15, 5, 5, ink)
-  oval(x, y - 15, 3, 3, red)
-  box(x - 3, y - 12, 7, 4, gold)
-  oval(x, y, 12, 12, ink)
-  oval(x, y, 10, 10, steel)
-  oval(x - 2, y - 3, 8, 7, '#768095')
-  box(x - 7, y - 7, 7, 2, glint)
-  const nose = x + dx * 6
-  box(nose - 2, y - 10, 4, 10, gold)
-  box(nose - 1, y - 9, 1, 6, light)
-  box(x - 11, y - 4, 23, 3, gold)
-  box(x - 9, y - 4, 10, 1, light)
-  if (dy < -0.5) {
-    box(x - 9, y + 3, 19, 2, ink)
-    box(x - 8, y + 5, 17, 1, glint)
-    return
-  }
-  const face = x + dx * 4
-  box(face - 8, y - 2, 17, 10, ink)
-  for (const side of [-1, 1]) {
-    line(face + side * 2 - 1, y + 1, face + side * 6 - 1, y - 1, '#ff7426', 2)
-    box(face + side * 4 - 1, y, 2, 2, '#fff786')
-    box(face + side * 4 - 1, y + 5, 2, 4, glint)
-  }
-  box(face - 1, y - 3, 3, 12, gold)
-  box(face, y - 2, 1, 5, light)
-}
-
-function maul({ box }: Brush, x: number, y: number, trim: string) {
-  box(x - 11, y - 8, 23, 17, ink)
-  box(x - 9, y - 6, 19, 13, steel)
-  box(x - 9, y - 6, 19, 4, glint)
-  box(x - 9, y - 6, 18, 1, light)
-  for (const side of [-1, 1]) {
-    box(x + side * 8 - 1, y - 6, 3, 13, trim)
-    box(x + side * 8 - 1, y - 6, 3, 3, light)
-  }
-  box(x - 4, y - 3, 9, 9, ink)
-  box(x - 3, y - 2, 7, 7, red)
-  box(x - 1, y, 3, 3, trim)
+  return age < 3 ? 12 : age < 8 ? 13 : age < 14 ? 14 : 0
 }
 
 function pose(brush: Brush, angle: number, frame: number) {
   const { box, line, oval } = brush
   const dx = Math.cos(angle), dy = Math.sin(angle)
-  const [step, lift, lean, reach, height] = poses[frame]
-  const x = dx * lean, y = -24 - lift + dy * lean * projection
-  for (const s of [-1, 1]) {
-    const foot = s * (dx * step - dy * 7)
-    const ground = s * (dy * step + dx * 6) * projection
-    line(x - 5, y + 3, foot - 5, ground - 10, ink, 11)
-    box(foot - 4, ground - 12, 9, 9, steel)
-    box(foot - 4, ground - 11, 9, 2, gold)
-    box(foot - 6 + dx * 2, ground - 6, 13, 8, ink)
-    box(foot - 4 + dx * 2, ground - 5, 9, 4, steel)
-    box(foot - 3 + dx * 2, ground - 5, 5, 1, glint)
+  const [step, lift, lean, grip, side, height] = poses[frame]
+  function project(forward: number, lateral: number, up: number) {
+    return {
+      x: Math.round(dx * forward - dy * lateral),
+      y: Math.round((dy * forward + dx * lateral) * projection - up),
+    }
+  }
+  const { x, y } = project(lean, 0, 25 + lift)
+  const hand = project(grip, side, height)
+  // Keep the raised blade clear of the visor even when it points into the camera.
+  function blade(index: number) {
+    const [, , , , , , forward, lateral, up] = poses[index]
+    if (index >= 12 && index <= 14) {
+      // Finish just off the shoulder when the torso would hide the entire blade.
+      return project(forward, lateral + 19 * Math.max(0, -dy) ** 8, up)
+    }
+    const point = project(forward, lateral, up)
+    const direction = index >= 7 && index <= 11 ? point.x : dx * 24 - dy * 33
+    const extent = Math.max(Math.abs(point.x), 33)
+    return { x: direction < 0 ? -extent : extent, y: Math.max(-65, Math.min(point.y, 3 - up)) }
+  }
+  const tip = blade(frame)
+  const near = dx < 0 ? -1 : 1
+  const stride = step || (frame >= 6 && frame <= 14 ? 4 : 1)
+  const flutter = step / 3 + lift / 2
+
+  function arm(s: number) {
+    const shoulder = project(lean, s * 13, 28 + lift)
+    const fist = s === 1 ? hand : project(lean + 6 - step, -15, 17 + lift)
+    line(shoulder.x - 5, shoulder.y - 5, fist.x - 5, fist.y - 5, ink, 11)
+    line(shoulder.x - 3, shoulder.y - 3, fist.x - 3, fist.y - 3, '#666786', 7)
+    pauldron(brush, shoulder.x, shoulder.y)
+    if (s === 1) {
+      if (frame === 11 || frame === 12) cleave(brush, hand, tip, blade(frame - 1))
+      greatsword(brush, hand, tip, frame >= 9 && frame <= 12 ? glowing : silver)
+    }
+    oval(fist.x, fist.y, 6, 6, ink)
+    oval(fist.x, fist.y, 4, 4, '#545474')
+    box(fist.x - 3, fist.y - 3, 6, 3, '#acbed1')
+    box(fist.x - 3, fist.y - 3, 4, 1, '#e9faff')
+    box(fist.x - 3, fist.y + 2, 6, 1, gold)
   }
 
-  function weapon() {
-    const side = dx < -0.01 ? -1 : 1
-    const offset = height < 15 ? 6 : 20
-    const hx = dx * reach + side * Math.abs(dy) * offset
-    const depth = height < 15 ? reach : Math.min(6, 60 - height)
-    const hy = dy * depth * projection - height
-    const shoulder = x + side * 13
-    const hand = shoulder + (hx - shoulder) / 3
-    const grip = height < 15 ? y - 3 : height > 40 ? y - 9 : y + 7
-    line(shoulder - 5, y - 6, hand - 5, grip - 5, ink, 11)
-    const endX = hand + (hand - hx) / 3, endY = grip + (grip - hy) / 3
-    line(endX - 3, endY - 3, hx - 3, hy - 3, ink, 7)
-    line(endX - 1, endY - 1, hx - 1, hy - 1, '#bb6631', 3)
-    line(endX, endY, hx, hy, gold, 1)
-    oval(hand, grip, 6, 6, ink)
-    oval(hand, grip, 4, 4, steel)
-    box(hand - 3, grip - 3, 6, 2, glint)
-    maul(brush, hx, hy, frame === 9 || frame === 10 ? '#fffca1' : gold)
+  const cape = () => mantle(brush, x, y - 6, dx, dy, Math.abs(step) + lean)
+  if (dy >= 0) cape()
+  for (const s of [-near, near]) {
+    const foot = project(s * stride, s * 7, 0)
+    greave(brush, foot.x, foot.y, dx)
   }
-  const front = dy >= -0.01
-  if (!front) weapon()
-  box(x - 13, y - 10, 27, 24, ink)
-  box(x - 11, y - 8, 23, 20, shade)
-  box(x - 10, y - 7, 17, 18, red)
-  box(x - 11, y + 5, 23, 4, ink)
-  box(x + dx * 7 - 3, y + 4, 7, 6, gold)
-  box(x + dx * 7 - 1, y + 5, 3, 3, shade)
-  for (const s of [-1, 1]) {
-    const arm = x + s * (10 + 5 * Math.abs(dy)), top = y - 4 + s * dx * 4
-    oval(arm, top + 8, 6, 7, ink)
-    box(arm - 4, top + 8, 9, 4, steel)
-    oval(arm, top, 9, 9, ink)
-    oval(arm, top, 7, 7, shade)
-    oval(arm - 1, top - 2, 6, 5, red)
-    box(arm - 4, top - 5, 6, 2, '#ff8552')
-    box(arm - 7, top + 2, 15, 3, gold)
-    box(arm - 6, top + 2, 7, 1, light)
-  }
-  helm(brush, x + dx * 2, y + 44 - guard.appearance.height, dx, dy, step / 2 + lift / 3)
-  if (front) weapon()
+  const behind = (s: number) => s * dx + dy * .7 < -.1
+  for (const s of [-near, near]) if (behind(s)) arm(s)
+  cuirass(brush, x, y, dx, dy)
+  if (dy < 0) cape()
+  for (const s of [-near, near]) if (!behind(s)) arm(s)
+  const look = angle + (frame === 15 ? .35 : frame === 16 ? .75 : 0)
+  helm(brush, x + Math.round(dx * 2), y - 16, Math.cos(look), Math.sin(look), flutter)
 }
 
 export function paintGuards(brush: Brush, directions: number) {
@@ -155,13 +111,9 @@ export function paintGuards(brush: Brush, directions: number) {
 }
 
 export function fallenGuard(brush: Brush, frame: number) {
-  const { oval, box, line } = brush
   const drop = [0, 9, 21, 28, 27, 30][frame]
-  oval(-3, -18 + drop / 2, 16, 11, ink)
-  oval(-3, -18 + drop / 2, 14, 9, shade)
-  box(-13, -22 + drop / 2, 21, 6, red)
-  box(-15, -16 + drop / 2, 25, 3, gold)
-  line(1, -6, 24, -23 + drop * 0.6, ink, 5)
-  maul(brush, 23, -25 + drop * 0.6, gold)
-  helm(brush, -frame * 4, -39 + drop, -0.7, 0.7, frame)
+  mantle(brush, -3, -34 + drop / 2, 0, -1, 0)
+  pauldron(brush, 8, -20 + drop / 2)
+  greatsword(brush, { x: 7, y: -11 + drop / 3 }, { x: 34, y: -32 + drop }, silver)
+  helm(brush, -frame * 4, -37 + drop, -.7, .7, frame)
 }

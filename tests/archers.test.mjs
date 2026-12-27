@@ -6,7 +6,7 @@ import { enclose } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { passTicks, radius, stride, towerRadius } from '../src/world.ts'
+import { crossingTicks, passTicks, radius, stride, towerRadius } from '../src/world.ts'
 
 const field = generateLevel(42, 1)
 const bow = archer.attacks[0]
@@ -122,6 +122,56 @@ test('a closing guard repeatedly interrupts shooting until the archer recovers a
   }
   assert.ok(recoveries >= 2)
   assert.ok(previous.hits >= 2)
+})
+
+test('a rear archer runs through three firing ranks without interrupting their volley', () => {
+  const horde = createHorde(field, 8)
+  horde.select(troop.archer)
+  const front = [119, 109.75, 100.5]
+  for (const y of front) horde.spawn({ x: 0, y })
+  horde.spawn({ x: 0, y: 128.25 })
+  horde.advance()
+  const rear = front.length * stride
+  const { data } = horde.snapshot()
+  const angle = data[rear + 2], distance = data[rear + 3]
+  const duration = crossingTicks(distance)
+  assert.ok(distance < 0 && duration > 1)
+  const y = data[rear + 1]
+  assert.ok(y < front[2] && y - towerRadius - radius >= bow.resumeRange)
+  assert.ok(Math.abs(y + passOffset(angle, distance, 0, 1) - 128.25) < 0.001)
+  assert.equal(passOffset(angle, distance, duration, 1), 0)
+
+  for (let t = 0; t <= duration; t++) {
+    const frame = horde.snapshot()
+    for (let k = 0; k < front.length; k++) {
+      assert.equal(frame.data[k * stride + 1], front[k])
+      assert.equal(frame.data[k * stride + 4], (k + t) % bow.ticks)
+    }
+    assert.equal(frame.data[rear + 1], y)
+    assert.equal(frame.data[rear + 4] >= 0, t === duration)
+    horde.advance()
+  }
+  for (let t = 0; t < bow.impactTick; t++) horde.advance()
+  assert.equal(horde.snapshot().hits, 4)
+})
+
+test('an archer waits for infantry in the middle of the ranks to clear the way', () => {
+  const horde = createHorde(field, 9)
+  horde.select(troop.archer)
+  horde.spawn({ x: 0, y: 119 })
+  horde.select(troop.infantry)
+  horde.spawn({ x: 0, y: 109.75 })
+  horde.select(troop.archer)
+  horde.spawn({ x: 0, y: 100.5 })
+  horde.spawn({ x: 0, y: 128.25 })
+  horde.advance()
+  const { data } = horde.snapshot()
+  assert.ok(data[3 * stride + 1] > data[1])
+  assert.equal(data[3 * stride + 4], -1)
+  for (let t = 0; t < 45; t++) horde.advance()
+  const end = horde.snapshot()
+  assert.ok(end.data[3 * stride + 4] >= 0)
+  assert.ok(end.data[stride + 4] >= 0)
 })
 
 test('infantry pass two ranks of archers at a narrow gate without fighting during the exchange', () => {

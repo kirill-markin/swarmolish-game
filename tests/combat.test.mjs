@@ -2,10 +2,13 @@ import assert from 'node:assert/strict'
 import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
+import { bombard } from '../src/content/bombard.ts'
 import { faction, guard, resolveGuard } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
+import { abilities } from '../src/progression.ts'
+import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
 import { armor } from '../src/rendering/guard.ts'
-import { ring } from '../src/rendering/effects.ts'
+import { wallY } from '../src/rendering/rampart.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
@@ -156,6 +159,33 @@ test('reinforcements surround a pursuing guard after its area strike', () => {
     if (casualties && g.x > 0 && largestAttackGap(data, g) < Math.PI / 2) return
   }
   assert.fail('The guard still had an open flank')
+})
+
+test('a guard advances one unit per tick and hits troops up to 29 units away', () => {
+  const horde = createHorde(post, 18)
+  horde.spawn({ x: 24, y: 0 })
+  horde.advance()
+  assert.equal(horde.snapshot().guards[0].x, 1)
+  for (let t = 0; t < guard.attacks[0].impactTick; t++) horde.advance()
+  for (const y of [29, -30]) horde.spawn({ x: 1, y })
+  horde.advance()
+  const impact = horde.snapshot()
+  assert.equal(impact.casualties, 2)
+  assert.equal(impact.count, 1)
+  assert.ok(impact.data[1] < 0)
+})
+
+test('Last blast, guard strikes and bombard impacts fit between death sprites, guards and walls', () => {
+  const radii = [abilities.lastBlast.radius, guard.attacks[0].areaRadius, 30, 31, 32, bombard.blastRadius]
+  let end = infantryDeath.v + infantryDeath.height
+  for (const radius of radii) {
+    assert.ok(ringRow(radius) >= end)
+    end = ringRow(radius) + ring.height
+  }
+  assert.ok(end <= wallY)
+  assert.ok(6 * ring.width <= armor.u)
+  assert.ok(ring.width / 2 >= bombard.blastRadius + 2)
+  assert.ok(ring.height / 2 >= Math.round(bombard.blastRadius * projection) + 2)
 })
 
 test('a guard pursues, winds up, wipes out a pair and goes home wounded before reinforcements arrive', () => {

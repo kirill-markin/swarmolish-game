@@ -1,25 +1,65 @@
 import { pixels, random } from './pixels.ts'
-import { projection, type View } from '../world.ts'
+import { projection, type Point, type View } from '../world.ts'
 
-export function field({ w, h, cx, cy }: View): HTMLCanvasElement {
-  const { canvas, box, oval, line } = pixels(w, h)
-  const rand = random(145)
-  const grass = ['#76ae46', '#80b64b', '#8abc4e', '#92c451', '#98c956']
-  const earth = ['#b28249', '#cea056', '#dcae62', '#e4bb70', '#eaca7a']
-  // Broad patches of turf, then winding paths with broken grassy edges.
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const dx = x - cx
+function trails(w: number, h: number, sites: readonly Point[], rand: ReturnType<typeof random>) {
+  const distance = new Float32Array(w * h).fill(Infinity)
+  function stamp(cx: number, cy: number, radius: number) {
+    const reach = radius + 32
+    for (let y = Math.max(0, Math.floor(cy - reach)); y <= cy + reach && y < h; y++) {
       const dy = (y - cy) / projection
-      const patch = Math.sin(x / 30 + y / 16) + Math.cos(x / 19 - y / 12) + Math.cos(x / 9 + Math.cos(y / 8))
-      const trail = Math.min(Math.hypot(dx, dy) - 48,
-        Math.abs(dy + Math.abs(dx) * 0.47 + 11 * Math.sin(dx / 44)),
-        dy > 0 ? Math.abs(dx - Math.sin(dy / 32) * 12) - 3 : Infinity)
-      const edge = trail + patch * 1.5 + rand(5)
-      const tone = Math.max(0, Math.min(4, Math.floor(2.4 + patch * 0.58 + rand(5) * 0.12)))
-      box(x, y, 1, 1, edge < 15 ? earth[edge > 11 ? 1 : tone] : grass[tone])
+      for (let x = Math.max(0, Math.floor(cx - reach)); x <= cx + reach && x < w; x++) {
+        const dx = x - cx
+        const i = y * w + x
+        distance[i] = Math.min(distance[i], Math.sqrt(dx * dx + dy * dy) - radius)
+      }
     }
   }
+  function path(from: Point, to: Point) {
+    const dx = to.x - from.x, dy = to.y - from.y
+    const length = Math.hypot(dx, dy)
+    const phase = rand(628) / 100
+    for (let d = 0; d < length; d += 5) {
+      const bend = 10 * Math.sin(d / 35 + phase)
+      stamp(from.x + (dx * d - dy * bend) / length, from.y + (dy * d + dx * bend) / length, 0)
+    }
+  }
+
+  for (const site of sites) stamp(site.x, site.y, 48)
+  const left = sites.reduce((a, b) => a.x < b.x ? a : b)
+  const right = sites.reduce((a, b) => a.x > b.x ? a : b)
+  const gate = sites.reduce((a, b) => a.y > b.y ? a : b)
+  path(left, { x: -24, y: left.y - left.x * 0.34 })
+  path(right, { x: w + 24, y: right.y - (w - right.x) * 0.34 })
+  path(gate, { x: gate.x, y: h + 24 })
+  for (let i = 1; i < sites.length; i++) {
+    const site = sites[i]
+    const length = (p: Point) => Math.hypot(site.x - p.x, site.y - p.y)
+    path(site, sites.slice(0, i).reduce((a, b) => length(a) < length(b) ? a : b))
+  }
+  return distance
+}
+
+export function field({ w, h }: View, sites: readonly Point[], seed: number): HTMLCanvasElement {
+  const { canvas, ctx, box, oval, line } = pixels(w, h)
+  const rand = random(seed)
+  const trail = trails(w, h, sites, rand)
+  const grass = [0x76ae46, 0x80b64b, 0x8abc4e, 0x92c451, 0x98c956]
+  const earth = [0xb28249, 0xcea056, 0xdcae62, 0xe4bb70, 0xeaca7a]
+  const turf = ctx.createImageData(w, h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x
+      const patch = Math.sin(x / 30 + y / 16) + Math.cos(x / 19 - y / 12) + Math.cos(x / 9 + Math.cos(y / 8))
+      const edge = trail[i] + patch * 1.5 + rand(5)
+      const tone = Math.max(0, Math.min(4, Math.floor(2.4 + patch * 0.58 + rand(5) * 0.12)))
+      const color = edge < 15 ? earth[edge > 11 ? 1 : tone] : grass[tone]
+      turf.data[i * 4] = color >> 16
+      turf.data[i * 4 + 1] = (color >> 8) & 255
+      turf.data[i * 4 + 2] = color & 255
+      turf.data[i * 4 + 3] = 255
+    }
+  }
+  ctx.putImageData(turf, 0, 0)
   for (let i = 0; i < w * h / 20; i++) {
     const x = rand(w), y = rand(h)
     box(x, y, 1 + rand(4), 1, rand(2) ? '#faffab2a' : '#3149201c')
@@ -50,9 +90,7 @@ export function field({ w, h, cx, cy }: View): HTMLCanvasElement {
   }
   for (let i = 0; i < w * h / 190; i++) {
     const x = rand(w), y = rand(h)
-    const dx = x - cx, dy = (y - cy) / projection
-    if (Math.hypot(dx, dy) < 70 || Math.abs(dy + Math.abs(dx) * 0.47 + 11 * Math.sin(dx / 44)) < 18 ||
-      (dy > 0 && Math.abs(dx - Math.sin(dy / 32) * 12) < 20)) continue
+    if (trail[y * w + x] < 22) continue
     for (let j = 0; j < 3; j++) {
       const px = x + rand(11), py = y + rand(6)
       line(px, py, px + rand(3) - 1, py - 1 - rand(3), rand(2) ? '#619b39' : '#70aa3e', 1)
@@ -75,12 +113,12 @@ export function field({ w, h, cx, cy }: View): HTMLCanvasElement {
       const depth = Math.min(x, w - x, y, h - y)
       const corner = Math.min(x, w - x) + Math.min(y, h - y)
       if (depth > 4 + rand(16) && corner > 48 + rand(35)) continue
-      if (Math.abs(x - cx) < 36 || Math.abs(y - cy + Math.abs(x - cx) * 0.32) < 21) continue
+      const edgeX = Math.max(0, Math.min(w - 1, x))
+      const edgeY = Math.max(0, Math.min(h - 1, y))
+      if (trail[edgeY * w + edgeX] < 30) continue
       if (rand(7) === 0) rock(x, y, 5 + rand(6))
       else bush(x + rand(6), y + rand(7), 6 + rand(12))
     }
   }
-  oval(cx + 6, cy + 6, 57, 28, '#593e3780')
-  oval(cx, cy + 4, 50, 26, '#392c3280')
   return canvas
 }

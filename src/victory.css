@@ -38,10 +38,13 @@
   max-width: 232px;
   flex-direction: column;
   gap: 7px;
-  padding: 16px 4px;
+  padding: 16px 10px;
   font-size: clamp(17px, 3vw, 22px);
 }
-.reward svg { width: 52px; margin-bottom: 5px; filter: drop-shadow(0 3px #181925); }
+.reward :is(svg, canvas) { width: 52px; margin-bottom: 5px; filter: drop-shadow(0 3px #181925); }
+.reward.locked { cursor: default; background: #282432; color: #c2b5ae; border-color: #76605b; }
+.reward.locked .reward-name { color: inherit; }
+.reward-description { line-height: 1.05; }
 .reward-name { color: #ffda75; font-size: 1.38em; }
 .reward-values { font-size: 1.25em; }
 .reward-values b { color: #68f5d3; }
@@ -58,7 +61,7 @@
   background: #201d2b;
 }
 .reward input:checked { background: #ffcd55; box-shadow: inset 0 0 0 2px #302734; border-color: #ffe797; }
-.reward:hover { background: #49353c; }
+.reward:not(.locked):hover { background: #49353c; }
 .reward:has(:checked) {
   border-color: #ffdc72;
   background: #593e38;
@@ -79,8 +82,9 @@
     text-align: left;
     font-size: 17px;
   }
-  .reward svg { grid-area: 1 / 1 / 3; width: 38px; margin: 0; }
+  .reward :is(svg, canvas) { grid-area: 1 / 1 / 3; width: 38px; margin: 0; }
   .reward-name { grid-area: 1 / 2 / 2 / 4; }
+  .reward:not(.training) span:not(.reward-name) { grid-area: 2 / 2 / 3 / 4; }
   .reward-values { grid-area: 2 / 3; white-space: nowrap; text-align: right; font-size: 18px; }
   .reward small { grid-area: 1 / 3; justify-self: end; margin-right: 22px; }
   .reward input { top: 14px; }
@@ -91,5 +95,5 @@
   #rewards, .victory-actions, #army { margin-top: 12px; }
   #army { font-size: 16px; }
   .reward { padding-block: 6px; gap: 3px; font-size: 17px; }
-  .reward svg { width: 30px; margin: 0; }
+  .reward :is(svg, canvas) { width: 30px; margin: 0; }
 }

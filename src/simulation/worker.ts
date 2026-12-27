@@ -3,7 +3,7 @@ import { createHorde } from './horde.ts'
 import { createStroke } from './stroke.ts'
 
 let horde: ReturnType<typeof createHorde> | undefined
-const stroke = createStroke(point => horde?.spawn(point))
+let stroke: ReturnType<typeof createStroke> | undefined
 const buffers: ArrayBuffer[] = []
 let pending = 0
 let initial: GameSnapshot | undefined
@@ -27,8 +27,8 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       flush()
       break
     case 'load':
-      stroke.stop()
       horde = createHorde(data.level, data.sessionId)
+      stroke = createStroke(horde.spawn, data.level)
       initial = horde.snapshot(buffers.pop())
       dirty = false
       flush()
@@ -37,11 +37,11 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       horde?.select(data.troop)
       break
     case 'stop':
-      stroke.stop()
+      stroke?.stop()
       break
     default:
       if (!horde || horde.cleared) return
-      stroke.sample(data)
+      stroke?.sample(data)
       if (data.type === 'down') {
         dirty = true
         flush()
@@ -51,7 +51,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
 
 setInterval(() => {
   if (!horde || horde.cleared) return
-  stroke.hold()
+  stroke?.hold()
   horde.advance()
   dirty = true
   flush()

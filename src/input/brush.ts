@@ -1,9 +1,11 @@
+import { lineLength } from '../lesson.ts'
 import { eraserRadius, projection, radius, type GameCommand, type Point, type View } from '../world.ts'
 
-export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, preview: (p: Point) => string, send: (cmd: GameCommand) => void) {
+export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, preview: (p: Point) => string, send: (cmd: GameCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
   let hovered: Point | undefined
+  let start: Point | undefined
 
   function inside(e: PointerEvent) {
     return e.clientX >= 0 && e.clientX < innerWidth && e.clientY >= 0 && e.clientY < innerHeight
@@ -27,6 +29,12 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
     cursor.style.left = e.clientX + 'px'
     cursor.style.top = e.clientY + 'px'
   }
+  // Measure from the first open ground so blocked strokes and small shakes do not count as a line.
+  function measure(p: Point) {
+    if (preview(p)) return
+    start ??= p
+    if (Math.hypot(p.x - start.x, p.y - start.y) >= lineLength) onLine()
+  }
   function stop() {
     hovered = undefined
     cursor.classList.remove('tracking')
@@ -41,6 +49,8 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
     canvas.setPointerCapture(e.pointerId)
     active = e.pointerId
     send({ type: 'down', ...point(e) })
+    start = undefined
+    measure(point(e))
   }
   canvas.onpointermove = e => {
     if (active !== null && active !== e.pointerId) return
@@ -52,6 +62,7 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
       send({ type: 'move', ...point(sample) })
     }
     send({ type: 'move', ...point(e) })
+    measure(point(e))
   }
   canvas.onpointerup = e => {
     if (active !== e.pointerId) return

@@ -64,10 +64,30 @@ button:active { transform: translateY(3px); }
   line-height: 1;
   transition: opacity .3s;
 }
-#hint svg { width: 17px; flex: none; }
-#hint:has(#signal:not([hidden])) svg { display: none; }
+#demo { position: relative; flex: none; }
+#demo div { display: none; }
+#demo img { display: block; width: 1.1em; }
+#hint:has(#signal:not([hidden])) #demo { display: none; }
+.lesson #demo div { display: flex; }
+#demo canvas { width: 1.3em; }
+#demo canvas + canvas { margin-left: -.55em; }
+.lesson #demo img { position: absolute; left: .4em; top: .55em; transform: translateX(3em); }
+@media (prefers-reduced-motion: no-preference) {
+  .lesson #demo canvas { opacity: 0; animation: muster 2.4s infinite; }
+  .lesson #demo img { animation: sweep 2.4s linear infinite; }
+}
+@keyframes muster {
+  0%, 58% { opacity: 1; }
+  59%, 100% { opacity: 0; }
+}
+@keyframes sweep {
+  from { transform: none; }
+  42%, 60% { transform: translateX(3em); opacity: 1; }
+  70%, to { transform: translateX(3em); opacity: 0; }
+}
 #signal { width: 1.4em; flex: none; }
 #objective { margin-top: 2px; }
+#objective:empty { display: none; }
 #hint[hidden], #hint.playing { opacity: 0; visibility: hidden; }
 h2 { font-size: 56px; }
 .victory-actions button { padding: 0 22px; }

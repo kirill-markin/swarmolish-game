@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { bombard } from '../src/content/bombard.ts'
 import { infantry } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { isVictory, levelViewport, projection, radius, towerRadius } from '../src/world.ts'
@@ -33,7 +34,7 @@ test('replay depends only on run seed and level, including after resizing', () =
   const saved = JSON.parse(JSON.stringify(level))
   assert.equal(saved.seed, 42)
   assert.equal(saved.number, 25)
-  assert.equal(saved.version, 3)
+  assert.equal(saved.version, 4)
   for (const [w, h] of screens) levelViewport(w, h, level)
   assert.deepEqual(level, saved)
   assert.notDeepEqual(generateLevel(43, 25).buildings, saved.buildings)
@@ -92,6 +93,12 @@ function checkScreen(level, width, height) {
     assert.ok((y - 115 - 16) * height / h >= top)
     assert.ok((y + 37) * height / h <= bottom)
   }
+  for (const t of level.towers) {
+    const feet = Math.round(cy + t.y * projection)
+    assert.ok(Math.abs(t.x) + 27 <= w / 2)
+    assert.ok((feet - 88) * height / h >= top)
+    assert.ok((feet + 16) * height / h <= bottom)
+  }
   for (const { x, y, creature } of level.guards) {
     const feet = Math.round(cy + y * projection)
     const extent = creature.attacks[0].areaRadius
@@ -122,10 +129,10 @@ test('combined target HP rises, dips and reaches higher peaks until capped', () 
         const level = generateLevel(seed, n)
         counts.add(level.buildings.length)
         sizes.add(level.width)
-        const work = level.buildings.reduce((sum, b) => sum + b.maxHp, 0)
+        const work = [...level.buildings, ...level.towers].reduce((sum, b) => sum + b.maxHp, 0)
           + level.guards.reduce((sum, g) => sum + g.creature.body.maxHp, 0)
         if (n === first && peak) assert.ok(work < 0.75 * peak)
-        assert.ok(work > previous && work <= 4 * 1000 + 7 * 360)
+        assert.ok(work > previous && work <= 4 * 1000 + 7 * 360 + 2 * bombard.maxHp)
         previous = work
       }
       if (first <= 21) assert.ok(previous > peak)

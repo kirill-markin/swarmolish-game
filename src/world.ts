@@ -39,6 +39,7 @@ export type Level = Readonly<{
   height: number
   fort?: Fort
   buildings: readonly Building[]
+  towers: readonly Building[]
   guards: readonly GuardHome[]
 }>
 
@@ -54,16 +55,18 @@ export const deathStride = 4
 export const maxDeaths = 128
 export const deathTicks = 18
 
+export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number }>
 
 export type GameCommand = Brush | { type: 'select', troop: Troop } | { type: 'stop' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
-  // In level order, including zeroes for destroyed keeps.
+  // Keeps followed by bombard towers, including zeroes for destroyed buildings.
   hp: readonly number[]
   wallHp: readonly number[]
   guards: readonly GuardSnapshot[] // Level order, including dead guards at zero HP.
   arrows: readonly Arrow[]
+  shells: readonly Shell[]
   casualties: number // Troops lost since load.
   rosterRevision: number // Advance on troop death, even if a spawn restores count.
   // Oldest first, age < deathTicks. Each entry is x, y, faction, tick.

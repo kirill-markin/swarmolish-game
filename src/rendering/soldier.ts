@@ -7,9 +7,15 @@ import { armor, paintGuards } from './guard.ts'
 import { paintVanish, vanishBottom } from './vanish.ts'
 import { paintEffects } from './effects.ts'
 import { pixels } from './pixels.ts'
-import { collapse, collapseFrames, keep } from './keep.ts'
+import { collapse, collapseFrames, paintKeep } from './keep.ts'
+import { paintOutposts } from './outposts.ts'
+import { paintDamageEffects } from './damage.ts'
 import { castleY, directions, tile, troopFrames } from './troop.ts'
 
+export { directions }
+export const damageY = Math.max(vanishBottom, towerY + reach.size)
+export const outpostY = { barracks: damageY + 152, workshop: damageY + 304, arsenal: damageY + 456 }
+export const atlasHeight = outpostY.arsenal + 152
 const collapseY = castleY + 152
 export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) => ({
   u: (frame % 3) * 144, v: collapseY + Math.floor(frame / 3) * 152,
@@ -28,17 +34,18 @@ export function passOffset(angle: number, distance: number, age: number, axis: 0
 }
 
 export function atlas(): HTMLCanvasElement {
-  const brush = pixels(armor.u + directions * armor.width, Math.max(vanishBottom, towerY + reach.size))
+  const brush = pixels(armor.u + directions * armor.width, atlasHeight)
   const { ctx, canvas, box, line, oval } = brush
   paintGuards(brush, directions)
   paintEffects(brush)
   paintArchers(brush, directions)
   paintRamparts(brush)
-  paintBombard(brush)
-  const castle = keep()
-  for (const { image } of castle) ctx.drawImage(image, 0, castleY)
+  paintBombard(brush, damageY)
+  paintDamageEffects(brush, damageY)
+  paintOutposts(brush, outpostY)
+  const damaged = paintKeep(ctx, castleY, damageY)
   for (const [frame, { u, v }] of collapseTiles.entries()) {
-    ctx.drawImage(collapse(castle, frame), u, v)
+    ctx.drawImage(collapse(damaged, frame), u, v)
   }
   paintShadows(brush)
 

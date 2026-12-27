@@ -1,6 +1,7 @@
 import { shadowInk } from './lighting.ts'
 import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
 import { pixels, random } from './pixels.ts'
+import { breakTop, crack, paintDamage, stones } from './damage.ts'
 
 const pitch = (i: number) => Math.round(i / 6)
 
@@ -152,17 +153,59 @@ function gatehouse() {
   return canvas
 }
 
-export function keep() {
+export function paintKeep(ctx: CanvasRenderingContext2D, castleY: number, damageY: number) {
+  const center = gatehouse(), left = turret(24, 75), right = turret(100, 87)
+  for (const image of [center, left, right]) ctx.drawImage(image, 0, castleY)
+
+  // Layer each stage in the same order as the intact keep. The ruins fall independently.
+  const gate = paintDamage(ctx, center, 0, damageY, [
+    tile => crack(tile, 48, 85, 1),
+    tile => {
+      tile.ctx.clearRect(70, 0, 34, 23)
+      crack(tile, 63, 58, 1)
+      stones(tile, 47, 126)
+    },
+    tile => {
+      tile.ctx.clearRect(0, 0, 29, 69)
+      tile.ctx.clearRect(129, 0, 15, 80)
+      breakTop(tile, 29, [69, 72, 67, 64, 61, 58, 64, 69, 72, 71, 66, 66, 61, 58, 60, 67, 74, 77, 73, 70])
+      crack(tile, 76, 96, -1)
+      stones(tile, 57, 136)
+    },
+  ])
+  const west = paintDamage(ctx, left, 0, damageY, [
+    tile => {
+      crack(tile, 20, 86, 1)
+      stones(tile, 26, 126)
+    },
+    tile => {
+      tile.ctx.clearRect(0, 0, 144, 82)
+      breakTop(tile, 9, [82, 87, 91, 91, 85, 82])
+    },
+    tile => {
+      breakTop(tile, 9, [92, 96, 93, 98, 97, 90])
+      stones(tile, 18, 121)
+    },
+  ])
+  const east = paintDamage(ctx, right, 0, damageY, [
+    tile => crack(tile, 104, 98, -1),
+    tile => stones(tile, 107, 136),
+    tile => {
+      tile.ctx.clearRect(0, 0, 144, 94)
+      breakTop(tile, 85, [94, 97, 103, 101, 96, 95])
+      crack(tile, 95, 106, 1)
+    },
+  ])
   return [
-    { image: gatehouse(), delay: 1, drift: 0 },
-    { image: turret(24, 75), delay: 0, drift: -1 },
-    { image: turret(100, 87), delay: 0.5, drift: 1 },
+    { image: gate, delay: 1, drift: 0 },
+    { image: west, delay: 0, drift: -1 },
+    { image: east, delay: 0.5, drift: 1 },
   ]
 }
 
 export const collapseFrames = 9
 
-export function collapse(parts: ReturnType<typeof keep>, frame: number): HTMLCanvasElement {
+export function collapse(parts: ReturnType<typeof paintKeep>, frame: number): HTMLCanvasElement {
   const { canvas, ctx, box, oval, line } = pixels(144, 152)
   const rand = random(83)
   const ink = '#392d3e', stone = ['#89737a', '#b39886', '#d2b798', '#a28b86']

@@ -3,14 +3,60 @@ import { radius, type Level, type Point } from './world.ts'
 export const span = 36
 export const extent = 2.5 * span
 export const thickness = 10
+const innerBank = extent + 6
+export const outerBank = innerBank + 24
 
 export type Wall = Readonly<Point & { vertical: boolean }>
 export type Fort = Readonly<{
   keep: number
+  moat?: 'full' | 'left' | 'right'
   gate: Point
   walls: readonly Wall[]
   maxHp: number
 }>
+
+type Bounds = Readonly<{ left: number, right: number, top: number, bottom: number }>
+export type Moat = Readonly<{ water: readonly Bounds[], bridge: Bounds }>
+
+export function moatGeometry(fort: Fort, center: Point): Moat | undefined {
+  if (!fort.moat) return
+  const left = center.x - outerBank, right = center.x + outerBank
+  const top = center.y - innerBank, bottom = center.y + innerBank
+  const bridge = {
+    left: fort.gate.x - span / 2, right: fort.gate.x + span / 2,
+    top: bottom, bottom: center.y + outerBank,
+  }
+  const water = [
+    { left, right, top: center.y - outerBank, bottom: top },
+    { left, right: bridge.left, top: bottom, bottom: bridge.bottom },
+    { left: bridge.right, right, top: bottom, bottom: bridge.bottom },
+  ]
+  if (fort.moat !== 'left') water.push({ left, right: center.x - innerBank, top, bottom })
+  if (fort.moat !== 'right') water.push({ left: center.x + innerBank, right, top, bottom })
+  return { water, bridge }
+}
+
+export function overlapsWater(moat: Moat, x: number, y: number, size: number): boolean {
+  return crossesWater(moat, x, y, x, y, size)
+}
+
+export function crossesWater(moat: Moat, x: number, y: number, toX: number, toY: number, size: number): boolean {
+  const dx = toX - x, dy = toY - y
+  for (const bank of moat.water) {
+    const left = bank.left - size, right = bank.right + size
+    const top = bank.top - size, bottom = bank.bottom + size
+    if ((x <= left && toX <= left) || (x >= right && toX >= right)
+      || (y <= top && toY <= top) || (y >= bottom && toY >= bottom)) continue
+    if (!dx || !dy) return true
+    // A diagonal cuts the inflated rectangle only while both axis intervals overlap.
+    const startX = ((dx > 0 ? left : right) - x) / dx
+    const endX = ((dx > 0 ? right : left) - x) / dx
+    const startY = ((dy > 0 ? top : bottom) - y) / dy
+    const endY = ((dy > 0 ? bottom : top) - y) / dy
+    if (startX < endY && startY < endX) return true
+  }
+  return false
+}
 
 export function enclose(center: Point, keep: number, gateOffset: number, maxHp: number): Fort {
   const gate = { x: center.x + gateOffset, y: center.y + extent }

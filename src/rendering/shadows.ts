@@ -22,6 +22,7 @@ export const shade = {
   wall: tile(104, gateY, 50, 20, 19, 6),
   side: tile(154, gateY, 30, 36, 9, 15),
   gate: tile(184, gateY, 74, 22, 32, 6),
+  outpost: tile(258, gateY, 68, 34, 26, 12),
   vanish: squash.map((_, i) => tile(104 + i * 20, gateY + 36, 20, 12, 6, 3)),
   arrows: Array.from({ length: directions }, (_, i) => tile((directions + i) * arrowSize, arrowY, arrowSize, arrowSize, 8, 8)),
   fallenGuard: Array.from({ length: deathFrames }, (_, i) => tile(240 + i * 44, castleY + 110, 44, 18, 21, 7)),
@@ -71,6 +72,10 @@ export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
     column(brush, 0, 0, 16, 60)
   })
   stamp(shade.tower, .29, ({ oval }) => oval(1, 1, 23, 13, shadowInk))
+  stamp(shade.outpost, .35, ({ box }) => {
+    for (let h = 0; h <= 36; h++) box(castX(h) - 24, castY(h) - 10, 49, 21, shadowInk)
+  })
+  stamp(shade.outpost, .29, ({ box }) => box(-24, -9, 52, 23, shadowInk))
   for (const shape of [shade.wall, shade.side]) {
     const width = shape === shade.side ? 14 : span
     const base = shape === shade.side ? sideBase : wallBase

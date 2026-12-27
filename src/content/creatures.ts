@@ -51,9 +51,9 @@ export const troops = [infantry, archer] as const
 export const guard = {
   faction: faction.enemy,
   appearance: { kind: 'armoredGuard', height: 63 },
-  body: { radius: 3 * infantry.body.radius, speed: 0.8, maxHp: 280 },
+  body: { radius: 3 * infantry.body.radius, speed: 1, maxHp: 280 },
   behavior: { kind: 'defend', aggro: 112, leash: 72 },
-  attacks: [{ shape: 'circle', trigger: 5, areaRadius: 26, damage: 25, ticks: 45, impactTick: 18 }],
+  attacks: [{ shape: 'circle', trigger: 5, areaRadius: 29, damage: 25, ticks: 45, impactTick: 18 }],
 } as const satisfies Creature
 
 export function resolveGuard(maxHp: number, damage: number, areaRadius: number) {

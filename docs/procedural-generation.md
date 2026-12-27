@@ -1,11 +1,12 @@
 # Procedural generation
 
-## First generated sessions
+## Opening campaign
 
-- Use the same generator for every one-screen battlefield. Teach the brush with one undefended keep, then introduce one guard on level two.
-- Level three introduces one fortified keep. Later layouts vary whether a fort appears, which keep it encloses, the gate flank and section health. Reserve space to draw on every side and post a guard near the entrance.
-- Level four introduces a bombard tower between two keeps. Later peaks can cover two pairs of keeps. Leave both sides of each tower accessible from outside the fort.
-- Vary field size, keep and guard counts, positions and health, plus guard damage and strike radius. Offer replay or the next level once all keeps, towers and guards fall.
+- Levels 1–3 teach the brush on a lone keep, add a guard, then introduce a guarded gate and flank breaches.
+- Level 4 leaves the bombard between two keeps unguarded. Players can draw around it inside its minimum range. Level 5 combines artillery with a guarded fort. Level 6 drops both for a breather.
+- Level 7 introduces a bridge and a dry flank. Level 8 adds barracks, and level 9 pairs a workshop with artillery. Level 10 combines a fully moated fort, artillery, an arsenal and another outpost.
+- Later five-level waves vary the fort, moat and support mix. Budget one guard slot for each barracks, including its first deployment in the difficulty estimate. Place workshops within reach of a keep and arsenals within reach of an active guard.
+- Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
 
 ## Inspecting levels
 

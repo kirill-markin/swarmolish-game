@@ -1,12 +1,12 @@
 import { bombard } from '../content/bombard.ts'
 import { reach, shellX, towerFrames, towerY } from './bombard.ts'
 import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
-import { archer, faction, infantry, troop, type Guard } from '../content/creatures.ts'
+import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
-import { atlas, bar, castleY, collapseTiles, directions, guardBar, shadow, tile } from './soldier.ts'
+import { atlas, bar, castleY, collapseTiles, directions, guardBar, shadow, tile, towerShadow } from './soldier.ts'
 import { armor, guardFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
-import { gateY, rubble, wallTile, wallY } from './rampart.ts'
+import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from './rampart.ts'
 import { field } from './field.ts'
 
 type Site = Point & { tower: boolean, index: number, maxHp: number, barTop: number }
@@ -26,38 +26,35 @@ const vertex = `#version 300 es
 layout(location=0) in vec2 position;
 layout(location=1) in vec2 source;
 layout(location=2) in vec2 size;
-layout(location=3) in vec2 wallOffset;
+layout(location=3) in vec2 depthAndTeam;
 uniform vec2 viewport;
 uniform vec2 sheet;
 out vec2 uv;
-out vec2 wall;
-flat out int enemy;
+flat out float team;
 void main(){
-  enemy = source.x >= ${armor.u}.0 || source.y == ${guardDeath.v}.0 ? 1 : 0;
+  team = depthAndTeam.y;
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   uv = (source + corner * size) / sheet;
   vec2 pixel = position + corner * size;
-  wall = wallOffset + corner * size;
+  float depth = clamp(1. - 2. * depthAndTeam.x / viewport.y, -1., 1.);
   vec2 p = pixel / viewport;
-  gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0., 1.);
+  gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., depth, 1.);
 }`
 
 const fragment = `#version 300 es
 precision highp float;
 in vec2 uv;
-in vec2 wall;
-flat in highp int enemy;
+flat in highp float team;
 uniform sampler2D sprites;
+uniform bool obscured;
 out vec4 color;
 void main(){
   color = texture(sprites, uv);
-  if (wall.x >= 0. && wall.x < 144. &&
-      ((wall.y >= ${castleY}.0 && wall.y < ${castleY + 152}.0) ||
-       (wall.y >= ${towerY}.0 && wall.y < ${towerY + 152}.0))) {
-    float covered = texelFetch(sprites, ivec2(wall), 0).a;
-    vec3 team = enemy == 0 ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
-    vec3 tint = mix(color.rgb, team * color.a, .42);
-    color = mix(color, vec4(tint, color.a) * .52, covered);
+  if (color.a == 0.) discard;
+  if (obscured) {
+    vec3 tint = team == 0. ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
+    color.rgb = mix(color.rgb, tint * color.a, .42);
+    color *= .52;
   }
 }`
 
@@ -78,12 +75,13 @@ function programFor(gl: WebGL2RenderingContext) {
 }
 
 export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
-  const context = canvas.getContext('webgl2', { antialias: false, depth: false })
+  const context = canvas.getContext('webgl2', { antialias: false, depth: true })
   const terrain = ground.getContext('2d')
   if (!context || !terrain) throw new Error('Swarmolish requires WebGL 2 and Canvas 2D')
   const gl = context, background = terrain
   const program = programFor(gl)
   gl.useProgram(program)
+  const obscured = gl.getUniformLocation(program, 'obscured')
   const sheet = atlas()
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
@@ -96,7 +94,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
   for (let i = 0; i < 4; i++) {
     gl.enableVertexAttribArray(i)
-    gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 32, i * 8)
     gl.vertexAttribDivisor(i, 1)
   }
 
@@ -109,22 +106,29 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let defenders: Defender[] = []
   let victoryAt: number | undefined
   let minimumFill = 1
-  let walls: Site[][] = []
   let sessionId: number | undefined
   const fallen: number[] = []
   let rows = new Int32Array(0)
   let links = new Int32Array(0)
   let instances = new Float32Array(0)
   let used = 0
-  function sprite(x: number, y: number, u: number, v: number, w: number, h: number, wall?: Site) {
+  function batch(start: number, end: number) {
+    if (start === end) return
+    for (let i = 0; i < 4; i++) {
+      gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 32, start * 4 + i * 8)
+    }
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, (end - start) / 8)
+  }
+
+  function sprite(x: number, y: number, u: number, v: number, w: number, h: number, feet?: number, team?: Faction) {
     instances[used++] = x
     instances[used++] = y
     instances[used++] = u
     instances[used++] = v
     instances[used++] = w
     instances[used++] = h
-    instances[used++] = wall ? x - wall.x + 72 : -w
-    instances[used++] = wall ? y - wall.y + 115 + (wall.tower ? towerY : castleY) : -h
+    instances[used++] = feet ?? 0
+    instances[used++] = team ?? faction.player
   }
 
   function health(x: number, top: number, hp: number, maxHp: number, meter: typeof bar) {
@@ -177,8 +181,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gate = fort && project(fort.gate)
     background.drawImage(field(view, sites, level.seed, gate, fort && sites[fort.keep]), 0, 0)
     rows = new Int32Array(view.h + 64)
-    // Only the walls that can overlap a unit's feet row need a mask lookup.
-    walls = Array.from(rows, (_, row) => sites.filter(site => row - 32 >= site.y - 124 && row - 32 < site.y + 8))
     gl.viewport(0, 0, view.w, view.h)
     gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
   }
@@ -194,11 +196,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (victory) victoryAt ??= time
     const extraTicks = victoryAt === undefined ? 0 : (time - victoryAt) / stepMs
     const firstDeath = count + guards.length
-    const firstWall = firstDeath + deaths.length / deathStride
-    const gateIndex = firstWall + sections.length
-    const total = gateIndex + 1
+    const total = firstDeath + deaths.length / deathStride
     if (links.length < total) links = new Int32Array(2 * total)
-    const capacity = (2 * count + now.arrows.length + 2 * now.shells.length + 4 * (sites.length + guards.length) + deaths.length / deathStride + 3 * sections.length + 1) * 8
+    const capacity = (2 * count + now.arrows.length + 2 * now.shells.length + deaths.length / deathStride
+      + 4 * (sites.length + guards.length) + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
@@ -228,65 +229,56 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (now.tick - deaths[i + 3] + extraTicks >= deathTicks) continue
       bucket(firstDeath + i / deathStride, Math.round(view.cy + deaths[i + 1] * projection))
     }
-    if (gate && fort && hp[fort.keep]) bucket(gateIndex, gate.y)
     used = 0
     if (!count) {
       for (const { x, y, index } of towers) {
         if (hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
       }
     }
-    function drawSection(i: number) {
-      const { x, y } = sections[i]
-      const life = now.wallHp[i]
-      const frame = life ? Math.floor(3 * (1 - life / fort!.maxHp))
-        : Math.min(rubble, 3 + Math.floor((time - (breaches[i] ??= time)) / 90))
-      const v = wallY + Number(fort!.walls[i].vertical) * wallTile
-      sprite(x - 32, y - 40, wallTile * frame, v, wallTile, wallTile)
-    }
-    for (let i = 0; i < sections.length; i++) {
-      if (!now.wallHp[i] || sections[i].y < sites[fort!.keep].y) drawSection(i)
-      else bucket(firstWall + i, sections[i].y)
-    }
+    // Rubble and shadows stay at ground depth, even during a collapse.
     for (const { x, y, index, tower } of sites) {
+      if (hp[index]) {
+        const shade = tower ? towerShadow : shadow
+        sprite(x - 72, y - 32, shade.u, shade.v, 144, 68)
+        continue
+      }
+      const elapsed = time - (fallen[index] ??= time)
       if (tower) {
-        const frame = hp[index] ? 0 : Math.min(towerFrames - 1, 1 + Math.floor((time - (fallen[index] ??= time)) / 90))
+        const frame = Math.min(towerFrames - 1, 1 + Math.floor(elapsed / 90))
         sprite(x - 72, y - 115, frame * 144, towerY, 144, 152)
-      } else if (hp[index] > 0) {
-        sprite(x - 72, y - 32, shadow.u, shadow.v, 144, 68)
-        sprite(x - 72, y - 115, 0, castleY, 144, 152)
       } else {
-        // The worker can stop on the killing blow. Finish the collapse on the frame clock.
-        const start = fallen[index] ??= time
-        const frame = Math.min(collapseTiles.length - 1, Math.floor((time - start) / 75))
-        const { u, v } = collapseTiles[frame]
+        const { u, v } = collapseTiles[Math.min(collapseTiles.length - 1, Math.floor(elapsed / 75))]
         sprite(x - 72, y - 115, u, v, 144, 152)
       }
     }
-    function wallAt(row: number, x: number, halfWidth: number) {
-      const candidates = walls[row]
-      for (let i = 0; i < candidates.length; i++) {
-        const site = candidates[i]
-        if (hp[site.index] > 0 && Math.abs(x - site.x) < 72 + halfWidth) return site
+    if (fort && gate) {
+      // The path markers below the gate are painted on the ground.
+      if (hp[fort.keep]) sprite(gate.x - 32, gate.y + wallBase, 0, gateY + gateHeight, wallTile, wallTile - gateHeight)
+      for (let i = 0; i < sections.length; i++) {
+        const { x, y } = sections[i]
+        const life = now.wallHp[i]
+        const frame = life ? Math.floor(3 * (1 - life / fort.maxHp))
+          : Math.min(rubble, 3 + Math.floor((time - (breaches[i] ??= time)) / 90))
+        const vertical = fort.walls[i].vertical
+        const v = wallY + Number(vertical) * wallTile
+        sprite(x - 32, y - 40, wallTile * frame, v, wallTile, wallTile, life ? y + (vertical ? sideBase : wallBase) : 0)
       }
+      if (hp[fort.keep]) sprite(gate.x - 32, gate.y - 40, 0, gateY, wallTile, gateHeight, gate.y + wallBase)
     }
+    for (const { x, y, index, tower } of sites) {
+      if (hp[index]) sprite(x - 72, y - 115, 0, tower ? towerY : castleY, 144, 152, y + 8)
+    }
+    const actors = used
     for (let row = 0; row < rows.length; row++) {
       const y = row - 32
       for (let n = rows[row]; n !== -1; n = links[n]) {
-        if (n === gateIndex && gate) {
-          sprite(gate.x - 32, gate.y - 40, 0, gateY, wallTile, wallTile)
-          continue
-        }
-        if (n >= firstWall) {
-          drawSection(n - firstWall)
-          continue
-        }
         if (n >= firstDeath) {
           const i = (n - firstDeath) * deathStride
           const age = now.tick - deaths[i + 3] + extraTicks
           const frame = Math.floor(age * deathFrames / deathTicks)
           const { v, width, height, feet } = deaths[i + 2] === faction.enemy ? guardDeath : infantryDeath
           const x = Math.round(view.cx + deaths[i])
-          sprite(x - width / 2, y - feet, frame * width, v, width, height, wallAt(row, x, width / 2))
+          sprite(x - width / 2, y - feet, frame * width, v, width, height, y, deaths[i + 2] as Faction)
           continue
         }
         if (n >= count) {
@@ -295,7 +287,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
           const state = guards[index]
           const frame = guardFrame(state, creature.attacks[0], now.tick + index * 7)
           sprite(x - armor.width / 2, y - armor.feet, armor.u + direction(state.facing) * armor.width,
-            frame * armor.height, armor.width, armor.height, wallAt(row, x, armor.width / 2))
+            frame * armor.height, armor.width, armor.height, y, faction.enemy)
           continue
         }
         const i = n * stride
@@ -308,9 +300,42 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
           : ranged ? bowFrame(swing)
           : swing < 4 ? 4 : swing < infantry.attacks[0].impactTick ? 5 : swing < 10 ? 6 : swing < 14 ? 7 : 0
         const v = (ranged ? archerY : 0) + (victory ? 0 : frame * tile)
-        sprite(x - 16, y - 23, dir * tile, v, tile, tile, wallAt(row, x, 16))
+        sprite(x - 16, y - 23, dir * tile, v, tile, tile, y)
       }
     }
+    // Show impacts above the helmets even when the front rank is packed.
+    for (let i = 0; !victory && i < count * stride; i += stride) {
+      if (data[i + 5] === troop.archer) continue
+      const age = data[i + 4] - infantry.attacks[0].impactTick
+      if (age < 0 || age > 4) continue
+      const angle = data[i + 2]
+      const x = view.cx + Math.round(position(i) + Math.cos(angle) * 9)
+      const feet = view.cy + position(i + 1) * projection
+      const y = Math.round(feet + Math.sin(angle) * 9 * projection) - 13
+      sprite(x - 8, y - 8 - age, 144 + age * 16, castleY, 16, 16, Math.round(feet))
+    }
+    for (const shot of now.arrows) {
+      if (victory) break
+      const t = 1 - (shot.impact - now.tick - alpha) / archer.attacks[0].flightTicks
+      const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
+      const arc = Math.min(60, Math.hypot(dx, dy))
+      const x = view.cx + shot.x + dx * t
+      const y = view.cy + shot.y * projection + dy * t - 9 - arc * t * (1 - t)
+      const dir = direction(Math.atan2(dy + arc * (2 * t - 1), dx))
+      sprite(Math.round(x) - 8, Math.round(y) - 8, dir * arrowSize, arrowY, arrowSize, arrowSize, view.cy + shot.y * projection + dy * t)
+    }
+    for (const shot of now.shells) {
+      if (victory) break
+      const origin = towers[shot.tower]
+      const x = Math.round(view.cx + shot.x), y = Math.round(view.cy + shot.y * projection)
+      const age = now.tick - shot.impact
+      if (age >= 0) continue
+      const t = 1 + (age + alpha) / bombard.flightTicks
+      const px = origin.x + (x - origin.x) * t
+      const py = origin.y + (y - origin.y) * t - (60 + 144 * t) * (1 - t)
+      sprite(Math.round(px) - 10, Math.round(py) - 10, shellX, towerY, 20, 20, origin.y + (y - origin.y) * t, faction.enemy)
+    }
+    const overlays = used
     if (fort && hp[fort.keep]) {
       for (let i = 0; i < sections.length; i++) {
         const life = now.wallHp[i]
@@ -321,16 +346,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         sprite(x - 12, top + 1, 72, gateY + 6, Math.ceil(24 * life / fort.maxHp), 3)
       }
     }
-    // Show impacts above the helmets even when the front rank is packed.
-    for (let i = 0; !victory && i < count * stride; i += stride) {
-      if (data[i + 5] === troop.archer) continue
-      const age = data[i + 4] - infantry.attacks[0].impactTick
-      if (age < 0 || age > 4) continue
-      const angle = data[i + 2]
-      const x = view.cx + Math.round(data[i] + Math.cos(angle) * 9)
-      const y = view.cy + Math.round((data[i + 1] + Math.sin(angle) * 9) * projection) - 13
-      sprite(x - 8, y - 8 - age, 144 + age * 16, castleY, 16, 16)
-    }
     for (let i = 0; i < guards.length; i++) {
       if (guards[i].hp === 0) continue
       const { x, y, creature } = defenders[i]
@@ -339,33 +354,31 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (frame < 0) continue
       sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(attack.areaRadius), ring.width, ring.height)
     }
-    for (const shot of now.arrows) {
-      if (victory) break
-      const t = 1 - (shot.impact - now.tick - alpha) / archer.attacks[0].flightTicks
-      const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
-      const arc = Math.min(60, Math.hypot(dx, dy))
-      const x = view.cx + shot.x + dx * t
-      const y = view.cy + shot.y * projection + dy * t - 9 - arc * t * (1 - t)
-      const dir = direction(Math.atan2(dy + arc * (2 * t - 1), dx))
-      sprite(Math.round(x) - 8, Math.round(y) - 8, dir * arrowSize, arrowY, arrowSize, arrowSize)
-    }
     for (const shot of now.shells) {
       if (victory) break
-      const origin = towers[shot.tower]
       const x = Math.round(view.cx + shot.x), y = Math.round(view.cy + shot.y * projection)
       const age = now.tick - shot.impact
       const frame = ringFrame(age + bombard.flightTicks, { impactTick: bombard.flightTicks })
       if (frame >= 0) sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(bombard.blastRadius), ring.width, ring.height)
-      if (age >= 0) continue
-      const t = 1 + (age + alpha) / bombard.flightTicks
-      const px = origin.x + (x - origin.x) * t
-      const py = origin.y + (y - origin.y) * t - (60 + 144 * t) * (1 - t)
-      sprite(Math.round(px) - 10, Math.round(py) - 10, shellX, towerY, 20, 20)
     }
     drawHealth(now)
-    gl.clear(gl.COLOR_BUFFER_BIT)
+
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(0, used), gl.STREAM_DRAW)
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, used / 8)
+    gl.enable(gl.DEPTH_TEST)
+    gl.depthFunc(gl.LEQUAL)
+    batch(0, actors)
+    // Only structures write depth. Draw covered pixels first so a nearer soldier always wins.
+    gl.depthMask(false)
+    gl.depthFunc(gl.GREATER)
+    gl.uniform1i(obscured, 1)
+    batch(actors, overlays)
+    gl.depthFunc(gl.LEQUAL)
+    gl.uniform1i(obscured, 0)
+    batch(actors, overlays)
+    gl.depthMask(true)
+    gl.disable(gl.DEPTH_TEST)
+    batch(overlays, used)
   }
   return { resize, draw, sheet }
 }

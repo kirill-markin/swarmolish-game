@@ -12,6 +12,7 @@
   font-size: clamp(22px, 4vw, 30px);
   line-height: 1;
 }
+#victory h2 { outline: none; }
 #victory button { pointer-events: inherit; }
 #victory::backdrop { background: #171326a8; }
 /* Leave the final collapse visible before covering the battlefield. */
@@ -32,7 +33,8 @@
 #army { margin-top: 18px; font-size: 19px; line-height: 1.15; }
 #army:empty, #rewards:empty { display: none; }
 .reward {
-  cursor: pointer;
+  height: auto;
+  justify-content: flex-start;
   position: relative;
   flex: 1;
   max-width: 232px;
@@ -42,33 +44,32 @@
   font-size: clamp(17px, 3vw, 22px);
 }
 .reward :is(svg, canvas) { width: 52px; margin-bottom: 5px; filter: drop-shadow(0 3px #181925); }
-.reward.locked { cursor: default; background: #282432; color: #c2b5ae; border-color: #76605b; }
+.reward.locked { background: #282432; color: #c2b5ae; border-color: #76605b; }
 .reward.locked .reward-name { color: inherit; }
 .reward-description { line-height: 1.05; }
 .reward-name { color: #ffda75; font-size: 1.38em; }
 .reward-values { font-size: 1.25em; }
 .reward-values b { color: #68f5d3; }
-.reward input {
+.reward::after {
+  content: '';
+  box-sizing: border-box;
   position: absolute;
   top: 8px;
   right: 8px;
-  appearance: none;
-  margin: 0;
   width: 16px;
   height: 16px;
-  cursor: pointer;
   border: 2px solid #ac7952;
   background: #201d2b;
 }
-.reward input:checked { background: #ffcd55; box-shadow: inset 0 0 0 2px #302734; border-color: #ffe797; }
-.reward:not(.locked):hover { background: #49353c; }
-.reward:has(:checked) {
+.reward[aria-pressed="true"]::after { background: #ffcd55; box-shadow: inset 0 0 0 2px #302734; border-color: #ffe797; }
+.reward:hover { background: #49353c; }
+.reward[aria-pressed="true"] {
   border-color: #ffdc72;
   background: #593e38;
   box-shadow: inset 0 3px #966044, inset 0 -4px #402631, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
 }
-.reward:has(:focus-visible), #victory button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
-#next:disabled { filter: grayscale(.85); opacity: .7; cursor: default; transform: none; }
+#victory button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+#next:disabled { filter: grayscale(1); opacity: .7; cursor: default; transform: none; }
 @media (max-width: 580px) {
   #rewards { flex-direction: column; align-items: center; gap: 12px; }
   .reward {
@@ -87,7 +88,7 @@
   .reward:not(.training) span:not(.reward-name) { grid-area: 2 / 2 / 3 / 4; }
   .reward-values { grid-area: 2 / 3; white-space: nowrap; text-align: right; font-size: 18px; }
   .reward small { grid-area: 1 / 3; justify-self: end; margin-right: 22px; }
-  .reward input { top: 14px; }
+  .reward::after { top: 14px; }
   #army { font-size: 16px; }
 }
 @media (max-height: 480px) {

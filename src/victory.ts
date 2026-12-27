@@ -44,9 +44,8 @@ function emblem(id: keyof typeof emblems) {
 }
 
 function lockedCard(win: number) {
-  const card = document.createElement('div')
+  const card = document.createElement('button')
   card.className = 'panel reward locked'
-  card.setAttribute('aria-disabled', 'true')
   card.innerHTML = `${emblem('locked')}<span class="reward-name">Locked</span><span>Opens on win ${win}</span>`
   return card
 }
@@ -58,14 +57,12 @@ export function showVictory(
   const { upgrades: ranks, abilities: learned } = armyFor(plan, rewards)
   const choices = rewardChoices(plan, level.seed, level.number, rewards)
   const last = level.number === Number.MAX_SAFE_INTEGER
-  let selected = choices.length === 1 ? choices[0] : undefined
-  next.disabled = last || choices.length > 1
+  let selected: Reward | undefined
+  next.disabled = last || choices.length > 0
   next.onclick = () => {
     if (victory.open && !next.disabled) advance(selected)
   }
   prompt.textContent = last ? 'Last level reached'
-    : selected?.kind === 'unit' ? 'New troop unlocked for the next battle!'
-    : selected ? 'Your next upgrade'
     : choices.length ? 'Choose one upgrade for this run'
     : rewards.has(level.number) ? 'Upgrade already claimed' : 'All upgrades mastered'
   army.textContent = [
@@ -73,12 +70,11 @@ export function showVictory(
     ...upgradeIds.filter(id => ranks[id]).map(id => `${upgrades[id].name} ${ranks[id]}`),
   ].join(' · ')
   cards.replaceChildren(...choices.map(choice => {
-    const card = document.createElement('label')
+    const card = document.createElement('button')
     card.className = 'panel reward'
     const { name, effect } = choice.kind === 'unit' ? portraits[choice.troop]
       : choice.kind === 'ability' ? abilities[choice.id] : upgrades[choice.id]
     card.innerHTML = `
-      <input type="radio" name="upgrade" ${selected === choice ? 'checked' : ''}>
       <span class="reward-name">${name}</span>
       <span class="reward-description">${effect}</span>`
     if (choice.kind === 'unit') card.prepend(portrait(sheet, choice.troop))
@@ -91,15 +87,21 @@ export function showVictory(
         <span class="reward-values">${value(rank)} <b>→ ${value(rank + 1)}</b></span>
         <small>Rank ${rank + 1} / ${maxRank}</small>`)
     }
-    card.onchange = () => {
-      selected = choice
-      next.disabled = false
-    }
     return card
   }))
   if (choices.length) {
     for (let win = rewards.size + 2; win <= cardCount; win++) cards.append(lockedCard(win))
   }
+  const slots = cards.querySelectorAll('button')
+  slots.forEach((card, index) => {
+    card.ariaPressed = 'false'
+    card.onclick = () => {
+      const pressed = card.ariaPressed !== 'true'
+      slots.forEach(slot => slot.ariaPressed = String(pressed && slot === card))
+      selected = pressed ? choices[index] : undefined
+      next.disabled = !selected
+    }
+  })
   victory.showModal()
   victory.scrollTop = 0
 }

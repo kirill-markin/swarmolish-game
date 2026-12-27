@@ -379,6 +379,7 @@ export function createHorde(level: Level, sessionId: number) {
         movement[index] = 0
         units[i + 2] = Math.atan2(ty, tx)
         const swing = units[i + 4] < 0 ? index % 6 : (units[i + 4] + 1) % attack.ticks
+        if (units[i + 3] < 0) units[i + 3] = 0
         units[i + 4] = swing
         if (attack.shape === 'arrow') {
           if (swing === attack.impactTick - attack.flightTicks) {
@@ -431,8 +432,11 @@ export function createHorde(level: Level, sessionId: number) {
         if (!clearOfEnemies(nx, ny, radius, null)) continue
         grid.move(units, i, nx, ny)
         if (!backing) units[i + 2] = Math.atan2(ny - y, nx - x)
-        units[i + 3] = (units[i + 3] + (backing ? 12 + speed : speed)) % 12
+        units[i + 3] = (Math.max(0, units[i + 3]) + (backing ? 12 + speed : speed)) % 12
         break
+      }
+      if (units[i + 3] >= 0 && units[i + 4] === -1 && units[i] === x && units[i + 1] === y) {
+        units[i + 3] = -tick
       }
     }
   }

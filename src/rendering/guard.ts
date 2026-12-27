@@ -1,5 +1,6 @@
 import { guard, type Guard } from '../content/creatures.ts'
 import { projection, type GuardSnapshot } from '../world.ts'
+import { idlePose } from './idle.ts'
 import type { pixels } from './pixels.ts'
 
 type Brush = ReturnType<typeof pixels>
@@ -14,12 +15,18 @@ const poses = [
   [0, -4, 2, 25, 19], [0, 0, -1, 26, 40], [0, 2, -3, 21, 54],
   [0, 2, -4, 17, 58], [0, -2, 1, 29, 34],
   [0, -9, 6, 21, 8], [0, -6, 4, 22, 12], [0, -3, 2, 24, 21],
+  [0, -1, 2, 26, 33], [0, -3, 4, 26, 32],
+  [0, 0, 0, 23, 31], [0, 1, 0, 20, 28],
 ]
 export const armor = { u: 512, width: 96, height: 104, feet: 74, frames: poses.length }
 
 export function guardFrame(state: GuardSnapshot, attack: Guard['attacks'][0], tick: number) {
   const { attackTick, runPhase } = state
-  if (attackTick < 0) return runPhase < 0 ? Math.floor(tick / 19) % 2 : 2 + Math.floor(runPhase / 3)
+  if (attackTick < 0) {
+    if (runPhase >= 0) return 2 + Math.floor(runPhase / 3)
+    const pose = idlePose(state.x, state.y, state.idleTicks)
+    return pose ? 13 + pose : Math.floor(tick / 19) % 2
+  }
   const age = attackTick - attack.impactTick
   if (age < 0) {
     const t = attackTick / attack.impactTick

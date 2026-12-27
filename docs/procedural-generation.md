@@ -2,9 +2,8 @@
 
 ## First generated sessions
 
-- Start with four dimensions — map size, building count, building positions and building health. Use the same generator for the opening level and every later session.
-- Configure the first level to fit entirely on one screen with one destructible building and no defenders. Teach the brush first. Keep WASD movement, zoom and the minimap off. Introduce them as larger maps require them.
-- Follow with several buildings. Have units automatically pick another reachable target after each destruction. Offer the next generated session on victory.
+- Use the same generator for every one-screen open field. Teach the brush with one undefended keep, then introduce one guard on level two.
+- Vary field size, keep and guard counts, positions and health, plus guard damage and strike radius. Offer replay or the next level once all keeps and guards fall.
 
 ## Adding a dimension
 

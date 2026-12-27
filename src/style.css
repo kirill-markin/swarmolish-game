@@ -65,7 +65,7 @@ button:active { transform: translateY(3px); }
 #objective { margin-top: 2px; }
 #hint.playing { opacity: 0; visibility: hidden; }
 h2 { font-size: 56px; }
-#victory button { padding: 0 22px; }
+.victory-actions button { padding: 0 22px; }
 #menu:not([open]) { display: none; }
 #menu {
   display: block;
@@ -123,14 +123,14 @@ h2 { font-size: 56px; }
   button { height: 44px; }
   #gear { width: 44px; }
   h2 { font-size: 36px; }
-  #victory button { padding: 0 14px; }
+  .victory-actions button { padding: 0 14px; }
   #hint { padding: 4px 14px; font-size: 21px; }
 }
 @media (max-width: 740px) {
   h1 { display: none; }
 }
 @media (max-width: 580px) {
-  #victory button { padding: 0 9px; }
+  .victory-actions button { padding: 0 9px; }
   h2 { font-size: 28px; }
   #next { gap: 6px; }
 }

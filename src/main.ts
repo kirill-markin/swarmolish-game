@@ -154,7 +154,7 @@ document.querySelector('#reset')!.addEventListener('click', reset)
 document.querySelector('#replay')!.addEventListener('click', reset)
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
-  if (e.target instanceof HTMLInputElement && e.target.type !== 'radio') return
+  if (e.target instanceof HTMLInputElement) return
   if (e.code === 'KeyR') reset()
   if (menu.open || victory.open || e.shiftKey) return
   if (e.code === 'Escape') {

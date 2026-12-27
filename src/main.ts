@@ -1,13 +1,13 @@
 import { armyFor, campaign, type Reward } from './progression.ts'
 import { showVictory, victory } from './victory.ts'
 import { assaultSection, protectedGround } from './fort.ts'
-import { troop, type Troop } from './content/creatures.ts'
-import { portrait, portraits } from './roster.ts'
+import { troop } from './content/creatures.ts'
+import { bindHotbar } from './input/hotbar.ts'
 import { bindDebug } from './debug.ts'
 import { generateLevel } from './generation/level.ts'
 import { bindBrush } from './input/brush.ts'
 import { createScene } from './rendering/scene.ts'
-import { isVictory, levelViewport, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type View } from './world.ts'
+import { isVictory, levelViewport, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 function report(message: string) {
   const error = document.querySelector<HTMLElement>('#error')!
@@ -41,29 +41,19 @@ const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { 
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
-const brushes = document.querySelector<HTMLElement>('#brushes')!
 let army = armyFor(campaign, rewards)
-let selected = campaign.roster[0]
+let selected: Tool = campaign.roster[0]
 
-function select(kind: Troop) {
-  if (!army.roster.includes(kind)) return
-  selected = kind
-  army.roster.forEach((unit, index) => brushes.children[index].setAttribute('aria-pressed', String(kind === unit)))
-  send({ type: 'select', troop: kind })
+function updateHint() {
+  action.textContent = selected === 'eraser' ? 'erase troops' : current?.casualties ? 'reinforce' : 'summon'
 }
 
-function brushButton(kind: Troop, index: number) {
-  const { id, name, effect } = portraits[kind]
-  const button = document.createElement('button')
-  button.className = 'panel'
-  button.id = id
-  button.title = name + ' · ' + effect
-  button.setAttribute('aria-keyshortcuts', String(index + 1))
-  button.innerHTML = `<kbd aria-hidden="true">${index + 1}</kbd>`
-  button.append(portrait(scene.sheet, kind), name)
-  button.onclick = () => select(kind)
-  return button
-}
+const hotbar = bindHotbar(scene.sheet, tool => {
+  selected = tool
+  send({ type: 'select', tool })
+  updateHint()
+  refresh()
+})
 
 let level: Level
 let view: View
@@ -73,6 +63,7 @@ let current: GameSnapshot | undefined
 let received = 0
 
 function preview({ x, y }: Point): string {
+  if (selected === 'eraser') return 'Erase'
   const { fort } = level
   if (!fort || current?.hp[fort.keep] === 0) return ''
   if (protectedGround(level, x, y)) return 'Protected'
@@ -114,16 +105,13 @@ function load(next: Level) {
   army = armyFor(campaign, rewards)
   resize()
   send({ type: 'load', sessionId: ++sessionId, level: { ...level, ...army } })
-  brushes.replaceChildren(...army.roster.map(brushButton))
-  brushes.hidden = false
-  select(selected)
   if (previous) recycle(previous)
   if (current) recycle(current)
   previous = current = undefined
   number.textContent = String(level.number)
   showObjectives(level.buildings.length, level.guards.length, level.towers.length)
   count.textContent = casualties.textContent = hits.textContent = '0'
-  action.textContent = 'summon'
+  hotbar.show(army.roster, selected)
   hint.classList.remove('playing')
   menu.close()
   victory.close()
@@ -161,11 +149,8 @@ window.addEventListener('keydown', e => {
     e.preventDefault()
     openMenu()
   }
-  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
-  if (digit) {
-    const kind = army.roster[Number(digit[1]) - 1]
-    if (kind !== undefined) select(kind)
-  }
+  const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)
+  if (digit) hotbar.activate(digit[1])
 })
 window.addEventListener('resize', resize)
 
@@ -179,7 +164,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (data.count !== previous?.count) count.textContent = String(data.count)
   if (data.casualties !== previous?.casualties) {
     casualties.textContent = String(data.casualties)
-    if (data.casualties && !previous?.casualties) action.textContent = 'reinforce'
+    updateHint()
   }
   if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
   if (!previous || data.hp.some((life, i) => !life && previous!.hp[i])
@@ -192,7 +177,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
     stop()
     menu.close()
     canvas.inert = true
-    brushes.hidden = true
+    hotbar.hide()
     showVictory(level, campaign, rewards, scene.sheet, choice => {
       const next = generateLevel(level.seed, level.number + 1)
       if (choice) rewards.set(level.number, choice)

@@ -36,7 +36,8 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       flush()
       break
     case 'select':
-      horde?.select(data.troop)
+      stroke?.setEraser(data.tool === 'eraser' ? horde?.erase : undefined)
+      if (data.tool !== 'eraser') horde?.select(data.tool)
       break
     case 'stop':
       stroke?.stop()

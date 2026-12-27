@@ -325,7 +325,7 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
     assert.ok(frame.casualties > 0 && frame.count > 0)
     assert.ok(horde.cleared, 'Stalled on level ' + n)
     if (n === 2) assert.ok(guardFellFirst)
-    assert.equal(frame.hits, level.buildings.reduce((n, b) => n + b.maxHp, 0)
+    assert.equal(frame.hits, [...level.buildings, ...level.towers].reduce((n, b) => n + b.maxHp, 0)
       + level.guards.reduce((n, g) => n + g.creature.body.maxHp, 0))
   }
 })

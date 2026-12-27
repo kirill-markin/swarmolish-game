@@ -19,7 +19,7 @@ export function ringRow(radius: number) {
   return ring.v + (radius - firstRadius) * ring.height
 }
 
-export function ringFrame(tick: number, attack: Guard['attacks'][0]) {
+export function ringFrame(tick: number, attack: Pick<Guard['attacks'][0], 'impactTick'>) {
   const age = tick - attack.impactTick
   if (tick < 0 || age >= 6) return -1
   return age < 0 ? Math.floor(3 * tick / attack.impactTick) : 3 + Math.floor(age / 2)

@@ -4,7 +4,8 @@
 
 - Use the same generator for every one-screen battlefield. Teach the brush with one undefended keep, then introduce one guard on level two.
 - Level three introduces one fortified keep. Later layouts vary whether a fort appears, which keep it encloses, the gate flank and section health. Reserve space to draw on every side and post a guard near the entrance.
-- Vary field size, keep and guard counts, positions and health, plus guard damage and strike radius. Offer replay or the next level once all keeps and guards fall.
+- Level four introduces a bombard tower between two keeps. Later peaks can cover two pairs of keeps. Leave both sides of each tower accessible from outside the fort.
+- Vary field size, keep and guard counts, positions and health, plus guard damage and strike radius. Offer replay or the next level once all keeps, towers and guards fall.
 
 ## Inspecting levels
 

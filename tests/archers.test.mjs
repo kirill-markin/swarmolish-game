@@ -56,15 +56,15 @@ test('archers fire through the opening made by infantry', () => {
   for (const y of [-5, 5]) horde.spawn({ x: 101, y })
   horde.select(troop.archer)
   for (const y of [-10, 0, 10]) horde.spawn({ x: 110, y })
-  for (let t = 0; t < 30 && !horde.snapshot().arrows.length; t++) horde.advance()
+  for (let t = 0; t < 60 && !horde.snapshot().arrows.length; t++) horde.advance()
   const breached = horde.snapshot()
   assert.equal(breached.wallHp.filter(hp => !hp).length, 1)
-  assert.equal(breached.hits, 2)
+  assert.equal(breached.hits, 4)
   assert.ok(breached.arrows.some(arrow => arrow.x > extent && arrow.target === 0))
   assert.deepEqual(breached.hp, [1])
   for (let t = 0; t < bow.ticks && !horde.cleared; t++) horde.advance()
   assert.ok(horde.cleared)
-  assert.equal(horde.snapshot().hits, 3)
+  assert.equal(horde.snapshot().hits, 5)
 })
 
 test('archers walk around intact walls until they can shoot through the gate', () => {

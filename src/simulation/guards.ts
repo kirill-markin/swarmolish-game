@@ -5,7 +5,7 @@ export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(ang
 
 export function createGuards(level: Level) {
   return level.guards.map(({ x, y, creature }) => ({
-    x, y, hp: creature.body.maxHp, facing: Math.PI / 2, runPhase: -1, attackTick: -1,
+    x, y, hp: creature.body.maxHp, facing: Math.PI / 2, runPhase: -1, attackTick: -1, idleTicks: 0,
   }))
 }
 
@@ -51,9 +51,11 @@ export function advanceGuards(
     const distance = Math.hypot(tx, ty)
     const phase = g.runPhase
     g.runPhase = -1
+    g.idleTicks++
     if (!distance) continue
     if (target >= 0 && distance <= body.radius + radius + attack.trigger) {
       g.facing = Math.atan2(ty, tx)
+      g.idleTicks = 0
       g.attackTick = 0
       continue
     }
@@ -73,6 +75,7 @@ export function advanceGuards(
       const contact = body.radius + radius
       if (grid.within(units, x, y, contact).length) continue
       g.facing = Math.atan2(y - g.y, x - g.x)
+      g.idleTicks = 0
       g.runPhase = (Math.max(phase, 0) + step) % 12
       g.x = x
       g.y = y

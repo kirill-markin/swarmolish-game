@@ -3,8 +3,8 @@ import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, trainArmy } from '../progression.ts'
 import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
-  crossingTicks, deathStride, deathTicks, eraserRadius, isVictory, maxDeaths, radius, stride, towerRadius, troopSpacing,
-  type Arrow, type GameSnapshot, type GuardSnapshot, type Level, type Point,
+  crossingTicks, deathStride, deathTicks, eraserRadius, isVictory, maxDeaths, radius, stride, towerRadius, troopSpacing, vanishTicks,
+  type Arrow, type Erasure, type GameSnapshot, type GuardSnapshot, type Level, type Point,
 } from '../world.ts'
 import { protectedGround, span, thickness } from '../fort.ts'
 import { createSiege } from './siege.ts'
@@ -41,6 +41,7 @@ export function createHorde(level: Level, sessionId: number) {
   const grid = createGrid()
   const battery = createBattery(level, grid)
   const perimeters = sizes.map(size => createPerimeter(size + radius + infantry.attacks[0].trigger))
+  const erasures: Erasure[] = []
   const deaths = new Float64Array(maxDeaths * deathStride)
   let deathLength = 0
   let units = new Float32Array(256 * stride)
@@ -202,7 +203,10 @@ export function createHorde(level: Level, sessionId: number) {
     if (cleared) return
     const nearby = grid.within(units, x, y, eraserRadius)
     nearby.sort((a, b) => b - a)
-    for (const i of nearby) remove(i)
+    for (const i of nearby) {
+      erasures.push({ x: units[i], y: units[i + 1], facing: units[i + 2], kind: units[i + 5] as Troop, tick })
+      remove(i)
+    }
   }
 
   function remove(i: number): void {
@@ -331,6 +335,9 @@ export function createHorde(level: Level, sessionId: number) {
   function advance(): void {
     if (cleared) return
     tick++
+    let faded = 0
+    while (faded < erasures.length && tick - erasures[faded].tick >= vanishTicks) faded++
+    if (faded) erasures.splice(0, faded)
     let expired = 0
     while (expired < deathLength && tick - deaths[expired + 3] >= deathTicks) expired += deathStride
     if (expired) {
@@ -468,7 +475,7 @@ export function createHorde(level: Level, sessionId: number) {
     return {
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
       burning: burning.slice(), shells: battery.shells.slice(), arrows: arrows.slice(),
-      guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision,
+      erasures: erasures.slice(), guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision,
     }
   }
 

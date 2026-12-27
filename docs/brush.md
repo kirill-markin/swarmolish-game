@@ -7,4 +7,4 @@ Use the unit brush in the original *Cossacks* map editor as the interaction refe
 - Capture the pointer and use intermediate samples when available. Convert samples to world coordinates using the camera at input time. Fill each segment at regular world-space intervals so fast strokes leave no gaps and zoom, mouse polling rate and FPS do not set troop density.
 - Check the unit's ground footprint against terrain and nearby units, including those placed earlier in the same tick. Skip occupied spots without moving the spawn elsewhere or banking missed spawns.
 - Let new units move on their first tick. If a queue reaches the brush, spawning pauses naturally until space opens.
-- A live fortified keep protects the entire courtyard from spawning, even after a breach. Draw just outside an intact section to assign new troops to demolish it. The cursor marks protected ground and breach strokes. Draw farther out to send troops toward ordinary targets.
+- The cursor marks protected ground. A live fortified keep protects the entire courtyard from spawning, even after a wall falls.

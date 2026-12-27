@@ -4,11 +4,13 @@ import { reach, shellX, towerFrames, towerY } from './bombard.ts'
 import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
-import { castleY, infantryAttackFrame, movementFrame, tile } from './troop.ts'
-import { atlas, bar, collapseTiles, directions, flame, guardBar, passOffset, shadow, towerShadow } from './soldier.ts'
+import { castleY, directions, infantryAttackFrame, movementFrame, tile } from './troop.ts'
+import { atlas, bar, collapseTiles, flame, guardBar, passOffset } from './soldier.ts'
 import { armor, guardFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from './rampart.ts'
+import { castX, castY } from './lighting.ts'
+import { shade, type Shadow } from './shadows.ts'
 import { vanishFrames, vanishRow } from './vanish.ts'
 import { field } from './field.ts'
 
@@ -114,24 +116,34 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let rows = new Int32Array(0)
   let links = new Int32Array(0)
   let instances = new Float32Array(0)
-  let used = 0
+  let used = 0, shadowStart = 0
   function batch(start: number, end: number) {
     if (start === end) return
     for (let i = 0; i < 4; i++) {
-      gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 32, start * 4 + i * 8)
+      gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 32, (start - shadowStart) * 4 + i * 8)
     }
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, (end - start) / 8)
   }
 
+  function write(offset: number, x: number, y: number, u: number, v: number, w: number, h: number, feet: number, team: Faction) {
+    instances[offset++] = x
+    instances[offset++] = y
+    instances[offset++] = u
+    instances[offset++] = v
+    instances[offset++] = w
+    instances[offset++] = h
+    instances[offset++] = feet
+    instances[offset++] = team
+    return offset
+  }
+
   function sprite(x: number, y: number, u: number, v: number, w: number, h: number, feet?: number, team?: Faction) {
-    instances[used++] = x
-    instances[used++] = y
-    instances[used++] = u
-    instances[used++] = v
-    instances[used++] = w
-    instances[used++] = h
-    instances[used++] = feet ?? 0
-    instances[used++] = team ?? faction.player
+    used = write(used, x, y, u, v, w, h, feet ?? 0, team ?? faction.player)
+  }
+
+  function cast(x: number, y: number, { u, v, width, height, left, top }: Shadow) {
+    shadowStart -= 8
+    write(shadowStart, x - left, y - top, u, v, width, height, 0, faction.player)
   }
 
   function health(x: number, top: number, hp: number, maxHp: number, meter: typeof bar) {
@@ -202,8 +214,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const firstErasure = firstDeath + deaths.length / deathStride
     const total = firstErasure + erasures.length
     if (links.length < total) links = new Int32Array(2 * total)
-    const capacity = (2 * count + erasures.length + now.arrows.length + 2 * now.shells.length + 2 * deaths.length / deathStride
-      + 5 * sites.length + 4 * guards.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
+    // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
+    const scenery = (total + sites.length + sections.length + 1 + now.arrows.length + now.shells.length) * 8
+    const capacity = scenery + (2 * count + erasures.length + now.arrows.length + 2 * now.shells.length + 2 * deaths.length / deathStride
+      + 4 * sites.length + 4 * guards.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
@@ -243,17 +257,16 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     for (let i = 0; i < erasures.length; i++) {
       bucket(firstErasure + i, Math.round(view.cy + erasures[i].y * projection))
     }
-    used = 0
+    shadowStart = scenery
+    used = scenery
     if (!count) {
       for (const { x, y, index } of towers) {
         if (hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
       }
     }
-    // Rubble and shadows stay at ground depth, even during a collapse.
     for (const { x, y, index, tower } of sites) {
       if (hp[index]) {
-        const shade = tower ? towerShadow : shadow
-        sprite(x - 72, y - 32, shade.u, shade.v, 144, 68)
+        cast(x, y, tower ? shade.tower : shade.keep)
         continue
       }
       const elapsed = time - (fallen[index] ??= time)
@@ -274,10 +287,14 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         const frame = life ? Math.floor(3 * (1 - life / fort.maxHp))
           : Math.min(rubble, 3 + Math.floor((time - (breaches[i] ??= time)) / 90))
         const vertical = fort.walls[i].vertical
+        if (life) cast(x, y, vertical ? shade.side : shade.wall)
         const v = wallY + Number(vertical) * wallTile
         sprite(x - 32, y - 40, wallTile * frame, v, wallTile, wallTile, life ? y + (vertical ? sideBase : wallBase) : 0)
       }
-      if (hp[fort.keep]) sprite(gate.x - 32, gate.y - 40, 0, gateY, wallTile, gateHeight, gate.y + wallBase)
+      if (hp[fort.keep]) {
+        cast(gate.x, gate.y, shade.gate)
+        sprite(gate.x - 32, gate.y - 40, 0, gateY, wallTile, gateHeight, gate.y + wallBase)
+      }
     }
     for (const { x, y, index, tower } of sites) {
       if (hp[index]) sprite(x - 72, y - 115, 0, tower ? towerY : castleY, 144, 152, y + 8)
@@ -292,15 +309,19 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
           if (age >= vanishTicks) continue
           const frame = Math.floor(age * vanishFrames / vanishTicks)
           const u = sheet.width - (directions - direction(effect.facing)) * tile
-          sprite(Math.round(view.cx + effect.x) - 16, y - 23, u, vanishRow(frame, effect.kind), tile, tile, y)
+          const x = Math.round(view.cx + effect.x)
+          if (frame < shade.vanish.length) cast(x, y, shade.vanish[frame])
+          sprite(x - 16, y - 23, u, vanishRow(frame, effect.kind), tile, tile, y)
           continue
         }
         if (n >= firstDeath) {
           const i = (n - firstDeath) * deathStride
           const age = now.tick - deaths[i + 3] + extraTicks
           const frame = Math.floor(age * deathFrames / deathTicks)
-          const { v, width, height, feet } = deaths[i + 2] === faction.enemy ? guardDeath : infantryDeath
+          const enemy = deaths[i + 2] === faction.enemy
+          const { v, width, height, feet } = enemy ? guardDeath : infantryDeath
           const x = Math.round(view.cx + deaths[i])
+          cast(x, y, (enemy ? shade.fallenGuard : shade.fallenTroop)[frame])
           sprite(x - width / 2, y - feet, frame * width, v, width, height, y, deaths[i + 2] as Faction)
           continue
         }
@@ -309,6 +330,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
           const { x, creature } = defenders[index]
           const state = guards[index]
           const frame = guardFrame(state, creature.attacks[0], now.tick + index * 7)
+          cast(x, y, shade.guard)
           sprite(x - armor.width / 2, y - armor.feet, armor.u + direction(state.facing) * armor.width,
             frame * armor.height, armor.width, armor.height, y, faction.enemy)
           continue
@@ -322,6 +344,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         const frame = swing < -1 ? now.tick % 4 : swing < 0 ? movementFrame(data[i], data[i + 1], data[i + 3], now.tick)
           : ranged ? bowFrame(swing) : infantryAttackFrame(swing)
         const v = (ranged ? archerY : 0) + (victory ? 0 : frame * tile)
+        cast(x, y, shade.troop)
         sprite(x - 16, y - 23, dir * tile, v, tile, tile, y)
       }
     }
@@ -342,9 +365,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
       const arc = Math.min(60, Math.hypot(dx, dy))
       const x = view.cx + shot.x + dx * t
-      const y = view.cy + shot.y * projection + dy * t - 9 - arc * t * (1 - t)
+      const groundY = view.cy + shot.y * projection + dy * t
+      const height = 9 + arc * t * (1 - t)
+      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height), shade.arrows[direction(Math.atan2(dy, dx))])
       const dir = direction(Math.atan2(dy + arc * (2 * t - 1), dx))
-      sprite(Math.round(x) - 8, Math.round(y) - 8, dir * arrowSize, arrowY, arrowSize, arrowSize, view.cy + shot.y * projection + dy * t)
+      sprite(Math.round(x) - 8, Math.round(groundY - height) - 8, dir * arrowSize, arrowY, arrowSize, arrowSize, groundY)
     }
     for (const shot of now.shells) {
       if (victory) break
@@ -354,8 +379,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (age >= 0) continue
       const t = 1 + (age + alpha) / bombard.flightTicks
       const px = origin.x + (x - origin.x) * t
-      const py = origin.y + (y - origin.y) * t - (60 + 144 * t) * (1 - t)
-      sprite(Math.round(px) - 10, Math.round(py) - 10, shellX, towerY, 20, 20, origin.y + (y - origin.y) * t, faction.enemy)
+      const groundY = origin.y + (y - origin.y) * t
+      const height = (60 + 144 * t) * (1 - t)
+      cast(Math.round(px) + castX(height), Math.round(groundY) + castY(height), shade.shell)
+      sprite(Math.round(px) - 10, Math.round(groundY - height) - 10, shellX, towerY, 20, 20, groundY, faction.enemy)
     }
     const overlays = used
     for (const { x, y, index } of sites) {
@@ -399,11 +426,15 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     drawHealth(now)
 
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(0, used), gl.STREAM_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(shadowStart, used), gl.STREAM_DRAW)
+    // The terrain is on a separate canvas. Keep only the strongest premultiplied shadow per pixel.
+    gl.blendEquation(gl.MAX)
+    batch(shadowStart, scenery)
+    gl.blendEquation(gl.FUNC_ADD)
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
-    batch(0, actors)
-    // Only structures write depth. Draw covered pixels first so a nearer soldier always wins.
+    batch(scenery, actors)
+    // Draw covered pixels first so a nearer soldier always wins.
     gl.depthMask(false)
     gl.depthFunc(gl.GREATER)
     gl.uniform1i(obscured, 1)

@@ -22,6 +22,10 @@ const breached = { ...empty, wallHp: fort.walls.map(wall => wall.x === -72 && wa
 
 function pixel(frame: GameSnapshot, x: number, y: number, height: number) {
   scene.draw(view, frame, frame, 1, 0)
+  return readPixel(x, y, height)
+}
+
+function readPixel(x: number, y: number, height: number) {
   const rgba = new Uint8Array(4)
   gl.readPixels(view.cx + x, view.h - 1 - view.cy - Math.round(y * projection) + height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
   return Array.from(rgba)
@@ -66,9 +70,42 @@ check('melee impact', 72, -101, friendly, 'impact', 13)
 check('arrow in flight', -72, -101, friendly, 'arrow', 13)
 check('breach', -72, -101, null, 'infantry', 6, breached)
 
-const demo = { ...start, count: samples.length / stride, data: new Float32Array(samples), guards: [{ ...start.guards[0], x: 0, y: 78 }] }
+const unit = [-150, 100, 0, 0, -1, troop.infantry]
+const single = { ...empty, count: 1, data: new Float32Array(unit) }
+const pair = { ...empty, count: 2, data: new Float32Array([...unit, ...unit]) }
+function shadow(name: string, frame: GameSnapshot, x: number, y: number, below: number) {
+  const alpha = pixel(frame, x, y, -below)[3]
+  if (!alpha || alpha === 255) failures.push(`${name} expected translucent ground, got alpha ${alpha}`)
+}
+shadow('troop', single, -141, 100, 3)
+if (pixel(single, -141, 100, -3)[3] !== pixel(pair, -141, 100, -3)[3]) failures.push('Stacked troop shadows darkened')
+if (pixel(single, -159, 100, -3)[3]) failures.push('Troop cast toward the light')
+shadow('guard', start, -136, 0, 9)
+shadow('front wall', empty, -40, 90, 9)
+shadow('side wall', empty, 102, 0, 4)
+shadow('tower', empty, 215, 0, 11)
+shadow('keep turret', empty, 72, 0, -6)
+shadow('gatepost', empty, 24, 90, 6)
+if (pixel(empty, 36, 90, -2)[3]) failures.push('Gate shadow blocked the entrance')
+const shots = {
+  arrows: [{ x: -173, y: 100, toX: -128, toY: 100, impact: 6, target: 0 }],
+  shells: [{ x: 100, y: 200, tower: 0, impact: 10 }],
+}
+shadow('arrow', { ...empty, ...shots }, -145, 100, 4)
+shadow('shell', { ...empty, ...shots }, 166, 100, 13)
+
+const ruins = {
+  ...empty, hp: [keep.maxHp, 0],
+  wallHp: fort.walls.map(wall => wall.x === 90 && wall.y === 0 ? 0 : fort.maxHp),
+}
+scene.draw(view, ruins, ruins, 1, 0)
+scene.draw(view, ruins, ruins, 1, 1000)
+if (readPixel(102, 0, -4)[3] || readPixel(215, 0, -11)[3]) failures.push('Standing shadows remained after collapse')
+
+samples.push(-153, 100, 0, 0, -1, troop.archer, -119, 124, 0, 0, -1, troop.infantry)
+const demo = { ...start, ...shots, count: samples.length / stride, data: new Float32Array(samples), guards: [{ ...start.guards[0], x: 0, y: 78 }] }
 scene.draw(view, demo, demo, 1, 0)
 const error = gl.getError()
 if (error) failures.push(`WebGL error ${error}`)
-result.textContent = failures.length ? failures.join(' • ') : 'All structure visibility checks passed.'
+result.textContent = failures.length ? failures.join(' • ') : 'All structure visibility and shadow checks passed.'
 if (failures.length) throw new Error(result.textContent)

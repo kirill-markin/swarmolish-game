@@ -1,3 +1,4 @@
+import { shadowInk } from './lighting.ts'
 import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
 import { pixels, random } from './pixels.ts'
 
@@ -172,7 +173,7 @@ export function collapse(parts: ReturnType<typeof keep>, frame: number): HTMLCan
     box(x + w - 2, y + 1, 2, h - 1, '#685669')
   }
 
-  oval(74, 118, 56, 23, '#593e3777')
+  oval(76, 118, 56, 23, shadowInk + '66')
   oval(72, 116, 48, 18, '#51414a')
   for (let i = 0; i < 80; i++) {
     const x = rand(100) - 50

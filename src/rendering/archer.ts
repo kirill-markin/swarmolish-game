@@ -36,7 +36,6 @@ export function paintArchers({ ctx, line, box, oval }: ReturnType<typeof pixels>
       const tug = frame === 10 ? 1 : frame === 11 ? 2 : 0
       const step = frame === 1 ? 2 : frame === 3 ? -2 : 0
       const y = step ? -8 : -7
-      oval(0, -1, 5, 1, '#13243966')
       for (const s of [-1, 1]) {
         const foot = s * (dx * step - dy * 2)
         box(foot - 1, -3 + s * dy * step * 0.6, 3, 4, ink)

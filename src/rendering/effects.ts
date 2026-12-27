@@ -1,12 +1,13 @@
 import { guard, type Attack } from '../content/creatures.ts'
 import { projection } from '../world.ts'
+import { castleY } from './troop.ts'
 import { fallenGuard } from './guard.ts'
 import type { pixels } from './pixels.ts'
 
 type Brush = ReturnType<typeof pixels>
 
 export const deathFrames = 6
-export const guardDeath = { v: 864, width: 80, height: 80, feet: 64 }
+export const guardDeath = { v: castleY + 4 * 152, width: 80, height: 80, feet: 64 }
 export const infantryDeath = { v: guardDeath.v + guardDeath.height, width: 32, height: 32, feet: 25 }
 export const ring = { v: infantryDeath.v + infantryDeath.height, width: 72, height: 56 }
 const firstRadius = guard.attacks[0].areaRadius

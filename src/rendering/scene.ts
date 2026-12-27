@@ -4,7 +4,8 @@ import { reach, shellX, towerFrames, towerY } from './bombard.ts'
 import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
-import { atlas, bar, castleY, collapseTiles, directions, flame, guardBar, passOffset, shadow, tile, towerShadow } from './soldier.ts'
+import { castleY, infantryAttackFrame, movementFrame, tile } from './troop.ts'
+import { atlas, bar, collapseTiles, directions, flame, guardBar, passOffset, shadow, towerShadow } from './soldier.ts'
 import { armor, guardFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from './rampart.ts'
@@ -304,9 +305,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         const dir = direction(data[i + 2])
         const ranged = data[i + 5] === troop.archer
         const swing = data[i + 4]
-        const frame = swing < -1 ? now.tick % 4 : swing < 0 ? Math.max(0, Math.floor(data[i + 3] / 3))
-          : ranged ? bowFrame(swing)
-          : swing < 4 ? 4 : swing < infantry.attacks[0].impactTick ? 5 : swing < 10 ? 6 : swing < 14 ? 7 : 0
+        const frame = swing < -1 ? now.tick % 4 : swing < 0 ? movementFrame(data[i], data[i + 1], data[i + 3], now.tick)
+          : ranged ? bowFrame(swing) : infantryAttackFrame(swing)
         const v = (ranged ? archerY : 0) + (victory ? 0 : frame * tile)
         sprite(x - 16, y - 23, dir * tile, v, tile, tile, y)
       }

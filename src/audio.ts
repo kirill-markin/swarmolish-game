@@ -1,41 +1,86 @@
-import { random } from './random.ts'
+import { renderImpact, sampleRate, variants, type Impact } from './impacts.ts'
+import type { ImpactCounts } from './world.ts'
 
-function strike(context: AudioContext, duration: number, pitch: number) {
-  const rate = 24000
-  const buffer = context.createBuffer(1, Math.ceil(rate * duration), rate)
-  const samples = buffer.getChannelData(0)
-  const rand = random(712)
-  function layer(start: number, frequency: number, decay: number, gain: number) {
-    let grit = 0
-    const offset = Math.round(start * rate)
-    const end = Math.min(samples.length, offset + Math.ceil(7 * rate / decay))
-    for (let i = offset; i < end; i++) {
-      const t = (i - offset) / rate
-      const attack = Math.min(1, t * 800)
-      const phase = 2 * Math.PI * frequency * (t + .009 * (1 - Math.exp(-90 * t)))
-      grit += .24 * (rand(2000) / 1000 - 1 - grit)
-      samples[i] += gain * attack * Math.exp(-decay * t) * (Math.sin(phase) + 2 * grit)
-    }
+const volume = {
+  bladeStone: .14, bladeArmor: .105, arrowStone: .095, arrowArmor: .08,
+  slam: .19, blast: .22, breach: .2, collapse: .26,
+}
+const hits = ['bladeStone', 'bladeArmor', 'arrowStone', 'arrowArmor'] as const
+const heavy = ['breach', 'blast', 'slam'] as const
+
+function shuffleBag() {
+  const bag = Array.from({ length: variants }, (_, i) => i)
+  let remaining = variants
+  return () => {
+    // At refill the last draw is at index zero. Exclude it from the first draw.
+    const first = remaining === 0 ? 1 : 0
+    if (!remaining) remaining = variants
+    const index = first + Math.floor(Math.random() * (remaining - first))
+    const variant = bag[index]
+    bag[index] = bag[--remaining]
+    bag[remaining] = variant
+    return variant
   }
-  layer(0, pitch, 7 / duration, .12)
-  layer(.012, pitch * 3.7, 62, .05)
-  const chips = Math.floor(duration * 17)
-  for (let i = 0; i < chips; i++) {
-    layer(.04 + i * .045 + rand(20) / 1000, 100 + rand(400), 36 + rand(45), .065 * (1 - i / chips))
-  }
-  for (let i = 1; i <= 240; i++) samples[samples.length - i] *= i / 240
-  return buffer
 }
 
-export function bindDemolitionAudio() {
+export function createMix() {
+  const bags = new Map<Impact, () => number>()
+  let nextHit = 0, nextHeavy = 0, nextCollapse = 0
+  let lastHit: Impact | undefined
+  let lastTime = -Infinity
+
+  return (previous: Readonly<ImpactCounts>, current: Readonly<ImpactCounts>, time: number) => {
+    let kind: Impact | undefined
+    let gain = 1
+    if (current.collapse > previous.collapse && time >= nextCollapse) {
+      kind = 'collapse'
+      nextCollapse = nextHeavy = nextHit = time + .46
+    } else if (time >= nextHeavy) {
+      kind = heavy.find(event => current[event] > previous[event])
+      if (kind) {
+        nextHeavy = time + .46 + Math.random() * .24
+        nextHit = time + .26 + Math.random() * .16
+      }
+    }
+    if (!kind) {
+      if (time < nextHit) return
+      let count = 0
+      for (const hit of hits) {
+        const delta = current[hit] - previous[hit]
+        if (delta > count || (delta > 0 && delta === count && kind === lastHit)) {
+          kind = hit
+          count = delta
+        }
+      }
+      if (!kind) return
+      // Leave space between clusters and soften sustained combat.
+      const busy = time - lastTime < .65
+      nextHit = time + (busy ? .31 : .21) + Math.random() * .16
+      gain = (busy ? .7 : 1) * (1 + Math.min(count - 1, 4) * .06)
+      lastHit = kind
+    }
+    lastTime = time
+    let draw = bags.get(kind)
+    if (!draw) {
+      draw = shuffleBag()
+      bags.set(kind, draw)
+    }
+    return {
+      kind, variant: draw(), rate: .94 + Math.random() * .12,
+      gain: volume[kind] * gain * (.82 + Math.random() * .18),
+    }
+  }
+}
+
+export function bindBattleAudio() {
   const mute = document.querySelector<HTMLInputElement>('#mute')!
   const active = new Set<AudioBufferSourceNode>()
   let context: AudioContext | undefined
-  let impact: AudioBuffer, collapse: AudioBuffer
-  let nextImpact = 0, nextCollapse = 0
+  const buffers = new Map<string, AudioBuffer>()
+  let mix = createMix()
 
   function unavailable(error: Error) {
-    console.warn('Demolition sounds unavailable', error)
+    console.warn('Battle sounds unavailable', error)
     mute.checked = mute.disabled = true
     mute.title = 'Audio unavailable'
   }
@@ -50,8 +95,6 @@ export function bindDemolitionAudio() {
         if (!(error instanceof DOMException)) throw error
         return unavailable(error)
       }
-      impact = strike(context, .15, 162)
-      collapse = strike(context, .68, 65)
     }
     if (context.state !== 'running') context.resume().catch(unavailable)
   }
@@ -59,22 +102,28 @@ export function bindDemolitionAudio() {
   function stop() {
     for (const source of active) source.stop()
     active.clear()
-    nextImpact = nextCollapse = 0
+    mix = createMix()
   }
 
-  function damage(previous: readonly number[], current: readonly number[]) {
+  function damage(previous: Readonly<ImpactCounts>, current: Readonly<ImpactCounts>) {
     if (!context || context.state !== 'running' || mute.checked || document.hidden) return
-    const time = context.currentTime
-    const destroyed = current.some((hp, i) => !hp && previous[i])
-    if (destroyed) {
-      if (time < nextCollapse) return
-      nextCollapse = time + .38
-    } else if (time < nextImpact || !current.some((hp, i) => hp < previous[i])) return
-    nextImpact = time + (destroyed ? .44 : .22)
+    const cue = mix(previous, current, context.currentTime)
+    if (!cue) return
+    const { kind, variant, rate, gain } = cue
+    const key = kind + variant
+    let buffer = buffers.get(key)
+    if (!buffer) {
+      const samples = renderImpact(kind, variant)
+      buffer = context.createBuffer(1, samples.length, sampleRate)
+      buffer.copyToChannel(samples, 0)
+      buffers.set(key, buffer)
+    }
     const source = context.createBufferSource()
-    source.buffer = destroyed ? collapse : impact
-    source.playbackRate.value = .92 + Math.random() * .16
-    source.connect(context.destination)
+    source.buffer = buffer
+    source.playbackRate.value = rate
+    const level = context.createGain()
+    level.gain.value = gain
+    source.connect(level).connect(context.destination)
     source.onended = () => active.delete(source)
     active.add(source)
     source.start()

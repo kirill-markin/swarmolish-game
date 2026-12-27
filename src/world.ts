@@ -79,10 +79,23 @@ export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number }>
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 
+// Cumulative so coalesced worker ticks need no per-hit event queue.
+export type ImpactCounts = {
+  bladeStone: number
+  bladeArmor: number
+  arrowStone: number
+  arrowArmor: number
+  slam: number
+  blast: number
+  breach: number
+  collapse: number
+}
+
 export type Tool = Troop | 'eraser'
 export type GameCommand = Brush | { type: 'select', tool: Tool } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
+  impacts: Readonly<ImpactCounts>
   // Keeps followed by all towers, including zeroes for destroyed buildings.
   hp: readonly number[]
   burning: readonly number[] // Remaining fire ticks in building order.

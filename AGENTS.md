@@ -16,9 +16,9 @@ These principles guide future development. The current sandbox uses one soldier 
 
 ### Endless levels and difficulty
 
-- Generate a new challenge for every session with no final level. Use constrained randomness to vary the layout, mix and placement of strongholds, guard towers, fortifications, defenders and patrols. Keep each puzzle solvable with the forces available to the player. The exact generation rules are still open.
+- Generate a new challenge for every session with no final level. Use constrained randomness to vary the layout, mix and placement of strongholds, guard towers, fortifications, defenders and patrols.
 - Tune generated sessions to a rising sawtooth difficulty curve. Start easy, increase pressure until the player struggles, then let mastery and upgrades make the next stretch feel easy again. Repeat with higher peaks.
-- Increase strategic complexity within the game's performance limits. Later levels can add more points of interest and connections between them, such as trade routes that make the order of attacks matter, without changing the map's physical scale.
+- Increase strategic complexity independently of map size. Later levels can add more points of interest and connections between them, such as trade routes that make the order of attacks matter.
 
 ### Endless progression between sessions
 
@@ -31,6 +31,35 @@ These principles guide future development. The current sandbox uses one soldier 
 - Treat the medieval setting as provisional. Demons, insects or multiple playable races are possibilities. Leave race selection and switching undecided.
 - Explore whether surviving defenders can repair or rebuild after an incomplete assault, and whether the player can build too.
 - Leave procedurally generated bosses and ways to prevent repetitive late-game play open for later design.
+
+## Procedural generation
+
+### First generated sessions
+
+- Start with four dimensions — map size, building count, building positions and building health. Use the same generator for the opening level and every later session.
+- Configure the first level to fit entirely on one screen with one destructible building and no defenders. Teach the brush first. Keep WASD movement, zoom and the minimap off. Introduce them as larger maps require them.
+- Follow with several buildings. Have units automatically pick another reachable target after each destruction. Offer the next generated session on victory.
+
+### Adding a dimension
+
+- Register each independently tunable property as a typed TypeScript definition with a stable ID, category, allowed values or range, introduction conditions and compatibility rules. Support toggles, discrete choices and continuous values.
+- Give each dimension separate curves for how often it appears, how strong or numerous it can be and how much difficulty its chosen value contributes. Interpolate between configurable control points so each curve can be tuned independently.
+- Keep the generation loop independent of individual mechanics. Add ordinary variations through data. When a new mechanic needs behavior or visuals, implement those in its own simulation and rendering modules. Avoid a custom scripting language or plugin framework.
+- Express interactions through shared properties where possible. Rain can increase ground wetness, which can amplify lightning damage. Keep explicit combination rules separate and account for their joint effect on difficulty.
+
+### Generating a session
+
+1. Have the difficulty director set targets between sessions. Progression determines what is available, difficulty determines how hard it should be to win, and complexity limits how many mechanics the player must understand at once. Allow an easy late session with advanced units.
+2. Select eligible dimensions using their curves, the player's available forces and recent level history. Introduce mechanics gradually. Give new unlocks a chance to shine before raising the challenge again. Keep the rules stable during play.
+3. Design the tactical puzzle first. Choose targets and their relationships, then place them on the terrain, define where the brush can spawn troops and add decoration last.
+4. Evaluate the resulting layout and interactions against separate difficulty, complexity and browser performance budgets. Reject layouts with insufficient spawning space, unreachable targets or defenses the available army cannot overcome.
+5. Save the seed, generator version and resolved session configuration. Make generation deterministic for identical inputs so a level can be replayed and debugged even after the player progresses.
+6. On victory, let the reward generator offer improvements to a favorite strategy, complementary abilities and unexpected alternatives. Carry the player's choice into future sessions.
+
+### Later calibration
+
+- Compare otherwise identical simulations with one dimension varied. Measure completion time, losses, viable army compositions and runtime cost. Use player results to refine the curves and check for combinations that make a session unwinnable.
+- Defer automated balancing, personalized difficulty and a visual curve editor until the basic generator is playable.
 
 ## Performance targets
 
@@ -68,6 +97,7 @@ Start with TypeScript and Vite. Keep the simulation runnable without a canvas an
 | `src/simulation/` | World state, spawning, movement, navigation, spatial grid, combat and destruction |
 | `src/rendering/` | WebGL 2, terrain, sprites, animation and effects |
 | `src/content/` | Shared unit and building definitions, maps and missions |
+| `src/generation/` | Dimension registry, curves, constraints, difficulty director, level generation, validation and rewards |
 | `src/benchmarks/` | Repeatable simulation, rendering and full-game stress tests |
 
 ## Simulation

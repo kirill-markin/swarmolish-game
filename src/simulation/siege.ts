@@ -1,4 +1,4 @@
-import { extent, overlaps, span, thickness, type Fort } from '../fort.ts'
+import { crossesWater, extent, moatGeometry, overlaps, overlapsWater, span, thickness, type Fort } from '../fort.ts'
 import { radius, type Level, type Point } from '../world.ts'
 
 // Align wall ends to the grid. A legal infantry center rounds outside the inflated wall.
@@ -9,14 +9,17 @@ const directions = [1, -1, width, -width, width + 1, width - 1, -width + 1, -wid
 
 export function createSiege(fort: Fort, center: Point, abilities?: Level['abilities']) {
   const hp = fort.walls.map(() => fort.maxHp)
-  const next = new Int32Array(width * width)
-  const queue = new Int32Array(next.length)
-  const points = Array.from(next, (_, i) => ({
+  const moat = moatGeometry(fort, center)
+  const terrain = new Int32Array(width * width)
+  const queue = new Int32Array(terrain.length)
+  const routes = new Map<Point, { destination: number, next: Int32Array }>()
+  const points = Array.from(terrain, (_, i) => ({
     x: center.x + (i % width - half) * cell,
     y: center.y + (Math.floor(i / width) - half) * cell,
   }))
 
   function blocked(x: number, y: number, size: number): boolean {
+    if (moat && overlapsWater(moat, x, y, size)) return true
     const distance = Math.max(Math.abs(x - center.x), Math.abs(y - center.y))
     if (Math.abs(distance - extent) >= thickness / 2 + size) return false
     for (let i = 0; i < hp.length; i++) {
@@ -25,16 +28,33 @@ export function createSiege(fort: Fort, center: Point, abilities?: Level['abilit
     return false
   }
 
-  // Flood outward once per breach. Each reachable cell points back toward the courtyard.
   function rebuild(): void {
-    let end = 0
-    for (let i = 0; i < next.length; i++) {
+    for (let i = 0; i < terrain.length; i++) {
       const { x, y } = points[i]
-      next[i] = blocked(x, y, radius) ? -2 : -1
-      if (Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) <= extent - span) {
-        next[i] = i
-        queue[end++] = i
+      terrain[i] = blocked(x, y, radius) ? -2 : -1
+    }
+    routes.clear()
+  }
+  rebuild()
+
+  // One flood per destination cell, shared even when the target is a moving guard.
+  function route(goal: Point, destination: number): Int32Array {
+    const cached = routes.get(goal)
+    if (cached?.destination === destination) return cached.next
+    const next = cached?.next ?? new Int32Array(terrain.length)
+    next.set(terrain)
+    let end = 0
+    if (goal === center) {
+      for (let i = 0; i < next.length; i++) {
+        const { x, y } = points[i]
+        if (Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) <= extent - span) {
+          next[i] = i
+          queue[end++] = i
+        }
       }
+    } else {
+      next[destination] = destination
+      queue[end++] = destination
     }
     for (let head = 0; head < end; head++) {
       const i = queue[head]
@@ -47,20 +67,32 @@ export function createSiege(fort: Fort, center: Point, abilities?: Level['abilit
         queue[end++] = j
       }
     }
+    routes.set(goal, { destination, next })
+    return next
   }
-  rebuild()
 
   function coordinate(delta: number): number {
     return half + Math.max(-half, Math.min(half, Math.round(delta / cell)))
   }
 
-  function approach(x: number, y: number): Point {
+  function approach(x: number, y: number, goal: Point): Point {
     const dx = x - center.x, dy = y - center.y
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < extent - thickness / 2 - radius) return center
+    if (goal === center) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < extent - thickness / 2 - radius) return center
+    } else if (!moat || !crossesWater(moat, x, y, goal.x, goal.y, radius)) return goal
+    const next = route(goal, coordinate(goal.x - center.x) + width * coordinate(goal.y - center.y))
     let i = coordinate(dx) + width * coordinate(dy)
-    // Look ahead through bends instead of steering at every cell center.
-    for (let k = 0; k < 3; k++) i = next[i]
+    for (let k = 0; k < 3; k++) {
+      const point = points[next[i]]
+      if (moat && crossesWater(moat, x, y, point.x, point.y, radius)) break
+      i = next[i]
+    }
     return points[i]
+  }
+
+  function collapse(): void {
+    hp.fill(0)
+    rebuild()
   }
 
   function visible(from: Point, x: number, y: number): boolean {
@@ -88,5 +120,5 @@ export function createSiege(fort: Fort, center: Point, abilities?: Level['abilit
     rebuild()
   }
 
-  return { hp, blocked, approach, damage, visible }
+  return { hp, moat, blocked, approach, damage, collapse, visible }
 }

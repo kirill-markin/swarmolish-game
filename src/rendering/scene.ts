@@ -185,7 +185,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const project = ({ x, y }: Point) => ({ x: Math.round(view.cx + x), y: Math.round(view.cy + y * projection) })
     sections = fort?.walls.map(project) ?? []
     gate = fort && project(fort.gate)
-    background.drawImage(field(view, sites, level.seed, gate, fort && sites[fort.keep]), 0, 0)
+    background.drawImage(field(view, sites, level, gate), 0, 0)
     rows = new Int32Array(view.h + 64)
     gl.viewport(0, 0, view.w, view.h)
     gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)

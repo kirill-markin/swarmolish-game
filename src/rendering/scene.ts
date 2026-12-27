@@ -1,13 +1,15 @@
-import { gateY, rubble, wallTile, wallY } from './rampart.ts'
+import { bombard } from '../content/bombard.ts'
+import { reach, shellX, towerFrames, towerY } from './bombard.ts'
 import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { atlas, bar, castleY, collapseTiles, directions, guardBar, shadow, tile } from './soldier.ts'
 import { armor, guardFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
+import { gateY, rubble, wallTile, wallY } from './rampart.ts'
 import { field } from './field.ts'
 
-type Site = Point & { index: number, maxHp: number, barTop: number }
+type Site = Point & { tower: boolean, index: number, maxHp: number, barTop: number }
 type Defender = Point & { creature: Guard, barTop: number }
 
 function clearBar(x: number, top: number, other: Site | Defender, meter: typeof bar) {
@@ -49,8 +51,10 @@ uniform sampler2D sprites;
 out vec4 color;
 void main(){
   color = texture(sprites, uv);
-  if (wall.x >= 0. && wall.y >= 0. && wall.x < 144. && wall.y < 152.) {
-    float covered = texelFetch(sprites, ivec2(wall) + ivec2(0, ${castleY}), 0).a;
+  if (wall.x >= 0. && wall.x < 144. &&
+      ((wall.y >= ${castleY}.0 && wall.y < ${castleY + 152}.0) ||
+       (wall.y >= ${towerY}.0 && wall.y < ${towerY + 152}.0))) {
+    float covered = texelFetch(sprites, ivec2(wall), 0).a;
     vec3 team = enemy == 0 ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
     vec3 tint = mix(color.rgb, team * color.a, .42);
     color = mix(color, vec4(tint, color.a) * .52, covered);
@@ -101,6 +105,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let gate: Point | undefined
   const breaches: number[] = []
   let sites: Site[] = []
+  let towers: Site[] = []
   let defenders: Defender[] = []
   let victoryAt: number | undefined
   let minimumFill = 1
@@ -111,7 +116,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let links = new Int32Array(0)
   let instances = new Float32Array(0)
   let used = 0
-  function sprite(x: number, y: number, u: number, v: number, w: number, h: number, wall?: Point) {
+  function sprite(x: number, y: number, u: number, v: number, w: number, h: number, wall?: Site) {
     instances[used++] = x
     instances[used++] = y
     instances[used++] = u
@@ -119,7 +124,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     instances[used++] = w
     instances[used++] = h
     instances[used++] = wall ? x - wall.x + 72 : -w
-    instances[used++] = wall ? y - wall.y + 115 : -h
+    instances[used++] = wall ? y - wall.y + 115 + (wall.tower ? towerY : castleY) : -h
   }
 
   function health(x: number, top: number, hp: number, maxHp: number, meter: typeof bar) {
@@ -131,8 +136,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   }
 
   function drawHealth({ guards, hp }: GameSnapshot) {
-    for (const { x, barTop, index, maxHp } of sites) {
-      if (hp[index] > 0) health(x, barTop, hp[index], maxHp, bar)
+    for (const { x, barTop, index, maxHp, tower } of sites) {
+      if (hp[index] > 0) health(x, barTop, hp[index], maxHp, tower ? guardBar : bar)
     }
     for (let i = 0; i < guards.length; i++) {
       if (guards[i].hp === 0) continue
@@ -143,7 +148,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       do {
         previous = top
         for (const site of sites) {
-          if (hp[site.index] > 0) top = clearBar(x, top, site, bar)
+          if (hp[site.index] > 0) top = clearBar(x, top, site, site.tower ? guardBar : bar)
         }
         for (let j = 0; j < i; j++) {
           if (guards[j].hp > 0) top = clearBar(x, top, defenders[j], guardBar)
@@ -157,10 +162,12 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   function resize(view: View, level: Level): void {
     // Keep the last point of health visible when the map is scaled down.
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
-    sites = level.buildings.map(({ x, y, maxHp }, index) => {
+    sites = [...level.buildings, ...level.towers].map(({ x, y, maxHp }, index) => {
       const row = Math.round(view.cy + y * projection)
-      return { x: Math.round(view.cx + x), y: row, barTop: row - 115 - 16, maxHp, index }
+      const tower = index >= level.buildings.length
+      return { x: Math.round(view.cx + x), y: row, barTop: row - (tower ? 72 : 115) - 16, maxHp, index, tower }
     })
+    towers = sites.slice(level.buildings.length)
     defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature, barTop: 0 }))
     canvas.width = ground.width = view.w
     canvas.height = ground.height = view.h
@@ -191,7 +198,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const gateIndex = firstWall + sections.length
     const total = gateIndex + 1
     if (links.length < total) links = new Int32Array(2 * total)
-    const capacity = (2 * count + now.arrows.length + 4 * (sites.length + guards.length) + deaths.length / deathStride + 3 * sections.length + 1) * 8
+    const capacity = (2 * count + now.arrows.length + 2 * now.shells.length + 4 * (sites.length + guards.length) + deaths.length / deathStride + 3 * sections.length + 1) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
@@ -223,6 +230,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     if (gate && fort && hp[fort.keep]) bucket(gateIndex, gate.y)
     used = 0
+    if (!count) {
+      for (const { x, y, index } of towers) {
+        if (hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
+      }
+    }
     function drawSection(i: number) {
       const { x, y } = sections[i]
       const life = now.wallHp[i]
@@ -235,8 +247,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (!now.wallHp[i] || sections[i].y < sites[fort!.keep].y) drawSection(i)
       else bucket(firstWall + i, sections[i].y)
     }
-    for (const { x, y, index } of sites) {
-      if (hp[index] > 0) {
+    for (const { x, y, index, tower } of sites) {
+      if (tower) {
+        const frame = hp[index] ? 0 : Math.min(towerFrames - 1, 1 + Math.floor((time - (fallen[index] ??= time)) / 90))
+        sprite(x - 72, y - 115, frame * 144, towerY, 144, 152)
+      } else if (hp[index] > 0) {
         sprite(x - 72, y - 32, shadow.u, shadow.v, 144, 68)
         sprite(x - 72, y - 115, 0, castleY, 144, 152)
       } else {
@@ -333,6 +348,19 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const y = view.cy + shot.y * projection + dy * t - 9 - arc * t * (1 - t)
       const dir = direction(Math.atan2(dy + arc * (2 * t - 1), dx))
       sprite(Math.round(x) - 8, Math.round(y) - 8, dir * arrowSize, arrowY, arrowSize, arrowSize)
+    }
+    for (const shot of now.shells) {
+      if (victory) break
+      const origin = towers[shot.tower]
+      const x = Math.round(view.cx + shot.x), y = Math.round(view.cy + shot.y * projection)
+      const age = now.tick - shot.impact
+      const frame = ringFrame(age + bombard.flightTicks, { impactTick: bombard.flightTicks })
+      if (frame >= 0) sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(bombard.blastRadius), ring.width, ring.height)
+      if (age >= 0) continue
+      const t = 1 + (age + alpha) / bombard.flightTicks
+      const px = origin.x + (x - origin.x) * t
+      const py = origin.y + (y - origin.y) * t - (60 + 144 * t) * (1 - t)
+      sprite(Math.round(px) - 10, Math.round(py) - 10, shellX, towerY, 20, 20)
     }
     drawHealth(now)
     gl.clear(gl.COLOR_BUFFER_BIT)

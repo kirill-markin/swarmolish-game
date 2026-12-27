@@ -9,7 +9,7 @@
   </head>
   <body>
     <canvas id="ground" aria-hidden="true"></canvas>
-    <canvas id="game" aria-label="Battlefield. Press 1 for infantry or 2 for archers. Hold or drag to summon a horde. Destroy all keeps and defeat all guards."></canvas>
+    <canvas id="game" aria-label="Battlefield. Press 1 for infantry or 2 for archers. Hold or drag to summon a horde. Destroy all keeps and towers and defeat all guards."></canvas>
     <header>
       <h1>Swarm<span>olish</span></h1>
       <div class="stats panel">
@@ -29,6 +29,14 @@
           <path fill="#524154" d="M4 11h5v2H6v3H4zm7 0h5v5h-2v-3h-3z"/>
         </svg>
         <div><small>Guards<span> left</span></small><output id="guards" aria-label="Guards left"></output></div>
+        <svg class="tower-stat" viewBox="0 0 20 20" aria-hidden="true">
+          <path fill="#f2a733" d="M5 1h10v3h-1v5H6V4H5z"/>
+          <path fill="#412e39" d="M7 2h6v2H7z"/>
+          <path fill="#e1c298" d="M2 6h3v2h3V6h4v2h3V6h3v5h-2v6h2v2H2v-2h2v-6H2z"/>
+          <path fill="#977a7e" d="M2 10h16v2H2zm11 2h3v5h-3z"/>
+          <path fill="#e33539" d="M7 11h6v5h-2v2H9v-2H7z"/>
+        </svg>
+        <div class="tower-stat"><small>Towers</small><output id="towers" aria-label="Towers left"></output></div>
         <canvas id="knight" width="18" height="22" aria-hidden="true"></canvas>
         <div><small>Troops</small><output id="count" aria-label="Live troops">0</output></div>
         <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -37,13 +45,13 @@
           <path fill="#302734" d="M4 8h4v4H4zm8 0h4v4h-4zm-3 4h2v2H9zm-1 4h1v2H8zm3 0h1v2h-1z"/>
         </svg>
         <div><small>Fallen</small><output id="casualties" aria-label="Fallen troops">0</output></div>
-        <svg viewBox="0 0 20 20" aria-hidden="true">
+        <svg class="hit-stat" viewBox="0 0 20 20" aria-hidden="true">
           <path fill="#996335" d="M1 17h2v-2h2v-2h2v2H5v2H3v2H1z"/>
           <path fill="#ffc756" d="M2 10h2v2h2v2h2v2h2v2H7v-2H5v-2H3v-2H2zM1 16h3v3H1z"/>
           <path fill="#9bb6cb" d="M5 11h2V9h2V7h2V5h2V3h2V1h4v5h-2v2h-2v2h-2v2h-2v2H9v2H8v-2H6z"/>
           <path fill="#fffbed" d="M5 11h2V9h2V7h2V5h2V3h2V1h4v2h-2v2h-2v2h-2v2h-2v2H9v2H7v-1H5z"/>
         </svg>
-        <div><small>Hits</small><output id="hits" aria-label="Hits">0</output></div>
+        <div class="hit-stat"><small>Hits</small><output id="hits" aria-label="Hits">0</output></div>
       </div>
       <button id="reset" class="panel" title="Reset battlefield (R)" aria-label="Reset battlefield">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 2h7v2h3v3h2v7h-2v3h-3v2H6v-2H3v-3H1v-2h4v2h2v2h6v-2h2V8h-2V6H8v2h2v2H1V1h2v3h2V3h2z"/></svg>

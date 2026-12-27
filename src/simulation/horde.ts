@@ -1,3 +1,5 @@
+import { bombard } from '../content/bombard.ts'
+import { createBattery } from './bombard.ts'
 import { baseRanks, trainArmy } from '../progression.ts'
 import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
@@ -14,14 +16,20 @@ export function createHorde(level: Level, sessionId: number) {
   const { troops, block, siegeRange } = trainArmy(level.upgrades ?? baseRanks)
   const bow = troops[troop.archer].attacks[0]
   let shieldCharge = 0
-  const { buildings, fort } = level
+  const { fort } = level
+  const buildings = [...level.buildings, ...level.towers]
   const siege = fort && createSiege(fort, buildings[fort.keep])
   const wallHp = siege?.hp ?? []
   const hp = buildings.map(b => b.maxHp)
   const guards = createGuards(level)
   const objectives = [...buildings, ...guards]
-  const sizes = [...buildings.map(() => towerRadius), ...level.guards.map(g => g.creature.body.radius)]
+  const sizes = [
+    ...level.buildings.map(() => towerRadius),
+    ...level.towers.map(() => bombard.radius),
+    ...level.guards.map(g => g.creature.body.radius),
+  ]
   const grid = createGrid()
+  const battery = createBattery(level, grid)
   const perimeters = sizes.map(size => createPerimeter(size + radius + infantry.attacks[0].trigger))
   const deaths = new Float64Array(maxDeaths * deathStride)
   let deathLength = 0
@@ -52,29 +60,29 @@ export function createHorde(level: Level, sessionId: number) {
 
   function nearest(x: number, y: number, kind: Troop): number {
     const { behavior } = troops[kind]
-    let keep = -1, guard = -1
-    let keepDistance = Infinity, guardDistance = Infinity
+    let building = -1, guard = -1
+    let buildingDistance = Infinity, guardDistance = Infinity
     for (let k = 0; k < objectives.length; k++) {
       if (!enemyHp(k)) continue
       const dx = objectives[k].x - x
       const dy = objectives[k].y - y
       const squared = dx * dx + dy * dy
       if (k < buildings.length) {
-        if (squared < keepDistance && (k === fort?.keep || visible(buildings[k], x, y))) {
-          keepDistance = squared
-          keep = k
+        if (squared < buildingDistance && (k === fort?.keep || visible(buildings[k], x, y))) {
+          buildingDistance = squared
+          building = k
         }
-      } else if (squared < guardDistance && (keep < 0 || squared <= behavior.aggro ** 2)
+      } else if (squared < guardDistance && (building < 0 || squared <= behavior.aggro ** 2)
         && visible(guards[k - buildings.length], x, y)) {
         guardDistance = squared
         guard = k
       }
     }
-    // A keep between a soldier and a threat is itself a reachable target.
-    if (keep < 0) return guard
-    if (guardDistance > behavior.aggro ** 2) return keep
+    // A building between a soldier and a threat is itself a reachable target.
+    if (building < 0) return guard
+    if (guardDistance > behavior.aggro ** 2) return building
     if (guardDistance <= (sizes[guard] + radius + reach(kind, guard)) ** 2) return guard
-    return keepDistance <= (sizes[keep] + radius + reach(kind, keep)) ** 2 ? keep : guard
+    return buildingDistance <= (sizes[building] + radius + reach(kind, building)) ** 2 ? building : guard
   }
 
   function clearOfEnemies(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
@@ -186,6 +194,7 @@ export function createHorde(level: Level, sessionId: number) {
       deathLength -= expired
     }
     advanceGuards(level, guards, units, grid, clearOfEnemies, visible, hurt)
+    battery.advance(tick, hp, units, hurt)
     let landed = 0
     while (landed < arrows.length && arrows[landed].impact <= tick) {
       const { target } = arrows[landed++]
@@ -262,7 +271,8 @@ export function createHorde(level: Level, sessionId: number) {
     storage.set(units)
     return {
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
-      arrows: arrows.slice(), guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision: casualties,
+      shells: battery.shells.slice(), arrows: arrows.slice(),
+      guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision: casualties,
     }
   }
 

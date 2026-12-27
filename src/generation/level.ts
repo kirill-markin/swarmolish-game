@@ -1,4 +1,5 @@
 import { resolveGuard } from '../content/creatures.ts'
+import { enclose, extent, overlaps, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
 import { keepOverhang, projection, radius, towerRadius, type GuardHome, type Level, type Point } from '../world.ts'
 import { resolveSettings } from './dimensions.ts'
@@ -12,14 +13,14 @@ function offsets(variation: number, roll: Roll) {
   }
 }
 
-function positions(count: number, width: number, height: number, variation: number, roll: Roll): Point[] {
+function positions(count: number, width: number, height: number, variation: number, roll: Roll, margin: number): Point[] {
   if (count === 1) return [{ x: 0, y: 0 }]
   const between = offsets(variation, roll)
   // Reserve two front flanks per keep and a clear central lane.
-  const x = width / 2 - 120
-  const y = height / 2 - 150
+  const x = width / 2 - margin
+  const y = Math.floor(height / 2) - margin - 32
   const pair = (row: number) => [-1, 1].map(side => ({
-    x: side * between(100, x),
+    x: side * between(margin - 20, x),
     y: row === 0 ? between(-y, y) : row * between(138, y),
   }))
   if (count === 2) return pair(0)
@@ -29,22 +30,26 @@ function positions(count: number, width: number, height: number, variation: numb
   return [...pair(side), { x: between(-x, x), y: -side * between(138, y) }]
 }
 
-function posts(buildings: readonly Point[], settings: ReturnType<typeof resolveSettings>, roll: Roll): GuardHome[] {
+function posts(buildings: readonly Point[], fort: Fort | undefined, settings: ReturnType<typeof resolveSettings>, roll: Roll): GuardHome[] {
   const { guardCount, guardHp, damage, strikeRadius, guardVariation } = settings
   if (!guardCount) return []
   const creature = resolveGuard(Math.floor(guardHp), Math.floor(damage), Math.floor(strikeRadius))
   const between = offsets(guardVariation, roll)
-  const start = roll(buildings.length)
+  const start = fort?.keep ?? roll(buildings.length)
   const sides = buildings.map(() => roll(2) ? 1 : -1)
   return Array.from({ length: guardCount }, (_, i) => {
     const index = (start + i) % buildings.length
     const { x, y } = buildings[index]
+    if (fort && index === fort.keep) {
+      const flank = Math.sign(fort.gate.x - x) * (i === 0 ? 1 : -1)
+      return { x: x + flank * 64, y: fort.gate.y + 26, creature }
+    }
     const side = i < buildings.length ? sides[index] : -sides[index]
     return { x: x + side * between(46, 64), y: y + between(70, 90), creature }
   })
 }
 
-function validate({ width, height, buildings, guards }: Level): void {
+function validate({ width, height, buildings, guards, fort }: Level): void {
   if (!(width > 0 && width <= 680 && height > 0 && height <= 780 && buildings.length >= 1 && buildings.length <= 4)) {
     throw new RangeError(`Invalid one-screen layout: ${width} × ${height} with ${buildings.length} keeps`)
   }
@@ -64,7 +69,18 @@ function validate({ width, height, buildings, guards }: Level): void {
       }
     }
   }
+  if (fort) {
+    const center = buildings[fort.keep]
+    const margin = extent + span
+    if (width / 2 - Math.abs(center.x) < margin || height / 2 - Math.abs(center.y) < margin
+      || fort.walls.some(w => overlaps(w, fort.gate.x, fort.gate.y, radius))) {
+      throw new RangeError('Fort requires a clear gate and drawing space on every side')
+    }
+  }
   for (const [i, { x, y, creature }] of guards.entries()) {
+    if (fort?.walls.some(w => overlaps(w, x, y, creature.body.radius))) {
+      throw new RangeError(`Guard ${i} overlaps a wall`)
+    }
     const space = creature.body.radius + 6 * radius
     const edgeX = width / 2 - Math.abs(x)
     const edgeY = height / 2 - Math.abs(y)
@@ -88,14 +104,17 @@ export function generateLevel(seed: number, number: number): Level {
   if (!Number.isSafeInteger(number) || number < 1) throw new RangeError(`Expected a positive level number, got ${number}`)
   const roll = random(seed ^ Math.imul(number, 0x9e3779b9) ^ Math.floor(number / 2 ** 32))
   const settings = resolveSettings(number, roll)
-  const { count, size, variation, health } = settings
-  const width = 480 + Math.floor(size)
-  const height = 340 + Math.floor(size) + (count > 2 ? 240 : 0)
-  const buildings = positions(count, width, height, variation, roll).map(point => ({
+  const { count, size, variation, health, wallHp } = settings
+  const margin = wallHp ? 140 : 120
+  const width = Math.max(wallHp ? 540 : 480, 480 + Math.floor(size))
+  const height = Math.max(wallHp ? 384 : 340, 340 + Math.floor(size)) + (count > 2 ? 240 : 0)
+  const buildings = positions(count, width, height, variation, roll, margin).map(point => ({
     ...point, maxHp: Math.floor(health),
   }))
-  const guards = posts(buildings, settings, roll)
-  const level = { seed, version: 2, number, width, height, buildings, guards }
+  const keep = wallHp ? roll(count) : 0
+  const fort = wallHp ? enclose(buildings[keep], keep, roll(2) ? span : -span, Math.floor(wallHp)) : undefined
+  const guards = posts(buildings, fort, settings, roll)
+  const level = { seed, version: 3, number, width, height, buildings, guards, ...(fort && { fort }) }
   validate(level)
   return level
 }

@@ -16,7 +16,7 @@ function interpolate(points: Curve, x: number): number {
 }
 
 const opening = {
-  count: 1, size: 0, variation: 0, health: 600,
+  count: 1, wallHp: 0, size: 0, variation: 0, health: 600,
   guardCount: 0, guardVariation: 0, guardHp: guard.body.maxHp,
   damage: guard.attacks[0].damage, strikeRadius: guard.attacks[0].areaRadius,
 }
@@ -89,6 +89,13 @@ const dimensions: Dimension[] = [
     probability: [[2, 1]],
     intensity: [[10, opening.strikeRadius], [80, 32]],
     cost: [[opening.strikeRadius, 0], [32, 2]],
+  },
+  {
+    id: 'wallHp', category: 'defense', from: 3, compatible: guarded,
+    values: { min: 0, max: 48 },
+    probability: [[3, 1], [6, 0.65], [12, 0.9]],
+    intensity: [[0, 16], [20, 20], [80, 48]],
+    cost: [[0, 0], [48, 4]],
   },
   {
     id: 'health', category: 'objectives', from: 2, compatible: () => true,

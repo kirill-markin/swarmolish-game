@@ -22,6 +22,10 @@ For future opponents and player builds, generate compatible combinations of spec
 
 ## Endless progression between sessions
 
+Choose one of up to three [upgrades](../src/progression.ts) after victory. Offer both infantry and archer options while available. **Next Level** applies the pick for the rest of the run. **Replay** discards the pending pick and keeps the same offers. Each level number awards one upgrade, even after debug jumps or regeneration.
+
+Ranks stack up to five per upgrade. Once all are mastered, levels continue with the full army. Refreshing starts a new run.
+
 - Reward victories with choices that carry over to future sessions. Generate options to unlock new unit types, improve a favorite attack, weaken an enemy defense, learn a spell or trade one strength for another.
 - Make new creature combinations change how the player uses the brush or tackles defenses.
 - Let players steer their specialization across sessions. A player might invest in swordsmen, archers or mages, or favor masses of tiny units over fewer bulky ones. Keep offering useful choices for the path they enjoy.

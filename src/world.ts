@@ -1,3 +1,4 @@
+import type { Ranks } from './progression.ts'
 import type { Fort } from './fort.ts'
 import { infantry, type Guard, type Troop } from './content/creatures.ts'
 
@@ -37,6 +38,7 @@ export type Level = Readonly<{
   number: number
   width: number
   height: number
+  upgrades?: Ranks
   fort?: Fort
   buildings: readonly Building[]
   towers: readonly Building[]

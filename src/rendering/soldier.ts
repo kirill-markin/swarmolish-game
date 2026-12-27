@@ -1,4 +1,4 @@
-import { passTicks } from '../world.ts'
+import { crossingTicks } from '../world.ts'
 import { paintRamparts } from './rampart.ts'
 import { paintBombard, reach, towerY } from './bombard.ts'
 import { paintArchers } from './archer.ts'
@@ -22,7 +22,9 @@ export const towerShadow = { u: 288, v: shadow.v }
 // The simulation already holds the destination. Walk opposite half circles around the midpoint.
 export function passOffset(angle: number, distance: number, age: number, axis: 0 | 1): number {
   const facing = angle - axis * Math.PI / 2
-  const turn = Math.PI * Math.min(1, age / passTicks)
+  const progress = Math.min(1, age / crossingTicks(distance))
+  if (distance < 0) return distance * (1 - progress) * Math.cos(facing)
+  const turn = Math.PI * progress
   return -distance / 2 * (Math.cos(facing) + Math.cos(facing + turn))
 }
 

@@ -1,6 +1,6 @@
 import { armyFor, campaign, type Reward } from './progression.ts'
 import { showVictory, victory } from './victory.ts'
-import { breachSection, moatGeometry, overlapsWater, protectedGround } from './fort.ts'
+import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, objectives } from './guidance.ts'
 import { bombard } from './content/bombard.ts'
 import { bindHotbar } from './input/hotbar.ts'
@@ -84,7 +84,6 @@ function preview({ x, y }: Point): string {
   if (level.buildings.some((site, i) => current?.hp[i] !== 0 && touches(site, towerRadius))
     || level.towers.some((site, i) => current?.hp[level.buildings.length + i] !== 0 && touches(site, bombard.radius))
     || current?.guards.some((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))) return 'Draw nearby'
-  if (fort && current && current.hp[fort.keep] && breachSection(fort, current.wallHp, x, y, selected) >= 0) return 'Breach'
   return ''
 }
 
@@ -192,7 +191,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i].hp))
   if (enemiesChanged || (data.casualties && !previous?.casualties)) showObjectives()
-  if (enemiesChanged || data.wallHp.some((life, i) => !life && previous?.wallHp[i])
+  if (enemiesChanged
     || data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i].x || g.y !== previous?.guards[i].y))) refresh()
   received = performance.now()
   if (data.count !== previous?.count) count.textContent = String(data.count)

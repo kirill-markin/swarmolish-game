@@ -15,7 +15,7 @@ export type Attack = Readonly<{
   damage: number
   ticks: number
   impactTick: number
-} & ({ shape: 'single' } | { shape: 'arrow', flightTicks: number, minRange: number, resumeRange: number, retreatSpeed: number } | { shape: 'circle', areaRadius: number })>
+} & ({ shape: 'single', wallDamage: number } | { shape: 'arrow', flightTicks: number, minRange: number, resumeRange: number, retreatSpeed: number } | { shape: 'circle', areaRadius: number })>
 
 export type Creature = Readonly<{
   faction: Faction
@@ -30,7 +30,7 @@ export const infantry = {
   appearance: { kind: 'infantry', height: 21 },
   body: { radius: 4.5, speed: 2.4, maxHp: 10 },
   behavior: { kind: 'assault', aggro: 96 },
-  attacks: [{ shape: 'single', trigger: 3, damage: 1, ticks: 23, impactTick: 7 }],
+  attacks: [{ shape: 'single', trigger: 3, damage: 1, wallDamage: 0.5, ticks: 23, impactTick: 7 }],
 } as const satisfies Creature
 
 export const archer = {

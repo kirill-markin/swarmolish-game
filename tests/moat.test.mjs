@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
-import { breachSection, crossesWater, enclose, extent, moatGeometry, outerBank, overlapsWater, span } from '../src/fort.ts'
+import { crossesWater, enclose, extent, moatGeometry, outerBank, overlapsWater, span } from '../src/fort.ts'
 import { baseRanks } from '../src/progression.ts'
 import { passOffset } from '../src/rendering/soldier.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
@@ -35,7 +35,7 @@ function checkGround(level, frame) {
   }
 }
 
-test('the bridge admits only whole footprints and wet walls take bow orders only', () => {
+test('the bridge admits only whole footprints', () => {
   const center = { x: -145, y: 73, maxHp: 1 }
   const fort = { ...enclose(center, 0, -span, 1), moat: 'full' }
   const level = { ...field('full', -span), buildings: [center], fort }
@@ -51,10 +51,6 @@ test('the bridge admits only whole footprints and wet walls take bow orders only
     horde.spawn({ x: edge, y: y + 20 })
   }
   assert.equal(horde.snapshot().count, 2)
-  const { wallHp } = horde.snapshot()
-  const bank = center.x - outerBank - radius
-  assert.equal(breachSection(fort, wallHp, bank, center.y, troop.infantry), -1)
-  assert.ok(breachSection(fort, wallHp, bank, center.y, troop.archer) >= 0)
 })
 
 test('a diagonal step between dry endpoints must clear the bridge corner', () => {
@@ -78,7 +74,7 @@ test('infantry turn both bridge corners, enter and leave after collapse to reach
       const frame = horde.snapshot()
       checkGround(level, frame)
       const [x, y] = frame.data
-      if (frame.hp[0]) assert.ok(frame.wallHp.every(Boolean))
+      if (frame.hp[0]) assert.ok(frame.wallHp.every(hp => hp === level.fort.maxHp))
       if (Math.abs(x) < outerBank && y > 100 && y < 116) {
         assert.ok(Math.abs(x - gate) <= span / 2 - radius)
         if (frame.hp[0]) entered = true
@@ -90,7 +86,7 @@ test('infantry turn both bridge corners, enter and leave after collapse to reach
   }
 })
 
-test('a dry flank breach redirects a gate-bound troop while the opposite bank stays flooded', () => {
+test('infantry automatically breach a dry flank while the opposite bank stays flooded', () => {
   for (const side of [-1, 1]) {
     const level = field(side < 0 ? 'left' : 'right', -side * span)
     level.buildings = [{ ...keep, maxHp: 5 }]
@@ -115,25 +111,47 @@ test('a dry flank breach redirects a gate-bound troop while the opposite bank st
   }
 })
 
-test('a longbow shoots over water through a breach, only dry ground unlocks when the keep falls', () => {
+test('infantry approaching a flooded corner reach the keep without hitting wet walls', () => {
+  for (const side of [-1, 1]) {
+    const level = field(side < 0 ? 'left' : 'right', -side * span)
+    const horde = createHorde(level, 1)
+    horde.spawn({ x: side * 160, y: -125 })
+    for (let t = 0; t < 300 && !horde.cleared; t++) {
+      horde.advance()
+      const frame = horde.snapshot()
+      checkGround(level, frame)
+      if (frame.hp[0]) level.fort.walls.forEach((wall, i) => {
+        if (!wall.vertical || wall.x !== side * extent) assert.equal(frame.wallHp[i], level.fort.maxHp)
+      })
+    }
+    assert.ok(horde.cleared)
+  }
+})
+
+test('a longbow shoots across water through the gate, only dry ground unlocks when the keep falls', () => {
   const level = field('full', span)
   level.buildings.push({ x: 245, y: 0, maxHp: 4 })
-  const horde = createHorde({ ...level, upgrades: { ...baseRanks, longbows: 1 } }, 1)
+  const horde = createHorde({ ...level, upgrades: { ...baseRanks, longbows: 3 } }, 1)
   horde.select(troop.archer)
-  horde.spawn({ x: -125, y: 0 })
-  let breached = false
+  horde.spawn({ x: 60, y: 126 })
+  let fired = false
   for (let t = 0; t < 120 && horde.snapshot().hp[0]; t++) {
     horde.advance()
     const frame = horde.snapshot()
-    if (frame.hp[0]) assert.equal(frame.data[0], -125)
-    if (frame.hp[0] && frame.wallHp.includes(0)) {
-      breached = true
+    if (!frame.hp[0]) break
+    assert.deepEqual([...frame.data.slice(0, 2)], [60, 126])
+    assert.ok(frame.wallHp.every(hp => hp === level.fort.maxHp))
+    if (frame.arrows.length) {
+      const { x, y, toX, toY, target } = frame.arrows[0]
+      assert.equal(target, 0)
+      assert.ok(crossesWater(moatGeometry(level.fort, keep), x, y, toX, toY, 0))
+      fired = true
       horde.spawn({ x: -68, y: 0 })
       horde.spawn({ x: -106, y: 0 })
       assert.equal(horde.snapshot().count, 1)
     }
   }
-  assert.ok(breached)
+  assert.ok(fired)
   assert.equal(horde.snapshot().hp[0], 0)
   horde.spawn({ x: -106, y: 0 })
   assert.equal(horde.snapshot().count, 1)

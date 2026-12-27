@@ -268,7 +268,6 @@ h2 { font-size: 56px; }
 }
 
 #cursor:not([data-action=""]) { border: 2px solid #ff5745; background: #d72f3580; }
-#cursor[data-action="Breach"] { border: 2px solid #ffcf52; background: #ffcf5266; }
 #cursor:not([data-action=""])::after {
   content: attr(data-action);
   position: absolute;
@@ -283,7 +282,6 @@ h2 { font-size: 56px; }
   font-size: 19px;
   text-transform: uppercase;
 }
-#cursor[data-action="Breach"]::after { color: #ffcf52; }
 
 #cursor[data-action="Erase"] { border: 2px solid #fff1ce; background: #fa63534d; }
 #cursor[data-action="Erase"]::after { color: #ff9288; }

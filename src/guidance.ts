@@ -40,10 +40,10 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
   }
   if (fort?.moat) return {
     action: 'Cross the bridge',
-    detail: fort.moat !== 'full' ? `Or breach the ${fort.moat} flank`
+    detail: fort.moat !== 'full' ? `Infantry can breach the ${fort.moat} flank`
       : bows ? 'Archers can shoot across water' : 'Draw infantry by the gate',
   }
-  if (fort) return { action: 'Try the gate or a flank', detail: 'Draw beside a wall to breach it' }
+  if (fort) return { action: 'Try the gate or a flank', detail: 'Infantry break through walls slowly' }
   if (level.number === 2 && guards && bows) return { action: 'Draw a line of archers', detail: 'Keep back from the hammer' }
   if (level.number === 6 && bows && keeps) return { action: 'Lead with infantry', detail: 'Draw archers behind them' }
   if (guards) return { action: 'Surround the guard' + (guards > 1 ? 's' : ''), detail: 'Draw from opposite sides' }

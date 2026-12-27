@@ -1,5 +1,6 @@
 import { paintRamparts } from './rampart.ts'
-import { arrowSize, arrowY, paintArchers } from './archer.ts'
+import { paintBombard, reach, towerY } from './bombard.ts'
+import { paintArchers } from './archer.ts'
 import { armor, paintGuards } from './guard.ts'
 import { paintEffects } from './effects.ts'
 import { pixels } from './pixels.ts'
@@ -17,12 +18,13 @@ export const guardBar = { u: 352, v: castleY, width: 34, height: bar.height }
 export const shadow = { u: 144, v: castleY + 32 }
 
 export function atlas(): HTMLCanvasElement {
-  const brush = pixels(armor.u + directions * armor.width, Math.max(armor.frames * armor.height, arrowY + arrowSize))
+  const brush = pixels(armor.u + directions * armor.width, Math.max(armor.frames * armor.height, towerY + reach.size))
   const { ctx, canvas, box, line, oval } = brush
   paintGuards(brush, directions)
   paintEffects(brush)
   paintArchers(brush, directions)
   paintRamparts(brush)
+  paintBombard(brush)
   const castle = keep()
   ctx.drawImage(castle, 0, castleY)
   for (const [frame, { u, v }] of collapseTiles.entries()) {

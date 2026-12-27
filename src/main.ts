@@ -26,6 +26,8 @@ icon.drawImage(scene.sheet, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
 const number = document.querySelector('#level')!
 const keeps = document.querySelector('#keeps')!
 const guards = document.querySelector('#guards')!
+const towers = document.querySelector('#towers')!
+const stats = document.querySelector('.stats')!
 const count = document.querySelector('#count')!
 const casualties = document.querySelector('#casualties')!
 const hits = document.querySelector('#hits')!
@@ -87,10 +89,12 @@ function resize() {
   scene.resize(view, level)
 }
 
-function showObjectives(keepCount: number, guardCount: number) {
+function showObjectives(keepCount: number, guardCount: number, towerCount: number) {
   keeps.textContent = String(keepCount)
   guards.textContent = String(guardCount)
-  if (level.fort && current?.hp[level.fort.keep] !== 0) objective.textContent = 'Rush the gate or draw beside a wall'
+  towers.textContent = String(towerCount)
+  if (towerCount) objective.textContent = 'Draw infantry inside the white ring'
+  else if (level.fort && current?.hp[level.fort.keep] !== 0) objective.textContent = 'Rush the gate or draw beside a wall'
   else if (keepCount && guardCount) objective.textContent = 'Destroy all keeps and defeat all guards'
   else if (keepCount) objective.textContent = 'Destroy every keep'
   else if (guardCount) objective.textContent = 'Defeat every guard'
@@ -107,7 +111,8 @@ function load(next: Level) {
   if (current) recycle(current)
   previous = current = undefined
   number.textContent = String(level.number)
-  showObjectives(level.buildings.length, level.guards.length)
+  stats.classList.toggle('has-towers', level.towers.length > 0)
+  showObjectives(level.buildings.length, level.guards.length, level.towers.length)
   count.textContent = casualties.textContent = hits.textContent = '0'
   action.textContent = 'summon'
   hint.classList.remove('playing')
@@ -154,8 +159,9 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
   if (!previous || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => !g.hp && previous!.guards[i].hp)) showObjectives(
-    data.hp.reduce((n, hp) => hp > 0 ? n + 1 : n, 0),
+    data.hp.slice(0, level.buildings.length).filter(Boolean).length,
     data.guards.reduce((n, g) => g.hp > 0 ? n + 1 : n, 0),
+    data.hp.slice(level.buildings.length).filter(Boolean).length,
   )
   if (victory.hidden && isVictory(data)) {
     stop()

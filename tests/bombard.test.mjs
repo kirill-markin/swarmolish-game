@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { bombard } from '../src/content/bombard.ts'
+import { troop } from '../src/content/creatures.ts'
+import { generateLevel } from '../src/generation/level.ts'
+import { createHorde } from '../src/simulation/horde.ts'
+import { isVictory } from '../src/world.ts'
+
+const tower = { x: 0, y: 0, maxHp: bombard.maxHp }
+const field = { ...generateLevel(42, 1), buildings: [], towers: [tower] }
+
+function advance(horde, ticks) {
+  for (let t = 0; t < ticks; t++) horde.advance()
+  return horde.snapshot()
+}
+
+test('bombards cover the lanes between keeps after the first siege', () => {
+  for (const seed of [0, 42, 123, 0xffffffff]) {
+    assert.equal(generateLevel(seed, 3).towers.length, 0)
+    assert.equal(generateLevel(seed, 4).towers.length, 1)
+    assert.equal(generateLevel(seed, 6).towers.length, 0)
+    const level = generateLevel(seed, 25)
+    assert.equal(level.towers.length, 2)
+    for (const t of level.towers) {
+      const horde = createHorde(level, 1)
+      for (const dx of [-30, 30]) horde.spawn({ x: t.x + dx, y: t.y })
+      assert.equal(horde.snapshot().count, 2)
+    }
+  }
+})
+
+test('a marked shot misses a runner and hits the troops in its blast at impact', () => {
+  const horde = createHorde(field, 1)
+  horde.spawn({ x: 90, y: 0 })
+  const launch = advance(horde, 1)
+  assert.deepEqual(launch.shells, [{ x: 90, y: 0, tower: 0, impact: 1 + bombard.flightTicks }])
+  horde.select(troop.archer)
+  for (const y of [-12, 12, 32]) horde.spawn({ x: 90, y })
+  assert.equal(advance(horde, bombard.flightTicks - 1).count, 4)
+  const impact = advance(horde, 1)
+  assert.equal(impact.casualties, 2)
+  assert.equal(impact.count, 2)
+  assert.ok(impact.data[0] < bombard.minRange)
+  assert.equal(advance(horde, bombard.reloadTicks - bombard.flightTicks - 1).shells.length, 0)
+  assert.equal(advance(horde, 1).shells.length, 1)
+})
+
+test('the tower cannot fire into its blind spot or beyond its range, and must fall for victory', () => {
+  const horde = createHorde({ ...field, towers: [{ ...tower, maxHp: 1 }] }, 2)
+  horde.spawn(tower)
+  assert.equal(horde.snapshot().count, 0)
+  assert.equal(isVictory(horde.snapshot()), false)
+  horde.spawn({ x: bombard.range + 50, y: 0 })
+  horde.select(troop.archer)
+  horde.spawn({ x: 45, y: 0 })
+  const end = advance(horde, 30)
+  assert.ok(horde.cleared)
+  assert.equal(end.hits, 1)
+  assert.equal(end.casualties, 0)
+  assert.deepEqual(end.shells, [])
+})
+
+test('destroying a tower opens its footprint and stops new shots while a shell is airborne', () => {
+  const horde = createHorde({
+    ...field, buildings: [{ x: 180, y: 0, maxHp: 600 }], towers: [{ ...tower, maxHp: 1 }],
+  }, 3)
+  horde.spawn({ x: 27, y: 0 })
+  horde.select(troop.archer)
+  horde.spawn({ x: 100, y: 0 })
+  const fallen = advance(horde, 10)
+  assert.deepEqual(fallen.hp, [600, 0])
+  assert.equal(fallen.shells.length, 1)
+  horde.spawn(tower)
+  assert.equal(horde.snapshot().count, 3)
+  const end = advance(horde, 2 * bombard.reloadTicks)
+  assert.equal(end.casualties, 1)
+  assert.deepEqual(end.shells, [])
+  assert.ok(end.hp[0] < 600)
+})

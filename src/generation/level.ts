@@ -1,3 +1,4 @@
+import { bombard } from '../content/bombard.ts'
 import { resolveGuard } from '../content/creatures.ts'
 import { enclose, extent, overlaps, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
@@ -13,14 +14,14 @@ function offsets(variation: number, roll: Roll) {
   }
 }
 
-function positions(count: number, width: number, height: number, variation: number, roll: Roll, margin: number): Point[] {
+function positions(count: number, width: number, height: number, variation: number, roll: Roll, margin: number, lane: number): Point[] {
   if (count === 1) return [{ x: 0, y: 0 }]
   const between = offsets(variation, roll)
   // Reserve two front flanks per keep and a clear central lane.
   const x = width / 2 - margin
   const y = Math.floor(height / 2) - margin - 32
   const pair = (row: number) => [-1, 1].map(side => ({
-    x: side * between(margin - 20, x),
+    x: side * between(lane, x),
     y: row === 0 ? between(-y, y) : row * between(138, y),
   }))
   if (count === 2) return pair(0)
@@ -49,7 +50,7 @@ function posts(buildings: readonly Point[], fort: Fort | undefined, settings: Re
   })
 }
 
-function validate({ width, height, buildings, guards, fort }: Level): void {
+function validate({ width, height, buildings, towers, guards, fort }: Level): void {
   if (!(width > 0 && width <= 680 && height > 0 && height <= 780 && buildings.length >= 1 && buildings.length <= 4)) {
     throw new RangeError(`Invalid one-screen layout: ${width} × ${height} with ${buildings.length} keeps`)
   }
@@ -67,6 +68,16 @@ function validate({ width, height, buildings, guards, fort }: Level): void {
       if (Math.hypot(dx, dy) < 2 * clearance || (dx < 144 && dy * projection < 152 + 16)) {
         throw new RangeError(`Keeps ${i} and ${j} overlap`)
       }
+    }
+  }
+  for (const [i, t] of towers.entries()) {
+    const space = bombard.radius + 6 * radius
+    if (width / 2 - Math.abs(t.x) < space || height / 2 - Math.abs(t.y) < 80
+      || buildings.some(b => Math.hypot(b.x - t.x, b.y - t.y) < towerRadius + space)
+      || guards.some(g => Math.hypot(g.x - t.x, g.y - t.y) < g.creature.body.radius + space)
+      || towers.slice(0, i).some(other => Math.hypot(other.x - t.x, other.y - t.y) < 2 * space)
+      || fort?.walls.some(w => overlaps(w, t.x, t.y, space))) {
+      throw new RangeError(`Tower ${i} lacks attack space`)
     }
   }
   if (fort) {
@@ -104,17 +115,25 @@ export function generateLevel(seed: number, number: number): Level {
   if (!Number.isSafeInteger(number) || number < 1) throw new RangeError(`Expected a positive level number, got ${number}`)
   const roll = random(seed ^ Math.imul(number, 0x9e3779b9) ^ Math.floor(number / 2 ** 32))
   const settings = resolveSettings(number, roll)
-  const { count, size, variation, health, wallHp } = settings
+  const { count, size, variation, health, wallHp, towerCount } = settings
   const margin = wallHp ? 140 : 120
-  const width = Math.max(wallHp ? 540 : 480, 480 + Math.floor(size))
+  const lane = towerCount ? 154 : margin - 20
+  const width = Math.max(2 * (margin + lane), 480 + Math.floor(size))
   const height = Math.max(wallHp ? 384 : 340, 340 + Math.floor(size)) + (count > 2 ? 240 : 0)
-  const buildings = positions(count, width, height, variation, roll, margin).map(point => ({
+  const buildings = positions(count, width, height, variation, roll, margin, lane).map(point => ({
     ...point, maxHp: Math.floor(health),
   }))
   const keep = wallHp ? roll(count) : 0
   const fort = wallHp ? enclose(buildings[keep], keep, roll(2) ? span : -span, Math.floor(wallHp)) : undefined
   const guards = posts(buildings, fort, settings, roll)
-  const level = { seed, version: 3, number, width, height, buildings, guards, ...(fort && { fort }) }
+  // Each tower covers the approach between a pair of keeps, outside either courtyard.
+  const towers = Array.from({ length: towerCount }, (_, i) => {
+    const left = buildings[2 * i], right = buildings[2 * i + 1]
+    const x = Math.round((left.x + right.x) / 2)
+    const y = Math.round((left.y + right.y) / 2) + roll(61)
+    return { x, y, maxHp: bombard.maxHp }
+  })
+  const level = { seed, version: 4, number, width, height, buildings, towers, guards, ...(fort && { fort }) }
   validate(level)
   return level
 }

@@ -1,16 +1,18 @@
 import { radius, troopSpacing, type Brush, type Level, type Point } from '../world.ts'
 
 export function createStroke(spawn: (point: Point) => void, level?: Level) {
+  let erase: ((point: Point) => void) | undefined
   let last: Point | null = null
   let remaining = troopSpacing
   let held = 0
 
   function sample(point: Brush): void {
+    const apply = erase ?? spawn
     if (point.type === 'down') {
       last = point
       held = 0
       remaining = troopSpacing
-      spawn(point)
+      apply(point)
       return
     }
     if (!last) return
@@ -19,18 +21,24 @@ export function createStroke(spawn: (point: Point) => void, level?: Level) {
     const length = Math.hypot(dx, dy)
     if (length) held = 0
     while (remaining <= length) {
-      spawn({ x: last.x + dx * remaining / length, y: last.y + dy * remaining / length })
+      apply({ x: last.x + dx * remaining / length, y: last.y + dy * remaining / length })
       remaining += troopSpacing
     }
     remaining -= length
+    if (erase && point.type === 'up') erase(point)
     last = point.type === 'up' ? null : point
   }
 
   return {
     sample,
+    setEraser(tool: typeof erase) {
+      if (erase !== tool) held = 0
+      erase = tool
+    },
     stop() { last = null },
     hold() {
       if (!last) return
+      if (erase) return erase(last)
       spawn(last)
       if (!level?.abilities?.has('reserves')) return
       held++

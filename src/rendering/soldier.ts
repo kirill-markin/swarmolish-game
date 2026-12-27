@@ -3,6 +3,7 @@ import { paintRamparts } from './rampart.ts'
 import { paintBombard, reach, towerY } from './bombard.ts'
 import { paintArchers } from './archer.ts'
 import { armor, paintGuards } from './guard.ts'
+import { paintVanish, vanishBottom } from './vanish.ts'
 import { paintEffects } from './effects.ts'
 import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, keep } from './keep.ts'
@@ -29,7 +30,7 @@ export function passOffset(angle: number, distance: number, age: number, axis: 0
 }
 
 export function atlas(): HTMLCanvasElement {
-  const brush = pixels(armor.u + directions * armor.width, Math.max(armor.frames * armor.height, towerY + reach.size))
+  const brush = pixels(armor.u + directions * armor.width, Math.max(vanishBottom, towerY + reach.size))
   const { ctx, canvas, box, line, oval } = brush
   paintGuards(brush, directions)
   paintEffects(brush)
@@ -145,5 +146,6 @@ export function atlas(): HTMLCanvasElement {
       ctx.restore()
     }
   }
+  paintVanish(brush, directions)
   return canvas
 }

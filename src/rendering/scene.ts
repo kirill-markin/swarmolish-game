@@ -3,12 +3,13 @@ import { abilities } from '../progression.ts'
 import { reach, shellX, towerFrames, towerY } from './bombard.ts'
 import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
-import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { deathStride, deathTicks, isVictory, projection, stepMs, stride, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { castleY, infantryAttackFrame, movementFrame, tile } from './troop.ts'
 import { atlas, bar, collapseTiles, directions, flame, guardBar, passOffset, shadow, towerShadow } from './soldier.ts'
 import { armor, guardFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from './rampart.ts'
+import { vanishFrames, vanishRow } from './vanish.ts'
 import { field } from './field.ts'
 
 type Site = Point & { tower: boolean, index: number, maxHp: number, barTop: number }
@@ -188,7 +189,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number) {
-    const { data, count, hp, guards, deaths } = now
+    const { data, count, hp, guards, deaths, erasures } = now
     const victory = isVictory(now)
     if (sessionId !== now.sessionId) {
       sessionId = now.sessionId
@@ -198,9 +199,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (victory) victoryAt ??= time
     const extraTicks = victoryAt === undefined ? 0 : (time - victoryAt) / stepMs
     const firstDeath = count + guards.length
-    const total = firstDeath + deaths.length / deathStride
+    const firstErasure = firstDeath + deaths.length / deathStride
+    const total = firstErasure + erasures.length
     if (links.length < total) links = new Int32Array(2 * total)
-    const capacity = (2 * count + now.arrows.length + 2 * now.shells.length + 2 * deaths.length / deathStride
+    const capacity = (2 * count + erasures.length + now.arrows.length + 2 * now.shells.length + 2 * deaths.length / deathStride
       + 5 * sites.length + 4 * guards.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
@@ -237,6 +239,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     for (let i = 0; i < deaths.length; i += deathStride) {
       if (now.tick - deaths[i + 3] + extraTicks >= deathTicks) continue
       bucket(firstDeath + i / deathStride, Math.round(view.cy + deaths[i + 1] * projection))
+    }
+    for (let i = 0; i < erasures.length; i++) {
+      bucket(firstErasure + i, Math.round(view.cy + erasures[i].y * projection))
     }
     used = 0
     if (!count) {
@@ -281,6 +286,15 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     for (let row = 0; row < rows.length; row++) {
       const y = row - 32
       for (let n = rows[row]; n !== -1; n = links[n]) {
+        if (n >= firstErasure) {
+          const effect = erasures[n - firstErasure]
+          const age = now.tick - effect.tick + alpha + extraTicks
+          if (age >= vanishTicks) continue
+          const frame = Math.floor(age * vanishFrames / vanishTicks)
+          const u = sheet.width - (directions - direction(effect.facing)) * tile
+          sprite(Math.round(view.cx + effect.x) - 16, y - 23, u, vanishRow(frame, effect.kind), tile, tile, y)
+          continue
+        }
         if (n >= firstDeath) {
           const i = (n - firstDeath) * deathStride
           const age = now.tick - deaths[i + 3] + extraTicks

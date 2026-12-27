@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
-import { faction, guard, resolveGuard } from '../src/content/creatures.ts'
+import { faction, guard, resolveGuard, troop } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { armor } from '../src/rendering/guard.ts'
 import { ring } from '../src/rendering/effects.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
-  deathStride, deathTicks, isVictory, keepOverhang, levelViewport, maxDeaths, projection, radius, stride, swingTicks, towerRadius,
+  deathStride, deathTicks, isVictory, keepOverhang, levelViewport, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
 const pair = {
@@ -98,6 +98,28 @@ test('erasing frees occupied ground without deaths, explosions or extra Reserves
   stroke.setEraser(undefined)
   sweep(stroke, { x: 60, y: 20 }, { x: 60, y: 20 })
   assert.equal(horde.snapshot().count, 1)
+})
+
+test('vanishing troops retain their appearance across snapshots until the spell ends', () => {
+  const horde = createHorde(pair, 12)
+  horde.spawn({ x: 0, y: 20 })
+  horde.select(troop.archer)
+  horde.spawn({ x: 10, y: 20 })
+  const before = horde.snapshot()
+  horde.erase({ x: 5, y: 20 })
+  const erased = horde.snapshot()
+  assert.equal(erased.count, 0)
+  assert.deepEqual(erased.erasures, [
+    { x: 10, y: 20, facing: before.data[stride + 2], kind: troop.archer, tick: 0 },
+    { x: 0, y: 20, facing: before.data[2], kind: troop.infantry, tick: 0 },
+  ])
+  horde.spawn({ x: 0, y: 20 })
+  for (let i = 1; i < vanishTicks; i++) horde.advance()
+  assert.equal(horde.snapshot().count, 1)
+  assert.deepEqual(horde.snapshot().erasures, erased.erasures)
+  horde.advance()
+  assert.equal(horde.snapshot().erasures.length, 0)
+  assert.equal(erased.erasures.length, 2)
 })
 
 test('a swept and held brush feeds a crowd without stacking or penetrating intact keeps', () => {

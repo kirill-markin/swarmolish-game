@@ -117,6 +117,47 @@ const post = {
   guards: [{ x: 0, y: 0, creature: guard }],
 }
 
+function largestAttackGap(data, target) {
+  const angles = []
+  for (let i = 0; i < data.length; i += stride) {
+    if (data[i + 4] >= 0) angles.push(Math.atan2(data[i + 1] - target.y, data[i] - target.x))
+  }
+  if (!angles.length) return 2 * Math.PI
+  angles.sort((a, b) => a - b)
+  let gap = angles[0] + 2 * Math.PI - angles.at(-1)
+  for (let i = 1; i < angles.length; i++) gap = Math.max(gap, angles[i] - angles[i - 1])
+  return gap
+}
+
+test('a crowd from one corner attacks all sides of the keep and settles', () => {
+  const level = generateLevel(42, 1)
+  const horde = createHorde(level, 16)
+  for (let x = 55; x <= 175; x += 10) {
+    for (let y = 25; y <= 65; y += 10) horde.spawn({ x, y })
+  }
+  for (let t = 0; t < 180; t++) horde.advance()
+  const ring = horde.snapshot()
+  assert.equal(ring.count, 65)
+  assert.ok(largestAttackGap(ring.data, level.buildings[0]) < Math.PI / 4)
+  for (let t = 0; t < swingTicks; t++) horde.advance()
+  const next = horde.snapshot()
+  assert.ok(next.hits > ring.hits)
+  assert.deepEqual(next.data, ring.data)
+})
+
+test('reinforcements surround a pursuing guard after its area strike', () => {
+  const horde = createHorde({ ...post, buildings: [] }, 17)
+  for (let x = 65; x <= 185; x += 10) {
+    for (let y = -20; y <= 20; y += 10) horde.spawn({ x, y })
+  }
+  for (let t = 0; t < 120; t++) {
+    horde.advance()
+    const { data, guards: [g], casualties } = horde.snapshot()
+    if (casualties && g.x > 0 && largestAttackGap(data, g) < Math.PI / 2) return
+  }
+  assert.fail('The guard still had an open flank')
+})
+
 test('a guard pursues, winds up, wipes out a pair and goes home wounded before reinforcements arrive', () => {
   const horde = createHorde(post, 12)
   horde.spawn({ x: 0, y: 0 })

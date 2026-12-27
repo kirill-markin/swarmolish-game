@@ -5,6 +5,7 @@ import { paintBombard, reach, towerY } from './bombard.ts'
 import { paintArchers } from './archer.ts'
 import { armor, paintGuards } from './guard.ts'
 import { paintVanish, vanishBottom } from './vanish.ts'
+import { blast, paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
 import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, paintKeep } from './keep.ts'
@@ -15,7 +16,8 @@ import { castleY, directions, tile, troopFrames } from './troop.ts'
 export { directions }
 export const damageY = Math.max(vanishBottom, towerY + reach.size)
 export const outpostY = { barracks: damageY + 152, workshop: damageY + 304, arsenal: damageY + 456 }
-export const atlasHeight = outpostY.arsenal + 152
+export const abilityY = outpostY.arsenal + 152
+export const atlasHeight = abilityY + blast.size
 const collapseY = castleY + 152
 export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) => ({
   u: (frame % 3) * 144, v: collapseY + Math.floor(frame / 3) * 152,
@@ -40,6 +42,7 @@ export function atlas(): HTMLCanvasElement {
   paintGuards(brush, directions)
   paintEffects(brush)
   paintArchers(brush, directions)
+  paintAbilities(brush, abilityY)
   paintRamparts(brush)
   paintBombard(brush, damageY)
   paintDamageEffects(brush, damageY)

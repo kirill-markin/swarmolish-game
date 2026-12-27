@@ -1,9 +1,9 @@
 import { span } from '../fort.ts'
 import { projection } from '../world.ts'
-import { pixels, random } from './pixels.ts'
+import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
+import { random } from './pixels.ts'
 import { ring } from './effects.ts'
 
-const ink = '#302638', gold = '#ffcb44', light = '#ffedbf'
 const stone = ['#d3b99a', '#ad9185', '#edd2a6', '#c4aa92']
 export const wallTile = 64
 export const wallY = ring.v + ring.rows * ring.height
@@ -13,33 +13,26 @@ export const wallBase = 4
 export const sideBase = Math.round(span * projection) / 2
 export const gateHeight = 40 + wallBase
 
-type Brush = ReturnType<typeof pixels>
-
-function masonry({ box, line }: Brush, vertical: boolean, damage: number) {
-  const rand = random(728)
-  const w = vertical ? 12 : span
+function masonry(brush: Brush, vertical: boolean, damage: number) {
+  const { box, line } = brush
+  const w = vertical ? 14 : span
   const base = vertical ? sideBase : wallBase
   const left = -w / 2, depth = 2 * base
   box(left - 1, -base - 17, w + 2, depth + 18, ink)
-  box(left, -base - 16, w, depth, '#98828a')
-  box(left, base - 16, w, 16, '#6d5966')
-  for (let j = 0; j < 3; j++) {
-    for (let i = -5 * (j % 2); i < w; i += 10) {
-      const x = left + Math.max(0, i)
-      const width = Math.min(w, i + 9) - Math.max(0, i)
-      box(x, base - 15 + j * 5, width, 4, stone[rand(4)])
-      box(x, base - 15 + j * 5, width, 1, '#ffe4ae80')
-    }
-  }
-  box(left, base - 3, w, 3, '#54404b99')
-  for (let i = 0; i < 3; i++) {
-    const x = vertical ? -5 : left + 1 + i * 12
-    const y = vertical ? -base + i * 9 - 21 : -base - 21
-    box(x - 1, y - 1, 11, 12, ink)
-    box(x, y, 9, 10, '#90777c')
-    box(x, y, 7, 9, '#d7bb9c')
-    box(x, y, 9, 3, light)
-    box(x + 1, y + 3, 5, 1, '#f4d395')
+  box(left, -base - 16, w, depth, '#9d7d79')
+  box(left, -base - 16, w - 3, depth, '#d7aa82')
+  box(left, -base - 16, 2, depth, light)
+  stonework(brush, left, base - 15, w, 15, () => 0, i => i >= w - 3 ? 2 : 1)
+  box(left, base - 17, w, 3, '#735164')
+  box(left, base - 17, w - 2, 2, light)
+  box(left, base - 2, w, 2, '#614959')
+  const count = vertical ? 2 : 3
+  for (let i = 0; i < count; i++) {
+    const x = vertical ? -6 : left + 1 + i * 12
+    const y = vertical ? -base + i * sideBase - 21 : -base - 22
+    const width = vertical ? 7 : 8
+    box(x + 2, y + 6, width + 1, 8, '#37244177')
+    battlement(brush, x, y, width, 5, 6)
   }
   for (let i = 0; i < damage; i++) {
     const x = (i ? 1 : -1) * (vertical ? 2 : 8)
@@ -84,16 +77,19 @@ export function paintRamparts(brush: Brush) {
   }
   for (const side of [-1, 1]) {
     const x = 32 + side * (span / 2 + 5)
-    box(x - 5, gateY + 14, 11, 29, ink)
-    box(x - 3, gateY + 15, 7, 25, '#86452f')
-    box(x - 3, gateY + 15, 2, 25, '#db8640')
-    for (const y of [16, 33]) box(x - 4, gateY + y, 9, 3, gold)
-    box(x - 1, gateY + 2, 3, 15, ink)
-    box(x, gateY + 1, 1, 14, gold)
-    for (let i = 0; i < 13; i++) {
-      box(x - i * side, gateY + 3, 1, 11 - Math.floor(i / 2), '#8e2239')
-      box(x - i * side, gateY + 3, 1, 8 - Math.floor(i / 2), '#f14236')
-      box(x - i * side, gateY + 3, 1, 1, '#ff8753')
+    roundTower(brush, x, gateY + 14, 5, 25)
+    box(x - 2, gateY + 24, 4, 9, ink)
+    box(x - 1, gateY + 25, 1, 6, '#bd6935')
+    brush.oval(x, gateY + 13, 6, 3, light)
+    brush.oval(x, gateY + 13, 4, 2, '#ae7856')
+    box(x - 1, gateY + 2, 3, 13, ink)
+    box(x, gateY + 1, 1, 13, gold)
+    brush.oval(x, gateY + 2, 2, 2, gold)
+    for (let i = 1; i <= 14; i++) {
+      const y = gateY + 4 + Math.round(Math.sin(i / 3))
+      box(x - i * side, y, 1, 10 - Math.floor(i / 2), '#8e2239')
+      box(x - i * side, y, 1, 8 - Math.floor(i / 2), i < 6 ? '#f14236' : '#c52b36')
+      box(x - i * side, y, 1, 1, '#ff8753')
     }
   }
   for (let j = 0; j < 3; j++) {

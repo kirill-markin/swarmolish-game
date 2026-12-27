@@ -55,7 +55,8 @@ export function stones(tile: Brush, x: number, y: number) {
 
 export const towerFrames = 6
 
-export function paintTowerCollapse(brush: Brush, damaged: HTMLCanvasElement, v: number, stone: readonly string[]) {
+export function paintTowerCollapse(brush: Brush, damaged: HTMLCanvasElement, v: number, stone: readonly string[],
+  wreckage?: (brush: Brush) => void) {
   const { ctx, box, oval } = brush
   for (let frame = 1; frame < towerFrames; frame++) {
     ctx.save()
@@ -66,7 +67,10 @@ export function paintTowerCollapse(brush: Brush, damaged: HTMLCanvasElement, v: 
       const x = rand(40) - 20, y = rand(16) - 9
       box(x - 1, y - 1, 9, 6, '#292237')
       box(x, y, 7, 4, stone[rand(stone.length)])
+      box(x, y, 6, 1, '#ffedbf')
+      box(x + 5, y + 1, 2, 3, '#72566a')
     }
+    wreckage?.(brush)
     const drop = frame * frame * 6
     if (drop < 85) ctx.drawImage(damaged, 0, 0, 144, 127 - drop, -72, -115 + drop, 144, 127 - drop)
     const t = frame / (towerFrames - 1)

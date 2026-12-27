@@ -1,0 +1,51 @@
+import { troop, type Troop } from './content/creatures.ts'
+import { supportingTower } from './simulation/support.ts'
+import type { GameSnapshot, Level, Tower } from './world.ts'
+
+export function objectives(level: Level, frame: GameSnapshot | undefined) {
+  const guards = frame
+    ? frame.guards.filter(g => g.hp > 0).length
+    : level.guards.filter(home => home.reserveFor === undefined).length
+  const keeps = level.buildings.filter((_, i) => frame?.hp[i] !== 0).length
+  const left = { keeps, guards, towers: 0, barracks: 0, workshop: 0, arsenal: 0 }
+  level.towers.forEach(({ kind }, i) => {
+    if (frame?.hp[i + level.buildings.length] !== 0) left[kind ?? 'towers']++
+  })
+  return left
+}
+
+type Hint = { action: string, detail: string, kind?: Tower['kind'] }
+
+export function battleHint(level: Level, frame: GameSnapshot | undefined, roster: readonly Troop[],
+  left: ReturnType<typeof objectives>): Hint {
+  const { keeps, guards, barracks, workshop, arsenal, towers } = left
+  const fort = level.fort && frame?.hp[level.fort.keep] !== 0 ? level.fort : undefined
+  const bows = roster.includes(troop.archer)
+  if (arsenal && (guards || barracks)) {
+    return { kind: 'arsenal', action: 'Destroy the arsenal', detail: 'Nearby guards strike faster' }
+  }
+  if (barracks) return { kind: 'barracks', action: 'Raze the barracks', detail: 'Stop new guards from joining' }
+  if (workshop) {
+    const sites = [...level.buildings, ...level.towers]
+    const hp = frame?.hp ?? sites.map(site => site.maxHp)
+    if (sites.some((site, i) => hp[i] && supportingTower(level, hp, 'workshop', site) >= 0)) {
+      return { kind: 'workshop', action: 'Destroy the workshop', detail: 'Cut off nearby repairs' }
+    }
+  }
+  if (arsenal) return { kind: 'arsenal', action: 'Destroy the arsenal', detail: 'Draw troops beside it' }
+  if (workshop) return { kind: 'workshop', action: 'Destroy the workshop', detail: 'Draw troops beside it' }
+  if (towers) return {
+    action: 'Draw infantry inside the white ring',
+    detail: fort ? 'Silence the tower before the siege' : 'The tower can’t aim that close',
+  }
+  if (fort?.moat) return {
+    action: 'Cross the bridge',
+    detail: fort.moat !== 'full' ? `Or breach the ${fort.moat} flank`
+      : bows ? 'Archers can shoot across water' : 'Draw infantry by the gate',
+  }
+  if (fort) return { action: 'Try the gate or a flank', detail: 'Draw beside a wall to breach it' }
+  if (level.number === 2 && guards && bows) return { action: 'Draw a line of archers', detail: 'Keep back from the hammer' }
+  if (level.number === 6 && bows && keeps) return { action: 'Lead with infantry', detail: 'Draw archers behind them' }
+  if (guards) return { action: 'Surround the guard' + (guards > 1 ? 's' : ''), detail: 'Draw from opposite sides' }
+  return { action: frame?.casualties ? 'Hold or drag to reinforce' : 'Hold or drag to summon', detail: 'Destroy every keep' }
+}

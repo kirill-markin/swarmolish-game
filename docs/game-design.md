@@ -18,6 +18,12 @@ For future opponents and player builds, generate compatible combinations of spec
 - Give the enemy fewer, stronger units whose main job is to defend. Keep individual player units weaker than their enemy counterparts, even after upgrades and even for the player's largest units.
 - Let the player solve the puzzle by choosing what to spawn, where to draw each stroke and when to concentrate or split the horde. Units choose targets, move and fight automatically.
 
+## Battle guidance
+
+- Start with the brush gesture and the keep. On later maps, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
+- Match the symbols on outposts to hints and the gear menu. A helmet marks a new deployment, a green cross marks an actual repair and double chevrons mark a guard in arsenal range. Only bombard towers show targeting rings.
+- Keep counts in the gear menu. Count each outpost type separately from bombard towers. A reserve counts as a guard only while alive, even if its barracks falls.
+
 ## Endless levels and difficulty
 
 - Generate a new challenge for every session with no final level. Use constrained randomness to vary the layout, mix and placement of strongholds, guard towers, fortifications, defenders and patrols.

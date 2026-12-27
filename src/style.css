@@ -44,6 +44,11 @@ h1 span, b, #level, h2 { color: #ffcd55; font-weight: normal; }
   box-sizing: border-box;
 }
 .stats { height: 58px; gap: 8px; padding: 0 12px; white-space: nowrap; }
+.stats:not(.has-towers) .tower-stat { display: none; }
+@media (max-width: 900px) {
+  .stats.has-towers .hit-stat { display: none; }
+  .stats.has-towers div:has(#casualties) { padding-right: 0; border-right: 0; }
+}
 .stats div { min-width: 46px; }
 .stats div:not(:last-child) { padding-right: 10px; border-right: 2px solid #584243; }
 small { display: block; text-transform: uppercase; letter-spacing: 1px; color: #e7bd82; font-size: 15px; line-height: 1; }

@@ -2,7 +2,7 @@
 
 ## Creatures
 
-All [creatures](../src/content/creatures.ts) share one definition. Infantry attack quickly in melee. Archers stop at range and fire slower volleys. Intact walls block shots, but archers can target a section directly or shoot through an opening. Armored guards defend their posts with area strikes. Losing every soldier leaves the brush available for reinforcements.
+All [creatures](../src/content/creatures.ts) share one definition. Infantry attack quickly in melee. Archers stop at range and fire slower volleys. Intact walls block arrows, but archers can target a section directly or shoot through an opening. Armored guards defend their posts with area strikes. Losing every soldier leaves the brush available for reinforcements.
 
 For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across both factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
 
@@ -10,6 +10,7 @@ For future opponents and player builds, generate compatible combinations of spec
 
 - Treat each session as a tactical puzzle on one generated map. Win only when every enemy unit, building and fortification on the map has been destroyed.
 - A fortified keep offers a choice between funneling troops through its guarded gate and splitting off a group to open a flank. Destroying the keep collapses all remaining sections, so the player never has to hunt down leftover walls.
+- [Bombard towers](../src/content/bombard.ts) lob shells over walls at the nearest troop between the white and red rings. The marked ground takes splash damage even if the target moves. Draw infantry inside the white ring to destroy a tower before massing archers, or attack a keep from beyond the tower’s reach. Towers survive the loss of nearby keeps and must be destroyed.
 - Give the enemy fewer, stronger units whose main job is to defend. Keep individual player units weaker than their enemy counterparts, even after upgrades and even for the player's largest units.
 - Let the player solve the puzzle by choosing what to spawn, where to draw each stroke and when to concentrate or split the horde. Units choose targets, move and fight automatically.
 

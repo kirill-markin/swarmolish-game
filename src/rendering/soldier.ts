@@ -16,6 +16,7 @@ export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) =
 export const bar = { u: 256, v: castleY, width: 82, height: 8 }
 export const guardBar = { u: 352, v: castleY, width: 34, height: bar.height }
 export const shadow = { u: 144, v: castleY + 32 }
+export const towerShadow = { u: 288, v: shadow.v }
 
 export function atlas(): HTMLCanvasElement {
   const brush = pixels(armor.u + directions * armor.width, Math.max(armor.frames * armor.height, towerY + reach.size))
@@ -32,6 +33,7 @@ export function atlas(): HTMLCanvasElement {
   }
   oval(shadow.u + 78, shadow.v + 38, 57, 28, '#593e3780')
   oval(shadow.u + 72, shadow.v + 36, 50, 26, '#392c3280')
+  oval(towerShadow.u + 75, towerShadow.v + 35, 26, 13, '#392c3277')
 
   for (const { u, v, width, height } of [bar, guardBar]) {
     box(u, v, width + 6, height + 6, '#282235')

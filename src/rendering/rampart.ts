@@ -9,14 +9,17 @@ export const wallTile = 64
 export const wallY = ring.v + 7 * ring.height
 export const gateY = wallY + 2 * wallTile
 export const rubble = 7
+export const wallBase = 4
+export const sideBase = Math.round(span * projection) / 2
+export const gateHeight = 40 + wallBase
 
 type Brush = ReturnType<typeof pixels>
 
 function masonry({ box, line }: Brush, vertical: boolean, damage: number) {
   const rand = random(728)
   const w = vertical ? 12 : span
-  const depth = vertical ? Math.round(span * projection) : 8
-  const left = -w / 2, base = depth / 2
+  const base = vertical ? sideBase : wallBase
+  const left = -w / 2, depth = 2 * base
   box(left - 1, -base - 17, w + 2, depth + 18, ink)
   box(left, -base - 16, w, depth, '#98828a')
   box(left, base - 16, w, 16, '#6d5966')

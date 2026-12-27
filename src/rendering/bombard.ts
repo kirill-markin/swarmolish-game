@@ -1,11 +1,11 @@
 import { bombard } from '../content/bombard.ts'
 import { projection } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
+import { breakTop, crack, paintDamage, paintTowerCollapse, stones, towerDamageX, towerFrames } from './damage.ts'
 import { battlement, gold, ink, light, roundTower, type Brush } from './masonry.ts'
-import { pixels, random } from './pixels.ts'
+import { pixels } from './pixels.ts'
 
 export const towerY = arrowY + arrowSize
-export const towerFrames = 6
 export const shellX = towerFrames * 144
 export const reach = { u: shellX + 24, size: 2 * bombard.range + 6 }
 
@@ -63,40 +63,43 @@ function bombardTower() {
   return tile.canvas
 }
 
-export function paintBombard({ ctx, oval, box }: Brush) {
+function brokenMortar({ oval, box }: Brush) {
+  oval(3, 0, 10, 6, ink)
+  oval(3, -1, 9, 4, '#af5a32')
+  oval(3, -2, 8, 4, gold)
+  oval(3, -2, 6, 3, ink)
+  box(-6, 2, 6, 4, '#846679')
+  box(-6, 2, 5, 1, light)
+}
+
+export function paintBombard(brush: Brush, damageY: number) {
+  const { ctx, oval } = brush
   const tower = bombardTower()
   const stone = ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
-
-  for (let frame = 0; frame < towerFrames; frame++) {
-    ctx.save()
-    ctx.translate(frame * 144 + 72, towerY + 115)
-    if (!frame) ctx.drawImage(tower, -72, -115)
-    else {
-      const rand = random(232)
-      oval(0, 3, 25, 12, '#58434a99')
-      for (let j = 0; j < 32; j++) {
-        const x = rand(40) - 20, y = rand(16) - 9
-        box(x - 1, y - 1, 9, 6, ink)
-        box(x, y, 7, 4, stone[rand(4)])
-        box(x, y, 6, 1, light)
-        box(x + 5, y + 1, 2, 3, '#72566a')
-      }
-      oval(3, 0, 10, 6, ink)
-      oval(3, -1, 9, 4, '#af5a32')
-      oval(3, -2, 8, 4, gold)
-      oval(3, -2, 6, 3, ink)
-      box(-6, 2, 6, 4, '#846679')
-      box(-6, 2, 5, 1, light)
-      const drop = frame * frame * 6
-      if (drop < 85) ctx.drawImage(tower, 0, 0, 144, 127 - drop, -72, -115 + drop, 144, 127 - drop)
-      ctx.globalAlpha = 1 - frame / (towerFrames - 1)
-      for (let j = 0; j < 16; j++) {
-        const x = rand(52) - 26, y = 6 - rand(10) - frame * rand(10)
-        oval(x, y, 8, 7, j % 2 ? '#ffda81' : '#df904d')
-      }
-    }
-    ctx.restore()
-  }
+  ctx.drawImage(tower, 0, towerY)
+  const damaged = paintDamage(ctx, tower, towerDamageX, damageY, [
+    copy => {
+      crack(copy, 58, 83, 1)
+      stones(copy, 62, 124)
+    },
+    copy => {
+      copy.ctx.clearRect(45, 0, 6, 88)
+      breakTop(copy, 51, [82])
+      crack(copy, 84, 94, -1)
+      stones(copy, 86, 126)
+    },
+    copy => {
+      // The mortar still fires. Lower it into the shattered parapet as a whole.
+      copy.ctx.clearRect(45, 0, 57, 78)
+      breakTop(copy, 51, [89, 84, 80, 83, 86, 82, 85, 89])
+      copy.ctx.save()
+      copy.ctx.translate(72, 124)
+      mortar(copy)
+      copy.ctx.restore()
+      crack(copy, 69, 86, 1)
+    },
+  ])
+  paintTowerCollapse(brush, damaged, towerY, stone, brokenMortar)
 
   oval(shellX + 10, towerY + 10, 9, 9, '#ff6a2288')
   oval(shellX + 10, towerY + 10, 6, 6, ink)

@@ -1,5 +1,6 @@
 import { guard, infantry, troop } from '../src/content/creatures.ts'
 import { enclose } from '../src/fort.ts'
+import { outposts } from '../src/rendering/outposts.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
@@ -65,6 +66,29 @@ check('guard', -36, 78, enemy, 'guard', 12)
 check('melee impact', 72, -101, friendly, 'impact', 13)
 check('arrow in flight', -72, -101, friendly, 'arrow', 13)
 check('breach', -72, -101, null, 'infantry', 6, breached)
+
+const reserve = { x: 125, y: 100, creature: guard, reserveFor: 0 }
+for (const kind of outposts) {
+  scene.resize(view, { ...level, towers: [{ ...level.towers[0], kind }], guards: kind === 'barracks' ? [reserve] : [] })
+  check(kind, 180, -30, friendly, 'infantry', 6, empty)
+  check(kind + ' shadow', 206, 14, null, 'infantry', 6, empty)
+  check(kind + ' front', 180, 16, null, 'archer', 6, empty)
+  scene.draw(view, empty, empty, 1, 0)
+  const edge = new Uint8Array(8 * 12 * 4)
+  gl.readPixels(view.cx + 240, view.h - view.cy - 12, 8, 12, gl.RGBA, gl.UNSIGNED_BYTE, edge)
+  if (edge.some(Boolean)) failures.push(kind + ' shows a bombard ring')
+
+  if (kind === 'barracks') {
+    const deployed = { ...start.guards[0], x: reserve.x, y: reserve.y, spawnedAt: 310 }
+    const previous = { ...start, tick: 309, guards: [{ ...deployed, hp: 0, x: 55, spawnedAt: 150 }] }
+    scene.draw(view, previous, { ...start, tick: 310, guards: [deployed] }, 0, 0)
+    const center = new Uint8Array(4)
+    gl.readPixels(view.cx + reserve.x, view.h - 1 - view.cy - Math.round(reserve.y * projection) + 27,
+      1, 1, gl.RGBA, gl.UNSIGNED_BYTE, center)
+    if (center[3] !== 255) failures.push('Reserve interpolated from the previous deployment')
+  }
+}
+scene.resize(view, level)
 
 const demo = { ...start, count: samples.length / stride, data: new Float32Array(samples), guards: [{ ...start.guards[0], x: 0, y: 78 }] }
 scene.draw(view, demo, demo, 1, 0)

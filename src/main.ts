@@ -1,13 +1,17 @@
 import { armyFor, campaign, type Reward } from './progression.ts'
 import { showVictory, victory } from './victory.ts'
-import { protectedGround } from './fort.ts'
-import { troop } from './content/creatures.ts'
+import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
+import { battleHint, objectives } from './guidance.ts'
+import { bombard } from './content/bombard.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { bindDebug } from './debug.ts'
 import { generateLevel } from './generation/level.ts'
 import { bindBrush } from './input/brush.ts'
+import { bindDemolitionAudio } from './audio.ts'
+import { badge, outposts } from './rendering/outposts.ts'
+import { outpostY } from './rendering/soldier.ts'
 import { createScene } from './rendering/scene.ts'
-import { isVictory, levelViewport, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { isVictory, levelViewport, radius, stepMs, towerRadius, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 function report(message: string) {
   const error = document.querySelector<HTMLElement>('#error')!
@@ -23,18 +27,28 @@ window.addEventListener('error', event => report(event.message))
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+const audio = bindDemolitionAudio()
 const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2d')!
 icon.drawImage(scene.sheet, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
 const number = document.querySelector('#level')!
 const keeps = document.querySelector('#keeps')!
 const guards = document.querySelector('#guards')!
 const towers = document.querySelector('#towers')!
+const supports = outposts.map(kind => {
+  const output = document.querySelector<HTMLOutputElement>('#' + kind)!
+  const row = output.parentElement!
+  const emblem = row.querySelector('canvas')!
+  emblem.getContext('2d')!.drawImage(scene.sheet, badge.u, outpostY[kind], badge.size, badge.size, 0, 0, badge.size, badge.size)
+  return { kind, output, row, emblem }
+})
 const menu = document.querySelector<HTMLDialogElement>('#menu')!
 const count = document.querySelector('#count')!
 const casualties = document.querySelector('#casualties')!
 const hits = document.querySelector('#hits')!
 const hint = document.querySelector<HTMLElement>('#hint')!
-const action = document.querySelector('#action')!
+const action = document.querySelector<HTMLElement>('#action')!
+const gesture = document.querySelector<HTMLElement>('#gesture')!
+const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
 const rewards = new Map<number, Reward>()
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
@@ -44,17 +58,13 @@ const send = (cmd: GameCommand) => worker.postMessage(cmd)
 let army = armyFor(campaign, rewards)
 let selected: Tool | undefined
 
-function updateHint() {
-  action.textContent = selected === 'eraser' ? 'erase troops' : current?.casualties ? 'reinforce' : 'summon'
-}
-
 const hotbar = bindHotbar(scene.sheet, tool => {
   selected = tool
   canvas.inert = tool === undefined
   hint.hidden = tool === undefined
   if (tool === undefined) stop()
   else send({ type: 'select', tool })
-  updateHint()
+  showObjectives()
   refresh()
 })
 
@@ -68,8 +78,16 @@ let received = 0
 function preview({ x, y }: Point): string {
   if (selected === 'eraser') return 'Erase'
   const { fort } = level
-  if (!fort || current?.hp[fort.keep] === 0) return ''
-  return protectedGround(level, x, y) ? 'Protected' : ''
+  if (fort) {
+    const moat = moatGeometry(fort, level.buildings[fort.keep])
+    if (moat && overlapsWater(moat, x, y, radius)) return 'Draw on land'
+    if (current?.hp[fort.keep] !== 0 && protectedGround(level, x, y)) return 'Draw outside'
+  }
+  const touches = (point: Point, size: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (size + radius) ** 2
+  if (level.buildings.some((site, i) => current?.hp[i] !== 0 && touches(site, towerRadius))
+    || level.towers.some((site, i) => current?.hp[level.buildings.length + i] !== 0 && touches(site, bombard.radius))
+    || current?.guards.some((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))) return 'Draw nearby'
+  return ''
 }
 
 const { stop, refresh } = bindBrush(canvas, () => view, preview, send)
@@ -88,20 +106,32 @@ function resize() {
   scene.resize(view, level)
 }
 
-function showObjectives(keepCount: number, guardCount: number, towerCount: number) {
-  keeps.textContent = String(keepCount)
-  guards.textContent = String(guardCount)
-  towers.textContent = String(towerCount)
-  if (towerCount) objective.textContent = army.roster.includes(troop.infantry)
-    ? 'Draw infantry inside the white ring' : 'Draw troops inside the white ring'
-  else if (level.fort && current?.hp[level.fort.keep] !== 0) objective.textContent = 'Infantry break through walls slowly'
-  else if (keepCount && guardCount) objective.textContent = 'Destroy all keeps and defeat all guards'
-  else if (keepCount) objective.textContent = 'Destroy every keep'
-  else if (guardCount) objective.textContent = 'Defeat every guard'
-  else objective.textContent = ''
+function showObjectives() {
+  const left = objectives(level, current)
+  keeps.textContent = String(left.keeps)
+  guards.textContent = String(left.guards)
+  towers.textContent = String(left.towers)
+  const tip = selected === 'eraser'
+    ? { action: 'Hold or drag to erase troops', detail: 'Select a troop to summon again', kind: undefined }
+    : battleHint(level, current, army.roster, left)
+  for (const { kind, row, output, emblem } of supports) {
+    row.hidden = !level.towers.some(t => t.kind === kind)
+    output.textContent = String(left[kind])
+    if (tip.kind === kind) {
+      const ctx = signal.getContext('2d')!
+      ctx.clearRect(0, 0, badge.size, badge.size)
+      ctx.drawImage(emblem, 0, 0)
+    }
+  }
+  signal.hidden = !tip.kind
+  gesture.hidden = level.number !== 1 || selected === 'eraser'
+  action.hidden = !gesture.hidden
+  action.textContent = tip.action
+  objective.textContent = tip.detail
 }
 
 function load(next: Level) {
+  audio.stop()
   level = next
   army = armyFor(campaign, rewards)
   resize()
@@ -110,7 +140,6 @@ function load(next: Level) {
   if (current) recycle(current)
   previous = current = undefined
   number.textContent = String(level.number)
-  showObjectives(level.buildings.length, level.guards.length, level.towers.length)
   count.textContent = casualties.textContent = hits.textContent = '0'
   hotbar.show(army.roster)
   hint.classList.remove('playing')
@@ -129,6 +158,7 @@ function jump(number: number) {
 
 function openMenu() {
   stop()
+  audio.stop()
   menu.showModal()
   send({ type: 'pause' })
 }
@@ -142,7 +172,7 @@ document.querySelector('#reset')!.addEventListener('click', reset)
 document.querySelector('#replay')!.addEventListener('click', reset)
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
-  if (e.target instanceof HTMLInputElement) return
+  if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
   if (e.code === 'KeyR') reset()
   if (menu.open || victory.open || e.shiftKey) return
   if (e.code === 'Escape') {
@@ -159,20 +189,19 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (previous) recycle(previous)
   previous = current
   current = data
-  if (level.fort && !data.hp[level.fort.keep] && previous?.hp[level.fort.keep]) refresh()
+  if (previous && !menu.open) audio.damage(previous.hp, data.hp)
+  const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
+    || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i].hp))
+  const guardsMoved = data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i].x || g.y !== previous?.guards[i].y))
+  // Advice is hidden during combat. Recheck support when the field clears and guards return home.
+  const updateAdvice = !data.count && (previous?.count || guardsMoved
+    || data.repairBudget.some((budget, i) => !budget && previous?.repairBudget[i]))
+  if (enemiesChanged || updateAdvice || (data.casualties && !previous?.casualties)) showObjectives()
+  if (enemiesChanged || guardsMoved) refresh()
   received = performance.now()
   if (data.count !== previous?.count) count.textContent = String(data.count)
-  if (data.casualties !== previous?.casualties) {
-    casualties.textContent = String(data.casualties)
-    updateHint()
-  }
+  if (data.casualties !== previous?.casualties) casualties.textContent = String(data.casualties)
   if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
-  if (!previous || data.hp.some((life, i) => !life && previous!.hp[i])
-    || data.guards.some((g, i) => !g.hp && previous!.guards[i].hp)) showObjectives(
-    data.hp.slice(0, level.buildings.length).filter(Boolean).length,
-    data.guards.reduce((n, g) => g.hp > 0 ? n + 1 : n, 0),
-    data.hp.slice(level.buildings.length).filter(Boolean).length,
-  )
   if (!victory.open && isVictory(data)) {
     stop()
     menu.close()

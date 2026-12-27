@@ -14,7 +14,6 @@ export function paintBombard({ ctx, oval, box }: ReturnType<typeof pixels>) {
   const stone = ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
   const roll = random(211)
   tile.ctx.translate(72, 115)
-  tile.oval(3, 3, 26, 13, '#392c3277')
   tile.box(-19, -36, 38, 45, ink)
   for (let j = 0; j < 8; j++) {
     for (let x = -17 - j % 2 * 5; x < 17; x += 10) {

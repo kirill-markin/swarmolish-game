@@ -1,0 +1,74 @@
+import { guard, infantry, troop } from '../src/content/creatures.ts'
+import { enclose } from '../src/fort.ts'
+import { createScene } from '../src/rendering/scene.ts'
+import { createHorde } from '../src/simulation/horde.ts'
+import { projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
+
+const result = document.querySelector('#result')!
+const canvas = document.querySelector<HTMLCanvasElement>('#game')!
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+const gl = canvas.getContext('webgl2')!
+const view = { w: 440, h: 320, cx: 190, cy: 165 }
+const keep = { x: 0, y: 0, maxHp: 500 }
+const fort = enclose(keep, 0, 36, 20)
+const level: Level = {
+  seed: 42, version: 2, number: 1, width: 440, height: 360, fort,
+  buildings: [keep], towers: [{ x: 180, y: 0, maxHp: 120 }], guards: [{ x: -160, y: 0, creature: guard }],
+}
+scene.resize(view, level)
+const start = createHorde(level, 1).snapshot(undefined)
+const empty: GameSnapshot = { ...start, guards: [] }
+const breached = { ...empty, wallHp: fort.walls.map(wall => wall.x === -72 && wall.y === -90 ? 0 : fort.maxHp) }
+
+function pixel(frame: GameSnapshot, x: number, y: number, height: number) {
+  scene.draw(view, frame, frame, 1, 0)
+  const rgba = new Uint8Array(4)
+  gl.readPixels(view.cx + x, view.h - 1 - view.cy - Math.round(y * projection) + height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
+  return Array.from(rgba)
+}
+
+const failures: string[] = []
+const samples: number[] = []
+const friendly = [.24, .93, 1], enemy = [1, .42, .22]
+type Subject = 'infantry' | 'archer' | 'guard' | 'impact' | 'arrow'
+function check(name: string, x: number, y: number, tint: number[] | null, kind: Subject, height: number, frame?: GameSnapshot) {
+  const background = frame ?? empty
+  function actor(at: number) {
+    if (kind === 'guard') return { ...background, guards: [{ ...start.guards[0], x: at, y }] }
+    if (kind === 'arrow') return { ...background, arrows: [{ x: at - 8, y, toX: at + 10, toY: y, impact: 6, target: 0 }] }
+    const unit = kind === 'impact' ? [at - 9, y, 0, 0, infantry.attacks[0].impactTick, troop.infantry] : [at, y, 0, 0, -1, troop[kind]]
+    return { ...background, count: 1, data: new Float32Array(unit) }
+  }
+  // Compare the same opaque pixel over masonry and on clear ground, allowing for GPU rounding.
+  const base = pixel(background, x, y, height)
+  const exposed = pixel(actor(-155), -155, y, height)
+  const actual = pixel(actor(x), x, y, height)
+  const expected = exposed.slice(0, 3).map((value, i) =>
+    tint ? .52 * (.58 * value + .42 * tint[i] * 255) + .48 * base[i] : value)
+  if (exposed[3] !== 255 || actual[3] !== 255 || expected.some((value, i) => Math.abs(actual[i] - value) > 2)) {
+    failures.push(`${name} got ${actual}, expected ${expected.map(Math.round)}`)
+  }
+  if (!frame) samples.push(...actor(x).data)
+}
+
+check('rear wall', -72, -101, friendly, 'infantry', 6)
+check('exposed plume', -54, -105, null, 'infantry', 18)
+check('side wall', -90, -10, friendly, 'archer', 6)
+check('front wall', -36, 79, friendly, 'infantry', 6)
+check('in front', -62, 100, null, 'infantry', 6)
+check('gatepost', 59, 79, friendly, 'infantry', 6)
+check('open gate', 36, 79, null, 'infantry', 6)
+check('keep', 0, -50, friendly, 'archer', 6)
+check('tower', 180, -30, friendly, 'infantry', 6)
+check('tower shadow', 205, 5, null, 'infantry', 6)
+check('guard', -36, 78, enemy, 'guard', 12)
+check('melee impact', 72, -101, friendly, 'impact', 13)
+check('arrow in flight', -72, -101, friendly, 'arrow', 13)
+check('breach', -72, -101, null, 'infantry', 6, breached)
+
+const demo = { ...start, count: samples.length / stride, data: new Float32Array(samples), guards: [{ ...start.guards[0], x: 0, y: 78 }] }
+scene.draw(view, demo, demo, 1, 0)
+const error = gl.getError()
+if (error) failures.push(`WebGL error ${error}`)
+result.textContent = failures.length ? failures.join(' • ') : 'All structure visibility checks passed.'
+if (failures.length) throw new Error(result.textContent)

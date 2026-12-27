@@ -3,6 +3,7 @@ import { paintRamparts } from './rampart.ts'
 import { paintBombard, reach, towerY } from './bombard.ts'
 import { paintArchers } from './archer.ts'
 import { armor, paintGuards } from './guard.ts'
+import { paintVanish, vanishBottom } from './vanish.ts'
 import { paintEffects } from './effects.ts'
 import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, damagedKeep, keep } from './keep.ts'
@@ -11,7 +12,7 @@ import { paintDamageEffects } from './damage.ts'
 import { castleY, tile, troopFrames } from './troop.ts'
 
 export const directions = 16
-export const damageY = Math.max(armor.frames * armor.height, towerY + reach.size)
+export const damageY = Math.max(vanishBottom, towerY + reach.size)
 export const outpostY = { barracks: damageY + 152, workshop: damageY + 304, arsenal: damageY + 456 }
 export const atlasHeight = outpostY.arsenal + 152
 const collapseY = castleY + 152
@@ -153,5 +154,6 @@ export function atlas(): HTMLCanvasElement {
       ctx.restore()
     }
   }
+  paintVanish(brush, directions)
   return canvas
 }

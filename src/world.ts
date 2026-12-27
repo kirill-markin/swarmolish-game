@@ -71,6 +71,9 @@ export type GuardSnapshot = Readonly<Point & {
 export const deathStride = 5
 export const maxDeaths = 128
 export const deathTicks = 18
+export const vanishTicks = 18
+
+export type Erasure = Readonly<Point & { facing: number, kind: Troop, tick: number }>
 
 export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number }>
@@ -92,6 +95,7 @@ export type GameSnapshot = Snapshot & {
   rosterRevision: number // Advance on troop removal, even if a spawn restores count.
   // Oldest first, age < deathTicks. Each entry is x, y, faction, tick, explosion flag.
   deaths: Float64Array
+  erasures: readonly Erasure[]
 }
 
 export function isVictory({ hp, guards }: Pick<GameSnapshot, 'hp' | 'guards'>): boolean {

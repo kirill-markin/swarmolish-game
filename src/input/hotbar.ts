@@ -15,11 +15,11 @@ const eraserIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">
   <path fill="#fff1ce" d="M15 19h3v2h-3zm5-2h2v2h-2z"/>
 </svg>`
 
-export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool) => void) {
+export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undefined) => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
   slots[digits.indexOf('0')] = 'eraser'
-  let selected: Tool
+  let selected = 0
   let drag: { id: number, from: number, x: number, y: number, icon: Element } | undefined
   let target: HTMLButtonElement | undefined
   let moved = false
@@ -29,11 +29,12 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool) => voi
     button.className = 'panel'
     button.dataset.slot = digit
     button.onclick = e => {
-      if (!e.detail || !moved) activate(digit)
+      if (!e.detail || !moved) selectSlot(index)
     }
     button.onpointerdown = e => {
-      if (drag || !e.isPrimary || e.button !== 0 || slots[index] === undefined) return
+      if (drag || !e.isPrimary || e.button !== 0) return
       moved = false
+      if (slots[index] === undefined) return
       button.setPointerCapture(e.pointerId)
       drag = { id: e.pointerId, from: index, x: e.clientX, y: e.clientY, icon: button.lastElementChild! }
     }
@@ -41,12 +42,11 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool) => voi
   })
   bar.replaceChildren(...buttons)
 
-  function activate(digit: string) {
-    const tool = slots[digits.indexOf(digit)]
-    if (tool === undefined) return
-    selected = tool
-    buttons.forEach((button, i) => button.ariaPressed = String(slots[i] === tool))
-    select(tool)
+  function selectSlot(index: number) {
+    selected = index
+    buttons.forEach((button, i) => button.ariaPressed = String(i === selected))
+    if (bar.contains(document.activeElement)) buttons[selected].focus({ preventScroll: true })
+    select(slots[selected])
   }
 
   function render() {
@@ -54,13 +54,12 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool) => voi
       const tool = slots[i]
       const digit = digits[i]
       button.innerHTML = `<kbd aria-hidden="true">${digit}</kbd>`
-      button.disabled = tool === undefined
-      button.ariaPressed = String(tool === selected)
-      button.ariaKeyShortcuts = tool === undefined ? null : digit
+      button.classList.toggle('empty', tool === undefined)
+      button.ariaKeyShortcuts = digit
       if (tool === undefined) {
         button.removeAttribute('id')
         button.ariaLabel = `Empty slot ${digit}`
-        button.title = 'Drop a tool here'
+        button.title = `Empty slot (${digit}) · Drop a tool here`
         return
       }
       const { id, name, effect } = tool === 'eraser' ? eraser : portraits[tool]
@@ -70,6 +69,7 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool) => voi
       if (tool === 'eraser') button.insertAdjacentHTML('beforeend', eraserIcon)
       else button.append(portrait(sheet, tool))
     })
+    selectSlot(selected)
   }
 
   function move(e: PointerEvent) {
@@ -104,6 +104,8 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool) => voi
     const displaced = slots[to]
     slots[to] = slots[from]
     slots[from] = displaced
+    if (selected === from) selected = to
+    else if (selected === to && displaced !== undefined) selected = from
     render()
   }
   bar.onlostpointercapture = bar.onpointercancel = e => {
@@ -111,18 +113,24 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool) => voi
   }
   window.addEventListener('blur', cancel)
 
-  function show(roster: Roster, tool: Tool) {
+  function show(roster: Roster) {
     cancel()
     roster.forEach((kind, i) => {
       if (slots.includes(kind)) return
       const index = slots[i] === undefined ? i : slots.indexOf(undefined)
       slots[index] = kind
+      selected = index
     })
-    selected = tool
     bar.hidden = false
     render()
-    select(tool)
   }
 
-  return { show, activate, hide() { cancel(); bar.hidden = true } }
+  return {
+    show,
+    activate(digit: string) { selectSlot(digits.indexOf(digit)) },
+    hide() {
+      cancel()
+      bar.hidden = true
+    },
+  }
 }

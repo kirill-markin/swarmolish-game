@@ -12,7 +12,7 @@ body {
 }
 canvas { image-rendering: pixelated; }
 #ground, #game { position: fixed; inset: 0; width: 100%; height: 100%; }
-#game { touch-action: none; cursor: crosshair; }
+#game { touch-action: none; cursor: url('./input/wand.svg') 9 9, auto; }
 header, #cursor { position: fixed; pointer-events: none; }
 header {
   inset: clamp(14px, 2.4vw, 26px) clamp(16px, 2.8vw, 48px) auto;
@@ -68,7 +68,7 @@ button:active { transform: translateY(3px); }
 #hint:has(#signal:not([hidden])) svg { display: none; }
 #signal { width: 1.4em; flex: none; }
 #objective { margin-top: 2px; }
-#hint.playing { opacity: 0; visibility: hidden; }
+#hint[hidden], #hint.playing { opacity: 0; visibility: hidden; }
 h2 { font-size: 56px; }
 .victory-actions button { padding: 0 22px; }
 #menu:not([open]) { display: none; }
@@ -121,6 +121,19 @@ h2 { font-size: 56px; }
   border-radius: 50%;
 }
 #game:hover ~ #cursor.tracking { display: block; }
+#game:active ~ #cursor.tracking::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 2px solid #fff4ad;
+  border-radius: 50%;
+  box-shadow: 0 0 5px #54fffc, inset 0 0 4px #54fffc;
+  animation: cast .55s ease-out infinite;
+}
+@keyframes cast {
+  from { transform: scale(.65); }
+  to { transform: scale(1.35); opacity: 0; }
+}
 #error { position: fixed; inset: 30% 10% auto; padding: 24px; background: #302633; font-size: 24px; }
 @media (max-width: 1100px), (max-height: 480px) {
   header { gap: 11px; inset: 12px 14px auto; }
@@ -155,7 +168,7 @@ h2 { font-size: 56px; }
   .stats svg, .stats canvas { width: 1em; height: 1em; }
 }
 @media (max-height: 480px) {
-  body:has(#hint:not(.playing)) h1 { display: none; }
+  body:has(#hint:not(.playing, [hidden])) h1 { display: none; }
   #hint {
     inset: min(10px, 2.5vh) auto auto 10px;
     transform: none;
@@ -303,8 +316,9 @@ h2 { font-size: 56px; }
   cursor: grab;
   transform: none;
 }
-#brushes button:disabled {
-  cursor: default;
+#brushes .empty { cursor: pointer; }
+#brushes .empty:where(:not(:hover, .drop, [aria-pressed="true"])) {
+  color: #caab91;
   background: #302734e6;
   border-color: #775451;
   box-shadow: inset 0 3px #201d2b, inset 0 -2px #49353c, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
@@ -324,7 +338,6 @@ h2 { font-size: 56px; }
   line-height: 1;
   z-index: 1;
 }
-#brushes :disabled kbd { color: #caab91; }
 #brushes [aria-pressed="true"] {
   z-index: 1;
   color: #ffeb9e;

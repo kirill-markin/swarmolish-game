@@ -1,41 +1,55 @@
-import { stepMs, type Command } from '../world.ts'
+import { stepMs, type GameCommand, type GameSnapshot } from '../world.ts'
 import { createHorde } from './horde.ts'
 import { createStroke } from './stroke.ts'
 
-let horde = createHorde()
-const stroke = createStroke(point => horde.spawn(point))
+let horde: ReturnType<typeof createHorde> | undefined
+const stroke = createStroke(point => horde?.spawn(point))
 const buffers: ArrayBuffer[] = []
 let pending = 0
+let initial: GameSnapshot | undefined
+let dirty = false
 
-function publish(): void {
-  if (pending >= 3) return
-  const snapshot = horde.snapshot(buffers.pop())
+// Keep the load frame and coalesce later ticks, including victory, until a buffer returns.
+function flush(): void {
+  if (!horde || pending >= 3 || (!initial && !dirty)) return
+  const snapshot = initial ?? horde.snapshot(buffers.pop())
+  if (initial) initial = undefined
+  else dirty = false
   postMessage(snapshot, { transfer: [snapshot.data.buffer] })
   pending++
 }
 
-self.onmessage = ({ data }: MessageEvent<Command>) => {
+self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
   switch (data.type) {
     case 'recycle':
-      buffers.push(data.buffer)
       pending--
+      if (!initial) buffers.push(data.buffer)
+      flush()
       break
-    case 'reset':
+    case 'load':
       stroke.stop()
-      horde = createHorde()
-      publish()
+      horde = createHorde(data.level, data.sessionId)
+      initial = horde.snapshot(buffers.pop())
+      dirty = false
+      flush()
       break
     case 'stop':
       stroke.stop()
       break
     default:
+      if (!horde || horde.cleared) return
       stroke.sample(data)
-      if (data.type === 'down') publish()
+      if (data.type === 'down') {
+        dirty = true
+        flush()
+      }
   }
 }
 
 setInterval(() => {
+  if (!horde || horde.cleared) return
   stroke.hold()
   horde.advance()
-  publish()
+  dirty = true
+  flush()
 }, stepMs)

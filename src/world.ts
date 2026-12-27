@@ -75,7 +75,9 @@ export function levelViewport(width: number, height: number, level: Level): View
   const compact = width <= 680 || height <= 480
   const top = Math.min(height / 4, compact ? 72 : 120)
   const bottom = Math.min(height / 4, height * 0.05 + (compact ? 50 : 72))
-  const scale = Math.min(width / level.width, (height - top - bottom) / (level.height * projection + keepOverhang))
+  // The hammer sprite extends 48 pixels from a guard whose center can approach within 22.5 of the edge.
+  const side = level.guards.length ? 26 : 0
+  const scale = Math.min(width / (level.width + 2 * side), (height - top - bottom) / (level.height * projection + keepOverhang))
   const w = 2 * Math.ceil(width / scale / 2)
   const h = Math.ceil(height / scale)
   return { w, h, cx: w / 2, cy: Math.round((h + (top - bottom) * h / height + keepOverhang) / 2) }

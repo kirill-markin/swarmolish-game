@@ -4,6 +4,8 @@ import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { faction, guard, resolveGuard } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
+import { armor } from '../src/rendering/guard.ts'
+import { ring } from '../src/rendering/effects.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
@@ -224,7 +226,9 @@ test('the last guard stays visible on resize while pursuing a brush stroke outsi
 
 test('successive flank attacks leave room to surround a guard at the field edge', () => {
   const home = { x: post.width / 2 - 56, y: 0, creature: guard }
-  const horde = createHorde({ ...post, buildings: [], guards: [home] }, 15)
+  const level = { ...post, buildings: [], guards: [home] }
+  const horde = createHorde(level, 15)
+  const portrait = levelViewport(360, 800, level)
   let frame = horde.snapshot()
   for (let wave = 0; wave < 4; wave++) {
     horde.spawn({ x: home.x + 110, y: 0 })
@@ -233,6 +237,8 @@ test('successive flank attacks leave room to surround a guard at the field edge'
       frame = horde.snapshot(frame.data.buffer)
       const g = frame.guards[0]
       assert.ok(g.x + guard.body.radius + 2 * radius <= post.width / 2)
+      const right = Math.round(portrait.cx + g.x) + Math.max(armor.width, ring.width) / 2
+      assert.ok(right <= portrait.w)
       if (g.attackTick === guard.attacks[0].ticks - 1) break
     }
     assert.equal(frame.casualties, wave + 1)

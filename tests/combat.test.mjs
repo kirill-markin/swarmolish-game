@@ -3,7 +3,7 @@ import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { bombard } from '../src/content/bombard.ts'
-import { faction, guard, resolveGuard, troop } from '../src/content/creatures.ts'
+import { faction, guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
 import { reach } from '../src/rendering/bombard.ts'
@@ -395,7 +395,7 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
       assert.equal(horde.cleared, isVictory(frame))
       // Collapse removes the remaining sections without scoring hits.
       if (level.fort && frame.hp[level.fort.keep]) {
-        wallHits = frame.wallHp.reduce((sum, hp) => sum + 2 * (level.fort.maxHp - hp), 0)
+        wallHits = frame.wallHp.reduce((sum, hp) => sum + (level.fort.maxHp - hp) / infantry.attacks[0].wallDamage, 0)
       }
       assert.ok(frame.deaths.length <= maxDeaths * deathStride)
       if (frame.guards.every(g => !g.hp) && frame.hp.some(Boolean)) guardFellFirst = true

@@ -43,9 +43,9 @@ h1 span, b, #level, h2 { color: #ffcd55; font-weight: normal; }
   color: #fff1ce;
   box-sizing: border-box;
 }
-.stats { height: 58px; gap: 10px; padding: 0 15px; white-space: nowrap; }
+.stats { height: 58px; gap: 8px; padding: 0 12px; white-space: nowrap; }
 .stats div { min-width: 46px; }
-.stats div:not(:last-child) { padding-right: 14px; border-right: 2px solid #584243; }
+.stats div:not(:last-child) { padding-right: 10px; border-right: 2px solid #584243; }
 small { display: block; text-transform: uppercase; letter-spacing: 1px; color: #e7bd82; font-size: 15px; line-height: 1; }
 output { display: block; font-size: 28px; line-height: 0.9; }
 #knight { width: 32px; height: auto; }
@@ -64,12 +64,14 @@ button:active { transform: translateY(3px); }
 }
 #hint {
   gap: 14px;
-  padding: 11px 22px 13px;
+  padding: 8px 22px 9px;
   font-size: clamp(22px, 2.1vw, 30px);
+  line-height: 1;
   transition: opacity .3s;
 }
 #hint svg { width: 17px; }
-#hint.playing { opacity: 0; }
+#objective { margin-top: 2px; }
+#hint.playing { opacity: 0; visibility: hidden; }
 #victory:not([hidden]) { display: flex; align-items: center; gap: 18px; font-size: 30px; }
 h2 { font-size: 56px; }
 #victory button { padding: 0 22px; }
@@ -92,12 +94,12 @@ h2 { font-size: 56px; }
 }
 #game:hover ~ #cursor.tracking { display: block; }
 #error { position: fixed; inset: 30% 10% auto; padding: 24px; background: #302633; font-size: 24px; }
-@media (max-width: 800px), (max-height: 480px) {
+@media (max-width: 1100px), (max-height: 480px) {
   header { gap: 11px; inset: 12px 14px auto; }
   h1 { font-size: clamp(24px, 5vw, 44px); }
-  .stats { gap: 6px; padding: 0 8px; height: 45px; }
+  .stats { gap: 5px; padding: 0 8px; height: 45px; }
   .stats div { min-width: 29px; }
-  .stats div:not(:last-child) { padding-right: 7px; }
+  .stats div:not(:last-child) { padding-right: 5px; }
   #knight, svg { width: 20px; }
   small { font-size: 12px; letter-spacing: 0; }
   output { font-size: 21px; }
@@ -106,17 +108,25 @@ h2 { font-size: 56px; }
   #victory:not([hidden]) { gap: 12px; font-size: 22px; }
   h2 { font-size: 36px; }
   #victory button { padding: 0 14px; }
-  #hint { padding: 7px 14px; font-size: 21px; }
+  #hint { padding: 4px 14px; font-size: 21px; }
 }
-@media (max-width: 520px) {
+@media (max-width: 740px) {
+  h1 { display: none; }
+  .stats { flex: 1; justify-content: space-evenly; }
+}
+@media (max-width: 580px) {
   .stats svg, #knight { display: none; }
   #victory button { padding: 0 9px; }
   h2 { font-size: 28px; }
   #next { gap: 6px; }
 }
-@media (max-width: 410px) {
-  h1 { display: none; }
-  .stats { flex: 1; justify-content: space-evenly; }
+@media (max-width: 460px) {
+  header { inset: 12px 8px auto; gap: 10px; }
+  .stats { padding: 0 4px; gap: 0; }
+  .stats div { flex: 1; text-align: center; }
+  .stats div:not(:last-child) { padding-right: 0; border-width: 1px; }
+  .stats span { display: none; }
+  output { font-size: min(5.3vw, 21px); }
 }
 @media (max-height: 270px) {
   header { top: 4px; }
@@ -124,7 +134,8 @@ h2 { font-size: 56px; }
   .stats, button { height: min(44px, 25vh - 14px); }
   small { font-size: 10px; }
   output { font-size: 17px; }
-  #hint { font-size: 18px; padding: 2px 10px; }
+  #hint { font-size: 17px; padding: 1px 10px; }
+  #objective { margin-top: 0; }
   #victory { bottom: 10px; }
   h2 { font-size: 26px; }
 }

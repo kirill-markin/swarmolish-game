@@ -9,27 +9,41 @@
   </head>
   <body>
     <canvas id="ground" aria-hidden="true"></canvas>
-    <canvas id="game" aria-label="Battlefield. Click to summon a soldier, hold or drag to summon a horde."></canvas>
+    <canvas id="game" aria-label="Battlefield. Click to summon a soldier, hold or drag to summon a horde. Destroy all keeps and defeat all guards."></canvas>
     <header>
       <h1>Swarm<span>olish</span></h1>
       <div class="stats panel">
-        <div><small>Level</small><output id="level"></output></div>
+        <div><small>Level</small><output id="level" aria-label="Level"></output></div>
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path fill="#d95243" d="M9 1h8v2h-2v2H9z"/>
           <path fill="#fff1ce" d="M8 1h1v7H8zM1 6h3v2h2V6h2v2h4V6h2v2h2V6h3v6H1z"/>
           <path fill="#a6a0ad" d="M2 10h16v7h1v2H1v-2h1z"/>
           <path fill="#524154" d="M4 11h2v3H4zm10 0h2v3h-2zm-6 3h4v1h1v4H7v-4h1z"/>
         </svg>
-        <div><small>Keeps left</small><output id="keeps"></output></div>
+        <div><small>Keeps<span> left</span></small><output id="keeps" aria-label="Keeps left"></output></div>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path fill="#d95243" d="M7 1h8v2h3v4h-3V5h-4v3H7z"/>
+          <path fill="#ffb632" d="M7 1h6v2H9v2H7z"/>
+          <path fill="#a6a0ad" d="M6 5h7v2h2v2h2v8h-3v2H6v-2H3V9h1V7h2z"/>
+          <path fill="#fff1ce" d="M6 5h5v2H6v2H4V7h2zM3 9h14v2H3zM9 11h2v8H9z"/>
+          <path fill="#524154" d="M4 11h5v2H6v3H4zm7 0h5v5h-2v-3h-3z"/>
+        </svg>
+        <div><small>Guards<span> left</span></small><output id="guards" aria-label="Guards left"></output></div>
         <canvas id="knight" width="18" height="22" aria-hidden="true"></canvas>
-        <div><small>Troops</small><output id="count">0</output></div>
+        <div><small>Troops</small><output id="count" aria-label="Live infantry">0</output></div>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path fill="#fff1ce" d="M6 2h8v2h3v2h1v7h-3v2h-1v3H6v-3H5v-2H2V6h1V4h3z"/>
+          <path fill="#b98653" d="M14 4h3v2h1v7h-3v2h-1v3H6v-2h6v-3h2v-2h2V6h-2z"/>
+          <path fill="#302734" d="M4 8h4v4H4zm8 0h4v4h-4zm-3 4h2v2H9zm-1 4h1v2H8zm3 0h1v2h-1z"/>
+        </svg>
+        <div><small>Fallen</small><output id="casualties" aria-label="Fallen infantry">0</output></div>
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path fill="#996335" d="M1 17h2v-2h2v-2h2v2H5v2H3v2H1z"/>
           <path fill="#ffc756" d="M2 10h2v2h2v2h2v2h2v2H7v-2H5v-2H3v-2H2zM1 16h3v3H1z"/>
           <path fill="#9bb6cb" d="M5 11h2V9h2V7h2V5h2V3h2V1h4v5h-2v2h-2v2h-2v2h-2v2H9v2H8v-2H6z"/>
           <path fill="#fffbed" d="M5 11h2V9h2V7h2V5h2V3h2V1h4v2h-2v2h-2v2h-2v2h-2v2H9v2H7v-1H5z"/>
         </svg>
-        <div><small>Hits</small><output id="hits">0</output></div>
+        <div><small>Hits</small><output id="hits" aria-label="Hits">0</output></div>
       </div>
       <button id="reset" class="panel" title="Reset battlefield (R)" aria-label="Reset battlefield">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 2h7v2h3v3h2v7h-2v3h-3v2H6v-2H3v-3H1v-2h4v2h2v2h6v-2h2V8h-2V6H8v2h2v2H1V1h2v3h2V3h2z"/></svg>
@@ -41,7 +55,7 @@
         <path fill="#352737" d="M6 1h2v8h5v2H1V9h5z"/>
         <path fill="#ffb632" d="M4 2h2v7H1V4h2V3h1z"/>
       </svg>
-      <div><b>Hold</b> or <b>drag</b> to summon</div>
+      <div><b>Hold</b> or <b>drag</b> to <span id="action">summon</span><small id="objective"></small></div>
     </div>
     <section id="victory" aria-label="Victory" hidden>
       <h2>Victory!</h2>

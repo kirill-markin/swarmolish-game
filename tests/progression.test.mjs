@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
+import { archer, guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
+import { effectTicks, troopSpacing } from '../src/world.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { armyFor, baseRanks as base, campaign, maxRank, rewardChoices, upgradeIds } from '../src/progression.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -98,6 +99,7 @@ test('shields block a share of incoming hits only for infantry', () => {
     for (const x of [-20, 20]) horde.spawn({ x, y: 0 })
     for (let i = 0; i <= guard.attacks[0].impactTick; i++) horde.advance()
     assert.equal(horde.snapshot().count, kind === troop.infantry ? 1 : 0)
+    assert.deepEqual(horde.snapshot().effects.map(e => e.kind), kind === troop.infantry ? ['shields'] : [])
   }
 })
 
@@ -126,20 +128,48 @@ test('shield wall stops one lethal strike, then last blast can win after a wipe'
   horde.spawn({ x: 20, y: 0 })
   for (let i = 0; i <= guard.attacks[0].impactTick; i++) horde.advance()
   assert.equal(horde.snapshot().casualties, 0)
+  const saved = horde.snapshot()
+  assert.deepEqual(saved.effects, [{ kind: 'shieldWall', x: 20, y: 0, tick: saved.tick }])
+  assert.equal(saved.deaths.length, 0)
   for (let i = 0; i < guard.attacks[0].ticks; i++) horde.advance()
   assert.equal(horde.snapshot().casualties, 1)
+  assert.equal(horde.snapshot().deaths[4], 1)
+  assert.deepEqual(horde.snapshot().effects, [])
   assert.ok(horde.cleared)
 })
+
+const bow = archer.attacks[0]
+const launchTick = bow.impactTick - bow.flightTicks + 1
 
 test('multishot ignites two distinct targets, respects range and keeps burning between shots', () => {
   const buildings = [-90, 90, 190].map(x => ({ x, y: 0, maxHp: 10 }))
   const horde = createHorde({ ...field, buildings, abilities: new Set(['fireArrows', 'multishot']) }, 1)
   horde.select(troop.archer)
   horde.spawn({ x: 0, y: 0 })
-  for (let i = 0; i < 22; i++) horde.advance()
+  for (let i = 0; i < launchTick; i++) horde.advance()
+  const { arrows, burning } = horde.snapshot()
+  assert.deepEqual(burning, [0, 0, 0])
+  assert.equal(arrows.length, 2)
+  assert.ok(arrows.every(shot => shot.flaming))
+  for (let i = 0; i < bow.flightTicks; i++) horde.advance()
   assert.deepEqual(horde.snapshot().hp, [9, 9, 10])
   for (let i = 0; i < 20; i++) horde.advance()
   assert.deepEqual(horde.snapshot().hp, [5, 5, 10])
+})
+
+test('a volley only lights arrows bound for buildings and skips targets inside minimum range', () => {
+  function volley(x, abilities) {
+    const buildings = [{ x, y: 0, maxHp: 10 }]
+    const guards = [{ x: -78, y: 0, creature: guard }]
+    const horde = createHorde({ ...field, buildings, guards, abilities: new Set(abilities) }, 1)
+    horde.select(troop.archer)
+    horde.spawn({ x: 0, y: 0 })
+    for (let t = 0; t < launchTick; t++) horde.advance()
+    return horde.snapshot().arrows.map(({ target, flaming }) => [target, flaming]).sort()
+  }
+  assert.deepEqual(volley(90, ['multishot']), [[0, false], [1, false]])
+  assert.deepEqual(volley(90, ['multishot', 'fireArrows']), [[0, true], [1, false]])
+  assert.deepEqual(volley(60, ['multishot', 'fireArrows']), [[1, false]])
 })
 
 test('sappers collapse only the neighboring sections on the same face', () => {
@@ -148,10 +178,27 @@ test('sappers collapse only the neighboring sections on the same face', () => {
   horde.spawn({ x: -extent - 11, y: 0 })
   const [sword] = infantry.attacks
   for (let i = 0; i <= sword.impactTick + sword.ticks; i++) horde.advance()
-  const { wallHp } = horde.snapshot()
+  const { wallHp, effects } = horde.snapshot()
   const breach = fort.walls.filter((_, i) => !wallHp[i])
   assert.deepEqual(breach.map(w => w.y), [-span, 0, span])
   assert.ok(breach.every(w => w.x === -extent))
+  assert.deepEqual(effects.map(e => [e.kind, e.y]), [['sappers', -span], ['sappers', span]])
+})
+
+test('reserves mark only successful flank spawns and expire even when the brush stops', () => {
+  const level = { ...field, abilities: new Set(['reserves']) }
+  const horde = createHorde(level, 1)
+  const stroke = createStroke(horde.spawn, level)
+  horde.spawn({ x: -troopSpacing, y: 100 })
+  stroke.sample({ type: 'down', x: 0, y: 100 })
+  for (let i = 0; i < 16; i++) stroke.hold()
+  const frame = horde.snapshot()
+  assert.equal(frame.count, 3)
+  assert.deepEqual(frame.effects, [{ kind: 'reserves', x: troopSpacing, y: 100, tick: 0 }])
+  stroke.stop()
+  for (let i = 0; i < effectTicks; i++) horde.advance()
+  assert.deepEqual(horde.snapshot().effects, [])
+  assert.equal(frame.effects.length, 1)
 })
 
 test('reserves widen a stationary stroke in stages and reset on movement and release', () => {

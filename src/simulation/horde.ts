@@ -4,13 +4,14 @@ import { abilities as skills, baseRanks, trainArmy } from '../progression.ts'
 import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
   crossingTicks, deathStride, deathTicks, isVictory, maxDeaths, radius, stride, towerRadius, troopSpacing,
-  type Arrow, type GameSnapshot, type GuardSnapshot, type Level, type Point,
+  type Arrow, type GameSnapshot, type GuardSnapshot, type Level, type Point, type Repair,
 } from '../world.ts'
 import { assaultSection, protectedGround, span, thickness } from '../fort.ts'
 import { createSiege } from './siege.ts'
 import { createGrid } from './grid.ts'
 import { advanceGuards, createGuards, turns } from './guards.ts'
 import { createPerimeter } from './perimeter.ts'
+import { repairBuildings, repairInterval } from './support.ts'
 
 // Infantry count consecutive blocked checks. Archers remember when to keep backing up.
 const retreat = -1
@@ -31,14 +32,15 @@ export function createHorde(level: Level, sessionId: number) {
   const wallHp = siege?.hp ?? []
   const hp = buildings.map(b => b.maxHp)
   const burning = buildings.map(() => 0)
-  const guards = createGuards(level)
+  let repairs: Repair[] = []
+  const grid = createGrid()
+  const { guards, deploy, fallen } = createGuards(level, hp, grid, clearOfEnemies)
   const objectives = [...buildings, ...guards]
   const sizes = [
     ...level.buildings.map(() => towerRadius),
     ...level.towers.map(() => bombard.radius),
     ...level.guards.map(g => g.creature.body.radius),
   ]
-  const grid = createGrid()
   const battery = createBattery(level, grid)
   const perimeters = sizes.map(size => createPerimeter(size + radius + infantry.attacks[0].trigger))
   const deaths = new Float64Array(maxDeaths * deathStride)
@@ -214,7 +216,7 @@ export function createHorde(level: Level, sessionId: number) {
       const g = guards[index]
       g.hp = Math.max(0, g.hp - damage)
       if (!g.hp) {
-        g.attackTick = g.runPhase = -1
+        fallen(index, tick)
         recordDeath(g.x, g.y, level.guards[index].creature.faction, false)
       }
     }
@@ -317,7 +319,7 @@ export function createHorde(level: Level, sessionId: number) {
       deaths.copyWithin(0, expired, deathLength)
       deathLength -= expired
     }
-    advanceGuards(level, guards, units, grid, clearOfEnemies, visible, hurt)
+    advanceGuards(level, hp, guards, units, grid, clearOfEnemies, visible, hurt)
     battery.advance(tick, hp, units, hurt)
     if (fire) {
       for (let k = 0; k < burning.length; k++) {
@@ -439,6 +441,9 @@ export function createHorde(level: Level, sessionId: number) {
         units[i + 3] = -tick
       }
     }
+    // Resolve support after damage so demolition on a deployment or repair tick wins.
+    deploy(tick, units)
+    if (tick % repairInterval === 0) repairs = repairBuildings(level, buildings, hp, tick)
   }
 
   function snapshot(buffer: ArrayBuffer | undefined): GameSnapshot {
@@ -447,7 +452,7 @@ export function createHorde(level: Level, sessionId: number) {
     storage.set(units)
     return {
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
-      burning: burning.slice(), shells: battery.shells.slice(), arrows: arrows.slice(),
+      burning: burning.slice(), repairs, shells: battery.shells.slice(), arrows: arrows.slice(),
       guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision: casualties,
     }
   }

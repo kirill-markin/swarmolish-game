@@ -17,7 +17,7 @@ export function createBattery(level: Level, grid: ReturnType<typeof createGrid>)
     while (shells.length && tick - shells[0].impact >= 6) shells.shift()
 
     for (let tower = 0; tower < ready.length; tower++) {
-      if (tick < ready[tower] || !hp[level.buildings.length + tower]) continue
+      if (level.towers[tower].kind || tick < ready[tower] || !hp[level.buildings.length + tower]) continue
       const { x, y } = level.towers[tower]
       let target = -1
       let nearest = Infinity

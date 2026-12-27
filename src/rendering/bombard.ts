@@ -2,77 +2,104 @@ import { bombard } from '../content/bombard.ts'
 import { projection } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones, towerDamageX, towerFrames } from './damage.ts'
-import { pixels, random } from './pixels.ts'
+import { battlement, gold, ink, light, roundTower, type Brush } from './masonry.ts'
+import { pixels } from './pixels.ts'
 
 export const towerY = arrowY + arrowSize
 export const shellX = towerFrames * 144
 export const reach = { u: shellX + 24, size: 2 * bombard.range + 6 }
 
-export function paintBombard(brush: ReturnType<typeof pixels>, damageY: number) {
-  const { ctx, oval } = brush
-  const tile = pixels(144, 152)
-  const ink = '#292237', gold = '#ffbb3c', light = '#ffedbf'
-  const stone = ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
-  const roll = random(211)
-  tile.ctx.translate(72, 115)
-  tile.box(-19, -36, 38, 45, ink)
-  for (let j = 0; j < 8; j++) {
-    for (let x = -17 - j % 2 * 5; x < 17; x += 10) {
-      const left = Math.max(-17, x)
-      const w = Math.min(17, x + 9) - left
-      tile.box(left, -34 + j * 5, w, 4, x >= 7 ? '#887282' : stone[roll(4)])
-      tile.box(left, -34 + j * 5, w, 1, '#fff3ce66')
-    }
+function mortar({ box, oval }: Brush) {
+  oval(0, -42, 16, 9, ink)
+  oval(0, -43, 14, 7, '#ac6338')
+  oval(0, -44, 13, 7, '#ffb733')
+  for (let i = -12; i <= 12; i++) {
+    const bottom = -45 + Math.round(0.55 * Math.sqrt(144 - i * i))
+    const bronze = i < -9 ? '#ce7634' : i < -6 ? '#ffe173' : i < -2 ? '#f59929' : i < 6 ? '#ab5128' : '#653044'
+    box(i, -60, 1, bottom + 63, ink)
+    box(i, -60, 1, bottom + 61, bronze)
+    box(i, bottom - 4, 1, 2, '#59293c')
+    box(i, bottom - 2, 1, 1, gold)
   }
-  for (const y of [-36, 4]) {
-    tile.box(-22, y, 44, 8, ink)
-    tile.box(-20, y + 1, 40, 4, '#a28b86')
-    tile.box(-20, y + 1, 27, 4, '#e3c69d')
-    tile.box(-20, y + 1, 39, 1, light)
-  }
-  for (let x = -7; x <= 7; x++) {
-    tile.box(x, -31, 1, 29 - Math.abs(x), ink)
-    if (Math.abs(x) < 7) tile.box(x, -31, 1, 27 - Math.abs(x), x < 3 ? '#e33539' : '#952436')
-  }
-  tile.oval(0, -17, 4, 4, gold)
-  tile.oval(0, -17, 2, 2, ink)
-  tile.box(-22, -47, 44, 13, ink)
-  tile.box(-20, -45, 40, 10, '#675260')
-  // An upward-facing bronze mortar, framed by the battlements.
-  tile.oval(0, -46, 13, 12, ink)
-  tile.box(-13, -60, 26, 15, ink)
-  tile.box(-10, -59, 20, 15, '#996034')
-  tile.box(-8, -56, 6, 12, gold)
-  tile.oval(0, -60, 16, 10, ink)
-  tile.oval(0, -60, 14, 8, gold)
-  tile.oval(-1, -61, 11, 6, light)
-  tile.oval(0, -60, 10, 5, ink)
-  tile.oval(0, -59, 6, 2, '#ec572c')
-  for (const x of [-22, -10, 3, 15]) {
-    tile.box(x - 1, -46, 9, 12, ink)
-    tile.box(x, -44, 7, 9, '#bd9d88')
-    tile.box(x, -44, 7, 3, light)
-  }
+  oval(0, -57, 16, 10, ink)
+  oval(0, -58, 15, 9, '#a34d28')
+  oval(0, -60, 16, 10, ink)
+  oval(0, -60, 14, 8, gold)
+  oval(-1, -61, 12, 7, light)
+  oval(0, -60, 11, 6, '#773539')
+  oval(0, -59, 10, 5, ink)
+  oval(0, -57, 7, 2, '#cf3025')
+  oval(-1, -57, 4, 1, '#ff9226')
+}
 
-  const damaged = paintDamage(ctx, tile.canvas, towerDamageX, damageY, [
+function bombardTower() {
+  const tile = pixels(144, 152)
+  const { ctx, oval, box } = tile
+  ctx.translate(72, 115)
+  roundTower(tile, 0, -41, 18, 40)
+  for (let x = -7; x <= 7; x++) {
+    const top = -29 + Math.round(x / 6)
+    box(x, top, 1, 31 - Math.abs(x), ink)
+    if (Math.abs(x) < 7) box(x, top, 1, 29 - Math.abs(x), x < 3 ? '#e33539' : '#952436')
+    box(x, top + 2, 1, 2, gold)
+  }
+  oval(0, -14, 4, 4, gold)
+  oval(0, -14, 2, 2, ink)
+  for (const x of [-13, 13]) {
+    box(x - 2, -26, 5, 12, ink)
+    box(x - 1, -25, 2, 9, '#6d4650')
+    box(x - 2, -15, 5, 1, '#fed998')
+  }
+  oval(0, -38, 25, 14, ink)
+  oval(0, -40, 24, 13, '#97717a')
+  oval(0, -42, 25, 14, ink)
+  oval(0, -42, 23, 12, light)
+  oval(0, -42, 19, 10, '#634659')
+  oval(0, -41, 17, 8, '#392c46')
+  for (const x of [-20, 20]) battlement(tile, x - 4, -54, 9, 6, 8)
+  mortar(tile)
+  for (const x of [-21, -13, 13, 21]) battlement(tile, x - 4, Math.abs(x) === 21 ? -45 : -39, 9, 5, 7)
+  battlement(tile, -5, -36, 11, 5, 7)
+  return tile.canvas
+}
+
+function brokenMortar({ oval, box }: Brush) {
+  oval(3, 0, 10, 6, ink)
+  oval(3, -1, 9, 4, '#af5a32')
+  oval(3, -2, 8, 4, gold)
+  oval(3, -2, 6, 3, ink)
+  box(-6, 2, 6, 4, '#846679')
+  box(-6, 2, 5, 1, light)
+}
+
+export function paintBombard(brush: Brush, damageY: number) {
+  const { ctx, oval } = brush
+  const tower = bombardTower()
+  const stone = ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
+  ctx.drawImage(tower, 0, towerY)
+  const damaged = paintDamage(ctx, tower, towerDamageX, damageY, [
     copy => {
       crack(copy, 58, 83, 1)
       stones(copy, 62, 124)
     },
     copy => {
-      breakTop(copy, 49, [82, 77])
+      copy.ctx.clearRect(45, 0, 6, 88)
+      breakTop(copy, 51, [82])
       crack(copy, 84, 94, -1)
       stones(copy, 86, 126)
     },
     copy => {
-      breakTop(copy, 84, [82, 87])
-      copy.ctx.clearRect(94, 0, 2, 88)
-      breakTop(copy, 49, [89, 84, 80])
-      crack(copy, 69, 78, 1)
+      // The mortar still fires. Lower it into the shattered parapet as a whole.
+      copy.ctx.clearRect(45, 0, 57, 78)
+      breakTop(copy, 51, [89, 84, 80, 83, 86, 82, 85, 89])
+      copy.ctx.save()
+      copy.ctx.translate(72, 124)
+      mortar(copy)
+      copy.ctx.restore()
+      crack(copy, 69, 86, 1)
     },
   ])
-  ctx.drawImage(tile.canvas, 0, towerY)
-  paintTowerCollapse(brush, damaged, towerY, stone)
+  paintTowerCollapse(brush, damaged, towerY, stone, brokenMortar)
 
   oval(shellX + 10, towerY + 10, 9, 9, '#ff6a2288')
   oval(shellX + 10, towerY + 10, 6, 6, ink)

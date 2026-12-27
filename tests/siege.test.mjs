@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { enclose, extent, overlaps, span } from '../src/fort.ts'
+import { infantry, troop } from '../src/content/creatures.ts'
+import { assaultSection, enclose, extent, overlaps, span } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -26,6 +27,45 @@ test('the first siege has a guarded, passable gate with room to draw along all f
 
 const field = generateLevel(42, 1)
 const fort = enclose(field.buildings[0], 0, span, 20)
+
+test('wall orders stop at 40 units and leave the gate approach open', () => {
+  const hp = fort.walls.map(() => fort.maxHp)
+  assert.ok(assaultSection(fort, hp, 0, extent + 39.75) >= 0)
+  assert.equal(assaultSection(fort, hp, 0, extent + 40), -1)
+  assert.equal(assaultSection(fort, hp, fort.gate.x, extent + 37.75), -1)
+})
+
+test('infantry swap through three packed archer ranks and help breach the flank', () => {
+  const horde = createHorde({ ...field, fort }, 1)
+  const stroke = createStroke(horde.spawn)
+  for (const offset of [10, 19.25, 28.5, 37.75]) {
+    horde.select(offset === 37.75 ? troop.infantry : troop.archer)
+    const x = -extent - offset
+    stroke.sample({ type: 'down', x, y: -74 })
+    stroke.sample({ type: 'up', x, y: 74 })
+  }
+  const center = fort.walls.findIndex(w => w.x === -extent && w.y === 0)
+  let frame = horde.snapshot()
+  assert.equal(frame.count, 68)
+  const swaps = new Map()
+  let struck = false
+  for (let t = 0; t < 180 && frame.wallHp[center]; t++) {
+    const hp = frame.wallHp[center]
+    horde.advance()
+    frame = horde.snapshot(frame.data.buffer)
+    const { data, tick } = frame
+    for (let i = 0; i < data.length; i += stride) {
+      if (data[i + 5] !== troop.infantry) continue
+      if (data[i + 4] === -1 - tick) swaps.set(i, (swaps.get(i) ?? 0) + 1)
+      if (swaps.get(i) === 3 && data[i + 4] === infantry.attacks[0].impactTick && Math.abs(data[i + 1]) < span / 2) {
+        assert.ok(frame.wallHp[center] < hp)
+        struck = true
+      }
+    }
+  }
+  assert.ok(struck)
+  assert.equal(frame.wallHp[center], 0)
+})
 
 test('a flank stroke redirects members of a gate-bound wave without letting anyone walk through stone', () => {
   const horde = createHorde({ ...field, fort }, 1)

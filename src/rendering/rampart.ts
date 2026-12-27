@@ -6,7 +6,7 @@ import { ring } from './effects.ts'
 const ink = '#302638', gold = '#ffcb44', light = '#ffedbf'
 const stone = ['#d3b99a', '#ad9185', '#edd2a6', '#c4aa92']
 export const wallTile = 64
-export const wallY = ring.v + 7 * ring.height
+export const wallY = ring.v + ring.rows * ring.height
 export const gateY = wallY + 2 * wallTile
 export const rubble = 7
 export const wallBase = 4

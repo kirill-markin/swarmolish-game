@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { infantry, troop } from '../src/content/creatures.ts'
 import { enclose, extent, overlaps, span } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -26,6 +27,38 @@ test('the first siege has a guarded, passable gate with room to draw along all f
 
 const field = generateLevel(42, 1)
 const fort = enclose(field.buildings[0], 0, span, 20)
+
+test('infantry swap through three packed archer ranks and help breach the flank', () => {
+  const horde = createHorde({ ...field, fort }, 1)
+  const stroke = createStroke(horde.spawn)
+  for (const offset of [10, 19.25, 28.5, 37.75]) {
+    horde.select(offset === 37.75 ? troop.infantry : troop.archer)
+    const x = -extent - offset
+    stroke.sample({ type: 'down', x, y: -74 })
+    stroke.sample({ type: 'up', x, y: 74 })
+  }
+  const center = fort.walls.findIndex(w => w.x === -extent && w.y === 0)
+  let frame = horde.snapshot()
+  assert.equal(frame.count, 68)
+  const swaps = new Map()
+  let struck = false
+  for (let t = 0; t < 360 && frame.wallHp[center]; t++) {
+    const hp = frame.wallHp[center]
+    horde.advance()
+    frame = horde.snapshot(frame.data.buffer)
+    const { data, tick } = frame
+    for (let i = 0; i < data.length; i += stride) {
+      if (data[i + 5] !== troop.infantry) continue
+      if (data[i + 4] === -1 - tick) swaps.set(i, (swaps.get(i) ?? 0) + 1)
+      if (swaps.get(i) === 3 && data[i + 4] === infantry.attacks[0].impactTick && Math.abs(data[i + 1]) < span / 2) {
+        assert.ok(frame.wallHp[center] < hp)
+        struck = true
+      }
+    }
+  }
+  assert.ok(struck)
+  assert.equal(frame.wallHp[center], 0)
+})
 
 test('infantry drawn at a distance use the gate or break through the wall ahead', () => {
   const horde = createHorde({ ...field, fort }, 1)

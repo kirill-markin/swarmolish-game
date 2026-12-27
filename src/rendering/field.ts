@@ -1,6 +1,6 @@
-import { extent } from '../fort.ts'
+import { extent, moatGeometry, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
-import { projection, type Point, type View } from '../world.ts'
+import { projection, type Level, type Point, type View } from '../world.ts'
 
 function trails(w: number, h: number, sites: readonly Point[], entrance: Point | undefined, rand: ReturnType<typeof random>) {
   const distance = new Float32Array(w * h).fill(Infinity)
@@ -43,8 +43,55 @@ function trails(w: number, h: number, sites: readonly Point[], entrance: Point |
   return distance
 }
 
-export function field({ w, h }: View, sites: readonly Point[], seed: number, entrance: Point | undefined, keep: Point | undefined): HTMLCanvasElement {
-  const { canvas, ctx, box, oval, line } = pixels(w, h)
+function paintMoat({ box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>) {
+  const row = (y: number) => Math.round(cy + y * projection)
+  const channels = moat.water.map(({ left, right, top, bottom }) => ({
+    x: cx + left, y: row(top), width: right - left, height: row(bottom) - row(top),
+  }))
+  for (const { x, y, width, height } of channels) {
+    box(x - 2, y - 2, width + 4, height + 5, '#634634')
+    box(x - 1, y - 1, width + 2, height + 3, '#ae763d')
+  }
+  for (const { x, y, width, height } of channels) box(x, y, width, height, '#174861')
+  for (const { x, y, width, height } of channels) {
+    if (height > width) {
+      // Join the side channels across the shadows at the two bends.
+      box(x + 1, y - 2, width - 2, height + 5, '#248bae')
+    } else {
+      box(x + 1, y + 3, width - 2, height - 4, '#248bae')
+      box(x + 1, y + height - 2, width - 2, 1, '#7ce4d6')
+    }
+    for (let i = 0; i < width * height / 24; i++) {
+      const px = x + 2 + rand(width - 10), py = y + 4 + rand(height - 7)
+      box(px, py, 3 + rand(6), 1, rand(2) ? '#1e709d' : '#3ab9c5')
+      if (!rand(5)) box(px + 2, py - 1, 3, 1, '#a3f6e1')
+    }
+  }
+
+  const { left, right, top, bottom } = moat.bridge
+  const x = cx + left, y = row(top) - 2, w = right - left, h = row(bottom) + 2 - y
+  box(x - 2, y, w + 4, h + 2, '#382734')
+  for (let dy = 0; dy < h; dy += 4) {
+    box(x, y + dy, w, 3, rand(2) ? '#bc7039' : '#a95b30')
+    box(x, y + dy, w, 1, '#f8bf60')
+    box(x + 5 + rand(16), y + dy + 1, 6, 1, '#8e442e')
+  }
+  for (const edge of [x, x + w - 3]) {
+    box(edge, y, 3, h, '#6c3928')
+    box(edge, y, 1, h, '#ffaa48')
+    for (const end of [y, y + h - 4]) {
+      box(edge - 1, end - 1, 5, 6, '#382734')
+      box(edge, end, 3, 3, '#e99a46')
+      box(edge, end, 2, 1, '#ffe597')
+    }
+  }
+}
+
+export function field(view: View, sites: readonly Point[], level: Level, entrance: Point | undefined): HTMLCanvasElement {
+  const { w, h } = view
+  const brush = pixels(w, h)
+  const { canvas, ctx, box, oval, line } = brush
+  const { fort, seed } = level
   const rand = random(seed)
   const trail = trails(w, h, sites, entrance, rand)
   const grass = [0x76ae46, 0x80b64b, 0x8abc4e, 0x92c451, 0x98c956]
@@ -124,9 +171,12 @@ export function field({ w, h }: View, sites: readonly Point[], seed: number, ent
       else bush(x + rand(6), y + rand(7), 6 + rand(12))
     }
   }
-  if (keep) {
+  if (fort) {
+    const keep = sites[fort.keep]
     const halfHeight = Math.round(extent * projection)
     box(keep.x - extent, keep.y - halfHeight, 2 * extent, 2 * halfHeight, '#7b412853')
+    const moat = moatGeometry(fort, level.buildings[fort.keep])
+    if (moat) paintMoat(brush, view, moat, rand)
   }
   return canvas
 }

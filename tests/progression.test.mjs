@@ -60,11 +60,11 @@ test('an archer-only faction never receives infantry abilities or training', () 
   const rewards = new Map()
   for (let i = 1; i <= 20; i++) {
     const choices = rewardChoices(plan, 42, i, rewards)
-    assert.ok(choices.every(r => !['lastBlast', 'shieldWall', 'swords', 'shields'].includes(r.id)))
+    assert.ok(choices.every(r => !['lastBlast', 'shieldWall', 'sappers', 'swords', 'shields'].includes(r.id)))
     if (!choices.length) break
     rewards.set(i, choices[0])
   }
-  assert.equal(rewards.size, 4 + 3 * maxRank)
+  assert.equal(rewards.size, 3 + 3 * maxRank)
 })
 
 function attack(kind, x, ticks, upgrades) {

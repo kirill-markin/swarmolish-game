@@ -35,7 +35,7 @@ export const abilities = {
     requires: [troop.infantry], name: 'Last blast', effect: 'Fallen infantry explode, damaging nearby enemies.',
     damage: 3, radius: 26,
   },
-  sappers: { requires: [], name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections.' },
+  sappers: { requires: [troop.infantry], name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections.' },
   reserves: { requires: [], name: 'Reserves', effect: 'Hold still to summon a wider line of troops.' },
 } as const
 export type Ability = keyof typeof abilities

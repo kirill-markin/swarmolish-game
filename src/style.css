@@ -242,7 +242,6 @@ h2 { font-size: 56px; }
 }
 
 #cursor[data-action="Protected"] { border: 2px solid #ff5745; background: #d72f3580; }
-#cursor[data-action="Breach"] { border: 2px solid #ffcf52; background: #ffcf5266; }
 #cursor:not([data-action=""])::after {
   content: attr(data-action);
   position: absolute;
@@ -250,13 +249,12 @@ h2 { font-size: 56px; }
   left: 50%;
   transform: translateX(-50%);
   background: #302734;
-  color: #ffcf52;
+  color: #ff8473;
   padding: 2px 6px;
   border-radius: 3px;
   font-size: 19px;
   text-transform: uppercase;
 }
-#cursor[data-action="Protected"]::after { color: #ff8473; }
 
 #cursor[data-action="Erase"] { border: 2px solid #fff1ce; background: #fa63534d; }
 #cursor[data-action="Erase"]::after { color: #ff9288; }

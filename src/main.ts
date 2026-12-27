@@ -1,6 +1,6 @@
 import { armyFor, campaign, type Reward } from './progression.ts'
 import { showVictory, victory } from './victory.ts'
-import { assaultSection, protectedGround } from './fort.ts'
+import { protectedGround } from './fort.ts'
 import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { bindDebug } from './debug.ts'
@@ -66,9 +66,7 @@ function preview({ x, y }: Point): string {
   if (selected === 'eraser') return 'Erase'
   const { fort } = level
   if (!fort || current?.hp[fort.keep] === 0) return ''
-  if (protectedGround(level, x, y)) return 'Protected'
-  if (current && assaultSection(fort, current.wallHp, x, y) >= 0) return 'Breach'
-  return ''
+  return protectedGround(level, x, y) ? 'Protected' : ''
 }
 
 const { stop, refresh } = bindBrush(canvas, () => view, preview, send)
@@ -93,7 +91,7 @@ function showObjectives(keepCount: number, guardCount: number, towerCount: numbe
   towers.textContent = String(towerCount)
   if (towerCount) objective.textContent = army.roster.includes(troop.infantry)
     ? 'Draw infantry inside the white ring' : 'Draw troops inside the white ring'
-  else if (level.fort && current?.hp[level.fort.keep] !== 0) objective.textContent = 'Rush the gate or draw beside a wall'
+  else if (level.fort && current?.hp[level.fort.keep] !== 0) objective.textContent = 'Infantry break through walls slowly'
   else if (keepCount && guardCount) objective.textContent = 'Destroy all keeps and defeat all guards'
   else if (keepCount) objective.textContent = 'Destroy every keep'
   else if (guardCount) objective.textContent = 'Defeat every guard'
@@ -159,7 +157,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (previous) recycle(previous)
   previous = current
   current = data
-  if (data.wallHp.some((life, i) => !life && previous?.wallHp[i])) refresh()
+  if (level.fort && !data.hp[level.fort.keep] && previous?.hp[level.fort.keep]) refresh()
   received = performance.now()
   if (data.count !== previous?.count) count.textContent = String(data.count)
   if (data.casualties !== previous?.casualties) {

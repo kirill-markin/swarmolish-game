@@ -39,15 +39,3 @@ export function protectedGround(level: Level, x: number, y: number): boolean {
   const center = level.buildings[level.fort.keep]
   return Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) < extent + thickness / 2 + radius
 }
-
-// A stroke along the outside face commits its recruits to that section.
-export function assaultSection(fort: Fort, hp: readonly number[], x: number, y: number): number {
-  for (let i = 0; i < fort.walls.length; i++) {
-    if (!hp[i]) continue
-    const wall = fort.walls[i]
-    const dx = Math.abs(x - wall.x), dy = Math.abs(y - wall.y)
-    const gap = wall.vertical ? dx : dy
-    if ((wall.vertical ? dy : dx) <= span / 2 && gap < span) return i
-  }
-  return -1
-}

@@ -6,7 +6,7 @@ import {
   crossingTicks, deathStride, deathTicks, eraserRadius, isVictory, maxDeaths, radius, stride, towerRadius, troopSpacing,
   type Arrow, type GameSnapshot, type GuardSnapshot, type Level, type Point,
 } from '../world.ts'
-import { assaultSection, protectedGround, span, thickness } from '../fort.ts'
+import { protectedGround, span, thickness } from '../fort.ts'
 import { createSiege } from './siege.ts'
 import { createGrid } from './grid.ts'
 import { advanceGuards, createGuards, turns } from './guards.ts'
@@ -67,11 +67,10 @@ export function createHorde(level: Level, sessionId: number) {
   }
 
   function reach(kind: Troop, target: number): number {
-    const structure = target < buildings.length || target >= objectives.length
-    return kind === troop.archer && structure ? siegeRange : troops[kind].attacks[0].trigger
+    return kind === troop.archer && target < buildings.length ? siegeRange : troops[kind].attacks[0].trigger
   }
 
-  function nearest(x: number, y: number, kind: Troop): number {
+  function nearestObjective(x: number, y: number, kind: Troop): number {
     const { behavior } = troops[kind]
     let building = -1, guard = -1
     let buildingDistance = Infinity, guardDistance = Infinity
@@ -96,6 +95,13 @@ export function createHorde(level: Level, sessionId: number) {
     if (guardDistance > behavior.aggro ** 2) return building
     if (guardDistance <= (sizes[guard] + radius + reach(kind, guard)) ** 2) return guard
     return buildingDistance <= (sizes[building] + radius + reach(kind, building)) ** 2 ? building : guard
+  }
+
+  function chooseTarget(x: number, y: number, kind: Troop): number {
+    const target = nearestObjective(x, y, kind)
+    if (kind !== troop.infantry || target !== fort?.keep) return target
+    const section = siege!.sectionAhead(x, y)
+    return section < 0 ? target : objectives.length + section
   }
 
   function clearOfEnemies(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
@@ -140,9 +146,9 @@ export function createHorde(level: Level, sessionId: number) {
     movement[count] = 0
     health[count] = troops[selected].body.maxHp
     shields[count] = shieldWall && selected === troop.infantry ? 1 : 0
-    const section = fort && hp[fort.keep] ? assaultSection(fort, wallHp, x, y) : -1
-    targets[count] = section < 0 ? nearest(x, y, selected) : objectives.length + section
-    const target = section < 0 ? objectives[targets[count]] : fort!.walls[section]
+    const k = chooseTarget(x, y, selected)
+    targets[count] = k
+    const target = objectives[k] ?? fort!.walls[k - objectives.length]
     units[i + 2] = Math.atan2(target.y - y, target.x - x)
     units[i + 3] = (count * 5) % 12
     units[i + 4] = -1
@@ -367,8 +373,8 @@ export function createHorde(level: Level, sessionId: number) {
       const check = (index + tick) % 4 === 0
       let target = targets[index]
       const watchGuards = attack.shape === 'arrow' && guards.length > 0
-      if (!enemyHp(target) || (check && target < objectives.length && (units[i + 4] < 0 || watchGuards))) {
-        const next = nearest(x, y, kind)
+      if (!enemyHp(target) || (check && (units[i + 4] < 0 || watchGuards || target >= objectives.length))) {
+        const next = chooseTarget(x, y, kind)
         if (target !== next) {
           target = targets[index] = next
           units[i + 4] = -1
@@ -389,7 +395,7 @@ export function createHorde(level: Level, sessionId: number) {
       const gap = distance - size - radius
       const backing = attack.shape === 'arrow' && gap < (movement[index] === retreat ? attack.resumeRange : attack.minRange)
       const range = reach(kind, target)
-      if (!backing && gap <= range && (wall || attack.shape === 'single' || visible(goal, x, y))) {
+      if (!backing && gap <= range && (attack.shape === 'single' || visible(goal, x, y))) {
         movement[index] = 0
         units[i + 2] = Math.atan2(ty, tx)
         const swing = units[i + 4] < 0 ? index % 6 : (units[i + 4] + 1) % attack.ticks
@@ -402,7 +408,7 @@ export function createHorde(level: Level, sessionId: number) {
             arrows.push({ x, y, toX: x + tx * edge, toY: y + ty * edge, target, impact: tick + attack.flightTicks })
           }
         } else if (swing === attack.impactTick) {
-          strike(target, attack.damage)
+          strike(target, wall ? attack.wallDamage : attack.damage)
           if (cleared) return
         }
         continue
@@ -420,7 +426,7 @@ export function createHorde(level: Level, sessionId: number) {
       const dx = (turn ? ty * turn : tx) * speed / distance
       const dy = (turn ? -tx * turn : ty) * speed / distance
       if (backing) units[i + 2] = Math.atan2(ty, tx)
-      const checkPass = check && (attack.shape === 'single' || (!wall && gap > range && gap < range + 2 * radius + speed))
+      const checkPass = check && (attack.shape === 'single' || (gap > range && gap < range + 2 * radius + speed))
       const side = turn || (index % 2 ? 1 : -1)
       for (const [cos, sin] of turns) {
         let nx = Math.fround(x + dx * cos - dy * sin * side)

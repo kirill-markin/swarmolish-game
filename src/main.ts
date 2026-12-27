@@ -7,7 +7,7 @@ import { bindHotbar } from './input/hotbar.ts'
 import { bindDebug } from './debug.ts'
 import { generateLevel } from './generation/level.ts'
 import { bindBrush } from './input/brush.ts'
-import { bindDemolitionAudio } from './audio.ts'
+import { bindBattleAudio } from './audio.ts'
 import { badge, outposts } from './rendering/outposts.ts'
 import { outpostY } from './rendering/soldier.ts'
 import { createScene } from './rendering/scene.ts'
@@ -27,7 +27,7 @@ window.addEventListener('error', event => report(event.message))
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
-const audio = bindDemolitionAudio()
+const audio = bindBattleAudio()
 const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2d')!
 icon.drawImage(scene.sheet, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
 const number = document.querySelector('#level')!
@@ -189,7 +189,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (previous) recycle(previous)
   previous = current
   current = data
-  if (previous && !menu.open) audio.damage(previous.hp, data.hp)
+  if (previous && !menu.open) audio.damage(previous.impacts, data.impacts)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i].hp))
   const guardsMoved = data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i].x || g.y !== previous?.guards[i].y))

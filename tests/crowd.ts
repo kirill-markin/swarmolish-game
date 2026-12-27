@@ -1,0 +1,128 @@
+import { guard } from '../src/content/creatures.ts'
+import { createScene } from '../src/rendering/scene.ts'
+import { levelViewport, projection, stepMs, stride, type GameCommand, type GameSnapshot, type Level } from '../src/world.ts'
+
+const controls = document.querySelector<HTMLFieldSetElement>('#runs')!
+const canvas = document.querySelector<HTMLCanvasElement>('#game')!
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+let sessionId = 0
+
+function run(target: number) {
+  const result = document.querySelector(`#result-${target}`)!
+  const columns = target / 50
+  const front = columns * 8 - 80
+  const level: Level = {
+    seed: 42, version: 2, number: 2, width: 2 * (front + 240), height: 800,
+    buildings: [{ x: front + 135, y: 0, maxHp: 1000 }],
+    guards: [{ x: front + 30, y: 0, creature: guard }],
+  }
+  result.textContent = 'Warming up…'
+  const view = levelViewport(canvas.clientWidth, canvas.clientHeight, level)
+  scene.resize(view, level)
+
+  const worker = new Worker(new URL('../src/simulation/worker.ts', import.meta.url), { type: 'module' })
+  const send = (command: GameCommand) => worker.postMessage(command)
+  controls.disabled = true
+  let frame = 0
+  const timeout = setTimeout(() => finish('Timed out waiting for the crowd check.'), 15000)
+  const cancel = () => finish('Interrupted. Keep the tab visible and the window size fixed.')
+  const fail = (event: ErrorEvent) => finish(event.message || 'Crowd check failed. See the console.')
+  window.addEventListener('error', fail)
+  window.addEventListener('resize', cancel)
+  document.addEventListener('visibilitychange', cancel)
+  worker.onerror = fail
+
+  function finish(message: string) {
+    clearTimeout(timeout)
+    cancelAnimationFrame(frame)
+    worker.terminate()
+    window.removeEventListener('error', fail)
+    window.removeEventListener('resize', cancel)
+    document.removeEventListener('visibilitychange', cancel)
+    controls.disabled = false
+    result.textContent = message
+  }
+
+  let previous: GameSnapshot | undefined
+  let current: GameSnapshot | undefined
+  let received = 0
+  worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
+    if (previous) {
+      const buffer = previous.data.buffer
+      worker.postMessage({ type: 'recycle', buffer }, [buffer])
+    }
+    previous = current
+    current = data
+    received = performance.now()
+  }
+
+  send({ type: 'load', sessionId: ++sessionId, level })
+  // Each vertical sweep places 50 soldiers. Leave the lower strip empty for the probe.
+  for (let column = 0; column <= columns; column++) {
+    const x = front - column * 16
+    send({ type: 'down', x, y: -228 })
+    send({ type: 'up', x, y: 228 })
+  }
+
+  let warm: number | undefined
+  let start: number | undefined
+  let tick = 0, losses = 0, last = 0, frames = 0, slowest = 0
+  let minActive = Infinity, maxActive = 0, minVisible = Infinity, maxVisible = 0
+  let down: number | undefined
+  let latency: number | undefined
+
+  function render(time: number) {
+    frame = requestAnimationFrame(render)
+    if (!current) return
+    const alpha = Math.min(1, Math.max(0, (time - received) / stepMs))
+    scene.draw(view, previous ?? current, current, alpha, time)
+    const drawn = performance.now()
+    const { count, casualties, data } = current
+    if (count + casualties < target) return
+    warm ??= drawn
+    if (drawn - warm < 1000) return
+    if (start === undefined) {
+      start = last = drawn
+      tick = current.tick
+      losses = casualties
+      result.textContent = 'Measuring…'
+    } else {
+      frames++
+      slowest = Math.max(slowest, drawn - last)
+      last = drawn
+    }
+
+    let visible = 0
+    for (let i = 0; i < count * stride; i += stride) {
+      const x = view.cx + data[i]
+      const y = view.cy + data[i + 1] * projection
+      if (x < 0 || x >= view.w || y < 0 || y >= view.h) continue
+      visible++
+      if (down !== undefined && data[i + 1] > 280) latency ??= drawn - down
+    }
+    minActive = Math.min(minActive, count)
+    maxActive = Math.max(maxActive, count)
+    minVisible = Math.min(minVisible, visible)
+    maxVisible = Math.max(maxVisible, visible)
+
+    const seconds = (drawn - start) / 1000
+    if (seconds >= 1 && down === undefined) {
+      down = performance.now()
+      send({ type: 'down', x: 0, y: 330 })
+      send({ type: 'up', x: 0, y: 330 })
+    }
+    if (seconds < 4) return
+    const brush = latency === undefined ? 'no troop observed' : `${latency.toFixed(1)} ms`
+    finish([
+      `Active ${minActive}–${maxActive}`, `visible ${minVisible}–${maxVisible}`, `${casualties - losses} fallen`,
+      `${((current.tick - tick) / seconds).toFixed(1)} ticks/s`, `${(frames / seconds).toFixed(1)} FPS`,
+      `slowest frame ${slowest.toFixed(1)} ms`, `brush ${brush}`, `${seconds.toFixed(2)} s`, `${view.w}×${view.h} px`,
+    ].join(' · '))
+  }
+
+  frame = requestAnimationFrame(render)
+}
+
+for (const target of [1000, 5000]) {
+  document.querySelector(`#run-${target}`)!.addEventListener('click', () => run(target))
+}

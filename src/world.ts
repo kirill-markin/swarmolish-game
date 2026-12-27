@@ -1,11 +1,11 @@
 import type { Fort } from './fort.ts'
-import { infantry, type Guard } from './content/creatures.ts'
+import { infantry, type Guard, type Troop } from './content/creatures.ts'
 
 export const stepMs = 1000 / 30
 export const radius = infantry.body.radius
 export const towerRadius = 43
 export const projection = 0.72
-export const stride = 5
+export const stride = 6
 export const swingTicks = infantry.attacks[0].ticks
 
 export type Point = { x: number, y: number }
@@ -16,7 +16,7 @@ export type Snapshot = {
   tick: number
   hits: number
   count: number
-  // Per soldier: x, y, facing angle, run phase, attack tick (-1 while out of range).
+  // Per soldier: x, y, facing angle, run phase, attack tick (-1 while out of range), troop ID.
   data: Float32Array<ArrayBuffer>
 }
 
@@ -54,15 +54,18 @@ export const deathStride = 4
 export const maxDeaths = 128
 export const deathTicks = 18
 
-export type GameCommand = Brush | { type: 'stop' } | Recycle | { type: 'load', sessionId: number, level: Level }
+export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number }>
+
+export type GameCommand = Brush | { type: 'select', troop: Troop } | { type: 'stop' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
   // In level order, including zeroes for destroyed keeps.
   hp: readonly number[]
   wallHp: readonly number[]
   guards: readonly GuardSnapshot[] // Level order, including dead guards at zero HP.
-  casualties: number // Infantry lost since load.
-  rosterRevision: number // Advance on infantry death, even if a spawn restores count.
+  arrows: readonly Arrow[]
+  casualties: number // Troops lost since load.
+  rosterRevision: number // Advance on troop death, even if a spawn restores count.
   // Oldest first, age < deathTicks. Each entry is x, y, faction, tick.
   deaths: Float64Array
 }

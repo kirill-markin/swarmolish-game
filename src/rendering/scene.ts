@@ -1,5 +1,6 @@
 import { gateY, rubble, wallTile, wallY } from './rampart.ts'
-import { faction, infantry, type Guard } from '../content/creatures.ts'
+import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
+import { archer, faction, infantry, troop, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { atlas, bar, castleY, collapseTiles, directions, guardBar, shadow, tile } from './soldier.ts'
 import { armor, guardFrame } from './guard.ts'
@@ -190,7 +191,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const gateIndex = firstWall + sections.length
     const total = gateIndex + 1
     if (links.length < total) links = new Int32Array(2 * total)
-    const capacity = (2 * count + 4 * (sites.length + guards.length) + deaths.length / deathStride + 3 * sections.length + 1) * 8
+    const capacity = (2 * count + now.arrows.length + 4 * (sites.length + guards.length) + deaths.length / deathStride + 3 * sections.length + 1) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
@@ -286,10 +287,13 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         const x = Math.round(view.cx + position(i))
         if (x < -16 || x > view.w + 16) continue
         const dir = direction(data[i + 2])
+        const ranged = data[i + 5] === troop.archer
         const swing = data[i + 4]
         const frame = swing < 0 ? Math.max(0, Math.floor(data[i + 3] / 3))
+          : ranged ? bowFrame(swing)
           : swing < 4 ? 4 : swing < infantry.attacks[0].impactTick ? 5 : swing < 10 ? 6 : swing < 14 ? 7 : 0
-        sprite(x - 16, y - 23, dir * tile, victory ? 0 : frame * tile, tile, tile, wallAt(row, x, 16))
+        const v = (ranged ? archerY : 0) + (victory ? 0 : frame * tile)
+        sprite(x - 16, y - 23, dir * tile, v, tile, tile, wallAt(row, x, 16))
       }
     }
     if (fort && hp[fort.keep]) {
@@ -304,6 +308,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     // Show impacts above the helmets even when the front rank is packed.
     for (let i = 0; !victory && i < count * stride; i += stride) {
+      if (data[i + 5] === troop.archer) continue
       const age = data[i + 4] - infantry.attacks[0].impactTick
       if (age < 0 || age > 4) continue
       const angle = data[i + 2]
@@ -318,6 +323,16 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const frame = ringFrame(guards[i].attackTick, attack)
       if (frame < 0) continue
       sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(attack.areaRadius), ring.width, ring.height)
+    }
+    for (const shot of now.arrows) {
+      if (victory) break
+      const t = 1 - (shot.impact - now.tick - alpha) / archer.attacks[0].flightTicks
+      const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
+      const arc = Math.min(60, Math.hypot(dx, dy))
+      const x = view.cx + shot.x + dx * t
+      const y = view.cy + shot.y * projection + dy * t - 9 - arc * t * (1 - t)
+      const dir = direction(Math.atan2(dy + arc * (2 * t - 1), dx))
+      sprite(Math.round(x) - 8, Math.round(y) - 8, dir * arrowSize, arrowY, arrowSize, arrowSize)
     }
     drawHealth(now)
     gl.clear(gl.COLOR_BUFFER_BIT)

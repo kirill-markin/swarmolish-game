@@ -1,8 +1,8 @@
 export const faction = { player: 0, enemy: 1 } as const
 export type Faction = typeof faction[keyof typeof faction]
-export type Appearance = Readonly<{ kind: 'infantry' | 'armoredGuard', height: number }>
+export type Appearance = Readonly<{ kind: 'infantry' | 'archer' | 'armoredGuard', height: number }>
 export type Body = Readonly<{ radius: number, speed: number, maxHp: number }>
-// Defenders measure aggro and leash from home. Infantry measure aggro from their current position.
+// Defenders measure aggro and leash from home. Attackers measure aggro from their current position.
 export type Behavior = Readonly<
   | { kind: 'assault', aggro: number }
   | { kind: 'defend', aggro: number, leash: number }
@@ -15,7 +15,7 @@ export type Attack = Readonly<{
   damage: number
   ticks: number
   impactTick: number
-} & ({ shape: 'single' } | { shape: 'circle', areaRadius: number })>
+} & ({ shape: 'single' } | { shape: 'arrow', flightTicks: number } | { shape: 'circle', areaRadius: number })>
 
 export type Creature = Readonly<{
   faction: Faction
@@ -32,6 +32,18 @@ export const infantry = {
   behavior: { kind: 'assault', aggro: 96 },
   attacks: [{ shape: 'single', trigger: 3, damage: 1, ticks: 23, impactTick: 7 }],
 } as const satisfies Creature
+
+export const archer = {
+  faction: faction.player,
+  appearance: { kind: 'archer', height: 21 },
+  body: { radius: infantry.body.radius, speed: 2, maxHp: 6 },
+  behavior: { kind: 'assault', aggro: 96 },
+  attacks: [{ shape: 'arrow', trigger: 72, damage: 1, ticks: 42, impactTick: 21, flightTicks: 9 }],
+} as const satisfies Creature
+
+export const troop = { infantry: 0, archer: 1 } as const
+export type Troop = typeof troop[keyof typeof troop]
+export const troops = [infantry, archer] as const
 
 export const guard = {
   faction: faction.enemy,

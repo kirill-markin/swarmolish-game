@@ -33,6 +33,9 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       dirty = false
       flush()
       break
+    case 'select':
+      horde?.select(data.troop)
+      break
     case 'stop':
       stroke.stop()
       break

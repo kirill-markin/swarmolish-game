@@ -1,15 +1,13 @@
-import { radius, type Brush, type Point } from '../world.ts'
-
-const interval = radius * 2 + 0.25
+import { troopSpacing, type Brush, type Point } from '../world.ts'
 
 export function createStroke(spawn: (point: Point) => void) {
   let last: Point | null = null
-  let remaining = interval
+  let remaining = troopSpacing
 
   function sample(point: Brush): void {
     if (point.type === 'down') {
       last = point
-      remaining = interval
+      remaining = troopSpacing
       spawn(point)
       return
     }
@@ -19,7 +17,7 @@ export function createStroke(spawn: (point: Point) => void) {
     const length = Math.hypot(dx, dy)
     while (remaining <= length) {
       spawn({ x: last.x + dx * remaining / length, y: last.y + dy * remaining / length })
-      remaining += interval
+      remaining += troopSpacing
     }
     remaining -= length
     last = point.type === 'up' ? null : point

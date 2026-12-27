@@ -75,11 +75,13 @@ export function bindDebug(getLevel: () => Level, jump: (number: number) => void,
 
   const toggle = panel.querySelector<HTMLButtonElement>('#debug-toggle')!
   const controls = panel.querySelector<HTMLElement>('#debug-levels')!
-  toggle.onclick = () => {
-    controls.hidden = !controls.hidden
-    toggle.setAttribute('aria-expanded', String(!controls.hidden))
-    toggle.textContent = controls.hidden ? '+' : '−'
+  function setCollapsed(collapsed: boolean) {
+    controls.hidden = collapsed
+    toggle.setAttribute('aria-expanded', String(!collapsed))
+    toggle.textContent = collapsed ? '+' : '−'
   }
+  setCollapsed(matchMedia('(max-width: 600px), (max-height: 380px)').matches)
+  toggle.onclick = () => setCollapsed(!controls.hidden)
   window.addEventListener('keydown', e => {
     if (e.code !== 'Backquote' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
     e.preventDefault()

@@ -1,9 +1,11 @@
+import { infantry, type Guard } from './content/creatures.ts'
+
 export const stepMs = 1000 / 30
-export const radius = 4.5
+export const radius = infantry.body.radius
 export const towerRadius = 43
 export const projection = 0.72
 export const stride = 5
-export const swingTicks = 23
+export const swingTicks = infantry.attacks[0].ticks
 
 export type Point = { x: number, y: number }
 export type Brush = Point & { type: 'down' | 'move' | 'up' }
@@ -27,6 +29,7 @@ export type View = ReturnType<typeof viewport>
 
 // World coordinates are relative to the center of the map, before projection.
 export type Building = Readonly<Point & { maxHp: number }>
+export type GuardHome = Readonly<Point & { creature: Guard }>
 export type Level = Readonly<{
   seed: number
   version: number
@@ -34,13 +37,35 @@ export type Level = Readonly<{
   width: number
   height: number
   buildings: readonly Building[]
+  guards: readonly GuardHome[]
 }>
+
+export type GuardSnapshot = Readonly<Point & {
+  hp: number
+  facing: number // Radians, as for infantry.
+  runPhase: number // -1 at rest, otherwise distance along the walk cycle.
+  // -1 outside a strike, otherwise 0 through ticks - 1 including recovery.
+  attackTick: number
+}>
+
+export const deathStride = 4
+export const maxDeaths = 128
+export const deathTicks = 18
 
 export type GameCommand = Brush | { type: 'stop' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
   // In level order, including zeroes for destroyed keeps.
   hp: readonly number[]
+  guards: readonly GuardSnapshot[] // Level order, including dead guards at zero HP.
+  casualties: number // Infantry lost since load.
+  rosterRevision: number // Advance on infantry death, even if a spawn restores count.
+  // Oldest first, age < deathTicks. Each entry is x, y, faction, tick.
+  deaths: Float64Array
+}
+
+export function isVictory({ hp, guards }: Pick<GameSnapshot, 'hp' | 'guards'>): boolean {
+  return hp.every(value => value === 0) && guards.every(g => g.hp === 0)
 }
 
 // Logical pixels above the playable ground for the roof and health bar.
@@ -50,7 +75,9 @@ export function levelViewport(width: number, height: number, level: Level): View
   const compact = width <= 680 || height <= 480
   const top = Math.min(height / 4, compact ? 72 : 120)
   const bottom = Math.min(height / 4, height * 0.05 + (compact ? 50 : 72))
-  const scale = Math.min(width / level.width, (height - top - bottom) / (level.height * projection + keepOverhang))
+  // The hammer sprite extends 48 pixels from a guard whose center can approach within 22.5 of the edge.
+  const side = level.guards.length ? 26 : 0
+  const scale = Math.min(width / (level.width + 2 * side), (height - top - bottom) / (level.height * projection + keepOverhang))
   const w = 2 * Math.ceil(width / scale / 2)
   const h = Math.ceil(height / scale)
   return { w, h, cx: w / 2, cy: Math.round((h + (top - bottom) * h / height + keepOverhang) / 2) }

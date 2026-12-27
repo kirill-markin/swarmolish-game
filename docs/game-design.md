@@ -1,5 +1,11 @@
 # Game design
 
+## Creatures
+
+The two [creatures](../src/content/creatures.ts) share one definition. Player infantry swarm individual targets. Armored guards defend their posts with area strikes. Losing every soldier leaves the brush available for reinforcements.
+
+For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across both factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
+
 ## Sessions
 
 - Treat each session as a tactical puzzle on one generated map. Win only when every enemy unit, building and fortification on the map has been destroyed.
@@ -15,7 +21,7 @@
 ## Endless progression between sessions
 
 - Reward victories with choices that carry over to future sessions. Generate options to unlock new unit types, improve a favorite attack, weaken an enemy defense, learn a spell or trade one strength for another.
-- Keep generating new units as well as upgrades. Combine a finite set of compatible classes, sizes, traits, attacks and abilities into enough distinct play styles that a player cannot realistically exhaust them. Make combinations change how the player uses the brush or tackles defenses.
+- Make new creature combinations change how the player uses the brush or tackles defenses.
 - Let players steer their specialization across sessions. A player might invest in swordsmen, archers or mages, or favor masses of tiny units over fewer bulky ones. Keep offering useful choices for the path they enjoy.
 
 ## Open design questions

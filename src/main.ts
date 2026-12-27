@@ -1,7 +1,7 @@
 import { generateLevel } from './generation/level.ts'
 import { bindBrush } from './input/brush.ts'
 import { createScene } from './rendering/scene.ts'
-import { levelViewport, stepMs, type GameCommand, type GameSnapshot, type Level, type View } from './world.ts'
+import { isVictory, levelViewport, stepMs, type GameCommand, type GameSnapshot, type Level, type View } from './world.ts'
 
 function report(message: string) {
   const error = document.querySelector<HTMLElement>('#error')!
@@ -17,9 +17,13 @@ const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2
 icon.drawImage(scene.sheet, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
 const number = document.querySelector('#level')!
 const keeps = document.querySelector('#keeps')!
+const guards = document.querySelector('#guards')!
 const count = document.querySelector('#count')!
+const casualties = document.querySelector('#casualties')!
 const hits = document.querySelector('#hits')!
 const hint = document.querySelector('#hint')!
+const action = document.querySelector('#action')!
+const objective = document.querySelector('#objective')!
 const victory = document.querySelector<HTMLElement>('#victory')!
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
@@ -44,6 +48,16 @@ function resize() {
   scene.resize(view, level)
 }
 
+function showObjectives(keepCount: number, guardCount: number) {
+  if (keeps.textContent === String(keepCount) && guards.textContent === String(guardCount)) return
+  keeps.textContent = String(keepCount)
+  guards.textContent = String(guardCount)
+  if (keepCount && guardCount) objective.textContent = 'Destroy all keeps and defeat all guards'
+  else if (keepCount) objective.textContent = 'Destroy every keep'
+  else if (guardCount) objective.textContent = 'Defeat every guard'
+  else objective.textContent = ''
+}
+
 function load(next: Level) {
   level = next
   resize()
@@ -52,8 +66,9 @@ function load(next: Level) {
   if (current) recycle(current)
   previous = current = undefined
   number.textContent = String(level.number)
-  keeps.textContent = String(level.buildings.length)
-  count.textContent = hits.textContent = '0'
+  showObjectives(level.buildings.length, level.guards.length)
+  count.textContent = casualties.textContent = hits.textContent = '0'
+  action.textContent = 'summon'
   hint.classList.remove('playing')
   victory.hidden = true
   canvas.inert = false
@@ -76,19 +91,22 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   previous = current
   current = data
   received = performance.now()
-  if (data.count !== previous?.count) {
-    count.textContent = String(data.count)
-    hint.classList.toggle('playing', data.count > 0)
+  if (data.count !== previous?.count) count.textContent = String(data.count)
+  if (data.casualties !== previous?.casualties) {
+    casualties.textContent = String(data.casualties)
+    if (data.casualties && !previous?.casualties) action.textContent = 'reinforce'
   }
-  if (data.hits !== previous?.hits) {
-    hits.textContent = String(data.hits)
-    keeps.textContent = String(data.hp.filter(value => value > 0).length)
-  }
-  if (data.hp.every(value => value === 0)) {
+  if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
+  showObjectives(
+    data.hp.reduce((n, hp) => hp > 0 ? n + 1 : n, 0),
+    data.guards.reduce((n, g) => g.hp > 0 ? n + 1 : n, 0),
+  )
+  if (victory.hidden && isVictory(data)) {
     stop()
     canvas.inert = true
     victory.hidden = false
   }
+  hint.classList.toggle('playing', data.count > 0 || !victory.hidden)
 }
 
 function render(time: number) {

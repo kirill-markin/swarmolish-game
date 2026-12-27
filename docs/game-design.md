@@ -2,7 +2,7 @@
 
 ## Creatures
 
-All [creatures](../src/content/creatures.ts) share one definition. Infantry attack quickly in melee. Archers fire slower volleys at gaps of 25 to 72 units. Longbows extend the outer limit against structures. Below 25, archers stop firing and back away until the gap reaches 40. They give way to infantry pushing through the ranks. Neither soldier attacks while swapping places. Intact walls block arrows, but archers can target a section directly or shoot through an opening. Armored guards defend their posts with area strikes. Losing every soldier leaves the brush available for reinforcements.
+All [creatures](../src/content/creatures.ts) share one definition. Infantry attack quickly in melee. Archers fire slower volleys at gaps of 25 to 72 units. Longbows extend the outer limit against structures. Below 25, archers stop firing and back away until the gap reaches 40. An archer just out of range can slip through up to three ranks to an open firing position. The archers ahead keep shooting. They give way to infantry pushing through the ranks. Neither soldier attacks while swapping places. Intact walls block arrows, but archers can target a section directly or shoot through an opening. Armored guards defend their posts with area strikes. Losing every soldier leaves the brush available for reinforcements.
 
 For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across both factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
 

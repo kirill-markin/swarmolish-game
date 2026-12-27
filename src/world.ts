@@ -4,10 +4,13 @@ import { infantry, type Guard, type Troop } from './content/creatures.ts'
 
 export const stepMs = 1000 / 30
 export const radius = infantry.body.radius
+export const troopSpacing = 2 * radius + 0.25
 export const towerRadius = 43
 export const projection = 0.72
 export const stride = 6
 export const passTicks = 5
+// A negative crossing distance marks a single archer running through the ranks.
+export const crossingTicks = (distance: number) => distance < 0 ? Math.ceil(-distance / 3.5) : passTicks
 export const swingTicks = infantry.attacks[0].ticks
 
 export type Point = { x: number, y: number }

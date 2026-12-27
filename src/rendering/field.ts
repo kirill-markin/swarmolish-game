@@ -1,7 +1,8 @@
+import { extent } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
 import { projection, type Point, type View } from '../world.ts'
 
-function trails(w: number, h: number, sites: readonly Point[], rand: ReturnType<typeof random>) {
+function trails(w: number, h: number, sites: readonly Point[], entrance: Point | undefined, rand: ReturnType<typeof random>) {
   const distance = new Float32Array(w * h).fill(Infinity)
   function stamp(cx: number, cy: number, radius: number) {
     const reach = radius + 32
@@ -27,9 +28,12 @@ function trails(w: number, h: number, sites: readonly Point[], rand: ReturnType<
   for (const site of sites) stamp(site.x, site.y, 48)
   const left = sites.reduce((a, b) => a.x < b.x ? a : b)
   const right = sites.reduce((a, b) => a.x > b.x ? a : b)
-  const gate = sites.reduce((a, b) => a.y > b.y ? a : b)
+  const gate = entrance ?? sites.reduce((a, b) => a.y > b.y ? a : b)
   path(left, { x: -24, y: left.y - left.x * 0.34 })
   path(right, { x: w + 24, y: right.y - (w - right.x) * 0.34 })
+  if (entrance) {
+    for (let y = gate.y - 30; y <= gate.y + 32; y += 4) stamp(gate.x, y, 1)
+  }
   path(gate, { x: gate.x, y: h + 24 })
   for (let i = 1; i < sites.length; i++) {
     const site = sites[i]
@@ -39,10 +43,10 @@ function trails(w: number, h: number, sites: readonly Point[], rand: ReturnType<
   return distance
 }
 
-export function field({ w, h }: View, sites: readonly Point[], seed: number): HTMLCanvasElement {
+export function field({ w, h }: View, sites: readonly Point[], seed: number, entrance: Point | undefined, keep: Point | undefined): HTMLCanvasElement {
   const { canvas, ctx, box, oval, line } = pixels(w, h)
   const rand = random(seed)
-  const trail = trails(w, h, sites, rand)
+  const trail = trails(w, h, sites, entrance, rand)
   const grass = [0x76ae46, 0x80b64b, 0x8abc4e, 0x92c451, 0x98c956]
   const earth = [0xb28249, 0xcea056, 0xdcae62, 0xe4bb70, 0xeaca7a]
   const turf = ctx.createImageData(w, h)
@@ -119,6 +123,10 @@ export function field({ w, h }: View, sites: readonly Point[], seed: number): HT
       if (rand(7) === 0) rock(x, y, 5 + rand(6))
       else bush(x + rand(6), y + rand(7), 6 + rand(12))
     }
+  }
+  if (keep) {
+    const halfHeight = Math.round(extent * projection)
+    box(keep.x - extent, keep.y - halfHeight, 2 * extent, 2 * halfHeight, '#7b412853')
   }
   return canvas
 }

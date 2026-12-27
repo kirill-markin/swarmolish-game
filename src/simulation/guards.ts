@@ -13,6 +13,7 @@ export function advanceGuards(
   level: Level, guards: ReturnType<typeof createGuards>, units: Float32Array,
   grid: ReturnType<typeof createGrid>,
   clearOfEnemies: (x: number, y: number, size: number, self: GuardSnapshot) => boolean,
+  visible: (from: GuardSnapshot, x: number, y: number) => boolean,
   hurt: (i: number, damage: number) => void,
 ): void {
   for (let k = 0; k < guards.length; k++) {
@@ -26,7 +27,9 @@ export function advanceGuards(
         // Removing from the tail first keeps every remaining offset valid after swaps.
         const victims = grid.within(units, g.x, g.y, attack.areaRadius)
         victims.sort((a, b) => b - a)
-        for (const i of victims) hurt(i, attack.damage)
+        for (const i of victims) {
+          if (visible(g, units[i], units[i + 1])) hurt(i, attack.damage)
+        }
       }
       if (g.attackTick < attack.ticks) continue
       g.attackTick = -1
@@ -38,7 +41,7 @@ export function advanceGuards(
       const dx = units[i] - g.x
       const dy = units[i + 1] - g.y
       const squared = dx * dx + dy * dy
-      if (squared < best) {
+      if (squared < best && visible(g, units[i], units[i + 1])) {
         target = i
         best = squared
       }

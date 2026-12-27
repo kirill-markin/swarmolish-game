@@ -225,7 +225,7 @@ test('a strike swaps a distant attacker into a freed slot without resetting its 
 test('simultaneous area strikes count every death but only retain the latest effects', () => {
   const creature = resolveGuard(280, 30, 32)
   const guards = Array.from({ length: 7 }, (_, i) => ({ x: (i - 3) * 90, y: 0, creature }))
-  const horde = createHorde({ ...generateLevel(42, 25), guards, buildings: [] }, 15)
+  const horde = createHorde({ ...generateLevel(42, 1), guards, buildings: [] }, 15)
   for (const g of guards) {
     for (const [r, count] of [[18.1, 12], [29, 18]]) {
       for (let i = 0; i < count; i++) {

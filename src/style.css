@@ -223,3 +223,20 @@ h2 { font-size: 56px; }
 @media (max-width: 1100px), (max-height: 480px) {
   #debug { top: 72px; left: 12px; }
 }
+
+#cursor[data-action="Protected"] { border: 2px solid #ff5745; background: #d72f3580; }
+#cursor[data-action="Breach"] { border: 2px solid #ffcf52; background: #ffcf5266; }
+#cursor:not([data-action=""])::after {
+  content: attr(data-action);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #302734;
+  color: #ffcf52;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 19px;
+  text-transform: uppercase;
+}
+#cursor[data-action="Protected"]::after { color: #ff8473; }

@@ -1,3 +1,4 @@
+import { gateY, rubble, wallTile, wallY } from './rampart.ts'
 import { faction, infantry, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { atlas, bar, castleY, collapseTiles, directions, guardBar, shadow, tile } from './soldier.ts'
@@ -94,6 +95,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.vertexAttribDivisor(i, 1)
   }
 
+  let fort: Level['fort']
+  let sections: Point[] = []
+  let gate: Point | undefined
+  const breaches: number[] = []
   let sites: Site[] = []
   let defenders: Defender[] = []
   let victoryAt: number | undefined
@@ -158,7 +163,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature, barTop: 0 }))
     canvas.width = ground.width = view.w
     canvas.height = ground.height = view.h
-    background.drawImage(field(view, sites, level.seed), 0, 0)
+    fort = level.fort
+    const project = ({ x, y }: Point) => ({ x: Math.round(view.cx + x), y: Math.round(view.cy + y * projection) })
+    sections = fort?.walls.map(project) ?? []
+    gate = fort && project(fort.gate)
+    background.drawImage(field(view, sites, level.seed, gate, fort && sites[fort.keep]), 0, 0)
     rows = new Int32Array(view.h + 64)
     // Only the walls that can overlap a unit's feet row need a mask lookup.
     walls = Array.from(rows, (_, row) => sites.filter(site => row - 32 >= site.y - 124 && row - 32 < site.y + 8))
@@ -171,15 +180,17 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const victory = isVictory(now)
     if (sessionId !== now.sessionId) {
       sessionId = now.sessionId
-      fallen.length = 0
+      fallen.length = breaches.length = 0
       victoryAt = undefined
     }
     if (victory) victoryAt ??= time
     const extraTicks = victoryAt === undefined ? 0 : (time - victoryAt) / stepMs
     const firstDeath = count + guards.length
-    const total = firstDeath + deaths.length / deathStride
+    const firstWall = firstDeath + deaths.length / deathStride
+    const gateIndex = firstWall + sections.length
+    const total = gateIndex + 1
     if (links.length < total) links = new Int32Array(2 * total)
-    const capacity = (2 * count + 4 * (sites.length + guards.length) + deaths.length / deathStride) * 8
+    const capacity = (2 * count + 4 * (sites.length + guards.length) + deaths.length / deathStride + 3 * sections.length + 1) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
@@ -209,7 +220,20 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (now.tick - deaths[i + 3] + extraTicks >= deathTicks) continue
       bucket(firstDeath + i / deathStride, Math.round(view.cy + deaths[i + 1] * projection))
     }
+    if (gate && fort && hp[fort.keep]) bucket(gateIndex, gate.y)
     used = 0
+    function drawSection(i: number) {
+      const { x, y } = sections[i]
+      const life = now.wallHp[i]
+      const frame = life ? Math.floor(3 * (1 - life / fort!.maxHp))
+        : Math.min(rubble, 3 + Math.floor((time - (breaches[i] ??= time)) / 90))
+      const v = wallY + Number(fort!.walls[i].vertical) * wallTile
+      sprite(x - 32, y - 40, wallTile * frame, v, wallTile, wallTile)
+    }
+    for (let i = 0; i < sections.length; i++) {
+      if (!now.wallHp[i] || sections[i].y < sites[fort!.keep].y) drawSection(i)
+      else bucket(firstWall + i, sections[i].y)
+    }
     for (const { x, y, index } of sites) {
       if (hp[index] > 0) {
         sprite(x - 72, y - 32, shadow.u, shadow.v, 144, 68)
@@ -232,6 +256,14 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     for (let row = 0; row < rows.length; row++) {
       const y = row - 32
       for (let n = rows[row]; n !== -1; n = links[n]) {
+        if (n === gateIndex && gate) {
+          sprite(gate.x - 32, gate.y - 40, 0, gateY, wallTile, wallTile)
+          continue
+        }
+        if (n >= firstWall) {
+          drawSection(n - firstWall)
+          continue
+        }
         if (n >= firstDeath) {
           const i = (n - firstDeath) * deathStride
           const age = now.tick - deaths[i + 3] + extraTicks
@@ -258,6 +290,16 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         const frame = swing < 0 ? Math.max(0, Math.floor(data[i + 3] / 3))
           : swing < 4 ? 4 : swing < infantry.attacks[0].impactTick ? 5 : swing < 10 ? 6 : swing < 14 ? 7 : 0
         sprite(x - 16, y - 23, dir * tile, victory ? 0 : frame * tile, tile, tile, wallAt(row, x, 16))
+      }
+    }
+    if (fort && hp[fort.keep]) {
+      for (let i = 0; i < sections.length; i++) {
+        const life = now.wallHp[i]
+        if (!life || life === fort.maxHp) continue
+        const { x, y } = sections[i]
+        const top = y - (fort.walls[i].vertical ? 42 : 33)
+        sprite(x - 13, top, 72, gateY, 26, 5)
+        sprite(x - 12, top + 1, 72, gateY + 6, Math.ceil(24 * life / fort.maxHp), 3)
       }
     }
     // Show impacts above the helmets even when the front rank is packed.

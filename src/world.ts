@@ -1,3 +1,4 @@
+import type { Fort } from './fort.ts'
 import { infantry, type Guard } from './content/creatures.ts'
 
 export const stepMs = 1000 / 30
@@ -36,6 +37,7 @@ export type Level = Readonly<{
   number: number
   width: number
   height: number
+  fort?: Fort
   buildings: readonly Building[]
   guards: readonly GuardHome[]
 }>
@@ -57,6 +59,7 @@ export type GameSnapshot = Snapshot & {
   sessionId: number
   // In level order, including zeroes for destroyed keeps.
   hp: readonly number[]
+  wallHp: readonly number[]
   guards: readonly GuardSnapshot[] // Level order, including dead guards at zero HP.
   casualties: number // Infantry lost since load.
   rosterRevision: number // Advance on infantry death, even if a spawn restores count.

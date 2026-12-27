@@ -8,14 +8,13 @@ export type Behavior = Readonly<
   | { kind: 'defend', aggro: number, leash: number }
 >
 
-// Trigger is the gap between body edges. A circle hits centers within areaRadius
-// of the stationary attacker. The first windup frame is tick zero.
+// Trigger is the gap between body edges. The first windup frame is tick zero.
 export type Attack = Readonly<{
   trigger: number
   damage: number
   ticks: number
   impactTick: number
-} & ({ shape: 'single', wallDamage: number } | { shape: 'arrow', flightTicks: number, minRange: number, resumeRange: number, retreatSpeed: number } | { shape: 'circle', areaRadius: number })>
+} & ({ shape: 'single', wallDamage: number } | { shape: 'arrow', flightTicks: number, minRange: number, resumeRange: number, retreatSpeed: number } | { shape: 'forwardCircle', areaRadius: number })>
 
 export type Creature = Readonly<{
   faction: Faction
@@ -53,7 +52,7 @@ export const guard = {
   appearance: { kind: 'armoredGuard', height: 63 },
   body: { radius: 3 * infantry.body.radius, speed: 1, maxHp: 280 },
   behavior: { kind: 'defend', aggro: 112, leash: 72 },
-  attacks: [{ shape: 'circle', trigger: 5, areaRadius: 29, damage: 25, ticks: 45, impactTick: 18 }],
+  attacks: [{ shape: 'forwardCircle', trigger: 10, areaRadius: 29, damage: 25, ticks: 45, impactTick: 21 }],
 } as const satisfies Creature
 
 export function resolveGuard(maxHp: number, damage: number, areaRadius: number) {

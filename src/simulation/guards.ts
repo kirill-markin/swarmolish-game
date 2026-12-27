@@ -1,4 +1,4 @@
-import { keepOverhang, projection, radius, type GuardHome, type GuardSnapshot, type Level } from '../world.ts'
+import { guardStrike, keepOverhang, projection, radius, type GuardHome, type GuardSnapshot, type Level } from '../world.ts'
 import type { createGrid } from './grid.ts'
 import { supportingTower } from './support.ts'
 
@@ -67,7 +67,8 @@ export function advanceGuards(
       if (g.attackTick === attack.impactTick) {
         slams++
         // Removing from the tail first keeps every remaining offset valid after swaps.
-        const victims = grid.within(units, g.x, g.y, attack.areaRadius)
+        const center = guardStrike(g, attack)
+        const victims = grid.within(units, center.x, center.y, attack.areaRadius)
         victims.sort((a, b) => b - a)
         for (const i of victims) {
           if (visible(g, units[i], units[i + 1])) hurt(i, attack.damage)

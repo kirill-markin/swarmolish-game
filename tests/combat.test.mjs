@@ -6,7 +6,7 @@ import { bombard } from '../src/content/bombard.ts'
 import { faction, guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
-import { reach } from '../src/rendering/bombard.ts'
+import { reach, towerY } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
 import { armor } from '../src/rendering/guard.ts'
 import { wallY } from '../src/rendering/rampart.ts'
@@ -16,7 +16,7 @@ import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
-  deathStride, deathTicks, isVictory, keepOverhang, levelViewport, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
+  deathStride, deathTicks, guardStrike, isVictory, keepOverhang, levelViewport, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
 const pair = {
@@ -196,8 +196,8 @@ test('a crowd from one corner attacks all sides of the keep and settles', () => 
 
 test('reinforcements surround a pursuing guard after its area strike', () => {
   const horde = createHorde({ ...post, buildings: [] }, 17)
-  for (let x = 65; x <= 185; x += 10) {
-    for (let y = -20; y <= 20; y += 10) horde.spawn({ x, y })
+  for (let x = 65; x <= 225; x += 10) {
+    for (let y = -40; y <= 40; y += 10) horde.spawn({ x, y })
   }
   for (let t = 0; t < 120; t++) {
     horde.advance()
@@ -207,24 +207,40 @@ test('reinforcements surround a pursuing guard after its area strike', () => {
   assert.fail('The guard still had an open flank')
 })
 
-test('a guard advances one unit per tick and hits troops up to 29 units away', () => {
-  const horde = createHorde(post, 18)
-  horde.spawn({ x: 24, y: 0 })
-  horde.advance()
-  assert.equal(horde.snapshot().guards[0].x, 1)
-  for (let t = 0; t < guard.attacks[0].impactTick; t++) horde.advance()
-  for (const y of [29, -30]) horde.spawn({ x: 1, y })
-  horde.advance()
-  const impact = horde.snapshot()
-  assert.equal(impact.casualties, 2)
-  assert.equal(impact.count, 1)
-  assert.ok(impact.data[1] < 0)
+test('a guard locks its aim and hits the forward circle, sparing the rear and flanks', () => {
+  for (const sign of [-1, 1]) {
+    const horde = createHorde(post, 18)
+    horde.spawn({ x: 0, y: sign * 29 })
+    horde.advance()
+    assert.equal(horde.snapshot().guards[0].y, sign)
+    const [attack] = guard.attacks
+    for (let t = 0; t < attack.impactTick; t++) horde.advance()
+    const before = horde.snapshot()
+    assert.equal(before.guards[0].attackTick, attack.impactTick - 1)
+    assert.equal(before.casualties, 0)
+    const r = attack.areaRadius
+    for (const [x, y] of [[0, 2 * r], [r, r], [-r - 1, r], [0, -19], [19, 0]]) {
+      horde.spawn({ x, y: sign * (1 + y) })
+    }
+    assert.equal(horde.snapshot().count, 6)
+    horde.advance()
+    const impact = horde.snapshot()
+    assert.equal(impact.casualties, 3)
+    const victims = []
+    for (let i = 0; i < impact.deaths.length; i += deathStride) {
+      victims.push([impact.deaths[i], impact.deaths[i + 1]])
+    }
+    assert.deepEqual(new Set(victims), new Set([
+      [before.data[0], before.data[1]], [0, sign * (1 + 2 * r)], [r, sign * (1 + r)],
+    ]))
+  }
 })
 
 test('wand frames fit below guards, beside the bombard ring and above damage and outpost art', () => {
   const width = armor.u + directions * armor.width
   assert.ok(reach.u + reach.size <= width - directions * tile)
   let end = armor.frames * armor.height
+  assert.ok(end <= towerY)
   for (let frame = 0; frame < vanishFrames; frame++) {
     for (const kind of [troop.infantry, troop.archer]) {
       const top = vanishRow(frame, kind)
@@ -272,7 +288,8 @@ test('a guard pursues, winds up, wipes out a pair and goes home wounded before r
     if (t === attack.impactTick) {
       for (let i = 0; i < frame.deaths.length; i += deathStride) {
         const [x, y, side, tick] = frame.deaths.subarray(i, i + deathStride)
-        assert.ok(Math.hypot(x - g.x, y - g.y) <= attack.areaRadius)
+        const center = guardStrike(g, attack)
+        assert.ok(Math.hypot(x - center.x, y - center.y) <= attack.areaRadius)
         assert.deepEqual([side, tick], [faction.player, frame.tick])
       }
     }
@@ -316,18 +333,18 @@ test('simultaneous area strikes count every death but only retain the latest eff
   const creature = resolveGuard(280, 30, 32)
   const guards = Array.from({ length: 7 }, (_, i) => ({ x: (i - 3) * 90, y: 0, creature }))
   const horde = createHorde({ ...generateLevel(42, 1), guards, buildings: [] }, 15)
+  for (const g of guards) horde.spawn({ x: g.x, y: 20 })
+  for (let t = 0; t < creature.attacks[0].impactTick; t++) horde.advance()
+  // Fill the marked areas just before impact so the crowd cannot fan out first.
   for (const g of guards) {
-    for (const [r, count] of [[18.1, 12], [29, 18]]) {
-      for (let i = 0; i < count; i++) {
-        const angle = 2 * Math.PI * i / count
-        horde.spawn({ x: g.x + r * Math.cos(angle), y: r * Math.sin(angle) })
-      }
+    for (let x = -18; x <= 18; x += 9) {
+      for (let y = 20; y <= 56; y += 9) horde.spawn({ x: g.x + x, y })
     }
   }
-  for (let t = 0; t <= creature.attacks[0].impactTick; t++) horde.advance()
+  horde.advance()
   const frame = horde.snapshot()
   assert.equal(frame.count, 0)
-  assert.equal(frame.casualties, 210)
+  assert.equal(frame.casualties, 7 * 25)
   assert.equal(frame.deaths.length, maxDeaths * deathStride)
   assert.ok(frame.deaths.at(-deathStride) > 240)
   assert.ok(new Float32Array(frame.data.buffer).every(value => value === 0))
@@ -368,7 +385,7 @@ test('successive flank attacks leave room to surround a guard at the field edge'
       frame = horde.snapshot(frame.data.buffer)
       const g = frame.guards[0]
       assert.ok(g.x + guard.body.radius + 2 * radius <= post.width / 2)
-      const right = Math.round(portrait.cx + g.x) + Math.max(armor.width, ring.width) / 2
+      const right = Math.round(portrait.cx + g.x) + Math.max(armor.width / 2, 2 * guard.attacks[0].areaRadius)
       assert.ok(right <= portrait.w)
       if (g.attackTick === guard.attacks[0].ticks - 1) break
     }
@@ -391,11 +408,16 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
       stroke.sample({ type: t ? 'move' : 'down', x, y })
       stroke.hold()
       horde.advance()
-      frame = horde.snapshot(frame.data.buffer)
+      const previous = frame
+      frame = horde.snapshot(previous.data.buffer)
       assert.equal(horde.cleared, isVictory(frame))
-      // Collapse removes the remaining sections without scoring hits.
       if (level.fort && frame.hp[level.fort.keep]) {
         wallHits = frame.wallHp.reduce((sum, hp) => sum + (level.fort.maxHp - hp) / infantry.attacks[0].wallDamage, 0)
+      } else if (level.fort && previous.hp[level.fort.keep]) {
+        // Collapse clears wall HP even if infantry hit a section earlier in this tick.
+        const stoneHits = frame.impacts.bladeStone - previous.impacts.bladeStone
+        const buildingHits = previous.hp.reduce((sum, hp, i) => sum + hp - frame.hp[i], 0)
+        wallHits += stoneHits - buildingHits
       }
       assert.ok(frame.deaths.length <= maxDeaths * deathStride)
       if (frame.guards.every(g => !g.hp) && frame.hp.some(Boolean)) guardFellFirst = true

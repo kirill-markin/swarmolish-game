@@ -80,6 +80,26 @@ test('simultaneous swings never overkill, and the brush can immediately spawn on
   assert.equal(horde.snapshot().hits, 3)
 })
 
+test('erasing frees occupied ground without deaths, explosions or extra Reserves lanes', () => {
+  const level = { ...pair, abilities: new Set(['lastBlast', 'reserves', 'shieldWall']) }
+  const horde = createHorde(level, 11)
+  const stroke = createStroke(horde.spawn, level)
+  for (const x of [70, 50, 60, 0, 30]) horde.spawn({ x, y: 20 })
+  stroke.setEraser(horde.erase)
+  stroke.sample({ type: 'down', x: 60, y: 20 })
+  for (let t = 0; t < 35; t++) stroke.hold()
+  const frame = horde.snapshot()
+  assert.equal(frame.count, 2)
+  assert.equal(frame.rosterRevision, 3)
+  assert.deepEqual([frame.casualties, frame.deaths.length, frame.hits], [0, 0, 0])
+  assert.deepEqual(frame.hp, [2, 1])
+  stroke.sample({ type: 'up', x: -20, y: 20 })
+  assert.equal(horde.snapshot().count, 0)
+  stroke.setEraser(undefined)
+  sweep(stroke, { x: 60, y: 20 }, { x: 60, y: 20 })
+  assert.equal(horde.snapshot().count, 1)
+})
+
 test('a swept and held brush feeds a crowd without stacking or penetrating intact keeps', () => {
   const level = generateLevel(123, 1)
   const horde = createHorde(level, 11)

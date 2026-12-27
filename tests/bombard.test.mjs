@@ -52,7 +52,7 @@ test('the tower cannot fire into its blind spot or beyond its range, and must fa
   assert.equal(isVictory(horde.snapshot()), false)
   horde.spawn({ x: bombard.range + 50, y: 0 })
   horde.select(troop.archer)
-  horde.spawn({ x: 45, y: 0 })
+  horde.spawn({ x: 55, y: 0 })
   const end = advance(horde, 30)
   assert.ok(horde.cleared)
   assert.equal(end.hits, 1)

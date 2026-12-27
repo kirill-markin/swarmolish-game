@@ -1,3 +1,4 @@
+import { passTicks } from '../world.ts'
 import { paintRamparts } from './rampart.ts'
 import { paintBombard, reach, towerY } from './bombard.ts'
 import { paintArchers } from './archer.ts'
@@ -17,6 +18,13 @@ export const bar = { u: 256, v: castleY, width: 82, height: 8 }
 export const guardBar = { u: 352, v: castleY, width: 34, height: bar.height }
 export const shadow = { u: 144, v: castleY + 32 }
 export const towerShadow = { u: 288, v: shadow.v }
+
+// The simulation already holds the destination. Walk opposite half circles around the midpoint.
+export function passOffset(angle: number, distance: number, age: number, axis: 0 | 1): number {
+  const facing = angle - axis * Math.PI / 2
+  const turn = Math.PI * Math.min(1, age / passTicks)
+  return -distance / 2 * (Math.cos(facing) + Math.cos(facing + turn))
+}
 
 export function atlas(): HTMLCanvasElement {
   const brush = pixels(armor.u + directions * armor.width, Math.max(armor.frames * armor.height, towerY + reach.size))

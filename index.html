@@ -13,6 +13,14 @@
     <header>
       <h1>Swarm<span>olish</span></h1>
       <div class="stats panel">
+        <div><small>Level</small><output id="level"></output></div>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path fill="#d95243" d="M9 1h8v2h-2v2H9z"/>
+          <path fill="#fff1ce" d="M8 1h1v7H8zM1 6h3v2h2V6h2v2h4V6h2v2h2V6h3v6H1z"/>
+          <path fill="#a6a0ad" d="M2 10h16v7h1v2H1v-2h1z"/>
+          <path fill="#524154" d="M4 11h2v3H4zm10 0h2v3h-2zm-6 3h4v1h1v4H7v-4h1z"/>
+        </svg>
+        <div><small>Keeps left</small><output id="keeps"></output></div>
         <canvas id="knight" width="18" height="22" aria-hidden="true"></canvas>
         <div><small>Troops</small><output id="count">0</output></div>
         <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -35,6 +43,15 @@
       </svg>
       <div><b>Hold</b> or <b>drag</b> to summon</div>
     </div>
+    <section id="victory" aria-label="Victory" hidden>
+      <h2>Victory!</h2>
+      <button id="replay" class="panel">Replay</button>
+      <button id="next" class="panel">Next Level
+        <svg viewBox="0 0 12 14" aria-hidden="true">
+          <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
+        </svg>
+      </button>
+    </section>
     <div id="cursor"></div>
     <div id="error" hidden></div>
     <script type="module" src="/src/main.ts"></script>

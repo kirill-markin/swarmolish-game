@@ -121,3 +121,73 @@ export function keep(): HTMLCanvasElement {
   box(56, 138, 33, 2, '#877477')
   return canvas
 }
+
+export const collapseFrames = 9
+
+export function collapse(castle: HTMLCanvasElement, frame: number): HTMLCanvasElement {
+  const { canvas, ctx, box, oval, line } = pixels(castle.width, castle.height)
+  const rand = random(83)
+  const ink = '#392d3e', stone = ['#89737a', '#b39886', '#d2b798', '#a28b86']
+  function brick(x: number, y: number, w: number, h: number) {
+    box(x - 1, y - 1, w + 2, h + 2, ink)
+    box(x, y, w, h, stone[rand(4)])
+    box(x, y, w - 1, 1, '#edd2a6')
+    box(x + w - 2, y + 1, 2, h - 1, '#685669')
+  }
+
+  oval(74, 118, 56, 23, '#593e3777')
+  oval(72, 116, 48, 18, '#51414a')
+  for (let i = 0; i < 80; i++) {
+    const x = rand(100) - 50
+    const y = 101 + Math.abs(x) / 5 + rand(24)
+    brick(72 + x, y, 4 + rand(7), 3 + rand(4))
+  }
+  for (const x of [30, 101]) {
+    brick(x, 109, 10, 5)
+    brick(x + 11, 109, 9, 5)
+    brick(x + 3, 103, 10, 5)
+    brick(x + 2, 97, 7, 5)
+  }
+  // Splintered roof tiles and the fallen standard.
+  for (let i = 0; i < 16; i++) {
+    const x = 56 + rand(31), y = 106 + rand(17)
+    box(x, y, 8, 5, '#282643')
+    box(x + 1, y, 6, 3, '#5164a2')
+    box(x + 1, y, 5, 1, '#98c4de')
+  }
+  line(44, 125, 68, 109, ink, 3)
+  line(44, 125, 68, 109, '#b57539', 1)
+  oval(69, 109, 2, 2, '#ffcb44')
+  for (let i = 0; i < 19; i++) {
+    const y = 111 + Math.round(i / 2)
+    box(66 + i, y, 1, 9 - i % 4, '#741e38')
+    box(66 + i, y, 1, 5, '#df3837')
+    box(66 + i, y, 1, 1, '#ff8552')
+  }
+  for (let i = 0; i < 14; i++) brick(16 + rand(107), 128 + rand(12), 3 + rand(5), 2 + rand(3))
+  if (frame === collapseFrames - 1) return canvas
+
+  // Drop the towers independently into the dust, clipping each at ground level.
+  for (const [x, width, delay] of [[0, 48, 0], [48, 48, 1], [96, 48, 0.5]]) {
+    const drop = Math.round(7 * Math.max(0, frame + 1 - delay) ** 2)
+    if (drop >= 136) continue
+    const shift = Math.round((x - 48) * drop / 420)
+    ctx.drawImage(castle, x, 0, width, 136 - drop, x + shift, drop, width, 136 - drop)
+  }
+  const t = frame / (collapseFrames - 1)
+  ctx.globalAlpha = Math.min(1, (1 - t) * 2)
+  for (let i = 0; i < 21; i++) {
+    const x = 72 + (rand(100) - 50) * (0.8 + t * 0.5)
+    const y = 129 - rand(18) - t * (15 + rand(31))
+    const r = Math.round((8 + rand(10)) * Math.sin(Math.PI * (t + 0.1)))
+    oval(x, y, r, r, '#a47150')
+    oval(x, y - 2, r, r - 1, '#e1ae6d')
+    oval(x - 1, y - 4, r - 2, r - 3, frame < 3 ? '#ffec9b' : '#f6d79d')
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = 72 + (rand(130) - 65) * (0.35 + t)
+    const y = 106 + 30 * t - (32 + rand(60)) * 4 * t * (1 - t)
+    brick(x, y, 3 + rand(5), 3 + rand(3))
+  }
+  return canvas
+}

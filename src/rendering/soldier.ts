@@ -1,13 +1,35 @@
 import { pixels } from './pixels.ts'
-import { keep } from './keep.ts'
+import { collapse, collapseFrames, keep } from './keep.ts'
 
 export const tile = 32
 export const directions = 16
 export const castleY = 8 * tile
+const collapseY = castleY + 152
+export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) => ({
+  u: (frame % 3) * 144, v: collapseY + Math.floor(frame / 3) * 152,
+}))
+export const bar = { u: 256, v: castleY, width: 82, height: 8 }
+export const shadow = { u: 144, v: castleY + 32 }
 
 export function atlas(): HTMLCanvasElement {
-  const { ctx, canvas, box, line, oval } = pixels(tile * directions, castleY + 152)
-  ctx.drawImage(keep(), 0, castleY)
+  const { ctx, canvas, box, line, oval } = pixels(tile * directions, collapseY + Math.ceil(collapseFrames / 3) * 152)
+  const castle = keep()
+  ctx.drawImage(castle, 0, castleY)
+  for (const [frame, { u, v }] of collapseTiles.entries()) {
+    ctx.drawImage(collapse(castle, frame), u, v)
+  }
+  oval(shadow.u + 78, shadow.v + 38, 57, 28, '#593e3780')
+  oval(shadow.u + 72, shadow.v + 36, 50, 26, '#392c3280')
+
+  const { u, v, width, height } = bar
+  box(u, v, width + 6, height + 6, '#282235')
+  box(u + 2, v + 1, width + 2, 1, '#e3b571')
+  box(u + 3, v + 3, width, height, '#593444')
+  box(u + 2, v + height + 4, width + 2, 1, '#9d6349')
+  box(u, v + height + 6, width, height, '#bd263c')
+  box(u, v + height + 6, width, height - 2, '#f44939')
+  box(u, v + height + 6, width, 2, '#ffb56d')
+
   for (let age = 0; age < 5; age++) {
     const x = 152 + age * 16, y = castleY + 8
     const r = 2 + age

@@ -5,6 +5,12 @@
 - Use the same generator for every one-screen open field. Teach the brush with one undefended keep, then introduce one guard on level two.
 - Vary field size, keep and guard counts, positions and health, plus guard damage and strike radius. Offer replay or the next level once all keeps and guards fall.
 
+## Inspecting levels
+
+Use the Debug window to jump by 1, 5 or 10 levels or enter a level number and press Enter. Jumps and Replay keep the run seed. Regenerate changes the seed for the current level and subsequent jumps. Record both the seed and level number when reporting a layout.
+
+Drag the title to move the window, use the minus button to collapse it, or press backtick to hide or show it. Set `VITE_DEBUG=false` before starting Vite or building for players to remove the window and its shortcut.
+
 ## Adding a dimension
 
 - Register each independently tunable property as a typed TypeScript definition with a stable ID, category, allowed values or range, introduction conditions and compatibility rules. Support toggles, discrete choices and continuous values.

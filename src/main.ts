@@ -1,3 +1,4 @@
+import { bindDebug } from './debug.ts'
 import { generateLevel } from './generation/level.ts'
 import { bindBrush } from './input/brush.ts'
 import { createScene } from './rendering/scene.ts'
@@ -7,6 +8,10 @@ function report(message: string) {
   const error = document.querySelector<HTMLElement>('#error')!
   error.textContent = message
   error.hidden = false
+}
+
+function newSeed() {
+  return crypto.getRandomValues(new Uint32Array(1))[0]
 }
 
 window.addEventListener('error', event => report(event.message))
@@ -25,6 +30,7 @@ const hint = document.querySelector('#hint')!
 const action = document.querySelector('#action')!
 const objective = document.querySelector('#objective')!
 const victory = document.querySelector<HTMLElement>('#victory')!
+const nextButton = document.querySelector<HTMLButtonElement>('#next')!
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
@@ -36,6 +42,9 @@ let previous: GameSnapshot | undefined
 let current: GameSnapshot | undefined
 let received = 0
 const stop = bindBrush(canvas, () => view, send)
+const updateDebug = import.meta.env.VITE_DEBUG !== 'false'
+  ? bindDebug(() => level, jump, reset, () => load(generateLevel(newSeed(), level.number)))
+  : undefined
 
 function recycle(snapshot: GameSnapshot) {
   const buffer = snapshot.data.buffer
@@ -71,16 +80,26 @@ function load(next: Level) {
   action.textContent = 'summon'
   hint.classList.remove('playing')
   victory.hidden = true
+  nextButton.disabled = level.number === Number.MAX_SAFE_INTEGER
   canvas.inert = false
+  updateDebug?.()
 }
 
-const reset = () => load(level)
+function reset() {
+  load(level)
+}
+
+function jump(number: number) {
+  load(generateLevel(level.seed, number))
+}
+
 document.querySelector('#reset')!.addEventListener('click', reset)
 document.querySelector('#replay')!.addEventListener('click', reset)
-document.querySelector('#next')!.addEventListener('click', () => {
-  if (!victory.hidden) load(generateLevel(level.seed, level.number + 1))
+nextButton.addEventListener('click', () => {
+  if (!victory.hidden) jump(level.number + 1)
 })
 window.addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement) return
   if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.repeat) reset()
 })
 window.addEventListener('resize', resize)
@@ -117,5 +136,5 @@ function render(time: number) {
   requestAnimationFrame(render)
 }
 
-load(generateLevel(crypto.getRandomValues(new Uint32Array(1))[0], 1))
+load(generateLevel(newSeed(), 1))
 requestAnimationFrame(render)

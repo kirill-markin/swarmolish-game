@@ -20,7 +20,8 @@ For future opponents and player builds, generate compatible combinations of spec
 
 ## Battle guidance
 
-- Start with the brush gesture and the keep. On later maps, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
+- First teach one gesture: draw a line. Loop a short demonstration and keep it on screen through fights and levels, ahead of tactical hints, until the player draws a [long enough line](../src/lesson.ts). Clicking or holding still does not finish the lesson. Remember it in the browser and never repeat it.
+- After the lesson, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
 - Match the symbols on outposts to hints and the gear menu. A helmet marks a new deployment, a green cross marks an actual repair and double chevrons mark a guard in arsenal range. Only bombard towers show targeting rings.
 - Keep counts in the gear menu. Count each outpost type separately from bombard towers. A reserve counts as a guard only while alive, even if its barracks falls.
 

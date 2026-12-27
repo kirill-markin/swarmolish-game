@@ -16,6 +16,9 @@ export function objectives(level: Level, frame: GameSnapshot | undefined) {
 
 type Hint = { action: string, detail: string, kind?: Tower['kind'] }
 
+export const lineHint: Hint = { action: 'Draw a line of soldiers', detail: '' }
+export const eraserHint: Hint = { action: 'Drag to erase troops', detail: 'Select a troop to summon again' }
+
 export function battleHint(level: Level, frame: GameSnapshot | undefined, roster: readonly Troop[],
   left: ReturnType<typeof objectives>): Hint {
   const { keeps, guards, barracks, workshop, arsenal, towers } = left
@@ -53,5 +56,5 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
   if (level.number === 2 && guards && bows) return { action: 'Draw a line of archers', detail: 'Keep back from the hammer' }
   if (level.number === 6 && bows && keeps) return { action: 'Lead with infantry', detail: 'Draw archers behind them' }
   if (guards) return { action: 'Surround the guard' + (guards > 1 ? 's' : ''), detail: 'Draw from opposite sides' }
-  return { action: frame?.casualties ? 'Hold or drag to reinforce' : 'Hold or drag to summon', detail: 'Destroy every keep' }
+  return { action: frame?.casualties ? 'Draw reinforcements' : 'Draw your army', detail: 'Destroy every keep' }
 }

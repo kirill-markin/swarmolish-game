@@ -64,6 +64,7 @@ export function createHorde(level: Level, sessionId: number) {
   let count = 0
   let tick = 0
   let hits = 0
+  const impacts = { bladeStone: 0, bladeArmor: 0, arrowStone: 0, arrowArmor: 0, slam: 0, blast: 0, breach: 0, collapse: 0 }
   let casualties = 0
   let rosterRevision = 0
   let cleared = isVictory({ hp, guards })
@@ -200,6 +201,7 @@ export function createHorde(level: Level, sessionId: number) {
     const blast = !!lastBlast && units[i + 5] === troop.infantry
     recordDeath(units[i], units[i + 1], infantry.faction, blast)
     if (blast) {
+      impacts.blast++
       const x = units[i], y = units[i + 1]
       for (let k = 0; k < objectives.length; k++) {
         const enemy = objectives[k]
@@ -239,11 +241,15 @@ export function createHorde(level: Level, sessionId: number) {
     hits++
     if (k >= objectives.length) {
       siege!.damage(k - objectives.length, damage)
+      if (!enemyHp(k)) impacts.breach++
       return
     }
     if (k < buildings.length) {
       hp[k] = Math.max(0, hp[k] - damage)
-      if (!hp[k] && k === fort?.keep) siege!.collapse()
+      if (!hp[k]) {
+        impacts.collapse++
+        if (k === fort?.keep) siege!.collapse()
+      }
     } else {
       const index = k - buildings.length
       const g = guards[index]
@@ -359,8 +365,9 @@ export function createHorde(level: Level, sessionId: number) {
       deaths.copyWithin(0, expired, deathLength)
       deathLength -= expired
     }
-    advanceGuards(level, hp, guards, units, grid, clearOfEnemies, visible, hurt)
-    battery.advance(tick, hp, units, hurt)
+    impacts.slam += advanceGuards(level, hp, guards, units, grid, clearOfEnemies, visible, hurt)
+    const shells = battery.advance(tick, hp, units, hurt)
+    impacts.blast += shells
     if (fire) {
       for (let k = 0; k < burning.length; k++) {
         if (!burning[k] || !hp[k]) continue
@@ -372,6 +379,8 @@ export function createHorde(level: Level, sessionId: number) {
     while (landed < arrows.length && arrows[landed].impact <= tick) {
       const { target } = arrows[landed++]
       if (!enemyHp(target)) continue
+      if (target < buildings.length) impacts.arrowStone++
+      else impacts.arrowArmor++
       strike(target, bow.damage)
       // Refresh the duration without resetting the damage cadence.
       if (fire && hp[target]) burning[target] = fire.pulses * fire.interval + burning[target] % fire.interval
@@ -430,6 +439,8 @@ export function createHorde(level: Level, sessionId: number) {
             arrows.push({ x, y, toX: x + tx * edge, toY: y + ty * edge, target, impact: tick + attack.flightTicks })
           }
         } else if (swing === attack.impactTick) {
+          if (wall || target < buildings.length) impacts.bladeStone++
+          else impacts.bladeArmor++
           strike(target, wall ? attack.wallDamage : attack.damage)
           if (cleared) return
         }
@@ -496,7 +507,7 @@ export function createHorde(level: Level, sessionId: number) {
     // Copy the zeroed tail too, since the entire buffer travels between sessions.
     storage.set(units)
     return {
-      sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
+      sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick, impacts: { ...impacts },
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, shells: battery.shells.slice(), arrows: arrows.slice(),
       erasures: erasures.slice(), guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision,
     }

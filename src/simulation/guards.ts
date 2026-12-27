@@ -55,7 +55,8 @@ export function advanceGuards(
   clearOfEnemies: ClearOfEnemies,
   visible: (from: GuardSnapshot, x: number, y: number) => boolean,
   hurt: (i: number, damage: number) => void,
-): void {
+): number {
+  let slams = 0
   for (let k = 0; k < guards.length; k++) {
     const g = guards[k]
     if (!g.hp) continue
@@ -64,6 +65,7 @@ export function advanceGuards(
     if (g.attackTick >= 0) {
       g.attackTick++
       if (g.attackTick === attack.impactTick) {
+        slams++
         // Removing from the tail first keeps every remaining offset valid after swaps.
         const victims = grid.within(units, g.x, g.y, attack.areaRadius)
         victims.sort((a, b) => b - a)
@@ -124,4 +126,5 @@ export function advanceGuards(
       break
     }
   }
+  return slams
 }

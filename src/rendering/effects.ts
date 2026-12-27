@@ -55,7 +55,6 @@ function strike({ ctx, box, line }: Brush, r: number, frame: number) {
 function fallenSoldier({ box, oval, line }: Brush, frame: number) {
   const ink = '#152035', y = [-13, -16, -12, -6, -8, -5][frame]
   const x = -frame * 1.6
-  oval(0, 0, 7, 2, '#13243966')
   line(-4, -5, 5, -4, ink, 5)
   line(-4, -5, 4, -4, '#14c5dc', 3)
   line(5, -4, 8 + frame, y - 5, ink, 3)

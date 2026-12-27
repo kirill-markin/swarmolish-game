@@ -1,3 +1,4 @@
+import { paintShadows } from './shadows.ts'
 import { crossingTicks } from '../world.ts'
 import { paintRamparts } from './rampart.ts'
 import { paintBombard, reach, towerY } from './bombard.ts'
@@ -9,9 +10,9 @@ import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, paintKeep } from './keep.ts'
 import { paintOutposts } from './outposts.ts'
 import { paintDamageEffects } from './damage.ts'
-import { castleY, tile, troopFrames } from './troop.ts'
+import { castleY, directions, tile, troopFrames } from './troop.ts'
 
-export const directions = 16
+export { directions }
 export const damageY = Math.max(vanishBottom, towerY + reach.size)
 export const outpostY = { barracks: damageY + 152, workshop: damageY + 304, arsenal: damageY + 456 }
 export const atlasHeight = outpostY.arsenal + 152
@@ -22,8 +23,6 @@ export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) =
 export const bar = { u: 256, v: castleY, width: 82, height: 8 }
 export const guardBar = { u: 352, v: castleY, width: 34, height: bar.height }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
-export const shadow = { u: 144, v: castleY + 32 }
-export const towerShadow = { u: 288, v: shadow.v }
 
 // The simulation already holds the destination. Walk opposite half circles around the midpoint.
 export function passOffset(angle: number, distance: number, age: number, axis: 0 | 1): number {
@@ -48,13 +47,7 @@ export function atlas(): HTMLCanvasElement {
   for (const [frame, { u, v }] of collapseTiles.entries()) {
     ctx.drawImage(collapse(damaged, frame), u, v)
   }
-  oval(shadow.u + 78, shadow.v + 37, 61, 27, '#593e3777')
-  oval(shadow.u + 69, shadow.v + 35, 54, 25, '#392c3266')
-  for (const [x, y] of [[27, 40], [103, 52], [123, 19]]) {
-    oval(shadow.u + x, shadow.v + y, 20, 12, '#392c3277')
-  }
-  oval(towerShadow.u + 78, towerShadow.v + 36, 26, 14, '#593e3777')
-  oval(towerShadow.u + 73, towerShadow.v + 34, 22, 12, '#392c3277')
+  paintShadows(brush)
 
   for (const { u, v, width, height } of [bar, guardBar]) {
     box(u, v, width + 6, height + 6, '#282235')
@@ -105,7 +98,6 @@ export function atlas(): HTMLCanvasElement {
       const stride = [0, 2, 0, -2, 0, 0, 1, 0, 0, 0, 0, 0][frame]
       const y = -6 - (stride ? 1 : 0) + Math.floor(relax / 2)
       const x = frame === 6 ? Math.round(dx * 2) : 0
-      oval(0, -1, 5, 1, '#13243966')
       for (const s of [-1, 1]) {
         const foot = s * (dx * stride - dy * 2)
         box(foot - 1, -3 + s * dy * stride * 0.6, 3, 4, ink)
@@ -130,7 +122,6 @@ export function atlas(): HTMLCanvasElement {
       box(x - 2, y - 2, 3, 4, '#14c5dc')
       box(x - 3, y + 1, 7, 1, '#563533')
       box(x, y + 1, 2, 1, '#ffe14d')
-      // Scarf trails behind the running direction.
       line(x, y - 1, x - dx * 6, y - dy * 4 + 1, '#10436c', 3)
       line(x, y - 1, x - dx * 6, y - dy * 4, '#00e9ed', 2)
       const look = angle + glance * Math.PI / 6

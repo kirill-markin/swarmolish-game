@@ -1,3 +1,4 @@
+import { shadowInk } from './lighting.ts'
 import { pixels, random } from './pixels.ts'
 
 type Brush = ReturnType<typeof pixels>
@@ -62,7 +63,7 @@ export function paintTowerCollapse(brush: Brush, damaged: HTMLCanvasElement, v: 
     ctx.save()
     ctx.translate(frame * 144 + 72, v + 115)
     const rand = random(232)
-    oval(0, 3, 25, 12, '#58434a99')
+    oval(3, 2, 26, 13, shadowInk + '66')
     for (let j = 0; j < 32; j++) {
       const x = rand(40) - 20, y = rand(16) - 9
       box(x - 1, y - 1, 9, 6, '#292237')

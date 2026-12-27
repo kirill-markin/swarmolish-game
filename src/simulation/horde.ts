@@ -1,90 +1,77 @@
-import { radius, stride, swingTicks, towerRadius, type GameSnapshot, type Level, type Point } from '../world.ts'
+import { infantry, type Faction } from '../content/creatures.ts'
+import {
+  deathStride, deathTicks, isVictory, maxDeaths, radius, stride, towerRadius,
+  type GameSnapshot, type GuardSnapshot, type Level, type Point,
+} from '../world.ts'
+import { createGrid } from './grid.ts'
+import { advanceGuards, createGuards, turns } from './guards.ts'
 
-const spacing = 2 * radius
-const contact = towerRadius + radius
-const reach = contact + 3
-const speed = 2.4
-const cell = (x: number, y: number) => Math.floor(x / spacing) + 65536 * Math.floor(y / spacing)
-const neighbors = [-65537, -65536, -65535, -1, 0, 1, 65535, 65536, 65537]
-// The last pair clears a touching soldier while still getting closer to the keep.
-const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
+const { body: { speed }, attacks: [attack] } = infantry
 
-export function createHorde({ buildings }: Level, sessionId: number) {
+export function createHorde(level: Level, sessionId: number) {
+  const { buildings } = level
   const hp = buildings.map(b => b.maxHp)
-  let remaining = buildings.length
-  const grid = new Map<number, number[]>()
-  const emptyBuckets: number[][] = []
+  const guards = createGuards(level)
+  const objectives = [...buildings, ...guards]
+  const sizes = [...buildings.map(() => towerRadius), ...level.guards.map(g => g.creature.body.radius)]
+  const grid = createGrid()
+  const deaths = new Float64Array(maxDeaths * deathStride)
+  let deathLength = 0
   let units = new Float32Array(256 * stride)
   let targets = new Uint8Array(units.length / stride)
+  let health = new Float32Array(targets.length)
   let count = 0
   let tick = 0
   let hits = 0
+  let casualties = 0
+  let cleared = isVictory({ hp, guards })
 
-  function nearest(x: number, y: number): number {
-    let target = -1
-    let best = Infinity
-    for (let k = 0; k < buildings.length; k++) {
-      if (!hp[k]) continue
-      const dx = buildings[k].x - x
-      const dy = buildings[k].y - y
-      const squared = dx * dx + dy * dy
-      if (squared < best) {
-        best = squared
-        target = k
-      }
-    }
-    return target
+  function enemyHp(k: number): number {
+    return k < buildings.length ? hp[k] : guards[k - buildings.length].hp
   }
 
-  function free(x: number, y: number, self: number): boolean {
-    for (let k = 0; k < buildings.length; k++) {
-      if (!hp[k]) continue
-      const dx = buildings[k].x - x
-      const dy = buildings[k].y - y
-      if (dx * dx + dy * dy < contact * contact) return false
-    }
-    const key = cell(x, y)
-    for (const offset of neighbors) {
-      const bucket = grid.get(key + offset)
-      if (!bucket) continue
-      for (const i of bucket) {
-        if (self === i) continue
-        const dx = x - units[i]
-        const dy = y - units[i + 1]
-        if (dx * dx + dy * dy < spacing * spacing) return false
+  function nearest(x: number, y: number): number {
+    let keep = -1, guard = -1
+    let keepDistance = Infinity, guardDistance = Infinity
+    for (let k = 0; k < objectives.length; k++) {
+      if (!enemyHp(k)) continue
+      const dx = objectives[k].x - x
+      const dy = objectives[k].y - y
+      const squared = dx * dx + dy * dy
+      if (k < buildings.length) {
+        if (squared < keepDistance) {
+          keepDistance = squared
+          keep = k
+        }
+      } else if (squared < guardDistance) {
+        guardDistance = squared
+        guard = k
       }
+    }
+    // A keep between a soldier and a threat is itself a reachable target.
+    if (keep < 0) return guard
+    if (guardDistance > infantry.behavior.aggro ** 2) return keep
+    if (guardDistance <= (sizes[guard] + radius + attack.trigger) ** 2) return guard
+    return keepDistance <= (towerRadius + radius + attack.trigger) ** 2 ? keep : guard
+  }
+
+  function clearOfEnemies(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
+    for (let k = 0; k < objectives.length; k++) {
+      const enemy = objectives[k]
+      if (self === enemy || !enemyHp(k)) continue
+      const dx = enemy.x - x
+      const dy = enemy.y - y
+      const contact = size + sizes[k]
+      if (dx * dx + dy * dy < contact * contact) return false
     }
     return true
   }
 
-  function place(i: number, x: number, y: number, previous: number | null): void {
-    const next = cell(x, y)
-    if (previous !== next) {
-      if (previous !== null) {
-        const bucket = grid.get(previous)!
-        bucket[bucket.indexOf(i)] = bucket[bucket.length - 1]
-        bucket.pop()
-        if (!bucket.length) {
-          grid.delete(previous)
-          emptyBuckets.push(bucket)
-        }
-      }
-      let bucket = grid.get(next)
-      if (!bucket) {
-        bucket = emptyBuckets.pop() ?? []
-        grid.set(next, bucket)
-      }
-      bucket.push(i)
-    }
-    units[i] = x
-    units[i + 1] = y
-  }
-
   function spawn(point: Point): void {
-    if (!remaining) return
+    if (cleared) return
     const x = Math.fround(point.x)
     const y = Math.fround(point.y)
-    if (!free(x, y, -1)) return
+    if (!grid.free(units, x, y, -1) || !clearOfEnemies(x, y, radius, null)) return
     const i = count * stride
     if (i === units.length) {
       const grown = new Float32Array(units.length * 2)
@@ -93,44 +80,96 @@ export function createHorde({ buildings }: Level, sessionId: number) {
       const next = new Uint8Array(units.length / stride)
       next.set(targets)
       targets = next
+      const nextHealth = new Float32Array(next.length)
+      nextHealth.set(health)
+      health = nextHealth
     }
-    place(i, x, y, null)
+    grid.insert(units, i, x, y)
+    health[count] = infantry.body.maxHp
     targets[count] = nearest(x, y)
-    const target = buildings[targets[count]]
+    const target = objectives[targets[count]]
     units[i + 2] = Math.atan2(target.y - y, target.x - x)
     units[i + 3] = i % 12
     units[i + 4] = -1
     count++
   }
 
+  function recordDeath(x: number, y: number, faction: Faction): void {
+    if (deathLength === deaths.length) {
+      deaths.copyWithin(0, deathStride)
+      deathLength -= deathStride
+    }
+    deaths[deathLength] = x
+    deaths[deathLength + 1] = y
+    deaths[deathLength + 2] = faction
+    deaths[deathLength + 3] = tick
+    deathLength += deathStride
+  }
+
+  function hurt(i: number, damage: number): void {
+    const index = i / stride
+    health[index] -= damage
+    if (health[index] > 0) return
+    casualties++
+    recordDeath(units[i], units[i + 1], infantry.faction)
+    const last = --count * stride
+    grid.compact(units, i, last)
+    if (last !== i) {
+      units.copyWithin(i, last, last + stride)
+      targets[index] = targets[count]
+      health[index] = health[count]
+    }
+    units.fill(0, last, last + stride)
+  }
+
+  function strike(k: number): void {
+    hits++
+    if (k < buildings.length) {
+      hp[k] = Math.max(0, hp[k] - attack.damage)
+    } else {
+      const index = k - buildings.length
+      const g = guards[index]
+      g.hp = Math.max(0, g.hp - attack.damage)
+      if (!g.hp) {
+        g.attackTick = g.runPhase = -1
+        recordDeath(g.x, g.y, level.guards[index].creature.faction)
+      }
+    }
+    if (!enemyHp(k)) cleared = isVictory({ hp, guards })
+  }
+
   function advance(): void {
-    if (!remaining) return
+    if (cleared) return
     tick++
+    let expired = 0
+    while (expired < deathLength && tick - deaths[expired + 3] >= deathTicks) expired += deathStride
+    if (expired) {
+      deaths.copyWithin(0, expired, deathLength)
+      deathLength -= expired
+    }
+    advanceGuards(level, guards, units, grid, clearOfEnemies, hurt)
     for (let i = 0; i < count * stride; i += stride) {
       const x = units[i]
       const y = units[i + 1]
-      // Check one quarter of the moving horde per tick, but react to a fallen keep immediately.
       const index = i / stride
       let target = targets[index]
-      if (!hp[target] || (units[i + 4] < 0 && (index + tick) % 4 === 0)) {
+      if (!enemyHp(target) || (units[i + 4] < 0 && (index + tick) % 4 === 0)) {
         target = targets[index] = nearest(x, y)
+        units[i + 4] = -1
       }
-      const tx = buildings[target].x - x
-      const ty = buildings[target].y - y
+      const tx = objectives[target].x - x
+      const ty = objectives[target].y - y
       const distance = Math.sqrt(tx * tx + ty * ty)
-      if (distance <= reach) {
+      if (distance <= sizes[target] + radius + attack.trigger) {
         units[i + 2] = Math.atan2(ty, tx)
-        const attack = units[i + 4] < 0 ? (i / stride) % 6 : (units[i + 4] + 1) % swingTicks
-        units[i + 4] = attack
-        if (attack === 7) {
-          hits++
-          hp[target]--
-          if (!hp[target]) remaining--
-          if (!remaining) return
+        const swing = units[i + 4] < 0 ? index % 6 : (units[i + 4] + 1) % attack.ticks
+        units[i + 4] = swing
+        if (swing === attack.impactTick) {
+          strike(target)
+          if (cleared) return
         }
         continue
       }
-      // Generated keeps have disjoint attack ranges. Moving always starts a fresh swing.
       units[i + 4] = -1
       const dx = tx * speed / distance
       const dy = ty * speed / distance
@@ -138,8 +177,8 @@ export function createHorde({ buildings }: Level, sessionId: number) {
       for (const [cos, sin] of turns) {
         const nx = Math.fround(x + dx * cos - dy * sin * side)
         const ny = Math.fround(y + dy * cos + dx * sin * side)
-        if (!free(nx, ny, i)) continue
-        place(i, nx, ny, cell(x, y))
+        if (!grid.free(units, nx, ny, i) || !clearOfEnemies(nx, ny, radius, null)) continue
+        grid.move(units, i, nx, ny)
         units[i + 2] = Math.atan2(ny - y, nx - x)
         units[i + 3] = (units[i + 3] + speed) % 12
         break
@@ -151,7 +190,10 @@ export function createHorde({ buildings }: Level, sessionId: number) {
     const storage = buffer?.byteLength === units.byteLength ? new Float32Array(buffer) : new Float32Array(units.length)
     // Copy the zeroed tail too, since the entire buffer travels between sessions.
     storage.set(units)
-    return { sessionId, hp: hp.slice(), data: storage.subarray(0, count * stride), count, hits, tick }
+    return {
+      sessionId, hp: hp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
+      guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision: casualties,
+    }
   }
-  return { spawn, advance, snapshot, get cleared() { return remaining === 0 } }
+  return { spawn, advance, snapshot, get cleared() { return cleared } }
 }

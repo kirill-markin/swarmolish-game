@@ -3,7 +3,7 @@ import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, trainArmy } from '../progression.ts'
 import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
-  crossingTicks, deathStride, deathTicks, isVictory, maxDeaths, radius, stride, towerRadius, troopSpacing,
+  crossingTicks, deathStride, deathTicks, eraserRadius, isVictory, maxDeaths, radius, stride, towerRadius, troopSpacing,
   type Arrow, type GameSnapshot, type GuardSnapshot, type Level, type Point,
 } from '../world.ts'
 import { assaultSection, protectedGround, span, thickness } from '../fort.ts'
@@ -54,6 +54,7 @@ export function createHorde(level: Level, sessionId: number) {
   let tick = 0
   let hits = 0
   let casualties = 0
+  let rosterRevision = 0
   let cleared = isVictory({ hp, guards })
 
   function enemyHp(k: number): number {
@@ -188,6 +189,19 @@ export function createHorde(level: Level, sessionId: number) {
           && visible(enemy, x, y)) strike(k, skills.lastBlast.damage)
       }
     }
+    remove(i)
+  }
+
+  function erase({ x, y }: Point): void {
+    if (cleared) return
+    const nearby = grid.within(units, x, y, eraserRadius)
+    nearby.sort((a, b) => b - a)
+    for (const i of nearby) remove(i)
+  }
+
+  function remove(i: number): void {
+    rosterRevision++
+    const index = i / stride
     const last = --count * stride
     grid.compact(units, i, last)
     if (last !== i) {
@@ -448,7 +462,7 @@ export function createHorde(level: Level, sessionId: number) {
     return {
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
       burning: burning.slice(), shells: battery.shells.slice(), arrows: arrows.slice(),
-      guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision: casualties,
+      guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision,
     }
   }
 
@@ -456,5 +470,5 @@ export function createHorde(level: Level, sessionId: number) {
     if (!roster || roster.includes(kind)) selected = kind
   }
 
-  return { spawn, select, advance, snapshot, get cleared() { return cleared } }
+  return { spawn, erase, select, advance, snapshot, get cleared() { return cleared } }
 }

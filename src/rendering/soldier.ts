@@ -38,13 +38,17 @@ export function atlas(): HTMLCanvasElement {
   paintRamparts(brush)
   paintBombard(brush)
   const castle = keep()
-  ctx.drawImage(castle, 0, castleY)
+  for (const { image } of castle) ctx.drawImage(image, 0, castleY)
   for (const [frame, { u, v }] of collapseTiles.entries()) {
     ctx.drawImage(collapse(castle, frame), u, v)
   }
-  oval(shadow.u + 78, shadow.v + 38, 57, 28, '#593e3780')
-  oval(shadow.u + 72, shadow.v + 36, 50, 26, '#392c3280')
-  oval(towerShadow.u + 75, towerShadow.v + 35, 26, 13, '#392c3277')
+  oval(shadow.u + 78, shadow.v + 37, 61, 27, '#593e3777')
+  oval(shadow.u + 69, shadow.v + 35, 54, 25, '#392c3266')
+  for (const [x, y] of [[27, 40], [103, 52], [123, 19]]) {
+    oval(shadow.u + x, shadow.v + y, 20, 12, '#392c3277')
+  }
+  oval(towerShadow.u + 78, towerShadow.v + 36, 26, 14, '#593e3777')
+  oval(towerShadow.u + 73, towerShadow.v + 34, 22, 12, '#392c3277')
 
   for (const { u, v, width, height } of [bar, guardBar]) {
     box(u, v, width + 6, height + 6, '#282235')

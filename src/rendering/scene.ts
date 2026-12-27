@@ -77,6 +77,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   }
 
   let sites: Site[] = []
+  let minimumFill = 1
   let walls: Site[][] = []
   let sessionId: number | undefined
   const fallen: number[] = []
@@ -96,6 +97,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   }
 
   function resize(view: View, level: Level): void {
+    // Keep the last point of health visible when the map is scaled down.
+    minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
     sites = level.buildings.map(({ x, y, maxHp }, index) => ({
       x: Math.round(view.cx + x), y: Math.round(view.cy + y * projection), maxHp, index,
     }))
@@ -165,7 +168,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     for (const { x, y, index, maxHp } of sites) {
       if (hp[index] === 0) continue
-      const fill = Math.max(1, Math.round(hp[index] * bar.width / maxHp))
+      const fill = Math.max(minimumFill, Math.round(hp[index] * bar.width / maxHp))
       const left = x - bar.width / 2, top = y - 115 - 16
       sprite(left - 3, top, bar.u, bar.v, bar.width + 6, bar.height + 6)
       sprite(left, top + 3, bar.u, bar.v + bar.height + 6, fill, bar.height)

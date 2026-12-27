@@ -1,3 +1,4 @@
+import { shadowInk } from './lighting.ts'
 import { span } from '../fort.ts'
 import { projection } from '../world.ts'
 import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
@@ -46,7 +47,7 @@ function masonry(brush: Brush, vertical: boolean, damage: number) {
 function crumble({ box, oval, ctx }: Brush, vertical: boolean, frame: number) {
   const rand = random(133)
   const t = (frame - 2) / (rubble - 2)
-  oval(0, 0, vertical ? 8 : 19, vertical ? 13 : 6, '#55373366')
+  oval(2, 1, vertical ? 8 : 19, vertical ? 13 : 6, shadowInk + '66')
   for (let i = 0; i < 23; i++) {
     const x = (rand(31) - 15) * (vertical ? 0.4 : 1)
     const y = (rand(21) - 10) * (vertical ? 1 : 0.4)

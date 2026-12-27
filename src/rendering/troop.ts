@@ -1,6 +1,7 @@
 import { infantry } from '../content/creatures.ts'
 import { idlePose } from './idle.ts'
 
+export const directions = 16
 export const tile = 32
 export const troopFrames = 12
 export const castleY = troopFrames * tile

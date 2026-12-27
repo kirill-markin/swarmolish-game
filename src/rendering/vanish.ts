@@ -7,7 +7,7 @@ import { tile } from './troop.ts'
 // The two rows for each frame sit below the guards, to the right of the bombard range circle.
 export const vanishFrames = 12
 const vanishTop = armor.frames * armor.height
-const squash = [
+export const squash = [
   [32, 32, 0], [36, 24, 0], [26, 31, 1], [22, 26, 4], [16, 18, 8], [11, 12, 11], [6, 6, 13],
 ]
 export const vanishBottom = vanishTop + 2 * vanishFrames * tile

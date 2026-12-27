@@ -7,8 +7,10 @@ export function createBattery(level: Level, grid: ReturnType<typeof createGrid>)
   const shells: Shell[] = []
 
   function advance(tick: number, hp: readonly number[], units: Float32Array, hurt: (i: number, damage: number) => void) {
+    let impacts = 0
     for (const shot of shells) {
       if (shot.impact !== tick) continue
+      impacts++
       const victims = grid.within(units, shot.x, shot.y, bombard.blastRadius)
       victims.sort((a, b) => b - a)
       for (const i of victims) hurt(i, bombard.damage)
@@ -35,6 +37,7 @@ export function createBattery(level: Level, grid: ReturnType<typeof createGrid>)
       shells.push({ tower, x: units[target], y: units[target + 1], impact: tick + bombard.flightTicks })
       ready[tower] = tick + bombard.reloadTicks
     }
+    return impacts
   }
   return { advance, shells }
 }

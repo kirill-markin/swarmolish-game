@@ -5,6 +5,7 @@ import {
 } from '../world.ts'
 import { createGrid } from './grid.ts'
 import { advanceGuards, createGuards, turns } from './guards.ts'
+import { createPerimeter } from './perimeter.ts'
 
 const { body: { speed }, attacks: [attack] } = infantry
 
@@ -15,6 +16,7 @@ export function createHorde(level: Level, sessionId: number) {
   const objectives = [...buildings, ...guards]
   const sizes = [...buildings.map(() => towerRadius), ...level.guards.map(g => g.creature.body.radius)]
   const grid = createGrid()
+  const perimeters = sizes.map(size => createPerimeter(size + radius + attack.trigger))
   const deaths = new Float64Array(maxDeaths * deathStride)
   let deathLength = 0
   let units = new Float32Array(256 * stride)
@@ -51,8 +53,8 @@ export function createHorde(level: Level, sessionId: number) {
     // A keep between a soldier and a threat is itself a reachable target.
     if (keep < 0) return guard
     if (guardDistance > infantry.behavior.aggro ** 2) return keep
-    if (guardDistance <= (sizes[guard] + radius + attack.trigger) ** 2) return guard
-    return keepDistance <= (towerRadius + radius + attack.trigger) ** 2 ? keep : guard
+    if (guardDistance <= perimeters[guard].reach ** 2) return guard
+    return keepDistance <= perimeters[keep].reach ** 2 ? keep : guard
   }
 
   function clearOfEnemies(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
@@ -148,6 +150,9 @@ export function createHorde(level: Level, sessionId: number) {
       deathLength -= expired
     }
     advanceGuards(level, guards, units, grid, clearOfEnemies, hurt)
+    for (let k = 0; k < objectives.length; k++) {
+      if (enemyHp(k)) perimeters[k].update(grid, units, objectives[k].x, objectives[k].y)
+    }
     for (let i = 0; i < count * stride; i += stride) {
       const x = units[i]
       const y = units[i + 1]
@@ -160,7 +165,8 @@ export function createHorde(level: Level, sessionId: number) {
       const tx = objectives[target].x - x
       const ty = objectives[target].y - y
       const distance = Math.sqrt(tx * tx + ty * ty)
-      if (distance <= sizes[target] + radius + attack.trigger) {
+      const perimeter = perimeters[target]
+      if (distance <= perimeter.reach) {
         units[i + 2] = Math.atan2(ty, tx)
         const swing = units[i + 4] < 0 ? index % 6 : (units[i + 4] + 1) % attack.ticks
         units[i + 4] = swing
@@ -171,9 +177,10 @@ export function createHorde(level: Level, sessionId: number) {
         continue
       }
       units[i + 4] = -1
-      const dx = tx * speed / distance
-      const dy = ty * speed / distance
-      const side = i % 2 ? 1 : -1
+      const turn = perimeter.direction(tx, ty, distance)
+      const dx = (turn ? ty * turn : tx) * speed / distance
+      const dy = (turn ? -tx * turn : ty) * speed / distance
+      const side = turn || (i % 2 ? 1 : -1)
       for (const [cos, sin] of turns) {
         const nx = Math.fround(x + dx * cos - dy * sin * side)
         const ny = Math.fround(y + dy * cos + dx * sin * side)

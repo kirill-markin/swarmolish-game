@@ -9,6 +9,7 @@
 ## Horde movement
 
 - Share [flow fields](https://www.redblobgames.com/pathfinding/tower-defense/) across units with compatible movement and attack rules. Compute distances outward from valid attack positions. Point each cell toward a closer reachable neighbor so new units can move without a separate path search.
-- Spread melee attackers around the building perimeter. Let archers stop in firing range and route cavalry through gaps wide enough for their footprint. Update affected routes when a wall falls or a target disappears.
+- Each keep and guard shares one [perimeter flow](../src/simulation/perimeter.ts) across approaching infantry. After guards move and strike, nearby troops steer along occupied arcs toward the nearest opening. Troops in reach keep attacking. A full ring leaves the next ranks queued.
+- Let archers stop in firing range and route cavalry through gaps wide enough for their footprint. Update affected routes when a wall falls or a target disappears.
 - Keep unit centers at least the sum of their ground radii apart. Use gentle steering before contact and enforce the minimum when resolving movement. Sprites may overlap. Bodies must queue, fan out and fill openings without stacking, jittering or passing through walls.
 - Index units in a spatial grid. Check only cells within the relevant radius for spacing, brush occupancy, enemies, area damage and future healer or standard-bearer effects. Avoid all-pairs scans even at crowded gates.

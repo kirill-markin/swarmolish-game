@@ -374,7 +374,7 @@ test('the worker delivers victory and reset with all three buffers in flight', {
   assert.equal(win.hits, 2)
   assert.ok(isVictory(win))
   assert.equal(win.guards[0].hp, 0)
-  assert.deepEqual(Array.from(win.deaths), [win.guards[0].x, win.guards[0].y, faction.enemy, win.tick])
+  assert.deepEqual(Array.from(win.deaths), [win.guards[0].x, win.guards[0].y, faction.enemy, win.tick, 0])
 
   worker.postMessage({ type: 'load', sessionId: 8, level })
   recycle(second)

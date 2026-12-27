@@ -9,7 +9,7 @@
   </head>
   <body>
     <canvas id="ground" aria-hidden="true"></canvas>
-    <canvas id="game" aria-label="Battlefield. Press 1 for infantry or 2 for archers. Hold or drag to summon a horde. Destroy all keeps and towers and defeat all guards."></canvas>
+    <canvas id="game" aria-label="Battlefield. Use number keys to select an unlocked troop. Hold or drag to summon a horde. Destroy all keeps and towers and defeat all guards."></canvas>
     <header>
       <h1>Swarm<span>olish</span></h1>
       <button id="gear" class="panel" title="Game menu (Esc)" aria-label="Game menu" aria-haspopup="dialog" aria-controls="menu">
@@ -89,14 +89,7 @@
         </button>
       </div>
     </dialog>
-    <div id="brushes" role="group" aria-label="Troop brush">
-      <button id="infantry" class="panel" aria-keyshortcuts="1" aria-pressed="true" title="Infantry · Fast melee attacks">
-        <kbd aria-hidden="true">1</kbd><canvas width="24" height="24" aria-hidden="true"></canvas><span>Infantry</span>
-      </button>
-      <button id="archers" class="panel" aria-keyshortcuts="2" aria-pressed="false" title="Archers · Fire from a distance">
-        <kbd aria-hidden="true">2</kbd><canvas width="24" height="24" aria-hidden="true"></canvas><span>Archers</span>
-      </button>
-    </div>
+    <div id="brushes" role="group" aria-label="Troop brush"></div>
     <div id="hint" class="panel">
       <svg viewBox="0 0 14 20" aria-hidden="true">
         <path fill="#fff1cd" d="M4 0h6v2h2v2h2v12h-2v2h-2v2H4v-2H2v-2H0V4h2V2h2z"/>

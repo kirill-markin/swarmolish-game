@@ -177,7 +177,9 @@ test('sappers collapse only the neighboring sections on the same face', () => {
   const horde = createHorde({ ...field, fort, abilities: new Set(['sappers']) }, 1)
   horde.spawn({ x: -extent - 11, y: 0 })
   const [sword] = infantry.attacks
-  for (let i = 0; i <= sword.impactTick + sword.ticks; i++) horde.advance()
+  for (let i = 0; i < sword.impactTick + 3 * sword.ticks; i++) horde.advance()
+  assert.equal(Math.min(...horde.snapshot().wallHp), 0.25)
+  horde.advance()
   const { wallHp, effects } = horde.snapshot()
   const breach = fort.walls.filter((_, i) => !wallHp[i])
   assert.deepEqual(breach.map(w => w.y), [-span, 0, span])

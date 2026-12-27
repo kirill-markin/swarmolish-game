@@ -7,6 +7,7 @@ export const radius = infantry.body.radius
 export const towerRadius = 43
 export const projection = 0.72
 export const stride = 6
+export const passTicks = 5
 export const swingTicks = infantry.attacks[0].ticks
 
 export type Point = { x: number, y: number }
@@ -17,7 +18,8 @@ export type Snapshot = {
   tick: number
   hits: number
   count: number
-  // Per soldier: x, y, facing angle, run phase, attack tick (-1 while out of range), troop ID.
+  // Per soldier: x, y, facing angle, run phase, attack tick (-1 moving), troop ID.
+  // While passing, attack tick is -1 minus the start tick and run phase holds the crossing distance.
   data: Float32Array<ArrayBuffer>
 }
 

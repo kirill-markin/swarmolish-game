@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { guard, troop } from '../src/content/creatures.ts'
+import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { maxRank, ranksFor, rewardChoices, upgradeIds } from '../src/progression.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -47,7 +47,9 @@ test('training affects movement, reach and repeated impacts without changing the
 })
 
 test('shields block a share of incoming hits only for infantry', () => {
-  const level = { ...field, buildings: [], guards: [{ x: 0, y: 0, creature: guard }], upgrades: { ...base, shields: maxRank } }
+  // Cover both starting positions even after the archers back away during windup.
+  const creature = resolveGuard(guard.body.maxHp, guard.attacks[0].damage, 36)
+  const level = { ...field, buildings: [], guards: [{ x: 0, y: 0, creature }], upgrades: { ...base, shields: maxRank } }
   for (const kind of [troop.infantry, troop.archer]) {
     const horde = createHorde(level, 2)
     horde.select(kind)

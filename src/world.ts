@@ -21,7 +21,8 @@ export type Snapshot = {
   tick: number
   hits: number
   count: number
-  // Per soldier: x, y, facing angle, run phase, attack tick (-1 moving), troop ID.
+  // Per soldier: x, y, facing angle, run phase, attack tick, troop ID.
+  // Outside attacks (attack tick -1), a negative run phase is the negated tick when the unit stopped.
   // While passing, attack tick is -1 minus the start tick and run phase holds the crossing distance.
   data: Float32Array<ArrayBuffer>
 }
@@ -55,6 +56,7 @@ export type Level = Readonly<{
 export type GuardSnapshot = Readonly<Point & {
   hp: number
   facing: number // Radians, as for infantry.
+  idleTicks: number
   runPhase: number // -1 at rest, otherwise distance along the walk cycle.
   // -1 outside a strike, otherwise 0 through ticks - 1 including recovery.
   attackTick: number

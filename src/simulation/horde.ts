@@ -11,7 +11,7 @@ import { createSiege } from './siege.ts'
 import { createGrid } from './grid.ts'
 import { advanceGuards, createGuards, turns } from './guards.ts'
 import { createPerimeter } from './perimeter.ts'
-import { repairBuildings, repairInterval } from './support.ts'
+import { repairAllowance, repairBuildings, repairInterval } from './support.ts'
 
 // Infantry count consecutive blocked checks. Archers remember when to keep backing up.
 const retreat = -1
@@ -31,6 +31,7 @@ export function createHorde(level: Level, sessionId: number) {
   const siege = fort && createSiege(fort, buildings[fort.keep], abilities)
   const wallHp = siege?.hp ?? []
   const hp = buildings.map(b => b.maxHp)
+  const repairBudget = buildings.map(repairAllowance)
   const burning = buildings.map(() => 0)
   let repairs: Repair[] = []
   const grid = createGrid()
@@ -443,7 +444,7 @@ export function createHorde(level: Level, sessionId: number) {
     }
     // Resolve support after damage so demolition on a deployment or repair tick wins.
     deploy(tick, units)
-    if (tick % repairInterval === 0) repairs = repairBuildings(level, buildings, hp, tick)
+    if (tick % repairInterval === 0) repairs = repairBuildings(level, buildings, hp, repairBudget, tick)
   }
 
   function snapshot(buffer: ArrayBuffer | undefined): GameSnapshot {

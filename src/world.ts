@@ -4,6 +4,7 @@ import { infantry, type Guard, type Troop } from './content/creatures.ts'
 
 export const stepMs = 1000 / 30
 export const radius = infantry.body.radius
+export const eraserRadius = 3 * radius
 export const troopSpacing = 2 * radius + 0.25
 export const towerRadius = 43
 export const projection = 0.72
@@ -75,7 +76,8 @@ export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number }>
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 
-export type GameCommand = Brush | { type: 'select', troop: Troop } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level }
+export type Tool = Troop | 'eraser'
+export type GameCommand = Brush | { type: 'select', tool: Tool } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
   // Keeps followed by all towers, including zeroes for destroyed buildings.
@@ -87,7 +89,7 @@ export type GameSnapshot = Snapshot & {
   arrows: readonly Arrow[]
   shells: readonly Shell[]
   casualties: number // Troops lost since load.
-  rosterRevision: number // Advance on troop death, even if a spawn restores count.
+  rosterRevision: number // Advance on troop removal, even if a spawn restores count.
   // Oldest first, age < deathTicks. Each entry is x, y, faction, tick, explosion flag.
   deaths: Float64Array
 }

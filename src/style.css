@@ -1,6 +1,8 @@
 @import '@fontsource/jersey-10/latin-400.css';
 
 body {
+  --slot: min(60px, 9.5vw - 1.5px, 13vh);
+  --bar-bottom: max(14px, 3vh, env(safe-area-inset-bottom));
   margin: 0;
   background: #749d40;
   color: #fff3ce;
@@ -55,7 +57,7 @@ button:active { transform: translateY(3px); }
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100vw - 28px);
-  bottom: calc(max(14px, 3vh, env(safe-area-inset-bottom)) + 74px);
+  bottom: calc(var(--bar-bottom) + var(--slot) + 16px);
   gap: 14px;
   padding: 8px 22px 9px;
   font-size: clamp(22px, 2.1vw, 30px);
@@ -152,6 +154,17 @@ h2 { font-size: 56px; }
   .stats div div:not([hidden]) { gap: 4px; margin-top: 4px; }
   .stats svg, .stats canvas { width: 1em; height: 1em; }
 }
+@media (max-height: 480px) {
+  body:has(#hint:not(.playing)) h1 { display: none; }
+  #hint {
+    inset: min(10px, 2.5vh) auto auto 10px;
+    transform: none;
+    max-width: calc(100vw - 80px);
+    gap: 8px;
+    padding: 3px 8px;
+    font-size: 19px;
+  }
+}
 @media (max-height: 270px) {
   header { top: 4px; }
   h1 { font-size: 28px; }
@@ -245,6 +258,14 @@ h2 { font-size: 56px; }
 @media (max-width: 1100px), (max-height: 480px) {
   #debug { top: 72px; left: 12px; }
 }
+@media (max-width: 480px) {
+  #debug:has(#debug-levels[hidden]) #debug-handle {
+    font-size: 0;
+    letter-spacing: 0;
+    gap: 0;
+    padding: 6px;
+  }
+}
 
 #cursor:not([data-action=""]) { border: 2px solid #ff5745; background: #d72f3580; }
 #cursor[data-action="Breach"] { border: 2px solid #ffcf52; background: #ffcf5266; }
@@ -264,69 +285,60 @@ h2 { font-size: 56px; }
 }
 #cursor[data-action="Breach"]::after { color: #ffcf52; }
 
+#cursor[data-action="Erase"] { border: 2px solid #fff1ce; background: #fa63534d; }
+#cursor[data-action="Erase"]::after { color: #ff9288; }
+
 #brushes:not([hidden]) {
   position: fixed;
-  bottom: max(14px, 3vh, env(safe-area-inset-bottom));
+  bottom: var(--bar-bottom);
   left: 50%;
   transform: translateX(-50%);
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 12px;
+  display: flex;
+  gap: min(.5vw, 5px);
+  touch-action: none;
 }
 #brushes button {
-  height: 60px;
-  padding: 0 14px 0 8px;
-  gap: 6px;
-  font-size: 24px;
+  position: relative;
+  width: var(--slot);
+  height: var(--slot);
+  border-radius: 2px;
+  cursor: grab;
+  transform: none;
 }
-#brushes canvas { width: 44px; }
+#brushes button:disabled {
+  cursor: default;
+  background: #302734e6;
+  border-color: #775451;
+  box-shadow: inset 0 3px #201d2b, inset 0 -2px #49353c, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
+}
+#brushes button > * { pointer-events: none; }
+#brushes canvas, #brushes svg {
+  width: 82%;
+  margin: 6% 0 0 6%;
+  filter: drop-shadow(0 2px #201d2b);
+}
 #brushes kbd {
+  position: absolute;
+  left: 5%;
+  top: 0;
   font: inherit;
-  color: #e7bd82;
-  background: #201d2b;
-  border: 2px solid #735050;
-  border-radius: 4px;
-  min-width: 22px;
+  font-size: max(13px, var(--slot) * .36);
   line-height: 1;
+  z-index: 1;
 }
+#brushes :disabled kbd { color: #caab91; }
 #brushes [aria-pressed="true"] {
-  background: #624036;
-  border-color: #ffda69;
-  color: #ffda69;
-  box-shadow: inset 0 3px #a6653d, inset 0 -4px #402631, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
-}
-#brushes [aria-pressed="true"] kbd {
-  background: #ffcd55;
+  z-index: 1;
+  color: #ffeb9e;
+  background: #684035;
   border-color: #fff1ae;
-  color: #302734;
-  text-shadow: none;
+  box-shadow: inset 0 3px #a6653d, inset 0 -4px #402631, 0 0 0 2px #ffbd38, 0 0 0 4px #201d2b, 0 5px 0 4px #15172577;
 }
-#brushes button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
-@media (max-width: 460px), (max-height: 600px) {
-  #brushes button { height: 46px; gap: 4px; font-size: 20px; padding: 0 8px; }
-  #brushes canvas { width: 32px; }
-  #brushes kbd { min-width: 17px; }
-  #hint { bottom: calc(max(14px, 3vh, env(safe-area-inset-bottom)) + 58px); }
-}
+#brushes button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+#brushes button.dragging { cursor: grabbing; z-index: 2; }
+#brushes button.drop { background: #805331; border-color: #ffda69; }
 @media (max-height: 380px) {
+  body { --bar-bottom: max(10px, env(safe-area-inset-bottom)); }
   #debug { max-height: calc(100dvh - 144px); }
-}
-@media (max-height: 480px) and (min-width: 520px) {
-  #brushes button { padding: 0 6px; }
-  #brushes:not([hidden]) { left: 14px; transform: none; bottom: 10px; }
-  #hint {
-    bottom: 10px;
-    left: auto;
-    right: 12px;
-    transform: none;
-    max-width: calc(100vw - 324px);
-    white-space: normal;
-    gap: 8px;
-    padding: 4px 8px;
-  }
-}
-@media (max-height: 270px) {
-  #brushes button { height: 30px; }
-  #brushes canvas { width: 26px; }
+  #brushes { z-index: 1; }
 }

@@ -1,4 +1,4 @@
-import { projection, radius, type GameCommand, type Point, type View } from '../world.ts'
+import { eraserRadius, projection, radius, type GameCommand, type Point, type View } from '../world.ts'
 
 export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, preview: (p: Point) => string, send: (cmd: GameCommand) => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
@@ -13,14 +13,19 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
     return { x: e.clientX * w / innerWidth - cx, y: (e.clientY * h / innerHeight - cy) / projection }
   }
   function refresh() {
-    if (hovered) cursor.dataset.action = preview(hovered)
+    if (!hovered) return
+    const action = preview(hovered)
+    cursor.dataset.action = action
+    const size = 2 * (action === 'Erase' ? eraserRadius : radius) * innerWidth / getView().w
+    cursor.style.width = size + 'px'
+    cursor.style.height = size * projection + 'px'
   }
   function track(e: PointerEvent) {
-    const size = 2 * radius * innerWidth / getView().w
     cursor.classList.add('tracking')
     hovered = point(e)
     refresh()
-    cursor.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;width:${size}px;height:${size * projection}px`
+    cursor.style.left = e.clientX + 'px'
+    cursor.style.top = e.clientY + 'px'
   }
   function stop() {
     hovered = undefined

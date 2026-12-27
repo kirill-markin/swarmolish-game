@@ -5,7 +5,8 @@ import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { castleY, infantryAttackFrame, movementFrame, tile } from './troop.ts'
-import { atlas, bar, collapseTiles, directions, flame, guardBar, passOffset, shadow, towerShadow } from './soldier.ts'
+import { atlas, bar, collapseTiles, damageY, directions, flame, guardBar, passOffset, shadow, towerShadow } from './soldier.ts'
+import { damageStage, debris, embers, towerDamageX } from './damage.ts'
 import { armor, guardFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from './rampart.ts'
@@ -85,6 +86,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   gl.useProgram(program)
   const obscured = gl.getUniformLocation(program, 'obscured')
   const sheet = atlas()
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet)
@@ -109,7 +111,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let victoryAt: number | undefined
   let minimumFill = 1
   let sessionId: number | undefined
-  const fallen: number[] = []
+  let lastHp: readonly number[] = []
+  const chippedAt: number[] = []
+  const fallen: (number | undefined)[] = []
   let rows = new Int32Array(0)
   let links = new Int32Array(0)
   let instances = new Float32Array(0)
@@ -193,15 +197,18 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (sessionId !== now.sessionId) {
       sessionId = now.sessionId
       fallen.length = breaches.length = 0
+      lastHp = hp
+      for (const { index } of sites) chippedAt[index] = -Infinity
       victoryAt = undefined
     }
     if (victory) victoryAt ??= time
     const extraTicks = victoryAt === undefined ? 0 : (time - victoryAt) / stepMs
+    const demolitionTime = (now.tick + extraTicks) * stepMs
     const firstDeath = count + guards.length
     const total = firstDeath + deaths.length / deathStride
     if (links.length < total) links = new Int32Array(2 * total)
     const capacity = (2 * count + now.arrows.length + 2 * now.shells.length + 2 * deaths.length / deathStride
-      + 5 * sites.length + 4 * guards.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
+      + 7 * sites.length + 4 * guards.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
@@ -247,11 +254,13 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     // Rubble and shadows stay at ground depth, even during a collapse.
     for (const { x, y, index, tower } of sites) {
       if (hp[index]) {
+        fallen[index] = undefined
         const shade = tower ? towerShadow : shadow
         sprite(x - 72, y - 32, shade.u, shade.v, 144, 68)
         continue
       }
-      const elapsed = time - (fallen[index] ??= time)
+      const start = fallen[index] ??= demolitionTime
+      const elapsed = reducedMotion.matches ? Infinity : demolitionTime - start
       if (tower) {
         const frame = Math.min(towerFrames - 1, 1 + Math.floor(elapsed / 90))
         sprite(x - 72, y - 115, frame * 144, towerY, 144, 152)
@@ -274,8 +283,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       }
       if (hp[fort.keep]) sprite(gate.x - 32, gate.y - 40, 0, gateY, wallTile, gateHeight, gate.y + wallBase)
     }
-    for (const { x, y, index, tower } of sites) {
-      if (hp[index]) sprite(x - 72, y - 115, 0, tower ? towerY : castleY, 144, 152, y + 8)
+    for (const { x, y, index, tower, maxHp } of sites) {
+      if (!hp[index]) continue
+      const stage = damageStage(hp[index], maxHp)
+      const u = stage ? (tower ? towerDamageX : 0) + (stage - 1) * 144 : 0
+      sprite(x - 72, y - 115, u, stage ? damageY : tower ? towerY : castleY, 144, 152, y + 8)
     }
     const actors = used
     for (let row = 0; row < rows.length; row++) {
@@ -344,11 +356,28 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       sprite(Math.round(px) - 10, Math.round(py) - 10, shellX, towerY, 20, 20, origin.y + (y - origin.y) * t, faction.enemy)
     }
     const overlays = used
-    for (const { x, y, index } of sites) {
-      if (!hp[index] || !now.burning[index]) continue
-      const frame = Math.floor(now.tick / 3) % 4
-      sprite(x - 12, y - 59, flame.u + frame * flame.size, flame.v, flame.size, flame.size)
+    for (const { x, y, index, tower, maxHp } of sites) {
+      const current = hp[index], life = lastHp[index]
+      if (!current || current > life || reducedMotion.matches) chippedAt[index] = -Infinity
+      if (!current) continue
+      const stage = damageStage(current, maxHp)
+      if (!reducedMotion.matches && current < life
+        && (now.tick - chippedAt[index] >= 10 || stage > damageStage(life, maxHp))) chippedAt[index] = now.tick
+      const age = Math.floor((now.tick - chippedAt[index]) / 1.5)
+      if (age < debris.frames) {
+        const side = (Math.floor(chippedAt[index] / 10) + index) % 2 ? 1 : -1
+        sprite(x + side * (tower ? 15 : 39) - 32, y - 57, debris.u + age * debris.size, damageY, debris.size, debris.size)
+      }
+      if (stage === 3) {
+        const frame = reducedMotion.matches ? 0 : Math.floor((now.tick + index * 5) / 4) % embers.frames
+        sprite(x + (tower ? 2 : -55), y - 54, embers.u + frame * embers.size, damageY, embers.size, embers.size)
+      }
+      if (now.burning[index]) {
+        const frame = reducedMotion.matches ? 0 : Math.floor(now.tick / 3) % 4
+        sprite(x - 12, y - 59, flame.u + frame * flame.size, flame.v, flame.size, flame.size)
+      }
     }
+    lastHp = hp
     for (let i = 0; i < deaths.length; i += deathStride) {
       if (!deaths[i + 4]) continue
       const age = now.tick - deaths[i + 3] + extraTicks

@@ -1,6 +1,7 @@
 import { bombard } from '../content/bombard.ts'
 import { projection } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
+import { breakTop, chip, crack, paintDamage, stones, towerDamageX } from './damage.ts'
 import { pixels, random } from './pixels.ts'
 
 export const towerY = arrowY + arrowSize
@@ -8,7 +9,8 @@ export const towerFrames = 6
 export const shellX = towerFrames * 144
 export const reach = { u: shellX + 24, size: 2 * bombard.range + 6 }
 
-export function paintBombard({ ctx, oval, box }: ReturnType<typeof pixels>) {
+export function paintBombard(brush: ReturnType<typeof pixels>, damageY: number) {
+  const { ctx, oval, box } = brush
   const tile = pixels(144, 152)
   const ink = '#292237', gold = '#ffbb3c', light = '#ffedbf'
   const stone = ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
@@ -53,6 +55,23 @@ export function paintBombard({ ctx, oval, box }: ReturnType<typeof pixels>) {
     tile.box(x, -44, 7, 3, light)
   }
 
+  const damaged = paintDamage(ctx, tile.canvas, towerDamageX, damageY, [
+    copy => {
+      crack(copy, 58, 83, 1)
+      stones(copy, 62, 124)
+    },
+    copy => {
+      breakTop(copy, 49, [82, 77])
+      crack(copy, 84, 94, -1)
+      stones(copy, 86, 126)
+    },
+    copy => {
+      breakTop(copy, 84, [82, 87])
+      copy.ctx.clearRect(94, 0, 2, 88)
+      breakTop(copy, 49, [89, 84, 80])
+      crack(copy, 69, 78, 1)
+    },
+  ])
   for (let frame = 0; frame < towerFrames; frame++) {
     ctx.save()
     ctx.translate(frame * 144 + 72, towerY + 115)
@@ -66,11 +85,17 @@ export function paintBombard({ ctx, oval, box }: ReturnType<typeof pixels>) {
         box(x, y, 7, 4, stone[rand(4)])
       }
       const drop = frame * frame * 6
-      if (drop < 85) ctx.drawImage(tile.canvas, 0, 0, 144, 127 - drop, -72, -115 + drop, 144, 127 - drop)
-      ctx.globalAlpha = 1 - frame / (towerFrames - 1)
+      if (drop < 85) ctx.drawImage(damaged, 0, 0, 144, 127 - drop, -72, -115 + drop, 144, 127 - drop)
+      const t = frame / (towerFrames - 1)
+      ctx.globalAlpha = Math.min(1, (1 - t) * 2)
       for (let j = 0; j < 16; j++) {
-        const x = rand(52) - 26, y = 6 - rand(10) - frame * rand(10)
-        oval(x, y, 8, 7, j % 2 ? '#ffda81' : '#df904d')
+        const x = (rand(52) - 26) * (.6 + t), y = 6 - rand(10) - frame * rand(10)
+        oval(x, y, 9, 8, '#b37151')
+        oval(x, y - 3, 9, 7, frame < 3 ? '#ffec9b' : '#f6d79d')
+      }
+      for (let j = 0; j < 15; j++) {
+        const x = (rand(110) - 55) * (.2 + t)
+        chip(brush, x, 6 - (27 + rand(31)) * 4 * t * (1 - t))
       }
     }
     ctx.restore()

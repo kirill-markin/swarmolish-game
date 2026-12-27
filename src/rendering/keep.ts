@@ -1,4 +1,5 @@
 import { pixels, random } from './pixels.ts'
+import { breakTop, crack, paintDamage, stones } from './damage.ts'
 
 export function keep(): HTMLCanvasElement {
   const { canvas, box, oval, line } = pixels(144, 152)
@@ -120,6 +121,32 @@ export function keep(): HTMLCanvasElement {
   box(58, 136, 29, 2, '#eed4ac')
   box(56, 138, 33, 2, '#877477')
   return canvas
+}
+
+export function damagedKeep(ctx: CanvasRenderingContext2D, castle: HTMLCanvasElement, v: number) {
+  return paintDamage(ctx, castle, 0, v, [
+    tile => {
+      crack(tile, 25, 88, 1)
+      crack(tile, 95, 98, -1)
+      stones(tile, 31, 129)
+    },
+    tile => {
+      tile.ctx.clearRect(68, 0, 34, 24)
+      tile.ctx.clearRect(0, 0, 17, 85)
+      breakTop(tile, 17, [84, 89, 93, 93, 87, 84])
+      crack(tile, 63, 58, 1)
+      crack(tile, 118, 93, -1)
+      stones(tile, 107, 130)
+    },
+    tile => {
+      tile.ctx.clearRect(35, 0, 70, 57)
+      tile.ctx.clearRect(99, 0, 34, 74)
+      breakTop(tile, 45, [61, 58, 64, 69, 72, 71, 66, 66, 61, 58, 60])
+      breakTop(tile, 100, [77, 80, 84, 81, 76])
+      crack(tile, 51, 96, 1)
+      stones(tile, 57, 136)
+    },
+  ])
 }
 
 export const collapseFrames = 9

@@ -1,7 +1,7 @@
-import { infantry, type Faction } from '../content/creatures.ts'
+import { archer, infantry, troop, troops, type Faction, type Troop } from '../content/creatures.ts'
 import {
   deathStride, deathTicks, isVictory, maxDeaths, radius, stride, towerRadius,
-  type GameSnapshot, type GuardSnapshot, type Level, type Point,
+  type Arrow, type GameSnapshot, type GuardSnapshot, type Level, type Point,
 } from '../world.ts'
 import { assaultSection, protectedGround, span, thickness } from '../fort.ts'
 import { createSiege } from './siege.ts'
@@ -9,7 +9,7 @@ import { createGrid } from './grid.ts'
 import { advanceGuards, createGuards, turns } from './guards.ts'
 import { createPerimeter } from './perimeter.ts'
 
-const { body: { speed }, attacks: [attack] } = infantry
+const bow = archer.attacks[0]
 
 export function createHorde(level: Level, sessionId: number) {
   const { buildings, fort } = level
@@ -20,12 +20,14 @@ export function createHorde(level: Level, sessionId: number) {
   const objectives = [...buildings, ...guards]
   const sizes = [...buildings.map(() => towerRadius), ...level.guards.map(g => g.creature.body.radius)]
   const grid = createGrid()
-  const perimeters = sizes.map(size => createPerimeter(size + radius + attack.trigger))
+  const perimeters = sizes.map(size => createPerimeter(size + radius + infantry.attacks[0].trigger))
   const deaths = new Float64Array(maxDeaths * deathStride)
   let deathLength = 0
   let units = new Float32Array(256 * stride)
   let targets = new Uint8Array(units.length / stride)
   let health = new Float32Array(targets.length)
+  const arrows: Arrow[] = []
+  let selected: Troop = troop.infantry
   let count = 0
   let tick = 0
   let hits = 0
@@ -41,7 +43,8 @@ export function createHorde(level: Level, sessionId: number) {
     return !siege || !hp[fort!.keep] || siege.visible(from, x, y)
   }
 
-  function nearest(x: number, y: number): number {
+  function nearest(x: number, y: number, kind: Troop): number {
+    const { behavior, attacks: [attack] } = troops[kind]
     let keep = -1, guard = -1
     let keepDistance = Infinity, guardDistance = Infinity
     for (let k = 0; k < objectives.length; k++) {
@@ -54,7 +57,7 @@ export function createHorde(level: Level, sessionId: number) {
           keepDistance = squared
           keep = k
         }
-      } else if (squared < guardDistance && (keep < 0 || squared <= infantry.behavior.aggro ** 2)
+      } else if (squared < guardDistance && (keep < 0 || squared <= behavior.aggro ** 2)
         && visible(guards[k - buildings.length], x, y)) {
         guardDistance = squared
         guard = k
@@ -62,9 +65,9 @@ export function createHorde(level: Level, sessionId: number) {
     }
     // A keep between a soldier and a threat is itself a reachable target.
     if (keep < 0) return guard
-    if (guardDistance > infantry.behavior.aggro ** 2) return keep
-    if (guardDistance <= perimeters[guard].reach ** 2) return guard
-    return keepDistance <= perimeters[keep].reach ** 2 ? keep : guard
+    if (guardDistance > behavior.aggro ** 2) return keep
+    if (guardDistance <= (sizes[guard] + radius + attack.trigger) ** 2) return guard
+    return keepDistance <= (sizes[keep] + radius + attack.trigger) ** 2 ? keep : guard
   }
 
   function clearOfEnemies(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
@@ -99,12 +102,13 @@ export function createHorde(level: Level, sessionId: number) {
       health = nextHealth
     }
     grid.insert(units, i, x, y)
-    health[count] = infantry.body.maxHp
+    units[i + 5] = selected
+    health[count] = troops[selected].body.maxHp
     const section = fort && hp[fort.keep] ? assaultSection(fort, wallHp, x, y) : -1
-    targets[count] = section < 0 ? nearest(x, y) : objectives.length + section
+    targets[count] = section < 0 ? nearest(x, y, selected) : objectives.length + section
     const target = section < 0 ? objectives[targets[count]] : fort!.walls[section]
     units[i + 2] = Math.atan2(target.y - y, target.x - x)
-    units[i + 3] = i % 12
+    units[i + 3] = (count * 5) % 12
     units[i + 4] = -1
     count++
   }
@@ -137,19 +141,19 @@ export function createHorde(level: Level, sessionId: number) {
     units.fill(0, last, last + stride)
   }
 
-  function strike(k: number): void {
+  function strike(k: number, damage: number): void {
     hits++
     if (k >= objectives.length) {
-      siege!.damage(k - objectives.length, attack.damage)
+      siege!.damage(k - objectives.length, damage)
       return
     }
     if (k < buildings.length) {
-      hp[k] = Math.max(0, hp[k] - attack.damage)
+      hp[k] = Math.max(0, hp[k] - damage)
       if (!hp[k] && k === fort?.keep) wallHp.fill(0)
     } else {
       const index = k - buildings.length
       const g = guards[index]
-      g.hp = Math.max(0, g.hp - attack.damage)
+      g.hp = Math.max(0, g.hp - damage)
       if (!g.hp) {
         g.attackTick = g.runPhase = -1
         recordDeath(g.x, g.y, level.guards[index].creature.faction)
@@ -168,6 +172,13 @@ export function createHorde(level: Level, sessionId: number) {
       deathLength -= expired
     }
     advanceGuards(level, guards, units, grid, clearOfEnemies, visible, hurt)
+    let landed = 0
+    while (landed < arrows.length && arrows[landed].impact <= tick) {
+      const { target } = arrows[landed++]
+      if (enemyHp(target)) strike(target, bow.damage)
+    }
+    if (landed) arrows.splice(0, landed)
+    if (cleared) return
     for (let k = 0; k < objectives.length; k++) {
       if (enemyHp(k)) perimeters[k].update(grid, units, objectives[k].x, objectives[k].y)
     }
@@ -175,9 +186,11 @@ export function createHorde(level: Level, sessionId: number) {
       const x = units[i]
       const y = units[i + 1]
       const index = i / stride
+      const kind = units[i + 5] as Troop
+      const { body: { speed }, attacks: [attack] } = troops[kind]
       let target = targets[index]
       if (!enemyHp(target) || (target < objectives.length && units[i + 4] < 0 && (index + tick) % 4 === 0)) {
-        target = targets[index] = nearest(x, y)
+        target = targets[index] = nearest(x, y, kind)
         units[i + 4] = -1
       }
       const wall = fort?.walls[target - objectives.length]
@@ -190,13 +203,18 @@ export function createHorde(level: Level, sessionId: number) {
       }
       let distance = Math.sqrt(tx * tx + ty * ty)
       const perimeter = perimeters[target]
-      const reach = wall ? thickness / 2 + radius + attack.trigger : perimeter.reach
-      if (distance <= reach) {
+      const size = wall ? thickness / 2 : sizes[target]
+      if (distance <= size + radius + attack.trigger && (wall || attack.shape === 'single' || visible(goal, x, y))) {
         units[i + 2] = Math.atan2(ty, tx)
         const swing = units[i + 4] < 0 ? index % 6 : (units[i + 4] + 1) % attack.ticks
         units[i + 4] = swing
-        if (swing === attack.impactTick) {
-          strike(target)
+        if (attack.shape === 'arrow') {
+          if (swing === attack.impactTick - attack.flightTicks) {
+            const edge = 1 - size / distance
+            arrows.push({ x, y, toX: x + tx * edge, toY: y + ty * edge, target, impact: tick + attack.flightTicks })
+          }
+        } else if (swing === attack.impactTick) {
+          strike(target, attack.damage)
           if (cleared) return
         }
         continue
@@ -211,7 +229,7 @@ export function createHorde(level: Level, sessionId: number) {
       }
       const dx = (turn ? ty * turn : tx) * speed / distance
       const dy = (turn ? -tx * turn : ty) * speed / distance
-      const side = turn || (i % 2 ? 1 : -1)
+      const side = turn || (index % 2 ? 1 : -1)
       for (const [cos, sin] of turns) {
         const nx = Math.fround(x + dx * cos - dy * sin * side)
         const ny = Math.fround(y + dy * cos + dx * sin * side)
@@ -230,8 +248,13 @@ export function createHorde(level: Level, sessionId: number) {
     storage.set(units)
     return {
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick,
-      guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision: casualties,
+      arrows: arrows.slice(), guards: guards.map(g => ({ ...g })), deaths: deaths.slice(0, deathLength), casualties, rosterRevision: casualties,
     }
   }
-  return { spawn, advance, snapshot, get cleared() { return cleared } }
+
+  function select(kind: Troop): void {
+    selected = kind
+  }
+
+  return { spawn, select, advance, snapshot, get cleared() { return cleared } }
 }

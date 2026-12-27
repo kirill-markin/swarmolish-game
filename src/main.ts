@@ -1,6 +1,6 @@
 import { armyFor, campaign, type Reward } from './progression.ts'
 import { showVictory, victory } from './victory.ts'
-import { assaultSection, protectedGround } from './fort.ts'
+import { breachSection, moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { troop, type Troop } from './content/creatures.ts'
 import { portrait, portraits } from './roster.ts'
 import { bindDebug } from './debug.ts'
@@ -8,7 +8,7 @@ import { generateLevel } from './generation/level.ts'
 import { bindBrush } from './input/brush.ts'
 import { bindDemolitionAudio } from './audio.ts'
 import { createScene } from './rendering/scene.ts'
-import { isVictory, levelViewport, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type View } from './world.ts'
+import { isVictory, levelViewport, radius, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type View } from './world.ts'
 
 function report(message: string) {
   const error = document.querySelector<HTMLElement>('#error')!
@@ -50,6 +50,7 @@ let selected = campaign.roster[0]
 function select(kind: Troop) {
   if (!army.roster.includes(kind)) return
   selected = kind
+  refresh()
   army.roster.forEach((unit, index) => brushes.children[index].setAttribute('aria-pressed', String(kind === unit)))
   send({ type: 'select', troop: kind })
 }
@@ -76,9 +77,12 @@ let received = 0
 
 function preview({ x, y }: Point): string {
   const { fort } = level
-  if (!fort || current?.hp[fort.keep] === 0) return ''
+  if (!fort) return ''
+  const moat = moatGeometry(fort, level.buildings[fort.keep])
+  if (moat && overlapsWater(moat, x, y, radius)) return 'Protected'
+  if (current?.hp[fort.keep] === 0) return ''
   if (protectedGround(level, x, y)) return 'Protected'
-  if (current && assaultSection(fort, current.wallHp, x, y) >= 0) return 'Breach'
+  if (current && breachSection(fort, current.wallHp, x, y, selected) >= 0) return 'Breach'
   return ''
 }
 
@@ -179,7 +183,8 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   previous = current
   current = data
   if (previous && !menu.open) audio.damage(previous.hp, data.hp)
-  if (data.wallHp.some((life, i) => !life && previous?.wallHp[i])) refresh()
+  if (!previous || data.wallHp.some((life, i) => !life && previous?.wallHp[i])
+    || (level.fort && !data.hp[level.fort.keep] && previous.hp[level.fort.keep])) refresh()
   received = performance.now()
   if (data.count !== previous?.count) count.textContent = String(data.count)
   if (data.casualties !== previous?.casualties) {

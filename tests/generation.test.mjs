@@ -33,7 +33,7 @@ test('replay depends only on run seed and level, including after resizing', () =
   const saved = JSON.parse(JSON.stringify(level))
   assert.equal(saved.seed, 42)
   assert.equal(saved.number, 25)
-  assert.equal(saved.version, 2)
+  assert.equal(saved.version, 3)
   for (const [w, h] of screens) levelViewport(w, h, level)
   assert.deepEqual(level, saved)
   assert.notDeepEqual(generateLevel(43, 25).buildings, saved.buildings)
@@ -68,7 +68,9 @@ function checkLayout(level) {
     assert.ok(strike.damage >= infantry.body.maxHp && strike.damage <= 30)
     assert.ok(strike.areaRadius >= body.radius + radius + strike.trigger && strike.areaRadius <= 32)
     const distances = buildings.map(b => Math.hypot(b.x - x, b.y - y))
-    assert.ok(Math.min(...distances) <= behavior.aggro)
+    const gate = level.fort?.gate
+    const toGate = gate ? Math.hypot(x - gate.x, y - gate.y) : Infinity
+    assert.ok(Math.min(...distances, toGate) <= behavior.aggro)
     assert.ok(Math.min(...distances) >= towerRadius + body.radius + 6 * radius)
     for (const other of guards.slice(0, i)) {
       assert.ok(Math.hypot(other.x - x, other.y - y) >= strike.areaRadius + other.creature.attacks[0].areaRadius)

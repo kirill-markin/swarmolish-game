@@ -1,8 +1,9 @@
-import { projection, radius, type GameCommand, type View } from '../world.ts'
+import { projection, radius, type GameCommand, type Point, type View } from '../world.ts'
 
-export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, send: (cmd: GameCommand) => void) {
+export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, preview: (p: Point) => string, send: (cmd: GameCommand) => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
+  let hovered: Point | undefined
 
   function inside(e: PointerEvent) {
     return e.clientX >= 0 && e.clientX < innerWidth && e.clientY >= 0 && e.clientY < innerHeight
@@ -11,7 +12,18 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, send: 
     const { w, h, cx, cy } = getView()
     return { x: e.clientX * w / innerWidth - cx, y: (e.clientY * h / innerHeight - cy) / projection }
   }
+  function refresh() {
+    if (hovered) cursor.dataset.action = preview(hovered)
+  }
+  function track(e: PointerEvent) {
+    const size = 2 * radius * innerWidth / getView().w
+    cursor.classList.add('tracking')
+    hovered = point(e)
+    refresh()
+    cursor.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;width:${size}px;height:${size * projection}px`
+  }
   function stop() {
+    hovered = undefined
     cursor.classList.remove('tracking')
     if (active === null) return
     if (canvas.hasPointerCapture(active)) canvas.releasePointerCapture(active)
@@ -20,6 +32,7 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, send: 
   }
   canvas.onpointerdown = e => {
     if (active !== null || e.button !== 0 || !inside(e)) return
+    track(e)
     canvas.setPointerCapture(e.pointerId)
     active = e.pointerId
     send({ type: 'down', ...point(e) })
@@ -27,9 +40,7 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, send: 
   canvas.onpointermove = e => {
     if (active !== null && active !== e.pointerId) return
     if (!inside(e)) return stop()
-    const size = 2 * radius * innerWidth / getView().w
-    cursor.classList.add('tracking')
-    cursor.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;width:${size}px;height:${size * projection}px`
+    track(e)
     if (active !== e.pointerId) return
     for (const sample of e.getCoalescedEvents?.() ?? []) {
       if (!inside(sample)) return stop()
@@ -47,5 +58,5 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, send: 
     if (active === e.pointerId) stop()
   }
   window.addEventListener('blur', stop)
-  return stop
+  return { stop, refresh }
 }

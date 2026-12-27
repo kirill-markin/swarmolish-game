@@ -1,8 +1,11 @@
 import { armyFor, campaign, type Reward } from './progression.ts'
 import { showVictory, victory } from './victory.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
-import { battleHint, objectives } from './guidance.ts'
+import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
+import { lineTroops, recallLine, rememberLine } from './lesson.ts'
+import { portrait } from './roster.ts'
 import { bombard } from './content/bombard.ts'
+import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { bindDebug } from './debug.ts'
 import { generateLevel } from './generation/level.ts'
@@ -47,9 +50,13 @@ const casualties = document.querySelector('#casualties')!
 const hits = document.querySelector('#hits')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const action = document.querySelector<HTMLElement>('#action')!
-const gesture = document.querySelector<HTMLElement>('#gesture')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
+document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }, (_, i) => {
+  const soldier = portrait(scene.sheet, troop.infantry)
+  soldier.style.animationDelay = i / 4 + 's'
+  return soldier
+}))
 const rewards = new Map<number, Reward>()
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
@@ -57,6 +64,8 @@ const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
 let army = armyFor(campaign, rewards)
 let selected: Tool | undefined
+let lineDrawn = recallLine()
+const teaching = () => !lineDrawn && selected !== 'eraser'
 
 const hotbar = bindHotbar(scene.sheet, tool => {
   selected = tool
@@ -90,7 +99,11 @@ function preview({ x, y }: Point): string {
   return ''
 }
 
-const { stop, refresh } = bindBrush(canvas, () => view, preview, send)
+const { stop, refresh } = bindBrush(canvas, () => view, preview, send, () => {
+  if (lineDrawn) return
+  lineDrawn = true
+  rememberLine()
+})
 const updateDebug = import.meta.env.VITE_DEBUG !== 'false'
   ? bindDebug(() => level, jump, reset, () => load(generateLevel(newSeed(), level.number)))
   : undefined
@@ -111,9 +124,9 @@ function showObjectives() {
   keeps.textContent = String(left.keeps)
   guards.textContent = String(left.guards)
   towers.textContent = String(left.towers)
-  const tip = selected === 'eraser'
-    ? { action: 'Hold or drag to erase troops', detail: 'Select a troop to summon again', kind: undefined }
-    : battleHint(level, current, army.roster, left)
+  const tip = teaching() ? lineHint
+    : selected === 'eraser' ? eraserHint
+      : battleHint(level, current, army.roster, left)
   for (const { kind, row, output, emblem } of supports) {
     row.hidden = !level.towers.some(t => t.kind === kind)
     output.textContent = String(left[kind])
@@ -124,8 +137,7 @@ function showObjectives() {
     }
   }
   signal.hidden = !tip.kind
-  gesture.hidden = level.number !== 1 || selected === 'eraser'
-  action.hidden = !gesture.hidden
+  hint.classList.toggle('lesson', teaching())
   action.textContent = tip.action
   objective.textContent = tip.detail
 }
@@ -213,7 +225,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
       load(next)
     })
   }
-  hint.classList.toggle('playing', data.count > 0 || victory.open)
+  hint.classList.toggle('playing', victory.open || (data.count > 0 && !teaching()))
 }
 
 function render(time: number) {

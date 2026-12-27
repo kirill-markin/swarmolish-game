@@ -95,6 +95,17 @@ const shots = {
 shadow('arrow', { ...empty, ...shots }, -145, 100, 4)
 shadow('shell', { ...empty, ...shots }, 166, 100, 13)
 
+const hit = { ...empty, hp: [400, 120], tick: 1 }
+const repaired = { ...hit, hp: [415, 120], tick: 61 }
+if (pixel(empty, 0, 0, 123)[3]) failures.push('Keep bar visible before combat')
+if (!pixel(hit, 0, 0, 123)[3] || readPixel(180, 0, 80)[3]) failures.push('Hit should reveal only the keep bar')
+if (readPixel(0, 0, 128)[3] || readPixel(0, 0, 119)[3]) failures.push('Keep bar extends beyond its frame')
+pixel(repaired, 0, 0, 123)
+if (!pixel({ ...repaired, tick: 90 }, 0, 0, 123)[3]) failures.push('Repair did not extend keep bar visibility')
+if (pixel({ ...repaired, tick: 140 }, 0, 0, 123)[3]) failures.push('Keep bar remained after combat')
+if (!pixel({ ...repaired, hp: [415, 90], tick: 141 }, 180, 0, 80)[3]) failures.push('Missing damaged tower bar')
+if (pixel({ ...empty, sessionId: 2 }, 180, 0, 80)[3]) failures.push('Tower bar carried over on replay')
+
 const ruins = {
   ...empty, hp: [keep.maxHp, 0],
   wallHp: fort.walls.map(wall => wall.x === 90 && wall.y === 0 ? 0 : fort.maxHp),

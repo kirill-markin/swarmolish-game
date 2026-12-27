@@ -1,8 +1,22 @@
-import { projection, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
-import { atlas, bar, castleY, collapseTiles, directions, shadow, tile } from './soldier.ts'
+import { faction, infantry, type Guard } from '../content/creatures.ts'
+import { deathStride, deathTicks, isVictory, projection, stepMs, stride, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { atlas, bar, castleY, collapseTiles, directions, guardBar, shadow, tile } from './soldier.ts'
+import { armor, guardFrame } from './guard.ts'
+import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { field } from './field.ts'
 
-type Site = Point & { index: number, maxHp: number }
+type Site = Point & { index: number, maxHp: number, barTop: number }
+type Defender = Point & { creature: Guard, barTop: number }
+
+function clearBar(x: number, top: number, other: Site | Defender, meter: typeof bar) {
+  if (Math.abs(x - other.x) >= (meter.width + guardBar.width) / 2 + 6) return top
+  if (top >= other.barTop + meter.height + 7 || top + guardBar.height + 7 <= other.barTop) return top
+  return other.barTop - guardBar.height - 8
+}
+
+function direction(angle: number) {
+  return (Math.round(angle * directions / (2 * Math.PI)) + directions) % directions
+}
 
 const vertex = `#version 300 es
 layout(location=0) in vec2 position;
@@ -13,7 +27,9 @@ uniform vec2 viewport;
 uniform vec2 sheet;
 out vec2 uv;
 out vec2 wall;
+flat out int enemy;
 void main(){
+  enemy = source.x >= ${armor.u}.0 || source.y == ${guardDeath.v}.0 ? 1 : 0;
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   uv = (source + corner * size) / sheet;
   vec2 pixel = position + corner * size;
@@ -26,13 +42,15 @@ const fragment = `#version 300 es
 precision highp float;
 in vec2 uv;
 in vec2 wall;
+flat in highp int enemy;
 uniform sampler2D sprites;
 out vec4 color;
 void main(){
   color = texture(sprites, uv);
   if (wall.x >= 0. && wall.y >= 0. && wall.x < 144. && wall.y < 152.) {
     float covered = texelFetch(sprites, ivec2(wall) + ivec2(0, ${castleY}), 0).a;
-    vec3 tint = mix(color.rgb, vec3(.24, .93, 1.) * color.a, .42);
+    vec3 team = enemy == 0 ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
+    vec3 tint = mix(color.rgb, team * color.a, .42);
     color = mix(color, vec4(tint, color.a) * .52, covered);
   }
 }`
@@ -77,6 +95,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   }
 
   let sites: Site[] = []
+  let defenders: Defender[] = []
+  let victoryAt: number | undefined
   let minimumFill = 1
   let walls: Site[][] = []
   let sessionId: number | undefined
@@ -96,40 +116,98 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     instances[used++] = wall ? y - wall.y + 115 : -h
   }
 
+  function health(x: number, top: number, hp: number, maxHp: number, meter: typeof bar) {
+    const { width, height, u, v } = meter
+    const left = x - width / 2
+    const fill = Math.min(width, Math.max(minimumFill, Math.round(hp * width / maxHp)))
+    sprite(left - 3, top, u, v, width + 6, height + 6)
+    sprite(left, top + 3, u, v + height + 6, fill, height)
+  }
+
+  function drawHealth({ guards, hp }: GameSnapshot) {
+    for (const { x, barTop, index, maxHp } of sites) {
+      if (hp[index] > 0) health(x, barTop, hp[index], maxHp, bar)
+    }
+    for (let i = 0; i < guards.length; i++) {
+      if (guards[i].hp === 0) continue
+      const { x, y, creature } = defenders[i]
+      let top = y - creature.appearance.height - 16
+      // Lift each bar above any already placed bars, including stacked neighbors.
+      let previous: number
+      do {
+        previous = top
+        for (const site of sites) {
+          if (hp[site.index] > 0) top = clearBar(x, top, site, bar)
+        }
+        for (let j = 0; j < i; j++) {
+          if (guards[j].hp > 0) top = clearBar(x, top, defenders[j], guardBar)
+        }
+      } while (top < previous)
+      defenders[i].barTop = top
+      health(x, top, guards[i].hp, creature.body.maxHp, guardBar)
+    }
+  }
+
   function resize(view: View, level: Level): void {
     // Keep the last point of health visible when the map is scaled down.
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
-    sites = level.buildings.map(({ x, y, maxHp }, index) => ({
-      x: Math.round(view.cx + x), y: Math.round(view.cy + y * projection), maxHp, index,
-    }))
+    sites = level.buildings.map(({ x, y, maxHp }, index) => {
+      const row = Math.round(view.cy + y * projection)
+      return { x: Math.round(view.cx + x), y: row, barTop: row - 115 - 16, maxHp, index }
+    })
+    defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature, barTop: 0 }))
     canvas.width = ground.width = view.w
     canvas.height = ground.height = view.h
     background.drawImage(field(view, sites, level.seed), 0, 0)
     rows = new Int32Array(view.h + 64)
-    // Only the walls that can overlap a soldier's feet row need a mask lookup.
+    // Only the walls that can overlap a unit's feet row need a mask lookup.
     walls = Array.from(rows, (_, row) => sites.filter(site => row - 32 >= site.y - 124 && row - 32 < site.y + 8))
     gl.viewport(0, 0, view.w, view.h)
     gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number) {
-    const { data, count, hp } = now
-    const victory = hp.every(value => value === 0)
+    const { data, count, hp, guards, deaths } = now
+    const victory = isVictory(now)
     if (sessionId !== now.sessionId) {
       sessionId = now.sessionId
       fallen.length = 0
+      victoryAt = undefined
     }
-    if (links.length < count) links = new Int32Array(2 * count)
-    const capacity = (2 * count + 4 * sites.length) * 8
+    if (victory) victoryAt ??= time
+    const extraTicks = victoryAt === undefined ? 0 : (time - victoryAt) / stepMs
+    const firstDeath = count + guards.length
+    const total = firstDeath + deaths.length / deathStride
+    if (links.length < total) links = new Int32Array(2 * total)
+    const capacity = (2 * count + 4 * (sites.length + guards.length) + deaths.length / deathStride) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
-    const position = (i: number) => i >= old.count * stride ? data[i] : old.data[i] + (data[i] - old.data[i]) * alpha
-    // Bucket feet by screen row. Keep the rear ranks visible through the walls.
+    const sameSession = old.sessionId === now.sessionId
+    const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
+    const position = (i: number) => i >= shared ? data[i] : old.data[i] + (data[i] - old.data[i]) * alpha
+    // Bucket feet by screen row. Guard indices stay stable even when the infantry compact.
     rows.fill(-1)
-    for (let n = 0; n < count; n++) {
-      const row = Math.round(view.cy + position(n * stride + 1) * projection) + 32
-      if (row < 0 || row >= rows.length) continue
+    function bucket(n: number, y: number) {
+      const row = y + 32
+      if (row < 0 || row >= rows.length) return
       links[n] = rows[row]
       rows[row] = n
+    }
+    for (let n = 0; n < count; n++) {
+      bucket(n, Math.round(view.cy + position(n * stride + 1) * projection))
+    }
+    for (let i = 0; i < guards.length; i++) {
+      const current = guards[i]
+      if (current.hp === 0) continue
+      const prev = sameSession && current.attackTick < 0 ? old.guards[i] : current
+      const defender = defenders[i]
+      defender.x = Math.round(view.cx + prev.x + (current.x - prev.x) * alpha)
+      defender.y = Math.round(view.cy + (prev.y + (current.y - prev.y) * alpha) * projection)
+      bucket(count + i, defender.y)
+    }
+    // Recent deaths are a complete window, including on coalesced snapshots.
+    for (let i = 0; i < deaths.length; i += deathStride) {
+      if (now.tick - deaths[i + 3] + extraTicks >= deathTicks) continue
+      bucket(firstDeath + i / deathStride, Math.round(view.cy + deaths[i + 1] * projection))
     }
     used = 0
     for (const { x, y, index } of sites) {
@@ -144,35 +222,62 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         sprite(x - 72, y - 115, u, v, 144, 152)
       }
     }
+    function wallAt(row: number, x: number, halfWidth: number) {
+      const candidates = walls[row]
+      for (let i = 0; i < candidates.length; i++) {
+        const site = candidates[i]
+        if (hp[site.index] > 0 && Math.abs(x - site.x) < 72 + halfWidth) return site
+      }
+    }
     for (let row = 0; row < rows.length; row++) {
       const y = row - 32
       for (let n = rows[row]; n !== -1; n = links[n]) {
+        if (n >= firstDeath) {
+          const i = (n - firstDeath) * deathStride
+          const age = now.tick - deaths[i + 3] + extraTicks
+          const frame = Math.floor(age * deathFrames / deathTicks)
+          const { v, width, height, feet } = deaths[i + 2] === faction.enemy ? guardDeath : infantryDeath
+          const x = Math.round(view.cx + deaths[i])
+          sprite(x - width / 2, y - feet, frame * width, v, width, height, wallAt(row, x, width / 2))
+          continue
+        }
+        if (n >= count) {
+          const index = n - count
+          const { x, creature } = defenders[index]
+          const state = guards[index]
+          const frame = guardFrame(state, creature.attacks[0], now.tick + index * 7)
+          sprite(x - armor.width / 2, y - armor.feet, armor.u + direction(state.facing) * armor.width,
+            frame * armor.height, armor.width, armor.height, wallAt(row, x, armor.width / 2))
+          continue
+        }
         const i = n * stride
         const x = Math.round(view.cx + position(i))
         if (x < -16 || x > view.w + 16) continue
-        const dir = (Math.round(data[i + 2] * directions / (2 * Math.PI)) + directions) % directions
+        const dir = direction(data[i + 2])
         const swing = data[i + 4]
-        const frame = swing < 0 ? Math.floor(data[i + 3] / 3) : swing < 4 ? 4 : swing < 7 ? 5 : swing < 10 ? 6 : swing < 14 ? 7 : 0
-        const wall = walls[row].find(site => hp[site.index] > 0 && Math.abs(x - site.x) < 88)
-        sprite(x - 16, y - 23, dir * tile, victory ? 0 : frame * tile, tile, tile, wall)
+        const frame = swing < 0 ? Math.max(0, Math.floor(data[i + 3] / 3))
+          : swing < 4 ? 4 : swing < infantry.attacks[0].impactTick ? 5 : swing < 10 ? 6 : swing < 14 ? 7 : 0
+        sprite(x - 16, y - 23, dir * tile, victory ? 0 : frame * tile, tile, tile, wallAt(row, x, 16))
       }
     }
     // Show impacts above the helmets even when the front rank is packed.
     for (let i = 0; !victory && i < count * stride; i += stride) {
-      const age = data[i + 4] - 7
+      const age = data[i + 4] - infantry.attacks[0].impactTick
       if (age < 0 || age > 4) continue
       const angle = data[i + 2]
       const x = view.cx + Math.round(data[i] + Math.cos(angle) * 9)
       const y = view.cy + Math.round((data[i + 1] + Math.sin(angle) * 9) * projection) - 13
       sprite(x - 8, y - 8 - age, 144 + age * 16, castleY, 16, 16)
     }
-    for (const { x, y, index, maxHp } of sites) {
-      if (hp[index] === 0) continue
-      const fill = Math.max(minimumFill, Math.round(hp[index] * bar.width / maxHp))
-      const left = x - bar.width / 2, top = y - 115 - 16
-      sprite(left - 3, top, bar.u, bar.v, bar.width + 6, bar.height + 6)
-      sprite(left, top + 3, bar.u, bar.v + bar.height + 6, fill, bar.height)
+    for (let i = 0; i < guards.length; i++) {
+      if (guards[i].hp === 0) continue
+      const { x, y, creature } = defenders[i]
+      const attack = creature.attacks[0]
+      const frame = ringFrame(guards[i].attackTick, attack)
+      if (frame < 0) continue
+      sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(attack.areaRadius), ring.width, ring.height)
     }
+    drawHealth(now)
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(0, used), gl.STREAM_DRAW)
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, used / 8)

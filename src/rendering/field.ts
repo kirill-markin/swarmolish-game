@@ -1,3 +1,4 @@
+import { castX, castY, shadowInk } from './lighting.ts'
 import { extent } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
 import { projection, type Point, type View } from '../world.ts'
@@ -69,14 +70,14 @@ export function field({ w, h }: View, sites: readonly Point[], seed: number, ent
     box(x, y, 1 + rand(4), 1, rand(2) ? '#faffab2a' : '#3149201c')
   }
   function rock(x: number, y: number, size: number) {
-    oval(x + 1, y + 1, size + 2, 2, '#364b3166')
+    oval(x + castX(size), y + castY(size), size + 1, Math.max(2, Math.round(size / 2)), shadowInk + '60')
     oval(x, y - 1, size, Math.ceil(size * 0.66), '#42534c')
     oval(x, y - 2, size - 1, Math.floor(size * 0.58), '#829285')
     box(x - size + 2, y - Math.floor(size * 0.65) - 1, size, 2, '#c2c7a6')
     box(x + size - 2, y - 2, 2, 3, '#606e67')
   }
   function bush(x: number, y: number, r: number) {
-    oval(x + 2, y + 2, r + 3, Math.floor(r * 0.45), '#38592f88')
+    oval(x + castX(r), y + castY(r), r + 2, Math.floor(r * 0.45), shadowInk + '62')
     const colors = ['#214839','#2c633c','#397e3c','#599b39','#89bb43','#b4d956']
     for (let i = 0; i < 5; i++) {
       const bx = x + (rand(r + 1) - r / 2)
@@ -97,6 +98,7 @@ export function field({ w, h }: View, sites: readonly Point[], seed: number, ent
     if (trail[y * w + x] < 22) continue
     for (let j = 0; j < 3; j++) {
       const px = x + rand(11), py = y + rand(6)
+      box(px + 1, py + 1, 2, 1, shadowInk + '32')
       line(px, py, px + rand(3) - 1, py - 1 - rand(3), rand(2) ? '#619b39' : '#70aa3e', 1)
       box(px - 1, py + 1, 3, 1, '#a7d95a')
     }
@@ -106,6 +108,7 @@ export function field({ w, h }: View, sites: readonly Point[], seed: number, ent
       const petal = ['#fff8cd', '#ffd24a', '#ff9779', '#fbf7d8'][kind - 2]
       for (let j = 0; j < 3; j++) {
         const px = x + rand(10), py = y + rand(6)
+        box(px, py + 3, 3, 1, shadowInk + '48')
         box(px, py, 1, 3, '#42833d')
         box(px - 1, py, 3, 1, petal)
         box(px, py - 1, 1, 2, petal)

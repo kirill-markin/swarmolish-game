@@ -1,3 +1,4 @@
+import { shadowInk } from './lighting.ts'
 import { bombard } from '../content/bombard.ts'
 import { projection } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
@@ -73,7 +74,7 @@ export function paintBombard({ ctx, oval, box }: Brush) {
     if (!frame) ctx.drawImage(tower, -72, -115)
     else {
       const rand = random(232)
-      oval(0, 3, 25, 12, '#58434a99')
+      oval(3, 2, 26, 13, shadowInk + '66')
       for (let j = 0; j < 32; j++) {
         const x = rand(40) - 20, y = rand(16) - 9
         box(x - 1, y - 1, 9, 6, ink)

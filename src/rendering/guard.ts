@@ -89,8 +89,6 @@ function pose(brush: Brush, angle: number, frame: number) {
   const dx = Math.cos(angle), dy = Math.sin(angle)
   const [step, lift, lean, reach, height] = poses[frame]
   const x = dx * lean, y = -24 - lift + dy * lean * projection
-  const r = guard.body.radius
-  oval(0, 0, Math.round(r + 3), Math.round(r * 0.52), '#35213777')
   for (const s of [-1, 1]) {
     const foot = s * (dx * step - dy * 7)
     const ground = s * (dy * step + dx * 6) * projection
@@ -159,7 +157,6 @@ export function paintGuards(brush: Brush, directions: number) {
 export function fallenGuard(brush: Brush, frame: number) {
   const { oval, box, line } = brush
   const drop = [0, 9, 21, 28, 27, 30][frame]
-  oval(0, 0, 20, 6, '#35213777')
   oval(-3, -18 + drop / 2, 16, 11, ink)
   oval(-3, -18 + drop / 2, 14, 9, shade)
   box(-13, -22 + drop / 2, 21, 6, red)

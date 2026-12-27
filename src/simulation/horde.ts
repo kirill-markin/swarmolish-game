@@ -1,6 +1,7 @@
 import { bombard } from '../content/bombard.ts'
 import { createBattery } from './bombard.ts'
-import { archer, infantry, troop, troops, type Faction, type Troop } from '../content/creatures.ts'
+import { baseRanks, trainArmy } from '../progression.ts'
+import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
   deathStride, deathTicks, isVictory, maxDeaths, radius, stride, towerRadius,
   type Arrow, type GameSnapshot, type GuardSnapshot, type Level, type Point,
@@ -11,9 +12,10 @@ import { createGrid } from './grid.ts'
 import { advanceGuards, createGuards, turns } from './guards.ts'
 import { createPerimeter } from './perimeter.ts'
 
-const bow = archer.attacks[0]
-
 export function createHorde(level: Level, sessionId: number) {
+  const { troops, block, siegeRange } = trainArmy(level.upgrades ?? baseRanks)
+  const bow = troops[troop.archer].attacks[0]
+  let shieldCharge = 0
   const { fort } = level
   const buildings = [...level.buildings, ...level.towers]
   const siege = fort && createSiege(fort, buildings[fort.keep])
@@ -51,8 +53,13 @@ export function createHorde(level: Level, sessionId: number) {
     return !siege || !hp[fort!.keep] || siege.visible(from, x, y)
   }
 
+  function reach(kind: Troop, target: number): number {
+    const structure = target < buildings.length || target >= objectives.length
+    return kind === troop.archer && structure ? siegeRange : troops[kind].attacks[0].trigger
+  }
+
   function nearest(x: number, y: number, kind: Troop): number {
-    const { behavior, attacks: [attack] } = troops[kind]
+    const { behavior } = troops[kind]
     let building = -1, guard = -1
     let buildingDistance = Infinity, guardDistance = Infinity
     for (let k = 0; k < objectives.length; k++) {
@@ -74,8 +81,8 @@ export function createHorde(level: Level, sessionId: number) {
     // A building between a soldier and a threat is itself a reachable target.
     if (building < 0) return guard
     if (guardDistance > behavior.aggro ** 2) return building
-    if (guardDistance <= (sizes[guard] + radius + attack.trigger) ** 2) return guard
-    return buildingDistance <= (sizes[building] + radius + attack.trigger) ** 2 ? building : guard
+    if (guardDistance <= (sizes[guard] + radius + reach(kind, guard)) ** 2) return guard
+    return buildingDistance <= (sizes[building] + radius + reach(kind, building)) ** 2 ? building : guard
   }
 
   function clearOfEnemies(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
@@ -135,6 +142,13 @@ export function createHorde(level: Level, sessionId: number) {
 
   function hurt(i: number, damage: number): void {
     const index = i / stride
+    if (block && units[i + 5] === troop.infantry) {
+      shieldCharge += block
+      if (shieldCharge >= 100) {
+        shieldCharge -= 100
+        return
+      }
+    }
     health[index] -= damage
     if (health[index] > 0) return
     casualties++
@@ -213,7 +227,7 @@ export function createHorde(level: Level, sessionId: number) {
       let distance = Math.sqrt(tx * tx + ty * ty)
       const perimeter = perimeters[target]
       const size = wall ? thickness / 2 : sizes[target]
-      if (distance <= size + radius + attack.trigger && (wall || attack.shape === 'single' || visible(goal, x, y))) {
+      if (distance <= size + radius + reach(kind, target) && (wall || attack.shape === 'single' || visible(goal, x, y))) {
         units[i + 2] = Math.atan2(ty, tx)
         const swing = units[i + 4] < 0 ? index % 6 : (units[i + 4] + 1) % attack.ticks
         units[i + 4] = swing

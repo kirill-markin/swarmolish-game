@@ -1,7 +1,8 @@
 import { lands, races, type Race } from './content/races.ts'
 import { armyFor, plans, victoryPoints, type Reward } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
-import { showVictory, victory } from './victory.ts'
+import { showTree } from './victory.ts'
+import { bindCampaign, campaign } from './campaign.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
 import { lineTroops, recallLine, rememberLine } from './lesson.ts'
@@ -9,7 +10,7 @@ import { portrait } from './roster.ts'
 import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { bindDebug } from './debug.ts'
-import { locations, type Location } from './generation/campaign.ts'
+import { battlefield, createKingdom, type Location } from './generation/campaign.ts'
 import { generateLevel } from './generation/level.ts'
 import { obstruction } from './terrain.ts'
 import { bindCamera } from './input/camera.ts'
@@ -36,7 +37,8 @@ const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#gr
 const audio = bindBattleAudio()
 const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2d')!
 icon.drawImage(scene.sheet, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
-const number = document.querySelector('#level')!
+const battleTitle = document.querySelector('#menu-title')!
+const withdraw = document.querySelector<HTMLButtonElement>('#withdraw')!
 const keeps = document.querySelector('#keeps')!
 const guards = document.querySelector('#guards')!
 const towers = document.querySelector('#towers')!
@@ -62,9 +64,13 @@ document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }
   return soldier
 }))
 let rewards = new Map<number, Reward>()
-let unspent: number[] = []
-let run: number
-let trail: Location[]
+let unspent: readonly number[] = []
+let mastered = false
+const kingdom = createKingdom(newSeed())
+const owned = new Map<number, Location>()
+let site = kingdom.capital
+let lastVictory = site
+const showMap = bindCampaign(kingdom, owned, train)
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
@@ -121,7 +127,7 @@ function preview({ x, y }: Point): string {
   return ''
 }
 
-const camera = bindCamera(canvas, () => menu.open || victory.open, next => {
+const camera = bindCamera(canvas, () => menu.open || !campaign.hidden, next => {
   view = next
   scene.pan(view)
   moved()
@@ -132,7 +138,7 @@ const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, send, ()
   rememberLine()
 })
 const updateDebug = import.meta.env.VITE_DEBUG !== 'false'
-  ? bindDebug(() => level, jump, reset, () => start(newSeed(), level.number),
+  ? bindDebug(() => level, jump, reset, () => load(generateLevel(newSeed(), level.number)),
     setting => load(generateLevel(level.seed, level.number, setting)))
   : undefined
 
@@ -181,16 +187,17 @@ function load(next: Level) {
   if (previous) recycle(previous)
   if (current) recycle(current)
   previous = current = undefined
-  number.textContent = String(level.number)
+  battleTitle.textContent = site.name
+  withdraw.hidden = owned.size === 0
   const spec = races[level.race]
-  document.querySelector('#battlefield')!.textContent = trail.at(-1)!.name + ' · ' + spec.name + ' · ' + lands[level.biome]
+  document.querySelector('#battlefield')!.textContent = 'Difficulty ' + level.number + ' · ' + spec.name + ' · ' + lands[level.biome]
   document.querySelector('#defenders')!.textContent = spec.defenders
     .filter((_, tier) => level.guards.some(g => g.creature.tier === tier)).map(d => d.name).join(' · ')
   count.textContent = casualties.textContent = hits.textContent = '0'
-  hotbar.show(army.roster, level.number)
+  hotbar.show(army.roster, site.id)
   hint.classList.remove('playing')
   menu.close()
-  victory.close()
+  campaign.hidden = true
   updateDebug?.()
 }
 
@@ -198,14 +205,37 @@ function reset() {
   load(level)
 }
 
-function start(seed: number, number: number) {
-  run = seed
-  trail = [locations(run, number)[0]]
-  load(generateLevel(seed, number))
+function jump(number: number) {
+  load(generateLevel(level.seed, number))
 }
 
-function jump(number: number) {
-  start(level.seed, number)
+function showPoints() {
+  document.querySelector('#points')!.textContent = String(unspent.length)
+}
+
+function train(destination: Location | undefined) {
+  showTree(destination, race, rewards, unspent, scene.sheet, (faction, prepared) => {
+    race = faction
+    rewards = prepared.draft
+    unspent = prepared.remaining
+    mastered = prepared.complete
+    showPoints()
+    if (destination) {
+      site = destination
+      load(battlefield(site))
+    }
+  })
+}
+
+function returnToMap() {
+  stop()
+  menu.close()
+  canvas.inert = true
+  hotbar.hide()
+  spells.hide()
+  hint.classList.add('playing')
+  showPoints()
+  showMap(lastVictory)
 }
 
 function openMenu() {
@@ -218,15 +248,24 @@ function openMenu() {
 document.querySelector('#gear')!.addEventListener('click', openMenu)
 document.querySelector('#resume')!.addEventListener('click', () => menu.close())
 menu.onclose = () => {
-  if (!menu.open) send({ type: 'resume' })
+  if (!menu.open && campaign.hidden) send({ type: 'resume' })
 }
 document.querySelector('#reset')!.addEventListener('click', reset)
-document.querySelector('#replay')!.addEventListener('click', reset)
+withdraw.onclick = () => {
+  campaign.classList.remove('conquest')
+  returnToMap()
+}
+document.querySelector('#upgrades')!.addEventListener('click', () => train(undefined))
+document.querySelector('#replay')!.addEventListener('click', () => {
+  site = lastVictory
+  load(battlefield(site))
+})
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
+  if (!campaign.hidden) return
   if (e.code === 'KeyR') reset()
-  if (menu.open || victory.open || e.shiftKey) return
+  if (menu.open || e.shiftKey) return
   if (e.code === 'Escape') {
     e.preventDefault()
     openMenu()
@@ -238,7 +277,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('resize', resize)
 
 worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
-  if (data.sessionId !== sessionId) return recycle(data)
+  if (data.sessionId !== sessionId || !campaign.hidden) return recycle(data)
   if (previous) recycle(previous)
   previous = current
   current = data
@@ -256,32 +295,26 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (data.count !== previous?.count) count.textContent = String(data.count)
   if (data.casualties !== previous?.casualties) casualties.textContent = String(data.casualties)
   if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
-  if (!victory.open && isVictory(data)) {
-    stop()
-    menu.close()
-    canvas.inert = true
-    hotbar.hide()
-    spells.hide()
-    const points = victoryPoints(level.number, rewards, unspent)
-    showVictory(run, trail, race, rewards, points, scene.sheet, (site, next, faction, army) => {
-      trail.push(site)
-      race = faction
-      rewards = army.draft
-      unspent = army.remaining
-      load(next)
-    })
+  if (isVictory(data)) {
+    if (!owned.has(site.id)) {
+      owned.set(site.id, site)
+      if (!mastered) unspent = victoryPoints(site.id, rewards, unspent)
+    }
+    lastVictory = site
+    campaign.classList.add('conquest')
+    returnToMap()
   }
-  hint.classList.toggle('playing', victory.open || (data.count > 0 && !teaching()))
+  hint.classList.toggle('playing', !campaign.hidden || (data.count > 0 && !teaching()))
 }
 
 function render(time: number) {
   camera.update(time)
-  if (current) {
+  if (current && (campaign.hidden || time - received < 850)) {
     const alpha = Math.min(1, Math.max(0, (time - received) / stepMs))
     scene.draw(view, previous ?? current, current, alpha, time)
   }
   requestAnimationFrame(render)
 }
 
-start(newSeed(), 1)
+load(battlefield(site))
 requestAnimationFrame(render)

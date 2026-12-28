@@ -1,4 +1,5 @@
-import type { Location } from '../generation/campaign.ts'
+import { connected, rowHeight, spacing, type Kingdom, type Location } from '../generation/campaign.ts'
+import { grain, paint, tone } from './contour.ts'
 import { pixels, random } from './pixels.ts'
 
 type Ink = ReturnType<typeof pixels>
@@ -25,60 +26,114 @@ function peak({ box, oval }: Ink, x: number, y: number, size: number, lava: bool
   }
 }
 
-// Each strip meets the next at a crossroads halfway between the coasts.
-export function paintRegion(seed: number, sites: Location[], conquered: number | undefined, first: boolean) {
-  const roll = random(seed ^ Math.imul(sites[0].number, 0x85ebca6b))
-  const ink = pixels(320, 84)
-  const { box, oval, canvas } = ink
-  const shores = [roll(628) / 100, roll(628) / 100]
-  const bands = ['#297e99', '#43a5ae', '#ade6cc', '#dbc580', '#829a45', '#92b852']
-  box(0, 0, 320, 84, '#21648a')
-  for (let y = 0; y < 84; y++) {
-    const [left, right] = shores.map(phase => Math.round(34 + Math.sin(y * Math.PI / 84)
-      * (22 * Math.sin(phase + y / 16) + 6 * Math.sin(y / 4) + roll(5))))
-    for (const [i, offset] of [15, 8, 3, 2, -2, -5].entries()) {
-      box(left - offset, y, 320 - left - right + offset * 2, 1, bands[i])
-    }
-    for (const x of [roll(left), 320 - roll(right)]) box(x, y, 2 + roll(5), 1, '#abeee957')
-    for (const site of sites) {
-      if (site.biome !== 'inferno') continue
-      const spread = 65 * Math.sin(Math.PI * y / 84) ** .55
-      const center = site.x * 3.2 + 8 * Math.sin(y / 7)
-      const start = Math.max(left + 5, center - spread + roll(5))
-      const end = Math.min(315 - right, center + spread - roll(5))
-      if (end <= start) continue
-      box(start, y, end - start, 1, '#b46943')
-      if (end - start > 20) box(start + 5, y, end - start - 10, 1, '#824041')
-      if (end - start > 60) box(center + 26 * Math.sin(y / 9), y, 1 + roll(3), 1, '#ff863d')
-    }
-  }
-  for (let i = 0; i < 410; i++) box(61 + roll(198), roll(84), 1 + roll(3), 1, roll(2) ? '#fff68a44' : '#243a373d')
-  for (let i = 0; i < 13; i++) {
-    const x = 68 + roll(185), y = 17 + roll(62)
-    const lava = sites.some(site => site.biome === 'inferno' && Math.abs(site.x * 3.2 - x) < 52)
-    if (lava || roll(4) === 0) peak(ink, x, y, 8 + roll(8), lava)
-    else for (let j = 0; j < 5; j++) pine(ink, x + roll(17) - 8, y + j - 2, 4 + roll(3))
-  }
-  for (const site of sites) {
-    const x = site.x * 3.2, y = site.y * .84
-    const active = conquered === undefined || conquered === site.seed
-    for (const direction of first ? [-1] : [-1, 1]) {
-      const bend = roll(25) - 12
-      const path = Array.from({ length: 121 }, (_, i) => {
-        const t = i / 120
-        return [x + (160 - x) * t + bend * Math.sin(t * Math.PI * 2),
-          y + (direction < 0 ? -y : 84 - y) * t + 3 * Math.sin(t * Math.PI * 2)]
-      })
-      for (const [r, color] of (active ? ['#735033', '#c78545', '#ffe196'] : ['#59713c', '#9c994f']).entries()) {
-        for (const [px, py] of path) oval(px, py, 3 - r, 3 - r, color)
+const grass = [0x568447, 0x679846, 0x77a846, 0x89b74c, 0x99c156, 0xaace61, 0xb4d871]
+const ash = [0x462d40, 0x5b3545, 0x6a3a47, 0x79404a, 0x894549, 0x9b5048, 0xaf5b45]
+const chunk = 256
+
+export function landscape(world: Kingdom) {
+  const noise = grain(world.seed)
+  function tile(left: number, top: number) {
+    const ink = pixels(chunk, chunk)
+    const image = ink.ctx.createImageData(chunk, chunk)
+    for (let j = 0; j < chunk; j++) {
+      const y = top + j
+      for (let i = 0; i < chunk; i++) {
+        const x = left + i
+        const heat = world.heat(x, y)
+        const fine = noise(x / 4, y / 3)
+        const elevation = noise(x / 54, y / 46) + .36 * noise(x / 17, y / 12) + .11 * fine
+        const texture = 3.6 + 2.4 * elevation + fine + .55 * noise(x, y)
+        // Keep a dry clearing around the possible settlement positions.
+        const row = Math.round(y / rowHeight)
+        const dx = (x / spacing - (row & 1) / 2)
+        const dry = Math.hypot((dx - Math.round(dx)) * spacing, y - row * rowHeight)
+        const depth = Math.min(-elevation - .64, (dry - 31) / 17, Math.abs(heat) - .045)
+        const color = depth > 0 ? heat > 0
+          ? depth < .06 ? 0x442438 : depth < .13 ? 0xfc5424 : fine > .4 ? 0xffca45 : 0xff8826
+          : depth < .06 ? 0xd7c272 : depth < .1 ? 0xb8dcab : depth < .18 ? 0x4ab5aa : depth < .32 ? 0x2d99ac : 0x277796
+          : Math.abs(heat) < .045 ? 0xb8894e : tone(heat > 0 ? ash : grass, texture)
+        paint(image, i, j, color)
       }
     }
+    ink.ctx.putImageData(image, 0, 0)
+    // Regenerate the same fringe in adjoining tiles for trees and peaks straddling a seam.
+    for (let y = top - 8; y < top + chunk + 24; y += 8) {
+      for (let x = left - 24; x < left + chunk + 16; x += 8) {
+        const roll = random(world.seed ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663))
+        const px = x + roll(8), py = y + roll(8)
+        const lava = world.heat(px, py) > 0
+        const high = noise(px / 54, py / 46)
+        if (high < -.25) continue
+        if (high > .63 && roll(3)) peak(ink, px - left, py - top, 7 + roll(9), lava)
+        else if (noise(px / 29 + 75, py / 26) > .21 && roll(5)) {
+          if (lava) peak(ink, px - left, py - top, 3 + roll(5), true)
+          else pine(ink, px - left, py - top, 4 + roll(3))
+        } else if (roll(4) === 0) {
+          ink.box(px - left, py - top, 2, 1, lava ? '#ff9258' : '#f9eb98')
+        }
+      }
+    }
+    const canvas = ink.canvas
+    canvas.style.left = left + 'px'
+    canvas.style.top = top + 'px'
+    return canvas
   }
-  canvas.setAttribute('aria-hidden', 'true')
-  return canvas
+
+  const cache = new Map<string, HTMLCanvasElement>()
+  return (left: number, top: number, right: number, bottom: number) => {
+    const tiles = []
+    const visible = new Set<string>()
+    for (let y = Math.floor(top / chunk) * chunk; y <= bottom; y += chunk) {
+      for (let x = Math.floor(left / chunk) * chunk; x <= right; x += chunk) {
+        const key = x + ',' + y
+        visible.add(key)
+        if (!cache.has(key)) cache.set(key, tile(x, y))
+        tiles.push(cache.get(key)!)
+      }
+    }
+    for (const key of cache.keys()) if (!visible.has(key)) cache.delete(key)
+    return tiles
+  }
 }
 
-export function marker({ race, number }: Location, cleared: boolean) {
+export function routes(world: Kingdom, sites: Location[], owned: ReadonlyMap<number, Location>, targets: Set<number>) {
+  let territory = '', border = '', roads = '', open = '', taken = ''
+  for (const site of sites) {
+    const { x, y, id } = site
+    const neighbors = world.neighbors(site)
+    if (owned.has(id)) {
+      const corners = neighbors.map((a, i) => {
+        const b = neighbors[(i + 1) % 6]
+        return Math.round((x + a.x + b.x) / 3) + ',' + Math.round((y + a.y + b.y) / 3)
+      })
+      territory += 'M' + corners.join('L') + 'Z'
+      neighbors.forEach((neighbor, i) => {
+        if (!owned.has(neighbor.id)) border += 'M' + corners[(i + 5) % 6] + 'L' + corners[i]
+      })
+    }
+    for (const other of neighbors) {
+      if (id > other.id || !connected(site, other)) continue
+      const roll = random(site.seed ^ other.seed)
+      const dx = other.x - x, dy = other.y - y
+      const bend = () => roll(37) - 18
+      const path = `M${x},${y}c${dx / 3 + bend()},${dy / 3 + bend()} ${dx * 2 / 3 + bend()},${dy * 2 / 3 + bend()} ${dx},${dy}`
+      if (owned.has(id) && owned.has(other.id)) taken += path
+      else if ((owned.has(id) && targets.has(other.id)) || (owned.has(other.id) && targets.has(id))) open += path
+      else roads += path
+    }
+  }
+  return `<path fill="#24dab855" d="${territory}"/>
+    <path stroke="#105958" stroke-width="3" d="${border}"/>
+    <path stroke="#7fffea" stroke-width="1.5" d="${border}"/>
+    <path stroke="#562c2d99" stroke-width="4" d="${roads}"/>
+    <path stroke="#dbaf74" stroke-width="2" d="${roads}"/>
+    <path stroke="#62373a" stroke-width="6" d="${open}${taken}"/>
+    <path stroke="#ffda71" stroke-width="4" d="${open}"/>
+    <path stroke="#fff9cd" stroke-width="2" stroke-dasharray="3 6" d="${open}"/>
+    <path stroke="#73ffe1" stroke-width="3" d="${taken}"/>`
+}
+
+export function marker({ race, difficulty }: Location, cleared: boolean) {
   const { box, oval, canvas } = pixels(40, 36)
   const demon = race === 'demons'
   const roof = cleared ? '#20b69d' : demon ? '#f65d29' : '#e13735'
@@ -102,7 +157,12 @@ export function marker({ race, number }: Location, cleared: boolean) {
     box(x - 1, y + 4, 3, 4, edge)
   }
   tower(20, 18, 8)
-  if (number >= 3) for (const x of [8, 32]) tower(x, number < 5 ? 23 : 19, 5)
+  if (difficulty >= 3) for (const x of [8, 32]) tower(x, difficulty < 5 ? 23 : 19, 5)
+  if (demon) for (const x of [6, 32]) {
+    box(x, 13, 2, 9, edge)
+    box(x, 13, 1, 5, '#ff973d')
+  }
+  if (difficulty >= 7) for (const x of [3, 10, 26, 33]) box(x, 23, 4, 3, wall)
   box(16, 25, 9, 7, edge)
   box(18, 23, 5, 2, edge)
   box(18, 26, 5, 4, cleared ? '#52edc9' : '#8a4331')

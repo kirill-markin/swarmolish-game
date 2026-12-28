@@ -1,92 +1,119 @@
-import { races } from './content/races.ts'
-import { emblem } from './emblems.ts'
-import { locations, type Location } from './generation/campaign.ts'
-import { generateLevel } from './generation/level.ts'
-import { marker, paintRegion } from './rendering/campaign.ts'
-import type { Level } from './world.ts'
+import { lands, races } from './content/races.ts'
+import { frontier, rowHeight, spacing, type Kingdom, type Location } from './generation/campaign.ts'
+import { bindAtlas, type AtlasView } from './input/atlas.ts'
+import { landscape, marker, routes } from './rendering/campaign.ts'
 import './campaign.css'
 
-const regions = document.querySelector<HTMLElement>('#regions')!
-const title = document.querySelector('#campaign-title')!
-const instruction = document.querySelector('#destination')!
+export const campaign = document.querySelector<HTMLElement>('#campaign')!
+const surface = campaign.querySelector<HTMLElement>('#atlas')!
+const plane = campaign.querySelector<HTMLElement>('#plane')!
+const terrain = campaign.querySelector('#lands')!
+const roads = campaign.querySelector('#roads')!
+const settlements = campaign.querySelector('#settlements')!
+const status = campaign.querySelector('#territory')!
+const prompt = campaign.querySelector('#mission')!
+const summary = campaign.querySelector<HTMLElement>('#scout')!
 
-function scout(level: Level) {
-  const { buildings, name } = races[level.race]
-  const side = (x: number) => x < 0 ? 'West' : 'East'
-  if (level.number === 2) {
-    return side(level.guards[0].x) + ' guard · ' + (level.towers[0].kind === 'mill' ? 'Mill' : 'House')
+export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, choose: (site: Location) => void) {
+  const tiles = landscape(world)
+  const buttons = new Map<number, HTMLButtonElement>()
+  let bounds = ''
+  let edge = frontier(world, owned)
+
+  function spot(site: Location) {
+    const taken = owned.has(site.id)
+    const open = edge.targets.has(site.id)
+    const button = document.createElement('button')
+    button.className = 'location ' + (taken ? 'captured' : open ? 'reachable' : 'remote')
+    button.style.left = site.x + 'px'
+    button.style.top = site.y + 'px'
+    button.dataset.site = String(site.id)
+    button.dataset.difficulty = String(site.difficulty)
+    const state = taken ? 'In your kingdom' : open ? 'Attack' : edge.required.length ? 'Secure both outposts first' : 'Capture a neighbor by road'
+    const detail = site.name + ' · Difficulty ' + site.difficulty + ' · ' + races[site.race].name + ' · ' + lands[site.biome]
+    button.ariaLabel = detail + ' · ' + state
+    if (!open) {
+      button.ariaDisabled = 'true'
+      button.tabIndex = -1
+    }
+    const label = document.createElement('span')
+    label.innerHTML = `<strong>${site.difficulty}</strong><span>${site.name}</span>`
+    button.append(marker(site, taken), label)
+    const inspect = () => {
+      summary.textContent = detail + ' · ' + state
+      summary.hidden = false
+    }
+    button.onpointerenter = e => {
+      if (!e.buttons && e.pointerType === 'mouse') inspect()
+    }
+    button.onfocus = () => {
+      if (!button.matches(':focus-visible')) return
+      const rect = button.getBoundingClientRect()
+      if (rect.left < 0 || rect.top < 80 || rect.right > innerWidth || rect.bottom > innerHeight - 80) focus(site)
+      inspect()
+    }
+    button.onblur = button.onpointerleave = () => { summary.hidden = true }
+    button.onclick = () => {
+      if (open) {
+        summary.hidden = true
+        choose(site)
+      } else inspect()
+    }
+    return button
   }
-  if (level.fort) return name + ' · ' + side(level.fort.gate.x) + ' gate'
-  const feature = level.towers.find(t => t.kind && ['arsenal', 'workshop', 'barracks', 'hospital'].includes(t.kind))
-  if (feature?.kind) return name + ' · ' + buildings[feature.kind]
-  if (level.guards.length) return name + ' · ' + side(level.guards[0].x) + ' guard'
-  return name + ' · ' + level.buildings.length + ' keeps'
-}
 
-export function showMap(run: number, trail: readonly Location[], choose: (site: Location, battle: Level) => void) {
-  const current = trail.at(-1)!
-  const next = current.number + 1
-  title.textContent = 'Victory! Level ' + current.number
-  instruction.textContent = Number.isSafeInteger(next) ? 'Choose a destination for level ' + next : 'Last level reached'
-  regions.replaceChildren()
-
-  function region(number: number, cleared?: Location) {
-    const sites = locations(run, number)
-    const row = document.createElement('div')
-    row.className = 'region'
-    if (number > next) row.classList.add('distant')
-    row.append(paintRegion(run, sites, cleared?.seed, number === trail[0].number))
-    for (const site of sites) {
-      const won = cleared?.seed === site.seed
-      const spot = document.createElement(number === next ? 'button' : 'div')
-      spot.className = 'location'
-      spot.style.left = site.x + '%'
-      spot.style.top = site.y + '%'
-      spot.append(marker(won ? cleared : site, won))
-      const label = document.createElement('span')
-      label.textContent = site.name
-      spot.append(label)
-      if (number === next) {
-        const battle = generateLevel(site.seed, number)
-        const info = document.createElement('small')
-        info.textContent = scout(battle)
-        label.append(info)
-        spot.dataset.seed = String(site.seed)
-        spot.onclick = () => choose(site, battle)
-      } else {
-        label.prepend(number + ' · ')
-        if (won) {
-          spot.classList.add('captured')
-          spot.ariaLabel = 'Cleared ' + label.textContent
-          label.insertAdjacentHTML('afterbegin', emblem('owned'))
-        } else if (cleared) spot.classList.add('bypassed')
-        else label.insertAdjacentHTML('afterbegin', emblem('locked'))
+  function draw({ x, y, zoom }: AtlasView) {
+    if (campaign.hidden) return
+    plane.style.transform = `scale(${zoom}) translate(${-x}px, ${-y}px)`
+    plane.style.setProperty('--pin', String(Math.min(1, 2.4 / zoom)))
+    plane.classList.toggle('overview', zoom < 1.65)
+    const halfWidth = innerWidth / (2 * zoom), halfHeight = innerHeight / (2 * zoom)
+    const west = Math.floor((x - halfWidth) / spacing) - 1
+    const east = Math.ceil((x + halfWidth) / spacing) + 1
+    const north = Math.floor((y - halfHeight) / rowHeight) - 1
+    const south = Math.ceil((y + halfHeight) / rowHeight) + 1
+    const key = [west, east, north, south].join(',')
+    if (key === bounds) return
+    bounds = key
+    terrain.replaceChildren(...tiles(west * spacing, north * rowHeight, east * spacing, south * rowHeight))
+    const sites: Location[] = []
+    const visible = new Set<number>()
+    for (let row = north; row <= south; row++) {
+      for (let col = west; col <= east; col++) {
+        const site = world.at(col, row)
+        sites.push(site)
+        visible.add(site.id)
+        if (!buttons.has(site.id)) {
+          const button = spot(site)
+          buttons.set(site.id, button)
+          settlements.append(button)
+        }
       }
-      row.append(spot)
     }
-    regions.append(row)
+    for (const [id, button] of buttons) {
+      if (!visible.has(id)) {
+        if (button === document.activeElement) surface.focus({ preventScroll: true })
+        button.remove()
+        buttons.delete(id)
+      }
+    }
+    roads.innerHTML = routes(world, sites, owned, edge.targets)
   }
 
-  if (Number.isSafeInteger(next + 1)) region(next + 1)
-  if (Number.isSafeInteger(next)) region(next)
-  let index = trail.length
-  function history() {
-    const end = Math.max(0, index - 6)
-    while (index > end) {
-      const site = trail[--index]
-      region(site.number, site)
-    }
-    if (index) {
-      const earlier = document.createElement('button')
-      earlier.className = 'panel earlier'
-      earlier.textContent = 'Earlier battles'
-      earlier.onclick = () => {
-        earlier.remove()
-        history()
-      }
-      regions.append(earlier)
-    }
+  surface.addEventListener('pointerdown', () => { summary.hidden = true })
+  const focus = bindAtlas(surface, draw)
+  return (last: Location) => {
+    campaign.hidden = false
+    edge = frontier(world, owned)
+    status.textContent = owned.size + (owned.size === 1 ? ' settlement' : ' settlements')
+    prompt.textContent = edge.required.length
+      ? 'Secure both outposts · ' + (2 - edge.required.length) + '/2'
+      : 'Follow a gold road to expand'
+    summary.hidden = true
+    bounds = ''
+    buttons.clear()
+    settlements.replaceChildren()
+    focus(edge.required.length ? world.capital : last)
+    surface.focus({ preventScroll: true })
   }
-  history()
-  regions.scrollTop = 0
 }

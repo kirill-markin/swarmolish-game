@@ -19,7 +19,7 @@ For future opponents and player builds, generate compatible combinations of spec
 - Treat each session as a tactical puzzle on one generated map. Win only when every enemy unit, building and fortification on the map has been destroyed.
 - Infantry approaching a fortified keep use a nearby gate or gap. Otherwise they automatically attack the dry wall ahead for a quarter of their normal damage. Reserve fast wall demolition for future siege units. Destroying the keep collapses all remaining sections, so the player never has to hunt down leftover walls.
 - Every [building](../src/content/buildings.ts) and wall section shoots back at troops in range. One arrow kills an ordinary soldier, and a shield absorbs one. Huts and village houses shoot slowly, watchtowers and halls about once a second or faster, and castles loose whole volleys. Arrows lead runners, so troops that change course can dodge.
-- Buildings take a long time to dismantle. Stone castles hold several times more than wooden houses. A new run opens on a hut, moves on to manors and reaches castles at level 5.
+- Buildings take a long time to dismantle. Stone castles hold several times more than wooden houses. A new run opens on a hut. Manors appear at difficulty 3 and castles at difficulty 5.
 - Watchtowers ring the strongholds with the longest bow range. Take them down first to open a safer approach.
 - [Bombard towers](../src/content/bombard.ts) lob shells over walls at the nearest troop between the white and red rings. The marked ground takes splash damage even if the target moves. Draw infantry inside the white ring to destroy a tower before massing archers, or attack a keep from beyond the tower’s reach. Towers survive the loss of nearby keeps and must be destroyed.
 - Support buildings must also fall. Destroying one cuts off its support immediately.
@@ -37,17 +37,17 @@ For future opponents and player builds, generate compatible combinations of spec
 - Match the symbols on outposts to hints and the gear menu. A helmet marks training and deployment, a green cross marks healing, a hammer marks a repair and double chevrons mark a guard in arsenal range. Each symbol flies from the building to whoever it helps. Only bombard towers show targeting rings.
 - Keep counts in the gear menu. Count each building type separately from bombard towers, with mills among the houses. A reserve counts as a guard only while alive, even if its barracks falls.
 
-## Endless levels and difficulty
+## Settlement difficulty
 
-- Generate a new challenge for every session with no final level. Use constrained randomness to vary the layout, mix and placement of strongholds, guard towers, fortifications, defenders and patrols.
-- Tune generated sessions to a rising sawtooth difficulty curve. Start easy, increase pressure until the player struggles, then let mastery and upgrades make the next stretch feel easy again. Repeat with higher peaks.
+- Give every settlement a fixed battle and difficulty. The world extends beyond the visible territory. Use constrained randomness to vary the layout, mix and placement of strongholds, guard towers, fortifications, defenders and patrols.
+- Increase difficulty with distance from the capital, with local variation. Keep the peaks and easier battles of the [difficulty director](../src/generation/dimensions.ts) available on different roads.
 - Increase strategic complexity independently of map size. Later levels can add more points of interest and connections between them, such as trade routes that make the order of attacks matter.
 
 ## Endless progression between sessions
 
-- Start the first battle immediately with infantry. After each victory, choose one of two connected settlements on the world map. Before the second battle, preview the [faction trees](../src/progression.ts), choose Humans or Demons for the run and spend the first point on Archers. The player’s faction sets the paths and spells. Both use the same troop brushes and sprites.
-- Show the entire tree after choosing a destination. Each victory point buys one recruit, passive, spell or training rank. Only Archers are required. Save unused points for later battles. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
-- **Battle** confirms the upgrades and destination. **Map** discards tentative picks. **Replay** restarts the cleared battlefield with the same army. Each level number pays once, even across debug jumps and seed changes. A completed tree stays visible and allows advancing without spending. Refreshing starts a new run.
+- Start with infantry at the capital. Victory opens the world map. Capture the two marked outposts in either order, then expand along roads from any owned settlement. See [world generation](procedural-generation.md#world-map).
+- Open the [faction tree](../src/progression.ts) from the map or automatically before a new siege. Choose Humans or Demons and recruit Archers before the first expedition. Both factions use the same troop brushes and sprites. Later upgrades are optional. Save unspent points across battles. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
+- **Apply** commits upgrades on the map. **Battle** confirms upgrades and starts the siege. **Map** discards tentative picks. **Replay** restarts the most recent conquest with the current army. Each settlement pays once, independently of difficulty. Withdrawing leaves ownership unchanged. A completed tree stays visible and allows advancing without spending. Refreshing starts a new run.
 
 ## Open design questions
 

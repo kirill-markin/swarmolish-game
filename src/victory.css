@@ -1,4 +1,4 @@
-#victory {
+#training {
   --line: #786054;
   --gap: clamp(14px, 2.8vh, 26px);
   --node: clamp(68px, 10.5vh, 86px);
@@ -17,17 +17,9 @@
   font-size: 24px;
   line-height: 1;
 }
-#victory h2 { outline: none; font-size: clamp(32px, 6vh, 52px); }
-#victory button { pointer-events: inherit; }
-#victory::backdrop { background: #171326a8; }
-/* Leave the final collapse visible before covering the battlefield. */
-@media (prefers-reduced-motion: no-preference) {
-  #victory[open], #victory[open]::backdrop { animation: reveal-rewards .18s .6s backwards; }
-}
-@keyframes reveal-rewards {
-  from { opacity: 0; pointer-events: none; }
-  to { opacity: 1; pointer-events: auto; }
-}
+#training h2 { outline: none; }
+#training button { pointer-events: inherit; }
+#training::backdrop { background: #171326a8; }
 .tree-heading, #factions, .victory-actions {
   display: flex;
   align-items: center;
@@ -117,18 +109,18 @@
 .node:hover, #factions button:hover { border-color: #fff1ce; }
 #details { margin: 10px auto; min-height: 2.1em; }
 #details span { display: block; font-size: .9em; margin-top: 4px; }
-#victory button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+#training button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
 #next:disabled { filter: grayscale(1); opacity: .7; cursor: default; transform: none; }
 @media (max-width: 740px), (max-height: 660px) {
-  #victory { --node: 64px; --gap: 16px; padding: 8px 6px 14px; font-size: 20px; }
-  #victory h2 { font-size: 32px; }
+  #training { --node: 64px; --gap: 16px; padding: 8px 6px 14px; font-size: 20px; }
+  #battle-title { font-size: 28px; }
   .twig > small { font-size: 14px; padding: 2px; }
   .node { font-size: 16px; gap: 2px; width: min(116px, 100% - 5px); }
   .node i svg { width: 10px; }
   #factions button { padding: 0 7px; height: 32px; }
 }
 @media (max-width: 620px) {
-  #victory { --node: 60px; --gap: 21px; }
+  #training { --node: 60px; --gap: 21px; }
   .fork .node { width: min(76px, 100% - 4px); }
   .fork .node > span { display: none; }
   .fork .node > :is(canvas, svg) { width: min(30px, 74%); }
@@ -139,11 +131,11 @@
   #details { min-height: 3em; }
 }
 @media (max-width: 620px) and (max-height: 620px) {
-  #victory { --node: 50px; --gap: 15px; font-size: 18px; }
+  #training { --node: 50px; --gap: 15px; font-size: 18px; }
   #reward-prompt { margin: 6px 0; }
 }
 @media (max-height: 540px) {
-  #victory { --node: 46px; --gap: 12px; }
+  #training { --node: 46px; --gap: 12px; }
   #rewards { padding-block: 5px; }
   .node > :is(svg, canvas) { width: 19px; }
   #details { margin: 6px auto; }

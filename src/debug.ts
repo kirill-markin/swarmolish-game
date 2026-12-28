@@ -53,9 +53,9 @@ export function bindDebug(getLevel: () => Level, jump: (number: number) => void,
       </div>
       <button id="debug-toggle" aria-label="Toggle debug controls" aria-controls="debug-levels" aria-expanded="true">−</button>
     </div>
-    <section id="debug-levels" aria-label="Level controls">
+    <section id="debug-levels" aria-label="Difficulty controls">
       <form id="debug-jump">
-        <label for="debug-number">Level</label>
+        <label for="debug-number">Difficulty</label>
         <input id="debug-number" inputmode="numeric" pattern="[0-9]+" required autocomplete="off">
         <button>Go</button>
       </form>
@@ -63,8 +63,8 @@ export function bindDebug(getLevel: () => Level, jump: (number: number) => void,
         ${[-10, -5, -1, 1, 5, 10].map(n => `<button data-step="${n}">${n > 0 ? '+' : '−'}${Math.abs(n)}</button>`).join('')}
       </div>
       <div class="debug-actions debug-setting">
-        <button id="debug-race" title="Switch defenders and restart this level"><small>Defenders</small><span></span></button>
-        <button id="debug-biome" title="Switch terrain and restart this level"><small>Land</small><span></span></button>
+        <button id="debug-race" title="Switch defenders and restart this battle"><small>Defenders</small><span></span></button>
+        <button id="debug-biome" title="Switch terrain and restart this battle"><small>Land</small><span></span></button>
       </div>
       <div class="debug-actions">
         <button id="debug-replay">Replay</button>
@@ -98,7 +98,7 @@ export function bindDebug(getLevel: () => Level, jump: (number: number) => void,
   input.onfocus = () => input.select()
   input.oninput = () => {
     const n = Number(input.value)
-    input.setCustomValidity(Number.isSafeInteger(n) && n >= 1 ? '' : 'Enter a positive whole level number up to ' + Number.MAX_SAFE_INTEGER)
+    input.setCustomValidity(Number.isSafeInteger(n) && n >= 1 ? '' : 'Enter a positive whole difficulty up to ' + Number.MAX_SAFE_INTEGER)
   }
   panel.querySelector<HTMLFormElement>('#debug-jump')!.onsubmit = e => {
     e.preventDefault()
@@ -130,7 +130,7 @@ export function bindDebug(getLevel: () => Level, jump: (number: number) => void,
       await navigator.clipboard.writeText(value)
       if (value === seed.value) copy.textContent = 'Copied'
     } catch (error) {
-      console.error('Cannot copy the level seed', error)
+      console.error('Cannot copy the battle seed', error)
       if (value === seed.value) copy.textContent = 'Copy failed'
     }
   }

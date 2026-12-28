@@ -25,7 +25,7 @@
       <div id="spells" role="group" aria-label="Cast spells"></div>
     </header>
     <dialog id="menu" class="panel" aria-labelledby="menu-title">
-      <h2 id="menu-title">Level <span id="level"></span></h2>
+      <h2 id="menu-title"></h2>
       <div id="battlefield"></div>
       <small id="defenders"></small>
       <div class="stats">
@@ -116,11 +116,12 @@
           <svg viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d="M2 1h2v1h2v1h2v1h2v1h2v1h2v2h-2v1h-2v1H8v1H6v1H4v1H2z"/></svg>
           Resume
         </button>
-        <button id="reset" class="panel" title="Restart level (R)" aria-keyshortcuts="R">
+        <button id="reset" class="panel" title="Restart battle (R)" aria-keyshortcuts="R">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 2h7v2h3v3h2v7h-2v3h-3v2H6v-2H3v-3H1v-2h4v2h2v2h6v-2h2V8h-2V6H8v2h2v2H1V1h2v3h2V3h2z"/></svg>
           Restart
         </button>
       </div>
+      <button id="withdraw" class="panel" hidden>Return to world map</button>
     </dialog>
     <div id="brushes" role="group" aria-label="Hotbar. Drag icons to change shortcuts."></div>
     <div id="hint" class="panel">
@@ -134,20 +135,46 @@
         <small id="objective"></small>
       </div>
     </div>
-    <dialog id="victory" aria-label="Victory">
-      <section id="campaign">
-        <div class="map-heading">
-          <div>
-            <h2 id="campaign-title" tabindex="-1" autofocus></h2>
-            <div id="destination"></div>
-          </div>
-          <button id="replay" class="panel">Replay</button>
+    <section id="campaign" aria-label="World map" hidden>
+      <div id="atlas" tabindex="0" aria-label="Drag to explore, scroll or pinch to zoom. Home centers your capital.">
+        <div id="plane">
+          <div id="lands" aria-hidden="true"></div>
+          <svg id="roads" aria-hidden="true" fill="none"></svg>
+          <div id="settlements"></div>
         </div>
-        <div id="regions" role="region" aria-label="World map" tabindex="0"></div>
-      </section>
-      <section id="preparation" hidden>
+      </div>
+      <div class="kingdom panel">
+        <svg viewBox="0 0 24 20" aria-hidden="true">
+          <path fill="#d17531" d="M1 4h3v2h3v2h2V5h2V1h2v4h2v3h2V6h3V4h3v7h-2v7H3v-7H1z"/>
+          <path fill="#ffd363" d="M1 3h3v3h3v2h3V4h1V1h2v3h1v4h3V6h3V3h3v6h-2v4H3V9H1zm2 12h18v2H3z"/>
+          <path fill="#fff6bb" d="M1 3h3v3H1zm10-2h2v3h-2zm9 2h3v3h-3z"/>
+          <path fill="#138687" d="M10 8h4v4h-4z"/>
+        </svg>
+        <div>My kingdom<small id="territory"></small></div>
+      </div>
+      <div id="mission" class="panel"></div>
+      <button id="upgrades" class="panel" aria-haspopup="dialog">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path fill="#bb7841" d="M9 5h2v3h6v5h-2v-3h-4v3H9v-3H5v3H3V8h6z"/>
+          <path fill="#ffda75" d="M7 0h6v6H7zM1 12h6v6H1zm12 0h6v6h-6z"/>
+          <path fill="#73ffdb" d="M8 12h4v6H8z"/>
+        </svg>
+        Upgrades <span id="points"></span>
+      </button>
+      <button id="replay" class="panel">Replay</button>
+      <div id="scout" class="panel" hidden></div>
+      <div class="map-tools">
+        <button id="home" class="panel" title="Center on capital (Home)" aria-label="Center on capital">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h2v3h6v6h3v2h-3v6h-6v3H9v-3H3v-6H0V9h3V3h6zM5 5v10h10V5zM8 8h4v4H8z"/></svg>
+        </button>
+        <button id="farther" class="panel" aria-label="Zoom out">−</button>
+        <button id="closer" class="panel" aria-label="Zoom in">+</button>
+      </div>
+    </section>
+    <dialog id="training" aria-labelledby="battle-title">
+      <section id="preparation">
         <div class="tree-heading">
-          <h2 id="battle-title" tabindex="-1"></h2>
+          <h2 id="battle-title" tabindex="-1" autofocus></h2>
           <div id="factions" role="group" aria-label="Choose your army for this run"></div>
         </div>
         <div id="reward-prompt"></div>
@@ -156,7 +183,7 @@
         <div class="victory-actions">
           <button id="back" class="panel">Map</button>
           <button id="undo" class="panel" hidden>Undo</button>
-          <button id="next" class="panel">Battle
+          <button id="next" class="panel"><span></span>
             <svg viewBox="0 0 12 14" aria-hidden="true">
               <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
             </svg>

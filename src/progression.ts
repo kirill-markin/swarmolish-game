@@ -116,9 +116,9 @@ export type TreeNode = Readonly<{
   children: readonly TreeNode[]
 }>
 
-export function upgradeTree(plan: ArmyPlan, level: number | undefined, rewards: Rewards) {
+export function upgradeTree(plan: ArmyPlan, site: number | undefined, rewards: Rewards) {
   const army = armyFor(plan, rewards)
-  const paid = level === undefined || rewards.has(level) || level === Number.MAX_SAFE_INTEGER
+  const paid = site === undefined || rewards.has(site)
   function visit({ reward, branch, children }: Node, unlocked: boolean): TreeNode {
     const rank = reward.kind === 'training' ? army.upgrades[reward.id]
       : reward.kind === 'unit' ? Number(army.roster.includes(reward.troop))
@@ -153,8 +153,8 @@ export function trainArmy(ranks: Ranks) {
   } as const
 }
 
-export function victoryPoints(level: number, rewards: Rewards, unspent: readonly number[]) {
-  return rewards.has(level) || unspent.includes(level) ? unspent : [...unspent, level]
+export function victoryPoints(site: number, rewards: Rewards, unspent: readonly number[]) {
+  return rewards.has(site) || unspent.includes(site) ? unspent : [...unspent, site]
 }
 
 function mastered(node: TreeNode): boolean {

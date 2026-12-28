@@ -1,28 +1,31 @@
 import { recruitAt } from '../content/buildings.ts'
 import { settlementUnit } from '../content/creatures.ts'
-import { unitFor } from '../content/units.ts'
+import { unitCatalogs } from '../content/units.ts'
 import { crossesWall, crossesWater, moatGeometry, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, pathWidth } from '../terrain.ts'
 import { radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 
+function otherPostRadius(creature: GuardHome['creature']): number | undefined {
+  if (!('id' in creature) || !creature.post) return
+  const otherRace = creature.race === 'humans' ? 'demons' : 'humans'
+  return unitCatalogs[otherRace].posts[creature.post]?.body.radius
+}
+
 export function postRadius(creature: GuardHome['creature']): number {
-  if (!('id' in creature)) return creature.body.radius
-  const { id } = creature
-  return Math.max(unitFor('humans', id).body.radius, unitFor('demons', id).body.radius)
+  return Math.max(creature.body.radius, otherPostRadius(creature) ?? 0)
 }
 
 export function recruitPost(level: Level, tower: Tower, reserveFor: number): GuardHome | undefined {
-  const id = recruitAt(tower.kind, level.number)
+  const id = recruitAt(tower.kind, level.number, level.race)
   if (id === undefined) return
   const creature = settlementUnit(level.race, id)
   const size = postRadius(creature)
   const door = recruitDoor(tower, size)
   const apron = Math.max(size, pathWidth + 2)
   // Either faction can occupy a seed. Smaller recruits emerge closer to the tower.
-  const exits = (['humans', 'demons'] as const).map(race => {
-    const size = unitFor(race, id).body.radius
-    return { point: recruitDoor(tower, size), size }
-  })
+  const other = otherPostRadius(creature)
+  const radii = other === undefined ? [creature.body.radius] : [creature.body.radius, other]
+  const exits = radii.map(size => ({ point: recruitDoor(tower, size), size }))
   const { buildings, towers, fort, guards } = level
   const sites = [...buildings, ...towers]
   const moat = fort && moatGeometry(fort, buildings[fort.keep])

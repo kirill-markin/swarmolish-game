@@ -1,5 +1,5 @@
 import type { Race } from '../content/races.ts'
-import { unit, unitFor, type UnitId } from '../content/units.ts'
+import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
 import type { Roster } from '../progression.ts'
 import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
 import type { GameSnapshot, Tool } from '../world.ts'
@@ -24,12 +24,12 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   const toggle = bar.querySelector<HTMLButtonElement>('#open-army')!
   const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
   const list = picker.querySelector<HTMLElement>('#army-list')!
-  const pickerButtons = new Map<UnitId, HTMLButtonElement>()
+  const pickerButtons = new Map<UnitSlot, HTMLButtonElement>()
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
   slots[0] = 'eraser'
   let selected = 1
-  let overflow: UnitId | undefined
-  let recruit: { kind: UnitId, site: number } | undefined
+  let overflow: UnitSlot | undefined
+  let recruit: { kind: UnitSlot, site: number } | undefined
   let race: Race
   let portraits: Portraits
   let available: Roster = []
@@ -206,12 +206,21 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   function show(faction: Race, roster: Roster, site: number, icons: Portraits) {
     cancel()
     bar.inert = true
+    if (race !== faction && race !== undefined) {
+      // The faction can change before the first purchase. Keep the starter's slot assignment.
+      const old = unitCatalogs[race].opening.starter
+      const next = unitCatalogs[faction].opening.starter
+      const index = slots.indexOf(old)
+      if (index >= 0) slots[index] = next
+      if (overflow === old) overflow = next
+      available = [next]
+    }
     if (recruit?.site !== site) recruit = undefined
     for (const kind of roster) {
       if (available.includes(kind)) continue
       const index = slots.indexOf(undefined)
       if (index >= 0) slots[index] = kind
-      if (kind !== unit.worker) recruit = { kind, site }
+      if (kind !== unitCatalogs[faction].opening.starter) recruit = { kind, site }
     }
     portraits = icons
     race = faction

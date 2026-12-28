@@ -3,7 +3,7 @@ import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, blockPercent, cooldown, duration, trainUnit, type Spell } from '../progression.ts'
 import { materials, outposts } from '../content/buildings.ts'
 import { baseDamage, defenderUnit, faction, infantry, troop, type BattleUnit, type Faction } from '../content/creatures.ts'
-import { unit, unitFor, unitOrder, type Power, type UnitId } from '../content/units.ts'
+import { unitCatalogs, type Power, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { actionFrame, createPowers, noTarget, retreating } from './powers.ts'
 import {
   crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, radius, siteMaterial, siteSpec, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
@@ -25,17 +25,20 @@ const blockedChecks = 3
 const allyNotice = 150
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
-export function createHorde(level: Level, sessionId: number) {
+export function createHorde(level: Level, sessionId: number, catalog?: UnitCatalog) {
   const ranks = level.upgrades ?? baseRanks
   const block = blockPercent(ranks.shields)
   const playerRace = level.playerRace ?? 'humans'
-  const infantryLine = new Set(unitOrder.filter(id => unitFor(playerRace, id).line === 'infantry'))
-  const playerSpecs = {} as Record<UnitId, BattleUnit>
-  for (const id of unitOrder) {
-    const spec = level.playerRace || id === troop.infantry || id === troop.archer
-      ? trainUnit(playerRace, id, ranks) : unitFor(playerRace, id)
-    playerSpecs[id] = { ...spec, id, race: playerRace, faction: faction.player }
+  const { order, opening } = catalog ?? unitCatalogs[playerRace]
+  if (catalog && catalog.race !== playerRace) throw new RangeError(`Cannot deploy ${catalog.race} units for ${playerRace}`)
+  const infantryLine = new Set(order.filter(spec => spec.line === 'infantry').map(({ slot }) => slot))
+  const playerSpecs: Partial<Record<UnitSlot, BattleUnit>> = {}
+  for (const spec of order) {
+    const id = spec.slot
+    const stats = level.playerRace || id === troop.infantry || id === troop.archer ? trainUnit(spec, ranks) : spec
+    playerSpecs[id] = { ...stats, id, race: playerRace, faction: faction.player }
   }
+  if (level.roster?.some(slot => !playerSpecs[slot])) throw new RangeError(`The battle roster has an unknown ${playerRace} unit slot`)
   const settlementSpecs = level.guards.map(({ creature }) => defenderUnit(creature, level.race ?? 'humans'))
   const unitSpecs = { player: playerSpecs, settlement: settlementSpecs }
   let shieldCharge = 0
@@ -122,8 +125,8 @@ export function createHorde(level: Level, sessionId: number) {
   const landings = new Map<number, Landing>()
   const unitHeals: NonNullable<GameSnapshot['unitHeals']>[number][] = []
   const powers = createPowers(alive, sizeOf, hit, heal, sweep)
-  const spawnReadyAt: Partial<Record<UnitId, number>> = {}
-  let selected: UnitId | undefined = roster ? roster[0] : level.playerRace ? unit.worker : troop.infantry
+  const spawnReadyAt: Partial<Record<UnitSlot, number>> = {}
+  let selected: UnitSlot | undefined = roster ? roster[0] : level.playerRace ? opening.starter : troop.infantry
   let count = 0
   let tick = 0
   let hits = 0
@@ -153,7 +156,7 @@ export function createHorde(level: Level, sessionId: number) {
   }
 
   function specAt(i: number): BattleUnit {
-    return playerSpecs[units[i + 5] as UnitId]
+    return playerSpecs[units[i + 5] as UnitSlot]!
   }
 
   function track(i: number): number {
@@ -298,11 +301,11 @@ export function createHorde(level: Level, sessionId: number) {
 
   function spawn(sample: SpawnPoint): void {
     if (cleared || selected === undefined) return
-    const cooldown = unitFor(playerRace, selected).spawnCooldownTicks
+    const spec = playerSpecs[selected]!
+    const cooldown = spec.spawnCooldownTicks
     if (cooldown && tick < (spawnReadyAt[selected] ?? 0)) return
     const x = Math.fround(sample.x)
     const y = Math.fround(sample.y)
-    const spec = playerSpecs[selected]
     const size = spec.body.radius
     if (fort && hp[fort.keep] && protectedGround(level, x, y, size)) return
     if (grid.blocker(units, x, y, -1, size) >= 0 || !clearOfEnemies(x, y, size, null)) return
@@ -787,7 +790,7 @@ export function createHorde(level: Level, sessionId: number) {
           if (units[i + 3] >= 0) units[i + 3] = -tick
           continue
         }
-        const start = spec.id === troop.infantry || spec.id === troop.archer ? index % 6 : 0
+        const start = spec.id === opening.frontline || spec.id === opening.ranged ? index % 6 : 0
         const swing = units[i + 4] < 0 ? start : (units[i + 4] + 1) % attack.ticks
         if (units[i + 3] < 0) units[i + 3] = 0
         units[i + 4] = swing
@@ -907,8 +910,8 @@ export function createHorde(level: Level, sessionId: number) {
     }
   }
 
-  function select(kind: UnitId): void {
-    if (!roster || roster.includes(kind)) selected = kind
+  function select(kind: UnitSlot): void {
+    if (playerSpecs[kind] && (!roster || roster.includes(kind))) selected = kind
   }
 
   return { spawn, erase, select, cast, advance, snapshot, get cleared() { return cleared } }

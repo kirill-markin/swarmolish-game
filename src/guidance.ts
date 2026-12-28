@@ -1,4 +1,4 @@
-import { unit, unitFor, type UnitId } from './content/units.ts'
+import { unitCatalogs, unitFor, type UnitSlot } from './content/units.ts'
 import { races } from './content/races.ts'
 import { repairAllowance, supportingTower } from './simulation/support.ts'
 import type { Badge } from './rendering/sheet.ts'
@@ -24,7 +24,7 @@ type Hint = { action: string, detail: string, kind?: Badge }
 export const lineHint: Hint = { action: 'Draw a line of soldiers', detail: '' }
 export const eraserHint: Hint = { action: 'Drag to erase troops', detail: 'Select a troop to summon again' }
 
-export function battleHint(level: Level, frame: GameSnapshot | undefined, roster: readonly UnitId[],
+export function battleHint(level: Level, frame: GameSnapshot | undefined, roster: readonly UnitSlot[],
   left: ReturnType<typeof objectives>): Hint {
   const { keeps, guards, barracks, hospital, workshop, arsenal, towers, watchtower } = left
   const fort = level.fort && frame?.hp[level.fort.keep] !== 0 ? level.fort : undefined
@@ -32,7 +32,8 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
   const ranged = roster.find(id => unitFor(race, id).line === 'ranged')
   const bows = ranged !== undefined
   const archer = ranged === undefined ? '' : unitFor(race, ranged).name
-  const melee = unitFor(race, roster.includes(unit.infantry) ? unit.infantry : unit.worker).name
+  const { frontline, starter } = unitCatalogs[race].opening
+  const melee = unitFor(race, roster.includes(frontline) ? frontline : starter).name
   const hp = frame?.hp ?? [...level.buildings, ...level.towers].map(site => site.maxHp)
   if (arsenal && level.guards.some((home, i) => {
     const guard = frame?.guards[i]

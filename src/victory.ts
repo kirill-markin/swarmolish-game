@@ -1,9 +1,9 @@
 import { races, type Race } from './content/races.ts'
-import { unit, unitFor, unitOrder, type UnitId } from './content/units.ts'
+import { unitCatalogs, unitFor, type UnitSlot } from './content/units.ts'
 import type { Location } from './generation/campaign.ts'
 import { emblem } from './emblems.ts'
 import {
-  abilities, armyFor, cooldown, duration, plans, prepareArmy, rewardKey, spells, upgradeCost, upgrades,
+  abilities, armyFor, cooldown, duration, openingRecruited, plans, prepareArmy, rewardKey, spells, upgradeCost, upgrades,
   type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
@@ -104,7 +104,7 @@ export function showTree(
     if (reward.kind === 'unit') {
       button.classList.add('recruit')
       const caption = document.createElement('small')
-      caption.textContent = reward.troop === unit.worker ? 'Starter' : status
+      caption.textContent = reward.troop === unitCatalogs[faction].opening.starter ? 'Starter' : status
       button.append(caption)
     } else if (locked || owned === limit) {
       button.insertAdjacentHTML('beforeend', '<i>' + emblem(locked ? 'locked' : 'owned') + '</i>')
@@ -145,31 +145,34 @@ export function showTree(
   }
 
   function drawTree(root: TreeNode, ready: boolean) {
-    const recruits = new Map<UnitId, HTMLButtonElement>()
+    const recruits = new Map<UnitSlot, HTMLButtonElement>()
     const training = document.createElement('div')
     training.className = 'training-branches'
     function visit(node: TreeNode, parent: TreeNode | undefined) {
+      if (!ready && !node.openingUnit) return
       if (node.reward.kind !== 'unit') {
-        if (ready) training.append(drawTraining(node, parent!))
+        training.append(drawTraining(node, parent!))
         return
       }
       recruits.set(node.reward.troop, drawNode(node, parent))
-      if (ready || node.reward.troop !== unit.archer) node.children.forEach(child => visit(child, node))
+      node.children.forEach(child => visit(child, node))
     }
     visit(root, undefined)
     const recruitment = document.createElement('div')
     recruitment.className = 'recruitment'
-    for (const id of unitOrder) {
-      const button = recruits.get(id)
+    for (const { slot } of unitCatalogs[faction].order) {
+      const button = recruits.get(slot)
       if (button) recruitment.append(button)
     }
     tree.replaceChildren(recruitment, training)
   }
 
   function render() {
-    const army = prepareArmy(plans[faction], purchased, unspent, choices)
+    const plan = plans[faction]
+    const { frontline, ranged } = plan.catalog.opening
+    const army = prepareArmy(plan, purchased, unspent, choices)
     choices = army.selected
-    const ready = armyFor(plans[faction], purchased).roster.includes(unit.archer)
+    const ready = openingRecruited(plan, armyFor(plan, purchased).roster)
     const cost = unspent - army.remaining
     balance.textContent = String(unspent)
     drawTree(army.tree, ready)
@@ -186,10 +189,10 @@ export function showTree(
       const afterPurchase = expedition && !start.disabled ? start : close
       afterPurchase.focus()
     }
-    const melee = unitFor(faction, unit.infantry).name
-    const ranged = unitFor(faction, unit.archer).name
+    const melee = unitFor(faction, frontline).name
+    const bows = unitFor(faction, ranged).name
     prompt.textContent = !ready
-      ? `${purchased.length ? '' : 'Choose a faction. '}Recruit ${melee} and ${ranged} for your first expedition.`
+      ? `${purchased.length ? '' : 'Choose a faction. '}Recruit ${melee} and ${bows} for your first expedition.`
       : expedition && cost ? 'Buy your selected upgrades or clear the selection to start battle.'
       : army.complete ? 'All upgrades mastered' : ''
     details.replaceChildren()

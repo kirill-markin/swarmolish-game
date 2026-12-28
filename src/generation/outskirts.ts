@@ -49,7 +49,7 @@ export function outskirts(level: Level, kinds: readonly Outpost[], start: number
   const map = { ...level, towers, guards }
   for (const [n, kind] of kinds.entries()) {
     const spec = outposts[kind]
-    const producing = recruitAt(kind, level.number) !== undefined
+    const producing = recruitAt(kind, level.number, level.race) !== undefined
     const host = buildings[(start + n) % buildings.length]
     const reach = fort && host === buildings[fort.keep] ? (fort.moat ? outerBank : extent) + 90 : 180
     const spots: { tower: Tower, reserve: GuardHome | undefined }[] = []

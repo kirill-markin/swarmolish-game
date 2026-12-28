@@ -1,6 +1,6 @@
 import { biomeId, type Biome } from './biomes.ts'
 import type { Fortification, Stronghold, outposts } from './buildings.ts'
-import { greatswords, unitFor } from './units.ts'
+import { guardSpec } from './units.ts'
 
 export type Race = 'humans' | 'demons'
 export type Tier = 0 | 1 | 2
@@ -14,7 +14,7 @@ type RaceSpec = Readonly<{
 }>
 
 function defenderRank(race: Race, tier: Tier): Defender {
-  const { name, body: { speed }, powers: [{ ticks }] } = unitFor(race, greatswords[tier])
+  const { name, body: { speed }, strike: { ticks } } = guardSpec(race, tier)
   return { name, speed, ticks }
 }
 

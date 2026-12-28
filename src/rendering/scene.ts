@@ -1,6 +1,6 @@
 import { biomeFor } from '../content/biomes.ts'
 import type { Race } from '../content/races.ts'
-import { unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
+import { canAttack, unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
 import { bolt, outpostSpec } from '../content/buildings.ts'
 import { materialFor, type MaterialRecipe } from '../content/materials.ts'
@@ -304,7 +304,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (hp[towers[hospital].index] && guards[guard].hp) flight(towers[hospital], defenders[guard], 'hospital', tick - start)
     }
     for (let i = 0; i < guards.length; i++) {
-      if (!guards[i].hp || tick < repairInterval || defenders[i].creature.powers[0].shape === 'heal') continue
+      if (!guards[i].hp || tick < repairInterval || !canAttack(defenders[i].creature.powers)) continue
       const arsenal = supportingTower(battlefield, hp, 'arsenal', guards[i])
       const barracks = supportingTower(battlefield, hp, 'barracks', guards[i])
       if (arsenal >= 0) flight(towers[arsenal], defenders[i], 'arsenal', tick % repairInterval)
@@ -323,7 +323,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (guards[i].hp === 0) continue
       const defender = defenders[i]
       const { x, y, creature } = defender
-      defender.buffed = creature.powers[0].shape === 'heal' ? undefined
+      defender.buffed = !canAttack(creature.powers) ? undefined
         : supportingTower(battlefield, hp, 'arsenal', guards[i]) >= 0 ? 'arsenal'
           : supportingTower(battlefield, hp, 'barracks', guards[i]) >= 0 ? 'barracks' : undefined
       let top = y - guardBarOffset(creature, guards[i].airborne)
@@ -545,7 +545,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const bodies = count + guards.length + fatalities + erasures.length
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
-    const actorLimit = bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + 5 * sites.length
+    const actorLimit = bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + (now.powerImpacts?.length ?? 0) + 5 * sites.length
     const digits = now.damage.reduce((sum, hit) => sum + String(hit.amount).length, 0)
     const capacity = scenery + (columns.length + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
       + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + digits + 2) * 8
@@ -659,19 +659,37 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     // A strike upfield belongs above its victims but behind the guard. Use the
     // nearest depth so structures cannot hide the warning in the actor pass.
-    function drawStrike(state: Point & { facing: number }, swing: number, attack: Extract<Power, { shape: 'forwardCircle' }>, feet: number, team: Faction) {
-      const frame = ringFrame(swing, attack)
+    function drawSweep(center: Point, frame: number, radius: number, feet: number, team: Faction, upfield: boolean) {
       if (frame < 0) return
-      const center = guardStrike(state, attack)
       const x = Math.round(view.cx + center.x), y = Math.round(view.cy + center.y * projection)
-      const u = frame * ring.width, v = ringRow(attack.areaRadius)
-      if (team === faction.player || Math.sin(state.facing) < 0) {
+      const u = frame * ring.width, v = ringRow(radius)
+      if (team === faction.player || upfield) {
         actor(x - ring.width / 2, y - ring.height / 2, u, v, ring.width, ring.height, feet, team, view.h + depthMargin)
       } else {
         sprite(x - ring.width / 2, y - ring.height / 2, u, v, ring.width, ring.height)
       }
     }
+    function drawStrike(state: Point & { facing: number }, swing: number, attack: Extract<Power, { shape: 'forwardCircle' }>,
+      feet: number, team: Faction, mixed: boolean) {
+      if (mixed && now.powerImpacts && swing >= attack.impactTick) return
+      const frame = ringFrame(swing, attack)
+      if (frame < 0) return
+      drawSweep(guardStrike(state, attack), frame, attack.areaRadius, feet, team, Math.sin(state.facing) < 0)
+    }
+    function drawHit(x: number, y: number, age: number, team: Faction) {
+      if (age < 0 || age >= impact.frames) return
+      actor(x - impact.size / 2, y - 21 - age, impact.u + age * impact.size, impact.v, impact.size, impact.size, y, team)
+    }
     const actors = used
+    const impactTick = now.tick + Math.floor(extraTicks)
+    if (now.powerImpacts) for (const effect of now.powerImpacts) {
+      const age = impactTick - effect.tick
+      if (effect.kind === 'single') {
+        drawHit(Math.round(view.cx + effect.x), Math.round(view.cy + effect.y * projection), age, effect.faction)
+      } else if (effect.faction === faction.player || effect.upfield) {
+        drawSweep(effect, ringFrame(age, { impactTick: 0 }), effect.radius, view.cy + effect.feetY * projection, effect.faction, effect.upfield)
+      }
+    }
     for (const effect of erasures) {
       const age = now.tick - effect.tick + alpha + extraTicks
       if (age >= vanishTicks) continue
@@ -727,9 +745,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       defender.x = Math.round(view.cx + prev.x + (current.x - prev.x) * alpha)
       defender.y = Math.round(view.cy + (prev.y + (current.y - prev.y) * alpha) * projection)
       const { x, y, creature } = defender
-      const { id, race, powers: [power], movement, faction: team } = creature
+      const { id, race, powers, movement, faction: team } = creature
+      const power = powers[current.powerIndex ?? 0]
       const elevation = unitElevation(movement, current.airborne)
-      if (power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, y, team)
+      if (power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, y, team, powers.length > 1)
       const d = direction(current.facing)
       const art = creature.art ?? unitFor(race, id).art
       const armored = isArmoredArt(art)
@@ -752,11 +771,12 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const id = data[i + 5] as UnitSlot
       const spec = now.unitSpecs?.player[id]
       const race = spec?.race ?? battlefield.playerRace ?? 'humans'
-      const power = spec?.powers[0] ?? (id === troop.archer ? archer : infantry).attacks[0]
+      const power = spec?.powers[now.playerPowerIndices?.[i] ?? 0] ?? (id === troop.archer ? archer : infantry).attacks[0]
       const team = spec?.faction ?? faction.player
       const elevation = unitElevation(spec?.movement, airborne?.has(i))
       const swing = data[i + 4]
-      if (power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, y, team)
+      const mixed = !!spec && spec.powers.length > 1
+      if (power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, y, team, mixed)
       const d = direction(angle)
       const art = spec?.art ?? unitFor(race, id).art
       const armored = isArmoredArt(art)
@@ -767,11 +787,12 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       cast(x + castX(elevation), y + castY(elevation), armored || art === 'legendary' ? shade.guard : shade.troop, y)
       drawBody(art, d, frame, x, y, elevation, race, team, 0)
       const age = swing - power.impactTick
-      if (victory || power.shape !== 'single' || age < 0 || age >= impact.frames) continue
+      if (victory || power.shape !== 'single' || age < 0 || age >= impact.frames
+        || (now.powerImpacts && mixed)) continue
       const reach = 6 + power.trigger
       const hitX = Math.round(center + Math.cos(angle) * reach)
       const hitY = Math.round(feet + Math.sin(angle) * reach * projection)
-      actor(hitX - impact.size / 2, hitY - 21 - age, impact.u + age * impact.size, impact.v, impact.size, impact.size, hitY, team)
+      drawHit(hitX, hitY, age, team)
     }
     for (const shot of now.arrows) {
       if (victory) break
@@ -885,9 +906,16 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     for (let i = 0; i < guards.length; i++) {
       const state = guards[i]
-      const power = defenders[i].creature.powers[0]
+      const { powers } = defenders[i].creature
+      const power = powers[state.powerIndex ?? 0]
       if (state.hp && power.shape === 'forwardCircle' && Math.sin(state.facing) >= 0) {
-        drawStrike(state, state.attackTick, power, defenders[i].y, faction.enemy)
+        drawStrike(state, state.attackTick, power, defenders[i].y, faction.enemy, powers.length > 1)
+      }
+    }
+    if (now.powerImpacts) for (const effect of now.powerImpacts) {
+      if (effect.kind === 'forwardCircle' && effect.faction === faction.enemy && !effect.upfield) {
+        drawSweep(effect, ringFrame(impactTick - effect.tick, { impactTick: 0 }), effect.radius,
+          view.cy + effect.feetY * projection, effect.faction, false)
       }
     }
     for (const shot of now.shells) {

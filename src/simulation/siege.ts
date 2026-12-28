@@ -1,7 +1,7 @@
 import { crossesWall, crossesWater, extent, moatGeometry, overlaps, overlapsWater, span, thickness, type Fort } from '../fort.ts'
 import { obstruction } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
-import { attackPosition, inRange, type ActionRange, type navigation } from './navigation.ts'
+import { actionPosition, actionStep, attackPosition, inRange, type ActionRange, type ActionRoute, type RouteRange, type navigation } from './navigation.ts'
 
 // Align wall ends to the grid. A legal infantry center rounds outside the inflated wall.
 const cell = 6
@@ -73,7 +73,9 @@ export function createSiege(
     return section
   }
 
-  function route(goal: Point, destination: number, source: number, size: number, range: ActionRange | undefined): Field {
+  function route(goal: Point, destination: number, source: number, size: number, query: RouteRange): Field {
+    const action = query && 'range' in query ? query : undefined
+    const range = query && 'range' in query ? query.range : query
     let field = fields.get(size)
     if (!field) {
       field = {
@@ -83,7 +85,8 @@ export function createSiege(
       }
       fields.set(size, field)
     }
-    const key = range ? `${destination}/${range.min}/${range.max}` : goal === center ? 'courtyard' : String(destination)
+    const key = action ? `action/${goal.x}/${goal.y}/${action.range.min}/${action.range.max}`
+      : range ? `${destination}/${range.min}/${range.max}` : goal === center ? 'courtyard' : String(destination)
     const cached = field.routes.get(key)
     if (cached && (!range || (cached.goal.x === goal.x && cached.goal.y === goal.y)
       || (!cached.exitRoute && cached.next[source] >= 0 && (cached.next[source] !== source || firingPoint(points[source], goal, range))))) return cached
@@ -113,14 +116,15 @@ export function createSiege(
       next[destination] = destination
       queue[end++] = destination
     }
-    flood(next, field.edges, size, 0, end)
+    flood(next, field.edges, size, 0, end, goal, action)
     if (!field.routes.has(key) && field.routes.size === 32) field.routes.delete(field.routes.keys().next().value!)
     const result = { next, goal: { ...goal }, edges: field.edges }
     field.routes.set(key, result)
     return result
   }
 
-  function exitRoute(field: Field, goal: Point, size: number, range: ActionRange): ExitRoute {
+  function exitRoute(field: Field, goal: Point, size: number, query: ActionRange | ActionRoute): ExitRoute {
+    const action = 'range' in query ? query : undefined
     if (field.exitRoute) return field.exitRoute
     const next = field.next.slice()
     const stops = new Map<number, Point>()
@@ -130,7 +134,7 @@ export function createSiege(
     function seedExit(i: number): void {
       if (next[i] !== -1) return
       const { x, y } = points[i]
-      const waypoint = exterior.reachableApproach(x, y, goal, size, range)
+      const waypoint = exterior.reachableApproach(x, y, goal, size, query)
       if (!waypoint) return
       if (!(x === center.x - edge && waypoint.x < x) && !(x === center.x + edge && waypoint.x > x)
         && !(y === center.y - edge && waypoint.y < y) && !(y === center.y + edge && waypoint.y > y)) return
@@ -146,7 +150,7 @@ export function createSiege(
       if (dy < -edge) seedExit(i)
       if (dy > edge) seedExit(next.length - width + i)
     }
-    end = flood(next, field.edges, size, 0, end)
+    end = flood(next, field.edges, size, 0, end, goal, action)
     const filled = end
     for (let i = 0; i < width; i++) {
       if (dy >= -edge) seedExit(i)
@@ -154,12 +158,14 @@ export function createSiege(
       if (dx >= -edge) seedExit(i * width)
       if (dx <= edge) seedExit(i * width + width - 1)
     }
-    flood(next, field.edges, size, filled, end)
+    flood(next, field.edges, size, filled, end, goal, action)
     field.exitRoute = { next, stops }
     return field.exitRoute
   }
 
-  function flood(next: Int32Array, edges: Int8Array, size: number, start: number, end: number): number {
+  function flood(
+    next: Int32Array, edges: Int8Array, size: number, start: number, end: number, goal: Point, action: ActionRoute | undefined,
+  ): number {
     for (let head = start; head < end; head++) {
       const i = queue[head]
       const point = points[i]
@@ -175,7 +181,7 @@ export function createSiege(
           const { x, y } = points[j]
           edges[index] = clearPath(x, y, point, size) && clearTerrain(x, y, point, size) ? 1 : -1
         }
-        if (edges[index] < 0) continue
+        if (edges[index] < 0 || (action && !actionStep(points[j], point, goal, action))) continue
         next[j] = i
         queue[end++] = j
       }
@@ -201,45 +207,78 @@ export function createSiege(
     return Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) > edge
   }
 
-  function approach(x: number, y: number, goal: Point, size: number, range: ActionRange | undefined, waypoint: Point): Point {
+  function reachableApproach(
+    x: number, y: number, goal: Point, size: number, query: RouteRange, waypoint: Point | undefined,
+  ): Point | undefined {
+    const action = query && 'range' in query ? query : undefined
+    const range = query && 'range' in query ? query.range : query
+    const start = { x, y }
+    const step = (point: Point) => (!action || actionStep(start, point, goal, action))
+      && clearPath(x, y, point, size) && clearTerrain(x, y, point, size)
     const dx = x - center.x, dy = y - center.y
-    const terrainRoute = waypoint !== goal && clearPath(x, y, waypoint, size)
+    const terrainRoute = waypoint && waypoint !== goal && clearPath(x, y, waypoint, size)
     if (!range && terrainRoute) return waypoint
     if (goal === center && !range) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < extent - thickness / 2 - size) return center
-    } else if (clearPath(x, y, goal, size) && clearTerrain(x, y, goal, size)) {
+    } else if (!action && step(goal)) {
       return goal
     } else if (range) {
-      const start = { x, y }
-      const stop = attackPosition(start, goal, range)
-      if (stop !== start && !obstruction(level, stop.x, stop.y, size) && clearTerrain(x, y, stop, size)
-        && clearPath(x, y, stop, size) && visible(goal, stop.x, stop.y)) return stop
+      const stop = action ? actionPosition(start, goal, range) : attackPosition(start, goal, range)
+      if ((stop !== start || action) && !obstruction(level, stop.x, stop.y, size) && step(stop)
+        && (action ? firingPoint(stop, goal, range) : visible(goal, stop.x, stop.y))) return stop
     }
     const exteriorSource = outside(x, y)
     if (range && exteriorSource) {
-      const continuation = exterior.reachableApproach(x, y, goal, size, range)
+      const continuation = exterior.reachableApproach(x, y, goal, size, query)
       if (continuation) return continuation
     }
     const source = coordinate(dx) + width * coordinate(dy)
-    const field = route(goal, coordinate(goal.x - center.x) + width * coordinate(goal.y - center.y), source, size, range)
+    const field = route(goal, coordinate(goal.x - center.x) + width * coordinate(goal.y - center.y), source, size, query)
     let i = source
     let next = field.next
+    let exits: ExitRoute | undefined
     if (range && next[i] < 0) {
       if (!exteriorSource) {
-        const continuation = exterior.reachableApproach(x, y, goal, size, range)
+        const continuation = exterior.reachableApproach(x, y, goal, size, query)
         if (continuation) return continuation
       }
-      const exits = exitRoute(field, goal, size, range)
+      exits = exitRoute(field, goal, size, query!)
       next = exits.next
       const exit = exits.stops.get(i)
-      if (exit && clearPath(x, y, exit, size) && clearTerrain(x, y, exit, size)) return exit
+      if (exit && step(exit)) return exit
     }
+    if (action && (next[i] < 0 || !step(points[i]))) {
+      let nearest = Infinity
+      for (const neighbor of [source, ...directions.map(offset => source + offset)]) {
+        const point = points[neighbor]
+        if (next[neighbor] < 0 || !point || Math.abs(point.x - points[source].x) > cell || !step(point)) continue
+        const squared = (point.x - x) ** 2 + (point.y - y) ** 2
+        if (squared >= nearest) continue
+        i = neighbor
+        nearest = squared
+      }
+      if (nearest === Infinity) return undefined
+    }
+    const first = i
     for (let k = 0; k < 3; k++) {
       const point = points[next[i]]
-      if (!point || next[i] === i || !clearPath(x, y, point, size) || !clearTerrain(x, y, point, size)) break
+      if (!point || next[i] === i || !step(point)) break
       i = next[i]
     }
+    if (next[first] < 0) return undefined
+    if (action) {
+      const exit = exits?.stops.get(i)
+      if (exit && step(exit)) return exit
+      if (points[i].x === x && points[i].y === y) return undefined
+    }
     return terrainRoute && i === source && next[source] !== source ? waypoint : points[i]
+  }
+
+  function approach(x: number, y: number, goal: Point, size: number, range: ActionRange | undefined, waypoint: Point): Point {
+    const next = reachableApproach(x, y, goal, size, range, waypoint)
+    if (next) return next
+    if (waypoint !== goal && clearPath(x, y, waypoint, size)) return waypoint
+    return points[coordinate(x - center.x) + width * coordinate(y - center.y)]
   }
 
   function invalidate(): void {
@@ -281,5 +320,5 @@ export function createSiege(
     invalidate()
   }
 
-  return { hp, moat, blocked, clearPath, sectionAhead, approach, damage, collapse, visible }
+  return { hp, moat, blocked, clearPath, sectionAhead, approach, reachableApproach, damage, collapse, visible }
 }

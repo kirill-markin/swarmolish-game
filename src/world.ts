@@ -117,6 +117,7 @@ export type GuardSnapshot = Readonly<Point & {
   runPhase: number // -1 at rest, otherwise distance along the walk cycle.
   // -1 outside a strike, otherwise 0 through ticks - 1 including recovery.
   attackTick: number
+  powerIndex?: number // Catalog index of the animated action, zero when omitted.
   airborne?: boolean
 }>
 
@@ -131,6 +132,7 @@ export const deathTicks = 18
 export const vanishTicks = 18
 export const effectTicks = 12
 export const damageTicks = 20
+export const powerImpactTicks = { single: 5, forwardCircle: 6 } as const
 
 export type Damage = Readonly<Point & {
   tick: number
@@ -143,6 +145,11 @@ export function unitElevation(movement: Movement | undefined, airborne: boolean 
   return airborne && movement?.kind === 'flight' ? movement.altitude : 0
 }
 export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers', tick: number }>
+
+export type PowerImpact = Readonly<Point & { tick: number, faction: Faction } & (
+  | { kind: 'single' }
+  | { kind: 'forwardCircle', feetY: number, radius: number, upfield: boolean }
+)>
 
 export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction }>
@@ -178,13 +185,16 @@ export type GameSnapshot = Snapshot & {
   guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.
   heals: readonly Heal[] // Latest pulse. Hospital indexes Level.towers.
   training: readonly number[] // Ticks until ready, -1 if the exit is blocked, zero for inactive slots.
-  // Optional for recorded battles. The attack tick refers to powers[0].
+  // Without a power index, the attack tick refers to powers[0].
+  playerPowerIndices?: Readonly<Partial<Record<number, number>>> // Data offset to catalog power index.
+  // Optional for recorded battles.
   unitSpecs?: Readonly<{
     player: Readonly<Partial<Record<UnitSlot, BattleUnit>>>
     settlement: readonly SettlementUnit[]
   }>
   airborne?: readonly number[] // Offsets into data.
   unitHeals?: readonly Readonly<Point & { tick: number, amount: number, faction: Faction }>[]
+  powerImpacts?: readonly PowerImpact[]
   arrows: readonly Arrow[]
   bolts: readonly Bolt[] // Enemy arrows, earliest impact first.
   effects: readonly CombatEffect[]

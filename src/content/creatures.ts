@@ -1,5 +1,5 @@
 import type { Race, Tier } from './races.ts'
-import { guardSpec, unitCatalogs, unitFor, type Attack, type Body, type UnitDefinition, type UnitSlot } from './units.ts'
+import { canAttack, guardSpec, unitCatalogs, unitFor, type Attack, type Body, type UnitDefinition, type UnitSlot } from './units.ts'
 
 export { baseDamage, type Attack, type Body } from './units.ts'
 
@@ -26,8 +26,8 @@ export type Troop = typeof troop[keyof typeof troop]
 
 function legacyTroop(kind: 'infantry' | 'archer') {
   const spec = unitFor('humans', troop[kind])
-  const [attack] = spec.powers
-  if (attack.shape === 'heal') throw new RangeError(`Invalid legacy attack for ${kind}`)
+  const attack = kind === 'archer' ? spec.powers.find(power => power.shape === 'arrow') : spec.powers.find(power => power.shape === 'single')
+  if (!attack) throw new RangeError(`Invalid legacy attack for ${kind}`)
   return {
     faction: faction.player,
     appearance: { kind, height: spec.appearance.height },
@@ -72,7 +72,7 @@ export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'body' | 'appear
   id: UnitSlot
   race: Race
   faction: Faction
-  structureRange?: number
+  structureRangeBonus?: number
 }>
 
 export type SettlementUnit = BattleUnit & Readonly<{
@@ -84,7 +84,7 @@ export function settlementUnit(race: Race, id: UnitSlot): SettlementUnit {
   const spec = unitFor(race, id)
   return {
     ...spec, id, race, faction: faction.enemy,
-    behavior: { kind: 'defend', aggro: 112, leash: spec.powers[0].shape === 'heal' ? 144 : 72 },
+    behavior: { kind: 'defend', aggro: 112, leash: canAttack(spec.powers) ? 72 : 144 },
   }
 }
 

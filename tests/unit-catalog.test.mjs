@@ -166,6 +166,37 @@ test('watchtowers deploy the eligible lower rank when the defending faction lack
   assert.ok(level.guards.some(guard => guard.reserveFor === undefined && guard.creature.id === veteran.slot))
 })
 
+test('only armored starting posts tune a secondary sweep to settlement difficulty', t => {
+  const number = 24
+  const setting = { race: 'demons', biome: biomeId.inferno }
+  const baseline = generateLevel(0, number, setting)
+  const archer = demonCatalog.bySlot.get(recruitAt('watchtower', number, 'demons'))
+  const armored = demonCatalog.bySlot.get(demonCatalog.guards[2])
+  const [arrow] = archer.powers
+  const [sweep] = armored.powers
+  const entries = demonCatalog.order.map(entry => entry === archer || entry === armored ? { ...entry, powers: [arrow, sweep] } : entry)
+  const { demons } = defineUnitCatalogs({
+    ...withRoadwright({}),
+    demons: { ...demonCatalog, entries, retired: retiredIds(demonCatalog) },
+  })
+  t.after(() => { unitCatalogs.demons = demonCatalog })
+  unitCatalogs.demons = demons
+
+  const level = generateLevel(0, number, setting)
+  const watch = level.guards.filter(guard => guard.creature.id === archer.slot)
+  assert.ok(watch.some(guard => guard.reserveFor === undefined))
+  assert.ok(watch.some(guard => level.towers[guard.reserveFor]?.kind === 'watchtower'))
+  for (const { creature } of watch) {
+    assert.deepEqual(creature.body, archer.body)
+    assert.deepEqual(creature.powers, [arrow, sweep])
+  }
+  const first = level.guards.find(guard => guard.reserveFor === undefined && guard.creature.id === armored.slot)
+  const tuned = baseline.guards.find(guard => guard.reserveFor === undefined && guard.creature.id === armored.slot).creature
+  assert.notEqual(tuned.body.maxHp, armored.body.maxHp)
+  assert.deepEqual(first.creature.body, tuned.body)
+  assert.deepEqual(first.creature.powers, [arrow, tuned.powers[0]])
+})
+
 test('the opening bow keeps its attack stagger when its faction moves it to another slot', () => {
   const oldSlot = demonCatalog.opening.ranged
   const movedSlot = alternateSlot

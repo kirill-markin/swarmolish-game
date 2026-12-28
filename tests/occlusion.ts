@@ -3,16 +3,26 @@ import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose } from '../src/fort.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
 import { createScene } from '../src/rendering/scene.ts'
-import { loadSheet } from '../src/rendering/sheets.ts'
+import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { cellAt, tile, type Ground } from '../src/terrain.ts'
 import { deathTicks, effectTicks, projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
 
 const result = document.querySelector('#result')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
-const [humans, demons] = await Promise.all([loadSheet('humans'), loadSheet('demons')])
+const [humans, demons, humanUnits, demonUnits] = await Promise.all([
+  loadSheet('humans'), loadSheet('demons'), loadUnits('humans', false), loadUnits('demons', false),
+])
 const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
-scene.setSheet(humans)
+async function setSheet(sheet: ImageBitmap) {
+  while (!scene.prepareSheet(sheet)) await new Promise(requestAnimationFrame)
+  scene.setSheet(sheet)
+}
+await setSheet(humans)
+for (const units of [humanUnits, demonUnits]) {
+  while (!scene.prepareUnits(units)) await new Promise(requestAnimationFrame)
+  scene.setUnits(units)
+}
 const gl = canvas.getContext('webgl2')!
 const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }
@@ -232,13 +242,13 @@ await show(inferno)
 check('behind basalt needles', -114, -40, friendly, 'infantry', 6, empty)
 check('in front of basalt needles', -114, -20, null, 'archer', 12, empty)
 const humanGate = pixel(empty, 0, 0, 18)
-scene.setSheet(demons)
+await setSheet(demons)
 await show({ ...inferno, race: 'demons' })
 const hellgate = pixel(empty, 0, 0, 18)
 if (hellgate[3] !== 255 || hellgate.join() === humanGate.join()) failures.push('Missing demon keep')
 check('behind Hellgate', 0, -30, friendly, 'infantry', 6, empty)
 check('in front of Hellgate', 0, 15, null, 'infantry', 6, empty)
-scene.setSheet(humans)
+await setSheet(humans)
 await show({ ...inferno, race: 'humans' })
 if (pixel(empty, 0, 0, 18).join() !== humanGate.join()) failures.push('Human keep did not return')
 

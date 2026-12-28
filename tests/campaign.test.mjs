@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { troop } from '../src/content/creatures.ts'
+import { unit, unitFor } from '../src/content/units.ts'
 import { battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
 import { along, district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
 import { zoomAt } from '../src/input/atlas.ts'
@@ -8,6 +8,7 @@ import { adjustDebugPoints, armyFor, plans, prepareArmy, victoryPoints } from '.
 import { atlasGround } from '../src/rendering/atlas-ground.ts'
 import { grain } from '../src/rendering/contour.ts'
 import { obstruction } from '../src/terrain.ts'
+import { createHorde } from '../src/simulation/horde.ts'
 import { radius } from '../src/world.ts'
 
 test('a single route through five battles opens into a choice of roads', () => {
@@ -67,16 +68,18 @@ test('debug points can fund upgrades alongside settlement points and be removed 
   const plan = plans.humans
   const capital = createKingdom(42).capital
   const points = adjustDebugPoints(victoryPoints(capital, new Map()), 1)
-  const army = prepareArmy(plan, [], points, [plan.root.reward])
+  const infantry = plan.root.children[0]
+  const bow = infantry.children[0]
+  const army = prepareArmy(plan, [], points, [infantry.reward, bow.reward])
   const more = adjustDebugPoints(army.remaining, 5)
-  const shieldWall = army.tree.children[0]
+  const shieldWall = bow.children.find(node => node.reward.id === 'shieldWall')
   const trained = prepareArmy(plan, army.draft, more, [shieldWall.reward, shieldWall.children[0].reward])
 
   assert.equal(more, 6)
-  assert.equal(trained.draft.length, 3)
+  assert.equal(trained.draft.length, 4)
   assert.equal(trained.remaining, 4)
   assert.equal(adjustDebugPoints(trained.remaining, -5), 0)
-  assert.equal(armyFor(plan, trained.draft).roster[1], troop.archer)
+  assert.ok(armyFor(plan, trained.draft).roster.includes(unit.archer))
   assert.equal(armyFor(plan, trained.draft).upgrades.shields, 1)
 })
 
@@ -216,31 +219,53 @@ test('wheel and pinch keep the world point under the moving gesture even at the 
   }
 })
 
-test('Archers can be selected and cleared before purchase, then saved points can fund a branch', () => {
+test('the capital funds both first-expedition recruits for either faction', () => {
+  const world = createKingdom(42)
+  const points = victoryPoints(world.capital, new Map())
+  assert.equal(points, 2)
+  assert.equal(victoryPoints(world.capital, new Map([[world.capital.id, world.capital]])), 0)
   for (const plan of Object.values(plans)) {
     const initial = []
-    const archers = plan.root.reward
-    const recruited = prepareArmy(plan, initial, 1, [archers])
+    const infantry = plan.root.children[0]
+    const bow = infantry.children[0]
+    const recruited = prepareArmy(plan, initial, points, [infantry.reward, bow.reward])
     assert.equal(recruited.remaining, 0)
-    assert.deepEqual(armyFor(plan, initial).roster, [troop.infantry])
-    const cleared = prepareArmy(plan, initial, 1, [])
-    assert.equal(cleared.remaining, 1)
+    assert.deepEqual(armyFor(plan, initial).roster, [unit.worker])
+    const cleared = prepareArmy(plan, initial, points, [bow.reward])
+    assert.equal(cleared.remaining, points)
     assert.deepEqual(cleared.draft, initial)
-    assert.deepEqual(armyFor(plan, recruited.draft).roster, [troop.infantry, troop.archer])
+    const army = armyFor(plan, recruited.draft)
+    assert.deepEqual(army.roster, [unit.worker, unit.infantry, unit.archer])
 
-    const skipped = prepareArmy(plan, recruited.draft, 1, [])
-    assert.equal(skipped.remaining, 1)
-    const spell = plan.root.children[3]
+    const opening = battlefield(world, world.capital)
+    const first = battlefield(world, world.trail[1])
+    for (const [site, troops] of [[opening, armyFor(plan, [])], [first, army]]) {
+      const level = { ...site, ...troops }
+      const horde = createHorde(level, 1)
+      const id = troops.roster.at(-1)
+      const { body } = unitFor(plan.race, id)
+      const point = level.terrain.trail.find(({ x, y }) =>
+        !obstruction(level, Math.fround(x), Math.fround(y), body.radius)
+        && level.buildings.every(building => Math.hypot(x - building.x, y - building.y) > 85)
+        && level.towers.every(tower => Math.hypot(x - tower.x, y - tower.y) > 50)
+        && level.guards.every(guard => Math.hypot(x - guard.x, y - guard.y) > 50))
+      assert.ok(point)
+      horde.select(id)
+      horde.spawn(point)
+      const frame = horde.snapshot()
+      assert.equal(frame.data[5], id)
+      assert.equal(frame.unitSpecs.player[id].race, plan.race)
+      assert.equal(frame.unitSpecs.settlement.every(spec => spec.race === site.race), true)
+    }
+
+    const spell = bow.children.find(node => node.branch === 'Spells')
     const advanced = spell.children[0].reward
-    const both = prepareArmy(plan, skipped.draft, 2, [spell.reward, advanced])
+    const both = prepareArmy(plan, recruited.draft, 2, [spell.reward, advanced])
     assert.equal(armyFor(plan, both.draft).spells.size, 2)
     assert.equal(both.remaining, 0)
-    const infantry = plan.root.children[0].reward
-    const pruned = prepareArmy(plan, skipped.draft, 3, [advanced, infantry])
-    assert.deepEqual(pruned.selected, [infantry])
-    assert.equal(pruned.remaining, 2)
-    const short = prepareArmy(plan, skipped.draft, 1, [spell.reward, advanced])
+    const pruned = prepareArmy(plan, recruited.draft, 2, [advanced])
+    assert.deepEqual(pruned.selected, [])
+    const short = prepareArmy(plan, recruited.draft, 1, [spell.reward, advanced])
     assert.deepEqual(short.selected, [spell.reward])
-    assert.equal(short.remaining, 0)
   }
 })

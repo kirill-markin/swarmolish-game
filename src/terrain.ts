@@ -2,9 +2,12 @@ import type { Level, Point } from './world.ts'
 
 export const tile = 12
 export type Ground = 'grass' | 'high' | 'slope' | 'cliff' | 'ravine' | 'water' | 'mountain' | 'tree'
+export type Plot = Readonly<Point & { width: number, height: number }>
 export type Terrain = Readonly<{
   cells: readonly Ground[]
   trail: readonly Point[]
+  paths?: readonly Point[]
+  plots?: readonly Plot[]
 }>
 
 // A footprint must share one elevation across all touched cells. Ramps accept either.
@@ -47,7 +50,7 @@ export function obstruction({ width, height, terrain }: Level, x: number, y: num
 }
 
 // Stamp the same world-space centerline for the ground painter and both armies.
-export const trailWidth = 12
+export const trailWidth = 12, pathWidth = 6
 export const vergeWidth = 28, vergeDepth = 24
 export function roadVerges(dx: number, dy: number): boolean {
   const y = Math.max(-dy, dy - vergeDepth, 0)
@@ -77,12 +80,15 @@ export function roadDistances(trail: readonly Point[], width: number, height: nu
 }
 
 // Reverse flood. A diagonal must have room for both shoulders of the moving unit.
-export function routes(cols: number, cells: readonly Ground[], destination: number): Int32Array {
+export function routes(cols: number, cells: readonly Ground[], destinations: number | readonly number[]): Int32Array {
   const next = new Int32Array(cells.length).fill(-1)
   const queue = new Int32Array(cells.length)
-  next[destination] = queue[0] = destination
+  let end = 0
+  for (const destination of typeof destinations === 'number' ? [destinations] : destinations) {
+    next[destination] = destination
+    queue[end++] = destination
+  }
   const steps = [1, -1, cols, -cols, cols + 1, cols - 1, 1 - cols, -1 - cols]
-  let end = 1
   for (let head = 0; head < end; head++) {
     const i = queue[head]
     for (const step of steps) {
@@ -96,4 +102,11 @@ export function routes(cols: number, cells: readonly Ground[], destination: numb
     }
   }
   return next
+}
+
+export function distanceToSegmentSquared(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const length = dx * dx + dy * dy
+  const t = length ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length)) : 0
+  return (p.x - a.x - t * dx) ** 2 + (p.y - a.y - t * dy) ** 2
 }

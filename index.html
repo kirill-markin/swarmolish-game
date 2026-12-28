@@ -6,16 +6,31 @@
     <meta name="theme-color" content="#77ab48">
     <title>Swarmolish</title>
     <link rel="preload" href="/node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link id="first-sheet" rel="first-sheet" href="/src/generated/first.webp">
+    <link rel="first-sheet" data-sheet="first" href="/src/generated/first.webp">
+    <link rel="first-sheet" data-sheet="humans-start" href="/src/generated/humans-start.webp">
+    <link rel="first-sheet" data-sheet="demons-start" href="/src/generated/demons-start.webp">
     <script>
-      // Starts with the page, because Safari downloads a preloaded sheet twice. src/rendering/sheets.ts takes the response.
-      window.firstSheet = fetch(document.querySelector('#first-sheet').href)
+      // Safari can fetch a preload twice. The entry script takes these responses.
+      let nextScreen
+      try {
+        nextScreen = localStorage.getItem('swarmolish.next-screen')
+      } catch (error) {
+        console.warn('Cannot read the next screen. Showing the faction chooser.', error)
+      }
+      window.preloadedSheets = {}
+      const faction = /^(?:lesson|capital):(humans|demons)$/.exec(nextScreen)?.[1]
+      const openingSheets = faction ? ['first', faction + '-start'] : !nextScreen || nextScreen === 'lesson' ? ['first'] : []
+      for (const name of openingSheets) {
+        const response = fetch(document.querySelector('[data-sheet="' + name + '"]').href)
+        window.preloadedSheets[name] = response
+        response.catch(() => {})
+      }
     </script>
     <link rel="stylesheet" href="/src/style.css">
   </head>
   <body>
     <canvas id="ground" aria-hidden="true"></canvas>
-    <canvas id="game" aria-label="Battlefield. Use number keys to select a tool. Draw to summon troops or drag to erase them. Destroy all enemy buildings and defeat all guards."></canvas>
+    <canvas id="game" inert aria-label="Battlefield. Use number keys to select a tool. Draw to summon troops or drag to erase them. Destroy all enemy buildings and defeat all guards."></canvas>
     <header>
       <h1>Swarm<span>olish</span></h1>
       <div class="kingdom panel">
@@ -42,7 +57,7 @@
           </svg>
           Upgrades <span id="points"></span>
         </button>
-        <button id="gear" class="panel" title="Game menu (Esc)" aria-label="Game menu" aria-haspopup="dialog" aria-controls="menu">
+        <button id="gear" class="panel" disabled title="Game menu (Esc)" aria-label="Game menu" aria-haspopup="dialog" aria-controls="menu">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path fill="currentColor" fill-rule="evenodd" d="M8 1h4v3h2V3h3v3h-1v2h3v4h-3v2h1v3h-3v-1h-2v3H8v-3H6v1H3v-3h1v-2H1V8h3V6H3V3h3v1h2zM8 7v1H7v4h1v1h4v-1h1V8h-1V7z"/>
           </svg>
@@ -110,11 +125,23 @@
             <canvas width="20" height="20" aria-hidden="true"></canvas>
             Houses <output id="house" aria-label="Houses left"></output>
           </div>
+          <div hidden>
+            <canvas width="20" height="20" aria-hidden="true"></canvas>
+            Stables <output id="stables" aria-label="Stables left"></output>
+          </div>
+          <div hidden>
+            <canvas width="20" height="20" aria-hidden="true"></canvas>
+            Aviaries <output id="aviary" aria-label="Aviaries left"></output>
+          </div>
+          <div hidden>
+            <canvas width="20" height="20" aria-hidden="true"></canvas>
+            Menageries <output id="menagerie" aria-label="Menageries left"></output>
+          </div>
         </div>
         <div>
           <small>Your army</small>
           <div>
-            <canvas id="knight" width="18" height="22" aria-hidden="true"></canvas>
+            <canvas id="knight" width="24" height="24" aria-hidden="true"></canvas>
             Alive <output id="count" aria-label="Live troops"></output>
           </div>
           <div>
@@ -160,31 +187,41 @@
         <button id="confirm-reset" class="panel">Erase and start over</button>
       </div>
     </dialog>
-    <div id="brushes" role="group" aria-label="Hotbar. Drag icons to change shortcuts.">
-      <button id="eraser" class="panel" data-slot="1" aria-label="Eraser" aria-keyshortcuts="1" aria-pressed="false">
-        <kbd aria-hidden="true">1</kbd>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="#201d2b" d="M2 14 14 2h3l6 6v3L12 22H8l-6-6z"/>
-          <path fill="#ff9288" d="M9 10 15 4h1l5 5v1l-6 6z"/>
-          <path fill="#de5262" d="m13 14 6-7 2 2v1l-6 6z"/>
-          <path fill="#ffe1b9" d="m10 11 6-6 1 1-6 6z"/>
-          <path fill="#fff1ce" d="m4 15 5-5 6 6-4 4H9z"/>
-          <path fill="#bba3a1" d="m9 20 5-5 1 1-4 4z"/>
-          <path fill="#674458" d="m8 11 2-2 6 6-2 2z"/>
-          <path fill="#fff1ce" d="M15 19h3v2h-3zm5-2h2v2h-2z"/>
-        </svg>
-      </button>
-      <button id="infantry" class="panel" data-slot="2" aria-label="Infantry" aria-keyshortcuts="2" aria-pressed="true"><kbd aria-hidden="true">2</kbd></button>
-      <button class="panel empty" data-slot="3" aria-label="Empty slot 3" aria-keyshortcuts="3" aria-pressed="false"><kbd aria-hidden="true">3</kbd></button>
-      <button class="panel empty" data-slot="4" aria-label="Empty slot 4" aria-keyshortcuts="4" aria-pressed="false"><kbd aria-hidden="true">4</kbd></button>
-      <button class="panel empty" data-slot="5" aria-label="Empty slot 5" aria-keyshortcuts="5" aria-pressed="false"><kbd aria-hidden="true">5</kbd></button>
-      <button class="panel empty" data-slot="6" aria-label="Empty slot 6" aria-keyshortcuts="6" aria-pressed="false"><kbd aria-hidden="true">6</kbd></button>
-      <button class="panel empty" data-slot="7" aria-label="Empty slot 7" aria-keyshortcuts="7" aria-pressed="false"><kbd aria-hidden="true">7</kbd></button>
-      <button class="panel empty" data-slot="8" aria-label="Empty slot 8" aria-keyshortcuts="8" aria-pressed="false"><kbd aria-hidden="true">8</kbd></button>
-      <button class="panel empty" data-slot="9" aria-label="Empty slot 9" aria-keyshortcuts="9" aria-pressed="false"><kbd aria-hidden="true">9</kbd></button>
-      <button class="panel empty" data-slot="0" aria-label="Empty slot 0" aria-keyshortcuts="0" aria-pressed="false"><kbd aria-hidden="true">0</kbd></button>
+    <dialog id="opening" aria-labelledby="opening-title">
+      <h2 id="opening-title">Choose a faction</h2>
+      <div class="victory-actions">
+        <button class="panel" data-race="humans" disabled autofocus>Humans</button>
+        <button class="panel" data-race="demons" disabled>Demons</button>
+      </div>
+      <p class="save-status" data-save-status role="status"></p>
+      <button id="opening-reset" class="panel" hidden>Reset all progress</button>
+    </dialog>
+    <div id="brushes" hidden inert>
+      <div id="brush-controls">
+        <span id="brush-selection"></span>
+        <button id="open-army" class="panel" aria-haspopup="dialog" aria-controls="army-picker" aria-keyshortcuts="B">Army <kbd>B</kbd></button>
+      </div>
+      <div id="brush-slots" role="group" aria-label="Hotbar. Drag icons to change shortcuts.">
+        <button class="panel empty" data-slot="1" aria-label="Empty slot 1" aria-keyshortcuts="1" aria-pressed="false"><kbd aria-hidden="true">1</kbd></button>
+        <button class="panel empty" data-slot="2" aria-label="Empty slot 2" aria-keyshortcuts="2" aria-pressed="false"><kbd aria-hidden="true">2</kbd></button>
+        <button class="panel empty" data-slot="3" aria-label="Empty slot 3" aria-keyshortcuts="3" aria-pressed="false"><kbd aria-hidden="true">3</kbd></button>
+        <button class="panel empty" data-slot="4" aria-label="Empty slot 4" aria-keyshortcuts="4" aria-pressed="false"><kbd aria-hidden="true">4</kbd></button>
+        <button class="panel empty" data-slot="5" aria-label="Empty slot 5" aria-keyshortcuts="5" aria-pressed="false"><kbd aria-hidden="true">5</kbd></button>
+        <button class="panel empty" data-slot="6" aria-label="Empty slot 6" aria-keyshortcuts="6" aria-pressed="false"><kbd aria-hidden="true">6</kbd></button>
+        <button class="panel empty" data-slot="7" aria-label="Empty slot 7" aria-keyshortcuts="7" aria-pressed="false"><kbd aria-hidden="true">7</kbd></button>
+        <button class="panel empty" data-slot="8" aria-label="Empty slot 8" aria-keyshortcuts="8" aria-pressed="false"><kbd aria-hidden="true">8</kbd></button>
+        <button class="panel empty" data-slot="9" aria-label="Empty slot 9" aria-keyshortcuts="9" aria-pressed="false"><kbd aria-hidden="true">9</kbd></button>
+        <button class="panel empty" data-slot="0" aria-label="Empty slot 0" aria-keyshortcuts="0" aria-pressed="false"><kbd aria-hidden="true">0</kbd></button>
+      </div>
     </div>
-    <div id="hint" class="panel lesson">
+    <dialog id="army-picker" aria-labelledby="army-title">
+      <div class="tree-heading">
+        <h2 id="army-title">Army</h2>
+        <button id="close-army" class="panel" autofocus>Back to battle</button>
+      </div>
+      <div id="army-list"></div>
+    </dialog>
+    <div id="hint" class="panel" hidden>
       <div id="demo" aria-hidden="true">
         <div></div>
         <img src="/src/input/wand.svg" alt="">
@@ -214,17 +251,17 @@
       </div>
     </section>
     <script>
-      // Runs before the first paint. src/campaign-save.ts predicts the screen and src/main.ts corrects it.
-      try {
-        const next = localStorage.getItem('swarmolish.next-screen')
-        if (next === 'battle') document.querySelector('#hint').classList.add('waiting')
-        if (next === 'map') {
-          document.querySelector('#hint').classList.add('playing')
-          document.querySelector('#brushes').hidden = true
-          document.querySelector('#campaign').hidden = false
-        }
-      } catch (error) {
-        console.warn('Cannot read the next screen. Showing the lesson.', error)
+      // IndexedDB confirms the screen once the entry script has loaded.
+      if (nextScreen === 'map') {
+        document.querySelector('#campaign').hidden = false
+      } else if (nextScreen === 'battle' || /^(lesson|capital):(humans|demons)$/.test(nextScreen)) {
+        document.querySelector('#brushes').hidden = false
+        const lesson = nextScreen.startsWith('lesson:')
+        const hint = document.querySelector('#hint')
+        hint.hidden = !lesson
+        hint.classList.toggle('lesson', lesson)
+      } else {
+        document.querySelector('#opening').showModal()
       }
     </script>
     <dialog id="training" aria-labelledby="upgrade-title">
@@ -241,22 +278,24 @@
         </div>
         <div id="reward-prompt" aria-live="polite"></div>
         <div id="rewards" role="group" aria-label="Upgrade tree"></div>
-        <div id="details" aria-live="polite"></div>
-        <div class="victory-actions">
-          <button id="back" class="panel">Map</button>
-          <button id="buy-upgrades" class="panel" disabled>Buy</button>
-          <button id="start-battle" class="panel" hidden>Start battle
-            <svg viewBox="0 0 12 14" aria-hidden="true">
-              <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
-            </svg>
-          </button>
+        <div class="training-footer">
+          <div id="details" aria-live="polite"></div>
+          <div class="victory-actions">
+            <button id="back" class="panel">Map</button>
+            <button id="buy-upgrades" class="panel" disabled>Buy</button>
+            <button id="start-battle" class="panel" hidden>Start battle
+              <svg viewBox="0 0 12 14" aria-hidden="true">
+                <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </section>
       <p class="save-status" data-save-status role="status"></p>
     </dialog>
     <div id="cursor"></div>
     <p id="save-status" class="save-status panel" data-save-status role="status"></p>
-    <div id="error" hidden></div>
+    <div id="error" role="alert" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

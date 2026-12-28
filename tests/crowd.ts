@@ -1,13 +1,17 @@
 import { guard } from '../src/content/creatures.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
 import { createScene } from '../src/rendering/scene.ts'
-import { loadSheet } from '../src/rendering/sheets.ts'
+import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
 import { levelViewport, projection, stepMs, stride, type GameCommand, type GameSnapshot, type Level } from '../src/world.ts'
 
 const controls = document.querySelector<HTMLFieldSetElement>('#runs')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
-scene.setSheet(await loadSheet('humans'))
+const [scenery, units] = await Promise.all([loadSheet('humans'), loadUnits('humans', false)])
+while (!scene.prepareSheet(scenery)) await new Promise(requestAnimationFrame)
+while (!scene.prepareUnits(units)) await new Promise(requestAnimationFrame)
+scene.setSheet(scenery)
+scene.setUnits(units)
 let sessionId = 0
 
 async function run(target: number) {

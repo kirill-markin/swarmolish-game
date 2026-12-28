@@ -13,7 +13,7 @@ export function landscape(level: Level, roll: Roll, bearings: readonly Point[] |
   const cols = width / tile, rows = height / tile
   const cells = new Array<Ground>(cols * rows).fill('grass')
   const roadRoll = random(level.seed ^ Math.imul(level.number, 0x7f4a7c15))
-  const trail = battleRoads(level, bearings, roadRoll)
+  const { trail, paths } = battleRoads(level, bearings, roadRoll)
   const centers = cells.map((_, i) => center(level, i))
   const reserved = new Set<number>()
   const verges = new Set<number>()
@@ -31,6 +31,7 @@ export function landscape(level: Level, roll: Roll, bearings: readonly Point[] |
     }
   }
   reserveRoad(trail)
+  reserveRoad(paths)
 
   const keep = fort && buildings[fort.keep]
   const posts = [...buildings, ...towers, ...guards]
@@ -100,7 +101,7 @@ export function landscape(level: Level, roll: Roll, bearings: readonly Point[] |
     if (Math.hypot(lane.x - ramp.x, lane.y - ramp.y) > 160) continue
     const spur = roadBetween(ramp, lane, .18 * Math.sign(hillX))
     if (spur.some(p => obstruction(shaped, p.x, p.y, radius))) continue
-    trail.push(...spur)
+    paths.push(...spur)
     reserveRoad(spur)
     break
   }
@@ -116,5 +117,5 @@ export function landscape(level: Level, roll: Roll, bearings: readonly Point[] |
   for (const { x, y } of posts) {
     if (next[cellAt(level, x, y)] < 0) throw new RangeError(`Unreachable site at (${x}, ${y})`)
   }
-  return { cells, trail }
+  return { cells, trail, paths }
 }

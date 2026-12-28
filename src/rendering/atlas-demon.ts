@@ -42,7 +42,7 @@ export function demonSettlement(tile: Brush, kind: Location['kind'], ember: type
   function lair(x: number, y: number, w: number, h: number, lean: number) {
     spire(x, y, w, 8, h, lean)
     furnace(x + Math.floor(w / 2), y + 1, 3, 7)
-    horn(tile, x + 3, y - 5, -1, 7)
+    horn(tile, x + 3, y - 5, -1, 0, 7)
   }
 
   function eye(x: number, y: number) {
@@ -78,7 +78,7 @@ export function demonSettlement(tile: Brush, kind: Location['kind'], ember: type
       spire(-17, -4, 23, 12, 25, -2)
       lair(5, -1, 10, 14, 1)
       furnace(-5, -2, 5, 12)
-      horn(tile, 2, -16, 1, 11)
+      horn(tile, 2, -16, 1, 0, 11)
       break
     case 'City':
       lair(3, -10, 11, 15, 1)
@@ -98,8 +98,8 @@ export function demonSettlement(tile: Brush, kind: Location['kind'], ember: type
       spire(-18, -10, 11, 7, 27, -2)
       spire(4, -10, 12, 6, 31, 2)
       portal(-20, -3, 35, 6, 14)
-      horn(tile, -9, -15, -1, 12)
-      horn(tile, 6, -13, 1, 12)
+      horn(tile, -9, -15, -1, 0, 12)
+      horn(tile, 6, -13, 1, 0, 12)
       lair(-22, -1, 11, 17, -2)
       lair(9, -1, 9, 17, 1)
       break
@@ -107,8 +107,8 @@ export function demonSettlement(tile: Brush, kind: Location['kind'], ember: type
       spire(-18, -11, 10, 7, 25, -3)
       spire(6, -12, 11, 7, 26, 3)
       spire(-12, -6, 24, 9, 35, 0)
-      horn(tile, -5, -24, -1, 15)
-      horn(tile, 6, -22, 1, 15)
+      horn(tile, -5, -24, -1, 0, 15)
+      horn(tile, 6, -22, 1, 0, 15)
       portal(-21, -3, 36, 6, 16)
       spire(-24, -1, 12, 6, 22, -3)
       spire(10, 0, 10, 5, 25, 3)

@@ -1,4 +1,5 @@
 import type { Race } from './content/races.ts'
+import { unit } from './content/units.ts'
 import type { Location } from './generation/campaign.ts'
 import { clearLegacyLesson, legacyLineDrawn } from './lesson.ts'
 import { plans, upgradeCost, upgradeTree, type Reward, type Rewards, type TreeNode } from './progression.ts'
@@ -8,14 +9,15 @@ export type CampaignProgress = Readonly<{
   seed: number
   points: number
   rewards: Rewards
-  race: Race
+  race: Race | null
   owned: readonly Settlement[]
   lastVictory: Settlement | null
   battle: Settlement | null
   lineDrawn: boolean
 }>
 
-const version = 1
+const version = 2
+const legacyArcher = 1
 const storeName = 'campaign'
 const slot = 'current'
 type Save = CampaignProgress & { version: typeof version, runId: string, revision: number }
@@ -23,9 +25,11 @@ type Save = CampaignProgress & { version: typeof version, runId: string, revisio
 // Tells the script in index.html what to paint before IndexedDB can be read. Never restore progress from it.
 export const nextScreenKey = 'swarmolish.next-screen'
 
-function predictScreen({ battle, lineDrawn }: CampaignProgress): void {
+function predictScreen({ battle, lineDrawn, race, owned }: CampaignProgress): void {
+  if (!race) return forgetScreen()
+  const opening = !owned.length && battle?.col === 0 && battle.row === 0
   try {
-    localStorage.setItem(nextScreenKey, !battle ? 'map' : lineDrawn ? 'battle' : 'lesson')
+    localStorage.setItem(nextScreenKey, !battle ? 'map' : opening ? (lineDrawn ? 'capital:' : 'lesson:') + race : 'battle')
   } catch (error) {
     console.warn('Cannot predict the next screen.', { error })
   }
@@ -43,7 +47,7 @@ export class CampaignConflict extends Error {}
 export class InvalidCampaignSave extends Error {}
 
 export function freshCampaign(seed: number, lineDrawn: boolean): CampaignProgress {
-  return { seed, points: 0, rewards: [], race: 'humans', owned: [], lastVictory: null, battle: { col: 0, row: 0 }, lineDrawn }
+  return { seed, points: 0, rewards: [], race: null, owned: [], lastVictory: null, battle: { col: 0, row: 0 }, lineDrawn }
 }
 
 function newRun(progress: CampaignProgress): Save {
@@ -91,27 +95,46 @@ function availableReward(node: TreeNode, value: Record<string, unknown>): Reward
 function decode(value: unknown): Save {
   if (!object(value)) invalidSave()
   const { seed, points, race, lineDrawn, runId, revision } = value
-  if (value.version !== version || typeof runId !== 'string' || !runId || !whole(revision, 0, Number.MAX_SAFE_INTEGER)
+  const legacy = value.version === 1
+  if ((!legacy && value.version !== version) || typeof runId !== 'string' || !runId || !whole(revision, 0, Number.MAX_SAFE_INTEGER)
     || !whole(seed, 0, 0xffffffff) || !whole(points, 0, Number.MAX_SAFE_INTEGER) || typeof lineDrawn !== 'boolean'
-    || (race !== 'humans' && race !== 'demons') || !Array.isArray(value.owned) || !Array.isArray(value.rewards)) invalidSave()
+    || (race !== 'humans' && race !== 'demons' && (legacy || race !== null))
+    || !Array.isArray(value.owned) || !Array.isArray(value.rewards)) invalidSave()
 
   const owned = Array.from(value.owned, settlement)
   const key = ({ col, row }: Settlement) => `${col},${row}`
   const captured = new Set(owned.map(key))
   const lastVictory = value.lastVictory === null ? null : settlement(value.lastVictory)
   const battle = value.battle === null ? null : settlement(value.battle)
+  const capitalBattle = battle !== null && key(battle) === '0,0'
   if (captured.size !== owned.length || (lastVictory
     ? !captured.has(key(lastVictory)) || !captured.has('0,0')
-    : owned.length > 0) || (!owned.length && battle && key(battle) !== '0,0')) invalidSave()
+    : owned.length > 0) || (!owned.length && battle && !capitalBattle)) invalidSave()
+
+  const opening = !owned.length && !points && !value.rewards.length && capitalBattle
+  if (race === null && !opening) invalidSave()
 
   const rewards: Reward[] = []
   for (const savedReward of value.rewards) {
-    if (!object(savedReward)) invalidSave()
-    const reward = availableReward(upgradeTree(plans[race], rewards, upgradeCost), savedReward)
+    if (!race || !object(savedReward)) invalidSave()
+    let candidate = savedReward
+    if (legacy && savedReward.kind === 'unit') {
+      if (savedReward.troop !== legacyArcher || rewards.length) invalidSave()
+      // Spend the extra opening point on the prerequisite of an already purchased Archer.
+      rewards.push({ kind: 'unit', troop: unit.infantry })
+      candidate = { kind: 'unit', troop: unit.archer }
+    }
+    const reward = availableReward(upgradeTree(plans[race], rewards, upgradeCost), candidate)
     if (!reward) invalidSave()
     rewards.push(reward)
   }
-  return { version, runId, revision, seed, points, race, owned, lastVictory, battle, lineDrawn, rewards }
+  return {
+    version, runId, revision, seed,
+    points: legacy && captured.has('0,0') && !rewards.length ? Math.min(Number.MAX_SAFE_INTEGER, points + upgradeCost) : points,
+    // V1 initialized Humans at the capital before the player took any action.
+    race: legacy && race === 'humans' && revision === 0 && opening && !lineDrawn ? null : race,
+    owned, lastVictory, battle, lineDrawn, rewards,
+  }
 }
 
 function readSave(value: unknown): Save | InvalidCampaignSave {
@@ -129,9 +152,12 @@ function changedCampaign(): never {
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('swarmolish', 1)
+    // Older clients must not open the database and reset a save format they cannot read.
+    const request = indexedDB.open('swarmolish', version)
     let blocked = false
-    request.onupgradeneeded = () => { request.result.createObjectStore(storeName) }
+    request.onupgradeneeded = event => {
+      if (event.oldVersion === 0) request.result.createObjectStore(storeName)
+    }
     request.onblocked = () => {
       blocked = true
       reject(new Error('Another tab is blocking the campaign database.'))
@@ -169,7 +195,11 @@ function transaction<T>(db: IDBDatabase, update: (store: IDBObjectStore, record:
 export async function openCampaign(seed: number) {
   const db = await openDatabase()
   const { initial, migratedLesson } = await transaction(db, (store, record) => {
-    if (record) return { initial: readSave(record.value), migratedLesson: false }
+    if (record) {
+      const initial = readSave(record.value)
+      if (!(initial instanceof InvalidCampaignSave) && record.value.version !== version) record.update(initial)
+      return { initial, migratedLesson: false }
+    }
     const first = newRun(freshCampaign(seed, legacyLineDrawn()))
     store.add(first, slot)
     return { initial: first, migratedLesson: first.lineDrawn }

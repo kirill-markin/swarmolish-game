@@ -1,5 +1,5 @@
 import { bombard } from '../content/bombard.ts'
-import type { Level, Shell } from '../world.ts'
+import { radius, type Level, type Shell } from '../world.ts'
 import type { createGrid } from './grid.ts'
 
 export function createBattery(level: Level, grid: ReturnType<typeof createGrid>) {
@@ -11,7 +11,7 @@ export function createBattery(level: Level, grid: ReturnType<typeof createGrid>)
     for (const shot of shells) {
       if (shot.impact !== tick) continue
       impacts++
-      const victims = grid.within(units, shot.x, shot.y, bombard.blastRadius)
+      const victims = grid.within(units, shot.x, shot.y, bombard.blastRadius - radius, 'body')
       victims.sort((a, b) => b - a)
       for (const i of victims) hurt(i, bombard.damage)
     }

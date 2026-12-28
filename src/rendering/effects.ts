@@ -74,7 +74,7 @@ export function paintEffects(brush: Brush, race: Race) {
       ctx.save()
       ctx.translate((frame + 0.5) * tile.width, tile.v + tile.feet)
       ctx.globalAlpha = Math.min(1, (deathFrames - frame) / 3)
-      if (tile === guardDeath) fallenGuard(brush, frame, race)
+      if (tile === guardDeath) fallenGuard(brush, frame, race, 1)
       else fallenSoldier(brush, frame)
       ctx.restore()
     }

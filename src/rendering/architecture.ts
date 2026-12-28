@@ -1,3 +1,4 @@
+import type { Material as StructureMaterial } from '../content/buildings.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import { pixels } from './pixels.ts'
 
@@ -73,6 +74,20 @@ export function planks(side: Side): Material {
   }
 }
 
+export function wallSurface(material: StructureMaterial, side: Side): Material {
+  if (material === 'wood') return planks(side)
+  if (material === 'stone') return masonry(side)
+  const tones = side === 'lit' ? ['#d77951', '#bd5d48', '#e89261', '#f9aa76', '#794747']
+    : ['#a75051', '#8e4251', '#b96057', '#c57b69', '#573444']
+  return (a, b) => {
+    const row = Math.floor(b / 4)
+    const x = a + (row % 2) * 4
+    if (b % 4 === 3 || x % 8 === 7) return tones[4]
+    if (b % 4 === 0) return tones[3]
+    return tones[Math.floor(3 * noise(Math.floor(x / 8), row))]
+  }
+}
+
 // Plaster between dark posts and rails, with a brace in every other panel.
 export function timbered(side: Side, panel: number, storey: number, plaster: readonly [string, string]): Material {
   const beam = side === 'lit' ? '#7c4630' : '#4c2c38', shine = side === 'lit' ? '#a8683f' : '#653c43'
@@ -122,7 +137,7 @@ export type Hall = {
   roof: readonly [lit: Material, shaded: Material]
   trim: string
 }
-const drop = (width: number) => width / 6
+export const drop = (width: number) => width / 6
 
 // Center the footprint on the site.
 export function corner(width: number, depth: number) {

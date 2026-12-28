@@ -1,4 +1,5 @@
 import { cameraFrame, projection, type Level, type Point, type View } from '../world.ts'
+import { airborneGuardOverhang } from '../rendering/guard-health.ts'
 
 const controls = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'])
 
@@ -21,17 +22,17 @@ export function bindCamera(canvas: HTMLCanvasElement, paused: () => boolean, onM
   }
   function resize(level: Level): View {
     clear()
-    frame = cameraFrame(innerWidth, innerHeight, level)
+    frame = cameraFrame(innerWidth, innerHeight, level, airborneGuardOverhang(level))
     x = Math.max(-frame.limitX, Math.min(frame.limitX, x))
-    y = Math.max(-frame.limitY, Math.min(frame.limitY, y))
+    y = Math.max(-frame.limitNorth, Math.min(frame.limitY, y))
     view = frame.viewAt(x, y)
-    hand.hidden = !frame.limitX && !frame.limitY
+    hand.hidden = !frame.limitX && !frame.limitY && !frame.limitNorth
     if (hand.hidden) setPan(false)
     return view
   }
   function pan(dx: number, dy: number) {
     x = Math.max(-frame.limitX, Math.min(frame.limitX, x + dx * view.w / innerWidth))
-    y = Math.max(-frame.limitY, Math.min(frame.limitY, y + dy * view.h / innerHeight))
+    y = Math.max(-frame.limitNorth, Math.min(frame.limitY, y + dy * view.h / innerHeight))
     const next = frame.viewAt(x, y)
     if (view.cx === next.cx && view.cy === next.cy) return
     view = next

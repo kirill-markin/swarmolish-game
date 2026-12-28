@@ -6,8 +6,8 @@ function setup(overrides) {
   const log = [], failures = [], pauses = []
   const step = name => async () => { log.push(name) }
   const warmUp = createWarmUp({
-    humanSheet: step('humans'), laterScreens: [step('map'), step('upgrades')], victoryMap: step('victory'),
-    nextBattle: step('next'), demonSheet: step('demons'), sounds: step('sounds'), ...overrides,
+    currentArt: step('humans'), laterScreens: [step('map'), step('upgrades')], victoryMap: step('victory'),
+    nextBattle: step('next'), laterArt: step('demons'), sounds: step('sounds'), ...overrides,
   }, paused => pauses.push(paused), reason => failures.push(reason.message))
   let time = 0
   async function play(frames, interval, focused) {
@@ -24,7 +24,7 @@ const order = ['humans', 'map', 'upgrades', 'victory', 'next', 'demons', 'sounds
 test('steps run in order, one at a time, and a failure does not stop the rest', async () => {
   let finish
   const { warmUp, log, failures, play } = setup({
-    humanSheet: () => new Promise(resolve => { finish = resolve }),
+    currentArt: () => new Promise(resolve => { finish = resolve }),
     victoryMap: async () => { throw new Error('offline') },
   })
   warmUp.restart(undefined)
@@ -62,7 +62,7 @@ test('a display capped at 30 frames per second still warms up', async () => {
 
 test('a chosen battle goes first and ends the earlier pass', async () => {
   const { warmUp, log, play } = setup({
-    humanSheet: async calm => {
+    currentArt: async calm => {
       log.push('humans')
       await calm()
       log.push('slice')

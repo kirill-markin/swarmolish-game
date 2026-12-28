@@ -3,11 +3,11 @@ export type Calm = () => Promise<void>
 export type Step = (calm: Calm) => Promise<unknown>
 
 type Steps = Readonly<{
-  humanSheet: Step
+  currentArt: Step
   laterScreens: readonly Step[]
   victoryMap: Step
   nextBattle: Step
-  demonSheet: Step
+  laterArt: Step
   sounds: Step
 }>
 
@@ -42,12 +42,12 @@ export function createWarmUp(steps: Steps, pausePainting: (paused: boolean) => v
   // Goes through the order again, where finished loads answer from their caches.
   // The previous pass ends with the load it is waiting for. A chosen battle replaces the likely next one.
   function restart(chosenBattle: Step | undefined): void {
-    const { humanSheet, laterScreens, victoryMap, nextBattle, demonSheet, sounds } = steps
+    const { currentArt, laterScreens, victoryMap, nextBattle, laterArt, sounds } = steps
     const current = ++pass
     proceed = calm = undefined
     void run(chosenBattle
-      ? [chosenBattle, humanSheet, ...laterScreens, demonSheet, sounds]
-      : [humanSheet, ...laterScreens, victoryMap, nextBattle, demonSheet, sounds],
+      ? [chosenBattle, currentArt, ...laterScreens, laterArt, sounds]
+      : [currentArt, ...laterScreens, victoryMap, nextBattle, laterArt, sounds],
     () => new Promise(resolve => { if (current === pass) proceed = resolve }))
   }
 

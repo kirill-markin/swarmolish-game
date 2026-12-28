@@ -16,12 +16,14 @@
   <body>
     <h1>Swarmolish startup</h1>
     <p>Opens the first battle five times as a new player over a simulated 4G connection: 1.6 Mbit/s with a 150 ms delay, nothing cached. Keep this page in front until the table appears.</p>
+    <label>Faction <select id="faction"><option value="humans">Humans</option><option value="demons">Demons</option></select></label>
     <button id="start">Measure</button>
     <p id="status" role="status"></p>
     <table id="results" hidden>
-      <thead><tr><th>Load</th><th>Can summon troops</th><th>Battle drawn</th></tr></thead>
+      <thead><tr><th>Load</th><th>Can summon troops</th><th>Battle drawn</th><th>Automated choice delay</th><th>Downloaded</th></tr></thead>
       <tbody></tbody>
     </table>
+    <details id="trace" hidden><summary>Downloaded files</summary><pre></pre></details>
     <script type="module">
       const loads = 5
       const timeoutMs = 30_000
@@ -33,6 +35,7 @@
       const start = document.querySelector('#start')
       const status = document.querySelector('#status')
       const results = document.querySelector('#results')
+      const trace = document.querySelector('#trace')
 
       const missing = needed.filter(name => !(name in window))
       if (missing.length) {
@@ -52,7 +55,7 @@
         }
       }
 
-      async function measure() {
+      async function measure(faction) {
         await eraseStorage()
         const frame = document.createElement('iframe')
         frame.src = '/index.html'
@@ -62,15 +65,27 @@
         try {
           const game = frame.contentWindow
           const deadline = performance.now() + timeoutMs
-          const times = () => marks.flatMap(name => game.performance.getEntriesByName(name).slice(0, 1)).map(mark => mark.startTime)
-          while (times().length < marks.length) {
+          const firstMark = name => game.performance.getEntriesByName(name, 'mark')[0]?.startTime
+          const times = () => marks.map(firstMark)
+          let delay
+          while (times().some(time => time === undefined)) {
             const error = game.document.querySelector('#error')
             if (error && !error.hidden) throw new Error(`The game failed to start: ${error.textContent}`)
             if (document.hidden) throw new Error('The page was hidden during a load. Keep it in front and measure again.')
             if (performance.now() > deadline) throw new Error(`The battle did not appear within ${timeoutMs / 1000} seconds.`)
-            await new Promise(resolve => setTimeout(resolve, 50))
+            const ready = firstMark('faction-ready')
+            if (delay === undefined && ready !== undefined) {
+              delay = game.performance.now() - ready
+              game.document.querySelector(`#opening [data-race="${faction}"]`).click()
+            }
+            await new Promise(resolve => setTimeout(resolve, 16))
           }
-          return times()
+          const readyAt = times()
+          const files = [...game.performance.getEntriesByType('navigation'), ...game.performance.getEntriesByType('resource')]
+            .filter(entry => entry.startTime <= Math.max(...readyAt) && entry.encodedBodySize)
+            .map(entry => [new URL(entry.name).pathname, entry.encodedBodySize])
+          const bytes = files.reduce((total, [, size]) => total + size, 0)
+          return { times: [...readyAt, delay ?? 0, bytes], files }
         } finally {
           frame.remove()
         }
@@ -83,21 +98,25 @@
         const heading = document.createElement('th')
         heading.textContent = name
         line.append(heading)
-        for (const time of times) line.insertCell().textContent = (time / 1000).toFixed(2) + ' s'
+        for (const time of times.slice(0, 2)) line.insertCell().textContent = (time / 1000).toFixed(2) + ' s'
+        line.insertCell().textContent = times[2].toFixed(1) + ' ms'
+        line.insertCell().textContent = (times[3] / 1000).toFixed(1) + ' kB'
       }
 
       start.onclick = async () => {
         start.disabled = true
-        results.hidden = true
+        results.hidden = trace.hidden = true
         results.tBodies[0].replaceChildren()
         status.textContent = ''
         try {
           const runs = []
-          for (let i = 0; i < loads; i++) runs.push(await measure())
+          const faction = document.querySelector('#faction').value
+          for (let i = 0; i < loads; i++) runs.push(await measure(faction))
           await eraseStorage()
-          row('Median', marks.map((_, i) => median(runs.map(times => times[i]))))
-          runs.forEach((times, i) => row(String(i + 1), times))
-          results.hidden = false
+          row('Median', runs[0].times.map((_, i) => median(runs.map(run => run.times[i]))))
+          runs.forEach(({ times }, i) => row(String(i + 1), times))
+          trace.querySelector('pre').textContent = runs[0].files.map(([name, bytes]) => `${bytes} B ${name}`).join('\n')
+          results.hidden = trace.hidden = false
         } catch (error) {
           status.textContent = error.message
           console.error(error)

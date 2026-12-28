@@ -21,6 +21,15 @@ const paintings = new Map<Level, Painting>()
 let shown: Level | undefined
 let active: Painting | undefined
 let worker: Worker | undefined
+let held = false
+
+export function holdGround() {
+  held = true
+  return () => {
+    held = false
+    paintNext()
+  }
+}
 
 function startWorker(): Worker {
   const started = new Worker(new URL('./ground.worker.ts', import.meta.url), { type: 'module' })
@@ -47,7 +56,7 @@ function startWorker(): Worker {
 }
 
 function paintNext(): void {
-  if (active) return
+  if (held || active) return
   const waiting = [...paintings.values()].filter(({ ground }) => !ground)
   active = waiting.find(({ level }) => level === shown) ?? waiting[0]
   if (!active) return

@@ -1,12 +1,14 @@
-import { fortifications, materialAt, materials, outposts, strongholds, type Material, type Outpost, type Stronghold } from '../content/buildings.ts'
+import { fortifications, materialAt, materials, outpostSpec, outposts, recruitAt, strongholds, type Material, type Outpost, type Stronghold } from '../content/buildings.ts'
 import { races, type Biome, type Race, type Tier } from '../content/races.ts'
-import { baseDamage, defender } from '../content/creatures.ts'
+import { baseDamage, settlementUnit } from '../content/creatures.ts'
+import { greatswords } from '../content/units.ts'
 import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
 import { supportRange } from '../simulation/support.ts'
 import { keepOverhang, projection, radius, siteSpec, towerRadius, type Building, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { tile } from '../terrain.ts'
 import { outskirts } from './outskirts.ts'
+import { recruitPost } from './recruits.ts'
 import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 
@@ -81,21 +83,30 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
   const reserveFor = towers.findIndex(t => t.kind === 'barracks')
   return Array.from({ length: guardCount }, (_, i) => {
     const reserve = reserveFor >= 0 && i === guardCount - 1
-    const tier = reserve ? 0 : ranks[i % ranks.length]
-    const creature = defender(race, tier, Math.floor(guardHp) * baseDamage, Math.floor(damage) * baseDamage, Math.floor(strikeRadius) + tier - 2)
+    const tier = ranks[i % ranks.length]
     if (reserve) {
       const barracks = towers[reserveFor]
       const side = fort ? -Math.sign(buildings[fort.keep].x) : (roll(2) ? 1 : -1)
-      return { x: barracks.x + side * 48, y: barracks.y + 100, creature, reserveFor }
+      const id = recruitAt(barracks.kind, number)
+      if (id === undefined) throw new RangeError(`No recruit for barracks at difficulty ${number}`)
+      return { x: barracks.x + side * 48, y: barracks.y + 100, creature: settlementUnit(race, id), reserveFor }
     }
+    const ranged = number >= 11 && i % 3 === 2 ? recruitAt('watchtower', number) : undefined
+    const creature = settlementUnit(race, ranged ?? greatswords[tier])
+    const [power] = creature.powers
+    const trained = power.shape === 'forwardCircle' ? {
+      ...creature,
+      body: { ...creature.body, maxHp: Math.floor(guardHp) * baseDamage },
+      powers: [{ ...power, damage: Math.floor(damage) * baseDamage, areaRadius: Math.floor(strikeRadius) + tier - 2 }] as const,
+    } : creature
     const index = (start + i) % buildings.length
     const { x, y } = buildings[index]
     if (fort && index === fort.keep) {
       const flank = Math.sign(fort.gate.x - x) * (i === 0 ? 1 : -1)
-      return { x: x + flank * 64, y: fort.moat ? y + outerBank + 20 : fort.gate.y + 26, creature }
+      return { x: x + flank * 64, y: fort.moat ? y + outerBank + 20 : fort.gate.y + 26, creature: trained }
     }
     const side = i < buildings.length ? sides[index] : -sides[index]
-    return { x: x + side * between(46, 64), y: y + between(70, 90), creature }
+    return { x: x + side * between(46, 64), y: y + between(70, 90), creature: trained }
   })
 }
 
@@ -230,7 +241,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   const towers = sites(rows, bombardCount, supports(number, settings, roll), start, roll)
   const { race, biome, bearings } = setting ?? settingFor(seed, number)
   const guards = posts(race, number, buildings, towers, fort, start, settings, roll)
-  const layoutBounds = { seed, version: 12, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
+  const layoutBounds = { seed, version: 13, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
   validate(layoutBounds)
   const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
   const open = {
@@ -238,19 +249,31 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
     width: count === 1 ? 768 : align(width + 432),
     height: count === 1 ? 528 : align(height + 240),
   }
+  for (const [i, tower] of towers.entries()) {
+    if (tower.kind === 'barracks' || recruitAt(tower.kind, number) === undefined) continue
+    const reserve = recruitPost(open, tower, i)
+    if (!reserve) throw new RangeError(`Tower ${i} at (${tower.x}, ${tower.y}) lacks a reserve post`)
+    guards.push(reserve)
+  }
+  const housing = Array.from({ length: settings.houseCount }, (): Outpost => roll(3) ? 'house' : 'mill')
+  const district = random(seed ^ Math.imul(number, 0x4a2d9d65))
+  const specialist = (['menagerie', 'aviary', 'stables'] as const).find(kind =>
+    recruitAt(kind, number) !== undefined && district(outposts[kind].placementOdds) === 0)
   const kinds: Outpost[] = [
+    ...(specialist && housing.length ? [specialist] : []),
     ...Array<Outpost>(settings.watchCount).fill('watchtower'),
     ...Array<Outpost>(settings.hospitalCount).fill('hospital'),
-    ...Array.from({ length: settings.houseCount }, () => roll(3) ? 'house' as const : 'mill' as const),
+    ...housing.slice(specialist ? 1 : 0),
   ]
+  const placed = outskirts(open, kinds, start, roll)
   const level = {
     ...open,
-    towers: [...towers, ...outskirts(open, kinds, start, roll)]
-      .map(tower => {
-        const spec = outposts[tower.kind ?? 'bombard']
-        const material = materialAt(spec, number)
-        return { ...tower, maxHp: materialHp(tower.maxHp / baseDamage, material), garrison: spec.garrison, material }
-      }),
+    guards: placed.guards,
+    towers: placed.towers.map(tower => {
+      const spec = outpostSpec(tower.kind)
+      const material = materialAt(spec, number)
+      return { ...tower, maxHp: materialHp(tower.maxHp / baseDamage, material), garrison: spec.garrison, material }
+    }),
   }
   return { ...level, terrain: landscape(level, roll, bearings) }
 }

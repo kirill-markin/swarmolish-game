@@ -15,7 +15,7 @@ import { battleBearings, battlefield, createKingdom, type Location } from './gen
 import { generateLevel } from './generation/level.ts'
 import { obstruction } from './terrain.ts'
 import { bindCamera } from './input/camera.ts'
-import { bindBrush } from './input/brush.ts'
+import { bindBrush, type BrushPreview } from './input/brush.ts'
 import { bindBattleAudio } from './audio.ts'
 import { badges, badgeSize, badgeTile } from './rendering/sheet.ts'
 import { createScene } from './rendering/scene.ts'
@@ -45,11 +45,12 @@ const replay = document.querySelector<HTMLButtonElement>('#replay')!
 const keeps = document.querySelector('#keeps')!
 const guards = document.querySelector('#guards')!
 const towers = document.querySelector('#towers')!
-const supports = badges.map(kind => {
+const supports = ([...badges, 'stables', 'aviary', 'menagerie'] as const).map(kind => {
   const output = document.querySelector<HTMLOutputElement>('#' + kind)!
   const row = output.parentElement!
   const emblem = row.querySelector('canvas')!
-  const { u, v } = badgeTile(kind)
+  const badge = kind === 'stables' || kind === 'aviary' || kind === 'menagerie' ? 'barracks' : kind
+  const { u, v } = badgeTile(badge)
   emblem.getContext('2d')!.drawImage(scene.sheet, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
   return { kind, output, row, emblem }
 })
@@ -109,7 +110,11 @@ function footprint(): number {
   return selected === undefined || selected === 'eraser' ? radius : unitFor(race, selected).body.radius
 }
 
-function preview({ x, y }: Point): string {
+function trainingBucket(ticks: number | undefined): number | undefined {
+  return ticks !== undefined && ticks > 0 ? Math.ceil(ticks * (stepMs / 1000)) : ticks
+}
+
+function preview({ x, y }: Point): BrushPreview {
   if (selected === 'eraser') return 'Erase'
   const dryGround = level.biome === 'inferno' ? 'Avoid lava' : 'Draw on land'
   const size = footprint()
@@ -121,7 +126,13 @@ function preview({ x, y }: Point): string {
   if (site >= 0) {
     const kind = site < level.buildings.length ? level.buildings[site].kind ?? 'keep' : level.towers[site - level.buildings.length].kind ?? 'bombard'
     const protectedSite = level.fort?.keep === site
-    return spec.buildings[kind] + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
+    const reserve = site < level.buildings.length ? -1 : level.guards.findIndex(home => home.reserveFor === site - level.buildings.length)
+    if (reserve < 0) return spec.buildings[kind] + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
+    const name = defenderUnit(level.guards[reserve].creature, level.race).name
+    const bucket = trainingBucket(current?.training[reserve])
+    const state = bucket === undefined ? 'training' : bucket === -1 ? 'exit blocked'
+      : bucket === 0 ? 'deployed' : `${bucket}s left`
+    return { action: `${spec.buildings[kind]} · ${name} · ${state}`, reserve }
   }
   if (current) {
     const index = current.guards.findIndex((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))
@@ -141,7 +152,7 @@ const camera = bindCamera(canvas, () => menu.open || hotbar.picking || !campaign
   scene.pan(view)
   moved()
 }, () => stop())
-const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, footprint, send, () => {
+const { stop, refresh, moved, hoveredReserve } = bindBrush(canvas, () => view, preview, footprint, send, () => {
   if (lineDrawn) return
   lineDrawn = true
   rememberLine()
@@ -173,6 +184,7 @@ function resize() {
 
 function showObjectives() {
   const left = objectives(level, current)
+  const initial = objectives(level, undefined)
   keeps.textContent = String(left.keeps)
   guards.textContent = String(left.guards)
   towers.textContent = String(left.towers)
@@ -180,7 +192,7 @@ function showObjectives() {
     : selected === 'eraser' ? eraserHint
       : battleHint(level, current, army.roster, left)
   for (const { kind, row, output, emblem } of supports) {
-    row.hidden = !objectives(level, undefined)[kind]
+    row.hidden = !initial[kind]
     output.textContent = String(left[kind])
     if (tip.kind === kind) {
       const ctx = signal.getContext('2d')!
@@ -330,7 +342,10 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   const updateAdvice = !data.count && (previous?.count || guardsMoved
     || data.repairBudget.some((budget, i) => !budget && previous?.repairBudget[i]))
   if (enemiesChanged || updateAdvice || (data.casualties && !previous?.casualties)) showObjectives()
-  if (enemiesChanged || guardsMoved) refresh()
+  const reserve = hoveredReserve()
+  const trainingChanged = reserve !== undefined
+    && trainingBucket(data.training[reserve]) !== trainingBucket(previous?.training[reserve])
+  if (enemiesChanged || guardsMoved || trainingChanged) refresh()
   received = performance.now()
   if (data.count !== previous?.count) count.textContent = String(data.count)
   if (data.casualties !== previous?.casualties) casualties.textContent = String(data.casualties)

@@ -20,7 +20,10 @@ const level = {
 
 test('objectives separate support sites and count only deployed guards, including replacements', () => {
   const horde = createHorde(level, 1)
-  const initial = { keeps: 1, guards: 0, towers: 1, watchtower: 0, house: 0, workshop: 1, arsenal: 1, barracks: 1, hospital: 0 }
+  const initial = {
+    keeps: 1, guards: 0, towers: 1, watchtower: 0, house: 0, workshop: 1, arsenal: 1, barracks: 1, hospital: 0,
+    stables: 0, aviary: 0, menagerie: 0,
+  }
   assert.deepEqual(objectives(level, undefined), initial)
   const before = horde.snapshot()
   assert.deepEqual(objectives(level, before), initial)

@@ -26,6 +26,7 @@ export const races = {
       hut: 'Hut', manor: 'Manor', abbey: 'Abbey', keep: 'Castle',
       house: 'Village house', mill: 'Windmill', watchtower: 'Watchtower', bombard: 'Bombard tower',
       barracks: 'Barracks', hospital: 'Hospital', workshop: 'Workshop', arsenal: 'Arsenal',
+      stables: 'Reed stables', aviary: 'Kite loft', menagerie: 'Bell foundry',
       rampart: 'Rampart', gate: 'Gate',
     },
     defenders: [defenderRank('humans', 0), defenderRank('humans', 1), defenderRank('humans', 2)],
@@ -34,8 +35,9 @@ export const races = {
     name: 'Demons', homeland: 'inferno',
     buildings: {
       hut: 'Cinder den', manor: 'Horn hall', abbey: 'Ash shrine', keep: 'Hellgate',
-      house: 'Imp nest', mill: 'Blade mill', watchtower: 'Evil eye', bombard: 'Magma cannon',
+      house: 'Imp nest', mill: 'Field cauldron', watchtower: 'Evil eye', bombard: 'Magma cannon',
       barracks: 'Brood pit', hospital: 'Soul well', workshop: 'Ember forge', arsenal: 'Wrath vault',
+      stables: 'Flint den', aviary: 'Hookwing roost', menagerie: 'Maw pen',
       rampart: 'Ash wall', gate: 'Ember gate',
     },
     defenders: [defenderRank('demons', 0), defenderRank('demons', 1), defenderRank('demons', 2)],

@@ -7,14 +7,14 @@ import { gold, ink, light, type Brush } from './masonry.ts'
 import { directions } from './troop.ts'
 import {
   arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, sailTiles, siteDamageX, siteFrames, siteKinds, smoke,
-  type Badge, type SiteKind,
+  type Badge, type PaintedSite, type SiteKind,
 } from './sheet.ts'
 import { abbey, house, hut, manor, mill, paintSails, watchtower } from './village.ts'
 
-const painters: Record<SiteKind, () => HTMLCanvasElement> = {
+const painters: Record<PaintedSite, () => HTMLCanvasElement> = {
   hut, house, mill, manor, abbey, watchtower, barracks, hospital, workshop, arsenal,
 }
-const rubble: Record<SiteKind, readonly string[]> = {
+const rubble: Record<PaintedSite, readonly string[]> = {
   hut: ['#d6a066', '#efbd55', '#a8683f', '#8a5537'],
   house: ['#ffe9bd', '#e4483c', '#a8683f', '#b52e3a'],
   mill: ['#fff0ca', '#a8643c', '#e2bd92', '#a38283'],

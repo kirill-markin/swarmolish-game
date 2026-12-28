@@ -1,6 +1,6 @@
-import { keepOverhang, projection, radius, type GuardHome, type GuardSnapshot, type Level, type Point } from '../world.ts'
+import { keepOverhang, projection, radius, recruitDoor, type GuardHome, type GuardSnapshot, type Level, type Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
-import { outposts } from '../content/buildings.ts'
+import { outpostSpec, outposts } from '../content/buildings.ts'
 import { actionFrame, noTarget, retreating } from './powers.ts'
 import { retreatAxis, type ActionRange, type Landing, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
@@ -8,8 +8,7 @@ import { supportingTower } from './support.ts'
 
 export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
 
-export const reserveTicks = 150
-const arsenalRecoveryBonus = 10
+export { reserveTicks } from '../content/buildings.ts'
 type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot) => boolean
 
 type GuardState = { -readonly [Key in keyof GuardSnapshot]: GuardSnapshot[Key] }
@@ -19,9 +18,8 @@ function guardState({ x, y, creature, reserveFor }: GuardHome, spawnedAt: number
   return { x, y, hp, spawnedAt, facing: Math.PI / 2, runPhase: -1, attackTick: -1, idleTicks: 0 }
 }
 
-// Recruits step out in front of the building, then march to their post.
 export function barracksDoor({ x, y }: Point, size: number): Point {
-  return { x, y: y + outposts.barracks.radius + size + 1 }
+  return recruitDoor({ x, y, kind: 'barracks', maxHp: outposts.barracks.maxHp }, size)
 }
 
 export function createGuards(level: Level, hp: readonly number[], grid: ReturnType<typeof createGrid>, clearOfEnemies: ClearOfEnemies) {
@@ -29,26 +27,29 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
   const locked = new Int32Array(guards.length).fill(noTarget)
   const backing = new Uint8Array(guards.length)
   const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
-  const reserves = new Map<number, number>()
-  const ready = level.guards.map(() => reserveTicks)
+  const reserves = new Map<number, { index: number, door: Point }>()
+  const duration = level.guards.map(() => 0)
+  const ready = level.guards.map(() => 0)
   for (const [index, { reserveFor }] of level.guards.entries()) {
     if (reserveFor === undefined) continue
-    if (level.towers[reserveFor]?.kind !== 'barracks' || reserves.has(reserveFor)) {
-      throw new RangeError(`Guard ${index} needs a dedicated barracks at tower ${reserveFor}`)
+    const tower = level.towers[reserveFor]
+    const production = outpostSpec(tower?.kind).recruit
+    if (!tower || !production || reserves.has(reserveFor)) {
+      throw new RangeError(`Guard ${index} needs a dedicated production site at tower ${reserveFor}`)
     }
-    reserves.set(reserveFor, index)
+    duration[index] = ready[index] = production.ticks
+    reserves.set(reserveFor, { index, door: recruitDoor(tower, level.guards[index].creature.body.radius) })
   }
   for (const [index, tower] of level.towers.entries()) {
     if (tower.kind === 'barracks' && !reserves.has(index)) throw new RangeError(`Barracks ${index} lacks a reserve guard`)
   }
 
   function deploy(tick: number, units: Float32Array) {
-    for (const [tower, index] of reserves) {
+    for (const [tower, { index, door }] of reserves) {
       const g = guards[index]
       if (g.hp || tick < ready[index] || !hp[level.buildings.length + tower]) continue
       const home = level.guards[index]
       const size = home.creature.body.radius
-      const door = barracksDoor(level.towers[tower], size)
       if (!clearOfEnemies(door.x, door.y, size, g) || grid.blocker(units, door.x, door.y, -1, size) >= 0) continue
       // The horde holds a reference to this slot in its list of objectives.
       Object.assign(g, guardState(home, tick), door)
@@ -63,13 +64,14 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
     const g = guards[index]
     g.attackTick = g.runPhase = -1
     landings[index] = undefined
-    ready[index] = tick + reserveTicks
+    ready[index] = tick + duration[index]
   }
 
   function training(tick: number): number[] {
     return guards.map((g, i) => {
       const { reserveFor } = level.guards[i]
-      return g.hp || reserveFor === undefined || !hp[level.buildings.length + reserveFor] ? 0 : Math.max(1, ready[i] - tick)
+      return g.hp || reserveFor === undefined || !hp[level.buildings.length + reserveFor] ? 0
+        : tick >= ready[i] ? -1 : ready[i] - tick
     })
   }
 
@@ -116,9 +118,9 @@ export function advanceGuards(
         }
         if (!g.hp) continue
       }
-      const recovery = Math.max(actionFrame(power) + 1, power.ticks - arsenalRecoveryBonus)
+      const recovery = Math.max(actionFrame(power) + 1, power.ticks - outposts.arsenal.support.ticks)
       if (g.attackTick < recovery) continue
-      if (g.attackTick < power.ticks && supportingTower(level, hp, 'arsenal', g) < 0) continue
+      if (g.attackTick < power.ticks && (power.shape === 'heal' || supportingTower(level, hp, 'arsenal', g) < 0)) continue
       g.attackTick = -1
     }
 

@@ -1,8 +1,7 @@
 import type { Power, UnitId } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
-import { bolt } from '../content/buildings.ts'
+import { bolt, outpostSpec } from '../content/buildings.ts'
 import { blast, fireArrow, fireTile, pulse, pulseTile } from './abilities.ts'
-import { reserveTicks } from '../simulation/guards.ts'
 import { repairInterval, supportingTower } from '../simulation/support.ts'
 import { chimneys } from './outposts.ts'
 import {
@@ -28,7 +27,7 @@ import { field } from './field.ts'
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
 type Site = Point & { tower: boolean, kind: SiteKind | undefined, index: number, maxHp: number, barTop: number, radius: number, meter: typeof bar }
-type Defender = Point & { creature: SettlementUnit, barTop: number, buffed: boolean }
+type Defender = Point & { creature: SettlementUnit, barTop: number, buffed?: 'arsenal' | 'barracks' }
 
 const siteBase = 8
 const buildingBarTicks = Math.round(2500 / stepMs)
@@ -38,7 +37,7 @@ function clearBar(guard: Defender, top: number, other: Site | Defender, meter: t
   const gap = (meter.width + guardBar.width) / 2 + 6
   const otherBuffed = 'buffed' in other && other.buffed
   if (offset >= gap + (guard.buffed ? badgeSize : 0) || -offset >= gap + (otherBuffed ? badgeSize : 0)) return top
-  const height = guardBar.height + 7 + 3 * (Number(guard.buffed) + Number(otherBuffed))
+  const height = guardBar.height + 7 + 3 * (Number(!!guard.buffed) + Number(!!otherBuffed))
   if (Math.abs(top - other.barTop) >= height) return top
   return other.barTop - height
 }
@@ -222,10 +221,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   function drawSupport({ guards, hp, tick, repairs, heals, training }: GameSnapshot) {
     for (let i = 0; i < guards.length; i++) {
       const { hp: life, spawnedAt } = guards[i]
+      const { reserveFor } = battlefield.guards[i]
       const age = tick - spawnedAt
-      if (!life || !spawnedAt || age >= arrival.frames * 3) continue
+      if (!life || !spawnedAt || reserveFor === undefined || age >= arrival.frames * 3) continue
       const { x, y } = defenders[i]
-      const post = towers[battlefield.guards[i].reserveFor!]
+      const post = towers[reserveFor]
       if (!reducedMotion.matches) {
         const u = arrival.u + Math.floor(age / 3) * arrival.size
         sprite(x - arrival.size / 2, y - 64, u, arrival.v, arrival.size, arrival.size)
@@ -234,21 +234,27 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (hp[post.index]) emblem(post.x, post.barTop - 14, 'barracks')
     }
     for (let i = 0; i < guards.length; i++) {
-      if (!training[i]) continue
-      const post = towers[battlefield.guards[i].reserveFor!]
+      const { reserveFor } = battlefield.guards[i]
+      if (!training[i] || reserveFor === undefined) continue
+      const post = towers[reserveFor]
+      const duration = outpostSpec(battlefield.towers[reserveFor].kind).recruit?.ticks
+      if (!duration) continue
       const { u, v, width } = meterTile
       const top = post.barTop - 14
       emblem(post.x - 20, top, 'barracks')
       sprite(post.x - 9, top - 3, u, v, width + 2, 6)
-      sprite(post.x - 8, top - 2, u, v + 7, Math.max(1, Math.round(width * (1 - training[i] / reserveTicks))), 4)
+      const fill = Math.round(width * (1 - Math.max(0, training[i]) / duration))
+      if (fill) sprite(post.x - 8, top - 2, u, v + 7, fill, 4)
     }
     for (const { hospital, guard, tick: start } of heals) {
       if (hp[towers[hospital].index] && guards[guard].hp) flight(towers[hospital], defenders[guard], 'hospital', tick - start)
     }
     for (let i = 0; i < guards.length; i++) {
-      if (!guards[i].hp || tick < repairInterval) continue
-      const source = supportingTower(battlefield, hp, 'arsenal', guards[i])
-      if (source >= 0) flight(towers[source], defenders[i], 'arsenal', tick % repairInterval)
+      if (!guards[i].hp || tick < repairInterval || defenders[i].creature.powers[0].shape === 'heal') continue
+      const arsenal = supportingTower(battlefield, hp, 'arsenal', guards[i])
+      const barracks = supportingTower(battlefield, hp, 'barracks', guards[i])
+      if (arsenal >= 0) flight(towers[arsenal], defenders[i], 'arsenal', tick % repairInterval)
+      else if (barracks >= 0) flight(towers[barracks], defenders[i], 'barracks', tick % repairInterval)
     }
     for (const { workshop, target, tick: start } of repairs) {
       if (hp[towers[workshop].index] && hp[target]) flight(towers[workshop], sites[target], 'workshop', tick - start)
@@ -263,7 +269,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (guards[i].hp === 0) continue
       const defender = defenders[i]
       const { x, y, creature } = defender
-      defender.buffed = supportingTower(battlefield, hp, 'arsenal', guards[i]) >= 0
+      defender.buffed = creature.powers[0].shape === 'heal' ? undefined
+        : supportingTower(battlefield, hp, 'arsenal', guards[i]) >= 0 ? 'arsenal'
+          : supportingTower(battlefield, hp, 'barracks', guards[i]) >= 0 ? 'barracks' : undefined
       const elevation = guards[i].airborne && creature.movement.kind === 'flight' ? creature.movement.altitude : 0
       let top = y - creature.appearance.height - elevation - 16
       // Lift each bar above any already placed bars, including stacked neighbors.
@@ -279,7 +287,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       } while (top < previous)
       defender.barTop = top
       health(x, top, guards[i].hp, creature.body.maxHp, guardBar)
-      if (defender.buffed) emblem(x + guardBar.width / 2 + 13, top + 7, 'arsenal')
+      if (defender.buffed) emblem(x + guardBar.width / 2 + 13, top + 7, defender.buffed)
     }
   }
 
@@ -329,7 +337,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       }
     })
     towers = sites.slice(level.buildings.length)
-    defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature: defenderUnit(creature, level.race), barTop: 0, buffed: false }))
+    defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature: defenderUnit(creature, level.race), barTop: 0 }))
     fort = level.fort
     const project = ({ x, y }: Point) => ({ x: Math.round(view.cx + x), y: Math.round(view.cy + y * projection) })
     sections = fort?.walls.map(project) ?? []

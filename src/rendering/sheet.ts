@@ -7,6 +7,10 @@ export type SiteKind = Outpost | Exclude<Stronghold, 'keep'>
 export const siteKinds = [
   'hut', 'manor', 'abbey', 'house', 'mill', 'watchtower', 'barracks', 'hospital', 'workshop', 'arsenal',
 ] as const satisfies readonly SiteKind[]
+export type PaintedSite = typeof siteKinds[number]
+const compatibilityFrames: Partial<Record<SiteKind, PaintedSite>> = {
+  stables: 'barracks', aviary: 'arsenal', menagerie: 'abbey',
+} as const satisfies Record<Exclude<SiteKind, PaintedSite>, PaintedSite>
 
 // Each kind holds an intact frame, five collapse frames and three damage stages, two kinds to a row.
 export const siteDamageX = towerFrames * 144
@@ -15,7 +19,8 @@ export const atlasWidth = 2 * siteWidth
 export const damageY = Math.max(vanishBottom, towerY + reach.size)
 
 export function siteFrames(kind: SiteKind) {
-  const index = siteKinds.indexOf(kind)
+  const frame = compatibilityFrames[kind] ?? kind
+  const index = siteKinds.findIndex(site => site === frame)
   return { u: index % 2 * siteWidth, v: damageY + 152 * (1 + Math.floor(index / 2)) }
 }
 export const abilityY = damageY + 152 * (1 + Math.ceil(siteKinds.length / 2))

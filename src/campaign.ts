@@ -21,7 +21,8 @@ const replay = campaign.querySelector<HTMLElement>('#replay')!
 export type WorldMap = Readonly<{
   show: (last: Location) => void
   // Paints the land that show(last) will need once this territory is owned. Call it while the map is out of view.
-  prepare: (last: Location, territory: ReadonlyMap<number, Location>) => void
+  // Resolves when the land is painted or another view replaces it.
+  prepare: (last: Location, territory: ReadonlyMap<number, Location>) => Promise<void>
   // Takes effect after the tile in progress. Showing the map resumes painting.
   pausePainting: () => void
   resumePainting: () => void
@@ -78,7 +79,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
   }
 
   function requestTiles({ x, y, zoom }: AtlasView) {
-    tiles.request(x, y, innerWidth / (2 * zoom), innerHeight / (2 * zoom))
+    return tiles.request(x, y, innerWidth / (2 * zoom), innerHeight / (2 * zoom))
   }
 
   function draw(view: AtlasView) {
@@ -133,7 +134,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
   }
 
   function prepare(last: Location, territory: ReadonlyMap<number, Location>) {
-    requestTiles(frameOn(center(last, nextTarget(territory))))
+    return requestTiles(frameOn(center(last, nextTarget(territory))))
   }
 
   function show(last: Location) {

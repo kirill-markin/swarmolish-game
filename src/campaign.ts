@@ -1,7 +1,8 @@
 import { lands, races } from './content/races.ts'
 import { frontier, rowHeight, spacing, type Kingdom, type Location } from './generation/campaign.ts'
 import { bindAtlas, type AtlasView } from './input/atlas.ts'
-import { landscape, marker, routes } from './rendering/campaign.ts'
+import { landscape } from './rendering/atlas.ts'
+import { marker, routes } from './rendering/campaign.ts'
 import './campaign.css'
 
 export const campaign = document.querySelector<HTMLElement>('#campaign')!
@@ -15,22 +16,23 @@ const prompt = campaign.querySelector('#mission')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
 
 export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, choose: (site: Location) => void) {
-  const tiles = landscape(world)
+  const tiles = landscape(terrain, world.seed)
+  tiles(0, 0, innerWidth / 2, innerHeight / 2)
   const buttons = new Map<number, HTMLButtonElement>()
   let bounds = ''
-  let edge = frontier(world, owned)
+  let targets = frontier(world, owned)
 
   function spot(site: Location) {
     const taken = owned.has(site.id)
-    const open = edge.targets.has(site.id)
+    const open = targets.has(site.id)
     const button = document.createElement('button')
     button.className = 'location ' + (taken ? 'captured' : open ? 'reachable' : 'remote')
     button.style.left = site.x + 'px'
     button.style.top = site.y + 'px'
     button.dataset.site = String(site.id)
     button.dataset.difficulty = String(site.difficulty)
-    const state = taken ? 'In your kingdom' : open ? 'Attack' : edge.required.length ? 'Secure both outposts first' : 'Capture a neighbor by road'
-    const detail = site.name + ' · Difficulty ' + site.difficulty + ' · ' + races[site.race].name + ' · ' + lands[site.biome]
+    const state = taken ? 'In your kingdom' : open ? 'Attack' : 'Capture a neighbor by road'
+    const detail = site.name + ' · ' + site.kind + ' · Difficulty ' + site.difficulty + ' · ' + races[site.race].name + ' · ' + lands[site.biome]
     button.ariaLabel = detail + ' · ' + state
     if (!open) {
       button.ariaDisabled = 'true'
@@ -75,7 +77,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     const key = [west, east, north, south].join(',')
     if (key === bounds) return
     bounds = key
-    terrain.replaceChildren(...tiles(west * spacing, north * rowHeight, east * spacing, south * rowHeight))
+    tiles(x, y, halfWidth, halfHeight)
     const sites: Location[] = []
     const visible = new Set<number>()
     for (let row = north; row <= south; row++) {
@@ -97,23 +99,23 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
         buttons.delete(id)
       }
     }
-    roads.innerHTML = routes(world, sites, owned, edge.targets)
+    roads.innerHTML = routes(world, sites, owned, targets)
   }
 
   surface.addEventListener('pointerdown', () => { summary.hidden = true })
   const focus = bindAtlas(surface, draw)
   return (last: Location) => {
     campaign.hidden = false
-    edge = frontier(world, owned)
+    targets = frontier(world, owned)
     status.textContent = owned.size + (owned.size === 1 ? ' settlement' : ' settlements')
-    prompt.textContent = edge.required.length
-      ? 'Secure both outposts · ' + (2 - edge.required.length) + '/2'
+    const next = world.trail.find(site => !owned.has(site.id))
+    prompt.textContent = next ? 'Capture ' + next.name + ' · Difficulty ' + next.difficulty
       : 'Follow a gold road to expand'
     summary.hidden = true
     bounds = ''
     buttons.clear()
     settlements.replaceChildren()
-    focus(edge.required.length ? world.capital : last)
+    focus(next ? { x: (last.x + next.x) / 2, y: (last.y + next.y) / 2 } : last)
     surface.focus({ preventScroll: true })
   }
 }

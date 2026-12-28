@@ -4,9 +4,9 @@ import { unit, type UnitId } from './units.ts'
 // Each volley picks up to `shots` different troops within range of the center.
 export type Garrison = Readonly<{ shots: number, reloadTicks: number, range: number }>
 export const materials = {
-  wood: { hpScale: 0.8, burnPulseScale: 1, burnDamageScale: 1 },
-  brick: { hpScale: 0.9, burnPulseScale: 1 / 3, burnDamageScale: 1 / 4 },
-  stone: { hpScale: 1, burnPulseScale: 1 / 6, burnDamageScale: 1 / 8 },
+  wood: { hpScale: 0.8 },
+  brick: { hpScale: 0.9 },
+  stone: { hpScale: 1 },
 } as const
 export type Material = keyof typeof materials
 

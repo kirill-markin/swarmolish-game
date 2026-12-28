@@ -1,5 +1,5 @@
 import type { Faction } from '../content/creatures.ts'
-import type { Power } from '../content/units.ts'
+import type { Attack, Power } from '../content/units.ts'
 import { guardStrike, type Arrow, type Point } from '../world.ts'
 
 export const noTarget = -1
@@ -12,24 +12,25 @@ export function retreating(power: Power, gap: number, backing: boolean): boolean
   return power.shape === 'arrow' && gap < (backing ? power.resumeRange : power.minRange)
 }
 
-type HitKind = 'melee' | 'arrow'
-type Shot = Arrow & { faction: Faction, damage: number }
+type Bow = Extract<Attack, { shape: 'arrow' }>
+type Sweep = Extract<Attack, { shape: 'forwardCircle' }>
+type Shot = Arrow & { faction: Faction, attack: Bow, boosted: boolean }
 
 export function createPowers(
   alive: (target: number) => boolean,
   sizeOf: (target: number) => number,
-  hit: (target: number, damage: number, kind: HitKind, x: number, y: number, flaming: boolean) => void,
+  hit: (target: number, attack: Attack, x: number, y: number, shot: Arrow | undefined, boosted: boolean) => void,
   heal: (target: number, amount: number) => void,
-  sweep: (owner: Faction, x: number, y: number, center: Point, range: number, damage: number, edge?: 'body') => void,
+  sweep: (owner: Faction, x: number, y: number, center: Point, attack: Sweep, boosted: boolean, edge?: 'body') => void,
 ) {
   const flights = new Map<number, Shot[]>()
 
   function apply(
     owner: Faction, power: Power, x: number, y: number, facing: number, target: number,
-    goal: Point | undefined, tick: number, flaming: boolean, edge?: 'body',
+    goal: Point | undefined, tick: number, flaming: boolean, boosted: boolean, edge?: 'body',
   ): void {
     if (power.shape === 'forwardCircle') {
-      sweep(owner, x, y, guardStrike({ x, y, facing }, power), power.areaRadius, power.damage, edge)
+      sweep(owner, x, y, guardStrike({ x, y, facing }, power), power, boosted, edge)
       return
     }
     if (!goal || !alive(target)) return
@@ -42,12 +43,12 @@ export function createPowers(
     const edgeRatio = distance ? Math.max(0, 1 - sizeOf(target) / distance) : 0
     const toX = x + dx * edgeRatio, toY = y + dy * edgeRatio
     if (power.shape === 'single') {
-      hit(target, power.damage, 'melee', toX, toY, false)
+      hit(target, power, toX, toY, undefined, boosted)
       return
     }
 
     const impact = tick + power.flightTicks
-    const shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, damage: power.damage }
+    const shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, attack: power, boosted }
     const batch = flights.get(impact)
     if (batch) batch.push(shot)
     else flights.set(impact, [shot])
@@ -57,7 +58,7 @@ export function createPowers(
     const batch = flights.get(tick)
     if (!batch) return
     for (const shot of batch) {
-      if (alive(shot.target)) hit(shot.target, shot.damage, 'arrow', shot.toX, shot.toY, shot.flaming)
+      if (alive(shot.target)) hit(shot.target, shot.attack, shot.toX, shot.toY, shot, shot.boosted)
     }
     flights.delete(tick)
   }

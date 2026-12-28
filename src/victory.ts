@@ -3,7 +3,7 @@ import { unit, unitFor, unitOrder, type UnitId } from './content/units.ts'
 import type { Location } from './generation/campaign.ts'
 import { emblem } from './emblems.ts'
 import {
-  abilities, armyFor, cooldown, duration, plans, prepareArmy, rewardKey, upgradeCost,
+  abilities, armyFor, cooldown, duration, expeditionReady, hasPurchases, plans, prepareArmy, rewardKey, upgradeCost,
   type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
 import { spells, upgrades } from './progression-labels.ts'
@@ -64,7 +64,7 @@ function describe(race: Race, { reward, rank, limit }: TreeNode) {
 }
 
 export function showTree(
-  expedition: Readonly<{ destination: Location, start: () => void }> | undefined,
+  expedition: Readonly<{ destination: Location, start: (faction: Race) => void }> | undefined,
   race: Race, rewards: Rewards, points: number, portraits: ReadonlyMap<Race, Portraits>,
   savePurchase: (faction: Race, purchased: Rewards, balance: number) => void,
 ) {
@@ -74,7 +74,7 @@ export function showTree(
   start.onclick = () => {
     if (!training.open || start.disabled || !expedition) return
     training.close()
-    expedition.start()
+    expedition.start(faction)
   }
   let faction = race
   let purchased = rewards
@@ -90,7 +90,7 @@ export function showTree(
     const button = document.createElement('button')
     button.className = 'node'
     button.dataset.node = key
-    const locked = parent && !parent.rank
+    const locked = !rank && parent && !parent.rank
     const cost = `${upgradeCost} ${upgradeCost === 1 ? 'point' : 'points'}`
     const status = selected ? cost : locked ? 'Requires ' + describe(faction, parent).name
       : owned === limit ? 'Learned' : available ? cost : `Needs ${cost}`
@@ -170,7 +170,8 @@ export function showTree(
   function render() {
     const army = prepareArmy(plans[faction], purchased, unspent, choices)
     choices = army.selected
-    const ready = armyFor(plans[faction], purchased).roster.includes(unit.archer)
+    const ready = expeditionReady(armyFor(plans[faction], purchased).roster)
+    const canChooseFaction = !hasPurchases(purchased)
     const cost = unspent - army.remaining
     balance.textContent = String(unspent)
     drawTree(army.tree, ready)
@@ -190,11 +191,11 @@ export function showTree(
     const melee = unitFor(faction, unit.infantry).name
     const ranged = unitFor(faction, unit.archer).name
     prompt.textContent = !ready
-      ? `${purchased.length ? '' : 'Choose a faction. '}Recruit ${melee} and ${ranged} for your first expedition.`
+      ? `${canChooseFaction ? 'Choose a faction. ' : ''}Recruit ${melee} and ${ranged} for your first expedition.`
       : expedition && cost ? 'Buy your selected upgrades or clear the selection to start battle.'
       : army.complete ? 'All upgrades mastered' : ''
     details.replaceChildren()
-    if (purchased.length) {
+    if (!canChooseFaction) {
       factions.textContent = races[faction].name
       factions.setAttribute('aria-label', 'Faction')
     } else {
@@ -206,7 +207,7 @@ export function showTree(
   }
 
   factions.replaceChildren()
-  if (!purchased.length) {
+  if (!hasPurchases(purchased)) {
     for (const id of Object.keys(plans) as Race[]) {
       const button = document.createElement('button')
       button.dataset.race = id

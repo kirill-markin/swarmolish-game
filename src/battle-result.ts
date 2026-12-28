@@ -18,6 +18,7 @@ dialog.innerHTML = `
     <dt>Troops lost</dt><dd id="result-lost"></dd>
     <dt>Hits landed</dt><dd id="result-hits"></dd>
     <dt>Upgrade points</dt><dd id="result-points"></dd>
+    <dt id="result-recruit-label" hidden>Recruit earned</dt><dd id="result-recruit" hidden></dd>
   </dl>
   <p id="result-error" role="alert"></p>
   <div class="menu-actions">
@@ -38,8 +39,8 @@ const acceptLabel = accept.querySelector('span')!
 const replay = dialog.querySelector<HTMLButtonElement>('#replay-result')!
 const error = dialog.querySelector('#result-error')!
 
-export function showBattleResult(site: string, outcome: BattleOutcome, points: number, seconds: number,
-  snapshot: GameSnapshot | undefined, restart: () => Promise<boolean>, confirm: () => void): void {
+export function showBattleResult(site: string, outcome: BattleOutcome, points: number, recruit: string | undefined,
+  seconds: number, snapshot: GameSnapshot | undefined, restart: () => Promise<boolean>, confirm: () => void): void {
   const won = outcome === 'victory'
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   dialog.dataset.outcome = outcome
@@ -50,6 +51,9 @@ export function showBattleResult(site: string, outcome: BattleOutcome, points: n
   dialog.querySelector('#result-lost')!.textContent = String(snapshot?.casualties ?? 0)
   dialog.querySelector('#result-hits')!.textContent = String(snapshot?.hits ?? 0)
   dialog.querySelector('#result-points')!.textContent = points ? `+${points}` : '0'
+  const earned = dialog.querySelector<HTMLElement>('#result-recruit')!
+  earned.textContent = recruit ?? ''
+  earned.hidden = dialog.querySelector<HTMLElement>('#result-recruit-label')!.hidden = recruit === undefined
   error.textContent = ''
   acceptLabel.textContent = won ? 'Accept victory' : 'Accept defeat'
   accept.onclick = () => {

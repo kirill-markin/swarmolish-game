@@ -154,6 +154,21 @@ export function victoryPoints(site: Location, owned: ReadonlyMap<number, Locatio
   return site.difficulty === 1 ? 2 * upgradeCost : capturePoints
 }
 
+export function siegeRecruit(captures: number, rewards: Rewards): Extract<Reward, { kind: 'unit' }> | undefined {
+  if (captures >= 5 && !rewards.some(reward => reward.kind === 'unit' && reward.troop === unit.engineer)) {
+    return { kind: 'unit', troop: unit.engineer }
+  }
+}
+
+export function hasPurchases(rewards: Rewards): boolean {
+  // A purchased Engineer always follows other recruits.
+  return rewards.some(reward => reward.kind !== 'unit' || reward.troop !== unit.engineer)
+}
+
+export function expeditionReady(roster: Roster): boolean {
+  return roster.includes(unit.archer) || roster.includes(unit.engineer)
+}
+
 export function rewardKey(reward: Reward): string {
   return reward.kind === 'unit' ? `unit-${reward.troop}` : reward.id
 }

@@ -113,10 +113,10 @@ test('each barracks needs exactly one reserve slot', () => {
 })
 
 test('workshops repair other live structures within range and stop when destroyed', () => {
-  const buildings = [{ x: -supportRange - 1, y: 0, maxHp: 40 }, { x: 0, y: 130, maxHp: 12 }]
+  const buildings = [{ x: -supportRange - 1, y: 0, material: 'wood', maxHp: 40 }, { x: 0, y: 130, material: 'wood', maxHp: 12 }]
   const towers = [
     { x: 0, y: 0, maxHp: 20, kind: 'workshop' },
-    { x: supportRange, y: 0, maxHp: 40, kind: 'arsenal' },
+    { x: supportRange, y: 0, material: 'wood', maxHp: 40, kind: 'arsenal' },
   ]
   const horde = createHorde({ ...field, buildings, towers }, 6)
   for (const x of [36, supportRange + 36, buildings[0].x - 49]) horde.spawn({ x, y: 0 })
@@ -134,7 +134,7 @@ test('workshops repair other live structures within range and stop when destroye
 test('workshops extend a sustained siege until the keep exhausts its repair allowance', () => {
   const towers = [-1, 1].map(side => ({ kind: 'workshop', x: side * supportRange, y: 0, maxHp: 480 }))
   function siege(maxHp, workshops, firstRepair) {
-    const buildings = [{ x: 0, y: 0, maxHp }]
+    const buildings = [{ x: 0, y: 0, material: 'wood', maxHp }]
     const horde = createHorde({ ...field, buildings, towers: workshops }, 9)
     for (let i = 0; i < 12; i++) {
       const angle = i * Math.PI / 6
@@ -155,41 +155,43 @@ test('workshops extend a sustained siege until the keep exhausts its repair allo
   assert.equal(siege(4000, towers, 80).hits, 1250)
 })
 
-test('only restored HP counts toward the allowance and a lone archer can finish the siege', () => {
-  const buildings = [{ x: 0, y: 0, maxHp: 480 }]
+test('only restored HP counts toward the allowance and a lone arbalist can finish the siege', () => {
+  const buildings = [{ x: 0, y: 0, material: 'wood', maxHp: 160 }]
   const towers = [{ kind: 'workshop', x: supportRange, y: 0, maxHp: 8 }]
   const horde = createHorde({ ...field, buildings, towers }, 10)
-  horde.select(troop.archer)
+  horde.select(unit.archerElite)
   horde.spawn({ x: 0, y: 80 })
   const first = advance(horde, repairInterval)
-  assert.equal(first.hp[0], 480)
+  assert.equal(first.hp[0], 160)
+  assert.deepEqual(first.repairBudget, [38, 4])
   const exhausted = advance(horde, 24 * repairInterval)
-  assert.equal(exhausted.hp[0], 600 - 4 * exhausted.hits)
+  assert.equal(exhausted.hp[0], 200 - 2 * exhausted.hits)
   assert.deepEqual(exhausted.repairs, [])
   const end = advance(horde, 5500)
   assert.ok(isVictory(end))
-  assert.equal(end.hits, 152)
+  assert.equal(end.hits, 104)
 })
 
-test('overlapping workshops cannot stall one archer or revive a keep', () => {
-  const buildings = [{ x: 0, y: 0, maxHp: 12 }]
+test('overlapping workshops cannot stall one arbalist or revive a keep', () => {
+  const buildings = [{ x: 0, y: 0, material: 'wood', maxHp: 12 }]
   const towers = [-1, 1].map(side => ({ kind: 'workshop', x: side * supportRange, y: 0, maxHp: 8 }))
   const horde = createHorde({ ...field, buildings, towers }, 7)
-  horde.select(troop.archer)
+  horde.select(unit.archerElite)
   horde.spawn({ x: 0, y: 80 })
   const pulse = advance(horde, repairInterval)
   assert.equal(pulse.hp[0], 12)
   assert.equal(pulse.repairs.length, 1)
-  const ruins = advance(horde, 2 * repairInterval)
+  let ruins = pulse
+  while (ruins.hp[0] && ruins.tick < 500) ruins = advance(horde, 1)
   assert.deepEqual(ruins.hp, [0, 8, 8])
   assert.deepEqual(ruins.repairs, [])
-  assert.ok(isVictory(advance(horde, 400)))
+  assert.ok(isVictory(advance(horde, 600)))
 })
 
 test('an arsenal shortens only recovery and must still stand within range when the guard recovers', () => {
   const [attack] = guard.attacks
   for (const [x, demolish, bonus] of [[supportRange, false, 10], [supportRange + 1, false, 0], [supportRange, true, 0]]) {
-    const towers = [{ kind: 'arsenal', x, y: 0, maxHp: 1 }]
+    const towers = [{ kind: 'arsenal', x, y: 0, material: 'wood', maxHp: 1 }]
     const guards = [{ x: 0, y: 0, creature: guard }]
     const horde = createHorde({ ...field, towers, guards, abilities: new Set(['shieldWall']) }, 8)
     horde.spawn({ x: -19, y: 0 })
@@ -255,20 +257,20 @@ test('a hospital heals wounded guards within range until it falls', () => {
   }
   const [hurt, healed, pulses, hits] = heal(150)
   assert.equal(pulses, 1)
-  assert.equal(healed, Math.min(400, hurt - 4 * hits + healing))
+  assert.equal(healed, Math.min(400, hurt - hits + healing))
   const [wounded, untreated, none, more] = heal(300)
   assert.equal(none, 0)
-  assert.equal(untreated, wounded - 4 * more)
+  assert.equal(untreated, wounded - more)
 })
 
 test('a lone archer can exhaust hospital healing and finish the siege', () => {
   const base = resolveGuard(28, 100, 29)
   const creature = { ...base, behavior: { ...base.behavior, aggro: 0 } }
   const level = { ...field, towers: [{ kind: 'hospital', x: 120, y: 0, maxHp: 4 }], guards: [{ x: 0, y: 0, creature }] }
-  const horde = createHorde(level, 1)
+  const horde = createHorde({ ...level, abilities: new Set(['fireArrows']) }, 1)
   horde.select(troop.archer)
   horde.spawn({ x: -75, y: 0 })
-  const end = advance(horde, 1500)
+  const end = advance(horde, 2700)
   assert.ok(isVictory(end))
-  assert.equal(end.hits, (2 * creature.body.maxHp + 4) / 4)
+  assert.equal(end.hits, 2 * creature.body.maxHp + 1)
 })

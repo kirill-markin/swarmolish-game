@@ -19,7 +19,7 @@ export function createArchery(level: Level, hp: readonly number[], wallHp: reado
     man(wall, level.fort!.garrison, rampartHeight, () => wallHp[i] > 0)
   }
 
-  function advance(tick: number, units: Float32Array, hurt: (i: number, damage: number) => void): void {
+  function advance(tick: number, units: Float32Array, hurt: (i: number) => void): void {
     let landed = 0
     while (landed < bolts.length && bolts[landed].impact <= tick) {
       const { toX, toY } = bolts[landed++]
@@ -31,7 +31,7 @@ export function createArchery(level: Level, hp: readonly number[], wallHp: reado
           nearest = distance
         }
       }
-      if (victim >= 0) hurt(victim, bolt.damage)
+      if (victim >= 0) hurt(victim)
     }
     if (landed) bolts.splice(0, landed)
 

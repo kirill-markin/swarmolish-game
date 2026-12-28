@@ -21,13 +21,13 @@ import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
-  damageTicks, deathPoseStride, deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
+  damageTicks, deathPoseStride, deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, siteSpec, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
-const flat = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 2400 }] }
+const flat = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 2400 }] }
 const pair = {
   ...flat,
-  buildings: [{ x: -120, y: 20, maxHp: 8 }, { x: 120, y: 20, maxHp: 1 }],
+  buildings: [{ x: -120, y: 20, material: 'wood', maxHp: 8 }, { x: 120, y: 20, material: 'wood', maxHp: 1 }],
 }
 
 function sweep(stroke, from, to) {
@@ -36,7 +36,7 @@ function sweep(stroke, from, to) {
 }
 
 test('opposite sword hits stay separate through skipped ticks, camera motion and the victory reveal', () => {
-  const horde = createHorde({ ...flat, buildings: [{ x: 0, y: 0, maxHp: 12 }], abilities: new Set(['siegecraft']) }, 1)
+  const horde = createHorde({ ...flat, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 12 }], abilities: new Set(['siegecraft']) }, 1)
   for (const x of [-49, 49]) horde.spawn({ x, y: 0 })
   for (let t = 0; t <= infantry.attacks[0].impactTick; t++) horde.advance()
   const frame = horde.snapshot()
@@ -214,7 +214,7 @@ test('a swept and held brush feeds a crowd without stacking or penetrating intac
 
 const post = {
   ...flat,
-  buildings: [{ x: -160, y: 0, maxHp: 8 }],
+  buildings: [{ x: -160, y: 0, material: 'wood', maxHp: 8 }],
   guards: [{ x: 0, y: 0, creature: guard }],
 }
 
@@ -356,7 +356,7 @@ test('a guard pursues, winds up, wipes out a pair and goes home wounded before r
   for (let t = 0; t < 30; t++) horde.advance()
   const back = horde.snapshot().guards[0]
   assert.deepEqual([back.x, back.y, back.runPhase, back.attackTick], [0, 0, -1, -1])
-  assert.equal(back.hp, guard.body.maxHp - 8)
+  assert.equal(back.hp, guard.body.maxHp - 4)
   assert.ok(!horde.cleared)
   for (const y of [-5, 5]) horde.spawn({ x: 80, y })
   assert.equal(horde.snapshot().count, 2)
@@ -479,14 +479,20 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
     const level = generateLevel(42, n)
     const horde = createHorde(level, n)
     const stroke = createStroke(horde.spawn)
+    const gateStroke = createStroke(horde.spawn)
     let frame = horde.snapshot()
     let wallHits = 0
-    let guardFellFirst = false
+    let guardOutlastedStructures = false
     for (let t = 0; t < 6000 && !horde.cleared; t++) {
       const x = (level.width / 2 - 20) * (1 - Math.abs(t % 60 - 30) / 15)
-      const y = level.height / 2 - 28 - 25 * Math.sin(t / 23)
+      const side = n === 5 && t >= 3400 ? -1 : 1
+      const y = side * (level.height / 2 - 28 - 25 * Math.sin(t / 23))
       stroke.sample({ type: t ? 'move' : 'down', x, y })
       stroke.hold()
+      if (level.fort && frame.hp[level.fort.keep] && t % 8 === 0) {
+        const { x, y } = level.fort.gate
+        sweep(gateStroke, { x: x - 13, y: y + 13 }, { x: x + 13, y: y + 13 })
+      }
       horde.advance()
       const previous = frame
       frame = horde.snapshot(previous.data.buffer)
@@ -501,14 +507,14 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
         wallHits += stoneHits - buildingHits
       }
       assert.ok(frame.deaths.length <= maxDeaths * deathStride)
-      if (frame.guards.every(g => !g.hp) && frame.hp.some(Boolean)) guardFellFirst = true
+      if (frame.guards.some(g => g.hp) && frame.hp.every(hp => !hp)) guardOutlastedStructures = true
       for (let k = 0; k < frame.guards.length; k++) {
         const g = frame.guards[k], home = level.guards[k]
         if (!g.hp) continue
         assert.ok(Math.hypot(g.x - home.x, g.y - home.y) <= home.creature.behavior.leash)
         for (let j = 0; j < level.buildings.length; j++) {
           const b = level.buildings[j]
-          if (frame.hp[j]) assert.ok(Math.hypot(g.x - b.x, g.y - b.y) >= towerRadius + guard.body.radius)
+          if (frame.hp[j]) assert.ok(Math.hypot(g.x - b.x, g.y - b.y) >= siteSpec(level, j).radius + home.creature.body.radius)
         }
         for (let j = 0; j < k; j++) {
           const other = frame.guards[j]
@@ -522,10 +528,10 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
     }
     assert.ok(frame.casualties > 0 && frame.count > 0)
     assert.ok(horde.cleared, 'Stalled on level ' + n)
-    if (n === 2) assert.ok(guardFellFirst)
-    const totalHp = [...level.buildings, ...level.towers].reduce((n, b) => n + b.maxHp, 0)
-      + level.guards.reduce((n, g) => n + g.creature.body.maxHp, 0)
-    assert.equal(frame.hits, wallHits + totalHp / infantry.attacks[0].damage)
+    if (n === 2) assert.ok(guardOutlastedStructures)
+    const structureHp = [...level.buildings, ...level.towers].reduce((n, b) => n + b.maxHp, 0)
+    const armorHp = level.guards.reduce((n, g) => n + g.creature.body.maxHp, 0)
+    assert.equal(frame.hits, wallHits + structureHp / 4 + armorHp / 2)
   }
 })
 
@@ -557,7 +563,7 @@ function simulationWorker(t) {
 test('the worker delivers victory and a paused reset with all three buffers in flight', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const level = {
-    ...post, buildings: [{ x: 0, y: 0, maxHp: 1 }],
+    ...post, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 1 }],
     guards: [{ x: -160, y: 0, creature: resolveGuard(1, 100, 26) }],
   }
   worker.postMessage({ type: 'down', x: 100, y: 0 })
@@ -607,7 +613,7 @@ test('handbook pauses confirm the latest requested frame with queued ticks and a
   const level = {
     ...post,
     spells: new Set(['haste']),
-    buildings: [{ x: 0, y: 0, maxHp: 100 }],
+    buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 100 }],
     towers: [{ x: 160, y: 120, kind: 'barracks', maxHp: 100 }],
     guards: [{ x: 160, y: 120, creature: guard, reserveFor: 0 }],
   }

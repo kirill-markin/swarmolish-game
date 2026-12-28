@@ -1,8 +1,8 @@
-import type { Race } from '../content/races.ts'
+import type { Material } from '../content/buildings.ts'
 import { projection } from '../world.ts'
 import {
-  barrel, chimney, corner, door, gabled, longhouse, lookout, masonry, outlined, pane, pennant, planks, roofs,
-  shingles, siteTile, thatch, timbered, log, face, arch, drop,
+  barrel, chimney, corner, door, gabled, longhouse, lookout, outlined, pane, pennant, planks, roofs,
+  shingles, siteTile, thatch, timbered, log, face, arch, drop, wallSurface,
 } from './architecture.ts'
 import { gold, ink, light, roundTower, type Brush } from './masonry.ts'
 import { sailTiles } from './sheet.ts'
@@ -28,7 +28,7 @@ function flowers({ box }: Brush, x: number, y: number, width: number) {
   }
 }
 
-export function hut() {
+export function hut(material: Material) {
   const tile = siteTile()
   const { box, line, oval } = tile
   const size = { width: 36, depth: 20 }
@@ -39,7 +39,8 @@ export function hut() {
   chimney(tile, 13, -27, 19)
   longhouse(tile, {
     x, y, ...size, height: 17, rise: 15, eave: 7,
-    front: wall('#d6a066', '#c08a55', '#8a5537'), side: wall('#926049', '#805241', '#573541'),
+    front: material === 'wood' ? wall('#d6a066', '#c08a55', '#8a5537') : wallSurface(material, 'lit'),
+    side: material === 'wood' ? wall('#926049', '#805241', '#573541') : wallSurface(material, 'shaded'),
     roof: [thatch('lit'), thatch('shaded')], trim: '#ffe9a0',
   })
   // Rope lashing along the ridge.
@@ -60,14 +61,15 @@ export function hut() {
   return tile.canvas
 }
 
-export function house() {
+export function house(material: Material) {
   const tile = siteTile()
   const { box } = tile
   const size = { width: 30, depth: 20 }
   const { x, y } = corner(size.width, size.depth)
   gabled(tile, {
     x, y, ...size, height: 21, rise: 21, eave: 5,
-    front: timbered('lit', 10, 13, ['#ffe9bd', '#eecb98']), side: timbered('shaded', 7, 11, ['#b39282', '#a18278']),
+    front: material === 'wood' ? timbered('lit', 10, 13, ['#ffe9bd', '#eecb98']) : wallSurface(material, 'lit'),
+    side: material === 'wood' ? timbered('shaded', 7, 11, ['#b39282', '#a18278']) : wallSurface(material, 'shaded'),
     roof: [shingles(roofs.red, 'lit'), shingles(roofs.red, 'shaded')], trim: '#ffb56d',
   })
   chimney(tile, 13, -36, 11)
@@ -84,20 +86,17 @@ export function house() {
   return tile.canvas
 }
 
-export function mill() {
+export function mill(material: Material) {
   const tile = siteTile()
   const { box, line } = tile
-  // Plaster tapers up from a fieldstone base.
+  const lit = wallSurface(material, 'lit'), shaded = wallSurface(material, 'shaded')
   outlined(tile, part => {
     for (let row = 0; row < 46; row++) {
       const r = 12 + row / 46 * 7
       for (let i = Math.ceil(-r); i <= r; i++) {
         const t = i / r, top = -44 + row + Math.round(5 * Math.sqrt(Math.max(0, 1 - t * t)))
-        const stone = row > 31
-        const joint = stone && ((row - 32) % 5 === 4 || (i + 40 + Math.floor((row - 32) / 5) * 4) % 8 === 0)
-        const color = stone ? (joint ? '#80606a' : t < 0.3 ? '#e2bd92' : '#a38283')
-          : t < -0.75 ? '#e9cda0' : t < 0.25 ? '#fff0ca' : t < 0.65 ? '#dcb891' : '#a98a83'
-        part.box(i, top, 1, 2, row === 31 ? '#6d4650' : color)
+        const color = (t < .25 ? lit : shaded)(i + 19, row)
+        part.box(i, top, 1, 2, row === 31 ? '#6d4650' : color ?? '#6d4650')
       }
     }
   })
@@ -126,7 +125,7 @@ export function mill() {
 }
 
 // The sails turn a quarter over one loop.
-export function paintSails({ line, box, oval }: Brush, frame: number, race: Race) {
+export function paintSails({ line, box, oval }: Brush, frame: number) {
   // Recover the horizontal foreshortening from the projected facade slope.
   const acrossScale = projection / Math.hypot(projection, drop(1))
   for (let arm = 0; arm < 4; arm++) {
@@ -146,8 +145,7 @@ export function paintSails({ line, box, oval }: Brush, frame: number, race: Race
       for (let s = 1; s <= 8; s += 0.5) {
         const [x, y] = at(r, s)
         const lath = Math.floor(r) % 6 === 0 || s > 7
-        if (race === 'demons') box(x, y, 1, 1, s > 6 ? '#ffc155' : s > 4 ? '#ff4625' : '#532639')
-        else box(x, y, 1, 1, lath ? '#a8683f' : s < 4 ? '#fff6d8' : '#ecd5ac')
+        box(x, y, 1, 1, lath ? '#a8683f' : s < 4 ? '#fff6d8' : '#ecd5ac')
       }
     }
     line(0, 0, ...at(37, 0), ink, 3)
@@ -158,7 +156,7 @@ export function paintSails({ line, box, oval }: Brush, frame: number, race: Race
   box(-1, -2, 2, 1, light)
 }
 
-export function manor() {
+export function manor(material: Material) {
   const tile = siteTile()
   const { box } = tile
   const size = { width: 56, depth: 26 }
@@ -167,8 +165,9 @@ export function manor() {
   chimney(tile, -13, -56, 16)
   chimney(tile, 27, -49, 18)
   pennant(tile, 7, -53, 28, '#d93a3c', '#ff8a5c')
-  const upper = timbered('lit', 8, 19, plaster), gable = timbered('shaded', 7, 14, shade)
-  const lower = masonry('lit'), flank = masonry('shaded')
+  const upper = material === 'wood' ? timbered('lit', 8, 19, plaster) : wallSurface(material, 'lit')
+  const gable = material === 'wood' ? timbered('shaded', 7, 14, shade) : wallSurface(material, 'shaded')
+  const lower = wallSurface(material, 'lit'), flank = wallSurface(material, 'shaded')
   longhouse(tile, {
     x, y, ...size, height: 40, rise: 19, eave: 6,
     front: (a, b) => b < 20 ? upper(a, b) : b < 22 ? '#4c2c38' : lower(a, b - 22),
@@ -178,7 +177,7 @@ export function manor() {
   // The porch wing covers the middle bay.
   gabled(tile, {
     x: x + 19, y: y + 11, width: 24, depth: 10, height: 30, rise: 17, eave: 4,
-    front: (a, b) => b < 26 ? timbered('lit', 8, 13, plaster)(a, b) : b < 28 ? '#4c2c38' : lower(a, b - 28),
+    front: (a, b) => b < 26 ? upper(a, b) : b < 28 ? '#4c2c38' : lower(a, b - 28),
     side: (a, b) => b < 12 ? gable(a, b) : flank(a, b),
     roof: [shingles(roofs.slate, 'lit'), shingles(roofs.slate, 'shaded')], trim: '#dbeaf4',
   })
@@ -220,10 +219,10 @@ function spire(brush: Brush, x: number, y: number, radius: number, height: numbe
   brush.box(x - 3, y - height - 6, 7, 1, gold)
 }
 
-export function abbey() {
+export function abbey(material: Material) {
   const tile = siteTile()
   const { box, oval } = tile
-  const lit = masonry('lit'), shaded = masonry('shaded')
+  const lit = wallSurface(material, 'lit'), shaded = wallSurface(material, 'shaded')
   const y = 8
   // Nave, then the bell tower beside its door.
   gabled(tile, {
@@ -270,10 +269,10 @@ export function abbey() {
   return tile.canvas
 }
 
-export function watchtower() {
+export function watchtower(material: Material) {
   const tile = siteTile()
   const { box, line, oval } = tile
-  roundTower(tile, 0, -50, 13, 52)
+  roundTower(tile, 0, -50, 13, 52, material)
   for (const [sx, sy] of [[-7, -34], [4, -26], [-3, -14]]) {
     box(sx - 1, sy, 4, 10, '#8a6464')
     box(sx, sy + 1, 2, 8, ink)

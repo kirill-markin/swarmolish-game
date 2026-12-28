@@ -25,3 +25,8 @@ export function idlePose(x: number, y: number, ticks: number): number {
   const peak = elapsed >= 4 && elapsed < 11
   return 1 + (choice >>> 31) * 2 + Number(peak)
 }
+
+// Each gesture has a preparation pose and a peak pose.
+export function idleGestures(frame: number): readonly [number, number] {
+  return [frame === 8 ? 1 : frame === 9 ? 2 : 0, frame === 10 ? 1 : frame === 11 ? 2 : 0]
+}

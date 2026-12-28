@@ -24,7 +24,9 @@ export function paintDamage(ctx: CanvasRenderingContext2D, source: HTMLCanvasEle
   return tile.canvas
 }
 
-export function crack({ line }: Brush, x: number, y: number, side: number) {
+export function crack({ ctx, line }: Brush, x: number, y: number, side: number) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'source-atop'
   for (const [offset, color] of [[2, '#ffe4ae'], [0, '#302438']] as const) {
     const start = x + offset
     line(start, y, start + side * 6, y + 7, color, 3)
@@ -32,15 +34,19 @@ export function crack({ line }: Brush, x: number, y: number, side: number) {
     line(start + side, y + 12, start + side * 5, y + 22, color, 2)
     line(start + side, y + 12, start - side * 6, y + 15, color, 2)
   }
+  ctx.restore()
 }
 
 export function breakTop({ ctx, box }: Brush, left: number, heights: number[]) {
   for (const [i, y] of heights.entries()) {
     const x = left + i * 5
     ctx.clearRect(x, 0, 5, y)
+    ctx.save()
+    ctx.globalCompositeOperation = 'source-atop'
     box(x, y, 5, 6, '#302438')
     box(x, y + 2, 4, 3, '#917679')
     box(x, y + 2, 4, 1, '#edcea3')
+    ctx.restore()
   }
 }
 
@@ -61,6 +67,9 @@ export function paintTowerCollapse(brush: Brush, damaged: HTMLCanvasElement, v: 
   const { ctx, box, oval } = brush
   for (let frame = 1; frame < towerFrames; frame++) {
     ctx.save()
+    ctx.beginPath()
+    ctx.rect(frame * 144, v, 144, 152)
+    ctx.clip()
     ctx.translate(frame * 144 + 72, v + 115)
     const rand = random(232)
     oval(3, 2, Math.round(26 * spread), Math.round(13 * spread), shadowInk + '66')

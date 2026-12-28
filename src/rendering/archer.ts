@@ -1,4 +1,3 @@
-import { archer } from '../content/creatures.ts'
 import type { pixels } from './pixels.ts'
 import { tile, troopFrames } from './troop.ts'
 import { gateY, wallTile } from './rampart.ts'
@@ -6,17 +5,7 @@ import { gateY, wallTile } from './rampart.ts'
 export const archerY = gateY + wallTile
 export const arrowY = archerY + troopFrames * tile
 export const arrowSize = 16
-const bow = archer.attacks[0]
-const release = bow.impactTick - bow.flightTicks
-
-export function bowFrame(tick: number): number {
-  if (tick < release - 6) return 4
-  if (tick < release) return 5
-  if (tick < release + 4) return 6
-  return tick < release + 9 ? 7 : 0
-}
-
-export function paintArchers({ ctx, line, box, oval }: ReturnType<typeof pixels>, directions: number) {
+export function paintArrows({ ctx, line, box }: ReturnType<typeof pixels>, directions: number) {
   const ink = '#152035'
   for (let d = 0; d < directions; d++) {
     const angle = d * Math.PI * 2 / directions
@@ -28,10 +17,17 @@ export function paintArchers({ ctx, line, box, oval }: ReturnType<typeof pixels>
     box(5 * dx - 1, 5 * dy - 1, 2, 2, '#fffce1')
     box(-5 * dx - 1, -5 * dy - 1, 2, 2, '#4affec')
     ctx.restore()
+  }
+}
 
+export function paintArchers({ ctx, line, box, oval }: ReturnType<typeof pixels>, directions: number, u: number, v: number, width: number, height: number, feet: number) {
+  const ink = '#152035'
+  for (let d = 0; d < directions; d++) {
+    const angle = d * Math.PI * 2 / directions
+    const dx = Math.cos(angle), dy = Math.sin(angle)
     for (let frame = 0; frame < troopFrames; frame++) {
       ctx.save()
-      ctx.translate(d * tile + 16, archerY + frame * tile + 23)
+      ctx.translate(u + (d + .5) * width, v + frame * height + feet)
       const inspect = frame === 8 ? 1 : frame === 9 ? 2 : 0
       const tug = frame === 10 ? 1 : frame === 11 ? 2 : 0
       const step = frame === 1 ? 2 : frame === 3 ? -2 : 0

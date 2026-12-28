@@ -20,7 +20,7 @@ const poses = [
   [0, -1, 2, 10, 17, 23, 26, 34, 55], [0, -2, 3, 11, 17, 22, 28, 34, 53],
   [0, 0, 0, 10, 15, 24, 28, 26, 57], [0, 1, 0, 11, 14, 26, 31, 20, 59],
 ]
-export const armor = { u: 512, width: 116, height: 114, feet: 72, frames: poses.length }
+export const armor = { u: 0, width: 124, height: 128, feet: 86, frames: poses.length }
 
 export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 'runPhase' | 'attackTick'>, attack: Pick<Power, 'impactTick'>, tick: number) {
   const { attackTick, runPhase } = state
@@ -40,7 +40,7 @@ export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 
 }
 
 // All tiers share the same body poses. Pack their heads under the bodies, above the bombard.
-const heads = { u: armor.u, v: armor.height * armor.frames, size: 56 }
+export const heads = { u: armor.u, v: armor.height * armor.frames, size: 56 }
 export function headFrame(angle: number, frame: number, tier: Tier, directions: number) {
   const [, lift, lean] = poses[frame]
   const look = angle + (frame === 15 ? .35 : frame === 16 ? .75 : 0)
@@ -154,10 +154,10 @@ export function paintGuards(brush: Brush, directions: number, race: Race) {
   }
 }
 
-export function fallenGuard(brush: Brush, frame: number, race: Race) {
+export function fallenGuard(brush: Brush, frame: number, race: Race, tier: Tier) {
   const drop = [0, 9, 21, 28, 27, 30][frame]
   mantle(brush, -3, -34 + drop / 2, 0, -1, 0)
   pauldron(brush, 8, -20 + drop / 2)
-  greatsword(brush, { x: 7, y: -11 + drop / 3 }, { x: 34, y: -32 + drop }, silver)
-  head(brush, race, 1, -frame * 4, -37 + drop, -.7, .7)
+  greatsword(brush, { x: 7, y: -11 + drop / 3 }, { x: 34, y: -32 + drop }, race === 'demons' ? glowing : silver)
+  head(brush, race, tier, -frame * 4, -37 + drop, -.7, .7)
 }

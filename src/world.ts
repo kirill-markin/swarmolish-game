@@ -4,7 +4,7 @@ import type { Ability, Ranks, Spell } from './progression.ts'
 import type { Fort } from './fort.ts'
 import { fortifications, outpostSpec, strongholds, type Fortification, type Garrison, type Material, type Outpost, type Stronghold } from './content/buildings.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
-import type { Attack, UnitId } from './content/units.ts'
+import type { Attack, Movement, UnitId } from './content/units.ts'
 
 export const stepMs = 1000 / 30
 export const radius = infantry.body.radius
@@ -16,6 +16,20 @@ export const stride = 6
 export const passTicks = 5
 // A negative crossing distance marks a single archer running through the ranks.
 export const crossingTicks = (distance: number) => distance < 0 ? Math.ceil(-distance / 3.5) : passTicks
+// Paired units walk opposite half circles around the midpoint.
+export function passOffset(angle: number, distance: number, age: number, axis: 0 | 1): number {
+  const facing = angle - axis * Math.PI / 2
+  const progress = Math.min(1, age / crossingTicks(distance))
+  if (distance < 0) return distance * (1 - progress) * Math.cos(facing)
+  const turn = Math.PI * progress
+  return -distance / 2 * (Math.cos(facing) + Math.cos(facing + turn))
+}
+
+export function passingPosition(data: Float32Array, i: number, axis: 0 | 1, tick: number): number {
+  const age = tick + data[i + 4] + 1
+  return data[i + axis] + passOffset(data[i + 2], data[i + 3], age, axis)
+}
+
 export const swingTicks = infantry.attacks[0].ticks
 
 export type Point = { x: number, y: number }
@@ -100,6 +114,7 @@ export function guardStrike({ x, y, facing }: Point & { facing: number }, attack
 }
 
 export const deathStride = 5
+export const deathPoseStride = 2
 export const maxDeaths = 128
 export const deathTicks = 18
 export const vanishTicks = 18
@@ -111,7 +126,11 @@ export type Damage = Readonly<Point & {
   amount: number
   kind: 'melee' | 'arrow' | 'fire' | 'blast' | 'sappers' | 'incoming'
 }>
-export type Erasure = Readonly<Point & { facing: number, kind: UnitId, tick: number }>
+export type Erasure = Readonly<Point & { facing: number, kind: UnitId, tick: number, elevation?: number }>
+
+export function unitElevation(movement: Movement | undefined, airborne: boolean | undefined): number {
+  return airborne && movement?.kind === 'flight' ? movement.altitude : 0
+}
 export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers', tick: number }>
 
 export type Shell = Readonly<Point & { tower: number, impact: number }>
@@ -165,6 +184,7 @@ export type GameSnapshot = Snapshot & {
   // Oldest first, age < deathTicks. Each entry is x, y, faction, tick, explosion flag.
   deaths: Float64Array
   deathUnits?: Int32Array // One per death. Player unit ID or settlement spec index, by faction.
+  deathPoses?: Float32Array<ArrayBuffer> // Facing in radians and elevation per death.
   erasures: readonly Erasure[]
 }
 
@@ -176,7 +196,7 @@ export function isVictory({ hp, guards }: Pick<GameSnapshot, 'hp' | 'guards'>): 
 export const keepOverhang = 40
 
 // Keep the opening arena in view on desktop and a playable sprite size on small screens.
-export function cameraFrame(width: number, height: number, level: Level) {
+export function cameraFrame(width: number, height: number, level: Level, northOverhang?: number) {
   const portrait = height > width ? Math.min(width / 284, (height - 110) / 410, 1.65) : 1
   const scale = Math.max(1, portrait, Math.min(width / 792, (height - 156) / 426))
   const w = Math.ceil(width / scale), h = Math.ceil(height / scale)
@@ -188,12 +208,13 @@ export function cameraFrame(width: number, height: number, level: Level) {
   const cx = Math.round(w / 2), cy = Math.round((h + above - below) / 2)
   const limitX = Math.max(0, Math.ceil((level.width + 2 * side - w) / 2))
   const limitY = Math.max(0, Math.ceil((above + below - h) / 2))
+  const limitNorth = Math.max(limitY, Math.ceil(level.height * projection / 2 + (northOverhang ?? 0) - cy))
   function viewAt(x: number, y: number): View {
     const dx = Math.max(-limitX, Math.min(limitX, Math.round(x)))
-    const dy = Math.max(-limitY, Math.min(limitY, Math.round(y)))
+    const dy = Math.max(-limitNorth, Math.min(limitY, Math.round(y)))
     return { w, h, cx: cx - dx, cy: cy - dy }
   }
-  return { viewAt, limitX, limitY }
+  return { viewAt, limitX, limitY, limitNorth }
 }
 
 export function levelViewport(width: number, height: number, level: Level): View {

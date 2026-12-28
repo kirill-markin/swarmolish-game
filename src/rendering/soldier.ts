@@ -1,11 +1,10 @@
+import type { Material } from '../content/buildings.ts'
 import type { Race } from '../content/races.ts'
 import { paintNumbers } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
-import { crossingTicks } from '../world.ts'
 import { paintRamparts } from './rampart.ts'
-import { paintBombard } from './bombard.ts'
-import { paintArchers } from './archer.ts'
-import { paintGuards } from './guard.ts'
+import { paintBombard, paintBombardEffects } from './bombard.ts'
+import { archerY, paintArchers, paintArrows } from './archer.ts'
 import { paintVanish } from './vanish.ts'
 import { paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
@@ -14,45 +13,47 @@ import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, paintKeep } from './keep.ts'
 import { paintOutposts } from './outposts.ts'
 import { paintDamageEffects } from './damage.ts'
-import { abilityY, atlasWidth, damageY } from './sheet.ts'
+import { abilityY, atlasWidth, damageY, materialOrder, siteDamageX, siteFrames } from './sheet.ts'
 import { castleY, directions, tile, troopFrames } from './troop.ts'
 
 export { directions }
 const atlasHeight = landscapeY + landscapeHeight
 const collapseY = castleY + 152
-export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) => ({
+const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) => ({
   u: (frame % 3) * 144, v: collapseY + Math.floor(frame / 3) * 152,
 }))
+export function keepFrames(material: Material) {
+  const v = material === 'wood' ? 0 : 5 * 152
+  return material === 'stone' ? { u: 0, v: castleY, damage: damageY, collapse: collapseTiles }
+    : { u: 512, v, damage: v + 152, collapse: collapseTiles.map(tile => ({ u: 512 + tile.u, v: v + 304 + tile.v - collapseY })) }
+}
+
 export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
 export const guardBar = { u: 352, v: castleY, width: 34, height: 8, border: 3 }
 export const towerBar = { ...bar, u: 400, width: guardBar.width }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
-// The simulation already holds the destination. Walk opposite half circles around the midpoint.
-export function passOffset(angle: number, distance: number, age: number, axis: 0 | 1): number {
-  const facing = angle - axis * Math.PI / 2
-  const progress = Math.min(1, age / crossingTicks(distance))
-  if (distance < 0) return distance * (1 - progress) * Math.cos(facing)
-  const turn = Math.PI * progress
-  return -distance / 2 * (Math.cos(facing) + Math.cos(facing + turn))
-}
-
 export function atlas(race: Race): HTMLCanvasElement {
   const brush = pixels(atlasWidth, atlasHeight)
   const { ctx, canvas, box, line, oval } = brush
-  paintGuards(brush, directions, race)
   paintEffects(brush, race)
-  paintArchers(brush, directions)
+  paintArrows(brush, directions)
+  paintArchers(brush, directions, 0, archerY, tile, tile, 23)
   paintAbilities(brush, abilityY)
   paintLandmarks(brush)
-  paintRamparts(brush, race)
-  paintBombard(brush, damageY, race)
+  for (const material of materialOrder) {
+    paintRamparts(brush, race, material)
+    const tower = siteFrames('bombard', material)
+    paintBombard(brush, tower.u, tower.v, siteDamageX, race, material)
+    const keep = keepFrames(material)
+    const damaged = paintKeep(ctx, keep.u, keep.v, keep.damage, race, material)
+    for (const [frame, { u, v }] of keep.collapse.entries()) {
+      ctx.drawImage(collapse(damaged, frame, material, race), u, v)
+    }
+  }
+  paintBombardEffects(brush)
   paintDamageEffects(brush, damageY)
   paintOutposts(brush, race)
-  const damaged = paintKeep(ctx, castleY, damageY, race)
-  for (const [frame, { u, v }] of collapseTiles.entries()) {
-    ctx.drawImage(collapse(damaged, frame), u, v)
-  }
   paintShadows(brush)
   paintNumbers(brush)
 
@@ -96,13 +97,19 @@ export function atlas(race: Race): HTMLCanvasElement {
       box(x - sign * r, y + r, 1, 1, color)
     }
   }
+  paintInfantry(brush, 0, 0, tile, tile, 23)
+  paintVanish(brush, directions)
+  return canvas
+}
+
+export function paintInfantry({ ctx, box, line, oval }: ReturnType<typeof pixels>, u: number, v: number, width: number, height: number, feet: number) {
   const ink = '#152035'
   for (let d = 0; d < directions; d++) {
     const angle = d * Math.PI * 2 / directions
     const dx = Math.cos(angle), dy = Math.sin(angle)
     for (let frame = 0; frame < troopFrames; frame++) {
       ctx.save()
-      ctx.translate(d * tile + 16, frame * tile + 23)
+      ctx.translate(u + (d + .5) * width, v + frame * height + feet)
       const glance = frame === 8 ? 1 : frame === 9 ? 2 : 0
       const relax = frame === 10 ? 1 : frame === 11 ? 2 : 0
       const stride = [0, 2, 0, -2, 0, 0, 1, 0, 0, 0, 0, 0][frame]
@@ -117,7 +124,7 @@ export function atlas(race: Race): HTMLCanvasElement {
       function sword() {
         const sx = x + dx * 3 - dy * 3
         const sy = y + dy * 2 + dx
-        const extension = [4, 4, 4, 4, 2, 4, 9, 6, 4, 4, 5, 6][frame]
+        const extension = [4, 4, 4, 4, 2, 4, 8, 6, 4, 4, 5, 6][frame]
         const lift = [5, 4, 5, 4, 8, 7, 0, 2, 5, 5, 3, 1][frame]
         const tx = sx + dx * extension
         const ty = sy + dy * extension * 0.7 - lift
@@ -157,6 +164,4 @@ export function atlas(race: Race): HTMLCanvasElement {
       ctx.restore()
     }
   }
-  paintVanish(brush, directions)
-  return canvas
 }

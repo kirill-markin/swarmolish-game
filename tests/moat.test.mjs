@@ -4,12 +4,11 @@ import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { crossesWater, enclose, extent, moatGeometry, outerBank, overlapsWater, span } from '../src/fort.ts'
 import { baseRanks } from '../src/progression.ts'
-import { passOffset } from '../src/rendering/soldier.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
 import { center, obstruction, tile } from '../src/terrain.ts'
-import { crossingTicks, radius, stride } from '../src/world.ts'
+import { passOffset, crossingTicks, radius, stride } from '../src/world.ts'
 
 const keep = { x: 0, y: 0, maxHp: 1 }
 

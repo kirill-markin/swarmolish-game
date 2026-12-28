@@ -16,7 +16,9 @@ function flush(): void {
   const snapshot = initial ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else dirty = false
-  postMessage(snapshot, { transfer: [snapshot.data.buffer] })
+  const transfer = [snapshot.data.buffer]
+  if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
+  postMessage(snapshot, { transfer })
   pending++
 }
 

@@ -6,7 +6,7 @@ import { baseDamage, defenderUnit, faction, infantry, troop, type BattleUnit, ty
 import { unit, unitFor, unitOrder, type Power, type UnitId } from '../content/units.ts'
 import { actionFrame, createPowers, noTarget, retreating } from './powers.ts'
 import {
-  crossingTicks, damageTicks, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, radius, siteMaterial, siteSpec, stepMs, stride, troopSpacing, vanishTicks,
+  crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, radius, siteMaterial, siteSpec, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
   type CombatEffect, type Damage, type Erasure, type GameSnapshot, type GuardSnapshot, type Heal, type Level, type Point, type Repair,
 } from '../world.ts'
 import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
@@ -107,6 +107,7 @@ export function createHorde(level: Level, sessionId: number) {
   const damageEvents: Damage[] = []
   const deaths = new Float64Array(maxDeaths * deathStride)
   const deathUnits = new Int32Array(maxDeaths)
+  const deathPoses = new Float32Array(maxDeaths * deathPoseStride)
   let deathLength = 0
   let units = new Float32Array(256 * stride)
   let targets = new Int32Array(units.length / stride)
@@ -346,10 +347,11 @@ export function createHorde(level: Level, sessionId: number) {
     if (cooldown) spawnReadyAt[selected] = tick + cooldown
   }
 
-  function recordDeath(x: number, y: number, faction: Faction, unit: number, blast: boolean): void {
+  function recordDeath({ x, y, facing }: Point & { facing: number }, faction: Faction, unit: number, elevation: number, blast: boolean): void {
     if (deathLength === deaths.length) {
       deaths.copyWithin(0, deathStride)
       deathUnits.copyWithin(0, 1)
+      deathPoses.copyWithin(0, deathPoseStride)
       deathLength -= deathStride
     }
     deaths[deathLength] = x
@@ -357,14 +359,25 @@ export function createHorde(level: Level, sessionId: number) {
     deaths[deathLength + 2] = faction
     deaths[deathLength + 3] = tick
     deaths[deathLength + 4] = Number(blast)
-    deathUnits[deathLength / deathStride] = unit
+    const index = deathLength / deathStride
+    deathUnits[index] = unit
+    deathPoses[index * deathPoseStride] = facing
+    deathPoses[index * deathPoseStride + 1] = elevation
     deathLength += deathStride
+  }
+
+  function removalPose(i: number): Point & { facing: number } {
+    const facing = units[i + 2]
+    return units[i + 4] < -1
+      ? { x: passingPosition(units, i, 0, tick), y: passingPosition(units, i, 1, tick), facing }
+      : { x: units[i], y: units[i + 1], facing }
   }
 
   function hurt(i: number, damage: number): void {
     if (active('aegis')) return
     const index = i / stride
-    const infantry = infantryLine.has(specAt(i).id)
+    const spec = specAt(i)
+    const infantry = infantryLine.has(spec.id)
     if (block && infantry) {
       shieldCharge += block
       if (shieldCharge >= 100) {
@@ -386,7 +399,8 @@ export function createHorde(level: Level, sessionId: number) {
     if (health[index] > 0) return
     casualties++
     const blast = !!lastBlast && infantry
-    recordDeath(units[i], units[i + 1], faction.player, specAt(i).id, blast)
+    recordDeath(removalPose(i), faction.player, spec.id,
+      unitElevation(spec.movement, airborne.has(i)), blast)
     if (blast) {
       impacts.blast++
       const x = units[i], y = units[i + 1]
@@ -408,7 +422,10 @@ export function createHorde(level: Level, sessionId: number) {
     const nearby = grid.within(units, x, y, eraserRadius)
     nearby.sort((a, b) => b - a)
     for (const i of nearby) {
-      erasures.push({ x: units[i], y: units[i + 1], facing: units[i + 2], kind: units[i + 5] as UnitId, tick })
+      const spec = specAt(i)
+      const elevation = unitElevation(spec.movement, airborne.has(i))
+      const pose = { ...removalPose(i), kind: spec.id, tick }
+      erasures.push(elevation ? { ...pose, elevation } : pose)
       remove(i)
     }
   }
@@ -475,9 +492,10 @@ export function createHorde(level: Level, sessionId: number) {
       const g = guards[index]
       g.hp -= loss
       if (!g.hp) {
+        const spec = settlementSpecs[index]
+        recordDeath(g, faction.enemy, index, unitElevation(spec.movement, g.airborne), false)
         fallen(index, tick)
-        healingBudget[index] = settlementSpecs[index].body.maxHp
-        recordDeath(g.x, g.y, faction.enemy, index, false)
+        healingBudget[index] = spec.body.maxHp
       }
     }
     if (!enemyHp(k)) cleared = isVictory({ hp, guards })
@@ -675,6 +693,7 @@ export function createHorde(level: Level, sessionId: number) {
     if (expired) {
       deaths.copyWithin(0, expired, deathLength)
       deathUnits.copyWithin(0, expired / deathStride, deathLength / deathStride)
+      deathPoses.copyWithin(0, expired / deathStride * deathPoseStride, deathLength / deathStride * deathPoseStride)
       deathLength -= expired
     }
     let fadedHeals = 0
@@ -883,7 +902,8 @@ export function createHorde(level: Level, sessionId: number) {
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: training(tick), bolts: archery.bolts.slice(), shells: battery.shells.slice(), arrows: powers.snapshot(),
       unitSpecs, airborne: [...airborne], unitHeals: unitHeals.slice(),
       damage: damageEvents.slice(), effects: effects.slice(), erasures: erasures.slice(), guards: guards.map(g => ({ ...g })),
-      deaths: deaths.slice(0, deathLength), deathUnits: deathUnits.slice(0, deathLength / deathStride), casualties, rosterRevision,
+      deaths: deaths.slice(0, deathLength), deathUnits: deathUnits.slice(0, deathLength / deathStride),
+      deathPoses: deathPoses.slice(0, deathLength / deathStride * deathPoseStride), casualties, rosterRevision,
     }
   }
 

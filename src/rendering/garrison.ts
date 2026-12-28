@@ -1,6 +1,7 @@
+import type { Material } from '../content/buildings.ts'
 import {
-  arch, banner, barrel, chimney, corner, crate, door, face, gabled, log, longhouse, lookout, masonry, outlined, pane,
-  pennant, planks, roofs, shingles, siteTile, timbered,
+  arch, banner, barrel, chimney, corner, crate, door, face, gabled, log, longhouse, lookout, outlined, pane,
+  pennant, planks, roofs, shingles, siteTile, timbered, wallSurface,
 } from './architecture.ts'
 import { battlement, gold, ink, light, type Brush } from './masonry.ts'
 
@@ -51,17 +52,17 @@ function recruit({ box, oval }: Brush, x: number, y: number) {
   box(x - 1, y - 23, 5, 3, '#f0473c')
 }
 
-export function barracks() {
+export function barracks(material: Material) {
   const tile = siteTile()
   const { box } = tile
   const size = { width: 50, depth: 24 }
   const { x, y } = corner(size.width, size.depth)
-  const wood = planks('lit'), dark = planks('shaded'), lit = masonry('lit'), shaded = masonry('shaded')
+  const wood = planks('lit'), dark = planks('shaded'), lit = wallSurface(material, 'lit'), shaded = wallSurface(material, 'shaded')
   chimney(tile, 20, -36, 16)
   pennant(tile, -14, -43, 23, '#ef4136', '#ff8a5c')
   longhouse(tile, {
     x, y, ...size, height: 27, rise: 18, eave: 6,
-    front: (a, b) => b < 14 ? wood(a, b) : lit(a, b - 14), side: (a, b) => b < 32 ? dark(a, b) : shaded(a, b - 32),
+    front: (a, b) => material === 'wood' && b < 14 ? wood(a, b) : lit(a, b - 14), side: (a, b) => material === 'wood' && b < 32 ? dark(a, b) : shaded(a, b - 32),
     roof: [shingles(roofs.red, 'lit'), shingles(roofs.red, 'shaded')], trim: '#ffb56d',
   })
   // The drill hall gate juts out so recruits can march straight to their post.
@@ -100,7 +101,7 @@ function bed({ box }: Brush, x: number, y: number, sheet: string) {
   box(x, y - 9, 4, 2, '#fff6df')
 }
 
-export function hospital() {
+export function hospital(material: Material) {
   const tile = siteTile()
   const { box, line, oval } = tile
   const size = { width: 50, depth: 24 }
@@ -109,7 +110,8 @@ export function hospital() {
   chimney(tile, 21, -38, 16)
   longhouse(tile, {
     x, y, ...size, height: 28, rise: 19, eave: 6,
-    front: timbered('lit', 12, 28, white), side: timbered('shaded', 8, 15, shade),
+    front: material === 'wood' ? timbered('lit', 12, 28, white) : wallSurface(material, 'lit'),
+    side: material === 'wood' ? timbered('shaded', 8, 15, shade) : wallSurface(material, 'shaded'),
     roof: [shingles(roofs.green, 'lit'), shingles(roofs.green, 'shaded')], trim: '#dcffe6',
   })
   // The ward is open at the front, with patients in both beds.
@@ -151,12 +153,12 @@ export function hospital() {
   return tile.canvas
 }
 
-export function workshop() {
+export function workshop(material: Material) {
   const tile = siteTile()
   const { box, line, oval } = tile
   const size = { width: 50, depth: 24 }
   const { x, y } = corner(size.width, size.depth)
-  const wood = planks('lit'), dark = planks('shaded')
+  const wood = wallSurface(material, 'lit'), dark = wallSurface(material, 'shaded')
   chimney(tile, 15, -34, 22)
   longhouse(tile, {
     x, y, ...size, height: 25, rise: 16, eave: 7,
@@ -205,10 +207,10 @@ export function workshop() {
   return tile.canvas
 }
 
-export function arsenal() {
+export function arsenal(material: Material) {
   const tile = siteTile()
   const { box, line, oval } = tile
-  const lit = masonry('lit'), shaded = masonry('shaded')
+  const lit = wallSurface(material, 'lit'), shaded = wallSurface(material, 'shaded')
   const w = 48, d = 26
   const { x, y } = corner(w, d)
   // A squat stone vault behind a crenellated parapet.

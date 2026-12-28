@@ -130,6 +130,7 @@ test('greatswords on both sides commit to a forward strike that tags a second en
   const expired = advance(horde, deathTicks)
   assert.equal(expired.deaths.length, 0)
   assert.equal(expired.deathUnits.length, 0)
+  assert.equal(expired.deathPoses.length, 0)
 })
 
 test('a fallen player greatsword retains its armored spec after troop compaction', () => {
@@ -144,6 +145,7 @@ test('a fallen player greatsword retains its armored spec after troop compaction
   assert.equal(frame.deaths[2], faction.player)
   assert.equal(frame.deathUnits[0], unit.greatsword)
   assert.equal(frame.unitSpecs.player[frame.deathUnits[0]].appearance.kind, 'armoredGuard')
+  assert.equal(frame.deathPoses[1], 0)
 })
 
 test('medics follow and restore wounded allies on both sides of the siege', () => {
@@ -217,6 +219,46 @@ test('demons on either side cross water in flight and land before dealing melee 
     const flier = attacker ? { x: hit.data[0], y: hit.data[1] } : hit.guards[0]
     assert.equal(obstruction(level, flier.x, flier.y, hookwing.body.radius), undefined)
     assert.ok(attacker ? flier.x < -19 : flier.x > 19)
+  }
+})
+
+test('a Hookwing retains its facing and altitude when erased or killed during a crossing', () => {
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) =>
+    Math.abs(center(flat, index).x) < 36 ? 'water' : 'grass')
+  const wing = settlementUnit('demons', unit.flier)
+  const arbalist = settlementUnit('humans', unit.archerElite)
+  for (const owner of [faction.player, faction.enemy]) {
+    const attacking = owner === faction.player
+    const creature = attacking
+      ? { ...arbalist, powers: [{ ...arbalist.powers[0], damage: 900 }] }
+      : { ...wing, body: { ...wing.body, maxHp: 1 } }
+    const level = {
+      ...flat, playerRace: attacking ? 'demons' : 'humans', race: attacking ? 'humans' : 'demons',
+      terrain: { cells, trail: [] }, guards: [{ x: attacking ? -52 : 52, y: 6, creature }],
+    }
+    const horde = createHorde(level, 1)
+    spawn(horde, attacking ? unit.flier : unit.archerElite, attacking ? 52 : -52, 6)
+    const launched = until(horde, 30, frame => frame.arrows.length > 0)
+    const before = advance(horde, launched.arrows[0].impact - launched.tick - 1)
+    assert.ok(attacking ? before.airborne.includes(0) : before.guards[0].airborne)
+    if (attacking) {
+      const other = createHorde(level, 2)
+      spawn(other, unit.flier, 52, 6)
+      const flying = advance(other, before.tick)
+      other.erase({ x: flying.data[0], y: flying.data[1] })
+      assert.deepEqual(other.snapshot().erasures, [{
+        x: flying.data[0], y: flying.data[1], kind: unit.flier, facing: flying.data[2],
+        elevation: wing.movement.altitude, tick: flying.tick,
+      }])
+    }
+    const after = advance(horde, 1)
+    const facing = attacking ? before.data[2] : after.guards[0].facing
+    assert.ok(Math.abs(facing - Math.PI / 4) > 0.4)
+    assert.deepEqual([...after.deathPoses], [Math.fround(facing), wing.movement.altitude])
+    assert.deepEqual([...after.deaths], [
+      attacking ? before.data[0] : after.guards[0].x,
+      attacking ? before.data[1] : after.guards[0].y, owner, after.tick, 0,
+    ])
   }
 })
 

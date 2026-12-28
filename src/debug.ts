@@ -1,3 +1,4 @@
+import { lands, races } from './content/races.ts'
 import type { Level } from './world.ts'
 
 function bindDrag(panel: HTMLElement, handle: HTMLElement) {
@@ -34,7 +35,8 @@ function bindDrag(panel: HTMLElement, handle: HTMLElement) {
   new ResizeObserver(fit).observe(panel)
 }
 
-export function bindDebug(getLevel: () => Level, jump: (number: number) => void, replay: () => void, regenerate: () => void) {
+export function bindDebug(getLevel: () => Level, jump: (number: number) => void, replay: () => void,
+  regenerate: () => void, change: (setting: Pick<Level, 'race' | 'biome'>) => void) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
   panel.className = 'panel'
@@ -59,6 +61,10 @@ export function bindDebug(getLevel: () => Level, jump: (number: number) => void,
       </form>
       <div class="debug-steps">
         ${[-10, -5, -1, 1, 5, 10].map(n => `<button data-step="${n}">${n > 0 ? '+' : '−'}${Math.abs(n)}</button>`).join('')}
+      </div>
+      <div class="debug-actions debug-setting">
+        <button id="debug-race" title="Switch defenders and restart this level"><small>Defenders</small><span></span></button>
+        <button id="debug-biome" title="Switch terrain and restart this level"><small>Land</small><span></span></button>
       </div>
       <div class="debug-actions">
         <button id="debug-replay">Replay</button>
@@ -105,6 +111,17 @@ export function bindDebug(getLevel: () => Level, jump: (number: number) => void,
   panel.querySelector('#debug-replay')!.addEventListener('click', replay)
   panel.querySelector('#debug-regenerate')!.addEventListener('click', regenerate)
 
+  const race = panel.querySelector<HTMLButtonElement>('#debug-race')!
+  const biome = panel.querySelector<HTMLButtonElement>('#debug-biome')!
+  race.onclick = () => {
+    const level = getLevel()
+    change({ race: level.race === 'humans' ? 'demons' : 'humans', biome: level.biome })
+  }
+  biome.onclick = () => {
+    const level = getLevel()
+    change({ race: level.race, biome: level.biome === 'grassland' ? 'inferno' : 'grassland' })
+  }
+
   const seed = panel.querySelector<HTMLOutputElement>('#debug-seed')!
   const copy = panel.querySelector<HTMLButtonElement>('#debug-copy')!
   copy.onclick = async () => {
@@ -120,6 +137,8 @@ export function bindDebug(getLevel: () => Level, jump: (number: number) => void,
 
   return () => {
     const level = getLevel()
+    race.querySelector('span')!.textContent = races[level.race].name
+    biome.querySelector('span')!.textContent = lands[level.biome]
     input.value = String(level.number)
     input.setCustomValidity('')
     for (const button of steps) {

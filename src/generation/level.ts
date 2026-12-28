@@ -1,5 +1,6 @@
 import { outposts, rampart, strongholds, type Outpost, type Stronghold } from '../content/buildings.ts'
-import { resolveGuard } from '../content/creatures.ts'
+import { races, type Biome, type Race, type Tier } from '../content/races.ts'
+import { defender } from '../content/creatures.ts'
 import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
 import { supportRange } from '../simulation/support.ts'
@@ -71,15 +72,18 @@ function sites(rows: readonly number[], bombardCount: number, kinds: readonly Su
   return [...battery, ...support]
 }
 
-function posts(buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, roll: Roll): GuardHome[] {
+function posts(race: Race, number: number, buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, roll: Roll): GuardHome[] {
   const { guardCount, guardHp, damage, strikeRadius, guardVariation } = settings
   if (!guardCount) return []
-  const creature = resolveGuard(Math.floor(guardHp), Math.floor(damage), Math.floor(strikeRadius))
+  const ranks: Tier[] = number === 2 ? [0] : number < 5 ? [1] : [2, 1, 0]
   const between = offsets(guardVariation, roll)
   const sides = buildings.map(() => roll(2) ? 1 : -1)
   const reserveFor = towers.findIndex(t => t.kind === 'barracks')
   return Array.from({ length: guardCount }, (_, i) => {
-    if (reserveFor >= 0 && i === guardCount - 1) {
+    const reserve = reserveFor >= 0 && i === guardCount - 1
+    const tier = reserve ? 0 : ranks[i % ranks.length]
+    const creature = defender(race, tier, Math.floor(guardHp), Math.floor(damage), Math.floor(strikeRadius) + tier - 2)
+    if (reserve) {
       const barracks = towers[reserveFor]
       const side = fort ? -Math.sign(buildings[fort.keep].x) : (roll(2) ? 1 : -1)
       return { x: barracks.x + side * 48, y: barracks.y + 100, creature, reserveFor }
@@ -168,7 +172,6 @@ function validate({ width, height, buildings, towers, guards, fort }: Level): vo
   }
 }
 
-// Start with a lone hut, move up to manors, then lay siege to castles.
 function strongholdFor(number: number, main: boolean, roll: Roll): Stronghold {
   if (number < 3) return 'hut'
   if (number < 5) return 'manor'
@@ -180,7 +183,22 @@ function settle({ x, y, maxHp }: Building, kind: Stronghold): Building {
   return { x, y, maxHp: Math.round(maxHp * durability), kind, garrison }
 }
 
-export function generateLevel(seed: number, number: number): Level {
+type Setting = Readonly<{ race: Race, biome: Biome }>
+
+function settingFor(seed: number, number: number): Setting {
+  // Keep the layout stream independent of the occupying army and its homeland.
+  if (number <= 8) {
+    const race = number >= 3 && number <= 5 ? 'demons' : 'humans'
+    return { race, biome: races[race].homeland }
+  }
+  const roll = random(seed ^ Math.imul(number, 0x85ebca6b))
+  const race = roll(65536) % 2 ? 'humans' : 'demons'
+  const other = race === 'humans' ? 'demons' : 'humans'
+  const native = roll(5) === 0 ? other : race
+  return { race, biome: races[native].homeland }
+}
+
+export function generateLevel(seed: number, number: number, setting?: Setting): Level {
   if (seed !== (seed >>> 0)) throw new RangeError(`Expected an unsigned 32-bit run seed, got ${seed}`)
   if (!Number.isSafeInteger(number) || number < 1) throw new RangeError(`Expected a positive level number, got ${number}`)
   const roll = random(seed ^ Math.imul(number, 0x9e3779b9) ^ Math.floor(number / 2 ** 32))
@@ -188,7 +206,11 @@ export function generateLevel(seed: number, number: number): Level {
   const { count, wallHp, bombardCount } = settings
   const { width, height, rows, buildings: plots } = layout(settings, roll)
   const start = roll(count)
-  const buildings = plots.map((plot, i) => settle(plot, strongholdFor(number, i === start, roll)))
+  const buildings = plots.map((plot, i) => {
+    const kind = strongholdFor(number, i === start, roll)
+    const village = number > 10 && number % 5 === 1 && i === (start + 1) % count
+    return settle(plot, village ? 'hut' : kind)
+  })
   const gate = roll(2) ? span : -span
   const full = number === 10 || (number > 10 && roll(2))
   const dryLeft = number === 7 ? gate > 0 : roll(2)
@@ -199,8 +221,9 @@ export function generateLevel(seed: number, number: number): Level {
     garrison: rampart,
   } : undefined
   const towers = sites(rows, bombardCount, supports(number, settings, roll), start, roll)
-  const guards = posts(buildings, towers, fort, start, settings, roll)
-  const layoutBounds = { seed, version: 7, number, width, height, buildings, towers, guards, ...(fort && { fort }) }
+  const { race, biome } = setting ?? settingFor(seed, number)
+  const guards = posts(race, number, buildings, towers, fort, start, settings, roll)
+  const layoutBounds = { seed, version: 8, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
   validate(layoutBounds)
   const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
   const open = {

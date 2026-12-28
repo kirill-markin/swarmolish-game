@@ -1,3 +1,4 @@
+import type { Race } from '../content/races.ts'
 import { bombard } from '../content/bombard.ts'
 import type { Attack } from '../content/creatures.ts'
 import { abilities } from '../progression.ts'
@@ -66,14 +67,14 @@ function fallenSoldier({ box, oval, line }: Brush, frame: number) {
   line(x, y - 5, x - 5, y - 7, '#32f4fa', 2)
 }
 
-export function paintEffects(brush: Brush) {
+export function paintEffects(brush: Brush, race: Race) {
   const { ctx } = brush
   for (let frame = 0; frame < deathFrames; frame++) {
     for (const tile of [guardDeath, infantryDeath]) {
       ctx.save()
       ctx.translate((frame + 0.5) * tile.width, tile.v + tile.feet)
       ctx.globalAlpha = Math.min(1, (deathFrames - frame) / 3)
-      if (tile === guardDeath) fallenGuard(brush, frame)
+      if (tile === guardDeath) fallenGuard(brush, frame, race)
       else fallenSoldier(brush, frame)
       ctx.restore()
     }

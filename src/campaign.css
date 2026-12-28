@@ -21,7 +21,7 @@
 }
 @keyframes unfurl { from { opacity: 0; pointer-events: none; } }
 #campaign button { pointer-events: inherit; }
-body:has(#campaign:not([hidden])) :is(#debug, header) { visibility: hidden; }
+body:has(#campaign:not([hidden])) header { visibility: hidden; }
 #atlas {
   position: absolute;
   inset: 0;
@@ -154,7 +154,7 @@ body:has(#campaign:not([hidden])) :is(#debug, header) { visibility: hidden; }
 .map-tools { display: flex; gap: 10px; }
 .map-tools button { width: 48px; height: 48px; font-size: 34px; }
 #home svg { width: 24px; }
-#scout[hidden], #withdraw[hidden] { display: none; }
+#scout[hidden], #withdraw[hidden], #replay[hidden] { display: none; }
 #withdraw { margin-top: 14px; width: 100%; }
 @media (max-width: 850px) {
   .kingdom { gap: 6px; padding: 6px 9px; }

@@ -38,6 +38,14 @@ test('world plans have repeatable but seed-dependent terrain, routes and settlem
   for (const required of ['Alpine', 'Dry basin', 'Coastal plain', 'Floodplain', 'Woodlands']) assert.ok(environments.has(required))
 })
 
+test('a coastal lake stays continuous where its bed crosses sea level', () => {
+  const y = -3930
+  const depth = x => world.water.wetness(x, y, world.relief.elevation(x, y))
+  const inland = depth(-16424), offshore = depth(-16423)
+  assert.ok(inland > 0 && offshore > 0)
+  assert.ok(Math.abs(inland - offshore) < 2)
+})
+
 test('roads avoid sea and lakes and use marked bridges when crossing rivers', () => {
   let bridges = 0
   for (const road of world.roads) {
@@ -47,6 +55,7 @@ test('roads avoid sea and lakes and use marked bridges when crossing rivers', ()
       const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2
       const height = world.relief.elevation(x, y)
       assert.ok(world.water.stillWater(x, y, height) <= 0)
+      if (!bridge) assert.ok(world.water.wetness(x, y, height) <= 0)
       assert.equal(world.rockAt(x, y, 0), false)
       if (world.water.riverAt(x, y) <= 0) continue
       assert.equal(bridge, true)

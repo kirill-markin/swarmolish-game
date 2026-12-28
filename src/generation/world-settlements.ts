@@ -11,7 +11,7 @@ import { mix } from './campaign-base.ts'
 import { segmentDepth, segmentIndex, type Segment } from './world-grid.ts'
 import { districtWater } from './world-relief.ts'
 import type { Ridge } from './world-scenery.ts'
-import { type GeneratedWorld, type WorldSite, type WorldSurface } from './world-network.ts'
+import { townReach, type GeneratedWorld, type WorldSite, type WorldSurface } from './world-network.ts'
 
 export type GroundLot = Point & { radius: number }
 export type WorldBattle = {
@@ -108,7 +108,8 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
     if (walkable(cells[i])) cells[i] = tree.inferno ? terrainId.needle : terrainId.tree
   }
 
-  const towns = world.sites.filter(s => Math.abs(s.x - site.x) < width / 2 + 850 && Math.abs(s.y - site.y) < height / 2 + 850)
+  const margin = townReach + 256
+  const towns = world.sites.filter(s => Math.abs(s.x - site.x) < width / 2 + margin && Math.abs(s.y - site.y) < height / 2 + margin)
   const water = districtWater(world.drainage, site.x, site.y, width, height)
   const shared: WorldBattle = { water, towns, seed: world.seed, origin: worldCenter, environment: site.environment, roads, ridges, lots, paths }
   const terrain = { cells, trail: [...mainRoads, ...localRoads.trail], paths: localRoads.paths, world: shared }

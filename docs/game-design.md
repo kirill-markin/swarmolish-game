@@ -1,5 +1,11 @@
 # Game design
 
+## Core principle: variety within each faction
+
+Every new unit and building must feel unmistakably different from the others in its faction. Factions can share familiar roles or mechanics. Within one faction, each addition needs a distinct battlefield role and a different way to combine with allies, defenses or terrain.
+
+Make each addition surprising enough to change how the player fights. A new unit should change what the player draws, where they draw it or when they commit it. A new building should change which target comes first, which approach is safe or which forces the player brings. Different art or stronger stats alone are insufficient. Before adding anything, name the battle decision it changes and the combination that makes the player want to try it.
+
 ## Race references
 
 *Heroes of Might and Magic III* and *Heroes of Might and Magic V* inspire how a race feels like a coherent army. Give each race a recognizable town silhouette, a homeland and a short ladder of increasingly dangerous creatures. Keep Swarmolish’s brush combat and original pixel art.

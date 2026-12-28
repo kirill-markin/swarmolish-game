@@ -45,8 +45,8 @@ For future opponents and player builds, generate compatible combinations of spec
 
 ## Endless progression between sessions
 
-- Start with infantry at the capital. Victory opens the world map. Follow a single road through the fifth victory, then expand from any owned settlement along the roads. See [world generation](procedural-generation.md#world-map).
-- Open the [faction tree](../src/progression.ts) from the map or automatically before a new siege. Choose Humans or Demons and buy Archers before the first expedition. Both factions use the same troop brushes and sprites. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
+- Choose Humans or Demons before the capital battle. Draw Peasants or Imps to capture it. Victory opens the world map. Follow a single road through the fifth victory, then expand from any owned settlement along the roads. See [world generation](procedural-generation.md#world-map).
+- Open the [faction tree](../src/progression.ts) from the map or automatically before a new siege. Recruit front-line and ranged troops before the first expedition. The faction can change until the first purchase. Both factions use the same brush controls. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
 - Each settlement awards upgrade points on first capture. Unspent points carry forward. Select any number of affordable upgrades and tap again to deselect. **Buy** spends points immediately and keeps the tree open. **Start battle** deploys the current army once the selection is clear. **Map** discards the selection. **Replay** restarts the most recent conquest with the current army. Refreshing starts a new run.
 
 ## Open design questions

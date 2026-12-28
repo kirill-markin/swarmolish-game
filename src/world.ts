@@ -133,6 +133,7 @@ export type GameSnapshot = Snapshot & {
   sessionId: number
   impacts: Readonly<ImpactCounts>
   castAt: Readonly<Partial<Record<Spell, number>>>
+  spawnReadyAt?: Readonly<Partial<Record<UnitId, number>>>
   // Keeps followed by all towers, including zeroes for destroyed buildings.
   hp: readonly number[]
   burning: readonly number[] // Remaining fire ticks in building order.

@@ -1,9 +1,9 @@
 import { createArchery } from './archery.ts'
 import { createBattery } from './bombard.ts'
-import { abilities as skills, baseRanks, cooldown, duration, trainArmy, type Spell } from '../progression.ts'
+import { abilities as skills, baseRanks, blockPercent, cooldown, duration, trainUnit, type Spell } from '../progression.ts'
 import { materials } from '../content/buildings.ts'
 import { baseDamage, defenderUnit, faction, infantry, troop, type BattleUnit, type Faction } from '../content/creatures.ts'
-import { unitFor, unitOrder, type Power, type UnitId } from '../content/units.ts'
+import { unit, unitFor, unitOrder, type Power, type UnitId } from '../content/units.ts'
 import { actionFrame, createPowers, noTarget, retreating } from './powers.ts'
 import {
   crossingTicks, damageTicks, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, radius, siteMaterial, siteSpec, stepMs, stride, troopSpacing, vanishTicks,
@@ -26,17 +26,15 @@ const allyNotice = 150
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
 export function createHorde(level: Level, sessionId: number) {
-  const { troops, block, siegeRange } = trainArmy(level.upgrades ?? baseRanks)
+  const ranks = level.upgrades ?? baseRanks
+  const block = blockPercent(ranks.shields)
   const playerRace = level.playerRace ?? 'humans'
+  const infantryLine = new Set(unitOrder.filter(id => unitFor(playerRace, id).line === 'infantry'))
   const playerSpecs = {} as Record<UnitId, BattleUnit>
   for (const id of unitOrder) {
-    const spec = unitFor(playerRace, id)
-    const legacy = !level.playerRace && (id === troop.infantry || id === troop.archer) ? troops[id] : undefined
-    playerSpecs[id] = {
-      ...spec, id, race: playerRace, faction: faction.player,
-      body: legacy?.body ?? spec.body, powers: legacy?.attacks ?? spec.powers,
-      structureRange: legacy && id === troop.archer ? siegeRange : undefined,
-    }
+    const spec = level.playerRace || id === troop.infantry || id === troop.archer
+      ? trainUnit(playerRace, id, ranks) : unitFor(playerRace, id)
+    playerSpecs[id] = { ...spec, id, race: playerRace, faction: faction.player }
   }
   const settlementSpecs = level.guards.map(({ creature }) => defenderUnit(creature, level.race ?? 'humans'))
   const unitSpecs = { player: playerSpecs, settlement: settlementSpecs }
@@ -112,7 +110,8 @@ export function createHorde(level: Level, sessionId: number) {
   const airborne = new Set<number>()
   const unitHeals: NonNullable<GameSnapshot['unitHeals']>[number][] = []
   const powers = createPowers(alive, sizeOf, hit, heal, sweep)
-  let selected: UnitId | undefined = roster ? roster[0] : troop.infantry
+  const spawnReadyAt: Partial<Record<UnitId, number>> = {}
+  let selected: UnitId | undefined = roster ? roster[0] : level.playerRace ? unit.worker : troop.infantry
   let count = 0
   let tick = 0
   let hits = 0
@@ -280,6 +279,8 @@ export function createHorde(level: Level, sessionId: number) {
 
   function spawn(sample: SpawnPoint): void {
     if (cleared || selected === undefined) return
+    const cooldown = unitFor(playerRace, selected).spawnCooldownTicks
+    if (cooldown && tick < (spawnReadyAt[selected] ?? 0)) return
     const x = Math.fround(sample.x)
     const y = Math.fround(sample.y)
     const spec = playerSpecs[selected]
@@ -316,7 +317,7 @@ export function createHorde(level: Level, sessionId: number) {
     units[i + 5] = selected
     movement[count] = 0
     health[count] = spec.body.maxHp
-    shields[count] = shieldWall && selected === troop.infantry ? 1 : 0
+    shields[count] = shieldWall && infantryLine.has(selected) ? 1 : 0
     const k = spec.powers[0].shape === 'heal' ? nearestAlly(i, x, y) : chooseTarget(x, y, spec)
     targets[count] = k
     const target = point(k)
@@ -324,6 +325,7 @@ export function createHorde(level: Level, sessionId: number) {
     units[i + 3] = (count * 5) % 12
     units[i + 4] = -1
     count++
+    if (cooldown) spawnReadyAt[selected] = tick + cooldown
   }
 
   function recordDeath(x: number, y: number, faction: Faction, unit: number, blast: boolean): void {
@@ -344,7 +346,8 @@ export function createHorde(level: Level, sessionId: number) {
   function hurt(i: number, damage: number): void {
     if (active('aegis')) return
     const index = i / stride
-    if (block && units[i + 5] === troop.infantry) {
+    const infantry = infantryLine.has(specAt(i).id)
+    if (block && infantry) {
       shieldCharge += block
       if (shieldCharge >= 100) {
         shieldCharge -= 100
@@ -364,7 +367,7 @@ export function createHorde(level: Level, sessionId: number) {
     }
     if (health[index] > 0) return
     casualties++
-    const blast = !!lastBlast && units[i + 5] === troop.infantry
+    const blast = !!lastBlast && infantry
     recordDeath(units[i], units[i + 1], faction.player, specAt(i).id, blast)
     if (blast) {
       impacts.blast++
@@ -825,7 +828,7 @@ export function createHorde(level: Level, sessionId: number) {
     const storage = buffer?.byteLength === units.byteLength ? new Float32Array(buffer) : new Float32Array(units.length)
     storage.set(units)
     return {
-      castAt: { ...castAt },
+      castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick, impacts: { ...impacts },
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: training(tick), bolts: archery.bolts.slice(), shells: battery.shells.slice(), arrows: powers.snapshot(),
       unitSpecs, airborne: [...airborne], unitHeals: unitHeals.slice(),

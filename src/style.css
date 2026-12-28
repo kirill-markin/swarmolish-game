@@ -57,7 +57,7 @@ button:active { transform: translateY(3px); }
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100vw - 28px);
-  bottom: calc(var(--bar-bottom) + var(--slot) + 16px);
+  bottom: calc(var(--bar-bottom) + var(--slot) + 54px);
   gap: 14px;
   padding: 8px 22px 9px;
   font-size: clamp(22px, 2.1vw, 30px);
@@ -340,11 +340,33 @@ h2 { font-size: 56px; }
   bottom: var(--bar-bottom);
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  gap: min(.5vw, 5px);
+  display: grid;
+  gap: 5px;
   touch-action: none;
 }
-#brushes button {
+#brush-controls, #brush-slots {
+  display: flex;
+  align-items: center;
+  gap: min(.5vw, 5px);
+}
+#brush-controls {
+  justify-content: space-between;
+  min-height: 34px;
+}
+#brush-selection {
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #302734;
+  color: #ffda75;
+  font-size: 19px;
+}
+#open-army {
+  height: 32px;
+  gap: 8px;
+  padding: 0 8px;
+}
+#open-army kbd { color: #e7bd82; font: inherit; }
+#brush-slots button {
   position: relative;
   width: var(--slot);
   height: var(--slot);
@@ -359,13 +381,13 @@ h2 { font-size: 56px; }
   border-color: #775451;
   box-shadow: inset 0 3px #201d2b, inset 0 -2px #49353c, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
 }
-#brushes button > * { pointer-events: none; }
-#brushes canvas, #brushes svg {
+#brush-slots button > * { pointer-events: none; }
+#brush-slots canvas, #brush-slots svg {
   width: 82%;
   margin: 6% 0 0 6%;
   filter: drop-shadow(0 2px #201d2b);
 }
-#brushes kbd {
+#brush-slots kbd {
   position: absolute;
   left: 5%;
   top: 0;
@@ -374,7 +396,19 @@ h2 { font-size: 56px; }
   line-height: 1;
   z-index: 1;
 }
-#brushes [aria-pressed="true"] {
+#brush-slots small:not(:empty) {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 1px 2px;
+  border-radius: 2px 0 0;
+  background: #201d2b;
+  color: #ffda75;
+  font-size: max(12px, var(--slot) * .32);
+  letter-spacing: 0;
+}
+#brush-slots [aria-pressed="true"] {
   z-index: 1;
   color: #ffeb9e;
   background: #684035;
@@ -382,8 +416,8 @@ h2 { font-size: 56px; }
   box-shadow: inset 0 3px #a6653d, inset 0 -4px #402631, 0 0 0 2px #ffbd38, 0 0 0 4px #201d2b, 0 5px 0 4px #15172577;
 }
 #brushes button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
-#brushes button.dragging { cursor: grabbing; z-index: 2; }
-#brushes button.drop { background: #805331; border-color: #ffda69; }
+#brush-slots button.dragging { cursor: grabbing; z-index: 2; }
+#brush-slots button.drop { background: #805331; border-color: #ffda69; }
 @media (max-height: 380px) {
   body { --bar-bottom: max(10px, env(safe-area-inset-bottom)); }
   #debug { max-height: calc(100dvh - 144px); }

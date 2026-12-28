@@ -1,12 +1,12 @@
 import { races, type Race } from './content/races.ts'
-import { troop } from './content/creatures.ts'
+import { unit, unitFor, unitOrder, type UnitId } from './content/units.ts'
 import type { Location } from './generation/campaign.ts'
 import { emblem } from './emblems.ts'
 import {
-  abilities, armyFor, cooldown, duration, plans, prepareArmy, spells, upgradeCost, upgrades,
+  abilities, armyFor, cooldown, duration, plans, prepareArmy, rewardKey, spells, upgradeCost, upgrades,
   type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
-import { portrait, portraits } from './roster.ts'
+import { portrait, recruitDescription } from './roster.ts'
 import './victory.css'
 
 const training = document.querySelector<HTMLDialogElement>('#training')!
@@ -21,8 +21,8 @@ const factions = training.querySelector('#factions')!
 const details = training.querySelector('#details')!
 back.onclick = () => training.close()
 
-function describe({ reward, rank, limit }: TreeNode) {
-  if (reward.kind === 'unit') return portraits[reward.troop]
+function describe(race: Race, { reward, rank, limit }: TreeNode) {
+  if (reward.kind === 'unit') return recruitDescription(race, reward.troop)
   if (reward.kind === 'ability') return abilities[reward.id]
   if (reward.kind === 'spell') {
     const { name, effect } = spells[reward.id]
@@ -51,31 +51,33 @@ export function showTree(
   let unspent = points
   let choices: Reward[] = []
 
-  function draw(node: TreeNode, parent: TreeNode | undefined): HTMLElement {
-    const { branch, reward, rank, limit, available, children } = node
-    const selected = choices.includes(reward)
+  function drawNode(node: TreeNode, parent: TreeNode | undefined) {
+    const { reward, rank, limit, available } = node
+    const key = rewardKey(reward)
+    const selected = choices.some(choice => rewardKey(choice) === key)
     const owned = rank - Number(selected)
-    const { name, effect } = describe({ ...node, rank: owned })
-    const group = document.createElement('div')
-    group.className = 'twig'
-    group.style.flexGrow = String(Math.max(1, children.length))
-    if (branch) group.innerHTML = '<small>' + branch + '</small>'
+    const { name, effect } = describe(faction, { ...node, rank: owned })
     const button = document.createElement('button')
     button.className = 'node'
-    button.dataset.node = reward.kind === 'unit' ? portraits[reward.troop].id : reward.id
+    button.dataset.node = key
     const locked = parent && !parent.rank
     const cost = `${upgradeCost} ${upgradeCost === 1 ? 'point' : 'points'}`
-    const status = selected ? cost : locked ? 'Requires ' + describe(parent).name
+    const status = selected ? cost : locked ? 'Requires ' + describe(faction, parent).name
       : owned === limit ? 'Learned' : available ? cost : `Needs ${cost}`
     button.ariaLabel = [name, status, effect].join(' · ')
     if (selected || available) button.ariaPressed = String(selected)
-    if (available && !selected) button.classList.add('available')
-    if (owned) group.classList.add('learned')
-    if (locked) group.classList.add('locked')
-    if (reward.kind === 'unit') button.append(portrait(sheet, reward.troop))
+    button.classList.toggle('available', available && !selected)
+    button.classList.toggle('learned', owned > 0)
+    button.classList.toggle('locked', Boolean(locked))
+    if (reward.kind === 'unit') button.append(portrait(sheet, faction, reward.troop))
     else button.innerHTML = emblem(reward.id)
     button.insertAdjacentHTML('beforeend', '<span>' + name + '</span>')
-    if (locked || owned === limit) {
+    if (reward.kind === 'unit') {
+      button.classList.add('recruit')
+      const caption = document.createElement('small')
+      caption.textContent = reward.troop === unit.worker ? 'Starter' : status
+      button.append(caption)
+    } else if (locked || owned === limit) {
       button.insertAdjacentHTML('beforeend', '<i>' + emblem(locked ? 'locked' : 'owned') + '</i>')
     }
     if (limit > 1) {
@@ -88,29 +90,60 @@ export function showTree(
     button.onfocus = inspect
     button.onpointerenter = inspect
     button.onclick = () => {
-      if (selected) choices = choices.filter(choice => choice !== reward)
+      if (selected) choices = choices.filter(choice => rewardKey(choice) !== key)
       else if (available) choices.push(reward)
       else return inspect()
       render()
-      tree.querySelector<HTMLButtonElement>(`[data-node="${button.dataset.node}"]`)!.focus({ preventScroll: true })
+      tree.querySelector<HTMLButtonElement>(`[data-node="${key}"]`)!.focus({ preventScroll: true })
     }
-    group.append(button)
+    return button
+  }
+
+  function drawTraining(node: TreeNode, parent: TreeNode) {
+    const { branch, rank, children } = node
+    const group = document.createElement('div')
+    group.className = 'twig'
+    group.classList.toggle('learned', rank > 0)
+    if (branch) group.innerHTML = '<small>' + branch + '</small>'
+    group.append(drawNode(node, parent))
     if (children.length) {
       const row = document.createElement('div')
       row.className = 'fork'
-      row.append(...children.map(child => draw(child, node)))
+      row.append(...children.map(child => drawTraining(child, node)))
       group.append(row)
     }
     return group
   }
 
+  function drawTree(root: TreeNode, ready: boolean) {
+    const recruits = new Map<UnitId, HTMLButtonElement>()
+    const training = document.createElement('div')
+    training.className = 'training-branches'
+    function visit(node: TreeNode, parent: TreeNode | undefined) {
+      if (node.reward.kind !== 'unit') {
+        if (ready) training.append(drawTraining(node, parent!))
+        return
+      }
+      recruits.set(node.reward.troop, drawNode(node, parent))
+      if (ready || node.reward.troop !== unit.archer) node.children.forEach(child => visit(child, node))
+    }
+    visit(root, undefined)
+    const recruitment = document.createElement('div')
+    recruitment.className = 'recruitment'
+    for (const id of unitOrder) {
+      const button = recruits.get(id)
+      if (button) recruitment.append(button)
+    }
+    tree.replaceChildren(recruitment, training)
+  }
+
   function render() {
     const army = prepareArmy(plans[faction], purchased, unspent, choices)
     choices = army.selected
-    const ready = armyFor(plans[faction], purchased).roster.includes(troop.archer)
+    const ready = armyFor(plans[faction], purchased).roster.includes(unit.archer)
     const cost = unspent - army.remaining
     balance.textContent = String(unspent)
-    tree.replaceChildren(draw(army.tree, undefined))
+    drawTree(army.tree, ready)
     start.disabled = !ready || cost > 0
     buy.disabled = cost === 0
     buy.textContent = cost ? `Buy · ${cost} ${cost === 1 ? 'pt' : 'pts'}` : 'Buy'
@@ -121,15 +154,17 @@ export function showTree(
       unspent = army.remaining
       choices = []
       render()
-      const afterPurchase = expedition ? start : back
-      afterPurchase.focus({ preventScroll: true })
+      const afterPurchase = expedition && !start.disabled ? start : back
+      afterPurchase.focus()
     }
-    prompt.textContent = !ready ? cost ? 'Buy Archers to unlock your first expedition.' : 'Choose a faction and select Archers.'
+    const melee = unitFor(faction, unit.infantry).name
+    const ranged = unitFor(faction, unit.archer).name
+    prompt.textContent = !ready
+      ? `${purchased.length ? '' : 'Choose a faction. '}Recruit ${melee} and ${ranged} for your first expedition.`
       : expedition && cost ? 'Buy your selected upgrades or clear the selection to start battle.'
-      : army.complete ? 'All upgrades mastered'
-      : ''
-    details.innerHTML = !ready ? '<b>Archers</b><span>' + describe(army.tree).effect + '</span>' : ''
-    if (ready) {
+      : army.complete ? 'All upgrades mastered' : ''
+    details.replaceChildren()
+    if (purchased.length) {
       factions.textContent = races[faction].name
       factions.setAttribute('aria-label', 'Faction')
     } else {

@@ -123,8 +123,28 @@
       </div>
       <button id="withdraw" class="panel" hidden>Return to world map</button>
     </dialog>
-    <div id="brushes" role="group" aria-label="Hotbar. Drag icons to change shortcuts."></div>
-    <div id="hint" class="panel">
+    <dialog id="opening" aria-labelledby="opening-title">
+      <h2 id="opening-title">Choose a faction</h2>
+      <div class="victory-actions">
+        <button class="panel" data-race="humans" autofocus>Humans</button>
+        <button class="panel" data-race="demons">Demons</button>
+      </div>
+    </dialog>
+    <div id="brushes" hidden>
+      <div id="brush-controls">
+        <span id="brush-selection"></span>
+        <button id="open-army" class="panel" aria-haspopup="dialog" aria-controls="army-picker" aria-keyshortcuts="B">Army <kbd>B</kbd></button>
+      </div>
+      <div id="brush-slots" role="group" aria-label="Hotbar. Drag icons to change shortcuts."></div>
+    </div>
+    <dialog id="army-picker" aria-labelledby="army-title">
+      <div class="tree-heading">
+        <h2 id="army-title">Army</h2>
+        <button id="close-army" class="panel" autofocus>Back to battle</button>
+      </div>
+      <div id="army-list"></div>
+    </dialog>
+    <div id="hint" class="panel" hidden>
       <div id="demo" aria-hidden="true">
         <div></div>
         <img src="/src/input/wand.svg" alt="">
@@ -185,20 +205,22 @@
         </div>
         <div id="reward-prompt" aria-live="polite"></div>
         <div id="rewards" role="group" aria-label="Upgrade tree"></div>
-        <div id="details" aria-live="polite"></div>
-        <div class="victory-actions">
-          <button id="back" class="panel">Map</button>
-          <button id="buy-upgrades" class="panel" disabled>Buy</button>
-          <button id="start-battle" class="panel" hidden>Start battle
-            <svg viewBox="0 0 12 14" aria-hidden="true">
-              <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
-            </svg>
-          </button>
+        <div class="training-footer">
+          <div id="details" aria-live="polite"></div>
+          <div class="victory-actions">
+            <button id="back" class="panel">Map</button>
+            <button id="buy-upgrades" class="panel" disabled>Buy</button>
+            <button id="start-battle" class="panel" hidden>Start battle
+              <svg viewBox="0 0 12 14" aria-hidden="true">
+                <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </section>
     </dialog>
     <div id="cursor"></div>
-    <div id="error" hidden></div>
+    <div id="error" role="alert" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

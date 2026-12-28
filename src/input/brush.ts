@@ -1,7 +1,7 @@
 import { lineLength } from '../lesson.ts'
-import { eraserRadius, projection, radius, type GameCommand, type Point, type View } from '../world.ts'
+import { eraserRadius, projection, type GameCommand, type Point, type View } from '../world.ts'
 
-export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, preview: (p: Point) => string, send: (cmd: GameCommand) => void, onLine: () => void) {
+export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, preview: (p: Point) => string, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
   let hovered: Point | undefined
@@ -19,7 +19,7 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
     if (!hovered) return
     const action = preview(hovered)
     cursor.dataset.action = action
-    const size = 2 * (action === 'Erase' ? eraserRadius : radius) * innerWidth / getView().w
+    const size = 2 * (action === 'Erase' ? eraserRadius : footprint()) * innerWidth / getView().w
     cursor.style.width = size + 'px'
     cursor.style.height = size * projection + 'px'
   }

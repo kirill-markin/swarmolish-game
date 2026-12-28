@@ -1,3 +1,5 @@
+import { LoadError } from '../lazy.ts'
+
 export type Tile = { left: number, top: number, size: number }
 const size = 256
 
@@ -7,6 +9,7 @@ export function landscape(layer: Element, seed: number) {
   const cache = new Map<string, HTMLCanvasElement>()
   const wanted = new Map<string, Tile>()
   let active: string | undefined
+  let latest: { resolve: () => void, reject: (reason: Error) => void } | undefined
   function paintNext() {
     if (active || paused) return
     for (const [key, tile] of wanted) {
@@ -16,10 +19,19 @@ export function landscape(layer: Element, seed: number) {
       worker.postMessage(tile)
       return
     }
+    latest?.resolve()
   }
   function startWorker(): Worker {
     const started = new Worker(new URL('./atlas.worker.ts', import.meta.url), { type: 'module' })
-    started.onerror = e => { throw new Error('World map generation failed: ' + e.message) }
+    started.onerror = event => {
+      // Only the view that needs this land should show the failure.
+      event.preventDefault()
+      // Start afresh on the next request.
+      started.terminate()
+      worker = active = undefined
+      latest?.reject(new LoadError('Cannot paint the world map: '
+        + (event.message || 'the painter failed to load. Check your connection and reload the page.')))
+    }
     started.onmessage = receive
     started.postMessage(seed)
     return started
@@ -39,7 +51,10 @@ export function landscape(layer: Element, seed: number) {
     } else data.close()
     paintNext()
   }
-  function request(x: number, y: number, w: number, h: number) {
+  // Resolves once these tiles are painted or another view replaces them. Rejects if the painter fails.
+  function request(x: number, y: number, w: number, h: number): Promise<void> {
+    latest?.resolve()
+    const settled = new Promise<void>((resolve, reject) => { latest = { resolve, reject } })
     const pending = []
     const distance = (t: Tile) => (t.left + size / 2 - x) ** 2 + (t.top + size / 2 - y) ** 2
     // The outer ring only shows once the player pans, so it waits for the whole view.
@@ -63,6 +78,7 @@ export function landscape(layer: Element, seed: number) {
       if (cache.size > wanted.size + 32) cache.delete(key)
     }
     paintNext()
+    return settled
   }
   return {
     request,

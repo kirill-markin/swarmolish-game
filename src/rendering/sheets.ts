@@ -1,6 +1,7 @@
 import demons from '../generated/demons.webp'
 import first from '../generated/first.webp'
 import humans from '../generated/humans.webp'
+import { LoadError } from '../lazy.ts'
 
 // The first sheet is the human one with only the sprites for the opening battle and the interface.
 const urls = { first, humans, demons }
@@ -9,11 +10,14 @@ const sheets = new Map<SheetName, Promise<ImageBitmap>>()
 
 async function decode(name: SheetName): Promise<ImageBitmap> {
   const url = urls[name]
-  const response = await fetch(url).catch(cause => {
-    throw new Error(`Cannot download the ${name} sprites from ${url}. Check your connection and try again.`, { cause })
-  })
-  if (!response.ok) throw new Error(`Cannot download the ${name} sprites from ${url}: HTTP ${response.status}`)
-  return createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' })
+  try {
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return await createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' })
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause)
+    throw new LoadError(`Cannot load the ${name} sprites from ${url}: ${reason}. Check your connection and try again.`, { cause })
+  }
 }
 
 export function loadSheet(name: SheetName): Promise<ImageBitmap> {

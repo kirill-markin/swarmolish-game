@@ -1,5 +1,6 @@
 import type { field } from './field.ts'
 import type { Level } from '../world.ts'
+import { LoadError } from '../lazy.ts'
 
 type Field = ReturnType<typeof field>
 export type Ground = Pick<Field, 'columns' | 'landmarks'> & { image: ImageBitmap, mountains: ImageBitmap | undefined }
@@ -31,12 +32,14 @@ function startWorker(): Worker {
     paintNext()
   }
   started.onerror = event => {
+    // Only the battle that needs this ground should show the failure.
+    event.preventDefault()
     const { level, reject } = active!
     // A worker that failed to load never answers. Start afresh for the next battle.
     started.terminate()
     worker = active = undefined
     paintings.delete(level)
-    reject(new Error(`Cannot paint the ground of battle ${level.number} (seed ${level.seed}): `
+    reject(new LoadError(`Cannot paint the ground of battle ${level.number} (seed ${level.seed}): `
       + (event.message || 'the painter failed to load. Check your connection and restart the battle.')))
     paintNext()
   }
@@ -72,7 +75,8 @@ function createPainting(level: Level): Painting {
   return { level, ground: undefined, ready, resolve, reject }
 }
 
-function request(level: Level): Painting['ready'] {
+// Paints ahead of time. After a failure the next request paints again.
+export function prepareGround(level: Level): Promise<Ground | undefined> {
   const painting = paintings.get(level) ?? createPainting(level)
   paintings.delete(level)
   paintings.set(level, painting)
@@ -81,13 +85,8 @@ function request(level: Level): Painting['ready'] {
   return painting.ready
 }
 
-// Paints ahead of time. A failure waits for the battle itself, which paints again.
-export function prepareGround(level: Level): void {
-  request(level).catch(reason => console.warn('Cannot paint a battle ahead of time.', { reason }))
-}
-
 // Keeps this ground open and paints it before any prepared one, until the next battle is requested.
 export function requestGround(level: Level): Promise<Ground | undefined> {
   shown = level
-  return request(level)
+  return prepareGround(level)
 }

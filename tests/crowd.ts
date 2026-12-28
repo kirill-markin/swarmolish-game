@@ -6,7 +6,8 @@ import { levelViewport, projection, stepMs, stride, type GameCommand, type GameS
 
 const controls = document.querySelector<HTMLFieldSetElement>('#runs')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, await loadSheet('humans'))
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+scene.setSheet(await loadSheet('humans'))
 let sessionId = 0
 
 async function run(target: number) {
@@ -23,7 +24,11 @@ async function run(target: number) {
   const view = levelViewport(canvas.clientWidth, canvas.clientHeight, level)
   scene.resize(view, level)
   controls.disabled = true
-  await requestGround(level)
+  await requestGround(level).catch((reason: Error) => {
+    result.textContent = reason.message
+    controls.disabled = false
+    throw reason
+  })
 
   const worker = new Worker(new URL('../src/simulation/worker.ts', import.meta.url), { type: 'module' })
   const send = (command: GameCommand) => worker.postMessage(command)

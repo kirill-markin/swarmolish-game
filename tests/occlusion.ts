@@ -11,7 +11,8 @@ import { deathTicks, effectTicks, projection, stride, type GameSnapshot, type Le
 const result = document.querySelector('#result')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const [humans, demons] = await Promise.all([loadSheet('humans'), loadSheet('demons')])
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, humans)
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+scene.setSheet(humans)
 const gl = canvas.getContext('webgl2')!
 const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }

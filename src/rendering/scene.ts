@@ -5,7 +5,7 @@ import { reserveTicks } from '../simulation/guards.ts'
 import { repairInterval, supportingTower } from '../simulation/support.ts'
 import { chimneys } from './outposts.ts'
 import {
-  abilityY, arrival, badgeSize, badgeTile, boltTiles, damageY, meterTile, sailTiles, siteDamageX, siteFrames, smoke,
+  abilityY, arrival, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, meterTile, sailTiles, siteDamageX, siteFrames, smoke,
   type Badge, type SiteKind,
 } from './sheet.ts'
 import { reach, shellX, towerY } from './bombard.ts'
@@ -28,10 +28,13 @@ import { grassColor, sketch } from './sketch.ts'
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
 type Site = Point & { tower: boolean, kind: SiteKind | undefined, index: number, maxHp: number, barTop: number, radius: number, meter: typeof bar }
+type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
 type Defender = Point & { creature: Guard, barTop: number, buffed: boolean }
 
 const siteBase = 8
 const revealMs = 200
+// Uploading a whole sheet at once drops frames.
+const stripRows = 256
 const buildingBarTicks = Math.round(2500 / stepMs)
 
 function clearBar(guard: Defender, top: number, other: Site | Defender, meter: typeof bar) {
@@ -124,7 +127,7 @@ function programFor(gl: WebGL2RenderingContext) {
   return program
 }
 
-export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, sheet: ImageBitmap) {
+export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const context = canvas.getContext('webgl2', { antialias: false, depth: true })
   const terrain = ground.getContext('2d')
   if (!context || !terrain) throw new Error('Swarmolish requires WebGL 2 and Canvas 2D')
@@ -136,12 +139,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   const mapBounds = gl.getUniformLocation(program, 'mapBounds')
   const landscapeOpacity = gl.getUniformLocation(program, 'landscapeOpacity')
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-  gl.uniform2f(gl.getUniformLocation(program, 'sheet'), sheet.width, sheet.height)
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
@@ -150,6 +148,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.vertexAttribDivisor(i, 1)
   }
 
+  let shown: Texture | undefined
+  // Holds the previous sheet or receives the next one while the battle goes on.
+  let spare: Texture | undefined
   let battlefield: Level
   let shownView: View
   let map: Ground | undefined
@@ -298,11 +299,47 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (map?.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
   }
 
+  function allocate({ width, height }: ImageBitmap): WebGLTexture {
+    const handle = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, handle)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    return handle
+  }
+
+  // Uploads one strip of an upcoming sheet and returns whether all of it is ready. All sheets share one size.
+  function prepareSheet(next: ImageBitmap): boolean {
+    if (shown?.sheet === next) return true
+    if (spare?.sheet !== next) spare = { handle: spare?.handle ?? allocate(next), sheet: next, rows: 0 }
+    const { handle, rows } = spare
+    const height = Math.min(stripRows, next.height - rows)
+    if (height) {
+      gl.bindTexture(gl.TEXTURE_2D, handle)
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, rows)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, rows, next.width, height, gl.RGBA, gl.UNSIGNED_BYTE, next)
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+      gl.bindTexture(gl.TEXTURE_2D, shown?.handle ?? null)
+      spare.rows += height
+    }
+    return spare.rows === next.height
+  }
+
   function setSheet(next: ImageBitmap): void {
-    if (next === sheet) return
-    sheet = next
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sheet)
+    if (shown?.sheet === next) return
+    while (!prepareSheet(next));
+    [shown, spare] = [spare!, shown]
+    gl.bindTexture(gl.TEXTURE_2D, shown.handle)
+    gl.uniform2f(gl.getUniformLocation(program, 'sheet'), next.width, next.height)
     uploadMountains()
+  }
+
+  // Removes the last frame, so a battle entered again does not open on its old ruins.
+  function clear(): void {
+    ground.style.backgroundColor = grassColor(battlefield.biome)
+    background.clearRect(0, 0, ground.width, ground.height)
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    groundChanged = true
   }
 
   function resize(view: View, level: Level): void {
@@ -530,7 +567,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const age = now.tick - effect.tick + alpha + extraTicks
       if (age >= vanishTicks) continue
       const frame = Math.floor(age * vanishFrames / vanishTicks)
-      const u = sheet.width - (directions - direction(effect.facing)) * tile
+      const u = atlasWidth - (directions - direction(effect.facing)) * tile
       const x = Math.round(view.cx + effect.x), y = Math.round(view.cy + effect.y * projection)
       if (frame < shade.vanish.length) cast(x, y, shade.vanish[frame])
       actor(x - 16, y - 23, u, vanishRow(frame, effect.kind), tile, tile, y)
@@ -734,5 +771,5 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.disable(gl.DEPTH_TEST)
     batch(overlays, used)
   }
-  return { setSheet, resize, pan, draw }
+  return { prepareSheet, setSheet, clear, resize, pan, draw }
 }

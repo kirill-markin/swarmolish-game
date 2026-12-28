@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Swarmolish startup</title>
+    <style>
+      body { max-width: 36rem; margin: 2rem auto; padding: 0 1rem; font: 18px/1.5 system-ui; }
+      button { padding: .5rem 1.5rem; font: inherit; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: .3rem 0; border-bottom: 1px solid #ccc; text-align: right; }
+      th:first-child { text-align: left; }
+      iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    </style>
+  </head>
+  <body>
+    <h1>Swarmolish startup</h1>
+    <p>Opens the first battle five times as a new player over a simulated 4G connection: 1.6 Mbit/s with a 150 ms delay, nothing cached. Keep this page in front until the table appears.</p>
+    <button id="start">Measure</button>
+    <p id="status" role="status"></p>
+    <table id="results" hidden>
+      <thead><tr><th>Load</th><th>Can summon troops</th><th>Battle drawn</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <script type="module">
+      const loads = 5
+      const timeoutMs = 30_000
+      // Set in src/main.ts.
+      const marks = ['battle-playable', 'battle-drawn']
+      // Browsers hide some features from pages opened over plain HTTP.
+      const needed = ['Worker', 'OffscreenCanvas', 'createImageBitmap', 'indexedDB', 'WebGL2RenderingContext']
+
+      const start = document.querySelector('#start')
+      const status = document.querySelector('#status')
+      const results = document.querySelector('#results')
+
+      const missing = needed.filter(name => !(name in window))
+      if (missing.length) {
+        start.disabled = true
+        status.textContent = `The game cannot start at this address because the browser does not offer ${missing.join(', ')} here.`
+      }
+
+      // Only this measuring address is affected. The real game runs at another one.
+      async function eraseStorage() {
+        localStorage.clear()
+        for (const { name } of await indexedDB.databases()) {
+          await new Promise((resolve, reject) => {
+            const request = indexedDB.deleteDatabase(name)
+            request.onsuccess = resolve
+            request.onerror = () => reject(request.error)
+          })
+        }
+      }
+
+      async function measure() {
+        await eraseStorage()
+        const frame = document.createElement('iframe')
+        frame.src = '/index.html'
+        document.body.append(frame)
+        // The game pauses a battle without focus.
+        frame.focus()
+        try {
+          const game = frame.contentWindow
+          const deadline = performance.now() + timeoutMs
+          const times = () => marks.flatMap(name => game.performance.getEntriesByName(name).slice(0, 1)).map(mark => mark.startTime)
+          while (times().length < marks.length) {
+            const error = game.document.querySelector('#error')
+            if (error && !error.hidden) throw new Error(`The game failed to start: ${error.textContent}`)
+            if (document.hidden) throw new Error('The page was hidden during a load. Keep it in front and measure again.')
+            if (performance.now() > deadline) throw new Error(`The battle did not appear within ${timeoutMs / 1000} seconds.`)
+            await new Promise(resolve => setTimeout(resolve, 50))
+          }
+          return times()
+        } finally {
+          frame.remove()
+        }
+      }
+
+      const median = values => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+
+      function row(name, times) {
+        const line = results.tBodies[0].insertRow()
+        const heading = document.createElement('th')
+        heading.textContent = name
+        line.append(heading)
+        for (const time of times) line.insertCell().textContent = (time / 1000).toFixed(2) + ' s'
+      }
+
+      start.onclick = async () => {
+        start.disabled = true
+        results.hidden = true
+        results.tBodies[0].replaceChildren()
+        status.textContent = ''
+        try {
+          const runs = []
+          for (let i = 0; i < loads; i++) runs.push(await measure())
+          await eraseStorage()
+          row('Median', marks.map((_, i) => median(runs.map(times => times[i]))))
+          runs.forEach((times, i) => row(String(i + 1), times))
+          results.hidden = false
+        } catch (error) {
+          status.textContent = error.message
+          console.error(error)
+        }
+        start.disabled = false
+      }
+    </script>
+  </body>
+</html>

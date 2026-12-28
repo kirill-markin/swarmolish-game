@@ -608,6 +608,8 @@ function receive({ data }: MessageEvent<GameSnapshot>) {
   if (previous) recycle(previous)
   previous = current
   current = data
+  // The simulation has answered, so a stroke now summons troops. scripts/startup.html reads both marks.
+  if (!previous) performance.mark('battle-playable')
   spells.update(data)
   if (previous && !battleBlocked()) audio.damage(previous.impacts, data.impacts)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
@@ -633,6 +635,7 @@ function render(time: number) {
     scene.draw(view, previous ?? current, current, alpha, time)
     if (!drawn) {
       drawn = true
+      performance.mark('battle-drawn')
       warmUp.restart(undefined)
     }
   }

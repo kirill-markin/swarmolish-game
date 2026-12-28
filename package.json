@@ -5,7 +5,8 @@
   "scripts": {
     "sprites": "node scripts/sprites.ts",
     "dev": "npm run sprites && vite",
-    "build": "npm run sprites && tsc --noEmit && vite build"
+    "build": "npm run sprites && tsc --noEmit && vite build && node scripts/budget.ts",
+    "startup": "node scripts/startup.ts"
   },
   "dependencies": {
     "@fontsource/jersey-10": "6.0.0"

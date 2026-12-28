@@ -2,7 +2,7 @@
 
 ## World map
 
-The [campaign generator](../src/generation/campaign.ts) spreads settlements across dry lowlands, leaving room for mountain ranges, rivers and lava channels. The capital, village, town, second village and castle form one winding road. The castle opens multiple routes. Farther settlements draw their difficulty from distance and local variation. Each site keeps its difficulty, biome and defenders regardless of conquest order.
+The [campaign generator](../src/generation/campaign.ts) spreads settlements across dry lowlands, leaving room for mountain ranges, rivers and lava channels. The capital, village, town, city and castle form one winding road. The castle opens multiple routes. Farther settlements draw their difficulty from distance and local variation. Each site keeps its difficulty, biome and defenders regardless of conquest order. Settlement ranks show difficulty through the scale and fortifications of their silhouettes. Each defending race has its own architecture, and small details vary with the site seed.
 
 The [road network](../src/generation/roads.ts) compares curved paths against the same terrain used by the [map renderer](../src/rendering/atlas-ground.ts). Connect each district with a minimum spanning tree and occasional loops. Prefer dry passes and bridge river crossings. Cache nearby districts and terrain tiles independently of ownership.
 

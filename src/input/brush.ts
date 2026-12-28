@@ -5,12 +5,13 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
   let hovered: Point | undefined
+  let screen: Point | undefined
   let start: Point | undefined
 
   function inside(e: PointerEvent) {
     return e.clientX >= 0 && e.clientX < innerWidth && e.clientY >= 0 && e.clientY < innerHeight
   }
-  function point(e: PointerEvent) {
+  function point(e: Pick<PointerEvent, 'clientX' | 'clientY'>) {
     const { w, h, cx, cy } = getView()
     return { x: e.clientX * w / innerWidth - cx, y: (e.clientY * h / innerHeight - cy) / projection }
   }
@@ -24,8 +25,10 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
   }
   function track(e: PointerEvent) {
     cursor.classList.add('tracking')
+    screen = { x: e.clientX, y: e.clientY }
     hovered = point(e)
     refresh()
+    cursor.style.setProperty('--label-offset', Math.max(90 - e.clientX, Math.min(0, innerWidth - 90 - e.clientX)) + 'px')
     cursor.style.left = e.clientX + 'px'
     cursor.style.top = e.clientY + 'px'
   }
@@ -36,7 +39,7 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
     if (Math.hypot(p.x - start.x, p.y - start.y) >= lineLength) onLine()
   }
   function stop() {
-    hovered = undefined
+    screen = hovered = undefined
     cursor.classList.remove('tracking')
     if (active === null) return
     if (canvas.hasPointerCapture(active)) canvas.releasePointerCapture(active)
@@ -74,5 +77,14 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
     if (active === e.pointerId) stop()
   }
   window.addEventListener('blur', stop)
-  return { stop, refresh }
+  function moved() {
+    if (!screen) return
+    hovered = point({ clientX: screen.x, clientY: screen.y })
+    refresh()
+    if (active !== null) {
+      send({ type: 'move', ...hovered })
+      measure(hovered)
+    }
+  }
+  return { stop, refresh, moved }
 }

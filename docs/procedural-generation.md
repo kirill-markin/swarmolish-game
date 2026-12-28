@@ -8,6 +8,10 @@
 - Later five-level waves vary the fort, moat and support mix. Budget one guard slot for each barracks, including its first deployment in the difficulty estimate. Place workshops within reach of a keep and arsenals within reach of an active guard.
 - Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
 
+## Battlefield
+
+Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. Reserve room for attacks, guard patrols, bridge approaches and roads. Surround high ground with cliffs except at the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning. Only the seed and level determine the layout. Screen size and orientation affect the camera.
+
 ## Inspecting levels
 
 Use the Debug window to jump by 1, 5 or 10 levels or enter a level number and press Enter. Jumps and Replay keep the run seed. Regenerate changes the seed for the current level and subsequent jumps. Record both the seed and level number when reporting a layout.

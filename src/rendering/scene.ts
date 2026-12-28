@@ -113,6 +113,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   }
 
   let battlefield: Level
+  let map: HTMLCanvasElement
   let fort: Level['fort']
   let sections: Point[] = []
   let gate: Point | undefined
@@ -228,7 +229,20 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   function resize(view: View, level: Level): void {
     // Keep the last point of health visible when the map is scaled down.
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
+    if (battlefield !== level) map = field(level)
     battlefield = level
+    canvas.width = ground.width = view.w
+    canvas.height = ground.height = view.h
+    rows = new Int32Array(view.h + 64)
+    gl.viewport(0, 0, view.w, view.h)
+    gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
+    pan(view)
+  }
+
+  function pan(view: View): void {
+    const level = battlefield
+    background.clearRect(0, 0, view.w, view.h)
+    background.drawImage(map, view.cx - map.width / 2, view.cy - map.height / 2)
     sites = [...level.buildings, ...level.towers].map(({ x, y, maxHp }, index) => {
       const row = Math.round(view.cy + y * projection)
       const tower = index >= level.buildings.length
@@ -240,16 +254,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     })
     towers = sites.slice(level.buildings.length)
     defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature, barTop: 0, buffed: false }))
-    canvas.width = ground.width = view.w
-    canvas.height = ground.height = view.h
     fort = level.fort
     const project = ({ x, y }: Point) => ({ x: Math.round(view.cx + x), y: Math.round(view.cy + y * projection) })
     sections = fort?.walls.map(project) ?? []
     gate = fort && project(fort.gate)
-    background.drawImage(field(view, sites, level, gate), 0, 0)
-    rows = new Int32Array(view.h + 64)
-    gl.viewport(0, 0, view.w, view.h)
-    gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number) {
@@ -554,5 +562,5 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.disable(gl.DEPTH_TEST)
     batch(overlays, used)
   }
-  return { resize, draw, sheet }
+  return { resize, pan, draw, sheet }
 }

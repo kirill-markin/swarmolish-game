@@ -60,7 +60,7 @@ export function routes(world: Kingdom, sites: Location[], owned: ReadonlyMap<num
     }
   }
   const border = perimeterPath(perimeter)
-  return `<path fill="${color}" fill-opacity=".07" d="${territory}"/>
+  return `<path fill="${color}" fill-opacity=".12" d="${territory}"/>
     <path stroke="#342333" stroke-opacity=".65" stroke-width="1.5" d="${border}"/>
     <g class="kingdom-dashes">
       <path stroke="#342333" d="${border}"/>

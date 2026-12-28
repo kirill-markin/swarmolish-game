@@ -1,10 +1,13 @@
-import type { Race } from '../content/races.ts'
+import { workerJob, type Race } from '../content/races.ts'
+import type { unitJob } from '../content/unit-jobs.ts'
 import { unit, unitFor, type UnitId } from '../content/units.ts'
+import { lazy } from '../lazy.ts'
 import type { Roster } from '../progression.ts'
-import { infoButton, portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
+import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
 import type { GameSnapshot, Tool } from '../world.ts'
 
 const digits = '1234567890'
+export const armyPicker = lazy('army picker', () => import('./army-picker.ts'))
 const eraser = { name: 'Eraser', effect: 'Drag to remove your troops.' }
 const eraserIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">
   <path fill="#201d2b" d="M2 14 14 2h3l6 6v3L12 22H8l-6-6z"/>
@@ -25,7 +28,9 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   const toggle = bar.querySelector<HTMLButtonElement>('#open-army')!
   const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
   const list = picker.querySelector<HTMLElement>('#army-list')!
-  const pickerButtons = new Map<UnitId, HTMLButtonElement>()
+  const pickerStatus = picker.querySelector<HTMLElement>('#army-status')!
+  const closePicker = picker.querySelector<HTMLButtonElement>('#close-army')!
+  let pickerButtons: ReadonlyMap<UnitId, HTMLButtonElement> | undefined
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
   slots[0] = 'eraser'
   let selected = 1
@@ -33,6 +38,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   let recruit: { kind: UnitId, site: number } | undefined
   let race: Race
   let portraits: Portraits
+  let recruitJob: typeof unitJob
   let available: Roster = []
   let frame: GameSnapshot | undefined
   let drag: { id: number, from: number, x: number, y: number, icon: Element } | undefined
@@ -68,10 +74,8 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     if (bar.inert) return
     stop()
     picker.showModal()
-    const active = activeTool()
-    if (active !== undefined && active !== 'eraser') pickerButtons.get(active)?.focus()
+    void showPicker()
   }
-  picker.querySelector<HTMLButtonElement>('#close-army')!.onclick = () => picker.close()
 
   function selectSlot(index: number) {
     if (bar.inert) return
@@ -85,7 +89,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   }
 
   function describe(tool: Tool) {
-    return tool === 'eraser' ? eraser : recruitDescription(race, tool)
+    return tool === 'eraser' ? eraser : recruitDescription(race, tool, recruitJob(race, tool))
   }
 
   function readiness(tool: Tool): string {
@@ -113,8 +117,13 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     slots.forEach((tool, i) => {
       if (tool !== undefined) updateButton(buttons[i], tool, ` (${digits[i]})`)
     })
-    for (const [tool, button] of pickerButtons) updateButton(button, tool, '')
     const tool = activeTool()
+    if (picker.open) {
+      pickerButtons?.forEach((button, kind) => {
+        updateButton(button, kind, '')
+        button.ariaPressed = String(kind === tool)
+      })
+    }
     const label = tool === undefined ? 'Empty slot' : [describe(tool).name, readiness(tool)].filter(Boolean).join(' · ')
     if (summary.textContent !== label) summary.textContent = label
   }
@@ -125,7 +134,6 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     if (tool !== undefined) info.ariaLabel = `Inspect ${describe(tool).name}`
     const index = tool === undefined ? selected : slots.indexOf(tool)
     buttons.forEach((button, i) => button.ariaPressed = String(i === index))
-    for (const [kind, button] of pickerButtons) button.ariaPressed = String(kind === tool)
     if (index >= 0 && strip.contains(document.activeElement)) buttons[index].focus({ preventScroll: true })
     update(frame)
     select(tool)
@@ -153,37 +161,35 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     applySelection()
   }
 
-  function showPicker() {
-    pickerButtons.clear()
-    list.replaceChildren(...available.map(tool => {
-      const button = document.createElement('button')
-      button.className = 'panel'
-      button.dataset.unit = String(tool)
-      const name = document.createElement('span')
-      name.textContent = describe(tool).name
-      const inspectTool = () => inspect(tool)
-      button.append(portrait(portraits, tool), name, document.createElement('small'))
-      button.onclick = e => {
-        if (e.detail && e.ctrlKey) return
-        const index = slots.indexOf(tool)
-        if (index >= 0) selectSlot(index)
-        else {
-          recruit = undefined
-          overflow = tool
-          applySelection()
-        }
-        picker.close()
+  async function showPicker() {
+    if (!pickerButtons) {
+      pickerStatus.textContent = 'Loading army…'
+      try {
+        const { renderArmy } = await armyPicker()
+        if (!picker.open || pickerButtons) return
+        pickerButtons = renderArmy(list, available, tool => ({
+          name: unitFor(race, tool).name, icon: portrait(portraits, tool),
+        }), chooseRecruit, inspect)
+        pickerStatus.textContent = ''
+      } catch (reason) {
+        if (picker.open) pickerStatus.textContent = reason instanceof Error ? reason.message : String(reason)
+        return
       }
-      pickerButtons.set(tool, button)
-      button.oncontextmenu = e => {
-        e.preventDefault()
-        inspectTool()
-      }
-      const entry = document.createElement('div')
-      entry.className = 'army-entry'
-      entry.append(button, infoButton(name.textContent, inspectTool))
-      return entry
-    }))
+    }
+    update(frame)
+    const active = activeTool()
+    if (document.activeElement === closePicker && active !== undefined && active !== 'eraser') pickerButtons.get(active)?.focus()
+  }
+
+  function chooseRecruit(tool: UnitId) {
+    const index = slots.indexOf(tool)
+    if (index >= 0) selectSlot(index)
+    else {
+      recruit = undefined
+      overflow = tool
+      applySelection()
+    }
+    picker.close()
   }
 
   function move(e: PointerEvent) {
@@ -231,7 +237,8 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   }
   window.addEventListener('blur', cancel)
 
-  function show(faction: Race, roster: Roster, site: number, icons: Portraits) {
+  function show(faction: Race, roster: Roster, site: number, icons: Portraits, jobs: typeof unitJob | undefined) {
+    if (!jobs && roster.some(kind => kind !== unit.worker)) throw new Error('Recruit descriptions must load before showing the roster.')
     cancel()
     bar.inert = true
     if (recruit?.site !== site) recruit = undefined
@@ -243,9 +250,11 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     }
     portraits = icons
     race = faction
+    recruitJob = jobs ?? workerJob
     available = roster
     frame = undefined
-    showPicker()
+    pickerButtons = undefined
+    list.replaceChildren()
     bar.hidden = false
     render()
   }

@@ -115,10 +115,11 @@
       </div>
     </div>
     <dialog id="army-picker" aria-labelledby="army-title" closedby="any">
-      <div class="tree-heading">
+      <div class="menu-heading">
         <h2 id="army-title">Army</h2>
-        <button id="close-army" class="panel dialog-close" aria-label="Close army picker" autofocus>×</button>
+        <form method="dialog"><button id="close-army" class="panel dialog-close" aria-label="Close army picker" autofocus>×</button></form>
       </div>
+      <p id="army-status" role="status"></p>
       <div id="army-list"></div>
     </dialog>
     <dialog id="handbook" aria-labelledby="handbook-title" closedby="any">

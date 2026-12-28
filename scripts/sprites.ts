@@ -11,7 +11,8 @@ import { shade } from '../src/rendering/shadows.ts'
 import { atlasWidth, boltTiles, damageY, landscapeY, siteDamageX, siteFrames, smoke } from '../src/rendering/sheet.ts'
 import { atlas, impact, towerBar } from '../src/rendering/soldier.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
-import { portraitSize, starterFrames, unitAtlas, unitPortraits } from '../src/rendering/unit-sheet.ts'
+import { portraitSize } from '../src/rendering/portrait-size.ts'
+import { starterFrames, unitAtlas, unitPortraits } from '../src/rendering/unit-sheet.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 
 type Region = Readonly<{ u: number, v: number, width: number, height: number }>

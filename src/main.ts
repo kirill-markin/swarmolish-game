@@ -15,7 +15,7 @@ import { legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
 import { unit, unitFor } from './content/units.ts'
-import { bindHotbar } from './input/hotbar.ts'
+import { armyPicker, bindHotbar } from './input/hotbar.ts'
 import { battleBearings, battlefield, createOpening, type Location } from './generation/campaign-base.ts'
 import { generateLevel } from './generation/level.ts'
 import { obstruction } from './terrain.ts'
@@ -25,7 +25,8 @@ import { bindBattleAudio } from './battle-audio.ts'
 import { holdGround, prepareGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
-import { portraitSize, starterFrames } from './rendering/unit-sheet.ts'
+import { portraitSize } from './rendering/portrait-size.ts'
+import { starterFrames } from './rendering/unit-sheet.ts'
 import { isVictory, radius, siteSpec, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
@@ -149,6 +150,7 @@ const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
 const resultsScreen = lazy('battle results', () => import('./battle-result.ts'))
 const handbookScreen = lazy('field handbook', () => import('./handbook.ts'))
 const laterBattleUi = lazy('battle controls and guidance', () => import('./later-battle-ui.ts'))
+const recruitJobs = lazy('recruit descriptions', () => import('./content/unit-jobs.ts'))
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const groundCanvas = document.querySelector<HTMLCanvasElement>('#ground')!
@@ -371,7 +373,7 @@ const background = lazy('background preparation', async () => {
   const { createWarmUp } = await import('./warm-up.ts')
   return warmUp = createWarmUp({
     currentArt: async () => { if (race) await loadPortraits(race) },
-    laterScreens: [resultsScreen, worldMap, upgradesScreen, handbookScreen, ...development ? [debugWindow] : []],
+    laterScreens: [armyPicker, resultsScreen, worldMap, upgradesScreen, handbookScreen, ...development ? [debugWindow] : []],
     victoryMap: async calm => {
       const map = await worldMap()
       if (campaign.hidden) await map.prepare(site, new Map(owned).set(site.id, site), calm)
@@ -410,6 +412,7 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
     bitmap, x: starterFrames.portraitX - unit.worker * portraitSize, y: starterFrames.height,
   })) : loadPortraits(faction)
   const laterUi = needsBattleUi(next, faction, rewards) ? laterBattleUi() : undefined
+  const jobs = rewards.some(reward => reward.kind === 'unit') ? recruitJobs() : undefined
 
   let preparing = true
   const prepareScenery = scenery.then(async sheet => {
@@ -431,8 +434,8 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
     return pages
   })
   try {
-    const [prepared, pages, icons, ui] = await Promise.all([prepareScenery, prepareUnits, portraits, laterUi])
-    return { scenery: prepared, units: pages, portraits: icons, ui }
+    const [prepared, pages, icons, ui, descriptions] = await Promise.all([prepareScenery, prepareUnits, portraits, laterUi, jobs])
+    return { scenery: prepared, units: pages, portraits: icons, ui, descriptions }
   } finally {
     preparing = false
   }
@@ -495,7 +498,7 @@ async function load(next: Level) {
   return requestBattle(next, faction, art => showBattle(next, art, faction))
 }
 
-function showBattle(next: Level, { scenery, units, portraits, ui }: BattleArt, faction: Race) {
+function showBattle(next: Level, { scenery, units, portraits, ui, descriptions }: BattleArt, faction: Race) {
   scene.setSheet(scenery)
   for (const page of units) scene.setUnits(page)
   audio.stop()
@@ -522,6 +525,7 @@ function showBattle(next: Level, { scenery, units, portraits, ui }: BattleArt, f
   handbook.close()
   if (!campaign.hidden) scene.clear()
   menu.close()
+  picker.close()
   campaign.hidden = true
   outcome = undefined
   sessionId++
@@ -530,7 +534,7 @@ function showBattle(next: Level, { scenery, units, portraits, ui }: BattleArt, f
   if (previous) recycle(previous)
   if (current) recycle(current)
   previous = current = undefined
-  hotbar.show(faction, army.roster, site.id, portraits)
+  hotbar.show(faction, army.roster, site.id, portraits, descriptions?.unitJob)
   hint.classList.remove('playing')
   debug?.showBattle(level)
 }

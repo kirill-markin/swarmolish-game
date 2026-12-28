@@ -1,18 +1,14 @@
-import { outposts, type Outpost } from '../content/buildings.ts'
-import { extent, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
+import { outposts, recruitAt, type Outpost } from '../content/buildings.ts'
+import { extent, protectedGround, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
 import type { random } from '../random.ts'
 import { supportRange } from '../simulation/support.ts'
-import { projection, radius, siteSpec, type Level, type Point, type Tower } from '../world.ts'
+import { distanceToSegmentSquared } from '../terrain.ts'
+import { projection, radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { postRadius, recruitPost } from './recruits.ts'
 
 const grid = 16
 // Two ranks of attackers fit between any building and its neighbors.
 const ranks = 6 * radius
-
-function distanceToPath({ x, y }: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x, dy = b.y - a.y
-  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)))
-  return Math.hypot(x - a.x - t * dx, y - a.y - t * dy)
-}
 
 // A tall building right in front would hide the one behind it.
 function hides(front: Point, height: number, back: Point, width: number): boolean {
@@ -31,38 +27,47 @@ function fits(level: Level, p: Point, { radius: size, height: roof }: { radius: 
     return Math.hypot(site.x - p.x, site.y - p.y) < spec.radius + size + ranks + 2 * radius
       || hides(p, roof, site, width) || hides(site, spec.height, p, width)
   })) return false
-  for (const { x, y, creature, reserveFor } of guards) {
-    const space = creature.body.radius + size + ranks
+  for (const guard of guards) {
+    const { x, y, reserveFor } = guard
+    const space = postRadius(guard.creature) + size + ranks
     if (Math.hypot(x - p.x, y - p.y) < space) return false
-    if (reserveFor !== undefined && distanceToPath(p, towers[reserveFor], { x, y }) < space) return false
+    if (reserveFor !== undefined && distanceToSegmentSquared(p, recruitDoor(towers[reserveFor], postRadius(guard.creature)), guard)
+      < space ** 2) return false
   }
   if (!fort) return true
+  if (protectedGround(level, p.x, p.y, size + ranks)) return false
   const moat = moatGeometry(fort, buildings[fort.keep])
   if (fort.walls.some(w => overlaps(w, p.x, p.y, size + ranks)) || (moat && overlapsWater(moat, p.x, p.y, size + ranks))) return false
   // Leave the road to the gate open.
   return Math.abs(p.x - fort.gate.x) > size + 2 * ranks || p.y < fort.gate.y || p.y > fort.gate.y + 200
 }
 
-// Ring the strongholds with watchtowers, a hospital in reach of the guards, and village houses.
-export function outskirts(level: Level, kinds: readonly Outpost[], start: number, roll: ReturnType<typeof random>): Tower[] {
-  const { width, height, buildings, guards, fort } = level
-  const added: Tower[] = []
+export function outskirts(level: Level, kinds: readonly Outpost[], start: number, roll: ReturnType<typeof random>) {
+  const { width, height, buildings, fort } = level
+  const towers = [...level.towers]
+  const guards = [...level.guards]
+  const map = { ...level, towers, guards }
   for (const [n, kind] of kinds.entries()) {
     const spec = outposts[kind]
-    const map = { ...level, towers: [...level.towers, ...added] }
+    const producing = recruitAt(kind, level.number) !== undefined
     const host = buildings[(start + n) % buildings.length]
     const reach = fort && host === buildings[fort.keep] ? (fort.moat ? outerBank : extent) + 90 : 180
-    const spots: Point[] = []
+    const spots: { tower: Tower, reserve: GuardHome | undefined }[] = []
     for (let y = -Math.floor(height / 2 / grid) * grid; y < height / 2; y += grid) {
       for (let x = -Math.floor(width / 2 / grid) * grid; x < width / 2; x += grid) {
         const near = kind === 'hospital'
-          ? guards.some(g => Math.hypot(g.x - x, g.y - y) <= supportRange - 40)
+          ? level.guards.some(g => g.reserveFor === undefined && Math.hypot(g.x - x, g.y - y) <= supportRange - 70)
           : Math.hypot(host.x - x, host.y - y) <= reach + 50
-        if (near && fits(map, { x, y }, spec)) spots.push({ x, y })
+        if (!near || !fits(map, { x, y }, spec)) continue
+        const tower = { x, y, kind, maxHp: spec.maxHp }
+        const reserve = producing ? recruitPost(map, tower, towers.length) : undefined
+        if (!producing || reserve) spots.push({ tower, reserve })
       }
     }
     if (!spots.length) continue
-    added.push({ ...spots[roll(spots.length)], kind, maxHp: spec.maxHp })
+    const { tower, reserve } = spots[roll(spots.length)]
+    towers.push(tower)
+    if (reserve) guards.push(reserve)
   }
-  return added
+  return { towers, guards }
 }

@@ -1,24 +1,35 @@
-import type { Outpost, Stronghold } from '../content/buildings.ts'
+import { blast } from './abilities.ts'
+import { materials, type Material, type Outpost, type Stronghold } from '../content/buildings.ts'
 import { reach, towerY } from './bombard.ts'
 import { towerFrames } from './damage.ts'
-import { vanishBottom } from './vanish.ts'
+import { vanishBottom, vanishTop } from './vanish.ts'
 
 export type SiteKind = Outpost | Exclude<Stronghold, 'keep'>
 export const siteKinds = [
   'hut', 'manor', 'abbey', 'house', 'mill', 'watchtower', 'barracks', 'hospital', 'workshop', 'arsenal',
-] as const satisfies readonly SiteKind[]
+  'stables', 'aviary', 'menagerie', 'bombard',
+] as const satisfies readonly (SiteKind | 'bombard')[]
+export const materialOrder = Object.keys(materials) as Material[]
 
-// Each kind holds an intact frame, five collapse frames and three damage stages, two kinds to a row.
+// Each variant has an intact frame, five collapse frames and three damage stages.
 export const siteDamageX = towerFrames * 144
 const siteWidth = siteDamageX + 3 * 144
-export const atlasWidth = 2 * siteWidth
+const siteHeight = 152
+export const atlasWidth = 3 * siteWidth
 export const damageY = Math.max(vanishBottom, towerY + reach.size)
+const upperRows = Math.floor(damageY / siteHeight)
+const outerRows = Math.floor(vanishTop / siteHeight)
 
-export function siteFrames(kind: SiteKind) {
-  const index = siteKinds.indexOf(kind)
-  return { u: index % 2 * siteWidth, v: damageY + 152 * (1 + Math.floor(index / 2)) }
+export function siteFrames(kind: typeof siteKinds[number], material: Material) {
+  const index = siteKinds.indexOf(kind) * materialOrder.length + materialOrder.indexOf(material)
+  if (index < upperRows) return { u: siteWidth, v: index * siteHeight }
+  if (index < upperRows + outerRows) return { u: 2 * siteWidth, v: (index - upperRows) * siteHeight }
+  const row = index - upperRows - outerRows
+  return { u: row % 3 * siteWidth, v: damageY + siteHeight * (1 + Math.floor(row / 3)) }
 }
-export const abilityY = damageY + 152 * (1 + Math.ceil(siteKinds.length / 2))
+const lowerRows = Math.ceil((siteKinds.length * materialOrder.length - upperRows - outerRows) / 3)
+export const abilityY = damageY + siteHeight * (1 + lowerRows)
+export const landscapeY = abilityY + blast.size
 
 // Support effects share the row with castle damage, beyond the debris and embers.
 const extrasX = 1376

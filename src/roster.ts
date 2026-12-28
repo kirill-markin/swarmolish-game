@@ -1,15 +1,24 @@
-import { troop, type Troop } from './content/creatures.ts'
-import { archerY } from './rendering/archer.ts'
+import type { Race } from './content/races.ts'
+import { unitFor, type UnitId } from './content/units.ts'
+import { portraitSize } from './rendering/unit-sheet.ts'
+import { stepMs } from './world.ts'
 
-export const portraits = {
-  [troop.infantry]: { id: 'infantry', name: 'Infantry', effect: 'Draw a front line of fast melee fighters.', frame: 0 },
-  [troop.archer]: { id: 'archers', name: 'Archers', effect: 'Draw archers to fire from behind the front line.', frame: archerY + 5 * 32 },
+export type Portraits = Readonly<{ bitmap: ImageBitmap, x: number, y: number }>
+
+export function secondsLeft(ticks: number): number {
+  return Math.max(0, Math.ceil(ticks * stepMs / 1000))
 }
 
-export function portrait(sheet: ImageBitmap, kind: Troop) {
+export function recruitDescription(race: Race, id: UnitId) {
+  const { name, job, spawnCooldownTicks } = unitFor(race, id)
+  const cooldown = secondsLeft(spawnCooldownTicks)
+  return { name, effect: cooldown ? `${job} ${cooldown}s summon cooldown.` : job }
+}
+
+export function portrait({ bitmap, x, y }: Portraits, id: UnitId) {
   const icon = document.createElement('canvas')
-  icon.width = icon.height = 24
+  icon.width = icon.height = portraitSize
   icon.setAttribute('aria-hidden', 'true')
-  icon.getContext('2d')!.drawImage(sheet, 37, portraits[kind].frame + 1, 24, 24, 0, 0, 24, 24)
+  icon.getContext('2d')!.drawImage(bitmap, x + id * portraitSize, y, portraitSize, portraitSize, 0, 0, portraitSize, portraitSize)
   return icon
 }

@@ -3,21 +3,25 @@ import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { bombard } from '../src/content/bombard.ts'
-import { faction, guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
+import { faction, guard, infantry, resolveGuard, settlementUnit, troop } from '../src/content/creatures.ts'
+import { unit } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
-import { reach, towerY } from '../src/rendering/bombard.ts'
+import { reach } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
 import { drawDamageNumbers } from '../src/rendering/numbers.ts'
+import { airborneGuardOverhang, guardBarOffset } from '../src/rendering/guard-health.ts'
 import { armor, headFrame } from '../src/rendering/guard.ts'
 import { wallY } from '../src/rendering/rampart.ts'
+import { keepFrames } from '../src/rendering/soldier.ts'
 import { atlasWidth, damageY } from '../src/rendering/sheet.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
+import { unitPageHeight, unitPageWidth } from '../src/rendering/unit-sheet.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
-  damageTicks, deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
+  damageTicks, deathPoseStride, deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
 const flat = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 2400 }] }
@@ -283,29 +287,28 @@ test('a guard locks its aim and hits the forward circle, sparing the rear and fl
   }
 })
 
-test('guard heads and erasure frames fit beside troops and clear the bombard art', () => {
+test('guard heads fit their unit page and erasure frames clear bombard art', () => {
   const vanishLeft = atlasWidth - directions * tile
   assert.ok(reach.u + reach.size <= vanishLeft)
+  assert.ok(armor.u + directions * armor.width <= unitPageWidth)
+  assert.ok(Math.max(unitPageWidth, unitPageHeight) <= 4096)
   for (const tier of [0, 1, 2]) {
     for (let d = 0; d < directions; d++) {
       const { u, v, size } = headFrame(2 * Math.PI * d / directions, 0, tier, directions)
-      assert.ok(u >= directions * tile && u + size <= vanishLeft)
-      assert.ok(v >= armor.frames * armor.height && v + size <= towerY)
+      assert.ok(u >= armor.u && u + size <= unitPageWidth)
+      assert.ok(v >= armor.frames * armor.height && v + size <= unitPageHeight)
     }
   }
-  let end = armor.frames * armor.height
-  assert.ok(end <= towerY)
+  let end = 0
   for (let frame = 0; frame < vanishFrames; frame++) {
-    for (const kind of [troop.infantry, troop.archer]) {
-      const top = vanishRow(frame, kind)
-      assert.ok(top >= end)
-      end = top + tile
-    }
+    const top = vanishRow(frame)
+    assert.ok(top >= end)
+    end = top + tile
   }
   assert.ok(end <= damageY)
 })
 
-test('Last blast, guard strikes and bombard impacts fit between death sprites, guards and walls', () => {
+test('strike rings clear death frames, the alternate keep rows and walls', () => {
   const radii = [abilities.lastBlast.radius, guard.attacks[0].areaRadius, 30, 31, 32, bombard.blastRadius]
   let end = infantryDeath.v + infantryDeath.height
   for (const radius of radii) {
@@ -313,7 +316,7 @@ test('Last blast, guard strikes and bombard impacts fit between death sprites, g
     end = ringRow(radius) + ring.height
   }
   assert.ok(end <= wallY)
-  assert.ok(6 * ring.width <= armor.u)
+  assert.ok(6 * ring.width <= keepFrames('brick').u)
   assert.ok(ring.width / 2 >= bombard.blastRadius + 2)
   assert.ok(ring.height / 2 >= Math.round(bombard.blastRadius * projection) + 2)
 })
@@ -403,6 +406,8 @@ test('simultaneous area strikes count every death but only retain the latest eff
   assert.equal(incoming.length, frame.casualties)
   assert.ok(incoming.every(hit => hit.amount === infantry.body.maxHp))
   assert.equal(frame.deaths.length, maxDeaths * deathStride)
+  assert.equal(frame.deathPoses.length, maxDeaths * deathPoseStride)
+  assert.ok(frame.deathPoses.every((value, i) => i % deathPoseStride === 0 ? Number.isFinite(value) : value === 0))
   assert.ok(frame.deaths.at(-deathStride) > 240)
   assert.ok(new Float32Array(frame.data.buffer).every(value => value === 0))
 })
@@ -427,6 +432,24 @@ test('a guard pursuing a stroke at the edge remains visible when panned to the t
     }
   }
   assert.equal(horde.snapshot().casualties, 1)
+})
+
+test('northern panning shows an airborne Hookwing bar without shifting the opening or south view', () => {
+  const creature = settlementUnit('demons', unit.flier)
+  const home = { x: 0, y: -404, creature }
+  const level = { ...flat, race: 'demons', height: 840, guards: [home] }
+  const old = cameraFrame(390, 844, level)
+  const camera = cameraFrame(390, 844, level, airborneGuardOverhang(level))
+  const north = camera.viewAt(0, -Infinity)
+  assert.ok(Math.round(north.cy + home.y * projection) - guardBarOffset(creature, true) >= 0)
+  assert.deepEqual(camera.viewAt(0, 0), old.viewAt(0, 0))
+  assert.deepEqual(camera.viewAt(Infinity, Infinity), old.viewAt(Infinity, Infinity))
+
+  const dry = { ...level, guards: [{ ...home, creature: guard }] }
+  assert.deepEqual(cameraFrame(390, 844, dry, airborneGuardOverhang(dry)).viewAt(0, -Infinity),
+    cameraFrame(390, 844, dry).viewAt(0, -Infinity))
+  const opening = cameraFrame(1400, 900, flat, airborneGuardOverhang(flat))
+  assert.deepEqual([opening.limitX, opening.limitY, opening.limitNorth], [0, 0, 0])
 })
 
 test('successive flank attacks leave room to surround a guard at the field edge', () => {
@@ -551,6 +574,7 @@ test('the worker delivers victory and a paused reset with all three buffers in f
   assert.ok(isVictory(win))
   assert.equal(win.guards[0].hp, 0)
   assert.deepEqual(Array.from(win.deaths), [win.guards[0].x, win.guards[0].y, faction.enemy, win.tick, 0])
+  assert.deepEqual([...win.deathPoses], [Math.fround(win.guards[0].facing), 0])
 
   worker.postMessage({ type: 'load', sessionId: 8, level, paused: true })
   worker.postMessage({ type: 'down', x: 49, y: 0 })

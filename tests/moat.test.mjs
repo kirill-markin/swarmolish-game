@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
+import { unit, unitFor } from '../src/content/units.ts'
 import { crossesWater, enclose, extent, moatGeometry, outerBank, overlapsWater, span } from '../src/fort.ts'
 import { baseRanks } from '../src/progression.ts'
-import { passOffset } from '../src/rendering/soldier.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { crossingTicks, radius, stride } from '../src/world.ts'
+import { navigation } from '../src/simulation/navigation.ts'
+import { center, obstruction, tile } from '../src/terrain.ts'
+import { passOffset, crossingTicks, radius, stride } from '../src/world.ts'
 
 const keep = { x: 0, y: 0, maxHp: 1 }
 
@@ -84,6 +86,155 @@ test('infantry turn both bridge corners, enter and leave after collapse to reach
     assert.ok(entered && exited && horde.cleared)
     assert.equal(horde.snapshot().hits, 2)
   }
+})
+
+test('a peasant exits a captured fort to attack a keep beyond the fort flow field', () => {
+  const level = { ...field('full', span), height: 720, playerRace: 'humans' }
+  level.buildings.push({ x: 0, y: -300, maxHp: 1 })
+  const horde = createHorde(level, 1)
+  horde.select(unit.worker)
+  horde.spawn({ x: span, y: 160 })
+  const moat = moatGeometry(level.fort, keep)
+  const size = unitFor('humans', unit.worker).body.radius
+  let exited = false
+  for (let t = 0; t < 450 && !horde.cleared; t++) {
+    horde.advance()
+    const frame = horde.snapshot()
+    const [x, y] = frame.data
+    assert.ok(!overlapsWater(moat, x, y, size))
+    if (!frame.hp[0] && y > 100 && y < outerBank && Math.abs(x - span) < span / 2) exited = true
+  }
+  assert.ok(exited)
+  assert.deepEqual(horde.snapshot().hp, [0, 0])
+})
+
+function placeUnitAfterCapture(horde, point) {
+  for (let t = 0; t < 200 && horde.snapshot().hp[0]; t++) horde.advance()
+  const captured = horde.snapshot()
+  assert.equal(captured.hp[0], 0)
+  horde.erase({ x: captured.data[0], y: captured.data[1] })
+  horde.spawn(point)
+  assert.deepEqual([...horde.snapshot().data.slice(0, 2)], [point.x, point.y])
+}
+
+for (const [scenario, stripY, target, afterCapture] of [
+  ['water separates the local attack seeds', -90, { x: 0, y: -192, maxHp: 1 }],
+  ['the terrain shortcut leads back under the moat', -114, { x: 0, y: -192, maxHp: 1 }],
+  ['the target is inside the fort grid but separated from the source', -114,
+    { x: 0, y: -156, kind: 'hut', maxHp: 1 }, { x: 0, y: -90 }],
+]) {
+  test(`a peasant uses the bridge and an exterior route when ${scenario}`, () => {
+    const level = { ...field('full', span), width: 648, height: 600, playerRace: 'humans' }
+    level.buildings.push(target)
+    const shortcut = stripY === -114
+    level.terrain = {
+      cells: Array.from({ length: level.width * level.height / tile ** 2 }, (_, index) => {
+        const { x, y } = center(level, index)
+        return Math.abs(x) < 204 && y === stripY && !(shortcut && Math.abs(x) <= 6) ? 'water' : 'grass'
+      }),
+      trail: [],
+    }
+    const size = unitFor('humans', unit.worker).body.radius
+    const moat = moatGeometry(level.fort, keep)
+    if (shortcut) {
+      const nav = navigation(level, (x, y, r) => !obstruction(level, x, y, r), () => true)
+      const waypoint = nav.approach(span, extent + 2 * span, target, size, undefined)
+      assert.ok(waypoint.y < extent + 2 * span)
+      assert.ok(crossesWater(moat, 0, -90, 0, -150, size))
+    }
+    const horde = createHorde(level, 1)
+    horde.select(unit.worker)
+    horde.spawn({ x: span, y: 160 })
+    if (afterCapture) placeUnitAfterCapture(horde, afterCapture)
+    let exited = false, roundedStrip = false
+    for (let t = 0; t < 600 && !horde.cleared; t++) {
+      horde.advance()
+      const frame = horde.snapshot()
+      const [x, y] = frame.data
+      assert.ok(!overlapsWater(moat, x, y, size))
+      assert.equal(obstruction(level, x, y, size), undefined)
+      if (!frame.hp[0] && y > 100 && y < outerBank && Math.abs(x - span) < span / 2) exited = true
+      if (exited && Math.abs(x) >= 204 && y >= stripY) roundedStrip = true
+    }
+    assert.ok(exited)
+    assert.ok(roundedStrip)
+    assert.deepEqual(horde.snapshot().hp, [0, 0])
+  })
+}
+
+test('a peasant reaches a hut by a connected local path inside the fort grid', () => {
+  const level = { ...field('full', span), width: 648, height: 600, playerRace: 'humans' }
+  const target = { x: 0, y: -156, kind: 'hut', maxHp: 1 }
+  const start = { x: 36, y: -126 }
+  level.buildings.push(target)
+  level.terrain = {
+    cells: Array.from({ length: level.width * level.height / tile ** 2 }, (_, index) => {
+      const { x, y } = center(level, index)
+      return x === 18 && y === -138 ? 'tree' : 'grass'
+    }),
+    trail: [],
+  }
+  const size = unitFor('humans', unit.worker).body.radius
+  const nav = navigation(level, (x, y, r) => !obstruction(level, x, y, r), () => true)
+  assert.ok(!nav.clear(start.x, start.y, target, size))
+
+  const horde = createHorde(level, 1)
+  horde.select(unit.worker)
+  horde.spawn({ x: span, y: 160 })
+  placeUnitAfterCapture(horde, start)
+  for (let t = 0; t < 60 && !horde.cleared; t++) {
+    horde.advance()
+    const [x, y] = horde.snapshot().data
+    assert.ok(Math.max(Math.abs(x), Math.abs(y)) <= extent + 2 * span)
+    assert.equal(obstruction(level, x, y, size), undefined)
+  }
+  assert.deepEqual(horde.snapshot().hp, [0, 0])
+})
+
+test('an Imp pursues a hut through an exterior ramp when the elevation seam splits the fort field', () => {
+  const keep = { x: 0, y: 3, maxHp: 1 }
+  const target = { x: 0, y: -141, kind: 'hut', maxHp: 1 }
+  const start = { x: -126, y: 3 }
+  const acrossSeam = { x: -126, y: -3 }
+  const rampX = -180
+  const fort = { ...enclose(keep, 0, span, 4), moat: 'full' }
+  const level = { ...field('full', span), width: 648, buildings: [keep, target], fort, playerRace: 'demons' }
+  level.terrain = {
+    cells: Array.from({ length: level.width * level.height / tile ** 2 }, (_, index) => {
+      const { x, y } = center(level, index)
+      if (y === -tile / 2 && (x < rampX || x === -102)) return 'slope'
+      return y < 0 ? 'high' : 'grass'
+    }),
+    trail: [],
+  }
+  const size = unitFor('demons', unit.worker).body.radius
+  const moat = moatGeometry(fort, keep)
+  const nav = navigation(level, (x, y, r) => !obstruction(level, x, y, r), () => true)
+  for (const { x, y } of [start, acrossSeam]) {
+    assert.equal(obstruction(level, x, y, size), undefined)
+    assert.ok(!overlapsWater(moat, x, y, size))
+  }
+  assert.ok(!nav.clear(start.x, start.y, acrossSeam, size))
+  const shortcut = nav.approach(start.x, start.y, target, size, undefined)
+  assert.ok(crossesWater(moat, start.x, start.y, shortcut.x, shortcut.y, size))
+
+  const horde = createHorde(level, 1)
+  horde.select(unit.worker)
+  horde.spawn({ x: fort.gate.x, y: keep.y + 160 })
+  placeUnitAfterCapture(horde, start)
+  let crossedSeam = false
+  for (let t = 0; t < 450 && !horde.cleared; t++) {
+    horde.advance()
+    const [x, y] = horde.snapshot().data
+    assert.equal(obstruction(level, x, y, size), undefined)
+    assert.ok(!overlapsWater(moat, x, y, size))
+    if (!crossedSeam && y < 0) {
+      assert.ok(x < rampX)
+      crossedSeam = true
+    }
+  }
+  assert.ok(crossedSeam)
+  assert.deepEqual(horde.snapshot().hp, [0, 0])
 })
 
 test('infantry automatically breach a dry flank while the opposite bank stays flooded', () => {

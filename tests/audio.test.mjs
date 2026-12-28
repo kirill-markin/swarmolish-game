@@ -11,7 +11,7 @@ const quiet = createHorde(field, 1).snapshot().impacts
 
 test('coalesced snapshots preserve weapon and target even when fire also deals damage', () => {
   const horde = createHorde({
-    ...field, buildings: [{ x: -110, y: 0, maxHp: 100 }],
+    ...field, buildings: [{ x: -110, y: 0, maxHp: 100, material: 'wood' }],
     guards: [{ x: 110, y: 0, creature: guard }], abilities: new Set(['fireArrows']),
   }, 1)
   for (const x of [-159, 130]) horde.spawn({ x, y: 0 })

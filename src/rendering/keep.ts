@@ -1,3 +1,4 @@
+import type { Material } from '../content/buildings.ts'
 import type { Race } from '../content/races.ts'
 import { basalt, hellworks } from './hellworks.ts'
 import { shadowInk } from './lighting.ts'
@@ -38,10 +39,10 @@ function spire({ box, oval }: Brush, x: number, y: number, radius: number) {
   box(x - 1, y - 27, 2, 1, light)
 }
 
-function hall(brush: Brush) {
+function hall(brush: Brush, material: Material) {
   const { box, line } = brush
-  stonework(brush, 43, 52, 45, 50, pitch, i => i < 10 ? 0 : 1)
-  stonework(brush, 88, 59, 18, 45, i => -i, i => i < 5 ? 2 : 3)
+  stonework(brush, 43, 52, 45, 50, pitch, i => i < 10 ? 0 : 1, material)
+  stonework(brush, 88, 59, 18, 45, i => -i, i => i < 5 ? 2 : 3, material)
   for (const x of [51, 65, 79]) windowAt(brush, x, 60 + pitch(x - 43))
   for (const x of [94, 102]) windowAt(brush, x, 65 - (x - 88))
 
@@ -103,10 +104,10 @@ function entry({ box, oval, line }: Brush) {
   box(59, 94, 6, 4, light)
 }
 
-function turret(x: number, y: number) {
+function turret(x: number, y: number, material: Material) {
   const brush = pixels(144, 152)
   const { box } = brush
-  roundTower(brush, x, y, 14, 45)
+  roundTower(brush, x, y, 14, 45, material)
   windowAt(brush, x - 4, y + 11)
   box(x + 7, y + 10, 4, 10, ink)
   box(x + 8, y + 11, 1, 7, '#ed7432')
@@ -142,19 +143,19 @@ function roofFlag({ box, oval }: Brush) {
   box(71, 26, 7, 1, '#b57539')
 }
 
-function gatehouse() {
+function gatehouse(material: Material) {
   const brush = pixels(144, 152)
   const { canvas, box } = brush
-  stonework(brush, 100, 98, 23, 35, i => -Math.round(1.42 * i), () => 3)
+  stonework(brush, 100, 98, 23, 35, i => -Math.round(1.42 * i), () => 3, material)
   for (let i = 2; i >= 0; i--) battlement(brush, 97 + i * 6, 87 - i * 8, 9, 5, 6)
   for (const [x, y] of [[40, 56], [120, 68]]) {
-    roundTower(brush, x, y, 11, 30)
+    roundTower(brush, x, y, 11, 30, material)
     windowAt(brush, x - 2, y + 10)
     spire(brush, x, y - 2, 15)
   }
-  hall(brush)
+  hall(brush, material)
   roofFlag(brush)
-  stonework(brush, 24, 86, 77, 35, pitch, i => i < 20 || i > 60 ? 2 : 1)
+  stonework(brush, 24, 86, 77, 35, pitch, i => i < 20 || i > 60 ? 2 : 1, material)
   for (let i = 0; i < 77; i++) {
     const y = 80 + pitch(i)
     box(24 + i, y, 1, 11, ink)
@@ -168,17 +169,17 @@ function gatehouse() {
   return canvas
 }
 
-export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, castleY: number, damageY: number, race: Race) {
-  const hall = gatehouse()
-  const center = race === 'demons' ? hellworks('keep', hall) : hall
-  const left = turret(24, 75), right = turret(100, 87)
+export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, u: number, castleY: number, damageY: number, race: Race, material: Material) {
+  const hall = gatehouse(material)
+  const center = race === 'demons' ? hellworks('keep', hall, material) : hall
+  const left = turret(24, 75, material), right = turret(100, 87, material)
   if (race === 'demons') {
-    for (const tower of [left, right]) basalt(tower.getContext('2d')!, 0, 0, tower.width, tower.height)
+    for (const tower of [left, right]) basalt(tower.getContext('2d')!, 0, 0, tower.width, tower.height, material)
   }
-  for (const image of [center, left, right]) ctx.drawImage(image, 0, castleY)
+  for (const image of [center, left, right]) ctx.drawImage(image, u, castleY)
 
   // Layer each stage in the same order as the intact keep. The ruins fall independently.
-  const gate = paintDamage(ctx, center, 0, damageY, [
+  const gate = paintDamage(ctx, center, u, damageY, [
     tile => crack(tile, 48, 85, 1),
     tile => {
       tile.ctx.clearRect(70, 0, 34, 23)
@@ -193,7 +194,7 @@ export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, castleY: numbe
       stones(tile, 57, 136)
     },
   ])
-  const west = paintDamage(ctx, left, 0, damageY, [
+  const west = paintDamage(ctx, left, u, damageY, [
     tile => {
       crack(tile, 20, 86, 1)
       stones(tile, 26, 126)
@@ -207,7 +208,7 @@ export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, castleY: numbe
       stones(tile, 18, 121)
     },
   ])
-  const east = paintDamage(ctx, right, 0, damageY, [
+  const east = paintDamage(ctx, right, u, damageY, [
     tile => crack(tile, 104, 98, -1),
     tile => stones(tile, 107, 136),
     tile => {
@@ -225,13 +226,16 @@ export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, castleY: numbe
 
 export const collapseFrames = 9
 
-export function collapse(parts: ReturnType<typeof paintKeep>, frame: number): OffscreenCanvas {
+export function collapse(parts: ReturnType<typeof paintKeep>, frame: number, material: Material, race: Race): OffscreenCanvas {
   const { canvas, ctx, box, oval, line } = pixels(144, 152)
   const rand = random(83)
-  const ink = '#392d3e', stone = ['#89737a', '#b39886', '#d2b798', '#a28b86']
+  const ink = '#392d3e'
+  const stone = material === 'wood' ? ['#9f6b49', '#d5a064', '#ac7752', '#8e6050']
+    : material === 'brick' ? ['#a3564d', '#cb765a', '#ad584e', '#914849']
+      : race === 'demons' ? ['#523b54', '#76556b', '#a47a82', '#61465e'] : ['#89737a', '#b39886', '#d2b798', '#a28b86']
   function brick(x: number, y: number, w: number, h: number) {
     box(x - 1, y - 1, w + 2, h + 2, ink)
-    box(x, y, w, h, stone[rand(4)])
+    box(x, y, w, material === 'wood' ? Math.min(h, 3) : h, stone[rand(4)])
     box(x, y, w - 1, 1, '#edd2a6')
     box(x + w - 2, y + 1, 2, h - 1, '#685669')
   }

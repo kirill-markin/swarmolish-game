@@ -73,32 +73,10 @@ export function createMix() {
   }
 }
 
-export function bindBattleAudio() {
-  const mute = document.querySelector<HTMLInputElement>('#mute')!
+export function createBattleSounds() {
   const active = new Set<AudioBufferSourceNode>()
-  let context: AudioContext | undefined
   const buffers = new Map<string, AudioBuffer>()
   let mix = createMix()
-
-  function unavailable(error: Error) {
-    console.warn('Battle sounds unavailable', error)
-    mute.checked = mute.disabled = true
-    mute.title = 'Audio unavailable'
-  }
-
-  function unlock() {
-    if (mute.checked || mute.disabled) return
-    if (!window.AudioContext) return unavailable(new Error('Web Audio is unsupported'))
-    if (!context) {
-      try {
-        context = new AudioContext()
-      } catch (error) {
-        if (!(error instanceof DOMException)) throw error
-        return unavailable(error)
-      }
-    }
-    if (context.state !== 'running') context.resume().catch(unavailable)
-  }
 
   function stop() {
     for (const source of active) source.stop()
@@ -129,8 +107,7 @@ export function bindBattleAudio() {
     }
   }
 
-  function damage(previous: Readonly<ImpactCounts>, current: Readonly<ImpactCounts>) {
-    if (!context || context.state !== 'running' || mute.checked || document.hidden) return
+  function damage(context: AudioContext, previous: Readonly<ImpactCounts>, current: Readonly<ImpactCounts>) {
     const cue = mix(previous, current, context.currentTime)
     if (!cue) return
     const { kind, variant, rate, gain } = cue
@@ -145,9 +122,5 @@ export function bindBattleAudio() {
     source.start()
   }
 
-  window.addEventListener('pointerdown', unlock)
-  window.addEventListener('pointerup', unlock)
-  window.addEventListener('keydown', unlock)
-  mute.onchange = () => mute.checked ? stop() : unlock()
   return { damage, stop, prepare }
 }

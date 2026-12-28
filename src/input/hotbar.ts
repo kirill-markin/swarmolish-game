@@ -1,23 +1,44 @@
-import type { Troop } from '../content/creatures.ts'
+import type { Race } from '../content/races.ts'
+import { unit, unitFor, type UnitId } from '../content/units.ts'
 import type { Roster } from '../progression.ts'
-import { portrait, portraits } from '../roster.ts'
-import type { Tool } from '../world.ts'
+import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
+import type { GameSnapshot, Tool } from '../world.ts'
 
 const digits = '1234567890'
-const eraser = { id: 'eraser', name: 'Eraser', effect: 'Drag to remove your troops.' }
+const eraser = { name: 'Eraser', effect: 'Drag to remove your troops.' }
+const eraserIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">
+  <path fill="#201d2b" d="M2 14 14 2h3l6 6v3L12 22H8l-6-6z"/>
+  <path fill="#ff9288" d="M9 10 15 4h1l5 5v1l-6 6z"/>
+  <path fill="#de5262" d="m13 14 6-7 2 2v1l-6 6z"/>
+  <path fill="#ffe1b9" d="m10 11 6-6 1 1-6 6z"/>
+  <path fill="#fff1ce" d="m4 15 5-5 6 6-4 4H9z"/>
+  <path fill="#bba3a1" d="m9 20 5-5 1 1-4 4z"/>
+  <path fill="#674458" d="m8 11 2-2 6 6-2 2z"/>
+  <path fill="#fff1ce" d="M15 19h3v2h-3zm5-2h2v2h-2z"/>
+</svg>`
 
-export function bindHotbar(sheet: ImageBitmap, select: (tool: Tool | undefined) => void) {
+export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
-  const eraserIcon = bar.querySelector('#eraser svg')!
+  const strip = bar.querySelector<HTMLElement>('#brush-slots')!
+  const summary = bar.querySelector<HTMLElement>('#brush-selection')!
+  const toggle = bar.querySelector<HTMLButtonElement>('#open-army')!
+  const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
+  const list = picker.querySelector<HTMLElement>('#army-list')!
+  const pickerButtons = new Map<UnitId, HTMLButtonElement>()
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
   slots[0] = 'eraser'
   let selected = 1
-  let recruit: { kind: Troop, site: number } | undefined
+  let overflow: UnitId | undefined
+  let recruit: { kind: UnitId, site: number } | undefined
+  let race: Race
+  let portraits: Portraits
+  let available: Roster = []
+  let frame: GameSnapshot | undefined
   let drag: { id: number, from: number, x: number, y: number, icon: Element } | undefined
   let target: HTMLButtonElement | undefined
   let moved = false
 
-  const buttons = [...bar.querySelectorAll('button')]
+  const buttons = [...strip.querySelectorAll<HTMLButtonElement>('button[data-slot]')]
   buttons.forEach((button, index) => {
     button.onclick = e => {
       if (!e.detail || !moved) selectSlot(index)
@@ -30,39 +51,115 @@ export function bindHotbar(sheet: ImageBitmap, select: (tool: Tool | undefined) 
       drag = { id: e.pointerId, from: index, x: e.clientX, y: e.clientY, icon: button.lastElementChild! }
     }
   })
+  toggle.onclick = () => {
+    if (bar.inert) return
+    stop()
+    picker.showModal()
+    const active = activeTool()
+    if (active !== undefined && active !== 'eraser') pickerButtons.get(active)?.focus()
+  }
+  picker.querySelector<HTMLButtonElement>('#close-army')!.onclick = () => picker.close()
 
   function selectSlot(index: number) {
-    recruit = undefined
+    if (bar.inert) return
+    recruit = overflow = undefined
     selected = index
     applySelection()
   }
 
+  function activeTool(): Tool | undefined {
+    return recruit?.kind ?? overflow ?? slots[selected]
+  }
+
+  function describe(tool: Tool) {
+    return tool === 'eraser' ? eraser : recruitDescription(race, tool)
+  }
+
+  function readiness(tool: Tool): string {
+    if (tool === 'eraser' || !unitFor(race, tool).spawnCooldownTicks) return ''
+    const seconds = secondsLeft((frame?.spawnReadyAt?.[tool] ?? 0) - (frame?.tick ?? 0))
+    return seconds ? `${seconds}s` : 'Ready'
+  }
+
+  function updateButton(button: HTMLButtonElement, tool: Tool, shortcut: string) {
+    const status = readiness(tool)
+    if (button.dataset.readiness === status) return
+    button.dataset.readiness = status
+    const cooling = status.endsWith('s')
+    button.classList.toggle('cooling', cooling)
+    button.querySelector('small')!.textContent = button.dataset.slot && !cooling ? '' : status
+    const { name, effect } = describe(tool)
+    const label = cooling ? `${status} to ready` : status
+    button.ariaLabel = [name, label].filter(Boolean).join(' · ')
+    button.title = [name + shortcut, label, effect, button.dataset.slot && 'Drag icon to reassign.'].filter(Boolean).join(' · ')
+  }
+
+  function update(next: GameSnapshot | undefined) {
+    frame = next
+    if (next && bar.inert) bar.inert = false
+    slots.forEach((tool, i) => {
+      if (tool !== undefined) updateButton(buttons[i], tool, ` (${digits[i]})`)
+    })
+    for (const [tool, button] of pickerButtons) updateButton(button, tool, '')
+    const tool = activeTool()
+    const label = tool === undefined ? 'Empty slot' : [describe(tool).name, readiness(tool)].filter(Boolean).join(' · ')
+    if (summary.textContent !== label) summary.textContent = label
+  }
+
   function applySelection() {
-    const active = recruit ? slots.indexOf(recruit.kind) : selected
-    buttons.forEach((button, i) => button.ariaPressed = String(i === active))
-    if (bar.contains(document.activeElement)) buttons[active].focus({ preventScroll: true })
-    select(slots[active])
+    const tool = activeTool()
+    const index = tool === undefined ? selected : slots.indexOf(tool)
+    buttons.forEach((button, i) => button.ariaPressed = String(i === index))
+    for (const [kind, button] of pickerButtons) button.ariaPressed = String(kind === tool)
+    if (index >= 0 && strip.contains(document.activeElement)) buttons[index].focus({ preventScroll: true })
+    update(frame)
+    select(tool)
   }
 
   function render() {
     buttons.forEach((button, i) => {
       const tool = slots[i]
       const digit = digits[i]
-      button.replaceChildren(button.querySelector('kbd')!)
+      button.innerHTML = `<kbd aria-hidden="true">${digit}</kbd><small aria-hidden="true"></small>`
       button.classList.toggle('empty', tool === undefined)
+      button.classList.remove('cooling')
+      delete button.dataset.readiness
+      button.ariaKeyShortcuts = digit
       if (tool === undefined) {
-        button.removeAttribute('id')
+        delete button.dataset.tool
         button.ariaLabel = `Empty slot ${digit}`
         button.title = `Empty slot (${digit}) · Drop a tool here`
         return
       }
-      const { id, name, effect } = tool === 'eraser' ? eraser : portraits[tool]
-      button.id = id
-      button.ariaLabel = name
-      button.title = `${name} (${digit}) · ${effect} Drag icon to reassign.`
-      button.append(tool === 'eraser' ? eraserIcon : portrait(sheet, tool))
+      button.dataset.tool = String(tool)
+      if (tool === 'eraser') button.insertAdjacentHTML('beforeend', eraserIcon)
+      else button.append(portrait(portraits, tool))
     })
     applySelection()
+  }
+
+  function showPicker() {
+    pickerButtons.clear()
+    list.replaceChildren(...available.map(tool => {
+      const button = document.createElement('button')
+      button.className = 'panel'
+      button.dataset.unit = String(tool)
+      const name = document.createElement('span')
+      name.textContent = describe(tool).name
+      button.append(portrait(portraits, tool), name, document.createElement('small'))
+      button.onclick = () => {
+        const index = slots.indexOf(tool)
+        if (index >= 0) selectSlot(index)
+        else {
+          recruit = undefined
+          overflow = tool
+          applySelection()
+        }
+        picker.close()
+      }
+      pickerButtons.set(tool, button)
+      return button
+    }))
   }
 
   function move(e: PointerEvent) {
@@ -106,25 +203,34 @@ export function bindHotbar(sheet: ImageBitmap, select: (tool: Tool | undefined) 
   }
   window.addEventListener('blur', cancel)
 
-  function show(roster: Roster, site: number) {
+  function show(faction: Race, roster: Roster, site: number, icons: Portraits) {
     cancel()
+    bar.inert = true
     if (recruit?.site !== site) recruit = undefined
-    roster.forEach((kind, i) => {
-      if (slots.includes(kind)) return
-      const preferred = i + 1
-      const index = slots[preferred] === undefined ? preferred : slots.indexOf(undefined)
-      slots[index] = kind
-      if (i > 0) recruit = { kind, site }
-    })
+    for (const kind of roster) {
+      if (available.includes(kind)) continue
+      const index = slots.indexOf(undefined)
+      if (index >= 0) slots[index] = kind
+      if (kind !== unit.worker) recruit = { kind, site }
+    }
+    portraits = icons
+    race = faction
+    available = roster
+    frame = undefined
+    showPicker()
     bar.hidden = false
     render()
   }
 
   return {
-    show,
+    show, update,
     activate(digit: string) { selectSlot(digits.indexOf(digit)) },
+    get picking() { return picker.open },
+    openPicker() { toggle.click() },
     hide() {
       cancel()
+      picker.close()
+      bar.inert = true
       bar.hidden = true
     },
   }

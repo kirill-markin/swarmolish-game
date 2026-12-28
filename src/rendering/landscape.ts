@@ -7,14 +7,11 @@ import { projection, type Level } from '../world.ts'
 import type { HillColumn } from './relief.ts'
 import type { Grain } from './contour.ts'
 import { ridge, ridgeHeight } from './ridge.ts'
-import { abilityY } from './sheet.ts'
-import { blast } from './abilities.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
 import { random, type pixels } from './pixels.ts'
 
 type Ink = ReturnType<typeof pixels>
 
-export const landscapeY = abilityY + blast.size
 export const forestFade = 110
 export const forestEdge: Record<Biome, string> = { grassland: '#173938', inferno: '#231727' }
 export const treeTile = { width: 40, top: 44, height: 46 }
@@ -26,11 +23,11 @@ const trees = Array.from({ length: 10 * variants }, (_, i) => ({
 export const ridgeX = trees.length * treeTile.width
 type Landmark = { x: number, y: number, u: number, v: number, width: number, top: number, height: number }
 
-export function paintLandmarks(brush: Ink) {
+export function paintLandmarks(brush: Ink, row: number) {
   const roll = random(87)
   const lava = random(63)
   for (const { u, radius } of trees) {
-    const x = u + treeTile.width / 2, y = landscapeY + treeTile.top
+    const x = u + treeTile.width / 2, y = row + treeTile.top
     paintOak(brush, x, y, radius, roll, treeTile.width, treeTile.top)
     needles(brush, x, y + treeTile.height, radius, lava)
   }
@@ -60,7 +57,7 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
   const cx = canvas.width / 2, cy = canvas.height / 2
   const landmarks: Landmark[] = []
   const inferno = level.biome === 'inferno'
-  const v = landscapeY + (inferno ? treeTile.height : 0)
+  const v = inferno ? treeTile.height : 0
   function plant(x: number, y: number) {
     const roll = random(level.seed ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663))
     const depth = Math.max(Math.abs(x) - width / 2, Math.abs(y) - height / 2)
@@ -81,7 +78,7 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
   let range: ReturnType<typeof ridge>
   if (terrain) {
     range = ridge(level, brush, noise, ridgeX)
-    if (range) landmarks.push(...range.columns.map(column => ({ ...column, v: landscapeY })))
+    if (range) landmarks.push(...range.columns.map(column => ({ ...column, v: 0 })))
     terrain.cells.forEach((kind, i) => {
       if (kind !== 'tree') return
       const p = center(level, i)

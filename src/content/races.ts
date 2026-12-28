@@ -1,4 +1,5 @@
-import type { Stronghold, outposts } from './buildings.ts'
+import type { Fortification, Stronghold, outposts } from './buildings.ts'
+import { greatswords, unitFor } from './units.ts'
 
 export type Race = 'humans' | 'demons'
 export type Biome = 'grassland' | 'inferno'
@@ -8,9 +9,14 @@ type Defender = Readonly<{ name: string, speed: number, ticks: number }>
 type RaceSpec = Readonly<{
   name: string
   homeland: Biome
-  buildings: Record<BuildingKind, string>
+  buildings: Record<BuildingKind | Fortification, string>
   defenders: readonly [Defender, Defender, Defender]
 }>
+
+function defenderRank(race: Race, tier: Tier): Defender {
+  const { name, body: { speed }, powers: [{ ticks }] } = unitFor(race, greatswords[tier])
+  return { name, speed, ticks }
+}
 
 export const lands = { grassland: 'Grassland', inferno: 'Inferno' } as const
 export const races = {
@@ -20,24 +26,20 @@ export const races = {
       hut: 'Hut', manor: 'Manor', abbey: 'Abbey', keep: 'Castle',
       house: 'Village house', mill: 'Windmill', watchtower: 'Watchtower', bombard: 'Bombard tower',
       barracks: 'Barracks', hospital: 'Hospital', workshop: 'Workshop', arsenal: 'Arsenal',
+      stables: 'Reed stables', aviary: 'Kite loft', menagerie: 'Bell foundry',
+      rampart: 'Rampart', gate: 'Gate',
     },
-    defenders: [
-      { name: 'Squire', speed: .9, ticks: 52 },
-      { name: 'Knight', speed: 1, ticks: 45 },
-      { name: 'Crown champion', speed: 1.1, ticks: 40 },
-    ],
+    defenders: [defenderRank('humans', 0), defenderRank('humans', 1), defenderRank('humans', 2)],
   },
   demons: {
     name: 'Demons', homeland: 'inferno',
     buildings: {
       hut: 'Cinder den', manor: 'Horn hall', abbey: 'Ash shrine', keep: 'Hellgate',
-      house: 'Imp nest', mill: 'Blade mill', watchtower: 'Evil eye', bombard: 'Magma cannon',
+      house: 'Imp nest', mill: 'Field cauldron', watchtower: 'Evil eye', bombard: 'Magma cannon',
       barracks: 'Brood pit', hospital: 'Soul well', workshop: 'Ember forge', arsenal: 'Wrath vault',
+      stables: 'Flint den', aviary: 'Hookwing roost', menagerie: 'Maw pen',
+      rampart: 'Ash wall', gate: 'Ember gate',
     },
-    defenders: [
-      { name: 'Imp', speed: 1.05, ticks: 54 },
-      { name: 'Hellguard', speed: 1.15, ticks: 47 },
-      { name: 'Pit sovereign', speed: 1.25, ticks: 42 },
-    ],
+    defenders: [defenderRank('demons', 0), defenderRank('demons', 1), defenderRank('demons', 2)],
   },
 } as const satisfies Record<Race, RaceSpec>

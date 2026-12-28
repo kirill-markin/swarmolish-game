@@ -7,7 +7,8 @@ import { grain, paint, type Grain } from './contour.ts'
 import { hillContour } from '../contour.ts'
 import { paintRelief, waterColor } from './relief.ts'
 import { groundCenter, paintLandscape } from './landscape.ts'
-import { roadDistances, trailWidth, vergeWidth } from '../terrain.ts'
+import { pathWidth, roadDistances, trailWidth, vergeWidth } from '../terrain.ts'
+import { paintPlots } from './plots.ts'
 
 function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof waterColor) {
   const row = (y: number) => Math.round(cy + y * projection)
@@ -63,6 +64,7 @@ export function field(level: Level) {
   const rand = random(seed)
   const groundHeight = 2 * Math.ceil(cy / projection)
   const distance = roadDistances(level.terrain?.trail ?? [], w, groundHeight, vergeWidth)
+  const pathDistance = level.terrain?.paths?.length && roadDistances(level.terrain.paths, w, groundHeight, pathWidth + 4)
   const hill = level.terrain && hillContour(level)
   const trail = new Uint8Array(w * h).fill(255)
   const inferno = level.biome === 'inferno'
@@ -77,12 +79,15 @@ export function field(level: Level) {
       const i = y * w + x
       const patch = Math.sin(x / 30 + y / 16) + Math.cos(x / 19 - y / 12) + Math.cos(x / 9 + Math.cos(y / 8))
       const wx = x - cx, wy = (y - cy) / projection
-      trail[i] = distance(wx, wy)
+      const main = distance(wx, wy)
+      const footpath = pathDistance ? pathDistance(wx, wy) : 255
+      trail[i] = Math.min(main, footpath + trailWidth - pathWidth)
       const raised = hillRow && wx >= hill.left && wx <= hill.right && hill.depth(wx, y - cy) >= 0
       const edge = trail[i] + patch + rand(4) - 2
       const tone = Math.max(0, Math.min(4, Math.floor(2.4 + patch * 0.58 + rand(5) * 0.12)))
       const surface = (raised ? high : grass)[tone]
-      const color = edge <= trailWidth ? earth[edge > 9 ? 1 : tone] : inferno ? fissure(x, y, noise, surface) : surface
+      const color = edge <= trailWidth ? earth[edge > 9 || main > trailWidth + 2 ? Math.min(tone, 2) : tone]
+        : inferno ? fissure(x, y, noise, surface) : surface
       turf.data[i * 4] = color >> 16
       turf.data[i * 4 + 1] = (color >> 8) & 255
       turf.data[i * 4 + 2] = color & 255
@@ -130,6 +135,7 @@ export function field(level: Level) {
     }
   }
   const columns = hill ? paintRelief(brush, level, noise, hill) : []
+  paintPlots(brush, view, level.terrain?.plots ?? [], level.race, random(seed ^ 0x16b92d51))
   const landscape = paintLandscape(brush, level, noise, columns, distance)
   if (fort) {
     const keep = level.buildings[fort.keep]

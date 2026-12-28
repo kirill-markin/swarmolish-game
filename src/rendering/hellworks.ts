@@ -1,10 +1,11 @@
+import type { Material } from '../content/buildings.ts'
 import type { BuildingKind } from '../content/races.ts'
 import { site, siteTile } from './architecture.ts'
 import { horn } from './crests.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 
 // Replace sandstone and timber with basalt. Preserve lamps and the green hospital markings.
-export function basalt(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+export function basalt(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, w: number, h: number, material: Material) {
   const block = ctx.getImageData(x, y, w, h)
   const data = block.data
   for (let i = 0; i < data.length; i += 4) {
@@ -17,6 +18,18 @@ export function basalt(ctx: OffscreenCanvasRenderingContext2D, x: number, y: num
       data[i + 2] = 33 + b * .15
     } else {
       const value = (r + 2 * g + b) / 4
+      if (material === 'wood') {
+        data[i] = value * .64
+        data[i + 1] = value * .40
+        data[i + 2] = value * .38 + 18
+        continue
+      }
+      if (material === 'brick') {
+        data[i] = value * .78
+        data[i + 1] = value * .33
+        data[i + 2] = value * .40 + 16
+        continue
+      }
       data[i] = value * .56 + Math.max(0, value - 200) * 1.6
       data[i + 1] = value * .39 + Math.max(0, value - 200) * .75
       data[i + 2] = value * .52 + 13
@@ -49,13 +62,13 @@ function furnace({ box, oval }: Brush, x: number, y: number, r: number) {
 }
 
 // Add the silhouette before cutting the damage frames so broken roofs lose their horns too.
-export function hellworks(kind: BuildingKind, source: OffscreenCanvas) {
+export function hellworks(kind: BuildingKind, source: OffscreenCanvas, material: Material) {
   const tile = siteTile()
   const { ctx, box, line, oval } = tile
   ctx.drawImage(source, -site.x, -site.y)
-  basalt(ctx, 0, 0, site.width, site.height)
+  basalt(ctx, 0, 0, site.width, site.height, material)
   function horns(x: number, y: number, spread: number, height: number) {
-    for (const side of [-1, 1]) horn(tile, x + spread * side, y, side, height)
+    for (const side of [1, -1]) horn(tile, x + spread * side, y - side * 4, side, side * .14, height + (side < 0 ? 0 : -4))
   }
   switch (kind) {
     case 'hut':
@@ -94,10 +107,6 @@ export function hellworks(kind: BuildingKind, source: OffscreenCanvas) {
       oval(-1, -58, 7, 3, gold)
       oval(-1, -58, 4, 2, light)
       break
-    case 'mill':
-      horns(0, -45, 12, 21)
-      furnace(tile, 0, 3, 7)
-      break
     case 'barracks':
       horns(-11, -16, 14, 26)
       furnace(tile, -11, 16, 11)
@@ -115,7 +124,7 @@ export function hellworks(kind: BuildingKind, source: OffscreenCanvas) {
       furnace(tile, -24, 9, 8)
       break
     case 'arsenal':
-      for (const x of [-32, -21, 1, 12]) horn(tile, x, -31, Math.sign(x + 10), 18)
+      for (const x of [-32, -21, 1, 12]) horn(tile, x, -31, Math.sign(x + 10), 0, 18)
       for (const s of [-1, 1]) {
         line(-13, -7, -13 + s * 6, -2, gold, 2)
         box(-13 + s * 6, -2, 2, 4, '#ff5125')

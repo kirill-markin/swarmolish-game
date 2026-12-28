@@ -1,6 +1,6 @@
 import type { Race, Tier } from '../content/races.ts'
 import { head } from './crests.ts'
-import type { Guard } from '../content/creatures.ts'
+import type { Power } from '../content/units.ts'
 import { projection, type GuardSnapshot } from '../world.ts'
 import { cleave, glowing, greatsword, silver } from './greatsword.ts'
 import { idlePose } from './idle.ts'
@@ -20,9 +20,9 @@ const poses = [
   [0, -1, 2, 10, 17, 23, 26, 34, 55], [0, -2, 3, 11, 17, 22, 28, 34, 53],
   [0, 0, 0, 10, 15, 24, 28, 26, 57], [0, 1, 0, 11, 14, 26, 31, 20, 59],
 ]
-export const armor = { u: 512, width: 116, height: 114, feet: 72, frames: poses.length }
+export const armor = { u: 0, width: 124, height: 128, feet: 86, frames: poses.length }
 
-export function guardFrame(state: GuardSnapshot, attack: Guard['attacks'][0], tick: number) {
+export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 'runPhase' | 'attackTick'>, attack: Pick<Power, 'impactTick'>, tick: number) {
   const { attackTick, runPhase } = state
   if (attackTick < 0) {
     if (runPhase >= 0) return 2 + Math.floor(runPhase / 3)
@@ -40,7 +40,7 @@ export function guardFrame(state: GuardSnapshot, attack: Guard['attacks'][0], ti
 }
 
 // All tiers share the same body poses. Pack their heads under the bodies, above the bombard.
-const heads = { u: armor.u, v: armor.height * armor.frames, size: 56 }
+export const heads = { u: armor.u, v: armor.height * armor.frames, size: 56 }
 export function headFrame(angle: number, frame: number, tier: Tier, directions: number) {
   const [, lift, lean] = poses[frame]
   const look = angle + (frame === 15 ? .35 : frame === 16 ? .75 : 0)
@@ -100,16 +100,29 @@ function pose(brush: Brush, angle: number, frame: number, race: Race) {
 
   function cape() {
     if (!demon) return mantle(brush, x, y - 6, dx, dy, Math.abs(step) + lean)
-    for (const s of [-1, 1]) {
-      const root = x - dx * 8
+    const membrane = '#821637'
+    function wingColumn(u: number, top: number, hem: number, color: string) {
+      box(u, top - 2, 1, hem - top + 5, ink)
+      box(u, top, 1, hem - top, color)
+      box(u, top, 1, 3, '#ef4136')
+      box(u, top, 1, 1, '#ff9d47')
+    }
+
+    for (const s of [-near, near]) {
+      let previous: { u: number, top: number, hem: number } | undefined
       for (let i = 0; i <= 30; i++) {
-        const top = y - Math.round(i * .9) + Math.max(0, i - 22) * 2
-        const hem = y + 11 - Math.round(i * .6 + 5 * Math.abs(Math.sin(i * Math.PI / 10)))
-        const u = root + s * i
-        box(u, top - 2, 1, hem - top + 5, ink)
-        box(u, top, 1, hem - top, i % 10 ? '#821637' : ink)
-        box(u, top, 1, 3, '#ef4136')
-        box(u, top, 1, 1, '#ff9d47')
+        const { x: u, y: v } = project(lean - 8 - i * .28, s * i, 25 + lift)
+        const top = v - Math.round(i * .9) + Math.max(0, i - 22) * 2
+        const hem = v + 11 - Math.round(i * .6 + 5 * Math.abs(Math.sin(i * Math.PI / 10)))
+        if (previous) {
+          for (let column = Math.min(previous.u, u) + 1; column < Math.max(previous.u, u); column++) {
+            const t = (column - previous.u) / (u - previous.u)
+            wingColumn(column, Math.round(previous.top + (top - previous.top) * t),
+              Math.round(previous.hem + (hem - previous.hem) * t), membrane)
+          }
+        }
+        wingColumn(u, top, hem, i % 10 ? membrane : ink)
+        previous = { u, top, hem }
       }
     }
   }
@@ -141,10 +154,10 @@ export function paintGuards(brush: Brush, directions: number, race: Race) {
   }
 }
 
-export function fallenGuard(brush: Brush, frame: number, race: Race) {
+export function fallenGuard(brush: Brush, frame: number, race: Race, tier: Tier) {
   const drop = [0, 9, 21, 28, 27, 30][frame]
   mantle(brush, -3, -34 + drop / 2, 0, -1, 0)
   pauldron(brush, 8, -20 + drop / 2)
-  greatsword(brush, { x: 7, y: -11 + drop / 3 }, { x: 34, y: -32 + drop }, silver)
-  head(brush, race, 1, -frame * 4, -37 + drop, -.7, .7)
+  greatsword(brush, { x: 7, y: -11 + drop / 3 }, { x: 34, y: -32 + drop }, race === 'demons' ? glowing : silver)
+  head(brush, race, tier, -frame * 4, -37 + drop, -.7, .7)
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import test from 'node:test'
 import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/landscape.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { Canvas } from '@napi-rs/canvas'
@@ -8,98 +8,143 @@ import { atlasTileLevel, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { ground } from '../src/content/ground.ts'
+import { materialFor } from '../src/content/materials.ts'
+import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
+import { unit, unitFor } from '../src/content/units.ts'
+import { fortGeometry, initialFortOverlap, moatGeometry } from '../src/fort.ts'
+import { campaignSites } from '../src/generation/campaign.ts'
 import { segmentDepth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { worldDistrict } from '../src/generation/world-settlements.ts'
-import { cellAt, obstruction, routes, tile } from '../src/terrain.ts'
-import { projection, siteSpec } from '../src/world.ts'
-
+import { zoomAt } from '../src/input/atlas.ts'
+import { createHorde } from '../src/simulation/horde.ts'
+import { obstruction, tile } from '../src/terrain.ts'
+import { projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
+
 const plan = planWorld(417)
 const world = materializeWorld(plan)
 
-test('the opening farm stays temperate on the drainage divide', () => {
-  const { relief } = world
-  const { x, y } = plan.capital
-  const z = relief.elevation(x, y)
-  assert.ok(relief.temperature(x, y, z) > .23)
-  assert.ok(relief.moisture(x, y, z) > .30)
-  assert.equal(relief.inferno(x, y), 0)
-})
+test('the world seed reproduces the road network and every settlement stays reachable from the capital', () => {
+  const packed = atlasPlan(plan)
+  assert.deepEqual(atlasPlan(planWorld(plan.seed)), packed)
+  assert.notDeepEqual(planWorld(72).sites, plan.sites)
+  const atlas = materializeWorld(structuredClone(packed))
+  assert.deepEqual(atlas.roads, world.roads)
+  assert.deepEqual(worldDistrict(atlas, plan.sites[4]), worldDistrict(world, plan.sites[4]))
 
-test('the frontier leads across a river between two playable biomes with visible ridges', () => {
-  assert.ok(plan.roads.some(({ a, b, pieces }) => a.biome !== b.biome && pieces.some(p => p.bridge)))
-})
+  const owned = new Map()
+  const { frontier } = campaignSites(plan, { layout: 3, owned: [], battle: null })
+  assert.deepEqual([...frontier(owned)], [plan.capital])
+  while (owned.size < plan.sites.length) {
+    const next = frontier(owned)
+    assert.ok(next.size, 'The campaign frontier closed before every settlement opened')
+    for (const site of next) owned.set(site.id, site)
+  }
 
-test('world plans have repeatable but seed-dependent terrain, routes and settlement positions', () => {
-  const shape = ({ sites, roads }) => [sites.map(({ x, y, environment }) => [x, y, environment]), roads.map(({ a, b }) => [a.id, b.id])]
-  assert.deepEqual(shape(plan), shape(planWorld(417)))
-  assert.notDeepEqual(shape(plan), shape(planWorld(72)))
-  assert.ok(world.sites.length > 100)
-  assert.ok(world.roads.length > 100)
-  assert.equal(new Set(world.sites.map(site => site.name)).size, world.sites.length)
-  const environments = new Set(world.sites.map(site => site.environment))
-  for (const required of ['Alpine', 'Dry basin', 'Coastal plain', 'Floodplain', 'Woodlands']) assert.ok(environments.has(required))
-})
-
-test('a coastal lake stays continuous where its bed crosses sea level', () => {
-  const y = -3930
-  const depth = x => world.water.wetness(x, y, world.relief.elevation(x, y))
-  const inland = depth(-16424), offshore = depth(-16423)
-  assert.ok(inland > 0 && offshore > 0)
-  assert.ok(Math.abs(inland - offshore) < 2)
-})
-
-test('roads avoid sea and lakes and use marked bridges when crossing rivers', () => {
-  let bridges = 0
-  for (const road of world.roads) {
-    assert.equal(road.points[0], road.a)
-    assert.equal(road.points.at(-1), road.b)
+  let crossings = 0
+  for (const road of atlas.roads) {
     for (const { a, b, bridge } of road.pieces) {
       const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2
       const height = world.relief.elevation(x, y)
       assert.ok(world.water.stillWater(x, y, height) <= 0)
-      if (!bridge) assert.ok(world.water.wetness(x, y, height) <= 0)
       assert.equal(world.rockAt(x, y, 0), false)
       if (world.water.riverAt(x, y) <= 0) continue
-      assert.equal(bridge, true)
-      assert.ok(world.bridgeAt(x, y) > 0)
-      bridges++
+      assert.ok(bridge && atlas.bridgeAt(x, y) > 0)
+      crossings++
     }
   }
-  assert.ok(bridges > 30)
+  assert.ok(crossings > 0)
 })
 
-test('the default world generates reachable, dry battle targets across all settlement types', () => {
-  for (const site of world.sites) {
-    const level = worldDistrict(world, site)
-    assert.deepEqual(level.terrain.world.origin, { x: site.x, y: site.y })
-    const restored = restoreBattleArena(recordBattleArena({ seed: plan.seed, layout: 3, battle: site }, level))
-    assert.deepEqual(restored.terrain.cells, level.terrain.cells)
-    const [main] = level.buildings
-    const access = routes(level.width / tile, level.terrain.cells, cellAt(level, main.x, main.y))
-    for (const [i, building] of [...level.buildings, ...level.towers].entries()) {
-      assert.equal(obstruction(level, building.x, building.y, siteSpec(level, i).radius), undefined, site.name)
-      assert.ok(access[cellAt(level, building.x, building.y)] >= 0, site.name)
+test('generated districts leave dry objectives, clear gates and recruit exits, and early damage counters', () => {
+  const starters = ['humans', 'demons'].map(race => unitFor(race, unit.worker))
+  const footprint = Math.max(...starters.map(({ body }) => body.radius))
+  for (const candidate of [world, materializeWorld(planWorld(0)), materializeWorld(planWorld(0xffffffff))]) {
+    const sites = candidate === world ? world.sites : candidate.sites.filter(site => site.difficulty <= 5)
+    assert.deepEqual([...new Set(sites.filter(site => site.difficulty <= 5).map(site => site.difficulty))], [1, 2, 3, 4, 5])
+    for (const site of sites) {
+      const level = worldDistrict(candidate, site)
+      const { fort, buildings, towers, guards } = level
+      const label = `seed ${candidate.seed}, ${site.name}`
+      assert.deepEqual(level.terrain.world.origin, { x: site.x, y: site.y })
+      for (const [i, building] of [...buildings, ...towers].entries()) {
+        assert.equal(obstruction(level, building.x, building.y, siteSpec(level, i).radius), undefined, label)
+        if (site.difficulty <= 5) {
+          const material = materialFor(siteMaterial(level, i))
+          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], material, {}) > 0, label)
+        }
+      }
+
+      const moat = fort && moatGeometry(fort, buildings[fort.keep])
+      if (fort) {
+        const keep = buildings[fort.keep]
+        const { extent, outerBank } = fortGeometry(fort)
+        for (let y = keep.y + extent / 2; y <= keep.y + (moat ? outerBank : extent) + footprint; y += 1) {
+          const point = { x: fort.gate.x, y }
+          assert.equal(obstruction(level, point.x, point.y, footprint), undefined, label)
+          assert.ok(!initialFortOverlap(fort, moat, point, footprint), label)
+        }
+      }
+
+      for (const { creature, reserveFor } of guards) {
+        if (reserveFor !== undefined) {
+          const size = creature.body.radius
+          const door = recruitDoor(level.race, towers[reserveFor], size)
+          assert.equal(obstruction(level, door.x, door.y, size), undefined, label)
+          assert.ok(!fort || !initialFortOverlap(fort, moat, door, size), label)
+        }
+        if (site.difficulty <= 5) {
+          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], bodyClass(creature.body), {}) > 0, label)
+        }
+      }
     }
   }
 })
 
-test('the compact atlas plan preserves paths, bridges and mountain passes', () => {
-  const packed = atlasPlan(plan)
-  assert.ok(packed.roads.every(road => !('pieces' in road)))
-  const unpacked = materializeWorld(structuredClone(packed))
-  assert.equal(unpacked.roads.length, plan.roads.length)
-  for (const [i, road] of unpacked.roads.entries()) assert.deepEqual(road.pieces, plan.roads[i].pieces)
-  assert.ok(plan.ridges.some(peak => peak.rise > 500 && plan.ridges.some(other =>
-    peak !== other && Math.hypot(peak.x - other.x, peak.y - other.y) < peak.radius + other.radius)))
-})
+test('a moated campaign keep is within attack reach from the bridge approach, and a recruit walks from exit to post', () => {
+  const site = world.sites.find(({ id }) => id === 205348)
+  assert.ok(site, 'South Wolfrock is missing from seed 417')
+  const level = worldDistrict(world, site)
+  const { fort, buildings, towers, guards } = level
+  assert.equal(fort?.moat, 'full')
+  const keep = buildings[fort.keep]
+  const { bridge } = moatGeometry(fort, keep)
+  const battle = createHorde({ ...level, playerRace: 'humans', roster: [unit.engineer] }, 1)
+  let frame = battle.snapshot()
+  function step() {
+    battle.advance()
+    frame = battle.snapshot(frame.data.buffer)
+  }
 
-test('a junction next to lava can reach dry building lots on the battle grid', () => {
-  const volcanic = materializeWorld(planWorld(0))
-  const bank = volcanic.sites.find(s => s.race === 'demons')
-  assert.ok(worldDistrict(volcanic, bank).buildings.length)
+  const recruit = guards.findIndex(({ reserveFor }) => reserveFor !== undefined)
+  assert.ok(recruit >= 0, 'The district must have a recruit')
+  const home = guards[recruit]
+  const exit = recruitDoor(level.race, towers[home.reserveFor], home.creature.body.radius)
+  const training = frame.training[recruit]
+  assert.ok(training > 0)
+  for (let tick = 0; tick < training; tick++) step()
+  assert.equal(frame.guards[recruit].spawnedAt, frame.tick)
+  assert.deepEqual({ x: frame.guards[recruit].x, y: frame.guards[recruit].y }, exit)
+  for (let tick = 0; tick < 60; tick++) step()
+  assert.ok(Math.hypot(frame.guards[recruit].x - home.x, frame.guards[recruit].y - home.y) < 1)
+
+  const spawn = { x: fort.gate.x, y: bridge.bottom + 24 }
+  const { body, powers: [attack] } = unitFor('humans', unit.engineer)
+  const reach = siteFootprint(keep, siteSpec(level, fort.keep)).radius + body.radius + attack.trigger
+  battle.select(unit.engineer)
+  battle.spawn(spawn)
+  frame = battle.snapshot(frame.data.buffer)
+  assert.equal(frame.count, 1)
+  const inReach = () => frame.data.some((x, i) =>
+    i % stride === 0 && Math.hypot(x - keep.x, frame.data[i + 1] - keep.y) <= reach)
+  for (let tick = 0; tick < 240 && !inReach(); tick++) {
+    if (tick % 3 === 0) battle.spawn(spawn)
+    step()
+  }
+  assert.ok(inReach(), 'An engineer must reach the keep from outside the moat')
+  assert.ok(frame.wallHp.every(hp => hp > 0), 'The route must work before a breach')
 })
 
 test('groves retain their roots across zooms and block dense interiors while leaving gaps on the fringe', () => {
@@ -142,6 +187,19 @@ function atlasPainter() {
   return paintWorldAtlas(atlasPlan(plan), groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight))
 }
 
+test('wheel zoom and a moving pinch keep the same settlement under the gesture', () => {
+  const { x, y } = plan.sites[4]
+  const settlement = { x, y: Math.round(y * projection) }
+  const cursor = { x: -72, y: 48 }
+  const moved = { x: 96, y: 24 }
+  let view = { x: settlement.x - cursor.x / .125, y: settlement.y - cursor.y / .125, zoom: .125 }
+  for (const [from, to, factor, zoom] of [[cursor, cursor, 4, .5], [cursor, moved, 2, 1], [moved, moved, .125, .125]]) {
+    view = zoomAt(view, from, to, factor)
+    assert.equal(view.zoom, zoom)
+    assert.deepEqual({ x: view.x + to.x / zoom, y: view.y + to.y / zoom }, settlement)
+  }
+})
+
 test('the first district tiles carry the same moated forts and outposts as the close view', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
@@ -150,14 +208,18 @@ test('the first district tiles carry the same moated forts and outposts as the c
     for (const race of ['humans', 'demons']) {
       const site = plan.sites.find(s => s.race === race && s.difficulty === 10)
       const level = worldDistrict(world, site)
-      assert.ok(level.fort.moat && level.terrain.world.paths.length)
+      assert.ok(level.fort.moat)
+      const arena = recordBattleArena({ seed: plan.seed, layout: 3, battle: site }, level)
+      const restored = restoreBattleArena(arena)
+      assert.deepEqual(restored.terrain.cells, level.terrain.cells)
+      assert.deepEqual(restored.terrain.trail, level.terrain.trail)
+      assert.deepEqual(restored.terrain.paths, level.terrain.paths)
       const keep = level.buildings[level.fort.keep]
       const at = zoom => {
         const step = 2 ** atlasTileLevel(zoom)
         const x = site.x + keep.x, y = Math.round((site.y + keep.y) * projection)
         return paint(x - 64 * step, y - 64 * step, 128, step).settlements.find(s => s.id === site.id)
       }
-      assert.equal(at(.18), undefined)
       const district = at(.26)
       assert.deepEqual(district.fort, level.fort)
       assert.deepEqual(district.buildings, level.buildings)

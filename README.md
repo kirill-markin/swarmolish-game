@@ -2,7 +2,7 @@
 
 **Draw an army. Watch it tear down a castle.**
 
-Swarmolish is a real-time strategy game you play with a brush. Drag across the grass and a line of tiny soldiers charges into battle. When a guard turns to face them, draw another line behind him. Reinforcements are unlimited.
+Swarmolish is a real-time strategy game you play with a brush. Drag across open ground and a line of tiny soldiers charges into battle. When a guard turns to face them, draw another line behind him. Basic troops are unlimited.
 
 **[Play Swarmolish in your browser](https://swarmolish.vercel.app/)** · No download or account needed
 
@@ -10,7 +10,7 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across the g
 
 ## Try a circle around the first hut
 
-Draw a loop on open ground with your mouse or finger. Watch the infantry close in from every side. Even the hut shoots back. Hold still on a clear patch to keep sending soldiers as fast as they can run out of the way.
+Choose **Humans** to draw **Peasants** or **Demons** to draw **Imps**. With your mouse or finger, draw a loop around the hut and watch your troops close in from every side. Even the hut shoots back. Hold still on a clear patch to keep sending troops as fast as they can run out of the way.
 
 ![Two rings of freshly drawn infantry converge on the first hut.](docs/screenshots/first-attack.png)
 
@@ -22,38 +22,41 @@ The first hut becomes your capital. **Follow the gold road to the castle.** Your
 
 Drag or hold WASD to explore the map. Scroll or pinch to zoom. The crosshair takes you home.
 
-Open **Upgrades** on the map or pick a gold destination to prepare for battle. Choose **Humans** or **Demons** for the run and recruit **Archers** before your first expedition. Try drawing infantry close to the next guard, then sweep a line of archers behind them. Archers back away when enemies get too close, so leave them room.
+Capturing the hut gives you two upgrade points. Open **Upgrades** on the map or pick a gold destination. Select **Infantry**, then **Archer**, for Humans, or **Cinderblade**, then **Ashbow**, for Demons. Click **Buy** to recruit both before your first expedition. You can switch factions in Upgrades until your first purchase. In the next battle, draw your front line close to the guard and your ranged troops behind it. Ranged troops back away when enemies get too close, so leave them room.
 
 ## How to crack a fortress
 
-You can't draw inside a defended courtyard. Send infantry across the bridge, or look for a dry flank where they can break through the wall. Archers can fire across water if they have a clear shot through a gate or breach. When the keep falls, the remaining walls come down with it.
+Draw outside the defended courtyard. Send infantry across the bridge, or look for a dry flank where they can break through the wall. Engineers open breaches faster, and ranged troops can fire across water through a gate or breach. When the keep falls, the remaining walls come down with it.
 
 | What you see | What to try |
 | --- | --- |
 | A guard raising his sword | The circle marks where the blow will land. Draw troops on his other side. |
 | A watchtower picking off the front line | Surround it first to clear a safer route to the gate. |
 | A bombard tower shelling the crowd | Draw infantry inside the white ring, too close for the cannon to aim. |
-| Guards coming back or recovering health | Destroy the barracks to stop reinforcements and the hospital to stop healing. |
+| Guards coming back or recovering health | Destroy the sites that train replacements. Take out hospitals and any medics to cut off healing. |
+| Guards dealing heavier hits | Destroy the barracks to remove its nearby attack boost. |
 | Guards striking faster or buildings recovering | Take out the arsenal to slow the guards or the workshop to stop repairs. |
 
 ## Build your army between battles
 
-Each newly captured settlement gives you one upgrade point. After Archers, you can save points for later and spend several before a battle. Follow the lines to specialize, or mix branches. Tap any skill to see its cost, effect and requirements. One rank opens the next skill. You can train up to five ranks, one rank per skill in each purchase.
+After the capital, each new capture gives you one upgrade point. Bank points for later or spend several before a battle. Each recruit, ability, spell or training rank costs one point. Tap a node to see its effect and prerequisite. One rank opens the next skill. Training skills have up to five ranks, one rank per skill in each purchase.
 
-- **Humans** can start with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire arrows**, train **Quick draw** and learn **Multishot** to ignite two buildings in one volley.
+- **Humans** can start with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire arrows**, train **Quick draw** and learn **Multishot** to set two buildings alight in one volley. Wood burns longest and takes the most fire damage, followed by brick and stone.
 - **Demons** can start with **Last blast** so fallen infantry explode, or go straight for **Multishot**. Pair **Forced march** with **Siegecraft** to reach buildings faster and hit them harder.
 - **Spells** affect the whole army for four seconds. Humans can learn **Haste** and then **Aegis** for protection. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
+- **Advanced recruits** include veteran and elite infantry and ranged troops, medics, engineers, fast troops and fliers. Follow the infantry ranks through the greatsword line to unlock **Bridge Bell** or **Gorge Maw**. That recruit path costs eight points from the starter. Greatswords take 10, 15 or 20 seconds to recharge after a summon, depending on rank. Legendary units take 35 seconds. The **Army** picker shows which troops are ready.
 
-Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. **Start battle** starts the chosen fight with your current army. **Map** discards selections and keeps purchases. **Replay** on the map restarts the last captured battle with your current army. You can leave a siege through the gear menu. The game keeps generating new battles after you've learned every skill.
+Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. **Start battle** starts the chosen fight with your current army once you've bought or cleared the selection. **Map** discards selections and keeps purchases. **Replay** on the map restarts your most recent victory with your current army. After capturing the capital, you can leave a siege with **Return to world map** in the gear menu. The game keeps generating new battles after you've learned every skill.
 
-Your campaign is saved in this browser. If a save is in progress, wait for **Campaign saved** before reloading. Reloading returns you to the world map or restarts your selected battle from the beginning with your upgrades. Clearing this site’s data removes the save. A private window has its own temporary campaign.
+Your campaign is saved in this browser. If a save is in progress, wait for **Campaign saved** before reloading. Reloading returns you to the world map or restarts your selected battle from the beginning with your faction and upgrades. Switching tabs or windows pauses the live fight and resumes it from the same moment when you return. Clearing this site’s data removes the save. A private window has its own temporary campaign.
 
 ## Controls
 
 | Action | Mouse, keyboard or touch |
 | --- | --- |
-| Summon troops | Drag to draw a line or hold to send a steady stream. |
-| Switch tools | Tap a slot or press its number. By default, `1` selects the eraser, `2` infantry and `3` archers once unlocked. |
+| Summon troops | Drag to draw a line or hold to summon as space and cooldowns allow. |
+| Switch tools | Tap a slot or press `1`–`9` or `0`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |
+| Open the Army picker | Tap **Army** or press `B` to select any unlocked troop, including those without a numbered slot. |
 | Cast a learned spell | Tap its icon below the gear or press `Q` or `E` according to the icon. |
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
 | Change shortcuts | Drag an icon to another slot. |
@@ -61,7 +64,7 @@ Your campaign is saved in this browser. If a save is in progress, wait for **Cam
 | Move around a battlefield | Use WASD, arrow keys, the screen edges or a middle-button drag. On touch, tap the four arrows, drag the map, then select a tool. |
 | Open the game menu | Click the gear on the battlefield or world map, or press `Esc`. In battle, the menu pauses the fight and shows its stats. |
 | Restart the current battle | Choose **Restart** in the menu or press `R`. |
-| Start a fresh campaign | Choose **Reset all progress** in the gear menu and confirm. This erases your territory and upgrades and brings back the tutorial. |
+| Start a fresh campaign | Choose **Reset all progress** in the gear menu and confirm. This erases your territory and upgrades and brings back faction choice and the tutorial. |
 
 ## Run locally
 

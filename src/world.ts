@@ -42,8 +42,10 @@ type LevelFort = Fort & Readonly<{
   buildingIds?: Readonly<Record<Fortification, BuildingId>>
   materials?: Readonly<Partial<Record<Fortification, RecordedMaterial>>>
 }>
+export type DefenderTuning = Readonly<{ maxHp: number, damage: number, areaRadius: number }>
 export type GuardHome = Readonly<Point & {
   creature: Guard | SettlementUnit
+  tuning?: DefenderTuning
   reserveFor?: number // Production site index in Level.towers.
   patrol?: readonly [Point, Point]
 }>
@@ -64,6 +66,8 @@ export type Level = Readonly<{
   fort?: LevelFort
   buildings: readonly Building[]
   towers: readonly Tower[]
+  // A resolved roster owns its producer links. Indexed by tower, with zero for towers without reserves.
+  reserveTicks?: readonly number[]
   guards: readonly GuardHome[]
 }>
 

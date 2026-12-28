@@ -1,7 +1,7 @@
 import { recruitAt } from '../content/buildings.ts'
 import { settlementUnit } from '../content/creatures.ts'
 import { unitCatalogs } from '../content/units.ts'
-import { crossesWall, crossesWater, moatGeometry, overlapsWater, protectedGround } from '../fort.ts'
+import { crossesWall, crossesWater, fortGeometry, moatGeometry, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, pathWidth } from '../terrain.ts'
 import { radius, recruitDoor, siteSpec, towerSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 
@@ -39,7 +39,7 @@ export function recruitPost(level: Level, tower: Tower, reserveFor: number): Gua
     const home = { x: door.x + dx, y: door.y + dy }
     if (clear(home) && !protectedGround(level, home.x, home.y, apron)
       && !(moat && overlapsWater(moat, home.x, home.y, apron))
-      && exits.every(({ point, size }) => !fort?.walls.some(w => crossesWall(w, point, home, size))
+      && exits.every(({ point, size }) => !fort?.walls.some(w => crossesWall(w, point, home, size, fortGeometry(fort)))
         && !(moat && crossesWater(moat, point.x, point.y, home.x, home.y, size)))
       && exits.every(({ point }) =>
         !sites.some((p, i) => p !== tower && distanceToSegmentSquared(p, point, home) < (siteSpec(level, i).radius + size + 8) ** 2)

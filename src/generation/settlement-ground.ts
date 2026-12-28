@@ -1,5 +1,5 @@
 import { biomeFor } from '../content/biomes.ts'
-import { crossesWall, crossesWater, moatGeometry, protectedGround } from '../fort.ts'
+import { crossesWall, crossesWater, fortGeometry, moatGeometry, protectedGround } from '../fort.ts'
 import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, tile, trailWidth, type Plot, type Terrain } from '../terrain.ts'
 import { keepOverhang, projection, radius, recruitDoor, siteSpec, towerSpec, type GuardHome, type Level, type Point } from '../world.ts'
 import { roadBetween } from './battle-roads.ts'
@@ -87,7 +87,7 @@ export function assignPatrols(level: Lands): readonly GuardHome[] {
     const edge = size + 2 * radius
     const top = Math.max(edge, (appearance.height + 16 - keepOverhang) / projection) - level.height / 2
     const clear = (a: Point, b: Point) => (!moat || !crossesWater(moat, a.x, a.y, b.x, b.y, size + 2))
-      && !fort?.walls.some(w => crossesWall(w, a, b, size + 2))
+      && !fort?.walls.some(w => crossesWall(w, a, b, size + 2, fortGeometry(fort)))
       && sites.every((site, k) => distanceToSegmentSquared(site, a, b) >= (siteSpec(level, k).radius + size + 2) ** 2)
       && roadBetween(a, b, 0).every(p => Math.abs(p.x) < level.width / 2 - edge && p.y >= top && p.y < level.height / 2 - edge
         && !obstruction(level, p.x, p.y, size + 2))

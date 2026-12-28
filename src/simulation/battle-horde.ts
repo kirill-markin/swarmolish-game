@@ -10,7 +10,7 @@ import {
   crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
 import type { CombatEffect, Damage, Erasure, GameSnapshot, GuardSnapshot, Heal, Point, PowerImpact, Repair } from '../world.ts'
-import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
+import { crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, obstruction } from '../terrain.ts'
 import { blockedLanding, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
@@ -32,6 +32,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   const { player: playerSpecs, settlement: settlementSpecs } = unitSpecs
   let shieldCharge = 0
   const { fort, roster, abilities } = level
+  const { span, thickness } = fortGeometry(fort)
   const shieldWall = abilities?.has('shieldWall')
   const lastBlast = abilities?.has('lastBlast')
   const fire = abilities?.has('fireArrows') && fireArrows
@@ -47,9 +48,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     clearLandings()
     invalidateSiteRoutes()
   })
-  if (siege?.moat) {
+  if (fort && siege?.moat) {
     for (const [i, home] of level.guards.entries()) {
-      if (siege.blocked(home.x, home.y, home.creature.body.radius)) {
+      if (initialFortOverlap(fort, siege.moat, home, home.creature.body.radius)) {
         throw new RangeError(`Guard ${i} at (${home.x}, ${home.y}) overlaps the fort or moat`)
       }
     }

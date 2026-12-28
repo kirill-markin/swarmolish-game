@@ -1,5 +1,5 @@
 import type { SiteRecipe } from '../content/building-art.ts'
-import { span } from '../fort.ts'
+import { fortProfiles, originalFortProfile } from '../fort.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { deathFrames } from './effects.ts'
 import { pixels } from './pixels.ts'
@@ -8,6 +8,8 @@ import { hallShade } from './sheet.ts'
 import { castleY, directions } from './troop.ts'
 import { squash } from './vanish.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
+
+const { span } = fortProfiles[originalFortProfile]
 
 function tile(u: number, v: number, width: number, height: number, left: number, top: number) {
   return { u, v, width, height, left, top }

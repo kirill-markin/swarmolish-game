@@ -31,6 +31,12 @@ export type HealPower = Readonly<ActionTiming & { shape: 'heal', amount: number 
 export type Power = Attack | HealPower
 export type PowerList = readonly [Power, ...Power[]]
 
+export function tuneStrike(powers: PowerList, strike: Extract<Power, { shape: 'forwardCircle' }>, damage: number, areaRadius: number): PowerList {
+  const tuned = { ...strike, damage, areaRadius }
+  const [first, ...others] = powers
+  return [first === strike ? tuned : first, ...others.map(power => power === strike ? tuned : power)]
+}
+
 type Line = 'worker' | 'infantry' | 'ranged' | 'medic' | 'engineer' | 'fast' | 'flier' | 'greatsword' | 'legendary'
 export type UnitAppearance = Readonly<{ height: number, silhouette: string } & (
   | { kind: Exclude<Line, 'ranged' | 'greatsword'> | 'archer' }
@@ -73,12 +79,12 @@ type RosterDefinition = Readonly<{
   opening: Opening<number>
   guards: Guards<number>
   entries: readonly UnitEntry[]
-  retired: readonly number[]
+  retired: readonly (number | Readonly<{ id: number, arenaReplacement: number }>)[]
 }>
 
 type ContentLookup =
   | { status: 'active', unit: UnitDefinition }
-  | { status: 'retired', id: UnitContentId }
+  | { status: 'retired', id: UnitContentId, arenaReplacement?: UnitContentId }
 
 export type UnitCatalog = Readonly<{
   race: Race
@@ -121,8 +127,13 @@ export function defineUnitCatalogs(definitions: Readonly<Record<Race, RosterDefi
     }
     // A retired ID stays reserved for this faction. Missing IDs have never belonged to it.
     for (const value of retired) {
-      const id = claim(value)
-      content.set(id, { status: 'retired', id })
+      const id = claim(typeof value === 'number' ? value : value.id)
+      if (typeof value === 'number') content.set(id, { status: 'retired', id })
+      else {
+        const replacement = content.get(value.arenaReplacement)
+        if (replacement?.status !== 'active') throw new RangeError(`Invalid ${race} arena replacement for retired unit ${id}`)
+        content.set(id, { status: 'retired', id, arenaReplacement: replacement.unit.contentId })
+      }
     }
     if (!bySlot.has(opening.starter) || bySlot.get(opening.starter)?.requires !== null
       || bySlot.get(opening.frontline)?.requires !== opening.starter

@@ -1,14 +1,7 @@
-import { crossesWall, crossesWater, extent, moatGeometry, overlaps, overlapsWater, span, thickness, type Fort } from '../fort.ts'
+import { crossesWall, crossesWater, fortGeometry, moatGeometry, overlaps, overlapsWater, type Fort } from '../fort.ts'
 import { obstruction } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
 import { actionPosition, actionRouteKey, actionStep, attackPosition, inRange, withinPost, type ActionRange, type ActionRoute, type RouteRange, type navigation } from './navigation.ts'
-
-// Align wall ends to the grid. A legal infantry center rounds outside the inflated wall.
-const cell = 6
-const half = (extent + 2 * span) / cell
-const width = 2 * half + 1
-const edge = half * cell
-const directions = [1, -1, width, -width, width + 1, width - 1, -width + 1, -width - 1]
 
 type ExitRoute = { next: Int32Array, stops: ReadonlyMap<number, Point> }
 type Field = {
@@ -29,6 +22,14 @@ export function createSiege(
   fort: Fort, center: Point, level: Level,
   terrain: Pick<ReturnType<typeof navigation>, 'clear' | 'routesAround'>, onGeometryChange: () => void,
 ) {
+  const geometry = fortGeometry(fort)
+  const { extent, span, thickness } = geometry
+  // Align wall ends to the grid. A legal infantry center rounds outside the inflated wall.
+  const cell = 6
+  const half = Math.ceil((extent + 2 * span) / cell)
+  const width = 2 * half + 1
+  const edge = half * cell
+  const directions = [1, -1, width, -width, width + 1, width - 1, -width + 1, -width - 1]
   const { clear: clearTerrain } = terrain
   const exterior = terrain.routesAround({ blocked, clear: clearPath, visible })
   const hp = fort.walls.map(() => fort.maxHp)
@@ -45,7 +46,7 @@ export function createSiege(
     const distance = Math.max(Math.abs(x - center.x), Math.abs(y - center.y))
     if (Math.abs(distance - extent) >= thickness / 2 + size) return false
     for (let i = 0; i < hp.length; i++) {
-      if (hp[i] && overlaps(fort.walls[i], x, y, size)) return true
+      if (hp[i] && overlaps(fort.walls[i], x, y, size, geometry)) return true
     }
     return false
   }
@@ -233,7 +234,7 @@ export function createSiege(
   function clearPath(x: number, y: number, goal: Point, size: number): boolean {
     if (moat && crossesWater(moat, x, y, goal.x, goal.y, size)) return false
     const start = { x, y }
-    return !fort.walls.some((wall, i) => hp[i] && crossesWall(wall, start, goal, size))
+    return !fort.walls.some((wall, i) => hp[i] && crossesWall(wall, start, goal, size, geometry))
   }
 
   function outside(x: number, y: number): boolean {

@@ -2,7 +2,7 @@ import { biomeFor } from '../content/biomes.ts'
 import type { Race } from '../content/races.ts'
 import { canAttack, unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
-import { bolt } from '../content/buildings.ts'
+import { bolt, reserveTrainingTicks } from '../content/buildings.ts'
 import type { SiteRecipe } from '../content/building-art.ts'
 import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { blast, fireArrow, fireTile, pulse, pulseTile } from './abilities.ts'
@@ -294,7 +294,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const { reserveFor } = battlefield.guards[i]
       if (!training[i] || reserveFor === undefined) continue
       const post = towers[reserveFor]
-      const duration = towerSpec(battlefield.race, battlefield.towers[reserveFor]).recruit?.ticks
+      const spec = towerSpec(battlefield.race, battlefield.towers[reserveFor])
+      const duration = reserveTrainingTicks(spec, battlefield.reserveTicks?.[reserveFor])
       if (!duration) continue
       const { u, v, width } = meterTile
       const top = post.barTop - 14

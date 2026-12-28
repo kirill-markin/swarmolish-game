@@ -1,3 +1,4 @@
+import { recordBattleArena } from './battle-checkpoint.ts'
 import {
   campaignCodec, campaignVersion, InvalidCampaignSave, UnsupportedCampaignSave, object,
   type CampaignProgress, type CampaignRecord, type DecodedCampaign,
@@ -6,12 +7,21 @@ import { defaultPlayerColor } from './content/player-color.ts'
 import { latestLayout } from './generation/campaign-base.ts'
 import { clearLegacyLesson, legacyLineDrawn } from './lesson.ts'
 import { openingMilestones } from './progression.ts'
+import type { UnavailableBattleArena } from './restore-battle-checkpoint.ts'
+import type { Level } from './world.ts'
 
 export { InvalidCampaignSave, UnsupportedCampaignSave, type CampaignProgress } from './campaign-codec.ts'
 
 const storeName = 'campaign'
 const slot = 'current'
 type LegacyNormalizer = (value: unknown) => unknown
+type CampaignLoad = { needs: 'legacy' | 'arena' } | {
+  initial: CampaignRecord | InvalidCampaignSave
+  malformed?: unknown
+  arena?: Level
+  arenaUnavailable?: UnavailableBattleArena
+  migratedLesson: boolean
+}
 
 // Tells the script in index.html what to paint before IndexedDB can be read. Never restore progress from it.
 export const nextScreenKey = 'swarmolish.next-screen'
@@ -166,38 +176,55 @@ function transaction<T>(db: IDBDatabase, update: (store: IDBObjectStore, record:
 export async function openCampaign(seed: number) {
   const db = await openDatabase()
   let normalizeLegacy: LegacyNormalizer | undefined
+  let arenas: typeof import('./restore-battle-checkpoint.ts') | undefined
   function load() {
-    return transaction(db, (store, record) => {
+    return transaction<CampaignLoad>(db, (store, record) => {
       if (record) {
         const value: unknown = record.value
         const legacy = isLegacySave(value)
-        if (!normalizeLegacy && legacy) return null
-        const decoded = readSave(value, normalizeLegacy)
-        if (decoded instanceof InvalidCampaignSave) {
-          if (!sameCampaignSnapshot(value, value)) throw decoded
-          return { initial: decoded, malformed: value, migratedLesson: false }
+        if (!normalizeLegacy && legacy) return { needs: 'legacy' }
+        function malformed(error: InvalidCampaignSave) {
+          if (!sameCampaignSnapshot(value, value)) throw error
+          return { initial: error, malformed: value, migratedLesson: false }
         }
+        const decoded = readSave(value, normalizeLegacy)
+        if (decoded instanceof InvalidCampaignSave) return malformed(decoded)
         let initial = decoded.campaign
+        let arena: Level | undefined
+        let arenaUnavailable: UnavailableBattleArena | undefined
+        if (initial.battleArena) {
+          if (!arenas) return { needs: 'arena' }
+          try {
+            arena = arenas.restoreBattleArena(initial.battleArena)
+          } catch (error) {
+            if (error instanceof InvalidCampaignSave) return malformed(error)
+            if (!(error instanceof arenas.UnavailableBattleArena)) throw error
+            arenaUnavailable = error
+          }
+        }
         if (decoded.rewrite) {
           // A tab with an earlier catalog may still be open on the same DB version.
           if (!legacy) initial = { ...initial, revision: nextRevision(initial.revision) }
           record.update(campaignCodec.encode(initial))
         }
-        return { initial, migratedLesson: false }
+        return { initial, arena, arenaUnavailable, migratedLesson: false }
       }
       const first = newRun(freshCampaign(seed, legacyLineDrawn()))
       store.add(campaignCodec.encode(first), slot)
       return { initial: first, migratedLesson: first.lineDrawn }
     })
   }
-  const { initial, malformed, migratedLesson } = await load().then(async first => {
-    if (first) return first
-    // Load the converter outside IndexedDB, then reread and migrate in one transaction.
-    normalizeLegacy = (await import('./legacy-campaign-save.ts')).normalizeLegacyCampaign
-    const legacy = await load()
-    if (!legacy) throw new Error('The legacy campaign converter is unavailable.')
-    return legacy
-  }).catch(error => {
+  async function loadProgress() {
+    let loaded = await load()
+    // Load code outside IndexedDB and reread the current record before any migration.
+    while ('needs' in loaded) {
+      if (loaded.needs === 'legacy') normalizeLegacy = (await import('./legacy-campaign-save.ts')).normalizeLegacyCampaign
+      else arenas = await import('./restore-battle-checkpoint.ts')
+      loaded = await load()
+    }
+    return loaded
+  }
+  const { initial, arena, arenaUnavailable, malformed, migratedLesson } = await loadProgress().catch(error => {
     db.close()
     throw error
   })
@@ -225,6 +252,8 @@ export async function openCampaign(seed: number) {
   const { runId, revision: initialRevision, ...progress } = initial
   let revision = initialRevision
   let pending = Promise.resolve()
+  let recordedLevel = arena
+  let recordedArena = progress.battleArena
 
   // Finish earlier writes in this tab before checking the revision shared by all tabs.
   function write(next: (current: CampaignRecord) => CampaignRecord): Promise<void> {
@@ -243,11 +272,13 @@ export async function openCampaign(seed: number) {
     return operation
   }
 
-  predictScreen(progress)
+  predictScreen(arenaUnavailable ? { ...progress, battle: null } : progress)
   return {
     status: 'ready' as const,
     progress,
-    save: (progress: CampaignProgress) => write(current => {
+    arena,
+    arenaUnavailable,
+    save: (progress: Omit<CampaignProgress, 'battleArena'>, level: Level | 'retain' | undefined) => write(current => {
       if (progress.seed !== current.seed || progress.layout !== current.layout) {
         throw new InvalidCampaignSave('Cannot change the seed or layout of an existing campaign.')
       }
@@ -255,7 +286,23 @@ export async function openCampaign(seed: number) {
         || (current.openingMilestone >= openingMilestones.factionLocked && progress.race !== current.race)) {
         throw new InvalidCampaignSave('Cannot undo an earned opening milestone or change a locked faction.')
       }
-      return { ...progress, runId, revision: nextRevision(current.revision) }
+      const identity = { runId, revision: nextRevision(current.revision) }
+      if (level === 'retain') {
+        if (!arenaUnavailable || !current.battleArena || progress.battle) {
+          throw new InvalidCampaignSave('There is no unavailable battlefield to retain.')
+        }
+        return { ...progress, ...identity, battle: current.battle, battleArena: current.battleArena }
+      }
+      const battle = progress.battle
+      if (Boolean(level) !== Boolean(battle && progress.race)) {
+        throw new InvalidCampaignSave('A saved battle needs a resolved battlefield and a player faction.')
+      }
+      if (!level) return { ...progress, ...identity }
+      if (level !== recordedLevel || recordedArena?.col !== battle?.col || recordedArena?.row !== battle?.row) {
+        recordedArena = recordBattleArena(progress, level)
+        recordedLevel = level
+      }
+      return { ...progress, ...identity, battleArena: recordedArena }
     }).then(() => predictScreen(progress)),
     reset: (seed: number) => write(() => resetRun(seed)).then(forgetScreen),
   }

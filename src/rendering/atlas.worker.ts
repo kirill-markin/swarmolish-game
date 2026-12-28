@@ -2,13 +2,15 @@ import { createKingdom } from '../generation/campaign.ts'
 import type { Tile } from './atlas.ts'
 import { atlasGround, fringe, maxRise } from './atlas-ground.ts'
 import { grain, paint } from './contour.ts'
+import { paintPine } from './foliage.ts'
 import { brushes, random } from './pixels.ts'
 
-function scenery(size: number, inferno: boolean) {
+function scenery(size: number, inferno: boolean, lean: number) {
   const sprite = new OffscreenCanvas(24, 26)
   const ctx = sprite.getContext('2d')
   if (!ctx) throw new Error('World map requires an OffscreenCanvas 2D context')
-  const { box, oval } = brushes(ctx)
+  const brush = brushes(ctx)
+  const { box, oval } = brush
   oval(15, 23, size + 1, 2, '#29273155')
   oval(13, 23, size - 1, 1, '#26243488')
   if (inferno) {
@@ -22,31 +24,7 @@ function scenery(size: number, inferno: boolean) {
       }
     }
   } else {
-    box(10, 17, 4, 7, '#4b3b34')
-    box(10, 17, 2, 6, '#997353')
-    for (let tier = 0; tier < 3; tier++) {
-      const base = 21 - Math.round(tier * size * .72)
-      const h = size + 4 - tier
-      const radius = size - tier - 1
-      for (let i = 0; i < h; i++) {
-        const y = base - h + i
-        const w = Math.round(radius * Math.sin(i / (h - 1) * 2.26))
-        const left = 11 - w - Number(i % 3 === 1 && i > 2)
-        const right = 12 + w - Number(i % 3 === 0)
-        const ridge = 11 + Number(i > h / 2)
-        const underside = i >= h - 2
-        box(left, y, right - left + 1, 1, underside ? '#253d35' : '#335443')
-        if (underside) {
-          box(left + 1, y, Math.max(1, w - 1), 1, '#3a5841')
-        } else {
-          box(left, y, ridge - left + 1, 1, i % 3 === 1 ? '#79994d' : '#658749')
-          if (w > 2) {
-            box(left + 1, y, 2, 1, '#8eab57')
-            box(ridge + 1, y, w - 1, 1, i % 3 === 0 ? '#4e7348' : '#43664a')
-          }
-        }
-      }
-    }
+    paintPine(brush, 12, 23, size, lean)
   }
   return ctx.getImageData(0, 0, sprite.width, sprite.height)
 }
@@ -69,8 +47,8 @@ function drawScenery(image: ImageData, depth: Int16Array, sprite: ImageData, x: 
 function painter(seed: number) {
   const world = createKingdom(seed)
   const noise = grain(seed)
-  const pines = [4, 5, 6, 7].map(size => scenery(size, false))
-  const spires = [3, 4, 5, 6].map(size => scenery(size, true))
+  const pines = [4, 5, 6, 7].flatMap(size => [-1, 1].map(lean => scenery(size, false, lean)))
+  const spires = [3, 4, 5, 6].map(size => scenery(size, true, 0))
   return (tile: Tile) => {
     const { left, top, size } = tile
     const canvas = new OffscreenCanvas(size, size)

@@ -7,7 +7,8 @@ import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
 import { lineTroops, recallLine, rememberLine } from './lesson.ts'
 import { portrait } from './roster.ts'
-import { defenderUnit, troop } from './content/creatures.ts'
+import { defenderUnit } from './content/creatures.ts'
+import { unit, unitFor } from './content/units.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { adjustDebugPoints, bindDebug } from './debug.ts'
 import { battleBearings, battlefield, createKingdom, type Location } from './generation/campaign.ts'
@@ -20,8 +21,9 @@ import { badges, badgeSize, badgeTile } from './rendering/sheet.ts'
 import { createScene } from './rendering/scene.ts'
 import { isVictory, radius, siteSpec, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
+const error = document.querySelector<HTMLElement>('#error')!
+
 function report(message: string) {
-  const error = document.querySelector<HTMLElement>('#error')!
   error.textContent = message
   error.hidden = false
 }
@@ -59,11 +61,6 @@ const hint = document.querySelector<HTMLElement>('#hint')!
 const action = document.querySelector<HTMLElement>('#action')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
-document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }, (_, i) => {
-  const soldier = portrait(scene.sheet, troop.infantry)
-  soldier.style.animationDelay = i / 4 + 's'
-  return soldier
-}))
 let rewards: Rewards = []
 let upgradePoints = 0
 const kingdom = createKingdom(newSeed())
@@ -71,13 +68,20 @@ const owned = new Map<number, Location>()
 let site = kingdom.capital
 let lastVictory = site
 const showMap = bindCampaign(kingdom, owned, train)
+const opening = document.querySelector<HTMLDialogElement>('#opening')!
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
-worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
+worker.onerror = event => {
+  if (opening.open) {
+    opening.append(error)
+    for (const button of opening.querySelectorAll<HTMLButtonElement>('[data-race]')) button.disabled = true
+  }
+  report(event.message || 'The simulation worker failed to start.')
+}
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
 const spells = bindSpells(spell => send({ type: 'cast', spell }))
-let race: Race = 'humans'
-let army = armyFor(plans[race], rewards)
+let race: Race
+let army: ReturnType<typeof armyFor>
 let selected: Tool | undefined
 let lineDrawn = recallLine()
 const teaching = () => !lineDrawn && selected !== 'eraser'
@@ -92,7 +96,7 @@ const hotbar = bindHotbar(scene.sheet, tool => {
   else send({ type: 'select', tool })
   showObjectives()
   refresh()
-})
+}, () => stop())
 
 let level: Level
 let view: View
@@ -101,13 +105,18 @@ let previous: GameSnapshot | undefined
 let current: GameSnapshot | undefined
 let received = 0
 
+function footprint(): number {
+  return selected === undefined || selected === 'eraser' ? radius : unitFor(race, selected).body.radius
+}
+
 function preview({ x, y }: Point): string {
   if (selected === 'eraser') return 'Erase'
   const dryGround = level.biome === 'inferno' ? 'Avoid lava' : 'Draw on land'
-  const blocked = obstruction(level, x, y, radius)
+  const size = footprint()
+  const blocked = obstruction(level, x, y, size)
   if (blocked) return blocked === 'water' ? dryGround : 'Draw on open ground'
   const spec = races[level.race]
-  const touches = (point: Point, size: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (size + radius) ** 2
+  const touches = (point: Point, targetRadius: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (targetRadius + size) ** 2
   const site = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteSpec(level, i).radius))
   if (site >= 0) {
     const kind = site < level.buildings.length ? level.buildings[site].kind ?? 'keep' : level.towers[site - level.buildings.length].kind ?? 'bombard'
@@ -121,18 +130,18 @@ function preview({ x, y }: Point): string {
   const { fort } = level
   if (fort) {
     const moat = moatGeometry(fort, level.buildings[fort.keep])
-    if (moat && overlapsWater(moat, x, y, radius)) return dryGround
-    if (current?.hp[fort.keep] !== 0 && protectedGround(level, x, y)) return 'Draw outside'
+    if (moat && overlapsWater(moat, x, y, size)) return dryGround
+    if (current?.hp[fort.keep] !== 0 && protectedGround(level, x, y, size)) return 'Draw outside'
   }
   return ''
 }
 
-const camera = bindCamera(canvas, () => menu.open || !campaign.hidden, next => {
+const camera = bindCamera(canvas, () => menu.open || hotbar.picking || !campaign.hidden, next => {
   view = next
   scene.pan(view)
   moved()
 }, () => stop())
-const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, send, () => {
+const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, footprint, send, () => {
   if (lineDrawn) return
   lineDrawn = true
   rememberLine()
@@ -188,11 +197,11 @@ function showObjectives() {
 function load(next: Level) {
   audio.stop()
   camera.center(next.buildings[0])
-  level = next
   army = armyFor(plans[race], rewards)
+  level = { ...next, ...army }
   spells.show(army.spells)
   resize()
-  send({ type: 'load', sessionId: ++sessionId, level: { ...level, ...army } })
+  send({ type: 'load', sessionId: ++sessionId, level })
   if (previous) recycle(previous)
   if (current) recycle(current)
   previous = current = undefined
@@ -202,7 +211,7 @@ function load(next: Level) {
   document.querySelector('#battlefield')!.textContent = 'Difficulty ' + level.number + ' · ' + spec.name + ' · ' + lands[level.biome]
   document.querySelector('#defenders')!.textContent = [...new Set(level.guards.map(({ creature }) => defenderUnit(creature, level.race).name))].join(' · ')
   count.textContent = casualties.textContent = hits.textContent = '0'
-  hotbar.show(army.roster, site.id)
+  hotbar.show(race, army.roster, site.id)
   hint.classList.remove('playing')
   menu.close()
   campaign.hidden = true
@@ -293,18 +302,18 @@ replay.onclick = () => {
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
-  if (!campaign.hidden) return
+  if (!sessionId || !campaign.hidden || hotbar.picking) return
   if (e.code === 'KeyR') reset()
   if (menu.open || e.shiftKey) return
   if (e.code === 'Escape') {
     e.preventDefault()
     openMenu()
   }
+  if (e.code === 'KeyB') hotbar.openPicker()
   spells.activate(e.code)
   const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)
   if (digit) hotbar.activate(digit[1])
 })
-window.addEventListener('resize', resize)
 
 worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (data.sessionId !== sessionId || !campaign.hidden) return recycle(data)
@@ -312,6 +321,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   previous = current
   current = data
   spells.update(data)
+  hotbar.update(data)
   if (previous && !menu.open) audio.damage(previous.impacts, data.impacts)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i].hp))
@@ -338,5 +348,26 @@ function render(time: number) {
   requestAnimationFrame(render)
 }
 
-load(battlefield(kingdom, site))
-requestAnimationFrame(render)
+function startCampaign(faction: Race) {
+  race = faction
+  document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }, (_, i) => {
+    const soldier = portrait(scene.sheet, faction, unit.worker)
+    soldier.style.animationDelay = i / 4 + 's'
+    return soldier
+  }))
+  load(battlefield(kingdom, site))
+  window.addEventListener('resize', resize)
+  requestAnimationFrame(render)
+}
+
+opening.oncancel = event => event.preventDefault()
+opening.onclose = () => {
+  if (error.parentElement === opening) document.body.append(error)
+}
+for (const faction of Object.keys(races) as Race[]) {
+  opening.querySelector<HTMLButtonElement>(`[data-race="${faction}"]`)!.onclick = () => {
+    opening.close()
+    startCampaign(faction)
+  }
+}
+opening.showModal()

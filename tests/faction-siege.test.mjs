@@ -165,7 +165,7 @@ test('medics follow and restore wounded allies on both sides of the siege', () =
   const creature = { ...sword, powers: [{ ...sword.powers[0], damage: amount, ticks: 200 }] }
   const triage = createHorde({ ...flat, guards: [{ x: 0, y: 0, creature }] }, 1)
   spawn(triage, unit.greatsword, 28, -14)
-  spawn(triage, unit.greatsword, 28, 14)
+  spawn(triage, unit.greatswordVeteran, 28, 14)
   spawn(triage, unit.medic, 65)
   until(triage, 30, frame => frame.damage.filter(hit => hit.kind === 'incoming').length === 2)
   const first = until(triage, 38, frame => frame.unitHeals.length > 0).unitHeals[0]
@@ -182,7 +182,7 @@ test('erasing a Lantern Medic’s patient after impact preserves the full interv
   const creature = { ...sword, powers: [{ ...sword.powers[0], areaRadius: 36, damage: 24, ticks: 200 }] }
   const horde = createHorde({ ...flat, guards: [{ x: 0, y: 0, creature }] }, 1)
   spawn(horde, unit.greatsword, 28, -22)
-  spawn(horde, unit.greatsword, 28, 22)
+  spawn(horde, unit.greatswordVeteran, 28, 22)
   spawn(horde, unit.medic, 65)
   const first = until(horde, 40, frame => frame.unitHeals.length > 0).unitHeals[0]
   horde.erase(first)

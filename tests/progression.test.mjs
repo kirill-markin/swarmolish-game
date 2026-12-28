@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { archer, guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
-import { effectTicks, stepMs, troopSpacing } from '../src/world.ts'
+import { unit, unitFor, unitOrder } from '../src/content/units.ts'
+import { effectTicks, stepMs, stride, troopSpacing } from '../src/world.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { armyFor, baseRanks as base, cooldown, duration, maxRank, plans, upgradeTree } from '../src/progression.ts'
+import { armyFor, baseRanks as base, cooldown, duration, maxRank, plans, prepareArmy, upgradeTree } from '../src/progression.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { enclose, extent, span } from '../src/fort.ts'
@@ -14,49 +15,126 @@ function available(node) {
   return [...(node.available ? [node.reward] : []), ...node.children.flatMap(available)]
 }
 
-test('even a debug jump starts with infantry and requires recruiting archers in the tree', () => {
+const recruit = troop => ({ kind: 'unit', troop })
+
+test('faction starters are freely drawn and the first purchase unlocks the real frontline and bow units', () => {
   for (const plan of Object.values(plans)) {
-    const rewards = []
-    const spawn = () => {
-      const horde = createHorde({ ...field, ...structuredClone(armyFor(plan, rewards)) }, 1)
-      horde.select(troop.archer)
+    const melee = recruit(unit.infantry)
+    const ranged = recruit(unit.archer)
+    const spawn = (rewards, kind) => {
+      const load = structuredClone(armyFor(plan, rewards))
+      const horde = createHorde({ ...field, ...load }, 1)
+      horde.select(kind)
       horde.spawn({ x: 120, y: 0 })
-      return horde.snapshot().data[5]
+      const frame = horde.snapshot()
+      const id = frame.data[5]
+      assert.equal(frame.unitSpecs.player[id].name, unitFor(plan.race, id).name)
+      return id
     }
-    assert.equal(spawn(), troop.infantry)
-    const choices = available(upgradeTree(plan, rewards, 1))
-    assert.deepEqual(choices, [{ kind: 'unit', troop: troop.archer }])
-    rewards.push(choices[0])
-    assert.equal(spawn(), troop.archer)
-    assert.deepEqual(available(upgradeTree(plan, rewards, 0)), [])
+    assert.equal(spawn([], unit.archer), unit.worker)
+    assert.deepEqual(available(upgradeTree(plan, [], 2)), [melee])
+    const { selected, remaining } = prepareArmy(plan, [], 2, [melee, ranged])
+    assert.deepEqual(selected, [melee, ranged])
+    assert.equal(remaining, 0)
+    for (const { troop } of selected) assert.equal(spawn(selected, troop), troop)
+    assert.deepEqual(available(upgradeTree(plan, selected, 0)), [])
   }
 })
 
-test('the same army opens different paths and a single rank unlocks the next skill', () => {
-  const rewards = [plans.humans.root.reward]
-  const paths = plan => available(upgradeTree(plan, rewards, 1)).map(r => r.id)
-  assert.deepEqual(paths(plans.humans), ['shieldWall', 'fireArrows', 'reserves', 'haste'])
-  assert.deepEqual(paths(plans.demons), ['lastBlast', 'multishot', 'march', 'fury'])
-  rewards.push({ kind: 'ability', id: 'fireArrows' })
-  assert.ok(paths(plans.humans).includes('volley'))
-  assert.ok(!paths(plans.humans).includes('multishot'))
+test('the factions teach different skills and one training rank unlocks the next skill', () => {
+  const recruits = [recruit(unit.infantry), recruit(unit.archer)]
+  const paths = (plan, rewards) => available(upgradeTree(plan, rewards, 1))
+    .filter(reward => reward.kind !== 'unit').map(reward => reward.id)
+  assert.deepEqual(paths(plans.humans, recruits), ['shieldWall', 'fireArrows', 'reserves', 'haste'])
+  assert.deepEqual(paths(plans.demons, recruits), ['lastBlast', 'multishot', 'march', 'fury'])
+  const rewards = [...recruits, { kind: 'ability', id: 'fireArrows' }]
+  assert.ok(paths(plans.humans, rewards).includes('volley'))
+  assert.ok(!paths(plans.humans, rewards).includes('multishot'))
   rewards.push({ kind: 'training', id: 'volley' })
-  assert.deepEqual(paths(plans.humans), ['shieldWall', 'volley', 'multishot', 'longbows', 'reserves', 'haste'])
+  assert.deepEqual(paths(plans.humans, rewards), ['shieldWall', 'volley', 'multishot', 'longbows', 'reserves', 'haste'])
 })
 
-test('both trees can be completed without duplicate skills or excessive ranks', () => {
+test('all 15 troops can be bought and drawn without replacing earlier ranks', () => {
   for (const plan of Object.values(plans)) {
-    const rewards = []
-    for (let count = 0; count < 36; count++) {
+    let rewards = []
+    const purchases = unitOrder.length - 1 + 8 + 2 + Object.keys(base).length * maxRank
+    for (let count = 0; count < purchases; count++) {
       const choices = available(upgradeTree(plan, rewards, 1))
       assert.ok(choices.length)
-      rewards.push(choices.at(-1))
+      for (const reward of choices) {
+        if (reward.kind !== 'unit') continue
+        const { previousRank } = unitFor(plan.race, reward.troop)
+        if (previousRank !== null) assert.ok(armyFor(plan, rewards).roster.includes(previousRank))
+      }
+      const next = prepareArmy(plan, rewards, 1, [choices.at(-1)])
+      assert.equal(next.remaining, 0)
+      rewards = next.draft
     }
     const army = armyFor(plan, rewards)
+    assert.deepEqual(army.roster, unitOrder)
     assert.equal(army.abilities.size, 8)
     assert.equal(army.spells.size, 2)
     assert.ok(Object.values(army.upgrades).every(rank => rank === maxRank))
     assert.deepEqual(available(upgradeTree(plan, rewards, 1)), [])
+    const horde = createHorde({ ...field, ...army }, 1)
+    army.roster.forEach((id, i) => {
+      horde.select(id)
+      horde.spawn({ x: 120 + 50 * (i % 3), y: 50 * (Math.floor(i / 3) - 2) })
+    })
+    const { data, count } = horde.snapshot()
+    assert.equal(count, unitOrder.length)
+    assert.deepEqual(Array.from({ length: count }, (_, i) => data[i * stride + 5]), unitOrder)
+  }
+})
+
+test('rare cooldowns follow each troop through strokes, switching tools, erasing and replay', () => {
+  const roster = [unit.worker, unit.greatsword, unit.greatswordVeteran, unit.legendary]
+  for (const playerRace of Object.keys(plans)) {
+    const level = { ...field, playerRace, roster, buildings: [{ ...field.buildings[0], maxHp: 1e6 }] }
+    const horde = createHorde(level, 1)
+    const stroke = createStroke(horde.spawn, level)
+    function strokeAt(type, x, y = 0) { stroke.sample({ type, x, y }) }
+    horde.select(unit.greatsword)
+    strokeAt('down', 0)
+    assert.deepEqual(horde.snapshot().spawnReadyAt, {})
+    strokeAt('move', 220)
+    const ready = unitFor(playerRace, unit.greatsword).spawnCooldownTicks
+    const spawned = horde.snapshot()
+    assert.equal(spawned.count, 1)
+    assert.deepEqual(spawned.spawnReadyAt, { [unit.greatsword]: ready })
+    stroke.stop()
+    horde.erase({ x: spawned.data[0], y: spawned.data[1] })
+    strokeAt('down', -180)
+    assert.equal(horde.snapshot().count, 0)
+
+    horde.select(unit.greatswordVeteran)
+    stroke.hold()
+    horde.select(unit.legendary)
+    strokeAt('down', 180)
+    horde.select(unit.worker)
+    strokeAt('down', -180, -80)
+    strokeAt('up', 180, -80)
+    assert.ok(horde.snapshot().count > 30)
+    assert.deepEqual(horde.snapshot().spawnReadyAt, {
+      [unit.greatsword]: ready,
+      [unit.greatswordVeteran]: unitFor(playerRace, unit.greatswordVeteran).spawnCooldownTicks,
+      [unit.legendary]: unitFor(playerRace, unit.legendary).spawnCooldownTicks,
+    })
+
+    horde.select(unit.greatsword)
+    for (let i = 0; i < ready - 1; i++) horde.advance()
+    const point = { x: 0, y: 150 }
+    horde.spawn(point)
+    assert.equal(horde.snapshot().spawnReadyAt[unit.greatsword], ready)
+    horde.advance()
+    horde.spawn(point)
+    assert.equal(horde.snapshot().spawnReadyAt[unit.greatsword], 2 * ready)
+
+    const replay = createHorde(level, 2)
+    replay.select(unit.greatsword)
+    assert.deepEqual(replay.snapshot().spawnReadyAt, {})
+    replay.spawn(point)
+    assert.equal(replay.snapshot().spawnReadyAt[unit.greatsword], ready)
   }
 })
 
@@ -120,6 +198,23 @@ test('training affects movement, reach and repeated impacts without changing the
   }
 })
 
+test('faction training changes only the relevant weapon lines and army movement', () => {
+  const ranks = { ...base, swords: maxRank, volley: maxRank, longbows: maxRank, march: 1 }
+  for (const playerRace of Object.keys(plans)) {
+    const { unitSpecs } = createHorde({ ...field, playerRace, upgrades: ranks }, 1).snapshot()
+    for (const id of unitOrder) {
+      const trained = unitSpecs.player[id]
+      const spec = unitFor(playerRace, id)
+      const [power] = spec.powers
+      const delay = spec.line === 'infantry' ? 2 * maxRank : spec.line === 'ranged' ? 4 * maxRank : 0
+      assert.deepEqual(trained.powers[0], { ...power, ticks: power.ticks - delay })
+      assert.equal(trained.structureRange, spec.line === 'ranged' ? power.trigger + 8 * maxRank : undefined)
+      assert.equal(trained.body.speed, spec.body.speed * 1.08)
+      assert.equal(trained.body.maxHp, spec.body.maxHp)
+    }
+  }
+})
+
 test('shields block a share of incoming hits only for infantry', () => {
   const level = { ...field, buildings: [], guards: [{ x: 0, y: 0, creature: guard }], upgrades: { ...base, shields: maxRank } }
   for (const kind of [troop.infantry, troop.archer]) {
@@ -141,7 +236,9 @@ test('longbows increase siege range but leave guard engagement unchanged', () =>
     horde.select(troop.archer)
     horde.spawn({ x: guard.behavior.aggro + 1, y: 0 })
     for (let i = 0; i < 60; i++) horde.advance()
-    return horde.snapshot()
+    const { unitSpecs, ...battle } = horde.snapshot()
+    assert.equal(unitSpecs.player[troop.archer].structureRange, bow.trigger + 8 * ranks.longbows)
+    return battle
   }
   const trained = engage(upgrades)
   assert.ok(trained.guards[0].x > 0)

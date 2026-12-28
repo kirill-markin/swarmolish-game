@@ -1,8 +1,10 @@
-import { bombard } from '../content/bombard.ts'
-import { radius, type Level, type Shell } from '../world.ts'
+import type { BattleInput } from './battle-input.ts'
+import { radius } from '../world-core.ts'
+import type { Shell } from '../world.ts'
 import type { createGrid } from './grid.ts'
 
-export function createBattery(level: Level, grid: ReturnType<typeof createGrid>) {
+export function createBattery(level: BattleInput, grid: ReturnType<typeof createGrid>) {
+  const batteries = level.towerRules.map(rule => rule.bombard)
   const ready = level.towers.map(() => 0)
   const shells: Shell[] = []
 
@@ -11,6 +13,7 @@ export function createBattery(level: Level, grid: ReturnType<typeof createGrid>)
     for (const shot of shells) {
       if (shot.impact !== tick) continue
       impacts++
+      const bombard = batteries[shot.tower]!
       const victims = grid.within(units, shot.x, shot.y, bombard.blastRadius - radius, 'body')
       victims.sort((a, b) => b - a)
       for (const i of victims) hurt(i, bombard.damage)
@@ -19,7 +22,8 @@ export function createBattery(level: Level, grid: ReturnType<typeof createGrid>)
     while (shells.length && tick - shells[0].impact >= 6) shells.shift()
 
     for (let tower = 0; tower < ready.length; tower++) {
-      if (level.towers[tower].kind || tick < ready[tower] || !hp[level.buildings.length + tower]) continue
+      const bombard = batteries[tower]
+      if (!bombard || tick < ready[tower] || !hp[level.buildings.length + tower]) continue
       const { x, y } = level.towers[tower]
       let target = -1
       let nearest = Infinity

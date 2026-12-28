@@ -2,7 +2,7 @@ import type { Race } from '../content/races.ts'
 import { bombard } from '../content/bombard.ts'
 import type { Attack } from '../content/creatures.ts'
 import { abilities } from '../progression.ts'
-import { projection } from '../world.ts'
+import { powerImpactTicks, projection } from '../world.ts'
 import { castleY } from './troop.ts'
 import { fallenGuard } from './guard.ts'
 import type { pixels } from './pixels.ts'
@@ -25,7 +25,7 @@ export function ringRow(radius: number) {
 
 export function ringFrame(tick: number, attack: Pick<Attack, 'impactTick'>) {
   const age = tick - attack.impactTick
-  if (tick < 0 || age >= 6) return -1
+  if (tick < 0 || age >= powerImpactTicks.forwardCircle) return -1
   return age < 0 ? Math.floor(3 * tick / attack.impactTick) : 3 + Math.floor(age / 2)
 }
 

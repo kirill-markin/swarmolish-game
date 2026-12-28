@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { unit, unitFor } from '../src/content/units.ts'
-import { battleBearings, battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
-import { createOpening } from '../src/generation/campaign-base.ts'
+import { battleBearings, createKingdom, frontier } from '../src/generation/campaign.ts'
+import { battlefield } from '../src/generation/level.ts'
+import { battleSetting, createOpening } from '../src/generation/campaign-base.ts'
+import { openingLevel } from '../src/generation/opening-level.ts'
 import { along, district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
 import { atlasWindow, fitAtlas, maxAtlasZoom, minAtlasZoom, previewFullZoom, previewRevealZoom, previewSwitchZoom,
   settlePreviewZoom, zoomAt, zoomTowardSettlement } from '../src/input/atlas.ts'
@@ -433,14 +435,21 @@ test('the capital funds both first-expedition recruits for either faction', () =
   }
 })
 
+test('the campaign generator rejects an unsupported layout', () => {
+  for (const layout of [undefined, '2', 3]) assert.throws(() => createKingdom(42, layout), /Unknown campaign layout/)
+})
+
 test('regional maps mix riverside towns, pass forts and farms and keep the opening approachable', () => {
   for (const seed of [0, 42, 318, 0xffffffff]) {
     const world = createKingdom(seed, 2)
     const legacy = createKingdom(seed, 1)
     const opening = createOpening(seed)
-    assert.deepEqual(opening.capital, world.capital)
-    assert.deepEqual(battleBearings(opening, opening.capital), battleBearings(world, world.capital))
-    assert.deepEqual(battleBearings(opening, opening.capital), battleBearings(legacy, legacy.capital))
+    const battle = openingLevel(seed, battleSetting(opening, opening.capital))
+    for (const kingdom of [legacy, world]) {
+      assert.deepEqual(opening.capital, kingdom.capital)
+      assert.deepEqual(battleBearings(opening, opening.capital), battleBearings(kingdom, kingdom.capital))
+      assert.deepEqual(battle, battlefield(kingdom, kingdom.capital))
+    }
     const owned = new Map()
     for (const [i, site] of world.trail.entries()) {
       assert.deepEqual(frontier(world, owned), new Set([site.id]))

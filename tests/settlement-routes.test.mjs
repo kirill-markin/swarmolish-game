@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { biomeId } from '../src/content/biomes.ts'
+import { ground } from '../src/content/ground.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit } from '../src/content/units.ts'
-import { battleBearings, battlefield, createKingdom } from '../src/generation/campaign.ts'
+import { battleBearings, createKingdom } from '../src/generation/campaign.ts'
+import { battlefield } from '../src/generation/level.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
 import { createSiege } from '../src/simulation/siege.ts'
 import { distanceToSegmentSquared, obstruction, roadDistances, pathWidth, trailWidth } from '../src/terrain.ts'
-import { radius, recruitDoor, siteSpec } from '../src/world.ts'
+import { radius, recruitDoor, siteSpec, towerSpec } from '../src/world.ts'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -20,8 +23,8 @@ test('campaign entries connect to the gate and local paths reach clear recruit d
     return { level, bearings: battleBearings(world, site) }
   })
   const lateBearings = [{ x: 1, y: 1 }, { x: .001, y: -1 }, { x: -1, y: 1 }, { x: -1, y: -1 }, { x: .01, y: 1 }, { x: 1, y: -1 }]
-  const late = generateLevel(16, 99999, { race: 'demons', biome: 'inferno', bearings: lateBearings })
-  assert.ok(late.towers.some(tower => tower.kind === 'stables'))
+  const late = generateLevel(16, 99999, { race: 'demons', biome: biomeId.inferno, bearings: lateBearings })
+  assert.ok(late.towers.some(tower => towerSpec(late.race, tower).art === 'stables'))
   for (const { level, bearings } of [...outer, { level: late, bearings: lateBearings }]) {
     const { buildings, towers, guards, terrain, width, height, fort } = level
     const sites = [...buildings, ...towers]
@@ -53,7 +56,7 @@ test('campaign entries connect to the gate and local paths reach clear recruit d
     }
     for (const home of guards.filter(g => g.reserveFor !== undefined)) {
       const size = home.creature.body.radius
-      const door = recruitDoor(towers[home.reserveFor], size)
+      const door = recruitDoor(level.race, towers[home.reserveFor], size)
       assert.ok(queue.some(i => i >= terrain.trail.length && distance(roads[i], door) < pathWidth))
       assert.equal(nav.pace(door.x, door.y), 1.4)
       assert.ok(nav.clear(door.x, door.y, home, size))
@@ -64,10 +67,10 @@ test('campaign entries connect to the gate and local paths reach clear recruit d
 })
 
 test('mill and cauldron plots stay beside production and leave walkable ground', () => {
-  for (const [race, biome] of [['humans', 'grassland'], ['demons', 'inferno']]) {
+  for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
     const level = generateLevel(42, 105, { race, biome })
     const { terrain } = level
-    const mills = level.towers.filter(tower => tower.kind === 'mill')
+    const mills = level.towers.filter(tower => towerSpec(race, tower).plot)
     assert.ok(mills.length > 0)
     assert.equal(terrain.plots.length, mills.length)
     const route = roadDistances(terrain.trail, level.width, level.height, trailWidth)
@@ -84,7 +87,7 @@ test('mill and cauldron plots stay beside production and leave walkable ground',
 })
 
 test('each faction patrol leaves the road in pursuit and resumes its route outside the full moat', () => {
-  for (const [race, biome] of [['humans', 'grassland'], ['demons', 'inferno']]) {
+  for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
     const level = generateLevel(42, 10, { race, biome })
     assert.equal(level.fort.moat, 'full')
     assert.equal(level.guards[0].patrol, undefined)
@@ -124,7 +127,7 @@ test('each faction patrol leaves the road in pursuit and resumes its route outsi
 test('a pursuing patrol can return around a building from a tile with a blocked center', () => {
   const race = 'demons'
   const generated = generateLevel(0, 1)
-  const terrain = { cells: generated.terrain.cells.map(() => 'grass'), trail: [] }
+  const terrain = { cells: generated.terrain.cells.map(() => ground.grass), trail: [] }
   const building = { x: 0, y: 0, kind: 'hut', maxHp: 4000 }
   const near = { x: -54, y: -14 }, far = { x: 4, y: -64 }
   const creature = settlementUnit(race, unit.greatsword)

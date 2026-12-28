@@ -4,15 +4,17 @@ import type { AtlasBounds } from '../input/atlas.ts'
 import { random } from '../random.ts'
 import { atlasGroundRegion } from './atlas-ground.ts'
 import { grain, paint, tone } from './contour.ts'
-import { ash, lavaColor } from './inferno.ts'
-import { treeTile } from './landscape.ts'
-import { waterColor } from './relief.ts'
+import { ash } from './inferno.ts'
+import { obstacleRow, treeTile } from './landscape-layout.ts'
+import { liquidPainters } from './relief.ts'
 import { basalt, granite } from './rock.ts'
 import { landscapeY } from './sheet.ts'
 
-const grass = [0x587836, 0x6a9140, 0x7ca647, 0x8abc4e, 0x99c353, 0xaac359]
-const road = [0x85623e, 0xab814b, 0xc4995a, 0xdcae62, 0xe7bd74]
-const cinderRoad = [0x523843, 0x6b474a, 0x875653, 0xa97056, 0xbb825f]
+const surfaces = {
+  meadow: { grass: [0x587836, 0x6a9140, 0x7ca647, 0x8abc4e, 0x99c353, 0xaac359],
+    road: [0x85623e, 0xab814b, 0xc4995a, 0xdcae62, 0xe7bd74], rock: granite },
+  cinders: { grass: ash, road: [0x523843, 0x6b474a, 0x875653, 0xa97056, 0xbb825f], rock: basalt },
+}
 export const approachRadius = 4.25
 const pixelBudget = 2_000_000
 const maxSide = 2048
@@ -43,6 +45,16 @@ export function paintPreviewFrame(world: Kingdom, requested: AtlasBounds, native
   const noise = grain(world.seed)
   const ground = atlasGroundRegion(world, noise, Math.floor(left) - 8, Math.floor(top) - 8,
     Math.ceil(right - left) + 18, Math.ceil(bottom - top) + 18)
+  const bands = world.bands.map(({ heatAbove, atlas }) => ({ heatAbove, palette: surfaces[atlas.surface] }))
+  function material(layer: keyof typeof surfaces.meadow, value: number, heat: number) {
+    let color = tone(bands[0].palette[layer], value)
+    for (let i = 1; i < bands.length; i++) {
+      const { heatAbove, palette } = bands[i]
+      const mix = .5 + 2.4 * (heat - heatAbove)
+      if (mix > 0) color = tint(color, tone(palette[layer], value), mix)
+    }
+    return color
+  }
   const canvas = new OffscreenCanvas(cols, rows)
   const ctx = canvas.getContext('2d')!
   const image = ctx.createImageData(cols, rows)
@@ -55,18 +67,18 @@ export function paintPreviewFrame(world: Kingdom, requested: AtlasBounds, native
       if (wet > 0) {
         const height = wet * 105
         const bank = ground.wetness(ix, iy - 1) * 55
-        const liquid = ground.lava(Math.round(x), Math.round(y)) ? lavaColor : waterColor
+        const liquid = liquidPainters[ground.lava(Math.round(x), Math.round(y)) ? 'lava' : 'water']
         paint(image, i, j, liquid(px, py, height, bank, noise))
         continue
       }
       const grit = noise(px, py)
       const patch = .7 * noise(px / 28, py / 21) + .55 * noise(px / 9, py / 7) + .43 * grit
-      const warmth = .5 + 2.4 * interpolate(x, y, ground.warmth)
+      const heat = interpolate(x, y, ground.warmth)
       const distance = interpolate(x, y, ground.roadDistance)
       const roadEdge = distance + .35 * patch
       if (roadEdge < approachRadius) {
         const value = 2.95 + patch - roadEdge * .23
-        paint(image, i, j, tint(tone(road, value), tone(cinderRoad, value), warmth))
+        paint(image, i, j, material('road', value, heat))
         continue
       }
       const hill = interpolate(x, y, ground.rise)
@@ -74,10 +86,10 @@ export function paintPreviewFrame(world: Kingdom, requested: AtlasBounds, native
       const light = Math.max(-1.6, Math.min(1.6, .75 * slope))
       const woods = Math.max(0, interpolate(x, y, ground.forest))
       const value = 3.2 + patch + light - woods * 1.4
-      const turf = tint(tone(grass, value), tone(ash, value), warmth)
+      const turf = material('grass', value, heat)
       const exposed = Math.max(0, Math.min(1, (hill - 15 + patch * 4) / 11)) * Math.min(1, Math.abs(slope) / 2)
       const color = exposed > 0
-        ? tint(turf, tint(tone(granite, 3.3 + light + patch), tone(basalt, 3.3 + light + patch), warmth), exposed)
+        ? tint(turf, material('rock', 3.3 + light + patch, heat), exposed)
         : turf
       paint(image, i, j, color)
     }
@@ -101,7 +113,7 @@ function drawWoodland(ctx: OffscreenCanvasRenderingContext2D, sheet: ImageBitmap
       const x = col * step + roll(step), y = row * step + roll(step)
       if (ground.wetness(x, y) > -.04 || ground.roadDistance(x, y) < 6
         || ground.forest(x, y) < .16 + roll(18) / 100 || ground.rise(x, y) > 22) continue
-      trees.push({ x, y, u: roll(30) * width, v: landscapeY + Number(ground.inferno(x, y)) * height })
+      trees.push({ x, y, u: roll(30) * width, v: landscapeY + obstacleRow(ground.biome(x, y)) })
     }
     for (const { x, y, u, v } of trees.sort((a, b) => a.y - b.y)) {
       const px = Math.round((x - left) / scale), py = Math.round((y - top) / scale)

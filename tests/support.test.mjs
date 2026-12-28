@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { outposts } from '../src/content/buildings.ts'
+import { buildingCatalogs, reserveTicks, supportRange } from '../src/content/buildings.ts'
 import { faction, guard, resolveGuard, settlementUnit, troop } from '../src/content/creatures.ts'
 import { unit } from '../src/content/units.ts'
-import { barracksDoor, reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { healing, repairInterval, supportRange } from '../src/simulation/support.ts'
+import { repairInterval } from '../src/simulation/support.ts'
 import { isVictory, recruitDoor } from '../src/world.ts'
 
 const field = { seed: 1, version: 4, number: 8, width: 640, height: 440, buildings: [], towers: [], guards: [] }
@@ -58,7 +57,7 @@ test('demolishing barracks on deployment tick cancels the reserve, but a deploye
 test('a crowded door holds the recruit inside', () => {
   const horde = createHorde({ ...camp, towers: [{ ...barracks, maxHp: 100 }] }, 3)
   advance(horde, reserveTicks - 1)
-  horde.spawn(barracksDoor(barracks, guard.body.radius))
+  horde.spawn(recruitDoor('humans', barracks, guard.body.radius))
   assert.equal(advance(horde, 30).guards[0].hp, 0)
 })
 
@@ -67,10 +66,10 @@ test('a mill holds one trained worker while its door is blocked and deploys as s
   const creature = settlementUnit('demons', unit.worker)
   const home = { x: 30, y: 75, creature, reserveFor: 0 }
   const horde = createHorde({ ...field, race: 'demons', towers: [mill], guards: [home] }, 1)
-  const { ticks } = outposts.mill.recruit
+  const { ticks } = buildingCatalogs.demons.outposts.mill[0].recruit
   assert.deepEqual(horde.snapshot().training, [ticks])
   advance(horde, ticks - 1)
-  const door = recruitDoor(mill, creature.body.radius)
+  const door = recruitDoor('demons', mill, creature.body.radius)
   horde.spawn({ x: door.x, y: door.y + 2 })
   const waiting = advance(horde, 1)
   assert.equal(waiting.guards[0].hp, 0)
@@ -86,7 +85,7 @@ test('a mill holds one trained worker while its door is blocked and deploys as s
 test('a recruit marches from the barracks to its post, and a fallen one is trained again in the same slot', () => {
   const horde = createHorde({ ...camp, towers: [{ ...barracks, maxHp: 100 }] }, 3)
   const [first] = advance(horde, reserveTicks).guards
-  const door = barracksDoor(barracks, guard.body.radius)
+  const door = recruitDoor('humans', barracks, guard.body.radius)
   assert.deepEqual([first.x, first.y, first.spawnedAt], [door.x, door.y, reserveTicks])
   const [posted] = advance(horde, 150).guards
   assert.deepEqual([posted.x, posted.y], [reserve.x, reserve.y])
@@ -225,7 +224,7 @@ test('a deployed hospital medic can reach and heal an ally after the hospital fa
   const ally = settlementUnit('humans', unit.greatsword)
   const guards = [{ x: 104, y: 60, creature: ally }, { x: 0, y: 60, creature: medic, reserveFor: 0 }]
   const horde = createHorde({ ...field, race: 'humans', towers: [hospital], guards }, 1)
-  const deployed = advance(horde, outposts.hospital.recruit.ticks)
+  const deployed = advance(horde, buildingCatalogs.humans.outposts.hospital[0].recruit.ticks)
   assert.equal(deployed.guards[1].hp, medic.body.maxHp)
   horde.spawn({ x: -36, y: 0 })
   horde.select(troop.archer)
@@ -255,7 +254,7 @@ test('a hospital heals wounded guards within range until it falls', () => {
   }
   const [hurt, healed, pulses, hits] = heal(150)
   assert.equal(pulses, 1)
-  assert.equal(healed, Math.min(400, hurt - 4 * hits + healing))
+  assert.equal(healed, Math.min(400, hurt - 4 * hits + buildingCatalogs.humans.outposts.hospital[0].support.amount))
   const [wounded, untreated, none, more] = heal(300)
   assert.equal(none, 0)
   assert.equal(untreated, wounded - 4 * more)

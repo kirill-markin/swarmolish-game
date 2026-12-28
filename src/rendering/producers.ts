@@ -1,4 +1,4 @@
-import type { Material } from '../content/buildings.ts'
+import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { arch, barrel, corner, drop, face, gabled, longhouse, outlined, pennant, roofs, shingles, siteTile, wallSurface, type Roofing } from './architecture.ts'
 import { horn } from './crests.ts'

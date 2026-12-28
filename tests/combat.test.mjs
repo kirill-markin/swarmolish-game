@@ -4,7 +4,7 @@ import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { bombard } from '../src/content/bombard.ts'
 import { faction, guard, infantry, resolveGuard, settlementUnit, troop } from '../src/content/creatures.ts'
-import { unit } from '../src/content/units.ts'
+import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
 import { reach } from '../src/rendering/bombard.ts'
@@ -18,6 +18,7 @@ import { atlasWidth, damageY } from '../src/rendering/sheet.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { unitPageHeight, unitPageWidth } from '../src/rendering/unit-sheet.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
+import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
@@ -529,12 +530,12 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
   }
 })
 
-test('the worker delivers victory and a paused reset with all three buffers in flight', { timeout: 5000 }, async t => {
+test('the worker delivers victory, a paused reset and a mixed impact with all three buffers in flight', { timeout: 5000 }, async t => {
   const url = new URL('../src/simulation/worker.ts', import.meta.url)
   const bridge = `
     import { parentPort } from 'node:worker_threads'
     globalThis.self = globalThis
-    globalThis.postMessage = (snapshot, options) => parentPort.postMessage(snapshot, options.transfer)
+    globalThis.postMessage = (message, options) => parentPort.postMessage(message, options?.transfer)
     let tick
     globalThis.setInterval = callback => { tick = callback }
     await import('${url}')
@@ -556,8 +557,13 @@ test('the worker delivers victory and a paused reset with all three buffers in f
     ...post, buildings: [{ x: 0, y: 0, maxHp: 1 }],
     guards: [{ x: -160, y: 0, creature: resolveGuard(1, 100, 26) }],
   }
+  const catalog = unitCatalogs.humans
+  const slots = [catalog.opening.frontline]
+  const input = resolveBattleInput(level, catalog, slots)
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.deepEqual(await next(), { type: 'defenses-ready' })
   worker.postMessage({ type: 'down', x: 100, y: 0 })
-  worker.postMessage({ type: 'load', sessionId: 7, level })
+  worker.postMessage({ type: 'load', sessionId: 7, level: input, paused: false })
   worker.postMessage({ type: 'down', x: 49, y: 0 })
   worker.postMessage({ type: 'stop' })
   worker.postMessage({ type: 'tick' })
@@ -576,7 +582,7 @@ test('the worker delivers victory and a paused reset with all three buffers in f
   assert.deepEqual(Array.from(win.deaths), [win.guards[0].x, win.guards[0].y, faction.enemy, win.tick, 0])
   assert.deepEqual([...win.deathPoses], [Math.fround(win.guards[0].facing), 0])
 
-  worker.postMessage({ type: 'load', sessionId: 8, level, paused: true })
+  worker.postMessage({ type: 'load', sessionId: 8, level: input, paused: true })
   worker.postMessage({ type: 'down', x: 49, y: 0 })
   worker.postMessage({ type: 'tick' })
   recycle(second)
@@ -596,4 +602,36 @@ test('the worker delivers victory and a paused reset with all three buffers in f
   assert.equal(resumed.tick, 1)
   assert.equal(resumed.count, 0)
   assert.ok(new Float32Array(resumed.data.buffer).every(value => value === 0))
+
+  recycle(reset)
+  recycle(resumed)
+  const mixed = {
+    ...settlementUnit('humans', unit.greatsword),
+    body: { ...guard.body, speed: 0 },
+    powers: [
+      { ...guard.attacks[0], damage: 1, impactTick: 2 },
+      { ...infantry.attacks[0], trigger: 24 },
+    ],
+  }
+  const mixedInput = resolveBattleInput({
+    ...level, buildings: [{ x: -220, y: 0, maxHp: 120 }], guards: [{ x: 0, y: 0, creature: mixed }],
+  }, catalog, slots)
+  worker.postMessage({ type: 'load', sessionId: 9, level: mixedInput, paused: false })
+  worker.postMessage({ type: 'down', x: 19, y: 0 })
+  worker.postMessage({ type: 'stop' })
+  worker.postMessage({ type: 'tick' })
+  const load = await next(), spawn = await next(), windup = await next()
+  assert.equal(windup.guards[0].attackTick, 0)
+  assert.equal(windup.powerImpacts, undefined)
+  for (let i = 0; i < 4; i++) worker.postMessage({ type: 'tick' })
+  recycle(load)
+  const switched = await next()
+  assert.equal(switched.tick, 5)
+  assert.equal(switched.guards[0].powerIndex, 1)
+  assert.deepEqual(switched.powerImpacts.map(({ kind, faction, tick }) => [kind, faction, tick]), [
+    ['forwardCircle', faction.enemy, 3],
+  ])
+  recycle(spawn)
+  recycle(windup)
+  recycle(switched)
 })

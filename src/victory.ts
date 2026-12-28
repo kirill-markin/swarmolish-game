@@ -1,10 +1,10 @@
 import { races, type Race } from './content/races.ts'
-import { unit, unitFor, unitOrder, type UnitId } from './content/units.ts'
+import { unitCatalogs, unitFor, type UnitSlot } from './content/units.ts'
 import type { Location } from './generation/campaign.ts'
 import { emblem } from './emblems.ts'
 import {
-  abilities, armyFor, cooldown, duration, plans, prepareArmy, rewardKey, spells, upgradeCost, upgrades,
-  type Reward, type Rewards, type TreeNode,
+  abilities, cooldown, duration, openingMilestones, plans, prepareArmy, rewardKey, spells, upgradeCost, upgrades,
+  type OpeningMilestone, type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
 import './victory.css'
@@ -64,8 +64,8 @@ function describe(race: Race, { reward, rank, limit }: TreeNode) {
 
 export function showTree(
   expedition: Readonly<{ destination: Location, start: () => void }> | undefined,
-  race: Race, rewards: Rewards, points: number, portraits: ReadonlyMap<Race, Portraits>,
-  savePurchase: (faction: Race, purchased: Rewards, balance: number) => void,
+  race: Race, rewards: Rewards, points: number, milestone: OpeningMilestone, portraits: ReadonlyMap<Race, Portraits>,
+  savePurchase: (faction: Race, purchased: Rewards, balance: number, milestone: OpeningMilestone) => void,
 ) {
   destination.hidden = !expedition
   destination.textContent = expedition ? `${expedition.destination.name} · Difficulty ${expedition.destination.difficulty}` : ''
@@ -78,6 +78,7 @@ export function showTree(
   let faction = race
   let purchased = rewards
   let unspent = points
+  let openingMilestone = milestone
   let choices: Reward[] = []
 
   function drawNode(node: TreeNode, parent: TreeNode | undefined) {
@@ -89,7 +90,7 @@ export function showTree(
     const button = document.createElement('button')
     button.className = 'node'
     button.dataset.node = key
-    const locked = parent && !parent.rank
+    const locked = parent && !parent.rank && owned < limit
     const cost = `${upgradeCost} ${upgradeCost === 1 ? 'point' : 'points'}`
     const status = selected ? cost : locked ? 'Requires ' + describe(faction, parent).name
       : owned === limit ? 'Learned' : available ? cost : `Needs ${cost}`
@@ -104,7 +105,7 @@ export function showTree(
     if (reward.kind === 'unit') {
       button.classList.add('recruit')
       const caption = document.createElement('small')
-      caption.textContent = reward.troop === unit.worker ? 'Starter' : status
+      caption.textContent = reward.troop === unitCatalogs[faction].opening.starter ? 'Starter' : status
       button.append(caption)
     } else if (locked || owned === limit) {
       button.insertAdjacentHTML('beforeend', '<i>' + emblem(locked ? 'locked' : 'owned') + '</i>')
@@ -145,31 +146,35 @@ export function showTree(
   }
 
   function drawTree(root: TreeNode, ready: boolean) {
-    const recruits = new Map<UnitId, HTMLButtonElement>()
+    const recruits = new Map<UnitSlot, HTMLButtonElement>()
     const training = document.createElement('div')
     training.className = 'training-branches'
     function visit(node: TreeNode, parent: TreeNode | undefined) {
+      if (!ready && !node.openingUnit) return
       if (node.reward.kind !== 'unit') {
-        if (ready) training.append(drawTraining(node, parent!))
+        training.append(drawTraining(node, parent!))
         return
       }
       recruits.set(node.reward.troop, drawNode(node, parent))
-      if (ready || node.reward.troop !== unit.archer) node.children.forEach(child => visit(child, node))
+      node.children.forEach(child => visit(child, node))
     }
     visit(root, undefined)
     const recruitment = document.createElement('div')
     recruitment.className = 'recruitment'
-    for (const id of unitOrder) {
-      const button = recruits.get(id)
+    for (const { slot } of unitCatalogs[faction].order) {
+      const button = recruits.get(slot)
       if (button) recruitment.append(button)
     }
     tree.replaceChildren(recruitment, training)
   }
 
   function render() {
-    const army = prepareArmy(plans[faction], purchased, unspent, choices)
+    const plan = plans[faction]
+    const { frontline, ranged } = plan.catalog.opening
+    const army = prepareArmy(plan, purchased, unspent, choices, openingMilestone)
     choices = army.selected
-    const ready = armyFor(plans[faction], purchased).roster.includes(unit.archer)
+    const ready = openingMilestone === openingMilestones.expeditionAvailable
+    const factionLocked = openingMilestone !== openingMilestones.factionChoice
     const cost = unspent - army.remaining
     balance.textContent = String(unspent)
     drawTree(army.tree, ready)
@@ -178,7 +183,8 @@ export function showTree(
     buy.textContent = cost ? `Buy · ${cost} ${cost === 1 ? 'pt' : 'pts'}` : 'Buy'
     buy.onclick = () => {
       if (!training.open || buy.disabled) return
-      savePurchase(faction, army.draft, army.remaining)
+      savePurchase(faction, army.draft, army.remaining, army.openingMilestone)
+      openingMilestone = army.openingMilestone
       purchased = army.draft
       unspent = army.remaining
       choices = []
@@ -186,14 +192,14 @@ export function showTree(
       const afterPurchase = expedition && !start.disabled ? start : close
       afterPurchase.focus()
     }
-    const melee = unitFor(faction, unit.infantry).name
-    const ranged = unitFor(faction, unit.archer).name
+    const melee = unitFor(faction, frontline).name
+    const bows = unitFor(faction, ranged).name
     prompt.textContent = !ready
-      ? `${purchased.length ? '' : 'Choose a faction. '}Recruit ${melee} and ${ranged} for your first expedition.`
+      ? `${factionLocked ? '' : 'Choose a faction. '}Recruit ${melee} and ${bows} for your first expedition.`
       : expedition && cost ? 'Buy your selected upgrades or clear the selection to start battle.'
       : army.complete ? 'All upgrades mastered' : ''
     details.replaceChildren()
-    if (purchased.length) {
+    if (factionLocked) {
       factions.textContent = races[faction].name
       factions.setAttribute('aria-label', 'Faction')
     } else {
@@ -205,7 +211,7 @@ export function showTree(
   }
 
   factions.replaceChildren()
-  if (!purchased.length) {
+  if (openingMilestone === openingMilestones.factionChoice) {
     for (const id of Object.keys(plans) as Race[]) {
       const button = document.createElement('button')
       button.dataset.race = id

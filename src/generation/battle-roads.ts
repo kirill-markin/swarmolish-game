@@ -1,6 +1,7 @@
+import { ground } from '../content/ground.ts'
 import { extent, moatGeometry, outerBank, overlapsWater, protectedGround, thickness } from '../fort.ts'
 import type { random } from '../random.ts'
-import { center, pathWidth, routes, tile, trailWidth, type Ground } from '../terrain.ts'
+import { center, pathWidth, routes, tile, trailWidth, walkable, type Ground } from '../terrain.ts'
 import { recruitDoor, siteSpec, type Level, type Point } from '../world.ts'
 import { postRadius } from './recruits.ts'
 
@@ -25,7 +26,7 @@ function roadPlanner(level: Level, clear: Clear, roll: ReturnType<typeof random>
   const centers = Array.from({ length: cols * (level.height / tile) }, (_, i) => center(level, i))
   const grids = new Map<number, Ground[]>()
   function detour(from: Point, targets: readonly Point[], size: number): Point[] | undefined {
-    const grid = grids.get(size) ?? centers.map(p => clear(p, size + 3) ? 'grass' : 'mountain')
+    const grid = grids.get(size) ?? centers.map(p => clear(p, size + 3) ? ground.grass : ground.mountain)
     grids.set(size, grid)
     const exits = new Map<number, Point>()
     function nearby(p: Point, visit: (i: number) => void): void {
@@ -33,7 +34,7 @@ function roadPlanner(level: Level, clear: Clear, roll: ReturnType<typeof random>
       for (let y = Math.max(0, row - 2); y <= row + 2 && y < level.height / tile; y++) {
         for (let x = Math.max(0, col - 2); x <= col + 2 && x < cols; x++) {
           const i = y * cols + x
-          if (grid[i] === 'grass' && straight(p, centers[i]).every(q => clear(q, size))) visit(i)
+          if (walkable(grid[i]) && straight(p, centers[i]).every(q => clear(q, size))) visit(i)
         }
       }
     }
@@ -125,7 +126,7 @@ export function battleRoads(level: Level, bearings: readonly Point[] | undefined
       paths.push(...join(front(tower, buildings.length + i), [...trail, ...paths], pathWidth + 1))
       continue
     }
-    const door = recruitDoor(tower, postRadius(reserve.creature))
+    const door = recruitDoor(level.race, tower, postRadius(reserve.creature))
     paths.push(...join({ x: reserve.x, y: reserve.y }, [...trail, ...paths], pathWidth + 1), ...straight(door, reserve))
   }
 

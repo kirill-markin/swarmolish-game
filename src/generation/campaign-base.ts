@@ -1,11 +1,17 @@
+import { biomeFor, biomeId, type BiomeProfile } from '../content/biomes.ts'
 import { interpolate } from '../contour.ts'
 import { along, ridge, shore, survey, type Road } from './road-path.ts'
 import { random } from '../random.ts'
 import type { Level, Point } from '../world.ts'
-import { generateLevel } from './level.ts'
+import type { LevelSetting } from './level-recipe.ts'
 
+export const legacyLayout = 1
 export const latestLayout = 2
-export type CampaignLayout = 1 | typeof latestLayout
+export type CampaignLayout = typeof legacyLayout | typeof latestLayout
+
+export function isCampaignLayout(value: unknown): value is CampaignLayout {
+  return value === legacyLayout || value === latestLayout
+}
 
 export type Location = Pick<Level, 'seed' | 'race' | 'biome'> & Point & {
   id: number
@@ -15,12 +21,6 @@ export type Location = Pick<Level, 'seed' | 'race' | 'biome'> & Point & {
   kind: 'Farmstead' | 'Village' | 'Town' | 'City' | 'Castle' | 'Stronghold' | 'Fortress'
   difficulty: number
 }
-
-const roots = {
-  grassland: ['Oak', 'Willow', 'Green', 'Briar', 'Wolf', 'Gold', 'Thorn', 'Moss', 'Pine', 'Fox', 'Silver', 'Raven', 'Elm', 'Stone'],
-  inferno: ['Ash', 'Grim', 'Scorch', 'Dusk', 'Black', 'Ember', 'Cinder', 'Fang', 'Doom', 'Flame', 'Iron', 'Blood', 'Night', 'Coal'],
-}
-const endings = ['ford', 'vale', 'watch', 'fall', 'moor', 'rock', 'gate', 'crest', 'hold', 'reach', 'mere', 'ridge', 'spire', 'wick']
 
 export const spacing = 152
 export const rowHeight = 144
@@ -86,23 +86,27 @@ export function gridPosition({ height, river }: Pick<ReturnType<typeof campaignR
   return best
 }
 
-export function siteName(biome: Location['biome'], roll: ReturnType<typeof random>) {
-  return roots[biome][roll(roots[biome].length)] + endings[roll(endings.length)]
+export function siteName({ roots, endings }: BiomeProfile['placeNames'], roll: ReturnType<typeof random>) {
+  return roots[roll(roots.length)] + endings[roll(endings.length)]
 }
 
 export const namingRoll = (seed: number) => random(seed ^ 0xba7148)
 
-type BattleWorld = {
+export type BattleWorld = {
   seed: number
   capital: Location
   roads: (site: Location) => Road<Pick<Location, 'id' | 'seed' | 'x' | 'y'>>[]
 }
 
+export function capitalSite(seed: number): Location {
+  const { id: biome, occupant: race, placeNames } = biomeFor(biomeId.grassland)
+  return { id: 0, col: 0, row: 0, x: 0, y: 0, seed, difficulty: 1,
+    kind: 'Farmstead', biome, race, name: siteName(placeNames, namingRoll(seed)) }
+}
+
 export function createOpening(seed: number): BattleWorld {
   const terrain = campaignRelief(seed)
-  // The opening climate curve keeps the origin in Human grassland for every seed.
-  const capital: Location = { id: 0, col: 0, row: 0, x: 0, y: 0, seed, difficulty: 1,
-    kind: 'Farmstead', biome: 'grassland', race: 'humans', name: siteName('grassland', namingRoll(seed)) }
+  const capital = capitalSite(seed)
   const id = identity(-1, 0), nextSeed = mix(seed ^ id)
   const village = { id, seed: nextSeed, ...gridPosition(terrain, -1, 0, nextSeed) }
   const road = survey(capital, village, terrain.height, terrain.river, 20)
@@ -116,6 +120,6 @@ export function battleBearings(world: Pick<BattleWorld, 'roads'>, site: Location
   })
 }
 
-export function battlefield(world: Pick<BattleWorld, 'roads'>, site: Location) {
-  return generateLevel(site.seed, site.difficulty, { biome: site.biome, race: site.race, bearings: battleBearings(world, site) })
+export function battleSetting(world: Pick<BattleWorld, 'roads'>, site: Location): LevelSetting {
+  return { biome: site.biome, race: site.race, bearings: battleBearings(world, site) }
 }

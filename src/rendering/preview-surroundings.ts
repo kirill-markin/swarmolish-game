@@ -1,8 +1,8 @@
-import { outerBank } from '../fort.ts'
+import { fortGeometry } from '../fort.ts'
 import { interpolate } from '../contour.ts'
 import { battleBearings, type Kingdom, type Location } from '../generation/campaign.ts'
 import { along } from '../generation/roads.ts'
-import { projection, siteSpec, type Level, type Point } from '../world.ts'
+import { projection, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
 import { atlasGround } from './atlas-ground.ts'
 import { grain } from './contour.ts'
 
@@ -61,11 +61,13 @@ export function previewCoverage(world: Kingdom, site: Location, level: Level, sc
   const ground = atlasGround(world, grain(world.seed), {
     left: Math.floor(site.x) - radius, top: Math.floor(siteY) - radius, size: 2 * radius + 2,
   })
-  const foundations = [...level.buildings, ...level.towers].map(({ x, y }, index) => {
-    const { radius, height } = siteSpec(level, index)
+  const foundations = [...level.buildings, ...level.towers].map((site, index) => {
+    const { x, y } = site
+    const { radius, height } = siteFootprint(site, siteSpec(level, index))
     return { x, y: y * projection - height * .27, rx: radius + 32, ry: height * .64 + 26 }
   })
   const keep = level.fort && level.buildings[level.fort.keep]
+  const { outerBank } = fortGeometry(level.fort)
   const bank = level.fort?.moat ? outerBank + 28 : outerBank - 12
   const fieldWidth = level.width / 2, fieldHeight = level.height * projection / 2
   return ({ x, y }: Point) => {

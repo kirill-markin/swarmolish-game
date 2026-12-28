@@ -11,13 +11,13 @@ A new player should be able to draw troops within these times.
 ## Loading order
 
 1. [The page](../index.html) paints the faction chooser or the predicted screen before the entry script runs. It starts downloading the font and the capital scenery. A capital save also predicts which starter sheet to prefetch.
-2. [The entry script](../src/main.ts) checks IndexedDB, starts the simulation worker, and loads the chosen Peasant or Imp sheet. Later battles download scenery and unit sheets for the races on the field. The capital battle needs only an opening road from the campaign generator. The rest of the map loads in the background or when a later campaign resumes. Restoring the world map does not start a battle.
+2. [The entry script](../src/main.ts) checks IndexedDB, starts the simulation worker, and loads the chosen Peasant or Imp sheet. The capital uses the shared [difficulty-one recipe](../src/generation/opening-level.ts) and its seeded approach road. Later battles prepare the full settlement generator and load scenery and unit sheets for the races on the field. A recorded arena uses its saved layout directly. Restoring the world map does not start a battle.
 3. The first battle appears over a [plain ground](../src/rendering/sketch.ts). The first frame lets the ground painter and impact synthesis start. The painted ground fades in when it is ready.
-4. The [warm-up](../src/warm-up.ts) loads the other screens, sprite sheets and sounds in the background and prepares the likely next battle. The [battle results](../src/battle-result.ts) and [upgrade tree](../src/victory.ts) build their dialogs from these deferred modules. A cold transition uploads the same texture strips across frames and switches battles once the textures are ready. Warm-up waits whenever frames slow down.
+4. The [warm-up](../src/warm-up.ts) loads the other screens, sprite sheets and sounds in the background and prepares the likely next battle. It loads the optional worker defenses for battles with forts, towers or guards. A direct transition to one of these battles prepares the same module alongside its sprites. The [battle results](../src/battle-result.ts) and [upgrade tree](../src/victory.ts) build their dialogs from these deferred modules. A cold transition uploads the same texture strips across frames and switches battles once the textures are ready. Warm-up waits whenever frames slow down.
 
 ## Size budget
 
-[The build check](../scripts/budget.ts) counts the page, its styles and font, the entry script and its static imports, the simulation worker, the shared scenery and one starter sheet for each opening. The limit is 135 kB per faction. The startup code includes both factions’ unit rules, combat powers and shared terrain generation. Keep the ground painter, impact synthesis, map, upgrades and full unit sheets out of the measured opening.
+[The build check](../scripts/budget.ts) counts the page, its styles and font, the entry script, the simulation worker, their static imports, the shared scenery and one starter sheet for each opening. The limit is 135 kB per faction. The startup code includes both factions’ unit rules, combat powers and shared terrain generation. Keep the ground painter, impact synthesis, map, upgrades and full unit sheets out of the measured opening.
 
 ## Measuring
 

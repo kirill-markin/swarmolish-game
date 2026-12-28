@@ -1,3 +1,5 @@
+import { biomeId } from '../src/content/biomes.ts'
+import { ground } from '../src/content/ground.ts'
 import { guard, infantry, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose } from '../src/fort.ts'
@@ -28,7 +30,7 @@ const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }
 const fort = enclose(keep, 0, 36, 20)
 const level: Level = {
-  seed: 42, version: 2, race: 'humans', biome: 'grassland', number: 1, width: 552, height: 360, fort,
+  seed: 42, version: 2, race: 'humans', biome: biomeId.grassland, number: 1, width: 552, height: 360, fort,
   buildings: [keep], towers: [{ x: 180, y: 0, maxHp: 120 }], guards: [{ x: -160, y: 0, creature: guard }],
 }
 async function show(battle: Level) {
@@ -191,9 +193,9 @@ for (const kind of kinds) {
 }
 
 const woodland = { ...level, width: 456, fort: undefined }
-const cells = new Array<Ground>(woodland.width * woodland.height / tile ** 2).fill('grass')
-cells[cellAt(woodland, -114, -30)] = 'tree'
-cells[cellAt(woodland, 102, -102)] = 'mountain'
+const cells = new Array<Ground>(woodland.width * woodland.height / tile ** 2).fill(ground.grass)
+cells[cellAt(woodland, -114, -30)] = ground.tree
+cells[cellAt(woodland, 102, -102)] = ground.mountain
 await show({ ...woodland, terrain: { cells, trail: [] } })
 check('tree canopy', -114, -40, friendly, 'infantry', 6, empty)
 check('tree guard', -114, -40, enemy, 'guard', 12, empty)
@@ -218,14 +220,14 @@ function canopy(y: number) {
   return pixels
 }
 const isolated = cells.slice()
-isolated[cellAt(woodland, 102, -102)] = 'grass'
+isolated[cellAt(woodland, 102, -102)] = ground.grass
 await show({ ...woodland, terrain: { cells: isolated, trail: [] } })
 scene.draw(view, empty, empty, 1, 0)
 const crown = canopy(-30)
 const forest = canopy(-174)
 const edgeCells = isolated.slice()
-edgeCells[cellAt(woodland, -114, -30)] = 'grass'
-edgeCells[cellAt(woodland, -114, -174)] = 'tree'
+edgeCells[cellAt(woodland, -114, -30)] = ground.grass
+edgeCells[cellAt(woodland, -114, -174)] = ground.tree
 await show({ ...woodland, terrain: { cells: edgeCells, trail: [] } })
 scene.draw(view, empty, empty, 1, 0)
 const overlap = canopy(-174)
@@ -237,7 +239,8 @@ for (let i = 0; i < crown.length; i += 4) {
 }
 if (!covered) failures.push('No distinct overlapping canopy pixels')
 
-const inferno = { ...woodland, biome: 'inferno' as const, terrain: { cells, trail: [] } }
+const infernalCells = cells.map(cell => cell === ground.grass ? ground.ash : cell === ground.tree ? ground.needle : cell)
+const inferno = { ...woodland, biome: biomeId.inferno, terrain: { cells: infernalCells, trail: [] } }
 await show(inferno)
 check('behind basalt needles', -114, -40, friendly, 'infantry', 6, empty)
 check('in front of basalt needles', -114, -20, null, 'archer', 12, empty)
@@ -252,13 +255,13 @@ await setSheet(humans)
 await show({ ...inferno, race: 'humans' })
 if (pixel(empty, 0, 0, 18).join() !== humanGate.join()) failures.push('Human keep did not return')
 
-const hill = new Array<Ground>(cells.length).fill('grass')
+const hill = new Array<Ground>(cells.length).fill(ground.grass)
 for (let x = -138; x <= -78; x += tile) {
   for (let y = 30; y <= 102; y += tile) {
-    hill[cellAt(woodland, x, y)] = y === 30 || y === 102 || x === -138 || x === -78 ? 'cliff' : 'high'
+    hill[cellAt(woodland, x, y)] = y === 30 || y === 102 || x === -138 || x === -78 ? ground.cliff : ground.high
   }
 }
-hill[cellAt(woodland, -90, 30)] = 'slope'
+hill[cellAt(woodland, -90, 30)] = ground.slope
 const plateau = { ...woodland, terrain: { cells: hill, trail: [] } }
 await show(plateau)
 check('behind crest', -114, 18, friendly, 'infantry', 6, empty)
@@ -283,15 +286,15 @@ const surface = () => {
 }
 const clear = surface()
 const grove = hill.slice()
-grove[cellAt(woodland, -114, 18)] = 'tree'
+grove[cellAt(woodland, -114, 18)] = ground.tree
 await show({ ...woodland, terrain: { cells: grove, trail: [] } })
 if (surface() !== clear) failures.push('Tree shadow on the crest')
 if (pixel(empty, -114, 18, 1)[3]) failures.push('Tree trunk in front of the crest')
 if (!readPixel(-114, 18, 18)[3]) failures.push('Missing tree above the crest')
 
-const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill('grass')
-backdrop[cellAt(level, -126, -90)] = 'mountain'
-backdrop[cellAt(level, -150, 114)] = 'tree'
+const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill(ground.grass)
+backdrop[cellAt(level, -126, -90)] = ground.mountain
+backdrop[cellAt(level, -150, 114)] = ground.tree
 await show({ ...level, terrain: { cells: backdrop, trail: [] } })
 
 samples.push(-126, -102, 0, 0, -1, troop.infantry, -153, 100, 0, 0, -1, troop.archer, -119, 124, 0, 0, -1, troop.infantry)

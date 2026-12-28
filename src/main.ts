@@ -1,42 +1,54 @@
-import { lands, races, type Race } from './content/races.ts'
-import { adjustDebugPoints, armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
+import { biomeFor } from './content/biomes.ts'
+import { buildingCatalogs } from './content/buildings.ts'
+import { grounds } from './content/ground.ts'
+import { materialAt } from './content/materials.ts'
+import { races, type Race } from './content/races.ts'
+import { adjustDebugPoints, armyFor, openingMilestones, plans, victoryPoints, type Rewards } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
 import { lazy, LoadError } from './lazy.ts'
 import { createWarmUp, type Calm } from './warm-up.ts'
 import type { BattleOutcome } from './battle-result.ts'
 import type { WorldMap } from './campaign.ts'
 import type { DebugWindow } from './debug.ts'
-import { CampaignConflict, freshCampaign, openCampaign } from './campaign-save.ts'
+import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
 import { LegacyLessonCleanupError, legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
-import { unit, unitFor } from './content/units.ts'
+import { unitCatalogs, unitFor } from './content/units.ts'
 import { bindHotbar } from './input/hotbar.ts'
-import { battleBearings, battlefield, createOpening, type Location } from './generation/campaign-base.ts'
-import { generateLevel } from './generation/level.ts'
+import { battleBearings, battleSetting, createOpening, type BattleWorld, type Location } from './generation/campaign-base.ts'
+import { openingLevel } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
 import { bindCamera } from './input/camera.ts'
 import { bindBrush, type BrushPreview } from './input/brush.ts'
 import { bindBattleAudio } from './battle-audio.ts'
 import { badges, badgeSize, badgeTile } from './rendering/sheet.ts'
+import { obstacleRow } from './rendering/landscape-layout.ts'
 import { holdGround, prepareGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
-import { portraitSize, starterFrames } from './rendering/unit-sheet.ts'
-import { isVictory, radius, siteSpec, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { portraitSize } from './rendering/unit-sheet.ts'
+import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
+import { bindSimulation } from './simulation/worker-client.ts'
+import { needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
+import { isVictory, radius, siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
 // Another attempt can clear a failed load. Any other error stays until the page reloads.
 let failedLoad = false
-function report(reason: Error | string) {
+function report(reason: Error | string, retry?: () => void) {
   const retryable = reason instanceof LoadError
   if (retryable && !error.hidden && !failedLoad) return
   failedLoad = retryable
-  error.textContent = reason instanceof Error ? reason.message : reason
+  error.querySelector('#error-message')!.textContent = reason instanceof Error ? reason.message : reason
+  const retryButton = error.querySelector<HTMLButtonElement>('#retry-battle')!
+  retryButton.onclick = retry ?? null
+  retryButton.hidden = !retry
   document.querySelector('#opening[open]')?.append(error)
   error.hidden = false
+  if (retry) retryButton.focus()
 }
 function hideFailedLoad() {
   if (!failedLoad) return
@@ -71,7 +83,7 @@ function showSaveStatus(message: string, state: 'pending' | 'saved' | 'error') {
     notice.textContent = message
   }
   if (state === 'saved' && message) {
-    hideSaved = window.setTimeout(() => showSaveStatus('', 'saved'), 2500)
+    hideSaved = window.setTimeout(() => unavailableArena ? showUnavailableArena() : showSaveStatus('', 'saved'), 2500)
   }
 }
 
@@ -87,7 +99,8 @@ function temporaryCampaign(seed: number) {
 const seed = newSeed()
 const campaignStore = await openCampaign(seed).catch(error => {
   console.error('Cannot open campaign progress.', { error })
-  showSaveStatus('Campaign saves are unavailable. This session’s progress will be lost on reload.', 'error')
+  showSaveStatus(error instanceof UnsupportedCampaignSave
+    ? error.message : 'Campaign saves are unavailable. This session’s progress will be lost on reload.', 'error')
 })
 if (campaignStore?.status === 'invalid') {
   console.error('Cannot read campaign progress.', { error: campaignStore.error })
@@ -95,15 +108,24 @@ if (campaignStore?.status === 'invalid') {
 }
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const progress = storage?.progress ?? temporaryCampaign(seed)
+let unavailableArena = storage?.arenaUnavailable
+function showUnavailableArena() {
+  showSaveStatus('The saved battle needs a compatible defender. You can withdraw from it in the menu or start a new battle.', 'error')
+}
+if (unavailableArena) {
+  console.warn('Cannot resume the saved battlefield.', { error: unavailableArena })
+  showUnavailableArena()
+}
 
 let rewards: Rewards = progress.rewards
+let openingMilestone = progress.openingMilestone
 let upgradePoints = progress.points
 const loadKingdom = lazy('campaign layout', async () =>
   (await import('./generation/campaign.ts')).createKingdom(progress.seed, progress.layout))
 const existingKingdom = progress.owned.length ? await loadKingdom() : undefined
 let kingdom = existingKingdom ?? createOpening(progress.seed)
 function restoreSite({ col, row }: Pick<Location, 'col' | 'row'>): Location {
-  const restored = existingKingdom ? existingKingdom.at(col, row) : kingdom.capital
+  const restored = existingKingdom ? existingKingdom.at(col, row) : col === 0 && row === 0 ? kingdom.capital : undefined
   if (!restored) throw new Error(`The saved settlement at ${col},${row} is missing from this campaign layout.`)
   return restored
 }
@@ -113,24 +135,47 @@ const owned = new Map(progress.owned.map(coordinates => {
 }))
 let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle ? restoreSite(progress.battle) : kingdom.capital
+// The build supplies the hashed module path for retries after a failed import.
+declare const __SWARMOLISH_LEVEL_CHUNK__: string
+let levelImportFailures = 0
+const loadLevels = lazy('battlefield generator', () => {
+  const path = typeof __SWARMOLISH_LEVEL_CHUNK__ === 'string' ? __SWARMOLISH_LEVEL_CHUNK__ : './generation/level.ts'
+  const loading: Promise<typeof import('./generation/level.ts')> = levelImportFailures
+    ? import(/* @vite-ignore */ path + '?retry=' + levelImportFailures)
+    : import('./generation/level.ts')
+  return loading.catch(reason => {
+    levelImportFailures++
+    throw reason
+  })
+})
+
 // Prepared battles and replays share the level so its painted ground is reused.
 const battles = new Map<number, Level>()
-function battleAt(destination: Location) {
-  const level = battles.get(destination.id) ?? battlefield(kingdom, destination)
-  battles.set(destination.id, level)
-  return level
+async function battleAt(world: BattleWorld, destination: Location, ready: () => void | Promise<void>): Promise<Level> {
+  const { id, seed } = destination
+  const cached = battles.get(id)
+  if (cached) return cached
+  let next: Level
+  if (id === world.capital.id) {
+    next = openingLevel(seed, battleSetting(world, destination))
+  } else {
+    const { battlefield } = await loadLevels()
+    await ready()
+    next = battles.get(id) ?? battlefield(world, destination)
+  }
+  battles.set(id, next)
+  return next
 }
-const restored = progress.battle ? battleAt(site) : undefined
+let activeBattle = storage?.arena && { siteId: site.id, arena: storage.arena }
 
-let worker: Worker
+let simulation: ReturnType<typeof bindSimulation>
 function startSimulation() {
-  if (worker) return
-  worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
-  worker.onerror = event => {
+  if (simulation) return simulation
+  const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
+  return simulation = bindSimulation(worker, receive, event => {
     if (opening.open) for (const button of factionButtons) button.disabled = true
     report(event.message || 'The simulation worker failed to start. Reload the page to try again.')
-  }
-  worker.onmessage = receive
+  })
 }
 // A failure here is repeated, and shown, when the player needs the result.
 const warnInAdvance = (reason: unknown) => console.warn('Cannot prepare a screen in advance.', { reason })
@@ -179,7 +224,7 @@ const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
 const opening = document.querySelector<HTMLDialogElement>('#opening')!
 const factionButtons = [...opening.querySelectorAll<HTMLButtonElement>('[data-race]')]
-const send = (cmd: GameCommand) => worker.postMessage(cmd)
+const send = (cmd: GameCommand) => simulation.send(cmd)
 
 const spells = bindSpells(spell => {
   if (!battleBlocked()) send({ type: 'cast', spell })
@@ -231,23 +276,21 @@ function trainingBucket(ticks: number | undefined): number | undefined {
 
 function preview({ x, y }: Point): BrushPreview {
   if (selected === 'eraser') return 'Erase'
-  const dryGround = level.biome === 'inferno' ? 'Avoid lava' : 'Draw on land'
   const size = footprint()
   const blocked = obstruction(level, x, y, size)
-  if (blocked) return blocked === 'water' ? dryGround : 'Draw on open ground'
-  const spec = races[level.race]
+  if (blocked) return (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? 'Draw on open ground'
   const touches = (point: Point, targetRadius: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (targetRadius + size) ** 2
-  const site = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteSpec(level, i).radius))
+  const site = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteFootprint(p, siteSpec(level, i)).radius))
   if (site >= 0) {
-    const kind = site < level.buildings.length ? level.buildings[site].kind ?? 'keep' : level.towers[site - level.buildings.length].kind ?? 'bombard'
+    const building = siteSpec(level, site).name
     const protectedSite = level.fort?.keep === site
     const reserve = site < level.buildings.length ? -1 : level.guards.findIndex(home => home.reserveFor === site - level.buildings.length)
-    if (reserve < 0) return spec.buildings[kind] + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
+    if (reserve < 0) return building + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
     const name = defenderUnit(level.guards[reserve].creature, level.race).name
     const bucket = trainingBucket(current?.training[reserve])
     const state = bucket === undefined ? 'training' : bucket === -1 ? 'exit blocked'
       : bucket === 0 ? 'deployed' : `${bucket}s left`
-    return { action: `${spec.buildings[kind]} · ${name} · ${state}`, reserve }
+    return { action: `${building} · ${name} · ${state}`, reserve }
   }
   if (current) {
     const index = current.guards.findIndex((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))
@@ -256,7 +299,9 @@ function preview({ x, y }: Point): BrushPreview {
   const { fort } = level
   if (fort) {
     const moat = moatGeometry(fort, level.buildings[fort.keep])
-    if (moat && overlapsWater(moat, x, y, size)) return dryGround
+    if (moat && overlapsWater(moat, x, y, size)) {
+      return grounds[biomeFor(level.biome).landscape.liquid].brushHint ?? 'Draw on open ground'
+    }
     if (current?.hp[fort.keep] !== 0 && protectedGround(level, x, y, size)) return 'Draw outside'
   }
   return ''
@@ -292,9 +337,9 @@ const { stop, refresh, moved, hoveredReserve } = bindBrush(canvas, battleBlocked
 const development = import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false'
 let debug: DebugWindow | undefined
 const debugWindow = lazy('debug window', async () => {
-  const { bindDebug } = await import('./debug.ts')
+  const [{ bindDebug }, { generateLevel }] = await Promise.all([import('./debug.ts'), loadLevels()])
   debug = bindDebug(development, {
-    getLevel: () => level, jump, replay: reset,
+    getLevel: () => level, jump: number => load(generateLevel(level.seed, number)), replay: reset,
     regenerate: () => load(generateLevel(newSeed(), level.number)),
     change: setting => {
       const bearings = level.seed === site.seed && level.number === site.difficulty ? battleBearings(kingdom, site) : undefined
@@ -332,19 +377,25 @@ const warmUp = createWarmUp({
 }, warnInAdvance)
 
 async function loadPortraits(faction: Race): Promise<Portraits> {
-  return { bitmap: await loadSheet(`${faction}-portraits`), x: 0, y: 0 }
+  return { race: faction, bitmap: await loadSheet(`${faction}-portraits`), starter: false }
 }
 
 async function battleArt(next: Level, faction: Race, calm: Calm) {
-  const starter = next === battles.get(kingdom.capital.id) && !rewards.length
-  const scenery = loadSheet(starter ? 'first' : next.race)
+  const { id, race: defender, biome } = kingdom.capital
+  const openingArena = next === battles.get(id) || (activeBattle?.siteId === id && next === activeBattle.arena)
+  const starter = openingArena && !rewards.length
+  const openingScenery = starter && next.race === defender && !needsDefenses(next)
+    && obstacleRow(next.biome) === obstacleRow(biome)
+    && next.buildings.every(({ buildingId, material }) => buildingCatalogs[defender].strongholds.hut
+      .some(spec => spec.contentId === buildingId && materialAt(spec.materialSchedule, 1) === material))
+  const scenery = loadSheet(openingScenery ? 'first' : next.race)
   const attacker = loadUnits(faction, starter)
   const units = Promise.all([
     attacker,
     next.guards.length && next.race !== faction ? loadUnits(next.race, false) : undefined,
   ]).then(([player, enemy]) => enemy ? [player, enemy] : [player])
   const portraits = starter ? attacker.then(({ bitmap }): Portraits => ({
-    bitmap, x: starterFrames.portraitX - unit.worker * portraitSize, y: starterFrames.height,
+    race: faction, bitmap, starter: true,
   })) : loadPortraits(faction)
 
   let preparing = true
@@ -370,15 +421,18 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
 }
 
 async function prepareBattle(destination: Location, faction: Race, calm: Calm): Promise<void> {
-  const next = battleAt(destination)
+  const world = await loadKingdom()
+  await calm()
+  const next = await battleAt(world, destination, calm)
   const ground = prepareGround(next).catch(warnInAdvance)
-  await battleArt(next, faction, calm)
-  await ground
-}
-
-function recycle(snapshot: GameSnapshot) {
-  const buffer = snapshot.data.buffer
-  worker.postMessage({ type: 'recycle', buffer }, [buffer])
+  const art = battleArt(next, faction, calm)
+  try {
+    await Promise.all([art, needsDefenses(next) && startSimulation().prepareDefenses(), ground])
+  } catch (reason) {
+    // This pass has one calm-frame continuation. Finish pending art before the next step can use it.
+    await Promise.allSettled([art])
+    throw reason
+  }
 }
 
 function resize() {
@@ -411,21 +465,33 @@ function showObjectives() {
   objective.textContent = tip.detail
 }
 
-type BattleArt = Awaited<ReturnType<typeof battleArt>>
+type PreparedBattle = Readonly<{
+  art: Awaited<ReturnType<typeof battleArt>>
+  army: ReturnType<typeof armyFor>
+  input: BattleInput
+}>
 
-async function requestBattle(next: Level, faction: Race, commit: (art: BattleArt) => void): Promise<boolean> {
+async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Level>, faction: Race,
+  commit: (next: Level, battle: PreparedBattle) => void): Promise<boolean> {
   hideFailedLoad()
   const request = beginRequest()
   const { signal } = request
   const cancelled = new Promise<undefined>(resolve => signal.addEventListener('abort', () => resolve(undefined), { once: true }))
   try {
-    startSimulation()
-    const art = await Promise.race([cancelled, battleArt(next, faction, async () => {
+    const next = await Promise.race([cancelled, source(signal)])
+    if (!next || signal.aborted) return false
+    const worker = startSimulation()
+    const art = battleArt(next, faction, async () => {
       await new Promise(requestAnimationFrame)
       signal.throwIfAborted()
-    })])
-    if (!art || signal.aborted) return false
-    commit(art)
+    })
+    const prepared = needsDefenses(next) ? Promise.all([art, worker.prepareDefenses()]).then(([art]) => art) : art
+    const ready = await Promise.race([cancelled, prepared])
+    if (!ready || signal.aborted) return false
+    const plan = plans[faction]
+    const currentArmy = armyFor(plan, rewards)
+    const input = resolveBattleInput({ ...next, ...currentArmy }, plan.catalog, currentArmy.roster)
+    commit(next, { art: ready, army: currentArmy, input })
     return true
   } catch (reason) {
     if (!signal.aborted) throw reason
@@ -438,22 +504,36 @@ async function requestBattle(next: Level, faction: Race, commit: (art: BattleArt
 async function load(next: Level) {
   const faction = race
   if (!faction) throw new Error('Choose a faction before starting a battle.')
-  return requestBattle(next, faction, art => showBattle(next, art, faction))
+  return requestBattle(() => next, faction, showBattle)
 }
 
-function showBattle(next: Level, { scenery, units, portraits }: BattleArt, faction: Race) {
+const settlementSource = (destination: Location) => (signal: AbortSignal) =>
+  battleAt(kingdom, destination, () => signal.throwIfAborted())
+
+async function restoreBattle(destination: Location, arena: Level | undefined, faction: Race) {
+  try {
+    await requestBattle(arena ? () => arena : settlementSource(destination), faction, arena ? showBattle : enterBattle)
+  } catch (reason) {
+    if (!(reason instanceof LoadError)) throw reason
+    report(new LoadError('Could not load your saved battle.', { cause: reason }), () => void restoreBattle(destination, arena, faction))
+  }
+}
+
+function showBattle(next: Level, { art: { scenery, units, portraits }, army: currentArmy, input }: PreparedBattle) {
+  const faction = currentArmy.playerRace
   scene.setSheet(scenery)
   for (const page of units) scene.setUnits(page)
   audio.stop()
   camera.center(next.buildings[0])
   if (army?.playerRace !== faction) {
+    const { starter } = unitCatalogs[faction].opening
     document.querySelector('#demo div')!.replaceChildren(...Array.from({ length: lineTroops }, (_, i) => {
-      const soldier = portrait(portraits, unit.worker)
+      const soldier = portrait(portraits, starter)
       soldier.style.animationDelay = i / 4 + 's'
       return soldier
     }))
     icon.clearRect(0, 0, portraitSize, portraitSize)
-    icon.drawImage(portrait(portraits, unit.worker), 0, 0)
+    icon.drawImage(portrait(portraits, starter), 0, 0)
   }
   for (const { badge, emblem } of supports) {
     const { u, v } = badgeTile(badge)
@@ -461,7 +541,7 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
     ctx.clearRect(0, 0, badgeSize, badgeSize)
     ctx.drawImage(scenery, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
   }
-  army = armyFor(plans[faction], rewards)
+  army = currentArmy
   level = next
   drawn = false
   canvas.inert = true
@@ -473,13 +553,13 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
   outcome = undefined
   sessionId++
   workerPaused = battleBlocked()
-  send({ type: 'load', sessionId, level: { ...level, ...army }, paused: workerPaused })
-  if (previous) recycle(previous)
-  if (current) recycle(current)
+  send({ type: 'load', sessionId, level: input, paused: workerPaused })
+  if (previous) simulation.recycle(previous)
+  if (current) simulation.recycle(current)
   previous = current = undefined
   battleTitle.textContent = site.name
   const spec = races[level.race]
-  document.querySelector('#battlefield')!.textContent = 'Difficulty ' + level.number + ' · ' + spec.name + ' · ' + lands[level.biome]
+  document.querySelector('#battlefield')!.textContent = 'Difficulty ' + level.number + ' · ' + spec.name + ' · ' + biomeFor(level.biome).name
   document.querySelector('#defenders')!.textContent = [...new Set(level.guards.map(({ creature }) => defenderUnit(creature, level.race).name))].join(' · ')
   count.textContent = casualties.textContent = hits.textContent = '0'
   hotbar.show(faction, army.roster, site.id, portraits)
@@ -489,10 +569,6 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
 
 function reset() {
   return load(level)
-}
-
-function jump(number: number) {
-  load(generateLevel(level.seed, number))
 }
 
 function showPoints() {
@@ -508,18 +584,23 @@ function saveProgress(battle: Location | null) {
   const saving = ++latestSave
   showSaveStatus('Saving campaign… Wait before reloading.', 'pending')
   const coordinates = ({ col, row }: Location) => ({ col, row })
-  void storage.save({
-    seed: kingdom.seed, layout: progress.layout, points: upgradePoints, rewards, race, playerColor: progress.playerColor, lineDrawn,
+  const arena = battle && activeBattle?.siteId === battle.id ? activeBattle.arena : undefined
+  const saved = storage.save({
+    seed: kingdom.seed, layout: progress.layout, points: upgradePoints, rewards, race,
+    playerColor: progress.playerColor, openingMilestone, lineDrawn,
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
-  }).then(() => {
+  }, !battle && unavailableArena ? 'retain' : arena).then(() => {
     if (saving === latestSave) showSaveStatus('Campaign saved.', 'saved')
+    return true
   }, error => {
     console.error('Cannot save campaign progress.', { error })
-    if (saving !== latestSave) return
+    if (saving !== latestSave) return false
     showSaveStatus(error instanceof CampaignConflict
       ? 'Campaign data changed in another tab or was cleared. Reload to continue saving.'
-      : 'Campaign progress could not be saved. Check your browser’s site data settings.', 'error')
+      : error instanceof UnsupportedCampaignSave ? error.message
+        : 'Campaign progress could not be saved. Check your browser’s site data settings.', 'error')
+    return false
   })
   if (!requestedPersistence && navigator.userActivation?.isActive && navigator.storage?.persist) {
     requestedPersistence = true
@@ -527,15 +608,21 @@ function saveProgress(battle: Location | null) {
       console.warn('Cannot request persistent browser storage.', { error })
     })
   }
+  return saved
+}
+
+function enterBattle(next: Level, battle: PreparedBattle) {
+  showBattle(next, battle)
+  activeBattle = { siteId: site.id, arena: next }
+  unavailableArena = undefined
+  saveProgress(site)
 }
 
 function startBattle(destination: Location, faction: Race) {
-  const next = battleAt(destination)
-  return requestBattle(next, faction, art => {
+  return requestBattle(settlementSource(destination), faction, (next, battle) => {
     race = faction
     site = destination
-    showBattle(next, art, faction)
-    saveProgress(site)
+    enterBattle(next, battle)
   })
 }
 
@@ -549,7 +636,7 @@ async function train(destination: Location | undefined) {
   hideFailedLoad()
   if (destination) warmUp.restart(calm => prepareBattle(destination, faction, calm))
   const request = beginRequest()
-  const factions = rewards.length ? [faction] : Object.keys(races) as Race[]
+  const factions = openingMilestone === openingMilestones.factionChoice ? Object.keys(races) as Race[] : [faction]
   const art = await Promise.all([
     upgradesScreen(),
     Promise.all(factions.map(async id => [id, await loadPortraits(id)] as const)),
@@ -565,11 +652,14 @@ async function train(destination: Location | undefined) {
   cancelRequest()
   const expedition = destination && {
     destination,
-    start: () => { if (race) void startBattle(destination, race) },
+    start: () => {
+      if (race && openingMilestone === openingMilestones.expeditionAvailable) void startBattle(destination, race)
+    },
   }
-  showTree(expedition, faction, rewards, upgradePoints, new Map(portraits), (faction, purchased, balance) => {
+  showTree(expedition, faction, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
     race = faction
     rewards = purchased
+    openingMilestone = milestone
     upgradePoints = balance
     if (destination) warmUp.restart(calm => prepareBattle(destination, faction, calm))
     saveProgress(null)
@@ -630,6 +720,7 @@ async function showResult(result: BattleOutcome) {
     }
     outcome = undefined
     campaign.classList.toggle('conquest', won)
+    activeBattle = undefined
     saveProgress(null)
     returnToMap()
   })
@@ -640,6 +731,8 @@ function openMenu() {
   cancelRequest()
   const onMap = !campaign.hidden
   menu.classList.toggle('on-map', onMap)
+  menu.classList.toggle('unavailable-arena', onMap && !!unavailableArena)
+  withdraw.textContent = onMap ? 'Withdraw from saved battle' : 'Withdraw'
   battleTitle.textContent = onMap ? 'World map' : site.name
   menu.showModal()
   syncBattlePause()
@@ -650,7 +743,17 @@ menu.onclose = confirmation.onclose = training.onclose = picker.onclose = syncBa
 if (!('closedBy' in HTMLDialogElement.prototype)) void import('./dialog-dismiss.ts')
 document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
 document.querySelector('#reset')!.addEventListener('click', reset)
-withdraw.onclick = () => finishBattle('defeat')
+withdraw.onclick = async () => {
+  if (campaign.hidden) return finishBattle('defeat')
+  if (!unavailableArena) return
+  const checkpoint = unavailableArena
+  unavailableArena = undefined
+  withdraw.disabled = true
+  const saved = await saveProgress(null)
+  withdraw.disabled = false
+  if (saved) menu.close()
+  else if (!activeBattle) unavailableArena = checkpoint
+}
 document.querySelector('#upgrades')!.addEventListener('click', () => train(undefined))
 replay.onclick = () => {
   if (lastVictory && race) void startBattle(lastVictory, race)
@@ -664,7 +767,9 @@ function showResetConfirmation() {
   confirmation.showModal()
   syncBattlePause()
 }
-document.querySelector<HTMLButtonElement>('#reset-progress')!.onclick = showResetConfirmation
+const resetProgress = document.querySelector<HTMLButtonElement>('#reset-progress')!
+resetProgress.hidden = !campaignStore
+resetProgress.onclick = showResetConfirmation
 const openingReset = document.querySelector<HTMLButtonElement>('#opening-reset')!
 openingReset.hidden = campaignStore?.status !== 'invalid'
 openingReset.onclick = showResetConfirmation
@@ -689,9 +794,10 @@ confirmReset.onclick = async () => {
     console.error('Cannot reset campaign progress.', { error })
     resetError.textContent = error instanceof CampaignConflict
       ? 'Campaign data changed in another tab or was cleared. Reload before resetting.'
-      : error instanceof LegacyLessonCleanupError
-        ? 'Tutorial progress could not be cleared. Check your browser’s site data settings and try again.'
-        : 'Campaign progress could not be erased. Try again.'
+      : error instanceof UnsupportedCampaignSave ? error.message
+        : error instanceof LegacyLessonCleanupError
+          ? 'Tutorial progress could not be cleared. Check your browser’s site data settings and try again.'
+          : 'Campaign progress could not be erased. Try again.'
     confirmReset.disabled = cancelReset.disabled = false
     cancelReset.focus()
   }
@@ -727,9 +833,9 @@ document.addEventListener('visibilitychange', syncBattlePause)
 window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', syncBattlePause)
 
-function receive({ data }: MessageEvent<GameSnapshot>) {
-  if (data.sessionId !== sessionId || outcome || !campaign.hidden) return recycle(data)
-  if (previous) recycle(previous)
+function receive(data: GameSnapshot) {
+  if (data.sessionId !== sessionId || outcome || !campaign.hidden) return simulation.recycle(data)
+  if (previous) simulation.recycle(previous)
   previous = current
   current = data
   // The simulation has answered, so a stroke now summons troops. scripts/startup.html reads both marks.
@@ -814,11 +920,11 @@ if (!race) {
   startSimulation()
 } else {
   opening.close()
-  if (restored) {
+  if (progress.battle && !unavailableArena) {
     campaign.hidden = true
     hint.hidden = lineDrawn
     hint.classList.toggle('lesson', !lineDrawn)
-    void load(restored)
+    void restoreBattle(site, storage?.arena, race)
   } else returnToMap()
 }
 requestAnimationFrame(render)

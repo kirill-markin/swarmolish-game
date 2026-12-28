@@ -1,4 +1,5 @@
 #campaign button { pointer-events: inherit; }
+#scout[hidden], #replay[hidden], .map-tools[hidden] { display: none; }
 #atlas {
   position: absolute;
   inset: 0;

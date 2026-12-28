@@ -1,6 +1,6 @@
 import type { Biome, Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
-import type { Ability, Ranks, Roster } from './progression.ts'
+import type { Ability, Ranks, Roster, Spell } from './progression.ts'
 import type { Fort } from './fort.ts'
 import { outposts, strongholds, type Garrison, type Outpost, type Stronghold } from './content/buildings.ts'
 import { infantry, type Guard, type Troop } from './content/creatures.ts'
@@ -52,6 +52,7 @@ export type Level = Readonly<{
   terrain?: Terrain
   roster?: Roster
   abilities?: ReadonlySet<Ability>
+  spells?: ReadonlySet<Spell>
   upgrades?: Ranks
   fort?: Fort
   buildings: readonly Building[]
@@ -107,10 +108,11 @@ export type ImpactCounts = {
 }
 
 export type Tool = Troop | 'eraser'
-export type GameCommand = Brush | { type: 'select', tool: Tool } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level }
+export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
   impacts: Readonly<ImpactCounts>
+  castAt: Readonly<Partial<Record<Spell, number>>>
   // Keeps followed by all towers, including zeroes for destroyed buildings.
   hp: readonly number[]
   burning: readonly number[] // Remaining fire ticks in building order.

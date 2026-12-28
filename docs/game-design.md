@@ -4,7 +4,7 @@
 
 *Heroes of Might and Magic III* and *Heroes of Might and Magic V* inspire how a race feels like a coherent army. Give each race a recognizable town silhouette, a homeland and a short ladder of increasingly dangerous creatures. Keep Swarmolish’s brush combat and original pixel art.
 
-The [human and demon rosters](../src/content/races.ts) belong to the defenders. Both cover every building role. A demon Soul well heals like a human hospital, and the same green cross marks both. Hover over occupied ground to see the local name. The gear menu lists the defending race, land and creature types. The player draws infantry and archers against either army.
+The [defending rosters](../src/content/races.ts) are independent of the player’s faction. Both cover every building role. A demon Soul well heals like a human hospital, and the same green cross marks both. Hover over occupied ground to see the local name. The gear menu lists the defending race, land and creature types. The player draws infantry and archers against either army.
 
 ## Creatures
 
@@ -45,18 +45,12 @@ For future opponents and player builds, generate compatible combinations of spec
 
 ## Endless progression between sessions
 
-Each faction has a [plan](../src/progression.ts) with an ordered roster and its own ability and training pools. Start with the first troop. The first victory guarantees the next recruit. Later recruits share the offer with upgrades. Only offer upgrades for troops already unlocked.
-
-- The current army starts with infantry and recruits archers. The second victory offers Shield wall or Fire arrows. Locked slots show when they open.
-- Victories three through five offer three distinct abilities. From the sixth victory, mix in training up to rank five, keeping a new mechanic on offer while one remains. Abilities are learned once and work together. For example, both arrows from Multishot can ignite buildings.
-- **Next Level** applies the pick for the rest of the run. **Replay** discards the pending pick and keeps the same offers. Each level number pays once. Count claimed rewards for the opening sequence so debug jumps cannot skip it. Once the pool runs out, levels continue with the full army. Refreshing starts a new run.
-
-- Reward victories with choices that carry over to future sessions. Generate options to unlock new unit types, improve a favorite attack, weaken an enemy defense, learn a spell or trade one strength for another.
-- Make new creature combinations change how the player uses the brush or tackles defenses.
-- Let players steer their specialization across sessions. A player might invest in swordsmen, archers or mages, or favor masses of tiny units over fewer bulky ones. Keep offering useful choices for the path they enjoy.
+- Start with infantry. On the first victory, preview the [faction trees](../src/progression.ts), choose Humans or Demons for the run and spend the first point on Archers. The player’s faction sets the paths and spells. Both use the same troop brushes and sprites.
+- Show the entire tree between levels. Each new victory buys one recruit, passive, spell or training rank. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
+- **Next Level** confirms the selection. **Replay** discards it. Each level number pays once, even across debug jumps and seed changes. A completed tree stays visible and allows advancing without spending. Refreshing starts a new run.
 
 ## Open design questions
 
-- Leave player race selection and switching undecided.
+- Consider player building unlocks and minor seed-based variations that preserve the core paths.
 - Explore whether defenders can rebuild after an incomplete assault and whether the player can build too.
 - Leave procedurally generated bosses and ways to prevent repetitive late-game play open for later design.

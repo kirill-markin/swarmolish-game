@@ -886,7 +886,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const building = buildings[target]
       if (targetPressure(sizes[target], false, building.x, building.y, sourceX - building.x, sourceY - building.y)) {
         cue('rush', x, y)
-        damage *= 2
+        damage = level.sites[target].material.resistance === 'wood' ? Math.round(damage * 1.5) : damage * 2
       }
     }
     const burn = shot?.flaming ? fireArrowBurn(attack, surface, fire) : undefined

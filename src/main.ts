@@ -238,19 +238,18 @@ function preview({ x, y }: Point): BrushPreview {
   const size = footprint()
   const blocked = obstruction(level, x, y, size)
   if (blocked) return (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? 'Draw on open ground'
-  const spec = races[level.race]
   const touches = (point: Point, targetRadius: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (targetRadius + size) ** 2
   const site = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteSpec(level, i).radius))
   if (site >= 0) {
-    const kind = site < level.buildings.length ? level.buildings[site].kind ?? 'keep' : level.towers[site - level.buildings.length].kind ?? 'bombard'
+    const building = siteSpec(level, site).name
     const protectedSite = level.fort?.keep === site
     const reserve = site < level.buildings.length ? -1 : level.guards.findIndex(home => home.reserveFor === site - level.buildings.length)
-    if (reserve < 0) return spec.buildings[kind] + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
+    if (reserve < 0) return building + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
     const name = defenderUnit(level.guards[reserve].creature, level.race).name
     const bucket = trainingBucket(current?.training[reserve])
     const state = bucket === undefined ? 'training' : bucket === -1 ? 'exit blocked'
       : bucket === 0 ? 'deployed' : `${bucket}s left`
-    return { action: `${spec.buildings[kind]} · ${name} · ${state}`, reserve }
+    return { action: `${building} · ${name} · ${state}`, reserve }
   }
   if (current) {
     const index = current.guards.findIndex((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))

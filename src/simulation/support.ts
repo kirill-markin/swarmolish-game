@@ -1,24 +1,38 @@
-import { baseDamage } from '../content/creatures.ts'
-import { outposts } from '../content/buildings.ts'
-import type { GuardSnapshot, Heal, Level, Point, Repair, Site } from '../world.ts'
+import { baseDamage, type Guard, type SettlementUnit } from '../content/creatures.ts'
+import { canAttack } from '../content/units.ts'
+import type { Support } from '../content/buildings.ts'
+import { towerSpec, type GuardSnapshot, type Heal, type Level, type Point, type Repair, type Site } from '../world.ts'
 
-export { supportRange } from '../content/buildings.ts'
 export const repairInterval = 60
-const repair = outposts.workshop.support
-export const healing = outposts.hospital.support.amount
 
 function repairAmount(maxHp: number, fraction: number): number {
   return Math.round(maxHp / baseDamage * fraction) * baseDamage
 }
 
 export function repairAllowance({ maxHp }: Site): number {
-  return repairAmount(maxHp, repair.allowance)
+  return repairAmount(maxHp, 0.25)
 }
 
-export function supportingTower(level: Level, hp: readonly number[], kind: 'workshop' | 'arsenal' | 'hospital' | 'barracks', target: Point): number {
-  const { range } = outposts[kind].support
-  return level.towers.findIndex((tower, i) => tower.kind === kind && tower !== target && hp[level.buildings.length + i]
-    && (tower.x - target.x) ** 2 + (tower.y - target.y) ** 2 <= range ** 2)
+export function inSupportRange(source: Point, target: Point, range: number): boolean {
+  return source !== target && (source.x - target.x) ** 2 + (source.y - target.y) ** 2 <= range ** 2
+}
+
+export function guardReceivesSupport(kind: Exclude<Support['kind'], 'repair'>, creature: Guard | SettlementUnit): boolean {
+  return kind === 'heal' || canAttack('powers' in creature ? creature.powers : creature.attacks)
+}
+
+type Effect<K extends Support['kind']> = Extract<Support, { kind: K }>
+
+export function supportingTower<K extends Support['kind']>(level: Level, hp: readonly number[], kind: K, target: Point):
+  { index: number, effect: Effect<K> } | undefined {
+  for (let index = 0; index < level.towers.length; index++) {
+    const tower = level.towers[index]
+    if (!hp[level.buildings.length + index]) continue
+    const effect = towerSpec(level.race, tower).support
+    if (effect?.kind === kind && inSupportRange(tower, target, effect.range)) {
+      return { index, effect: effect as Effect<K> }
+    }
+  }
 }
 
 export function repairBuildings(level: Level, buildings: readonly Site[], hp: number[], remaining: number[], tick: number): Repair[] {
@@ -26,8 +40,9 @@ export function repairBuildings(level: Level, buildings: readonly Site[], hp: nu
   for (let target = 0; target < buildings.length; target++) {
     const { maxHp } = buildings[target]
     if (!hp[target] || hp[target] >= maxHp || !remaining[target]) continue
-    const workshop = supportingTower(level, hp, 'workshop', buildings[target])
-    if (workshop < 0) continue
+    const source = supportingTower(level, hp, 'repair', buildings[target])
+    if (!source) continue
+    const { index: workshop, effect: repair } = source
     const pulse = Math.max(baseDamage, repairAmount(maxHp, repair.fraction))
     const amount = Math.min(pulse, repair.maxPerPulse, maxHp - hp[target], remaining[target])
     hp[target] += amount
@@ -43,9 +58,8 @@ export function healGuards(level: Level, hp: readonly number[], guards: readonly
   for (const [i, guard] of guards.entries()) {
     const { maxHp } = level.guards[i].creature.body
     if (!guard.hp || guard.hp >= maxHp) continue
-    const hospital = supportingTower(level, hp, 'hospital', guard)
-    if (hospital < 0) continue
-    if (restore(i, healing)) heals.push({ hospital, guard: i, tick })
+    const source = supportingTower(level, hp, 'heal', guard)
+    if (source && restore(i, source.effect.amount)) heals.push({ hospital: source.index, guard: i, tick })
   }
   return heals
 }

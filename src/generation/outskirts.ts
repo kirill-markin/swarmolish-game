@@ -1,7 +1,7 @@
-import { outposts, recruitAt, type Outpost } from '../content/buildings.ts'
+import { recruitAt, type OutpostSpec } from '../content/buildings.ts'
 import { extent, protectedGround, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
+import { guardReceivesSupport, inSupportRange } from '../simulation/support.ts'
 import type { random } from '../random.ts'
-import { supportRange } from '../simulation/support.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { projection, radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { postRadius, recruitPost } from './recruits.ts'
@@ -31,7 +31,7 @@ function fits(level: Level, p: Point, { radius: size, height: roof }: { radius: 
     const { x, y, reserveFor } = guard
     const space = postRadius(guard.creature) + size + ranks
     if (Math.hypot(x - p.x, y - p.y) < space) return false
-    if (reserveFor !== undefined && distanceToSegmentSquared(p, recruitDoor(towers[reserveFor], postRadius(guard.creature)), guard)
+    if (reserveFor !== undefined && distanceToSegmentSquared(p, recruitDoor(level.race, towers[reserveFor], postRadius(guard.creature)), guard)
       < space ** 2) return false
   }
   if (!fort) return true
@@ -42,32 +42,63 @@ function fits(level: Level, p: Point, { radius: size, height: roof }: { radius: 
   return Math.abs(p.x - fort.gate.x) > size + 2 * ranks || p.y < fort.gate.y || p.y > fort.gate.y + 200
 }
 
-export function outskirts(level: Level, kinds: readonly Outpost[], start: number, roll: ReturnType<typeof random>) {
-  const { width, height, buildings, fort } = level
+export function hasSupportTarget(level: Level, source: Point, spec: OutpostSpec, reserve: GuardHome | undefined): boolean {
+  const { support } = spec
+  if (!support) return true
+  const inRange = (point: Point) => inSupportRange(source, point, support.range)
+  if (support.kind === 'repair') return level.buildings.some(inRange) || level.towers.some(inRange)
+  const kind = support.kind
+  const eligible = (guard: GuardHome) => guardReceivesSupport(kind, guard.creature) && inRange(guard)
+  return level.guards.some(eligible) || (reserve !== undefined && eligible(reserve))
+}
+
+function prefersSupportTarget(guards: readonly GuardHome[], source: Point, spec: OutpostSpec,
+  reserve: GuardHome | undefined): boolean {
+  const { support, guardBuffer } = spec
+  if (!support || support.kind === 'repair') return true
+  const kind = support.kind
+  const nearby = (guard: GuardHome) => guardReceivesSupport(kind, guard.creature)
+    && inSupportRange(source, guard, support.range - (guardBuffer ?? 0))
+  return guards.some(guard => guard.reserveFor === undefined && nearby(guard))
+    || (kind === 'attack' && reserve !== undefined && nearby(reserve))
+}
+
+function placements(level: Level, spec: OutpostSpec, host: Point, reach: number) {
+  const { width, height, towers, guards } = level
+  const producing = recruitAt(spec, level.number, level.race) !== undefined
+  const preferred: { tower: Tower, reserve: GuardHome | undefined }[] = []
+  const alternatives: typeof preferred = []
+  for (let y = -Math.floor(height / 2 / grid) * grid; y < height / 2; y += grid) {
+    for (let x = -Math.floor(width / 2 / grid) * grid; x < width / 2; x += grid) {
+      if (spec.guardBuffer === undefined && Math.hypot(host.x - x, host.y - y) > reach + 50) continue
+      const tower = { x, y, buildingId: spec.contentId, maxHp: spec.maxHp }
+      if (!fits(level, tower, spec)) continue
+      const reserve = producing ? recruitPost(level, tower, towers.length) : undefined
+      if (producing && !reserve) continue
+      if (!hasSupportTarget(level, tower, spec, reserve)) continue
+      const spots = prefersSupportTarget(guards, tower, spec, reserve) ? preferred : alternatives
+      spots.push({ tower, reserve })
+    }
+  }
+  return preferred.length ? preferred : alternatives
+}
+
+export function outskirts(level: Level, sites: readonly (readonly OutpostSpec[])[], start: number, roll: ReturnType<typeof random>) {
+  const { buildings, fort } = level
   const towers = [...level.towers]
   const guards = [...level.guards]
   const map = { ...level, towers, guards }
-  for (const [n, kind] of kinds.entries()) {
-    const spec = outposts[kind]
-    const producing = recruitAt(kind, level.number, level.race) !== undefined
+  for (const [n, choices] of sites.entries()) {
     const host = buildings[(start + n) % buildings.length]
     const reach = fort && host === buildings[fort.keep] ? (fort.moat ? outerBank : extent) + 90 : 180
-    const spots: { tower: Tower, reserve: GuardHome | undefined }[] = []
-    for (let y = -Math.floor(height / 2 / grid) * grid; y < height / 2; y += grid) {
-      for (let x = -Math.floor(width / 2 / grid) * grid; x < width / 2; x += grid) {
-        const near = kind === 'hospital'
-          ? level.guards.some(g => g.reserveFor === undefined && Math.hypot(g.x - x, g.y - y) <= supportRange - 70)
-          : Math.hypot(host.x - x, host.y - y) <= reach + 50
-        if (!near || !fits(map, { x, y }, spec)) continue
-        const tower = { x, y, kind, maxHp: spec.maxHp }
-        const reserve = producing ? recruitPost(map, tower, towers.length) : undefined
-        if (!producing || reserve) spots.push({ tower, reserve })
-      }
+    for (const spec of choices) {
+      const spots = placements(map, spec, host, reach)
+      if (!spots.length) continue
+      const { tower, reserve } = spots[roll(spots.length)]
+      towers.push(tower)
+      if (reserve) guards.push(reserve)
+      break
     }
-    if (!spots.length) continue
-    const { tower, reserve } = spots[roll(spots.length)]
-    towers.push(tower)
-    if (reserve) guards.push(reserve)
   }
   return { towers, guards }
 }

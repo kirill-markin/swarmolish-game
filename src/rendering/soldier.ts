@@ -41,6 +41,10 @@ export function keepFrames(recipe: MaterialRecipe) {
 export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
 export const guardBar = { u: 352, v: castleY, width: 34, height: 8, border: 3 }
 export const towerBar = { ...bar, u: 400, width: guardBar.width }
+export function siteMeter(radius: number): typeof bar {
+  return radius < 40 ? towerBar : bar
+}
+
 export const impact = { u: 144, v: castleY, size: 16, frames: powerImpactTicks.single }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 

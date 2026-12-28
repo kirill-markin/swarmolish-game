@@ -3,7 +3,7 @@ import type { Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Spell } from './progression.ts'
 import type { Fort } from './fort.ts'
-import { fortifications, outpostSpec, strongholds, type Fortification, type Garrison, type Outpost, type Stronghold } from './content/buildings.ts'
+import { buildingCatalogs, buildingFor, type BuildingId, type BuildingSpec, type Fortification, type Garrison, type Outpost, type OutpostSpec, type Stronghold, type StrongholdSpec } from './content/buildings.ts'
 import { materialId, type MaterialId } from './content/materials.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
 import type { Attack, Movement, UnitSlot } from './content/units.ts'
@@ -12,7 +12,7 @@ export const stepMs = 1000 / 30
 export const radius = infantry.body.radius
 export const eraserRadius = 7.5 * radius
 export const troopSpacing = 2 * radius + 0.25
-export const towerRadius = strongholds.keep.radius
+export const towerRadius = buildingCatalogs.humans.legacy.strongholds.keep.radius
 export const projection = 0.72
 export const stride = 6
 export const passTicks = 5
@@ -54,9 +54,13 @@ export type View = { w: number, h: number, cx: number, cy: number }
 const legacyMaterials = { wood: materialId.wood, brick: materialId.brick, stone: materialId.stone } as const
 type RecordedMaterial = MaterialId | keyof typeof legacyMaterials
 export type Site = Readonly<Point & { maxHp: number, garrison?: Garrison, material?: RecordedMaterial }>
-export type Building = Site & { readonly kind?: Stronghold } // A keep unless specified.
-export type Tower = Site & { readonly kind?: Outpost } // A bombard tower unless specified.
-type LevelFort = Fort & { readonly materials?: Readonly<Partial<Record<Fortification, RecordedMaterial>>> }
+type SiteIdentity<Legacy> = Readonly<{ buildingId: BuildingId, kind?: never } | { buildingId?: never, kind?: Legacy }>
+export type Building = Site & SiteIdentity<Stronghold>
+export type Tower = Site & SiteIdentity<Outpost>
+type LevelFort = Fort & Readonly<{
+  buildingIds?: Readonly<Record<Fortification, BuildingId>>
+  materials?: Readonly<Partial<Record<Fortification, RecordedMaterial>>>
+}>
 export type GuardHome = Readonly<Point & {
   creature: Guard | SettlementUnit
   reserveFor?: number // Production site index in Level.towers.
@@ -82,14 +86,43 @@ export type Level = Readonly<{
   guards: readonly GuardHome[]
 }>
 
-// Index keeps first, then towers, as in GameSnapshot.hp.
-export function siteSpec({ buildings, towers }: Pick<Level, 'buildings' | 'towers'>, index: number) {
-  return index < buildings.length ? strongholds[buildings[index].kind ?? 'keep']
-    : outpostSpec(towers[index - buildings.length].kind)
+function strongholdSpec(recordedRace: Race | undefined, building: Building): StrongholdSpec {
+  const race = recordedRace ?? 'humans'
+  const spec = building.buildingId === undefined ? buildingCatalogs[race].legacy.strongholds[building.kind ?? 'keep']
+    : buildingFor(race, building.buildingId)
+  if (!spec || !('durability' in spec)) throw new RangeError(`Invalid ${race} stronghold ${building.buildingId ?? building.kind}`)
+  return spec
 }
 
-export function recruitDoor(tower: Tower, size: number): Point {
-  return { x: tower.x, y: tower.y + outpostSpec(tower.kind).radius + size + 1 }
+export function towerSpec(recordedRace: Race | undefined, tower: Tower): OutpostSpec {
+  const race = recordedRace ?? 'humans'
+  const spec = tower.buildingId === undefined ? buildingCatalogs[race].legacy.outposts[tower.kind ?? 'bombard']
+    : buildingFor(race, tower.buildingId)
+  if (!spec || !('maxHp' in spec)) throw new RangeError(`Invalid ${race} outpost ${tower.buildingId ?? tower.kind}`)
+  return spec
+}
+
+// Index keeps first, then towers, as in GameSnapshot.hp.
+type Sites = Pick<Level, 'buildings' | 'towers'> & Partial<Pick<Level, 'race'>>
+export function siteSpec({ buildings, towers, race }: Sites, index: number) {
+  return index < buildings.length ? strongholdSpec(race, buildings[index])
+    : towerSpec(race, towers[index - buildings.length])
+}
+
+export function recruitDoor(race: Race, tower: Tower, size: number): Point {
+  return { x: tower.x, y: tower.y + towerSpec(race, tower).radius + size + 1 }
+}
+
+export function fortSpec<K extends Fortification>(recordedRace: Race | undefined, fort: LevelFort, kind: K):
+  Extract<BuildingSpec, { art: K }> {
+  const race = recordedRace ?? 'humans'
+  const id = fort.buildingIds?.[kind]
+  if (fort.buildingIds && id === undefined) throw new RangeError(`Missing ${race} ${kind} ID`)
+  const spec = id === undefined ? buildingCatalogs[race].legacy.fortifications[kind] : buildingFor(race, id)
+  if (spec.art !== kind) {
+    throw new RangeError(`Invalid ${race} ${kind} ${id}`)
+  }
+  return spec as Extract<BuildingSpec, { art: K }>
 }
 
 function recordedMaterial(material: RecordedMaterial): MaterialId {
@@ -98,15 +131,16 @@ function recordedMaterial(material: RecordedMaterial): MaterialId {
   return legacyMaterials[material]
 }
 
-export function siteMaterial(level: Pick<Level, 'buildings' | 'towers'>, index: number): MaterialId {
+export function siteMaterial(level: Sites, index: number): MaterialId {
   const { buildings, towers } = level
   const site = index < buildings.length ? buildings[index] : towers[index - buildings.length]
   return site.material === undefined ? siteSpec(level, index).legacyMaterial : recordedMaterial(site.material)
 }
 
-export function fortMaterial(fort: LevelFort, kind: Fortification): MaterialId {
+export function fortMaterial(race: Race, fort: LevelFort, kind: Fortification): MaterialId {
+  const spec = fortSpec(race, fort, kind)
   const material = fort.materials?.[kind]
-  return material === undefined ? fortifications[kind].legacyMaterial : recordedMaterial(material)
+  return material === undefined ? spec.legacyMaterial : recordedMaterial(material)
 }
 
 export type GuardSnapshot = Readonly<Point & {
@@ -180,10 +214,10 @@ export type GameSnapshot = Snapshot & {
   hp: readonly number[]
   burning: readonly number[] // Remaining fire ticks in building order.
   repairBudget: readonly number[] // Remaining repair allowance in building order.
-  repairs: readonly Repair[] // Latest pulse. Workshop indexes Level.towers, target indexes hp.
+  repairs: readonly Repair[] // Latest pulse. Workshop is the repair source in Level.towers. Target indexes hp.
   wallHp: readonly number[]
   guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.
-  heals: readonly Heal[] // Latest pulse. Hospital indexes Level.towers.
+  heals: readonly Heal[] // Latest pulse. Hospital is the healing source in Level.towers.
   training: readonly number[] // Ticks until ready, -1 if the exit is blocked, zero for inactive slots.
   // Without a power index, the attack tick refers to powers[0].
   playerPowerIndices?: Readonly<Partial<Record<number, number>>> // Data offset to catalog power index.

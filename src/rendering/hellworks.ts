@@ -1,5 +1,5 @@
 import type { MaterialRecipe as Material } from '../content/materials.ts'
-import type { BuildingKind } from '../content/races.ts'
+import type { SiteRecipe } from '../content/building-art.ts'
 import { site, siteTile } from './architecture.ts'
 import { horn } from './crests.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
@@ -62,7 +62,7 @@ function furnace({ box, oval }: Brush, x: number, y: number, r: number) {
 }
 
 // Add the silhouette before cutting the damage frames so broken roofs lose their horns too.
-export function hellworks(kind: BuildingKind, source: OffscreenCanvas, material: Material) {
+export function hellworks(kind: SiteRecipe | 'keep', source: OffscreenCanvas, material: Material) {
   const tile = siteTile()
   const { ctx, box, line, oval } = tile
   ctx.drawImage(source, -site.x, -site.y)

@@ -10,7 +10,7 @@ import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
 import { createSiege } from '../src/simulation/siege.ts'
 import { distanceToSegmentSquared, obstruction, roadDistances, pathWidth, trailWidth } from '../src/terrain.ts'
-import { radius, recruitDoor, siteSpec } from '../src/world.ts'
+import { radius, recruitDoor, siteSpec, towerSpec } from '../src/world.ts'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -23,7 +23,7 @@ test('campaign entries connect to the gate and local paths reach clear recruit d
   })
   const lateBearings = [{ x: 1, y: 1 }, { x: .001, y: -1 }, { x: -1, y: 1 }, { x: -1, y: -1 }, { x: .01, y: 1 }, { x: 1, y: -1 }]
   const late = generateLevel(16, 99999, { race: 'demons', biome: biomeId.inferno, bearings: lateBearings })
-  assert.ok(late.towers.some(tower => tower.kind === 'stables'))
+  assert.ok(late.towers.some(tower => towerSpec(late.race, tower).art === 'stables'))
   for (const { level, bearings } of [...outer, { level: late, bearings: lateBearings }]) {
     const { buildings, towers, guards, terrain, width, height, fort } = level
     const sites = [...buildings, ...towers]
@@ -55,7 +55,7 @@ test('campaign entries connect to the gate and local paths reach clear recruit d
     }
     for (const home of guards.filter(g => g.reserveFor !== undefined)) {
       const size = home.creature.body.radius
-      const door = recruitDoor(towers[home.reserveFor], size)
+      const door = recruitDoor(level.race, towers[home.reserveFor], size)
       assert.ok(queue.some(i => i >= terrain.trail.length && distance(roads[i], door) < pathWidth))
       assert.equal(nav.pace(door.x, door.y), 1.4)
       assert.ok(nav.clear(door.x, door.y, home, size))
@@ -69,7 +69,7 @@ test('mill and cauldron plots stay beside production and leave walkable ground',
   for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
     const level = generateLevel(42, 105, { race, biome })
     const { terrain } = level
-    const mills = level.towers.filter(tower => tower.kind === 'mill')
+    const mills = level.towers.filter(tower => towerSpec(race, tower).plot)
     assert.ok(mills.length > 0)
     assert.equal(terrain.plots.length, mills.length)
     const route = roadDistances(terrain.trail, level.width, level.height, trailWidth)

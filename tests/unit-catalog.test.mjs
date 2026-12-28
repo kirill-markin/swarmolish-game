@@ -3,7 +3,10 @@ import test from 'node:test'
 import { Canvas } from '@napi-rs/canvas'
 import { biomeId } from '../src/content/biomes.ts'
 import { legacyUnitContentId } from '../src/content/legacy-units.ts'
-import { recruitAt } from '../src/content/buildings.ts'
+import { buildingDefinitions } from '../src/content/building-definitions.ts'
+import { buildingPlacement } from '../src/content/building-placement.ts'
+import { buildingCatalogs, defineBuildingCatalogs, recruitAt } from '../src/content/buildings.ts'
+import { towerSpec } from '../src/world.ts'
 import { defineUnitCatalogs, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { armyFor, createArmyPlan, prepareArmy, upgradeTree } from '../src/progression.ts'
@@ -138,15 +141,10 @@ test('catalog validation rejects duplicate IDs, missing art and broken prerequis
 })
 
 test('watchtowers deploy the eligible lower rank when the defending faction lacks an elite archer', t => {
-  const bow = demonCatalog.bySlot.get(demonCatalog.opening.ranged)
-  const veteran = {
-    ...(demonCatalog.posts.archerVeteran ?? bow),
-    slot: alternateSlot, contentId: extraDemonId, requires: bow.slot, post: 'archerVeteran',
-  }
+  const veteran = { ...demonCatalog.posts.archerVeteran, slot: alternateSlot, post: undefined }
   const elite = demonCatalog.posts.archerElite
-  const entries = demonCatalog.order.filter(spec => spec !== elite).map(spec => ({
+  const entries = demonCatalog.order.filter(spec => spec !== elite && spec.contentId !== veteran.contentId).map(spec => ({
     ...spec,
-    post: spec.post === 'archerVeteran' ? undefined : spec.post,
     requires: elite && spec.requires === elite.slot ? veteran.slot : spec.requires,
   }))
   const retired = elite ? [...demonDefinition.retired, elite.contentId] : demonDefinition.retired
@@ -157,20 +155,26 @@ test('watchtowers deploy the eligible lower rank when the defending faction lack
   t.after(() => { unitCatalogs.demons = demonCatalog })
   unitCatalogs.demons = demons
 
-  assert.equal(recruitAt('watchtower', 24, 'demons'), veteran.slot)
-  assert.equal(recruitAt('watchtower', 16, 'demons'), demons.posts.archer?.slot)
+  const watchtower = defineBuildingCatalogs(buildingDefinitions, buildingPlacement).demons.outposts.watchtower[0]
+  assert.equal(demons.posts.archerVeteran, undefined)
+  assert.equal(recruitAt(watchtower, 24, 'demons'), veteran.slot)
+  assert.equal(recruitAt(watchtower, 16, 'demons'), demons.posts.archer.slot)
   const level = generateLevel(0, 24, { race: 'demons', biome: biomeId.inferno })
-  const atWatchtower = level.guards.filter(guard => level.towers[guard.reserveFor]?.kind === 'watchtower')
+  const atWatchtower = level.guards.filter(guard => guard.reserveFor !== undefined && towerSpec(level.race, level.towers[guard.reserveFor]).art === 'watchtower')
   assert.ok(atWatchtower.length > 0)
   assert.ok(atWatchtower.every(guard => guard.creature.id === veteran.slot))
   assert.ok(level.guards.some(guard => guard.reserveFor === undefined && guard.creature.id === veteran.slot))
+  const battle = createHorde(level, 1)
+  for (let tick = 0; tick < watchtower.recruit.ticks; tick++) battle.advance()
+  const { guards } = battle.snapshot()
+  assert.ok(atWatchtower.every(post => guards[level.guards.indexOf(post)].spawnedAt === watchtower.recruit.ticks))
 })
 
 test('only armored starting posts tune a secondary sweep to settlement difficulty', t => {
   const number = 24
   const setting = { race: 'demons', biome: biomeId.inferno }
   const baseline = generateLevel(0, number, setting)
-  const archer = demonCatalog.bySlot.get(recruitAt('watchtower', number, 'demons'))
+  const archer = demonCatalog.bySlot.get(recruitAt(buildingCatalogs.demons.outposts.watchtower[0], number, 'demons'))
   const armored = demonCatalog.bySlot.get(demonCatalog.guards[2])
   const [arrow] = archer.powers
   const [sweep] = armored.powers
@@ -185,7 +189,7 @@ test('only armored starting posts tune a secondary sweep to settlement difficult
   const level = generateLevel(0, number, setting)
   const watch = level.guards.filter(guard => guard.creature.id === archer.slot)
   assert.ok(watch.some(guard => guard.reserveFor === undefined))
-  assert.ok(watch.some(guard => level.towers[guard.reserveFor]?.kind === 'watchtower'))
+  assert.ok(watch.some(guard => guard.reserveFor !== undefined && towerSpec(level.race, level.towers[guard.reserveFor]).art === 'watchtower'))
   for (const { creature } of watch) {
     assert.deepEqual(creature.body, archer.body)
     assert.deepEqual(creature.powers, [arrow, sweep])

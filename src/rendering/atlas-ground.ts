@@ -3,7 +3,7 @@ import { along, shore } from '../generation/roads.ts'
 import { projection } from '../world.ts'
 import type { Tile } from './atlas.ts'
 import { tone, type Grain } from './contour.ts'
-import { basalt, granite, rockBlock } from './rock.ts'
+import { basalt, granite } from './rock.ts'
 
 export const maxRise = 62
 export const fringe = 24
@@ -145,17 +145,14 @@ export function atlasGround(world: Kingdom, noise: Grain, { left, top, size }: T
     const dx = (elevations[at + 1] - elevations[at - 1]) / 2
     const dy = (elevations[at + width] - elevations[at - width]) / 2
     const light = (.73 * dx + .56 * dy + .55) / Math.hypot(dx, dy, 1)
-    if (h > 7) {
-      const u = rockBlock(x), v = rockBlock(y)
-      const rockHeight = rise(u, v)
-      const faceX = (rise(u + 3, v) - rise(u - 3, v)) / 6
-      const faceY = (rise(u, v + 3) - rise(u, v - 3)) / 6
-      const joint = noise((u + v * .58) / 8, v / 13)
-      if (rockHeight > 13 + joint * 4 && (rockHeight > 23 || Math.hypot(faceX, faceY) > .62)) {
+    if (h > 8) {
+      const faceX = (rise(x + 3, y) - rise(x - 3, y)) / 6
+      const faceY = (rise(x, y + 3) - rise(x, y - 3)) / 6
+      const joint = noise((x + y * .58) / 8, y / 13)
+      if (h > 12 + joint * 4 && (h > 23 || Math.hypot(faceX, faceY) > .62)) {
         const sun = (.84 * faceX + .49 * faceY + .47) / Math.hypot(faceX, faceY, 1)
-        const band = Math.max(0, Math.min(5, Math.floor(2.5 + 2 * heat[index(u, v)]))) / 5
-        const value = 2.6 + sun * 3.2 + joint * 1.6 + (rockHeight - 25) * .04
-        return blend(tone(granite, value), tone(basalt, value), band)
+        const grains = noise((x + y * .58) / 3.4, y / 4.8)
+        return material(granite, basalt, 2.6 + sun * 3 + joint * 1.25 + grains * .38 + (h - 25) * .04)
       }
     }
     const bank = Math.max(water[at + 1], water[at - 1], water[at + width], water[at - width])
@@ -164,10 +161,7 @@ export function atlasGround(world: Kingdom, noise: Grain, { left, top, size }: T
     return material(grass, ash, 3.2 + light * 2.3 - shade + .93 * noise(x / 6, y / 5) + grit * .61 - 1.2 * Math.max(0, cover[at]))
   }
   return {
-    rise: (x: number, y: number) => {
-      const h = rise(x, y)
-      return h > 10 ? -rockBlock(-h) : h
-    },
+    rise,
     color,
     dry: (x: number, y: number) => water[index(x, y)] < -.02,
     open: (x: number, y: number) => distance(x - west, y - north) > 3,

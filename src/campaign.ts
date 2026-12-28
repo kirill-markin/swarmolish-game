@@ -1,6 +1,6 @@
 import type { PlayerColor } from './content/player-color.ts'
 import { lands, races } from './content/races.ts'
-import { frontier, rowHeight, spacing, type Kingdom, type Location } from './generation/campaign.ts'
+import { frontier, type Kingdom, type Location } from './generation/campaign.ts'
 import { bindAtlas, type AtlasView } from './input/atlas.ts'
 import { landscape } from './rendering/atlas.ts'
 import { marker, routes } from './rendering/campaign.ts'
@@ -31,7 +31,7 @@ export type WorldMap = Readonly<{
 }>
 
 export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, color: PlayerColor, choose: (site: Location) => void): WorldMap {
-  const tiles = landscape(terrain, world.seed)
+  const tiles = landscape(terrain, world.seed, world.layout)
   const buttons = new Map<number, HTMLButtonElement>()
   let bounds = ''
   let targets = frontier(world, owned)
@@ -86,14 +86,15 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     return tiles.request(x, y, innerWidth / (2 * zoom), innerHeight / (2 * zoom))
   }
 
-  // The settlements in view and one more on each side.
-  function cells({ x, y, zoom }: AtlasView) {
-    const halfWidth = innerWidth / (2 * zoom), halfHeight = innerHeight / (2 * zoom)
+  // Quantize the padded viewport so small pans can reuse the same elements.
+  function visibleArea({ x, y, zoom }: AtlasView) {
+    const block = 128
+    const halfWidth = innerWidth / (2 * zoom) + 60, halfHeight = innerHeight / (2 * zoom) + 54
     return {
-      west: Math.floor((x - halfWidth) / spacing) - 1,
-      east: Math.ceil((x + halfWidth) / spacing) + 1,
-      north: Math.floor((y - halfHeight) / (rowHeight * projection)) - 1,
-      south: Math.ceil((y + halfHeight) / (rowHeight * projection)) + 1,
+      west: Math.floor((x - halfWidth) / block) * block,
+      east: Math.ceil((x + halfWidth) / block) * block,
+      north: Math.floor((y - halfHeight) / block) * block / projection,
+      south: Math.ceil((y + halfHeight) / block) * block / projection,
     }
   }
 
@@ -103,23 +104,18 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     plane.style.transform = `scale(${zoom}) translate(${-x}px, ${-y}px)`
     plane.style.setProperty('--pin', String(Math.min(1, 2.4 / zoom)))
     plane.classList.toggle('overview', zoom < 1.65)
-    const { west, east, north, south } = cells(view)
+    const { west, east, north, south } = visibleArea(view)
     const key = [west, east, north, south].join(',')
     if (key === bounds) return
     bounds = key
     requestTiles(view)
-    const sites: Location[] = []
-    const visible = new Set<number>()
-    for (let row = north; row <= south; row++) {
-      for (let col = west; col <= east; col++) {
-        const site = world.at(col, row)
-        sites.push(site)
-        visible.add(site.id)
-        if (!buttons.has(site.id)) {
-          const button = spot(site)
-          buttons.set(site.id, button)
-          settlements.append(button)
-        }
+    const sites = world.sitesIn(west, north, east, south)
+    const visible = new Set(sites.map(site => site.id))
+    for (const site of sites) {
+      if (!buttons.has(site.id)) {
+        const button = spot(site)
+        buttons.set(site.id, button)
+        settlements.append(button)
       }
     }
     for (const [id, button] of buttons) {
@@ -129,7 +125,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
         buttons.delete(id)
       }
     }
-    roads.innerHTML = routes(world, sites, owned, targets, color)
+    roads.innerHTML = routes(world, sites, world.roadsIn(west, north, east, south), owned, targets, color)
   }
 
   surface.addEventListener('pointerdown', () => { summary.hidden = true })
@@ -146,15 +142,14 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
 
   // Fills the caches behind draw(), one settlement at a time because a new road district takes a few milliseconds.
   async function prepareSettlements(view: AtlasView, territory: ReadonlyMap<number, Location>, calm: Calm) {
-    const { west, east, north, south } = cells(view)
-    for (let row = north; row <= south; row++) {
-      for (let col = west; col <= east; col++) {
-        await calm()
-        const site = world.at(col, row)
-        world.roads(site)
-        marker(site, territory.has(site.id) ? color : undefined)
-      }
+    const { west, east, north, south } = visibleArea(view)
+    for (const site of world.sitesIn(west, north, east, south)) {
+      await calm()
+      world.roads(site)
+      marker(site, territory.has(site.id) ? color : undefined)
     }
+    await calm()
+    world.roadsIn(west, north, east, south)
   }
 
   async function prepare(last: Location, territory: ReadonlyMap<number, Location>, calm: Calm) {

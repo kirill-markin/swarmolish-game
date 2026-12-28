@@ -13,7 +13,7 @@ import { radius, recruitDoor, siteSpec } from '../src/world.ts'
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
 test('campaign entries connect to the gate and local paths reach clear recruit doors', () => {
-  const world = createKingdom(42)
+  const world = createKingdom(42, 1)
   const outer = [world.trail[2], world.trail[4], world.at(-19, 15), world.at(25, 34)].map(site => {
     const level = battlefield(world, site)
     assert.deepEqual(level, battlefield(world, site))

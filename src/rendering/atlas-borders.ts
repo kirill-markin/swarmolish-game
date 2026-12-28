@@ -1,5 +1,6 @@
-import type { Kingdom } from '../generation/campaign.ts'
+import type { Kingdom, Location } from '../generation/campaign.ts'
 import { shore } from '../generation/roads.ts'
+import { regionSize } from '../generation/settlement-regions.ts'
 import type { Point } from '../world.ts'
 
 function edgeCost(world: Kingdom, x: number, y: number) {
@@ -71,4 +72,68 @@ export function boundary(world: Kingdom, from: Point, to: Point) {
     const eased = (offsetsOnEdge[i - 1] + 2 * offset + offsetsOnEdge[i + 1]) / 4
     return { x: from.x + dx * distance - dy * eased, y: from.y + dy * distance + dx * eased }
   })
+}
+
+type Edge = { from: Point, to: Point, neighbor: Location }
+type Vertex = { point: Point, neighbor?: Location }
+
+const territoryCache = new WeakMap<Kingdom, Map<number, Edge[]>>()
+
+function regionalEdges(world: Kingdom, site: Location): Edge[] {
+  const { x, y } = site
+  // Each region contains a settlement, so every point is at most one region diagonal from a site.
+  const extent = Math.ceil(regionSize * Math.SQRT2)
+  const reach = 2 * extent
+  const nearby = world.sitesIn(x - reach, y - reach, x + reach, y + reach)
+    .filter(other => other.id !== site.id && Math.hypot(other.x - x, other.y - y) <= reach)
+    .sort((a, b) => (a.x - x) ** 2 + (a.y - y) ** 2 - (b.x - x) ** 2 - (b.y - y) ** 2)
+  let cell: Vertex[] = [
+    { point: { x: x - extent, y: y - extent } }, { point: { x: x + extent, y: y - extent } },
+    { point: { x: x + extent, y: y + extent } }, { point: { x: x - extent, y: y + extent } },
+  ]
+  for (const neighbor of nearby) {
+    const nx = neighbor.x - x, ny = neighbor.y - y
+    const signed = (p: Point) => (p.x - x - nx / 2) * nx + (p.y - y - ny / 2) * ny
+    const next: Vertex[] = []
+    for (let i = 0; i < cell.length; i++) {
+      const from = cell[(i + cell.length - 1) % cell.length].point, { point: to } = cell[i]
+      const a = signed(from), b = signed(to)
+      if ((a > 0) !== (b > 0)) {
+        const t = a / (a - b)
+        next.push({ point: { x: from.x + t * (to.x - from.x), y: from.y + t * (to.y - from.y) },
+          neighbor: a > 0 ? neighbor : cell[i].neighbor })
+      }
+      if (b <= 0) next.push(cell[i])
+    }
+    cell = next
+  }
+
+  // Shared corners must round identically whichever settlement supplied the edge.
+  const corners = cell.map(({ point }) => boundaryCorner(world,
+    { x: Math.round(point.x * 10000) / 10000, y: Math.round(point.y * 10000) / 10000 }))
+  return cell.flatMap(({ neighbor }, i) => {
+    const from = corners[(i + cell.length - 1) % cell.length], to = corners[i]
+    if (!neighbor) throw new Error(`Open territory cell for settlement ${site.id}`)
+    return from.x === to.x && from.y === to.y ? [] : [{ from, to, neighbor }]
+  })
+}
+
+export function territoryEdges(world: Kingdom, site: Location): Edge[] {
+  if (world.layout === 1) {
+    const neighbors = world.neighbors(site)
+    const corners = neighbors.map((neighbor, i) => {
+      const next = neighbors[(i + 1) % 6]
+      return boundaryCorner(world, { x: (site.x + neighbor.x + next.x) / 3, y: (site.y + neighbor.y + next.y) / 3 })
+    })
+    return neighbors.map((neighbor, i) => ({ from: corners[(i + 5) % 6], to: corners[i], neighbor }))
+  }
+  let cache = territoryCache.get(world)
+  if (!cache) territoryCache.set(world, cache = new Map())
+  let edges = cache.get(site.id)
+  if (!edges) {
+    edges = regionalEdges(world, site)
+    if (cache.size >= 96) cache.delete(cache.keys().next().value!)
+    cache.set(site.id, edges)
+  }
+  return edges
 }

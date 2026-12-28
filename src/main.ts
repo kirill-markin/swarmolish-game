@@ -312,9 +312,9 @@ function openHandbook(subject: HandbookSubject) {
   pauseBattle(request)
 
   const stillOpen = () => handbook.open && sessionId === battle && handbookRequest === request
-  void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook }, snapshot]) => {
+  void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook, contextualDamageRows }, snapshot]) => {
     if (!stillOpen()) return
-    renderHandbook(handbookEntry, subject, { ...context, snapshot }, undefined)
+    renderHandbook(handbookEntry, subject, { ...context, snapshot }, contextualDamageRows)
     handbookStatus.textContent = ''
   }, reason => {
     if (!stillOpen()) return

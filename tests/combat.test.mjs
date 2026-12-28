@@ -8,6 +8,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
 import { reach, towerY } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
+import { createDamageNumbers } from '../src/rendering/numbers.ts'
 import { armor, headFrame } from '../src/rendering/guard.ts'
 import { wallY } from '../src/rendering/rampart.ts'
 import { atlasWidth, damageY } from '../src/rendering/sheet.ts'
@@ -16,7 +17,7 @@ import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
-  deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
+  damageTicks, deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
 const flat = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 600 }] }
@@ -29,6 +30,48 @@ function sweep(stroke, from, to) {
   stroke.sample({ type: 'down', ...from })
   stroke.sample({ type: 'up', ...to })
 }
+
+test('opposite sword hits stay separate through skipped ticks, camera motion and the victory reveal', () => {
+  const horde = createHorde({ ...flat, buildings: [{ x: 0, y: 0, maxHp: 3 }], abilities: new Set(['siegecraft']) }, 1)
+  for (const x of [-49, 49]) horde.spawn({ x, y: 0 })
+  for (let t = 0; t <= infantry.attacks[0].impactTick; t++) horde.advance()
+  const frame = horde.snapshot()
+  assert.ok(horde.cleared)
+  assert.deepEqual(frame.damage.map(hit => [hit.x, hit.y, hit.amount]), [[towerRadius, 0, 1.5], [-towerRadius, 0, 1.5]])
+
+  const draw = createDamageNumbers()
+  function digits(time, cx, reduced) {
+    const positions = []
+    draw({ w: 360, h: 240, cx, cy: 120 }, frame, frame.tick + time, reduced, (x, y) => positions.push([x, y]))
+    return positions
+  }
+  const first = digits(0, 180, false)
+  assert.equal(first.length, 6)
+  assert.ok(first[0][0] > 180 && first[3][0] < 180)
+  const raised = digits(10, 180, false)
+  assert.ok(raised.every(([, y], i) => y < first[i][1]))
+  assert.deepEqual(digits(10, 200, false), raised.map(([x, y]) => [x + 20, y]))
+  assert.deepEqual(digits(0, 180, true), digits(10, 180, true))
+  assert.deepEqual(digits(damageTicks, 180, false), [])
+})
+
+test('a burst of fractional hits has room for every digit from the first frame', () => {
+  const view = { w: 360, h: 240, cx: 180, cy: 120 }
+  const damage = Array.from({ length: 12 }, () => ({ kind: 'melee', tick: 8, x: 0, y: 0, amount: 0.25 }))
+  const draw = createDamageNumbers()
+  for (const age of [0, 4]) {
+    const boxes = []
+    draw(view, { sessionId: 1, tick: 8 + age, damage }, 8 + age, false, (x, y, u, v, w, h) => {
+      boxes.push({ x, y, right: x + w, bottom: y + h })
+    })
+    assert.equal(boxes.length, damage.length * 4)
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(4 * (1 + Math.floor(i / 4)))) {
+        assert.ok(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y)
+      }
+    }
+  }
+})
 
 test('a soldier hits the nearest keep on impact, crosses its ruins and starts a fresh swing', () => {
   const horde = createHorde(pair, 9)
@@ -352,6 +395,9 @@ test('simultaneous area strikes count every death but only retain the latest eff
   const frame = horde.snapshot()
   assert.equal(frame.count, 0)
   assert.equal(frame.casualties, 7 * 25)
+  const incoming = frame.damage.filter(hit => hit.kind === 'incoming')
+  assert.equal(incoming.length, frame.casualties)
+  assert.ok(incoming.every(hit => hit.amount === infantry.body.maxHp))
   assert.equal(frame.deaths.length, maxDeaths * deathStride)
   assert.ok(frame.deaths.at(-deathStride) > 240)
   assert.ok(new Float32Array(frame.data.buffer).every(value => value === 0))

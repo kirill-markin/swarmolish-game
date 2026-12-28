@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/landscape.ts'
+import { pixels } from '../src/rendering/pixels.ts'
 import { Canvas } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { atlasTileLevel, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
+import { ground } from '../src/content/ground.ts'
+import { segmentDepth } from '../src/generation/world-grid.ts'
+import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { worldDistrict } from '../src/generation/world-settlements.ts'
 import { cellAt, obstruction, routes, tile } from '../src/terrain.ts'
 import { projection, siteSpec } from '../src/world.ts'
@@ -88,11 +93,51 @@ test('a junction next to lava can reach dry building lots on the battle grid', (
   assert.ok(worldDistrict(volcanic, bank).buildings.length)
 })
 
+test('groves retain their roots across zooms and block dense interiors while leaving gaps on the fringe', () => {
+  const dense = new Set()
+  let gaps = 0
+  for (const id of [190264, 210560]) {
+    const site = world.sites.find(s => s.id === id)
+    const level = worldDistrict(world, site)
+    const { lots, paths } = level.terrain.world
+    const sample = spacing => worldTrees(world, site.x - level.width / 2, site.y - level.height / 2,
+      site.x + level.width / 2, site.y + level.height / 2, lots, (x, y) => segmentDepth(x, y, paths), spacing, level.version)
+    const trees = sample(groveSpacing)
+    const coarse = sample(4 * groveSpacing)
+    assert.ok(coarse.length > 0 && coarse.length < trees.length)
+    for (const root of coarse) assert.deepEqual(trees.find(t => t.x === root.x && t.y === root.y), root)
+    for (const { base, inferno, growth } of trees) {
+      const x = base.x - site.x, y = base.y - site.y
+      const kind = inferno ? ground.needle : ground.tree
+      if (growth < 3) {
+        if (!obstruction(level, x + tile, y, 4)) gaps++
+        continue
+      }
+      if (x < -level.width / 2 || y < -level.height / 2 ||
+        x + groveSpacing >= level.width / 2 || y + groveSpacing >= level.height / 2) continue
+      for (let dy = 0; dy < groveSpacing; dy += tile) {
+        for (let dx = 0; dx < groveSpacing; dx += tile) {
+          assert.equal(obstruction(level, x + dx, y + dy, 4), kind)
+        }
+      }
+      dense.add(kind)
+    }
+  }
+  assert.deepEqual(dense, new Set([ground.tree, ground.needle]))
+  assert.ok(gaps > 0)
+})
+
+function atlasPainter() {
+  const groves = pixels(canopyWidth, landscapeHeight)
+  paintLandmarks(groves, 0)
+  return paintWorldAtlas(atlasPlan(plan), groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight))
+}
+
 test('the first district tiles carry the same moated forts and outposts as the close view', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
   try {
-    const paint = paintWorldAtlas(atlasPlan(plan))
+    const paint = atlasPainter()
     for (const race of ['humans', 'demons']) {
       const site = plan.sites.find(s => s.race === race && s.difficulty === 10)
       const level = worldDistrict(world, site)
@@ -124,7 +169,7 @@ test('projected mountain columns match battle ground and survive regional tile s
     const level = worldDistrict(world, site)
     const battle = worldBattleGround(level)
     const { cx, cy } = groundCenter(level)
-    const tile = paintWorldAtlas(atlasPlan(plan))
+    const tile = atlasPainter()
     const ctx = battle.canvas.getContext('2d')
     const column = battle.columns.find(c => c.bottom - c.top > 100 && Math.abs(c.x) < cx - 40)
     assert.ok(column)

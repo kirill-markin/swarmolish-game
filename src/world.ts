@@ -2,7 +2,7 @@ import type { Biome, Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Spell } from './progression.ts'
 import type { Fort } from './fort.ts'
-import { fortifications, outposts, strongholds, type Fortification, type Garrison, type Material, type Outpost, type Stronghold } from './content/buildings.ts'
+import { fortifications, outpostSpec, strongholds, type Fortification, type Garrison, type Material, type Outpost, type Stronghold } from './content/buildings.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
 import type { Attack, UnitId } from './content/units.ts'
 
@@ -41,7 +41,7 @@ export type Tower = Site & { readonly kind?: Outpost } // A bombard tower unless
 type LevelFort = Fort & { readonly materials?: Readonly<Record<Fortification, Material>> }
 export type GuardHome = Readonly<Point & {
   creature: Guard | SettlementUnit
-  reserveFor?: number // Barracks index in Level.towers.
+  reserveFor?: number // Production site index in Level.towers.
 }>
 export type Level = Readonly<{
   seed: number
@@ -66,7 +66,11 @@ export type Level = Readonly<{
 // Index keeps first, then towers, as in GameSnapshot.hp.
 export function siteSpec({ buildings, towers }: Pick<Level, 'buildings' | 'towers'>, index: number) {
   return index < buildings.length ? strongholds[buildings[index].kind ?? 'keep']
-    : outposts[towers[index - buildings.length].kind ?? 'bombard']
+    : outpostSpec(towers[index - buildings.length].kind)
+}
+
+export function recruitDoor(tower: Tower, size: number): Point {
+  return { x: tower.x, y: tower.y + outpostSpec(tower.kind).radius + size + 1 }
 }
 
 export function siteMaterial(level: Pick<Level, 'buildings' | 'towers'>, index: number): Material {
@@ -142,7 +146,7 @@ export type GameSnapshot = Snapshot & {
   wallHp: readonly number[]
   guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.
   heals: readonly Heal[] // Latest pulse. Hospital indexes Level.towers.
-  training: readonly number[] // Ticks until each reserve guard is ready, zero while it is alive.
+  training: readonly number[] // Ticks until ready, -1 if the exit is blocked, zero for inactive slots.
   // Optional for recorded battles. The attack tick refers to powers[0].
   unitSpecs?: Readonly<{
     player: Readonly<Record<UnitId, BattleUnit>>

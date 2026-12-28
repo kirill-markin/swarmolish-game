@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
+import { outposts } from '../src/content/buildings.ts'
+import { faction, guard, resolveGuard, settlementUnit, troop } from '../src/content/creatures.ts'
+import { unit } from '../src/content/units.ts'
 import { barracksDoor, reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { healing, repairInterval, supportRange } from '../src/simulation/support.ts'
-import { isVictory } from '../src/world.ts'
+import { isVictory, recruitDoor } from '../src/world.ts'
 
 const field = { seed: 1, version: 4, number: 8, width: 640, height: 440, buildings: [], towers: [], guards: [] }
 const barracks = { kind: 'barracks', x: 0, y: 0, maxHp: 1 }
@@ -58,6 +60,27 @@ test('a crowded door holds the recruit inside', () => {
   advance(horde, reserveTicks - 1)
   horde.spawn(barracksDoor(barracks, guard.body.radius))
   assert.equal(advance(horde, 30).guards[0].hp, 0)
+})
+
+test('a mill holds one trained worker while its door is blocked and deploys as soon as it clears', () => {
+  const mill = { x: 0, y: 0, kind: 'mill', maxHp: 1200 }
+  const creature = settlementUnit('demons', unit.worker)
+  const home = { x: 30, y: 75, creature, reserveFor: 0 }
+  const horde = createHorde({ ...field, race: 'demons', towers: [mill], guards: [home] }, 1)
+  const { ticks } = outposts.mill.recruit
+  assert.deepEqual(horde.snapshot().training, [ticks])
+  advance(horde, ticks - 1)
+  const door = recruitDoor(mill, creature.body.radius)
+  horde.spawn({ x: door.x, y: door.y + 2 })
+  const waiting = advance(horde, 1)
+  assert.equal(waiting.guards[0].hp, 0)
+  assert.deepEqual(waiting.training, [-1])
+  horde.erase(door)
+  const deployed = advance(horde, 1)
+  assert.deepEqual(deployed.training, [0])
+  assert.equal(deployed.guards[0].spawnedAt, ticks + 1)
+  assert.equal(deployed.guards[0].hp, creature.body.maxHp)
+  assert.equal(advance(horde, 2 * ticks).guards[0].spawnedAt, ticks + 1)
 })
 
 test('a recruit marches from the barracks to its post, and a fallen one is trained again in the same slot', () => {
@@ -180,6 +203,44 @@ test('an arsenal shortens only recovery and must still stand within range when t
   }
 })
 
+test('a barracks boosts nearby defenders at impact while it is standing', () => {
+  const creature = settlementUnit('humans', unit.infantry)
+  const { impactTick, damage } = creature.powers[0]
+  for (const falls of [false, true]) {
+    const tower = { ...barracks, x: supportRange }
+    const guards = [{ x: 0, y: 0, creature }, { ...reserve, x: supportRange, y: 80 }]
+    const horde = createHorde({ ...field, race: 'humans', towers: [tower], guards }, 1)
+    if (falls) horde.spawn({ x: tower.x + 36, y: 0 })
+    horde.advance()
+    horde.spawn({ x: -10, y: 0 })
+    const frame = advance(horde, impactTick + 1)
+    assert.equal(frame.hp[0], falls ? 0 : tower.maxHp)
+    assert.equal(frame.damage.find(hit => hit.kind === 'incoming').amount, falls ? damage : Math.round(damage * 1.25))
+  }
+})
+
+test('a deployed hospital medic can reach and heal an ally after the hospital falls', () => {
+  const hospital = { x: 0, y: 0, kind: 'hospital', maxHp: 4 }
+  const medic = settlementUnit('humans', unit.medic)
+  const ally = settlementUnit('humans', unit.greatsword)
+  const guards = [{ x: 104, y: 60, creature: ally }, { x: 0, y: 60, creature: medic, reserveFor: 0 }]
+  const horde = createHorde({ ...field, race: 'humans', towers: [hospital], guards }, 1)
+  const deployed = advance(horde, outposts.hospital.recruit.ticks)
+  assert.equal(deployed.guards[1].hp, medic.body.maxHp)
+  horde.spawn({ x: -36, y: 0 })
+  horde.select(troop.archer)
+  horde.spawn({ x: 170, y: 60 })
+  const ruins = advance(horde, 8)
+  assert.equal(ruins.hp[0], 0)
+  assert.ok(ruins.guards[1].x > deployed.guards[1].x)
+  let state = ruins
+  for (let i = 0; i < 150 && !state.unitHeals.length; i++) state = advance(horde, 1)
+  assert.ok(state.unitHeals.some(heal => heal.faction === faction.enemy && heal.amount > 0))
+  assert.equal(state.training[1], 0)
+  assert.equal(state.heals.length, 0)
+  assert.ok(!isVictory(state))
+})
+
 test('a hospital heals wounded guards within range until it falls', () => {
   const creature = resolveGuard(400, 100, 29)
   const heal = x => {
@@ -198,4 +259,16 @@ test('a hospital heals wounded guards within range until it falls', () => {
   const [wounded, untreated, none, more] = heal(300)
   assert.equal(none, 0)
   assert.equal(untreated, wounded - 4 * more)
+})
+
+test('a lone archer can exhaust hospital healing and finish the siege', () => {
+  const base = resolveGuard(28, 100, 29)
+  const creature = { ...base, behavior: { ...base.behavior, aggro: 0 } }
+  const level = { ...field, towers: [{ kind: 'hospital', x: 120, y: 0, maxHp: 4 }], guards: [{ x: 0, y: 0, creature }] }
+  const horde = createHorde(level, 1)
+  horde.select(troop.archer)
+  horde.spawn({ x: -75, y: 0 })
+  const end = advance(horde, 1500)
+  assert.ok(isVictory(end))
+  assert.equal(end.hits, (2 * creature.body.maxHp + 4) / 4)
 })

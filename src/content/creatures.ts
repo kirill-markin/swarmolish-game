@@ -77,7 +77,11 @@ export type SettlementUnit = BattleUnit & Readonly<{
 }>
 
 export function settlementUnit(race: Race, id: UnitId): SettlementUnit {
-  return { ...unitFor(race, id), id, race, faction: faction.enemy, behavior: { kind: 'defend', aggro: 112, leash: 72 } }
+  const spec = unitFor(race, id)
+  return {
+    ...spec, id, race, faction: faction.enemy,
+    behavior: { kind: 'defend', aggro: 112, leash: spec.powers[0].shape === 'heal' ? 144 : 72 },
+  }
 }
 
 export function defenderUnit(creature: Guard | SettlementUnit, race: Race): SettlementUnit {

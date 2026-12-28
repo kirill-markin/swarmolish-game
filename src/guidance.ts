@@ -1,4 +1,5 @@
 import { unit, unitFor, type UnitId } from './content/units.ts'
+import { races } from './content/races.ts'
 import { repairAllowance, supportingTower } from './simulation/support.ts'
 import type { Badge } from './rendering/sheet.ts'
 import type { GameSnapshot, Level } from './world.ts'
@@ -8,7 +9,10 @@ export function objectives(level: Level, frame: GameSnapshot | undefined) {
     ? frame.guards.filter(g => g.hp > 0).length
     : level.guards.filter(home => home.reserveFor === undefined).length
   const keeps = level.buildings.filter((_, i) => frame?.hp[i] !== 0).length
-  const left = { keeps, guards, towers: 0, barracks: 0, hospital: 0, workshop: 0, arsenal: 0, watchtower: 0, house: 0 }
+  const left = {
+    keeps, guards, towers: 0, barracks: 0, hospital: 0, workshop: 0, arsenal: 0, watchtower: 0, house: 0,
+    stables: 0, aviary: 0, menagerie: 0,
+  }
   level.towers.forEach(({ kind }, i) => {
     if (frame?.hp[i + level.buildings.length] !== 0) left[kind === 'mill' ? 'house' : kind ?? 'towers']++
   })
@@ -38,7 +42,7 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
   })) {
     return { kind: 'arsenal', action: 'Destroy the arsenal', detail: 'Nearby guards strike faster' }
   }
-  if (barracks) return { kind: 'barracks', action: 'Raze the barracks', detail: 'Stop new guards from joining' }
+  if (barracks) return { kind: 'barracks', action: 'Raze the barracks', detail: 'Stop reinforcements and weaken nearby attacks' }
   if (hospital && level.guards.some((home, i) =>
     (frame ? frame.guards[i].hp : home.reserveFor === undefined)
     && supportingTower(level, hp, 'hospital', frame?.guards[i] ?? home) >= 0)) {
@@ -57,6 +61,12 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
   if (towers) return {
     action: 'Draw melee troops inside the white ring',
     detail: fort ? 'Silence the tower before the siege' : 'The tower can’t aim that close',
+  }
+  const specialist = (['menagerie', 'aviary', 'stables'] as const).find(kind => left[kind])
+  if (specialist) return {
+    kind: 'barracks',
+    action: 'Destroy the ' + races[level.race].buildings[specialist].toLowerCase(),
+    detail: 'Cut off its reinforcements',
   }
   if (watchtower) return { kind: 'watchtower', action: 'Swarm the watchtower', detail: 'One arrow fells a soldier. Come from all sides' }
   if (fort?.moat) return {

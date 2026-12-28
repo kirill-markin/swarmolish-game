@@ -1,10 +1,13 @@
 import { lineLength } from '../lesson.ts'
 import { eraserRadius, projection, type GameCommand, type Point, type View } from '../world.ts'
 
-export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, preview: (p: Point) => string, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
+export type BrushPreview = string | { action: string, reserve: number }
+
+export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
   let hovered: Point | undefined
+  let reserve: number | undefined
   let screen: Point | undefined
   let start: Point | undefined
 
@@ -17,8 +20,10 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
   }
   function refresh() {
     if (!hovered) return
-    const action = preview(hovered)
-    cursor.dataset.action = action
+    const next = preview(hovered)
+    const action = typeof next === 'string' ? next : next.action
+    reserve = typeof next === 'string' ? undefined : next.reserve
+    if (cursor.dataset.action !== action) cursor.dataset.action = action
     const size = 2 * (action === 'Erase' ? eraserRadius : footprint()) * innerWidth / getView().w
     cursor.style.width = size + 'px'
     cursor.style.height = size * projection + 'px'
@@ -40,6 +45,7 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
   }
   function stop() {
     screen = hovered = undefined
+    reserve = undefined
     cursor.classList.remove('tracking')
     if (active === null) return
     if (canvas.hasPointerCapture(active)) canvas.releasePointerCapture(active)
@@ -86,5 +92,5 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
       measure(hovered)
     }
   }
-  return { stop, refresh, moved }
+  return { stop, refresh, moved, hoveredReserve: () => reserve }
 }

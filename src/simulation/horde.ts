@@ -1,7 +1,7 @@
 import { createArchery } from './archery.ts'
 import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, blockPercent, cooldown, duration, trainUnit, type Spell } from '../progression.ts'
-import { materials } from '../content/buildings.ts'
+import { materials, outposts } from '../content/buildings.ts'
 import { baseDamage, defenderUnit, faction, infantry, troop, type BattleUnit, type Faction } from '../content/creatures.ts'
 import { unit, unitFor, unitOrder, type Power, type UnitId } from '../content/units.ts'
 import { actionFrame, createPowers, noTarget, retreating } from './powers.ts'
@@ -17,7 +17,7 @@ import type { SpawnPoint } from './stroke.ts'
 import { createGrid } from './grid.ts'
 import { advanceGuards, createGuards, turns, type GuardActions } from './guards.ts'
 import { createPerimeter } from './perimeter.ts'
-import { healGuards, repairAllowance, repairBuildings, repairInterval } from './support.ts'
+import { healGuards, repairAllowance, repairBuildings, repairInterval, supportingTower } from './support.ts'
 
 // Infantry count consecutive blocked checks. Archers remember when to keep backing up.
 const retreat = -1
@@ -81,6 +81,7 @@ export function createHorde(level: Level, sessionId: number) {
   })
   const guardState = createGuards(level, hp, grid, clearOfEnemies)
   const { guards, deploy, fallen, training } = guardState
+  const healingBudget = settlementSpecs.map(spec => spec.body.maxHp)
   const objectives = [...buildings, ...guards]
   const sizes = [
     ...buildings.map((_, i) => siteSpec(level, i).radius),
@@ -172,7 +173,10 @@ export function createHorde(level: Level, sessionId: number) {
   }
 
   function wounded(target: number): boolean {
-    if (target >= buildings.length) return guards[target - buildings.length].hp < settlementSpecs[target - buildings.length].body.maxHp
+    if (target >= buildings.length) {
+      const index = target - buildings.length
+      return healingBudget[index] > 0 && guards[index].hp < settlementSpecs[index].body.maxHp
+    }
     const i = tracked.get(target)!
     return health[i / stride] < specAt(i).body.maxHp
   }
@@ -228,11 +232,11 @@ export function createHorde(level: Level, sessionId: number) {
   function guardAlly(self: number, x: number, y: number): number {
     let best = Infinity, target = noTarget
     for (let k = 0; k < guards.length; k++) {
-      if (self === k || !guards[k].hp) continue
-      const wounded = guards[k].hp < settlementSpecs[k].body.maxHp
-      if (!wounded && settlementSpecs[k].powers[0].shape === 'heal') continue
+      if (self === k || !guards[k].hp || !healingBudget[k]) continue
+      const hurt = wounded(buildings.length + k)
+      if (!hurt && settlementSpecs[k].powers[0].shape === 'heal') continue
       const distance = (x - guards[k].x) ** 2 + (y - guards[k].y) ** 2
-      const score = distance + (wounded ? 0 : allyNotice ** 2)
+      const score = distance + (hurt ? 0 : allyNotice ** 2)
       if (distance > allyNotice ** 2 || score >= best) continue
       target = buildings.length + k
       best = score
@@ -458,6 +462,7 @@ export function createHorde(level: Level, sessionId: number) {
       g.hp -= loss
       if (!g.hp) {
         fallen(index, tick)
+        healingBudget[index] = settlementSpecs[index].body.maxHp
         recordDeath(g.x, g.y, faction.enemy, index, false)
       }
     }
@@ -522,11 +527,17 @@ export function createHorde(level: Level, sessionId: number) {
       amount = Math.min(amount, specAt(i).body.maxHp - health[slot])
       health[slot] += amount
     } else {
-      const guard = target - buildings.length
-      amount = Math.min(amount, settlementSpecs[guard].body.maxHp - guards[guard].hp)
-      guards[guard].hp += amount
+      amount = restoreDefender(target - buildings.length, amount)
     }
     if (amount > 0) unitHeals.push({ x: goal.x, y: goal.y, amount, tick, faction: target < 0 ? faction.player : faction.enemy })
+  }
+
+  function restoreDefender(index: number, amount: number): number {
+    const guard = guards[index]
+    const restored = Math.min(amount, settlementSpecs[index].body.maxHp - guard.hp, healingBudget[index])
+    guard.hp += restored
+    healingBudget[index] -= restored
+    return restored
   }
 
   function sweep(owner: Faction, x: number, y: number, center: Point, range: number, damage: number, edge?: 'body'): void {
@@ -620,7 +631,10 @@ export function createHorde(level: Level, sessionId: number) {
     apply: (index, target, goal) => {
       const { x, y, facing } = guards[index]
       const legacy = !('id' in level.guards[index].creature)
-      powers.apply(faction.enemy, settlementSpecs[index].powers[0], x, y, facing, target, goal, tick, false, legacy ? undefined : 'body')
+      const [power] = settlementSpecs[index].powers
+      const boosted = power.shape !== 'heal' && supportingTower(level, hp, 'barracks', guards[index]) >= 0
+      const attack = boosted ? { ...power, damage: Math.round(power.damage * outposts.barracks.support.scale) } : power
+      powers.apply(faction.enemy, attack, x, y, facing, target, goal, tick, false, legacy ? undefined : 'body')
     },
   }
 
@@ -837,7 +851,7 @@ export function createHorde(level: Level, sessionId: number) {
     deploy(tick, units)
     if (tick % repairInterval === 0) {
       repairs = repairBuildings(level, buildings, hp, repairBudget, tick)
-      heals = healGuards(level, hp, guards, tick)
+      heals = healGuards(level, hp, guards, restoreDefender, tick)
     }
   }
 

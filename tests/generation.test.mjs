@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { outposts } from '../src/content/buildings.ts'
+import { outpostSpec, outposts, recruitAt } from '../src/content/buildings.ts'
 import { infantry } from '../src/content/creatures.ts'
+import { unitFor, unitOrder } from '../src/content/units.ts'
 import { enclose, moatGeometry, span } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { supportingTower } from '../src/simulation/support.ts'
-import { cameraFrame, fortMaterial, isVictory, levelViewport, projection, radius, siteMaterial, towerRadius } from '../src/world.ts'
+import { cameraFrame, fortMaterial, isVictory, levelViewport, projection, radius, siteMaterial, siteSpec, towerRadius } from '../src/world.ts'
 
 const seeds = [0, 1, 42, 0x12345678, 0xffffffff]
 const screens = [[1440, 900], [1280, 720], [681, 481], [375, 812], [320, 568], [640, 320], [320, 180]]
@@ -19,7 +19,7 @@ test('the opening isolates each new defense before combining them at the peaks',
       [{ x: 0, y: 0, kind: 'hut', maxHp: 2000, material: 'wood' }])
     assert.deepEqual(first.towers, [])
     const levels = Array.from({ length: 10 }, (_, i) => generateLevel(seed, i + 1))
-    assert.deepEqual(levels.slice(0, 6).map(l => [l.buildings.length, l.guards.length, !!l.fort]), [
+    assert.deepEqual(levels.slice(0, 6).map(l => [l.buildings.length, l.guards.filter(g => g.reserveFor === undefined).length, !!l.fort]), [
       [1, 0, false], [1, 1, false], [1, 1, true], [2, 0, false], [3, 5, true], [2, 1, false],
     ])
     const opponents = levels.slice(0, 5).map(l => new Set(l.buildings.map(b => b.kind)))
@@ -82,17 +82,17 @@ test('changing occupants keeps terrain and sites fixed, changing land keeps the 
   assert.notDeepEqual(demons.terrain.cells, away.terrain.cells)
   for (const level of [humans, demons]) {
     const [elite, veteran, recruit] = level.guards.map(g => g.creature)
-    assert.deepEqual([elite.tier, veteran.tier, recruit.tier], [2, 1, 0])
+    assert.deepEqual([elite.appearance.tier, veteran.appearance.tier, recruit.appearance.tier], [2, 1, 0])
     for (const [strong, weak] of [[elite, veteran], [veteran, recruit]]) {
       assert.ok(strong.body.speed > weak.body.speed)
-      assert.ok(strong.attacks[0].ticks < weak.attacks[0].ticks)
-      assert.ok(strong.attacks[0].areaRadius > weak.attacks[0].areaRadius)
+      assert.ok(strong.powers[0].ticks < weak.powers[0].ticks)
+      assert.ok(strong.powers[0].areaRadius > weak.powers[0].areaRadius)
     }
   }
   assert.ok(demons.guards[0].creature.body.speed > humans.guards[0].creature.body.speed)
 })
 
-test('generated bridges and dry flanks accept infantry, and barracks can deploy on empty ground', () => {
+test('generated bridges and dry flanks accept infantry', () => {
   for (const seed of seeds) {
     for (const n of [7, 8, 10, 25]) {
       const level = generateLevel(seed, n)
@@ -108,14 +108,36 @@ test('generated bridges and dry flanks accept infantry, and barracks can deploy 
         battle.spawn({ x: keep.x + 110, y: keep.y })
         assert.equal(battle.snapshot().count, fort.moat === 'full' ? 1 : 2)
       }
-      if (!level.towers.some(t => t.kind === 'barracks')) continue
-      const idle = createHorde(level, n)
-      for (let t = 0; t < reserveTicks; t++) idle.advance()
-      const frame = idle.snapshot()
+    }
+  }
+})
+
+test('generated sites field the entire shared roster for either faction', () => {
+  for (const [race, biome] of [['humans', 'grassland'], ['demons', 'inferno']]) {
+    const seen = new Set()
+    for (const n of [2, 5, 6, 7, 8, 9, 11, 13, 14, 16, 17, 21, 22, 24]) {
+      const level = generateLevel(0, n, { race, biome })
+      const battle = createHorde(level, n)
+      const start = battle.snapshot()
+      const last = Math.max(0, ...start.training)
+      for (let t = 0; t < last; t++) battle.advance()
+      const end = battle.snapshot()
       for (const [i, home] of level.guards.entries()) {
-        if (home.reserveFor !== undefined) assert.equal(frame.guards[i].spawnedAt, reserveTicks)
+        const { id } = end.unitSpecs.settlement[i]
+        assert.equal(end.unitSpecs.settlement[i].name, unitFor(race, id).name)
+        assert.ok(end.guards[i].hp > 0)
+        if (home.reserveFor !== undefined) {
+          const { kind } = level.towers[home.reserveFor]
+          assert.equal(id, recruitAt(kind, n))
+          assert.deepEqual(home.creature.body, unitFor(race, id).body)
+          assert.equal(start.guards[i].hp, 0)
+          assert.equal(end.guards[i].spawnedAt, outpostSpec(kind).recruit.ticks)
+          assert.equal(end.training[i], 0)
+        }
+        seen.add(id)
       }
     }
+    assert.deepEqual(seen, new Set(unitOrder))
   }
 })
 
@@ -133,7 +155,7 @@ test('replay depends only on run seed and level, including after resizing', () =
   const saved = JSON.parse(JSON.stringify(level))
   assert.equal(saved.seed, 42)
   assert.equal(saved.number, 25)
-  assert.equal(saved.version, 12)
+  assert.equal(saved.version, 13)
   for (const [w, h] of screens) levelViewport(w, h, level)
   assert.deepEqual(level, saved)
   assert.notDeepEqual(generateLevel(43, 25).buildings, saved.buildings)
@@ -163,29 +185,38 @@ function checkLayout(level) {
   }
   const hp = [...buildings, ...towers].map(b => b.maxHp)
   for (const [i, { kind }] of towers.entries()) {
-    if (kind === 'barracks') assert.equal(guards.filter(g => g.reserveFor === i).length, 1)
+    assert.equal(guards.filter(g => g.reserveFor === i).length, Number(recruitAt(kind, level.number) !== undefined))
     if (kind === 'workshop') assert.ok(buildings.some(b => supportingTower(level, hp, kind, b) === i))
     if (kind === 'arsenal') assert.ok(guards.some(g => g.reserveFor === undefined && supportingTower(level, hp, kind, g) === i))
   }
-  assert.ok(guards.length <= 7 && guards.length <= 2 * buildings.length)
+  const active = guards.filter(g => g.reserveFor === undefined)
+  assert.ok(active.length <= 7 && active.length <= 2 * buildings.length)
   for (const [i, { x, y, creature, reserveFor }] of guards.entries()) {
-    const { body, behavior, attacks: [strike] } = creature
-    assert.ok(Number.isSafeInteger(body.maxHp) && body.maxHp >= 1120 && body.maxHp <= 1440)
-    assert.ok(Number.isSafeInteger(strike.damage) && strike.damage >= infantry.body.maxHp && strike.damage <= 120)
-    assert.ok(2 * strike.areaRadius >= body.radius + radius + strike.trigger && strike.areaRadius <= 32)
+    const { body, behavior, powers: [strike] } = creature
     const distances = buildings.map(b => Math.hypot(b.x - x, b.y - y))
     const gate = level.fort?.gate
     const toGate = gate ? Math.hypot(x - gate.x, y - gate.y) : Infinity
     if (reserveFor === undefined) assert.ok(Math.min(...distances, toGate) <= behavior.aggro)
     else {
-      const barracks = towers[reserveFor]
-      assert.equal(barracks.kind, 'barracks')
-      assert.ok(Math.hypot(x - barracks.x, y - barracks.y) <= behavior.aggro)
+      const source = towers[reserveFor]
+      assert.ok(Math.hypot(x - source.x, y - source.y) <= behavior.aggro)
     }
-    assert.ok(Math.min(...distances) >= towerRadius + body.radius + 6 * radius)
+    if (reserveFor === undefined) assert.ok(Math.min(...distances) >= towerRadius + body.radius + 6 * radius)
+    else for (const [site, distance] of distances.entries()) {
+      assert.ok(distance >= siteSpec(level, site).radius + body.radius)
+    }
     for (const other of guards.slice(0, i)) {
-      assert.ok(Math.hypot(other.x - x, other.y - y) >= strike.areaRadius + other.creature.attacks[0].areaRadius)
+      const gap = Math.hypot(other.x - x, other.y - y)
+      assert.ok(gap >= body.radius + other.creature.body.radius)
+      const [otherStrike] = other.creature.powers
+      if (strike.shape === 'forwardCircle' && otherStrike.shape === 'forwardCircle') {
+        assert.ok(gap >= strike.areaRadius + otherStrike.areaRadius)
+      }
     }
+    if (strike.shape !== 'forwardCircle' || reserveFor !== undefined) continue
+    assert.ok(Number.isSafeInteger(body.maxHp) && body.maxHp >= 1120 && body.maxHp <= 1440)
+    assert.ok(Number.isSafeInteger(strike.damage) && strike.damage >= infantry.body.maxHp && strike.damage <= 120)
+    assert.ok(2 * strike.areaRadius >= body.radius + radius + strike.trigger && strike.areaRadius <= 32)
   }
 }
 
@@ -220,7 +251,7 @@ test('open attack and spawn space with every objective reachable by camera', () 
 
 const { bombard, watchtower, arsenal, barracks, hospital, mill } = outposts
 const ceiling = 4 * 12000 + 7 * 1440 + 2 * bombard.maxHp + arsenal.maxHp + barracks.maxHp + hospital.maxHp
-  + 8 * watchtower.maxHp + 4 * mill.maxHp
+  + 8 * watchtower.maxHp + 3 * mill.maxHp + outposts.menagerie.maxHp + 15 * 150 + 1720
 
 test('target HP including one deployment rises, dips and reaches higher peaks until capped', () => {
   for (const seed of seeds) {

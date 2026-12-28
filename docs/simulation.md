@@ -5,7 +5,7 @@
 - Run fixed ticks in a Web Worker. Keep camera controls responsive on the main thread. Exchange compact snapshots through reusable buffers and interpolate movement between ticks. Show newly spawned units immediately on receipt.
 - Store positions, health, type IDs and other per-unit state in dense typed arrays. Reuse freed slots and scratch buffers. Store common stats once per type.
 - Share one [archery loop](../src/simulation/archery.ts) between every garrison. Stagger the volleys. An arrow flies to a predicted point and hits the nearest soldier there on landing.
-- Resolve the same catalog powers for brush units and settlement defenders. Settlement posts may use the catalog directly or supply generated greatsword stats. Keep the two races independent.
+- Resolve the same catalog powers for brush units and settlement defenders. Settlement difficulty sets the strength of the armored starting posts. Production sites deploy their faction's catalog units into fixed guard slots. A destroyed producer stops training immediately and its deployed unit stays in the battle.
 - Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit. Resolve simple ranged hits by impact time and draw arrows separately.
 
 ## Horde movement

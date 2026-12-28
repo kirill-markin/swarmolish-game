@@ -13,8 +13,8 @@ Near the grassland–inferno boundary, riverbanks, lake shores, rock and forest 
 - Difficulty 1 teaches the brush on a lone hut. Difficulty 2 adds a guard and a village house. Difficulty 3 introduces a manor with a watchtower, a guarded gate and flank breaches. Castles arrive at difficulty 5.
 - Difficulty 4 leaves the bombard between two manors unguarded. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. Difficulty 6 drops both for a breather.
 - Difficulty 7 introduces a bridge and a dry flank. Difficulty 8 adds barracks, and difficulty 9 pairs a workshop with artillery. Difficulty 10 combines a fully moated fort, artillery, an arsenal and another outpost.
-- Later five-level waves vary the fort, moat and support mix. Budget one guard slot for each barracks, including its first deployment in the difficulty estimate. Place workshops within reach of a keep and arsenals within reach of an active guard.
-- Place [watchtowers, hospitals and village houses](../src/generation/outskirts.ts) last, around the strongholds. Leave two ranks of attack space around each, keep roads and recruit routes open, and never hide one building behind another.
+- Later five-level waves vary the fort, moat and production mix. Settlement difficulty controls recruit ranks. Some larger settlements trade a housing plot for a specialist producer. Place workshops within reach of a keep and arsenals within reach of an active guard.
+- Place [outskirts buildings](../src/generation/outskirts.ts) around the strongholds. Give each producer a clear exit and a nearby post. Leave attack space around the buildings and keep roads open.
 - Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
 
 ## Defenders and land

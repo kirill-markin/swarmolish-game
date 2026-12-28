@@ -9,6 +9,7 @@ import { keepOverhang, projection, radius, siteSpec, towerRadius, type Building,
 import { tile } from '../terrain.ts'
 import { outskirts } from './outskirts.ts'
 import { recruitPost } from './recruits.ts'
+import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 
@@ -241,7 +242,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   const towers = sites(rows, bombardCount, supports(number, settings, roll), start, roll)
   const { race, biome, bearings } = setting ?? settingFor(seed, number)
   const guards = posts(race, number, buildings, towers, fort, start, settings, roll)
-  const layoutBounds = { seed, version: 13, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
+  const layoutBounds = { seed, version: 14, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
   validate(layoutBounds)
   const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
   const open = {
@@ -275,5 +276,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
       return { ...tower, maxHp: materialHp(tower.maxHp / baseDamage, material), garrison: spec.garrison, material }
     }),
   }
-  return { ...level, terrain: landscape(level, roll, bearings) }
+  const terrain = landscape(level, roll, bearings)
+  const settled = { ...level, terrain }
+  return { ...settled, guards: assignPatrols(settled), terrain: { ...terrain, plots: productionPlots(settled) } }
 }

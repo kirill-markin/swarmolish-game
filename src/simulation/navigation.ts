@@ -1,4 +1,4 @@
-import { bothElevations, cellAt, center, elevations, routes, tile, trailDistances, trailWidth, obstruction } from '../terrain.ts'
+import { bothElevations, cellAt, center, elevations, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, obstruction } from '../terrain.ts'
 import { radius, type Level, type Point } from '../world.ts'
 
 export type ActionRange = Readonly<{ min: number, max: number }>
@@ -64,6 +64,15 @@ function terrainRoutes(level: Level, points: readonly Point[] | undefined, clear
     return inRange(point, goal, range) && (!geometry || geometry.visible(goal, point.x, point.y))
   }
 
+  function nearbyCells(i: number): number[] {
+    const col = i % cols, row = Math.floor(i / cols)
+    const nearby: number[] = []
+    for (let y = Math.max(0, row - 1); y <= row + 1 && y < height / tile; y++) {
+      for (let x = Math.max(0, col - 1); x <= col + 1 && x < cols; x++) nearby.push(y * cols + x)
+    }
+    return nearby
+  }
+
   function reachableApproach(
     x: number, y: number, goal: Point, size: number, range: ActionRange | undefined,
   ): Point | undefined {
@@ -89,7 +98,8 @@ function terrainRoutes(level: Level, points: readonly Point[] | undefined, clear
     }
     const destination = cellAt(level, goal.x, goal.y)
     const source = cellAt(level, x, y)
-    const key = range ? `${destination}/${range.min}/${range.max}` : String(destination)
+    const key = range ? `${destination}/${range.min}/${range.max}`
+      : geometry ? `${goal.x}/${goal.y}` : String(destination)
     let field = routesByGoal.get(key)
     const stop = field?.stops.get(source)
     if (!field || (range && (field.goal.x !== goal.x || field.goal.y !== goal.y)
@@ -110,13 +120,30 @@ function terrainRoutes(level: Level, points: readonly Point[] | undefined, clear
             if (firing(stop, goal, range) && clear(p.x, p.y, stop, size)) stops.set(i, stop)
           }
         }
+      } else if (geometry) {
+        for (const i of nearbyCells(destination)) {
+          const p = points[i]
+          if (elevations(cells[i]) && clear(p.x, p.y, goal, size)) stops.set(i, goal)
+        }
       }
-      field = { next: routes(cols, cells, range ? [...stops.keys()] : destination), stops, goal: { ...goal } }
+      field = { next: routes(cols, cells, range || geometry ? [...stops.keys()] : destination), stops, goal: { ...goal } }
       if (!routesByGoal.has(key) && routesByGoal.size === 32) routesByGoal.delete(routesByGoal.keys().next().value!)
       routesByGoal.set(key, field)
     }
-    if (field.next[source] < 0) return undefined
     let i = source
+    if (field.next[i] < 0) {
+      if (!geometry) return undefined
+      // A walkable position can share a tile with a blocked center.
+      let nearest = Infinity
+      for (const neighbor of nearbyCells(source)) {
+        const p = points[neighbor]
+        const distance = (x - p.x) ** 2 + (y - p.y) ** 2
+        if (field.next[neighbor] < 0 || distance >= nearest || !clear(x, y, p, size)) continue
+        i = neighbor
+        nearest = distance
+      }
+      if (field.next[i] < 0) return undefined
+    }
     for (let step = 0; step < 5; step++) {
       const next = field.next[i]
       if (next < 0 || next === i || !clear(x, y, points[next], size)) break
@@ -141,6 +168,7 @@ export function navigation(
 ) {
   const { width, height, terrain } = level
   const road = terrain && trailDistances(level)
+  const paths = terrain?.paths?.length ? roadDistances(terrain.paths, width, height, pathWidth) : undefined
   const points = terrain?.cells.map((_, i) => center(level, i))
   const cols = width / tile
   const { reachableApproach } = terrainRoutes(level, points, clear, undefined)
@@ -150,7 +178,7 @@ export function navigation(
   const landingBands = new Map<string, LandingBand>()
 
   function pace(x: number, y: number): number {
-    return road && road(x, y) <= trailWidth ? 1.4 : 1
+    return (road && road(x, y) <= trailWidth) || (paths && paths(x, y) <= pathWidth) ? 1.4 : 1
   }
 
   // Sweep the footprint through each row touched by the segment, including corners.

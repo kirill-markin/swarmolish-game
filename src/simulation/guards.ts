@@ -26,6 +26,7 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
   const guards = level.guards.map(home => guardState(home, 0))
   const locked = new Int32Array(guards.length).fill(noTarget)
   const backing = new Uint8Array(guards.length)
+  const patrolEnds = new Uint8Array(guards.length)
   const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
   const reserves = new Map<number, { index: number, door: Point }>()
   const duration = level.guards.map(() => 0)
@@ -75,7 +76,7 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
     })
   }
 
-  return { guards, locked, backing, landings, deploy, fallen, training }
+  return { guards, locked, backing, landings, patrolEnds, deploy, fallen, training }
 }
 
 export type GuardActions = {
@@ -88,7 +89,7 @@ export type GuardActions = {
   point: (target: number) => Point | undefined
   size: (target: number) => number
   wounded: (target: number) => boolean
-  approach: (x: number, y: number, goal: Point, size: number, range: ActionRange | undefined) => Point
+  approach: (x: number, y: number, goal: Point, size: number, range: ActionRange | undefined) => Point | undefined
   flightLanding: ReturnType<typeof navigation>['flightLanding']
   pace: (x: number, y: number) => number
   apply: (index: number, target: number, goal: Point | undefined) => void
@@ -98,7 +99,7 @@ export function advanceGuards(
   level: Level, hp: readonly number[], state: ReturnType<typeof createGuards>, specs: readonly SettlementUnit[],
   units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number,
 ): void {
-  const { guards, locked, backing, landings } = state
+  const { guards, locked, backing, landings, patrolEnds } = state
   const { ground, clear, visible, track, troopRadius, ally, point, size, wounded, approach, pace, flightLanding, apply } = actions
   for (let k = 0; k < guards.length; k++) {
     const g = guards[k]
@@ -149,7 +150,13 @@ export function advanceGuards(
 
     const goal = point(target)
     if (g.airborne && !goal) landings[k] = undefined
-    let tx = (goal ?? home).x - g.x, ty = (goal ?? home).y - g.y
+    let destination: Point = goal ?? home
+    if (!goal && home.patrol) {
+      const current = home.patrol[patrolEnds[k]]
+      if (Math.hypot(current.x - g.x, current.y - g.y) < .01 && g.idleTicks >= 18) patrolEnds[k] ^= 1
+      destination = home.patrol[patrolEnds[k]]
+    }
+    let tx = destination.x - g.x, ty = destination.y - g.y
     let distance = Math.hypot(tx, ty)
     const phase = g.runPhase
     g.runPhase = -1
@@ -189,7 +196,8 @@ export function advanceGuards(
     }
     let waypoint = landing
     if (!legacy && !flying && !retreat) {
-      waypoint = approach(g.x, g.y, goal ?? home, body.radius, goal ? band : undefined)
+      waypoint = approach(g.x, g.y, destination, body.radius, goal ? band : undefined)
+      if (!waypoint) continue
     }
     if (waypoint) {
       tx = waypoint.x - g.x

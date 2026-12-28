@@ -82,6 +82,20 @@ export function overlaps(wall: Wall, x: number, y: number, size: number): boolea
     && Math.abs(y - wall.y) < (wall.vertical ? span : thickness) / 2 + size
 }
 
+export function crossesWall(wall: Wall, start: Point, end: Point, size: number): boolean {
+  const acrossLimit = thickness / 2 + size, alongLimit = span / 2 + size
+  const across = wall.vertical ? start.x - wall.x : start.y - wall.y
+  const toAcross = wall.vertical ? end.x - wall.x : end.y - wall.y
+  if (Math.min(across, toAcross) >= acrossLimit || Math.max(across, toAcross) <= -acrossLimit) return false
+  const delta = toAcross - across
+  const enter = delta ? Math.max(0, ((delta > 0 ? -acrossLimit : acrossLimit) - across) / delta) : 0
+  const exit = delta ? Math.min(1, ((delta > 0 ? acrossLimit : -acrossLimit) - across) / delta) : 1
+  const along = wall.vertical ? start.y - wall.y : start.x - wall.x
+  const shift = wall.vertical ? end.y - start.y : end.x - start.x
+  const first = along + enter * shift, last = along + exit * shift
+  return Math.min(first, last) < alongLimit && Math.max(first, last) > -alongLimit
+}
+
 export function protectedGround(level: Level, x: number, y: number, footprint?: number): boolean {
   if (!level.fort) return false
   const center = level.buildings[level.fort.keep]

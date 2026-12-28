@@ -1,4 +1,4 @@
-import { crossesWater, extent, moatGeometry, overlaps, overlapsWater, span, thickness, type Fort } from '../fort.ts'
+import { crossesWall, crossesWater, extent, moatGeometry, overlaps, overlapsWater, span, thickness, type Fort } from '../fort.ts'
 import { obstruction } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
 import { attackPosition, inRange, type ActionRange, type navigation } from './navigation.ts'
@@ -193,22 +193,8 @@ export function createSiege(
 
   function clearPath(x: number, y: number, goal: Point, size: number): boolean {
     if (moat && crossesWater(moat, x, y, goal.x, goal.y, size)) return false
-    const acrossLimit = thickness / 2 + size, alongLimit = span / 2 + size
-    for (let i = 0; i < hp.length; i++) {
-      if (!hp[i]) continue
-      const wall = fort.walls[i]
-      const across = wall.vertical ? x - wall.x : y - wall.y
-      const toAcross = wall.vertical ? goal.x - wall.x : goal.y - wall.y
-      if (Math.min(across, toAcross) >= acrossLimit || Math.max(across, toAcross) <= -acrossLimit) continue
-      const delta = toAcross - across
-      const enter = delta ? Math.max(0, ((delta > 0 ? -acrossLimit : acrossLimit) - across) / delta) : 0
-      const exit = delta ? Math.min(1, ((delta > 0 ? acrossLimit : -acrossLimit) - across) / delta) : 1
-      const along = wall.vertical ? y - wall.y : x - wall.x
-      const shift = wall.vertical ? goal.y - y : goal.x - x
-      const first = along + enter * shift, last = along + exit * shift
-      if (Math.min(first, last) < alongLimit && Math.max(first, last) > -alongLimit) return false
-    }
-    return true
+    const start = { x, y }
+    return !fort.walls.some((wall, i) => hp[i] && crossesWall(wall, start, goal, size))
   }
 
   function outside(x: number, y: number): boolean {

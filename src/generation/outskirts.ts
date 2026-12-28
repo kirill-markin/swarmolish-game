@@ -1,19 +1,14 @@
 import { outposts, recruitAt, type Outpost } from '../content/buildings.ts'
-import { extent, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
+import { extent, protectedGround, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
 import type { random } from '../random.ts'
 import { supportRange } from '../simulation/support.ts'
-import { projection, radius, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { distanceToSegmentSquared } from '../terrain.ts'
+import { projection, radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { postRadius, recruitPost } from './recruits.ts'
 
 const grid = 16
 // Two ranks of attackers fit between any building and its neighbors.
 const ranks = 6 * radius
-
-function distanceToPath({ x, y }: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x, dy = b.y - a.y
-  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)))
-  return Math.hypot(x - a.x - t * dx, y - a.y - t * dy)
-}
 
 // A tall building right in front would hide the one behind it.
 function hides(front: Point, height: number, back: Point, width: number): boolean {
@@ -36,9 +31,11 @@ function fits(level: Level, p: Point, { radius: size, height: roof }: { radius: 
     const { x, y, reserveFor } = guard
     const space = postRadius(guard.creature) + size + ranks
     if (Math.hypot(x - p.x, y - p.y) < space) return false
-    if (reserveFor !== undefined && distanceToPath(p, towers[reserveFor], { x, y }) < space) return false
+    if (reserveFor !== undefined && distanceToSegmentSquared(p, recruitDoor(towers[reserveFor], postRadius(guard.creature)), guard)
+      < space ** 2) return false
   }
   if (!fort) return true
+  if (protectedGround(level, p.x, p.y, size + ranks)) return false
   const moat = moatGeometry(fort, buildings[fort.keep])
   if (fort.walls.some(w => overlaps(w, p.x, p.y, size + ranks)) || (moat && overlapsWater(moat, p.x, p.y, size + ranks))) return false
   // Leave the road to the gate open.

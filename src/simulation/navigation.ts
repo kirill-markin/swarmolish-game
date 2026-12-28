@@ -1,4 +1,4 @@
-import { cellAt, center, routes, tile, trailDistances, trailWidth, walkable } from '../terrain.ts'
+import { bothElevations, cellAt, center, elevations, routes, tile, trailDistances, trailWidth } from '../terrain.ts'
 import { radius, type Level, type Point } from '../world.ts'
 
 export function navigation(level: Level) {
@@ -18,6 +18,7 @@ export function navigation(level: Level) {
     const left = x + width / 2, top = y + height / 2
     const first = Math.floor((top + Math.min(0, dy) - radius) / tile)
     const last = Math.ceil((top + Math.max(0, dy) + radius) / tile)
+    let allowed = bothElevations
     for (let row = first; row < last; row++) {
       const a = row * tile - radius - top, b = a + tile + radius * 2
       const start = dy ? Math.max(0, (dy > 0 ? a : b) / dy) : 0
@@ -25,7 +26,8 @@ export function navigation(level: Level) {
       const from = Math.floor((left + dx * (dx > 0 ? start : end) - radius) / tile)
       const to = Math.ceil((left + dx * (dx > 0 ? end : start) + radius) / tile)
       for (let col = from; col < to; col++) {
-        if (!walkable(terrain!.cells[row * cols + col])) return false
+        allowed &= elevations(terrain!.cells[row * cols + col])
+        if (!allowed) return false
       }
     }
     return true

@@ -1,6 +1,7 @@
 import { basaltFace, basaltRim } from './inferno.ts'
 import type { Level } from '../world.ts'
-import { contour, paint, tone, type Grain } from './contour.ts'
+import { contour } from '../contour.ts'
+import { paint, tone, type Grain } from './contour.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
 import { pixels } from './pixels.ts'
 

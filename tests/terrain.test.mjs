@@ -31,6 +31,24 @@ test('seeded landscapes keep objectives clear and reject obstructed and off-map 
   assert.notDeepEqual(generateLevel(1, 1).terrain.cells, generateLevel(2, 1).terrain.cells)
 })
 
+test('the brush can place troops on the flat crest without straddling a drop', () => {
+  const level = generateLevel(0, 1)
+  for (const unit of [troop.infantry, troop.archer]) {
+    for (const y of [90, 98]) {
+      const battle = createHorde(level, 1)
+      battle.select(unit)
+      assert.equal(obstruction(level, 258, y, radius), undefined)
+      battle.spawn({ x: 258, y })
+      battle.spawn({ x: 258, y })
+      const frame = battle.snapshot()
+      assert.equal(frame.count, 1)
+      assert.deepEqual([...frame.data.slice(0, 2)], [258, y])
+      assert.equal(frame.data[5], unit)
+    }
+  }
+  assert.equal(obstruction(level, 258, 72, radius), 'cliff')
+})
+
 test('infantry leave the high ground through a slope and reach the keep', () => {
   for (let seed = 0; seed < 24; seed++) {
     const generated = generateLevel(seed, 1)

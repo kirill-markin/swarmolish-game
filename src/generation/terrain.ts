@@ -1,7 +1,8 @@
 import { outerBank } from '../fort.ts'
 import type { random } from '../random.ts'
 import { cellAt, center, routes, tile, walkable, type Ground, type Terrain } from '../terrain.ts'
-import type { Level, Point } from '../world.ts'
+import { hillContour, lip } from '../contour.ts'
+import { projection, type Level, type Point } from '../world.ts'
 
 type Roll = ReturnType<typeof random>
 
@@ -110,6 +111,13 @@ export function landscape(level: Level, roll: Roll): Terrain {
       const i = (row + roll(5) - 2) * cols + col + roll(5) - 2
       if (open[i] && !reserved.has(i) && cells[i] === 'grass') cells[i] = 'tree'
     }
+  }
+  const hill = hillContour({ ...level, terrain: { cells, trail } })
+  for (let i = 0; i < cells.length; i++) {
+    if (cells[i] !== 'cliff') continue
+    const { x, y } = center(level, i)
+    const row = y * projection
+    if (hill.depth(x, row) > hill.faceWidth(x, row) - lip) cells[i] = 'high'
   }
   const first = buildings[0]
   const next = routes(cols, cells, cellAt(level, first.x, first.y))

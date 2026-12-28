@@ -30,7 +30,10 @@ For future opponents and player builds, generate compatible combinations of spec
 - [Bombard towers](../src/content/bombard.ts) lob shells over walls at the nearest troop between the white and red rings. The marked ground takes splash damage even if the target moves. Draw infantry inside the white ring to destroy a tower before massing archers, or attack a keep from beyond the tower’s reach. Towers survive the loss of nearby keeps and must be destroyed.
 - Each production site trains one defender at a time and begins training a replacement after a loss. The roof meter fills until the recruit is ready. A clear exit lets the recruit march to its post. Destroy the site to stop training. A deployed defender fights on.
 - Barracks train infantry and strengthen nearby defenders' attacks. Watchtowers add ranged defenders as settlements grow. Houses and mills field workers. Stables, aviaries and menageries field fast troops, fliers and legendary units respectively.
-- Hospitals heal locally and train medics who can follow wounded allies. Each defender can recover at most one full health bar per life across all sources. Workshops train engineers and repair nearby buildings against a shared allowance for each structure. Arsenals shorten recovery between attacks.
+- Hospitals and Soul wells heal locally and train medics who can follow wounded allies. Each defender can recover at most one full health bar per life across all sources. Workshops and Ember forges train engineers and repair nearby buildings against a shared allowance for each structure.
+- A Windmill's first effective incoming arrow starts a short gust that deflects arrows, including fire arrows. Draw melee beside the mill or wait out the gust. A Field cauldron's first damage marks a temporary patch of cinders. Ground troops move slowly there and may fail to clear a Magma cannon's marked impact. Draw on the other flank. Village houses and Imp nests train workers without these defenses.
+- A Manor or Horn hall warns of an extra garrison volley after its first damaging hit. Bait the volley with a small force and send the main group after it fires. An Abbey or Ash shrine wards a nearby starting defender against one lethal blow. Destroy the shrine first, or spend the ward and follow through.
+- An Arsenal or Wrath vault charges one nearby defender when it starts an attack. Double chevrons mark faster recovery for a short window while the defender is in range and the site stands. Delay reinforcements or destroy the source. Barracks and Brood pits boost damage steadily while standing.
 - Give settlements fewer defenders backed by their starting posts, garrison fire and building support.
 - Let the player solve the puzzle by choosing what to spawn, where to draw each stroke and when to concentrate or split the horde. Units choose targets, move and fight automatically.
 
@@ -38,7 +41,7 @@ For future opponents and player builds, generate compatible combinations of spec
 
 - First teach one gesture: draw a line. Loop a short demonstration and keep it on screen through fights and levels, ahead of tactical hints, until the player draws a [long enough line](../src/lesson.ts). Clicking or holding still does not finish the lesson. Remember completion for the campaign.
 - After the lesson, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
-- Match the symbols on outposts to hints and the gear menu. A helmet marks training, deployment and the barracks attack boost. A green cross marks healing, a hammer marks a repair and double chevrons mark a defender in arsenal range. Bombard towers show minimum and maximum range rings.
+- Match the symbols on outposts to hints and the gear menu. A helmet marks training, deployment and the barracks attack boost. A green cross marks healing, a hammer marks a repair and double chevrons mark an active arsenal charge. Bombard towers show minimum and maximum range rings.
 - Keep counts in the gear menu. Track bombard towers separately and group mills with houses. Each deployed reserve counts toward the remaining defenders until defeated.
 
 ## Settlement difficulty
@@ -61,3 +64,5 @@ For future opponents and player builds, generate compatible combinations of spec
 The player currently controls the attacking army with the brush and learned spells. Buildings and fortifications belong to the defending settlement. Player-controlled defense of captured tiles and a temporary siege building mode are deferred.
 
 Procedurally generated bosses and ways to keep late-game play varied are open design questions.
+
+Convoys that can be intercepted and permanent site-controlled terrain effects are future options for settlement defenses.

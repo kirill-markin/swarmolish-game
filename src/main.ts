@@ -10,7 +10,7 @@ import { CampaignConflict, freshCampaign, openCampaign } from './campaign-save.t
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { drawHint, eraserHint, lineHint, needsBattleUi } from './battle-objectives.ts'
 import type { HandbookSubject } from './handbook.ts'
-import type { showTacticalHint, bindSpells } from './later-battle-ui.ts'
+import type { bindSpells } from './later-battle-ui.ts'
 import { legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
@@ -223,7 +223,7 @@ let view: View
 let sessionId = 0
 let previous: GameSnapshot | undefined
 let current: GameSnapshot | undefined
-let tacticalHint: typeof showTacticalHint | undefined
+let battleUi: Awaited<ReturnType<typeof laterBattleUi>> | undefined
 let received = 0
 let drawn = false
 let handbookRequest = 0
@@ -458,7 +458,7 @@ function resize() {
 function showObjectives() {
   const tip = teaching() ? lineHint
     : selected === 'eraser' ? eraserHint
-      : tacticalHint?.(level, current, army, battleScenery, signal) ?? drawHint(current)
+      : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
   signal.hidden = !tip.kind
   hint.classList.toggle('lesson', teaching())
   action.textContent = tip.action
@@ -511,7 +511,7 @@ function showBattle(next: Level, { scenery, units, portraits, ui }: BattleArt, f
   battlePortraits = portraits
   battleScenery = scenery
   level = next
-  tacticalHint = ui?.showTacticalHint
+  battleUi = ui
   drawn = false
   canvas.inert = true
   if (ui) spells ??= ui.bindSpells(spell => {
@@ -817,7 +817,7 @@ function receive({ data }: MessageEvent<GameSnapshot>) {
   const guardsMoved = data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i].x || g.y !== previous?.guards[i].y))
   // Advice is hidden during combat. Recheck support when the field clears and guards return home.
   const updateAdvice = !data.count && (previous?.count || guardsMoved
-    || data.repairBudget.some((budget, i) => !budget && previous?.repairBudget[i]))
+    || (selected !== undefined && selected !== 'eraser' && !teaching() && battleUi?.supportAdviceChanged(previous, data)))
   if (enemiesChanged || updateAdvice || (data.casualties && !previous?.casualties)) showObjectives()
   const reserve = hoveredReserve()
   const trainingChanged = reserve !== undefined

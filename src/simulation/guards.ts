@@ -4,7 +4,6 @@ import { outpostSpec, outposts } from '../content/buildings.ts'
 import { actionFrame, noTarget, reachesAir, retreating, strikesInFlight } from './powers.ts'
 import { retreatAxis, type ActionRange, type Landing, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
-import { supportingTower } from './support.ts'
 import { combatRole, quickWindup, role } from './tactics.ts'
 
 export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
@@ -101,11 +100,13 @@ export type GuardActions = {
   priority: (role: number, gap: number, offset: number) => number
   paceFor: (index: number) => number
   cue: (x: number, y: number) => void
+  charge: (index: number, point: Point, tick: number) => void
+  recoveringFaster: (index: number, point: Point, tick: number) => boolean
   apply: (index: number, target: number, goal: Point | undefined) => void
 }
 
 export function advanceGuards(
-  level: Level, hp: readonly number[], state: ReturnType<typeof createGuards>, specs: readonly SettlementUnit[],
+  level: Level, state: ReturnType<typeof createGuards>, specs: readonly SettlementUnit[],
   units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number,
 ): void {
   const { guards, locked, backing, landings, patrolEnds } = state
@@ -141,7 +142,7 @@ export function advanceGuards(
       if (airStrike && g.airborne && g.attackTick >= power.impactTick + 5 && freeGround(g.x, g.y)) g.airborne = false
       const recovery = Math.max(actionFrame(power) + 1, power.ticks - outposts.arsenal.support.ticks)
       if (g.attackTick < recovery) continue
-      if (g.attackTick < power.ticks && (power.shape === 'heal' || supportingTower(level, hp, 'arsenal', g) < 0)) continue
+      if (g.attackTick < power.ticks && !actions.recoveringFaster(k, g, tick)) continue
       g.attackTick = -1
     }
 
@@ -200,6 +201,7 @@ export function advanceGuards(
       g.attackTick = Math.min(actionFrame(power) - 1, quickWindup(kind, gap, phase >= 0))
       if (g.attackTick || bonus) cue(g.x, g.y)
       locked[k] = target
+      if (power.shape !== 'heal') actions.charge(k, g, tick)
       continue
     }
     const coincidentRetreat = retreat && !distance

@@ -2,24 +2,25 @@ import { bolt, rampartHeight, type Garrison } from '../content/buildings.ts'
 import { radius, siteSpec, type Bolt, type Level, type Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 
-type Post = Point & { target: number, garrison: Garrison, height: number, alive: () => boolean, ready: number }
+type Post = Point & { target: number, garrison: Garrison, height: number, alive: () => boolean, manor: boolean, ready: number, suppressedUntil: number }
 
 export function createArchery(
   level: Level, hp: readonly number[], wallHp: readonly number[], grid: ReturnType<typeof createGrid>,
   leadDistance: (offset: number, flightTicks: number) => number, elevationOf: (offset: number) => number,
+  reprisal: (site: number, tick: number) => boolean,
 ) {
   const posts: Post[] = []
   const bolts: Bolt[] = []
-  function man(target: number, point: Point, garrison: Garrison | undefined, height: number, alive: () => boolean) {
+  function man(target: number, point: Point, garrison: Garrison | undefined, height: number, alive: () => boolean, manor: boolean) {
     if (!garrison) return
     // Stagger the first volleys so neighbors keep up a steady fire.
-    posts.push({ target, x: point.x, y: point.y, garrison, height, alive, ready: 1 + posts.length * 11 % garrison.reloadTicks })
+    posts.push({ target, x: point.x, y: point.y, garrison, height, alive, manor, ready: 1 + posts.length * 11 % garrison.reloadTicks, suppressedUntil: 0 })
   }
   for (const [i, building] of [...level.buildings, ...level.towers].entries()) {
-    man(i, building, building.garrison, siteSpec(level, i).height, () => hp[i] > 0)
+    man(i, building, building.garrison, siteSpec(level, i).height, () => hp[i] > 0, level.buildings[i]?.kind === 'manor')
   }
   for (const [i, wall] of (level.fort?.walls ?? []).entries()) {
-    man(hp.length + level.guards.length + i, wall, level.fort!.garrison, rampartHeight, () => wallHp[i] > 0)
+    man(hp.length + level.guards.length + i, wall, level.fort!.garrison, rampartHeight, () => wallHp[i] > 0, false)
   }
 
   function advance(tick: number, units: Float32Array, hurt: (i: number, x: number, y: number) => void): void {
@@ -40,14 +41,16 @@ export function createArchery(
     if (landed) bolts.splice(0, landed)
 
     for (const [n, post] of posts.entries()) {
-      if (tick < post.ready || !post.alive()) continue
+      if (tick < post.suppressedUntil || !post.alive()) continue
+      const responding = post.manor && reprisal(post.target, tick)
+      if (tick < post.ready && !responding) continue
       const { x, y, height, garrison: { shots, reloadTicks, range } } = post
       const targets = grid.within(units, x, y, range)
       if (!targets.length) {
         post.ready = tick + 4
         continue
       }
-      const volley = Math.min(shots, targets.length)
+      const volley = Math.min(responding ? 2 * shots : shots, targets.length)
       // Spread the volley over the crowd, starting from a different soldier each time.
       const offset = (tick * 7 + n * 13) % targets.length
       for (let shot = 0; shot < volley; shot++) {
@@ -66,8 +69,8 @@ export function createArchery(
   }
   function suppress(target: number, until: number): boolean {
     const post = posts.find(post => post.target === target)
-    if (!post || post.ready >= until) return false
-    post.ready = until
+    if (!post || post.suppressedUntil >= until) return false
+    post.suppressedUntil = until
     return true
   }
   return { advance, bolts, suppress }

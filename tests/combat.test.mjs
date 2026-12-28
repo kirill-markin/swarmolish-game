@@ -10,11 +10,11 @@ import { abilities } from '../src/progression.ts'
 import { reach } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
 import { drawDamageNumbers } from '../src/rendering/numbers.ts'
-import { airborneGuardOverhang, guardBarOffset } from '../src/rendering/guard-health.ts'
+import { airborneGuardOverhang, chargeBadgeOverhang, chargeSourceBadgeOffset, clearChargeSourceBadge, clearGuardBar, guardBarOffset } from '../src/rendering/guard-health.ts'
 import { armor, headFrame } from '../src/rendering/guard.ts'
 import { wallY } from '../src/rendering/rampart.ts'
-import { keepFrames } from '../src/rendering/soldier.ts'
-import { atlasWidth, damageY } from '../src/rendering/sheet.ts'
+import { guardBar, keepFrames, towerBar } from '../src/rendering/soldier.ts'
+import { atlasWidth, badgeSize, damageY } from '../src/rendering/sheet.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { unitPageHeight, unitPageWidth } from '../src/rendering/unit-sheet.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
@@ -430,6 +430,32 @@ test('a guard pursuing a stroke at the edge remains visible when panned to the t
     }
   }
   assert.equal(horde.snapshot().casualties, 1)
+})
+
+test('aligned defenders have room for a charge badge in either placement order', () => {
+  const north = { x: 100, barTop: 100 }
+  const south = { x: 100, barTop: 120, charged: true }
+  const barHeight = guardBar.height + 2 * guardBar.border
+  const chargedFirst = clearGuardBar(north, north.barTop, south, guardBar)
+  assert.ok(chargedFirst + barHeight <= south.barTop - chargeBadgeOverhang)
+  const chargedSecond = clearGuardBar(south, south.barTop, north, guardBar)
+  assert.ok(chargedSecond + barHeight <= north.barTop)
+  assert.equal(clearGuardBar({ ...south, charged: false }, south.barTop, north, guardBar), south.barTop)
+  assert.equal(clearGuardBar({ ...south, x: 160 }, south.barTop, north, guardBar), south.barTop)
+})
+
+test('the Arsenal source badge clears a charged guard lifted above its site bar', () => {
+  const arsenal = { x: 100, barTop: 100 }
+  const guard = { x: 100, barTop: 135, charged: true }
+  const badgeTop = arsenal.barTop - chargeSourceBadgeOffset - badgeSize / 2
+  const raised = clearGuardBar(guard, guard.barTop, arsenal, towerBar)
+  assert.equal(raised, 85)
+  assert.ok(raised + guardBar.border < badgeTop + badgeSize)
+
+  const clear = clearChargeSourceBadge(guard, raised, arsenal)
+  assert.ok(clear + guardBar.height + 2 * guardBar.border <= badgeTop)
+  assert.equal(clearChargeSourceBadge(guard, clear, arsenal), clear)
+  assert.equal(clearChargeSourceBadge({ ...guard, x: 145 }, raised, arsenal), raised)
 })
 
 test('northern panning shows an airborne Hookwing bar without shifting the opening or south view', () => {

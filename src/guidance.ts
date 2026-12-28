@@ -7,6 +7,14 @@ import type { objectives } from './battle-counts.ts'
 import type { Hint } from './battle-objectives.ts'
 import { fortMaterial, siteMaterial, type GameSnapshot, type Level } from './world.ts'
 
+export function supportAdviceChanged(previous: GameSnapshot | undefined, frame: GameSnapshot): boolean {
+  if (!previous) return false
+  // The enemy-count check already refreshes advice when a source is destroyed.
+  return frame.repairBudget.some((budget, i) => !budget && previous.repairBudget[i])
+    || frame.siteEffects?.some(({ kind, site }) => (kind === 'charge' || kind === 'spentCharge')
+      && !previous.siteEffects?.some(effect => effect.site === site && effect.kind === kind)) === true
+}
+
 export function battleHint(level: Level, frame: GameSnapshot | undefined, army: ReturnType<typeof armyFor>,
   left: ReturnType<typeof objectives>): Hint | undefined {
   const { keeps, guards, barracks, hospital, workshop, arsenal, towers, watchtower } = left
@@ -29,13 +37,15 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, army: 
       power.shape !== 'heal' && resolveDamage(power, material, {}) > 0)
     return counter?.name
   }
-  if (arsenal && level.guards.some((home, i) => {
+  const siteEffects = frame?.siteEffects
+  const charge = arsenal && (siteEffects?.some(effect => effect.kind === 'charge') || level.guards.some((home, i) => {
     const guard = frame?.guards[i]
-    if (guard?.hp) return supportingTower(level, hp, 'arsenal', guard) >= 0
-    const available = home.reserveFor === undefined ? !frame : hp[level.buildings.length + home.reserveFor]
-    return available && supportingTower(level, hp, 'arsenal', home) >= 0
-  })) {
-    return { kind: 'arsenal', action: 'Destroy the arsenal', detail: 'Nearby guards strike faster' }
+    const available = guard?.hp || (home.reserveFor === undefined ? !frame : hp[level.buildings.length + home.reserveFor])
+    return available && supportingTower(level, hp, 'arsenal', guard?.hp ? guard : home, tower =>
+      !siteEffects?.some(effect => effect.kind === 'spentCharge' && effect.site === level.buildings.length + tower)) >= 0
+  }))
+  if (charge) {
+    return { kind: 'arsenal', action: 'Destroy the arsenal', detail: 'A charged guard recovers faster between attacks' }
   }
   if (barracks) return { kind: 'barracks', action: 'Raze the barracks', detail: 'Stop reinforcements and weaken nearby attacks' }
   if (hospital && level.guards.some((home, i) =>

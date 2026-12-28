@@ -8,6 +8,7 @@
 - Share one [archery loop](../src/simulation/archery.ts) between every garrison. Stagger the volleys. An arrow flies to a predicted point and hits the nearest soldier there on landing.
 - Resolve the same catalog powers for brush units and settlement defenders. Settlement difficulty sets the strength of armored starting guards. Each producer has one defender slot. When training finishes, deploy at the entrance as soon as the recruit's footprint is clear. A deployed defender stays in the battle if the site falls. Resolve combat before deployment and building support on the same tick. [Unit catalog](../src/content/units.ts) · [Deployment](../src/simulation/guards.ts)
 - Share the healing allowance for a defender across hospitals and medics. Share each building's repair allowance across workshops. Fire arrows use the site's material to set burn duration and damage. [Building support](../src/simulation/support.ts)
+- Keep site charges and their timers in the live battle. Resolve [site tactics](../src/simulation/site-tactics.ts) on impact or windup and query active cinder patches through the unit grid.
 - Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit. Resolve troop arrows against their tracked target at impact. Draw them toward its current position and elevation.
 
 ## Horde movement

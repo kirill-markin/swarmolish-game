@@ -3,14 +3,14 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { nextScreenKey } from '../src/campaign-save.ts'
 import { bombard } from '../src/content/bombard.ts'
-import { resolveGuard, troop } from '../src/content/creatures.ts'
+import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { enclose, span } from '../src/fort.ts'
 import { battlefield, createKingdom } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { objectives } from '../src/battle-counts.ts'
 import { lineHint, needsBattleUi } from '../src/battle-objectives.ts'
-import { battleHint } from '../src/guidance.ts'
+import { battleHint, supportAdviceChanged } from '../src/guidance.ts'
 import { armyFor, plans, siegeRecruit } from '../src/progression.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -99,6 +99,53 @@ test('arsenal priority follows deployed guards and available reserve posts', () 
   const active = { ...start, guards: [{ hp: 1, x: -180, y: 30 }] }
   assert.equal(hint(active).kind, 'arsenal')
   assert.equal(hint({ ...active, guards: [{ ...post, hp: 1 }] }).kind, 'barracks')
+})
+
+test('an active or unused arsenal charge takes priority until it is spent', () => {
+  const hint = frame => battleHint(level, frame, infantry, objectives(level, frame))
+  const frame = createHorde(level, 1).snapshot()
+  assert.equal(hint(frame).kind, 'arsenal')
+  const active = { ...frame, guards: [{ hp: 1, x: 130, y: 30 }], siteEffects: [{ kind: 'charge', site: 3, guard: 0, until: 120 }] }
+  assert.equal(hint(active).kind, 'arsenal')
+  const expired = { ...active, tick: 120, siteEffects: [{ kind: 'spentCharge', site: 3, until: 120 }] }
+  assert.equal(hint(expired).kind, 'barracks')
+})
+
+test('a spent charge refreshes advice with no attackers or defender movement', () => {
+  const map = {
+    ...level, race: 'humans', buildings: [],
+    towers: [
+      { kind: 'arsenal', x: 120, y: 0, maxHp: 100 },
+      { kind: 'barracks', x: 240, y: 0, maxHp: 100 },
+    ],
+    guards: [{ x: 0, y: 0, creature: guard }, { ...level.guards[0], x: 240, y: 100, reserveFor: 1 }],
+  }
+  const horde = createHorde(map, 1)
+  const advance = ticks => {
+    for (let t = 0; t < ticks; t++) horde.advance()
+    return horde.snapshot()
+  }
+  const hint = frame => battleHint(map, frame, infantry, objectives(map, frame))
+  horde.spawn({ x: -19, y: 0 })
+  const windup = advance(1)
+  const [charge] = windup.siteEffects
+  assert.equal(charge.kind, 'charge')
+  const active = advance(charge.until - windup.tick - 2)
+  assert.equal(active.count, 0)
+  assert.ok(active.casualties > 0)
+  assert.equal(hint(active).kind, 'arsenal')
+  const before = advance(1)
+  assert.equal(supportAdviceChanged(active, before), false)
+  const spent = advance(1)
+  assert.equal(spent.count, 0)
+  assert.equal(spent.casualties, before.casualties)
+  assert.deepEqual(spent.hp, before.hp)
+  assert.deepEqual(spent.guards.map(({ x, y, hp }) => [x, y, hp]), before.guards.map(({ x, y, hp }) => [x, y, hp]))
+  assert.deepEqual(spent.repairBudget, before.repairBudget)
+  assert.equal(spent.siteEffects[0].kind, 'spentCharge')
+  assert.equal(supportAdviceChanged(before, spent), true)
+  assert.equal(hint(spent).kind, 'barracks')
+  assert.equal(supportAdviceChanged(spent, advance(1)), false)
 })
 
 test('archers with Fire Arrows can shoot through the gate on a full moat', () => {

@@ -1,5 +1,6 @@
+import type { Biome } from '../content/biomes.ts'
 import { fortifications, materialAt, materials, outpostSpec, outposts, recruitAt, strongholds, type Material, type Outpost, type Stronghold } from '../content/buildings.ts'
-import { races, type Biome, type Race, type Tier } from '../content/races.ts'
+import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
 import { greatswords } from '../content/units.ts'
 import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'

@@ -1,4 +1,6 @@
-import { lands, races, type Race } from './content/races.ts'
+import { biomeFor } from './content/biomes.ts'
+import { grounds } from './content/ground.ts'
+import { races, type Race } from './content/races.ts'
 import { adjustDebugPoints, armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
 import { lazy, LoadError } from './lazy.ts'
@@ -223,10 +225,9 @@ function trainingBucket(ticks: number | undefined): number | undefined {
 
 function preview({ x, y }: Point): BrushPreview {
   if (selected === 'eraser') return 'Erase'
-  const dryGround = level.biome === 'inferno' ? 'Avoid lava' : 'Draw on land'
   const size = footprint()
   const blocked = obstruction(level, x, y, size)
-  if (blocked) return blocked === 'water' ? dryGround : 'Draw on open ground'
+  if (blocked) return (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? 'Draw on open ground'
   const spec = races[level.race]
   const touches = (point: Point, targetRadius: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (targetRadius + size) ** 2
   const site = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteSpec(level, i).radius))
@@ -248,7 +249,9 @@ function preview({ x, y }: Point): BrushPreview {
   const { fort } = level
   if (fort) {
     const moat = moatGeometry(fort, level.buildings[fort.keep])
-    if (moat && overlapsWater(moat, x, y, size)) return dryGround
+    if (moat && overlapsWater(moat, x, y, size)) {
+      return grounds[biomeFor(level.biome).landscape.liquid].brushHint ?? 'Draw on open ground'
+    }
     if (current?.hp[fort.keep] !== 0 && protectedGround(level, x, y, size)) return 'Draw outside'
   }
   return ''
@@ -470,7 +473,7 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
   previous = current = undefined
   battleTitle.textContent = site.name
   const spec = races[level.race]
-  document.querySelector('#battlefield')!.textContent = 'Difficulty ' + level.number + ' · ' + spec.name + ' · ' + lands[level.biome]
+  document.querySelector('#battlefield')!.textContent = 'Difficulty ' + level.number + ' · ' + spec.name + ' · ' + biomeFor(level.biome).name
   document.querySelector('#defenders')!.textContent = [...new Set(level.guards.map(({ creature }) => defenderUnit(creature, level.race).name))].join(' · ')
   count.textContent = casualties.textContent = hits.textContent = '0'
   hotbar.show(faction, army.roster, site.id, portraits)

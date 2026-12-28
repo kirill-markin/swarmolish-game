@@ -1,3 +1,4 @@
+import { biomeFor } from '../content/biomes.ts'
 import { outposts } from '../content/buildings.ts'
 import { crossesWall, crossesWater, moatGeometry, protectedGround } from '../fort.ts'
 import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, tile, trailWidth, type Plot, type Terrain } from '../terrain.ts'
@@ -19,6 +20,7 @@ export function productionPlots(level: Lands): Plot[] {
   const doors = guards.flatMap(home => home.reserveFor === undefined ? []
     : [{ start: recruitDoor(towers[home.reserveFor], postRadius(home.creature)), end: home }])
   const plots: Plot[] = []
+  const { lowland } = biomeFor(level.biome).landscape
 
   function fits(plot: Plot): boolean {
     const { x, y, width, height } = plot
@@ -33,7 +35,7 @@ export function productionPlots(level: Lands): Plot[] {
     for (let dy = -halfY; dy <= halfY + 3; dy += 3) {
       for (let dx = -halfX; dx <= halfX + 3; dx += 3) {
         const px = x + Math.min(dx, halfX), py = y + Math.min(dy, halfY)
-        if (terrain.cells[cellAt(level, px, py)] !== 'grass' || road(px, py) <= trailWidth + 3 || path(px, py) <= pathWidth + 3
+        if (terrain.cells[cellAt(level, px, py)] !== lowland || road(px, py) <= trailWidth + 3 || path(px, py) <= pathWidth + 3
           || protectedGround(level, px, py, radius)) return false
         if (moat && crossesWater(moat, px, py, px, py, radius)) return false
       }

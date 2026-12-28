@@ -2,25 +2,24 @@ import { needles } from './inferno.ts'
 import { paintOak } from './foliage.ts'
 import { center, tile, vergeDepth, vergeWidth } from '../terrain.ts'
 import { woodland } from '../generation/woodland.ts'
-import type { Biome } from '../content/races.ts'
+import { biomeFor } from '../content/biomes.ts'
 import { projection, type Level } from '../world.ts'
 import type { HillColumn } from './relief.ts'
 import type { Grain } from './contour.ts'
-import { ridge, ridgeHeight } from './ridge.ts'
+import { ridge } from './ridge.ts'
+import { fadeEdges, ridgeX, treeTile, treeVariants } from './landscape-layout.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
 import { random, type pixels } from './pixels.ts'
 
+export { landscapeHeight, ridgeX, treeTile } from './landscape-layout.ts'
+
 type Ink = ReturnType<typeof pixels>
 
-export const forestFade = 110
-export const forestEdge: Record<Biome, string> = { grassland: '#173938', inferno: '#231727' }
-export const treeTile = { width: 40, top: 44, height: 46 }
-export const landscapeHeight = ridgeHeight
-const variants = 3
-const trees = Array.from({ length: 10 * variants }, (_, i) => ({
-  u: i * treeTile.width, radius: 8 + Math.floor(i / variants),
+const trees = Array.from({ length: ridgeX / treeTile.width }, (_, i) => ({
+  u: i * treeTile.width, radius: 8 + Math.floor(i / treeVariants),
 }))
-export const ridgeX = trees.length * treeTile.width
+const obstacleRows = { oak: 0, needle: treeTile.height }
+
 type Landmark = { x: number, y: number, u: number, v: number, width: number, top: number, height: number }
 
 export function paintLandmarks(brush: Ink, row: number) {
@@ -33,36 +32,18 @@ export function paintLandmarks(brush: Ink, row: number) {
   }
 }
 
-// The painted ground reaches past the battlefield on every side, with the battlefield in the middle.
-export function groundCenter({ width, height }: Level) {
-  return { cx: Math.ceil(width / 2) + 128, cy: Math.ceil(height * projection / 2) + 128 }
-}
-
-export function fadeEdges(ctx: OffscreenCanvasRenderingContext2D, biome: Biome) {
-  const { width, height } = ctx.canvas
-  const cx = width / 2, cy = height / 2
-  const edge = forestEdge[biome]
-  for (const [dx, dy] of [[cx, 0], [-cx, 0], [0, cy], [0, -cy]]) {
-    const fade = ctx.createLinearGradient(cx, cy, cx + dx, cy + dy)
-    fade.addColorStop(1 - forestFade / Math.abs(dx || dy), edge + '00')
-    fade.addColorStop(1, edge)
-    ctx.fillStyle = fade
-    ctx.fillRect(0, 0, width, height)
-  }
-}
-
 export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: HillColumn[], distance: (x: number, y: number) => number) {
   const { canvas, ctx } = brush
   const { width, height, terrain } = level
   const cx = canvas.width / 2, cy = canvas.height / 2
   const landmarks: Landmark[] = []
-  const inferno = level.biome === 'inferno'
-  const v = inferno ? treeTile.height : 0
+  const { landscape, battleArt } = biomeFor(level.biome)
+  const v = obstacleRows[battleArt.obstacle]
   function plant(x: number, y: number) {
     const roll = random(level.seed ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663))
     const depth = Math.max(Math.abs(x) - width / 2, Math.abs(y) - height / 2)
     const radius = 8 + roll(6) + Math.max(0, Math.min(4, Math.floor((depth + 18) / 18)))
-    const { u } = trees[(radius - 8) * variants + roll(variants)]
+    const { u } = trees[(radius - 8) * treeVariants + roll(treeVariants)]
     const px = x + roll(5) - 2, py = Math.round(y * projection) + roll(3) - 1
     brush.oval(cx + px + castX(radius), cy + py + castY(radius), radius + 2, Math.ceil(radius / 2), shadowInk + '61')
     landmarks.push({ x: px, y: py, u, v, ...treeTile })
@@ -80,7 +61,7 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
     range = ridge(level, brush, noise, ridgeX)
     if (range) landmarks.push(...range.columns.map(column => ({ ...column, v: 0 })))
     terrain.cells.forEach((kind, i) => {
-      if (kind !== 'tree') return
+      if (kind !== landscape.wooded) return
       const p = center(level, i)
       plant(p.x, p.y)
     })

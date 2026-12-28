@@ -1,3 +1,4 @@
+import { biomeFor } from '../content/biomes.ts'
 import type { Race } from '../content/races.ts'
 import { unit, type Power, type UnitId } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
@@ -23,7 +24,7 @@ import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile 
 import { castX, castY } from './lighting.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { squash, vanishFrames, vanishRow } from './vanish.ts'
-import { forestEdge, forestFade, groundCenter, landscapeHeight, ridgeX } from './landscape.ts'
+import { forestFade, groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
 import { drawDamageNumbers } from './numbers.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
@@ -437,7 +438,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (replaced) {
       map = plain = revealedAt = undefined
       ground.style.backgroundColor = grassColor(level.biome)
-      const rgb = parseInt(forestEdge[level.biome].slice(1), 16)
+      const rgb = parseInt(biomeFor(level.biome).sketch.edge.slice(1), 16)
       gl.uniform3f(gl.getUniformLocation(program, 'border'), (rgb >> 16) / 255, (rgb >> 8 & 255) / 255, (rgb & 255) / 255)
     }
     battlefield = level
@@ -508,7 +509,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (!groundChanged) return
     groundChanged = false
     if (!map) plain ??= sketch(battlefield)
-    ground.style.backgroundColor = forestEdge[battlefield.biome]
+    ground.style.backgroundColor = biomeFor(battlefield.biome).sketch.edge
     gl.uniform1f(landscapeOpacity, opacity)
     const { cx, cy } = groundCenter(battlefield)
     background.clearRect(0, 0, view.w, view.h)

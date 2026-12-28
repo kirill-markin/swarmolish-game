@@ -1,8 +1,8 @@
+import { biomeId, type Biome } from './biomes.ts'
 import type { Fortification, Stronghold, outposts } from './buildings.ts'
 import { greatswords, unitFor } from './units.ts'
 
 export type Race = 'humans' | 'demons'
-export type Biome = 'grassland' | 'inferno'
 export type Tier = 0 | 1 | 2
 export type BuildingKind = Stronghold | keyof typeof outposts
 type Defender = Readonly<{ name: string, speed: number, ticks: number }>
@@ -18,10 +18,9 @@ function defenderRank(race: Race, tier: Tier): Defender {
   return { name, speed, ticks }
 }
 
-export const lands = { grassland: 'Grassland', inferno: 'Inferno' } as const
 export const races = {
   humans: {
-    name: 'Humans', homeland: 'grassland',
+    name: 'Humans', homeland: biomeId.grassland,
     buildings: {
       hut: 'Hut', manor: 'Manor', abbey: 'Abbey', keep: 'Castle',
       house: 'Village house', mill: 'Windmill', watchtower: 'Watchtower', bombard: 'Bombard tower',
@@ -32,7 +31,7 @@ export const races = {
     defenders: [defenderRank('humans', 0), defenderRank('humans', 1), defenderRank('humans', 2)],
   },
   demons: {
-    name: 'Demons', homeland: 'inferno',
+    name: 'Demons', homeland: biomeId.inferno,
     buildings: {
       hut: 'Cinder den', manor: 'Horn hall', abbey: 'Ash shrine', keep: 'Hellgate',
       house: 'Imp nest', mill: 'Field cauldron', watchtower: 'Evil eye', bombard: 'Magma cannon',

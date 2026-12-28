@@ -1,3 +1,4 @@
+import { climateBands } from '../content/biomes.ts'
 import { interpolate } from '../contour.ts'
 import { along, network, ridge, shore } from './roads.ts'
 import { random } from '../random.ts'
@@ -23,12 +24,6 @@ function settlementKind(difficulty: number): Location['kind'] {
   return 'Farmstead'
 }
 
-const roots = {
-  grassland: ['Oak', 'Willow', 'Green', 'Briar', 'Wolf', 'Gold', 'Thorn', 'Moss', 'Pine', 'Fox', 'Silver', 'Raven', 'Elm', 'Stone'],
-  inferno: ['Ash', 'Grim', 'Scorch', 'Dusk', 'Black', 'Ember', 'Cinder', 'Fang', 'Doom', 'Flame', 'Iron', 'Blood', 'Night', 'Coal'],
-}
-const endings = ['ford', 'vale', 'watch', 'fall', 'moor', 'rock', 'gate', 'crest', 'hold', 'reach', 'mere', 'ridge', 'spire', 'wick']
-
 export const spacing = 152
 export const rowHeight = 144
 
@@ -46,6 +41,7 @@ function mix(n: number) {
 }
 
 export function createKingdom(seed: number) {
+  const bands = climateBands()
   const sample = (x: number, y: number) => mix(seed ^ Math.imul(374761393, x) ^ Math.imul(668265263, y)) / 2 ** 31 - 1
   const turn = seed & 1 ? 1 : -1
   const path = [[0, 0], [-1, 0], [-1, turn], [0, turn * 2], [1, turn * 2]]
@@ -96,6 +92,13 @@ export function createKingdom(seed: number) {
     return warmth + terrain * (1 - (warmth / .6) ** 2)
   }
 
+  function biomeAtHeat(warmth: number) {
+    for (let i = bands.length - 1; i > 0; i--) {
+      if (warmth > bands[i].heatAbove) return bands[i]
+    }
+    return bands[0]
+  }
+
   function position(col: number, row: number, seed: number) {
     if (!col && !row) return { x: 0, y: 0 }
     const roll = random(seed)
@@ -126,12 +129,12 @@ export function createKingdom(seed: number) {
     const battleSeed = id === 0 ? seed : mix(seed ^ id)
     const roll = random(battleSeed ^ 0xba7148)
     const { x, y } = position(col, row, battleSeed)
-    const biome = heat(x, y, height(x, y), river(x, y), forest(x, y)) > 0 ? 'inferno' : 'grassland'
-    const race = biome === 'inferno' ? 'demons' : 'humans'
+    const { id: biome, occupant: race, placeNames: { roots, endings } } =
+      biomeAtHeat(heat(x, y, height(x, y), river(x, y), forest(x, y)))
     const distance = Math.hypot(x, y) / spacing
     const step = steps.get(id)
     const difficulty = step ?? Math.max(4, Math.round(1.45 * distance) + 1 + roll(3))
-    const name = roots[biome][roll(roots[biome].length)] + endings[roll(endings.length)]
+    const name = roots[roll(roots.length)] + endings[roll(endings.length)]
     const kind = settlementKind(difficulty)
     const site = { id, col, row, x, y, seed: battleSeed, name, race, biome, difficulty, kind } satisfies Location
     if (sites.size >= 4096) sites.delete(sites.keys().next().value!)
@@ -150,7 +153,7 @@ export function createKingdom(seed: number) {
 
   const trail = path.map(([col, row]) => at(col, row))
   const roads = network(at, neighbors, height, river, trail)
-  return { seed, heat, height, river, forest, at, neighbors, roads, capital: trail[0], trail }
+  return { seed, bands, biomeAtHeat, heat, height, river, forest, at, neighbors, roads, capital: trail[0], trail }
 }
 
 export type Kingdom = ReturnType<typeof createKingdom>

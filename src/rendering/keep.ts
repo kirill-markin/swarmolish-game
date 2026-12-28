@@ -1,4 +1,5 @@
 import { shadowInk } from './lighting.ts'
+import { lookout } from './architecture.ts'
 import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
 import { pixels, random } from './pixels.ts'
 import { breakTop, crack, paintDamage, stones } from './damage.ts'
@@ -159,6 +160,7 @@ function gatehouse() {
     box(24 + i, y + 6, 1, 3, '#d7ac85')
     box(24 + i, y + 6, 1, 1, light)
   }
+  for (const [x, side] of [[46, -1], [68, 1]] as const) lookout(brush, x, 76 + pitch(x - 24), side)
   for (let i = 0; i < 7; i++) battlement(brush, 26 + i * 11, 74 + pitch(i * 11), 7, 4, 6)
   entry(brush)
   return canvas

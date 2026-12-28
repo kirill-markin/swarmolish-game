@@ -35,7 +35,7 @@
               <path fill="#a6a0ad" d="M2 10h16v7h1v2H1v-2h1z"/>
               <path fill="#524154" d="M4 11h2v3H4zm10 0h2v3h-2zm-6 3h4v1h1v4H7v-4h1z"/>
             </svg>
-            Keeps <output id="keeps" aria-label="Keeps left"></output>
+            Strongholds <output id="keeps" aria-label="Strongholds left"></output>
           </div>
           <div>
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -55,7 +55,15 @@
               <path fill="#977a7e" d="M2 10h16v2H2zm11 2h3v5h-3z"/>
               <path fill="#e33539" d="M7 11h6v5h-2v2H9v-2H7z"/>
             </svg>
-            Towers <output id="towers" aria-label="Bombard towers left"></output>
+            Bombards <output id="towers" aria-label="Bombard towers left"></output>
+          </div>
+          <div hidden>
+            <canvas width="20" height="20" aria-hidden="true"></canvas>
+            Watchtowers <output id="watchtower" aria-label="Watchtowers left"></output>
+          </div>
+          <div hidden>
+            <canvas width="20" height="20" aria-hidden="true"></canvas>
+            Hospitals <output id="hospital" aria-label="Hospitals left"></output>
           </div>
           <div hidden>
             <canvas width="20" height="20" aria-hidden="true"></canvas>
@@ -68,6 +76,10 @@
           <div hidden>
             <canvas width="20" height="20" aria-hidden="true"></canvas>
             Arsenals <output id="arsenal" aria-label="Arsenals left"></output>
+          </div>
+          <div hidden>
+            <canvas width="20" height="20" aria-hidden="true"></canvas>
+            Houses <output id="house" aria-label="Houses left"></output>
           </div>
         </div>
         <div>

@@ -4,7 +4,6 @@ import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
 import { lineTroops, recallLine, rememberLine } from './lesson.ts'
 import { portrait } from './roster.ts'
-import { bombard } from './content/bombard.ts'
 import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { bindDebug } from './debug.ts'
@@ -13,10 +12,9 @@ import { obstruction } from './terrain.ts'
 import { bindCamera } from './input/camera.ts'
 import { bindBrush } from './input/brush.ts'
 import { bindBattleAudio } from './audio.ts'
-import { badge, outposts } from './rendering/outposts.ts'
-import { outpostY } from './rendering/soldier.ts'
+import { badges, badgeSize, badgeTile } from './rendering/sheet.ts'
 import { createScene } from './rendering/scene.ts'
-import { isVictory, radius, stepMs, towerRadius, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { isVictory, radius, siteSpec, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 function report(message: string) {
   const error = document.querySelector<HTMLElement>('#error')!
@@ -39,11 +37,12 @@ const number = document.querySelector('#level')!
 const keeps = document.querySelector('#keeps')!
 const guards = document.querySelector('#guards')!
 const towers = document.querySelector('#towers')!
-const supports = outposts.map(kind => {
+const supports = badges.map(kind => {
   const output = document.querySelector<HTMLOutputElement>('#' + kind)!
   const row = output.parentElement!
   const emblem = row.querySelector('canvas')!
-  emblem.getContext('2d')!.drawImage(scene.sheet, badge.u, outpostY[kind], badge.size, badge.size, 0, 0, badge.size, badge.size)
+  const { u, v } = badgeTile(kind)
+  emblem.getContext('2d')!.drawImage(scene.sheet, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
   return { kind, output, row, emblem }
 })
 const menu = document.querySelector<HTMLDialogElement>('#menu')!
@@ -99,8 +98,7 @@ function preview({ x, y }: Point): string {
     if (current?.hp[fort.keep] !== 0 && protectedGround(level, x, y)) return 'Draw outside'
   }
   const touches = (point: Point, size: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (size + radius) ** 2
-  if (level.buildings.some((site, i) => current?.hp[i] !== 0 && touches(site, towerRadius))
-    || level.towers.some((site, i) => current?.hp[level.buildings.length + i] !== 0 && touches(site, bombard.radius))
+  if ([...level.buildings, ...level.towers].some((site, i) => current?.hp[i] !== 0 && touches(site, siteSpec(level, i).radius))
     || current?.guards.some((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))) return 'Draw nearby'
   return ''
 }
@@ -139,11 +137,11 @@ function showObjectives() {
     : selected === 'eraser' ? eraserHint
       : battleHint(level, current, army.roster, left)
   for (const { kind, row, output, emblem } of supports) {
-    row.hidden = !level.towers.some(t => t.kind === kind)
+    row.hidden = !objectives(level, undefined)[kind]
     output.textContent = String(left[kind])
     if (tip.kind === kind) {
       const ctx = signal.getContext('2d')!
-      ctx.clearRect(0, 0, badge.size, badge.size)
+      ctx.clearRect(0, 0, badgeSize, badgeSize)
       ctx.drawImage(emblem, 0, 0)
     }
   }

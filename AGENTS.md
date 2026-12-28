@@ -2,7 +2,7 @@
 
 Build a browser strategy game where the player draws hordes of friendly minions onto a map to demolish buildings and complete missions. Make drawing an army and watching it surge toward a target fun even in a sandbox with no rewards.
 
-Players draw unlimited infantry and archers to destroy every keep and bombard tower and defeat every guard, then replay or advance to the next generated level. The first map fits a desktop screen. A camera shows part of the same seeded battlefield on smaller screens.
+Players draw unlimited infantry and archers to destroy every building and defeat every guard, then replay or advance to the next generated level. The first map fits a desktop screen. A camera shows part of the same seeded battlefield on smaller screens.
 
 Use TypeScript and Vite. Keep the simulation runnable without a canvas and the renderer testable with recorded world snapshots.
 

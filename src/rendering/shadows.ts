@@ -3,6 +3,7 @@ import { arrowSize, arrowY } from './archer.ts'
 import { deathFrames } from './effects.ts'
 import { pixels } from './pixels.ts'
 import { gateY, sideBase, wallBase } from './rampart.ts'
+import { hallShade } from './sheet.ts'
 import { castleY, directions } from './troop.ts'
 import { squash } from './vanish.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
@@ -23,6 +24,7 @@ export const shade = {
   side: tile(154, gateY, 30, 36, 9, 15),
   gate: tile(184, gateY, 74, 22, 32, 6),
   outpost: tile(258, gateY, 68, 34, 26, 12),
+  hall: hallShade,
   vanish: squash.map((_, i) => tile(104 + i * 20, gateY + 36, 20, 12, 6, 3)),
   arrows: Array.from({ length: directions }, (_, i) => tile((directions + i) * arrowSize, arrowY, arrowSize, arrowSize, 8, 8)),
   fallenGuard: Array.from({ length: deathFrames }, (_, i) => tile(240 + i * 44, castleY + 110, 44, 18, 21, 7)),
@@ -76,6 +78,15 @@ export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
     for (let h = 0; h <= 36; h++) box(castX(h) - 24, castY(h) - 10, 49, 21, shadowInk)
   })
   stamp(shade.outpost, .29, ({ box }) => box(-24, -9, 52, 23, shadowInk))
+  // The longer halls lean to the right like their side walls.
+  stamp(shade.hall, .35, ({ box }) => {
+    for (let h = 0; h <= 46; h++) {
+      for (let j = 0; j <= 22; j++) box(castX(h) - 41 + j, castY(h) + 11 - j, 58, 2, shadowInk)
+    }
+  })
+  stamp(shade.hall, .29, ({ box }) => {
+    for (let j = 0; j <= 24; j++) box(-43 + j, 14 - j, 62, 3, shadowInk)
+  })
   for (const shape of [shade.wall, shade.side]) {
     const width = shape === shade.side ? 14 : span
     const base = shape === shade.side ? sideBase : wallBase

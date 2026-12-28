@@ -1,6 +1,7 @@
 import { shadowInk } from './lighting.ts'
 import { span } from '../fort.ts'
 import { projection } from '../world.ts'
+import { lookout } from './architecture.ts'
 import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
 import { random } from './pixels.ts'
 import { ring } from './effects.ts'
@@ -27,6 +28,8 @@ function masonry(brush: Brush, vertical: boolean, damage: number) {
   box(left, base - 17, w, 3, '#735164')
   box(left, base - 17, w - 2, 2, light)
   box(left, base - 2, w, 2, '#614959')
+  // One archer mans each section until it crumbles.
+  lookout(brush, vertical ? 1 : -1, -base - 19, vertical ? 1 : -1)
   const count = vertical ? 2 : 3
   for (let i = 0; i < count; i++) {
     const x = vertical ? -6 : left + 1 + i * 12

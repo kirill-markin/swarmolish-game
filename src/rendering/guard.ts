@@ -20,7 +20,14 @@ const poses = [
   [0, -1, 2, 10, 17, 23, 26, 34, 55], [0, -2, 3, 11, 17, 22, 28, 34, 53],
   [0, 0, 0, 10, 15, 24, 28, 26, 57], [0, 1, 0, 11, 14, 26, 31, 20, 59],
 ]
-export const armor = { u: 0, width: 124, height: 128, feet: 86, frames: poses.length }
+export const armor = { u: 0, width: 116, height: 84, feet: 73, frames: poses.length }
+const sweepPadding = 30
+
+export function armorRow(frame: number) {
+  const v = frame * armor.height + Math.min(3, Math.max(0, frame - 12)) * sweepPadding
+  const height = armor.height + (frame >= 12 && frame <= 14 ? sweepPadding : 0)
+  return { v, height }
+}
 
 export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 'runPhase' | 'attackTick'>, attack: Pick<Power, 'impactTick'>, tick: number) {
   const { attackTick, runPhase } = state
@@ -39,16 +46,15 @@ export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 
   return age < 3 ? 12 : age < 8 ? 13 : age < 14 ? 14 : 0
 }
 
-// All tiers share the same body poses. Pack their heads under the bodies, above the bombard.
-export const heads = { u: armor.u, v: armor.height * armor.frames, size: 56 }
-export function headFrame(angle: number, frame: number, tier: Tier, directions: number) {
+export const heads = { u: armor.u, v: armorRow(armor.frames).v, size: 56 }
+export function headFrame(angle: number, frame: number, directions: number) {
   const [, lift, lean] = poses[frame]
   const look = angle + (frame === 15 ? .35 : frame === 16 ? .75 : 0)
   const d = (Math.round(look * directions / (2 * Math.PI)) + directions) % directions
   return {
     x: Math.round(Math.cos(angle) * lean) + Math.round(Math.cos(angle) * 2) - heads.size / 2,
     y: Math.round(Math.sin(angle) * lean * projection) - 41 - lift - 30,
-    u: heads.u + d * heads.size, v: heads.v + tier * heads.size, size: heads.size,
+    u: heads.u + d * heads.size, v: heads.v, size: heads.size,
   }
 }
 
@@ -138,16 +144,14 @@ function pose(brush: Brush, angle: number, frame: number, race: Race) {
   for (const s of [-near, near]) if (!behind(s)) arm(s)
 }
 
-export function paintGuards(brush: Brush, directions: number, race: Race) {
+export function paintSquires(brush: Brush, directions: number, race: Race) {
   const { ctx } = brush
   for (let d = 0; d < directions; d++) {
     const angle = d * 2 * Math.PI / directions
-    for (const tier of [0, 1, 2] as const) {
-      head(brush, race, tier, heads.u + d * heads.size + heads.size / 2, heads.v + tier * heads.size + 30, Math.cos(angle), Math.sin(angle))
-    }
+    head(brush, race, 0, heads.u + d * heads.size + heads.size / 2, heads.v + 30, Math.cos(angle), Math.sin(angle))
     for (let frame = 0; frame < poses.length; frame++) {
       ctx.save()
-      ctx.translate(armor.u + (d + 0.5) * armor.width, frame * armor.height + armor.feet)
+      ctx.translate(armor.u + (d + 0.5) * armor.width, armorRow(frame).v + armor.feet)
       pose(brush, angle, frame, race)
       ctx.restore()
     }

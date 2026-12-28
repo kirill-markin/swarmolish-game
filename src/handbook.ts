@@ -64,6 +64,7 @@ function unitRows(entry: UnitEntry): Row[] {
     }
     if (power.shape === 'forwardCircle') {
       rows.push(['Sweep radius', compare(distance(original.shape === 'forwardCircle' ? original.areaRadius : 0), distance(power.areaRadius))])
+      if (power.counter) rows.push(['Against attacking troops', `×${number(power.counter)} damage`])
     }
   }
   if (side === 'player') {

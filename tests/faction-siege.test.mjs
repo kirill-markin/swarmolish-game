@@ -6,8 +6,11 @@ import { unit, unitFor } from '../src/content/units.ts'
 import { enclose, span } from '../src/fort.ts'
 import { abilities } from '../src/progression.ts'
 import { drawDamageNumbers } from '../src/rendering/numbers.ts'
+import { createGrid } from '../src/simulation/grid.ts'
+import { advanceGuards, createGuards } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
+import { createPowers } from '../src/simulation/powers.ts'
 import { createSiege } from '../src/simulation/siege.ts'
 import { center, obstruction, tile } from '../src/terrain.ts'
 import { deathStride, deathTicks, deflectionTicks, radius, stride } from '../src/world.ts'
@@ -93,6 +96,7 @@ test('boosted melee, plain bows and sweeps retain exact structural immunities', 
   for (const race of ['humans', 'demons']) {
     const troops = [[unit.worker, race === 'humans' ? 6 : 3], [unit.infantry, 12], [unit.archer, 0],
       [unit.greatsword, race === 'humans' ? 54 : 60]]
+    if (race === 'humans') troops.push([unit.greatswordElite, 120])
     for (const material of ['wood', 'brick', 'stone']) {
       const structure = { x: 0, y: 0, kind: 'hut', material, maxHp: 120 }
       for (const [id, woodDamage] of troops) {
@@ -287,6 +291,178 @@ test('demons on either side cross water in flight and land before dealing melee 
     const flier = attacker ? { x: hit.data[0], y: hit.data[1] } : hit.guards[0]
     assert.equal(obstruction(level, flier.x, flier.y, hookwing.body.radius), undefined)
     assert.ok(attacker ? flier.x < -19 : flier.x > 19)
+  }
+})
+
+test('a Knight sweeps farther ahead and counters troops already attacking on either side', () => {
+  const knight = settlementUnit('humans', unit.greatswordVeteran)
+  const [slash] = knight.powers
+  for (const id of [unit.worker, unit.medic]) {
+    const creature = settlementUnit('humans', id)
+    const horde = createHorde({
+      ...flat, guards: [
+        { x: 19, y: 0, creature: { ...creature, body: { ...creature.body, maxHp: 200 } } },
+        { x: -18, y: 30, creature: { ...creature, behavior: { ...creature.behavior, aggro: 0, leash: 0 } } },
+      ],
+    }, 1)
+    spawn(horde, unit.greatswordVeteran, 0)
+    const hit = until(horde, slash.ticks, frame => frame.hits > 0)
+    assert.equal(hit.guards[0].hp, 200 - Math.round(slash.damage * (id === unit.worker ? slash.counter : 1)))
+    assert.equal(hit.guards[1].hp, creature.body.maxHp)
+  }
+  const horde = createHorde({ ...flat, guards: [{ x: 0, y: 0, creature: knight }] }, 1)
+  spawn(horde, unit.greatsword, 28)
+  const hit = until(horde, slash.ticks, frame => frame.damage.some(hit => hit.kind === 'incoming'))
+  assert.equal(hit.damage[0].amount, Math.round(slash.damage * slash.counter / 2))
+})
+
+test('Archangels on both sides strike above ground units and only land with an open footprint', () => {
+  const angel = settlementUnit('humans', unit.greatswordElite)
+  const medic = settlementUnit('humans', unit.medic)
+  const patient = { ...medic, body: { ...medic.body, maxHp: 400 } }
+  for (const crowded of [true, false]) {
+    const horde = createHorde({ ...flat, guards: [{ x: 29, y: 0, creature: patient }] }, 1)
+    spawn(horde, unit.greatswordElite, 0)
+    assert.deepEqual(advance(horde, 1).airborne, [0])
+    if (crowded) spawn(horde, unit.medic, 0)
+    const hit = until(horde, angel.powers[0].ticks, frame => frame.guards[0].hp < patient.body.maxHp)
+    assert.equal(hit.count, crowded ? 2 : 1)
+    assert.deepEqual(hit.airborne, [0])
+    if (crowded) assert.deepEqual([...hit.data.slice(stride, stride + 2)], [0, 0])
+    assert.deepEqual(advance(horde, 5).airborne, crowded ? [0] : [])
+  }
+  const defending = createHorde({ ...flat, guards: [{ x: 0, y: 0, creature: angel }] }, 1)
+  spawn(defending, unit.medic, 29)
+  assert.equal(advance(defending, 1).guards[0].airborne, true)
+  spawn(defending, unit.worker, 0)
+  const hit = until(defending, angel.powers[0].ticks, frame => frame.casualties === 1)
+  assert.equal(hit.data[5], unit.worker)
+  assert.equal(hit.data[4], -1)
+  assert.deepEqual([...hit.data.slice(0, 2)], [0, 0])
+  const recovery = advance(defending, 5)
+  assert.equal(recovery.guards[0].airborne, true)
+  assert.equal(recovery.guards[0].hp, angel.body.maxHp)
+})
+
+test('an Archangel recovers after a kill or after landing outside a wall that hides its target', () => {
+  const angel = settlementUnit('humans', unit.greatswordElite)
+  const [cut] = angel.powers
+  const medic = settlementUnit('humans', unit.medic)
+  const patient = { ...medic, body: { ...medic.body, radius: angel.body.radius, maxHp: 400 },
+    behavior: { ...medic.behavior, aggro: 0, leash: 0 } }
+  const keep = { x: 0, y: 0, maxHp: 2000 }
+  for (const hidden of [false, true]) {
+    const level = hidden
+      ? { ...flat, buildings: [keep], fort: enclose(keep, 0, 0, 200), guards: [{ x: 75, y: 0, creature: patient }] }
+      : { ...flat, guards: [
+        { x: 29, y: 0, creature: { ...patient, body: { ...patient.body, maxHp: 1 } } },
+        { x: -32, y: 0, creature: patient },
+      ] }
+    const horde = createHorde(level, 1)
+    const x = hidden ? 110 : 0
+    spawn(horde, unit.greatswordElite, x)
+    const hit = until(horde, cut.ticks, frame => frame.hits === 1)
+    assert.equal(hit.guards[0].hp, hidden ? 400 - cut.damage : 0)
+    for (let swing = cut.impactTick; swing < cut.ticks; swing++) {
+      const frame = swing === cut.impactTick ? hit : advance(horde, 1)
+      assert.equal(frame.data[4], swing)
+      assert.deepEqual(frame.airborne, swing < cut.impactTick + 4 ? [0] : [])
+      assert.deepEqual([frame.data[0], frame.data[1], frame.hits], [x, 0, 1])
+    }
+    const next = advance(horde, 1)
+    assert.equal(next.data[4], 0)
+    assert.deepEqual(next.airborne, [0])
+  }
+})
+
+test('ground archers on both sides back out from directly under a flier without entering water', () => {
+  const angel = settlementUnit('humans', unit.greatswordElite)
+  const bow = settlementUnit('humans', unit.archer)
+  const x = bow.body.radius, y = 6
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) =>
+    center(flat, index).x < 0 ? 'water' : 'grass')
+  const terrain = { cells, trail: [] }
+  const horde = createHorde({ ...flat, terrain, guards: [{ x, y, creature: angel }] }, 1)
+  spawn(horde, unit.medic, x + 29, y)
+  assert.equal(advance(horde, 1).guards[0].airborne, true)
+  spawn(horde, unit.archer, x, y)
+  const player = advance(horde, 1)
+  assert.equal(player.data[stride + 4], -1)
+  assert.equal(player.guards[0].attackTick, 1)
+
+  const level = { ...flat, terrain, guards: [{ x, y, creature: bow }] }
+  const units = new Float32Array(stride)
+  const grid = createGrid({ airborne: () => true, radiusAt: () => angel.body.radius,
+    maxRadius: () => angel.body.radius, standardOnly: () => false })
+  grid.insert(units, 0, x, y)
+  const state = createGuards(level, [], grid, () => true)
+  const ground = (x, y, size) => !obstruction(level, x, y, size)
+  advanceGuards(level, [], state, [bow], units, grid, {
+    ground, clear: ground, track: () => -2, troopRadius: () => angel.body.radius,
+    point: () => ({ x, y }), size: () => angel.body.radius, airborne: () => true,
+    visible: () => true, apply: () => assert.fail('Archer fired inside minimum range'),
+  }, 1)
+  assert.equal(state.guards[0].attackTick, -1)
+
+  for (const archer of [{ x: player.data[stride], y: player.data[stride + 1] }, state.guards[0]]) {
+    assert.ok(ground(archer.x, archer.y, bow.body.radius))
+    assert.ok(Math.hypot(archer.x - x, archer.y - y) > 0)
+  }
+})
+
+test('a tracked arrow resolves its contact when the target moves and changes altitude', () => {
+  const [bow] = settlementUnit('humans', unit.archer).powers
+  for (const departure of [0, 46]) {
+    let point = { x: 90, y: 0 }
+    let elevation = departure
+    const hits = []
+    const arrows = createPowers(() => point, () => 10, () => elevation, (target, _attack, x, y) => {
+      hits.push({ target, x, y })
+    }, () => assert.fail('Unexpected heal'), () => assert.fail('Unexpected sweep'))
+    arrows.apply(faction.player, bow, 0, 0, 0, 2, point, 0, false, false)
+    const [launch] = arrows.snapshot()
+    assert.deepEqual([launch.toX, launch.toY, launch.elevation ?? 0], [80, 0, departure])
+    point = { x: 0, y: 90 }
+    elevation = 46 - departure
+    const [tracking] = arrows.snapshot()
+    assert.deepEqual([tracking.toX, tracking.toY, tracking.elevation ?? 0], [0, 80, elevation])
+    arrows.land(launch.impact)
+    assert.deepEqual(hits, [{ target: 2, x: 0, y: 80 }])
+    assert.deepEqual(arrows.snapshot(), [])
+  }
+})
+
+test('both Archangels report melee contact on the target surface in an airborne duel', () => {
+  const angel = settlementUnit('humans', unit.greatswordElite)
+  const horde = createHorde({ ...flat, guards: [{ x: 0, y: 0, creature: angel }] }, 1)
+  const x = 29
+  spawn(horde, unit.greatswordElite, x)
+  const hit = until(horde, 30, frame => frame.damage.length === 2)
+  assert.deepEqual(hit.airborne, [0])
+  assert.equal(hit.guards[0].airborne, true)
+  assert.deepEqual(hit.damage.map(event => [Math.round(event.x * 2) / 2, event.y, event.elevation, event.flash]), [
+    [x - angel.body.radius, 0, angel.movement.altitude, faction.enemy],
+    [angel.body.radius, 0, angel.movement.altitude, faction.player],
+  ])
+})
+
+test('an archer can wound or kill an Archangel over water at full strength on either side', () => {
+  const angel = settlementUnit('humans', unit.greatswordElite)
+  const bow = settlementUnit('humans', unit.archer)
+  const [shot] = bow.powers
+  for (const attacking of [true, false]) {
+    const creature = attacking ? bow : { ...angel, body: { ...angel.body, maxHp: shot.damage } }
+    const level = { ...flat, terrain: strip(false), guards: [{ x: -55, y: 6, creature }] }
+    const horde = createHorde(level, 1)
+    spawn(horde, attacking ? unit.greatswordElite : unit.archer, 55, 6)
+    const release = until(horde, 45, frame => frame.arrows.some(arrow => arrow.elevation === angel.movement.altitude))
+    const hit = advance(horde, shot.flightTicks)
+    assert.ok(hit.damage.some(hit => hit.amount === shot.damage && hit.elevation === angel.movement.altitude))
+    if (!attacking) {
+      assert.equal(hit.deathUnits[0], 0)
+      assert.equal(hit.deathPoses[1], angel.movement.altitude)
+    }
+    assert.equal(hit.tick, release.tick + shot.flightTicks)
   }
 })
 

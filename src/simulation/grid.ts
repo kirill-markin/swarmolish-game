@@ -10,12 +10,14 @@ type UnitFootprints = Readonly<{
   radiusAt: (offset: number) => number
   maxRadius: () => number
   standardOnly: () => boolean
+  airborne?: (offset: number) => boolean
 }>
 
 export function createGrid(footprints?: UnitFootprints) {
   const rows: number[][][] = []
   const emptyBuckets: number[][] = []
   const nearby: number[] = []
+  const inAir = (offset: number) => footprints?.airborne?.(offset) === true
 
   function remove(units: Float32Array, i: number): void {
     const row = rows[slot(units[i + 1])]
@@ -60,7 +62,7 @@ export function createGrid(footprints?: UnitFootprints) {
     }
   }
 
-  function blocker(units: Float32Array, x: number, y: number, self: number, footprint?: number): number {
+  function blocker(units: Float32Array, x: number, y: number, self: number, footprint?: number, layer?: 'air'): number {
     const size = footprint ?? radius
     const max = footprints?.maxRadius() ?? radius
     const ordinary = size === radius && (footprints?.standardOnly() ?? true)
@@ -79,7 +81,7 @@ export function createGrid(footprints?: UnitFootprints) {
           const dx = x - units[i]
           const dy = y - units[i + 1]
           const contact = ordinary ? spacing : size + (footprints?.radiusAt(i) ?? radius)
-          if (dx * dx + dy * dy < contact * contact) return i
+          if (dx * dx + dy * dy < contact * contact && inAir(i) === (layer === 'air')) return i
         }
       }
     }
@@ -112,5 +114,5 @@ export function createGrid(footprints?: UnitFootprints) {
     return nearby
   }
 
-  return { insert, move, compact, blocker, within }
+  return { insert, move, compact, blocker, within, inAir }
 }

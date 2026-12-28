@@ -258,7 +258,7 @@ function preview({ x, y }: Point): BrushPreview {
     return { action: `${spec.buildings[kind]} · ${name} · ${state}`, reserve }
   }
   if (current) {
-    const index = current.guards.findIndex((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))
+    const index = current.guards.findIndex((guard, i) => guard.hp && !guard.airborne && touches(guard, level.guards[i].creature.body.radius))
     if (index >= 0) return defenderUnit(level.guards[index].creature, level.race).name + ' · Draw nearby'
   }
   const { fort } = level

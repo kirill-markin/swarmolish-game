@@ -110,7 +110,8 @@ export type GuardSnapshot = Readonly<Point & {
 }>
 
 export function guardStrike({ x, y, facing }: Point & { facing: number }, attack: Extract<Attack, { shape: 'forwardCircle' }>): Point {
-  return { x: x + Math.cos(facing) * attack.areaRadius, y: y + Math.sin(facing) * attack.areaRadius }
+  const offset = attack.offset ?? attack.areaRadius
+  return { x: x + Math.cos(facing) * offset, y: y + Math.sin(facing) * offset }
 }
 
 export const deathStride = 5
@@ -125,6 +126,8 @@ export const deflectionTicks = 12
 export type Damage = Readonly<Point & {
   tick: number
   amount: number
+  elevation?: number
+  flash?: Faction
   kind: 'melee' | 'arrow' | 'fire' | 'blast' | 'sappers' | 'incoming'
 }>
 export type Erasure = Readonly<Point & { facing: number, kind: UnitId, tick: number, elevation?: number }>
@@ -134,10 +137,10 @@ export function unitElevation(movement: Movement | undefined, airborne: boolean 
 }
 export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers', tick: number }>
 
-export type Deflection = Readonly<Point & { tick: number, ricochet?: number }>
+export type Deflection = Readonly<Point & { tick: number, ricochet?: number, elevation?: number }>
 export type Shell = Readonly<Point & { tower: number, impact: number }>
-export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction }>
-export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, impact: number }>
+export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction, elevation?: number }>
+export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, impact: number, elevation?: number }>
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 export type Heal = Readonly<{ hospital: number, guard: number, tick: number }>
 

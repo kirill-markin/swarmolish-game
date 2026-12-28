@@ -16,7 +16,7 @@ Each faction has one roster for both armies. The player chooses which faction to
 
 Players can add infantry and ranged troops with veteran and elite ranks to their worker swarms, then recruit medics, engineers, fast troops and fliers. Ranged troops back away inside their minimum range. Longbows extend their reach against structures. A bow unit just out of range can slip through up to three ranks to an open firing position. Bows give way to infantry pushing through the ranks. Both soldiers pause their attacks while swapping places. Ranged troops move to shoot through gates and gaps. Armored greatsword units commit to a direction as they wind up and hit the marked circle in front. Attack from behind during the windup. Losing every soldier leaves the brush available for reinforcements.
 
-Higher greatsword ranks pursue faster, recover sooner and sweep a wider circle. At the same tier, demons close faster than humans but take longer between swings.
+The Human Squire sweeps a broad circle in front on foot. The mounted Knight reaches farther ahead and does more damage to enemies that are already attacking. The Archangel flies over the front line to strike a single target. Bow fire hits it at full strength. Demons use heavy sweeps at all three ranks, from the Horn Squire through the Hellguard and Pit Sovereign.
 
 For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across both factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
 

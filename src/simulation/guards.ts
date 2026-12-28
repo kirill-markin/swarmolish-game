@@ -1,12 +1,14 @@
 import { keepOverhang, projection, radius, recruitDoor, type GuardHome, type GuardSnapshot, type Level, type Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 import { outpostSpec, outposts } from '../content/buildings.ts'
-import { actionFrame, noTarget, retreating } from './powers.ts'
+import { actionFrame, noTarget, reachesAir, retreating, strikesInFlight } from './powers.ts'
 import { retreatAxis, type ActionRange, type Landing, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import { supportingTower } from './support.ts'
 
 export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
+
+export const coincidentRetreatTurns = [...turns, [0, 1], [0, -1], ...turns.map(([cos, sin]) => [-cos, -sin])]
 
 export { reserveTicks } from '../content/buildings.ts'
 type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot) => boolean
@@ -64,6 +66,7 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
   function fallen(index: number, tick: number) {
     const g = guards[index]
     g.attackTick = g.runPhase = -1
+    delete g.airborne
     landings[index] = undefined
     ready[index] = tick + duration[index]
   }
@@ -81,13 +84,15 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
 
 export type GuardActions = {
   ground: (x: number, y: number, size: number) => boolean
-  clear: (x: number, y: number, size: number, self: GuardSnapshot, flying: boolean) => boolean
+  clear: (x: number, y: number, size: number, self: GuardSnapshot, layer: 'ground' | 'air') => boolean
+  land: (x: number, y: number, size: number, self: GuardSnapshot) => boolean
   visible: (from: Point, x: number, y: number) => boolean
   track: (offset: number) => number
   troopRadius: (offset: number) => number
   ally: (index: number, x: number, y: number) => number
   point: (target: number) => Point | undefined
   size: (target: number) => number
+  airborne: (target: number) => boolean
   wounded: (target: number) => boolean
   approach: (x: number, y: number, goal: Point, size: number, range: ActionRange | undefined) => Point | undefined
   flightLanding: ReturnType<typeof navigation>['flightLanding']
@@ -100,7 +105,7 @@ export function advanceGuards(
   units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number,
 ): void {
   const { guards, locked, backing, landings, patrolEnds } = state
-  const { ground, clear, visible, track, troopRadius, ally, point, size, wounded, approach, pace, flightLanding, apply } = actions
+  const { ground, clear, land, visible, track, troopRadius, ally, point, size, airborne, wounded, approach, pace, flightLanding, apply } = actions
   for (let k = 0; k < guards.length; k++) {
     const g = guards[k]
     if (!g.hp) continue
@@ -108,17 +113,24 @@ export function advanceGuards(
     const legacy = !('id' in home.creature)
     const { body, behavior, appearance, movement, powers: [power] } = specs[k]
     const flying = movement.kind === 'flight'
+    const airStrike = strikesInFlight(movement)
+    const canAimUp = reachesAir(power, movement)
+    const freeGround = (x: number, y: number) => land(x, y, body.radius, g) && grid.blocker(units, x, y, -1, body.radius) < 0
+    const sees = (goal: Point, above: boolean) => (airStrike && g.airborne) || above || visible(g, goal.x, goal.y)
     if (g.attackTick >= 0) {
       g.attackTick++
       if (g.attackTick === actionFrame(power)) {
         const goal = point(locked[k])
         const gap = goal ? Math.hypot(goal.x - g.x, goal.y - g.y) - size(locked[k]) - body.radius : Infinity
-        if (power.shape === 'forwardCircle' || (goal && gap <= power.trigger && !retreating(power, gap, false)
-          && visible(g, goal.x, goal.y))) {
+        const above = goal && airborne(locked[k])
+        if (power.shape === 'forwardCircle' || (goal && (!above || canAimUp) && gap <= power.trigger
+          && !retreating(power, gap, false) && sees(goal, !!above))) {
+          if (airStrike && goal) g.facing = Math.atan2(goal.y - g.y, goal.x - g.x)
           apply(k, locked[k], goal)
         }
         if (!g.hp) continue
       }
+      if (airStrike && g.airborne && g.attackTick >= power.impactTick + 5 && freeGround(g.x, g.y)) g.airborne = false
       const recovery = Math.max(actionFrame(power) + 1, power.ticks - outposts.arsenal.support.ticks)
       if (g.attackTick < recovery) continue
       if (g.attackTick < power.ticks && (power.shape === 'heal' || supportingTower(level, hp, 'arsenal', g) < 0)) continue
@@ -132,11 +144,13 @@ export function advanceGuards(
       let best = Infinity, offset = -1, seen = false
       const extended = power.shape === 'arrow' ? power.trigger + body.radius + Math.hypot(g.x - home.x, g.y - home.y) : 0
       for (const i of grid.within(units, home.x, home.y, Math.max(behavior.aggro, extended), legacy ? undefined : 'body')) {
+        const above = grid.inAir(i)
+        if (above && !canAimUp) continue
         const dx = units[i] - g.x, dy = units[i + 1] - g.y
         const targetRadius = troopRadius(i)
         const gap = Math.sqrt(dx * dx + dy * dy) - targetRadius
         if ((legacy || seen) && gap >= best) continue
-        const hasSight = visible(g, units[i], units[i + 1])
+        const hasSight = (airStrike && g.airborne) || above || visible(g, units[i], units[i + 1])
         if ((legacy || seen) && !hasSight) continue
         if (!hasSight && gap >= best) continue
         if (extended && (units[i] - home.x) ** 2 + (units[i + 1] - home.y) ** 2 > (behavior.aggro + targetRadius) ** 2
@@ -161,12 +175,13 @@ export function advanceGuards(
     const phase = g.runPhase
     g.runPhase = -1
     g.idleTicks++
-    if (!distance) continue
+    if (airStrike && goal && !g.airborne && clear(g.x, g.y, body.radius, g, 'air')
+      && grid.blocker(units, g.x, g.y, -1, body.radius, 'air') < 0) g.airborne = true
     const contact = goal ? body.radius + size(target) : 0
     const gap = goal ? distance - contact : Infinity
     const retreat = !g.airborne && retreating(power, gap, !!backing[k])
     backing[k] = Number(retreat)
-    if (goal && !g.airborne && !retreat && gap <= power.trigger && visible(g, goal.x, goal.y)) {
+    if (goal && (airStrike || !g.airborne) && !retreat && gap <= power.trigger && sees(goal, airborne(target))) {
       if (power.shape === 'heal' && !wounded(target)) continue
       g.facing = Math.atan2(ty, tx)
       g.idleTicks = 0
@@ -174,7 +189,9 @@ export function advanceGuards(
       locked[k] = target
       continue
     }
-
+    const coincidentRetreat = retreat && !distance
+    if (coincidentRetreat) tx = distance = 1
+    if (!distance && !g.airborne) continue
     const edge = body.radius + 2 * radius
     const right = level.width / 2 - edge
     const top = Math.max(edge, (appearance.height + 16 - keepOverhang) / projection) - level.height / 2
@@ -187,10 +204,10 @@ export function advanceGuards(
     }
     const band = { min: contact + (power.shape === 'arrow' ? power.minRange : 0), max: contact + power.trigger }
     let landing: Point | undefined
-    if (goal && g.airborne) {
+    if (goal && g.airborne && !airStrike) {
       const previous = landings[k]
       const choice = flightLanding(g.x, g.y, goal, band, body.radius, tick, previous?.target === target ? previous.choice : undefined,
-        (x, y) => withinPost(x, y) && clear(x, y, body.radius, g, true) && grid.blocker(units, x, y, -1, body.radius) < 0)
+        (x, y) => withinPost(x, y) && freeGround(x, y))
       landings[k] = choice && (choice === previous?.choice ? previous : { target, choice })
       landing = choice?.point
     }
@@ -203,34 +220,40 @@ export function advanceGuards(
       tx = waypoint.x - g.x
       ty = waypoint.y - g.y
       distance = Math.hypot(tx, ty)
-      if (!distance) {
-        if (landing) {
-          g.airborne = false
-          landings[k] = undefined
-        }
-        continue
-      }
     }
-    const step = Math.min(retreat && power.shape === 'arrow' ? power.retreatSpeed : body.speed * (flying ? 1 : pace(g.x, g.y)), distance)
+    if (!distance) {
+      if (g.airborne && freeGround(g.x, g.y)) {
+        g.airborne = false
+        landings[k] = undefined
+      }
+      continue
+    }
+    const speed = retreat && power.shape === 'arrow' ? power.retreatSpeed : body.speed * (flying ? 1 : pace(g.x, g.y))
+    const step = coincidentRetreat ? speed : Math.min(speed, distance)
     const direction = retreat ? -1 : 1
     const dx = tx * (step / distance) * direction, dy = ty * (step / distance) * direction
     if (retreat) g.facing = Math.atan2(ty, tx)
-    for (const [cos, sin] of turns) {
+    for (const [cos, sin] of coincidentRetreat ? coincidentRetreatTurns : turns) {
       let x = g.x + dx * cos - dy * sin
       let y = g.y + dy * cos + dx * sin
       if (retreat) {
         x = retreatAxis(g.x, x, -right, right)
         y = retreatAxis(g.y, y, top, bottom)
-        if ((x - g.x) * tx + (y - g.y) * ty > 0) continue
+        if (!coincidentRetreat && (x - g.x) * tx + (y - g.y) * ty > 0) continue
         if (Math.abs(x - g.x) + Math.abs(y - g.y) < step / 2) continue
       }
       if (!withinPost(x, y)) continue
-      if (!clear(x, y, body.radius, g, flying) || grid.blocker(units, x, y, -1, body.radius) >= 0) continue
-      if (!retreat) g.facing = Math.atan2(y - g.y, x - g.x)
+      const above = flying && ((airStrike && !!goal) || !ground(x, y, body.radius)
+        || (!!g.airborne && ((!!landing && !(cos === 1 && step === distance)) || !freeGround(x, y))))
+      const layer = above ? 'air' : 'ground'
+      if (grid.blocker(units, x, y, -1, body.radius, above ? 'air' : undefined) >= 0
+        || !(flying && !above && g.airborne ? freeGround(x, y) : clear(x, y, body.radius, g, layer))) continue
+      if (coincidentRetreat) g.facing = Math.atan2(g.y - y, g.x - x)
+      else if (!retreat) g.facing = Math.atan2(y - g.y, x - g.x)
       g.idleTicks = 0
       g.runPhase = (Math.max(phase, 0) + step) % 12
       if (flying) {
-        g.airborne = (!!landing && !(cos === 1 && step === distance)) || !ground(x, y, body.radius)
+        g.airborne = above
         if (!g.airborne) landings[k] = undefined
       }
       g.x = x

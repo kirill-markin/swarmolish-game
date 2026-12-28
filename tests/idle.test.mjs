@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { guard, troop } from '../src/content/creatures.ts'
+import { Canvas } from '@napi-rs/canvas'
+import { guard, settlementUnit, troop } from '../src/content/creatures.ts'
+import { unit } from '../src/content/units.ts'
 import { guardFrame } from '../src/rendering/guard.ts'
-import { movementFrame } from '../src/rendering/troop.ts'
+import { pixels } from '../src/rendering/pixels.ts'
+import { directions, movementFrame } from '../src/rendering/troop.ts'
+import { hellguard } from '../src/rendering/unit-elites.ts'
+import { model } from '../src/rendering/unit-projection.ts'
+import { unitAnimationFrame, unitAtlas, unitParts } from '../src/rendering/unit-sheet.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { stride } from '../src/world.ts'
 
@@ -69,4 +75,35 @@ test('queued troops settle and resume walking when a keep falls, while a resting
   const { guards: [g], tick } = horde.snapshot()
   assert.equal(g.idleTicks, 0)
   assert.equal(guardFrame(g, guard.attacks[0], tick), 6)
+})
+
+test('legacy elite snapshots select attack frames from the current sprite layout', () => {
+  for (const race of ['humans', 'demons']) {
+    for (const id of [unit.greatsword, unit.greatswordVeteran, unit.greatswordElite]) {
+      const { powers: [power] } = settlementUnit(race, id)
+      const recorded = { id, appearance: { kind: 'armoredGuard' }, x: 0, y: 0,
+        attackTick: power.impactTick, runPhase: -1, idleTicks: 0 }
+      const frame = unitAnimationFrame(recorded.id, recorded, power, 20)
+      assert.equal(frame, id === unit.greatsword ? 12 : 6)
+      const [body, head] = unitParts(id, 3, frame)
+      assert.ok(body)
+      assert.equal(!!head, id === unit.greatsword)
+    }
+  }
+})
+
+test('the Hellguard full strike fits its packed frame at every angle', () => {
+  Object.assign(globalThis, { OffscreenCanvas: Canvas })
+  const atlas = unitAtlas('demons')
+  const frame = 6, pad = 12
+  for (let d = 0; d < directions; d++) {
+    const [{ u, v, width, height, left, feet }] = unitParts(unit.greatswordVeteran, d, frame)
+    const uncut = pixels(width + pad * 2, height + pad * 2)
+    const packed = pixels(uncut.canvas.width, uncut.canvas.height)
+    uncut.ctx.translate(left + pad, feet + pad)
+    hellguard(model(uncut, d * 2 * Math.PI / directions), frame)
+    packed.ctx.drawImage(atlas, u, v, width, height, pad, pad, width, height)
+    const read = ({ canvas, ctx }) => Buffer.from(ctx.getImageData(0, 0, canvas.width, canvas.height).data)
+    assert.ok(read(packed).equals(read(uncut)), 'Hellguard strike clipped at direction ' + d)
+  }
 })

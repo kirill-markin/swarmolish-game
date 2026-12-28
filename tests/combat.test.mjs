@@ -292,12 +292,10 @@ test('guard heads fit their unit page and erasure frames clear bombard art', () 
   assert.ok(reach.u + reach.size <= vanishLeft)
   assert.ok(armor.u + directions * armor.width <= unitPageWidth)
   assert.ok(Math.max(unitPageWidth, unitPageHeight) <= 4096)
-  for (const tier of [0, 1, 2]) {
-    for (let d = 0; d < directions; d++) {
-      const { u, v, size } = headFrame(2 * Math.PI * d / directions, 0, tier, directions)
-      assert.ok(u >= armor.u && u + size <= unitPageWidth)
-      assert.ok(v >= armor.frames * armor.height && v + size <= unitPageHeight)
-    }
+  for (let d = 0; d < directions; d++) {
+    const { u, v, size } = headFrame(2 * Math.PI * d / directions, 0, directions)
+    assert.ok(u >= armor.u && u + size <= unitPageWidth)
+    assert.ok(v >= armor.frames * armor.height && v + size <= unitPageHeight)
   }
   let end = 0
   for (let frame = 0; frame < vanishFrames; frame++) {
@@ -606,6 +604,37 @@ test('the worker delivers victory and a paused reset with all three buffers in f
   assert.equal(resumed.tick, 1)
   assert.equal(resumed.count, 0)
   assert.ok(new Float32Array(resumed.data.buffer).every(value => value === 0))
+})
+
+test('a live Archangel resumes the same airborne windup after pausing the worker', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const level = {
+    ...flat, playerRace: 'humans', buildings: [], roster: [unit.greatswordElite],
+    guards: [{ x: 29, y: 0, creature: settlementUnit('humans', unit.medic) }],
+  }
+  worker.postMessage({ type: 'load', sessionId: 9, level })
+  recycle(await next())
+  worker.postMessage({ type: 'down', x: 0, y: 0 })
+  worker.postMessage({ type: 'stop' })
+  recycle(await next())
+  worker.postMessage({ type: 'tick' })
+  const airborne = await next()
+  assert.deepEqual(airborne.airborne, [0])
+  const swing = airborne.data[4]
+  recycle(airborne)
+  worker.postMessage({ type: 'pause', request: 1 })
+  worker.postMessage({ type: 'tick' })
+  const paused = await next()
+  assert.equal(paused.tick, airborne.tick)
+  assert.equal(paused.data[4], swing)
+  assert.deepEqual(paused.airborne, [0])
+  recycle(paused)
+  worker.postMessage({ type: 'resume' })
+  worker.postMessage({ type: 'tick' })
+  const resumed = await next()
+  assert.equal(resumed.tick, airborne.tick + 1)
+  assert.equal(resumed.data[4], swing + 1)
+  assert.deepEqual(resumed.airborne, [0])
 })
 
 test('handbook pauses confirm the latest requested frame with queued ticks and a preceding cast', { timeout: 5000 }, async t => {

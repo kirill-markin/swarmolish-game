@@ -39,7 +39,7 @@ Drag the title to move the window, use the minus button to collapse it, or press
 3. Design the tactical puzzle first. Choose targets and their relationships, then place them on the terrain, define where the brush can spawn troops and add decoration last.
 4. Evaluate the resulting layout and interactions against separate difficulty, complexity and browser performance budgets. Reject layouts with insufficient spawning space, unreachable targets or defenses the available army cannot overcome.
 5. Save the seed, generator version and resolved session configuration. Make generation deterministic for identical inputs so a level can be replayed and debugged even after the player progresses.
-6. On victory, let the reward generator offer improvements to a favorite strategy, complementary abilities and unexpected alternatives. Carry the player's choice into future sessions.
+6. On victory, return to the player’s [upgrade tree](game-design.md#endless-progression-between-sessions). The map seed and defending race do not change its paths.
 
 ## Later calibration
 

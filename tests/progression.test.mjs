@@ -1,71 +1,103 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { archer, guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
-import { effectTicks, troopSpacing } from '../src/world.ts'
+import { effectTicks, stepMs, troopSpacing } from '../src/world.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { armyFor, baseRanks as base, campaign, maxRank, rewardChoices, upgradeIds } from '../src/progression.ts'
+import { armyFor, baseRanks as base, cooldown, duration, maxRank, plans, upgradeTree } from '../src/progression.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { enclose, extent, span } from '../src/fort.ts'
 
 const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 600 }] }
 
-test('starter, locked brushes and first recruit follow the roster even on a debug jump', () => {
-  for (const roster of [campaign.roster, [...campaign.roster].reverse()]) {
-    const plan = { ...campaign, roster }
+function available(node) {
+  return [...(node.available ? [node.reward] : []), ...node.children.flatMap(available)]
+}
+
+test('even a debug jump starts with infantry and requires recruiting archers in the tree', () => {
+  for (const plan of Object.values(plans)) {
     const rewards = new Map()
     const spawn = () => {
       const horde = createHorde({ ...field, ...structuredClone(armyFor(plan, rewards)) }, 1)
-      horde.select(roster[1])
+      horde.select(troop.archer)
       horde.spawn({ x: 120, y: 0 })
       return horde.snapshot().data[5]
     }
-    assert.equal(spawn(), roster[0])
-    const choices = rewardChoices(plan, 42, 9, rewards)
-    assert.deepEqual(choices, [{ kind: 'unit', troop: roster[1] }])
+    assert.equal(spawn(), troop.infantry)
+    const choices = available(upgradeTree(plan, 9, rewards))
+    assert.deepEqual(choices, [{ kind: 'unit', troop: troop.archer }])
     rewards.set(9, choices[0])
-    assert.equal(spawn(), roster[1])
-    assert.deepEqual(rewardChoices(plan, 42, 1, rewards).map(r => r.id), ['shieldWall', 'fireArrows'])
+    assert.equal(spawn(), troop.archer)
+    assert.deepEqual(available(upgradeTree(plan, 9, rewards)), [])
+    assert.deepEqual(available(upgradeTree(plan, Number.MAX_SAFE_INTEGER, rewards)), [])
   }
 })
 
-test('win count opens slots, abilities precede training and each level pays only once', () => {
-  const rewards = new Map()
-  const total = campaign.roster.length - 1 + campaign.abilities.length + upgradeIds.length * maxRank
-  for (let level = 1; level <= total; level++) {
-    const choices = rewardChoices(campaign, 42, level, rewards)
-    assert.deepEqual(rewardChoices(campaign, 42, level, rewards), choices)
-    const army = armyFor(campaign, rewards)
-    const remaining = campaign.roster.length - army.roster.length + campaign.abilities.length - army.abilities.size
-      + upgradeIds.filter(id => army.upgrades[id] < maxRank).length
-    assert.equal(choices.length, Math.min(3, level, remaining))
-    assert.equal(new Set(choices.map(r => r.id ?? r.troop)).size, choices.length)
-    for (const choice of choices) {
-      if (choice.kind === 'ability') assert.ok(!army.abilities.has(choice.id))
-      if (choice.kind === 'training') assert.ok(level >= 6 && army.upgrades[choice.id] < maxRank)
-    }
-    if (level >= 2 && level <= 5) assert.ok(choices.every(r => r.kind === 'ability'))
-    if (level >= 6 && army.abilities.size < campaign.abilities.length) {
-      assert.ok(choices.some(r => r.kind === 'ability'))
-      if (upgradeIds.some(id => army.upgrades[id] < maxRank)) assert.ok(choices.some(r => r.kind === 'training'))
-    }
-    rewards.set(level, choices.at(-1))
-    assert.deepEqual(rewardChoices(campaign, 42, level, rewards), [])
-  }
-  assert.deepEqual(rewardChoices(campaign, 42, 100, rewards), [])
-  assert.deepEqual(rewardChoices(campaign, 42, Number.MAX_SAFE_INTEGER, new Map()), [])
+test('the same army opens different paths and a single rank unlocks the next skill', () => {
+  const rewards = new Map([[1, plans.humans.root.reward]])
+  const paths = plan => available(upgradeTree(plan, rewards.size + 1, rewards)).map(r => r.id)
+  assert.deepEqual(paths(plans.humans), ['shieldWall', 'fireArrows', 'reserves', 'haste'])
+  assert.deepEqual(paths(plans.demons), ['lastBlast', 'multishot', 'march', 'fury'])
+  rewards.set(2, { kind: 'ability', id: 'fireArrows' })
+  assert.ok(paths(plans.humans).includes('volley'))
+  assert.ok(!paths(plans.humans).includes('multishot'))
+  rewards.set(3, { kind: 'training', id: 'volley' })
+  assert.deepEqual(paths(plans.humans), ['shieldWall', 'volley', 'multishot', 'longbows', 'reserves', 'haste'])
 })
 
-test('an archer-only faction never receives infantry abilities or training', () => {
-  const plan = { ...campaign, roster: [troop.archer] }
-  const rewards = new Map()
-  for (let i = 1; i <= 20; i++) {
-    const choices = rewardChoices(plan, 42, i, rewards)
-    assert.ok(choices.every(r => !['lastBlast', 'shieldWall', 'sappers', 'swords', 'shields'].includes(r.id)))
-    if (!choices.length) break
-    rewards.set(i, choices[0])
+test('both trees can be completed without duplicate skills, excessive ranks or repeat rewards', () => {
+  for (const plan of Object.values(plans)) {
+    const rewards = new Map()
+    for (let level = 1; level <= 36; level++) {
+      const choices = available(upgradeTree(plan, level, rewards))
+      assert.ok(choices.length)
+      rewards.set(level, choices.at(-1))
+      assert.deepEqual(available(upgradeTree(plan, level, rewards)), [])
+    }
+    const army = armyFor(plan, rewards)
+    assert.equal(army.abilities.size, 8)
+    assert.equal(army.spells.size, 2)
+    assert.ok(Object.values(army.upgrades).every(rank => rank === maxRank))
+    assert.deepEqual(available(upgradeTree(plan, 37, rewards)), [])
   }
-  assert.equal(rewards.size, 3 + 3 * maxRank)
+})
+
+test('casting requires a learned spell and respects duration, cooldown and battle reset', () => {
+  const level = { ...field, spells: new Set(['fury']), abilities: new Set(['siegecraft']) }
+  const horde = createHorde(level, 1)
+  horde.spawn({ x: 49, y: 0 })
+  horde.cast('aegis')
+  horde.cast('fury')
+  const advanceTo = tick => {
+    for (let i = horde.snapshot().tick; i < tick; i++) horde.advance()
+    return horde.snapshot()
+  }
+  const first = advanceTo(duration * 1000 / stepMs)
+  assert.equal(first.hp[0], 600 - 3 * first.hits)
+  horde.cast('fury')
+  const second = advanceTo(180)
+  assert.deepEqual(second.castAt, { fury: 0 })
+  assert.ok(second.hits > first.hits)
+  assert.equal(second.hp[0], first.hp[0] - 1.5 * (second.hits - first.hits))
+  const ready = Math.round(cooldown * 1000 / stepMs)
+  advanceTo(ready)
+  horde.cast('fury')
+  assert.deepEqual(horde.snapshot().castAt, { fury: ready })
+  assert.deepEqual(createHorde(level, 2).snapshot().castAt, {})
+})
+
+test('haste speeds the charge and aegis protects troops during a guard strike', () => {
+  const level = { ...field, buildings: [], guards: [{ x: 0, y: 0, creature: guard }], spells: new Set(['aegis', 'haste']) }
+  const horde = createHorde(level, 1)
+  horde.spawn({ x: 20, y: 0 })
+  horde.spawn({ x: 150, y: 0 })
+  horde.cast('haste')
+  horde.cast('aegis')
+  horde.advance()
+  assert.ok(horde.snapshot().data[6] < 150 - infantry.body.speed)
+  for (let i = 0; i < guard.attacks[0].impactTick; i++) horde.advance()
+  assert.equal(horde.snapshot().casualties, 0)
+  assert.equal(horde.snapshot().impacts.slam, 1)
 })
 
 function attack(kind, x, ticks, upgrades) {
@@ -153,6 +185,20 @@ test('multishot ignites two distinct targets, respects range and keeps burning b
   assert.deepEqual(horde.snapshot().hp, [9, 9, 10])
   for (let i = 0; i < 20; i++) horde.advance()
   assert.deepEqual(horde.snapshot().hp, [5, 5, 10])
+})
+
+test('a Fury volley applies Deadeye to guards and Siegecraft to buildings', () => {
+  const buildings = [{ x: 90, y: 0, maxHp: 10 }]
+  const guards = [{ x: -78, y: 0, creature: guard }]
+  const abilities = new Set(['multishot', 'deadeye', 'siegecraft'])
+  const horde = createHorde({ ...field, buildings, guards, abilities, spells: new Set(['fury']) }, 1)
+  horde.select(troop.archer)
+  horde.spawn({ x: 0, y: 0 })
+  horde.cast('fury')
+  for (let i = 0; i <= bow.impactTick; i++) horde.advance()
+  const frame = horde.snapshot()
+  assert.equal(frame.hp[0], 7)
+  assert.equal(frame.guards[0].hp, guard.body.maxHp - 4)
 })
 
 test('a volley only lights arrows bound for buildings and skips targets inside minimum range', () => {

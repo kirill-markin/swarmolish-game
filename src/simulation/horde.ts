@@ -1,9 +1,9 @@
 import { createArchery } from './archery.ts'
 import { createBattery } from './bombard.ts'
-import { abilities as skills, baseRanks, trainArmy } from '../progression.ts'
+import { abilities as skills, baseRanks, cooldown, duration, trainArmy, type Spell } from '../progression.ts'
 import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
-  crossingTicks, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, radius, siteSpec, stride, troopSpacing, vanishTicks,
+  crossingTicks, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, radius, siteSpec, stepMs, stride, troopSpacing, vanishTicks,
   type Arrow, type CombatEffect, type Erasure, type GameSnapshot, type GuardSnapshot, type Heal, type Level, type Point, type Repair,
 } from '../world.ts'
 import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
@@ -30,6 +30,9 @@ export function createHorde(level: Level, sessionId: number) {
   const lastBlast = abilities?.has('lastBlast')
   const fire = abilities?.has('fireArrows') && skills.fireArrows
   const multishot = abilities?.has('multishot')
+  const siegeDamage = abilities?.has('siegecraft') ? 1.5 : 1
+  const guardDamage = abilities?.has('deadeye') ? 2 : 1
+  const castAt: Partial<Record<Spell, number>> = {}
   const buildings = [...level.buildings, ...level.towers]
   const { approach, pace } = navigation(level)
   const siege = fort && createSiege(fort, buildings[fort.keep], abilities)
@@ -74,6 +77,17 @@ export function createHorde(level: Level, sessionId: number) {
   let casualties = 0
   let rosterRevision = 0
   let cleared = isVictory({ hp, guards })
+
+  function cast(spell: Spell): void {
+    if (cleared || !level.spells?.has(spell)) return
+    const last = castAt[spell]
+    if (last === undefined || (tick - last) * stepMs >= cooldown * 1000) castAt[spell] = tick
+  }
+
+  function active(spell: Spell): boolean {
+    const start = castAt[spell]
+    return start !== undefined && tick - start <= Math.round(duration * 1000 / stepMs)
+  }
 
   function enemyHp(k: number): number {
     if (k >= objectives.length) return wallHp[k - objectives.length]
@@ -189,6 +203,7 @@ export function createHorde(level: Level, sessionId: number) {
   }
 
   function hurt(i: number, damage: number): void {
+    if (active('aegis')) return
     const index = i / stride
     if (block && units[i + 5] === troop.infantry) {
       shieldCharge += block
@@ -375,6 +390,8 @@ export function createHorde(level: Level, sessionId: number) {
   function advance(): void {
     if (cleared) return
     tick++
+    const power = active('fury') ? 2 : 1
+    const haste = active('haste') ? 1.5 : 1
     let faded = 0
     while (faded < erasures.length && tick - erasures[faded].tick >= vanishTicks) faded++
     if (faded) erasures.splice(0, faded)
@@ -404,7 +421,7 @@ export function createHorde(level: Level, sessionId: number) {
       if (!enemyHp(target)) continue
       if (target < buildings.length) impacts.arrowStone++
       else impacts.arrowArmor++
-      strike(target, bow.damage)
+      strike(target, bow.damage * power * (target < buildings.length ? siegeDamage : guardDamage))
       // Refresh the duration without resetting the damage cadence.
       if (flaming && fire && hp[target]) burning[target] = fire.pulses * fire.interval + burning[target] % fire.interval
     }
@@ -463,7 +480,8 @@ export function createHorde(level: Level, sessionId: number) {
         } else if (swing === attack.impactTick) {
           if (wall || target < buildings.length) impacts.bladeStone++
           else impacts.bladeArmor++
-          strike(target, wall ? attack.wallDamage : attack.damage)
+          const damage = wall ? attack.wallDamage : attack.damage * (target < buildings.length ? siegeDamage : 1)
+          strike(target, damage * power)
           if (cleared) return
         }
         continue
@@ -482,7 +500,7 @@ export function createHorde(level: Level, sessionId: number) {
           distance = Math.sqrt(tx * tx + ty * ty)
         }
       }
-      const speed = (backing ? -attack.retreatSpeed : body.speed) * pace(x, y)
+      const speed = (backing ? -attack.retreatSpeed : body.speed * haste) * pace(x, y)
       const dx = (turn ? ty * turn : tx) * speed / distance
       const dy = (turn ? -tx * turn : ty) * speed / distance
       if (backing) units[i + 2] = Math.atan2(ty, tx)
@@ -537,6 +555,7 @@ export function createHorde(level: Level, sessionId: number) {
     // Copy the zeroed tail too, since the entire buffer travels between sessions.
     storage.set(units)
     return {
+      castAt: { ...castAt },
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick, impacts: { ...impacts },
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: training(tick), bolts: archery.bolts.slice(), shells: battery.shells.slice(), arrows: arrows.slice(),
       effects: effects.slice(), erasures: erasures.slice(), guards: guards.map(g => ({ ...g })),
@@ -548,5 +567,5 @@ export function createHorde(level: Level, sessionId: number) {
     if (!roster || roster.includes(kind)) selected = kind
   }
 
-  return { spawn, erase, select, advance, snapshot, get cleared() { return cleared } }
+  return { spawn, erase, select, cast, advance, snapshot, get cleared() { return cleared } }
 }

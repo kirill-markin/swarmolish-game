@@ -9,13 +9,19 @@
 - Place [watchtowers, hospitals and village houses](../src/generation/outskirts.ts) last, around the strongholds. Leave two ranks of attack space around each, keep roads and recruit routes open, and never hide one building behind another.
 - Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
 
+## Defenders and land
+
+Humans defend grassland on levels 1–2 and 6–8. Demons defend the inferno on levels 3–5. From level 9 the seed chooses the occupants, with a one-in-five chance of fighting on the other race’s land. Keep these rolls separate from placement so the same settlement can change hands without moving a single post. Later waves open with a small secondary hut.
+
+The [terrain generator](../src/generation/terrain.ts) bends lava into channels where grassland has lakes. Lava and basalt needles use the same movement and brush rules as water and trees. Thin glowing cracks in the ash are walkable. A moat follows the land, while walls and gateposts follow the occupants.
+
 ## Battlefield
 
-Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. Reserve room for attacks, guard patrols, bridge approaches and roads. Surround high ground with cliffs except at the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning. Only the seed and level determine the layout. Screen size and orientation affect the camera.
+Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. Reserve room for attacks, guard patrols, bridge approaches and roads. Surround high ground with cliffs except at the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning. The seed and level determine the campaign layout. Screen size and orientation affect the camera.
 
 ## Inspecting levels
 
-Use the Debug window to jump by 1, 5 or 10 levels or enter a level number and press Enter. Jumps and Replay keep the run seed. Regenerate changes the seed for the current level and subsequent jumps. Record both the seed and level number when reporting a layout.
+Use the Debug window to jump by 1, 5 or 10 levels or enter a level number and press Enter. Jumps and Replay keep the run seed. Regenerate changes the seed for the current level and subsequent jumps. The **Defenders** and **Land** buttons each switch one setting and restart the battle. Replay preserves both choices. Jumps, Regenerate and Next Level return to the generated settings. Record the seed, level, defenders and land when reporting a layout.
 
 Drag the title to move the window, use the minus button to collapse it, or press backtick to hide or show it. Set `VITE_DEBUG=false` before starting Vite or building for players to remove the window and its shortcut.
 

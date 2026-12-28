@@ -1,3 +1,4 @@
+import type { Race } from '../content/races.ts'
 import { paintShadows } from './shadows.ts'
 import { crossingTicks } from '../world.ts'
 import { paintRamparts } from './rampart.ts'
@@ -35,19 +36,19 @@ export function passOffset(angle: number, distance: number, age: number, axis: 0
   return -distance / 2 * (Math.cos(facing) + Math.cos(facing + turn))
 }
 
-export function atlas(): HTMLCanvasElement {
+export function atlas(race: Race): HTMLCanvasElement {
   const brush = pixels(atlasWidth, atlasHeight)
   const { ctx, canvas, box, line, oval } = brush
-  paintGuards(brush, directions)
-  paintEffects(brush)
+  paintGuards(brush, directions, race)
+  paintEffects(brush, race)
   paintArchers(brush, directions)
   paintAbilities(brush, abilityY)
   paintLandmarks(brush)
-  paintRamparts(brush)
-  paintBombard(brush, damageY)
+  paintRamparts(brush, race)
+  paintBombard(brush, damageY, race)
   paintDamageEffects(brush, damageY)
-  paintOutposts(brush)
-  const damaged = paintKeep(ctx, castleY, damageY)
+  paintOutposts(brush, race)
+  const damaged = paintKeep(ctx, castleY, damageY, race)
   for (const [frame, { u, v }] of collapseTiles.entries()) {
     ctx.drawImage(collapse(damaged, frame), u, v)
   }

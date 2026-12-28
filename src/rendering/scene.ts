@@ -15,7 +15,7 @@ import { deathStride, deathTicks, effectTicks, guardStrike, isVictory, projectio
 import { castleY, directions, infantryAttackFrame, movementFrame, tile } from './troop.ts'
 import { atlas, bar, collapseTiles, flame, guardBar, passOffset, towerBar } from './soldier.ts'
 import { damageStage, debris, embers, towerDamageX, towerFrames } from './damage.ts'
-import { armor, guardFrame } from './guard.ts'
+import { armor, guardFrame, headFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from './rampart.ts'
 import { castX, castY } from './lighting.ts'
@@ -79,12 +79,13 @@ in vec2 forestLight;
 flat in highp float team;
 uniform sampler2D sprites;
 uniform bool obscured;
+uniform vec3 border;
 out vec4 color;
 void main(){
   color = texture(sprites, uv);
   if (color.a == 0.) discard;
   vec2 light = clamp(forestLight, 0., 1.);
-  color.rgb = mix(vec3(23., 57., 56.) / 255. * color.a, color.rgb, light.x * light.y);
+  color.rgb = mix(border * color.a, color.rgb, light.x * light.y);
   if (obscured) {
     if (team == ${untinted}.) discard;
     vec3 tint = team == 0. ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
@@ -118,7 +119,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   gl.useProgram(program)
   const obscured = gl.getUniformLocation(program, 'obscured')
   const mapBounds = gl.getUniformLocation(program, 'mapBounds')
-  const sheet = atlas()
+  const sheet = atlas('humans')
+  let infernal: HTMLCanvasElement | undefined
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
@@ -275,7 +277,14 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     // Keep the last point of health visible when the map is scaled down.
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
     if (battlefield !== level) {
+      if ((battlefield?.race ?? 'humans') !== level.race) {
+        const sprites = level.race === 'humans' ? sheet : infernal ??= atlas('demons')
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sprites)
+      }
       map = field(level)
+      ground.style.backgroundColor = map.edge
+      const rgb = parseInt(map.edge.slice(1), 16)
+      gl.uniform3f(gl.getUniformLocation(program, 'border'), (rgb >> 16) / 255, (rgb >> 8 & 255) / 255, (rgb & 255) / 255)
       if (map.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
     }
     battlefield = level
@@ -336,7 +345,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const bodies = count + guards.length + fatalities + erasures.length
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
-    const actorLimit = bodies + count + shots + guards.length + fatalities + now.effects.length + 5 * sites.length
+    const actorLimit = bodies + count + shots + 2 * guards.length + fatalities + now.effects.length + 5 * sites.length
     const capacity = scenery + (landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
       + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
@@ -354,9 +363,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     shadowStart = scenery
     used = scenery
-    for (const { x, y, u, width, top, height } of landmarks) {
+    for (const { x, y, u, v, width, top, height } of landmarks) {
       const feet = view.cy + y
-      sprite(view.cx + x - width / 2, feet - top, u, landscapeY, width, height, feet)
+      sprite(view.cx + x - width / 2, feet - top, u, v, width, height, feet)
     }
     if (!count) {
       for (const { x, y, index, kind } of towers) {
@@ -480,8 +489,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const frame = guardFrame(current, creature.attacks[0], now.tick + i * 7)
       if (Math.sin(current.facing) < 0) drawGuardStrike(i)
       cast(x, y, shade.guard)
-      actor(x - armor.width / 2, y - armor.feet, armor.u + direction(current.facing) * armor.width,
+      const d = direction(current.facing)
+      actor(x - armor.width / 2, y - armor.feet, armor.u + d * armor.width,
         frame * armor.height, armor.width, armor.height, y, faction.enemy)
+      const head = headFrame(d * 2 * Math.PI / directions, frame, creature.tier, directions)
+      actor(x + head.x, y + head.y, head.u, head.v, head.size, head.size, y, faction.enemy)
     }
     for (let i = 0; i < count * stride; i += stride) {
       const feet = view.cy + position(i, 1) * projection

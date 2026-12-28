@@ -36,6 +36,36 @@ test('the opening isolates each new defense before combining them at the peaks',
   }
 })
 
+test('homelands introduce both races before seeded excursions in both directions', () => {
+  const setting = level => [level.race, level.biome].join('/')
+  const opening = [1, 3, 5, 6].map(n => setting(generateLevel(42, n)))
+  assert.deepEqual(opening, ['humans/grassland', 'demons/inferno', 'demons/inferno', 'humans/grassland'])
+  const late = new Set(Array.from({ length: 40 }, (_, i) => setting(generateLevel(42, 11 + i))))
+  assert.deepEqual(late, new Set(['humans/grassland', 'humans/inferno', 'demons/grassland', 'demons/inferno']))
+})
+
+test('changing occupants keeps terrain and sites fixed, changing land keeps the army and roads', () => {
+  const demons = generateLevel(42, 5)
+  const humans = generateLevel(42, 5, { race: 'humans', biome: 'inferno' })
+  const away = generateLevel(42, 5, { race: 'demons', biome: 'grassland' })
+  assert.deepEqual(demons.terrain, humans.terrain)
+  assert.deepEqual(demons.buildings, humans.buildings)
+  assert.deepEqual(demons.towers, humans.towers)
+  assert.deepEqual(demons.guards, away.guards)
+  assert.deepEqual(demons.terrain.trail, away.terrain.trail)
+  assert.notDeepEqual(demons.terrain.cells, away.terrain.cells)
+  for (const level of [humans, demons]) {
+    const [elite, veteran, recruit] = level.guards.map(g => g.creature)
+    assert.deepEqual([elite.tier, veteran.tier, recruit.tier], [2, 1, 0])
+    for (const [strong, weak] of [[elite, veteran], [veteran, recruit]]) {
+      assert.ok(strong.body.speed > weak.body.speed)
+      assert.ok(strong.attacks[0].ticks < weak.attacks[0].ticks)
+      assert.ok(strong.attacks[0].areaRadius > weak.attacks[0].areaRadius)
+    }
+  }
+  assert.ok(demons.guards[0].creature.body.speed > humans.guards[0].creature.body.speed)
+})
+
 test('generated bridges and dry flanks accept infantry, and barracks can deploy on empty ground', () => {
   for (const seed of seeds) {
     for (const n of [7, 8, 10, 25]) {
@@ -77,7 +107,7 @@ test('replay depends only on run seed and level, including after resizing', () =
   const saved = JSON.parse(JSON.stringify(level))
   assert.equal(saved.seed, 42)
   assert.equal(saved.number, 25)
-  assert.equal(saved.version, 7)
+  assert.equal(saved.version, 8)
   for (const [w, h] of screens) levelViewport(w, h, level)
   assert.deepEqual(level, saved)
   assert.notDeepEqual(generateLevel(43, 25).buildings, saved.buildings)

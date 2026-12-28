@@ -1,3 +1,5 @@
+import type { Race } from '../content/races.ts'
+import { hellworks } from './hellworks.ts'
 import { site } from './architecture.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones } from './damage.ts'
 import { arsenal, barracks, hospital, workshop } from './garrison.ts'
@@ -101,11 +103,12 @@ function cave(tile: Brush, from: number, to: number, depth: number) {
   }
 }
 
-export function paintOutposts(brush: Brush) {
+export function paintOutposts(brush: Brush, race: Race) {
   const { ctx } = brush
   for (const kind of siteKinds) {
     const { u, v } = siteFrames(kind)
-    const intact = painters[kind]()
+    const building = painters[kind]()
+    const intact = race === 'demons' ? hellworks(kind, building) : building
     const wide = kind === 'manor' || kind === 'abbey' ? 1.5 : kind === 'watchtower' || kind === 'mill' ? 1 : 1.25
     ctx.drawImage(intact, u, v)
     const damaged = paintDamage(ctx, intact, u + siteDamageX, v, [
@@ -126,7 +129,7 @@ export function paintOutposts(brush: Brush) {
     ])
     ctx.save()
     ctx.translate(u, 0)
-    paintTowerCollapse(brush, damaged, v, rubble[kind], wide)
+    paintTowerCollapse(brush, damaged, v, race === 'demons' ? ['#442640', '#d23727', '#93546a', '#56384c'] : rubble[kind], wide)
     ctx.restore()
   }
 
@@ -157,7 +160,7 @@ export function paintOutposts(brush: Brush) {
   for (let frame = 0; frame < sailTiles.frames; frame++) {
     ctx.save()
     ctx.translate(sailTiles.u + (frame + .5) * sailTiles.size, sailTiles.v + sailTiles.size / 2)
-    paintSails(brush, frame)
+    paintSails(brush, frame, race)
     ctx.restore()
   }
 

@@ -1,3 +1,4 @@
+import type { Race } from '../content/races.ts'
 import {
   barrel, chimney, corner, door, gabled, longhouse, lookout, masonry, outlined, pane, pennant, planks, roofs,
   shingles, siteTile, thatch, timbered, log, face, arch,
@@ -123,7 +124,7 @@ export function mill() {
 }
 
 // The sails turn a quarter over one loop.
-export function paintSails({ line, box, oval }: Brush, frame: number) {
+export function paintSails({ line, box, oval }: Brush, frame: number, race: Race) {
   for (let arm = 0; arm < 4; arm++) {
     const angle = (arm + frame / sailTiles.frames) * Math.PI / 2 + 0.3
     const dx = Math.cos(angle), dy = Math.sin(angle)
@@ -138,7 +139,8 @@ export function paintSails({ line, box, oval }: Brush, frame: number) {
       for (let s = 1; s <= 8; s += 0.5) {
         const [x, y] = at(r, s)
         const lath = Math.floor(r) % 6 === 0 || s > 7
-        box(x, y, 1, 1, lath ? '#a8683f' : s < 4 ? '#fff6d8' : '#ecd5ac')
+        if (race === 'demons') box(x, y, 1, 1, s > 6 ? '#ffc155' : s > 4 ? '#ff4625' : '#532639')
+        else box(x, y, 1, 1, lath ? '#a8683f' : s < 4 ? '#fff6d8' : '#ecd5ac')
       }
     }
     line(0, 0, ...at(37, 0), ink, 3)

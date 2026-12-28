@@ -1,3 +1,5 @@
+import type { Race } from '../content/races.ts'
+import { basalt, hellworks } from './hellworks.ts'
 import { shadowInk } from './lighting.ts'
 import { lookout } from './architecture.ts'
 import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
@@ -166,8 +168,13 @@ function gatehouse() {
   return canvas
 }
 
-export function paintKeep(ctx: CanvasRenderingContext2D, castleY: number, damageY: number) {
-  const center = gatehouse(), left = turret(24, 75), right = turret(100, 87)
+export function paintKeep(ctx: CanvasRenderingContext2D, castleY: number, damageY: number, race: Race) {
+  const hall = gatehouse()
+  const center = race === 'demons' ? hellworks('keep', hall) : hall
+  const left = turret(24, 75), right = turret(100, 87)
+  if (race === 'demons') {
+    for (const tower of [left, right]) basalt(tower.getContext('2d')!, 0, 0, tower.width, tower.height)
+  }
   for (const image of [center, left, right]) ctx.drawImage(image, 0, castleY)
 
   // Layer each stage in the same order as the intact keep. The ruins fall independently.

@@ -18,6 +18,7 @@ import { bindCamera } from './input/camera.ts'
 import { bindBrush } from './input/brush.ts'
 import { bindBattleAudio } from './audio.ts'
 import { badges, badgeSize, badgeTile } from './rendering/sheet.ts'
+import { prepareGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, type SheetName } from './rendering/sheets.ts'
 import { isVictory, radius, siteSpec, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
@@ -69,19 +70,47 @@ function temporaryCampaign(seed: number) {
 }
 
 const seed = newSeed()
-const [campaignStore, sprites] = await Promise.all([
-  openCampaign(seed).catch(error => {
-    console.error('Cannot open campaign progress.', { error })
-    showSaveStatus('Campaign saves are unavailable. This session’s progress will be lost on reload.', 'error')
-  }),
-  loadSheet('first'),
-])
+void loadSheet('first')
+const campaignStore = await openCampaign(seed).catch(error => {
+  console.error('Cannot open campaign progress.', { error })
+  showSaveStatus('Campaign saves are unavailable. This session’s progress will be lost on reload.', 'error')
+})
 if (campaignStore?.status === 'invalid') {
   console.error('Cannot read campaign progress.', { error: campaignStore.error })
   showSaveStatus('The saved campaign is unreadable. This session is temporary. Use Reset all progress to start over.', 'error')
 }
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const progress = storage?.progress ?? temporaryCampaign(seed)
+
+let rewards: Rewards = progress.rewards
+let upgradePoints = progress.points
+const kingdom = createKingdom(progress.seed)
+const restoreSite = ({ col, row }: Pick<Location, 'col' | 'row'>) => kingdom.at(col, row)
+const owned = new Map(progress.owned.map(coordinates => {
+  const site = restoreSite(coordinates)
+  return [site.id, site]
+}))
+let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
+let site = progress.battle ? restoreSite(progress.battle) : kingdom.capital
+// Replays share the level so its painted ground is reused.
+const battles = new WeakMap<Location, Level>()
+function battleAt(destination: Location) {
+  const level = battles.get(destination) ?? battlefield(kingdom, destination)
+  battles.set(destination, level)
+  return level
+}
+const restored = progress.battle ? battleAt(site) : undefined
+// The first sheet covers only the first battle with the starting army.
+const opening = owned.size || rewards.length ? undefined : restored
+
+// Paint and download side by side while the sprites arrive.
+const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
+worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
+if (restored) {
+  prepareGround(restored)
+  void loadSheet(sheetName(restored))
+}
+const sprites = await loadSheet('first')
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, sprites)
@@ -119,22 +148,7 @@ document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }
   soldier.style.animationDelay = i / 4 + 's'
   return soldier
 }))
-let rewards: Rewards = progress.rewards
-let upgradePoints = progress.points
-const kingdom = createKingdom(progress.seed)
-const restoreSite = ({ col, row }: Pick<Location, 'col' | 'row'>) => kingdom.at(col, row)
-const owned = new Map(progress.owned.map(coordinates => {
-  const site = restoreSite(coordinates)
-  return [site.id, site]
-}))
-let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
-let site = progress.battle ? restoreSite(progress.battle) : kingdom.capital
-const restored = progress.battle ? battlefield(kingdom, site) : undefined
-// The first sheet covers only the first battle with the starting army.
-const opening = owned.size || rewards.length ? undefined : restored
 const showMap = bindCampaign(kingdom, owned, train)
-const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
-worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
 const spells = bindSpells(spell => {
@@ -272,7 +286,7 @@ function showObjectives() {
 }
 
 function sheetName(battle: Level): SheetName {
-  return battle === opening ? 'first' : battle.race
+  return battle === opening && !rewards.length ? 'first' : battle.race
 }
 
 // Resolves to undefined if the player chose something else during the wait.
@@ -363,7 +377,7 @@ function saveProgress(battle: Location | null) {
 }
 
 async function startBattle(destination: Location) {
-  const next = battlefield(kingdom, destination)
+  const next = battleAt(destination)
   const sheet = await requestSheet(next)
   if (!sheet) return
   site = destination

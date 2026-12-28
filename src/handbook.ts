@@ -1,3 +1,4 @@
+import { unitJob } from './content/unit-jobs.ts'
 import { bombard } from './content/bombard.ts'
 import { outpostSpec } from './content/buildings.ts'
 import { defenderUnit, type BattleUnit } from './content/creatures.ts'
@@ -103,7 +104,7 @@ function troopCard(tool: UnitId, context: HandbookContext, extraDamage: Contextu
     if (army.abilities.has(id)) rows.push([abilities[id].name, abilities[id].effect])
   }
 
-  return { name: base.name, category: `${races[race].name} · Your army`, description: base.job, icon: portrait(portraits, tool), rows }
+  return { name: base.name, category: `${races[race].name} · Your army`, description: unitJob(race, tool), icon: portrait(portraits, tool), rows }
 }
 
 function defenderCard(index: number, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
@@ -113,7 +114,7 @@ function defenderCard(index: number, context: HandbookContext, extraDamage: Cont
   const entry: UnitEntry = { id, race, side: 'settlement', stats }
   const rows: Row[] = [['Current HP', number(snapshot.guards[index].hp)], ...unitRows(entry)]
   if (extraDamage) rows.push(...extraDamage(entry, context))
-  return { name, category: `${races[race].name} · Settlement defender`, description: unitFor(race, id).job, rows }
+  return { name, category: `${races[race].name} · Settlement defender`, description: unitJob(race, id), rows }
 }
 
 function spellCard(spell: Spell, snapshot: GameSnapshot): Card {

@@ -135,7 +135,7 @@ export type Erasure = Readonly<Point & { facing: number, kind: UnitId, tick: num
 export function unitElevation(movement: Movement | undefined, airborne: boolean | undefined): number {
   return airborne && movement?.kind === 'flight' ? movement.altitude : 0
 }
-export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers', tick: number }>
+export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers' | 'rush' | 'cover' | 'disrupt' | 'expose', tick: number }>
 
 export type Deflection = Readonly<Point & { tick: number, ricochet?: number, elevation?: number }>
 export type Shell = Readonly<Point & { tower: number, impact: number }>

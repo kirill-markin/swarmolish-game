@@ -2,30 +2,30 @@ import { bolt, rampartHeight, type Garrison } from '../content/buildings.ts'
 import { radius, siteSpec, type Bolt, type Level, type Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 
-type Post = Point & { garrison: Garrison, height: number, alive: () => boolean, ready: number }
+type Post = Point & { target: number, garrison: Garrison, height: number, alive: () => boolean, ready: number }
 
 export function createArchery(
   level: Level, hp: readonly number[], wallHp: readonly number[], grid: ReturnType<typeof createGrid>,
-  speed: (i: number) => number, elevationOf: (i: number) => number,
+  leadDistance: (offset: number, flightTicks: number) => number, elevationOf: (offset: number) => number,
 ) {
   const posts: Post[] = []
   const bolts: Bolt[] = []
-  function man(point: Point, garrison: Garrison | undefined, height: number, alive: () => boolean) {
+  function man(target: number, point: Point, garrison: Garrison | undefined, height: number, alive: () => boolean) {
     if (!garrison) return
     // Stagger the first volleys so neighbors keep up a steady fire.
-    posts.push({ x: point.x, y: point.y, garrison, height, alive, ready: 1 + posts.length * 11 % garrison.reloadTicks })
+    posts.push({ target, x: point.x, y: point.y, garrison, height, alive, ready: 1 + posts.length * 11 % garrison.reloadTicks })
   }
   for (const [i, building] of [...level.buildings, ...level.towers].entries()) {
-    man(building, building.garrison, siteSpec(level, i).height, () => hp[i] > 0)
+    man(i, building, building.garrison, siteSpec(level, i).height, () => hp[i] > 0)
   }
   for (const [i, wall] of (level.fort?.walls ?? []).entries()) {
-    man(wall, level.fort!.garrison, rampartHeight, () => wallHp[i] > 0)
+    man(hp.length + level.guards.length + i, wall, level.fort!.garrison, rampartHeight, () => wallHp[i] > 0)
   }
 
-  function advance(tick: number, units: Float32Array, hurt: (i: number) => void): void {
+  function advance(tick: number, units: Float32Array, hurt: (i: number, x: number, y: number) => void): void {
     let landed = 0
     while (landed < bolts.length && bolts[landed].impact <= tick) {
-      const { toX, toY, elevation } = bolts[landed++]
+      const { x, y, toX, toY, elevation } = bolts[landed++]
       let victim = -1, nearest = Infinity
       for (const i of grid.within(units, toX, toY, bolt.hitRadius - radius, 'body')) {
         if (grid.inAir(i) !== !!elevation) continue
@@ -35,7 +35,7 @@ export function createArchery(
           nearest = distance
         }
       }
-      if (victim >= 0) hurt(victim)
+      if (victim >= 0) hurt(victim, x, y)
     }
     if (landed) bolts.splice(0, landed)
 
@@ -53,7 +53,7 @@ export function createArchery(
       for (let shot = 0; shot < volley; shot++) {
         const i = targets[(offset + Math.floor(shot * targets.length / volley)) % targets.length]
         const running = units[i + 4] === -1 && units[i + 3] >= 0
-        const lead = running ? speed(i) * bolt.flightTicks : 0
+        const lead = running ? leadDistance(i, bolt.flightTicks) : 0
         const elevation = elevationOf(i)
         bolts.push({
           x, y, height, impact: tick + bolt.flightTicks,
@@ -64,5 +64,11 @@ export function createArchery(
       post.ready = tick + reloadTicks
     }
   }
-  return { advance, bolts }
+  function suppress(target: number, until: number): boolean {
+    const post = posts.find(post => post.target === target)
+    if (!post || post.ready >= until) return false
+    post.ready = until
+    return true
+  }
+  return { advance, bolts, suppress }
 }

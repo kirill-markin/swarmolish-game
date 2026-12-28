@@ -14,7 +14,8 @@ const fireX = pulseX + 2 * pulse.size * pulse.frames
 const slots = { shieldWall: 0, shields: 1, reserves: 2, sappers: 3 }
 
 export function pulseTile(kind: CombatEffect['kind'], frame: number) {
-  const slot = slots[kind]
+  const slot = kind === 'rush' ? slots.reserves : kind === 'cover' ? slots.shields
+    : kind === 'disrupt' || kind === 'expose' ? slots.sappers : slots[kind]
   return { u: pulseX + (slot % 2 * pulse.frames + frame) * pulse.size, v: Math.floor(slot / 2) * pulse.size }
 }
 
@@ -118,7 +119,7 @@ export function paintAbilities(brush: Brush, top: number) {
     explosion(brush, frame)
     ctx.restore()
   }
-  for (const kind of Object.keys(slots) as CombatEffect['kind'][]) {
+  for (const kind of Object.keys(slots) as (keyof typeof slots)[]) {
     for (let frame = 0; frame < pulse.frames; frame++) {
       const { u, v } = pulseTile(kind, frame)
       ctx.save()

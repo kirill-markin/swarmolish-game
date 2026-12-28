@@ -39,7 +39,6 @@ type UnitProgression = Readonly<{
 }>
 type UnitVariant = Readonly<{
   name: string
-  job: string
   appearance: UnitAppearance
   body: Body
   movement: Movement
@@ -69,13 +68,13 @@ const guardHeight = 63
 const units = {
   [unit.worker]: /* @__PURE__ */ defineUnit({ line: 'worker', rank: 1, unlockRank: 1, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Peasant', job: 'Swarm exposed targets with cheap pitchfork jabs.',
+      name: 'Peasant',
       appearance: { kind: 'worker', height: 17 },
       body: { radius: 3.5, speed: 2.1, maxHp: 14 }, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: 2, wallDamage: 1, ticks: 32, impactTick: 10 }],
     },
     demons: {
-      name: 'Imp', job: 'Slip into narrow gaps and chip away with quick claws.',
+      name: 'Imp',
       appearance: { kind: 'worker', height: 10 },
       body: { radius: 2.5, speed: 2.5, maxHp: 10 }, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 2, damage: 1, wallDamage: 1, ticks: 27, impactTick: 8 }],
@@ -83,13 +82,13 @@ const units = {
   }),
   [unit.infantry]: /* @__PURE__ */ defineUnit({ line: 'infantry', rank: 1, unlockRank: 2, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Infantry', job: 'Close quickly and hold the line with short sword strikes.',
+      name: 'Infantry',
       appearance: { kind: 'infantry', height: 21 },
       body: { radius: soldierRadius, speed: 2.4, maxHp: 40 }, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: baseDamage, wallDamage: 1, ticks: 23, impactTick: 7 }],
     },
     demons: {
-      name: 'Cinderblade', job: 'Rush unprotected flanks with a hooked blade.',
+      name: 'Cinderblade',
       appearance: { kind: 'infantry', height: 21 },
       body: { radius: soldierRadius, speed: 2.6, maxHp: 36 }, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: baseDamage, wallDamage: 1, ticks: 22, impactTick: 7 }],
@@ -97,7 +96,7 @@ const units = {
   }),
   [unit.archer]: /* @__PURE__ */ defineUnit({ line: 'ranged', rank: 1, unlockRank: 3, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Archer', job: 'Volley from behind the first line and back away from melee.',
+      name: 'Archer',
       appearance: { kind: 'archer', height: 21 },
       body: { radius: soldierRadius, speed: 2, maxHp: 24 }, movement: ground,
       powers: [{
@@ -106,7 +105,7 @@ const units = {
       }],
     },
     demons: {
-      name: 'Ashbow', job: 'Fire quick volleys through gate openings.',
+      name: 'Ashbow',
       appearance: { kind: 'archer', height: 21 },
       body: { radius: soldierRadius, speed: 2.2, maxHp: 22 }, movement: ground,
       powers: [{
@@ -117,13 +116,13 @@ const units = {
   }),
   [unit.infantryVeteran]: /* @__PURE__ */ defineUnit({ line: 'infantry', rank: 2, unlockRank: 4, previousRank: unit.infantry, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Bridge Warden', job: 'Hold a breach under return fire with heavier armor and a thrusting spear.',
+      name: 'Bridge Warden',
       appearance: { kind: 'infantry', height: 27 },
       body: { radius: 5.5, speed: 2.25, armor: 'armored', maxHp: 76 }, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 6, damage: 7, wallDamage: 2, ticks: 26, impactTick: 9 }],
     },
     demons: {
-      name: 'Clinker Mauler', job: 'Force a way into packed formations with heavy hammer blows.',
+      name: 'Clinker Mauler',
       appearance: { kind: 'infantry', height: 26 },
       body: { radius: 5.5, speed: 2.4, armor: 'armored', maxHp: 65 }, movement: ground,
       powers: [{ shape: 'single', profile: 'breaker', trigger: 4, damage: 9, wallDamage: 3, ticks: 26, impactTick: 9 }],
@@ -131,7 +130,7 @@ const units = {
   }),
   [unit.archerVeteran]: /* @__PURE__ */ defineUnit({ line: 'ranged', rank: 2, unlockRank: 5, previousRank: unit.archer, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Yew Longbow', job: 'Outrange ordinary archers and shoot into open courtyards.',
+      name: 'Yew Longbow',
       appearance: { kind: 'archer', height: 30 },
       body: { radius: 5, speed: 1.95, maxHp: 38 }, movement: ground,
       powers: [{
@@ -140,7 +139,7 @@ const units = {
       }],
     },
     demons: {
-      name: 'Spinecaster', job: 'Keep up sustained fire as melee troops advance.',
+      name: 'Spinecaster',
       appearance: { kind: 'archer', height: 27 },
       body: { radius: 5, speed: 2.2, maxHp: 34 }, movement: ground,
       powers: [{
@@ -151,13 +150,13 @@ const units = {
   }),
   [unit.medic]: /* @__PURE__ */ defineUnit({ line: 'medic', rank: 1, unlockRank: 6, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Lantern Medic', job: 'Keep wounded front-line allies fighting from a short distance.',
+      name: 'Lantern Medic',
       appearance: { kind: 'medic', height: 28 },
       body: { radius: 5, speed: 2, maxHp: 52 }, movement: ground,
       powers: [{ shape: 'heal', trigger: 45, amount: 24, ticks: 44, impactTick: 16 }],
     },
     demons: {
-      name: 'Ember Stitcher', job: 'Follow fast allies and patch their wounds at close range.',
+      name: 'Ember Stitcher',
       appearance: { kind: 'medic', height: 25 },
       body: { radius: 4.5, speed: 2.35, maxHp: 45 }, movement: ground,
       powers: [{ shape: 'heal', trigger: 31, amount: 20, ticks: 32, impactTick: 12 }],
@@ -165,13 +164,13 @@ const units = {
   }),
   [unit.infantryElite]: /* @__PURE__ */ defineUnit({ line: 'infantry', rank: 3, unlockRank: 7, previousRank: unit.infantryVeteran, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Pavise Captain', job: 'Anchor an exposed front with armor and long-reaching polearm strikes.',
+      name: 'Pavise Captain',
       appearance: { kind: 'infantry', height: 33 },
       body: { radius: 6.5, speed: 2.15, armor: 'armored', maxHp: 128 }, movement: ground,
       powers: [{ shape: 'single', profile: 'breaker', trigger: 9, damage: 12, wallDamage: 3, ticks: 27, impactTick: 10 }],
     },
     demons: {
-      name: 'Kiln Breaker', job: 'Trade rapid, heavy cleaver hits with heavily armored troops.',
+      name: 'Kiln Breaker',
       appearance: { kind: 'infantry', height: 34 },
       body: { radius: 6.5, speed: 2.35, armor: 'armored', maxHp: 104 }, movement: ground,
       powers: [{ shape: 'single', profile: 'breaker', trigger: 6, damage: 16, wallDamage: 5, ticks: 25, impactTick: 8 }],
@@ -179,7 +178,7 @@ const units = {
   }),
   [unit.archerElite]: /* @__PURE__ */ defineUnit({ line: 'ranged', rank: 3, unlockRank: 8, previousRank: unit.archerVeteran, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Tower Arbalist', job: 'Deliver heavy bolts from the safest available firing lane.',
+      name: 'Tower Arbalist',
       appearance: { kind: 'archer', height: 32 },
       body: { radius: 6, speed: 1.8, maxHp: 65 }, movement: ground,
       powers: [{
@@ -188,7 +187,7 @@ const units = {
       }],
     },
     demons: {
-      name: 'Crucible Spitter', job: 'Sustain heavy ranged pressure without a long reload.',
+      name: 'Crucible Spitter',
       appearance: { kind: 'archer', height: 34 },
       body: { radius: 6, speed: 1.95, maxHp: 58 }, movement: ground,
       powers: [{
@@ -199,13 +198,13 @@ const units = {
   }),
   [unit.engineer]: /* @__PURE__ */ defineUnit({ line: 'engineer', rank: 1, unlockRank: 9, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Wedgewright', job: 'Open breaches with a portable screw ram braced against the wall.',
+      name: 'Wedgewright',
       appearance: { kind: 'engineer', height: 30 },
       body: { radius: 7, speed: 1.65, maxHp: 44 }, movement: ground,
       powers: [{ shape: 'single', profile: 'siege', trigger: 5, damage: 28, wallDamage: 28, ticks: 40, impactTick: 23 }],
     },
     demons: {
-      name: 'Slag Auger', job: 'Chew through masonry with repeated short drills.',
+      name: 'Slag Auger',
       appearance: { kind: 'engineer', height: 29 },
       body: { radius: 6.5, speed: 1.85, maxHp: 40 }, movement: ground,
       powers: [{ shape: 'single', profile: 'siege', trigger: 4, damage: 22, wallDamage: 22, ticks: 30, impactTick: 14 }],
@@ -213,13 +212,13 @@ const units = {
   }),
   [unit.fast]: /* @__PURE__ */ defineUnit({ line: 'fast', rank: 1, unlockRank: 10, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Reed Lancer', job: 'Ride around a flank and reach exposed back-line units with a long lance.',
+      name: 'Reed Lancer',
       appearance: { kind: 'fast', height: 38 },
       body: { radius: 9, speed: 3.25, maxHp: 148 }, movement: { kind: 'mounted' },
       powers: [{ shape: 'single', profile: 'breaker', trigger: 12, damage: 21, wallDamage: 3, ticks: 34, impactTick: 10 }],
     },
     demons: {
-      name: 'Flint Jackal', job: 'Run through smaller gaps to harry isolated ranged troops.',
+      name: 'Flint Jackal',
       appearance: { kind: 'fast', height: 24 },
       body: { radius: 6.5, speed: 3.75, maxHp: 98 }, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 4, damage: 17, wallDamage: 2, ticks: 21, impactTick: 6 }],
@@ -227,7 +226,7 @@ const units = {
   }),
   [unit.flier]: /* @__PURE__ */ defineUnit({ line: 'flier', rank: 1, unlockRank: 11, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
-      name: 'Kite Skirmisher', job: 'Cross terrain barriers to find an open firing lane.',
+      name: 'Kite Skirmisher',
       appearance: { kind: 'flier', height: 23 },
       body: { radius: 7, speed: 2.8, maxHp: 100 }, movement: { kind: 'flight', altitude: 34 },
       powers: [{
@@ -236,7 +235,7 @@ const units = {
       }],
     },
     demons: {
-      name: 'Hookwing', job: 'Cross obstacles and dive on isolated troops where there is room to land.',
+      name: 'Hookwing',
       appearance: { kind: 'flier', height: 25 },
       body: { radius: 7, speed: 3.15, maxHp: 121 }, movement: { kind: 'flight', altitude: 38 },
       powers: [{ shape: 'single', profile: 'blade', trigger: 7, damage: 23, wallDamage: 3, ticks: 27, impactTick: 9 }],
@@ -244,13 +243,13 @@ const units = {
   }),
   [unit.greatsword]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 1, unlockRank: 12, previousRank: null, spawnCooldownTicks: 300 }, {
     humans: {
-      name: 'Squire', job: 'Break the first packed line with a broad, deliberate greatsword sweep.',
+      name: 'Squire',
       appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight },
       body: { radius: guardRadius, speed: .9, armor: 'armored', maxHp: 800 }, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 26, damage: 72, ticks: 52, impactTick: 21 }],
     },
     demons: {
-      name: 'Horn Squire', job: 'Close on dense melee troops and clear space with a single wide slash.',
+      name: 'Horn Squire',
       appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight },
       body: { radius: guardRadius, speed: 1.05, armor: 'armored', maxHp: 760 }, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 26, damage: 80, ticks: 54, impactTick: 21 }],
@@ -258,13 +257,13 @@ const units = {
   }),
   [unit.greatswordVeteran]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 2, unlockRank: 13, previousRank: unit.greatsword, spawnCooldownTicks: 450 }, {
     humans: {
-      name: 'Knight', job: 'Countercharge into an engaged line. The long slash hits harder against troops already attacking.',
+      name: 'Knight',
       appearance: { kind: 'knight', tier: 1, height: 56 },
       body: { radius: guardRadius, speed: 2, armor: 'armored', maxHp: 1120 }, movement: { kind: 'mounted' },
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 23, areaRadius: 26, offset: 40, counter: 1.65, damage: 78, ticks: 43, impactTick: 16 }],
     },
     demons: {
-      name: 'Hellguard', job: 'Pursue shifting formations and cut down their middle ranks.',
+      name: 'Hellguard',
       appearance: { kind: 'hellguard', tier: 1, height: 58 },
       body: { radius: guardRadius, speed: 1.15, armor: 'armored', maxHp: 1080 }, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 29, damage: 111, ticks: 47, impactTick: 21 }],
@@ -272,13 +271,13 @@ const units = {
   }),
   [unit.greatswordElite]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 3, unlockRank: 14, previousRank: unit.greatswordVeteran, spawnCooldownTicks: 600 }, {
     humans: {
-      name: 'Archangel', job: 'Fly over the line to strike one target. Archers can hit its unarmored body in flight, and it lands to recover when there is room.',
+      name: 'Archangel',
       appearance: { kind: 'archangel', tier: 2, height: 66 },
       body: { radius: guardRadius, speed: 2.45, maxHp: 760 }, movement: { kind: 'flight', altitude: 46, airStrike: true },
       powers: [{ shape: 'single', profile: 'breaker', trigger: 17, damage: 144, wallDamage: 0, ticks: 42, impactTick: 14 }],
     },
     demons: {
-      name: 'Pit sovereign', job: 'Chase down the densest part of a horde and cleave across several ranks.',
+      name: 'Pit sovereign',
       appearance: { kind: 'sovereign', tier: 2, height: 48 },
       body: { radius: guardRadius, speed: 1.25, armor: 'armored', maxHp: 1380 }, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 32, damage: 147, ticks: 42, impactTick: 21 }],
@@ -286,13 +285,13 @@ const units = {
   }),
   [unit.legendary]: /* @__PURE__ */ defineUnit({ line: 'legendary', rank: 1, unlockRank: 15, previousRank: null, spawnCooldownTicks: 1050 }, {
     humans: {
-      name: 'Bridge Bell', job: 'Crack masonry with a swinging bell ram while escorts keep defenders away.',
+      name: 'Bridge Bell',
       appearance: { kind: 'legendary', height: 78 },
       body: { radius: 19, speed: 1.15, maxHp: 120 }, movement: ground,
       powers: [{ shape: 'single', profile: 'siege', trigger: 15, damage: 152, wallDamage: 100, ticks: 57, impactTick: 27 }],
     },
     demons: {
-      name: 'Gorge Maw', job: 'Sweep an entire approach with a crushing bite across a wide arc.',
+      name: 'Gorge Maw',
       appearance: { kind: 'legendary', height: 70 },
       body: { radius: 18, speed: 1.4, maxHp: 1650 }, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 15, areaRadius: 36, damage: 195, ticks: 55, impactTick: 25 }],

@@ -172,7 +172,11 @@ test('the same infantry melee power lands for both owners against a different-si
     ...flat, playerRace: 'demons', guards: [{ x: 0, y: 0, creature: human }],
   }, 1)
   spawn(horde, unit.infantryVeteran, human.body.radius + demon.body.radius + demon.powers[0].trigger)
-  const frame = until(horde, 18, f => f.hits && f.damage.some(hit => hit.kind === 'incoming'))
+  const staggered = until(horde, 18, f => f.hits)
+  assert.equal(staggered.guards[0].attackTick, -1)
+  assert.ok(staggered.effects.some(effect => effect.kind === 'disrupt'))
+  assert.ok(!staggered.damage.some(hit => hit.kind === 'incoming'))
+  const frame = until(horde, 35, f => f.damage.some(hit => hit.kind === 'incoming'))
   assert.equal(frame.guards[0].hp, human.body.maxHp - 11)
   assert.equal(frame.damage.find(hit => hit.kind === 'incoming').amount, 15)
   assert.equal(frame.unitSpecs.player[unit.infantryVeteran].race, 'demons')
@@ -400,6 +404,7 @@ test('ground archers on both sides back out from directly under a flier without 
   advanceGuards(level, [], state, [bow], units, grid, {
     ground, clear: ground, track: () => -2, troopRadius: () => angel.body.radius,
     point: () => ({ x, y }), size: () => angel.body.radius, airborne: () => true,
+    land: ground, paceFor: () => 1,
     visible: () => true, apply: () => assert.fail('Archer fired inside minimum range'),
   }, 1)
   assert.equal(state.guards[0].attackTick, -1)
@@ -416,9 +421,9 @@ test('a tracked arrow resolves its contact when the target moves and changes alt
     let point = { x: 90, y: 0 }
     let elevation = departure
     const hits = []
-    const arrows = createPowers(() => point, () => 10, () => elevation, (target, _attack, x, y) => {
-      hits.push({ target, x, y })
-    }, () => assert.fail('Unexpected heal'), () => assert.fail('Unexpected sweep'))
+    const arrows = createPowers(() => point, () => 10, () => elevation, () => assert.fail('Unexpected melee hit'),
+      (shot, contact) => hits.push({ target: shot.target, ...contact }),
+      () => assert.fail('Unexpected heal'), () => assert.fail('Unexpected sweep'))
     arrows.apply(faction.player, bow, 0, 0, 0, 2, point, 0, false, false)
     const [launch] = arrows.snapshot()
     assert.deepEqual([launch.toX, launch.toY, launch.elevation ?? 0], [80, 0, departure])

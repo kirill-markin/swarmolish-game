@@ -14,16 +14,36 @@
     <canvas id="game" aria-label="Battlefield. Use number keys to select a tool. Draw to summon troops or drag to erase them. Destroy all enemy buildings and defeat all guards."></canvas>
     <header>
       <h1>Swarm<span>olish</span></h1>
+      <div class="kingdom panel">
+        <svg viewBox="0 0 24 20" aria-hidden="true">
+          <path fill="#d17531" d="M1 4h3v2h3v2h2V5h2V1h2v4h2v3h2V6h3V4h3v7h-2v7H3v-7H1z"/>
+          <path fill="#ffd363" d="M1 3h3v3h3v2h3V4h1V1h2v3h1v4h3V6h3V3h3v6h-2v4H3V9H1zm2 12h18v2H3z"/>
+          <path fill="#fff6bb" d="M1 3h3v3H1zm10-2h2v3h-2zm9 2h3v3h-3z"/>
+          <path fill="#138687" d="M10 8h4v4h-4z"/>
+        </svg>
+        <div>My kingdom<small id="territory"></small></div>
+      </div>
+      <div id="mission" class="panel"></div>
       <button id="pan" class="panel" aria-label="Drag map" aria-pressed="false" title="Drag map · WASD, arrows or middle mouse" hidden>
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path fill="currentColor" d="M9 1h2v1h1v1h1v1h1v1h-3v4h4V6h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1v-3h-4v4h3v1h-1v1h-1v1h-1v1H9v-1H8v-1H7v-1H6v-1h3v-4H5v3H4v-1H3v-1H2v-1H1V9h1V8h1V7h1V6h1v3h4V5H6V4h1V3h1V2h1z"/>
         </svg>
       </button>
-      <button id="gear" class="panel" title="Game menu (Esc)" aria-label="Game menu" aria-haspopup="dialog" aria-controls="menu">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path fill="currentColor" fill-rule="evenodd" d="M8 1h4v3h2V3h3v3h-1v2h3v4h-3v2h1v3h-3v-1h-2v3H8v-3H6v1H3v-3h1v-2H1V8h3V6H3V3h3v1h2zM8 7v1H7v4h1v1h4v-1h1V8h-1V7z"/>
-        </svg>
-      </button>
+      <div class="game-actions">
+        <button id="upgrades" class="panel" aria-haspopup="dialog" aria-controls="training">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path fill="#bb7841" d="M9 5h2v3h6v5h-2v-3h-4v3H9v-3H5v3H3V8h6z"/>
+            <path fill="#ffda75" d="M7 0h6v6H7zM1 12h6v6H1zm12 0h6v6h-6z"/>
+            <path fill="#73ffdb" d="M8 12h4v6H8z"/>
+          </svg>
+          Upgrades <span id="points"></span>
+        </button>
+        <button id="gear" class="panel" title="Game menu (Esc)" aria-label="Game menu" aria-haspopup="dialog" aria-controls="menu">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path fill="currentColor" fill-rule="evenodd" d="M8 1h4v3h2V3h3v3h-1v2h3v4h-3v2h1v3h-3v-1h-2v3H8v-3H6v1H3v-3h1v-2H1V8h3V6H3V3h3v1h2zM8 7v1H7v4h1v1h4v-1h1V8h-1V7z"/>
+          </svg>
+        </button>
+      </div>
       <div id="spells" role="group" aria-label="Cast spells"></div>
     </header>
     <dialog id="menu" class="panel" aria-labelledby="menu-title">
@@ -113,10 +133,11 @@
         </div>
       </div>
       <label class="sound"><input type="checkbox" id="mute"> Mute sounds</label>
+      <p class="save-status" data-save-status role="status"></p>
       <div class="menu-actions">
         <button id="resume" class="panel" autofocus>
           <svg viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d="M2 1h2v1h2v1h2v1h2v1h2v1h2v2h-2v1h-2v1H8v1H6v1H4v1H2z"/></svg>
-          Resume
+          <span id="resume-label">Resume</span>
         </button>
         <button id="reset" class="panel" title="Restart battle (R)" aria-keyshortcuts="R">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 2h7v2h3v3h2v7h-2v3h-3v2H6v-2H3v-3H1v-2h4v2h2v2h6v-2h2V8h-2V6H8v2h2v2H1V1h2v3h2V3h2z"/></svg>
@@ -124,6 +145,16 @@
         </button>
       </div>
       <button id="withdraw" class="panel" hidden>Return to world map</button>
+      <button id="reset-progress" class="panel" aria-haspopup="dialog" aria-controls="reset-confirmation">Reset all progress</button>
+    </dialog>
+    <dialog id="reset-confirmation" class="panel" aria-labelledby="reset-title" aria-describedby="reset-description">
+      <h2 id="reset-title">Reset all progress?</h2>
+      <p id="reset-description">This erases your upgrade points, unlocks and captured territory. You’ll start a new campaign with the tutorial and first battle.</p>
+      <p id="reset-error" role="status"></p>
+      <div class="menu-actions">
+        <button id="cancel-reset" class="panel" autofocus>Cancel</button>
+        <button id="confirm-reset" class="panel">Erase and start over</button>
+      </div>
     </dialog>
     <div id="brushes" role="group" aria-label="Hotbar. Drag icons to change shortcuts.">
       <button id="eraser" class="panel" data-slot="1" aria-label="Eraser" aria-keyshortcuts="1" aria-pressed="false">
@@ -161,15 +192,13 @@
       </div>
     </div>
     <script>
-      // Runs before the first paint. Match recallLine in src/lesson.ts and the first battle's hint in src/guidance.ts.
+      // Runs before the first paint. src/campaign-save.ts predicts the screen and src/main.ts corrects it.
       try {
-        if (localStorage.getItem('swarmolish.line-drawn') !== null) {
-          document.querySelector('#hint').classList.remove('lesson')
-          document.querySelector('#action').textContent = 'Draw your army'
-          document.querySelector('#objective').textContent = 'Destroy every building'
-        }
+        const next = localStorage.getItem('swarmolish.next-screen')
+        if (next === 'battle' || next === 'map') document.querySelector('#hint').classList.add('playing')
+        if (next === 'map') document.querySelector('#brushes').hidden = true
       } catch (error) {
-        console.warn('Cannot read lesson progress. Showing the lesson.', error)
+        console.warn('Cannot read the next screen. Showing the lesson.', error)
       }
     </script>
     <section id="campaign" aria-label="World map" hidden>
@@ -180,24 +209,6 @@
           <div id="settlements"></div>
         </div>
       </div>
-      <div class="kingdom panel">
-        <svg viewBox="0 0 24 20" aria-hidden="true">
-          <path fill="#d17531" d="M1 4h3v2h3v2h2V5h2V1h2v4h2v3h2V6h3V4h3v7h-2v7H3v-7H1z"/>
-          <path fill="#ffd363" d="M1 3h3v3h3v2h3V4h1V1h2v3h1v4h3V6h3V3h3v6h-2v4H3V9H1zm2 12h18v2H3z"/>
-          <path fill="#fff6bb" d="M1 3h3v3H1zm10-2h2v3h-2zm9 2h3v3h-3z"/>
-          <path fill="#138687" d="M10 8h4v4h-4z"/>
-        </svg>
-        <div>My kingdom<small id="territory"></small></div>
-      </div>
-      <div id="mission" class="panel"></div>
-      <button id="upgrades" class="panel" aria-haspopup="dialog" aria-controls="training">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path fill="#bb7841" d="M9 5h2v3h6v5h-2v-3h-4v3H9v-3H5v3H3V8h6z"/>
-          <path fill="#ffda75" d="M7 0h6v6H7zM1 12h6v6H1zm12 0h6v6h-6z"/>
-          <path fill="#73ffdb" d="M8 12h4v6H8z"/>
-        </svg>
-        Upgrades <span id="points"></span>
-      </button>
       <button id="replay" class="panel">Replay</button>
       <div id="scout" class="panel" hidden></div>
       <div class="map-tools">
@@ -233,8 +244,10 @@
           </button>
         </div>
       </section>
+      <p class="save-status" data-save-status role="status"></p>
     </dialog>
     <div id="cursor"></div>
+    <p id="save-status" class="save-status panel" data-save-status role="status"></p>
     <div id="error" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

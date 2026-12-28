@@ -3,6 +3,7 @@
 ## Simulation
 
 - Run fixed ticks in a Web Worker. Keep camera controls responsive on the main thread. Exchange compact snapshots through reusable buffers and interpolate movement between ticks. Show newly spawned units immediately on receipt.
+- Pause the live battle when the tab is hidden, the browser window loses focus, a dialog is open, or the world map is shown. Stop the active brush stroke and battle sounds. Returning to the focused, visible battlefield resumes its worker from the same tick, and a battle loaded while blocked waits at tick zero. A reload or discard restarts an unfinished battle from its campaign checkpoint.
 - Store positions, health, type IDs and other per-unit state in dense typed arrays. Reuse freed slots and scratch buffers. Store common stats once per type.
 - Share one [archery loop](../src/simulation/archery.ts) between every garrison. Stagger the volleys. An arrow flies to a predicted point and hits the nearest soldier there on landing.
 - Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit. Resolve simple ranged hits by impact time and draw arrows separately.

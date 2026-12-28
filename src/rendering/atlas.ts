@@ -1,3 +1,4 @@
+import type { CampaignLayout } from '../generation/campaign-base.ts'
 import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
 import { LoadError } from '../lazy.ts'
 
@@ -5,7 +6,7 @@ import { atlasTileLevel, atlasTileSize, tileBounds, tileKey, tileRange, tilesFor
 
 const cacheMargin = 48
 
-export function landscape(layer: Element, seed: number) {
+export function landscape(layer: Element, seed: number, layout: CampaignLayout) {
   let worker: Worker | undefined
   let paused = false
   const cache = new Map<string, { tile: Tile, canvas: HTMLCanvasElement }>()
@@ -40,7 +41,7 @@ export function landscape(layer: Element, seed: number) {
       latest = undefined
     }
     started.onmessage = receive
-    started.postMessage(seed)
+    started.postMessage({ seed, layout })
     return started
   }
 

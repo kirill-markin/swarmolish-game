@@ -117,8 +117,8 @@ async function paint({ site, area: requested }: PreviewFrame): Promise<PreviewIm
 }
 
 self.onmessage = ({ data }: MessageEvent<PreviewRequest>) => {
-  if (typeof data === 'number') {
-    world = createKingdom(data)
+  if ('seed' in data) {
+    world = createKingdom(data.seed, data.layout)
     return
   }
   void paint(data).then(result => self.postMessage(result satisfies PreviewReply, { transfer: [result.image] }),

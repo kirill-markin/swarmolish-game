@@ -43,7 +43,7 @@ export type WorldMap = Readonly<{
 
 export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, color: PlayerColor, choose: (site: Location) => void,
   report: (error: Error) => void): WorldMap {
-  const tiles = landscape(terrain, world.seed)
+  const tiles = landscape(terrain, world.seed, world.layout)
   const outlineLayer = mapPaths('kingdom-outline')
   const expedition = mapPaths('expedition')
   roads.before(outlineLayer)
@@ -63,7 +63,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
   const canAttack = (site: Location) => targets.has(site.id)
   const siteState = (site: Location) => owned.has(site.id) ? 'In your kingdom'
     : canAttack(site) ? 'Attack' : 'Capture a neighbor by road'
-  const preview = bindSettlementPreview(campaign, surface, settlements, world.seed, siteState, canAttack, choose, report)
+  const preview = bindSettlementPreview(campaign, surface, settlements, world, siteState, canAttack, choose, report)
 
   function spot(site: Location) {
     const taken = owned.has(site.id)
@@ -123,14 +123,15 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     }
   }
 
-  // The settlements in view and one more on each side.
-  function cells({ x, y, zoom }: AtlasView) {
-    const halfWidth = innerWidth / (2 * zoom), halfHeight = innerHeight / (2 * zoom)
+  // Quantize the padded viewport so small pans can reuse the same elements.
+  function visibleArea({ x, y, zoom }: AtlasView) {
+    const block = 128
+    const halfWidth = innerWidth / (2 * zoom) + 60, halfHeight = innerHeight / (2 * zoom) + 54
     return {
-      west: Math.floor((x - halfWidth) / spacing) - 1,
-      east: Math.ceil((x + halfWidth) / spacing) + 1,
-      north: Math.floor((y - halfHeight) / (rowHeight * projection)) - 1,
-      south: Math.ceil((y + halfHeight) / (rowHeight * projection)) + 1,
+      west: Math.floor((x - halfWidth) / block) * block,
+      east: Math.ceil((x + halfWidth) / block) * block,
+      north: Math.floor((y - halfHeight) / block) * block / projection,
+      south: Math.ceil((y + halfHeight) / block) * block / projection,
     }
   }
 
@@ -138,11 +139,11 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     return Math.max(.8, innerWidth / (16 * spacing), innerHeight / (12 * rowHeight * projection))
   }
 
-  function overviewSites({ west, east, north, south }: ReturnType<typeof cells>) {
+  function overviewSites({ west, east, north, south }: ReturnType<typeof visibleArea>) {
     const sites: Location[] = []
     for (const list of [owned.values(), targets.values()]) {
       for (const site of list) {
-        if (site.col >= west && site.col <= east && site.row >= north && site.row <= south) sites.push(site)
+        if (site.x >= west && site.x <= east && site.y >= north && site.y <= south) sites.push(site)
       }
     }
     return sites
@@ -172,7 +173,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
       preview.draw(view, aim, detailedSites, approachingSite)
       return
     }
-    const range = cells(view)
+    const range = visibleArea(view)
     const { west, east, north, south } = range
     const minimum = detailZoom()
     const detail = zoom >= minimum
@@ -189,14 +190,9 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     preview.draw(view, aim, detailedSites, undefined)
   }
 
-  function drawSites(range: ReturnType<typeof cells>, detail: boolean, regional: boolean) {
+  function drawSites(range: ReturnType<typeof visibleArea>, detail: boolean, regional: boolean) {
     const { west, east, north, south } = range
-    const sites = regional ? overviewSites(range) : []
-    if (detail) {
-      for (let row = north; row <= south; row++) {
-        for (let col = west; col <= east; col++) sites.push(world.at(col, row))
-      }
-    }
+    const sites = detail ? world.sitesIn(west, north, east, south) : regional ? overviewSites(range) : []
     detailedSites = detail ? sites : []
     const visible = new Set<number>()
     for (const site of sites) {
@@ -214,7 +210,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
         buttons.delete(id)
       }
     }
-    roads.innerHTML = detail ? routes(world, sites, owned, targets, color) : ''
+    roads.innerHTML = detail ? routes(world, world.roadsIn(west, north, east, south), owned, targets, color) : ''
   }
 
   surface.addEventListener('pointerdown', () => { summary.hidden = true })
@@ -241,15 +237,14 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
   // Fills the caches behind draw(), one settlement at a time because a new road district takes a few milliseconds.
   async function prepareSettlements(view: AtlasView, territory: ReadonlyMap<number, Location>, calm: Calm) {
     if (view.zoom < detailZoom()) return
-    const { west, east, north, south } = cells(view)
-    for (let row = north; row <= south; row++) {
-      for (let col = west; col <= east; col++) {
-        await calm()
-        const site = world.at(col, row)
-        world.roads(site)
-        marker(site, territory.has(site.id) ? color : undefined)
-      }
+    const { west, east, north, south } = visibleArea(view)
+    for (const site of world.sitesIn(west, north, east, south)) {
+      await calm()
+      world.roads(site)
+      marker(site, territory.has(site.id) ? color : undefined)
     }
+    await calm()
+    world.roadsIn(west, north, east, south)
   }
 
   async function prepare(last: Location, territory: ReadonlyMap<number, Location>, calm: Calm) {

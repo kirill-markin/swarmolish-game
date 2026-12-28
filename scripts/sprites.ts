@@ -9,6 +9,8 @@ import { capitalSite } from '../src/generation/campaign-base.ts'
 import { validateOpening } from '../src/generation/opening-level.ts'
 import { deathFrames } from '../src/rendering/effects.ts'
 import { openingScenery } from './opening-scenery.ts'
+import { canopyWidth, landscapeHeight } from '../src/rendering/landscape.ts'
+import { landscapeY } from '../src/rendering/sheet.ts'
 import { atlas } from '../src/rendering/soldier.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { portraitOffset, portraitSize, starterFrames, unitAtlas, unitPortraits } from '../src/rendering/unit-sheet.ts'
@@ -43,6 +45,11 @@ await mkdir(output, { recursive: true })
 for (const catalog of Object.values(unitCatalogs)) {
   const { race } = catalog
   const scenery = atlas(race)
+  if (race === capital.race) {
+    const groves = new OffscreenCanvas(canopyWidth, landscapeHeight)
+    groves.getContext('2d')!.drawImage(scenery, 0, -landscapeY)
+    await save('groves', groves)
+  }
   const units = unitAtlas(catalog)
   const portraits = unitPortraits(catalog, units)
   await Promise.all([

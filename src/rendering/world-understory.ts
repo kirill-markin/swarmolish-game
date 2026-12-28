@@ -1,8 +1,8 @@
 import { mix } from '../generation/campaign-base.ts'
 import { paint, type Grain } from './contour.ts'
-import { basaltRow, treeTile } from './landscape.ts'
+import type { treeFrame } from './landscape.ts'
 
-type Tree = { x: number, y: number, u: number, v: number }
+type Tree = ReturnType<typeof treeFrame> & { x: number, y: number, inferno: boolean, growth: number }
 
 // Scale the canopy at map scale without moving the trunk. At ground level the
 // battle renderer takes over the same sprite so that troops can walk behind it.
@@ -10,15 +10,15 @@ export function paintTrees(image: ImageData, trees: Tree[], sheet: ImageData | u
   depth: Float32Array, left: number, top: number, step: number, scale: number) {
   const { width, height, data } = image
   const factor = scale / step
-  const w = Math.round(treeTile.width * factor), h = Math.round(treeTile.height * factor)
-  for (const tree of trees.sort((a, b) => a.y - b.y)) {
+  for (const tree of trees) {
     const x = Math.round((tree.x - left) / step), y = Math.round((tree.y - top) / step)
-    const spire = tree.v === basaltRow
-    const rx = Math.round((spire ? 11 : 14) * factor), ry = Math.max(1, Math.round((spire ? 4 : 6) * factor))
+    const spire = tree.inferno
+    const shade = factor * (1 + tree.growth * .4)
+    const rx = Math.round((spire ? 11 : 14) * shade), ry = Math.max(1, Math.round((spire ? 4 : 6) * shade))
     for (let j = -ry; j <= ry; j++) {
-      const row = y + j + Math.round((spire ? 1 : 3) * factor)
+      const row = y + j + Math.round((spire ? 1 : 3) * shade)
       if (row < 0 || row >= height) continue
-      const center = x + Math.round((spire ? 3 : 5) * factor)
+      const center = x + Math.round((spire ? 3 : 5) * shade)
       const dx = Math.round(rx * Math.sqrt(1 - (j / ry) ** 2))
       for (let i = Math.max(0, center - dx); i < Math.min(width, center + dx); i++) {
         const k = row * width + i
@@ -28,15 +28,20 @@ export function paintTrees(image: ImageData, trees: Tree[], sheet: ImageData | u
         data[4 * k + 2] *= .85
       }
     }
-    if (!sheet) continue
-    const l = x - Math.round(w / 2), t = y - Math.round(treeTile.top * factor)
+  }
+  if (!sheet) return
+  const source = new Uint32Array(sheet.data.buffer, sheet.data.byteOffset, sheet.data.length / 4)
+  const target = new Uint32Array(data.buffer, data.byteOffset, data.length / 4)
+  for (const tree of trees.sort((a, b) => a.y - b.y)) {
+    const x = Math.round((tree.x - left) / step), y = Math.round((tree.y - top) / step)
+    const w = Math.round(tree.width * factor), h = Math.round(tree.height * factor)
+    const l = x - Math.round(w / 2), t = y - Math.round(tree.top * factor)
     for (let j = Math.max(0, -t); j < Math.min(height - t, h); j++) {
-      const row = (tree.v + Math.floor((j + .5) * treeTile.height / h)) * sheet.width + tree.u
+      const row = (tree.v + Math.floor((j + .5) * tree.height / h)) * sheet.width + tree.u
       for (let i = Math.max(0, -l); i < Math.min(width - l, w); i++) {
-        const from = (row + Math.floor((i + .5) * treeTile.width / w)) * 4
+        const from = row + Math.floor((i + .5) * tree.width / w)
         const k = (j + t) * width + i + l
-        if (!sheet.data[from + 3] || depth[k] > tree.y) continue
-        for (let c = 0; c < 3; c++) data[4 * k + c] = sheet.data[from + c]
+        if (sheet.data[4 * from + 3] && depth[k] <= tree.y) target[k] = source[from]
       }
     }
   }

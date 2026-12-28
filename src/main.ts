@@ -502,7 +502,7 @@ const settlementSource = (destination: Location) => () => battleAt(destination)
 
 async function restoreBattle(destination: Location, arena: Level | undefined, faction: Race) {
   try {
-    if (arena?.version === worldVersion && arena.terrain) {
+    if ((arena?.version === 16 || arena?.version === worldVersion) && arena.terrain) {
       const planned = await battleAt(destination)
       arena = { ...arena, terrain: { ...arena.terrain, world: planned.terrain!.world } }
       activeBattle = { siteId: destination.id, arena }

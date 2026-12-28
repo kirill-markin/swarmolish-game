@@ -1,33 +1,30 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { troop } from '../src/content/creatures.ts'
-import { battlefield, connected, createKingdom, frontier } from '../src/generation/campaign.ts'
+import { battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
+import { district, ridge, shore } from '../src/generation/roads.ts'
 import { zoomAt } from '../src/input/atlas.ts'
 import { armyFor, plans, prepareArmy, victoryPoints } from '../src/progression.ts'
 
-test('the capital and required outposts unlock the whole connected frontier in either order', () => {
-  for (const seed of [0, 42, 0xffffffff]) {
+test('a single route through five battles opens into a choice of roads', () => {
+  for (const seed of [0, 42, 318, 0xffffffff]) {
     const world = createKingdom(seed)
-    const { capital, outposts } = world
-    assert.deepEqual([capital, ...outposts].map(site => [site.difficulty, site.biome]),
-      [[1, 'grassland'], [2, 'grassland'], [3, 'inferno']])
-    for (const [first, other] of [outposts, outposts.toReversed()]) {
-      const owned = new Map([[capital.id, capital]])
-      const targets = () => frontier(world, owned).targets
-      assert.deepEqual(targets(), new Set([first.id, other.id]))
-      owned.set(first.id, first)
-      assert.deepEqual(targets(), new Set([other.id]))
-      owned.set(other.id, other)
-      const open = targets()
-      assert.ok(open.size > 4)
-      const sites = [...owned.values()].flatMap(site => world.neighbors(site).filter(n => connected(site, n)))
-        .filter(site => !owned.has(site.id))
-      assert.deepEqual(open, new Set(sites.map(site => site.id)))
-      assert.ok(sites.some(s => s.row < 0) && sites.some(s => s.row > 0))
-      const [a, b] = open
-      owned.set(a, sites.find(site => site.id === a))
-      assert.ok(!targets().has(a) && targets().has(b))
+    const owned = new Map()
+    assert.equal(world.trail[0], world.capital)
+    assert.deepEqual(world.trail.map(s => s.difficulty), [1, 2, 3, 4, 5])
+    assert.equal(new Set(world.trail.map(s => s.kind)).size, 4)
+    for (const site of world.trail) {
+      if (owned.size) assert.deepEqual(frontier(world, owned), new Set([site.id]))
+      owned.set(site.id, site)
     }
+    const open = frontier(world, owned)
+    assert.ok(open.size >= 3)
+    const next = world.neighbors(world.trail.at(-1)).find(n => open.has(n.id))
+    owned.set(next.id, next)
+    open.delete(next.id)
+    const expanded = frontier(world, owned)
+    assert.ok(!expanded.has(next.id))
+    for (const id of open) assert.ok(expanded.has(id))
   }
 })
 
@@ -40,20 +37,43 @@ test('different settlements of equal difficulty pay separately and only once', (
   assert.deepEqual(victoryPoints(a.id, new Map(), points), points)
 })
 
-test('roads are bidirectional, reach the center and lead to the advertised battles', () => {
-  const world = createKingdom(318)
-  const ids = new Set()
-  for (let row = -12; row <= 12; row++) {
-    for (let col = -12; col <= 12; col++) {
-      const site = world.at(col, row)
-      assert.ok(!ids.has(site.id))
-      ids.add(site.id)
-      const edges = world.neighbors(site).filter(n => connected(site, n))
-      assert.ok(edges.every(n => connected(n, site) && world.neighbors(n).some(s => s.id === site.id)))
-      assert.ok(!site.id || edges.some(n => Math.abs(n.col) + Math.abs(n.row) < Math.abs(col) + Math.abs(row)))
+test('sparse roads connect entire districts and steer around ridges and lakes', () => {
+  for (const seed of [318, 0, 0xffffffff]) {
+    const world = createKingdom(seed)
+    const span = 3 * district
+    const inside = site => Math.max(Math.abs(site.col), Math.abs(site.row)) < span / 2
+    const seen = new Map([[0, world.capital]])
+    let degree = 0, peaks = 0, lakes = 0
+    for (const site of seen.values()) {
+      const roads = world.roads(site)
+      degree += roads.length
+      const linked = new Set()
+      for (const road of roads) {
+        const next = road.a.id === site.id ? road.b : road.a
+        assert.ok(world.roads(next).includes(road))
+        assert.ok(!linked.has(next.id))
+        linked.add(next.id)
+        if (inside(next)) seen.set(next.id, next)
+      }
+      for (const n of world.neighbors(site)) {
+        if (linked.has(n.id)) continue
+        const height = world.height((site.x + n.x) / 2, (site.y + n.y) / 2)
+        if (height > ridge) peaks++
+        if (height < shore) lakes++
+      }
     }
+    assert.equal(seen.size, span * span)
+    assert.ok(degree > 2 * seen.size && degree < 3 * seen.size)
+    assert.ok(peaks > 0 && lakes > 0)
   }
-  for (const site of [world.capital, ...world.outposts, world.at(-3, 5), world.at(9, -4)]) {
+})
+
+test('roads and advertised battles stay fixed after exploring beyond the cache', () => {
+  const world = createKingdom(318)
+  const roads = world.trail.map(world.roads)
+  for (let i = 1; i < 100; i++) world.roads(world.at(i * district, -i * district))
+  assert.deepEqual(world.trail.map(world.roads), roads)
+  for (const site of [...world.trail, world.at(-3, 5), world.at(9, -4)]) {
     const battle = battlefield(site)
     assert.deepEqual(world.at(site.col, site.row), site)
     assert.equal(battle.number, site.difficulty)

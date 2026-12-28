@@ -1,4 +1,5 @@
 import { interpolate } from '../contour.ts'
+import { network, ridge, shore } from './roads.ts'
 import { random } from '../random.ts'
 import type { Level, Point } from '../world.ts'
 import { generateLevel } from './level.ts'
@@ -8,9 +9,12 @@ export type Location = Pick<Level, 'seed' | 'race' | 'biome'> & Point & {
   col: number
   row: number
   name: string
+  kind: 'Farmstead' | 'Village' | 'Town' | 'Castle'
   difficulty: number
 }
 
+const kinds = ['Farmstead', 'Village', 'Town', 'Castle'] as const
+const trailKinds = ['Farmstead', 'Village', 'Town', 'Village', 'Castle'] as const
 const roots = {
   grassland: ['Oak', 'Willow', 'Green', 'Briar', 'Wolf', 'Gold', 'Thorn', 'Moss', 'Pine', 'Fox', 'Silver', 'Raven', 'Elm', 'Stone'],
   inferno: ['Ash', 'Grim', 'Scorch', 'Dusk', 'Black', 'Ember', 'Cinder', 'Fang', 'Doom', 'Flame', 'Iron', 'Blood', 'Night', 'Coal'],
@@ -35,28 +39,58 @@ function mix(n: number) {
 
 export function createKingdom(seed: number) {
   const sample = (x: number, y: number) => mix(seed ^ Math.imul(374761393, x) ^ Math.imul(668265263, y)) / 2 ** 31 - 1
+  const turn = seed & 1 ? 1 : -1
+  const path = [[0, 0], [-1, 0], [-1, turn], [0, turn * 2], [1, turn * 2]]
+  const steps = new Map(path.map(([x, y], i) => [identity(x, y), i + 1]))
   function heat(x: number, y: number) {
     const land = interpolate(x / 236, y / 236, sample) + .36 * interpolate(x / 74, y / 74, sample)
       + .13 * interpolate(x / 21, y / 21, sample)
-    // Keep the capital and the two teaching outposts on opposite sides of a volcanic border.
-    const influence = Math.min(1, Math.max(0, (Math.hypot(x, y) - 145) / 130))
-    const border = (x - 51) / 125 + .18 * Math.sin(y / 26) + .08 * interpolate(x / 16, y / 16, sample)
+    const influence = Math.min(1, Math.max(0, (Math.hypot(x, y) - 155) / 150))
+    if (influence === 1) return land
+    const border = (turn * y - 48) / 100 + .11 * Math.sin(x / 26) + .08 * interpolate(x / 16, y / 16, sample)
     return (1 - influence) * border + influence * land
   }
 
+  function height(x: number, y: number) {
+    return interpolate(x / 105 + 135, y / 89 - 74, sample) + .32 * interpolate(x / 36, y / 31, sample)
+  }
+
+  function position(col: number, row: number, seed: number) {
+    if (!col && !row) return { x: 0, y: 0 }
+    const roll = random(seed)
+    const candidate = () => ({
+      x: (col + (row & 1) / 2) * spacing + roll(37) - 18,
+      y: row * rowHeight + roll(33) - 16,
+    })
+    let best = candidate()
+    for (let i = 0; i < 5; i++) {
+      const z = height(best.x, best.y)
+      if (z > shore + .16 && z < ridge - .16) break
+      const next = candidate()
+      if (Math.abs(height(next.x, next.y)) < Math.abs(z)) best = next
+    }
+    return best
+  }
+
+  const sites = new Map<number, Location>()
   function at(col: number, row: number): Location {
     const id = identity(col, row)
+    const cached = sites.get(id)
+    if (cached) return cached
     const battleSeed = id === 0 ? seed : mix(seed ^ id)
-    const roll = random(battleSeed)
-    const x = id === 0 ? 0 : (col + (row & 1) / 2) * spacing + roll(33) - 16
-    const y = id === 0 ? 0 : row * rowHeight + roll(29) - 14
+    const roll = random(battleSeed ^ 0xba7148)
+    const { x, y } = position(col, row, battleSeed)
     const biome = heat(x, y) > 0 ? 'inferno' : 'grassland'
     const race = biome === 'inferno' ? 'demons' : 'humans'
     const distance = Math.hypot(x, y) / spacing
-    const difficulty = id === 0 ? 1 : row === 0 && Math.abs(col) === 1 ? (col < 0 ? 2 : 3)
-      : Math.max(3, Math.round(1.7 * distance) + 1 + roll(3))
+    const step = steps.get(id)
+    const difficulty = step ?? Math.max(4, Math.round(1.45 * distance) + 1 + roll(3))
     const name = roots[biome][roll(roots[biome].length)] + endings[roll(endings.length)]
-    return { id, col, row, x, y, seed: battleSeed, name, race, biome, difficulty }
+    const kind = step ? trailKinds[step - 1] : kinds[roll(kinds.length)]
+    const site = { id, col, row, x, y, seed: battleSeed, name, race, biome, difficulty, kind } satisfies Location
+    if (sites.size >= 4096) sites.delete(sites.keys().next().value!)
+    sites.set(id, site)
+    return site
   }
 
   // Clockwise from east. Adjacent triples also define the shared corners of each territory.
@@ -68,36 +102,22 @@ export function createKingdom(seed: number) {
     ]
   }
 
-  const capital = at(0, 0)
-  const outposts = [at(-1, 0), at(1, 0)]
-  return { seed, heat, at, neighbors, capital, outposts }
+  const trail = path.map(([col, row]) => at(col, row))
+  const roads = network(at, neighbors, height, trail)
+  return { seed, heat, height, at, neighbors, roads, capital: trail[0], trail }
 }
 
 export type Kingdom = ReturnType<typeof createKingdom>
 
-// Every settlement keeps a road one step closer to the center. Extra roads form loops.
-function inward(from: Location, to: Location) {
-  const dx = Math.abs(from.col) >= Math.abs(from.row) ? Math.sign(from.col) : 0
-  return to.col === from.col - dx && to.row === from.row - (dx ? 0 : Math.sign(from.row))
-}
-
-export function connected(a: Location, b: Location) {
-  return !a.id || !b.id || inward(a, b) || inward(b, a) || mix(a.seed ^ b.seed) % 3 !== 0
-}
-
 export function frontier(world: Kingdom, owned: ReadonlyMap<number, Location>) {
-  const required = world.outposts.filter(site => !owned.has(site.id))
   const targets = new Set<number>()
-  if (required.length) {
-    for (const site of required) targets.add(site.id)
-  } else {
-    for (const site of owned.values()) {
-      for (const neighbor of world.neighbors(site)) {
-        if (!owned.has(neighbor.id) && connected(site, neighbor)) targets.add(neighbor.id)
-      }
+  for (const site of owned.values()) {
+    for (const { a, b } of world.roads(site)) {
+      const next = a.id === site.id ? b : a
+      if (!owned.has(next.id)) targets.add(next.id)
     }
   }
-  return { targets, required }
+  return targets
 }
 
 export function battlefield(site: Location) {

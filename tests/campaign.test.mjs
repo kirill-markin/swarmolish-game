@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readinessWarning } from '../src/battle-readiness.ts'
 import { decodeCampaignSave, freshCampaign, InvalidCampaignSave } from '../src/campaign-save.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { battleBearings, battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
@@ -85,7 +86,12 @@ test('old saves earn the same siege recruit with zero points and retain the unfi
     assert.deepEqual(decodeCampaignSave(restored), restored)
 
     const plan = plans[race]
-    assert.ok(armyFor(plan, restored.rewards).roster.includes(unit.engineer))
+    const army = armyFor(plan, restored.rewards)
+    assert.ok(army.roster.includes(unit.engineer))
+    const resumed = createKingdom(restored.seed, restored.layout)
+    const level = battlefield(resumed, resumed.at(restored.battle.col, restored.battle.row))
+    assert.deepEqual(level, battlefield(world, checkpoint))
+    assert.equal(readinessWarning(level, army), '')
     const bow = upgradeTree(plan, restored.rewards, restored.points).children[0].children[0]
     const node = bow.children.find(node => node.reward.troop === unit.engineer)
     assert.equal(node.rank, 1)

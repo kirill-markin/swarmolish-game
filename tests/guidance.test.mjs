@@ -2,15 +2,18 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { nextScreenKey } from '../src/campaign-save.ts'
+import { bombard } from '../src/content/bombard.ts'
 import { resolveGuard, troop } from '../src/content/creatures.ts'
-import { unit } from '../src/content/units.ts'
+import { unit, unitFor } from '../src/content/units.ts'
 import { enclose, span } from '../src/fort.ts'
 import { battlefield, createKingdom } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { lineHint, needsBattleUi, objectives } from '../src/battle-objectives.ts'
 import { battleHint } from '../src/guidance.ts'
+import { armyFor, plans, siegeRecruit } from '../src/progression.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { siteMaterial } from '../src/world.ts'
 
 const level = {
   seed: 42, version: 4, number: 10, width: 720, height: 480,
@@ -23,6 +26,7 @@ const level = {
   ],
   guards: [{ x: 130, y: 30, creature: resolveGuard(1, 25, 29), reserveFor: 3 }],
 }
+const infantry = armyFor(plans.humans, [{ kind: 'unit', troop: unit.infantry }])
 
 test('the capital requests deferred UI only after learning a spell', () => {
   const kingdom = createKingdom(42)
@@ -32,7 +36,7 @@ test('the capital requests deferred UI only after learning a spell', () => {
     assert.equal(needsBattleUi(capital, faction, []), false)
     assert.equal(needsBattleUi(capital, faction, recruits), false)
     assert.equal(needsBattleUi(capital, faction, [...recruits, { kind: 'spell', id: spell }]), true)
-    assert.equal(battleHint(capital, undefined, [unit.worker, unit.infantry, unit.archer], objectives(capital, undefined)), undefined)
+    assert.equal(battleHint(capital, undefined, armyFor(plans[faction], recruits), objectives(capital, undefined)), undefined)
   }
 })
 
@@ -56,7 +60,7 @@ test('objectives separate support sites and count only deployed guards, includin
   assert.deepEqual(objectives(level, undefined), initial)
   const before = horde.snapshot()
   assert.deepEqual(objectives(level, before), initial)
-  assert.equal(battleHint(level, before, [troop.infantry], initial).kind, 'arsenal')
+  assert.equal(battleHint(level, before, infantry, initial).kind, 'arsenal')
   const advance = ticks => {
     for (let t = 0; t < ticks; t++) horde.advance()
     return horde.snapshot()
@@ -71,13 +75,13 @@ test('objectives separate support sites and count only deployed guards, includin
   const next = advance(8)
   const left = objectives(level, next)
   assert.deepEqual(left, { ...initial, guards: 1, arsenal: 0 })
-  assert.equal(battleHint(level, next, [troop.infantry], left).kind, 'barracks')
+  assert.equal(battleHint(level, next, infantry, left).kind, 'barracks')
 })
 
 test('workshop advice depends on a surviving building within repair range', () => {
   const hint = (hp, repairBudget = [150, 0, 30, 0, 25]) => {
     const frame = { hp, guards: [], repairBudget }
-    return battleHint(level, frame, [troop.infantry], objectives(level, frame))
+    return battleHint(level, frame, infantry, objectives(level, frame))
   }
   assert.equal(hint([600, 1, 120, 0, 0]).detail, 'Cut off nearby repairs')
   assert.equal(hint([600, 1, 120, 0, 0], [150, 0, 0, 0, 0]).detail, 'Draw troops beside it')
@@ -87,7 +91,7 @@ test('workshop advice depends on a surviving building within repair range', () =
 test('arsenal priority follows deployed guards and available reserve posts', () => {
   const post = { ...level.guards[0], x: -250 }
   const map = { ...level, guards: [post] }
-  const hint = frame => battleHint(map, frame, [troop.infantry], objectives(map, frame))
+  const hint = frame => battleHint(map, frame, infantry, objectives(map, frame))
   assert.equal(hint(undefined).kind, 'barracks')
   const start = createHorde(map, 1).snapshot()
   assert.equal(hint(start).kind, 'barracks')
@@ -97,19 +101,86 @@ test('arsenal priority follows deployed guards and available reserve posts', () 
 })
 
 test('archers with Fire Arrows can shoot through the gate on a full moat', () => {
+  const recruits = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
+  const army = armyFor(plans.humans, [...recruits, { kind: 'ability', id: 'fireArrows' }])
   for (const offset of [-span, span]) {
     const keep = { x: 0, y: 0, material: 'wood', maxHp: 1 }
     const fort = { ...enclose(keep, 0, offset, 10), moat: 'full' }
-    const map = { ...level, buildings: [keep], guards: [], towers: [], fort, abilities: new Set(['fireArrows']) }
-    const tip = battleHint(map, undefined, [troop.infantry, troop.archer], objectives(map))
-    assert.equal(tip.detail, 'Fire through the gate from the bridge')
-    const battle = createHorde(map, 1)
+    const map = { ...level, buildings: [keep], guards: [], towers: [], fort }
+    const hint = (field, troops) => battleHint(field, undefined, troops, objectives(field, undefined))
+    assert.equal(hint(map, army).detail, 'Use Fire Arrows through the gate to burn the wooden keep')
+    assert.equal(hint(map, armyFor(plans.humans, recruits)).detail, 'Draw melee troops by the gate')
+    const stone = { ...map, buildings: [{ ...keep, material: 'stone' }] }
+    assert.equal(hint(stone, army).detail, 'Use siege troops against the stone keep')
+    const partial = { ...stone, fort: { ...fort, moat: 'left' } }
+    assert.deepEqual(hint(partial, army), hint(stone, army))
+    const battle = createHorde({ ...map, ...army }, 1)
     battle.select(troop.archer)
     battle.spawn({ x: fort.gate.x, y: fort.gate.y + 18 })
     for (let t = 0; t < 45 && !battle.cleared; t++) battle.advance()
     const frame = battle.snapshot()
     assert.ok(battle.cleared)
     assert.equal(frame.data[1], fort.gate.y + 18)
+  }
+})
+
+test('the first bombard hint names a melee recruit that can destroy it from inside the white ring', () => {
+  const map = generateLevel(42, 4)
+  const tower = map.towers[0]
+  const index = map.buildings.length
+  assert.equal(siteMaterial(map, index), 'wood')
+  const recruits = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
+  for (const plan of Object.values(plans)) {
+    const army = armyFor(plan, recruits)
+    const horde = createHorde({ ...map, ...army }, 1)
+    horde.select(unit.archer)
+    let frame = horde.snapshot()
+    const infantryName = unitFor(plan.race, unit.infantry).name
+    assert.equal(battleHint(map, frame, army, objectives(map, frame)).action, `Draw ${infantryName} inside the white ring`)
+    horde.select(unit.infantry)
+    for (let tick = 0; tick < 640 && frame.hp[index] > 0; tick++) {
+      if (tick % 80 === 0) drawAround(horde, tower)
+      horde.advance()
+      frame = horde.snapshot()
+      assert.equal(frame.shells.length, 0)
+    }
+    assert.equal(frame.hp[index], 0, plan.race)
+  }
+})
+
+function drawAround(horde, tower) {
+  for (const radius of [32, 44, bombard.minRange - 8]) {
+    for (let i = 0; i < 16; i++) {
+      const angle = i * Math.PI / 8
+      horde.spawn({ x: tower.x + radius * Math.cos(angle), y: tower.y + radius * Math.sin(angle) })
+    }
+  }
+}
+
+test('the siege recruit can demolish the first masonry watchtower, and guidance names it before and after the tower falls', () => {
+  const map = generateLevel(42, 6)
+  const towerIndex = map.towers.findIndex(site => site.kind === 'watchtower')
+  const index = map.buildings.length + towerIndex
+  assert.equal(siteMaterial(map, index), 'brick')
+  const recruits = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
+  const rewards = [...recruits, siegeRecruit(5, recruits)]
+  for (const plan of Object.values(plans)) {
+    assert.ok(needsBattleUi(map, plan.race, rewards))
+    const army = armyFor(plan, rewards)
+    const horde = createHorde({ ...map, ...army }, 1)
+    let frame = horde.snapshot()
+    const name = unitFor(plan.race, unit.engineer).name
+    const tip = battleHint(map, frame, army, objectives(map, frame))
+    assert.equal(tip.action, `Draw ${name} against the watchtower`)
+    assert.equal(tip.kind, 'watchtower')
+    horde.select(unit.engineer)
+    for (let tick = 0; tick < 320 && frame.hp[index] > 0; tick++) {
+      if (tick % 80 === 0) drawAround(horde, map.towers[towerIndex])
+      horde.advance()
+      frame = horde.snapshot()
+    }
+    assert.equal(frame.hp[index], 0, plan.race)
+    assert.equal(battleHint(map, frame, army, objectives(map, frame)).action, `Draw ${name}`)
   }
 })
 

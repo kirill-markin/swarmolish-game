@@ -375,7 +375,7 @@ const warmUp = createWarmUp({
   nextBattle: async calm => {
     const { trail } = await loadKingdom()
     const next = trail.find(({ id }) => !owned.has(id) && (id !== site.id || !campaign.hidden))
-    if (next && race) await prepareBattle(next, race, calm)
+    if (next && race) await prepareBattle(battleAt(next), race, calm)
   },
   laterArt: () => loadSheet('demons'),
   sounds: audio.prepare,
@@ -428,8 +428,7 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
   }
 }
 
-async function prepareBattle(destination: Location, faction: Race, calm: Calm): Promise<void> {
-  const next = battleAt(destination)
+async function prepareBattle(next: Level, faction: Race, calm: Calm): Promise<void> {
   const ground = prepareGround(next).catch(warnInAdvance)
   await battleArt(next, faction, calm)
   await ground
@@ -454,7 +453,7 @@ function showObjectives() {
   towers.textContent = String(left.towers)
   const tip = teaching() ? lineHint
     : selected === 'eraser' ? eraserHint
-      : tacticalHint?.(level, current, army.roster, left) ?? drawHint(current)
+      : tacticalHint?.(level, current, army, left) ?? drawHint(current)
   for (const { kind, row, output, emblem } of supports) {
     row.hidden = !initial[kind]
     output.textContent = String(left[kind])
@@ -612,7 +611,6 @@ async function train(destination: Location | undefined) {
     return
   }
   hideFailedLoad()
-  if (destination) warmUp.restart(calm => prepareBattle(destination, faction, calm))
   const request = beginRequest()
   const factions = hasPurchases(rewards) ? [faction] : Object.keys(races) as Race[]
   const art = await Promise.all([
@@ -630,17 +628,48 @@ async function train(destination: Location | undefined) {
   cancelRequest()
   const expedition = destination && {
     destination,
+    level: battles.get(destination.id),
     start: (chosen: Race) => { void startBattle(destination, chosen) },
   }
-  showTree(expedition, faction, rewards, upgradePoints, new Map(portraits), (faction, purchased, balance) => {
+  const preparation = showTree(expedition, faction, rewards, upgradePoints, new Map(portraits), (faction, purchased, balance) => {
     race = faction
     rewards = purchased
     upgradePoints = balance
-    if (destination) warmUp.restart(calm => prepareBattle(destination, faction, calm))
+    warmExpedition(faction)
     saveProgress(null)
     showPoints()
   })
+  const checking = expedition && !expedition.level ? checkExpedition(expedition.destination) : undefined
+  warmExpedition(faction)
   syncBattlePause()
+
+  async function checkExpedition(destination: Location) {
+    // Let the dialog paint before generating a cold battlefield.
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+    if (!preparation.isOpen()) return
+    let next: Level
+    try {
+      next = battleAt(destination)
+    } catch (reason) {
+      preparation.updateReadiness(reason instanceof Error ? reason.message : String(reason))
+      warnInAdvance(reason)
+      return
+    }
+    preparation.updateReadiness(next)
+    return next
+  }
+
+  function warmExpedition(chosen: Race) {
+    if (!expedition) return
+    warmUp.restart(async calm => {
+      if (!preparation.isOpen()) return
+      const next = expedition.level ?? await checking
+      if (!next) return
+      if (checking) await calm()
+      if (preparation.isOpen()) await prepareBattle(next, chosen, calm)
+    })
+  }
 }
 
 function returnToMap() {
@@ -690,7 +719,7 @@ async function showResult(result: BattleOutcome) {
   const recruit = points ? siegeRecruit(owned.size + 1, rewards) : undefined
   const recruitName = recruit && unitFor(army.playerRace, recruit.troop).name
   const seconds = Math.floor((current?.tick ?? 0) * stepMs / 1000)
-  screen.showBattleResult(site.name, result, points, recruitName, seconds, current, reset, () => {
+  screen.showBattleResult(site.name, result, points, recruitName, seconds, current, { level, army }, reset, () => {
     if (won) {
       owned.set(site.id, site)
       upgradePoints += points

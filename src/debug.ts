@@ -1,9 +1,6 @@
 import { lands, races } from './content/races.ts'
 import type { Level } from './world.ts'
-
-export function adjustDebugPoints(points: number, delta: number): number {
-  return Math.max(0, points + delta)
-}
+import './debug.css'
 
 function bindDrag(panel: HTMLElement, handle: HTMLElement) {
   function place(x: number, y: number) {
@@ -50,13 +47,15 @@ type DebugActions = {
   adjustPoints: (delta: number) => void
 }
 
-export function bindDebug(development: boolean, {
+export type DebugWindow = ReturnType<typeof bindDebug>
+
+export function bindDebug(visible: boolean, {
   getLevel, jump, replay, regenerate, change, win, lose, adjustPoints,
 }: DebugActions) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
   panel.className = 'panel'
-  panel.hidden = !development
+  panel.hidden = !visible
   panel.setAttribute('aria-label', 'Debug')
   panel.innerHTML = `
     <div class="debug-title">
@@ -125,18 +124,15 @@ export function bindDebug(development: boolean, {
   setCollapsed(matchMedia('(max-width: 600px), (max-height: 480px)').matches)
   toggle.onclick = () => setCollapsed(!controls.hidden)
   close.onclick = () => { panel.hidden = true }
-  window.addEventListener('keydown', e => {
-    if (e.repeat || e.metaKey || document.querySelector('dialog[open]')) return
-    const secret = e.code === 'KeyD' && e.ctrlKey && e.altKey && e.shiftKey
-    const backtick = development && e.code === 'Backquote' && !e.ctrlKey && !e.altKey
-    if (!secret && !backtick) return
-    e.preventDefault()
+  function toggleWindow() {
     panel.hidden = !panel.hidden
-    if (!panel.hidden && secret) {
-      setCollapsed(false)
-      close.focus({ preventScroll: true })
-    }
-  })
+  }
+  function toggleExpanded() {
+    toggleWindow()
+    if (panel.hidden) return
+    setCollapsed(false)
+    close.focus({ preventScroll: true })
+  }
 
   panel.querySelector<HTMLButtonElement>('#debug-win')!.onclick = win
   panel.querySelector<HTMLButtonElement>('#debug-lose')!.onclick = lose
@@ -205,5 +201,5 @@ export function bindDebug(development: boolean, {
     for (const button of pointButtons) button.disabled = Number(button.dataset.points) < 0 && !count
   }
   showPoints(0)
-  return { showBattle, showPoints }
+  return { showBattle, showPoints, toggleWindow, toggleExpanded }
 }

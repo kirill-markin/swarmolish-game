@@ -3,10 +3,10 @@ import { frontier, rowHeight, spacing, type Kingdom, type Location } from './gen
 import { bindAtlas, type AtlasView } from './input/atlas.ts'
 import { landscape } from './rendering/atlas.ts'
 import { marker, routes } from './rendering/campaign.ts'
-import { projection } from './world.ts'
+import { projection, type Point } from './world.ts'
 import './campaign.css'
 
-export const campaign = document.querySelector<HTMLElement>('#campaign')!
+const campaign = document.querySelector<HTMLElement>('#campaign')!
 const surface = campaign.querySelector<HTMLElement>('#atlas')!
 const plane = campaign.querySelector<HTMLElement>('#plane')!
 const terrain = campaign.querySelector('#lands')!
@@ -15,10 +15,20 @@ const settlements = campaign.querySelector('#settlements')!
 const status = document.querySelector('#territory')!
 const prompt = document.querySelector('#mission')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
+const tools = campaign.querySelector<HTMLElement>('.map-tools')!
+const replay = campaign.querySelector<HTMLElement>('#replay')!
 
-export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, choose: (site: Location) => void) {
+export type WorldMap = Readonly<{
+  show: (last: Location) => void
+  // Paints the land that show(last) will need once this territory is owned. Call it while the map is out of view.
+  prepare: (last: Location, territory: ReadonlyMap<number, Location>) => void
+  // Takes effect after the tile in progress. Showing the map resumes painting.
+  pausePainting: () => void
+  resumePainting: () => void
+}>
+
+export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, choose: (site: Location) => void): WorldMap {
   const tiles = landscape(terrain, world.seed)
-  tiles(0, 0, innerWidth / 2, innerHeight / 2)
   const buttons = new Map<number, HTMLButtonElement>()
   let bounds = ''
   let targets = frontier(world, owned)
@@ -67,8 +77,13 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     return button
   }
 
-  function draw({ x, y, zoom }: AtlasView) {
+  function requestTiles({ x, y, zoom }: AtlasView) {
+    tiles.request(x, y, innerWidth / (2 * zoom), innerHeight / (2 * zoom))
+  }
+
+  function draw(view: AtlasView) {
     if (campaign.hidden) return
+    const { x, y, zoom } = view
     plane.style.transform = `scale(${zoom}) translate(${-x}px, ${-y}px)`
     plane.style.setProperty('--pin', String(Math.min(1, 2.4 / zoom)))
     plane.classList.toggle('overview', zoom < 1.65)
@@ -80,7 +95,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     const key = [west, east, north, south].join(',')
     if (key === bounds) return
     bounds = key
-    tiles(x, y, halfWidth, halfHeight)
+    requestTiles(view)
     const sites: Location[] = []
     const visible = new Set<number>()
     for (let row = north; row <= south; row++) {
@@ -106,20 +121,38 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
   }
 
   surface.addEventListener('pointerdown', () => { summary.hidden = true })
-  const focus = bindAtlas(surface, draw)
-  return (last: Location) => {
-    campaign.hidden = false
+  const { focus, frameOn } = bindAtlas(surface, draw)
+
+  function nextTarget(territory: ReadonlyMap<number, Location>) {
+    return world.trail.find(site => !territory.has(site.id))
+  }
+
+  function center(last: Location, next: Location | undefined): Point {
+    return next ? { x: (last.x + next.x) / 2, y: (last.y + next.y) * projection / 2 }
+      : { x: last.x, y: last.y * projection }
+  }
+
+  function prepare(last: Location, territory: ReadonlyMap<number, Location>) {
+    requestTiles(frameOn(center(last, nextTarget(territory))))
+  }
+
+  function show(last: Location) {
+    prepare(last, owned)
+    tiles.resume()
+    surface.hidden = tools.hidden = false
+    replay.hidden = !owned.size
     targets = frontier(world, owned)
     status.textContent = owned.size + (owned.size === 1 ? ' settlement' : ' settlements')
-    const next = world.trail.find(site => !owned.has(site.id))
+    const next = nextTarget(owned)
     prompt.textContent = next ? 'Capture ' + next.name + ' · Difficulty ' + next.difficulty
       : 'Follow a gold road to expand'
     summary.hidden = true
     bounds = ''
     buttons.clear()
     settlements.replaceChildren()
-    focus(next ? { x: (last.x + next.x) / 2, y: (last.y + next.y) * projection / 2 }
-      : { x: last.x, y: last.y * projection })
+    focus(center(last, next))
     surface.focus({ preventScroll: true })
   }
+
+  return { show, prepare, pausePainting: tiles.pause, resumePainting: tiles.resume }
 }

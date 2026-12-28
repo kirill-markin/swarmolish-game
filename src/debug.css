@@ -1,0 +1,107 @@
+#debug {
+  position: fixed;
+  z-index: 3;
+  top: 108px;
+  left: clamp(16px, 2.8vw, 48px);
+  display: block;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  font-size: 22px;
+}
+#debug[hidden] { display: none; }
+.debug-title, #debug-handle, #debug-jump, .debug-seed, .debug-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.debug-title {
+  position: sticky;
+  top: 0;
+  background: #49353c;
+  box-shadow: inset 0 2px #735050, inset 0 -2px #201d2b;
+  color: #ffcd55;
+}
+#debug-handle {
+  flex: 1;
+  padding: 6px 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  touch-action: none;
+  cursor: grab;
+}
+#debug-handle:active { cursor: grabbing; }
+#debug-handle svg { width: 21px; }
+#debug button, #debug input {
+  height: 34px;
+  font: inherit;
+  color: inherit;
+  background: #57404a;
+  border: 2px solid #91624e;
+  border-radius: 3px;
+  box-shadow: inset 0 2px #755252, inset 0 -3px #392a36;
+  text-shadow: inherit;
+  padding: 0 6px;
+}
+#debug button:hover:enabled { color: #ffdf79; background: #714c4b; }
+#debug button:disabled { opacity: .42; cursor: default; transform: none; }
+#debug :focus-visible { outline: 2px solid #fff1ce; outline-offset: 1px; }
+#debug :is(#debug-toggle, #debug-close) {
+  width: 36px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 28px;
+}
+#debug-controls { width: min(258px, 100vw - 44px); padding: 10px 12px; }
+#debug input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  text-align: center;
+  color: #ffcd55;
+  background: #201d2b;
+  box-shadow: inset 0 2px #151421;
+  border-color: #64474a;
+  user-select: text;
+}
+#debug-jump button {
+  width: 46px;
+  background: #ffcd55;
+  color: #44242e;
+  border-color: #ffe797;
+  box-shadow: inset 0 2px #fff3ae, inset 0 -3px #da842a;
+  text-shadow: 0 1px #fff3ae;
+}
+#debug-jump button:hover:enabled { background: #ffe47d; color: #44242e; }
+.debug-steps {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin: 8px 0;
+}
+.debug-steps button { min-width: 0; }
+.debug-actions button { flex: 1; }
+.debug-outcome { margin-bottom: 8px; }
+.debug-setting { margin-bottom: 8px; }
+#debug .debug-setting button { height: 50px; }
+.debug-seed { border-top: 2px solid #584243; margin-top: 10px; padding-top: 8px; }
+#debug-seed { margin-right: auto; font-size: 20px; user-select: all; }
+#debug #debug-copy { font-size: 18px; height: 30px; }
+#debug-battle:not([hidden]) + .debug-points { border-top: 2px solid #584243; margin-top: 10px; padding-top: 8px; }
+.debug-balance { display: flex; justify-content: space-between; margin-bottom: 4px; }
+#debug-points { color: #ffda75; }
+@media (max-width: 1100px), (max-height: 480px) {
+  #debug { top: 72px; left: 12px; }
+}
+@media (max-width: 480px) {
+  #debug:has(#debug-controls[hidden]) #debug-handle {
+    font-size: 0;
+    letter-spacing: 0;
+    gap: 0;
+    padding: 6px;
+  }
+}
+@media (max-height: 380px) {
+  #debug { max-height: calc(100dvh - 144px); }
+}

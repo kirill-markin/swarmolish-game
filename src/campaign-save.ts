@@ -22,6 +22,27 @@ const storeName = 'campaign'
 const slot = 'current'
 type Save = CampaignProgress & { version: typeof version, runId: string, revision: number }
 
+// Tells the script in index.html what to paint before IndexedDB can be read. Never restore progress from it.
+export const nextScreenKey = 'swarmolish.next-screen'
+
+function predictScreen({ battle, lineDrawn, race, owned }: CampaignProgress): void {
+  if (!race) return forgetScreen()
+  const opening = !owned.length && battle?.col === 0 && battle.row === 0
+  try {
+    localStorage.setItem(nextScreenKey, !battle ? 'map' : opening ? (lineDrawn ? 'capital:' : 'lesson:') + race : 'battle')
+  } catch (error) {
+    console.warn('Cannot predict the next screen.', { error })
+  }
+}
+
+function forgetScreen(): void {
+  try {
+    localStorage.removeItem(nextScreenKey)
+  } catch (error) {
+    console.warn('Cannot clear the predicted screen.', { error })
+  }
+}
+
 export class CampaignConflict extends Error {}
 export class InvalidCampaignSave extends Error {}
 
@@ -195,13 +216,14 @@ export async function openCampaign(seed: number) {
   }
 
   if (initial instanceof InvalidCampaignSave) {
+    forgetScreen()
     return {
       status: 'invalid' as const,
       error: initial,
       reset: (seed: number) => transaction(db, (store, record) => {
         if (!record || !(readSave(record.value) instanceof InvalidCampaignSave)) changedCampaign()
         store.put(resetRun(seed), slot)
-      }),
+      }).then(forgetScreen),
     }
   }
 
@@ -227,13 +249,14 @@ export async function openCampaign(seed: number) {
   }
 
   const progress: CampaignProgress = initial
+  predictScreen(progress)
   return {
     status: 'ready' as const,
     progress,
     save: (progress: CampaignProgress) => write(revision => {
       if (revision === Number.MAX_SAFE_INTEGER) throw new InvalidCampaignSave('The saved campaign has reached its revision limit.')
       return { ...progress, version, runId, revision: revision + 1 }
-    }),
-    reset: (seed: number) => write(() => resetRun(seed)),
+    }).then(() => predictScreen(progress)),
+    reset: (seed: number) => write(() => resetRun(seed)).then(forgetScreen),
   }
 }

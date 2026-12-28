@@ -8,12 +8,12 @@ import { archerY, paintArchers, paintArrows } from './archer.ts'
 import { paintVanish } from './vanish.ts'
 import { paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
-import { landscapeHeight, landscapeY, paintLandmarks } from './landscape.ts'
+import { landscapeHeight, paintLandmarks } from './landscape.ts'
 import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, paintKeep } from './keep.ts'
 import { paintOutposts } from './outposts.ts'
 import { paintDamageEffects } from './damage.ts'
-import { abilityY, atlasWidth, damageY, materialOrder, siteDamageX, siteFrames } from './sheet.ts'
+import { abilityY, atlasWidth, damageY, landscapeY, materialOrder, siteDamageX, siteFrames } from './sheet.ts'
 import { castleY, directions, tile, troopFrames } from './troop.ts'
 
 export { directions }
@@ -31,16 +31,17 @@ export function keepFrames(material: Material) {
 export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
 export const guardBar = { u: 352, v: castleY, width: 34, height: 8, border: 3 }
 export const towerBar = { ...bar, u: 400, width: guardBar.width }
+export const impact = { u: 144, v: castleY, size: 16, frames: 5 }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
-export function atlas(race: Race): HTMLCanvasElement {
+export function atlas(race: Race): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
   const { ctx, canvas, box, line, oval } = brush
   paintEffects(brush, race)
   paintArrows(brush, directions)
   paintArchers(brush, directions, 0, archerY, tile, tile, 23)
   paintAbilities(brush, abilityY)
-  paintLandmarks(brush)
+  paintLandmarks(brush, landscapeY)
   for (const material of materialOrder) {
     paintRamparts(brush, race, material)
     const tower = siteFrames('bombard', material)
@@ -83,8 +84,8 @@ export function atlas(race: Race): HTMLCanvasElement {
     oval(x, y, 4, 3, '#fff5ae')
   }
 
-  for (let age = 0; age < 5; age++) {
-    const x = 152 + age * 16, y = castleY + 8
+  for (let age = 0; age < impact.frames; age++) {
+    const x = impact.u + (age + .5) * impact.size, y = impact.v + impact.size / 2
     const r = 2 + age
     const color = age < 2 ? '#ffffce' : '#ffcc3a'
     if (age < 3) {

@@ -1,7 +1,7 @@
 import type { Race } from '../content/races.ts'
 import { unit, unitFor, type UnitId } from '../content/units.ts'
 import type { Roster } from '../progression.ts'
-import { portrait, recruitDescription, secondsLeft } from '../roster.ts'
+import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
 import type { GameSnapshot, Tool } from '../world.ts'
 
 const digits = '1234567890'
@@ -17,7 +17,7 @@ const eraserIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">
   <path fill="#fff1ce" d="M15 19h3v2h-3zm5-2h2v2h-2z"/>
 </svg>`
 
-export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undefined) => void, stop: () => void) {
+export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const strip = bar.querySelector<HTMLElement>('#brush-slots')!
   const summary = bar.querySelector<HTMLElement>('#brush-selection')!
@@ -31,16 +31,15 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
   let overflow: UnitId | undefined
   let recruit: { kind: UnitId, site: number } | undefined
   let race: Race
+  let portraits: Portraits
   let available: Roster = []
   let frame: GameSnapshot | undefined
   let drag: { id: number, from: number, x: number, y: number, icon: Element } | undefined
   let target: HTMLButtonElement | undefined
   let moved = false
 
-  const buttons = Array.from(digits, (digit, index) => {
-    const button = document.createElement('button')
-    button.className = 'panel'
-    button.dataset.slot = digit
+  const buttons = [...strip.querySelectorAll<HTMLButtonElement>('button[data-slot]')]
+  buttons.forEach((button, index) => {
     button.onclick = e => {
       if (!e.detail || !moved) selectSlot(index)
     }
@@ -51,10 +50,9 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
       button.setPointerCapture(e.pointerId)
       drag = { id: e.pointerId, from: index, x: e.clientX, y: e.clientY, icon: button.lastElementChild! }
     }
-    return button
   })
-  strip.replaceChildren(...buttons)
   toggle.onclick = () => {
+    if (bar.inert) return
     stop()
     picker.showModal()
     const active = activeTool()
@@ -63,6 +61,7 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
   picker.querySelector<HTMLButtonElement>('#close-army')!.onclick = () => picker.close()
 
   function selectSlot(index: number) {
+    if (bar.inert) return
     recruit = overflow = undefined
     selected = index
     applySelection()
@@ -97,6 +96,7 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
 
   function update(next: GameSnapshot | undefined) {
     frame = next
+    if (next && bar.inert) bar.inert = false
     slots.forEach((tool, i) => {
       if (tool !== undefined) updateButton(buttons[i], tool, ` (${digits[i]})`)
     })
@@ -133,7 +133,7 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
       }
       button.dataset.tool = String(tool)
       if (tool === 'eraser') button.insertAdjacentHTML('beforeend', eraserIcon)
-      else button.append(portrait(sheet, race, tool))
+      else button.append(portrait(portraits, tool))
     })
     applySelection()
   }
@@ -146,7 +146,7 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
       button.dataset.unit = String(tool)
       const name = document.createElement('span')
       name.textContent = describe(tool).name
-      button.append(portrait(sheet, race, tool), name, document.createElement('small'))
+      button.append(portrait(portraits, tool), name, document.createElement('small'))
       button.onclick = () => {
         const index = slots.indexOf(tool)
         if (index >= 0) selectSlot(index)
@@ -203,8 +203,9 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
   }
   window.addEventListener('blur', cancel)
 
-  function show(faction: Race, roster: Roster, site: number) {
+  function show(faction: Race, roster: Roster, site: number, icons: Portraits) {
     cancel()
+    bar.inert = true
     if (recruit?.site !== site) recruit = undefined
     for (const kind of roster) {
       if (available.includes(kind)) continue
@@ -212,6 +213,7 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
       if (index >= 0) slots[index] = kind
       if (kind !== unit.worker) recruit = { kind, site }
     }
+    portraits = icons
     race = faction
     available = roster
     frame = undefined
@@ -228,6 +230,7 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
     hide() {
       cancel()
       picker.close()
+      bar.inert = true
       bar.hidden = true
     },
   }

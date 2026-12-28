@@ -1,4 +1,4 @@
-#opening, #training, #army-picker {
+#training {
   --line: #786054;
   --gap: clamp(14px, 2.8vh, 26px);
   --node: clamp(68px, 10.5vh, 86px);
@@ -17,10 +17,9 @@
   font-size: 24px;
   line-height: 1;
 }
-#training h2 { outline: none; }
+#training h2 { outline: none; font-size: clamp(26px, 5vw, 46px); }
 #training button { pointer-events: inherit; }
-:is(#opening, #training, #army-picker)::backdrop { background: #171326a8; }
-#opening > .save-status:not(:empty) { margin: 12px 0 0; font-size: 18px; }
+#training::backdrop { background: #171326a8; }
 #training > .save-status {
   position: static;
   clip-path: none;
@@ -38,10 +37,6 @@
   gap: 16px;
 }
 .tree-heading { justify-content: space-between; text-align: left; }
-#opening h2, #upgrade-title { font-size: clamp(26px, 5vw, 46px); }
-#opening { width: min(380px, 100vw - 20px); }
-#opening .victory-actions { margin-top: 16px; }
-#opening #error { position: static; margin-top: 16px; padding: 0; background: none; overflow-wrap: anywhere; }
 #battle-destination { color: #e7bd82; font-size: .85em; }
 .upgrade-balance { color: #e7bd82; white-space: nowrap; }
 .upgrade-balance strong { color: #ffcd55; font-size: 1.15em; font-weight: normal; }
@@ -64,7 +59,7 @@
   background: radial-gradient(ellipse at top, #493442, #201d2b 82%);
   border-block: 2px solid #584243;
 }
-.recruitment, .training-branches, #army-list {
+.recruitment, .training-branches {
   display: grid;
   gap: 10px;
 }
@@ -86,15 +81,6 @@
   background: #28212f;
   padding: 6px 0 4px;
 }
-#army-picker { width: min(620px, 100vw - 20px); }
-#army-picker .tree-heading { margin-bottom: 12px; }
-#army-picker button { height: auto; min-height: 44px; padding: 4px 8px; }
-#army-list { grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr)); }
-#army-list button { gap: 6px; justify-content: flex-start; text-align: left; }
-#army-list button canvas { width: 28px; flex-shrink: 0; }
-#army-list small { margin-left: auto; text-align: right; letter-spacing: 0; }
-#army-list [aria-pressed="true"] { border-color: #ffda75; background: #684035; }
-:is(#brush-slots, #army-list) .cooling canvas { opacity: .48; }
 .fork {
   width: 100%;
   display: flex;
@@ -162,10 +148,10 @@
 #details { margin: 0 auto 8px; }
 #details:empty { display: none; }
 #details span { display: block; font-size: .9em; margin-top: 4px; }
-:is(#opening, #training, #army-picker) button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
-:is(#opening, #training) .victory-actions button:disabled { opacity: .55; cursor: default; transform: none; }
+#training button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+#training .victory-actions button:disabled { opacity: .55; cursor: default; transform: none; }
 @media (max-width: 740px), (max-height: 660px) {
-  #training, #army-picker { --node: 64px; --gap: 16px; padding: 8px 6px 14px; font-size: 20px; }
+  #training { --node: 64px; --gap: 16px; padding: 8px 6px 14px; font-size: 20px; }
   #upgrade-title { font-size: 28px; }
   .twig > small { font-size: 14px; padding: 2px; }
   .node { font-size: 16px; gap: 2px; width: min(116px, 100% - 5px); }

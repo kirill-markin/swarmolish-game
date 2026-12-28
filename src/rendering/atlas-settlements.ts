@@ -8,7 +8,7 @@ const width = 56, height = 52
 const footprints: Record<Location['kind'], number> = {
   Farmstead: 13, Village: 19, Town: 20, City: 22, Castle: 23, Stronghold: 24, Fortress: 25,
 }
-const icons = new Map<string, HTMLCanvasElement>()
+const icons = new Map<string, OffscreenCanvas>()
 
 export function marker({ kind, race, seed }: Location, cleared: boolean) {
   const variant = seed & 1
@@ -35,8 +35,10 @@ export function marker({ kind, race, seed }: Location, cleared: boolean) {
     icon = tile.canvas
     icons.set(key, icon)
   }
-  const { canvas, ctx } = pixels(width, height)
-  ctx.drawImage(icon, 0, 0)
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  canvas.getContext('2d')!.drawImage(icon, 0, 0)
   canvas.setAttribute('aria-hidden', 'true')
   return canvas
 }

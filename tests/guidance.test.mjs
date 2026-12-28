@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { nextScreenKey } from '../src/campaign-save.ts'
 import { resolveGuard, troop } from '../src/content/creatures.ts'
 import { enclose, span } from '../src/fort.ts'
-import { battleHint, objectives } from '../src/guidance.ts'
+import { battleHint, lineHint, objectives } from '../src/guidance.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 
@@ -82,4 +84,10 @@ test('ordinary archers get a reachable firing position on a full moat', () => {
     assert.ok(battle.cleared)
     assert.equal(frame.data[1], fort.gate.y + 18)
   }
+})
+
+test('the page already contains the lesson and reads the predicted screen', async () => {
+  const page = await readFile(new URL('../index.html', import.meta.url), 'utf8')
+  assert.ok(page.includes(`<span id="action">${lineHint.action}</span>`))
+  assert.ok(page.includes(`localStorage.getItem('${nextScreenKey}')`))
 })

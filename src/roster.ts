@@ -1,7 +1,9 @@
 import type { Race } from './content/races.ts'
 import { unitFor, type UnitId } from './content/units.ts'
-import { unitPortrait } from './rendering/unit-sheet.ts'
+import { portraitSize } from './rendering/unit-sheet.ts'
 import { stepMs } from './world.ts'
+
+export type Portraits = Readonly<{ bitmap: ImageBitmap, x: number, y: number }>
 
 export function secondsLeft(ticks: number): number {
   return Math.max(0, Math.ceil(ticks * stepMs / 1000))
@@ -13,10 +15,10 @@ export function recruitDescription(race: Race, id: UnitId) {
   return { name, effect: cooldown ? `${job} ${cooldown}s summon cooldown.` : job }
 }
 
-export function portrait(_sheet: HTMLCanvasElement, race: Race, id: UnitId) {
+export function portrait({ bitmap, x, y }: Portraits, id: UnitId) {
   const icon = document.createElement('canvas')
-  icon.width = icon.height = 24
+  icon.width = icon.height = portraitSize
   icon.setAttribute('aria-hidden', 'true')
-  unitPortrait(race, id, icon.getContext('2d')!)
+  icon.getContext('2d')!.drawImage(bitmap, x + id * portraitSize, y, portraitSize, portraitSize, 0, 0, portraitSize, portraitSize)
   return icon
 }

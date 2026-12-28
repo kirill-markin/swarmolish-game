@@ -1,31 +1,11 @@
 import { unit, unitFor, type UnitId } from './content/units.ts'
 import { races } from './content/races.ts'
 import { repairAllowance, supportingTower } from './simulation/support.ts'
-import type { Badge } from './rendering/sheet.ts'
+import type { Hint, objectives } from './battle-objectives.ts'
 import type { GameSnapshot, Level } from './world.ts'
 
-export function objectives(level: Level, frame: GameSnapshot | undefined) {
-  const guards = frame
-    ? frame.guards.filter(g => g.hp > 0).length
-    : level.guards.filter(home => home.reserveFor === undefined).length
-  const keeps = level.buildings.filter((_, i) => frame?.hp[i] !== 0).length
-  const left = {
-    keeps, guards, towers: 0, barracks: 0, hospital: 0, workshop: 0, arsenal: 0, watchtower: 0, house: 0,
-    stables: 0, aviary: 0, menagerie: 0,
-  }
-  level.towers.forEach(({ kind }, i) => {
-    if (frame?.hp[i + level.buildings.length] !== 0) left[kind === 'mill' ? 'house' : kind ?? 'towers']++
-  })
-  return left
-}
-
-type Hint = { action: string, detail: string, kind?: Badge }
-
-export const lineHint: Hint = { action: 'Draw a line of soldiers', detail: '' }
-export const eraserHint: Hint = { action: 'Drag to erase troops', detail: 'Select a troop to summon again' }
-
 export function battleHint(level: Level, frame: GameSnapshot | undefined, roster: readonly UnitId[],
-  left: ReturnType<typeof objectives>): Hint {
+  left: ReturnType<typeof objectives>): Hint | undefined {
   const { keeps, guards, barracks, hospital, workshop, arsenal, towers, watchtower } = left
   const fort = level.fort && frame?.hp[level.fort.keep] !== 0 ? level.fort : undefined
   const race = level.playerRace ?? 'humans'
@@ -78,5 +58,4 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
   if (level.number === 2 && guards && bows) return { action: `Draw a line with ${archer}`, detail: 'Stay outside the sword’s reach' }
   if (level.number === 6 && bows && keeps) return { action: `Lead with ${melee}`, detail: `Draw ${archer} behind them` }
   if (guards) return { action: 'Surround the guard' + (guards > 1 ? 's' : ''), detail: 'Draw from opposite sides' }
-  return { action: frame?.casualties ? 'Draw reinforcements' : 'Draw your army', detail: 'Destroy every building' }
 }

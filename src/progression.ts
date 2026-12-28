@@ -5,25 +5,15 @@ import type { Location } from './generation/campaign.ts'
 export const maxRank = 5
 export const upgradeCost = 1
 const capturePoints = 1
-const [sword] = unitFor('humans', unit.infantry).powers
-const [bow] = unitFor('humans', unit.archer).powers
-const swingTicks = (ticks: number, rank: number) => ticks - 2 * rank
-const shotTicks = (ticks: number, rank: number) => ticks - 4 * rank
-const rangeBonus = (rank: number) => 8 * rank
-const marchBonus = (rank: number) => 8 * rank
+export const swingTicks = (ticks: number, rank: number) => ticks - 2 * rank
+export const shotTicks = (ticks: number, rank: number) => ticks - 4 * rank
+export const rangeBonus = (rank: number) => 8 * rank
+export const marchBonus = (rank: number) => 8 * rank
 export const blockPercent = (rank: number) => 10 * rank
 
-export const upgrades = {
-  swords: { name: 'Sword drill', effect: 'Infantry attack speed', value: (r: number) => `+${Math.round(100 * sword.ticks / swingTicks(sword.ticks, r) - 100)}%` },
-  shields: { name: 'Iron shields', effect: 'Hits blocked by infantry', value: (r: number) => `${blockPercent(r)}%` },
-  volley: { name: 'Quick draw', effect: 'Archer fire rate', value: (r: number) => `+${Math.round(100 * bow.ticks / shotTicks(bow.ticks, r) - 100)}%` },
-  longbows: { name: 'Longbows', effect: 'Archer siege range', value: (r: number) => `+${rangeBonus(r)}` },
-  march: { name: 'Forced march', effect: 'Army movement speed', value: (r: number) => `+${marchBonus(r)}%` },
-}
-
-export type Upgrade = keyof typeof upgrades
+export const baseRanks = { swords: 0, shields: 0, volley: 0, longbows: 0, march: 0 } as const
+export type Upgrade = keyof typeof baseRanks
 export type Ranks = Readonly<Record<Upgrade, number>>
-export const baseRanks: Ranks = { swords: 0, shields: 0, volley: 0, longbows: 0, march: 0 }
 
 export const abilities = {
   shieldWall: { name: 'Shield wall', effect: 'Each infantry soldier survives one lethal hit.' },
@@ -42,12 +32,7 @@ export const abilities = {
   reserves: { name: 'Reserves', effect: 'Hold still to summon a wider line of troops.' },
 } as const
 export type Ability = keyof typeof abilities
-export const spells = {
-  haste: { name: 'Haste', effect: 'Troops run 50% faster.' },
-  aegis: { name: 'Aegis', effect: 'Your army takes no damage.' },
-  fury: { name: 'Fury', effect: 'Troop attacks deal double damage.' },
-} as const
-export type Spell = keyof typeof spells
+export type Spell = 'haste' | 'aegis' | 'fury'
 export const duration = 4
 export const cooldown = 20
 
@@ -109,7 +94,7 @@ export function armyFor(plan: ArmyPlan, rewards: Rewards) {
   const recruits = new Set<UnitId>([unit.worker])
   const learned = new Set<Ability>()
   const spells = new Set<Spell>()
-  const upgrades = { ...baseRanks }
+  const upgrades: Record<Upgrade, number> = { ...baseRanks }
   for (const reward of rewards) {
     if (reward.kind === 'unit') recruits.add(reward.troop)
     else if (reward.kind === 'ability') learned.add(reward.id)

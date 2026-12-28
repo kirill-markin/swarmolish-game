@@ -3,8 +3,12 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { nextScreenKey } from '../src/campaign-save.ts'
 import { resolveGuard, troop } from '../src/content/creatures.ts'
+import { unit } from '../src/content/units.ts'
 import { enclose, span } from '../src/fort.ts'
-import { battleHint, lineHint, objectives } from '../src/guidance.ts'
+import { battlefield, createKingdom } from '../src/generation/campaign.ts'
+import { generateLevel } from '../src/generation/level.ts'
+import { lineHint, needsBattleUi, objectives } from '../src/battle-objectives.ts'
+import { battleHint } from '../src/guidance.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 
@@ -19,6 +23,29 @@ const level = {
   ],
   guards: [{ x: 130, y: 30, creature: resolveGuard(1, 25, 29), reserveFor: 3 }],
 }
+
+test('the capital requests deferred UI only after learning a spell', () => {
+  const kingdom = createKingdom(42)
+  const capital = battlefield(kingdom, kingdom.capital)
+  const recruits = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
+  for (const [faction, spell] of [['humans', 'haste'], ['demons', 'fury']]) {
+    assert.equal(needsBattleUi(capital, faction, []), false)
+    assert.equal(needsBattleUi(capital, faction, recruits), false)
+    assert.equal(needsBattleUi(capital, faction, [...recruits, { kind: 'spell', id: spell }]), true)
+    assert.equal(battleHint(capital, undefined, [unit.worker, unit.infantry, unit.archer], objectives(capital, undefined)), undefined)
+  }
+})
+
+test('battles request deferred UI when their layouts can show tactical advice', () => {
+  const early = generateLevel(42, 2)
+  assert.equal(needsBattleUi(early, 'humans', []), true)
+  assert.equal(needsBattleUi({ ...early, guards: [] }, 'humans', []), false)
+  assert.equal(needsBattleUi({ ...level, number: 1 }, 'humans', []), true)
+
+  const undefended = { ...early, number: 6, guards: [] }
+  assert.equal(needsBattleUi(undefended, 'humans', []), false)
+  assert.equal(needsBattleUi(undefended, 'humans', [{ kind: 'unit', troop: unit.archer }]), true)
+})
 
 test('objectives separate support sites and count only deployed guards, including replacements', () => {
   const horde = createHorde(level, 1)

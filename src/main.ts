@@ -1,6 +1,5 @@
 import { lands, races, type Race } from './content/races.ts'
 import { adjustDebugPoints, armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
-import { bindSpells } from './input/spells.ts'
 import { lazy, LoadError } from './lazy.ts'
 import { createWarmUp, type Calm } from './warm-up.ts'
 import type { BattleOutcome } from './battle-result.ts'
@@ -8,7 +7,8 @@ import type { WorldMap } from './campaign.ts'
 import type { DebugWindow } from './debug.ts'
 import { CampaignConflict, freshCampaign, openCampaign } from './campaign-save.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
-import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
+import { drawHint, eraserHint, lineHint, needsBattleUi, objectives } from './battle-objectives.ts'
+import type { battleHint, bindSpells } from './later-battle-ui.ts'
 import { LegacyLessonCleanupError, legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
@@ -145,6 +145,7 @@ const worldMap = lazy('world map', async () => {
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
 const resultsScreen = lazy('battle results', () => import('./battle-result.ts'))
+const laterBattleUi = lazy('battle controls and guidance', () => import('./later-battle-ui.ts'))
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const groundCanvas = document.querySelector<HTMLCanvasElement>('#ground')!
@@ -181,9 +182,7 @@ const opening = document.querySelector<HTMLDialogElement>('#opening')!
 const factionButtons = [...opening.querySelectorAll<HTMLButtonElement>('[data-race]')]
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
-const spells = bindSpells(spell => {
-  if (!battleBlocked()) send({ type: 'cast', spell })
-})
+let spells: ReturnType<typeof bindSpells> | undefined
 let race = progress.race
 let army: ReturnType<typeof armyFor>
 let selected: Tool | undefined
@@ -217,6 +216,7 @@ let view: View
 let sessionId = 0
 let previous: GameSnapshot | undefined
 let current: GameSnapshot | undefined
+let tacticalHint: typeof battleHint | undefined
 let received = 0
 let drawn = false
 let outcome: BattleOutcome | undefined
@@ -346,6 +346,7 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
   const portraits = starter ? attacker.then(({ bitmap }): Portraits => ({
     bitmap, x: starterFrames.portraitX - unit.worker * portraitSize, y: starterFrames.height,
   })) : loadPortraits(faction)
+  const laterUi = needsBattleUi(next, faction, rewards) ? laterBattleUi() : undefined
 
   let preparing = true
   const prepareScenery = scenery.then(async sheet => {
@@ -357,13 +358,18 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
     }
     return sheet
   })
-  try {
-    const [prepared, pages, icons] = await Promise.all([prepareScenery, units, portraits])
+  const prepareUnits = Promise.all([prepareScenery, units]).then(async ([, pages]) => {
     for (const page of pages) {
-      await calm()
-      while (!scene.prepareUnits(page)) await calm()
+      while (preparing) {
+        await calm()
+        if (!preparing || scene.prepareUnits(page)) break
+      }
     }
-    return { scenery: prepared, units: pages, portraits: icons }
+    return pages
+  })
+  try {
+    const [prepared, pages, icons, ui] = await Promise.all([prepareScenery, prepareUnits, portraits, laterUi])
+    return { scenery: prepared, units: pages, portraits: icons, ui }
   } finally {
     preparing = false
   }
@@ -395,7 +401,7 @@ function showObjectives() {
   towers.textContent = String(left.towers)
   const tip = teaching() ? lineHint
     : selected === 'eraser' ? eraserHint
-      : battleHint(level, current, army.roster, left)
+      : tacticalHint?.(level, current, army.roster, left) ?? drawHint(current)
   for (const { kind, row, output, emblem } of supports) {
     row.hidden = !initial[kind]
     output.textContent = String(left[kind])
@@ -441,7 +447,7 @@ async function load(next: Level) {
   return requestBattle(next, faction, art => showBattle(next, art, faction))
 }
 
-function showBattle(next: Level, { scenery, units, portraits }: BattleArt, faction: Race) {
+function showBattle(next: Level, { scenery, units, portraits, ui }: BattleArt, faction: Race) {
   scene.setSheet(scenery)
   for (const page of units) scene.setUnits(page)
   audio.stop()
@@ -463,9 +469,13 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
   }
   army = armyFor(plans[faction], rewards)
   level = next
+  tacticalHint = ui?.battleHint
   drawn = false
   canvas.inert = true
-  spells.show(army.spells)
+  if (ui) spells ??= ui.bindSpells(spell => {
+    if (!battleBlocked()) send({ type: 'cast', spell })
+  })
+  spells?.show(army.spells)
   resize()
   if (!campaign.hidden) scene.clear()
   menu.close()
@@ -584,7 +594,7 @@ function returnToMap() {
   menu.close()
   canvas.inert = true
   hotbar.hide()
-  spells.hide()
+  spells?.hide()
   hint.classList.add('playing')
   campaign.hidden = false
   gear.disabled = false
@@ -710,7 +720,7 @@ window.addEventListener('keydown', e => {
   }
   if (battleBlocked()) return
   if (e.code === 'KeyB') hotbar.openPicker()
-  spells.activate(e.code)
+  spells?.activate(e.code)
   const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)
   if (digit) hotbar.activate(digit[1])
 })
@@ -738,7 +748,7 @@ function receive({ data }: MessageEvent<GameSnapshot>) {
     gear.disabled = false
     performance.mark('battle-playable')
   }
-  spells.update(data)
+  spells?.update(data)
   hotbar.update(data)
   if (previous && !battleBlocked()) audio.damage(previous.impacts, data.impacts)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])

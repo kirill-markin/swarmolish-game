@@ -6,7 +6,7 @@ import { ground } from '../content/ground.ts'
 import { cellAt, tile } from '../terrain.ts'
 import { capitalSite } from './campaign-base.ts'
 
-export const worldVersion = 16
+export const worldVersion = 17
 export const openingHealth = 1800
 
 export function openingKeep(race: Race, hut: StrongholdSpec) {

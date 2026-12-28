@@ -3,6 +3,7 @@ import { firstRoad } from './opening-level.ts'
 import { capitalSite, identity, mix, namingRoll, siteName, type Location } from './campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { random } from '../random.ts'
+import { groveClearance } from './world-trees.ts'
 import { gridIndex, gridNeighbors, gridPoint, minQueue, segmentDepth, segmentIndex, worldCols, worldRows, worldStep, worldWidth, worldHeight, type Segment } from './world-grid.ts'
 import { drainage, unitInterval, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
 import { lavaDepth, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
@@ -400,18 +401,21 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
   function wetness(x: number, y: number, z: number) {
     const bank = clearance(x, y)
     const still = shore(x, y, z, bank), river = natural.riverAt(x, y)
-    if (bank <= 0 || river <= -riverBlend || still <= -riverBlend) return Math.max(still, river)
+    if (bank <= 0) return Math.max(still, river)
+    // Grove size uses the dry lake bed's -30 floor outside settlement clearings.
+    const depth = Math.max(-30, still, river)
+    if (river <= -riverBlend || still <= -riverBlend) return depth
     // Round the mouth only where the banks have room to recede.
     const width = riverBlend * (.75 + .25 * relief.smooth(x / 88, y / 75))
     const blend = Math.min(width, 2 * bank, -2 * roadAt(x, y))
-    return blend > 0 ? smoothMax(still, river, blend) : Math.max(still, river)
+    return blend > 0 ? Math.max(depth, smoothMax(still, river, blend)) : depth
   }
   const water = { ...natural, stillWater, wetness }
   function fire(x: number, y: number, heat: number, wet: number) {
     const depth = lavaDepth(relief, x, y, heat, wet)
     return depth <= -30 ? depth : Math.min(clearance(x, y), depth)
   }
-  const findRoad = segmentIndex(pieces, 75)
+  const findRoad = segmentIndex(pieces, groveClearance)
   function nearbyRoads(x: number, y: number, width: number, height: number) {
     const near = new Set<RoadPiece>()
     for (let j = y - height / 2 - 240; j <= y + height / 2 + 240 + worldStep; j += worldStep) {

@@ -1,17 +1,10 @@
-import { unit } from '../content/units.ts'
+import { role } from '../content/combat-roles.ts'
 import type { BattleUnit } from '../content/creatures.ts'
 
-export const role = {
-  infantry: unit.infantry, archer: unit.archer, peasant: unit.worker,
-  warden: unit.infantryVeteran, longbow: unit.archerVeteran, pavise: unit.infantryElite,
-  arbalist: unit.archerElite, lancer: unit.fast, bell: unit.legendary,
-  cinderblade: 16 + unit.infantry, ashbow: 16 + unit.archer, mauler: 16 + unit.infantryVeteran,
-  spinecaster: 16 + unit.archerVeteran, breaker: 16 + unit.infantryElite,
-  spitter: 16 + unit.archerElite, jackal: 16 + unit.fast, maw: 16 + unit.legendary,
-} as const
+export { role }
 
-export function combatRole({ race, id }: BattleUnit): number {
-  return race === 'humans' ? id : 16 + id
+export function combatRole(spec: BattleUnit): number {
+  return spec.combatRole ?? 0
 }
 
 export function targetBonus(kind: number, gap: number, attacking: boolean, hp: number, maxHp: number): number {

@@ -17,15 +17,23 @@ Use the campaign seed and saved layout version for both the atlas and the settle
 - Difficulty 1 teaches the brush on a lone hut. Difficulty 2 adds a guard and a housing site. Difficulty 3 introduces a manor with a watchtower, a guarded gate and breachable walls. At difficulty 5 the main stronghold becomes a castle and secondary strongholds can be manors, abbeys or castles.
 - Difficulty 4 puts a bombard tower between two manors with no standing guards. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. The first five settlements keep every required structure wooden, including their artillery. The gate gives access even when the rampart needs siege damage. Difficulty 6 drops the fortifications and artillery for a breather.
 - Difficulty 7 introduces a hospital and a partial moat with a bridge and a dry flank. Difficulty 8 adds barracks, and difficulty 9 pairs a workshop with artillery. Difficulty 10 combines a fully moated fort, artillery, an arsenal and another support building.
-- Later five-level waves vary the fort, moat and production mix. Settlement difficulty sets [recruit ranks and structure materials](../src/content/buildings.ts). Some larger settlements trade a housing site for a specialist producer. Place workshops within reach of a keep and arsenals within reach of an active guard.
+- Later five-level waves vary the fort, moat and production mix. Settlement difficulty sets [recruit ranks and structure materials](../src/content/buildings.ts). Some larger settlements trade a housing site for a specialist producer. Each [placement role](../src/content/building-placement.ts) can offer several buildings or be omitted where optional. Keep retired buildings in the [definition catalog](../src/content/building-definitions.ts) for recorded layouts. Specialist producers are tried in placement order. Place support buildings within reach of a target they can help.
 - Place [outskirts buildings](../src/generation/outskirts.ts) around the strongholds. Give each producer a [clear exit and a nearby post](../src/generation/recruits.ts). Leave attack space around the buildings and keep roads open.
 - Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
+
+### Adding a building
+
+Add a [faction definition](../src/content/building-definitions.ts) with a [permanent ID](game-design.md#adding-a-unit), footprint, art and material schedule. Set any garrison, support, production plots and faction-local recruit IDs. Add it to the faction’s [placement choices](../src/content/building-placement.ts) where it should spawn. Keep its definition and historical aliases when removing it from placement so saved arenas can still draw it.
+
+Run the sprite build and check generation at the difficulty where the building first appears. For producers and support buildings, inspect the recruit exit, standing post and support radius. The sprite build checks clearance and positive health for difficulty-one layouts and includes every active hut choice for the capital’s defending faction in its opening sheet.
 
 ## Defenders and land
 
 Campaign battles take the defending faction and biome from the settlement. For standalone generator calls, Humans defend grassland on difficulties 1–2 and 6–8. Demons defend the inferno on difficulties 3–5. From difficulty 9 the seed chooses the occupants, with a one-in-five chance of fighting on the other faction's land. Later waves can open with a small secondary hut.
 
-The [terrain generator](../src/generation/terrain.ts) bends lava into channels where grassland has lakes. Lava and basalt needles use the same movement and brush rules as water and trees. Thin glowing cracks in the ash are walkable. A moat follows the land, while walls and gateposts follow the occupants.
+[Biome profiles](../src/content/biomes.ts) supply the world climate bands, settlement names and default occupants. The world map uses the same climate classifier as settlements. A biome selects battlefield landmarks, ground types and art recipes. Grassland uses lakes and the Inferno uses channels. A moat follows the land, while walls and gateposts follow the occupants.
+
+Register a new biome with a [permanent ID](game-design.md#adding-a-unit), climate cutoff, settlement names, default occupant and both atlas and battlefield art choices. Reuse [ground profiles](../src/content/ground.ts) with the intended movement and sketch traits or register new ones with their own permanent IDs. Ground definitions assign movement independently of art. Water and lava share the same obstruction rule, as do trees and basalt needles. Keep saved IDs resolvable and check both campaign layouts in the distant and close previews.
 
 ## Battlefield
 
@@ -35,7 +43,11 @@ Use the [hill contour](../src/contour.ts) to separate walkable plateau from expo
 
 Place [production plots and patrols](../src/generation/settlement-ground.ts) on the finished terrain. Mills can have walkable field plots for Humans or cinder beds for Demons if a patch fits clear of roads, paths, posts and recruit exits. From difficulty 5, some guards get a short, clear patrol on the local road or footpath network. Keep the main gate guard and reserves at dedicated posts. An unfortified settlement with a lone starting guard and an Abbey can move that guard to a clear post in ward range.
 
-The [battlefield generator](../src/generation/level.ts) emits version 14 layouts from the seed, difficulty, defender settings and road bearings. Screen size and orientation affect the camera. The [campaign save format](../src/campaign-save.ts) has its own version and stores the checkpoint as settlement coordinates.
+The [battlefield generator](../src/generation/level.ts) emits version 14 layouts from the seed, difficulty, defender settings and road bearings. Screen size and orientation affect the camera. When a battle starts, the [campaign save](../src/campaign-save.ts) stores the resolved arena alongside its settlement coordinates. Older saves generate the arena from their saved world layout on the first successful resume.
+
+The [arena format](../src/battle-checkpoint.ts) keeps exact road and path coordinates and compresses terrain cells into runs. It records placements, structure footprints, materials, garrisons, posts and reserve links. Keep published [fort geometry profiles](../src/fort.ts) immutable. A new profile with different wall dimensions needs matching wall art. Restored arenas use their recorded profile and generated health and damage. A sweep also keeps its recorded radius. A saved reserve can use the current training time for its producer, with the recorded time available when production is removed.
+
+Keep building definitions used by recorded arenas addressable by ID when removing them from placement. A unit tombstone can name a compatible active defender in the same faction through `arenaReplacement`. The saved arena keeps the original ID. If the defender is unavailable, the player can use the campaign map and keep the arena until they withdraw or enter another battle.
 
 ## Inspecting battles
 
@@ -65,7 +77,7 @@ On the battlefield or world map, hold **Ctrl + Alt + Shift** and press **D** for
 2. Select eligible dimensions using their curves, the player's available forces and recent level history. Introduce mechanics gradually. Give new unlocks a chance to shine before raising the challenge again. Keep the rules stable during play.
 3. Design the tactical puzzle first. Choose targets and their relationships, then place them on the terrain, define where the brush can spawn troops and add decoration last.
 4. Evaluate the resulting layout and interactions against separate difficulty, complexity and browser performance budgets. Reject layouts with insufficient spawning space, unreachable targets or defenses the available army cannot overcome.
-5. Keep generation deterministic for identical inputs so the campaign seed and checkpoint coordinates can regenerate a battle after reload. Record the generator version and resolved settings when debugging a layout.
+5. Keep generation deterministic for identical inputs so previews agree with new battles. Record the generator version and resolved settings when debugging a layout.
 6. After accepting the result, return to the world map. Choosing the next battle opens the [faction's upgrade tree](game-design.md#endless-progression-between-sessions).
 
 ## Later calibration

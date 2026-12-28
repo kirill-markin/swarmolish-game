@@ -1,4 +1,5 @@
 import { defenderUnit, type SettlementUnit } from '../content/creatures.ts'
+import { unitFor } from '../content/units.ts'
 import { unitElevation, type Level } from '../world.ts'
 import { badgeSize } from './sheet.ts'
 import { bar, guardBar } from './soldier.ts'
@@ -6,7 +7,7 @@ import { unitTop } from './unit-sheet.ts'
 
 export const chargeBadgeOverhang = badgeSize + 2
 export const chargeSourceBadgeOffset = 15
-export type HealthOverlay = { x: number, barTop: number, buffed?: 'barracks', charged?: boolean }
+export type HealthOverlay = { x: number, barTop: number, buffed?: 'barracks' | 'arsenal', charged?: boolean }
 
 export function clearGuardBar(guard: HealthOverlay, top: number, other: HealthOverlay, meter: typeof bar): number {
   const offset = other.x - guard.x
@@ -33,7 +34,7 @@ export function clearChargeSourceBadge(guard: HealthOverlay, top: number, source
 }
 
 export function guardBarOffset(creature: SettlementUnit, airborne: boolean | undefined): number {
-  return unitElevation(creature.movement, airborne) + unitTop(creature.id) + guardBar.height + 2 * guardBar.border + 4
+  return unitElevation(creature.movement, airborne) + unitTop(creature.art ?? unitFor(creature.race, creature.id).art) + guardBar.height + 2 * guardBar.border + 4
 }
 
 export function airborneGuardOverhang({ guards, race }: Level): number {

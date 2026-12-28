@@ -1,11 +1,14 @@
 import { campaignTerrain, describeSite } from './campaign-terrain.ts'
-import { gridPosition, identity, latestLayout, mix, namingRoll, rowHeight, spacing, type CampaignLayout, type Location } from './campaign-base.ts'
+import {
+  capitalSite, gridPosition, identity, isCampaignLayout, latestLayout, mix, namingRoll, rowHeight, spacing,
+  type CampaignLayout, type Location,
+} from './campaign-base.ts'
 import type { Point } from '../world.ts'
 import { intersects, network } from './roads.ts'
 import { regionalRoads } from './regional-roads.ts'
 import { settlementRegions } from './settlement-regions.ts'
 
-export { battleBearings, battlefield, rowHeight, spacing, type Location } from './campaign-base.ts'
+export { battleBearings, rowHeight, spacing, type Location } from './campaign-base.ts'
 
 function settlementKind(difficulty: number): Location['kind'] {
   if (difficulty >= 12) return 'Fortress'
@@ -18,6 +21,7 @@ function settlementKind(difficulty: number): Location['kind'] {
 }
 
 export function createKingdom(seed: number, layout: CampaignLayout) {
+  if (!isCampaignLayout(layout)) throw new RangeError(`Unknown campaign layout ${layout}`)
   const terrain = campaignTerrain(seed)
   const { height, river } = terrain
   const turn = seed & 1 ? 1 : -1
@@ -31,12 +35,14 @@ export function createKingdom(seed: number, layout: CampaignLayout) {
     return describeSite(terrain, col, row, point, battleSeed, difficulty, rank ?? settlementKind(difficulty), roll)
   }
 
+  const capital = capitalSite(seed)
   const sites = new Map<number, Location>()
   function at(col: number, row: number): Location {
     const id = identity(col, row)
+    if (id === capital.id) return capital
     const cached = sites.get(id)
     if (cached) return cached
-    const battleSeed = id === 0 ? seed : mix(seed ^ id)
+    const battleSeed = mix(seed ^ id)
     const site = location(col, row, gridPosition(terrain, col, row, battleSeed), battleSeed, steps.get(id), undefined)
     if (sites.size >= 4096) sites.delete(sites.keys().next().value!)
     sites.set(id, site)

@@ -1,4 +1,4 @@
-import { radius } from '../world.ts'
+import { radius } from '../world-core.ts'
 import type { createGrid } from './grid.ts'
 
 // Block one sector on either side of an attacker, covering a diameter in each direction.

@@ -1,4 +1,5 @@
-import { span } from '../fort.ts'
+import type { SiteRecipe } from '../content/building-art.ts'
+import { fortProfiles, originalFortProfile } from '../fort.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { deathFrames } from './effects.ts'
 import { pixels } from './pixels.ts'
@@ -7,6 +8,8 @@ import { hallShade } from './sheet.ts'
 import { castleY, directions } from './troop.ts'
 import { squash } from './vanish.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
+
+const { span } = fortProfiles[originalFortProfile]
 
 function tile(u: number, v: number, width: number, height: number, left: number, top: number) {
   return { u, v, width, height, left, top }
@@ -29,6 +32,10 @@ export const shade = {
   arrows: Array.from({ length: directions }, (_, i) => tile((directions + i) * arrowSize, arrowY, arrowSize, arrowSize, 8, 8)),
   fallenGuard: Array.from({ length: deathFrames }, (_, i) => tile(240 + i * 44, castleY + 110, 44, 18, 21, 7)),
   fallenTroop: Array.from({ length: deathFrames }, (_, i) => tile(240 + i * 20, castleY + 128, 20, 10, 10, 3)),
+}
+
+export function siteShadow(recipe: SiteRecipe | 'keep', radius: number): Shadow {
+  return recipe === 'keep' ? shade.keep : radius >= 30 ? shade.hall : radius >= 25 ? shade.outpost : shade.tower
 }
 
 export function paintShadows({ ctx }: ReturnType<typeof pixels>) {

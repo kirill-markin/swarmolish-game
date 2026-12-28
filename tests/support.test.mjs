@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bombard } from '../src/content/bombard.ts'
-import { bolt, outposts, siteTactics, strongholds } from '../src/content/buildings.ts'
+import { buildingCatalogs, reserveTicks, supportRange, bolt, outposts, strongholds } from '../src/content/buildings.ts'
 import { faction, guard, resolveGuard, settlementUnit, troop } from '../src/content/creatures.ts'
-import { unit, unitFor } from '../src/content/units.ts'
-import { abilities, duration } from '../src/progression.ts'
-import { barracksDoor, reserveTicks } from '../src/simulation/guards.ts'
+import { ground } from '../src/content/ground.ts'
+import { siteTactics } from '../src/content/battle-rules.ts'
+import { unit, unitCatalogs, unitFor } from '../src/content/units.ts'
+import { fireArrows, duration } from '../src/content/battle-rules.ts'
+import { createBattleHorde } from '../src/simulation/battle-horde.ts'
+import * as defenses from '../src/simulation/defenses.ts'
+import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createSiteTactics } from '../src/simulation/site-tactics.ts'
-import { healing, repairInterval, supportRange } from '../src/simulation/support.ts'
+import { repairInterval } from '../src/simulation/support.ts'
 import { center, tile } from '../src/terrain.ts'
 import { isVictory, recruitDoor, stepMs } from '../src/world.ts'
 
@@ -62,7 +66,7 @@ test('demolishing barracks on deployment tick cancels the reserve, but a deploye
 test('a crowded door holds the recruit inside', () => {
   const horde = createHorde({ ...camp, towers: [{ ...barracks, maxHp: 100 }] }, 3)
   advance(horde, reserveTicks - 1)
-  horde.spawn(barracksDoor(barracks, guard.body.radius))
+  horde.spawn(recruitDoor('humans', barracks, guard.body.radius))
   assert.equal(advance(horde, 30).guards[0].hp, 0)
 })
 
@@ -71,10 +75,10 @@ test('a mill holds one trained worker while its door is blocked and deploys as s
   const creature = settlementUnit('demons', unit.worker)
   const home = { x: 30, y: 75, creature, reserveFor: 0 }
   const horde = createHorde({ ...field, race: 'demons', towers: [mill], guards: [home] }, 1)
-  const { ticks } = outposts.mill.recruit
+  const { ticks } = buildingCatalogs.demons.outposts.mill[0].recruit
   assert.deepEqual(horde.snapshot().training, [ticks])
   advance(horde, ticks - 1)
-  const door = recruitDoor(mill, creature.body.radius)
+  const door = recruitDoor('demons', mill, creature.body.radius)
   horde.spawn({ x: door.x, y: door.y + 2 })
   const waiting = advance(horde, 1)
   assert.equal(waiting.guards[0].hp, 0)
@@ -137,7 +141,7 @@ test('a field cauldron slows ground troops only on the marked entry flank, while
 })
 
 test('the first burn pulse marks the ignition flank even after a refresh from the opposite side', () => {
-  const { interval, damage } = abilities.fireArrows
+  const { interval, damage } = fireArrows
   const cauldron = { kind: 'mill', x: 0, y: 0, maxHp: 640, material: 'wood' }
   for (const side of [-1, 1]) {
     const horde = createHorde({ ...field, race: 'demons', playerRace: 'humans', towers: [cauldron],
@@ -239,7 +243,7 @@ test('the garrison leads a road runner through staggered cinder, Ashbow and Hast
     behavior: { ...ashbow.behavior, aggro: 0, leash: 0 },
   }
   const width = 648, height = 432
-  const terrain = { cells: Array(width * height / tile ** 2).fill('grass'),
+  const terrain = { cells: Array(width * height / tile ** 2).fill(ground.grass),
     trail: Array.from({ length: 31 }, (_, i) => ({ x: (i - 15) * tile, y: 0 })) }
   const towers = [{ kind: 'mill', x: 0, y: 0, maxHp: 640, material: 'wood', garrison: { range: 50, shots: 1, reloadTicks: 30 } }]
   const horde = createHorde({ ...field, race: 'demons', playerRace: 'humans', width, height, terrain, towers,
@@ -280,7 +284,7 @@ test('the garrison leads a road runner through staggered cinder, Ashbow and Hast
 test('overlapping cinder patches last until the latest live expiry', () => {
   const towers = [{ kind: 'mill', x: 0, y: 0, maxHp: 640 }, { kind: 'mill', x: -65, y: 0, maxHp: 640 }]
   const hp = towers.map(tower => tower.maxHp)
-  const tactics = createSiteTactics({ ...field, race: 'demons', towers }, towers, hp)
+  const tactics = createSiteTactics(resolveBattleInput({ ...field, race: 'demons', towers }, unitCatalogs.humans, []), towers, hp)
   tactics.damaged(0, 1, -22, 0, undefined)
   tactics.damaged(1, 5, -43, 0, undefined)
   const start = siteTactics.cinderTicks
@@ -297,7 +301,7 @@ test('a Hookwing flies over cinders at full speed and takes the ordinary garriso
   const level = { ...field, race: 'demons', playerRace: 'demons', width: 648, height: 432, towers }
   const cells = Array.from({ length: level.width * level.height / tile ** 2 }, (_, i) => {
     const { x, y } = center(level, i)
-    return (x === -54 || x === -42) && Math.abs(y) < 60 ? 'water' : 'grass'
+    return (x === -54 || x === -42) && Math.abs(y) < 60 ? ground.water : ground.grass
   })
   const horde = createHorde({ ...level, terrain: { cells, trail: [] } }, 1)
   horde.select(unit.archerElite)
@@ -385,10 +389,25 @@ test('Abbey and Ash shrine each intercept one lethal blow to a linked defender',
   }
 })
 
+test('a resolved outpost ward absorbs one lethal hit to a starting guard', () => {
+  const creature = resolveGuard(1, 100, 29)
+  const towers = [{ kind: 'arsenal', x: 110, y: 0, maxHp: 120 }]
+  const guards = [{ x: 0, y: 0, creature: { ...creature, behavior: { ...creature.behavior, aggro: 0 } } }]
+  const level = resolveBattleInput({ ...field, towers, guards, roster: [unit.archerElite] }, unitCatalogs.humans, [unit.archerElite])
+  const horde = createBattleHorde({ ...level, sites: [{ ...level.sites[0], tactic: 'ward' }] }, 1, defenses)
+  assert.deepEqual(horde.snapshot().siteEffects, [{ kind: 'ward', site: 0, guard: 0, until: Infinity }])
+  horde.spawn({ x: -70, y: 0 })
+  const blocked = advance(horde, 26)
+  assert.equal(blocked.guards[0].hp, creature.body.maxHp)
+  assert.equal(blocked.deflections.length, 1)
+  assert.deepEqual(blocked.siteEffects, [])
+  assert.equal(advance(horde, 60).guards[0].hp, 0)
+})
+
 test('a recruit marches from the barracks to its post, and a fallen one is trained again in the same slot', () => {
   const horde = createHorde({ ...camp, towers: [{ ...barracks, maxHp: 100 }] }, 3)
   const [first] = advance(horde, reserveTicks).guards
-  const door = barracksDoor(barracks, guard.body.radius)
+  const door = recruitDoor('humans', barracks, guard.body.radius)
   assert.deepEqual([first.x, first.y, first.spawnedAt], [door.x, door.y, reserveTicks])
   const [posted] = advance(horde, 150).guards
   assert.deepEqual([posted.x, posted.y], [reserve.x, reserve.y])
@@ -517,6 +536,32 @@ test('Arsenal and Wrath vault telegraph one recovery charge with a live source i
   }
 })
 
+test('an Arsenal stays spent when a charged guard’s reserve returns before the charge expires', () => {
+  const infantry = settlementUnit('humans', unit.infantry)
+  const creature = { ...infantry, body: { ...infantry.body, maxHp: 1, speed: 0 } }
+  const towers = [{ ...barracks, maxHp: 120 }, { kind: 'arsenal', x: 110, y: 0, maxHp: 120 }]
+  const door = recruitDoor('humans', towers[0], creature.body.radius)
+  const guards = [{ ...door, creature, reserveFor: 0 }]
+  const level = resolveBattleInput({ ...field, towers, guards, roster: [unit.infantry] }, unitCatalogs.humans, [unit.infantry])
+  const horde = createBattleHorde({
+    ...level, towerRules: [{ ...level.towerRules[0], recruitTicks: 3 }, level.towerRules[1]],
+  }, 1, defenses)
+  assert.equal(advance(horde, 3).guards[0].spawnedAt, 3)
+  horde.spawn({ x: door.x, y: door.y + 11 })
+  const until = 4 + siteTactics.chargeTicks
+  assert.deepEqual(advance(horde, 1).siteEffects, [{ kind: 'charge', site: 1, guard: 0, until }])
+  let frame = horde.snapshot()
+  while (frame.guards[0].hp && frame.tick < 20) frame = advance(horde, 1)
+  assert.equal(frame.guards[0].hp, 0)
+  horde.erase({ x: frame.data[0], y: frame.data[1] })
+  assert.equal(advance(horde, 3).guards[0].spawnedAt, frame.tick + 3)
+  horde.spawn({ x: door.x, y: door.y + 11 })
+  const fresh = advance(horde, 1)
+  assert.equal(fresh.guards[0].attackTick, 0)
+  assert.ok(fresh.tick < until)
+  assert.deepEqual(fresh.siteEffects, [{ kind: 'spentCharge', site: 1, until }])
+})
+
 test('a barracks boosts nearby defenders at impact while it is standing', () => {
   const creature = settlementUnit('humans', unit.infantry)
   const { impactTick, damage } = creature.powers[0]
@@ -539,7 +584,7 @@ test('a deployed hospital medic can reach and heal an ally after the hospital fa
   const ally = settlementUnit('humans', unit.greatsword)
   const guards = [{ x: 104, y: 60, creature: ally }, { x: 0, y: 60, creature: medic, reserveFor: 0 }]
   const horde = createHorde({ ...field, race: 'humans', towers: [hospital], guards }, 1)
-  const deployed = advance(horde, outposts.hospital.recruit.ticks)
+  const deployed = advance(horde, buildingCatalogs.humans.outposts.hospital[0].recruit.ticks)
   assert.equal(deployed.guards[1].hp, medic.body.maxHp)
   horde.spawn({ x: -36, y: 0 })
   horde.select(troop.archer)
@@ -569,7 +614,7 @@ test('a hospital heals wounded guards within range until it falls', () => {
   }
   const [hurt, healed, pulses, hits] = heal(150)
   assert.equal(pulses, 1)
-  assert.equal(healed, Math.min(400, hurt - hits + healing))
+  assert.equal(healed, Math.min(400, hurt - hits + buildingCatalogs.humans.outposts.hospital[0].support.amount))
   const [wounded, untreated, none, more] = heal(300)
   assert.equal(none, 0)
   assert.equal(untreated, wounded - more)

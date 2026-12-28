@@ -1,12 +1,12 @@
-import type { UnitId } from '../content/units.ts'
+import type { UnitSlot } from '../content/units.ts'
 import type { Roster } from '../progression.ts'
 import { infoButton } from './info-button.ts'
 import './army-picker.css'
 
 export function renderArmy(list: HTMLElement, roster: Roster,
-  display: (tool: UnitId) => { name: string, icon: HTMLCanvasElement },
-  select: (tool: UnitId) => void, inspect: (tool: UnitId) => void): ReadonlyMap<UnitId, HTMLButtonElement> {
-  const buttons = new Map<UnitId, HTMLButtonElement>()
+  display: (tool: UnitSlot) => { name: string, icon: HTMLCanvasElement },
+  select: (tool: UnitSlot) => void, inspect: (tool: UnitSlot) => void): ReadonlyMap<UnitSlot, HTMLButtonElement> {
+  const buttons = new Map<UnitSlot, HTMLButtonElement>()
   list.replaceChildren(...roster.map(tool => {
     const button = document.createElement('button')
     button.className = 'panel'

@@ -1,5 +1,5 @@
 import { bombard } from '../content/bombard.ts'
-import { abilities } from '../progression.ts'
+import { lastBlast } from '../content/battle-rules.ts'
 import { projection, type CombatEffect } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import type { pixels } from './pixels.ts'
@@ -49,7 +49,7 @@ function burningArrow({ ctx, canvas, oval, box, line }: Brush, dir: number, fram
 
 function explosion({ ctx, oval, line, box }: Brush, frame: number) {
   const t = frame / (blast.frames - 1)
-  const radius = abilities.lastBlast.radius
+  const radius = lastBlast.radius
   const reach = radius * Math.min(1, (frame + 1) / 3)
   ctx.globalAlpha = Math.min(1, 1.15 - t)
   oval(0, 0, Math.round(reach), Math.round(reach * projection), '#ff812641')

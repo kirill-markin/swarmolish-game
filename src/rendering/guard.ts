@@ -1,6 +1,6 @@
 import type { Race, Tier } from '../content/races.ts'
 import { head } from './crests.ts'
-import type { Power } from '../content/units.ts'
+import { actionFrame, type Power } from '../content/units.ts'
 import { projection, type GuardSnapshot } from '../world.ts'
 import { cleave, glowing, greatsword, silver } from './greatsword.ts'
 import { idlePose } from './idle.ts'
@@ -29,32 +29,33 @@ export function armorRow(frame: number) {
   return { v, height }
 }
 
-export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 'runPhase' | 'attackTick'>, attack: Pick<Power, 'impactTick'>, tick: number) {
+export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 'runPhase' | 'attackTick'>, attack: Power, tick: number) {
   const { attackTick, runPhase } = state
   if (attackTick < 0) {
     if (runPhase >= 0) return 2 + Math.floor(runPhase / 3)
     const pose = idlePose(state.x, state.y, state.idleTicks)
     return pose ? 14 + pose : Math.floor(tick / 19) % 2
   }
-  const age = attackTick - attack.impactTick
+  const contact = actionFrame(attack)
+  const age = attackTick - contact
   if (age < 0) {
     if (age >= -2) return 11
     if (age >= -4) return 10
-    const t = attackTick / attack.impactTick
+    const t = attackTick / contact
     return t < .2 ? 6 : t < .4 ? 7 : t < .65 ? 8 : 9
   }
   return age < 3 ? 12 : age < 8 ? 13 : age < 14 ? 14 : 0
 }
 
 export const heads = { u: armor.u, v: armorRow(armor.frames).v, size: 56 }
-export function headFrame(angle: number, frame: number, directions: number) {
+export function headFrame(angle: number, frame: number, tier: Tier, directions: number) {
   const [, lift, lean] = poses[frame]
   const look = angle + (frame === 15 ? .35 : frame === 16 ? .75 : 0)
   const d = (Math.round(look * directions / (2 * Math.PI)) + directions) % directions
   return {
     x: Math.round(Math.cos(angle) * lean) + Math.round(Math.cos(angle) * 2) - heads.size / 2,
     y: Math.round(Math.sin(angle) * lean * projection) - 41 - lift - 30,
-    u: heads.u + d * heads.size, v: heads.v, size: heads.size,
+    u: heads.u + d * heads.size, v: heads.v + tier * heads.size, size: heads.size,
   }
 }
 
@@ -144,14 +145,17 @@ function pose(brush: Brush, angle: number, frame: number, race: Race) {
   for (const s of [-near, near]) if (!behind(s)) arm(s)
 }
 
-export function paintSquires(brush: Brush, directions: number, race: Race) {
+export function paintGuards(brush: Brush, directions: number, race: Race) {
   const { ctx } = brush
   for (let d = 0; d < directions; d++) {
     const angle = d * 2 * Math.PI / directions
-    head(brush, race, 0, heads.u + d * heads.size + heads.size / 2, heads.v + 30, Math.cos(angle), Math.sin(angle))
+    for (const tier of [0, 1, 2] as const) {
+      head(brush, race, tier, heads.u + d * heads.size + heads.size / 2, heads.v + tier * heads.size + 30, Math.cos(angle), Math.sin(angle))
+    }
     for (let frame = 0; frame < poses.length; frame++) {
+      const { v } = armorRow(frame)
       ctx.save()
-      ctx.translate(armor.u + (d + 0.5) * armor.width, armorRow(frame).v + armor.feet)
+      ctx.translate(armor.u + (d + 0.5) * armor.width, v + armor.feet)
       pose(brush, angle, frame, race)
       ctx.restore()
     }

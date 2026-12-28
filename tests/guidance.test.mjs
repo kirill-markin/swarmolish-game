@@ -2,19 +2,20 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { nextScreenKey } from '../src/campaign-save.ts'
+import { materialId } from '../src/content/materials.ts'
 import { bombard } from '../src/content/bombard.ts'
 import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { enclose, span } from '../src/fort.ts'
-import { battlefield, createKingdom } from '../src/generation/campaign.ts'
-import { generateLevel } from '../src/generation/level.ts'
+import { createKingdom } from '../src/generation/campaign.ts'
+import { battlefield, generateLevel } from '../src/generation/level.ts'
 import { objectives } from '../src/battle-counts.ts'
 import { lineHint, needsBattleUi } from '../src/battle-objectives.ts'
 import { battleHint, supportAdviceChanged } from '../src/guidance.ts'
 import { armyFor, plans, siegeRecruit } from '../src/progression.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { siteMaterial } from '../src/world.ts'
+import { siteMaterial, towerSpec } from '../src/world.ts'
 
 const level = {
   seed: 42, version: 4, number: 10, width: 720, height: 480,
@@ -30,7 +31,7 @@ const level = {
 const infantry = armyFor(plans.humans, [{ kind: 'unit', troop: unit.infantry }])
 
 test('the capital requests deferred UI only after learning a spell', () => {
-  const kingdom = createKingdom(42)
+  const kingdom = createKingdom(42, 2)
   const capital = battlefield(kingdom, kingdom.capital)
   const recruits = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
   for (const [faction, spell] of [['humans', 'haste'], ['demons', 'fury']]) {
@@ -176,7 +177,7 @@ test('the first bombard hint names a melee recruit that can destroy it from insi
   const map = generateLevel(42, 4)
   const tower = map.towers[0]
   const index = map.buildings.length
-  assert.equal(siteMaterial(map, index), 'wood')
+  assert.equal(siteMaterial(map, index), materialId.wood)
   const recruits = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
   for (const plan of Object.values(plans)) {
     const army = armyFor(plan, recruits)
@@ -207,12 +208,12 @@ function drawAround(horde, tower) {
 
 test('the siege recruit can demolish the first masonry watchtower, and guidance names it before and after the tower falls', () => {
   const map = generateLevel(42, 6)
-  const towerIndex = map.towers.findIndex(site => site.kind === 'watchtower')
+  const towerIndex = map.towers.findIndex(site => towerSpec(map.race, site).countsAs === 'watchtower')
   const index = map.buildings.length + towerIndex
-  assert.equal(siteMaterial(map, index), 'brick')
+  assert.equal(siteMaterial(map, index), materialId.brick)
   const recruits = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
-  const rewards = [...recruits, siegeRecruit(5, recruits)]
   for (const plan of Object.values(plans)) {
+    const rewards = [...recruits, siegeRecruit(plan.catalog, 5, recruits)]
     assert.ok(needsBattleUi(map, plan.race, rewards))
     const army = armyFor(plan, rewards)
     const horde = createHorde({ ...map, ...army }, 1)

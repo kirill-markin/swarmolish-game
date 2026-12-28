@@ -1,4 +1,4 @@
-import { radius } from '../world.ts'
+import { radius } from '../world-core.ts'
 
 const spacing = 2 * radius
 const cell = (position: number) => Math.floor(position / spacing)

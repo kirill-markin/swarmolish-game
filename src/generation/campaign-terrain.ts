@@ -1,3 +1,4 @@
+import { climateBands } from '../content/biomes.ts'
 import { interpolate } from '../contour.ts'
 import type { random } from '../random.ts'
 import type { Point } from '../world.ts'
@@ -5,6 +6,7 @@ import { campaignRelief, identity, siteName, type Location } from './campaign-ba
 import { shore } from './road-path.ts'
 
 export function campaignTerrain(seed: number) {
+  const bands = climateBands()
   const { height, river, sample, smooth } = campaignRelief(seed)
   const turn = seed & 1 ? 1 : -1
   function climate(x: number, y: number) {
@@ -32,16 +34,23 @@ export function campaignTerrain(seed: number) {
     return warmth + terrain * (1 - (warmth / .6) ** 2)
   }
 
-  return { seed, heat, height, river, forest }
+  function biomeAtHeat(warmth: number) {
+    for (let i = bands.length - 1; i > 0; i--) {
+      if (warmth > bands[i].heatAbove) return bands[i]
+    }
+    return bands[0]
+  }
+
+  return { seed, bands, biomeAtHeat, heat, height, river, forest }
 }
 
 export type CampaignTerrain = ReturnType<typeof campaignTerrain>
 
-export function describeSite({ heat, height, river, forest }: CampaignTerrain,
+export function describeSite({ biomeAtHeat, heat, height, river, forest }: CampaignTerrain,
   col: number, row: number, { x, y }: Point, seed: number, difficulty: number, kind: Location['kind'],
   roll: ReturnType<typeof random>): Location {
-  const biome = heat(x, y, height(x, y), river(x, y), forest(x, y)) > 0 ? 'inferno' : 'grassland'
-  const race = biome === 'inferno' ? 'demons' : 'humans'
-  const name = siteName(biome, roll)
+  const { id: biome, occupant: race, placeNames } =
+    biomeAtHeat(heat(x, y, height(x, y), river(x, y), forest(x, y)))
+  const name = siteName(placeNames, roll)
   return { id: identity(col, row), col, row, x, y, seed, name, race, biome, difficulty, kind }
 }

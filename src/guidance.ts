@@ -1,11 +1,12 @@
 import { fireArrowBurn, resolveDamage } from './content/matchups.ts'
-import { unit, unitFor, wallAttack } from './content/units.ts'
-import { races } from './content/races.ts'
+import { unitCatalogs, unitFor, type UnitDefinition } from './content/units.ts'
+import type { Support } from './content/buildings.ts'
+import { materialFor, type MaterialCombat } from './content/materials.ts'
 import type { armyFor } from './progression.ts'
-import { repairAllowance, supportingTower } from './simulation/support.ts'
-import type { objectives } from './battle-counts.ts'
+import { guardReceivesSupport, repairAllowance, supportingTower } from './simulation/support.ts'
+import { supportBadge, type objectives } from './battle-counts.ts'
 import type { Hint } from './battle-objectives.ts'
-import { fortMaterial, siteMaterial, type GameSnapshot, type Level } from './world.ts'
+import { fortMaterial, siteMaterial, towerSpec, type GameSnapshot, type Level, type Point } from './world.ts'
 
 export function supportAdviceChanged(previous: GameSnapshot | undefined, frame: GameSnapshot): boolean {
   if (!previous) return false
@@ -23,98 +24,133 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, army: 
   const ranged = roster.find(id => unitFor(race, id).line === 'ranged')
   const bows = ranged !== undefined
   const archer = ranged === undefined ? '' : unitFor(race, ranged).name
-  const melee = unitFor(race, roster.includes(unit.infantry) ? unit.infantry : unit.worker).name
-  const siege = unitFor(race, unit.engineer).name
+  const troops = roster.map(id => unitFor(race, id))
+  const { frontline, starter } = unitCatalogs[race].opening
+  const front = unitFor(race, roster.includes(frontline) ? frontline : starter)
+  const melee = front.name
+  const siege = unitCatalogs[race].order.find(spec => spec.line === 'engineer')
   const hp = frame?.hp ?? [...level.buildings, ...level.towers].map(site => site.maxHp)
-
-  function towerAttacker(kind: 'bombard' | 'watchtower') {
-    const offset = level.buildings.length
-    const index = level.towers.findIndex((tower, i) => (tower.kind ?? 'bombard') === kind && hp[offset + i] > 0)
-    const material = siteMaterial(level, offset + index)
-    if (material === 'wood') return melee
-    if (roster.includes(unit.engineer)) return siege
-    const counter = roster.map(id => unitFor(race, id)).find(({ powers: [power] }) =>
-      power.shape !== 'heal' && resolveDamage(power, material, {}) > 0)
-    return counter?.name
+  const active = () => level.towers.flatMap((tower, i) =>
+    hp[level.buildings.length + i] ? [towerSpec(level.race, tower)] : [])
+  const supportHint = (kind: Support['kind'], index: number, verb: string, detail: string): Hint => ({
+    kind: supportBadge[kind], action: verb + ' the ' + towerSpec(level.race, level.towers[index]).name.toLowerCase(), detail,
+  })
+  const fallback = (kind: Support['kind'], verb: string) => {
+    const index = level.towers.findIndex((tower, i) =>
+      hp[level.buildings.length + i] && towerSpec(level.race, tower).support?.kind === kind)
+    return supportHint(kind, index, verb, 'Draw troops beside it')
   }
   const siteEffects = frame?.siteEffects
-  const charge = arsenal && (siteEffects?.some(effect => effect.kind === 'charge') || level.guards.some((home, i) => {
-    const guard = frame?.guards[i]
-    const available = guard?.hp || (home.reserveFor === undefined ? !frame : hp[level.buildings.length + home.reserveFor])
-    return available && supportingTower(level, hp, 'arsenal', guard?.hp ? guard : home, tower =>
-      !siteEffects?.some(effect => effect.kind === 'spentCharge' && effect.site === level.buildings.length + tower)) >= 0
-  }))
-  if (charge) {
-    return { kind: 'arsenal', action: 'Destroy the arsenal', detail: 'A charged guard recovers faster between attacks' }
+  const modifiers = { siegecraft: abilities.has('siegecraft'), deadeye: abilities.has('deadeye'), fury: army.spells.has('fury') }
+  const fire = abilities.has('fireArrows')
+  const direct = (power: UnitDefinition['powers'][number], material: MaterialCombat) =>
+    power.shape !== 'heal' && resolveDamage(power, material, modifiers) > 0
+  const canDamage = ({ powers }: UnitDefinition, material: MaterialCombat) =>
+    powers.some(power => direct(power, material) || fireArrowBurn(power, material, fire))
+  function towerAttacker(kind: 'bombard' | 'watchtower') {
+    const offset = level.buildings.length
+    const index = level.towers.findIndex((tower, i) => {
+      const spec = towerSpec(level.race, tower)
+      return hp[offset + i] && (kind === 'bombard' ? spec.bombard : spec.countsAs === kind)
+    })
+    if (index < 0) return
+    const material = materialFor(siteMaterial(level, offset + index))
+    if (roster.includes(front.slot) && front.powers.some(power => direct(power, material))) return melee
+    return troops.find(spec => canDamage(spec, material))?.name
   }
-  if (barracks) return { kind: 'barracks', action: 'Raze the barracks', detail: 'Stop reinforcements and weaken nearby attacks' }
-  if (hospital && level.guards.some((home, i) =>
-    (frame ? frame.guards[i].hp : home.reserveFor === undefined)
-    && supportingTower(level, hp, 'hospital', frame?.guards[i] ?? home) >= 0)) {
-    return { kind: 'hospital', action: 'Destroy the hospital', detail: 'Its medics heal nearby guards' }
+  const sourceFor = (kind: Support['kind'], targets: readonly Point[]) => {
+    for (const target of targets) {
+      const source = supportingTower(level, hp, kind, target, i => kind !== 'recovery'
+        || !siteEffects?.some(effect => effect.kind === 'spentCharge' && effect.site === level.buildings.length + i))
+      if (source) return source.index
+    }
+  }
+  const guardTargets = (kind: Exclude<Support['kind'], 'repair'>) => level.guards.flatMap<Point>((home, i) => {
+    if (!guardReceivesSupport(kind, home.creature)) return []
+    const guard = frame?.guards[i]
+    if (guard?.hp) return [guard]
+    if (home.reserveFor === undefined) return frame ? [] : [home]
+    return kind === 'recovery' && hp[level.buildings.length + home.reserveFor] ? [home] : []
+  })
+  if (arsenal) {
+    const charge = siteEffects?.find(effect => effect.kind === 'charge')
+    const index = charge ? charge.site - level.buildings.length : sourceFor('recovery', guardTargets('recovery'))
+    if (index !== undefined) {
+      const charged = towerSpec(level.race, level.towers[index]).tactic === 'charge'
+      return supportHint('recovery', index, 'Destroy', charged ? 'A charged guard recovers faster between attacks' : 'Nearby guards strike faster')
+    }
+  }
+  if (barracks) {
+    const index = sourceFor('attack', guardTargets('attack'))
+    return index === undefined ? fallback('attack', 'Raze') : supportHint('attack', index, 'Raze', 'Weaken nearby attacks')
+  }
+  if (hospital) {
+    const index = sourceFor('heal', guardTargets('heal'))
+    if (index !== undefined) return supportHint('heal', index, 'Destroy', 'Cut off healing for nearby guards')
   }
   if (workshop) {
     const sites = [...level.buildings, ...level.towers]
-    if (sites.some((site, i) => hp[i] && (frame?.repairBudget[i] ?? repairAllowance(site)) > 0
-      && supportingTower(level, hp, 'workshop', site) >= 0)) {
-      return { kind: 'workshop', action: 'Destroy the workshop', detail: 'Cut off nearby repairs' }
-    }
+      .filter((site, i) => hp[i] && (frame?.repairBudget[i] ?? repairAllowance(site)) > 0)
+    const index = sourceFor('repair', sites)
+    if (index !== undefined) return supportHint('repair', index, 'Destroy', 'Cut off nearby repairs')
   }
-  if (arsenal) return { kind: 'arsenal', action: 'Destroy the arsenal', detail: 'Draw troops beside it' }
-  if (workshop) return { kind: 'workshop', action: 'Destroy the workshop', detail: 'Draw troops beside it' }
-  if (hospital) return { kind: 'hospital', action: 'Destroy the hospital', detail: 'Draw troops beside it' }
+  if (arsenal) return fallback('recovery', 'Destroy')
+  if (workshop) return fallback('repair', 'Destroy')
+  if (hospital) return fallback('heal', 'Destroy')
   if (towers) {
     const attacker = towerAttacker('bombard')
     return {
-      action: attacker ? `Draw ${attacker} inside the white ring` : `Recruit ${siege} to break the tower`,
+      action: attacker ? `Draw ${attacker} inside the white ring` : `Recruit ${siege?.name ?? 'siege troops'} to break the tower`,
       detail: 'The tower can’t aim inside the white ring',
     }
   }
-  const specialist = (['menagerie', 'aviary', 'stables'] as const).find(kind => left[kind])
+  const specialist = active().find(site => site.placementOdds !== undefined)
   if (specialist) return {
     kind: 'barracks',
-    action: 'Destroy the ' + races[level.race].buildings[specialist].toLowerCase(),
+    action: 'Destroy the ' + specialist.name.toLowerCase(),
     detail: 'Cut off its reinforcements',
   }
   if (watchtower) {
     const attacker = towerAttacker('watchtower')
     return {
       kind: 'watchtower',
-      action: attacker ? `Draw ${attacker} against the watchtower` : `Recruit ${siege} to break the watchtower`,
+      action: attacker ? `Draw ${attacker} against the watchtower` : `Recruit ${siege?.name ?? 'siege troops'} to break the watchtower`,
       detail: 'Come from all sides. One arrow can fell a soldier',
     }
   }
   if (fort) {
-    const troops = roster.map(id => unitFor(race, id))
-    const wall = { wall: fortMaterial(fort, 'rampart') }
-    const breacher = troops.find(spec => {
-      const attack = wallAttack(spec)
-      return attack && resolveDamage(attack, wall, {}) > 0
-    })
+    const wall = { wall: materialFor(fortMaterial(level.race, fort, 'rampart')) }
+    const breacher = troops.find(spec => spec.movement.kind !== 'flight'
+      && spec.powers.some(power => power.shape === 'single' && resolveDamage(power, wall, modifiers) > 0))
     if (fort.moat && fort.moat !== 'full' && breacher) return {
       action: 'Cross the bridge', detail: `${breacher.name} can also breach the ${fort.moat} flank`,
     }
     if (!fort.moat && breacher) return {
       action: 'Try the gate or a flank', detail: `${breacher.name} can damage the rampart`,
     }
-    const material = siteMaterial(level, fort.keep)
-    const fire = abilities.has('fireArrows')
-    const marksman = troops.find(({ powers: [power] }) => power.shape === 'arrow' &&
-      (fireArrowBurn(power, material, fire) || resolveDamage(power, material, {}) > 0))
-    const detail = marksman
-      ? fireArrowBurn(marksman.powers[0], material, fire)
-        ? 'Use Fire Arrows through the gate to burn the wooden keep'
-        : `Shoot through the gate with ${marksman.name}`
-      : material === 'wood' ? 'Draw melee troops by the gate' : `Use siege troops against the ${material} keep`
+    const material = materialFor(siteMaterial(level, fort.keep))
+    const marksman = troops.find(({ powers }) => powers.some(power => power.shape === 'arrow' && direct(power, material)))
+    const ignites = troops.some(({ powers }) => powers.some(power => fireArrowBurn(power, material, fire)))
+    const attacker = roster.includes(front.slot) && canDamage(front, material) ? front
+      : troops.find(spec => canDamage(spec, material))
+    const appearance = material.art === 'wood' ? 'wooden' : material.art
+    const detail = marksman ? `Shoot through the gate with ${marksman.name}`
+      : ignites ? `Use Fire Arrows through the gate to burn the ${appearance} keep`
+        : attacker?.line === 'engineer' || !attacker ? `Use siege troops against the ${material.art} keep`
+          : attacker === front ? 'Draw melee troops by the gate' : `Draw ${attacker.name} by the gate`
     return { action: fort.moat ? 'Cross the bridge' : 'Use the gate', detail }
   }
   if (level.number === 2 && guards && bows) return { action: `Draw a line with ${archer}`, detail: 'Stay outside the sword’s reach' }
   if (level.number === 6 && keeps) {
-    const masonry = level.buildings.some((_, i) => hp[i] > 0 && siteMaterial(level, i) !== 'wood')
-    if (masonry && roster.includes(unit.engineer)) return {
-      action: `Draw ${siege}`, detail: 'Siege crews can break masonry',
+    const needsSiege = level.buildings.some((_, i) => {
+      if (hp[i] <= 0) return false
+      const material = materialFor(siteMaterial(level, i))
+      return siege && canDamage(siege, material) && !troops.some(spec => spec !== siege && canDamage(spec, material))
+    })
+    if (needsSiege && siege && roster.includes(siege.slot)) return {
+      action: `Draw ${siege.name}`, detail: 'Siege crews can break masonry',
     }
-    if (!masonry && bows) return { action: `Lead with ${melee}`, detail: `Draw ${archer} behind them` }
+    if (!needsSiege && bows) return { action: `Lead with ${melee}`, detail: `Draw ${archer} behind them` }
   }
   if (guards) return { action: 'Surround the guard' + (guards > 1 ? 's' : ''), detail: 'Draw from opposite sides' }
 }

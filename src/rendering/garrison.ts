@@ -1,4 +1,4 @@
-import type { Material } from '../content/buildings.ts'
+import type { MaterialRecipe as Material } from '../content/materials.ts'
 import {
   arch, banner, barrel, chimney, corner, crate, door, face, gabled, log, longhouse, lookout, outlined, pane,
   pennant, planks, roofs, shingles, siteTile, timbered, wallSurface,

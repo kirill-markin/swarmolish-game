@@ -1,5 +1,5 @@
 import type { Race } from '../content/races.ts'
-import { unit, type UnitId } from '../content/units.ts'
+import type { UnitArt } from '../content/units.ts'
 import { ink, light } from './masonry.ts'
 import { idleGestures } from './idle.ts'
 import { ash, brass, ember, leather, steel, teal, type Colors, type Joint, type Model } from './unit-projection.ts'
@@ -10,13 +10,13 @@ const violet = ['#3d325e', '#79649a', '#d2afdf'] as const
 const skin = ['#774b40', '#bf7f58', '#f7c68b'] as const
 const bone = ['#7d514d', '#cc9d76', '#fff0bd'] as const
 
-export type FootId = Exclude<UnitId, typeof unit.fast | typeof unit.flier | typeof unit.legendary | typeof unit.greatsword | typeof unit.greatswordVeteran | typeof unit.greatswordElite>
+export type FootArt = Exclude<UnitArt, 'fast' | 'flier' | 'legendary' | 'guard0' | 'guard1' | 'guard2' | 'veteranGuard' | 'eliteGuard'>
 const uniforms = {
-  [unit.worker]: [linen, ember], [unit.infantry]: [teal, ember], [unit.archer]: [green, violet],
-  [unit.infantryVeteran]: [steel, ash], [unit.archerVeteran]: [green, ash],
-  [unit.infantryElite]: [teal, ember], [unit.archerElite]: [steel, brass],
-  [unit.medic]: [linen, violet], [unit.engineer]: [leather, ash],
-} as const satisfies Record<FootId, readonly [Colors, Colors]>
+  worker: [linen, ember], infantry: [teal, ember], archer: [green, violet],
+  infantryVeteran: [steel, ash], archerVeteran: [green, ash],
+  infantryElite: [teal, ember], archerElite: [steel, brass],
+  medic: [linen, violet], engineer: [leather, ash],
+} as const satisfies Record<FootArt, readonly [Colors, Colors]>
 
 function bow(m: Model, reach: number, side: number, height: number, span: number, drawn: boolean, color: Colors) {
   const grip: Joint = [reach, side, height]
@@ -30,14 +30,14 @@ function bow(m: Model, reach: number, side: number, height: number, span: number
   if (drawn) m.beam(string, [reach + 4, side, height], 1, steel)
 }
 
-export function foot(m: Model, id: FootId, race: Race, height: number, frame: number) {
-  const demon = race === 'demons', worker = id === unit.worker, imp = worker && demon
-  const ranged = id === unit.archer || id === unit.archerVeteran || id === unit.archerElite
-  const veteran = id === unit.infantryVeteran, elite = id === unit.infantryElite
-  const armored = veteran || elite || id === unit.archerElite
-  const engineer = id === unit.engineer, medic = id === unit.medic
+export function foot(m: Model, art: FootArt, race: Race, height: number, frame: number) {
+  const demon = race === 'demons', worker = art === 'worker', imp = worker && demon
+  const ranged = art === 'archer' || art === 'archerVeteran' || art === 'archerElite'
+  const veteran = art === 'infantryVeteran', elite = art === 'infantryElite'
+  const armored = veteran || elite || art === 'archerElite'
+  const engineer = art === 'engineer', medic = art === 'medic'
   const width = imp ? 3 : height * (armored || engineer ? .20 : .16)
-  const cloth = uniforms[id][Number(demon)]
+  const cloth = uniforms[art][Number(demon)]
   const metal = demon ? ash : steel
   const step = frame === 1 ? height * .13 : frame === 3 ? -height * .13 : 0
   const strike = frame === 6 ? 1 : frame === 7 ? .5 : 0
@@ -90,13 +90,13 @@ export function foot(m: Model, id: FootId, race: Race, height: number, frame: nu
   if (imp) m.beam([-1, 0, 4], [-7, -near * 2, 3], 2, ember)
   if (imp) m.beam([-7, -near * 2, 3], [-9, -near * 2, 9], 2, ember)
   if (ranged) {
-    const pack = id === unit.archer ? 8 : id === unit.archerVeteran ? 13 : 17
-    m.beam([-3, -near * width, shoulder-5], [-5, -near * width, shoulder+pack-7], id === unit.archerElite ? 5 : 3, demon ? bone : leather)
+    const pack = art === 'archer' ? 8 : art === 'archerVeteran' ? 13 : 17
+    m.beam([-3, -near * width, shoulder-5], [-5, -near * width, shoulder+pack-7], art === 'archerElite' ? 5 : 3, demon ? bone : leather)
     for (const side of [-2, 0, 2]) m.beam([-5, -near * width + side, shoulder+pack-9], [-7, -near * width + side, shoulder+pack-4], 1, demon ? ember : brass)
   }
   leg(-near)
   if (m.sin <= 0) gear(-near)
-  if (m.sin < 0 && !imp && (elite || id === unit.archerVeteran || id === unit.infantry)) {
+  if (m.sin < 0 && !imp && (elite || art === 'archerVeteran' || art === 'infantry')) {
     m.plate([[-3, -width, shoulder], [-3, width, shoulder], [-7-step, width, hip-2], [-9-step, -width, hip]], ink, cloth[0])
   }
   if (imp) m.volume([lean, 0, hip + 2], 3, 3, cloth)
@@ -119,7 +119,7 @@ export function foot(m: Model, id: FootId, race: Race, height: number, frame: nu
     for (const sign of [-near, near]) {
       m.beam([lean+glance, headSide+sign * width * .7, head-1], [lean+glance-2, headSide+sign * width, head+(imp ? 5 : sign === near ? 4 : 2)], imp ? 2 : 3, imp ? ember : bone)
     }
-  } else if (id === unit.infantry) {
+  } else if (art === 'infantry') {
     m.beam([lean+glance, headSide, head+3], [-5+glance, headSide, head+4], 2, teal)
   } else if (elite || ranged) {
     m.beam([lean+glance, headSide, head+3], [-3+glance, headSide, head+4], 2, elite ? brass : cloth)
@@ -135,13 +135,13 @@ export function foot(m: Model, id: FootId, race: Race, height: number, frame: nu
   if (imp && (strike || lift)) m.beam([lean, near * width, 5], [hand[0], near * width, 4 + raise], 2, ember)
   if (ranged) {
     const reach = 6 + (frame === 5 || frame === 6 ? 4 : 0), s = near * width * .65, h = shoulder-2+raise
-    if (id === unit.archerElite) {
+    if (art === 'archerElite') {
       m.beam([-3, s, h], [reach+5, s, h], 4, demon ? brass : leather)
       m.beam([reach, s-6, h], [reach, s+6, h], 2, demon ? brass : steel)
       if (demon) m.volume([3, s, h+1], 4, 5, ember)
       else m.beam([reach+4, s-2, h], [reach+4, s+2, h], 2, steel)
     } else {
-      bow(m, reach, s, h, id === unit.archer ? 6 : 11, frame === 5, demon ? bone : brass)
+      bow(m, reach, s, h, art === 'archer' ? 6 : 11, frame === 5, demon ? bone : brass)
     }
   }
   if (medic) {

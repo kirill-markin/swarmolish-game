@@ -1,6 +1,6 @@
 import { workerJob, type Race } from '../content/races.ts'
 import type { unitJob } from '../content/unit-jobs.ts'
-import { unit, unitFor, type UnitId } from '../content/units.ts'
+import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
 import { lazy } from '../lazy.ts'
 import type { Roster } from '../progression.ts'
 import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
@@ -30,12 +30,12 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   const list = picker.querySelector<HTMLElement>('#army-list')!
   const pickerStatus = picker.querySelector<HTMLElement>('#army-status')!
   const closePicker = picker.querySelector<HTMLButtonElement>('#close-army')!
-  let pickerButtons: ReadonlyMap<UnitId, HTMLButtonElement> | undefined
+  let pickerButtons: ReadonlyMap<UnitSlot, HTMLButtonElement> | undefined
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
   slots[0] = 'eraser'
   let selected = 1
-  let overflow: UnitId | undefined
-  let recruit: { kind: UnitId, site: number } | undefined
+  let overflow: UnitSlot | undefined
+  let recruit: { kind: UnitSlot, site: number } | undefined
   let race: Race
   let portraits: Portraits
   let recruitJob: typeof unitJob
@@ -181,7 +181,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     if (document.activeElement === closePicker && active !== undefined && active !== 'eraser') pickerButtons.get(active)?.focus()
   }
 
-  function chooseRecruit(tool: UnitId) {
+  function chooseRecruit(tool: UnitSlot) {
     const index = slots.indexOf(tool)
     if (index >= 0) selectSlot(index)
     else {
@@ -238,15 +238,24 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   window.addEventListener('blur', cancel)
 
   function show(faction: Race, roster: Roster, site: number, icons: Portraits, jobs: typeof unitJob | undefined) {
-    if (!jobs && roster.some(kind => kind !== unit.worker)) throw new Error('Recruit descriptions must load before showing the roster.')
+    if (!jobs && roster.some(kind => kind !== unitCatalogs[faction].opening.starter)) throw new Error('Recruit descriptions must load before showing the roster.')
     cancel()
     bar.inert = true
+    if (race !== faction && race !== undefined) {
+      // The faction can change before the first purchase. Keep the starter's slot assignment.
+      const old = unitCatalogs[race].opening.starter
+      const next = unitCatalogs[faction].opening.starter
+      const index = slots.indexOf(old)
+      if (index >= 0) slots[index] = next
+      if (overflow === old) overflow = next
+      available = [next]
+    }
     if (recruit?.site !== site) recruit = undefined
     for (const kind of roster) {
       if (available.includes(kind)) continue
       const index = slots.indexOf(undefined)
       if (index >= 0) slots[index] = kind
-      if (kind !== unit.worker) recruit = { kind, site }
+      if (kind !== unitCatalogs[faction].opening.starter) recruit = { kind, site }
     }
     portraits = icons
     race = faction

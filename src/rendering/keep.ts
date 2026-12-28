@@ -1,4 +1,4 @@
-import type { Material } from '../content/buildings.ts'
+import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { basalt, hellworks } from './hellworks.ts'
 import { shadowInk } from './lighting.ts'

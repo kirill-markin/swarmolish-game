@@ -1,13 +1,15 @@
-import type { Material } from '../content/buildings.ts'
+import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { basalt } from './hellworks.ts'
 import { shadowInk } from './lighting.ts'
-import { span } from '../fort.ts'
+import { fortProfiles, originalFortProfile } from '../fort.ts'
 import { projection } from '../world.ts'
 import { lookout } from './architecture.ts'
 import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
 import { random } from './pixels.ts'
 import { ring } from './effects.ts'
+
+const { span } = fortProfiles[originalFortProfile]
 
 const stone = ['#d3b99a', '#ad9185', '#edd2a6', '#c4aa92']
 export const wallTile = 64
@@ -82,9 +84,14 @@ function crumble({ box, oval, ctx }: Brush, vertical: boolean, frame: number, ma
   }
 }
 
+const rampartVariants = {
+  wood: { u: 520, wall: wallY - 3 * wallTile, gate: gateY - 3 * wallTile },
+  brick: { u: 520, wall: wallY, gate: gateY },
+  stone: { u: 0, wall: wallY, gate: gateY },
+} as const satisfies Record<Material, { u: number, wall: number, gate: number }>
+
 export function rampartFrames(material: Material) {
-  const shift = material === 'wood' ? -3 * wallTile : 0
-  return { u: material === 'stone' ? 0 : 520, wall: wallY + shift, gate: gateY + shift }
+  return rampartVariants[material]
 }
 
 export function paintRamparts(brush: Brush, race: Race, material: Material) {

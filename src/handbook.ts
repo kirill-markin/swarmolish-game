@@ -1,23 +1,23 @@
 import { unitJob } from './content/unit-jobs.ts'
-import { bombard } from './content/bombard.ts'
-import { outpostSpec } from './content/buildings.ts'
+import { reserveTrainingTicks, type SiteTactic } from './content/buildings.ts'
+import { materialFor } from './content/materials.ts'
 import { defenderUnit, type BattleUnit } from './content/creatures.ts'
 import { bodyClass } from './content/matchups.ts'
-import { races, type BuildingKind, type Race } from './content/races.ts'
-import { unitFor, wallAttack, type UnitId } from './content/units.ts'
+import { races } from './content/races.ts'
+import { unitFor, wallAttack, type UnitSlot } from './content/units.ts'
 import { emblem } from './emblems.ts'
-import { garrisonDamageRows, type Row } from './handbook-damage.ts'
+import { buildingEffectivenessRow, garrisonDamageRows, type Row } from './handbook-damage.ts'
 import type { FieldSubject } from './input/inspect-field.ts'
 import { blockPercent, cooldown, duration, trainUnit, type Ability, type Spell, type armyFor } from './progression.ts'
 import { abilityLabels, spells } from './progression-labels.ts'
 import { portrait, secondsLeft, type Portraits } from './roster.ts'
 import { reachesAir } from './simulation/powers.ts'
-import { siteMaterial, stepMs, type GameSnapshot, type InspectedTroop, type Level, type SiteEffect } from './world.ts'
+import { siteMaterial, siteSpec, stepMs, towerSpec, type GameSnapshot, type InspectedTroop, type Level, type SiteEffect } from './world.ts'
 import './handbook.css'
 
 export { contextualDamageRows } from './handbook-damage.ts'
 
-export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitId | 'eraser' } | { kind: 'spell', spell: Spell }
+export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitSlot | 'eraser' } | { kind: 'spell', spell: Spell }
 type HandbookContext = Readonly<{
   level: Level
   army: ReturnType<typeof armyFor>
@@ -31,8 +31,8 @@ type Card = Readonly<{
   icon?: string | HTMLCanvasElement
   rows: readonly Row[]
 }>
-type UnitStats = Pick<BattleUnit, 'body' | 'movement' | 'powers' | 'structureRange'>
-type UnitEntry = Readonly<{ id: UnitId, race: Level['race'], side: 'player' | 'settlement', stats: UnitStats }>
+type UnitStats = Pick<BattleUnit, 'body' | 'movement' | 'powers' | 'structureRangeBonus'>
+type UnitEntry = Readonly<{ id: UnitSlot, race: Level['race'], side: 'player' | 'settlement', stats: UnitStats }>
 export type ContextualDamageRows = (entry: UnitEntry, context: HandbookContext) => readonly Row[]
 
 const number = (value: number) => String(Math.round(value * 100) / 100)
@@ -44,34 +44,37 @@ const speed = (perTick: number) => distance(perTick * 1000 / stepMs) + '/s'
 function unitRows(entry: UnitEntry): Row[] {
   const { id, race, side, stats } = entry
   const base = unitFor(race, id)
-  const [original] = base.powers
-  const [power] = stats.powers
   const compare = (start: string, actual: string) => start === actual ? actual
     : `${start} → ${actual} ${side === 'player' ? 'trained' : 'here'}`
   const rows: Row[] = [
     ['Max HP', compare(number(base.body.maxHp), number(stats.body.maxHp))],
     ['Body class', bodyClass(stats.body) === 'armored' ? 'Armored' : 'Light'],
     ['Movement', `${stats.movement.kind} · ${compare(speed(base.body.speed), speed(stats.body.speed))}`],
-    [power.shape === 'heal' ? 'Healing range' : 'Attack range', compare(distance(original.trigger), distance(power.trigger))],
-    [power.shape === 'heal' ? 'Heal interval' : 'Attack interval', compare(interval(original.ticks), interval(power.ticks))],
   ]
-  if (power.shape === 'heal') {
-    rows.push(['Damage', 'None'], ['Healing per cast', number(power.amount) + ' HP'])
-  } else {
-    rows.push(['Targets', reachesAir(power, stats.movement) ? 'Ground and airborne' : 'Ground only'])
-    rows.push(['Nominal damage per hit', compare(number(original.shape === 'heal' ? 0 : original.damage), number(power.damage))])
-    const wall = side === 'player' && wallAttack(stats)
-    const originalWall = wall && wallAttack(base)
-    if (wall && originalWall) {
-      rows.push(['Nominal wall damage', compare(number(originalWall.wallDamage), number(wall.wallDamage))])
-    }
-    if (power.shape === 'arrow') rows.push(['Minimum range', distance(power.minRange)])
-    if (stats.structureRange !== undefined && stats.structureRange !== power.trigger) {
-      rows.push(['Range vs buildings', compare(distance(original.trigger), distance(stats.structureRange))])
-    }
-    if (power.shape === 'forwardCircle') {
-      rows.push(['Sweep radius', compare(distance(original.shape === 'forwardCircle' ? original.areaRadius : 0), distance(power.areaRadius))])
-      if (power.counter) rows.push(['Against troops attacking at impact', `×${number(power.counter)} nominal damage`])
+  for (const [index, power] of stats.powers.entries()) {
+    const original = base.powers[index] ?? power
+    if (stats.powers.length > 1) rows.push([`Power ${index + 1}`, power.shape === 'heal' ? 'Heal'
+      : power.shape === 'arrow' ? 'Shot' : power.shape === 'forwardCircle' ? 'Sweep' : 'Strike'])
+    rows.push(
+      [power.shape === 'heal' ? 'Healing range' : 'Attack range', compare(distance(original.trigger), distance(power.trigger))],
+      [power.shape === 'heal' ? 'Heal interval' : 'Attack interval', compare(interval(original.ticks), interval(power.ticks))],
+    )
+      if (power.shape === 'heal') {
+      rows.push(['Damage', 'None'], ['Healing per cast', number(power.amount) + ' HP'])
+    } else {
+      rows.push(['Targets', reachesAir(power, stats.movement) ? 'Ground and airborne' : 'Ground only'])
+      rows.push(['Nominal damage per hit', compare(number(original.shape === 'heal' ? 0 : original.damage), number(power.damage))])
+      if (side === 'player' && stats.movement.kind !== 'flight' && power.shape === 'single' && power.wallDamage > 0) {
+        rows.push(['Nominal wall damage', compare(number(original.shape === 'single' ? original.wallDamage : 0), number(power.wallDamage))])
+      }
+      if (power.shape === 'arrow') rows.push(['Minimum range', distance(power.minRange)])
+      if (power.shape === 'arrow' && stats.structureRangeBonus) {
+        rows.push(['Range vs buildings', compare(distance(original.trigger), distance(power.trigger + stats.structureRangeBonus))])
+      }
+      if (power.shape === 'forwardCircle') {
+        rows.push(['Sweep radius', compare(distance(original.shape === 'forwardCircle' ? original.areaRadius : 0), distance(power.areaRadius))])
+        if (power.counter) rows.push(['Against troops attacking at impact', `×${number(power.counter)} nominal damage`])
+      }
     }
   }
   if (side === 'player') {
@@ -80,11 +83,11 @@ function unitRows(entry: UnitEntry): Row[] {
   return rows
 }
 
-function troopCard(tool: UnitId, context: HandbookContext, extraDamage: ContextualDamageRows | undefined, live?: InspectedTroop): Card {
+function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: ContextualDamageRows | undefined, live?: InspectedTroop): Card {
   const { army, snapshot, portraits } = context
   const race = army.playerRace
   const base = unitFor(race, tool)
-  const stats = snapshot.unitSpecs?.player[tool] ?? trainUnit(race, tool, army.upgrades)
+  const stats = snapshot.unitSpecs?.player[tool] ?? trainUnit(base, army.upgrades)
   const entry: UnitEntry = { id: tool, race, side: 'player', stats }
   const rows = unitRows(entry)
   if (live) {
@@ -97,9 +100,8 @@ function troopCard(tool: UnitId, context: HandbookContext, extraDamage: Contextu
   }
 
   const relevant: Ability[] = ['reserves']
-  const [power] = stats.powers
-  if (power.shape !== 'heal') relevant.push('siegecraft')
-  if (power.shape === 'arrow') relevant.push('multishot', 'deadeye')
+  if (stats.powers.some(power => power.shape !== 'heal')) relevant.push('siegecraft')
+  if (stats.powers.some(power => power.shape === 'arrow')) relevant.push('multishot', 'deadeye')
   if (wallAttack(stats)) relevant.push('sappers')
   if (base.line === 'infantry') {
     relevant.push('shieldWall', 'lastBlast')
@@ -121,7 +123,7 @@ function defenderCard(index: number, context: HandbookContext, extraDamage: Cont
   const { id, race, name } = stats
   const entry: UnitEntry = { id, race, side: 'settlement', stats }
   const assignment = reserveFor === undefined ? patrol ? 'Patrol' : 'Starting post'
-    : `Recruited at ${races[level.race].buildings[level.towers[reserveFor].kind ?? 'bombard']}`
+    : `Recruited at ${towerSpec(level.race, level.towers[reserveFor]).name}`
   const rows: Row[] = [['Current HP', number(guard.hp)], ['Assignment', assignment], ...unitRows(entry)]
   if (stats.movement.kind === 'flight') rows.push(['Position', guard.airborne ? 'Airborne' : 'On the ground'])
   for (const effect of snapshot.siteEffects ?? []) {
@@ -144,7 +146,7 @@ function spellCard(spell: Spell, snapshot: GameSnapshot): Card {
   }
 }
 
-const siteJobs: Record<BuildingKind, string | Record<Race, string>> = {
+const siteJobs = {
   hut: 'A small stronghold with a slow garrison.',
   manor: 'After the first damaging hit, an orange burst above the roof warns of a one-time reprisal. A Bridge Bell ram can suppress the upcoming volley.',
   abbey: 'Can ward a nearby starting defender against one lethal blow. Matching shield marks show the protected guard and the source. Destroy the source to remove the ward.',
@@ -174,55 +176,68 @@ const siteEffectLabels: Record<SiteEffect['kind'], string> = {
   spentCharge: 'Charge inactive',
 }
 
-function siteCard(index: number, { level, snapshot }: HandbookContext): Card {
+function siteCard(index: number, { level, snapshot, army }: HandbookContext): Card {
   const towerIndex = index - level.buildings.length
   const tower = level.towers[towerIndex]
   const site = tower ?? level.buildings[index]
-  const kind = tower ? tower.kind ?? 'bombard' : level.buildings[index].kind ?? 'keep'
+  const spec = siteSpec(level, index)
   const race = races[level.race]
-  const material = siteMaterial(level, index)
-  const job = siteJobs[kind]
-  const description = typeof job === 'string' ? job : job[level.race]
+  const material = materialFor(siteMaterial(level, index))
+  const tacticJobs: Record<SiteTactic, string> = {
+    ward: siteJobs.abbey, volley: siteJobs.manor, charge: siteJobs.arsenal,
+    gust: siteJobs.mill.humans, cinders: siteJobs.mill.demons,
+  }
+  const support = 'support' in spec ? spec.support : undefined
+  const battery = 'bombard' in spec ? spec.bombard : undefined
+  const description = spec.tactic ? tacticJobs[spec.tactic]
+    : battery ? siteJobs.bombard : support?.kind === 'attack' ? siteJobs.barracks
+      : support?.kind === 'heal' ? siteJobs.hospital : support?.kind === 'repair' ? siteJobs.workshop
+        : support?.kind === 'recovery' ? 'Nearby defenders recover faster between attacks.'
+          : 'countsAs' in spec && spec.countsAs ? siteJobs[spec.countsAs]
+            : 'durability' in spec && spec.art === 'keep' ? siteJobs.keep : siteJobs.hut
   const rows: Row[] = [
     ['HP', `${number(snapshot.hp[index])} / ${number(site.maxHp)}`],
-    ['Material', material],
-    ['Effective attacks', material === 'wood'
-      ? 'Blades, siege attacks and heavy bolts. Learned Fire Arrows can ignite wood.'
-      : 'Use siege attacks. Blades and arrows bounce off.'],
+    ['Material', material.art],
+    buildingEffectivenessRow(material, army.playerRace),
   ]
   if (level.fort?.keep === index) rows.push(['Fortifications', 'The remaining walls collapse when this stronghold falls.'])
   const effect = snapshot.siteEffects?.find(effect => effect.site === index)
   if (effect) rows.push(['Field effect', siteEffectLabels[effect.kind]])
-  const { garrison } = site
+  const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
   if (garrison) {
     rows.push(['Garrison', `${garrison.shots} per volley · ${distance(garrison.range)} range · every ${interval(garrison.reloadTicks)}`],
       ['Garrison targets', 'Ground and airborne'], ...garrisonDamageRows())
   }
-  if (kind === 'bombard') {
-    rows.push(['Shell range', `${number(bombard.minRange)}–${distance(bombard.range)}`], ['Blast radius', distance(bombard.blastRadius)],
-      ['Shell damage', number(bombard.damage)], ['Reload', interval(bombard.reloadTicks)])
+  if (battery) {
+    rows.push(['Shell range', `${number(battery.minRange)}–${distance(battery.range)}`], ['Blast radius', distance(battery.blastRadius)],
+      ['Shell damage', number(battery.damage)], ['Reload', interval(battery.reloadTicks)])
   }
 
   if (tower) {
-    const { recruit, support } = outpostSpec(tower.kind)
+    const training = reserveTrainingTicks(towerSpec(level.race, tower), level.reserveTicks?.[towerIndex])
     const reserve = level.guards.findIndex(home => home.reserveFor === towerIndex)
-    if (recruit && reserve >= 0) {
+    if (training && reserve >= 0) {
       const defender = defenderUnit(level.guards[reserve].creature, level.race)
       const ticks = snapshot.training[reserve]
       const status = ticks === 0 ? 'Deployed' : ticks === -1 ? 'Waiting for a clear exit' : `Training · ${secondsLeft(ticks)} s left`
-      rows.push(['Recruit', defender.name], ['Training time', interval(recruit.ticks)], ['Production', status],
+      rows.push(['Recruit', defender.name], ['Training time', interval(training)], ['Production', status],
         ['Replacement', 'Trains one replacement after a loss. A deployed defender fights on if this site falls.'])
     }
     if (support) rows.push(['Support range', distance(support.range)])
   }
 
-  return { name: race.buildings[kind], category: `${race.name} · Building`, description, rows }
+  return { name: spec.name, category: `${race.name} · Building`, description, rows }
 }
 
 function cardFor(subject: HandbookSubject, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
   if (subject.kind === 'spell') return spellCard(subject.spell, context.snapshot)
   if (subject.kind === 'site') return siteCard(subject.index, context)
-  if (subject.kind === 'defender') return defenderCard(subject.index, context, extraDamage)
+  if (subject.kind === 'defender') {
+    const guard = context.snapshot.guards[subject.index]
+    return guard?.hp && (subject.spawnedAt === undefined || guard.spawnedAt === subject.spawnedAt)
+      ? defenderCard(subject.index, context, extraDamage)
+      : { name: 'Defender unavailable', category: 'Settlement defender', description: 'This defender left the battlefield before it paused.', rows: [] }
+  }
   if (subject.kind === 'troop') {
     const live = context.snapshot.inspectedTroop
     return live ? troopCard(live.tool, context, extraDamage, live) : {

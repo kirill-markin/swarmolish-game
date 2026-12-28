@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { archer, guard, infantry, resolveGuard, troop } from '../src/content/creatures.ts'
-import { unit, unitFor, unitOrder } from '../src/content/units.ts'
+import { unit, unitCatalogs, unitFor } from '../src/content/units.ts'
 import { effectTicks, stepMs, stride, troopSpacing } from '../src/world.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { armyFor, baseRanks as base, cooldown, duration, maxRank, plans, upgradeTree } from '../src/progression.ts'
@@ -58,21 +58,21 @@ test('the factions teach different skills and one training rank unlocks the next
 test('all 15 troops can be bought and drawn without replacing earlier ranks', () => {
   for (const plan of Object.values(plans)) {
     let rewards = []
-    const purchases = unitOrder.length - 1 + 8 + 2 + Object.keys(base).length * maxRank
+    const purchases = plan.catalog.order.length - 1 + 8 + 2 + Object.keys(base).length * maxRank
     for (let count = 0; count < purchases; count++) {
       const choices = available(upgradeTree(plan, rewards, 1))
       assert.ok(choices.length)
       for (const reward of choices) {
         if (reward.kind !== 'unit') continue
-        const { previousRank } = unitFor(plan.race, reward.troop)
-        if (previousRank !== null) assert.ok(armyFor(plan, rewards).roster.includes(previousRank))
+        const { requires } = unitFor(plan.race, reward.troop)
+        if (requires !== null) assert.ok(armyFor(plan, rewards).roster.includes(requires))
       }
       const next = prepareArmy(plan, rewards, 1, [choices.at(-1)])
       assert.equal(next.remaining, 0)
       rewards = next.draft
     }
     const army = armyFor(plan, rewards)
-    assert.deepEqual(army.roster, unitOrder)
+    assert.deepEqual(army.roster, plan.catalog.order.map(({ slot }) => slot))
     assert.equal(army.abilities.size, 8)
     assert.equal(army.spells.size, 2)
     assert.ok(Object.values(army.upgrades).every(rank => rank === maxRank))
@@ -83,8 +83,8 @@ test('all 15 troops can be bought and drawn without replacing earlier ranks', ()
       horde.spawn({ x: 120 + 50 * (i % 3), y: 50 * (Math.floor(i / 3) - 2) })
     })
     const { data, count } = horde.snapshot()
-    assert.equal(count, unitOrder.length)
-    assert.deepEqual(Array.from({ length: count }, (_, i) => data[i * stride + 5]), unitOrder)
+    assert.equal(count, plan.catalog.order.length)
+    assert.deepEqual(Array.from({ length: count }, (_, i) => data[i * stride + 5]), plan.catalog.order.map(({ slot }) => slot))
   }
 })
 
@@ -203,7 +203,7 @@ test('faction training changes only the relevant weapon lines and army movement'
   const ranks = { ...base, swords: maxRank, volley: maxRank, longbows: maxRank, march: 1 }
   for (const playerRace of Object.keys(plans)) {
     const { unitSpecs } = createHorde({ ...field, playerRace, upgrades: ranks }, 1).snapshot()
-    for (const id of unitOrder) {
+    for (const { slot: id } of unitCatalogs[playerRace].order) {
       const trained = unitSpecs.player[id]
       const spec = unitFor(playerRace, id)
       const [power] = spec.powers

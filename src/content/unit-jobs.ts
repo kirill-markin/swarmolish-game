@@ -3,60 +3,60 @@ import { unit, type UnitId } from './units.ts'
 
 const jobs = {
   [unit.infantry]: [
-    'Send Infantry to intercept nearby enemies already fighting before they reach the rest of the line.',
-    'Draw behind engaged enemies. A Cinderblade doubles its damage when it hits from behind.',
+    'Infantry favor nearby enemies already attacking, intercepting them before they reach the rest of the line.',
+    'A Cinderblade doubles its melee damage when it strikes a troop from behind.',
   ],
   [unit.archer]: [
-    'An Archer draws its first shot sooner when it arrives on the run. Draw just outside bow range to get it moving.',
-    'Shoot enemies while they are moving to slow their advance for 18 ticks.',
+    'An Archer draws its first shot sooner when it runs into range.',
+    'Ashbow arrows can briefly slow running troops, even through Aegis. Troops that can fly ignore the slow even after landing.',
   ],
   [unit.infantryVeteran]: [
-    'Point a stationary Warden into incoming arrows to halve the damage. Narrow approaches keep fire in front of its shield.',
-    'Draw into reach before an enemy releases its attack. The hammer cancels windup and staggers the target for 9 ticks.',
+    'A Bridge Warden takes roughly half damage from arrows in front while idle or attacking. A shield flashes on a braced hit.',
+    'A Clinker Mauler interrupts a grounded enemy during its windup. An orange flash marks the stagger.',
   ],
   [unit.archerVeteran]: [
-    'Set up beyond ordinary bow range. At 72 units or closer the Longbow draws its first shot sooner.',
-    'Draw close to grouped enemies. A short-range volley can send a second spine into a neighbor.',
+    'Outranges ordinary bows. At an edge-to-edge gap of 72 px or less, the Longbow draws its first shot sooner.',
+    'A close volley can hit a second nearby target. Both targets must be on the ground or both airborne.',
   ],
   [unit.medic]: [
     'Keep wounded front-line allies fighting from a short distance.',
     'Follow fast allies and patch their wounds at close range.',
   ],
   [unit.infantryElite]: [
-    'Draw a Captain between nearby allies and enemy archers. Its shield takes the arrows for the troops behind it.',
-    'Open a fight with the Kiln Breaker. Its blows mark enemies for 36 ticks and marked targets take 50% more damage from troop attacks.',
+    'A Pavise Captain intercepts arrows aimed at nearby grounded allies behind its shield. Look for a shield flash on the Captain.',
+    'A damaging blow from a Kiln Breaker exposes a troop with a pink flash. Follow-up troop attacks deal extra damage while the mark lasts.',
   ],
   [unit.archerElite]: [
-    'Look for enemies lined up behind one another. The crossbow can pierce one extra enemy in the same lane.',
-    'Spit into a packed approach. The burst slows nearby ground troops at its landing point for 18 ticks.',
+    'A bolt can pierce one more target lined up behind the first. Both targets must be on the ground or both airborne.',
+    'The shot bursts where it lands, briefly slowing nearby troops, even if the intended target falls. Troops that can fly ignore the slow even after landing.',
   ],
   [unit.engineer]: [
-    'Open breaches with a portable screw ram braced against the wall.',
-    'Chew through masonry with repeated short drills.',
+    'Open breaches in brick and stone with a portable screw ram. Armored troops are immune to the ram, and a garrison arrow can fell its crew.',
+    'Drills through brick and stone. Armored troops are immune to the drill, and a garrison arrow can fell its crew.',
   ],
   [unit.fast]: [
     'Leave room for the tip of the lance. From a gap of at least 7 units its first thrust lands sooner.',
     'Send Jackals after other troops draw blood. They favor nearby enemies at half health or lower.',
   ],
   [unit.flier]: [
-    'Cross terrain barriers to find an open firing lane.',
-    'Cross obstacles and dive on isolated troops where there is room to land.',
+    'Crosses terrain barriers in flight and lands on clear ground to shoot.',
+    'Crosses obstacles in flight and lands on clear ground to claw its target.',
   ],
   [unit.greatsword]: [
-    'Break the first packed line with a broad, deliberate greatsword sweep.',
-    'Close on dense melee troops and clear space with a single wide slash.',
+    'A foot soldier with a broad, deliberate sweep. The marked circle shows where it will hit once the Squire commits.',
+    'A heavy forward slash clears space in a packed ground formation. The marked circle shows where it will land.',
   ],
   [unit.greatswordVeteran]: [
-    'Countercharge into an engaged line. The long slash hits harder against troops already attacking.',
-    'Pursue shifting formations and cut down their middle ranks.',
+    'A mounted sweep reaches farther ahead. It hits harder against troops already attacking when the blow lands.',
+    'A wide forward sweep and shorter recovery than the Horn Squire keep pressure on a packed line.',
   ],
   [unit.greatswordElite]: [
-    'Fly over the line to strike one target. Archers can hit its unarmored body in flight, and it lands to recover when there is room.',
-    'Chase down the densest part of a horde and cleave across several ranks.',
+    'Flies over the line to strike one target, then lands during recovery if there is room. Ordinary bows hit its light body at full strength.',
+    'A low, armored brute with a broad ground sweep that can catch several ranks inside the marked circle.',
   ],
   [unit.legendary]: [
-    'Ram a garrison to delay its next volley by up to 48 ticks. A ram interrupts a grounded enemy’s windup even when armor blocks all damage.',
-    'Send the Maw into a crowd. Its wide bite slows surviving ground troops for a follow-up stroke.',
+    'Rams through masonry and briefly suppresses new garrison shots. It can interrupt a grounded enemy’s windup even when armor blocks all damage.',
+    'A wide bite briefly slows survivors so the next stroke can reach them. Troops that can fly ignore the slow even after landing.',
   ],
 } satisfies Record<Exclude<UnitId, typeof unit.worker>, readonly [string, string]>
 

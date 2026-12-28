@@ -15,7 +15,7 @@ Use the campaign seed and saved layout version for both the atlas and the settle
 ## Battle difficulty
 
 - Difficulty 1 teaches the brush on a lone hut. Difficulty 2 adds a guard and a housing site. Difficulty 3 introduces a manor with a watchtower, a guarded gate and breachable walls. At difficulty 5 the main stronghold becomes a castle and secondary strongholds can be manors, abbeys or castles.
-- Difficulty 4 puts a bombard tower between two manors with no standing guards. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. Difficulty 6 drops the fortifications and artillery for a breather.
+- Difficulty 4 puts a bombard tower between two manors with no standing guards. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. The first five settlements keep every required structure wooden, including their artillery. The gate gives access even when the rampart needs siege damage. Difficulty 6 drops the fortifications and artillery for a breather.
 - Difficulty 7 introduces a hospital and a partial moat with a bridge and a dry flank. Difficulty 8 adds barracks, and difficulty 9 pairs a workshop with artillery. Difficulty 10 combines a fully moated fort, artillery, an arsenal and another support building.
 - Later five-level waves vary the fort, moat and production mix. Settlement difficulty sets [recruit ranks and structure materials](../src/content/buildings.ts). Some larger settlements trade a housing site for a specialist producer. Place workshops within reach of a keep and arsenals within reach of an active guard.
 - Place [outskirts buildings](../src/generation/outskirts.ts) around the strongholds. Give each producer a [clear exit and a nearby post](../src/generation/recruits.ts). Leave attack space around the buildings and keep roads open.
@@ -33,7 +33,7 @@ Generate the [landscape](../src/generation/terrain.ts) after placing the defense
 
 Use the [hill contour](../src/contour.ts) to separate walkable plateau from exposed rock. A hidden drop blocks movement between high and low ground except through the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning.
 
-Place [production plots and patrols](../src/generation/settlement-ground.ts) on the finished terrain. Mills can have walkable field plots for Humans or cinder beds for Demons if a patch fits clear of roads, paths, posts and recruit exits. From difficulty 5, some guards get a short, clear patrol on the local road or footpath network. Keep the main gate guard and reserves at dedicated posts.
+Place [production plots and patrols](../src/generation/settlement-ground.ts) on the finished terrain. Mills can have walkable field plots for Humans or cinder beds for Demons if a patch fits clear of roads, paths, posts and recruit exits. From difficulty 5, some guards get a short, clear patrol on the local road or footpath network. Keep the main gate guard and reserves at dedicated posts. An unfortified settlement with a lone starting guard and an Abbey can move that guard to a clear post in ward range.
 
 The [battlefield generator](../src/generation/level.ts) emits version 14 layouts from the seed, difficulty, defender settings and road bearings. Screen size and orientation affect the camera. The [campaign save format](../src/campaign-save.ts) has its own version and stores the checkpoint as settlement coordinates.
 

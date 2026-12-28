@@ -24,7 +24,7 @@ export const upgrades = {
 } satisfies Record<Upgrade, { name: string, effect: string, value: (rank: number) => string }>
 
 export const spells = {
-  haste: { name: 'Haste', effect: 'Troops run 50% faster.' },
-  aegis: { name: 'Aegis', effect: 'Your army takes no damage.' },
-  fury: { name: 'Fury', effect: 'Troop attacks deal double damage.' },
+  haste: { name: 'Haste', effect: 'Your troops run and fly 50% faster.' },
+  aegis: { name: 'Aegis', effect: 'Your army is immune to damage while the spell is active.' },
+  fury: { name: 'Fury', effect: 'Doubles direct troop attack damage when the hit lands while Fury is active.' },
 } satisfies Record<Spell, { name: string, effect: string }>

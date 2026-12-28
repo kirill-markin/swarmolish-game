@@ -130,8 +130,11 @@ test('each faction patrol leaves the road in pursuit and resumes its route outsi
     visit(near)
     visit(far)
     const dx = far.x - near.x, dy = far.y - near.y, length = distance(near, far)
+    const { body, powers: [attack] } = level.guards[index].creature
+    const workerRadius = unitFor(race, unit.worker).body.radius
+    const lureDistance = Math.max(35, body.radius + workerRadius + attack.trigger + 7)
     battle.select(unit.worker)
-    battle.spawn({ x: far.x - dy / length * 35, y: far.y + dx / length * 35 })
+    battle.spawn({ x: far.x - dy / length * lureDistance, y: far.y + dx / length * lureDistance })
     assert.equal(battle.snapshot(frame.data.buffer).count, 1)
     const offRoute = () => {
       const guard = frame.guards[index]

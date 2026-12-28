@@ -78,10 +78,15 @@ in vec2 uv;
 in vec2 forestLight;
 flat in highp float team;
 uniform sampler2D sprites;
+uniform bool terrainDepth;
 uniform bool obscured;
 uniform vec3 border;
 out vec4 color;
 void main(){
+  if (terrainDepth) {
+    color = vec4(0.);
+    return;
+  }
   color = texture(sprites, uv);
   if (color.a == 0.) discard;
   vec2 light = clamp(forestLight, 0., 1.);
@@ -117,6 +122,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   const gl = context, background = terrain
   const program = programFor(gl)
   gl.useProgram(program)
+  const terrainDepth = gl.getUniformLocation(program, 'terrainDepth')
   const obscured = gl.getUniformLocation(program, 'obscured')
   const mapBounds = gl.getUniformLocation(program, 'mapBounds')
   const sheet = atlas('humans')
@@ -139,6 +145,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let battlefield: Level
   let map: ReturnType<typeof field>
   let landmarks: typeof map.landmarks = []
+  let columns: typeof map.columns = []
   let fort: Level['fort']
   let sections: Point[] = []
   let gate: Point | undefined
@@ -182,9 +189,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     used = write(instances, used, x, y, u, v, w, h, feet ?? -depthMargin, faction.player)
   }
 
-  function cast(x: number, y: number, { u, v, width, height, left, top }: Shadow) {
+  function cast(x: number, y: number, { u, v, width, height, left, top }: Shadow, feet?: number) {
     shadowStart -= 8
-    write(instances, shadowStart, x - left, y - top, u, v, width, height, 0, faction.player)
+    write(instances, shadowStart, x - left, y - top, u, v, width, height, feet ?? y, faction.player)
   }
 
   function health(x: number, top: number, hp: number, maxHp: number, meter: typeof bar) {
@@ -302,6 +309,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const { width, height } = map.canvas
     background.drawImage(map.canvas, view.cx - width / 2, view.cy - height / 2)
     gl.uniform4f(mapBounds, view.cx, view.cy, width / 2, height / 2)
+    columns = map.columns.filter(({ x, top, bottom }) =>
+      view.cx + x >= 0 && view.cx + x < view.w && view.cy + bottom > 0 && view.cy + top < view.h)
     landmarks = map.landmarks.filter(({ x, y, width, top, height }) =>
       view.cx + x + width / 2 > 0 && view.cx + x - width / 2 < view.w &&
       view.cy + y - top + height > 0 && view.cy + y - top < view.h)
@@ -346,7 +355,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
     const actorLimit = bodies + count + shots + 2 * guards.length + fatalities + now.effects.length + 5 * sites.length
-    const capacity = scenery + (landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
+    const capacity = scenery + (columns.length + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
       + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     if (links.length < actorLimit) links = new Int32Array(2 * actorLimit)
@@ -363,6 +372,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     shadowStart = scenery
     used = scenery
+    for (const { x, top, bottom, base } of columns) {
+      sprite(view.cx + x, view.cy + top, 0, 0, 1, bottom - top, view.cy + base)
+    }
+    const sceneryStart = used
     for (const { x, y, u, v, width, top, height } of landmarks) {
       const feet = view.cy + y
       sprite(view.cx + x - width / 2, feet - top, u, v, width, height, feet)
@@ -524,7 +537,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const x = view.cx + shot.x + dx * t
       const groundY = view.cy + shot.y * projection + dy * t
       const height = 9 + arc * t * (1 - t)
-      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height), shade.arrows[direction(Math.atan2(dy, dx))])
+      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height), shade.arrows[direction(Math.atan2(dy, dx))], Math.round(groundY))
       const dir = direction(Math.atan2(dy + arc * (2 * t - 1), dx))
       if (shot.flaming) {
         const frame = reducedMotion.matches ? 0 : now.tick % fireArrow.frames
@@ -544,7 +557,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const arc = Math.min(40, Math.hypot(dx, dy) / 2)
       const height = (shot.height - 6) * (1 - t) + 6 + arc * t * (1 - t)
       const fall = shot.height - 6 - arc * (1 - 2 * t)
-      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height), shade.arrows[direction(Math.atan2(dy, dx))])
+      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height), shade.arrows[direction(Math.atan2(dy, dx))], Math.round(groundY))
       const { u, v, size } = boltTiles
       actor(Math.round(x) - size / 2, Math.round(groundY - height) - size / 2, u + direction(Math.atan2(dy + fall, dx)) * size, v,
         size, size, groundY, faction.enemy)
@@ -559,7 +572,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const px = origin.x + (x - origin.x) * t
       const groundY = origin.y + (y - origin.y) * t
       const height = (60 + 144 * t) * (1 - t)
-      cast(Math.round(px) + castX(height), Math.round(groundY) + castY(height), shade.shell)
+      cast(Math.round(px) + castX(height), Math.round(groundY) + castY(height), shade.shell, Math.round(groundY))
       actor(Math.round(px) - 10, Math.round(groundY - height) - 10, shellX, towerY, 20, 20, groundY, faction.enemy)
     }
     for (const { x, y, index, tower, kind, radius, maxHp } of sites) {
@@ -635,13 +648,20 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
 
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(shadowStart, used), gl.STREAM_DRAW)
-    // The terrain is on a separate canvas. Keep only the strongest premultiplied shadow per pixel.
+    gl.enable(gl.DEPTH_TEST)
+    gl.depthFunc(gl.LEQUAL)
+    // The hill color is on the ground canvas. Only its depth belongs in this pass.
+    if (columns.length) {
+      gl.uniform1i(terrainDepth, 1)
+      batch(scenery, sceneryStart)
+      gl.uniform1i(terrainDepth, 0)
+    }
+    gl.depthMask(false)
     gl.blendEquation(gl.MAX)
     batch(shadowStart, scenery)
     gl.blendEquation(gl.FUNC_ADD)
-    gl.enable(gl.DEPTH_TEST)
-    gl.depthFunc(gl.LEQUAL)
-    batch(scenery, actors)
+    gl.depthMask(true)
+    batch(sceneryStart, actors)
     // Draw covered pixels first so a nearer soldier always wins.
     gl.depthMask(false)
     gl.depthFunc(gl.GREATER)

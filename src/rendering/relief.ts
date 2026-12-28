@@ -17,7 +17,19 @@ export function waterColor(x: number, y: number, d: number, north: number, noise
   return tone(water, depth + wave * .95 + grit * .3 + (wave > .96 ? 2.5 : 0))
 }
 
-export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, noise: Grain, hill: ReturnType<typeof contour>) {
+export type HillColumn = { x: number, top: number, base: number, bottom: number }
+
+const rise = 14
+
+export function hillContour(level: Level) {
+  const hill = contour(level, ['high', 'cliff'])
+  const ramp = contour(level, ['slope'])
+  const depth = (x: number, y: number) =>
+    Math.max(hill.depth(x, y), Math.min(hill.depth(x, y + rise), -ramp.depth(x, y + rise / 2)))
+  return { ...hill, top: hill.top - rise, depth, footprint: hill.depth, ramp }
+}
+
+export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, noise: Grain, hill: ReturnType<typeof hillContour>) {
   const { ctx, canvas, line } = brush
   const inferno = level.biome === 'inferno'
   const stone = inferno ? basaltFace : sandstone
@@ -27,7 +39,8 @@ export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, nois
   const cx = canvas.width / 2, cy = canvas.height / 2
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
   const rim = contour(level, ['high', 'slope'])
-  const ramp = contour(level, ['slope'])
+  const columns: HillColumn[] = []
+  const last: HillColumn[] = []
   const reeds = []
   for (const kind of ['water', 'ravine', 'cliff'] as const) {
     const { left, right, top, bottom, depth } = kind === 'cliff' ? hill : contour(level, [kind])
@@ -56,7 +69,20 @@ export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, nois
             else color = inferno ? tone(cinders, 2 + light) : tone([0x2d2332, 0x382735, 0x472d37], 1 + light * .48)
           } else {
             const plateau = rim.depth(u, v)
-            if (ramp.depth(u, v) > -1 || plateau > 1) continue
+            if (hill.ramp.depth(u, v) > -1) continue
+            if (d >= 0) {
+              const previous = last[x - left]
+              if (previous?.bottom === y) previous.bottom++
+              else {
+                // A ramp or a narrow corner can expose less than the full rise.
+                let base = y
+                while (base < y + rise && hill.footprint(u, v + (base - y)) < 0) base++
+                const column = { x, top: y, base, bottom: y + 1 }
+                last[x - left] = column
+                columns.push(column)
+              }
+            }
+            if (plateau > 1) continue
             // The rock face narrows around the sides until the plateau hides it at the back.
             const exposure = (depth(u, v - 14) - depth(u, v + 14)) / 2
             const faceWidth = Math.max(0, 10 + exposure)
@@ -86,4 +112,5 @@ export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, nois
       line(x + j, y, x + j * 1.5, y - h, j % 2 ? '#456633' : '#829b36', 1)
     }
   }
+  return columns
 }

@@ -45,24 +45,35 @@ export function needles({ box, oval }: Brush, x: number, y: number, r: number, r
 // Broad facets share the mountains' light direction. Only the inner cracks glow.
 export function basaltGrove({ box, oval }: Brush, x: number, y: number, r: number, roll: ReturnType<typeof random>) {
   const tones = ['#442c40', '#503244', '#643b49', '#7b454a', '#975550', '#bc7258']
-  oval(x, y - 2, r, 3, '#663b44')
+  const large = r > 17
+  const shoulders = large ? roll(3) : 0
+  oval(x, y - 2, r, large ? 5 : 3, '#663b44')
   for (const side of [0, -1, 1]) {
-    const h = Math.round(r * (side ? .68 : 1.86)) + roll(8)
+    const tall = side && (side === -1 ? shoulders === 1 : shoulders === 2)
+    const h = Math.round(r * (side ? tall ? 1.44 : .68 : large ? 1.82 + roll(54) / 100 : 1.86)) + roll(8)
     const width = Math.round(r * (side ? .36 : .62))
-    const lean = side * .25 + (roll(7) - 3) * .06
+    const lean = side * (tall ? .12 : .25) + (roll(7) - 3) * .06
     const base = x + side * r * .54
-    const seam = roll(4) + 2
+    const seam = roll(4) + (large ? Math.round(r * .36) : 2)
+    const split = large ? roll(17) : 0
     for (let j = 0; j < h; j++) {
       const t = j / h
       const axis = Math.round(base + lean * j)
       const half = Math.max(1, Math.round(width * Math.min(1, (1 - t) * 1.42) + (roll(3) - 1) * .45))
-      const face = Math.round(half * (.73 + .24 * t))
+      const facet = large ? Math.sin(j * .17 + split) * .10 : 0
+      const face = Math.round(half * (.73 + .24 * t + facet))
       const row = y - j - (side ? 1 : 4)
       const light = Math.floor(t * 2.4)
       box(axis - half, row, 2 * half, 1, tones[light])
       box(axis - half, row, face, 1, tones[light + 2])
       box(axis - half, row, Math.ceil(face * .36), 1, tones[light + 3])
-      if (j < seam) box(axis - Math.floor(j * lean), row, 1, 1, j < 2 ? '#f39346' : '#bd553a')
+      if (large && half > 4) {
+        box(axis + Math.round(half * (.24 - facet)), row, Math.ceil(half * .32), 1, tones[light + 1])
+      }
+      if (j < seam) {
+        const crack = large ? Math.round(2 * Math.sin(j * .45 + split)) : 0
+        box(axis - Math.floor(j * lean) + crack, row, large && j < seam / 2 ? 2 : 1, 1, j < seam / 2 ? '#f39346' : '#bd553a')
+      }
     }
   }
 }

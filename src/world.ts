@@ -42,6 +42,7 @@ type LevelFort = Fort & { readonly materials?: Readonly<Record<Fortification, Ma
 export type GuardHome = Readonly<Point & {
   creature: Guard | SettlementUnit
   reserveFor?: number // Production site index in Level.towers.
+  patrol?: readonly [Point, Point]
 }>
 export type Level = Readonly<{
   seed: number

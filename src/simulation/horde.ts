@@ -10,7 +10,7 @@ import {
   type CombatEffect, type Damage, type Erasure, type GameSnapshot, type GuardSnapshot, type Heal, type Level, type Point, type Repair,
 } from '../world.ts'
 import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
-import { obstruction } from '../terrain.ts'
+import { distanceToSegmentSquared, obstruction } from '../terrain.ts'
 import { navigation, retreatAxis, type ActionRange, type Landing } from './navigation.ts'
 import { createSiege } from './siege.ts'
 import type { SpawnPoint } from './stroke.ts'
@@ -50,7 +50,10 @@ export function createHorde(level: Level, sessionId: number) {
   const buildings = [...level.buildings, ...level.towers]
   const nav = navigation(level, ground, visible)
   const { approach, pace, flightLanding, clearLandings, clear: clearTerrain } = nav
-  const siege = fort && createSiege(fort, buildings[fort.keep], level, nav, clearLandings)
+  const siege = fort && createSiege(fort, buildings[fort.keep], level, nav, () => {
+    clearLandings()
+    guardRoutes.invalidate()
+  })
   if (siege?.moat) {
     for (const [i, home] of level.guards.entries()) {
       if (siege.blocked(home.x, home.y, home.creature.body.radius)) {
@@ -87,6 +90,11 @@ export function createHorde(level: Level, sessionId: number) {
     ...buildings.map((_, i) => siteSpec(level, i).radius),
     ...level.guards.map(g => g.creature.body.radius),
   ]
+  const guardRoutes = nav.routesAround({
+    blocked: (x, y, size) => !!siege?.blocked(x, y, size) || !clearSites(x, y, { x, y }, size),
+    clear: (x, y, goal, size) => (!siege || siege.clearPath(x, y, goal, size)) && clearSites(x, y, goal, size),
+    visible,
+  })
   const battery = createBattery(level, grid)
   const archery = createArchery(level, hp, wallHp, grid, i => {
     const spec = specAt(i)
@@ -278,6 +286,11 @@ export function createHorde(level: Level, sessionId: number) {
     return siege?.approach(x, y, goal, size, range, waypoint) ?? waypoint
   }
 
+  function clearSites(x: number, y: number, goal: Point, size: number): boolean {
+    const start = { x, y }
+    return buildings.every((site, i) => !hp[i] || distanceToSegmentSquared(site, start, goal) >= (size + sizes[i]) ** 2)
+  }
+
   function flightStep(x: number, y: number, size: number): boolean {
     return Math.abs(x) + size <= level.width / 2 && Math.abs(y) + size <= level.height / 2
   }
@@ -455,6 +468,7 @@ export function createHorde(level: Level, sessionId: number) {
         burning[k] = 0
         impacts.collapse++
         if (k === fort?.keep) siege!.collapse()
+        else guardRoutes.invalidate()
       }
     } else {
       const index = k - buildings.length
@@ -625,9 +639,14 @@ export function createHorde(level: Level, sessionId: number) {
     ground,
     clear: (x, y, size, self, flying) => flying
       ? flightStep(x, y, size) && clearObjectives(x, y, size, self)
-      : clearOfEnemies(x, y, size, self),
+      : clearTerrain(self.x, self.y, { x, y }, size) && (!siege || siege.clearPath(self.x, self.y, { x, y }, size))
+        && clearObjectives(x, y, size, self),
     visible, track, troopRadius: i => specAt(i).body.radius, ally: guardAlly, point, size: sizeOf, wounded, pace, flightLanding,
-    approach: attackApproach,
+    approach: (x, y, goal, size, range) => {
+      const waypoint = attackApproach(x, y, goal, size, range)
+      if (!level.terrain || clearSites(x, y, waypoint, size)) return waypoint
+      return guardRoutes.reachableApproach(x, y, goal, size, range)
+    },
     apply: (index, target, goal) => {
       const { x, y, facing } = guards[index]
       const legacy = !('id' in level.guards[index].creature)

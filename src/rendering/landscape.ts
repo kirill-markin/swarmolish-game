@@ -2,7 +2,6 @@ import { needles } from './inferno.ts'
 import { center } from '../terrain.ts'
 import { projection, type Level } from '../world.ts'
 import type { Grain } from './contour.ts'
-import { paintRelief } from './relief.ts'
 import { ridge, ridgeHeight } from './ridge.ts'
 import { abilityY } from './sheet.ts'
 import { blast } from './abilities.ts'
@@ -68,7 +67,6 @@ export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grai
   }
   let range: ReturnType<typeof ridge>
   if (terrain) {
-    paintRelief(brush, level, noise)
     range = ridge(level, brush, noise, ridgeX)
     if (range) landmarks.push(...range.columns.map(column => ({ ...column, v: landscapeY })))
     terrain.cells.forEach((kind, i) => {

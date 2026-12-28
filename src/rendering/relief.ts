@@ -17,7 +17,7 @@ export function waterColor(x: number, y: number, d: number, north: number, noise
   return tone(water, depth + wave * .95 + grit * .3 + (wave > .96 ? 2.5 : 0))
 }
 
-export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, noise: Grain) {
+export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, noise: Grain, hill: ReturnType<typeof contour>) {
   const { ctx, canvas, line } = brush
   const inferno = level.biome === 'inferno'
   const stone = inferno ? basaltFace : sandstone
@@ -30,7 +30,7 @@ export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, nois
   const ramp = contour(level, ['slope'])
   const reeds = []
   for (const kind of ['water', 'ravine', 'cliff'] as const) {
-    const { left, right, top, bottom, depth } = contour(level, [kind])
+    const { left, right, top, bottom, depth } = kind === 'cliff' ? hill : contour(level, [kind])
     for (let y = top; y <= bottom; y++) {
       for (let x = left; x <= right; x++) {
         const grit = noise(x, y)
@@ -55,25 +55,23 @@ export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, nois
             else if (wall < 0) color = tone(stone, 3.5 - north * .47 + light)
             else color = inferno ? tone(cinders, 2 + light) : tone([0x2d2332, 0x382735, 0x472d37], 1 + light * .48)
           } else {
-            const inner = rim.depth(u, v)
-            const outer = d < 0 && inner < d
-            if (outer && d < -4 + grit) continue
-            const slope = ramp.depth(u, v)
-            if (slope > -1) continue
+            const plateau = rim.depth(u, v)
+            if (ramp.depth(u, v) > -1 || plateau > 1) continue
+            // The rock face narrows around the sides until the plateau hides it at the back.
+            const exposure = (depth(u, v - 14) - depth(u, v + 14)) / 2
+            const faceWidth = Math.max(0, 10 + exposure)
+            const inner = Math.max(plateau, d - faceWidth)
+            if (inner > 1 && d > 2) continue
             const facing = (rim.depth(u - 4, v - 19) - rim.depth(u + 4, v + 19)) / 22
-            if (outer) {
-              if (north < 0 && depth(u - 4, v) < 0) continue
+            if (d < 0) {
+              if (d < -4 + grit || (north < 0 && depth(u - 4, v) < 0)) continue
               color = tone(grass, 1.5 - d * .5 + light * .38)
             } else if (inner > -3) {
-              if (inner > 1) continue
-              color = tone(grass, 5 + facing + light * .52)
+              color = tone(grass, 5 + Math.abs(facing) + light * .52)
             } else {
               const ledge = noise(x / 9, y / 3) + grit * .32
               const base = Math.min(1, d / 6)
               color = tone(stone, 3.1 + facing + light + ledge + base - (d < 2 ? 2 : 0))
-              if (facing < -.4 && (inner > -13 || d > 3 + ledge)) {
-                color = tone(grass, 3.6 + facing + light * .65 + ledge)
-              }
             }
           }
         }

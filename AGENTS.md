@@ -8,6 +8,8 @@ Use TypeScript and Vite. Keep the simulation runnable without a canvas and the r
 
 When adding or changing a mechanic, decide what state must survive a reload, keep older saves loadable, and write compact saves only when durable progress changes. After a reload in the same browser profile, restore campaign progress and use the saved checkpoint to restart the same unfinished battle from the beginning. Keep the live battle in memory, pause it when the player switches away from the game tab or window, and automatically resume from the same moment when they return. Clear saved progress on a full reset.
 
+**Keep the first battle instant.** Before the first frame, load only what the first battle needs. Every screen prepares the next likely one in the background. Paint battle sprites at build time and detailed terrain in a worker, never on the main thread, and never let a transition block it. Reserve space for late content so nothing shifts. Measure startup before and after changes to loading.
+
 ## Subsystem guides
 
 Before editing, read the guides relevant to your change. Keep subsystem details in the corresponding guide and link new guides here.
@@ -20,3 +22,4 @@ Before editing, read the guides relevant to your change. Keep subsystem details 
 | [Simulation and horde movement](docs/simulation.md) | World state, worker ticks, navigation, spacing, combat and destruction | `src/simulation/` |
 | [Rendering](docs/rendering.md) | WebGL 2, terrain, sprites, animation and effects | `src/rendering/` |
 | [Performance and playtests](docs/performance.md) | Frame rate, latency, crowd limits and repeatable stress tests | `src/benchmarks/` |
+| [Startup](docs/startup.md) | Loading order, preloads, background warm-up, startup size and measurement | `index.html`, `src/main.ts`, `src/lazy.ts`, `src/warm-up.ts`, `scripts/` |

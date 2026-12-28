@@ -1,4 +1,5 @@
 import { renderImpact, sampleRate, variants, type Impact } from './impacts.ts'
+import type { Calm } from './warm-up.ts'
 import type { ImpactCounts } from './world.ts'
 
 const volume = {
@@ -105,21 +106,36 @@ export function bindBattleAudio() {
     mix = createMix()
   }
 
+  function sound(kind: Impact, variant: number): AudioBuffer {
+    const key = kind + variant
+    let buffer = buffers.get(key)
+    if (!buffer) {
+      const samples = renderImpact(kind, variant)
+      buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate })
+      buffer.copyToChannel(samples, 0)
+      buffers.set(key, buffer)
+    }
+    return buffer
+  }
+
+  // Renders one sound per calm frame.
+  async function prepare(calm: Calm): Promise<void> {
+    for (const kind of Object.keys(volume) as Impact[]) {
+      for (let variant = 0; variant < variants; variant++) {
+        if (buffers.has(kind + variant)) continue
+        await calm()
+        sound(kind, variant)
+      }
+    }
+  }
+
   function damage(previous: Readonly<ImpactCounts>, current: Readonly<ImpactCounts>) {
     if (!context || context.state !== 'running' || mute.checked || document.hidden) return
     const cue = mix(previous, current, context.currentTime)
     if (!cue) return
     const { kind, variant, rate, gain } = cue
-    const key = kind + variant
-    let buffer = buffers.get(key)
-    if (!buffer) {
-      const samples = renderImpact(kind, variant)
-      buffer = context.createBuffer(1, samples.length, sampleRate)
-      buffer.copyToChannel(samples, 0)
-      buffers.set(key, buffer)
-    }
     const source = context.createBufferSource()
-    source.buffer = buffer
+    source.buffer = sound(kind, variant)
     source.playbackRate.value = rate
     const level = context.createGain()
     level.gain.value = gain
@@ -133,5 +149,5 @@ export function bindBattleAudio() {
   window.addEventListener('pointerup', unlock)
   window.addEventListener('keydown', unlock)
   mute.onchange = () => mute.checked ? stop() : unlock()
-  return { damage, stop }
+  return { damage, stop, prepare }
 }

@@ -130,10 +130,13 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void)
   new MutationObserver(() => {
     if (paused()) clear()
   }).observe(document.body, { subtree: true, attributeFilter: ['open'] })
+  function frameOn({ x, y }: Point): AtlasView {
+    return { x, y, zoom: Math.min(view.zoom, Math.max(1, innerWidth / 205), Math.max(1, innerHeight / 220)) }
+  }
   function focus(point: Point) {
     clear()
-    target = Math.min(target, Math.max(1, innerWidth / 205), Math.max(1, innerHeight / 220))
-    view = { x: point.x, y: point.y, zoom: target }
+    view = frameOn(point)
+    target = view.zoom
     schedule()
   }
   function home() {
@@ -158,5 +161,5 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void)
   })
   window.addEventListener('keyup', e => keys.delete(e.code))
   window.addEventListener('resize', schedule)
-  return focus
+  return { focus, frameOn }
 }

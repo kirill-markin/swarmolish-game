@@ -132,7 +132,7 @@ const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 const worldMap = lazy('world map', async () => {
   const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom, owned, train)
+  map = bindCampaign(kingdom, owned, progress.playerColor, train)
   return map
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
@@ -500,7 +500,7 @@ function saveProgress(battle: Location | null) {
   showSaveStatus('Saving campaign… Wait before reloading.', 'pending')
   const coordinates = ({ col, row }: Location) => ({ col, row })
   void storage.save({
-    seed: kingdom.seed, points: upgradePoints, rewards, race, lineDrawn,
+    seed: kingdom.seed, points: upgradePoints, rewards, race, playerColor: progress.playerColor, lineDrawn,
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
   }).then(() => {

@@ -56,7 +56,7 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
   const { approach, reachableApproach, pace, flightLanding, dryLanding, clearLandings, clear: clearTerrain } = nav
   const siege = fort && createSiege(fort, buildings[fort.keep], level, nav, () => {
     clearLandings()
-    siteRoutes.invalidate()
+    invalidateSiteRoutes()
   })
   if (siege?.moat) {
     for (const [i, home] of level.guards.entries()) {
@@ -100,6 +100,14 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
     clear: (x, y, goal, size) => (!siege || siege.clearPath(x, y, goal, size)) && clearSites(x, y, goal, size),
     visible,
   })
+  const siegeSiteRoutes = siege?.routesAround(clearSites, siteRoutes)
+  const mixedApproach = (siegeSiteRoutes ?? siteRoutes).reachableApproach
+
+  function invalidateSiteRoutes(): void {
+    siteRoutes.invalidate()
+    siegeSiteRoutes?.invalidate()
+  }
+
   const battery = createBattery(level, grid)
   const archery = createArchery(level, hp, wallHp, grid, i => {
     const spec = specAt(i)
@@ -518,7 +526,7 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
         burning[k] = 0
         impacts.collapse++
         if (k === fort?.keep) siege!.collapse()
-        else siteRoutes.invalidate()
+        else invalidateSiteRoutes()
       }
     } else {
       const index = k - buildings.length
@@ -705,7 +713,7 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
       if (!level.terrain || clearSites(x, y, waypoint, size)) return waypoint
       return siteRoutes.reachableApproach(x, y, goal, size, range)
     },
-    reachable: siteRoutes.reachableApproach,
+    reachable: mixedApproach,
     apply: (index, power, target, goal) => {
       const { x, y, facing } = guards[index]
       const legacy = !('id' in level.guards[index].creature)
@@ -769,7 +777,7 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
     }, (power, index) => {
       if (power.shape === 'heal') {
         return nearestAlly(i, x, y, (ax, ay, size, hurt) => hurt && (spec.movement.kind === 'flight'
-          || !!siteRoutes.reachableApproach(x, y, { x: ax, y: ay }, radius,
+          || !!mixedApproach(x, y, { x: ax, y: ay }, radius,
             { range: pursuitRange(power, size + radius, power.trigger, Math.hypot(ax - x, ay - y), false) })),
           allies ??= grid.within(units, x, y, allyNotice))
       }
@@ -778,7 +786,7 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
       const objective = nearestObjective(x, y, spec, power, k => {
         const candidate = k === keep ? wall : k
         if (spec.movement.kind === 'flight') return true
-        const route = candidate >= objectives.length ? reachableApproach : siteRoutes.reachableApproach
+        const route = candidate >= objectives.length ? reachableApproach : mixedApproach
         const goal = aimAt(candidate, x, y)!
         const backing = cycle.index === index && movement[slot] === retreat && target === candidate
         const range = pursuitRange(power, sizeOf(candidate) + radius, reach(spec, power, candidate), Math.hypot(goal.x - x, goal.y - y), backing)
@@ -982,7 +990,7 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
       if (goal && !flying && (!backing || mixed)) {
         const targetPoint = wall ? { x: x + tx, y: y + ty } : goal
         if (mixed) {
-          const route = wall ? reachableApproach : siteRoutes.reachableApproach
+          const route = wall ? reachableApproach : mixedApproach
           const actionRange = pursuitRange(attack, contact, range, distance, backing)
           aim = route(x, y, targetPoint, radius, { range: actionRange })
           if (!aim) continue

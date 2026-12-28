@@ -5,11 +5,12 @@ import { outposts, strongholds } from '../src/content/buildings.ts'
 import { faction, settlementUnit } from '../src/content/creatures.ts'
 import { ground } from '../src/content/ground.ts'
 import { actionFrame, defineUnitCatalogs, unit, unitCatalogs, unitFor } from '../src/content/units.ts'
-import { enclose } from '../src/fort.ts'
+import { enclose, overlaps } from '../src/fort.ts'
 import { baseRanks, maxRank, trainUnit } from '../src/progression.ts'
 import { ring, ringFrame, ringRow } from '../src/rendering/effects.ts'
 import { unitAttackFrame } from '../src/rendering/unit-sheet.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { blockedLanding, landingSearch, navigation } from '../src/simulation/navigation.ts'
 import { center, tile } from '../src/terrain.ts'
 import { eraserRadius, powerImpactTicks, stride } from '../src/world.ts'
 
@@ -280,8 +281,79 @@ function scout(x, y, powers, movement) {
   return post
 }
 
+test('a live-target landing retry advances past two stalled firing pads in a bounded pass', () => {
+  const goal = { x: 0, y: 0 }, range = { min: 8, max: 75 }
+  const pads = Array.from({ length: 8 }, (_, i) => ({ x: 12, y: -30 + i * 6 }))
+  const open = [pads[0], pads[2], pads[4]]
+  const nav = navigation(flat, (x, y) => pads.some(p => p.x === x && p.y === y), () => true)
+  const search = landingSearch()
+  const attempted = []
+  let previous, result
+  for (let tick = 0; tick < 30 && !result; tick++) {
+    let checks = 0
+    const landing = nav.flightLanding(0, -6, goal, range, body.radius, tick, previous, (x, y) => {
+      checks++
+      return (tick < 5 ? [pads[4]] : open).some(p => p.x === x && p.y === y)
+    }, search)
+    assert.ok(checks <= 32)
+    if (landing && landing !== previous) attempted.push(landing.point)
+    if (landing?.point.y === pads[2].y) result = landing
+    previous = landing && !blockedLanding(search, previous?.point, landing.point, 20, tick) ? landing : undefined
+  }
+  assert.deepEqual(result, { point: pads[2], firing: true })
+  assert.deepEqual(attempted, [pads[4], pads[0], pads[2]])
+})
+
+test('a live-target landing retry reaches a newly free dry pad as the target moves', () => {
+  const range = { min: 8, max: 45 }
+  const firing = Array.from({ length: 8 }, (_, i) => ({ x: 12, y: -30 + i * 6 }))
+  const dry = { x: 54, y: 0 }
+  const pads = [...firing, dry]
+  const nav = navigation(flat, (x, y) => pads.some(p => p.x === x && p.y === y), () => true)
+  const search = landingSearch()
+  let previous, result
+  for (let tick = 0; tick < 15 && !result; tick++) {
+    const goal = { x: tick / 10, y: 0 }
+    const open = tick < 5 ? firing[0] : tick >= 8 ? dry : undefined
+    let checks = 0
+    const landing = nav.flightLanding(0, -6, goal, range, body.radius, tick, previous, (x, y) => {
+      checks++
+      return x === open?.x && y === open?.y
+    }, search)
+    assert.ok(checks <= 32)
+    if (tick >= 5 && landing) result = landing
+    previous = landing && !blockedLanding(search, previous?.point, landing.point, 20, tick) ? landing : undefined
+  }
+  assert.deepEqual(result, { point: dry, firing: false })
+})
+
 for (const [label, owner] of Object.entries(faction)) {
   const player = owner === faction.player
+  test(`${label}: a radius-13.5 mixed unit reaches its target through a standard gate off axis`, () => {
+    const keep = { x: 0, y: 0, maxHp: 120 }
+    const fort = enclose(keep, 0, 0, 100)
+    const powers = [mend, strike]
+    const walker = { body: { ...body, radius: 13.5, speed: 4 } }
+    const start = { x: 24, y: player ? 132 : 57 }
+    const horde = battle(player ? [] : [scout(start.x, start.y, powers, walker)], powers, { buildings: [keep], fort }, walker)
+    spawn(horde, player ? mixed : inert, player ? start.x : 0, 132)
+    let crossed = false
+    let frame = horde.snapshot()
+    while (frame.tick < 65 && !frame.damage.length) {
+      frame = at(horde, frame.tick + 1)
+      const { x, y } = player ? { x: frame.data[0], y: frame.data[1] } : frame.guards[0]
+      assert.ok(fort.walls.every(wall => !overlaps(wall, x, y, walker.body.radius)))
+      if (Math.abs(y - fort.gate.y) < walker.body.speed) {
+        assert.ok(Math.abs(x - fort.gate.x) <= 4.5)
+        crossed = true
+      }
+    }
+    assert.ok(crossed)
+    if (player) assert.equal(frame.hp[0], keep.maxHp - strike.damage)
+    else assert.ok(frame.damage.some(hit => hit.amount === strike.damage && hit.kind === 'incoming'))
+    assert.ok(frame.wallHp.every(hp => hp === fort.maxHp))
+  })
+
   for (const crossing of player ? ['none', 'within reach'] : ['none', 'within reach', 'outside leash']) {
     const bridge = crossing !== 'none'
     const result = crossing === 'within reach' ? 'uses a bridge to heal'
@@ -414,6 +486,45 @@ for (const [label, owner] of Object.entries(faction)) {
     assert.deepEqual(landed.unitHeals, [])
   })
 
+  test(`${label}: a flier lands to heal a live patient after a crowd blocks transit`, () => {
+    const powers = [{ ...mend, trigger: 126 }, mend]
+    const flight = { body: { ...body, speed: 5 }, movement: { kind: 'flight', altitude: 34 } }
+    const home = { x: -78, y: 6 }, patient = { x: 66, y: 6 }
+    const north = { x: 66, y: -30 }, alternate = { x: -54, y: 42 }
+    const crowd = Array.from({ length: 10 }, (_, i) => ({ x: -30, y: -54 + i * 12 }))
+    const farPads = [
+      { x: -6, y: -30 }, { x: 18, y: -30 }, { x: 42, y: -30 },
+      { x: 54, y: 6 }, { x: 18, y: 30 }, { x: 42, y: 30 },
+    ]
+    const pads = [home, patient, north, alternate, ...crowd, ...farPads]
+    const terrain = { trail: [], cells: Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
+      const { x, y } = center(flat, index)
+      return pads.some(pad => pad.x === x && pad.y === y) ? ground.grass : ground.water
+    }) }
+    const horde = battle(player ? [guard(harasser, north.x, north.y, [{ ...wound, ticks: 200 }])]
+      : [scout(home.x, home.y, powers, flight), guard(inert, patient.x, patient.y, [passive])], powers, { terrain }, flight)
+    spawn(horde, player ? inert : harasser, patient.x, player ? patient.y : north.y)
+    assert.ok(at(horde, 4).damage.some(hit => hit.amount === wound.damage))
+    if (player) spawn(horde, mixed, home.x, home.y)
+    const airborne = frame => player ? frame.airborne.includes(stride) : frame.guards[0].airborne
+    assert.ok(airborne(at(horde, 8)))
+    const beforeCrowd = horde.snapshot().count
+    for (const { x, y } of crowd) spawn(horde, inert, x, y)
+    assert.equal(horde.snapshot().count, beforeCrowd + crowd.length)
+
+    let frame = horde.snapshot()
+    while (frame.tick < 90 && !frame.unitHeals.length) {
+      frame = at(horde, frame.tick + 1)
+      if (airborne(frame)) assert.equal(action(frame, owner).age, -1)
+      if (!player) assert.ok(frame.guards[1].hp > 0)
+    }
+    const position = player ? { x: frame.data[stride], y: frame.data[stride + 1] } : frame.guards[0]
+    assert.equal(position.x, alternate.x)
+    assert.equal(position.y, alternate.y)
+    assert.ok(!airborne(frame))
+    assert.deepEqual(frame.unitHeals, [{ ...patient, amount: powers[0].amount, tick: frame.tick, faction: owner }])
+  })
+
   for (const blockage of ['none', 'endpoint', 'transit']) {
     const blocked = blockage === 'endpoint', transit = blockage === 'transit'
     const result = transit ? 'switches pads when a crowd blocks transit'
@@ -492,6 +603,63 @@ test('a combat medic strikes the hut blocking its patient and heals after demoli
   while (frame.tick < 80 && !frame.unitHeals.length) frame = at(horde, frame.tick + 1)
   assert.equal(frame.hp[0], 0)
   assert.ok(frame.unitHeals.some(heal => heal.faction === faction.player && heal.x === 64))
+})
+
+test('a mixed ground unit clears a hut from the gate route before moving on the keep', () => {
+  const keep = { x: 0, y: 0, maxHp: 120 }
+  const fort = enclose(keep, 0, 0, 100)
+  const hut = { x: 0, y: 135, kind: 'hut', maxHp: 2 * strike.damage }
+  const walker = { body: { ...body, radius: 13.5, speed: 4 } }
+  const horde = battle([], [mend, strike], { buildings: [keep, hut], fort }, walker)
+  spawn(horde, mixed, 24, 195)
+  let frame = horde.snapshot()
+  while (frame.tick < 100 && frame.hp[0] === keep.maxHp) {
+    frame = at(horde, frame.tick + 1)
+    const [x, y] = frame.data
+    if (frame.hp[1]) {
+      assert.ok(Math.hypot(x - hut.x, y - hut.y) >= strongholds.hut.radius + walker.body.radius)
+      assert.ok(y > fort.gate.y)
+    }
+  }
+  assert.deepEqual(frame.hp, [keep.maxHp - strike.damage, 0])
+  assert.ok(frame.wallHp.every(hp => hp === fort.maxHp))
+})
+
+test('a radius-13.5 medic walks around a standing hut to heal through the gate', () => {
+  const keep = { x: 0, y: 0, maxHp: 120 }
+  const fort = enclose(keep, 0, 0, 100)
+  const hut = { x: 24, y: 156, kind: 'hut', maxHp: 120 }
+  const walker = { body: { ...body, radius: 13.5, speed: 4 } }
+  const powers = [mend, { ...mend, trigger: 12, amount: 4 }]
+  const medic = scout(24, 200, powers, walker)
+  const patient = guard(inert, 0, 54, [passive])
+  const horde = battle([medic, patient], powers,
+    { buildings: [keep, hut], fort, roster: [...flat.roster, unit.archer] })
+  const archer = { x: 0, y: 108 }
+  spawn(horde, unit.archer, archer.x, archer.y)
+  let frame = horde.snapshot()
+  while (frame.tick < 30 && frame.guards[1].hp === body.maxHp) frame = at(horde, frame.tick + 1)
+  const injury = body.maxHp - frame.guards[1].hp
+  assert.ok(injury > 0)
+  assert.deepEqual({ x: frame.guards[0].x, y: frame.guards[0].y }, { x: medic.x, y: medic.y })
+  horde.erase(archer)
+
+  let crossed = false
+  while (frame.tick < 110 && !frame.unitHeals.length) {
+    frame = at(horde, frame.tick + 1)
+    const { x, y } = frame.guards[0]
+    assert.ok(Math.hypot(x - hut.x, y - hut.y) >= strongholds.hut.radius + walker.body.radius)
+    assert.ok(fort.walls.every(wall => !overlaps(wall, x, y, walker.body.radius)))
+    if (Math.abs(y - fort.gate.y) < walker.body.speed) {
+      assert.ok(Math.abs(x - fort.gate.x) <= 4.5)
+      crossed = true
+    }
+  }
+  assert.ok(crossed, `Medic ended at (${frame.guards[0].x}, ${frame.guards[0].y})`)
+  const amount = Math.min(mend.amount, injury)
+  assert.deepEqual(frame.unitHeals, [{ x: patient.x, y: patient.y, amount, tick: frame.tick, faction: faction.enemy }])
+  assert.deepEqual(frame.hp, [keep.maxHp, hut.maxHp])
+  assert.ok(frame.wallHp.every(hp => hp === fort.maxHp))
 })
 
 test('a mixed defender finds its previously unreachable patient after a live breach', () => {

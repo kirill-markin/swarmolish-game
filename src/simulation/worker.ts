@@ -28,7 +28,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       flush()
       break
     case 'load':
-      paused = false
+      paused = data.paused === true
       horde = createHorde(data.level, data.sessionId)
       stroke = createStroke(horde.spawn, data.level)
       initial = horde.snapshot(buffers.pop())

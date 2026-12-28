@@ -13,12 +13,13 @@ const rangeBonus = (rank: number) => 8 * rank
 const marchBonus = (rank: number) => 8 * rank
 export const blockPercent = (rank: number) => 10 * rank
 
+// Content IDs stay with the purchase across renames and prerequisite changes.
 export const upgrades = {
-  swords: { name: 'Sword drill', effect: 'Infantry attack speed', value: (r: number) => `+${Math.round(100 * sword.ticks / swingTicks(sword.ticks, r) - 100)}%` },
-  shields: { name: 'Iron shields', effect: 'Hits blocked by infantry', value: (r: number) => `${blockPercent(r)}%` },
-  volley: { name: 'Quick draw', effect: 'Archer fire rate', value: (r: number) => `+${Math.round(100 * bow.ticks / shotTicks(bow.ticks, r) - 100)}%` },
-  longbows: { name: 'Longbows', effect: 'Archer siege range', value: (r: number) => `+${rangeBonus(r)}` },
-  march: { name: 'Forced march', effect: 'Army movement speed', value: (r: number) => `+${marchBonus(r)}%` },
+  swords: { contentId: 52603, name: 'Sword drill', effect: 'Infantry attack speed', value: (r: number) => `+${Math.round(100 * sword.ticks / swingTicks(sword.ticks, r) - 100)}%` },
+  shields: { contentId: 40183, name: 'Iron shields', effect: 'Hits blocked by infantry', value: (r: number) => `${blockPercent(r)}%` },
+  volley: { contentId: 24718, name: 'Quick draw', effect: 'Archer fire rate', value: (r: number) => `+${Math.round(100 * bow.ticks / shotTicks(bow.ticks, r) - 100)}%` },
+  longbows: { contentId: 57092, name: 'Longbows', effect: 'Archer siege range', value: (r: number) => `+${rangeBonus(r)}` },
+  march: { contentId: 7816, name: 'Forced march', effect: 'Army movement speed', value: (r: number) => `+${marchBonus(r)}%` },
 }
 
 export type Upgrade = keyof typeof upgrades
@@ -26,26 +27,26 @@ export type Ranks = Readonly<Record<Upgrade, number>>
 export const baseRanks: Ranks = { swords: 0, shields: 0, volley: 0, longbows: 0, march: 0 }
 
 export const abilities = {
-  shieldWall: { name: 'Shield wall', effect: 'Each infantry soldier survives one lethal hit.' },
+  shieldWall: { contentId: 25986, name: 'Shield wall', effect: 'Each infantry soldier survives one lethal hit.' },
   fireArrows: {
-    name: 'Fire arrows', effect: 'Arrows set keeps and towers on fire.',
+    contentId: 48135, name: 'Fire arrows', effect: 'Arrows set keeps and towers on fire.',
     damage: 8, interval: 10, pulses: 6,
   },
-  multishot: { name: 'Multishot', effect: 'Archers shoot a second enemy in range.' },
+  multishot: { contentId: 15739, name: 'Multishot', effect: 'Archers shoot a second enemy in range.' },
   lastBlast: {
-    name: 'Last blast', effect: 'Fallen infantry explode, damaging nearby enemies.',
+    contentId: 32671, name: 'Last blast', effect: 'Fallen infantry explode, damaging nearby enemies.',
     damage: 12, radius: 26,
   },
-  sappers: { name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections.' },
-  deadeye: { name: 'Deadeye', effect: 'Arrows deal double damage to guards.' },
-  siegecraft: { name: 'Siegecraft', effect: 'Troop attacks deal 50% more damage to buildings.' },
-  reserves: { name: 'Reserves', effect: 'Hold still to summon a wider line of troops.' },
+  sappers: { contentId: 6360, name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections.' },
+  deadeye: { contentId: 46105, name: 'Deadeye', effect: 'Arrows deal double damage to guards.' },
+  siegecraft: { contentId: 55521, name: 'Siegecraft', effect: 'Troop attacks deal 50% more damage to buildings.' },
+  reserves: { contentId: 36287, name: 'Reserves', effect: 'Hold still to summon a wider line of troops.' },
 } as const
 export type Ability = keyof typeof abilities
 export const spells = {
-  haste: { name: 'Haste', effect: 'Troops run 50% faster.' },
-  aegis: { name: 'Aegis', effect: 'Your army takes no damage.' },
-  fury: { name: 'Fury', effect: 'Troop attacks deal double damage.' },
+  haste: { contentId: 39246, name: 'Haste', effect: 'Troops run 50% faster.' },
+  aegis: { contentId: 13289, name: 'Aegis', effect: 'Your army takes no damage.' },
+  fury: { contentId: 31964, name: 'Fury', effect: 'Troop attacks deal double damage.' },
 } as const
 export type Spell = keyof typeof spells
 export const duration = 4
@@ -57,6 +58,8 @@ export type Reward =
   | { kind: 'training', id: Upgrade }
   | { kind: 'spell', id: Spell }
 export type Rewards = readonly Reward[]
+export const openingMilestones = { factionChoice: 0, factionLocked: 1, expeditionAvailable: 2 } as const
+export type OpeningMilestone = typeof openingMilestones[keyof typeof openingMilestones]
 export type Roster = readonly UnitSlot[]
 type Node = Readonly<{ reward: Reward, children: readonly Node[], branch?: string }>
 export type ArmyPlan = Readonly<{ race: Race, catalog: UnitCatalog, root: Node }>
@@ -78,6 +81,15 @@ const branches: Record<Race, readonly Node[]> = {
     { ...train('march', skill('siegecraft', skill('reserves'))), branch: 'Army training' },
     { ...spell('fury', spell('haste')), branch: 'Spells' },
   ],
+}
+
+export function factionHasUpgrade(race: Race, reward: Reward): boolean {
+  function includes(node: Node): boolean {
+    const candidate = node.reward
+    return (candidate.kind !== 'unit' && reward.kind !== 'unit' && candidate.kind === reward.kind && candidate.id === reward.id)
+      || node.children.some(includes)
+  }
+  return branches[race].some(includes)
 }
 
 export function createArmyPlan(catalog: UnitCatalog): ArmyPlan {
@@ -125,10 +137,10 @@ export type TreeNode = Readonly<{
   children: readonly TreeNode[]
 }>
 
-export function upgradeTree(plan: ArmyPlan, rewards: Rewards, points: number) {
+export function upgradeTree(plan: ArmyPlan, rewards: Rewards, points: number, milestone?: OpeningMilestone) {
   const army = armyFor(plan, rewards)
   const { starter, frontline, ranged } = plan.catalog.opening
-  const ready = openingRecruited(plan, army.roster)
+  const ready = milestone === openingMilestones.expeditionAvailable || openingRecruited(plan, army.roster)
   function visit({ reward, branch, children }: Node, unlocked: boolean): TreeNode {
     const rank = reward.kind === 'training' ? army.upgrades[reward.id]
       : reward.kind === 'unit' ? Number(army.roster.includes(reward.troop))
@@ -180,11 +192,13 @@ export function adjustDebugPoints(points: number, delta: number): number {
   return Math.max(0, points + delta)
 }
 
-export function prepareArmy(plan: ArmyPlan, rewards: Rewards, points: number, choices: readonly Reward[]) {
+export function prepareArmy(
+  plan: ArmyPlan, rewards: Rewards, points: number, choices: readonly Reward[], milestone?: OpeningMilestone,
+) {
   const draft = [...rewards]
   const selected: Reward[] = []
   let remaining = points
-  let tree = upgradeTree(plan, draft, remaining)
+  let tree = upgradeTree(plan, draft, remaining, milestone)
   for (const reward of choices) {
     // Removing a prerequisite also removes pending upgrades that relied on it.
     const key = rewardKey(reward)
@@ -192,7 +206,14 @@ export function prepareArmy(plan: ArmyPlan, rewards: Rewards, points: number, ch
     draft.push(reward)
     selected.push(reward)
     remaining -= upgradeCost
-    tree = upgradeTree(plan, draft, remaining)
+    tree = upgradeTree(plan, draft, remaining, milestone)
   }
-  return { draft, selected, remaining, tree, complete: mastered(tree) }
+  const { frontline, ranged } = plan.catalog.opening
+  const openingMilestone = milestone === openingMilestones.expeditionAvailable
+      || (draft.some(reward => reward.kind === 'unit' && reward.troop === frontline)
+        && draft.some(reward => reward.kind === 'unit' && reward.troop === ranged))
+    ? openingMilestones.expeditionAvailable
+    : draft.length || milestone === openingMilestones.factionLocked
+      ? openingMilestones.factionLocked : openingMilestones.factionChoice
+  return { draft, selected, remaining, tree, openingMilestone, complete: mastered(tree) }
 }

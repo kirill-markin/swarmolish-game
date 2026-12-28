@@ -1,14 +1,14 @@
 import { biomeFor } from './content/biomes.ts'
 import { grounds } from './content/ground.ts'
 import { races, type Race } from './content/races.ts'
-import { adjustDebugPoints, armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
+import { adjustDebugPoints, armyFor, openingMilestones, plans, victoryPoints, type Rewards } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
 import { lazy, LoadError } from './lazy.ts'
 import { createWarmUp, type Calm } from './warm-up.ts'
 import type { BattleOutcome } from './battle-result.ts'
 import type { WorldMap } from './campaign.ts'
 import type { DebugWindow } from './debug.ts'
-import { CampaignConflict, freshCampaign, openCampaign } from './campaign-save.ts'
+import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
 import { LegacyLessonCleanupError, legacyLineDrawn, lineTroops } from './lesson.ts'
@@ -89,7 +89,8 @@ function temporaryCampaign(seed: number) {
 const seed = newSeed()
 const campaignStore = await openCampaign(seed).catch(error => {
   console.error('Cannot open campaign progress.', { error })
-  showSaveStatus('Campaign saves are unavailable. This session’s progress will be lost on reload.', 'error')
+  showSaveStatus(error instanceof UnsupportedCampaignSave
+    ? error.message : 'Campaign saves are unavailable. This session’s progress will be lost on reload.', 'error')
 })
 if (campaignStore?.status === 'invalid') {
   console.error('Cannot read campaign progress.', { error: campaignStore.error })
@@ -99,6 +100,7 @@ const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const progress = storage?.progress ?? temporaryCampaign(seed)
 
 let rewards: Rewards = progress.rewards
+let openingMilestone = progress.openingMilestone
 let upgradePoints = progress.points
 const kingdom = createKingdom(progress.seed)
 const restoreSite = ({ col, row }: Pick<Location, 'col' | 'row'>) => kingdom.at(col, row)
@@ -504,7 +506,7 @@ function saveProgress(battle: Location | null) {
   showSaveStatus('Saving campaign… Wait before reloading.', 'pending')
   const coordinates = ({ col, row }: Location) => ({ col, row })
   void storage.save({
-    seed: kingdom.seed, points: upgradePoints, rewards, race, playerColor: progress.playerColor, lineDrawn,
+    seed: kingdom.seed, points: upgradePoints, rewards, race, playerColor: progress.playerColor, openingMilestone, lineDrawn,
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
   }).then(() => {
@@ -514,7 +516,8 @@ function saveProgress(battle: Location | null) {
     if (saving !== latestSave) return
     showSaveStatus(error instanceof CampaignConflict
       ? 'Campaign data changed in another tab or was cleared. Reload to continue saving.'
-      : 'Campaign progress could not be saved. Check your browser’s site data settings.', 'error')
+      : error instanceof UnsupportedCampaignSave ? error.message
+        : 'Campaign progress could not be saved. Check your browser’s site data settings.', 'error')
   })
   if (!requestedPersistence && navigator.userActivation?.isActive && navigator.storage?.persist) {
     requestedPersistence = true
@@ -544,7 +547,7 @@ async function train(destination: Location | undefined) {
   hideFailedLoad()
   if (destination) warmUp.restart(calm => prepareBattle(destination, faction, calm))
   const request = beginRequest()
-  const factions = rewards.length ? [faction] : Object.keys(races) as Race[]
+  const factions = openingMilestone === openingMilestones.factionChoice ? Object.keys(races) as Race[] : [faction]
   const art = await Promise.all([
     upgradesScreen(),
     Promise.all(factions.map(async id => [id, await loadPortraits(id)] as const)),
@@ -560,11 +563,14 @@ async function train(destination: Location | undefined) {
   cancelRequest()
   const expedition = destination && {
     destination,
-    start: () => { if (race) void startBattle(destination, race) },
+    start: () => {
+      if (race && openingMilestone === openingMilestones.expeditionAvailable) void startBattle(destination, race)
+    },
   }
-  showTree(expedition, faction, rewards, upgradePoints, new Map(portraits), (faction, purchased, balance) => {
+  showTree(expedition, faction, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
     race = faction
     rewards = purchased
+    openingMilestone = milestone
     upgradePoints = balance
     if (destination) warmUp.restart(calm => prepareBattle(destination, faction, calm))
     saveProgress(null)
@@ -659,7 +665,9 @@ function showResetConfirmation() {
   confirmation.showModal()
   syncBattlePause()
 }
-document.querySelector<HTMLButtonElement>('#reset-progress')!.onclick = showResetConfirmation
+const resetProgress = document.querySelector<HTMLButtonElement>('#reset-progress')!
+resetProgress.hidden = !campaignStore
+resetProgress.onclick = showResetConfirmation
 const openingReset = document.querySelector<HTMLButtonElement>('#opening-reset')!
 openingReset.hidden = campaignStore?.status !== 'invalid'
 openingReset.onclick = showResetConfirmation
@@ -684,9 +692,10 @@ confirmReset.onclick = async () => {
     console.error('Cannot reset campaign progress.', { error })
     resetError.textContent = error instanceof CampaignConflict
       ? 'Campaign data changed in another tab or was cleared. Reload before resetting.'
-      : error instanceof LegacyLessonCleanupError
-        ? 'Tutorial progress could not be cleared. Check your browser’s site data settings and try again.'
-        : 'Campaign progress could not be erased. Try again.'
+      : error instanceof UnsupportedCampaignSave ? error.message
+        : error instanceof LegacyLessonCleanupError
+          ? 'Tutorial progress could not be cleared. Check your browser’s site data settings and try again.'
+          : 'Campaign progress could not be erased. Try again.'
     confirmReset.disabled = cancelReset.disabled = false
     cancelReset.focus()
   }

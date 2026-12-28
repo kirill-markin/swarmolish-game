@@ -20,7 +20,9 @@ Your troops pick targets, move and fight on their own. **Destroy every building 
 
 Accepting your first victory makes the hut your capital. **Follow the gold road to the castle.** Your fifth victory opens the surrounding roads. After that, attack any settlement connected by road to your territory. Turquoise borders mark your kingdom. Each badge shows the difficulty of that location. Look for easier targets close to home or press deeper into grassland and inferno.
 
-Drag or hold WASD to explore the map. Scroll or pinch to zoom. The crosshair takes you home.
+Drag or hold WASD to explore the map. Scroll or pinch out for a wide view of the world, then zoom in to inspect the buildings and roads of any settlement. The crosshair fits your kingdom on screen.
+
+![Briarfall seen up close, with towers, houses and roads beside a river.](docs/screenshots/settlement-preview.png)
 
 Capturing the hut gives you two upgrade points. Open **Upgrades** on the map or pick a gold destination. Select **Infantry**, then **Archer**, for Humans, or **Cinderblade**, then **Ashbow**, for Demons. Click **Buy** to recruit both before your first expedition. You can switch factions in Upgrades until your first purchase. In the next battle, draw your front line close to the guard and your ranged troops behind it. Ranged troops back away when enemies get too close, so leave them room.
 
@@ -60,7 +62,7 @@ Your campaign is saved in this browser. If a save is in progress, wait for **Cam
 | Cast a learned spell | Tap its icon below the gear or press `Q` or `E` according to the icon. |
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
 | Change shortcuts | Drag an icon to another slot. |
-| Explore the world | Drag, use WASD or the arrows. Zoom with the wheel, pinch or +/−. Press Home to find your capital. |
+| Explore the world | Drag, use WASD or the arrows. Zoom with the wheel, pinch or +/−. Press Home to fit your kingdom on screen. |
 | Move around a battlefield | Use WASD, arrow keys, the screen edges or a middle-button drag. On touch, tap the four arrows, drag the map, then select a tool. |
 | Open the game menu | Click the gear on the battlefield or world map, or press `Esc`. In battle, the menu pauses the fight and shows its stats. |
 | Restart the current battle | Choose **Restart** in the menu or press `R`. |

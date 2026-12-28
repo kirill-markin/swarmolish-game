@@ -53,7 +53,7 @@ export function bindBrush(canvas: HTMLCanvasElement, paused: () => boolean, getV
     send({ type: 'stop' })
   }
   canvas.onpointerdown = e => {
-    if (paused() || active !== null || e.button !== 0 || !inside(e)) return
+    if (paused() || active !== null || e.button !== 0 || e.ctrlKey || !inside(e)) return
     track(e)
     canvas.setPointerCapture(e.pointerId)
     active = e.pointerId

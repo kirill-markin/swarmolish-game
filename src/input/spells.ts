@@ -2,11 +2,12 @@ import { emblem } from '../emblems.ts'
 import { cooldown, duration, type Spell } from '../progression.ts'
 import { spells } from '../progression-labels.ts'
 import { stepMs, type GameSnapshot } from '../world.ts'
+import { infoButton } from '../roster.ts'
 import './spells.css'
 
 const keys = ['Q', 'E']
 
-export function bindSpells(cast: (spell: Spell) => void) {
+export function bindSpells(cast: (spell: Spell) => void, inspect: (spell: Spell) => void) {
   const bar = document.querySelector<HTMLElement>('#spells')!
   const buttons = new Map<Spell, HTMLButtonElement>()
 
@@ -23,9 +24,13 @@ export function bindSpells(cast: (spell: Spell) => void) {
       button.ariaLabel = name
       button.title = `${name} (${key}) · ${effect} ${duration}s · ${cooldown}s cooldown`
       button.innerHTML = emblem(id) + '<span>' + key + '</span>'
-      button.onclick = () => cast(id)
+      button.onclick = e => {
+        if (!e.detail || !e.ctrlKey) cast(id)
+      }
       buttons.set(id, button)
-      bar.append(button)
+      const entry = document.createElement('div')
+      entry.append(button, infoButton(name, () => inspect(id)))
+      bar.append(entry)
     })
   }
 

@@ -48,7 +48,7 @@ export function bindCamera(canvas: HTMLCanvasElement, paused: () => boolean, onM
   canvas.addEventListener('pointerdown', e => {
     if (paused()) return
     if (drag) return e.stopImmediatePropagation()
-    if (e.button !== 1 && !(e.button === 0 && canvas.matches('.panning, .empty'))) return
+    if (e.button !== 1 && !(e.button === 0 && !e.ctrlKey && canvas.matches('.panning, .empty'))) return
     e.preventDefault()
     e.stopImmediatePropagation()
     stopBrush()

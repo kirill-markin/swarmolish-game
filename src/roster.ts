@@ -5,6 +5,17 @@ import { stepMs } from './world.ts'
 
 export type Portraits = Readonly<{ bitmap: ImageBitmap, x: number, y: number }>
 
+export function infoButton(name: string, open: () => void): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.className = 'info-button'
+  button.textContent = 'i'
+  button.ariaLabel = `Inspect ${name}`
+  button.ariaHasPopup = 'dialog'
+  button.setAttribute('aria-controls', 'handbook')
+  button.onclick = open
+  return button
+}
+
 export function secondsLeft(ticks: number): number {
   return Math.max(0, Math.ceil(ticks * stepMs / 1000))
 }

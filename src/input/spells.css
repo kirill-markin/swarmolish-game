@@ -1,4 +1,5 @@
-#spells button { width: 48px; height: 48px; position: relative; }
+#spells > div { display: flex; align-items: flex-start; gap: 4px; }
+#spells .panel { width: 48px; height: 48px; position: relative; }
 #spells span {
   position: absolute;
   right: -3px;

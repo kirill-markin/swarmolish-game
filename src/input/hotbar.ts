@@ -1,7 +1,7 @@
 import type { Race } from '../content/races.ts'
 import { unit, unitFor, type UnitId } from '../content/units.ts'
 import type { Roster } from '../progression.ts'
-import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
+import { infoButton, portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
 import type { GameSnapshot, Tool } from '../world.ts'
 
 const digits = '1234567890'
@@ -17,10 +17,11 @@ const eraserIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">
   <path fill="#fff1ce" d="M15 19h3v2h-3zm5-2h2v2h-2z"/>
 </svg>`
 
-export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () => void) {
+export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () => void, inspect: (tool: Tool) => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const strip = bar.querySelector<HTMLElement>('#brush-slots')!
   const summary = bar.querySelector<HTMLElement>('#brush-selection')!
+  const info = bar.querySelector<HTMLButtonElement>('#brush-info')!
   const toggle = bar.querySelector<HTMLButtonElement>('#open-army')!
   const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
   const list = picker.querySelector<HTMLElement>('#army-list')!
@@ -41,16 +42,28 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   const buttons = [...strip.querySelectorAll<HTMLButtonElement>('button[data-slot]')]
   buttons.forEach((button, index) => {
     button.onclick = e => {
-      if (!e.detail || !moved) selectSlot(index)
+      if (!e.detail || (!moved && !e.ctrlKey)) selectSlot(index)
     }
     button.onpointerdown = e => {
-      if (drag || !e.isPrimary || e.button !== 0) return
+      if (drag || !e.isPrimary || e.button !== 0 || e.ctrlKey) return
       moved = false
       if (slots[index] === undefined) return
       button.setPointerCapture(e.pointerId)
       drag = { id: e.pointerId, from: index, x: e.clientX, y: e.clientY, icon: button.lastElementChild! }
     }
+    button.oncontextmenu = e => {
+      const tool = slots[index]
+      if (tool === undefined || bar.inert) return
+      e.preventDefault()
+      if (drag) moved = true
+      cancel()
+      inspect(tool)
+    }
   })
+  info.onclick = () => {
+    const tool = activeTool()
+    if (tool !== undefined && !bar.inert) inspect(tool)
+  }
   toggle.onclick = () => {
     if (bar.inert) return
     stop()
@@ -108,6 +121,8 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
 
   function applySelection() {
     const tool = activeTool()
+    info.hidden = tool === undefined
+    if (tool !== undefined) info.ariaLabel = `Inspect ${describe(tool).name}`
     const index = tool === undefined ? selected : slots.indexOf(tool)
     buttons.forEach((button, i) => button.ariaPressed = String(i === index))
     for (const [kind, button] of pickerButtons) button.ariaPressed = String(kind === tool)
@@ -146,8 +161,10 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
       button.dataset.unit = String(tool)
       const name = document.createElement('span')
       name.textContent = describe(tool).name
+      const inspectTool = () => inspect(tool)
       button.append(portrait(portraits, tool), name, document.createElement('small'))
-      button.onclick = () => {
+      button.onclick = e => {
+        if (e.detail && e.ctrlKey) return
         const index = slots.indexOf(tool)
         if (index >= 0) selectSlot(index)
         else {
@@ -158,7 +175,14 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
         picker.close()
       }
       pickerButtons.set(tool, button)
-      return button
+      button.oncontextmenu = e => {
+        e.preventDefault()
+        inspectTool()
+      }
+      const entry = document.createElement('div')
+      entry.className = 'army-entry'
+      entry.append(button, infoButton(name.textContent, inspectTool))
+      return entry
     }))
   }
 
@@ -177,10 +201,14 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
 
   function cancel() {
     if (!drag) return
-    buttons[drag.from].classList.remove('dragging')
-    drag.icon.removeAttribute('style')
+    const { id, from, icon } = drag
+    drag = undefined
+    const button = buttons[from]
+    if (button.hasPointerCapture(id)) button.releasePointerCapture(id)
+    button.classList.remove('dragging')
+    icon.removeAttribute('style')
     target?.classList.remove('drop')
-    target = drag = undefined
+    target = undefined
   }
 
   bar.onpointermove = move

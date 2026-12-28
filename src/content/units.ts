@@ -46,6 +46,11 @@ type UnitVariant = Readonly<{
 }>
 export type UnitDefinition = UnitProgression & UnitVariant
 
+export function wallAttack(spec: Pick<UnitDefinition, 'movement' | 'powers'>) {
+  const power = spec.powers[0]
+  return power.shape === 'single' && spec.movement.kind !== 'flight' ? power : undefined
+}
+
 function defineUnit<const Human extends UnitVariant, const Demon extends UnitVariant>(
   progression: UnitProgression, variants: { humans: Human, demons: Demon },
 ) {

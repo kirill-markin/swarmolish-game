@@ -3,7 +3,7 @@ import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, blockPercent, cooldown, duration, trainUnit, type Spell } from '../progression.ts'
 import { materials, outposts } from '../content/buildings.ts'
 import { baseDamage, defenderUnit, faction, infantry, troop, type BattleUnit, type Faction } from '../content/creatures.ts'
-import { unit, unitFor, unitOrder, type Power, type UnitId } from '../content/units.ts'
+import { unit, unitFor, unitOrder, wallAttack, type Power, type UnitId } from '../content/units.ts'
 import { actionFrame, createPowers, noTarget, retreating } from './powers.ts'
 import {
   crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, radius, siteMaterial, siteSpec, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
@@ -255,8 +255,7 @@ export function createHorde(level: Level, sessionId: number) {
 
   function chooseTarget(x: number, y: number, spec: BattleUnit): number {
     const target = nearestObjective(x, y, spec)
-    const power = spec.powers[0]
-    if (power.shape !== 'single' || spec.movement.kind === 'flight' || target !== fort?.keep) return target
+    if (target !== fort?.keep || !wallAttack(spec)) return target
     const section = siege!.sectionAhead(x, y, spec.body.radius)
     return section < 0 ? target : objectives.length + section
   }

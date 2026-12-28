@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { troop } from '../src/content/creatures.ts'
+import { adjustDebugPoints } from '../src/debug.ts'
 import { battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
 import { bridgeSpans, district, ridge, shore } from '../src/generation/roads.ts'
 import { zoomAt } from '../src/input/atlas.ts'
@@ -14,7 +15,7 @@ test('a single route through five battles opens into a choice of roads', () => {
     assert.deepEqual(world.trail.map(s => s.difficulty), [1, 2, 3, 4, 5])
     assert.equal(new Set(world.trail.map(s => s.kind)).size, 4)
     for (const site of world.trail) {
-      if (owned.size) assert.deepEqual(frontier(world, owned), new Set([site.id]))
+      assert.deepEqual(frontier(world, owned), new Set([site.id]))
       owned.set(site.id, site)
     }
     const open = frontier(world, owned)
@@ -37,6 +38,23 @@ test('different settlements of equal difficulty pay separately and only once', (
   assert.equal(victoryPoints(b, owned), 1)
   owned.set(b.id, b)
   assert.equal(victoryPoints(b, owned), 0)
+})
+
+test('debug points can fund upgrades alongside settlement points and be removed down to zero', () => {
+  const plan = plans.humans
+  const capital = createKingdom(42).capital
+  const points = adjustDebugPoints(victoryPoints(capital, new Map()), 1)
+  const army = prepareArmy(plan, [], points, [plan.root.reward])
+  const more = adjustDebugPoints(army.remaining, 5)
+  const shieldWall = army.tree.children[0]
+  const trained = prepareArmy(plan, army.draft, more, [shieldWall.reward, shieldWall.children[0].reward])
+
+  assert.equal(more, 6)
+  assert.equal(trained.draft.length, 3)
+  assert.equal(trained.remaining, 4)
+  assert.equal(adjustDebugPoints(trained.remaining, -5), 0)
+  assert.equal(armyFor(plan, trained.draft).roster[1], troop.archer)
+  assert.equal(armyFor(plan, trained.draft).upgrades.shields, 1)
 })
 
 test('sparse roads connect entire districts and steer around ridges and lakes', () => {

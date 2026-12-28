@@ -27,9 +27,18 @@ Generate the [landscape](../src/generation/terrain.ts) after placing the defense
 
 ## Inspecting battles
 
-Use Debug to change the difficulty by 1, 5 or 10, or enter a number and press Enter. Regenerate changes the battle seed. **Defenders** and **Land** override individual settings. Restart repeats that battlefield. These controls affect only the current encounter. They keep its settlement identity and cannot award extra points. Map selections use the original generated settings. Record the seed, difficulty, defenders and land when reporting a layout.
+Use Debug to change the difficulty by 1, 5 or 10, or enter a number and press Enter. **Regenerate** changes the battle seed. **Defenders** and **Land** override individual settings. **Replay** restarts that battlefield. Map selections use the original generated settings. Record the seed, difficulty, defenders and land when reporting a layout.
 
-Drag the title to move the window, use the minus button to collapse it, or press backtick to hide or show it. Set `VITE_DEBUG=false` before starting Vite or building for players to remove the window and its shortcut.
+**Force win** captures the current settlement and awards its usual first-win point. **Force loss** returns to the map with the same territory and points. Select the capital to retry an opening defeat. Adjust unspent upgrade points by one or five on the battlefield or world map.
+
+Drag the title to move the window. In development, press backtick to toggle it. Set `VITE_DEBUG=false` to start with the window hidden. Production always starts with it hidden.
+
+<details>
+<summary>Hidden Debug shortcut</summary>
+
+On the battlefield or world map, hold **Ctrl + Alt + Shift** and press **D** for **Debug**. Use **Option** for Alt on Mac. Repeat the shortcut or click **×** to close the panel.
+
+</details>
 
 ## Adding a dimension
 

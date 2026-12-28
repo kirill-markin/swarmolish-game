@@ -1,4 +1,5 @@
 import { renderImpact, sampleRate, variants, type Impact } from './impacts.ts'
+import type { Calm } from './warm-up.ts'
 import type { ImpactCounts } from './world.ts'
 
 const volume = {
@@ -72,32 +73,10 @@ export function createMix() {
   }
 }
 
-export function bindBattleAudio() {
-  const mute = document.querySelector<HTMLInputElement>('#mute')!
+export function createBattleSounds() {
   const active = new Set<AudioBufferSourceNode>()
-  let context: AudioContext | undefined
   const buffers = new Map<string, AudioBuffer>()
   let mix = createMix()
-
-  function unavailable(error: Error) {
-    console.warn('Battle sounds unavailable', error)
-    mute.checked = mute.disabled = true
-    mute.title = 'Audio unavailable'
-  }
-
-  function unlock() {
-    if (mute.checked || mute.disabled) return
-    if (!window.AudioContext) return unavailable(new Error('Web Audio is unsupported'))
-    if (!context) {
-      try {
-        context = new AudioContext()
-      } catch (error) {
-        if (!(error instanceof DOMException)) throw error
-        return unavailable(error)
-      }
-    }
-    if (context.state !== 'running') context.resume().catch(unavailable)
-  }
 
   function stop() {
     for (const source of active) source.stop()
@@ -105,21 +84,35 @@ export function bindBattleAudio() {
     mix = createMix()
   }
 
-  function damage(previous: Readonly<ImpactCounts>, current: Readonly<ImpactCounts>) {
-    if (!context || context.state !== 'running' || mute.checked || document.hidden) return
-    const cue = mix(previous, current, context.currentTime)
-    if (!cue) return
-    const { kind, variant, rate, gain } = cue
+  function sound(kind: Impact, variant: number): AudioBuffer {
     const key = kind + variant
     let buffer = buffers.get(key)
     if (!buffer) {
       const samples = renderImpact(kind, variant)
-      buffer = context.createBuffer(1, samples.length, sampleRate)
+      buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate })
       buffer.copyToChannel(samples, 0)
       buffers.set(key, buffer)
     }
+    return buffer
+  }
+
+  // Renders one sound per calm frame.
+  async function prepare(calm: Calm): Promise<void> {
+    for (const kind of Object.keys(volume) as Impact[]) {
+      for (let variant = 0; variant < variants; variant++) {
+        if (buffers.has(kind + variant)) continue
+        await calm()
+        sound(kind, variant)
+      }
+    }
+  }
+
+  function damage(context: AudioContext, previous: Readonly<ImpactCounts>, current: Readonly<ImpactCounts>) {
+    const cue = mix(previous, current, context.currentTime)
+    if (!cue) return
+    const { kind, variant, rate, gain } = cue
     const source = context.createBufferSource()
-    source.buffer = buffer
+    source.buffer = sound(kind, variant)
     source.playbackRate.value = rate
     const level = context.createGain()
     level.gain.value = gain
@@ -129,9 +122,5 @@ export function bindBattleAudio() {
     source.start()
   }
 
-  window.addEventListener('pointerdown', unlock)
-  window.addEventListener('pointerup', unlock)
-  window.addEventListener('keydown', unlock)
-  mute.onchange = () => mute.checked ? stop() : unlock()
-  return { damage, stop }
+  return { damage, stop, prepare }
 }

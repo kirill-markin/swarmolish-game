@@ -1,13 +1,20 @@
 import { guard } from '../src/content/creatures.ts'
+import { requestGround } from '../src/rendering/grounds.ts'
 import { createScene } from '../src/rendering/scene.ts'
+import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
 import { levelViewport, projection, stepMs, stride, type GameCommand, type GameSnapshot, type Level } from '../src/world.ts'
 
 const controls = document.querySelector<HTMLFieldSetElement>('#runs')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+const [scenery, units] = await Promise.all([loadSheet('humans'), loadUnits('humans', false)])
+while (!scene.prepareSheet(scenery)) await new Promise(requestAnimationFrame)
+while (!scene.prepareUnits(units)) await new Promise(requestAnimationFrame)
+scene.setSheet(scenery)
+scene.setUnits(units)
 let sessionId = 0
 
-function run(target: number) {
+async function run(target: number) {
   const result = document.querySelector(`#result-${target}`)!
   const columns = target / 50
   const front = columns * 8 - 80
@@ -20,10 +27,15 @@ function run(target: number) {
   result.textContent = 'Warming up…'
   const view = levelViewport(canvas.clientWidth, canvas.clientHeight, level)
   scene.resize(view, level)
+  controls.disabled = true
+  await requestGround(level).catch((reason: Error) => {
+    result.textContent = reason.message
+    controls.disabled = false
+    throw reason
+  })
 
   const worker = new Worker(new URL('../src/simulation/worker.ts', import.meta.url), { type: 'module' })
   const send = (command: GameCommand) => worker.postMessage(command)
-  controls.disabled = true
   let frame = 0
   const timeout = setTimeout(() => finish('Timed out waiting for the crowd check.'), 15000)
   const cancel = () => finish('Interrupted. Keep the tab visible and the window size fixed.')

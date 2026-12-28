@@ -61,7 +61,7 @@ const guardRadius = 3 * soldierRadius
 const guardHeight = 63
 
 const units = {
-  [unit.worker]: defineUnit({ line: 'worker', rank: 1, unlockRank: 1, previousRank: null, spawnCooldownTicks: 0 }, {
+  [unit.worker]: /* @__PURE__ */ defineUnit({ line: 'worker', rank: 1, unlockRank: 1, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Peasant', job: 'Swarm exposed targets with cheap pitchfork jabs.',
       appearance: { kind: 'worker', height: 17, silhouette: 'A rolled hat brim, patched smock and two-tine fork.' },
@@ -75,7 +75,7 @@ const units = {
       powers: [{ shape: 'single', trigger: 2, damage: 1, wallDamage: 1, ticks: 27, impactTick: 8 }],
     },
   }),
-  [unit.infantry]: defineUnit({ line: 'infantry', rank: 1, unlockRank: 2, previousRank: null, spawnCooldownTicks: 0 }, {
+  [unit.infantry]: /* @__PURE__ */ defineUnit({ line: 'infantry', rank: 1, unlockRank: 2, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Infantry', job: 'Close quickly and hold the line with short sword strikes.',
       appearance: { kind: 'infantry', height: 21, silhouette: 'A crested helmet with a short sword and trailing pennant.' },
@@ -89,7 +89,7 @@ const units = {
       powers: [{ shape: 'single', trigger: 3, damage: baseDamage, wallDamage: 1, ticks: 22, impactTick: 7 }],
     },
   }),
-  [unit.archer]: defineUnit({ line: 'ranged', rank: 1, unlockRank: 3, previousRank: null, spawnCooldownTicks: 0 }, {
+  [unit.archer]: /* @__PURE__ */ defineUnit({ line: 'ranged', rank: 1, unlockRank: 3, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Archer', job: 'Volley from behind the first line and back away from melee.',
       appearance: { kind: 'archer', height: 21, silhouette: 'A shortbow, pointed cap and hip quiver.' },
@@ -109,7 +109,7 @@ const units = {
       }],
     },
   }),
-  [unit.infantryVeteran]: defineUnit({ line: 'infantry', rank: 2, unlockRank: 4, previousRank: unit.infantry, spawnCooldownTicks: 0 }, {
+  [unit.infantryVeteran]: /* @__PURE__ */ defineUnit({ line: 'infantry', rank: 2, unlockRank: 4, previousRank: unit.infantry, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Bridge Warden', job: 'Hold a breach under return fire with heavier armor and a thrusting spear.',
       appearance: { kind: 'infantry', height: 27, silhouette: 'A tall rectangular shield, kettle helmet and short spear.' },
@@ -123,7 +123,7 @@ const units = {
       powers: [{ shape: 'single', trigger: 4, damage: 9, wallDamage: 3, ticks: 26, impactTick: 9 }],
     },
   }),
-  [unit.archerVeteran]: defineUnit({ line: 'ranged', rank: 2, unlockRank: 5, previousRank: unit.archer, spawnCooldownTicks: 0 }, {
+  [unit.archerVeteran]: /* @__PURE__ */ defineUnit({ line: 'ranged', rank: 2, unlockRank: 5, previousRank: unit.archer, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Yew Longbow', job: 'Outrange ordinary archers and shoot into open courtyards.',
       appearance: { kind: 'archer', height: 30, silhouette: 'A straight-backed archer under a long, narrow bow and split cape.' },
@@ -143,7 +143,7 @@ const units = {
       }],
     },
   }),
-  [unit.medic]: defineUnit({ line: 'medic', rank: 1, unlockRank: 6, previousRank: null, spawnCooldownTicks: 0 }, {
+  [unit.medic]: /* @__PURE__ */ defineUnit({ line: 'medic', rank: 1, unlockRank: 6, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Lantern Medic', job: 'Keep wounded front-line allies fighting from a short distance.',
       appearance: { kind: 'medic', height: 28, silhouette: 'A broad coat with a square satchel and a lantern on a bent pole.' },
@@ -157,7 +157,7 @@ const units = {
       powers: [{ shape: 'heal', trigger: 31, amount: 20, ticks: 32, impactTick: 12 }],
     },
   }),
-  [unit.infantryElite]: defineUnit({ line: 'infantry', rank: 3, unlockRank: 7, previousRank: unit.infantryVeteran, spawnCooldownTicks: 0 }, {
+  [unit.infantryElite]: /* @__PURE__ */ defineUnit({ line: 'infantry', rank: 3, unlockRank: 7, previousRank: unit.infantryVeteran, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Pavise Captain', job: 'Anchor an exposed front with armor and long-reaching polearm strikes.',
       appearance: { kind: 'infantry', height: 33, silhouette: 'A scalloped pavise and a tall polearm with an offset axe head.' },
@@ -171,7 +171,7 @@ const units = {
       powers: [{ shape: 'single', trigger: 6, damage: 16, wallDamage: 5, ticks: 25, impactTick: 8 }],
     },
   }),
-  [unit.archerElite]: defineUnit({ line: 'ranged', rank: 3, unlockRank: 8, previousRank: unit.archerVeteran, spawnCooldownTicks: 0 }, {
+  [unit.archerElite]: /* @__PURE__ */ defineUnit({ line: 'ranged', rank: 3, unlockRank: 8, previousRank: unit.archerVeteran, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Tower Arbalist', job: 'Deliver heavy bolts from the safest available firing lane.',
       appearance: { kind: 'archer', height: 32, silhouette: 'A low, wide crossbow with a foot stirrup and a tall bolt case.' },
@@ -191,7 +191,7 @@ const units = {
       }],
     },
   }),
-  [unit.engineer]: defineUnit({ line: 'engineer', rank: 1, unlockRank: 9, previousRank: null, spawnCooldownTicks: 0 }, {
+  [unit.engineer]: /* @__PURE__ */ defineUnit({ line: 'engineer', rank: 1, unlockRank: 9, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Wedgewright', job: 'Open breaches with a portable screw ram braced against the wall.',
       appearance: { kind: 'engineer', height: 30, silhouette: 'A squat brace frame topped by a long horizontal screw and iron wedge.' },
@@ -205,7 +205,7 @@ const units = {
       powers: [{ shape: 'single', trigger: 4, damage: 7, wallDamage: 22, ticks: 30, impactTick: 14 }],
     },
   }),
-  [unit.fast]: defineUnit({ line: 'fast', rank: 1, unlockRank: 10, previousRank: null, spawnCooldownTicks: 0 }, {
+  [unit.fast]: /* @__PURE__ */ defineUnit({ line: 'fast', rank: 1, unlockRank: 10, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Reed Lancer', job: 'Ride around a flank and reach exposed back-line units with a long lance.',
       appearance: { kind: 'fast', height: 38, silhouette: 'A low rider, streaming reed pennant and lance carried over a long horse.' },
@@ -219,7 +219,7 @@ const units = {
       powers: [{ shape: 'single', trigger: 4, damage: 17, wallDamage: 2, ticks: 21, impactTick: 6 }],
     },
   }),
-  [unit.flier]: defineUnit({ line: 'flier', rank: 1, unlockRank: 11, previousRank: null, spawnCooldownTicks: 0 }, {
+  [unit.flier]: /* @__PURE__ */ defineUnit({ line: 'flier', rank: 1, unlockRank: 11, previousRank: null, spawnCooldownTicks: 0 }, {
     humans: {
       name: 'Kite Skirmisher', job: 'Cross terrain barriers to find an open firing lane.',
       appearance: { kind: 'flier', height: 23, silhouette: 'A cloth diamond wing with a split tail and a slung bow platform.' },
@@ -236,7 +236,7 @@ const units = {
       powers: [{ shape: 'single', trigger: 7, damage: 23, wallDamage: 3, ticks: 27, impactTick: 9 }],
     },
   }),
-  [unit.greatsword]: defineUnit({ line: 'greatsword', rank: 1, unlockRank: 12, previousRank: null, spawnCooldownTicks: 300 }, {
+  [unit.greatsword]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 1, unlockRank: 12, previousRank: null, spawnCooldownTicks: 300 }, {
     humans: {
       name: 'Squire', job: 'Break the first packed line with a broad, deliberate greatsword sweep.',
       appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight, silhouette: 'Heavy plate, a broad hat brim and an oversized silver blade.' },
@@ -250,7 +250,7 @@ const units = {
       powers: [{ shape: 'forwardCircle', trigger: 10, areaRadius: 26, damage: 80, ticks: 54, impactTick: 21 }],
     },
   }),
-  [unit.greatswordVeteran]: defineUnit({ line: 'greatsword', rank: 2, unlockRank: 13, previousRank: unit.greatsword, spawnCooldownTicks: 450 }, {
+  [unit.greatswordVeteran]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 2, unlockRank: 13, previousRank: unit.greatsword, spawnCooldownTicks: 450 }, {
     humans: {
       name: 'Knight', job: 'Stay in the largest melee cluster and recover sooner between sweeps.',
       appearance: { kind: 'armoredGuard', tier: 1, height: guardHeight, silhouette: 'Heavy plate, a closed visor and a long mantle behind the blade.' },
@@ -264,7 +264,7 @@ const units = {
       powers: [{ shape: 'forwardCircle', trigger: 10, areaRadius: 29, damage: 111, ticks: 47, impactTick: 21 }],
     },
   }),
-  [unit.greatswordElite]: defineUnit({ line: 'greatsword', rank: 3, unlockRank: 14, previousRank: unit.greatswordVeteran, spawnCooldownTicks: 600 }, {
+  [unit.greatswordElite]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 3, unlockRank: 14, previousRank: unit.greatswordVeteran, spawnCooldownTicks: 600 }, {
     humans: {
       name: 'Crown champion', job: 'Hold a breach against whole waves with the fastest and widest human greatsword strike.',
       appearance: { kind: 'armoredGuard', tier: 2, height: guardHeight, silhouette: 'A stepped crown on a closed helm above broad plate and a silver greatsword.' },
@@ -278,7 +278,7 @@ const units = {
       powers: [{ shape: 'forwardCircle', trigger: 10, areaRadius: 32, damage: 147, ticks: 42, impactTick: 21 }],
     },
   }),
-  [unit.legendary]: defineUnit({ line: 'legendary', rank: 1, unlockRank: 15, previousRank: null, spawnCooldownTicks: 1050 }, {
+  [unit.legendary]: /* @__PURE__ */ defineUnit({ line: 'legendary', rank: 1, unlockRank: 15, previousRank: null, spawnCooldownTicks: 1050 }, {
     humans: {
       name: 'Bridge Bell', job: 'Lead a siege through heavy fire and crack masonry with a swinging bell ram.',
       appearance: { kind: 'legendary', height: 78, silhouette: 'A walking trestle with two wide stone feet and a bronze bell hung on chains.' },
@@ -294,8 +294,11 @@ const units = {
   }),
 } as const satisfies Record<UnitId, Record<Race, UnitDefinition>>
 
-export const unitOrder: readonly UnitId[] = Object.values(unit)
-  .sort((a, b) => units[a].humans.unlockRank - units[b].humans.unlockRank)
+export const unitOrder: readonly UnitId[] = /* @__PURE__ */ orderedUnits()
+
+function orderedUnits(): UnitId[] {
+  return Object.values(unit).sort((a, b) => units[a].humans.unlockRank - units[b].humans.unlockRank)
+}
 
 export function unitFor<R extends Race, Id extends UnitId>(race: R, id: Id): (typeof units)[Id][R] {
   return units[id][race]

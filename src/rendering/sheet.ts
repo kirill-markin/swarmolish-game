@@ -1,3 +1,4 @@
+import { blast } from './abilities.ts'
 import { materials, type Material, type Outpost, type Stronghold } from '../content/buildings.ts'
 import { reach, towerY } from './bombard.ts'
 import { towerFrames } from './damage.ts'
@@ -28,6 +29,7 @@ export function siteFrames(kind: typeof siteKinds[number], material: Material) {
 }
 const lowerRows = Math.ceil((siteKinds.length * materialOrder.length - upperRows - outerRows) / 3)
 export const abilityY = damageY + siteHeight * (1 + lowerRows)
+export const landscapeY = abilityY + blast.size
 
 // Support effects share the row with castle damage, beyond the debris and embers.
 const extrasX = 1376

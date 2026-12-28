@@ -13,7 +13,7 @@ export const debris = { u: towerDamageX * 2, size: 64, frames: 6 }
 export const embers = { u: debris.u + debris.size * debris.frames, size: 32, frames: 4 }
 
 // Accumulate the scars once at atlas creation. The last silhouette also starts the collapse.
-export function paintDamage(ctx: CanvasRenderingContext2D, source: HTMLCanvasElement, u: number, v: number,
+export function paintDamage(ctx: OffscreenCanvasRenderingContext2D, source: OffscreenCanvas, u: number, v: number,
   stages: [Damage, Damage, Damage]) {
   const tile = pixels(source.width, source.height)
   tile.ctx.drawImage(source, 0, 0)
@@ -62,7 +62,7 @@ export function stones(tile: Brush, x: number, y: number) {
 
 export const towerFrames = 6
 
-export function paintTowerCollapse(brush: Brush, damaged: HTMLCanvasElement, v: number, stone: readonly string[],
+export function paintTowerCollapse(brush: Brush, damaged: OffscreenCanvas, v: number, stone: readonly string[],
   spread: number, wreckage?: (brush: Brush) => void) {
   const { ctx, box, oval } = brush
   for (let frame = 1; frame < towerFrames; frame++) {

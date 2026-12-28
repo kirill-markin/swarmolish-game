@@ -23,8 +23,8 @@ export type Creature = Readonly<{
 export const troop = { infantry: unit.infantry, archer: unit.archer } as const
 export type Troop = typeof troop[keyof typeof troop]
 
-const infantrySpec = unitFor('humans', troop.infantry)
-const archerSpec = unitFor('humans', troop.archer)
+const infantrySpec = /* @__PURE__ */ unitFor('humans', troop.infantry)
+const archerSpec = /* @__PURE__ */ unitFor('humans', troop.archer)
 
 export const infantry = {
   faction: faction.player,
@@ -60,8 +60,8 @@ export function resolveGuard(maxHp: number, damage: number, areaRadius: number) 
   return defender('humans', 1, maxHp, damage, areaRadius)
 }
 
-const knight = unitFor('humans', unit.greatswordVeteran)
-export const guard = resolveGuard(knight.body.maxHp, knight.powers[0].damage, knight.powers[0].areaRadius)
+const knight = /* @__PURE__ */ unitFor('humans', unit.greatswordVeteran)
+export const guard = /* @__PURE__ */ resolveGuard(knight.body.maxHp, knight.powers[0].damage, knight.powers[0].areaRadius)
 export type Guard = ReturnType<typeof defender>
 
 export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'body' | 'appearance' | 'movement' | 'powers'> & {

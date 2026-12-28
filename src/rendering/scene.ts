@@ -6,15 +6,15 @@ import { blast, fireArrow, fireTile, pulse, pulseTile } from './abilities.ts'
 import { repairInterval, supportingTower } from '../simulation/support.ts'
 import { chimneys } from './outposts.ts'
 import {
-  abilityY, arrival, badgeSize, badgeTile, boltTiles, damageY, meterTile, sailTiles, siteDamageX, siteFrames, smoke,
+  abilityY, arrival, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, landscapeY, meterTile, sailTiles, siteDamageX, siteFrames, smoke,
   type Badge, type SiteKind,
 } from './sheet.ts'
 import { reach, shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { archer, defenderUnit, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
 import { deathPoseStride, deathStride, deathTicks, effectTicks, fortMaterial, guardStrike, isVictory, passingPosition, projection, siteMaterial, siteSpec, stepMs, stride, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
-import { castleY, directions, idleFrame, movementFrame, tile } from './troop.ts'
-import { atlas, bar, flame, guardBar, keepFrames, towerBar } from './soldier.ts'
+import { directions, idleFrame, movementFrame, tile } from './troop.ts'
+import { bar, impact, flame, guardBar, keepFrames, towerBar } from './soldier.ts'
 import { damageStage, debris, embers, towerFrames } from './damage.ts'
 import { guardFrame } from './guard.ts'
 import { guardBarOffset } from './guard-health.ts'
@@ -23,17 +23,23 @@ import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile 
 import { castX, castY } from './lighting.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { squash, vanishFrames, vanishRow } from './vanish.ts'
-import { forestFade, landscapeHeight, landscapeY, ridgeX } from './landscape.ts'
+import { forestEdge, forestFade, groundCenter, landscapeHeight, ridgeX } from './landscape.ts'
 import { drawDamageNumbers } from './numbers.ts'
-import { field } from './field.ts'
-import { releaseUnitAtlas, unitAtlas, unitAttackFrame, unitDeath, unitParts, unitPageHeight, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
+import { requestGround, type Ground } from './grounds.ts'
+import { grassColor, sketch } from './sketch.ts'
+import type { UnitSheet } from './sheets.ts'
+import { starterFrames, unitAttackFrame, unitDeath, unitParts, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, unitTransforms } from './unit-effects.ts'
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
 type Site = Point & { tower: boolean, kind: SiteKind | undefined, material: Material, index: number, maxHp: number, barTop: number, radius: number, meter: typeof bar }
 type Defender = Point & { creature: SettlementUnit, barTop: number, buffed?: 'arsenal' | 'barracks' }
+type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
 
 const siteBase = 8
+const revealMs = 200
+// Uploading a whole sheet at once drops frames.
+const stripRows = 256
 const buildingBarTicks = Math.round(2500 / stepMs)
 
 function clearBar(guard: Defender, top: number, other: Site | Defender, meter: typeof bar) {
@@ -63,7 +69,9 @@ layout(location=2) in vec2 size;
 layout(location=3) in vec2 depthAndTeam;
 uniform vec2 viewport;
 uniform vec2 sheet;
+uniform vec2 unitSize[2];
 uniform vec4 mapBounds;
+uniform float landscapeOpacity;
 out vec2 forestLight;
 out vec2 uv;
 flat out float team;
@@ -80,10 +88,12 @@ void main(){
   float page = floor(source.x / ${unitPageWidth}.);
   unitPage = page - 1.;
   vec2 texel = vec2(source.x - page * ${unitPageWidth}., source.y) + corner * size;
-  uv = texel / (page == 0. ? sheet : vec2(${unitPageWidth}., ${unitPageHeight}.));
+  uv = texel / (page == 0. ? sheet : unitSize[int(page) - 1]);
   vec2 offset = corner * size;
   vec2 pixel = position + vec2(offset.x * transform.x + offset.y * transform.z, offset.y * transform.y);
-  forestLight = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.
+  bool landscape = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
+  opacity *= landscape ? landscapeOpacity : 1.;
+  forestLight = landscape
     ? (mapBounds.zw - abs(pixel - mapBounds.xy)) / ${forestFade}. : vec2(1.);
   float row = (depthAndTeam.x + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
   float depth = clamp(1. - 2. * row, -1., 1.);
@@ -150,37 +160,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   const terrainDepth = gl.getUniformLocation(program, 'terrainDepth')
   const obscured = gl.getUniformLocation(program, 'obscured')
   const mapBounds = gl.getUniformLocation(program, 'mapBounds')
-  const sheet = atlas('humans')
-  const textureLimit = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number
-  if (Math.max(sheet.width, sheet.height, unitPageWidth, unitPageHeight) > textureLimit) {
-    throw new RangeError(`Swarmolish requires ${unitPageWidth}px textures. WebGL reports ${textureLimit}px.`)
-  }
-  let infernal: HTMLCanvasElement | undefined
+  const landscapeOpacity = gl.getUniformLocation(program, 'landscapeOpacity')
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-  gl.uniform2f(gl.getUniformLocation(program, 'sheet'), sheet.width, sheet.height)
-  for (const [page, sampler] of ['humanUnits', 'demonUnits'].entries()) {
-    gl.activeTexture(gl.TEXTURE1 + page)
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-    gl.uniform1i(gl.getUniformLocation(program, sampler), page + 1)
-  }
-  gl.activeTexture(gl.TEXTURE0)
-  const paintedUnits = [false, false]
-
-  function loadUnitPage(page: number, race: Race) {
-    gl.activeTexture(gl.TEXTURE1 + page)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, unitAtlas(race))
-    gl.activeTexture(gl.TEXTURE0)
-    releaseUnitAtlas(race)
-    paintedUnits[page] = true
-  }
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
@@ -189,10 +171,31 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.vertexAttribDivisor(i, 1)
   }
 
+  const textureLimit = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number
+  const unitSizes = ['unitSize[0]', 'unitSize[1]'].map(name => gl.getUniformLocation(program, name))
+  const unitTextures = [0, 1].map(page => {
+    const handle = gl.createTexture()
+    gl.activeTexture(gl.TEXTURE1 + page)
+    gl.bindTexture(gl.TEXTURE_2D, handle)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.uniform2f(unitSizes[page], 1, 1)
+    gl.uniform1i(gl.getUniformLocation(program, page ? 'demonUnits' : 'humanUnits'), page + 1)
+    return { handle, starter: false, shown: undefined as Texture | undefined, spare: undefined as Texture | undefined }
+  })
+  gl.activeTexture(gl.TEXTURE0)
+  let shown: Texture | undefined
+  // Holds the previous sheet or receives the next one while the battle goes on.
+  let spare: Texture | undefined
   let battlefield: Level
-  let map: ReturnType<typeof field>
-  let landmarks: typeof map.landmarks = []
-  let columns: typeof map.columns = []
+  let shownView: View
+  let map: Ground | undefined
+  // Shown until the painted map has faded in over it.
+  let plain: OffscreenCanvas | undefined
+  let revealedAt: number | undefined
+  let groundChanged = false
+  let landmarks: Ground['landmarks'] = []
+  let columns: Ground['columns'] = []
   let fort: Level['fort']
   let sections: Point[] = []
   let gate: Point | undefined
@@ -337,38 +340,137 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
   }
 
+  // Mountains belong to the level and overlay a blank corner of every sheet.
+  function uploadMountains(): void {
+    if (map?.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
+  }
+
+  function allocate({ width, height }: ImageBitmap): WebGLTexture {
+    if (Math.max(width, height) > textureLimit) {
+      throw new RangeError(`Swarmolish requires a ${width}×${height} texture. WebGL reports a ${textureLimit}px limit.`)
+    }
+    const handle = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, handle)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    return handle
+  }
+
+  function uploadStrip(next: ImageBitmap, pending: Texture | undefined, displayed: WebGLTexture | null): Texture {
+    if (pending?.sheet !== next) {
+      const sameSize = pending && pending.sheet.width === next.width && pending.sheet.height === next.height
+      if (pending && !sameSize) gl.deleteTexture(pending.handle)
+      pending = { handle: pending && sameSize ? pending.handle : allocate(next), sheet: next, rows: 0 }
+    }
+    const { handle, rows } = pending
+    const height = Math.min(stripRows, next.height - rows)
+    if (height) {
+      gl.bindTexture(gl.TEXTURE_2D, handle)
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, rows)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, rows, next.width, height, gl.RGBA, gl.UNSIGNED_BYTE, next)
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+      gl.bindTexture(gl.TEXTURE_2D, displayed)
+      pending.rows += height
+    }
+    return pending
+  }
+
+  function prepareSheet(next: ImageBitmap): boolean {
+    if (shown?.sheet === next || spare?.sheet === next && spare.rows === next.height) return true
+    spare = uploadStrip(next, spare, shown?.handle ?? null)
+    return false
+  }
+
+  function setSheet(next: ImageBitmap): void {
+    if (shown?.sheet === next) return
+    if (spare?.sheet !== next || spare.rows !== next.height) throw new Error('Scenery texture is not ready.')
+    const ready = spare
+    spare = shown
+    shown = ready
+    gl.bindTexture(gl.TEXTURE_2D, ready.handle)
+    gl.uniform2f(gl.getUniformLocation(program, 'sheet'), next.width, next.height)
+  }
+
+  function prepareUnits({ race, bitmap, starter }: UnitSheet): boolean {
+    const page = Number(race === 'demons')
+    const texture = unitTextures[page]
+    if (texture.shown && (texture.shown.sheet === bitmap || starter && !texture.starter)) return true
+    if (texture.spare?.sheet === bitmap && texture.spare.rows === bitmap.height) return true
+    gl.activeTexture(gl.TEXTURE1 + page)
+    texture.spare = uploadStrip(bitmap, texture.spare, texture.handle)
+    gl.activeTexture(gl.TEXTURE0)
+    return false
+  }
+
+  function setUnits(next: UnitSheet): void {
+    const page = Number(next.race === 'demons')
+    const texture = unitTextures[page]
+    if (texture.shown && (texture.shown.sheet === next.bitmap || next.starter && !texture.starter)) return
+    if (texture.spare?.sheet !== next.bitmap || texture.spare.rows !== next.bitmap.height) {
+      throw new Error(`The ${next.race} unit texture is not ready.`)
+    }
+    gl.activeTexture(gl.TEXTURE1 + page)
+    if (!texture.shown) gl.deleteTexture(texture.handle)
+    const ready = texture.spare
+    texture.spare = texture.shown
+    texture.shown = ready
+    texture.handle = texture.shown.handle
+    texture.starter = next.starter
+    gl.bindTexture(gl.TEXTURE_2D, texture.handle)
+    gl.uniform2f(unitSizes[page], next.bitmap.width, next.bitmap.height)
+    gl.activeTexture(gl.TEXTURE0)
+  }
+
+  // Removes the last frame, so a battle entered again does not open on its old ruins.
+  function clear(): void {
+    ground.style.backgroundColor = grassColor(battlefield.biome)
+    background.clearRect(0, 0, ground.width, ground.height)
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    groundChanged = true
+  }
+
   function resize(view: View, level: Level): void {
     // Keep the last point of health visible when the map is scaled down.
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
-    if (battlefield !== level) {
-      if ((battlefield?.race ?? 'humans') !== level.race) {
-        const sprites = level.race === 'humans' ? sheet : infernal ??= atlas('demons')
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sprites)
-      }
-      map = field(level)
-      ground.style.backgroundColor = map.edge
-      const rgb = parseInt(map.edge.slice(1), 16)
+    const replaced = battlefield !== level
+    if (replaced) {
+      map = plain = revealedAt = undefined
+      ground.style.backgroundColor = grassColor(level.biome)
+      const rgb = parseInt(forestEdge[level.biome].slice(1), 16)
       gl.uniform3f(gl.getUniformLocation(program, 'border'), (rgb >> 16) / 255, (rgb >> 8 & 255) / 255, (rgb & 255) / 255)
-      if (map.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
     }
     battlefield = level
-    canvas.width = ground.width = view.w
-    canvas.height = ground.height = view.h
-    rows = new Int32Array(view.h + 2 * depthMargin)
-    gl.viewport(0, 0, view.w, view.h)
-    gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
+    // Resizing clears both canvases. A restart keeps its last frame until the next one.
+    if (replaced || canvas.width !== view.w || canvas.height !== view.h) {
+      canvas.width = ground.width = view.w
+      canvas.height = ground.height = view.h
+      rows = new Int32Array(view.h + 2 * depthMargin)
+      gl.viewport(0, 0, view.w, view.h)
+      gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
+    }
     pan(view)
+    if (map) return
+    requestGround(level).then(painted => {
+      if (!painted || battlefield !== level) return
+      map = painted
+      uploadMountains()
+      pan(shownView)
+    }, reason => {
+      if (battlefield === level) throw reason
+      console.warn('Cannot paint the ground of an abandoned battle.', { reason })
+    })
   }
 
   function pan(view: View): void {
     const level = battlefield
-    background.clearRect(0, 0, view.w, view.h)
-    const { width, height } = map.canvas
-    background.drawImage(map.canvas, view.cx - width / 2, view.cy - height / 2)
-    gl.uniform4f(mapBounds, view.cx, view.cy, width / 2, height / 2)
-    columns = map.columns.filter(({ x, top, bottom }) =>
+    shownView = view
+    groundChanged = true
+    const { cx, cy } = groundCenter(level)
+    gl.uniform4f(mapBounds, view.cx, view.cy, cx, cy)
+    columns = (map?.columns ?? []).filter(({ x, top, bottom }) =>
       view.cx + x >= 0 && view.cx + x < view.w && view.cy + bottom > 0 && view.cy + top < view.h)
-    landmarks = map.landmarks.filter(({ x, y, width, top, height }) =>
+    landmarks = (map?.landmarks ?? []).filter(({ x, y, width, top, height }) =>
       view.cx + x + width / 2 > 0 && view.cx + x - width / 2 < view.w &&
       view.cy + y - top + height > 0 && view.cy + y - top < view.h)
     sites = [...level.buildings, ...level.towers].map(({ x, y, maxHp }, index) => {
@@ -394,7 +496,31 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
   }
 
+  // Called with the sprites so the ground never appears without its buildings.
+  function drawGround(view: View, time: number): void {
+    let opacity = 1
+    if (map && plain) {
+      revealedAt ??= time
+      if (!reducedMotion.matches) opacity = Math.min(1, (time - revealedAt) / revealMs)
+      if (opacity === 1) plain = undefined
+      groundChanged = true
+    }
+    if (!groundChanged) return
+    groundChanged = false
+    if (!map) plain ??= sketch(battlefield)
+    ground.style.backgroundColor = forestEdge[battlefield.biome]
+    gl.uniform1f(landscapeOpacity, opacity)
+    const { cx, cy } = groundCenter(battlefield)
+    background.clearRect(0, 0, view.w, view.h)
+    if (plain) background.drawImage(plain, view.cx - cx, view.cy - cy)
+    if (!map) return
+    background.globalAlpha = opacity
+    background.drawImage(map.image, view.cx - cx, view.cy - cy)
+    background.globalAlpha = 1
+  }
+
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number) {
+    drawGround(view, time)
     const { data, count, hp, guards, deaths, erasures } = now
     const victory = isVictory(now)
     if (sessionId !== now.sessionId) {
@@ -437,7 +563,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const sceneryStart = used
     for (const { x, y, u, v, width, top, height } of landmarks) {
       const feet = view.cy + y
-      sprite(view.cx + x - width / 2, feet - top, u, v, width, height, feet)
+      sprite(view.cx + x - width / 2, feet - top, u, landscapeY + v, width, height, feet)
     }
     if (!count) {
       for (const { x, y, index, kind } of towers) {
@@ -512,18 +638,20 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       rows[row] = queued
       write(staged, queued++ * 8, x, y, u, v, w, h, depth ?? base, style ?? faction.player)
     }
-    function drawUnit(tile: UnitFrame, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number) {
+    function drawUnit(tile: UnitFrame, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, fallen: boolean) {
       const page = Number(race === 'demons')
-      if (!paintedUnits[page]) loadUnitPage(page, race)
       const [width, height, shear] = unitTransforms[pose]
       const left = Math.round(x - tile.left * width - tile.feet * shear)
       const top = Math.round(y - tile.feet * height - elevation)
-      actor(left, top, tile.u + (page + 1) * unitPageWidth, tile.v, tile.width, tile.height, y, team + teamCount * pose)
+      const starter = unitTextures[page].starter
+      const u = starter ? tile.u - (fallen ? starterFrames.fall.u : starterFrames.body.u) : tile.u
+      const v = starter ? fallen ? starterFrames.height : tile.v - starterFrames.body.v : tile.v
+      actor(left, top, u + (page + 1) * unitPageWidth, v, tile.width, tile.height, y, team + teamCount * pose)
     }
     function drawBody(id: UnitId, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number) {
       const [body, head] = unitParts(id, d, frame)
-      drawUnit(body, x, y, elevation, race, team, pose)
-      if (head) drawUnit(head, x, y, elevation, race, team, pose)
+      drawUnit(body, x, y, elevation, race, team, pose, false)
+      if (head) drawUnit(head, x, y, elevation, race, team, pose, false)
     }
     // A strike upfield belongs above its victims but behind the guard. Use the
     // nearest depth so structures cannot hide the warning in the actor pass.
@@ -545,7 +673,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (age >= vanishTicks) continue
       const frame = Math.floor(age * vanishFrames / vanishTicks)
       const d = direction(effect.facing)
-      const u = sheet.width - (directions - d) * tile
+      const u = atlasWidth - (directions - d) * tile
       const x = Math.round(view.cx + effect.x), y = Math.round(view.cy + effect.y * projection)
       const elevation = effect.elevation ?? 0
       if (frame < squash.length) {
@@ -573,7 +701,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (spec && facing !== undefined) {
         drawBody(spec.id, direction(facing), 0, x, y, elevation, spec.race, team, deathTransform(frame, facing))
       } else if (spec) {
-        drawUnit(unitDeath(spec.id, frame), x, y, 0, spec.race, team, 0)
+        drawUnit(unitDeath(spec.id, frame), x, y, 0, spec.race, team, 0, true)
       } else {
         const { v, width, height, feet } = armored ? guardDeath : infantryDeath
         actor(x - width / 2, y - feet, frame * width, v, width, height, y, team)
@@ -631,11 +759,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       cast(x + castX(elevation), y + castY(elevation), armored || id === unit.legendary ? shade.guard : shade.troop, y)
       drawBody(id, d, frame, x, y, elevation, race, team, 0)
       const age = swing - power.impactTick
-      if (victory || power.shape !== 'single' || age < 0 || age > 4) continue
+      if (victory || power.shape !== 'single' || age < 0 || age >= impact.frames) continue
       const reach = 6 + power.trigger
       const hitX = Math.round(center + Math.cos(angle) * reach)
       const hitY = Math.round(feet + Math.sin(angle) * reach * projection)
-      actor(hitX - 8, hitY - 21 - age, 144 + age * 16, castleY, 16, 16, hitY, team)
+      actor(hitX - impact.size / 2, hitY - 21 - age, impact.u + age * impact.size, impact.v, impact.size, impact.size, hitY, team)
     }
     for (const shot of now.arrows) {
       if (victory) break
@@ -792,5 +920,5 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.disable(gl.DEPTH_TEST)
     batch(overlays, used)
   }
-  return { resize, pan, draw, sheet }
+  return { prepareSheet, prepareUnits, setSheet, setUnits, clear, resize, pan, draw }
 }

@@ -177,6 +177,10 @@ function canSelect(node: TreeNode, key: string): boolean {
   return (node.available && rewardKey(node.reward) === key) || node.children.some(child => canSelect(child, key))
 }
 
+export function adjustDebugPoints(points: number, delta: number): number {
+  return Math.max(0, points + delta)
+}
+
 export function prepareArmy(plan: ArmyPlan, rewards: Rewards, points: number, choices: readonly Reward[]) {
   const draft = [...rewards]
   const selected: Reward[] = []

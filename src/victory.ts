@@ -6,7 +6,7 @@ import {
   abilities, armyFor, cooldown, duration, plans, prepareArmy, rewardKey, spells, upgradeCost, upgrades,
   type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
-import { portrait, recruitDescription } from './roster.ts'
+import { portrait, recruitDescription, type Portraits } from './roster.ts'
 import './victory.css'
 
 const training = document.querySelector<HTMLDialogElement>('#training')!
@@ -35,7 +35,7 @@ function describe(race: Race, { reward, rank, limit }: TreeNode) {
 
 export function showTree(
   expedition: Readonly<{ destination: Location, start: () => void }> | undefined,
-  race: Race, rewards: Rewards, points: number, sheet: HTMLCanvasElement,
+  race: Race, rewards: Rewards, points: number, portraits: ReadonlyMap<Race, Portraits>,
   savePurchase: (faction: Race, purchased: Rewards, balance: number) => void,
 ) {
   destination.hidden = !expedition
@@ -69,7 +69,7 @@ export function showTree(
     button.classList.toggle('available', available && !selected)
     button.classList.toggle('learned', owned > 0)
     button.classList.toggle('locked', Boolean(locked))
-    if (reward.kind === 'unit') button.append(portrait(sheet, faction, reward.troop))
+    if (reward.kind === 'unit') button.append(portrait(portraits.get(faction)!, reward.troop))
     else button.innerHTML = emblem(reward.id)
     button.insertAdjacentHTML('beforeend', '<span>' + name + '</span>')
     if (reward.kind === 'unit') {

@@ -13,7 +13,7 @@ import {
 } from './sheet.ts'
 import { abbey, house, hut, manor, mill, paintSails, watchtower } from './village.ts'
 
-const painters: Record<SiteKind, (material: Material, race: Race) => HTMLCanvasElement> = {
+const painters: Record<SiteKind, (material: Material, race: Race) => OffscreenCanvas> = {
   hut, house, mill: (material, race) => race === 'demons' ? cauldron(material) : mill(material),
   manor, abbey, watchtower, barracks, hospital, workshop, arsenal, stables, aviary, menagerie,
 }

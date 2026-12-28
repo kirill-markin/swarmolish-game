@@ -104,21 +104,13 @@ export function unitDeath(id: UnitId, frame: number): UnitFrame {
   return { ...tile, u: tile.u + tile.width * frame }
 }
 
-const pages = new Map<Race, HTMLCanvasElement>()
-const portraits = new Map<Race, HTMLCanvasElement>()
-const portraitSize = 24
+export const portraitSize = 24
+const starterBody = animated.get(unit.worker)!
+const starterFall = falling.get(unit.worker)!
+const starterHeight = starterBody.height * troopFrames
+export const starterFrames = { body: starterBody, fall: starterFall, height: starterHeight, portraitX: deathFrames * starterFall.width }
 
-export function unitPortrait(race: Race, id: UnitId, ctx: CanvasRenderingContext2D) {
-  if (!portraits.has(race)) unitAtlas(race)
-  const sheet = portraits.get(race)!
-  ctx.drawImage(sheet, id * portraitSize, 0, portraitSize, portraitSize, 0, 0, portraitSize, portraitSize)
-}
-
-export function releaseUnitAtlas(race: Race) {
-  pages.delete(race)
-}
-
-function paintPortraits(race: Race, atlas: HTMLCanvasElement) {
+export function unitPortraits(race: Race, atlas: OffscreenCanvas): OffscreenCanvas {
   const { canvas, ctx } = pixels(portraitSize * unitOrder.length, portraitSize)
   for (const id of unitOrder) {
     const parts = unitParts(id, 2, 0)
@@ -151,11 +143,9 @@ function paintPortraits(race: Race, atlas: HTMLCanvasElement) {
     ctx.drawImage(composite.canvas, left, top, cropW, cropH,
       id * portraitSize + Math.floor((portraitSize - w) / 2), portraitSize - h - 1, w, h)
   }
-  portraits.set(race, canvas)
+  return canvas
 }
 export function unitAtlas(race: Race) {
-  const cached = pages.get(race)
-  if (cached) return cached
   const brush = pixels(unitPageWidth, unitPageHeight)
   const { canvas, ctx } = brush
   paintGuards(brush, directions, race)
@@ -214,7 +204,5 @@ export function unitAtlas(race: Race) {
       ctx.restore()
     }
   }
-  if (!portraits.has(race)) paintPortraits(race, canvas)
-  pages.set(race, canvas)
   return canvas
 }

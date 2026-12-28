@@ -1,4 +1,5 @@
 import type { Stronghold, outposts } from './buildings.ts'
+import { greatswords, unitFor } from './units.ts'
 
 export type Race = 'humans' | 'demons'
 export type Biome = 'grassland' | 'inferno'
@@ -12,6 +13,11 @@ type RaceSpec = Readonly<{
   defenders: readonly [Defender, Defender, Defender]
 }>
 
+function defenderRank(race: Race, tier: Tier): Defender {
+  const { name, body: { speed }, powers: [{ ticks }] } = unitFor(race, greatswords[tier])
+  return { name, speed, ticks }
+}
+
 export const lands = { grassland: 'Grassland', inferno: 'Inferno' } as const
 export const races = {
   humans: {
@@ -21,11 +27,7 @@ export const races = {
       house: 'Village house', mill: 'Windmill', watchtower: 'Watchtower', bombard: 'Bombard tower',
       barracks: 'Barracks', hospital: 'Hospital', workshop: 'Workshop', arsenal: 'Arsenal',
     },
-    defenders: [
-      { name: 'Squire', speed: .9, ticks: 52 },
-      { name: 'Knight', speed: 1, ticks: 45 },
-      { name: 'Crown champion', speed: 1.1, ticks: 40 },
-    ],
+    defenders: [defenderRank('humans', 0), defenderRank('humans', 1), defenderRank('humans', 2)],
   },
   demons: {
     name: 'Demons', homeland: 'inferno',
@@ -34,10 +36,6 @@ export const races = {
       house: 'Imp nest', mill: 'Blade mill', watchtower: 'Evil eye', bombard: 'Magma cannon',
       barracks: 'Brood pit', hospital: 'Soul well', workshop: 'Ember forge', arsenal: 'Wrath vault',
     },
-    defenders: [
-      { name: 'Imp', speed: 1.05, ticks: 54 },
-      { name: 'Hellguard', speed: 1.15, ticks: 47 },
-      { name: 'Pit sovereign', speed: 1.25, ticks: 42 },
-    ],
+    defenders: [defenderRank('demons', 0), defenderRank('demons', 1), defenderRank('demons', 2)],
   },
 } as const satisfies Record<Race, RaceSpec>

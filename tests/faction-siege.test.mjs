@@ -247,6 +247,94 @@ test('Hookwings on both sides land beside a target when the direct approach ends
   }
 })
 
+test('Hookwings on either side take an off-grid melee landing before diverting to a dry bank', () => {
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
+    const { x, y } = center(flat, index)
+    return x < -36 || y < -12 || (x > 0 && x < 36 && y > 0 && y < 24) ? 'grass' : 'water'
+  })
+  const level = { ...flat, race: 'demons', playerRace: 'demons', terrain: { cells, trail: [] } }
+  const hookwing = settlementUnit('demons', unit.flier)
+  const imp = settlementUnit('demons', unit.worker)
+  const post = { ...imp, behavior: { ...imp.behavior, aggro: 0, leash: 0 } }
+  for (const owner of [faction.player, faction.enemy]) {
+    const attacking = owner === faction.player
+    const guards = attacking ? [{ x: 18, y: 7.5, creature: post }]
+      : [{ x: -56, y: 7.5, creature: hookwing }, { x: 23.5, y: 7.5, creature: post }]
+    const horde = createHorde({ ...level, guards }, 1)
+    spawn(horde, attacking ? unit.flier : unit.worker, attacking ? -56 : 18, 7.5)
+    until(horde, 30, frame => attacking ? frame.airborne.length : frame.guards[0].airborne)
+    const hit = until(horde, 80, frame => attacking ? frame.guards[0].hp === 0
+      : frame.damage.some(hit => hit.kind === 'incoming' && hit.amount === imp.body.maxHp))
+    const flier = attacking ? { x: hit.data[0], y: hit.data[1] } : hit.guards[0]
+    assert.ok(attacking ? !hit.airborne.length : !hit.guards[0].airborne)
+    assert.equal(obstruction(level, flier.x, flier.y, hookwing.body.radius), undefined)
+    assert.ok(flier.x >= 7 && flier.x <= 8.5)
+    assert.equal(flier.y, 7.5)
+  }
+})
+
+test('Hookwings on both sides land farther along the direct attack band across an elevation boundary', () => {
+  checkDirectHookwingLanding({ x: 18, y: 8.5 }, { x: -54.4, y: 1.26 }, undefined)
+})
+
+test('Hookwings on both sides touch down and attack in a dry interval between the fixed probes', () => {
+  const target = { x: 18, y: 13 }
+  const x = -54.4
+  checkDirectHookwingLanding(target, { x, y: target.y + (target.x - x) * 3.95 / 13 }, [13.58, 13.77])
+})
+
+function checkDirectHookwingLanding(target, start, landingInterval) {
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
+    const { x, y } = center(flat, index)
+    if (x < -36 || y < -12) return 'grass'
+    if (y < 0 || y > 24) return 'water'
+    if (Math.abs(x) < 12) return 'high'
+    return x > 12 && x < 36 ? 'grass' : 'water'
+  })
+  const level = { ...flat, race: 'demons', playerRace: 'demons', terrain: { cells, trail: [] } }
+  const hookwing = settlementUnit('demons', unit.flier)
+  const imp = settlementUnit('demons', unit.worker)
+  const post = { ...imp, behavior: { ...imp.behavior, aggro: 0, leash: 0 } }
+  const size = hookwing.body.radius
+  const contact = size + imp.body.radius
+  const slope = (target.y - start.y) / (target.x - start.x)
+  const approachY = x => target.y + (x - target.x) * slope
+  const atDistance = distance => {
+    const x = target.x - distance / Math.hypot(1, slope)
+    return [x, approachY(x), size]
+  }
+  assert.equal(obstruction(level, ...atDistance(contact + 0.01)), 'cliff')
+  if (landingInterval) {
+    const [min, max] = landingInterval
+    assert.equal(obstruction(level, ...atDistance((min + max) / 2)), undefined)
+    for (let i = 0; i < 7; i++) {
+      const distance = contact + 0.01 + (hookwing.powers[0].trigger - 0.02) * i / 6
+      assert.ok(obstruction(level, ...atDistance(distance)))
+    }
+  }
+  for (const owner of [faction.player, faction.enemy]) {
+    const attacking = owner === faction.player
+    const guards = attacking ? [{ ...target, creature: post }]
+      : [{ ...start, creature: hookwing }, { x: 23.5, y: target.y, creature: post }]
+    const horde = createHorde({ ...level, guards }, 1)
+    spawn(horde, attacking ? unit.flier : unit.worker, attacking ? start.x : target.x, attacking ? start.y : target.y)
+    const airborne = frame => attacking ? frame.airborne.length > 0 : frame.guards[0].airborne
+    until(horde, 30, airborne)
+    const landed = until(horde, 40, frame => !airborne(frame))
+    const flier = attacking ? { x: landed.data[0], y: landed.data[1] } : landed.guards[0]
+    assert.ok(Math.abs(flier.y - approachY(flier.x)) < 0.01)
+    assert.ok(flier.x <= 12 - size && Math.hypot(target.x - flier.x, target.y - flier.y) <= contact + hookwing.powers[0].trigger)
+    assert.equal(obstruction(level, flier.x, flier.y, size), undefined)
+    if (landingInterval) {
+      const [min, max] = landingInterval
+      const distance = Math.hypot(target.x - flier.x, target.y - flier.y)
+      assert.ok(distance > min && distance < max)
+    }
+    until(horde, hookwing.powers[0].ticks, frame => !airborne(frame) && (attacking ? frame.guards[0].hp === 0
+      : frame.damage.some(hit => hit.kind === 'incoming' && hit.amount === imp.body.maxHp)))
+  }
+}
+
 test('a narrow crossing admits a peasant but keeps mounted footprints out on both sides', () => {
   const level = { ...flat, terrain: strip(true) }
   const peasant = settlementUnit('humans', unit.worker)
@@ -336,7 +424,7 @@ test('Kites share a failed static landing search, then retry after a breach and 
     groundChecks++
     return !obstruction(level, x, y, radius) && !siege.blocked(x, y, radius)
   }, (goal, x, y) => siege.visible(goal, x, y))
-  const siege = createSiege(fort, keep, level, nav.clear, nav.clearLandings)
+  const siege = createSiege(fort, keep, level, nav, nav.clearLandings)
   const free = () => {
     occupancyChecks++
     return !occupied
@@ -368,20 +456,111 @@ test('a Kite checks a bounded batch per tick and can reach a landing beyond the 
   const { radius: size } = kite.body
   const range = { min: size + kite.powers[0].minRange, max: size + kite.powers[0].trigger }
   const nav = navigation(flat, (x, y, radius) => !obstruction(flat, x, y, radius), () => true)
-  let checks = 0
+  const previous = { point: { x: -18, y: -102 }, firing: false }
   for (let tick = 1; tick <= 20; tick++) {
-    const blocked = nav.landingSite(0, 0, { x: 0, y: 0 }, range, size, tick, () => {
+    let checks = 0
+    const blocked = nav.flightLanding(-60, 0, { x: 0, y: 0 }, range, size, tick, previous, () => {
       checks++
       return false
     })
     assert.equal(blocked, undefined)
+    assert.ok(checks > 0 && checks <= 32)
   }
-  assert.ok(checks > 0 && checks <= 20 * 32)
   let landing
   for (let tick = 21; tick <= 220 && !landing; tick++) {
     landing = nav.landingSite(0, 0, { x: 0, y: 0 }, range, size, tick, (x, y) => x === 84 && y === 0)
   }
   assert.deepEqual(landing, { x: 84, y: 0 })
+})
+
+test('flightLanding reaches a dry point in the clipped rotation slot within 32 checks per tick', () => {
+  const goal = { x: 2, y: 3 }
+  const range = { min: 30, max: 48 }
+  const size = unitFor('humans', unit.flier).body.radius
+  const nav = navigation(flat, (x, y, radius) => !obstruction(flat, x, y, radius), () => true)
+  const dry = { x: -18, y: -60 }
+  // With the full nearby and firing batches blocked, this slot was always the 33rd probe.
+  let landing
+  for (let tick = 0; tick < 90 && !landing; tick++) {
+    let checks = 0
+    landing = nav.flightLanding(-45, 3, goal, range, size, tick, undefined, (x, y) => {
+      checks++
+      return x === dry.x && y === dry.y
+    })
+    assert.ok(checks > 0 && checks <= 32)
+  }
+  assert.deepEqual(landing, { point: dry, firing: false })
+})
+
+test('Kites keep a landing from the rotating probes through touchdown and a shot', () => {
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
+    const { x, y } = center(flat, index)
+    const target = Math.abs(x) === 6 && y === 6
+    const crowded = Math.abs(x) < 24 && Math.abs(y + 48) < 24
+    const landing = Math.abs(x - 72) < 12 && Math.abs(y) < 12
+    return x < -108 || target || crowded || landing ? 'grass' : 'water'
+  })
+  const hut = { x: 0, y: -48, kind: 'hut', maxHp: 120 }
+  const kite = settlementUnit('humans', unit.flier)
+  const peasant = settlementUnit('humans', unit.worker)
+  const post = { ...peasant, behavior: { ...peasant.behavior, leash: 0 } }
+  for (const owner of [faction.player, faction.enemy]) {
+    const attacking = owner === faction.player
+    const guards = attacking ? [{ x: 0, y: 6, creature: post }]
+      : [{ x: -121, y: 6, creature: { ...kite, behavior: { ...kite.behavior, aggro: 130, leash: 210 } } }]
+    const level = { ...flat, buildings: [hut], guards, terrain: { cells, trail: [] } }
+    const horde = createHorde(level, 1)
+    if (attacking) spawn(horde, unit.medic, -200, 150)
+    spawn(horde, attacking ? unit.flier : unit.medic, attacking ? -121 : 0, 6)
+    const crossing = until(horde, 25, frame => attacking ? frame.airborne.length : frame.guards[0].airborne)
+    assert.equal(crossing.arrows.length, 0)
+    const turning = until(horde, 140, frame => (attacking ? frame.data[stride + 1] : frame.guards[0].y) < 6)
+    assert.ok(attacking ? turning.airborne.length : turning.guards[0].airborne)
+    if (attacking) horde.erase({ x: turning.data[0], y: turning.data[1] })
+    let remaining = Infinity
+    until(horde, 90, frame => {
+      const flier = attacking ? { x: frame.data[0], y: frame.data[1] } : frame.guards[0]
+      const distance = Math.hypot(flier.x - 72, flier.y)
+      assert.ok(distance < remaining || distance === 0)
+      remaining = distance
+      return attacking ? !frame.airborne.length : !frame.guards[0].airborne
+    })
+    const shot = until(horde, kite.powers[0].ticks, frame => frame.arrows.some(arrow => arrow.faction === owner))
+    const { x, y } = shot.arrows.find(arrow => arrow.faction === owner)
+    assert.equal(obstruction(level, x, y, kite.body.radius), undefined)
+    assert.ok(x >= 67 && x <= 77 && Math.abs(y) <= 5)
+    assert.ok(attacking ? !shot.airborne.length : !shot.guards[0].airborne)
+    const hit = advance(horde, kite.powers[0].flightTicks)
+    if (attacking) assert.equal(hit.guards[0].hp, 0)
+    else assert.ok(hit.damage.some(hit => hit.kind === 'incoming' && hit.amount === kite.powers[0].damage))
+  }
+})
+
+test('a Kite finishes its dry fallback and attacks after a blocker frees the firing site mid-flight', () => {
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
+    const { x, y } = center(flat, index)
+    const target = Math.abs(x) === 6 && y === 6
+    const fallback = Math.abs(x + 96) < 12 && Math.abs(y - 48) < 12
+    const firing = Math.abs(x + 60) < 12 && Math.abs(y - 24) < 12
+    return x < -132 || target || fallback || firing ? 'grass' : 'water'
+  })
+  const peasant = settlementUnit('humans', unit.worker)
+  const post = { ...peasant, behavior: { ...peasant.behavior, aggro: 0, leash: 0 } }
+  const level = { ...flat, guards: [{ x: 0, y: 6, creature: post }], terrain: { cells, trail: [] } }
+  const horde = createHorde(level, 1)
+  spawn(horde, unit.medic, -60, 24)
+  spawn(horde, unit.flier, -146, 6)
+  until(horde, 30, frame => frame.airborne.length && frame.data[stride + 1] > 7)
+  horde.erase({ x: -60, y: 24 })
+
+  const landed = until(horde, 25, frame => !frame.airborne.length)
+  assert.deepEqual([...landed.data.slice(0, 2)], [-96, 48])
+  assert.equal(landed.arrows.length, 0)
+  const shot = until(horde, 45, frame => frame.arrows.length > 0)
+  assert.equal(shot.airborne.length, 0)
+  assert.deepEqual([shot.arrows[0].x, shot.arrows[0].y], [-60, 24])
+  const hit = advance(horde, shot.arrows[0].flightTicks)
+  assert.equal(hit.guards[0].hp, 0)
 })
 
 test('a defending archer retreats along the map edge and shoots within its leash', () => {

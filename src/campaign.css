@@ -35,6 +35,7 @@ body:has(#campaign:not([hidden])) :is(#debug, header) { visibility: hidden; }
   position: absolute;
   left: 50%;
   top: 50%;
+  will-change: transform;
   transform-origin: 0 0;
   width: 0;
   height: 0;
@@ -84,8 +85,6 @@ body:has(#campaign:not([hidden])) :is(#debug, header) { visibility: hidden; }
   background: #8c423e;
 }
 .location span span { padding: 0 4px; }
-.remote canvas { width: 27px; opacity: .84; }
-.remote > span { top: 29px; }
 .remote:not(:hover) span span, .overview .captured:not(:hover) span span { display: none; }
 .captured strong { background: #196e65; }
 .captured > span { color: #80ffe2; }

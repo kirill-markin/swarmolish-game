@@ -2,9 +2,9 @@
 
 ## World map
 
-The [campaign generator](../src/generation/campaign.ts) places settlements on a staggered grid with seeded offsets. Every site has a road toward the capital. Extra links form loops. Generate only the area in view and keep ownership by coordinate. Shared corners between neighboring sites form the kingdom border.
+The [campaign generator](../src/generation/campaign.ts) places settlements on a staggered grid, favoring dry lowlands. The capital, village, town, second village and castle form one winding road. The castle opens multiple routes. Farther settlements draw their difficulty from distance and local variation. Each site keeps its difficulty, biome and defenders regardless of conquest order.
 
-A continuous field determines grassland and inferno for both the map and its battles. The capital sits on grassland near the volcanic border. The two outposts teach guards and fortified gates. Farther settlements draw their difficulty from distance and local variation. Use this rating as the battlefield generator input, independent of the order of conquest.
+The [road network](../src/generation/roads.ts) compares curved paths against the same heights used by the [terrain worker](../src/rendering/atlas.worker.ts). Connect each district with a minimum spanning tree and occasional loops. Cross district boundaries at low-cost passes. Carve dry ground along selected routes, leaving lakes and ridges between unconnected sites. Cache nearby districts and terrain tiles independently of ownership.
 
 ## Battle difficulty
 

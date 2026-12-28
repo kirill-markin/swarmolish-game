@@ -138,7 +138,7 @@ const worldMap = lazy('world map', async () => {
   return map
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
-if (!progress.battle) worldMap().then(map => map.prepare(lastVictory ?? kingdom.capital, owned)).catch(warnInAdvance)
+if (!progress.battle) worldMap().then(map => map.prepare(lastVictory ?? kingdom.capital, owned, async () => {})).catch(warnInAdvance)
 
 const sprites = await firstSheet
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -292,9 +292,9 @@ const debugWindow = lazy('debug window', async () => {
 const warmUp = createWarmUp({
   humanSheet: () => loadSheet('humans'),
   laterScreens: [async () => startSimulation(), worldMap, upgradesScreen, ...development ? [debugWindow] : []],
-  victoryMap: async () => {
+  victoryMap: async calm => {
     const map = await worldMap()
-    if (campaign.hidden) await map.prepare(site, new Map(owned).set(site.id, site))
+    if (campaign.hidden) await map.prepare(site, new Map(owned).set(site.id, site), calm)
   },
   nextBattle: async calm => {
     const next = kingdom.trail.find(({ id }) => !owned.has(id) && (id !== site.id || !campaign.hidden))

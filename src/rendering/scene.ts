@@ -2,7 +2,8 @@ import { biomeFor } from '../content/biomes.ts'
 import type { Race } from '../content/races.ts'
 import { unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
-import { bolt, outpostSpec, type Material } from '../content/buildings.ts'
+import { bolt, outpostSpec } from '../content/buildings.ts'
+import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { blast, fireArrow, fireTile, pulse, pulseTile } from './abilities.ts'
 import { repairInterval, supportingTower } from '../simulation/support.ts'
 import { chimneys } from './outposts.ts'
@@ -35,7 +36,7 @@ import { deathTransform, eraseTransform, fallingElevation, unitTransforms } from
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
-type Site = Point & { tower: boolean, kind: SiteKind | undefined, material: Material, index: number, maxHp: number, barTop: number, radius: number, meter: typeof bar }
+type Site = Point & { tower: boolean, kind: SiteKind | undefined, art: MaterialRecipe, index: number, maxHp: number, barTop: number, radius: number, meter: typeof bar }
 type Defender = Point & { creature: SettlementUnit, barTop: number, buffed?: 'arsenal' | 'barracks' }
 type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
 
@@ -483,7 +484,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const kind = tower ? level.towers[index - level.buildings.length].kind : stronghold === 'keep' ? undefined : stronghold
       const { radius, height } = siteSpec(level, index)
       return {
-        x: Math.round(view.cx + x), y: row, barTop: row - height - 12, maxHp, index, tower, kind, radius, material: siteMaterial(level, index),
+        x: Math.round(view.cx + x), y: row, barTop: row - height - 12, maxHp, index, tower, kind, radius, art: materialFor(siteMaterial(level, index)).art,
         meter: radius < 40 ? towerBar : bar,
       }
     })
@@ -494,8 +495,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     sections = fort?.walls.map(project) ?? []
     gate = fort && project(fort.gate)
     if (fort) {
-      wallArt = rampartFrames(fortMaterial(fort, 'rampart'))
-      gateArt = rampartFrames(fortMaterial(fort, 'gate'))
+      wallArt = rampartFrames(materialFor(fortMaterial(fort, 'rampart')).art)
+      gateArt = rampartFrames(materialFor(fortMaterial(fort, 'gate')).art)
     }
   }
 
@@ -573,7 +574,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         if (!kind && hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
       }
     }
-    for (const { x, y, index, tower, kind, radius, material } of sites) {
+    for (const { x, y, index, tower, kind, radius, art } of sites) {
       if (hp[index]) {
         fallen[index] = undefined
         cast(x, y, !kind ? (tower ? shade.tower : shade.keep)
@@ -584,10 +585,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const elapsed = reducedMotion.matches ? Infinity : demolitionTime - start
       if (tower || kind) {
         const frame = Math.min(towerFrames - 1, 1 + Math.floor(elapsed / 90))
-        const { u, v } = siteFrames(kind ?? 'bombard', material)
+        const { u, v } = siteFrames(kind ?? 'bombard', art)
         sprite(x - 72, y - 115, u + frame * 144, v, 144, 152)
       } else {
-        const { collapse } = keepFrames(material)
+        const { collapse } = keepFrames(art)
         const { u, v } = collapse[Math.min(collapse.length - 1, Math.floor(elapsed / 75))]
         sprite(x - 72, y - 115, u, v, 144, 152)
       }
@@ -611,11 +612,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         sprite(gate.x - 32, gate.y - 40, gateArt.u, gateArt.gate, wallTile, gateHeight, gate.y + wallBase)
       }
     }
-    for (const { x, y, index, tower, kind, maxHp, material } of sites) {
+    for (const { x, y, index, tower, kind, maxHp, art } of sites) {
       if (!hp[index]) continue
       const stage = damageStage(hp[index], maxHp)
       if (kind || tower) {
-        const { u, v } = siteFrames(kind ?? 'bombard', material)
+        const { u, v } = siteFrames(kind ?? 'bombard', art)
         sprite(x - 72, y - 115, u + (stage ? siteDamageX + (stage - 1) * 144 : 0), v, 144, 152, y + siteBase)
         if (kind === 'mill' && battlefield.race === 'humans' && stage < 3) {
           const frame = reducedMotion.matches ? 0 : Math.floor(now.tick / 4) % sailTiles.frames
@@ -623,7 +624,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
             sailTiles.size, sailTiles.size, y + siteBase)
         }
       } else {
-        const keep = keepFrames(material)
+        const keep = keepFrames(art)
         const u = keep.u + (stage ? (stage - 1) * 144 : 0)
         sprite(x - 72, y - 115, u, stage ? keep.damage : keep.v, 144, 152, y + siteBase)
       }

@@ -1,7 +1,8 @@
 import { createArchery } from './archery.ts'
 import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, blockPercent, cooldown, duration, trainUnit, type Spell } from '../progression.ts'
-import { materials, outposts } from '../content/buildings.ts'
+import { outposts } from '../content/buildings.ts'
+import { materialFor } from '../content/materials.ts'
 import { baseDamage, defenderUnit, faction, infantry, troop, type BattleUnit, type Faction } from '../content/creatures.ts'
 import { unitCatalogs, type Power, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { actionFrame, createPowers, noTarget, retreating } from './powers.ts'
@@ -70,10 +71,11 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
   const burning = buildings.map(() => 0)
   const nextBurn = buildings.map(() => 0)
   const burnStats = fire ? buildings.map((_, i) => {
-    const material = materials[siteMaterial(level, i)]
+    const { ignition } = materialFor(siteMaterial(level, i))
+    if (!ignition) return undefined
     return {
-      duration: Math.max(1, Math.round(fire.pulses * material.burnPulseScale)) * fire.interval,
-      damage: fire.damage * material.burnDamageScale,
+      duration: Math.max(1, Math.round(fire.pulses * ignition.pulseScale)) * fire.interval,
+      damage: fire.damage * ignition.damageScale,
     }
   }) : []
   let repairs: Repair[] = []
@@ -548,9 +550,10 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
     else impacts[structure ? 'bladeStone' : 'bladeArmor']++
     const bonus = target >= objectives.length ? 1 : structure ? siegeDamage : kind === 'arrow' ? guardDamage : 1
     strike(target, damage * bonus * (active('fury') ? 2 : 1), kind, x, y)
-    if (flaming && fire && hp[target]) {
+    const burn = flaming && burnStats[target]
+    if (burn && fire && hp[target]) {
       if (!burning[target]) nextBurn[target] = tick + fire.interval
-      burning[target] = burnStats[target].duration
+      burning[target] = burn.duration
     }
   }
 
@@ -712,7 +715,7 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
         burning[k]--
         if (tick === nextBurn[k]) {
           nextBurn[k] += fire.interval
-          strike(k, burnStats[k].damage, 'fire', buildings[k].x, buildings[k].y)
+          strike(k, burnStats[k]!.damage, 'fire', buildings[k].x, buildings[k].y)
         }
       }
     }

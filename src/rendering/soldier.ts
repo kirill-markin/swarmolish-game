@@ -1,4 +1,4 @@
-import type { Material } from '../content/buildings.ts'
+import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { paintNumbers } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
@@ -13,7 +13,7 @@ import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, paintKeep } from './keep.ts'
 import { paintOutposts } from './outposts.ts'
 import { paintDamageEffects } from './damage.ts'
-import { abilityY, atlasWidth, damageY, landscapeY, materialOrder, siteDamageX, siteFrames } from './sheet.ts'
+import { abilityY, atlasWidth, damageY, landscapeY, siteDamageX, siteFrames } from './sheet.ts'
 import { castleY, directions, tile, troopFrames } from './troop.ts'
 
 export { directions }
@@ -22,10 +22,19 @@ const collapseY = castleY + 152
 const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) => ({
   u: (frame % 3) * 144, v: collapseY + Math.floor(frame / 3) * 152,
 }))
-export function keepFrames(material: Material) {
-  const v = material === 'wood' ? 0 : 5 * 152
-  return material === 'stone' ? { u: 0, v: castleY, damage: damageY, collapse: collapseTiles }
-    : { u: 512, v, damage: v + 152, collapse: collapseTiles.map(tile => ({ u: 512 + tile.u, v: v + 304 + tile.v - collapseY })) }
+function sideKeepFrames(v: number) {
+  const u = 512
+  return { u, v, damage: v + 152, collapse: collapseTiles.map(tile => ({ u: u + tile.u, v: v + 304 + tile.v - collapseY })) }
+}
+
+const keepVariants = {
+  wood: sideKeepFrames(0),
+  brick: sideKeepFrames(5 * 152),
+  stone: { u: 0, v: castleY, damage: damageY, collapse: collapseTiles },
+} satisfies Record<MaterialRecipe, ReturnType<typeof sideKeepFrames>>
+
+export function keepFrames(recipe: MaterialRecipe) {
+  return keepVariants[recipe]
 }
 
 export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
@@ -42,7 +51,7 @@ export function atlas(race: Race): OffscreenCanvas {
   paintArchers(brush, directions, 0, archerY, tile, tile, 23)
   paintAbilities(brush, abilityY)
   paintLandmarks(brush, landscapeY)
-  for (const material of materialOrder) {
+  for (const material of materialRecipes) {
     paintRamparts(brush, race, material)
     const tower = siteFrames('bombard', material)
     paintBombard(brush, tower.u, tower.v, siteDamageX, race, material)

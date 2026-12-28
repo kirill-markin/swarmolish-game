@@ -1,4 +1,4 @@
-import type { Material } from '../content/buildings.ts'
+import type { MaterialRecipe as Material } from '../content/materials.ts'
 import { projection } from '../world.ts'
 import {
   barrel, chimney, corner, door, gabled, longhouse, lookout, outlined, pane, pennant, planks, roofs,

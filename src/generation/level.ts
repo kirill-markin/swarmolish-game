@@ -1,5 +1,6 @@
 import type { Biome } from '../content/biomes.ts'
-import { fortifications, materialAt, materials, outpostSpec, outposts, recruitAt, strongholds, type Material, type Outpost, type Stronghold } from '../content/buildings.ts'
+import { fortifications, outpostSpec, outposts, recruitAt, strongholds, type Outpost, type Stronghold } from '../content/buildings.ts'
+import { materialAt, materialFor, type MaterialId } from '../content/materials.ts'
 import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
 import { unitCatalogs } from '../content/units.ts'
@@ -118,8 +119,7 @@ function validate({ width, height, buildings, towers, guards, fort }: Level): vo
   }
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
   const clearance = towerRadius + 6 * radius
-  for (const [i, { x, y, maxHp }] of buildings.entries()) {
-    if (!Number.isSafeInteger(maxHp) || maxHp < 1) throw new RangeError(`Keep ${i} has invalid HP: ${maxHp}`)
+  for (const [i, { x, y }] of buildings.entries()) {
     const edgeX = width / 2 - Math.abs(x)
     const edgeY = height / 2 - Math.abs(y)
     if (!(edgeX >= Math.max(clearance, 72) && edgeY >= clearance && edgeY * projection + keepOverhang >= 115 + 16)) {
@@ -191,13 +191,18 @@ function strongholdFor(number: number, main: boolean, roll: Roll): Stronghold {
   return main ? 'keep' : (['manor', 'abbey', 'keep'] as const)[roll(3)]
 }
 
-function materialHp(hits: number, material: Material): number {
-  return Math.round(hits * materials[material].hpScale) * baseDamage
+function materialHp(hits: number, material: MaterialId): number {
+  const { hpScale } = materialFor(material)
+  const hp = Math.round(hits * hpScale) * baseDamage
+  if (!Number.isSafeInteger(hp) || hp < 1) {
+    throw new RangeError(`Invalid HP ${hp} for material ${material} from ${hits} hits at scale ${hpScale}, expected a positive safe integer`)
+  }
+  return hp
 }
 
 function settle({ x, y, hits }: Point & { hits: number }, kind: Stronghold, number: number): Building {
   const spec = strongholds[kind]
-  const material = materialAt(spec, number)
+  const material = materialAt(spec.materialSchedule, number)
   return { x, y, maxHp: materialHp(hits * spec.durability, material), kind, garrison: spec.garrison, material }
 }
 
@@ -233,12 +238,12 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   const full = number === 10 || (number > 10 && roll(2))
   const dryLeft = number === 7 ? gate > 0 : roll(2)
   const moat = full ? 'full' : dryLeft ? 'left' : 'right'
-  const rampartMaterial = materialAt(fortifications.rampart, number)
+  const rampartMaterial = materialAt(fortifications.rampart.materialSchedule, number)
   const fort: Level['fort'] = wallHp ? {
     ...enclose(buildings[start], start, gate, materialHp(Math.floor(wallHp), rampartMaterial)),
     ...(settings.moat && { moat }),
     garrison: fortifications.rampart.garrison,
-    materials: { rampart: rampartMaterial, gate: materialAt(fortifications.gate, number) },
+    materials: { rampart: rampartMaterial, gate: materialAt(fortifications.gate.materialSchedule, number) },
   } : undefined
   const { race, biome, bearings } = setting ?? settingFor(seed, number)
   const supportSites = supports(number, settings, roll).filter(kind => kind !== 'barracks' || recruitAt(kind, number, race) !== undefined)
@@ -274,7 +279,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
     guards: placed.guards,
     towers: placed.towers.map(tower => {
       const spec = outpostSpec(tower.kind)
-      const material = materialAt(spec, number)
+      const material = materialAt(spec.materialSchedule, number)
       return { ...tower, maxHp: materialHp(tower.maxHp / baseDamage, material), garrison: spec.garrison, material }
     }),
   }

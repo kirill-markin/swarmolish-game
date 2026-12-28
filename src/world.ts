@@ -3,7 +3,8 @@ import type { Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Spell } from './progression.ts'
 import type { Fort } from './fort.ts'
-import { fortifications, outpostSpec, strongholds, type Fortification, type Garrison, type Material, type Outpost, type Stronghold } from './content/buildings.ts'
+import { fortifications, outpostSpec, strongholds, type Fortification, type Garrison, type Outpost, type Stronghold } from './content/buildings.ts'
+import { materialId, type MaterialId } from './content/materials.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
 import type { Attack, Movement, UnitSlot } from './content/units.ts'
 
@@ -50,10 +51,12 @@ export type Snapshot = {
 export type View = { w: number, h: number, cx: number, cy: number }
 
 // World coordinates are relative to the center of the map, before projection.
-export type Site = Readonly<Point & { maxHp: number, garrison?: Garrison, material?: Material }>
+const legacyMaterials = { wood: materialId.wood, brick: materialId.brick, stone: materialId.stone } as const
+type RecordedMaterial = MaterialId | keyof typeof legacyMaterials
+export type Site = Readonly<Point & { maxHp: number, garrison?: Garrison, material?: RecordedMaterial }>
 export type Building = Site & { readonly kind?: Stronghold } // A keep unless specified.
 export type Tower = Site & { readonly kind?: Outpost } // A bombard tower unless specified.
-type LevelFort = Fort & { readonly materials?: Readonly<Record<Fortification, Material>> }
+type LevelFort = Fort & { readonly materials?: Readonly<Partial<Record<Fortification, RecordedMaterial>>> }
 export type GuardHome = Readonly<Point & {
   creature: Guard | SettlementUnit
   reserveFor?: number // Production site index in Level.towers.
@@ -89,14 +92,21 @@ export function recruitDoor(tower: Tower, size: number): Point {
   return { x: tower.x, y: tower.y + outpostSpec(tower.kind).radius + size + 1 }
 }
 
-export function siteMaterial(level: Pick<Level, 'buildings' | 'towers'>, index: number): Material {
-  const { buildings, towers } = level
-  const site = index < buildings.length ? buildings[index] : towers[index - buildings.length]
-  return site.material ?? siteSpec(level, index).material
+function recordedMaterial(material: RecordedMaterial): MaterialId {
+  if (typeof material === 'number') return material
+  if (!Object.hasOwn(legacyMaterials, material)) throw new RangeError(`Unknown legacy material ${material}`)
+  return legacyMaterials[material]
 }
 
-export function fortMaterial(fort: LevelFort, kind: Fortification): Material {
-  return fort.materials?.[kind] ?? fortifications[kind].material
+export function siteMaterial(level: Pick<Level, 'buildings' | 'towers'>, index: number): MaterialId {
+  const { buildings, towers } = level
+  const site = index < buildings.length ? buildings[index] : towers[index - buildings.length]
+  return site.material === undefined ? siteSpec(level, index).legacyMaterial : recordedMaterial(site.material)
+}
+
+export function fortMaterial(fort: LevelFort, kind: Fortification): MaterialId {
+  const material = fort.materials?.[kind]
+  return material === undefined ? fortifications[kind].legacyMaterial : recordedMaterial(material)
 }
 
 export type GuardSnapshot = Readonly<Point & {

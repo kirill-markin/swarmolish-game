@@ -4,6 +4,7 @@ import { biomeId } from '../src/content/biomes.ts'
 import { outpostSpec, outposts, recruitAt } from '../src/content/buildings.ts'
 import { infantry } from '../src/content/creatures.ts'
 import { grounds } from '../src/content/ground.ts'
+import { materialId } from '../src/content/materials.ts'
 import { unitCatalogs, unitFor } from '../src/content/units.ts'
 import { enclose, moatGeometry, span } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
@@ -18,7 +19,7 @@ test('the opening isolates each new defense before combining them at the peaks',
   for (const seed of seeds) {
     const first = generateLevel(seed, 1)
     assert.deepEqual(first.buildings.map(({ x, y, kind, maxHp, material }) => ({ x, y, kind, maxHp, material })),
-      [{ x: 0, y: 0, kind: 'hut', maxHp: 2000, material: 'wood' }])
+      [{ x: 0, y: 0, kind: 'hut', maxHp: 2000, material: materialId.wood }])
     assert.deepEqual(first.towers, [])
     const levels = Array.from({ length: 10 }, (_, i) => generateLevel(seed, i + 1))
     assert.deepEqual(levels.slice(0, 6).map(l => [l.buildings.length, l.guards.filter(g => g.reserveFor === undefined).length, !!l.fort]), [
@@ -40,28 +41,36 @@ test('the opening isolates each new defense before combining them at the peaks',
 })
 
 test('both factions upgrade watchtowers and ramparts without closing the gate', () => {
+  const { wood, brick, stone } = materialId
   for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
     const levels = [3, 5, 15].map(n => generateLevel(42, n, { race, biome }))
     const watchtowers = levels.map(level => level.towers.find(t => t.kind === 'watchtower'))
-    assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [['wood', 1024], ['brick', 1152], ['stone', 1280]])
-    assert.deepEqual(levels.map(({ buildings, fort }) => buildings[fort.keep].material), ['wood', 'stone', 'stone'])
-    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'rampart')), ['wood', 'brick', 'stone'])
-    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'gate')), ['wood', 'wood', 'stone'])
+    assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [[wood, 1024], [brick, 1152], [stone, 1280]])
+    assert.deepEqual(levels.map(({ buildings, fort }) => buildings[fort.keep].material), [wood, stone, stone])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'rampart')), [wood, brick, stone])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'gate')), [wood, wood, stone])
     for (const { buildings, fort } of levels) {
       const keep = buildings[fort.keep]
       const old = enclose(keep, fort.keep, fort.gate.x - keep.x, fort.maxHp)
       assert.deepEqual(fort.gate, old.gate)
       assert.deepEqual(fort.walls, old.walls)
       assert.equal(Math.abs(fort.gate.x - keep.x), span)
-      assert.equal(fortMaterial(old, 'rampart'), 'stone')
-      assert.equal(fortMaterial(old, 'gate'), 'stone')
+      assert.equal(fortMaterial(old, 'rampart'), stone)
+      assert.equal(fortMaterial(old, 'gate'), stone)
+      const recorded = { ...old, materials: { rampart: 'brick', gate: 'wood' } }
+      assert.equal(fortMaterial(recorded, 'rampart'), brick)
+      assert.equal(fortMaterial(recorded, 'gate'), wood)
     }
   }
   const old = {
     buildings: [{ x: -90, y: 0, maxHp: 2000, kind: 'hut' }, { x: 90, y: 0, maxHp: 7200 }],
-    towers: [{ x: -90, y: 100, maxHp: 640, kind: 'house' }, { x: 90, y: 100, maxHp: 1440 }],
+    towers: [
+      { x: -90, y: 100, maxHp: 640, kind: 'house' },
+      { x: 90, y: 100, maxHp: 1440 },
+      { x: 200, y: 100, maxHp: 1152, kind: 'watchtower', material: 'brick' },
+    ],
   }
-  assert.deepEqual([0, 1, 2, 3].map(i => siteMaterial(old, i)), ['wood', 'stone', 'wood', 'stone'])
+  assert.deepEqual([0, 1, 2, 3, 4].map(i => siteMaterial(old, i)), [wood, stone, wood, stone, brick])
 })
 
 test('homelands introduce both races before seeded excursions in both directions', () => {

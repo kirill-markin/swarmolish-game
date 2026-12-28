@@ -1,4 +1,4 @@
-import type { Material } from '../content/buildings.ts'
+import { materialRecipes, type MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { aviary, cauldron, menagerie, stables } from './producers.ts'
 import { hellworks } from './hellworks.ts'
@@ -8,7 +8,7 @@ import { arsenal, barracks, hospital, workshop } from './garrison.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import { directions } from './troop.ts'
 import {
-  arrival, badges, badgeSize, badgeTile, boltTiles, materialOrder, meterTile, sailTiles, siteDamageX, siteFrames, siteKinds, smoke,
+  arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, sailTiles, siteDamageX, siteFrames, siteKinds, smoke,
   type Badge, type SiteKind,
 } from './sheet.ts'
 import { abbey, house, hut, manor, mill, paintSails, watchtower } from './village.ts'
@@ -113,7 +113,7 @@ export function paintOutposts(brush: Brush, race: Race) {
   const { ctx } = brush
   for (const kind of siteKinds) {
     if (kind === 'bombard') continue
-    for (const material of materialOrder) {
+    for (const material of materialRecipes) {
       const { u, v } = siteFrames(kind, material)
       const building = painters[kind](material, race)
       const intact = race === 'demons' ? hellworks(kind, building, material) : building

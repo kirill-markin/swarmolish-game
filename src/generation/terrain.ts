@@ -75,7 +75,11 @@ export function landscape(level: Level, roll: Roll): Terrain {
         if (Math.abs(x) > 145 || Math.abs(y) > 116) continue
         const bend = Math.sin(x / 32 + phase) * 17 + Math.cos(x / 13) * 5
         const distance = (x / rx) ** 2 + ((y - bend) / ry) ** 2 + 0.1 * Math.sin(y / 11 + phase)
-        if (kind === 'ravine') {
+        if (kind === 'water' && level.biome === 'inferno') {
+          // A narrow lava flow follows the fold, widening into pools at the bends.
+          const channel = (x / 126) ** 2 + ((y - bend * 1.8) / (ry * .68)) ** 2
+          if (channel + .3 * Math.cos(x / 14 + phase) < 1) cells[i] = kind
+        } else if (kind === 'ravine') {
           if ((x / 122) ** 2 + ((y - bend * 1.65) / 21) ** 2 < 1) cells[i] = kind
         } else if (kind === 'high') {
           if (distance > 1.25) continue

@@ -1,3 +1,4 @@
+import { ash, fissure, lavaColor } from './inferno.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
 import { extent, moatGeometry, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
@@ -7,7 +8,7 @@ import { waterColor } from './relief.ts'
 import { paintLandscape } from './landscape.ts'
 import { cellAt, trailDistances, trailWidth } from '../terrain.ts'
 
-function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain) {
+function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof waterColor) {
   const row = (y: number) => Math.round(cy + y * projection)
   const channels = moat.water.map(({ left, right, top, bottom }) => ({
     x: cx + left, y: row(top), width: right - left, height: row(bottom) - row(top),
@@ -25,7 +26,7 @@ function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, mo
         const px = x + i, py = y + j
         let d = 1
         while (d < 14 && wet(px + d, py) && wet(px - d, py) && wet(px, py - d) && wet(px, py + d)) d++
-        paint(surface, i, j, waterColor(px, py, d * 1.65, wet(px, py - 4) ? 1 : -4, noise))
+        paint(surface, i, j, liquid(px, py, d * 1.65, wet(px, py - 4) ? 1 : -4, noise))
       }
     }
     ctx.putImageData(surface, x, y)
@@ -61,9 +62,11 @@ export function field(level: Level) {
   const rand = random(seed)
   const distance = level.terrain && trailDistances(level)
   const trail = new Uint8Array(w * h).fill(255)
-  const high = [0x97b449, 0xa2bd4b, 0xacc84f, 0xb2cf59, 0xbad560]
-  const grass = [0x76ae46, 0x80b64b, 0x8abc4e, 0x92c451, 0x98c956]
-  const earth = [0xb28249, 0xcea056, 0xdcae62, 0xe4bb70, 0xeaca7a]
+  const inferno = level.biome === 'inferno'
+  const noise = grain(seed)
+  const high = inferno ? [0x964344, 0xa74d41, 0xb55340, 0xbb6346, 0xc6734b] : [0x97b449, 0xa2bd4b, 0xacc84f, 0xb2cf59, 0xbad560]
+  const grass = inferno ? ash : [0x76ae46, 0x80b64b, 0x8abc4e, 0x92c451, 0x98c956]
+  const earth = inferno ? [0x9a5344, 0xb5694c, 0xd38154, 0xe3985e, 0xeaa86d] : [0xb28249, 0xcea056, 0xdcae62, 0xe4bb70, 0xeaca7a]
   const turf = ctx.createImageData(w, h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -75,7 +78,8 @@ export function field(level: Level) {
       const raised = inside && level.terrain?.cells[cellAt(level, wx, wy)] === 'high'
       const edge = trail[i] + patch + rand(4) - 2
       const tone = Math.max(0, Math.min(4, Math.floor(2.4 + patch * 0.58 + rand(5) * 0.12)))
-      const color = edge <= trailWidth ? earth[edge > 9 ? 1 : tone] : (raised ? high : grass)[tone]
+      const surface = (raised ? high : grass)[tone]
+      const color = edge <= trailWidth ? earth[edge > 9 ? 1 : tone] : inferno ? fissure(x, y, noise, surface) : surface
       turf.data[i * 4] = color >> 16
       turf.data[i * 4 + 1] = (color >> 8) & 255
       turf.data[i * 4 + 2] = color & 255
@@ -85,7 +89,7 @@ export function field(level: Level) {
   ctx.putImageData(turf, 0, 0)
   for (let i = 0; i < w * h / 20; i++) {
     const x = rand(w), y = rand(h)
-    box(x, y, 1 + rand(4), 1, rand(2) ? '#faffab2a' : '#3149201c')
+    box(x, y, 1 + rand(4), 1, rand(2) ? (inferno ? '#ffb47325' : '#faffab2a') : '#3149201c')
   }
   function rock(x: number, y: number, size: number) {
     oval(x + castX(size), y + castY(size), size + 1, Math.max(2, Math.round(size / 2)), shadowInk + '60')
@@ -97,6 +101,12 @@ export function field(level: Level) {
   for (let i = 0; i < w * h / 190; i++) {
     const x = rand(w), y = rand(h)
     if (trail[y * w + x] < 22) continue
+    if (inferno) {
+      const r = 1 + rand(3)
+      oval(x, y, r, 1, '#432534')
+      box(x - r, y - 1, r, 1, rand(9) ? '#b76550' : '#ffba42')
+      continue
+    }
     for (let j = 0; j < 3; j++) {
       const px = x + rand(11), py = y + rand(6)
       box(px + 1, py + 1, 2, 1, shadowInk + '32')
@@ -116,14 +126,13 @@ export function field(level: Level) {
       }
     }
   }
-  const noise = grain(seed)
   const landscape = paintLandscape(brush, level, rand, noise)
   if (fort) {
     const keep = level.buildings[fort.keep]
     const halfHeight = Math.round(extent * projection)
     box(cx + keep.x - extent, cy + keep.y * projection - halfHeight, 2 * extent, 2 * halfHeight, '#7b412853')
     const moat = moatGeometry(fort, level.buildings[fort.keep])
-    if (moat) paintMoat(brush, view, moat, rand, noise)
+    if (moat) paintMoat(brush, view, moat, rand, noise, inferno ? lavaColor : waterColor)
   }
   return { canvas, ...landscape }
 }

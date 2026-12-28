@@ -1,3 +1,4 @@
+import { basaltFace, basaltRim } from './inferno.ts'
 import type { Level } from '../world.ts'
 import { contour, paint, tone, type Grain } from './contour.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
@@ -5,12 +6,14 @@ import { pixels } from './pixels.ts'
 
 export const ridgeHeight = 192
 const maxRise = 84
-const rock = [0x423544, 0x564653, 0x69555a, 0x826861, 0x9b7d6a, 0xb59173, 0xcea879, 0xe7c78c, 0xffe6aa]
-const turf = [0x414832, 0x596331, 0x718237, 0x879a3c, 0xa2b647, 0xc3ca57]
+const granite = [0x423544, 0x564653, 0x69555a, 0x826861, 0x9b7d6a, 0xb59173, 0xcea879, 0xe7c78c, 0xffe6aa]
+const grassland = [0x414832, 0x596331, 0x718237, 0x879a3c, 0xa2b647, 0xc3ca57]
 
 export function ridge(level: Level, brush: ReturnType<typeof pixels>, noise: Grain, start: number) {
   const { left, right, top, bottom, depth } = contour(level, ['mountain'])
   if (right < left) return
+  const rock = level.biome === 'inferno' ? basaltFace : granite
+  const turf = level.biome === 'inferno' ? basaltRim : grassland
   const strip = pixels(right - left, ridgeHeight)
   const image = strip.ctx.createImageData(strip.canvas.width, ridgeHeight)
   const shadow = pixels(right - left + castX(maxRise) + 4, bottom - top + castY(maxRise) + 4)

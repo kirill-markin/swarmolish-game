@@ -1,3 +1,5 @@
+import { races, type Race, type Tier } from './races.ts'
+
 export const faction = { player: 0, enemy: 1 } as const
 export type Faction = typeof faction[keyof typeof faction]
 export type Appearance = Readonly<{ kind: 'infantry' | 'archer' | 'armoredGuard', height: number }>
@@ -47,20 +49,21 @@ export const troop = { infantry: 0, archer: 1 } as const
 export type Troop = typeof troop[keyof typeof troop]
 export const troops = [infantry, archer] as const
 
-export const guard = {
-  faction: faction.enemy,
-  appearance: { kind: 'armoredGuard', height: 63 },
-  body: { radius: 3 * infantry.body.radius, speed: 1, maxHp: 280 },
-  behavior: { kind: 'defend', aggro: 112, leash: 72 },
-  attacks: [{ shape: 'forwardCircle', trigger: 10, areaRadius: 29, damage: 25, ticks: 45, impactTick: 21 }],
-} as const satisfies Creature
-
-export function resolveGuard(maxHp: number, damage: number, areaRadius: number) {
+export function defender(race: Race, tier: Tier, maxHp: number, damage: number, areaRadius: number) {
+  const { speed, ticks } = races[race].defenders[tier]
   return {
-    ...guard,
-    body: { ...guard.body, maxHp },
-    attacks: [{ ...guard.attacks[0], damage, areaRadius }],
-  } as const satisfies Creature
+    faction: faction.enemy,
+    tier,
+    appearance: { kind: 'armoredGuard', height: 63 },
+    body: { radius: 3 * infantry.body.radius, speed, maxHp },
+    behavior: { kind: 'defend', aggro: 112, leash: 72 },
+    attacks: [{ shape: 'forwardCircle', trigger: 10, areaRadius, damage, ticks, impactTick: 21 }],
+  } as const satisfies Creature & { tier: Tier }
 }
 
-export type Guard = ReturnType<typeof resolveGuard>
+export function resolveGuard(maxHp: number, damage: number, areaRadius: number) {
+  return defender('humans', 1, maxHp, damage, areaRadius)
+}
+
+export const guard = resolveGuard(280, 25, 29)
+export type Guard = ReturnType<typeof defender>

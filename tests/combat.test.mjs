@@ -8,9 +8,9 @@ import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
 import { reach, towerY } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
-import { armor } from '../src/rendering/guard.ts'
+import { armor, headFrame } from '../src/rendering/guard.ts'
 import { wallY } from '../src/rendering/rampart.ts'
-import { damageY } from '../src/rendering/sheet.ts'
+import { atlasWidth, damageY } from '../src/rendering/sheet.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -236,9 +236,16 @@ test('a guard locks its aim and hits the forward circle, sparing the rear and fl
   }
 })
 
-test('wand frames fit below guards, beside the bombard ring and above building art', () => {
-  const width = armor.u + directions * armor.width
-  assert.ok(reach.u + reach.size <= width - directions * tile)
+test('guard heads and erasure frames fit beside troops and clear the bombard art', () => {
+  const vanishLeft = atlasWidth - directions * tile
+  assert.ok(reach.u + reach.size <= vanishLeft)
+  for (const tier of [0, 1, 2]) {
+    for (let d = 0; d < directions; d++) {
+      const { u, v, size } = headFrame(2 * Math.PI * d / directions, 0, tier, directions)
+      assert.ok(u >= directions * tile && u + size <= vanishLeft)
+      assert.ok(v >= armor.frames * armor.height && v + size <= towerY)
+    }
+  }
   let end = armor.frames * armor.height
   assert.ok(end <= towerY)
   for (let frame = 0; frame < vanishFrames; frame++) {

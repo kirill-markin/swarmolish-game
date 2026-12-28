@@ -1,3 +1,5 @@
+import type { Race } from '../content/races.ts'
+import { basalt } from './hellworks.ts'
 import { shadowInk } from './lighting.ts'
 import { span } from '../fort.ts'
 import { projection } from '../world.ts'
@@ -68,7 +70,7 @@ function crumble({ box, oval, ctx }: Brush, vertical: boolean, frame: number) {
   }
 }
 
-export function paintRamparts(brush: Brush) {
+export function paintRamparts(brush: Brush, race: Race) {
   const { ctx, box } = brush
   for (const vertical of [false, true]) {
     for (let frame = 0; frame <= rubble; frame++) {
@@ -101,6 +103,14 @@ export function paintRamparts(brush: Brush) {
       const y = gateY + 45 + j * 6 + Math.floor(Math.abs(i) / 2)
       box(32 + i, y + 1, 1, 3, '#885634')
       box(32 + i, y, 1, 2, light)
+    }
+  }
+  if (race === 'demons') {
+    basalt(ctx, 0, wallY, wallTile * (rubble + 1), 2 * wallTile)
+    basalt(ctx, 0, gateY, wallTile, wallTile)
+    for (const x of [9, 55]) {
+      box(x - 1, gateY + 25, 3, 7, '#ff4825')
+      box(x, gateY + 28, 1, 4, light)
     }
   }
   box(72, gateY, 26, 5, ink)

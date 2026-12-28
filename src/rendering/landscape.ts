@@ -1,3 +1,4 @@
+import { needles } from './inferno.ts'
 import { center } from '../terrain.ts'
 import { projection, type Level } from '../world.ts'
 import type { Grain } from './contour.ts'
@@ -40,11 +41,16 @@ const trees = Array.from({ length: 10 * variants }, (_, i) => ({
   u: i * treeTile.width, radius: 8 + Math.floor(i / variants),
 }))
 export const ridgeX = trees.length * treeTile.width
-type Landmark = { x: number, y: number, u: number, width: number, top: number, height: number }
+type Landmark = { x: number, y: number, u: number, v: number, width: number, top: number, height: number }
 
 export function paintLandmarks(brush: Ink) {
   const roll = random(87)
-  for (const { u, radius } of trees) tree(brush, u + treeTile.width / 2, landscapeY + treeTile.top, radius, roll)
+  const lava = random(63)
+  for (const { u, radius } of trees) {
+    const x = u + treeTile.width / 2, y = landscapeY + treeTile.top
+    tree(brush, x, y, radius, roll)
+    needles(brush, x, y + treeTile.height, radius, lava)
+  }
 }
 
 export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grain) {
@@ -52,16 +58,19 @@ export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grai
   const { width, height, terrain } = level
   const cx = canvas.width / 2, cy = canvas.height / 2
   const landmarks: Landmark[] = []
+  const inferno = level.biome === 'inferno'
+  const edge = inferno ? '#231727' : '#173938'
+  const v = landscapeY + (inferno ? treeTile.height : 0)
   function plant(x: number, y: number, radius: number) {
     const { u } = trees[(radius - 8) * variants + roll(variants)]
     brush.oval(x + castX(radius), y + castY(radius), radius + 2, Math.ceil(radius / 2), shadowInk + '61')
-    landmarks.push({ x: x - cx, y: y - cy, u, ...treeTile })
+    landmarks.push({ x: x - cx, y: y - cy, u, v, ...treeTile })
   }
   let range: ReturnType<typeof ridge>
   if (terrain) {
     paintRelief(brush, level, noise)
     range = ridge(level, brush, noise, ridgeX)
-    if (range) landmarks.push(...range.columns)
+    if (range) landmarks.push(...range.columns.map(column => ({ ...column, v: landscapeY })))
     terrain.cells.forEach((kind, i) => {
       if (kind !== 'tree') return
       const p = center(level, i)
@@ -78,10 +87,10 @@ export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grai
   }
   for (const [dx, dy] of [[cx, 0], [-cx, 0], [0, cy], [0, -cy]]) {
     const fade = ctx.createLinearGradient(cx, cy, cx + dx, cy + dy)
-    fade.addColorStop(1 - forestFade / Math.abs(dx || dy), '#17393800')
-    fade.addColorStop(1, '#173938')
+    fade.addColorStop(1 - forestFade / Math.abs(dx || dy), edge + '00')
+    fade.addColorStop(1, edge)
     ctx.fillStyle = fade
     ctx.fillRect(0, 0, canvas.width, canvas.height)
   }
-  return { landmarks, mountains: range?.canvas }
+  return { landmarks, edge, mountains: range?.canvas }
 }

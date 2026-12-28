@@ -1,3 +1,5 @@
+import type { Race } from '../content/races.ts'
+import { hellworks } from './hellworks.ts'
 import { bombard } from '../content/bombard.ts'
 import { projection } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
@@ -72,9 +74,10 @@ function brokenMortar({ oval, box }: Brush) {
   box(-6, 2, 5, 1, light)
 }
 
-export function paintBombard(brush: Brush, damageY: number) {
+export function paintBombard(brush: Brush, damageY: number, race: Race) {
   const { ctx, oval } = brush
-  const tower = bombardTower()
+  const building = bombardTower()
+  const tower = race === 'demons' ? hellworks('bombard', building) : building
   const stone = ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
   ctx.drawImage(tower, 0, towerY)
   const damaged = paintDamage(ctx, tower, towerDamageX, damageY, [

@@ -5,6 +5,7 @@ import { paintArchers } from './archer.ts'
 import { deathFrames } from './effects.ts'
 import { armor, armorRow, fallenGuard, guardFrame, headFrame, heads, paintSquires } from './guard.ts'
 import { pixels } from './pixels.ts'
+import { portraitSize } from './portrait-size.ts'
 import { paintInfantry } from './soldier.ts'
 import { directions, idleFrame, troopFrames } from './troop.ts'
 import { foot, type FootId } from './unit-foot.ts'
@@ -118,7 +119,6 @@ export function unitDeath(id: UnitId, frame: number): UnitFrame {
   return { ...tile, u: tile.u + tile.width * frame }
 }
 
-export const portraitSize = 24
 const starterBody = animated.get(unit.worker)!
 const starterFall = falling.get(unit.worker)!
 const starterHeight = starterBody.height * troopFrames

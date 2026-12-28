@@ -8,8 +8,8 @@ import { unitFor, wallAttack, type UnitId } from './content/units.ts'
 import { emblem } from './emblems.ts'
 import { garrisonDamageRows, type Row } from './handbook-damage.ts'
 import type { FieldSubject } from './input/inspect-field.ts'
-import { abilities, blockPercent, cooldown, duration, trainUnit, type Ability, type Spell, type armyFor } from './progression.ts'
-import { spells } from './progression-labels.ts'
+import { blockPercent, cooldown, duration, trainUnit, type Ability, type Spell, type armyFor } from './progression.ts'
+import { abilityLabels, spells } from './progression-labels.ts'
 import { portrait, secondsLeft, type Portraits } from './roster.ts'
 import { siteMaterial, stepMs, type GameSnapshot, type Level } from './world.ts'
 import './handbook.css'
@@ -101,7 +101,7 @@ function troopCard(tool: UnitId, context: HandbookContext, extraDamage: Contextu
   }
   if (extraDamage) rows.push(...extraDamage(entry, context))
   for (const id of relevant) {
-    if (army.abilities.has(id)) rows.push([abilities[id].name, abilities[id].effect])
+    if (army.abilities.has(id)) rows.push([abilityLabels[id].name, abilityLabels[id].effect])
   }
 
   return { name: base.name, category: `${races[race].name} · Your army`, description: unitJob(race, tool), icon: portrait(portraits, tool), rows }

@@ -1,15 +1,17 @@
 import { races, type Race } from './content/races.ts'
 import { unit, unitFor, unitOrder, type UnitId } from './content/units.ts'
+import { unitJob } from './content/unit-jobs.ts'
 import type { Location } from './generation/campaign.ts'
 import { readinessWarning } from './battle-readiness.ts'
 import type { Level } from './world.ts'
 import { emblem } from './emblems.ts'
 import {
-  abilities, armyFor, cooldown, duration, expeditionReady, hasPurchases, plans, prepareArmy, rewardKey, upgradeCost,
+  armyFor, cooldown, duration, expeditionReady, hasPurchases, plans, upgradeCost,
   type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
-import { spells, upgrades } from './progression-labels.ts'
+import { abilityLabels, spells, upgrades } from './progression-labels.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
+import { prepareArmy, rewardKey } from './upgrade-draft.ts'
 import './victory.css'
 
 const training = document.querySelector<HTMLDialogElement>('#training')!
@@ -56,8 +58,8 @@ const readiness = training.querySelector<HTMLElement>('#battle-readiness')!
 close.onclick = () => training.close()
 
 function describe(race: Race, { reward, rank, limit }: TreeNode) {
-  if (reward.kind === 'unit') return recruitDescription(race, reward.troop)
-  if (reward.kind === 'ability') return abilities[reward.id]
+  if (reward.kind === 'unit') return recruitDescription(race, reward.troop, unitJob(race, reward.troop))
+  if (reward.kind === 'ability') return abilityLabels[reward.id]
   if (reward.kind === 'spell') {
     const { name, effect } = spells[reward.id]
     return { name, effect: `Cast for ${duration}s · ${effect} ${cooldown}s cooldown.` }

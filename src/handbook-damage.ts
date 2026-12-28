@@ -2,7 +2,7 @@ import { materials, type Material } from './content/buildings.ts'
 import { fireArrowBurn, resolveDamage, resolveGarrisonDamage, type DamageModifiers, type DamageTarget } from './content/matchups.ts'
 import { wallAttack, type Attack } from './content/units.ts'
 import type { ContextualDamageRows } from './handbook.ts'
-import { abilities } from './progression.ts'
+import { abilityLabels } from './progression-labels.ts'
 import { stepMs } from './world.ts'
 
 export type Row = readonly [label: string, value: string]
@@ -44,7 +44,7 @@ export const contextualDamageRows: ContextualDamageRows = ({ side, stats }, { ar
   const burn = fireArrowBurn(power, 'wood', army.abilities.has('fireArrows'))
   if (burn) {
     const seconds = (burn.interval * stepMs / 1000).toFixed(2)
-    rows.push([abilities.fireArrows.name,
+    rows.push([abilityLabels.fireArrows.name,
       `Wood buildings only. Separate burn deals ${hp(burn.damage)} every ${burn.interval} ticks (${seconds} s) for ${burn.duration / burn.interval} pulses per ignition.`])
   }
   return rows

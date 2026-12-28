@@ -1,11 +1,7 @@
-import type { Race } from './races.ts'
+import { workerJob, type Race } from './races.ts'
 import { unit, type UnitId } from './units.ts'
 
 const jobs = {
-  [unit.worker]: [
-    'Draw on opposite sides of a target. A Peasant doubles its damage when an ally is in reach on the far side.',
-    'Slip into narrow gaps and chip away with quick claws.',
-  ],
   [unit.infantry]: [
     'Send Infantry to intercept nearby enemies already fighting before they reach the rest of the line.',
     'Draw behind engaged enemies. A Cinderblade doubles its damage when it hits from behind.',
@@ -62,8 +58,8 @@ const jobs = {
     'Ram a garrison to delay its next volley by up to 48 ticks. A ram interrupts a grounded enemy’s windup even when armor blocks all damage.',
     'Send the Maw into a crowd. Its wide bite slows surviving ground troops for a follow-up stroke.',
   ],
-} satisfies Record<UnitId, readonly [string, string]>
+} satisfies Record<Exclude<UnitId, typeof unit.worker>, readonly [string, string]>
 
 export function unitJob(race: Race, id: UnitId): string {
-  return jobs[id][Number(race === 'demons')]
+  return id === unit.worker ? workerJob(race) : jobs[id][Number(race === 'demons')]
 }

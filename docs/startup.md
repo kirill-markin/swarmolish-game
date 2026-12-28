@@ -19,6 +19,8 @@ A new player should be able to draw troops within these times.
 
 [The build check](../scripts/budget.ts) counts the page, its styles and font, the entry script and its static imports, the simulation worker, the shared scenery and one starter sheet for each opening. The limit is 135 kB per faction. The startup code includes both factions’ unit rules, combat powers and shared terrain generation. Keep the ground painter, impact synthesis, game menu content, map, upgrades and full unit sheets out of the measured opening.
 
+The hotbar has both starter tooltips from the first frame. Battles with unlocked recruits load their [role descriptions](../src/content/unit-jobs.ts) alongside the art, including capital replays and restored checkpoints. The Army dialog opens and pauses the battle immediately. Its [roster list](../src/input/army-picker.ts) loads during warm-up or on demand.
+
 ## Measuring
 
 Timings vary between runs, so no build checks them. Compare medians from the same device before and after a change.

@@ -16,22 +16,10 @@ export type Upgrade = keyof typeof baseRanks
 export type Ranks = Readonly<Record<Upgrade, number>>
 
 export const abilities = {
-  shieldWall: { name: 'Shield wall', effect: 'Each infantry soldier survives one lethal hit.' },
-  fireArrows: {
-    name: 'Fire arrows', effect: 'Arrows set keeps and towers on fire.',
-    damage: 8, interval: 10, pulses: 6,
-  },
-  multishot: { name: 'Multishot', effect: 'Archers shoot a second enemy in range.' },
-  lastBlast: {
-    name: 'Last blast', effect: 'Fallen infantry explode, damaging nearby enemies.',
-    damage: 12, radius: 26,
-  },
-  sappers: { name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections.' },
-  deadeye: { name: 'Deadeye', effect: 'Arrows deal double damage to guards.' },
-  siegecraft: { name: 'Siegecraft', effect: 'Troop attacks deal 50% more damage to buildings.' },
-  reserves: { name: 'Reserves', effect: 'Hold still to summon a wider line of troops.' },
+  fireArrows: { damage: 8, interval: 10, pulses: 6 },
+  lastBlast: { damage: 12, radius: 26 },
 } as const
-export type Ability = keyof typeof abilities
+export type Ability = keyof typeof abilities | 'shieldWall' | 'multishot' | 'sappers' | 'deadeye' | 'siegecraft' | 'reserves'
 export type Spell = 'haste' | 'aegis' | 'fury'
 export const duration = 4
 export const cooldown = 20
@@ -145,10 +133,6 @@ export function trainUnit(race: Race, id: UnitId, ranks: Ranks) {
   }
 }
 
-function mastered(node: TreeNode): boolean {
-  return node.rank === node.limit && node.children.every(mastered)
-}
-
 export function victoryPoints(site: Location, owned: ReadonlyMap<number, Location>): number {
   if (owned.has(site.id)) return 0
   return site.difficulty === 1 ? 2 * upgradeCost : capturePoints
@@ -169,31 +153,6 @@ export function expeditionReady(roster: Roster): boolean {
   return roster.includes(unit.archer) || roster.includes(unit.engineer)
 }
 
-export function rewardKey(reward: Reward): string {
-  return reward.kind === 'unit' ? `unit-${reward.troop}` : reward.id
-}
-
-function canSelect(node: TreeNode, key: string): boolean {
-  return (node.available && rewardKey(node.reward) === key) || node.children.some(child => canSelect(child, key))
-}
-
 export function adjustDebugPoints(points: number, delta: number): number {
   return Math.max(0, points + delta)
-}
-
-export function prepareArmy(plan: ArmyPlan, rewards: Rewards, points: number, choices: readonly Reward[]) {
-  const draft = [...rewards]
-  const selected: Reward[] = []
-  let remaining = points
-  let tree = upgradeTree(plan, draft, remaining)
-  for (const reward of choices) {
-    // Removing a prerequisite also removes pending upgrades that relied on it.
-    const key = rewardKey(reward)
-    if (selected.some(choice => rewardKey(choice) === key) || !canSelect(tree, key)) continue
-    draft.push(reward)
-    selected.push(reward)
-    remaining -= upgradeCost
-    tree = upgradeTree(plan, draft, remaining)
-  }
-  return { draft, selected, remaining, tree, complete: mastered(tree) }
 }

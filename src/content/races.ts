@@ -43,3 +43,9 @@ export const races = {
     defenders: [defenderRank('demons', 0), defenderRank('demons', 1), defenderRank('demons', 2)],
   },
 } as const satisfies Record<Race, RaceSpec>
+
+export function workerJob(race: Race): string {
+  return race === 'humans'
+    ? 'Draw on opposite sides of a target. A Peasant doubles its damage when an ally is in reach on the far side.'
+    : 'Slip into narrow gaps and chip away with quick claws.'
+}

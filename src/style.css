@@ -463,20 +463,14 @@ body:has(#campaign:not([hidden])) #save-status {
 #opening-reset[hidden] { display: none; }
 #opening-reset { margin-top: 12px; width: 100%; color: #ffb1a4; }
 #opening #error { position: static; margin-top: 16px; padding: 0; background: none; overflow-wrap: anywhere; }
-#opening .victory-actions, #army-picker .tree-heading { display: flex; align-items: center; gap: 16px; }
+#opening .victory-actions { display: flex; align-items: center; gap: 16px; }
 #opening .victory-actions { justify-content: center; }
 #opening .victory-actions button { min-width: 104px; padding: 0 10px; }
 #opening button:disabled { opacity: .55; cursor: default; transform: none; }
-#army-picker .tree-heading { justify-content: space-between; text-align: left; margin-bottom: 12px; }
-#army-picker button { height: auto; min-height: 44px; padding: 4px 8px; }
-#army-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr)); }
-.army-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px; }
-#army-list .panel { gap: 6px; justify-content: flex-start; text-align: left; }
-#army-list button canvas { width: 28px; flex-shrink: 0; }
-#army-list .panel span { overflow-wrap: anywhere; }
-#army-list small { margin-left: auto; text-align: right; letter-spacing: 0; }
-#army-list [aria-pressed="true"] { border-color: #ffda75; background: #684035; }
-:is(#brush-slots, #army-list) .cooling canvas { opacity: .48; }
+#army-picker { inset-block: max(8px, 10dvh) auto; margin-block: 0; max-height: min(90dvh - 8px, 100dvh - 16px); overflow: hidden; }
+#army-status { margin: 0; min-height: 44px; overflow-wrap: anywhere; }
+#army-status:empty { display: none; }
+#brush-slots .cooling canvas { opacity: .48; }
 
 .info-button {
   align-self: start;
@@ -490,7 +484,6 @@ body:has(#campaign:not([hidden])) #save-status {
   font-size: 20px;
   line-height: 1;
 }
-#army-list .info-button { width: 32px; }
 #handbook {
   width: min(460px, 100vw - 20px);
   height: min(510px, 100dvh - 20px);
@@ -500,9 +493,9 @@ body:has(#campaign:not([hidden])) #save-status {
   line-height: 1.15;
   overflow: hidden;
 }
-#handbook[open] { display: flex; flex-direction: column; }
+:is(#army-picker, #handbook)[open] { display: flex; flex-direction: column; }
 #handbook h2 { font-size: clamp(24px, 6vw, 36px); }
-#handbook .menu-heading { align-items: center; margin-bottom: 12px; }
+:is(#army-picker, #handbook) .menu-heading { align-items: center; margin-bottom: 12px; }
 #handbook-status { margin: 0; }
 #handbook-status:empty, #handbook-entry:empty { display: none; }
 #handbook-entry { overflow: auto; overflow-wrap: anywhere; scrollbar-gutter: stable; }

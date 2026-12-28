@@ -1,27 +1,40 @@
 import type { Kingdom, Location } from '../generation/campaign.ts'
+import { bridgeSpans } from '../generation/roads.ts'
+import { projection, type Point } from '../world.ts'
 import { pixels } from './pixels.ts'
 
+function plot({ x, y }: Point) {
+  return Math.round(x * 10) / 10 + ',' + Math.round(y * projection * 10) / 10
+}
+
 export function routes(world: Kingdom, sites: Location[], owned: ReadonlyMap<number, Location>, targets: Set<number>) {
-  let territory = '', border = '', roads = '', open = '', taken = ''
+  let territory = '', border = '', roads = '', open = '', taken = '', bridges = '', goldBridges = '', ownedBridges = ''
   for (const site of sites) {
     const { x, y, id } = site
     if (owned.has(id)) {
       const neighbors = world.neighbors(site)
       const corners = neighbors.map((a, i) => {
         const b = neighbors[(i + 1) % 6]
-        return Math.round((x + a.x + b.x) / 3) + ',' + Math.round((y + a.y + b.y) / 3)
+        return plot({ x: (x + a.x + b.x) / 3, y: (y + a.y + b.y) / 3 })
       })
       territory += 'M' + corners.join('L') + 'Z'
       neighbors.forEach((neighbor, i) => {
         if (!owned.has(neighbor.id)) border += 'M' + corners[(i + 5) % 6] + 'L' + corners[i]
       })
     }
-    for (const { a, b: other, via } of world.roads(site)) {
+    for (const road of world.roads(site)) {
+      const { a, b: other, via } = road
       if (id !== a.id) continue
-      const path = `M${x},${y}Q${via.x},${via.y} ${other.x},${other.y}`
-      if (owned.has(id) && owned.has(other.id)) taken += path
-      else if ((owned.has(id) && targets.has(other.id)) || (owned.has(other.id) && targets.has(id))) open += path
-      else roads += path
+      const path = `M${plot(a)}Q${plot(via)} ${plot(other)}`
+      const crossing = bridgeSpans(road, world.river).map(span => 'M' + span.map(plot).join('L')).join('')
+      bridges += crossing
+      if (owned.has(id) && owned.has(other.id)) {
+        taken += path
+        ownedBridges += crossing
+      } else if ((owned.has(id) && targets.has(other.id)) || (owned.has(other.id) && targets.has(id))) {
+        open += path
+        goldBridges += crossing
+      } else roads += path
     }
   }
   return `<path fill="#24dab855" d="${territory}"/>
@@ -32,7 +45,12 @@ export function routes(world: Kingdom, sites: Location[], owned: ReadonlyMap<num
     <path stroke="#62373a" stroke-width="6" d="${open}${taken}"/>
     <path stroke="#ffda71" stroke-width="4" d="${open}"/>
     <path stroke="#fff9cd" stroke-width="2" stroke-dasharray="3 6" d="${open}"/>
-    <path stroke="#73ffe1" stroke-width="3" d="${taken}"/>`
+    <path stroke="#73ffe1" stroke-width="3" d="${taken}"/>
+    <path stroke="#442b31" stroke-width="10" stroke-linecap="butt" d="${bridges}"/>
+    <path stroke="#c38650" stroke-width="7" stroke-linecap="butt" d="${bridges}"/>
+    <path stroke="#734432" stroke-width="7" stroke-linecap="butt" stroke-dasharray="1 2.5" d="${bridges}"/>
+    <path stroke="#fff195" stroke-width="2" stroke-dasharray="3 4" d="${goldBridges}"/>
+    <path stroke="#73ffe1" stroke-width="2" d="${ownedBridges}"/>`
 }
 
 function sprite({ race, kind }: Location, cleared: boolean) {

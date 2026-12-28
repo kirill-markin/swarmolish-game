@@ -18,7 +18,7 @@ type Ink = ReturnType<typeof pixels>
 const trees = Array.from({ length: ridgeX / treeTile.width }, (_, i) => ({
   u: i * treeTile.width, radius: 8 + Math.floor(i / treeVariants),
 }))
-const obstacleRows = { oak: 0, needle: treeTile.height }
+export const obstacleRows = { oak: 0, needle: treeTile.height }
 
 type Landmark = { x: number, y: number, u: number, v: number, width: number, top: number, height: number }
 

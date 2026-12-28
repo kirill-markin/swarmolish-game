@@ -6,7 +6,7 @@ import { biomeFor, biomeId, registerBiome } from '../src/content/biomes.ts'
 import { ground, grounds } from '../src/content/ground.ts'
 import { battleBearings, battlefield, createKingdom } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { atlasGround } from '../src/rendering/atlas-ground.ts'
+import { atlasGround, regionalGround } from '../src/rendering/atlas-ground.ts'
 import { grain } from '../src/rendering/contour.ts'
 import { field } from '../src/rendering/field.ts'
 import { groundCenter, treeTile } from '../src/rendering/landscape-layout.ts'
@@ -123,6 +123,14 @@ test('a third biome changes settlement generation, placement and terrain paintin
   assert.equal(world.capital.biome, biomeId.grassland)
   assert.equal(world.biomeAtHeat(0).id, biomeId.grassland)
   assert.equal(world.biomeAtHeat(fixture.heatAbove).id, biomeId.inferno)
+
+  const regionalColor = (world, heat, height) => regionalGround({
+    ...world, height: () => height, river: () => -1000, forest: () => 0, heat: () => heat,
+  }, () => 0, 512)(0, 0)
+  for (const height of [.25, .6]) {
+    assert.equal(regionalColor(world, .1, height), regionalColor(original, .1, height))
+    assert.notEqual(regionalColor(world, .6, height), regionalColor(original, .6, height))
+  }
 
   const top = Math.floor(site.y * projection)
   const tile = { left: site.x, top, size: 96 }

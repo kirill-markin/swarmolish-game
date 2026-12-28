@@ -134,9 +134,9 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           } else if (wet > -10 - (regional ? Math.min(step, 5) : 0)) {
             const facing = 2 * terrain.northSlope() * step
             const lip = wet > -4 + roughness
-            const bank = z < 60 || lip ? sand : wetBank
-            color = tint(color, tone(bank, (lip ? 3.2 : 1.6) + Math.max(-1, Math.min(1, facing / (2 * step))) + roughness),
-              unitInterval((wet + 11) / 6))
+            const light = (lip ? 3.2 : 1.6) + Math.max(-1, Math.min(1, facing / (2 * step))) + roughness
+            const bank = lip ? tone(sand, light) : tint(tone(sand, light), tone(wetBank, light), unitInterval((z - 30) / 60))
+            color = tint(color, bank, unitInterval((wet + 11) / 6))
           } else if (cover && path < -4 && footpath < -2) {
             if (heat > .55) cover[j * width + i] = 2
             else if (rain > .27 && warmth > .2) cover[j * width + i] = 1

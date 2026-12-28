@@ -5,7 +5,7 @@ import { distanceToSegmentSquared } from '../terrain.ts'
 import { random } from '../random.ts'
 import { groveClearance } from './world-trees.ts'
 import { gridIndex, gridNeighbors, gridPoint, minQueue, segmentDepth, segmentIndex, worldCols, worldRows, worldStep, worldWidth, worldHeight, type Segment } from './world-grid.ts'
-import { drainage, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
+import { drainage, unitInterval, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
 import { lavaDepth, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
 import type { Point } from '../world.ts'
 
@@ -291,7 +291,7 @@ export type WorldPlan = { seed: number, drainage: ReturnType<typeof drainage>, s
 export function planWorld(seed: number): WorldPlan {
   const relief = worldRelief(seed)
   const grid = drainage(relief)
-  const water = waterways(relief, grid)
+  const water = waterways(relief, grid, 0)
   const sites = settlements(relief, water, grid.heights)
   const capital: WorldSite = { ...capitalSite(seed), cell: gridIndex(0, 0), environment: 'Grasslands' }
   const exit: WorldSite = { ...capital, id: identity(-1, 0), col: -1, seed: mix(seed ^ 1),
@@ -360,16 +360,61 @@ function connectIslands(sites: WorldSite[], roads: WorldRoad[]) {
   return crossings
 }
 
+function smoothMax(a: number, b: number, width: number) {
+  const overlap = Math.max(0, width - Math.abs(a - b))
+  return Math.max(a, b) + overlap * overlap / (4 * width)
+}
+
+const townRadius = 610
+const riverBlend = 128
+const townBlend = 440
+const bankWidth = 80
+const shallows = 128
+const shoreReach = 4 * bankWidth + shallows
+export const townReach = townRadius + shoreReach + townBlend
+
 export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Point[]) {
   const relief = worldRelief(seed)
-  // The town core must accommodate the full garrison and fort on dry land.
-  const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: 610 })), 48)
-  const clearance = (x: number, y: number) => -segmentDepth(x, y, towns(x, y))
-  const natural = waterways(relief, grid)
-  const water = { ...natural, wetness: (x: number, y: number, z: number) =>
-    Math.min(clearance(x, y), natural.wetness(x, y, z)) }
-  const fire = (x: number, y: number, heat: number, wet: number) =>
-    Math.min(clearance(x, y), lavaDepth(relief, x, y, heat, wet))
+  // Keep the full garrison dry. Only warp the shore outside the reserved core.
+  const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: townRadius })), shoreReach + townBlend)
+  function clearance(x: number, y: number) {
+    let land = -Infinity
+    for (const { a, radius } of towns(x, y)) {
+      const edge = radius - Math.sqrt((x - a.x) ** 2 + (y - a.y) ** 2)
+      land = smoothMax(land, edge, townBlend)
+    }
+    if (land < -shoreReach || land > 30) return -land
+    const bank = 1 + .75 * relief.fold(x, y) + .25 * relief.smooth(x / 114, y / 96)
+    return -land - bankWidth * bank * bank
+  }
+  const natural = waterways(relief, grid, riverBlend)
+  function shore(x: number, y: number, z: number, bank: number) {
+    if (bank < -30) return bank
+    const depth = natural.stillWater(x, y, z)
+    if (bank >= shallows) return depth
+    // Fade back to the seabed before the edge of the local town index.
+    const t = unitInterval(bank / shallows)
+    const coast = -smoothMax(-depth, -bank, 96)
+    return coast + (depth - coast) * t * t * (3 - 2 * t)
+  }
+  const stillWater = (x: number, y: number, z: number) => shore(x, y, z, clearance(x, y))
+  function wetness(x: number, y: number, z: number) {
+    const bank = clearance(x, y)
+    const still = shore(x, y, z, bank), river = natural.riverAt(x, y)
+    if (bank <= 0) return Math.max(still, river)
+    // Grove size uses the dry lake bed's -30 floor outside settlement clearings.
+    const depth = Math.max(-30, still, river)
+    if (river <= -riverBlend || still <= -riverBlend) return depth
+    // Round the mouth only where the banks have room to recede.
+    const width = riverBlend * (.75 + .25 * relief.smooth(x / 88, y / 75))
+    const blend = Math.min(width, 2 * bank, -2 * roadAt(x, y))
+    return blend > 0 ? Math.max(depth, smoothMax(still, river, blend)) : depth
+  }
+  const water = { ...natural, stillWater, wetness }
+  function fire(x: number, y: number, heat: number, wet: number) {
+    const depth = lavaDepth(relief, x, y, heat, wet)
+    return depth <= -30 ? depth : Math.min(clearance(x, y), depth)
+  }
   const findRoad = segmentIndex(pieces, groveClearance)
   function nearbyRoads(x: number, y: number, width: number, height: number) {
     const near = new Set<RoadPiece>()
@@ -402,7 +447,7 @@ export function materializeWorld(plan: AtlasPlan) {
   const roads = plan.roads.map((road: WorldRoad | AtlasPlan['roads'][number]) => {
     if ('pieces' in road) return road
     const { a, b, points } = road
-    water ??= waterways(worldRelief(plan.seed), plan.drainage)
+    water ??= waterways(worldRelief(plan.seed), plan.drainage, 0)
     return { a, b, points, pieces: roadPieces(points, water, roadWidth(a, b)) }
   })
   return { ...worldSurface(plan.seed, roads.flatMap(road => road.pieces), plan.ridges, plan.drainage, plan.sites), ...plan, roads }

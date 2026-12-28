@@ -8,6 +8,10 @@ The [regional road network](../src/generation/regional-roads.ts) connects each d
 
 Near the grassland–inferno boundary, riverbanks, lake shores, rock and forest influence where the biome changes. [Kingdom borders](../src/rendering/atlas-borders.ts) follow terrain features between the shared edges of neighboring settlements' territories.
 
+### Zoom across scales
+
+Use the campaign seed and saved layout version for both the atlas and the settlement preview. Carry the main terrain features and road crossings across the sides and corners of the close view. Let the battlefield generator fill in buildings and local detail. Preview owned, reachable and distant settlements from the same inputs that describe their battles. [Atlas terrain](../src/rendering/atlas-ground.ts) · [Settlement surroundings](../src/rendering/preview-surroundings.ts) · [Preview worker](../src/rendering/settlement-preview.worker.ts) · [Rendering guide](rendering.md#pseudo-3d-terrain)
+
 ## Battle difficulty
 
 - Difficulty 1 teaches the brush on a lone hut. Difficulty 2 adds a guard and a housing site. Difficulty 3 introduces a manor with a watchtower, a guarded gate and breachable walls. At difficulty 5 the main stronghold becomes a castle and secondary strongholds can be manors, abbeys or castles.

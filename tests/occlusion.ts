@@ -1,6 +1,7 @@
 import { guard, infantry, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose } from '../src/fort.ts'
+import { requestGround } from '../src/rendering/grounds.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { loadSheet } from '../src/rendering/sheets.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -19,7 +20,11 @@ const level: Level = {
   seed: 42, version: 2, race: 'humans', biome: 'grassland', number: 1, width: 552, height: 360, fort,
   buildings: [keep], towers: [{ x: 180, y: 0, maxHp: 120 }], guards: [{ x: -160, y: 0, creature: guard }],
 }
-scene.resize(view, level)
+async function show(battle: Level) {
+  scene.resize(view, battle)
+  await requestGround(battle)
+}
+await show(level)
 const start = createHorde(level, 1).snapshot(undefined)
 const empty: GameSnapshot = { ...start, guards: [] }
 const breached = { ...empty, wallHp: fort.walls.map(wall => wall.x === -72 && wall.y === -90 ? 0 : fort.maxHp) }
@@ -151,7 +156,7 @@ if (readPixel(102, 0, -4)[3] || readPixel(215, 0, -11)[3]) failures.push('Standi
 const reserve = { x: 125, y: 100, creature: guard, reserveFor: 0 }
 const kinds = Object.keys(outposts).filter(kind => kind !== 'bombard') as Outpost[]
 for (const kind of kinds) {
-  scene.resize(view, { ...level, towers: [{ ...level.towers[0], kind }], guards: kind === 'barracks' ? [reserve] : [] })
+  await show({ ...level, towers: [{ ...level.towers[0], kind }], guards: kind === 'barracks' ? [reserve] : [] })
   // Halls keep a yard in front, so sample the shadow beyond it.
   if (outposts[kind].radius >= 30) shadow(kind, empty, 225, 0, 8)
   else shadow(kind, empty, 215, 0, 14)
@@ -178,7 +183,7 @@ const woodland = { ...level, width: 456, fort: undefined }
 const cells = new Array<Ground>(woodland.width * woodland.height / tile ** 2).fill('grass')
 cells[cellAt(woodland, -114, -30)] = 'tree'
 cells[cellAt(woodland, 102, -102)] = 'mountain'
-scene.resize(view, { ...woodland, terrain: { cells, trail: [] } })
+await show({ ...woodland, terrain: { cells, trail: [] } })
 check('tree canopy', -114, -40, friendly, 'infantry', 6, empty)
 check('tree guard', -114, -40, enemy, 'guard', 12, empty)
 check('tree arrow', -114, -40, friendly, 'arrow', 13, empty)
@@ -203,14 +208,14 @@ function canopy(y: number) {
 }
 const isolated = cells.slice()
 isolated[cellAt(woodland, 102, -102)] = 'grass'
-scene.resize(view, { ...woodland, terrain: { cells: isolated, trail: [] } })
+await show({ ...woodland, terrain: { cells: isolated, trail: [] } })
 scene.draw(view, empty, empty, 1, 0)
 const crown = canopy(-30)
 const forest = canopy(-174)
 const edgeCells = isolated.slice()
 edgeCells[cellAt(woodland, -114, -30)] = 'grass'
 edgeCells[cellAt(woodland, -114, -174)] = 'tree'
-scene.resize(view, { ...woodland, terrain: { cells: edgeCells, trail: [] } })
+await show({ ...woodland, terrain: { cells: edgeCells, trail: [] } })
 scene.draw(view, empty, empty, 1, 0)
 const overlap = canopy(-174)
 let covered = 0
@@ -222,18 +227,18 @@ for (let i = 0; i < crown.length; i += 4) {
 if (!covered) failures.push('No distinct overlapping canopy pixels')
 
 const inferno = { ...woodland, biome: 'inferno' as const, terrain: { cells, trail: [] } }
-scene.resize(view, inferno)
+await show(inferno)
 check('behind basalt needles', -114, -40, friendly, 'infantry', 6, empty)
 check('in front of basalt needles', -114, -20, null, 'archer', 12, empty)
 const humanGate = pixel(empty, 0, 0, 18)
 scene.setSheet(demons)
-scene.resize(view, { ...inferno, race: 'demons' })
+await show({ ...inferno, race: 'demons' })
 const hellgate = pixel(empty, 0, 0, 18)
 if (hellgate[3] !== 255 || hellgate.join() === humanGate.join()) failures.push('Missing demon keep')
 check('behind Hellgate', 0, -30, friendly, 'infantry', 6, empty)
 check('in front of Hellgate', 0, 15, null, 'infantry', 6, empty)
 scene.setSheet(humans)
-scene.resize(view, { ...inferno, race: 'humans' })
+await show({ ...inferno, race: 'humans' })
 if (pixel(empty, 0, 0, 18).join() !== humanGate.join()) failures.push('Human keep did not return')
 
 const hill = new Array<Ground>(cells.length).fill('grass')
@@ -244,7 +249,7 @@ for (let x = -138; x <= -78; x += tile) {
 }
 hill[cellAt(woodland, -90, 30)] = 'slope'
 const plateau = { ...woodland, terrain: { cells: hill, trail: [] } }
-scene.resize(view, plateau)
+await show(plateau)
 check('behind crest', -114, 18, friendly, 'infantry', 6, empty)
 check('above crest', -114, 18, null, 'infantry', 18, empty)
 check('on plateau', -114, 66, null, 'archer', 6, empty)
@@ -261,11 +266,14 @@ check('crest with base off screen', -114, 18, friendly, 'infantry', 6, empty)
 view.cy = centerY
 scene.pan(view)
 const ground = document.querySelector<HTMLCanvasElement>('#ground')!.getContext('2d')!
-const surface = () => ground.getImageData(view.cx - 108, view.cy + 16, 1, 1).data.join()
+const surface = () => {
+  scene.draw(view, empty, empty, 1, 0)
+  return ground.getImageData(view.cx - 108, view.cy + 16, 1, 1).data.join()
+}
 const clear = surface()
 const grove = hill.slice()
 grove[cellAt(woodland, -114, 18)] = 'tree'
-scene.resize(view, { ...woodland, terrain: { cells: grove, trail: [] } })
+await show({ ...woodland, terrain: { cells: grove, trail: [] } })
 if (surface() !== clear) failures.push('Tree shadow on the crest')
 if (pixel(empty, -114, 18, 1)[3]) failures.push('Tree trunk in front of the crest')
 if (!readPixel(-114, 18, 18)[3]) failures.push('Missing tree above the crest')
@@ -273,7 +281,7 @@ if (!readPixel(-114, 18, 18)[3]) failures.push('Missing tree above the crest')
 const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill('grass')
 backdrop[cellAt(level, -126, -90)] = 'mountain'
 backdrop[cellAt(level, -150, 114)] = 'tree'
-scene.resize(view, { ...level, terrain: { cells: backdrop, trail: [] } })
+await show({ ...level, terrain: { cells: backdrop, trail: [] } })
 
 samples.push(-126, -102, 0, 0, -1, troop.infantry, -153, 100, 0, 0, -1, troop.archer, -119, 124, 0, 0, -1, troop.infantry)
 const demo: GameSnapshot = {

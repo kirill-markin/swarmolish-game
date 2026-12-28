@@ -1,11 +1,10 @@
 import { bolt, rampartHeight, type Garrison } from '../content/buildings.ts'
-import { infantry } from '../content/creatures.ts'
-import { siteSpec, type Bolt, type Level, type Point } from '../world.ts'
+import { radius, siteSpec, type Bolt, type Level, type Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 
 type Post = Point & { garrison: Garrison, height: number, alive: () => boolean, ready: number }
 
-export function createArchery(level: Level, hp: readonly number[], wallHp: readonly number[], grid: ReturnType<typeof createGrid>) {
+export function createArchery(level: Level, hp: readonly number[], wallHp: readonly number[], grid: ReturnType<typeof createGrid>, speed: (i: number) => number) {
   const posts: Post[] = []
   const bolts: Bolt[] = []
   function man(point: Point, garrison: Garrison | undefined, height: number, alive: () => boolean) {
@@ -25,7 +24,7 @@ export function createArchery(level: Level, hp: readonly number[], wallHp: reado
     while (landed < bolts.length && bolts[landed].impact <= tick) {
       const { toX, toY } = bolts[landed++]
       let victim = -1, nearest = Infinity
-      for (const i of grid.within(units, toX, toY, bolt.hitRadius)) {
+      for (const i of grid.within(units, toX, toY, bolt.hitRadius - radius, 'body')) {
         const distance = (units[i] - toX) ** 2 + (units[i + 1] - toY) ** 2
         if (distance < nearest) {
           victim = i
@@ -50,7 +49,7 @@ export function createArchery(level: Level, hp: readonly number[], wallHp: reado
       for (let shot = 0; shot < volley; shot++) {
         const i = targets[(offset + Math.floor(shot * targets.length / volley)) % targets.length]
         const running = units[i + 4] === -1 && units[i + 3] >= 0
-        const lead = running ? infantry.body.speed * bolt.flightTicks : 0
+        const lead = running ? speed(i) * bolt.flightTicks : 0
         bolts.push({
           x, y, height, impact: tick + bolt.flightTicks,
           toX: units[i] + lead * Math.cos(units[i + 2]), toY: units[i + 1] + lead * Math.sin(units[i + 2]),

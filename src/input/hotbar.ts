@@ -18,7 +18,7 @@ const eraserIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">
 
 export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undefined) => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
-  const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
+  const slots = new Array<Troop | 'eraser' | undefined>(digits.length).fill(undefined)
   slots[0] = 'eraser'
   let selected = 1
   let recruit: { kind: Troop, site: number } | undefined

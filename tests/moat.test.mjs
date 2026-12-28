@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
+import { unit, unitFor } from '../src/content/units.ts'
 import { crossesWater, enclose, extent, moatGeometry, outerBank, overlapsWater, span } from '../src/fort.ts'
 import { baseRanks } from '../src/progression.ts'
 import { passOffset } from '../src/rendering/soldier.ts'
@@ -84,6 +85,26 @@ test('infantry turn both bridge corners, enter and leave after collapse to reach
     assert.ok(entered && exited && horde.cleared)
     assert.equal(horde.snapshot().hits, 2)
   }
+})
+
+test('a peasant exits a captured fort to attack a keep beyond the fort flow field', () => {
+  const level = { ...field('full', span), height: 720, playerRace: 'humans' }
+  level.buildings.push({ x: 0, y: -300, maxHp: 1 })
+  const horde = createHorde(level, 1)
+  horde.select(unit.worker)
+  horde.spawn({ x: span, y: 160 })
+  const moat = moatGeometry(level.fort, keep)
+  const size = unitFor('humans', unit.worker).body.radius
+  let exited = false
+  for (let t = 0; t < 450 && !horde.cleared; t++) {
+    horde.advance()
+    const frame = horde.snapshot()
+    const [x, y] = frame.data
+    assert.ok(!overlapsWater(moat, x, y, size))
+    if (!frame.hp[0] && y > 100 && y < outerBank && Math.abs(x - span) < span / 2) exited = true
+  }
+  assert.ok(exited)
+  assert.deepEqual(horde.snapshot().hp, [0, 0])
 })
 
 test('infantry automatically breach a dry flank while the opposite bank stays flooded', () => {

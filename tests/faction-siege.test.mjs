@@ -1,0 +1,485 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { strongholds } from '../src/content/buildings.ts'
+import { faction, settlementUnit } from '../src/content/creatures.ts'
+import { unit, unitFor } from '../src/content/units.ts'
+import { enclose, span } from '../src/fort.ts'
+import { abilities } from '../src/progression.ts'
+import { drawDamageNumbers } from '../src/rendering/numbers.ts'
+import { createHorde } from '../src/simulation/horde.ts'
+import { navigation } from '../src/simulation/navigation.ts'
+import { createSiege } from '../src/simulation/siege.ts'
+import { center, obstruction, tile } from '../src/terrain.ts'
+import { deathStride, deathTicks, radius, stride } from '../src/world.ts'
+
+const flat = {
+  seed: 1, version: 1, number: 12, width: 648, height: 480, race: 'humans', playerRace: 'humans',
+  biome: 'grassland', buildings: [], towers: [], guards: [],
+}
+
+function spawn(horde, id, x, y = 0) {
+  horde.select(id)
+  horde.spawn({ x, y })
+}
+
+function until(horde, limit, predicate) {
+  for (let t = 0; t <= limit; t++) {
+    const frame = horde.snapshot()
+    if (predicate(frame)) return frame
+    horde.advance()
+  }
+  assert.fail('Battle did not reach the expected state')
+}
+
+function advance(horde, ticks) {
+  for (let t = 0; t < ticks; t++) horde.advance()
+  return horde.snapshot()
+}
+
+test('either owner can fire the arbalist at full range and its bolts keep their targets through compaction', () => {
+  const arbalist = settlementUnit('humans', unit.archerElite)
+  const [bolt] = arbalist.powers
+  const gap = bolt.trigger
+  const x = gap + 2 * arbalist.body.radius
+  const level = { ...flat, guards: [{ x: 0, y: 0, creature: arbalist }] }
+  const horde = createHorde(level, 1)
+  spawn(horde, unit.medic, 250, 170)
+  spawn(horde, unit.archerElite, x)
+  const launched = until(horde, 30, frame => frame.arrows.length === 2)
+  assert.equal(launched.data[stride], x)
+  assert.equal(launched.guards[0].x, 0)
+  assert.equal(launched.data[2 * stride - 1], unit.archerElite)
+  assert.equal(launched.unitSpecs.player[unit.archerElite].faction, faction.player)
+  assert.equal(launched.unitSpecs.settlement[0].faction, faction.enemy)
+  assert.ok(launched.arrows.every(shot => shot.flightTicks === bolt.flightTicks))
+  horde.erase({ x: launched.data[0], y: launched.data[1] })
+  spawn(horde, unit.medic, 250, 170)
+  const landed = advance(horde, bolt.flightTicks)
+  assert.equal(landed.data[5], unit.archerElite)
+  assert.equal(landed.guards[0].hp, arbalist.body.maxHp - bolt.damage)
+  const incoming = landed.damage.filter(hit => hit.kind === 'incoming')
+  assert.deepEqual(incoming.map(({ x, amount }) => [x, amount]), [[x, bolt.damage]])
+})
+
+test('an arbalist can hit a building from 112 units beyond its footprint', () => {
+  const structure = { x: 0, y: 0, kind: 'hut', maxHp: 120 }
+  const horde = createHorde({ ...flat, buildings: [structure] }, 1)
+  const spec = unitFor('humans', unit.archerElite)
+  const [bolt] = spec.powers
+  const x = strongholds.hut.radius + spec.body.radius + bolt.trigger
+  spawn(horde, unit.archerElite, x)
+  const landed = until(horde, 40, frame => frame.hits > 0)
+  assert.equal(landed.data[0], x)
+  assert.equal(landed.hp[0], structure.maxHp - bolt.damage)
+})
+
+test('Siegecraft rounds the arbalist hit once and damage numbers show the exact HP lost', () => {
+  const { fireArrows } = abilities
+  for (const [material, fireDamage] of [['wood', fireArrows.damage], ['stone', 1]]) {
+    const structure = { x: 0, y: 0, kind: 'hut', material, maxHp: 32 }
+    const horde = createHorde({ ...flat, buildings: [structure], abilities: new Set(['siegecraft', 'fireArrows']) }, 1)
+    spawn(horde, unit.archerElite, 100)
+    const hit = until(horde, 40, frame => frame.hits > 0)
+    assert.equal(hit.hp[0], 3)
+    assert.deepEqual(hit.damage.map(({ amount }) => amount), [29])
+    const burn = advance(horde, fireArrows.interval)
+    const fireLoss = Math.min(hit.hp[0], fireDamage)
+    assert.equal(burn.hp[0], hit.hp[0] - fireLoss)
+    assert.deepEqual(burn.damage.map(({ kind, amount }) => [kind, amount]), [['arrow', 29], ['fire', fireLoss]])
+    const digits = []
+    drawDamageNumbers({ w: 360, h: 240, cx: 180, cy: 120 }, burn.damage, burn.tick, false, (x, y, u) => digits.push(u))
+    assert.equal(digits.length, 3)
+    assert.ok(digits.every(Number.isFinite))
+  }
+})
+
+test('the same infantry melee power lands for both owners against a different-sized body', () => {
+  const human = settlementUnit('humans', unit.infantryElite)
+  const demon = unitFor('demons', unit.infantryVeteran)
+  const horde = createHorde({
+    ...flat, playerRace: 'demons', guards: [{ x: 0, y: 0, creature: human }],
+  }, 1)
+  spawn(horde, unit.infantryVeteran, human.body.radius + demon.body.radius + demon.powers[0].trigger)
+  const frame = until(horde, 18, f => f.hits && f.damage.some(hit => hit.kind === 'incoming'))
+  assert.equal(frame.guards[0].hp, human.body.maxHp - demon.powers[0].damage)
+  assert.equal(frame.damage.find(hit => hit.kind === 'incoming').amount, human.powers[0].damage)
+  assert.equal(frame.unitSpecs.player[unit.infantryVeteran].race, 'demons')
+  assert.equal(frame.unitSpecs.settlement[0].race, 'humans')
+})
+
+test('greatswords on both sides commit to a forward strike that tags a second enemy', () => {
+  const sword = settlementUnit('humans', unit.greatsword)
+  const peasant = settlementUnit('humans', unit.worker)
+  const horde = createHorde({
+    ...flat,
+    guards: [{ x: 0, y: 0, creature: sword }, { x: 0, y: 20, creature: peasant }],
+  }, 1)
+  spawn(horde, unit.greatsword, 28)
+  spawn(horde, unit.worker, 31, 20)
+  const before = advance(horde, sword.powers[0].impactTick)
+  assert.equal(before.impacts.slam, 0)
+  assert.equal(before.count, 2)
+  const after = advance(horde, 1)
+  assert.equal(after.impacts.slam, 2)
+  assert.equal(after.casualties, 1)
+  assert.equal(after.guards[1].hp, 0)
+  assert.ok(after.guards[0].hp <= sword.body.maxHp - sword.powers[0].damage)
+  assert.deepEqual([...after.deathUnits], [unit.worker, 1])
+  assert.deepEqual([after.deaths[2], after.deaths[deathStride + 2]], [faction.player, faction.enemy])
+  assert.equal(after.unitSpecs.settlement[after.deathUnits[1]].appearance.kind, 'worker')
+  const expired = advance(horde, deathTicks)
+  assert.equal(expired.deaths.length, 0)
+  assert.equal(expired.deathUnits.length, 0)
+})
+
+test('a fallen player greatsword retains its armored spec after troop compaction', () => {
+  const arbalist = settlementUnit('humans', unit.archerElite)
+  const creature = { ...arbalist, powers: [{ ...arbalist.powers[0], damage: 900 }] }
+  const horde = createHorde({ ...flat, guards: [{ x: 0, y: 0, creature }] }, 1)
+  spawn(horde, unit.greatsword, 78)
+  spawn(horde, unit.medic, 240, 150)
+  const frame = until(horde, 40, frame => frame.casualties > 0)
+  assert.equal(frame.data[5], unit.medic)
+  assert.equal(frame.deaths.length, deathStride)
+  assert.equal(frame.deaths[2], faction.player)
+  assert.equal(frame.deathUnits[0], unit.greatsword)
+  assert.equal(frame.unitSpecs.player[frame.deathUnits[0]].appearance.kind, 'armoredGuard')
+})
+
+test('medics follow and restore wounded allies on both sides of the siege', () => {
+  const medic = settlementUnit('humans', unit.medic)
+  const sword = settlementUnit('humans', unit.greatsword)
+  const horde = createHorde({
+    ...flat, guards: [{ x: 13.75, y: 0, creature: sword }, { x: 100, y: 0, creature: medic }],
+  }, 1)
+  spawn(horde, unit.greatsword, -13.75)
+  spawn(horde, unit.medic, -100)
+  const moving = advance(horde, 3)
+  assert.ok(moving.data[stride] > -100)
+  assert.ok(moving.guards[1].x < 100)
+  const healed = until(horde, 60, frame => new Set(frame.unitHeals.map(event => event.faction)).size === 2)
+  assert.ok(healed.unitHeals.every(event => event.amount === medic.powers[0].amount))
+  assert.equal(healed.guards[0].hp, sword.body.maxHp - sword.powers[0].damage + medic.powers[0].amount)
+
+  const amount = medic.powers[0].amount
+  const creature = { ...sword, powers: [{ ...sword.powers[0], damage: amount, ticks: 200 }] }
+  const triage = createHorde({ ...flat, guards: [{ x: 0, y: 0, creature }] }, 1)
+  spawn(triage, unit.greatsword, 28, -14)
+  spawn(triage, unit.greatsword, 28, 14)
+  spawn(triage, unit.medic, 65)
+  until(triage, 30, frame => frame.damage.filter(hit => hit.kind === 'incoming').length === 2)
+  const first = until(triage, 38, frame => frame.unitHeals.length > 0).unitHeals[0]
+  advance(triage, medic.powers[0].ticks - 1)
+  const next = until(triage, 6, frame => frame.unitHeals.length > 0).unitHeals[0]
+  assert.ok(first.y * next.y < 0)
+  assert.equal(first.amount, amount)
+  assert.equal(next.amount, amount)
+})
+
+test('erasing a Lantern Medic’s patient after impact preserves the full interval before the next heal', () => {
+  const medic = unitFor('humans', unit.medic)
+  const sword = settlementUnit('humans', unit.greatsword)
+  const creature = { ...sword, powers: [{ ...sword.powers[0], areaRadius: 36, damage: 24, ticks: 200 }] }
+  const horde = createHorde({ ...flat, guards: [{ x: 0, y: 0, creature }] }, 1)
+  spawn(horde, unit.greatsword, 28, -22)
+  spawn(horde, unit.greatsword, 28, 22)
+  spawn(horde, unit.medic, 65)
+  const first = until(horde, 40, frame => frame.unitHeals.length > 0).unitHeals[0]
+  horde.erase(first)
+  assert.equal(horde.snapshot().count, 2)
+  const next = until(horde, medic.powers[0].ticks, frame => frame.unitHeals.some(heal => heal.tick !== first.tick))
+  const second = next.unitHeals.find(heal => heal.tick !== first.tick)
+  assert.equal(second.tick - first.tick, medic.powers[0].ticks)
+  assert.ok(first.y * second.y < 0)
+})
+
+function strip(gap) {
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
+    const { x, y } = center(flat, index)
+    return Math.abs(x) < 12 && !(gap && y === 6) ? 'water' : 'grass'
+  })
+  return { cells, trail: [] }
+}
+
+test('demons on either side cross water in flight and land before dealing melee damage', () => {
+  const level = { ...flat, race: 'demons', playerRace: 'demons', terrain: strip(false) }
+  const hookwing = settlementUnit('demons', unit.flier)
+  const jackal = settlementUnit('demons', unit.fast)
+  for (const owner of [faction.player, faction.enemy]) {
+    const attacker = owner === faction.player
+    const creature = attacker ? jackal : hookwing
+    const horde = createHorde({ ...level, guards: [{ x: -40, y: 6, creature }] }, 1)
+    spawn(horde, attacker ? unit.flier : unit.fast, 40, 6)
+    const crossing = until(horde, 20, frame => attacker ? frame.airborne.length : frame.guards[0].airborne)
+    assert.ok(attacker ? crossing.data[4] < 0 : crossing.guards[0].attackTick < 0)
+    const hit = until(horde, 40, frame => attacker ? frame.hits > 0 : frame.damage.some(hit => hit.kind === 'incoming'))
+    assert.ok(attacker ? !hit.airborne.length : !hit.guards[0].airborne)
+    const flier = attacker ? { x: hit.data[0], y: hit.data[1] } : hit.guards[0]
+    assert.equal(obstruction(level, flier.x, flier.y, hookwing.body.radius), undefined)
+    assert.ok(attacker ? flier.x < -19 : flier.x > 19)
+  }
+})
+
+test('Hookwings on both sides land beside a target when the direct approach ends over water', () => {
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
+    const { x, y } = center(flat, index)
+    const island = Math.abs(x) < 12 && y === 6
+    const pad = Math.abs(x + 12) < 12 && (y === 18 || y === 30)
+    return x < -48 || island || pad ? 'grass' : 'water'
+  })
+  const level = { ...flat, race: 'demons', playerRace: 'demons', terrain: { cells, trail: [] } }
+  const hookwing = settlementUnit('demons', unit.flier)
+  const imp = settlementUnit('demons', unit.worker)
+  const post = { ...imp, behavior: { ...imp.behavior, leash: 0 } }
+  for (const owner of [faction.player, faction.enemy]) {
+    const attacking = owner === faction.player
+    const guards = [attacking ? { x: -5, y: 6, creature: post } : { x: -62, y: 6, creature: hookwing }]
+    const horde = createHorde({ ...level, guards }, 1)
+    spawn(horde, attacking ? unit.flier : unit.medic, attacking ? -62 : -5, 6)
+    until(horde, 20, frame => attacking ? frame.airborne.length : frame.guards[0].airborne)
+    const hit = until(horde, 40, frame => attacking ? frame.hits > 0 : frame.damage.some(hit => hit.kind === 'incoming'))
+    const flier = attacking ? { x: hit.data[0], y: hit.data[1] } : hit.guards[0]
+    const targetRadius = attacking ? imp.body.radius : unitFor('demons', unit.medic).body.radius
+    assert.ok(attacking ? !hit.airborne.length : !hit.guards[0].airborne)
+    assert.equal(obstruction(level, flier.x, flier.y, hookwing.body.radius), undefined)
+    assert.ok(Math.hypot(flier.x + 5, flier.y - 6) <= hookwing.body.radius + targetRadius + hookwing.powers[0].trigger)
+    assert.ok(flier.y > 12)
+  }
+})
+
+test('a narrow crossing admits a peasant but keeps mounted footprints out on both sides', () => {
+  const level = { ...flat, terrain: strip(true) }
+  const peasant = settlementUnit('humans', unit.worker)
+  const lancer = settlementUnit('humans', unit.fast)
+  for (const id of [unit.worker, unit.fast]) {
+    const creature = id === unit.fast ? lancer : peasant
+    const home = { x: -43, y: 6, creature }
+    const outgoing = createHorde({ ...level, guards: [{ ...home, creature: { ...peasant, behavior: { ...peasant.behavior, leash: 0 } } }] }, 1)
+    spawn(outgoing, id, 43, 6)
+    const incoming = createHorde({ ...level, guards: [home] }, 1)
+    spawn(incoming, unit.medic, 43, 6)
+    const fromEast = advance(outgoing, 32)
+    const fromWest = advance(incoming, 32)
+    if (id === unit.worker) {
+      assert.ok(fromEast.data[0] < -12)
+      assert.ok(fromWest.guards[0].x > 12)
+    } else {
+      assert.ok(fromEast.data[0] >= 12 + lancer.body.radius)
+      assert.ok(fromWest.guards[0].x <= -12 - lancer.body.radius)
+    }
+  }
+})
+
+test('a lancer on either side strikes a peasant in a crossing it cannot enter', () => {
+  const level = { ...flat, terrain: strip(true) }
+  const peasant = settlementUnit('humans', unit.worker)
+  const lancer = settlementUnit('humans', unit.fast)
+  const post = { ...peasant, behavior: { ...peasant.behavior, leash: 0 } }
+  for (const owner of [faction.player, faction.enemy]) {
+    const attacking = owner === faction.player
+    const guards = attacking ? [{ x: 0, y: 6, creature: post }]
+      : [{ x: 43, y: 49, creature: lancer }, { x: -10, y: 6, creature: post }]
+    const horde = createHorde({ ...level, guards }, 1)
+    if (attacking) spawn(horde, unit.fast, 43, 49)
+    else spawn(horde, unit.worker, 0, 6)
+    const hit = until(horde, 60, frame => {
+      const { x, y } = attacking ? { x: frame.data[0], y: frame.data[1] } : frame.guards[0]
+      assert.equal(obstruction(level, x, y, lancer.body.radius), undefined)
+      assert.ok(x >= 12 + lancer.body.radius)
+      return attacking ? frame.guards[0].hp === 0
+        : frame.damage.some(hit => hit.kind === 'incoming' && hit.amount > peasant.powers[0].damage)
+    })
+    if (!attacking) assert.equal(hit.deaths[0], 0)
+  }
+})
+
+test('a kite on either side finds a lateral dry firing position after crossing water', () => {
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
+    const { x, y } = center(flat, index)
+    const island = Math.abs(x) < 12 && y === 6
+    const landing = Math.abs(x + 66) <= 12 && Math.abs(y - 42) <= 12
+    return Math.abs(x) < 96 && !island && !landing ? 'water' : 'grass'
+  })
+  const level = { ...flat, terrain: { cells, trail: [] } }
+  const kite = settlementUnit('humans', unit.flier)
+  const peasant = settlementUnit('humans', unit.worker)
+  for (const owner of [faction.player, faction.enemy]) {
+    const attacking = owner === faction.player
+    const guards = attacking ? [{ x: 0, y: 6, creature: { ...peasant, behavior: { ...peasant.behavior, leash: 0 } } }]
+      : [{ x: -115, y: 6, creature: kite }]
+    const horde = createHorde({ ...level, guards }, 1)
+    spawn(horde, attacking ? unit.flier : unit.medic, attacking ? -118 : 0, 6)
+    const crossing = until(horde, 25, frame => attacking ? frame.airborne.length : frame.guards[0].airborne)
+    assert.equal(crossing.arrows.length, 0)
+    const shot = until(horde, 65, frame => frame.arrows.some(arrow => arrow.faction === owner))
+    const { x, y } = shot.arrows.find(arrow => arrow.faction === owner)
+    assert.equal(obstruction(level, x, y, kite.body.radius), undefined)
+    assert.ok(y > 30 && x < -54)
+    assert.ok(attacking ? !shot.airborne.length : !shot.guards[0].airborne)
+  }
+})
+
+test('Kites share a failed static landing search, then retry after a breach and a blocker leaving', () => {
+  const keep = { x: 0, y: 0, maxHp: 120 }
+  const fort = enclose(keep, 0, span, 1)
+  const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
+    const { x, y } = center(flat, index)
+    return Math.abs(x) === 6 && (y === -90 || y === -102) ? 'grass' : 'water'
+  })
+  const level = { ...flat, buildings: [keep], fort, terrain: { cells, trail: [] } }
+  const kite = unitFor('humans', unit.flier)
+  const size = kite.body.radius
+  const contact = size + strongholds.keep.radius
+  const range = { min: contact + kite.powers[0].minRange, max: contact + kite.powers[0].trigger }
+  let groundChecks = 0, occupancyChecks = 0, occupied = true
+  const nav = navigation(level, (x, y, radius) => {
+    groundChecks++
+    return !obstruction(level, x, y, radius) && !siege.blocked(x, y, radius)
+  }, (goal, x, y) => siege.visible(goal, x, y))
+  const siege = createSiege(fort, keep, level, nav.clear, nav.clearLandings)
+  const free = () => {
+    occupancyChecks++
+    return !occupied
+  }
+  assert.equal(nav.landingSite(0, -50, keep, range, size, 1, free), undefined)
+  const failedChecks = groundChecks
+  assert.ok(failedChecks > 100)
+  for (let tick = 2; tick < 40; tick++) {
+    for (let x = -24; x <= 24; x += 2) {
+      assert.equal(nav.landingSite(x, -50, keep, range, size, tick, free), undefined)
+    }
+  }
+  assert.equal(groundChecks, failedChecks)
+  assert.equal(occupancyChecks, 0)
+
+  const wall = fort.walls.findIndex(section => section.x === 0 && section.y === -90)
+  siege.damage(wall, 1, () => assert.fail('Unexpected sapper hit'))
+  assert.equal(nav.landingSite(0, -50, keep, range, size, 40, free), undefined)
+  assert.ok(groundChecks > failedChecks)
+  assert.ok(occupancyChecks > 0)
+  const breachedChecks = groundChecks
+  occupied = false
+  assert.deepEqual(nav.landingSite(0, -50, keep, range, size, 41, free), { x: 0, y: -96 })
+  assert.equal(groundChecks, breachedChecks)
+})
+
+test('a Kite checks a bounded batch per tick and can reach a landing beyond the shortlist', () => {
+  const kite = unitFor('humans', unit.flier)
+  const { radius: size } = kite.body
+  const range = { min: size + kite.powers[0].minRange, max: size + kite.powers[0].trigger }
+  const nav = navigation(flat, (x, y, radius) => !obstruction(flat, x, y, radius), () => true)
+  let checks = 0
+  for (let tick = 1; tick <= 20; tick++) {
+    const blocked = nav.landingSite(0, 0, { x: 0, y: 0 }, range, size, tick, () => {
+      checks++
+      return false
+    })
+    assert.equal(blocked, undefined)
+  }
+  assert.ok(checks > 0 && checks <= 20 * 32)
+  let landing
+  for (let tick = 21; tick <= 220 && !landing; tick++) {
+    landing = nav.landingSite(0, 0, { x: 0, y: 0 }, range, size, tick, (x, y) => x === 84 && y === 0)
+  }
+  assert.deepEqual(landing, { x: 84, y: 0 })
+})
+
+test('a defending archer retreats along the map edge and shoots within its leash', () => {
+  const creature = settlementUnit('humans', unit.archer)
+  const x = flat.width / 2 - creature.body.radius - 2 * radius
+  const home = { x, y: 0, creature }
+  const horde = createHorde({ ...flat, guards: [home] }, 1)
+  spawn(horde, unit.medic, x - 30)
+  const shot = until(horde, 120, frame => {
+    const guard = frame.guards[0]
+    assert.ok(guard.x <= x)
+    assert.ok(Math.hypot(guard.x - x, guard.y) <= creature.behavior.leash)
+    return frame.arrows.length > 0
+  })
+  assert.ok(Math.abs(shot.guards[0].y) > 30)
+})
+
+test('an engineer uses its catalog wall damage and the objective index can exceed 255', () => {
+  const keep = { x: 0, y: 0, maxHp: 400 }
+  const fort = enclose(keep, 256, 0, 100)
+  const buildings = [...Array.from({ length: 256 }, () => ({ ...keep, maxHp: 0 })), keep]
+  const horde = createHorde({ ...flat, buildings, fort }, 1)
+  spawn(horde, unit.engineer, -108)
+  const wall = fort.walls.findIndex(section => section.x === -90 && section.y === 0)
+  const frame = until(horde, 40, f => f.wallHp[wall] < fort.maxHp)
+  assert.equal(frame.wallHp[wall], fort.maxHp - unitFor('humans', unit.engineer).powers[0].wallDamage)
+  assert.equal(frame.hp[256], keep.maxHp)
+})
+
+test('a Bridge Bell damages the wall beside a gate or breach narrower than its footprint', () => {
+  const keep = { x: 0, y: 0, maxHp: 400 }
+  const engineer = unitFor('humans', unit.engineer)
+  const bell = unitFor('humans', unit.legendary)
+  for (const side of [1, -1]) {
+    const fort = enclose(keep, 0, 0, engineer.powers[0].wallDamage)
+    const horde = createHorde({ ...flat, buildings: [keep], fort }, 1)
+    if (side < 0) {
+      const wall = fort.walls.findIndex(section => section.x === 0 && section.y < 0 && !section.vertical)
+      spawn(horde, unit.engineer, 0, -120)
+      const breached = until(horde, 45, frame => frame.wallHp[wall] === 0)
+      horde.erase({ x: breached.data[0], y: breached.data[1] })
+    }
+    const before = horde.snapshot().wallHp
+    spawn(horde, unit.legendary, 0, side * 145)
+    const damaged = until(horde, 80, frame => frame.wallHp.some((life, i) => life < before[i]))
+    const sections = fort.walls.filter((_, i) => damaged.wallHp[i] < before[i])
+    assert.equal(sections.length, 1)
+    assert.ok(sections[0].y * side > 0 && Math.abs(sections[0].x) === span)
+    assert.equal(damaged.damage.at(-1).amount, Math.min(fort.maxHp, bell.powers[0].wallDamage))
+    assert.equal(damaged.hp[0], keep.maxHp)
+    const entered = until(horde, 110, frame => frame.hp[0] < keep.maxHp)
+    assert.equal(entered.hp[0], keep.maxHp - bell.powers[0].damage)
+    assert.deepEqual(entered.wallHp, damaged.wallHp)
+  }
+})
+
+test('spawn clearance reserves the sum of mixed body radii in either order', () => {
+  for (const size of [unit.infantry, unit.fast]) {
+    for (const [first, second] of [[unit.worker, size], [size, unit.worker]]) {
+      const horde = createHorde({ ...flat, buildings: [{ x: 200, y: 0, maxHp: 80 }] }, 1)
+      const contact = unitFor('humans', first).body.radius + unitFor('humans', second).body.radius
+      spawn(horde, first, 0)
+      spawn(horde, second, contact - 0.25)
+      assert.equal(horde.snapshot().count, 1)
+      spawn(horde, second, contact + 0.25)
+      assert.equal(horde.snapshot().count, 2)
+    }
+  }
+})
+
+test('erasing a targeted troop leaves a different troop in the slot unharmed by the released bolt', () => {
+  const arbalist = settlementUnit('humans', unit.archerElite)
+  const horde = createHorde({ ...flat, guards: [{ x: 0, y: 0, creature: arbalist }] }, 1)
+  spawn(horde, unit.archerElite, 110)
+  spawn(horde, unit.medic, 240, 150)
+  const launched = until(horde, 30, frame => frame.arrows.some(shot => shot.faction === faction.enemy))
+  horde.erase({ x: launched.data[0], y: launched.data[1] })
+  const after = advance(horde, arbalist.powers[0].flightTicks)
+  assert.equal(after.data[5], unit.medic)
+  assert.ok(after.damage.every(hit => hit.kind !== 'incoming'))
+})
+
+test('a later quick shot can land before a slower shot from a different catalog power', () => {
+  const longbow = settlementUnit('humans', unit.archerVeteran)
+  const horde = createHorde({
+    ...flat, playerRace: 'demons', guards: [{ x: 0, y: 0, creature: longbow }],
+  }, 1)
+  const [slow] = longbow.powers
+  const [quick] = unitFor('demons', unit.archerElite).powers
+  spawn(horde, unit.medic, 100)
+  advance(horde, slow.impactTick - slow.flightTicks + 1 - (quick.impactTick - quick.flightTicks))
+  spawn(horde, unit.archerElite, 100, 15)
+  const { tick, arrows } = until(horde, 12, f => f.arrows.length === 2)
+  assert.deepEqual(arrows.map(shot => shot.faction), [faction.player, faction.enemy])
+  assert.ok(arrows[0].impact < arrows[1].impact)
+  const first = advance(horde, arrows[0].impact - tick)
+  assert.equal(first.guards[0].hp, longbow.body.maxHp - quick.damage)
+  assert.ok(first.damage.every(hit => hit.kind !== 'incoming'))
+  const last = advance(horde, arrows[1].impact - first.tick)
+  assert.equal(last.damage.find(hit => hit.kind === 'incoming').amount, slow.damage)
+})

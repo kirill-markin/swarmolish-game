@@ -82,8 +82,8 @@ export function overlaps(wall: Wall, x: number, y: number, size: number): boolea
     && Math.abs(y - wall.y) < (wall.vertical ? span : thickness) / 2 + size
 }
 
-export function protectedGround(level: Level, x: number, y: number): boolean {
+export function protectedGround(level: Level, x: number, y: number, footprint?: number): boolean {
   if (!level.fort) return false
   const center = level.buildings[level.fort.keep]
-  return Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) < extent + thickness / 2 + radius
+  return Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) < extent + thickness / 2 + (footprint ?? radius)
 }

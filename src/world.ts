@@ -1,9 +1,10 @@
 import type { Biome, Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
-import type { Ability, Ranks, Roster, Spell } from './progression.ts'
+import type { Ability, Ranks, Spell } from './progression.ts'
 import type { Fort } from './fort.ts'
 import { fortifications, outposts, strongholds, type Fortification, type Garrison, type Material, type Outpost, type Stronghold } from './content/buildings.ts'
-import { infantry, type Guard, type Troop } from './content/creatures.ts'
+import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
+import type { Attack, UnitId } from './content/units.ts'
 
 export const stepMs = 1000 / 30
 export const radius = infantry.body.radius
@@ -25,7 +26,7 @@ export type Snapshot = {
   tick: number
   hits: number
   count: number
-  // Per soldier: x, y, facing angle, run phase, attack tick, troop ID.
+  // Per soldier: x, y, facing angle, run phase, attack tick, UnitId.
   // Outside attacks (attack tick -1), a negative run phase is the negated tick when the unit stopped.
   // While passing, attack tick is -1 minus the start tick and run phase holds the crossing distance.
   data: Float32Array<ArrayBuffer>
@@ -39,7 +40,7 @@ export type Building = Site & { readonly kind?: Stronghold } // A keep unless sp
 export type Tower = Site & { readonly kind?: Outpost } // A bombard tower unless specified.
 type LevelFort = Fort & { readonly materials?: Readonly<Record<Fortification, Material>> }
 export type GuardHome = Readonly<Point & {
-  creature: Guard
+  creature: Guard | SettlementUnit
   reserveFor?: number // Barracks index in Level.towers.
 }>
 export type Level = Readonly<{
@@ -51,7 +52,8 @@ export type Level = Readonly<{
   width: number
   height: number
   terrain?: Terrain
-  roster?: Roster
+  playerRace?: Race // Omit to use the original human brush and training bonuses.
+  roster?: readonly UnitId[]
   abilities?: ReadonlySet<Ability>
   spells?: ReadonlySet<Spell>
   upgrades?: Ranks
@@ -85,9 +87,10 @@ export type GuardSnapshot = Readonly<Point & {
   runPhase: number // -1 at rest, otherwise distance along the walk cycle.
   // -1 outside a strike, otherwise 0 through ticks - 1 including recovery.
   attackTick: number
+  airborne?: boolean
 }>
 
-export function guardStrike({ x, y, facing }: GuardSnapshot, attack: Guard['attacks'][0]): Point {
+export function guardStrike({ x, y, facing }: Point & { facing: number }, attack: Extract<Attack, { shape: 'forwardCircle' }>): Point {
   return { x: x + Math.cos(facing) * attack.areaRadius, y: y + Math.sin(facing) * attack.areaRadius }
 }
 
@@ -103,11 +106,11 @@ export type Damage = Readonly<Point & {
   amount: number
   kind: 'melee' | 'arrow' | 'fire' | 'blast' | 'sappers' | 'incoming'
 }>
-export type Erasure = Readonly<Point & { facing: number, kind: Troop, tick: number }>
+export type Erasure = Readonly<Point & { facing: number, kind: UnitId, tick: number }>
 export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers', tick: number }>
 
 export type Shell = Readonly<Point & { tower: number, impact: number }>
-export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean }>
+export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction }>
 export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, impact: number }>
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 export type Heal = Readonly<{ hospital: number, guard: number, tick: number }>
@@ -124,7 +127,7 @@ export type ImpactCounts = {
   collapse: number
 }
 
-export type Tool = Troop | 'eraser'
+export type Tool = UnitId | 'eraser'
 export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level }
 export type GameSnapshot = Snapshot & {
   sessionId: number
@@ -139,6 +142,13 @@ export type GameSnapshot = Snapshot & {
   guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.
   heals: readonly Heal[] // Latest pulse. Hospital indexes Level.towers.
   training: readonly number[] // Ticks until each reserve guard is ready, zero while it is alive.
+  // Optional for recorded battles. The attack tick refers to powers[0].
+  unitSpecs?: Readonly<{
+    player: Readonly<Record<UnitId, BattleUnit>>
+    settlement: readonly SettlementUnit[]
+  }>
+  airborne?: readonly number[] // Offsets into data.
+  unitHeals?: readonly Readonly<Point & { tick: number, amount: number, faction: Faction }>[]
   arrows: readonly Arrow[]
   bolts: readonly Bolt[] // Enemy arrows, earliest impact first.
   effects: readonly CombatEffect[]
@@ -148,6 +158,7 @@ export type GameSnapshot = Snapshot & {
   rosterRevision: number // Advance on troop removal, even if a spawn restores count.
   // Oldest first, age < deathTicks. Each entry is x, y, faction, tick, explosion flag.
   deaths: Float64Array
+  deathUnits?: Int32Array // One per death. Player unit ID or settlement spec index, by faction.
   erasures: readonly Erasure[]
 }
 

@@ -7,7 +7,7 @@ import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
 import { lineTroops, recallLine, rememberLine } from './lesson.ts'
 import { portrait } from './roster.ts'
-import { troop } from './content/creatures.ts'
+import { defenderUnit, troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { adjustDebugPoints, bindDebug } from './debug.ts'
 import { battleBearings, battlefield, createKingdom, type Location } from './generation/campaign.ts'
@@ -116,7 +116,7 @@ function preview({ x, y }: Point): string {
   }
   if (current) {
     const index = current.guards.findIndex((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))
-    if (index >= 0) return spec.defenders[level.guards[index].creature.tier].name + ' · Draw nearby'
+    if (index >= 0) return defenderUnit(level.guards[index].creature, level.race).name + ' · Draw nearby'
   }
   const { fort } = level
   if (fort) {
@@ -200,8 +200,7 @@ function load(next: Level) {
   withdraw.hidden = owned.size === 0
   const spec = races[level.race]
   document.querySelector('#battlefield')!.textContent = 'Difficulty ' + level.number + ' · ' + spec.name + ' · ' + lands[level.biome]
-  document.querySelector('#defenders')!.textContent = spec.defenders
-    .filter((_, tier) => level.guards.some(g => g.creature.tier === tier)).map(d => d.name).join(' · ')
+  document.querySelector('#defenders')!.textContent = [...new Set(level.guards.map(({ creature }) => defenderUnit(creature, level.race).name))].join(' · ')
   count.textContent = casualties.textContent = hits.textContent = '0'
   hotbar.show(army.roster, site.id)
   hint.classList.remove('playing')

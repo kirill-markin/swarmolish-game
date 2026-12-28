@@ -19,7 +19,7 @@
 }
 #lands { position: absolute; isolation: isolate; }
 #lands canvas, #plane > svg { position: absolute; pointer-events: none; }
-#lands .atlas-regional { image-rendering: auto; }
+#lands .atlas-regional, #plane:not(.close) .world-buildings { image-rendering: auto; }
 @media (prefers-reduced-motion: no-preference) {
   #lands canvas { animation: atlas-refine .14s linear; }
 }
@@ -71,6 +71,17 @@
   box-shadow: 0 0 0 1px #21162b, 0 2px #27192875;
   border-radius: 2px;
 }
+#settlements .location.built canvas, .close #settlements .location.built { display: none; }
+.location.built::after {
+  content: '';
+  position: absolute;
+  left: calc(22px + var(--left) / var(--pin));
+  top: calc(22px + (var(--base) - var(--height)) / var(--pin));
+  width: calc(var(--width) / var(--pin));
+  height: calc(var(--height) / var(--pin));
+}
+.location.built.reachable::before { top: calc(12px + (var(--base) - var(--height)) / var(--pin)); }
+.location.built > span { top: calc(24px + var(--base) / var(--pin)); }
 .location strong {
   font-weight: normal;
   min-width: 12px;

@@ -1,19 +1,18 @@
 import { ground as terrainId } from '../content/ground.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { defenses } from './level.ts'
-import { farmTrees, firstBattle, worldVersion } from './opening-level.ts'
+import { firstBattle, worldVersion } from './opening-level.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { random } from '../random.ts'
 import { cellAt, center, tile, walkable, type Ground } from '../terrain.ts'
 import { projection, siteSpec, type Level, type Point } from '../world.ts'
 import { battleRoads } from './battle-roads.ts'
-import { mix } from './campaign-base.ts'
+import { groveClearance, groveSpacing, worldTrees, type GroundLot } from './world-trees.ts'
 import { segmentDepth, segmentIndex, type Segment } from './world-grid.ts'
 import { districtWater } from './world-relief.ts'
 import type { Ridge } from './world-scenery.ts'
 import { townReach, type GeneratedWorld, type WorldSite, type WorldSurface } from './world-network.ts'
 
-export type GroundLot = Point & { radius: number }
 export type WorldBattle = {
   seed: number
   water: ReturnType<typeof districtWater>
@@ -24,45 +23,6 @@ export type WorldBattle = {
   ridges: readonly Ridge[]
   lots: readonly GroundLot[]
   paths: readonly Segment[]
-}
-
-export function worldTrees(world: WorldSurface, left: number, top: number, right: number, bottom: number,
-  lots: readonly GroundLot[], footpaths: (x: number, y: number) => number, spacing: number) {
-  const result: (Point & { inferno: boolean, pine: boolean, variant: number })[] = []
-  if (spacing === 48 && left < 384 && top < 264 && right > -384 && bottom > -264) {
-    for (const tree of farmTrees(world.seed)) {
-      if (tree.x >= left && tree.x < right && tree.y >= top && tree.y < bottom) result.push(tree)
-    }
-  }
-  const stride = spacing / 48
-  for (let row = Math.floor(top / spacing); row <= Math.floor(bottom / spacing); row++) {
-    for (let col = Math.floor(left / spacing); col <= Math.floor(right / spacing); col++) {
-      const sample = mix(world.seed ^ Math.imul(col, 8397643) ^ Math.imul(row, 4808153))
-      const cellX = col * stride + sample % stride, cellY = row * stride + (sample >>> 12) % stride
-      const roll = random(mix(world.seed ^ Math.imul(cellX, 73856093) ^ Math.imul(cellY, 19349663)))
-      const x = cellX * 48 + roll(4) * tile + tile / 2
-      const y = cellY * 48 + roll(4) * tile + tile / 2
-      if (x < left || x >= right || y < top || y >= bottom) continue
-      if (Math.abs(x) < 384 && Math.abs(y) < 264) continue
-      const z = world.relief.elevation(x, y)
-      const rain = world.relief.moisture(x, y, z), warmth = world.relief.temperature(x, y, z)
-      const heat = world.relief.inferno(x, y), wet = world.water.wetness(x, y, z)
-      const inferno = heat > .27 + roll(62) / 100
-      if (z < 20 || wet > -19 || world.rockAt(x, y, 16) || world.fire(x, y, heat, wet) > -5) continue
-      const grove = world.relief.vegetation(x, y)
-      const patch = world.relief.smooth(x / 179 + 63, y / 151 - 24)
-      const cover = (inferno ? .39 + grove * 1.15 : .24 + grove * 1.55 + rain * .52 - Math.max(0, .22 - warmth))
-        + .43 * patch
-      // Scattered garden trees and outcrops punctuate otherwise open villages.
-      const rare = lots.length && sample % 100 < 11 && lots.some(lot => Math.hypot(x - lot.x, y - lot.y) < lot.radius + 157)
-      if (cover < .47 + roll(45) / 100 && !rare) continue
-      if (world.roadAt(x, y) > -30 || footpaths(x, y) > -21 || lots.some(lot =>
-        Math.hypot(x - lot.x, y - lot.y) <= lot.radius + 22)) continue
-      const pine = Math.hypot(x, y) > 850 && world.relief.smooth(x / 940, y / 750 + 33) + .64 - warmth > (roll(100) - 74) / 100
-      result.push({ x, y, inferno, pine, variant: roll(30) })
-    }
-  }
-  return result
 }
 
 export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true): Level {
@@ -99,13 +59,24 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
     const a = toWorld(p)
     return { a, b: a, radius: 6 }
   })
-  const nearPath = segmentIndex(paths, 24, 48)
+  const nearPath = segmentIndex(paths, groveClearance, groveSpacing)
   const footpath = (x: number, y: number) => segmentDepth(x, y, nearPath(x, y))
   const cells = [...ground]
-  for (const tree of worldTrees(world, site.x - width / 2, site.y - height / 2, site.x + width / 2, site.y + height / 2, lots, footpath, 48)) {
-    const { x, y } = local(tree)
-    const i = cellAt(bounds, x, y)
-    if (walkable(cells[i])) cells[i] = tree.inferno ? terrainId.needle : terrainId.tree
+  // Include clusters whose bases cross the edge of the playable crop.
+  const dx = width / 2 + groveSpacing, dy = height / 2 + groveSpacing
+  for (const tree of worldTrees(world, site.x - dx, site.y - dy, site.x + dx, site.y + dy, lots, footpath, groveSpacing, worldVersion)) {
+    const kind = tree.inferno ? terrainId.needle : terrainId.tree
+    const base = tree.base
+    for (let j = 0; j < base.size; j += tile) {
+      const y = base.y + j - site.y
+      if (Math.abs(y) >= height / 2) continue
+      for (let k = 0; k < base.size; k += tile) {
+        const x = base.x + k - site.x
+        if (Math.abs(x) >= width / 2) continue
+        const i = cellAt(bounds, x, y)
+        if (walkable(cells[i])) cells[i] = kind
+      }
+    }
   }
 
   const margin = townReach + 256

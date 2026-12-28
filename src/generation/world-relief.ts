@@ -208,9 +208,9 @@ export function districtWater(grid: WaterGrid, x: number, y: number, width: numb
   return { lake, rivers, origin, stride }
 }
 
-export function waterways(relief: WorldRelief, data: WaterGrid) {
+export function waterways(relief: WorldRelief, data: WaterGrid, riverBlend: number) {
   const { rivers, lake, origin = 0, stride = worldCols } = data
-  const findRiver = segmentIndex(rivers, 50)
+  const findRiver = segmentIndex(rivers, Math.max(50, riverBlend))
   function lakeAt(x: number, y: number) {
     if (!lake.length) return -50
     const u = (x + worldWidth / 2 + 172 * relief.smooth(x / 483 + 37, y / 420) + 61 * relief.smooth(x / 143, y / 162 + 59)) / worldStep - .5
@@ -222,10 +222,14 @@ export function waterways(relief: WorldRelief, data: WaterGrid) {
     const fx = ease(u - col), fy = ease(v - row)
     const a = lake[i] * (1 - fx) + lake[i + 1] * fx
     const b = lake[i + stride] * (1 - fx) + lake[i + stride + 1] * fx
-    return a * (1 - fy) + b * fy - 30
+    const basin = a * (1 - fy) + b * fy
+    // Empty lake cells must fall outside the river blend, even beside a shallow hollow.
+    if (riverBlend && basin < 1) return basin - 30 - riverBlend * (1 - basin) ** 2
+    return basin - 30
   }
   function pools(x: number, y: number, z: number) {
-    if (z <= 0) return -z
+    // Continue lakes across sea level until the sea exceeds the deepest possible hollow.
+    if (z <= -172) return -z
     const basin = lakeAt(x, y)
     const { smooth } = relief
     const belt = smooth(x / 5600 - 65, y / 5280 + 37)
@@ -238,7 +242,10 @@ export function waterways(relief: WorldRelief, data: WaterGrid) {
       + .13 * smooth(x / 98 - 61, y / 135) - .35 - .99 * (1 - unitInterval((abundance + .12) / .99)))
     return Math.max(-z, basin, hollow)
   }
-  const clearing = (x: number, y: number) => Math.hypot(Math.min(x + 1152, Math.max(0, x)), y) - 980
+  const clearing = (x: number, y: number) => {
+    const dx = Math.min(x + 1152, Math.max(0, x))
+    return Math.sqrt(dx * dx + y * y) - 980
+  }
   const stillWater = (x: number, y: number, z: number) => Math.min(pools(x, y, z), clearing(x, y))
   const riverAt = (x: number, y: number) => Math.min(segmentDepth(x, y, findRiver(x, y)), clearing(x, y))
   const wetness = (x: number, y: number, z: number) => Math.max(stillWater(x, y, z), riverAt(x, y))

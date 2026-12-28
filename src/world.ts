@@ -1,3 +1,4 @@
+import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Roster } from './progression.ts'
 import type { Fort } from './fort.ts'
 import { infantry, type Guard, type Troop } from './content/creatures.ts'
@@ -28,13 +29,7 @@ export type Snapshot = {
   data: Float32Array<ArrayBuffer>
 }
 
-export function viewport(width: number, height: number) {
-  const scale = Math.min(width / 284, height / 248, Math.max(1, Math.sqrt(width * height / 240000)))
-  const w = Math.round(width / scale)
-  const h = Math.round(height / scale)
-  return { w, h, cx: Math.round(w / 2), cy: Math.round(h / 2) + 27 }
-}
-export type View = ReturnType<typeof viewport>
+export type View = { w: number, h: number, cx: number, cy: number }
 
 // World coordinates are relative to the center of the map, before projection.
 export type Building = Readonly<Point & { maxHp: number }>
@@ -49,6 +44,7 @@ export type Level = Readonly<{
   number: number
   width: number
   height: number
+  terrain?: Terrain
   roster?: Roster
   abilities?: ReadonlySet<Ability>
   upgrades?: Ranks
@@ -126,21 +122,27 @@ export function isVictory({ hp, guards }: Pick<GameSnapshot, 'hp' | 'guards'>): 
 // Logical pixels above the playable ground for the roof and health bar.
 export const keepOverhang = 40
 
-export function levelViewport(width: number, height: number, level: Level): View {
-  const compact = width <= 680 || height <= 480
-  const top = Math.min(height / 4, compact ? 72 : 120)
-  const bottom = Math.min(height / 4, height * 0.05 + (compact ? 50 : 72))
-  // Leave the full warning visible where a pursuing guard can reach the toolbar.
-  let side = 0, below = 0
-  for (const { y, creature } of level.guards) {
-    const edge = creature.body.radius + 2 * radius
-    const reach = 2 * creature.attacks[0].areaRadius
-    const lowest = Math.min(y + creature.behavior.leash, level.height / 2 - edge)
-    side = Math.max(side, Math.ceil(reach - edge))
-    below = Math.max(below, Math.ceil((lowest + reach - level.height / 2) * projection) + 1)
+// Keep the opening arena in view on desktop and a playable sprite size on small screens.
+export function cameraFrame(width: number, height: number, level: Level) {
+  const portrait = height > width ? Math.min(width / 284, (height - 110) / 410, 1.65) : 1
+  const scale = Math.max(1, portrait, Math.min(width / 792, (height - 156) / 426))
+  const w = Math.ceil(width / scale), h = Math.ceil(height / scale)
+  const top = Math.ceil(Math.min(height / 4, 64) * h / height)
+  const bottom = Math.ceil(Math.min(height / 4, 92) * h / height)
+  const side = level.guards.length ? 44 : 12
+  const above = Math.ceil(level.height * projection / 2) + keepOverhang + top
+  const below = Math.ceil(level.height * projection / 2) + bottom
+  const cx = Math.round(w / 2), cy = Math.round((h + above - below) / 2)
+  const limitX = Math.max(0, Math.ceil((level.width + 2 * side - w) / 2))
+  const limitY = Math.max(0, Math.ceil((above + below - h) / 2))
+  function viewAt(x: number, y: number): View {
+    const dx = Math.max(-limitX, Math.min(limitX, Math.round(x)))
+    const dy = Math.max(-limitY, Math.min(limitY, Math.round(y)))
+    return { w, h, cx: cx - dx, cy: cy - dy }
   }
-  const scale = Math.min(width / (level.width + 2 * side), (height - top - bottom) / (level.height * projection + keepOverhang + below))
-  const w = 2 * Math.ceil(width / scale / 2)
-  const h = Math.ceil(height / scale)
-  return { w, h, cx: w / 2, cy: Math.round((h + (top - bottom) * h / height + keepOverhang - below) / 2) }
+  return { viewAt, limitX, limitY }
+}
+
+export function levelViewport(width: number, height: number, level: Level): View {
+  return cameraFrame(width, height, level).viewAt(0, 0)
 }

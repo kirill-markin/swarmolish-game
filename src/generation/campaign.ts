@@ -1,5 +1,5 @@
 import { interpolate } from '../contour.ts'
-import { network, ridge, shore } from './roads.ts'
+import { along, network, ridge, shore } from './roads.ts'
 import { random } from '../random.ts'
 import type { Level, Point } from '../world.ts'
 import { generateLevel } from './level.ts'
@@ -159,6 +159,13 @@ export function frontier(world: Kingdom, owned: ReadonlyMap<number, Location>) {
   return targets
 }
 
-export function battlefield(site: Location) {
-  return generateLevel(site.seed, site.difficulty, { biome: site.biome, race: site.race })
+export function battleBearings(world: Kingdom, site: Location): Point[] {
+  return world.roads(site).map(road => {
+    const near = along(road, road.a.id === site.id ? .15 : .85)
+    return { x: near.x - site.x, y: near.y - site.y }
+  })
+}
+
+export function battlefield(world: Kingdom, site: Location) {
+  return generateLevel(site.seed, site.difficulty, { biome: site.biome, race: site.race, bearings: battleBearings(world, site) })
 }

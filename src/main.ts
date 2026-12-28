@@ -10,7 +10,7 @@ import { portrait } from './roster.ts'
 import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { adjustDebugPoints, bindDebug } from './debug.ts'
-import { battlefield, createKingdom, type Location } from './generation/campaign.ts'
+import { battleBearings, battlefield, createKingdom, type Location } from './generation/campaign.ts'
 import { generateLevel } from './generation/level.ts'
 import { obstruction } from './terrain.ts'
 import { bindCamera } from './input/camera.ts'
@@ -140,7 +140,10 @@ const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, send, ()
 const debug = bindDebug(import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false', {
   getLevel: () => level, jump, replay: reset,
   regenerate: () => load(generateLevel(newSeed(), level.number)),
-  change: setting => load(generateLevel(level.seed, level.number, setting)),
+  change: setting => {
+    const bearings = level.seed === site.seed && level.number === site.difficulty ? battleBearings(kingdom, site) : undefined
+    load(generateLevel(level.seed, level.number, { ...setting, bearings }))
+  },
   win: winBattle, lose: withdrawBattle,
   adjustPoints: delta => {
     upgradePoints = adjustDebugPoints(upgradePoints, delta)
@@ -224,14 +227,14 @@ function showPoints() {
 function train(destination: Location | undefined) {
   if (destination && !owned.size) {
     site = destination
-    load(battlefield(site))
+    load(battlefield(kingdom, site))
     return
   }
   const expedition = destination && {
     destination,
     start: () => {
       site = destination
-      load(battlefield(site))
+      load(battlefield(kingdom, site))
     },
   }
   showTree(expedition, race, rewards, upgradePoints, scene.sheet, (faction, purchased, balance) => {
@@ -286,7 +289,7 @@ withdraw.onclick = withdrawBattle
 document.querySelector('#upgrades')!.addEventListener('click', () => train(undefined))
 replay.onclick = () => {
   site = lastVictory
-  load(battlefield(site))
+  load(battlefield(kingdom, site))
 }
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
@@ -336,5 +339,5 @@ function render(time: number) {
   requestAnimationFrame(render)
 }
 
-load(battlefield(site))
+load(battlefield(kingdom, site))
 requestAnimationFrame(render)

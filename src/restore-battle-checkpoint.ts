@@ -5,7 +5,7 @@ import { settlementUnit } from './content/creatures.ts'
 import { grounds, type Ground } from './content/ground.ts'
 import { materialFor } from './content/materials.ts'
 import { races, type Race } from './content/races.ts'
-import { tuneStrike, unitCatalogs } from './content/units.ts'
+import { guardStrike, tuneStrike, unitCatalogs } from './content/units.ts'
 import { fortGeometry, fortProfiles, initialFortOverlap, moatGeometry, overlaps, overlapsWater, type FortProfile, type Moat } from './fort.ts'
 import { obstruction, tile, type Terrain } from './terrain.ts'
 import {
@@ -169,11 +169,11 @@ function readFort(value: unknown, race: Race, area: Area, buildings: Level['buil
   return fort
 }
 
-function readTuning(value: unknown): DefenderTuning | undefined {
+function readTuning(value: unknown, version: BattleArena['version']): DefenderTuning | undefined {
   if (value === null) return
   const [health, damage, area] = tuple(value, 3, 'defender tuning')
-  const areaRadius = positive(area, 'strike radius')
-  if (areaRadius > 2048) invalid('strike radius')
+  const areaRadius = version === 2 && area === null ? null : positive(area, 'strike radius')
+  if (areaRadius !== null && areaRadius > 2048) invalid('strike radius')
   return { maxHp: positive(health, 'defender health'), damage: positive(damage, 'strike damage'), areaRadius }
 }
 
@@ -181,14 +181,14 @@ type RecordedGuard = { reserveFor: number | undefined, training: number } & (
   | { guard: GuardHome } | { retired: number }
 )
 
-function readGuard(value: unknown, level: Level, moat: Moat | undefined): RecordedGuard {
+function readGuard(value: unknown, level: Level, moat: Moat | undefined, version: BattleArena['version']): RecordedGuard {
   const [x, y, id, producer, route, stats, ticks, size] = tuple(value, 8, 'defender')
   const { race, towers, buildings, fort } = level
   const { content } = unitCatalogs[race]
   const entry = typeof id === 'number' ? content.get(id) : undefined
   if (!entry) invalid('defender ID for the defending faction')
   const home = point(x, y, level, 0, 'defender coordinates')
-  const tuning = readTuning(stats)
+  const tuning = readTuning(stats, version)
   const recordedSize = positive(size, 'defender footprint')
   const reserveFor = producer === null ? undefined : integer(producer, 0, towers.length - 1, 'recruit link')
   if (reserveFor === undefined ? ticks !== null : route !== null) invalid('recruit link')
@@ -225,18 +225,18 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined): Record
     invalid('defender ID for the defending faction')
   }
   const creature = settlementUnit(race, spec.slot)
-  const strike = tuning && creature.powers.find(power => power.shape === 'forwardCircle')
-  const issue = creature.body.radius !== recordedSize ? footprintIssue(creature.body.radius) : undefined
-  if (issue || (tuning && !strike)) {
+  const strike = tuning && guardStrike(creature.powers)
+  const issue = entry.status === 'retired' && creature.body.radius !== recordedSize ? footprintIssue(creature.body.radius) : undefined
+  if (issue || (tuning && (!strike || (strike.shape === 'forwardCircle' && tuning.areaRadius === null)))) {
     if (entry.status === 'retired') return { ...link, retired: entry.id }
     invalid(issue ?? 'defender strike tuning')
   }
   const guard: GuardHome = {
     ...home, ...(reserveFor !== undefined && { reserveFor }), ...(patrol && { patrol }), ...(tuning && { tuning }),
     creature: tuning && strike ? {
-      ...creature, body: { ...creature.body, maxHp: tuning.maxHp },
+      ...creature, body: { ...creature.body, maxHp: tuning.maxHp, radius: recordedSize },
       powers: tuneStrike(creature.powers, strike, tuning.damage, tuning.areaRadius),
-    } : creature,
+    } : { ...creature, body: { ...creature.body, radius: recordedSize } },
   }
   return { ...link, guard }
 }
@@ -271,7 +271,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
   const reserveTicks = towers.map(() => 0)
   const retired = new Set<number>()
   for (const post of list(posts, 0, 128, 'defenders')) {
-    const defender = readGuard(post, level, moat)
+    const defender = readGuard(post, level, moat, arena.version)
     const { reserveFor, training } = defender
     if (reserveFor !== undefined) {
       if (reserveTicks[reserveFor]) invalid('duplicate recruit link')

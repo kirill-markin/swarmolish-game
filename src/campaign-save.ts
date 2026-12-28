@@ -6,7 +6,7 @@ import {
 import { defaultPlayerColor } from './content/player-color.ts'
 import { latestLayout } from './generation/campaign-base.ts'
 import { clearLegacyLesson, legacyLineDrawn } from './lesson.ts'
-import { openingMilestones } from './progression.ts'
+import { openingMilestones, siegeUnlockCaptures } from './progression.ts'
 import type { UnavailableBattleArena } from './restore-battle-checkpoint.ts'
 import type { Level } from './world.ts'
 
@@ -222,9 +222,13 @@ export async function openCampaign(seed: number) {
       else arenas = await import('./restore-battle-checkpoint.ts')
       loaded = await load()
     }
-    return loaded
+    const { initial, arena } = loaded
+    const siegeLoan = arena && !(initial instanceof InvalidCampaignSave)
+      && initial.owned.length > 0 && initial.owned.length < siegeUnlockCaptures
+      ? (await import('./battle-readiness.ts')).restoredSiegeRecruit(arena, initial) : undefined
+    return { ...loaded, siegeLoan }
   }
-  const { initial, arena, arenaUnavailable, malformed, migratedLesson } = await loadProgress().catch(error => {
+  const { initial, arena, arenaUnavailable, siegeLoan, malformed, migratedLesson } = await loadProgress().catch(error => {
     db.close()
     throw error
   })
@@ -278,9 +282,10 @@ export async function openCampaign(seed: number) {
     progress,
     arena,
     arenaUnavailable,
+    siegeLoan,
     save: (progress: Omit<CampaignProgress, 'battleArena'>, level: Level | 'retain' | undefined) => write(current => {
       if (progress.seed !== current.seed || (progress.layout !== current.layout && progress.layout !== latestLayout)) {
-        throw new InvalidCampaignSave('Cannot change the seed or layout of an existing campaign.')
+        throw new InvalidCampaignSave('Cannot replace the campaign seed or move progress to an older map layout.')
       }
       if (progress.openingMilestone < current.openingMilestone
         || (current.openingMilestone >= openingMilestones.factionLocked && progress.race !== current.race)) {
@@ -298,11 +303,11 @@ export async function openCampaign(seed: number) {
         throw new InvalidCampaignSave('A saved battle needs a resolved battlefield and a player faction.')
       }
       if (!level) return { ...progress, ...identity }
-      if (level !== recordedLevel || recordedArena?.layout !== progress.layout || recordedArena?.col !== battle?.col || recordedArena?.row !== battle?.row) {
+      if (!recordedArena || level !== recordedLevel) {
         recordedArena = recordBattleArena(progress, level)
         recordedLevel = level
       }
-      return { ...progress, ...identity, battleArena: recordedArena }
+      return { ...progress, ...identity, battleArena: { ...recordedArena, ...battle, layout: progress.layout } }
     }).then(() => predictScreen(progress)),
     reset: (seed: number) => write(() => resetRun(seed)).then(forgetScreen),
   }

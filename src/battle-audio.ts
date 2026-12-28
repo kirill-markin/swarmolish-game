@@ -4,7 +4,8 @@ import type { ImpactCounts } from './world.ts'
 import type { Calm } from './warm-up.ts'
 
 export function bindBattleAudio() {
-  const mute = document.querySelector<HTMLInputElement>('#mute')!
+  let mute: HTMLInputElement | undefined
+  let failed = false
   let context: AudioContext | undefined
   let sounds: ReturnType<typeof createBattleSounds> | undefined
   let pending: [ImpactCounts, ImpactCounts] | undefined
@@ -19,12 +20,24 @@ export function bindBattleAudio() {
   function unavailable(error: Error) {
     console.warn('Battle sounds unavailable', error)
     pending = undefined
+    failed = true
+    disableMute()
+  }
+
+  function disableMute() {
+    if (!mute) return
     mute.checked = mute.disabled = true
     mute.title = 'Audio unavailable'
   }
 
+  function bindMute(checkbox: HTMLInputElement) {
+    mute = checkbox
+    if (failed) disableMute()
+    checkbox.onchange = event => checkbox.checked ? stop() : unlock(event)
+  }
+
   function unlock(event: Event) {
-    if (!event.isTrusted || mute.checked || mute.disabled) return
+    if (!event.isTrusted || failed || mute?.checked) return
     if (!window.AudioContext) return unavailable(new Error('Web Audio is unsupported'))
     if (!context) {
       try {
@@ -43,7 +56,7 @@ export function bindBattleAudio() {
   }
 
   function damage(previous: ImpactCounts, current: ImpactCounts) {
-    if (!context || context.state !== 'running' || mute.checked || document.hidden) return
+    if (!context || context.state !== 'running' || failed || mute?.checked || document.hidden) return
     if (sounds) return sounds.damage(context, previous, current)
     if (!(Object.keys(current) as (keyof ImpactCounts)[]).some(kind => current[kind] > previous[kind])) return
     pending = [pending?.[0] ?? previous, current]
@@ -53,6 +66,5 @@ export function bindBattleAudio() {
   window.addEventListener('pointerdown', unlock)
   window.addEventListener('pointerup', unlock)
   window.addEventListener('keydown', unlock)
-  mute.onchange = event => mute.checked ? stop() : unlock(event)
-  return { damage, stop, preload, prepare: async (calm: Calm) => (await preload()).prepare(calm) }
+  return { bindMute, damage, stop, preload, prepare: async (calm: Calm) => (await preload()).prepare(calm) }
 }

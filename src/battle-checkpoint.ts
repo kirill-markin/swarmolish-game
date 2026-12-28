@@ -70,7 +70,8 @@ export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, 
     const { radius, height } = siteFootprint(site, spec)
     return [x, y, spec.contentId, siteMaterial(level, i), maxHp, writeGarrison(garrison), radius, height]
   })
-  return { version: arenaVersion, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: [
+  const version = guards.some(({ tuning }) => tuning?.areaRadius === null) ? arenaVersion : 1
+  return { version, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: [
     level.seed, level.version, level.number, races[race].contentId, level.biome, level.width, level.height,
     sites.slice(0, buildings.length), sites.slice(buildings.length), fort ? writeFort(race, fort) : null,
     guards.map(guard => writeGuard(level, guard)), writeTerrain(terrain),

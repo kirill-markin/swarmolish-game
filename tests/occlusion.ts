@@ -1,6 +1,6 @@
 import { biomeId } from '../src/content/biomes.ts'
 import { ground } from '../src/content/ground.ts'
-import { guard, infantry, troop } from '../src/content/creatures.ts'
+import { faction, guard, infantry, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose } from '../src/fort.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
@@ -59,10 +59,17 @@ const friendly = [.24, .93, 1], enemy = [1, .42, .22]
 type Subject = 'infantry' | 'archer' | 'guard' | 'impact' | 'arrow'
 function check(name: string, x: number, y: number, tint: number[] | null, kind: Subject, height: number, frame?: GameSnapshot) {
   const background = frame ?? empty
-  function actor(at: number) {
+  function actor(at: number): GameSnapshot {
     if (kind === 'guard') return { ...background, guards: [{ ...start.guards[0], x: at, y }] }
     if (kind === 'arrow') return { ...background, arrows: [{ x: at - 8, y, toX: at + 10, toY: y, impact: 6, target: 0, flaming: false }] }
-    const unit = kind === 'impact' ? [at - 9, y, 0, 0, infantry.attacks[0].impactTick, troop.infantry] : [at, y, 0, 0, -1, troop[kind]]
+    if (kind === 'impact') {
+      // One tick later, the damage number leaves the sampled flash pixel clear.
+      return {
+        ...background, tick: background.tick + 1,
+        damage: [{ x: at, y, tick: background.tick, amount: 11, kind: 'melee', flash: faction.player }],
+      }
+    }
+    const unit = [at, y, 0, 0, -1, troop[kind]]
     return { ...background, count: 1, data: new Float32Array(unit) }
   }
   // Compare the same opaque pixel against clear ground, allowing for GPU rounding.
@@ -75,7 +82,7 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
   if (exposed[3] !== 255 || expected.some((value, i) => Math.abs(actual[i] - value) > 2)) {
     failures.push(`${name} got ${actual}, expected ${expected.map(Math.round)}`)
   }
-  if (!frame) samples.push(...actor(x).data)
+  if (!frame && kind !== 'impact') samples.push(...actor(x).data)
 }
 
 check('rear wall', -72, -101, friendly, 'infantry', 6)
@@ -92,6 +99,18 @@ check('guard', -36, 78, enemy, 'guard', 12)
 check('melee impact', 72, -101, friendly, 'impact', 13)
 check('arrow in flight', -72, -101, friendly, 'arrow', 13)
 check('breach', -72, -101, null, 'infantry', 6, breached)
+
+const farContact = -43
+const deflectionAt = (x: number) => ({ ...empty, deflections: [{ x, y: farContact, tick: empty.tick }] })
+const exposedShield = pixel(deflectionAt(-155), -155, farContact, 10)
+const keepPaint = pixel(empty, 0, farContact, 10)
+const coveredShield = pixel(deflectionAt(0), 0, farContact, 10)
+const shieldGray = .299 * exposedShield[0] + .587 * exposedShield[1] + .114 * exposedShield[2]
+if (exposedShield[3] !== 255 || keepPaint[3] !== 255
+  || coveredShield.slice(0, 3).some((value, i) => Math.abs(value - (.52 * shieldGray + .48 * keepPaint[i])) > 2)
+  || coveredShield.every((value, i) => value === keepPaint[i])) {
+  failures.push('Covered deflection should blend a neutral stationary badge at the north contact')
+}
 
 const unit = [-150, 100, 0, 0, -1, troop.infantry]
 const single = { ...empty, count: 1, data: new Float32Array(unit) }

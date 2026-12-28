@@ -13,7 +13,8 @@ import { canopyWidth, landscapeHeight } from '../src/rendering/landscape.ts'
 import { landscapeY } from '../src/rendering/sheet.ts'
 import { atlas } from '../src/rendering/soldier.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
-import { portraitOffset, portraitSize, starterFrames, unitAtlas, unitPortraits } from '../src/rendering/unit-sheet.ts'
+import { portraitOffset, starterFrames, unitAtlas, unitPortraits } from '../src/rendering/unit-sheet.ts'
+import { portraitSize } from '../src/rendering/portrait-size.ts'
 
 function openingUnits(catalog: UnitCatalog, source: OffscreenCanvas, portraits: OffscreenCanvas): OffscreenCanvas {
   const { body, fall, height, portraitX } = starterFrames(catalog)

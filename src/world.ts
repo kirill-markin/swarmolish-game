@@ -6,7 +6,7 @@ import type { Fort } from './fort.ts'
 import { buildingCatalogs, buildingFor, type BuildingId, type BuildingSpec, type Fortification, type Garrison, type Outpost, type OutpostSpec, type Stronghold, type StrongholdSpec } from './content/buildings.ts'
 import { materialId, type MaterialId } from './content/materials.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
-import type { Attack, Movement, UnitSlot } from './content/units.ts'
+import type { UnitSlot } from './content/units.ts'
 
 import { keepOverhang, projection, productionDoor } from './world-core.ts'
 
@@ -43,7 +43,7 @@ type LevelFort = Fort & Readonly<{
   buildingIds?: Readonly<Record<Fortification, BuildingId>>
   materials?: Readonly<Partial<Record<Fortification, RecordedMaterial>>>
 }>
-export type DefenderTuning = Readonly<{ maxHp: number, damage: number, areaRadius: number }>
+export type DefenderTuning = Readonly<{ maxHp: number, damage: number, areaRadius: number | null }>
 export type GuardHome = Readonly<Point & {
   creature: Guard | SettlementUnit
   tuning?: DefenderTuning
@@ -148,20 +148,27 @@ export type GuardSnapshot = Readonly<Point & {
 export type Damage = Readonly<Point & {
   tick: number
   amount: number
+  elevation?: number
+  flash?: Faction
   kind: 'melee' | 'arrow' | 'fire' | 'blast' | 'sappers' | 'incoming'
 }>
 export type Erasure = Readonly<Point & { facing: number, kind: UnitSlot, tick: number, elevation?: number }>
 
-export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers', tick: number }>
+export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers' | 'rush' | 'cover' | 'disrupt' | 'expose', tick: number }>
 
-export type PowerImpact = Readonly<Point & { tick: number, faction: Faction } & (
-  | { kind: 'single' }
-  | { kind: 'forwardCircle', feetY: number, radius: number, upfield: boolean }
+export type Deflection = Readonly<Point & { tick: number, ricochet?: number, elevation?: number }>
+export type SiteEffect = Readonly<{ site: number, until: number } & (
+  | { kind: 'gust' | 'volley' | 'spentCharge' }
+  | { kind: 'cinders', point: Point }
+  | { kind: 'ward' | 'charge', guard: number }
 )>
+export type PowerImpact = Readonly<Point & {
+  kind: 'forwardCircle', tick: number, faction: Faction, feetY: number, radius: number, upfield: boolean
+}>
 
 export type Shell = Readonly<Point & { tower: number, impact: number }>
-export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction }>
-export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, impact: number }>
+export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction, sourceElevation?: number, elevation?: number }>
+export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, impact: number, elevation?: number }>
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 export type Heal = Readonly<{ hospital: number, guard: number, tick: number }>
 
@@ -178,8 +185,12 @@ export type ImpactCounts = {
 }
 
 export type Tool = UnitSlot | 'eraser'
+export type InspectedTroop = Readonly<{ tool: UnitSlot, hp: number, airborne: boolean }>
 export type GameSnapshot = Snapshot & {
   sessionId: number
+  pauseRequest?: number
+  inspectedTroop?: InspectedTroop
+  troopIds?: Int32Array // Battle-local identities in packed troop order.
   impacts: Readonly<ImpactCounts>
   castAt: Readonly<Partial<Record<Spell, number>>>
   spawnReadyAt?: Readonly<Partial<Record<UnitSlot, number>>>
@@ -206,6 +217,8 @@ export type GameSnapshot = Snapshot & {
   bolts: readonly Bolt[] // Enemy arrows, earliest impact first.
   effects: readonly CombatEffect[]
   damage: readonly Damage[]
+  deflections?: readonly Deflection[]
+  siteEffects?: readonly SiteEffect[]
   shells: readonly Shell[]
   casualties: number // Troops lost since load.
   rosterRevision: number // Advance on troop removal, even if a spawn restores count.

@@ -3,14 +3,14 @@ import { races, type Race } from './content/races.ts'
 import { unitCatalogs, type UnitCatalog } from './content/units.ts'
 import { isCampaignLayout, type CampaignLayout, type Location } from './generation/campaign-base.ts'
 import {
-  abilities, factionHasUpgrade, maxRank, openingMilestones, spells, upgradeCost, upgrades,
+  abilityIds, factionHasUpgrade, maxRank, openingMilestones, siegeRecruit, spellIds, upgradeCost, upgradeIds,
   type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell, type Upgrade,
 } from './progression.ts'
 
 type Settlement = Pick<Location, 'col' | 'row'>
-export const arenaVersion = 1
+export const arenaVersion = 2
 export type BattleArena = Readonly<Settlement & {
-  version: typeof arenaVersion
+  version: 1 | typeof arenaVersion
   campaignSeed: number
   layout: CampaignLayout
   level: readonly unknown[]
@@ -111,9 +111,9 @@ export function createCampaignCodec(
     }
     upgradesById.set(id, { reward, limit })
   }
-  for (const id of Object.keys(abilities) as Ability[]) add(abilities[id].contentId, { kind: 'ability', id }, 1)
-  for (const id of Object.keys(spells) as Spell[]) add(spells[id].contentId, { kind: 'spell', id }, 1)
-  for (const id of Object.keys(upgrades) as Upgrade[]) add(upgrades[id].contentId, { kind: 'training', id }, maxRank)
+  for (const id of Object.keys(abilityIds) as Ability[]) add(abilityIds[id], { kind: 'ability', id }, 1)
+  for (const id of Object.keys(spellIds) as Spell[]) add(spellIds[id], { kind: 'spell', id }, 1)
+  for (const id of Object.keys(upgradeIds) as Upgrade[]) add(upgradeIds[id], { kind: 'training', id }, maxRank)
 
   function activePurchase(race: Race, id: number): Purchase | undefined {
     const catalog = catalogs[race]
@@ -180,12 +180,12 @@ export function createCampaignCodec(
     let battleArena: BattleArena | undefined
     if (Object.hasOwn(value, 'battleArena')) {
       const arena = value.battleArena
-      if (!object(arena) || arena.version !== arenaVersion || !Array.isArray(arena.level)
+      if (!object(arena) || (arena.version !== 1 && arena.version !== arenaVersion) || !Array.isArray(arena.level)
         || !battle || !race || arena.col !== battle.col || arena.row !== battle.row
         || arena.campaignSeed !== seed || arena.layout !== layout) {
         invalidSave('The saved battlefield does not match the campaign checkpoint.')
       }
-      battleArena = { ...battle, version: arenaVersion, campaignSeed: seed, layout, level: arena.level }
+      battleArena = { ...battle, version: arena.version, campaignSeed: seed, layout, level: arena.level }
     }
 
     const rewards: Reward[] = []
@@ -227,13 +227,18 @@ export function createCampaignCodec(
       const missing = [frontline, ranged].filter(slot => !rewards.some(reward => reward.kind === 'unit' && reward.troop === slot))
       balance = Math.max(balance, missing.length * upgradeCost)
     }
+    const earned = race && siegeRecruit(catalogs[race], owned.length, rewards)
+    if (earned) rewards.push(earned)
+    const unlocked = race && owned.length >= 5 && rewards.some(reward => reward.kind === 'unit'
+      && catalogs[race].bySlot.get(reward.troop)?.line === 'engineer')
+      ? openingMilestones.expeditionAvailable : openingMilestone
     return {
       campaign: {
         runId, revision, seed, layout, points: balance, race, playerColor: playerColor as PlayerColor,
-        openingMilestone: openingMilestone as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
+        openingMilestone: unlocked as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
         ...(battleArena && { battleArena }),
       },
-      rewrite,
+      rewrite: rewrite || !!earned || unlocked !== openingMilestone,
     }
   }
 
@@ -245,8 +250,8 @@ export function createCampaignCodec(
       race: race ? races[race].contentId : null,
       rewards: rewards.map(reward => {
         const id = reward.kind === 'unit' ? race && catalogs[race].bySlot.get(reward.troop)?.contentId
-          : reward.kind === 'ability' ? abilities[reward.id]?.contentId
-          : reward.kind === 'spell' ? spells[reward.id]?.contentId : upgrades[reward.id]?.contentId
+          : reward.kind === 'ability' ? abilityIds[reward.id]
+          : reward.kind === 'spell' ? spellIds[reward.id] : upgradeIds[reward.id]
         if (!id) invalidSave('Cannot save a purchase without a content ID.')
         return id
       }),

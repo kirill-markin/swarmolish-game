@@ -10,7 +10,9 @@ import { settlementUnit, troop } from '../src/content/creatures.ts'
 import { materialId } from '../src/content/materials.ts'
 import { defineUnitCatalogs, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { battleHint, objectives } from '../src/guidance.ts'
+import { battleHint } from '../src/guidance.ts'
+import { objectives } from '../src/battle-counts.ts'
+import { armyFor, plans } from '../src/progression.ts'
 import { siteFrames, siteSails } from '../src/rendering/sheet.ts'
 import { atlas, keepFrames, siteMeter } from '../src/rendering/soldier.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -59,7 +61,7 @@ test('two Demon buildings can share a placement role while another role is omitt
   assert.equal(level.guards[post].creature.contentId, imp.contentId)
   const left = objectives(level, undefined)
   assert.deepEqual([left.hospital, left.workshop], [1, 0])
-  assert.equal(battleHint(level, undefined, [troop.archer], left).action, 'Destroy the soot relay')
+  assert.equal(battleHint(level, undefined, { ...armyFor(plans.humans, []), roster: [troop.archer] }, left).action, 'Destroy the soot relay')
 
   const battle = createHorde(level, 1)
   const advance = ticks => {
@@ -76,7 +78,7 @@ test('two Demon buildings can share a placement role while another role is omitt
   assert.deepEqual(after.heals, [{ hospital: index, guard, tick: repairInterval }])
   const distance = Math.hypot(after.guards[guard].x - tower.x, after.guards[guard].y - tower.y)
   assert.ok(distance > supportRange && distance <= relay.support.range)
-  assert.equal(after.guards[guard].hp - before.guards[guard].hp, relay.support.amount)
+  assert.equal(after.guards[guard].hp, Math.min(home.creature.body.maxHp, before.guards[guard].hp + relay.support.amount))
 
   assert.equal(advance(relay.recruit.ticks - repairInterval - 1).guards[post].hp, 0)
   const arrived = advance(1).guards[post]
@@ -209,9 +211,9 @@ test('guidance names the support source that reaches the target', t => {
   const remote = { buildingId: relay.contentId, maxHp: relay.maxHp, x: -level.width / 2, y: -level.height / 2 }
   assert.ok(level.guards.every(guard => Math.hypot(guard.x - remote.x, guard.y - remote.y) > relay.support.range))
   const field = { ...level, towers: [remote, ...level.towers] }
-  assert.equal(battleHint(field, undefined, [troop.archer], objectives(field, undefined)).action, 'Destroy the soul well')
+  assert.equal(battleHint(field, undefined, { ...armyFor(plans.humans, []), roster: [troop.archer] }, objectives(field, undefined)).action, 'Destroy the soul well')
   const isolated = { ...field, guards: [] }
-  assert.deepEqual(battleHint(isolated, undefined, [troop.archer], objectives(isolated, undefined)),
+  assert.deepEqual(battleHint(isolated, undefined, { ...armyFor(plans.humans, []), roster: [troop.archer] }, objectives(isolated, undefined)),
     { kind: 'hospital', action: 'Destroy the soot relay', detail: 'Draw troops beside it' })
 })
 
@@ -228,9 +230,9 @@ test('attack and recovery guidance skips towers that reach only a healer', t => 
       buildingId, maxHp, x: i ? 270 : -270, y: 0,
     }))
     const field = { ...level, towers: [near, far], guards: [medic, fighter] }
-    assert.match(battleHint(field, undefined, [], objectives(field, undefined)).action, /the rear post$/)
+    assert.match(battleHint(field, undefined, { ...armyFor(plans.humans, []), roster: [] }, objectives(field, undefined)).action, /the rear post$/)
     const healers = { ...field, guards: [medic] }
-    assert.equal(battleHint(healers, undefined, [], objectives(healers, undefined)).detail, 'Draw troops beside it')
+    assert.equal(battleHint(healers, undefined, { ...armyFor(plans.humans, []), roster: [] }, objectives(healers, undefined)).detail, 'Draw troops beside it')
   }
 })
 

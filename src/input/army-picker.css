@@ -1,0 +1,18 @@
+#army-list {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr));
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 5px;
+  margin: -5px;
+}
+.army-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px; }
+#army-list button { height: auto; min-height: 44px; padding: 4px 8px; }
+#army-list .panel { gap: 6px; justify-content: flex-start; text-align: left; }
+#army-list button canvas { width: 28px; flex-shrink: 0; }
+#army-list .panel span { overflow-wrap: anywhere; }
+#army-list small { margin-left: auto; text-align: right; letter-spacing: 0; }
+#army-list [aria-pressed="true"] { border-color: #ffda75; background: #684035; }
+#army-list .cooling canvas { opacity: .48; }
+#army-list .info-button { width: 32px; }

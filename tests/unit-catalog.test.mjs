@@ -10,7 +10,8 @@ import { towerSpec } from '../src/world.ts'
 import { defineUnitCatalogs, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { armyFor, createArmyPlan, prepareArmy, upgradeTree } from '../src/progression.ts'
-import { portraitOffset, portraitSize, unitAtlas, unitPortraits } from '../src/rendering/unit-sheet.ts'
+import { portraitSize } from '../src/rendering/portrait-size.ts'
+import { portraitOffset, unitAtlas, unitPortraits } from '../src/rendering/unit-sheet.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { stride } from '../src/world.ts'
 
@@ -175,7 +176,7 @@ test('only armored starting posts tune a secondary sweep to settlement difficult
   const setting = { race: 'demons', biome: biomeId.inferno }
   const baseline = generateLevel(0, number, setting)
   const archer = demonCatalog.bySlot.get(recruitAt(buildingCatalogs.demons.outposts.watchtower[0], number, 'demons'))
-  const armored = demonCatalog.bySlot.get(demonCatalog.guards[2])
+  const armored = demonCatalog.bySlot.get(demonCatalog.guards[1])
   const [arrow] = archer.powers
   const [sweep] = armored.powers
   const entries = demonCatalog.order.map(entry => entry === archer || entry === armored ? { ...entry, powers: [arrow, sweep] } : entry)

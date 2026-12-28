@@ -2,7 +2,7 @@ import { buildingCatalogs, recruitAt, standingRecruitAt, type OutpostJob, type O
 import { materialAt } from '../content/materials.ts'
 import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
-import { tuneStrike, unitCatalogs } from '../content/units.ts'
+import { guardStrike, tuneStrike, unitCatalogs } from '../content/units.ts'
 import { enclose, extent, fortGeometry, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
 import { keepOverhang, projection, radius, siteSpec, towerSpec, type DefenderTuning, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
@@ -104,11 +104,13 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
     const rangedPost = number >= 11 && i % 3 === 2 ? choose(rangedPosts, roll) : undefined
     const ranged = rangedPost && recruitAt(rangedPost, number, race)
     const creature = settlementUnit(race, ranged ?? unitCatalogs[race].guards[tier])
-    const strike = ranged === undefined && creature.powers.find(power => power.shape === 'forwardCircle')
+    const strike = ranged === undefined && guardStrike(creature.powers)
     const tuning: DefenderTuning | undefined = strike ? {
       maxHp: Math.floor(guardHp) * baseDamage,
       damage: Math.floor(damage) * baseDamage,
-      areaRadius: Math.floor(strikeRadius) + tier - 2,
+      areaRadius: strike.shape !== 'forwardCircle' ? null
+        : strike.fixedRadius ? strike.areaRadius
+        : Math.floor(strikeRadius) + tier - 2 + (strike.radiusAdjustment ?? 0),
     } : undefined
     const defender = strike && tuning ? {
       creature: {
@@ -298,13 +300,14 @@ export function defenses(seed: number, number: number, { race, biome }: LevelSet
   const bounds = layout(settings, roll)
   const { width, height, rows, buildings: plots } = bounds
   const start = roll(count)
+  const siteDifficulty = number <= 5 ? 1 : number
   const activeStrongholds = Object.values(strongholds).flat()
   const secondary = [strongholds.manor, ...(strongholds.abbey.length ? [strongholds.abbey] : []), strongholds.keep]
   const buildings = plots.map((plot, i) => {
     const choices = number < 3 ? strongholds.hut : number < 5 ? strongholds.manor
       : i === start ? strongholds.keep : secondary[roll(secondary.length)]
     const village = number > 10 && number % 5 === 1 && i === (start + 1) % count
-    return settle(plot, choose(village ? strongholds.hut : choices, roll)!, number, bounds, activeStrongholds)
+    return settle(plot, choose(village ? strongholds.hut : choices, roll)!, siteDifficulty, bounds, activeStrongholds)
   })
   const gate = roll(2) ? span : -span
   const full = number === 10 || (number > 10 && roll(2))
@@ -349,7 +352,7 @@ export function defenses(seed: number, number: number, { race, biome }: LevelSet
     guards: placed.guards,
     towers: placed.towers.map(tower => {
       const spec = towerSpec(race, tower)
-      const material = materialAt(spec.materialSchedule, number)
+      const material = materialAt(spec.materialSchedule, siteDifficulty)
       return { ...tower, maxHp: materialHp(tower.maxHp / baseDamage, material), garrison: spec.garrison, material }
     }),
   }

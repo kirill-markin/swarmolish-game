@@ -13,7 +13,8 @@ export type Garrison = Readonly<{ shots: number, reloadTicks: number, range: num
 type StructureMaterials = Readonly<{ legacyMaterial: MaterialId, materialSchedule: MaterialSchedule }>
 
 type Identity = Readonly<{ contentId: number, name: string }> & StructureMaterials
-type Footprint = Readonly<{ radius: number, height: number, garrison?: Garrison }>
+export type SiteTactic = 'gust' | 'cinders' | 'volley' | 'ward' | 'charge'
+type Footprint = Readonly<{ radius: number, height: number, garrison?: Garrison, tactic?: SiteTactic }>
 type Recruit = Readonly<{
   ticks: number
   ranks: readonly Readonly<{ from: number, unitId: number }>[]

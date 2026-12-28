@@ -81,7 +81,7 @@ test('both troop types detour around a long barrier without clipping corners', (
   for (const kind of [ground.tree, ground.water, ground.lava, ground.ravine, ground.cliff, ground.mountain]) {
     const cells = Array.from({ length: 32 * 30 }, (_, i) =>
       i % 32 === 12 && i >= 32 * 4 && i < 32 * 26 ? kind : ground.grass)
-    const level = { ...generateLevel(0, 1), width, height, terrain: { cells, trail: [] }, buildings: [{ x: 108, y: 0, maxHp: 1 }] }
+    const level = { ...generateLevel(0, 1), width, height, terrain: { cells, trail: [] }, abilities: new Set(['fireArrows']), buildings: [{ x: 108, y: 0, material: 'wood', maxHp: 1 }] }
     for (const unit of [troop.infantry, troop.archer]) {
       const battle = createHorde(level, 1)
       battle.select(unit)

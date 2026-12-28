@@ -1,14 +1,17 @@
+import type { GuardSnapshot } from '../world.ts'
 import type { Race } from '../content/races.ts'
 import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { paintArchers } from './archer.ts'
 import { deathFrames } from './effects.ts'
-import { armor, fallenGuard, headFrame, heads, paintGuards } from './guard.ts'
+import { armor, guardFrame, armorRow, fallenGuard, headFrame, heads, paintGuards } from './guard.ts'
 import { pixels } from './pixels.ts'
+import { portraitSize } from './portrait-size.ts'
 import { paintInfantry } from './soldier.ts'
-import { directions, troopFrames } from './troop.ts'
+import { directions, idleFrame, troopFrames } from './troop.ts'
 import { foot, type FootArt } from './unit-foot.ts'
 import { model } from './unit-projection.ts'
 import { legendary, runner, wings } from './unit-specialists.ts'
+import { archangel, hellguard, knight, sovereign } from './unit-elites.ts'
 
 export const unitPageWidth = 4096
 const guardSpace = { u: armor.u, v: 0, width: directions * armor.width, height: heads.v + 3 * heads.size }
@@ -21,16 +24,18 @@ type AnimatedArt = Exclude<UnitArt, GuardArt>
 const sizes = {
   worker: { width: 48, height: 46, feet: 35 },
   infantry: { width: 44, height: 45, feet: 33 },
-  archer: { width: 40, height: 44, feet: 34 },
-  infantryVeteran: { width: 56, height: 54, feet: 43 },
-  archerVeteran: { width: 48, height: 44, feet: 37 },
-  infantryElite: { width: 64, height: 59, feet: 49 },
-  archerElite: { width: 56, height: 63, feet: 52 },
-  medic: { width: 48, height: 44, feet: 36 },
-  engineer: { width: 64, height: 51, feet: 38 },
-  fast: { width: 96, height: 69, feet: 48 },
-  flier: { width: 104, height: 77, feet: 60 },
-  legendary: { width: 120, height: 107, feet: 82 },
+  archer: { width: 36, height: 36, feet: 28 },
+  infantryVeteran: { width: 56, height: 51, feet: 43 },
+  archerVeteran: { width: 36, height: 45, feet: 37 },
+  infantryElite: { width: 60, height: 56, feet: 49 },
+  archerElite: { width: 44, height: 53, feet: 44 },
+  medic: { width: 34, height: 42, feet: 35 },
+  engineer: { width: 52, height: 44, feet: 36 },
+  fast: { width: 80, height: 65, feet: 48 },
+  flier: { width: 66, height: 77, feet: 60 },
+  veteranGuard: { width: 108, height: 102, feet: 81 },
+  eliteGuard: { width: 102, height: 116, feet: 86 },
+  legendary: { width: 96, height: 107, feet: 82 },
 } as const satisfies Record<AnimatedArt, UnitSize>
 const armoredDeath = { width: 88, height: 76, feet: 57 }
 const blocks: Rect[] = [guardSpace]
@@ -60,11 +65,14 @@ export function isArmoredArt(art: UnitArt): art is GuardArt {
   return art === 'guard0' || art === 'guard1' || art === 'guard2'
 }
 
+export function largeUnitArt(art: UnitArt): boolean {
+  return isArmoredArt(art) || art === 'legendary' || art === 'veteranGuard' || art === 'eliteGuard'
+}
+
 const tiers = { guard0: 0, guard1: 1, guard2: 2 } as const
 
-// Fit the padded poses around the shared greatsword body within a 4096px texture.
-const spriteOrder = ['legendary', 'infantryElite', 'archerElite', 'worker', 'archer', 'infantry',
-  'medic', 'archerVeteran', 'fast', 'infantryVeteran', 'flier', 'engineer'] as const
+const spriteOrder: readonly AnimatedArt[] = ['medic', 'worker', 'infantryVeteran', 'eliteGuard', 'archer',
+  'veteranGuard', 'archerVeteran', 'engineer', 'legendary', 'infantry', 'fast', 'flier', 'archerElite', 'infantryElite']
 for (const art of spriteOrder) animated.set(art, packFrames(sizes[art], directions, troopFrames))
 for (const art of unitArt) falling.set(art, packFrames(isArmoredArt(art) ? armoredDeath : sizes[art], deathFrames, 1))
 export const unitPageHeight = Math.max(...blocks.map(({ v, height }) => v + height))
@@ -77,6 +85,15 @@ export function unitAttackFrame(power: Power, tick: number) {
   return age < 3 ? 6 : age < 7 ? 7 : 0
 }
 
+export function unitAnimationFrame(
+  art: UnitArt, { x, y, attackTick, runPhase, idleTicks }: Pick<GuardSnapshot, 'x' | 'y' | 'attackTick' | 'runPhase' | 'idleTicks'>,
+  power: Power, tick: number,
+): number {
+  if (isArmoredArt(art)) return guardFrame({ x, y, attackTick, runPhase, idleTicks }, power, tick)
+  if (attackTick >= 0) return unitAttackFrame(power, attackTick)
+  return runPhase < 0 ? idleFrame(x, y, idleTicks) : Math.floor(runPhase / 3)
+}
+
 const frames = new Map<UnitArt, readonly (readonly [UnitFrame, UnitFrame?])[]>()
 for (const art of unitArt) {
   const count = isArmoredArt(art) ? armor.frames : troopFrames
@@ -87,8 +104,9 @@ for (const art of unitArt) {
       return [{ ...tile, u: tile.u + direction * tile.width, v: tile.v + frame * tile.height }]
     }
     const head = headFrame(direction * Math.PI * 2 / directions, frame, tiers[art], directions)
+    const row = armorRow(frame)
     return [
-      { u: armor.u + direction * armor.width, v: frame * armor.height, width: armor.width, height: armor.height, left: armor.width / 2, feet: armor.feet },
+      { u: armor.u + direction * armor.width, ...row, width: armor.width, left: armor.width / 2, feet: armor.feet },
       { u: head.u, v: head.v, width: head.size, height: head.size, left: -head.x, feet: -head.y },
     ]
   }))
@@ -110,7 +128,7 @@ export function unitDeath(art: UnitArt, frame: number): UnitFrame {
   return { ...tile, u: tile.u + tile.width * frame }
 }
 
-export const portraitSize = 24
+
 
 export function starterFrames(catalog: UnitCatalog) {
   const { art } = catalog.bySlot.get(catalog.opening.starter)!
@@ -194,15 +212,20 @@ export function unitAtlas({ race, order }: UnitCatalog) {
         ctx.clip()
         ctx.translate(u + left, v + feet)
         const facing = model(brush, angle)
-        if (art === 'fast') runner(facing, race, frame)
+        if (art === 'veteranGuard') (race === 'humans' ? knight : hellguard)(facing, frame)
+        else if (art === 'eliteGuard') (race === 'humans' ? archangel : sovereign)(facing, frame)
+        else if (art === 'fast') runner(facing, race, frame)
         else if (art === 'flier') wings(facing, race, frame)
         else if (art === 'legendary') legendary(facing, race, frame)
-        else foot(facing, art, race, footHeights[art][Number(race === 'demons')], frame)
+        else if (art in footHeights) {
+          const recipe = art as FootArt
+          foot(facing, recipe, race, footHeights[recipe][Number(race === 'demons')], frame)
+        }
         ctx.restore()
       }
     }
   }
-  const copy = pixels(sizes.legendary.width, sizes.legendary.height)
+  const copy = pixels(Math.max(...Object.values(sizes).map(size => size.width)), Math.max(...Object.values(sizes).map(size => size.height)))
   for (const art of recipes) {
     for (let frame = 0; frame < deathFrames; frame++) {
       const { u, v, width, height, left, feet } = unitDeath(art, frame)

@@ -7,7 +7,7 @@ import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { crossingTicks, deathStride, eraserRadius, passOffset, passTicks, radius, stride, towerRadius } from '../src/world.ts'
 
-const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 2400 }] }
+const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 2400 }] }
 const bow = archer.attacks[0]
 
 test('changing the brush mid-stroke affects only new troops and archers stop behind infantry', () => {
@@ -29,8 +29,8 @@ test('changing the brush mid-stroke affects only new troops and archers stop beh
 })
 
 test('a released arrow can win after its archer falls', () => {
-  const towers = [{ x: 0, y: 0, maxHp: 1 }]
-  const horde = createHorde({ ...field, buildings: [], towers }, 2)
+  const towers = [{ x: 0, y: 0, material: 'wood', maxHp: 1 }]
+  const horde = createHorde({ ...field, buildings: [], towers, abilities: new Set(['fireArrows']) }, 2)
   horde.select(troop.archer)
   horde.spawn({ x: 90, y: 0 })
   for (let t = 0; t <= bow.impactTick - bow.flightTicks; t++) horde.advance()
@@ -43,15 +43,18 @@ test('a released arrow can win after its archer falls', () => {
   assert.equal(before.casualties, 1)
   assert.equal(before.hits, 0)
   horde.advance()
+  assert.deepEqual(horde.snapshot().hp, [1])
+  assert.deepEqual(horde.snapshot().burning, [60])
+  assert.equal(horde.snapshot().arrows.length, 0)
+  for (let t = 0; t < 10; t++) horde.advance()
   assert.ok(horde.cleared)
   assert.equal(horde.snapshot().hits, 1)
-  assert.equal(horde.snapshot().arrows.length, 0)
 })
 
 test('archers fire through the opening made by infantry', () => {
-  const buildings = [{ x: 0, y: 0, maxHp: 1 }]
-  const fort = enclose(buildings[0], 0, 0, 4)
-  const horde = createHorde({ ...field, buildings, fort }, 3)
+  const buildings = [{ x: 0, y: 0, material: 'wood', maxHp: 1 }]
+  const fort = { ...enclose(buildings[0], 0, 0, 4), materials: { rampart: 'wood', gate: 'wood' } }
+  const horde = createHorde({ ...field, buildings, fort, abilities: new Set(['fireArrows']) }, 3)
   for (const y of [-5, 5]) horde.spawn({ x: 101, y })
   horde.select(troop.archer)
   for (const y of [-10, 0, 10]) horde.spawn({ x: 110, y })
@@ -82,8 +85,8 @@ test('archers walk around intact walls until they can shoot through the gate', (
 })
 
 test('archers back along the map edge to regain range without leaving the field', () => {
-  const keep = { x: field.width / 2 - 72, y: 0, maxHp: 1 }
-  const horde = createHorde({ ...field, buildings: [keep] }, 7)
+  const keep = { x: field.width / 2 - 72, y: 0, material: 'wood', maxHp: 1 }
+  const horde = createHorde({ ...field, buildings: [keep], abilities: new Set(['fireArrows']) }, 7)
   horde.select(troop.archer)
   horde.spawn({ x: keep.x + towerRadius + radius + 10, y: 0 })
   for (let t = 0; t < 240 && !horde.cleared; t++) {
@@ -158,7 +161,10 @@ test('a rear archer runs through three firing ranks without interrupting their v
     horde.advance()
   }
   for (let t = 0; t < bow.impactTick; t++) horde.advance()
-  assert.equal(horde.snapshot().hits, 4)
+  const landed = horde.snapshot()
+  assert.equal(landed.impacts.arrowStone, 4)
+  assert.equal(landed.hits, 0)
+  assert.equal(landed.hp[0], field.buildings[0].maxHp)
 })
 
 test('erasing a lone passing archer uses its visible position and selects it by its reserved rank', () => {

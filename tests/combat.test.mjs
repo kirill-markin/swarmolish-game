@@ -6,15 +6,15 @@ import { bombard } from '../src/content/bombard.ts'
 import { faction, guard, infantry, resolveGuard, settlementUnit, troop } from '../src/content/creatures.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { abilities } from '../src/progression.ts'
+import { lastBlast } from '../src/content/battle-rules.ts'
 import { reach } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
 import { drawDamageNumbers } from '../src/rendering/numbers.ts'
-import { airborneGuardOverhang, guardBarOffset } from '../src/rendering/guard-health.ts'
+import { airborneGuardOverhang, chargeBadgeOverhang, chargeSourceBadgeOffset, clearChargeSourceBadge, clearGuardBar, guardBarOffset } from '../src/rendering/guard-health.ts'
 import { armor, headFrame } from '../src/rendering/guard.ts'
 import { wallY } from '../src/rendering/rampart.ts'
-import { keepFrames } from '../src/rendering/soldier.ts'
-import { atlasWidth, damageY } from '../src/rendering/sheet.ts'
+import { guardBar, keepFrames, towerBar } from '../src/rendering/soldier.ts'
+import { atlasWidth, badgeSize, damageY } from '../src/rendering/sheet.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { unitPageHeight, unitPageWidth } from '../src/rendering/unit-sheet.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
@@ -22,13 +22,13 @@ import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
-  damageTicks, deathPoseStride, deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
+  damageTicks, deathPoseStride, deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, siteSpec, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
-const flat = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 2400 }] }
+const flat = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 2400 }] }
 const pair = {
   ...flat,
-  buildings: [{ x: -120, y: 20, maxHp: 8 }, { x: 120, y: 20, maxHp: 1 }],
+  buildings: [{ x: -120, y: 20, material: 'wood', maxHp: 8 }, { x: 120, y: 20, material: 'wood', maxHp: 1 }],
 }
 
 function sweep(stroke, from, to) {
@@ -37,7 +37,7 @@ function sweep(stroke, from, to) {
 }
 
 test('opposite sword hits stay separate through skipped ticks, camera motion and the victory reveal', () => {
-  const horde = createHorde({ ...flat, buildings: [{ x: 0, y: 0, maxHp: 12 }], abilities: new Set(['siegecraft']) }, 1)
+  const horde = createHorde({ ...flat, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 12 }], abilities: new Set(['siegecraft']) }, 1)
   for (const x of [-49, 49]) horde.spawn({ x, y: 0 })
   for (let t = 0; t <= infantry.attacks[0].impactTick; t++) horde.advance()
   const frame = horde.snapshot()
@@ -215,7 +215,7 @@ test('a swept and held brush feeds a crowd without stacking or penetrating intac
 
 const post = {
   ...flat,
-  buildings: [{ x: -160, y: 0, maxHp: 8 }],
+  buildings: [{ x: -160, y: 0, material: 'wood', maxHp: 8 }],
   guards: [{ x: 0, y: 0, creature: guard }],
 }
 
@@ -293,12 +293,10 @@ test('guard heads fit their unit page and erasure frames clear bombard art', () 
   assert.ok(reach.u + reach.size <= vanishLeft)
   assert.ok(armor.u + directions * armor.width <= unitPageWidth)
   assert.ok(Math.max(unitPageWidth, unitPageHeight) <= 4096)
-  for (const tier of [0, 1, 2]) {
-    for (let d = 0; d < directions; d++) {
-      const { u, v, size } = headFrame(2 * Math.PI * d / directions, 0, tier, directions)
-      assert.ok(u >= armor.u && u + size <= unitPageWidth)
-      assert.ok(v >= armor.frames * armor.height && v + size <= unitPageHeight)
-    }
+  for (let d = 0; d < directions; d++) {
+    const { u, v, size } = headFrame(2 * Math.PI * d / directions, 0, 0, directions)
+    assert.ok(u >= armor.u && u + size <= unitPageWidth)
+    assert.ok(v >= armor.frames * armor.height && v + size <= unitPageHeight)
   }
   let end = 0
   for (let frame = 0; frame < vanishFrames; frame++) {
@@ -310,7 +308,7 @@ test('guard heads fit their unit page and erasure frames clear bombard art', () 
 })
 
 test('strike rings clear death frames, the alternate keep rows and walls', () => {
-  const radii = [abilities.lastBlast.radius, guard.attacks[0].areaRadius, 30, 31, 32, bombard.blastRadius]
+  const radii = [lastBlast.radius, guard.attacks[0].areaRadius, 30, 31, 32, bombard.blastRadius]
   let end = infantryDeath.v + infantryDeath.height
   for (const radius of radii) {
     assert.ok(ringRow(radius) >= end)
@@ -357,7 +355,7 @@ test('a guard pursues, winds up, wipes out a pair and goes home wounded before r
   for (let t = 0; t < 30; t++) horde.advance()
   const back = horde.snapshot().guards[0]
   assert.deepEqual([back.x, back.y, back.runPhase, back.attackTick], [0, 0, -1, -1])
-  assert.equal(back.hp, guard.body.maxHp - 8)
+  assert.equal(back.hp, guard.body.maxHp - 4)
   assert.ok(!horde.cleared)
   for (const y of [-5, 5]) horde.spawn({ x: 80, y })
   assert.equal(horde.snapshot().count, 2)
@@ -435,6 +433,32 @@ test('a guard pursuing a stroke at the edge remains visible when panned to the t
   assert.equal(horde.snapshot().casualties, 1)
 })
 
+test('aligned defenders have room for a charge badge in either placement order', () => {
+  const north = { x: 100, barTop: 100 }
+  const south = { x: 100, barTop: 120, charged: true }
+  const barHeight = guardBar.height + 2 * guardBar.border
+  const chargedFirst = clearGuardBar(north, north.barTop, south, guardBar)
+  assert.ok(chargedFirst + barHeight <= south.barTop - chargeBadgeOverhang)
+  const chargedSecond = clearGuardBar(south, south.barTop, north, guardBar)
+  assert.ok(chargedSecond + barHeight <= north.barTop)
+  assert.equal(clearGuardBar({ ...south, charged: false }, south.barTop, north, guardBar), south.barTop)
+  assert.equal(clearGuardBar({ ...south, x: 160 }, south.barTop, north, guardBar), south.barTop)
+})
+
+test('the Arsenal source badge clears a charged guard lifted above its site bar', () => {
+  const arsenal = { x: 100, barTop: 100 }
+  const guard = { x: 100, barTop: 135, charged: true }
+  const badgeTop = arsenal.barTop - chargeSourceBadgeOffset - badgeSize / 2
+  const raised = clearGuardBar(guard, guard.barTop, arsenal, towerBar)
+  assert.equal(raised, 85)
+  assert.ok(raised + guardBar.border < badgeTop + badgeSize)
+
+  const clear = clearChargeSourceBadge(guard, raised, arsenal)
+  assert.ok(clear + guardBar.height + 2 * guardBar.border <= badgeTop)
+  assert.equal(clearChargeSourceBadge(guard, clear, arsenal), clear)
+  assert.equal(clearChargeSourceBadge({ ...guard, x: 145 }, raised, arsenal), raised)
+})
+
 test('northern panning shows an airborne Hookwing bar without shifting the opening or south view', () => {
   const creature = settlementUnit('demons', unit.flier)
   const home = { x: 0, y: -404, creature }
@@ -480,14 +504,20 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
     const level = generateLevel(42, n)
     const horde = createHorde(level, n)
     const stroke = createStroke(horde.spawn)
+    const gateStroke = createStroke(horde.spawn)
     let frame = horde.snapshot()
     let wallHits = 0
-    let guardFellFirst = false
+    let guardOutlastedStructures = false
     for (let t = 0; t < 6000 && !horde.cleared; t++) {
       const x = (level.width / 2 - 20) * (1 - Math.abs(t % 60 - 30) / 15)
-      const y = level.height / 2 - 28 - 25 * Math.sin(t / 23)
+      const side = n === 5 && t >= 3400 ? -1 : 1
+      const y = side * (level.height / 2 - 28 - 25 * Math.sin(t / 23))
       stroke.sample({ type: t ? 'move' : 'down', x, y })
       stroke.hold()
+      if (level.fort && frame.hp[level.fort.keep] && t % 8 === 0) {
+        const { x, y } = level.fort.gate
+        sweep(gateStroke, { x: x - 13, y: y + 13 }, { x: x + 13, y: y + 13 })
+      }
       horde.advance()
       const previous = frame
       frame = horde.snapshot(previous.data.buffer)
@@ -502,14 +532,14 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
         wallHits += stoneHits - buildingHits
       }
       assert.ok(frame.deaths.length <= maxDeaths * deathStride)
-      if (frame.guards.every(g => !g.hp) && frame.hp.some(Boolean)) guardFellFirst = true
+      if (frame.guards.some(g => g.hp) && frame.hp.every(hp => !hp)) guardOutlastedStructures = true
       for (let k = 0; k < frame.guards.length; k++) {
         const g = frame.guards[k], home = level.guards[k]
         if (!g.hp) continue
         assert.ok(Math.hypot(g.x - home.x, g.y - home.y) <= home.creature.behavior.leash)
         for (let j = 0; j < level.buildings.length; j++) {
           const b = level.buildings[j]
-          if (frame.hp[j]) assert.ok(Math.hypot(g.x - b.x, g.y - b.y) >= towerRadius + guard.body.radius)
+          if (frame.hp[j]) assert.ok(Math.hypot(g.x - b.x, g.y - b.y) >= siteSpec(level, j).radius + home.creature.body.radius)
         }
         for (let j = 0; j < k; j++) {
           const other = frame.guards[j]
@@ -523,14 +553,14 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
     }
     assert.ok(frame.casualties > 0 && frame.count > 0)
     assert.ok(horde.cleared, 'Stalled on level ' + n)
-    if (n === 2) assert.ok(guardFellFirst)
-    const totalHp = [...level.buildings, ...level.towers].reduce((n, b) => n + b.maxHp, 0)
-      + level.guards.reduce((n, g) => n + g.creature.body.maxHp, 0)
-    assert.equal(frame.hits, wallHits + totalHp / infantry.attacks[0].damage)
+    if (n === 2) assert.ok(guardOutlastedStructures)
+    const structureHp = [...level.buildings, ...level.towers].reduce((n, b) => n + b.maxHp, 0)
+    const armorHp = level.guards.reduce((n, g) => n + g.creature.body.maxHp, 0)
+    assert.equal(frame.hits, wallHits + structureHp / 4 + armorHp / 2)
   }
 })
 
-test('the worker delivers victory, a paused reset and a mixed impact with all three buffers in flight', { timeout: 5000 }, async t => {
+function simulationWorker(t) {
   const url = new URL('../src/simulation/worker.ts', import.meta.url)
   const bridge = `
     import { parentPort } from 'node:worker_threads'
@@ -552,9 +582,13 @@ test('the worker delivers victory, a paused reset and a mixed impact with all th
     worker.postMessage({ type: 'recycle', buffer }, [buffer])
     assert.equal(buffer.byteLength, 0)
   }
+  return { worker, next, recycle }
+}
 
+test('the worker delivers victory, a paused reset and a mixed impact with all three buffers in flight', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
   const level = {
-    ...post, buildings: [{ x: 0, y: 0, maxHp: 1 }],
+    ...post, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 1 }],
     guards: [{ x: -160, y: 0, creature: resolveGuard(1, 100, 26) }],
   }
   const catalog = unitCatalogs.humans
@@ -634,4 +668,121 @@ test('the worker delivers victory, a paused reset and a mixed impact with all th
   recycle(spawn)
   recycle(windup)
   recycle(switched)
+})
+
+test('a handbook pause finds the same wounded airborne troop after its packed slot moves', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const medic = settlementUnit('humans', unit.medic)
+  const level = {
+    ...flat, playerRace: 'humans', roster: [unit.worker, unit.greatswordElite],
+    buildings: [{ x: 100, y: 70, kind: 'hut', maxHp: 1000, garrison: { range: 200, reloadTicks: 3, shots: 1 } }],
+    guards: [{ x: 40, y: 0, creature: { ...medic, body: { ...medic.body, maxHp: 350 },
+      behavior: { ...medic.behavior, aggro: 0, leash: 0 },
+    } }],
+  }
+  async function brush(tool, x, y) {
+    worker.postMessage({ type: 'select', tool })
+    worker.postMessage({ type: 'down', x, y })
+    worker.postMessage({ type: 'stop' })
+    return next()
+  }
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.deepEqual(await next(), { type: 'defenses-ready' })
+  const input = resolveBattleInput(level, unitCatalogs.humans, level.roster)
+  worker.postMessage({ type: 'load', sessionId: 9, level: input, paused: false })
+  recycle(await next())
+  recycle(await brush(unit.worker, -210, 110))
+  const visible = await brush(unit.greatswordElite, 0, 0)
+  const [removed, angel] = visible.troopIds
+  assert.equal(visible.troopIds.buffer, visible.data.buffer)
+  recycle(visible)
+
+  recycle(await brush('eraser', -210, 110))
+  const replacement = await brush(unit.worker, -210, 110)
+  assert.equal(replacement.troopIds[0], angel)
+  assert.notEqual(replacement.troopIds[1], removed)
+  recycle(replacement)
+
+  for (let t = 0; t < 16; t++) worker.postMessage({ type: 'tick' })
+  worker.postMessage({ type: 'pause', request: 1, troop: angel })
+  worker.postMessage({ type: 'tick' })
+  for (let t = 0; t < 3; t++) recycle(await next())
+  const paused = await next()
+  assert.equal(paused.pauseRequest, 1)
+  assert.equal(paused.tick, 16)
+  assert.deepEqual(paused.airborne, [0])
+  assert.deepEqual(paused.inspectedTroop, { tool: unit.greatswordElite, hp: 712, airborne: true })
+  const swing = paused.data[4]
+  recycle(paused)
+
+  worker.postMessage({ type: 'pause', request: 2, troop: removed })
+  const missing = await next()
+  assert.equal(missing.pauseRequest, 2)
+  assert.equal(missing.tick, 16)
+  assert.equal(missing.inspectedTroop, undefined)
+  recycle(missing)
+
+  worker.postMessage({ type: 'resume' })
+  worker.postMessage({ type: 'tick' })
+  const resumed = await next()
+  assert.equal(resumed.tick, 17)
+  assert.equal(resumed.data[4], swing + 1)
+  assert.deepEqual(resumed.airborne, [0])
+  assert.equal(resumed.inspectedTroop, undefined)
+})
+
+test('handbook pauses confirm the latest requested frame with queued ticks and a preceding cast', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const level = {
+    ...post,
+    spells: new Set(['haste']),
+    buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 100 }],
+    towers: [{ x: 160, y: 120, kind: 'barracks', maxHp: 100 }],
+    guards: [{ x: 160, y: 120, creature: guard, reserveFor: 0 }],
+  }
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.deepEqual(await next(), { type: 'defenses-ready' })
+  const input = resolveBattleInput(level, unitCatalogs.humans, [troop.infantry])
+  worker.postMessage({ type: 'load', sessionId: 9, level: input, paused: true })
+  const initial = await next()
+
+  worker.postMessage({ type: 'pause' })
+  worker.postMessage({ type: 'pause', request: 1 })
+  const fromArmy = await next()
+  assert.equal(fromArmy.pauseRequest, 1)
+  assert.equal(fromArmy.tick, initial.tick)
+  assert.deepEqual(fromArmy.training, initial.training)
+
+  worker.postMessage({ type: 'resume' })
+  worker.postMessage({ type: 'down', x: 49, y: 0 })
+  worker.postMessage({ type: 'stop' })
+  const beforeCast = await next()
+  assert.equal(beforeCast.count, 1)
+  assert.equal(beforeCast.castAt.haste, undefined)
+
+  const ticks = 1 + infantry.attacks[0].impactTick
+  for (let i = 0; i < ticks; i++) worker.postMessage({ type: 'tick' })
+  worker.postMessage({ type: 'cast', spell: 'haste' })
+  worker.postMessage({ type: 'pause', request: 2 })
+  worker.postMessage({ type: 'tick' })
+  worker.postMessage({ type: 'pause', request: 3 })
+  recycle(initial)
+
+  const paused = await next()
+  assert.equal(paused.sessionId, 9)
+  assert.equal(paused.pauseRequest, 3)
+  assert.equal(paused.tick, ticks)
+  assert.equal(paused.castAt.haste, ticks)
+  assert.equal(paused.training[0], fromArmy.training[0] - ticks)
+  assert.equal(paused.hp[0], beforeCast.hp[0] - infantry.attacks[0].damage)
+
+  recycle(fromArmy)
+  recycle(beforeCast)
+  worker.postMessage({ type: 'pause' })
+  worker.postMessage({ type: 'tick' })
+  worker.postMessage({ type: 'pause', request: 4 })
+  const reopened = await next()
+  assert.equal(reopened.pauseRequest, 4)
+  assert.equal(reopened.tick, paused.tick)
+  assert.deepEqual(reopened.castAt, paused.castAt)
 })

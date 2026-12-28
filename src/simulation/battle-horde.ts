@@ -1,18 +1,18 @@
 import { createArchery } from './archery.ts'
 import type { Spell } from '../progression.ts'
-import { baseDamage, canAttack, cooldown, duration, faction, fireArrows, lastBlast as blastSpec, soldierRadius } from '../content/battle-rules.ts'
+import { baseDamage, canAttack, cooldown, duration, faction, siteTactics, lastBlast as blastSpec, soldierRadius } from '../content/battle-rules.ts'
 import type { BattleInput } from './battle-input.ts'
-import { materialFor } from '../content/materials.ts'
+import { bodyClass, fireArrowBurn, resolveDamage, resolveGarrisonDamage, type DamageModifiers, type DamageTarget } from '../content/matchups.ts'
 import type { BattleUnit, Faction } from '../content/creatures.ts'
-import type { Power, UnitSlot } from '../content/units.ts'
-import { actionFrame, choosePower, createPowers, noTarget, powerCycle, pursuitRange, recordRelease, retreating, searchPowers, windingUp, type PowerCycle } from './powers.ts'
+import type { Attack, Power, UnitSlot } from '../content/units.ts'
+import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle, type Shot } from './powers.ts'
 import {
-  crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
+  crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
-import type { CombatEffect, Damage, Erasure, GameSnapshot, GuardSnapshot, Heal, Point, PowerImpact, Repair } from '../world.ts'
+import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, InspectedTroop, Point, PowerImpact, Repair } from '../world.ts'
 import { crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, obstruction } from '../terrain.ts'
-import { blockedLanding, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
+import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
 import type { SpawnPoint } from './stroke.ts'
 import { createGrid } from './grid.ts'
@@ -20,25 +20,30 @@ import type { AllyFilter, GuardActions } from './guards.ts'
 import { needsDefenses } from './worker-protocol.ts'
 import { createPerimeter } from './perimeter.ts'
 import { repairAllowance, repairInterval } from './support-rules.ts'
+import { combatRole, createConditions, front, inLane, quickWindup, role, screens, slowedSpeed, targetBonus } from './tactics.ts'
 
 // Infantry count consecutive blocked checks. Archers remember when to keep backing up.
 const retreat = -1
 const blockedChecks = 3
 const allyNotice = 150
+const spellTicks = Math.round(duration * 1000 / stepMs) + 1
+const normalHit: DamageModifiers = {}
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
 export function createBattleHorde(level: BattleInput, sessionId: number, defenses: typeof Defenses | undefined) {
   const { unitSpecs, infantryLine, block, troop, legacyInfantry, starter, frontline, ranged } = level
   const { player: playerSpecs, settlement: settlementSpecs } = unitSpecs
+  const guardPavises = settlementSpecs.flatMap((spec, i) => combatRole(spec) === role.pavise ? [i] : [])
+  let playerPavises = 0
   let shieldCharge = 0
   const { fort, roster, abilities } = level
   const { span, thickness } = fortGeometry(fort)
   const shieldWall = abilities?.has('shieldWall')
   const lastBlast = abilities?.has('lastBlast')
-  const fire = abilities?.has('fireArrows') && fireArrows
+  const fire = !!abilities?.has('fireArrows')
   const multishot = abilities?.has('multishot')
-  const siegeDamage = abilities?.has('siegecraft') ? 1.5 : 1
-  const guardDamage = abilities?.has('deadeye') ? 2 : 1
+  const playerHit: DamageModifiers = { siegecraft: abilities?.has('siegecraft'), deadeye: abilities?.has('deadeye') }
+  const furiousHit: DamageModifiers = { ...playerHit, fury: true }
   const castAt: Partial<Record<Spell, number>> = {}
   const buildings = [...level.buildings, ...level.towers]
   const nav = navigation(level, ground, visible)
@@ -57,25 +62,27 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
   const wallHp = siege?.hp ?? []
   const hp = buildings.map(b => b.maxHp)
+  const tactics = defenses?.createSiteTactics(level, buildings, hp)
   const repairBudget = buildings.map(repairAllowance)
   const burning = buildings.map(() => 0)
   const nextBurn = buildings.map(() => 0)
-  const burnStats = fire ? buildings.map((_, i) => {
-    const { ignition } = materialFor(level.sites[i].material)
-    if (!ignition) return undefined
-    return {
-      duration: Math.max(1, Math.round(fire.pulses * ignition.pulseScale)) * fire.interval,
-      damage: fire.damage * ignition.damageScale,
-    }
-  }) : []
+  const ignitions: Point[] = []
+  const wallTarget = level.rampart && { wall: level.rampart.material }
+  const targetClasses: readonly DamageTarget[] = [
+    ...level.sites.map(({ material }) => material),
+    ...settlementSpecs.map(({ body }) => bodyClass(body)),
+  ]
+  const burns: ReturnType<typeof fireArrowBurn>[] = []
   let repairs: Repair[] = []
   let heals: Heal[] = []
   let maxRadius: number = radius
   const otherBodies = new Map<number, number>()
+  const airborne = new Set<number>()
   const grid = createGrid({
     radiusAt: i => specAt(i).body.radius,
     maxRadius: () => maxRadius,
     standardOnly: () => otherBodies.size === 0,
+    airborne: i => airborne.has(i),
   })
   const guardState = defenses?.createGuards(level, hp, grid, clearOfEnemies)
   const guards = guardState?.guards ?? []
@@ -99,15 +106,15 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   const battery = defenses?.createBattery(level, grid)
-  const archery = createArchery(level, hp, wallHp, grid, i => {
-    const spec = specAt(i)
-    return !level.playerRace && (spec.id === troop.infantry || spec.id === troop.archer)
-      ? legacyInfantry.speed : spec.body.speed
-  })
+  const archery = createArchery(level, hp, wallHp, grid, garrisonLead,
+    i => unitElevation(specAt(i).movement, airborne.has(i)), (site, tick) => tactics?.reprisal(site, tick) ?? false)
   const perimeters = sizes.map(size => createPerimeter(size + radius + legacyInfantry.trigger))
   const erasures: Erasure[] = []
   const effects: CombatEffect[] = []
+  const conditions = createConditions()
+  let cueTick = -1, cues = 0
   const damageEvents: Damage[] = []
+  const deflections: Deflection[] = []
   const deaths = new Float64Array(maxDeaths * deathStride)
   const deathUnits = new Int32Array(maxDeaths)
   const deathPoses = new Float32Array(maxDeaths * deathPoseStride)
@@ -120,14 +127,16 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let shields = new Uint8Array(targets.length)
   // Only troops targeted by a creature need a handle across dense slot swaps.
   let handles = new Int32Array(targets.length)
+  let troopIds = new Int32Array(targets.length)
   const tracked = new Map<number, number>()
   let nextHandle = noTarget
-  const airborne = new Set<number>()
   const landings = new Map<number, Landing>()
   const unitHeals: NonNullable<GameSnapshot['unitHeals']>[number][] = []
   let powerImpacts: PowerImpact[] | undefined
-  const recordImpact = (impact: PowerImpact): void => { (powerImpacts ??= []).push(impact) }
-  const powers = createPowers(alive, sizeOf, reserveBirth, hit, heal, sweep)
+  const recordImpact = (impact: PowerImpact): void => {
+    if (powerImpacts?.at(-3)?.tick !== impact.tick) (powerImpacts ??= []).push(impact)
+  }
+  const powers = createPowers(point, sizeOf, elevationOf, hit, impactArrow, reserveBirth, heal, sweep)
   const spawnReadyAt: Partial<Record<UnitSlot, number>> = {}
   let selected: UnitSlot | undefined = roster ? roster[0] : level.playerRace ? starter : troop.infantry
   let count = 0
@@ -144,9 +153,33 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (last === undefined || (tick - last) * stepMs >= cooldown * 1000) castAt[spell] = tick
   }
 
+  function spellEnd(spell: Spell): number {
+    return (castAt[spell] ?? -spellTicks) + spellTicks
+  }
+
   function active(spell: Spell): boolean {
-    const start = castAt[spell]
-    return start !== undefined && tick - start <= Math.round(duration * 1000 / stepMs)
+    return tick < spellEnd(spell)
+  }
+
+  function garrisonMovement(handle: number, ticks: number, hasteTicks: number): number {
+    const moving = handle ? conditions.movementTicks(handle, tick, ticks) : ticks
+    const hasted = handle && hasteTicks ? conditions.movementTicks(handle, tick, hasteTicks) : hasteTicks
+    return moving + .5 * hasted
+  }
+
+  function garrisonLead(i: number, flightTicks: number): number {
+    const spec = specAt(i)
+    const speed = !level.playerRace && (spec.id === troop.infantry || spec.id === troop.archer)
+      ? legacyInfantry.speed : spec.body.speed
+    const handle = handles[i / stride]
+    const x = units[i], y = units[i + 1]
+    const hasteTicks = Math.max(0, Math.min(flightTicks, spellEnd('haste') - tick))
+    let moving = garrisonMovement(handle, flightTicks, hasteTicks)
+    // Count movement from the launch tick up to the tick before impact.
+    const cinderTicks = airborne.has(i) ? 0 : Math.min(flightTicks, tactics?.cinderTicks(tick, x, y) ?? 0)
+    if (cinderTicks) moving -= (1 - siteTactics.cinderPace) * garrisonMovement(handle, cinderTicks, Math.min(hasteTicks, cinderTicks))
+    const terrainPace = spec.movement.kind === 'flight' ? 1 : pace(x, y)
+    return speed * terrainPace * moving
   }
 
   function enemyHp(k: number): number {
@@ -192,6 +225,17 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return level.guards[index]?.reserveFor === undefined ? undefined : guards[index].spawnedAt
   }
 
+  function targetAirborne(target: number): boolean {
+    return target < 0 ? airborne.has(tracked.get(target)!)
+      : target >= buildings.length && !!guards[target - buildings.length]?.airborne
+  }
+
+  function elevationOf(target: number): number {
+    if (!targetAirborne(target)) return 0
+    const spec = target < 0 ? specAt(tracked.get(target)!) : settlementSpecs[target - buildings.length]
+    return unitElevation(spec.movement, true)
+  }
+
   function wounded(target: number): boolean {
     if (target >= buildings.length) {
       const index = target - buildings.length
@@ -207,28 +251,37 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   function nearestObjective(x: number, y: number, spec: BattleUnit, power: Power, accept?: (target: number) => boolean): number {
     let building = noTarget, guard = noTarget
-    let buildingDistance = Infinity, guardDistance = Infinity, guardGap = Infinity
+    let buildingDistance = Infinity, guardDistance = Infinity, guardGap = Infinity, guardScore = Infinity
+    const airStrike = strikesInFlight(spec.movement)
+    const canAimUp = reachesAir(power, spec.movement)
+    const kind = level.playerRace ? combatRole(spec) : -1
     for (let k = 0; k < objectives.length; k++) {
       if (!enemyHp(k)) continue
       const dx = objectives[k].x - x
       const dy = objectives[k].y - y
       const squared = dx * dx + dy * dy
       if (k < buildings.length) {
-        if (squared < buildingDistance && (k === fort?.keep || visible(buildings[k], x, y)) && (!accept || accept(k))) {
+        if (squared < buildingDistance && (airStrike || k === fort?.keep || visible(buildings[k], x, y)) && (!accept || accept(k))) {
           buildingDistance = squared
           building = k
         }
       } else {
+        const above = targetAirborne(k)
+        if (above && !canAimUp) continue
         const gap = Math.sqrt(squared) - sizes[k]
-        if (gap < guardGap && visible(guards[k - buildings.length], x, y) && (!accept || accept(k))) {
+        const index = k - buildings.length
+        const foe = guards[index]
+        const bonus = targetBonus(kind, gap, kind === role.infantry && guardAttacking(index), foe.hp, settlementSpecs[index].body.maxHp)
+        if (gap - bonus < guardScore && (above || airStrike || visible(foe, x, y)) && (!accept || accept(k))) {
           guardDistance = squared
+          guardScore = gap - bonus
           guardGap = gap
           guard = k
         }
       }
     }
     if (building < 0 || guard < 0) return Math.max(building, guard)
-    if (guardGap <= spec.body.radius + reach(spec, power, guard)) return guard
+    if (guardScore < guardGap || guardGap <= spec.body.radius + reach(spec, power, guard)) return guard
     if (guardDistance > 96 ** 2) return building
     return buildingDistance <= (sizes[building] + spec.body.radius + reach(spec, power, building)) ** 2 ? building : guard
   }
@@ -271,7 +324,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   function wallAhead(x: number, y: number, spec: BattleUnit, power: Power): number {
     const keep = fort!.keep
-    if (power.shape !== 'single' || spec.movement.kind === 'flight' || !hp[keep]) return keep
+    if (power.shape !== 'single' || spec.movement.kind === 'flight' || !hp[keep] || !wallTarget || !resolveDamage(power, wallTarget, playerHit)) return keep
     const section = siege!.sectionAhead(x, y, spec.body.radius)
     return section < 0 ? keep : objectives.length + section
   }
@@ -289,10 +342,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return !obstruction(level, x, y, size) && !siege?.blocked(x, y, size)
   }
 
-  function clearObjectives(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
+  function clearObjectives(x: number, y: number, size: number, self: GuardSnapshot | null, layer?: 'air'): boolean {
     for (let k = 0; k < objectives.length; k++) {
       const enemy = objectives[k]
       if (self === enemy || !enemyHp(k)) continue
+      if (k >= buildings.length && targetAirborne(k) !== (layer === 'air')) continue
       const dx = enemy.x - x
       const dy = enemy.y - y
       const contact = size + sizes[k]
@@ -320,6 +374,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return Math.abs(x) + size <= level.width / 2 && Math.abs(y) + size <= level.height / 2
   }
 
+  function canLand(x: number, y: number, size: number, self: number): boolean {
+    return ground(x, y, size) && clearObjectives(x, y, size, null) && grid.blocker(units, x, y, self, size) < 0
+  }
+
   function spawn(sample: SpawnPoint): void {
     if (cleared || selected === undefined) return
     const spec = playerSpecs[selected]!
@@ -345,6 +403,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const nextHandles = new Int32Array(next.length)
       nextHandles.set(handles)
       handles = nextHandles
+      const nextIds = new Int32Array(next.length)
+      nextIds.set(troopIds)
+      troopIds = nextIds
       const nextMovement = new Int8Array(next.length)
       nextMovement.set(movement)
       movement = nextMovement
@@ -356,17 +417,19 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       shields = nextShields
     }
     grid.insert(units, i, x, y)
+    if (combatRole(spec) === role.pavise) playerPavises++
     if (sample.reserve) effects.push({ kind: 'reserves', x, y, tick })
     units[i + 5] = selected
     movement[count] = 0
     health[count] = spec.body.maxHp
+    troopIds[count] = count + rosterRevision + 1
     shields[count] = shieldWall && infantryLine.has(selected) ? 1 : 0
     if (spec.powers.length > 1) mixedPowers.set(i, powerCycle(spec.powers))
     const k = spec.powers.length > 1 ? noTarget : spec.powers[0].shape === 'heal' ? nearestAlly(i, x, y) : chooseTarget(x, y, spec, spec.powers[0])
     targets[count] = k
     const target = point(k)
     units[i + 2] = target ? Math.atan2(target.y - y, target.x - x) : 0
-    units[i + 3] = (count * 5) % 12
+    units[i + 3] = level.playerRace && combatRole(spec) === role.archer ? -tick - 1 : (count * 5) % 12
     units[i + 4] = -1
     count++
     if (cooldown) spawnReadyAt[selected] = tick + cooldown
@@ -398,7 +461,15 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       : { x: units[i], y: units[i + 1], facing }
   }
 
-  function hurt(i: number, damage: number): void {
+  function hurtByGarrison(target: number, x: number, y: number): void {
+    const i = screenTroop(target, x, y, noTarget, undefined)
+    if (i !== target) cue('cover', units[i], units[i + 1])
+    const spec = specAt(i)
+    hurt(i, braced(spec, resolveGarrisonDamage(bodyClass(spec.body)), units[i], units[i + 1], x, y,
+      units[i + 2], units[i + 3], units[i + 4]))
+  }
+
+  function hurt(i: number, damage: number, contact?: Point): void {
     if (active('aegis')) return
     const index = i / stride
     const spec = specAt(i)
@@ -415,7 +486,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const saved = shields[index] && damage >= life
     health[index] = saved ? baseDamage : Math.max(0, life - damage)
     const amount = life - health[index]
-    if (amount > 0) damageEvents.push({ kind: 'incoming', x: units[i], y: units[i + 1], tick, amount })
+    const elevation = unitElevation(spec.movement, airborne.has(i))
+    if (amount > 0) damageEvents.push({
+      kind: 'incoming', x: contact?.x ?? units[i], y: contact?.y ?? units[i + 1], tick, amount,
+      ...(elevation ? { elevation } : {}), ...(contact ? { flash: faction.enemy } : {}),
+    })
     if (saved) {
       shields[index] = 0
       effects.push({ kind: 'shieldWall', x: units[i], y: units[i + 1], tick })
@@ -424,8 +499,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (health[index] > 0) return
     casualties++
     const blast = !!lastBlast && infantry
-    recordDeath(removalPose(i), faction.player, spec.id,
-      unitElevation(spec.movement, airborne.has(i)), blast)
+    recordDeath(removalPose(i), faction.player, spec.id, elevation, blast)
     if (blast) {
       impacts.blast++
       const x = units[i], y = units[i + 1]
@@ -433,9 +507,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         const enemy = objectives[k]
         const dx = enemy.x - x, dy = enemy.y - y
         const squared = dx * dx + dy * dy
-        if (enemyHp(k) && squared <= (sizes[k] + blastSpec.radius) ** 2 && visible(enemy, x, y)) {
-          const edge = sizes[k] / Math.sqrt(squared)
-          strike(k, blastSpec.damage, 'blast', enemy.x - dx * edge, enemy.y - dy * edge)
+        if (enemyHp(k) && !targetAirborne(k) && squared <= (sizes[k] + blastSpec.radius) ** 2 && visible(enemy, x, y)) {
+          const edge = squared ? sizes[k] / Math.sqrt(squared) : 0
+          strike(k, blastSpec.damage, 'blast', enemy.x - dx * edge, enemy.y - dy * edge, x, y)
         }
       }
     }
@@ -460,7 +534,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const index = i / stride
     const last = --count * stride
     grid.compact(units, i, last)
-    const size = specAt(i).body.radius
+    const spec = specAt(i)
+    if (combatRole(spec) === role.pavise) playerPavises--
+    const size = spec.body.radius
     if (size !== radius) {
       const remaining = otherBodies.get(size)! - 1
       if (remaining) otherBodies.set(size, remaining)
@@ -469,7 +545,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         if (size === maxRadius) maxRadius = Math.max(radius, ...otherBodies.keys())
       }
     }
-    if (handles[index]) tracked.delete(handles[index])
+    if (handles[index]) {
+      conditions.clear(handles[index])
+      tracked.delete(handles[index])
+    }
     airborne.delete(i)
     landings.delete(i)
     mixedPowers.delete(i)
@@ -478,6 +557,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       targets[index] = targets[count]
       movement[index] = movement[count]
       health[index] = health[count]
+      troopIds[index] = troopIds[count]
       shields[index] = shields[count]
       handles[index] = handles[count]
       if (handles[index]) tracked.set(handles[index], i)
@@ -494,14 +574,23 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
     }
     handles[count] = 0
+    troopIds[count] = 0
     units.fill(0, last, last + stride)
   }
 
-  function strike(k: number, damage: number, kind: Exclude<Damage['kind'], 'incoming' | 'sappers'>, x: number, y: number): void {
-    const applied = Math.max(1, Math.round(damage))
-    const loss = Math.min(enemyHp(k), applied)
+  function strike(k: number, damage: number, kind: Exclude<Damage['kind'], 'incoming' | 'sappers'>,
+    x: number, y: number, sourceX: number, sourceY: number, flash?: Faction,
+  ): void {
+    const life = enemyHp(k)
+    const loss = Math.min(life, damage)
+    if (!loss) return
+    if (loss === life && k >= buildings.length && k < objectives.length && tactics?.ward(k - buildings.length)) {
+      deflect(x, y, undefined, elevationOf(k))
+      return
+    }
     hits++
-    damageEvents.push({ kind, x, y, tick, amount: loss })
+    const elevation = elevationOf(k)
+    damageEvents.push({ kind, x, y, tick, amount: loss, ...(elevation ? { elevation } : {}), ...(flash === undefined ? {} : { flash }) })
     if (k >= objectives.length) {
       siege!.damage(k - objectives.length, loss, ({ x, y }, amount) => {
         effects.push({ kind: 'sappers', x, y, tick })
@@ -517,7 +606,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         impacts.collapse++
         if (k === fort?.keep) siege!.collapse()
         else invalidateSiteRoutes()
-      }
+      } else tactics?.damaged(k, tick, x, y, { x: sourceX, y: sourceY })
     } else {
       const index = k - buildings.length
       const g = guards[index]
@@ -525,6 +614,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (!g.hp) {
         const spec = settlementSpecs[index]
         recordDeath(g, faction.enemy, index, unitElevation(spec.movement, g.airborne), false)
+        conditions.clear(k)
+        tactics?.fallen(index)
         guardState!.fallen(index, tick)
         healingBudget[index] = spec.body.maxHp
       }
@@ -534,6 +625,18 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   function movingPower(i: number, spec: BattleUnit): Power {
     return spec.powers.length === 1 ? spec.powers[0] : spec.powers[mixedPowers.get(i)!.index]
+  }
+
+  function guardPower(index: number): Power {
+    return settlementSpecs[index].powers[guardState!.mixedPowers.get(index)?.index ?? 0]
+  }
+
+  function guardAttacking(index: number): boolean {
+    return guards[index].attackTick >= 0 && guardPower(index).shape !== 'heal'
+  }
+
+  function playerAttacking(i: number, spec: BattleUnit): boolean {
+    return units[i + 4] >= 0 && movingPower(i, spec).shape !== 'heal'
   }
 
   function tryPass(i: number, j: number, dx: number, dy: number, speed: number): boolean {
@@ -571,20 +674,235 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return true
   }
 
-  function hit(target: number, damage: number, kind: 'melee' | 'arrow', x: number, y: number, flaming: boolean): void {
+  function deflect(x: number, y: number, shot: Arrow | undefined, elevation: number): void {
+    // At most two effects per tick, including when a whole sweep is blocked.
+    if (deflections.at(-2)?.tick === tick) return
+    deflections.push({ x, y, tick, ...(elevation ? { elevation } : {}),
+      ...(shot ? { ricochet: Math.atan2(shot.y - y, shot.x - x) } : {}) })
+  }
+
+  function cue(kind: 'rush' | 'cover' | 'disrupt' | 'expose', x: number, y: number): void {
+    if (cueTick !== tick) {
+      cueTick = tick
+      cues = 0
+    }
+    if (cues++ < 3) effects.push({ kind, x, y, tick })
+  }
+
+  function suppressed(target: number): number {
+    return conditions.stopped(target, tick) ? 0 : conditions.slowed(target, tick) ? slowedSpeed : 1
+  }
+
+  function targetPressure(size: number, incoming: boolean, x: number, y: number, dx: number, dy: number): boolean {
+    // Sample one body-width beyond the far edge of the target.
+    const scale = (size + 5) / Math.hypot(dx, dy)
+    const px = x - dx * scale, py = y - dy * scale
+    if (!incoming) {
+      const goal = { x, y }
+      return grid.within(units, px, py, 5, 'body').some(ally => !airborne.has(ally) && visible(goal, units[ally], units[ally + 1]))
+    }
+    return guards.some(ally => ally.hp > 0 && !ally.airborne
+      && (ally.x - px) ** 2 + (ally.y - py) ** 2 <= 9 ** 2 && visible(ally, x, y))
+  }
+
+  function braced(spec: BattleUnit, damage: number, x: number, y: number, sourceX: number, sourceY: number,
+    facing: number, phase: number, swing: number): number {
+    if (damage && combatRole(spec) === role.warden && (phase < 0 || swing >= 0) && front(sourceX - x, sourceY - y, facing) > 0) {
+      cue('cover', x, y)
+      return Math.ceil(damage / 2)
+    }
+    return damage
+  }
+
+  function screenTroop(i: number, x: number, y: number, excluded: number, sightline: Point | undefined): number {
+    if (!playerPavises || airborne.has(i) || combatRole(specAt(i)) === role.pavise) return i
+    const px = units[i], py = units[i + 1]
+    for (const j of grid.within(units, px, py, 23)) {
+      if (airborne.has(j) || handles[j / stride] === excluded || combatRole(specAt(j)) !== role.pavise
+        || !screens(x, y, px, py, units[j], units[j + 1])
+        || (sightline && !visible(sightline, units[j], units[j + 1]))) continue
+      return j
+    }
+    return i
+  }
+
+  function screenGuard(target: number, x: number, y: number, excluded: number, sightline: Point | undefined): number {
+    const index = target - buildings.length
+    if (!guardPavises.length || guards[index].airborne || combatRole(settlementSpecs[index]) === role.pavise) return target
+    const goal = guards[index]
+    for (const j of guardPavises) {
+      const cover = guards[j]
+      if (buildings.length + j === excluded || !cover.hp || cover.airborne || (cover.x - goal.x) ** 2 + (cover.y - goal.y) ** 2 > 23 ** 2
+        || !screens(x, y, goal.x, goal.y, cover.x, cover.y)
+        || (sightline && !visible(sightline, cover.x, cover.y))) continue
+      return buildings.length + j
+    }
+    return target
+  }
+
+  function screenedTarget(target: number, x: number, y: number, excluded: number, sightline: Point | undefined): number {
+    if (target < 0) return track(screenTroop(tracked.get(target)!, x, y, excluded, sightline))
+    return target >= buildings.length && target < objectives.length ? screenGuard(target, x, y, excluded, sightline) : target
+  }
+
+  function impactArrow(shot: Shot, contact: Point | undefined): void {
+    const { target, attack, boosted, role: kind, x, y, toX, toY } = shot
+    let primary = noTarget, pierce = false, inAir = false
+    let anchor = contact ?? { x: toX, y: toY }
+    if (contact) {
+      primary = target
+      const screen = screenedTarget(target, x, y, noTarget, undefined)
+      if (screen !== target) {
+        const cover = point(screen)!
+        if (visible(shot, cover.x, cover.y)) {
+          primary = screen
+          contact = anchor = cover
+          cue('cover', cover.x, cover.y)
+        }
+      }
+      inAir = targetAirborne(primary)
+      if (kind === role.arbalist) {
+        anchor = point(primary)!
+        pierce = visible(shot, anchor.x, anchor.y)
+      }
+      hit(primary, attack, contact.x, contact.y, boosted, kind, x, y, shot)
+    }
+    if (pierce || kind === role.spitter || (primary !== noTarget && kind === role.spinecaster)) {
+      arrowTactic(shot, primary, anchor, inAir)
+    }
+  }
+
+  function arrowTactic(shot: Shot, primary: number, anchor: Point, primaryInAir: boolean): void {
+    const { x, y } = anchor
+    const dx = x - shot.x, dy = y - shot.y
+    const burst = shot.role === role.spitter
+    const spread = shot.role === role.spinecaster
+    const source = spread ? shot : anchor
+    if (spread && dx * dx + dy * dy > 53 ** 2) return
+    const incoming = shot.target < 0
+    const inAir = !burst && primaryInAir
+    const range = burst ? 16 : 23
+    let best = range ** 2, next = noTarget
+    function consider(candidate: number, px: number, py: number, above: boolean): void {
+      const ox = px - x, oy = py - y
+      const distance = ox * ox + oy * oy
+      if (above !== inAir || distance > best || !visible(source, px, py)) return
+      if (burst) {
+        const spec = incoming ? specAt(candidate) : settlementSpecs[candidate - buildings.length]
+        if (spec.movement.kind !== 'flight') conditions.slow(incoming ? track(candidate) : candidate, tick)
+      } else if (spread || inLane(dx, dy, ox, oy, 6)) {
+        best = distance
+        next = candidate
+      }
+    }
+    if (incoming) {
+      const recipient = tracked.get(primary)
+      for (const i of grid.within(units, x, y, range)) {
+        if (burst || i !== recipient) consider(i, units[i], units[i + 1], airborne.has(i))
+      }
+    } else {
+      for (let i = 0; i < guards.length; i++) {
+        const k = buildings.length + i
+        if (guards[i].hp && (burst || k !== primary)) consider(k, guards[i].x, guards[i].y, !!guards[i].airborne)
+      }
+    }
+    if (burst) cue('disrupt', x, y)
+    if (next !== noTarget) {
+      const target = incoming ? track(next) : next
+      const victim = screenedTarget(target, source.x, source.y, primary, spread ? shot : undefined)
+      const p = point(victim)!
+      if (victim !== target) {
+        if (!spread && !visible(source, p.x, p.y)) return
+        cue('cover', p.x, p.y)
+      }
+      cue('rush', p.x, p.y)
+      hit(victim, { ...shot.attack, damage: Math.ceil(shot.attack.damage / 2) }, p.x, p.y, shot.boosted, undefined, shot.x, shot.y)
+    }
+  }
+
+  function bodyHit(
+    target: number, kind: number | undefined, damage: number, arrow: boolean,
+    x: number, y: number, sourceX: number, sourceY: number, facing: number, phase: number, swing: number, spec: BattleUnit, inFlight: boolean | undefined,
+  ): number {
+    const incoming = target < 0
+    const dx = sourceX - x, dy = sourceY - y
+    if (arrow) damage = braced(spec, damage, x, y, sourceX, sourceY, facing, phase, swing)
+    if (damage && (kind === role.cinderblade && front(dx, dy, facing) < -.45 * Math.hypot(dx, dy)
+      || kind === role.peasant && targetPressure(spec.body.radius, incoming, x, y, dx, dy))) {
+      cue('rush', x, y)
+      damage *= 2
+    }
+    if (damage && conditions.marked(target, tick)) damage += Math.ceil(damage / 2)
+    if (!inFlight && (kind === role.mauler || kind === role.bell) && swing >= 0
+      && windingUp(incoming ? movingPower(tracked.get(target)!, spec) : guardPower(target - buildings.length), swing)) {
+      conditions.stop(target, tick)
+      if (incoming) {
+        const i = tracked.get(target)!
+        units[i + 3] = -tick
+        units[i + 4] = -1
+      } else {
+        const guard = guards[target - buildings.length]
+        guard.runPhase = guard.attackTick = -1
+      }
+      cue('disrupt', x, y)
+    }
+    if (damage && kind === role.ashbow && phase >= 0 && swing === -1 && spec.movement.kind !== 'flight') {
+      conditions.slow(target, tick)
+      cue('disrupt', x, y)
+    }
+    if (damage && kind === role.breaker) {
+      conditions.mark(target, tick)
+      cue('expose', x, y)
+    }
+    return damage
+  }
+
+  function hit(target: number, attack: Attack, x: number, y: number, boosted: number,
+    kind: number | undefined, sourceX: number, sourceY: number, shot?: Arrow,
+  ): void {
+    const arrow = attack.shape === 'arrow'
     if (target < 0) {
-      impacts[kind === 'arrow' ? 'arrowArmor' : 'bladeArmor']++
-      hurt(tracked.get(target)!, damage)
+      impacts[arrow ? 'arrowArmor' : 'bladeArmor']++
+      const i = tracked.get(target)!
+      const spec = specAt(i)
+      const base = resolveDamage(attack, bodyClass(spec.body), boosted ? { barracks: boosted } : normalHit)
+      const damage = bodyHit(target, kind, base, arrow, units[i], units[i + 1], sourceX, sourceY,
+        units[i + 2], units[i + 3], units[i + 4], spec, airborne.has(i))
+      if (damage) hurt(i, damage, attack.shape === 'single' ? { x, y } : undefined)
+      else deflect(x, y, shot, elevationOf(target))
       return
     }
+    const surface = target >= objectives.length ? wallTarget! : targetClasses[target]
     const structure = target < buildings.length || target >= objectives.length
-    if (kind === 'arrow') impacts[structure ? 'arrowStone' : 'arrowArmor']++
+    if (arrow) impacts[structure ? 'arrowStone' : 'arrowArmor']++
     else impacts[structure ? 'bladeStone' : 'bladeArmor']++
-    const bonus = target >= objectives.length ? 1 : structure ? siegeDamage : kind === 'arrow' ? guardDamage : 1
-    strike(target, damage * bonus * (active('fury') ? 2 : 1), kind, x, y)
-    const burn = flaming && burnStats[target]
-    if (burn && fire && hp[target]) {
-      if (!burning[target]) nextBurn[target] = tick + fire.interval
+    let damage = resolveDamage(attack, surface, active('fury') ? furiousHit : playerHit)
+    if (!structure) {
+      const index = target - buildings.length
+      const g = guards[index]
+      damage = bodyHit(target, kind, damage, arrow, g.x, g.y, sourceX, sourceY, g.facing, g.runPhase, g.attackTick,
+        settlementSpecs[index], g.airborne)
+    } else if (damage && kind === role.peasant && target < buildings.length) {
+      const building = buildings[target]
+      if (targetPressure(sizes[target], false, building.x, building.y, sourceX - building.x, sourceY - building.y)) {
+        cue('rush', x, y)
+        damage *= 2
+      }
+    }
+    const burn = shot?.flaming ? fireArrowBurn(attack, surface, fire) : undefined
+    if (arrow && (damage || burn) && tactics?.gust(target, tick)) {
+      deflect(x, y, shot, elevationOf(target))
+      return
+    }
+    if (damage) strike(target, damage, arrow ? 'arrow' : 'melee', x, y, sourceX, sourceY, attack.shape === 'single' ? faction.player : undefined)
+    else if (!burn) deflect(x, y, shot, elevationOf(target))
+    if (kind === role.bell && structure && enemyHp(target) && archery.suppress(target, tick + 48)) cue('disrupt', x, y)
+    if (burn && hp[target]) {
+      if (!burning[target]) {
+        nextBurn[target] = tick + burn.interval
+        ignitions[target] = { x: sourceX, y: sourceY }
+      }
+      burns[target] = burn
       burning[target] = burn.duration
     }
   }
@@ -610,34 +928,64 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return restored
   }
 
-  function sweep(owner: Faction, x: number, y: number, center: Point, range: number, damage: number, edge?: 'body'): void {
+  function sweep(
+    owner: Faction, x: number, y: number, center: Point, attack: Extract<Attack, { shape: 'forwardCircle' }>, boosted: number, edge: 'body' | undefined, kind: number | undefined,
+  ): void {
+    const range = attack.areaRadius
     impacts.slam++
+    if (kind === role.maw) cue('disrupt', center.x, center.y)
     if (owner === faction.enemy) {
+      const source = { x, y }
       const reach = edge === 'body' ? range : range - radius
       const victims = grid.within(units, center.x, center.y, reach, 'body').sort((a, b) => b - a)
-      const source = { x, y }
       for (const i of victims) {
-        if (visible(source, units[i], units[i + 1])) hurt(i, damage)
+        const px = units[i], py = units[i + 1]
+        if (airborne.has(i) || !visible(source, px, py)) continue
+        const victim = specAt(i)
+        const strike = counterStrike(attack, playerAttacking(i, victim))
+        let damage = resolveDamage(strike, bodyClass(victim.body), boosted ? { barracks: boosted } : normalHit)
+        if (kind === role.maw && victim.movement.kind !== 'flight') conditions.slow(track(i), tick)
+        if (damage && conditions.marked(handles[i / stride], tick)) damage += Math.ceil(damage / 2)
+        if (damage) hurt(i, damage)
+        else deflect(px, py, undefined, 0)
       }
       return
     }
     for (let k = 0; k < objectives.length; k++) {
       const goal = objectives[k]
-      if (enemyHp(k) && (center.x - goal.x) ** 2 + (center.y - goal.y) ** 2 <= (range + sizes[k]) ** 2 && visible(goal, x, y)) {
-        hit(k, damage, 'melee', goal.x, goal.y, false)
+      if (enemyHp(k) && !targetAirborne(k)
+        && (center.x - goal.x) ** 2 + (center.y - goal.y) ** 2 <= (range + sizes[k]) ** 2 && visible(goal, x, y)) {
+        const i = k - buildings.length
+        const engaged = i >= 0 && guardAttacking(i)
+        if (kind === role.maw && i >= 0 && settlementSpecs[i].movement.kind !== 'flight') conditions.slow(k, tick)
+        hit(k, counterStrike(attack, engaged), goal.x, goal.y, 0, kind, x, y)
       }
     }
   }
 
-  function secondShot(x: number, y: number, first: number, spec: BattleUnit, bow: Extract<Power, { shape: 'arrow' }>): void {
+  function counterStrike(attack: Extract<Attack, { shape: 'forwardCircle' }>, engaged: boolean): Attack {
+    return attack.counter && engaged ? { ...attack, damage: attack.damage * attack.counter } : attack
+  }
+
+  function secondShot(x: number, y: number, first: number, spec: BattleUnit, bow: Extract<Power, { shape: 'arrow' }>, elevation: number): void {
+    let target = noTarget
+    let flaming = false
+    const modifiers = active('fury') ? furiousHit : playerHit
     for (let k = 0; k < objectives.length; k++) {
       if (k === first || !enemyHp(k)) continue
       const goal = objectives[k]
       const gap = Math.hypot(goal.x - x, goal.y - y) - sizes[k] - spec.body.radius
-      if (gap < bow.minRange || gap > reach(spec, bow, k) || !visible(goal, x, y)) continue
-      powers.apply(faction.player, bow, x, y, 0, k, goal, tick, !!fire && k < buildings.length)
-      return
+      if (gap < bow.minRange || gap > reach(spec, bow, k) || (!targetAirborne(k) && !visible(goal, x, y))) continue
+      const surface = targetClasses[k]
+      const burn = fireArrowBurn(bow, surface, fire)
+      if (burn || resolveDamage(bow, surface, modifiers) > 0) {
+        target = k
+        flaming = !!burn
+        break
+      }
+      if (target === noTarget) target = k
     }
+    if (target !== noTarget) powers.apply(faction.player, bow, x, y, 0, target, objectives[target], tick, flaming, 0, elevation)
   }
 
   function clearPassage(x: number, y: number, dx: number, dy: number, length: number, footprint: number): boolean {
@@ -649,6 +997,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const px = x + dx * t, py = y + dy * t
       if (!clearOfEnemies(px, py, size, null)) return false
       for (const k of grid.within(units, px, py, size, 'body')) {
+        if (airborne.has(k)) continue
         if (movingPower(k, specAt(k)).shape !== 'arrow' || movement[k / stride] === retreat) return false
       }
     }
@@ -693,11 +1042,22 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   const guardActions: GuardActions = {
     ground,
-    clear: (x, y, size, self, flying) => flying
-      ? flightStep(x, y, size) && clearObjectives(x, y, size, self)
+    clear: (x, y, size, self, layer) => layer === 'air'
+      ? flightStep(x, y, size) && clearObjectives(x, y, size, self, 'air')
       : clearTerrain(self.x, self.y, { x, y }, size) && (!siege || siege.clearPath(self.x, self.y, { x, y }, size))
         && clearObjectives(x, y, size, self),
+    land: (x, y, size, self) => ground(x, y, size) && clearObjectives(x, y, size, self),
+    troopOffset: target => tracked.get(target)!,
+    priority: (kind, gap, i) => {
+      const spec = specAt(i)
+      return targetBonus(kind, gap, kind === role.infantry && playerAttacking(i, spec), health[i / stride], spec.body.maxHp)
+    },
+    paceFor: index => suppressed(buildings.length + index),
+    cue: (x, y) => cue('rush', x, y),
     visible, track, handle: i => handles[i / stride], troopRadius: i => specAt(i).body.radius, ally: guardAlly, point, size: sizeOf, wounded, pace, flightLanding, dryLanding,
+    airborne: targetAirborne,
+    charge: (i, point, tick) => tactics?.charge(i, point, tick),
+    recoveryBonus: (i, point, tick) => tactics?.recoveryBonus(i, point, tick) ?? 0,
     approach: (x, y, goal, size, range) => {
       const waypoint = attackApproach(x, y, goal, size, range)
       if (!level.terrain || clearSites(x, y, waypoint, size)) return waypoint
@@ -705,35 +1065,41 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     },
     reachable: mixedApproach,
     apply: (index, power, target, goal) => {
-      const { x, y, facing } = guards[index]
+      const { x, y, facing, airborne } = guards[index]
+      const spec = settlementSpecs[index]
       const legacy = !('id' in level.guards[index].creature)
       const boost = power.shape !== 'heal' && defenses?.battleSupportingTower(level, hp, 'attack', guards[index])
-      const attack = boost ? { ...power, damage: Math.round(power.damage * boost.effect.scale) } : power
-      powers.apply(faction.enemy, attack, x, y, facing, target, goal, tick, false, legacy ? undefined : 'body',
-        settlementSpecs[index].powers.length > 1 ? recordImpact : undefined)
+      powers.apply(faction.enemy, power, x, y, facing, target, goal, tick, false, boost ? boost.effect.scale : 0,
+        unitElevation(spec.movement, airborne), legacy ? undefined : 'body', combatRole(spec),
+        spec.powers.length > 1 ? recordImpact : undefined)
     },
   }
 
   function advanceMixed(i: number, spec: BattleUnit, cycle: PowerCycle): boolean {
     const x = units[i], y = units[i + 1], slot = i / stride
-    const canAim = (power: Power, tx: number, ty: number, size: number, range: number, wall: boolean, backing: boolean) => {
+    const canAim = (power: Power, tx: number, ty: number, size: number, range: number, clear: boolean, backing: boolean) => {
       const gap = Math.hypot(tx - x, ty - y) - size - spec.body.radius
-      return gap <= range && !retreating(power, gap, backing) && (wall || visible({ x: tx, y: ty }, x, y))
+      return gap <= range && !retreating(power, gap, backing) && (clear || visible({ x: tx, y: ty }, x, y))
     }
-    const canTarget = (power: Power, target: number, goal: Point, backing: boolean) =>
-      canAim(power, goal.x, goal.y, sizeOf(target), reach(spec, power, target), target >= objectives.length, backing)
+    const canTarget = (power: Power, target: number, goal: Point, backing: boolean) => {
+      const above = targetAirborne(target)
+      if (above && power.shape !== 'heal' && !reachesAir(power, spec.movement)) return false
+      return canAim(power, goal.x, goal.y, sizeOf(target), reach(spec, power, target),
+        target >= objectives.length || above || (strikesInFlight(spec.movement) && airborne.has(i)), backing)
+    }
     const release = (power: Power, target: number, goal: Point | undefined) => {
       recordRelease(cycle, power, tick)
-      if (power.shape === 'arrow' && multishot) secondShot(x, y, target, spec, power)
-      const action = target >= objectives.length && power.shape === 'single' ? { ...power, damage: power.wallDamage } : power
-      powers.apply(faction.player, action, x, y, units[i + 2], target, goal, tick, !!fire && target < buildings.length,
-        undefined, recordImpact)
+      const elevation = unitElevation(spec.movement, airborne.has(i))
+      if (power.shape === 'arrow' && multishot) secondShot(x, y, target, spec, power, elevation)
+      powers.apply(faction.player, power, x, y, units[i + 2], target, goal, tick,
+        target >= 0 && target < buildings.length && !!fireArrowBurn(power, targetClasses[target], fire),
+        0, elevation, undefined, combatRole(spec), recordImpact)
     }
 
     const current = spec.powers[cycle.index]
     const target = targets[slot]
     const frame = units[i + 4]
-    const grounded = !airborne.has(i)
+    const airStrike = strikesInFlight(spec.movement)
     if (windingUp(current, frame)) {
       const goal = aimAt(target, x, y)
       if (current.shape === 'forwardCircle' || (goal && canTarget(current, target, goal, false)
@@ -748,14 +1114,15 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const search = searchPowers(cycle, slot + tick, current, frame)
     let allies: readonly number[] | undefined
     const radius = spec.body.radius
-    const valid = (power: Power, target: number) => alive(target) && (power.shape !== 'heal' || wounded(target))
+    const valid = (power: Power, target: number) => alive(target)
+      && (power.shape === 'heal' ? wounded(target) : !targetAirborne(target) || reachesAir(power, spec.movement))
     const canStart = (power: Power, index: number, target: number) => {
-      if (!grounded || !valid(power, target)) return false
+      if ((!airStrike || power.shape === 'heal') && airborne.has(i) || !valid(power, target)) return false
       const backing = cycle.index === index && movement[slot] === retreat && targets[slot] === target
       return canTarget(power, target, aimAt(target, x, y)!, backing)
     }
     const choice = choosePower(cycle, spec.powers, tick, 0, search, (power, index) => {
-      if (!grounded) return noTarget
+      if ((!airStrike || power.shape === 'heal') && airborne.has(i)) return noTarget
       if (power.shape === 'heal') {
         return nearestAlly(i, x, y, (ax, ay, size, hurt) => hurt && canAim(power, ax, ay, size, power.trigger, false, false),
           allies ??= grid.within(units, x, y, allyNotice))
@@ -799,8 +1166,17 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (choice.start) {
       const goal = aimAt(choice.target, x, y)!
       units[i + 2] = Math.atan2(goal.y - y, goal.x - x)
+      const running = frame === -1 && units[i + 3] >= 0
       if (units[i + 3] < 0) units[i + 3] = 0
-      units[i + 4] = 0
+      const gap = Math.hypot(goal.x - x, goal.y - y) - sizeOf(choice.target) - radius
+      const quick = quickWindup(combatRole(spec), gap, running)
+      units[i + 4] = Math.min(Math.max(0, actionFrame(power) - 1), quick)
+      if (quick) cue('rush', x, y)
+      if (power.shape !== 'heal' && airStrike && clearObjectives(x, y, radius, null, 'air')
+        && grid.blocker(units, x, y, i, radius, 'air') < 0) {
+        if (!airborne.has(i)) cycle.takeoff = { x, y }
+        airborne.add(i)
+      }
       movement[slot] = 0
       if (actionFrame(power) === 0) release(power, choice.target, goal)
       return true
@@ -808,6 +1184,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const goal = units[i + 4] >= 0 && aimAt(choice.target, x, y)
     if (goal && units[i + 4] + 1 < power.ticks && canTarget(power, choice.target, goal, false)) {
       units[i + 4]++
+      if (airStrike && units[i + 4] >= power.impactTick + 4 && canLand(x, y, radius, i)) airborne.delete(i)
       return true
     }
     units[i + 4] = -1
@@ -834,6 +1211,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     let fadedHits = 0
     while (fadedHits < damageEvents.length && tick - damageEvents[fadedHits].tick >= damageTicks) fadedHits++
     if (fadedHits) damageEvents.splice(0, fadedHits)
+    let fadedDeflections = 0
+    while (fadedDeflections < deflections.length && tick - deflections[fadedDeflections].tick >= deflectionTicks) fadedDeflections++
+    if (fadedDeflections) deflections.splice(0, fadedDeflections)
     let expired = 0
     while (expired < deathLength && tick - deaths[expired + 3] >= deathTicks) expired += deathStride
     if (expired) {
@@ -848,19 +1228,22 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (guardState) defenses!.advanceGuards(level, hp, guardState, settlementSpecs, units, grid, guardActions, tick)
     const shells = battery?.advance(tick, hp, units, hurt) ?? 0
     impacts.blast += shells
-    archery.advance(tick, units, hurt)
+    archery.advance(tick, units, hurtByGarrison)
     if (fire) {
       for (let k = 0; k < burning.length; k++) {
         if (!burning[k]) continue
         burning[k]--
         if (tick === nextBurn[k]) {
-          nextBurn[k] += fire.interval
-          strike(k, burnStats[k]!.damage, 'fire', buildings[k].x, buildings[k].y)
+          const { damage, interval } = burns[k]!
+          nextBurn[k] += interval
+          const { x, y } = buildings[k]
+          strike(k, damage, 'fire', x, y, ignitions[k].x, ignitions[k].y)
         }
       }
     }
     powers.land(tick)
     if (cleared) return
+    const slowed = tactics?.cinders(tick, units, grid)
     for (let k = 0; k < objectives.length; k++) {
       if (enemyHp(k)) perimeters[k].update(grid, units, objectives[k].x, objectives[k].y)
     }
@@ -868,12 +1251,16 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const x = units[i]
       const y = units[i + 1]
       const index = i / stride
-      if (units[i + 4] < -1) {
+      const previousSwing = units[i + 4]
+      if (previousSwing < -1) {
         if (tick + units[i + 4] + 1 < crossingTicks(units[i + 3])) continue
         units[i + 4] = -1
         units[i + 3] = 0
       }
+      const speedFactor = handles[index] ? suppressed(handles[index]) : 1
+      if (!speedFactor) continue
       const spec = specAt(i)
+      const kind = level.playerRace ? combatRole(spec) : -1
       const { body, movement: travel, powers: unitPowers } = spec
       const mixed = unitPowers.length > 1 ? mixedPowers.get(i)! : undefined
       if (mixed && advanceMixed(i, spec, mixed)) {
@@ -883,6 +1270,13 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const attack = unitPowers[mixed?.index ?? 0]
       const radius = body.radius
       const flying = travel.kind === 'flight'
+      const airStrike = strikesInFlight(travel)
+      if (airStrike && units[i + 4] >= attack.impactTick) {
+        const swing = ++units[i + 4]
+        if (swing >= attack.impactTick + 4 && airborne.has(i) && canLand(x, y, radius, i)) airborne.delete(i)
+        if (swing < attack.ticks) continue
+        units[i + 4] = -1
+      }
       const check = (index + tick) % 4 === 0
       let target = targets[index]
       if (!mixed) {
@@ -894,7 +1288,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
           continue
         }
         const watchGuards = attack.shape === 'arrow' && guards.length > 0
-        if ((target !== noTarget && !alive(target)) || (check && (units[i + 4] < 0 || watchGuards || target >= objectives.length))) {
+        const lost = target !== noTarget && (!alive(target)
+          || (attack.shape !== 'heal' && targetAirborne(target) && !reachesAir(attack, travel)))
+        if (lost || (check && (units[i + 4] < 0 || watchGuards || target >= objectives.length))) {
           const next = attack.shape === 'heal' ? nearestAlly(i, x, y) : chooseTarget(x, y, spec, attack)
           if (target !== next) {
             target = targets[index] = next
@@ -906,7 +1302,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         if (attack.shape === 'forwardCircle' && units[i + 4] >= 0) {
           const swing = ++units[i + 4]
           if (swing === actionFrame(attack)) {
-            powers.apply(faction.player, attack, x, y, units[i + 2], target, undefined, tick, false)
+            powers.apply(faction.player, attack, x, y, units[i + 2], target, undefined, tick, false, 0, 0, undefined, kind)
             if (cleared) return
           }
           if (swing < attack.ticks - 1) continue
@@ -916,6 +1312,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       const wall = fort?.walls[target - objectives.length]
       const goal = target >= 0 ? (wall ?? objectives[target]) : point(target)
+      const attacksInAir = airStrike && attack.shape !== 'heal'
+      if (attacksInAir && goal && units[i + 4] <= 0 && !airborne.has(i) && clearObjectives(x, y, radius, null, 'air')
+        && grid.blocker(units, x, y, i, radius, 'air') < 0) airborne.add(i)
       const inFlight = flying && airborne.has(i)
       const previousLanding = inFlight ? landings.get(i) : undefined
       let landing: Point | undefined
@@ -929,6 +1328,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       const destination = goal ?? landing
       if (!destination) {
+        if (airborne.has(i) && canLand(x, y, radius, i)) {
+          airborne.delete(i)
+          landings.delete(i)
+        }
+
         units[i + 4] = -1
         if (units[i + 3] >= 0) units[i + 3] = -tick
         continue
@@ -942,25 +1346,34 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const perimeter = perimeters[target]
       const contact = goal ? sizeOf(target) + radius : 0
       const gap = distance - contact
-      const backing = !inFlight && retreating(attack, gap, movement[index] === retreat)
+      const backing = (!inFlight || attacksInAir) && retreating(attack, gap, movement[index] === retreat)
       const range = reach(spec, attack, target)
       const legacyMelee = !mixed && !level.playerRace && spec.id === troop.infantry && attack.shape === 'single'
-      if (goal && !inFlight && !backing && gap <= range && (wall || legacyMelee || visible(goal, x, y))) {
+      if (goal && (!inFlight || attacksInAir) && !backing && gap <= range && (wall || legacyMelee || (attacksInAir && inFlight) || (attack.shape === 'arrow' && targetAirborne(target)) || visible(goal, x, y))) {
         movement[index] = 0
         units[i + 2] = Math.atan2(ty, tx)
         if (mixed || (attack.shape === 'heal' && units[i + 4] < 0 && !wounded(target))) {
           if (units[i + 3] >= 0) units[i + 3] = -tick
           continue
         }
-        const start = spec.id === frontline || spec.id === ranged ? index % 6 : 0
-        const swing = units[i + 4] < 0 ? start : (units[i + 4] + 1) % attack.ticks
+        const opening = units[i + 4] < 0
+        let start = spec.id === frontline || spec.id === ranged ? index % 6 : 0
+        if (opening) {
+          // A retarget can clear the attack frame while the troop is still planted.
+          const quick = quickWindup(kind, gap, previousSwing === -1 && units[i + 3] >= 0)
+          if (quick || (target >= buildings.length && target < objectives.length
+            && targetBonus(kind, gap, kind === role.infantry && guardAttacking(target - buildings.length), enemyHp(target),
+              settlementSpecs[target - buildings.length].body.maxHp))) cue('rush', x, y)
+          start = Math.min(Math.max(0, actionFrame(attack) - 1), start + quick)
+        }
+        const swing = opening ? start : (units[i + 4] + 1) % attack.ticks
         if (units[i + 3] < 0) units[i + 3] = 0
         units[i + 4] = swing
         if (swing === actionFrame(attack)) {
-          if (attack.shape === 'arrow' && multishot) secondShot(x, y, target, spec, attack)
-          const action = wall && attack.shape === 'single' ? { ...attack, damage: attack.wallDamage } : attack
-          powers.apply(faction.player, action, x, y, units[i + 2], target, wall ? { x: x + tx, y: y + ty } : goal,
-            tick, !!fire && target < buildings.length)
+          const elevation = unitElevation(travel, inFlight)
+          if (attack.shape === 'arrow' && multishot) secondShot(x, y, target, spec, attack, elevation)
+          powers.apply(faction.player, attack, x, y, units[i + 2], target, wall ? { x: x + tx, y: y + ty } : goal,
+            tick, target >= 0 && target < buildings.length && !!fireArrowBurn(attack, targetClasses[target], fire), 0, elevation, undefined, kind)
           if (cleared) return
         }
         continue
@@ -968,7 +1381,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       units[i + 4] = -1
       if (attack.shape === 'arrow') movement[index] = backing ? retreat : 0
       const band: ActionRange = { min: contact + (attack.shape === 'arrow' ? attack.minRange : 0), max: contact + range }
-      if (inFlight && goal) {
+      if (inFlight && goal && !attacksInAir) {
         const choice = flightLanding(x, y, goal, band, radius, tick, previousLanding,
           (nx, ny) => clearObjectives(nx, ny, radius, null) && grid.blocker(units, nx, ny, i, radius) < 0, mixed?.landingSearch)
         if (choice) {
@@ -995,7 +1408,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         ty = aim.y - y
         distance = Math.hypot(tx, ty)
       }
+      const coincidentRetreat = backing && !distance
+      if (coincidentRetreat) tx = distance = 1
       if (!distance) {
+        if (units[i + 3] >= 0) units[i + 3] = -tick
         if (landing) {
           airborne.delete(i)
           landings.delete(i)
@@ -1008,17 +1424,23 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       const turn = backing || wall || attack.shape === 'heal' || flying || (aim && aim !== goal)
         ? 0 : perimeter.direction(tx, ty, distance)
+      const movementFactor = !inFlight && slowed?.has(i) ? speedFactor * siteTactics.cinderPace : speedFactor
       const routedRetreat = backing && mixed && !flying
-      const speed = backing && attack.shape === 'arrow'
-        ? routedRetreat ? Math.min(distance, attack.retreatSpeed * pace(x, y)) : -attack.retreatSpeed * pace(x, y)
-        : Math.min(aim && aim !== goal ? distance : Infinity, body.speed * haste * (flying ? 1 : pace(x, y)))
+      let speed: number
+      if (backing && attack.shape === 'arrow') {
+        const step = attack.retreatSpeed * (inFlight ? 1 : pace(x, y)) * movementFactor
+        speed = routedRetreat ? Math.min(distance, step) : -step
+      } else {
+        speed = Math.min(aim && aim !== goal ? distance : Infinity, body.speed * haste * (flying ? 1 : pace(x, y)) * movementFactor)
+      }
+      if (attacksInAir && goal && attack.shape === 'arrow') speed = boundFlightBowStep(attack, gap, range, speed)
       const dx = (turn ? ty * turn : tx) * speed / distance
       const dy = (turn ? -tx * turn : ty) * speed / distance
       if (backing) units[i + 2] = Math.atan2(goal!.y - y, goal!.x - x)
       const checkPass = check && !flying && (attack.shape === 'single'
         || (attack.shape === 'arrow' && gap > range && gap < range + 2 * radius + speed))
       const side = turn || (index % 2 ? 1 : -1)
-      for (const [cos, sin] of turns) {
+      for (const [cos, sin] of coincidentRetreat ? coincidentRetreatTurns : turns) {
         let nx = Math.fround(x + dx * cos - dy * sin * side)
         let ny = Math.fround(y + dy * cos + dx * sin * side)
         if (backing && attack.shape === 'arrow') {
@@ -1030,10 +1452,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
             else ny = y
           }
           const towardX = routedRetreat ? goal!.x - x : tx, towardY = routedRetreat ? goal!.y - y : ty
-          if ((nx - x) * towardX + (ny - y) * towardY > 0) continue
+          if (!coincidentRetreat && (nx - x) * towardX + (ny - y) * towardY > 0) continue
           if (Math.abs(nx - x) + Math.abs(ny - y) < Math.min(attack.retreatSpeed, Math.abs(speed)) / 2) continue
         }
-        const blocker = grid.blocker(units, nx, ny, i, radius)
+        const above = flying && ((attacksInAir && !!goal) || !ground(nx, ny, radius) || (inFlight
+          && ((!!landing && !(cos === 1 && speed === distance)) || !canLand(nx, ny, radius, i))))
+        const blocker = grid.blocker(units, nx, ny, i, radius, above ? 'air' : undefined)
         if (blocker >= 0) {
           if (checkPass && cos === 1) {
             const passed = attack.shape === 'single'
@@ -1045,8 +1469,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         }
         if (checkPass && cos === 1) movement[index] = 0
         if (flying) {
-          if (!flightStep(nx, ny, radius) || !clearObjectives(nx, ny, radius, null)) continue
-          if ((!landing || (cos === 1 && speed === distance)) && ground(nx, ny, radius)) {
+          if (!flightStep(nx, ny, radius) || !clearObjectives(nx, ny, radius, null, above ? 'air' : undefined)) continue
+          if (!above) {
             airborne.delete(i)
             landings.delete(i)
             if (mixed && inFlight) {
@@ -1062,7 +1486,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
           if (!clearOfEnemies(nx, ny, radius, null)) continue
         }
         grid.move(units, i, nx, ny)
-        if (!backing) units[i + 2] = Math.atan2(ny - y, nx - x)
+        if (coincidentRetreat) units[i + 2] = Math.atan2(y - ny, x - nx)
+        else if (!backing) units[i + 2] = Math.atan2(ny - y, nx - x)
         units[i + 3] = (Math.max(0, units[i + 3]) + (backing ? 12 - Math.abs(speed) : speed)) % 12
         break
       }
@@ -1080,9 +1505,20 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
   }
 
+  function inspect(id: number): InspectedTroop | undefined {
+    const slot = troopIds.indexOf(id)
+    if (slot < 0 || slot >= count) return
+    const i = slot * stride
+    return { tool: specAt(i).id, hp: health[slot], airborne: airborne.has(i) }
+  }
+
   function snapshot(buffer: ArrayBuffer | undefined): GameSnapshot {
-    const storage = buffer?.byteLength === units.byteLength ? new Float32Array(buffer) : new Float32Array(units.length)
-    storage.set(units)
+    const byteLength = units.byteLength + troopIds.byteLength
+    const storage = buffer?.byteLength === byteLength ? buffer : new ArrayBuffer(byteLength)
+    const data = new Float32Array(storage, 0, units.length)
+    const identities = new Int32Array(storage, units.byteLength, troopIds.length)
+    data.set(units)
+    identities.set(troopIds)
     let playerPowerIndices: Partial<Record<number, number>> | undefined
     for (const [i, cycle] of mixedPowers) {
       if (cycle.index && units[i + 4] >= 0) (playerPowerIndices ??= {})[i] = cycle.index
@@ -1091,10 +1527,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
       castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
-      sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick, impacts: { ...impacts },
+      sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: { ...impacts },
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: guardState?.training(tick) ?? [], bolts: archery.bolts.slice(), shells: battery?.shells.slice() ?? [], arrows: powers.snapshot(),
       unitSpecs, airborne: [...airborne], unitHeals: unitHeals.slice(),
-      damage: damageEvents.slice(), effects: effects.slice(), erasures: erasures.slice(), guards: guards.map((g, index) => {
+      siteEffects: tactics?.snapshot(tick, guards),
+      damage: damageEvents.slice(), deflections: deflections.slice(), effects: effects.slice(), erasures: erasures.slice(), guards: guards.map((g, index) => {
         const powerIndex = guardState?.mixedPowers.get(index)?.index
         return powerIndex && g.attackTick >= 0 ? { ...g, powerIndex } : { ...g }
       }),
@@ -1107,5 +1544,5 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (playerSpecs[kind] && (!roster || roster.includes(kind))) selected = kind
   }
 
-  return { spawn, erase, select, cast, advance, snapshot, get cleared() { return cleared } }
+  return { spawn, erase, select, cast, advance, inspect, snapshot, get cleared() { return cleared } }
 }

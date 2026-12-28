@@ -25,8 +25,8 @@ test('the first siege has a guarded, passable gate with room to draw along all f
   assert.equal(layouts.size, 2)
 })
 
-const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 2400 }] }
-const fort = enclose(field.buildings[0], 0, span, 80)
+const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 2400 }] }
+const fort = { ...enclose(field.buildings[0], 0, span, 80), materials: { rampart: 'wood', gate: 'wood' } }
 
 test('infantry swap through three packed archer ranks and help breach the flank', () => {
   const horde = createHorde({ ...field, fort }, 1)
@@ -97,7 +97,7 @@ test('infantry drawn at a distance use the gate or break through the wall ahead'
 })
 
 test('the last keep takes its walls down with it and replay restores protection', () => {
-  const level = { ...field, fort, buildings: [{ x: 0, y: 0, maxHp: 1 }] }
+  const level = { ...field, fort, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 1 }] }
   for (const id of [1, 2]) {
     const horde = createHorde(level, id)
     horde.spawn({ x: 0, y: 68 })

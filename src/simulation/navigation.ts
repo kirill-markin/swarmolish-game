@@ -538,3 +538,5 @@ export function navigation(
 
   return { approach, reachableApproach, routesAround, pace, landingSite, flightLanding, dryLanding, clearLandings, clear }
 }
+
+export const coincidentRetreatTurns = [...turns, [0, 1], [0, -1], ...turns.map(([cos, sin]) => [-cos, -sin])]

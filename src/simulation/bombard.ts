@@ -16,7 +16,7 @@ export function createBattery(level: BattleInput, grid: ReturnType<typeof create
       const bombard = batteries[shot.tower]!
       const victims = grid.within(units, shot.x, shot.y, bombard.blastRadius - radius, 'body')
       victims.sort((a, b) => b - a)
-      for (const i of victims) hurt(i, bombard.damage)
+      for (const i of victims) if (!grid.inAir(i)) hurt(i, bombard.damage)
     }
     // Keep landed shells for the impact animation, including after the tower falls.
     while (shells.length && tick - shells[0].impact >= 6) shells.shift()
@@ -28,6 +28,7 @@ export function createBattery(level: BattleInput, grid: ReturnType<typeof create
       let target = -1
       let nearest = Infinity
       for (const i of grid.within(units, x, y, bombard.range)) {
+        if (grid.inAir(i)) continue
         const d = (units[i] - x) ** 2 + (units[i + 1] - y) ** 2
         if (d >= bombard.minRange ** 2 && d < nearest) {
           target = i

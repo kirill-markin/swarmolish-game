@@ -7,6 +7,8 @@ import {
   type Arrow, type CombatEffect, type Erasure, type GameSnapshot, type GuardSnapshot, type Level, type Point, type Repair,
 } from '../world.ts'
 import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
+import { obstruction } from '../terrain.ts'
+import { navigation } from './navigation.ts'
 import { createSiege } from './siege.ts'
 import type { SpawnPoint } from './stroke.ts'
 import { createGrid } from './grid.ts'
@@ -29,6 +31,7 @@ export function createHorde(level: Level, sessionId: number) {
   const fire = abilities?.has('fireArrows') && skills.fireArrows
   const multishot = abilities?.has('multishot')
   const buildings = [...level.buildings, ...level.towers]
+  const { approach, pace } = navigation(level)
   const siege = fort && createSiege(fort, buildings[fort.keep], abilities)
   if (siege?.moat) {
     for (const [i, home] of level.guards.entries()) {
@@ -119,7 +122,7 @@ export function createHorde(level: Level, sessionId: number) {
   }
 
   function clearOfEnemies(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
-    if (siege?.blocked(x, y, size)) return false
+    if (obstruction(level, x, y, size) || siege?.blocked(x, y, size)) return false
     if (self?.hp && siege?.moat && crossesWater(siege.moat, self.x, self.y, x, y, size)) return false
     for (let k = 0; k < objectives.length; k++) {
       const enemy = objectives[k]
@@ -285,6 +288,7 @@ export function createHorde(level: Level, sessionId: number) {
     const midX = x + across / 2, midY = y + down / 2
     const diameter = Math.hypot(across, down)
     // The pair traces opposite semicircles around the midpoint.
+    if (obstruction(level, midX, midY, radius + diameter / 2)) return false
     if (siege?.moat && overlapsWater(siege.moat, midX, midY, radius + diameter / 2)) return false
     if (!visible({ x, y }, units[j], units[j + 1]) || !clearOfEnemies(midX, midY, radius, null)) return false
 
@@ -382,7 +386,7 @@ export function createHorde(level: Level, sessionId: number) {
       deaths.copyWithin(0, expired, deathLength)
       deathLength -= expired
     }
-    impacts.slam += advanceGuards(level, hp, guards, units, grid, clearOfEnemies, visible, hurt)
+    impacts.slam += advanceGuards(level, hp, guards, units, grid, clearOfEnemies, visible, hurt, pace)
     const shells = battery.advance(tick, hp, units, hurt)
     impacts.blast += shells
     if (fire) {
@@ -465,13 +469,18 @@ export function createHorde(level: Level, sessionId: number) {
       units[i + 4] = -1
       if (attack.shape === 'arrow') movement[index] = backing ? retreat : 0
       const turn = backing || wall ? 0 : perimeter.direction(tx, ty, distance)
-      if (!backing && !wall && siege && (target === fort?.keep || siege.moat)) {
-        const waypoint = siege.approach(x, y, goal)
-        tx = waypoint.x - x
-        ty = waypoint.y - y
-        distance = Math.sqrt(tx * tx + ty * ty)
+      if (!backing) {
+        const destination = wall ? buildings[fort!.keep] : goal
+        const waypoint = approach(x, y, destination)
+        const aim = waypoint !== destination ? waypoint
+          : !wall && siege && (target === fort?.keep || siege.moat) ? siege.approach(x, y, goal) : undefined
+        if (aim) {
+          tx = aim.x - x
+          ty = aim.y - y
+          distance = Math.sqrt(tx * tx + ty * ty)
+        }
       }
-      const speed = backing ? -attack.retreatSpeed : body.speed
+      const speed = (backing ? -attack.retreatSpeed : body.speed) * pace(x, y)
       const dx = (turn ? ty * turn : tx) * speed / distance
       const dy = (turn ? -tx * turn : ty) * speed / distance
       if (backing) units[i + 2] = Math.atan2(ty, tx)
@@ -481,7 +490,7 @@ export function createHorde(level: Level, sessionId: number) {
         let nx = Math.fround(x + dx * cos - dy * sin * side)
         let ny = Math.fround(y + dy * cos + dx * sin * side)
         if (backing) {
-          // Slide along the map edge, including for strokes that started in the margin.
+          // Slide along the map edge.
           if (Math.abs(nx) > level.width / 2 - radius && Math.abs(nx) > Math.abs(x)) nx = x
           if (Math.abs(ny) > level.height / 2 - radius && Math.abs(ny) > Math.abs(y)) ny = y
           if (siege?.moat && crossesWater(siege.moat, x, y, nx, ny, radius)) {

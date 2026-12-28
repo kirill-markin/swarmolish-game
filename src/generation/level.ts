@@ -4,6 +4,8 @@ import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span
 import { random } from '../random.ts'
 import { supportRange } from '../simulation/support.ts'
 import { keepOverhang, projection, radius, towerRadius, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { tile } from '../terrain.ts'
+import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 
 type Roll = ReturnType<typeof random>
@@ -94,7 +96,7 @@ function posts(buildings: readonly Point[], towers: readonly Tower[], fort: Fort
 
 function validate({ width, height, buildings, towers, guards, fort }: Level): void {
   if (!(width > 0 && width <= 680 && height > 0 && height <= 780 && buildings.length >= 1 && buildings.length <= 4)) {
-    throw new RangeError(`Invalid one-screen layout: ${width} × ${height} with ${buildings.length} keeps`)
+    throw new RangeError(`Invalid defense layout: ${width} × ${height} with ${buildings.length} keeps`)
   }
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
   const clearance = towerRadius + 6 * radius
@@ -182,7 +184,13 @@ export function generateLevel(seed: number, number: number): Level {
   } : undefined
   const towers = sites(rows, bombardCount, supports(number, settings, roll), start, roll)
   const guards = posts(buildings, towers, fort, start, settings, roll)
-  const level = { seed, version: 5, number, width, height, buildings, towers, guards, ...(fort && { fort }) }
-  validate(level)
-  return level
+  const layoutBounds = { seed, version: 6, number, width, height, buildings, towers, guards, ...(fort && { fort }) }
+  validate(layoutBounds)
+  const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
+  const level = {
+    ...layoutBounds,
+    width: count === 1 ? 768 : align(width + 432),
+    height: count === 1 ? 528 : align(height + 240),
+  }
+  return { ...level, terrain: landscape(level, roll) }
 }

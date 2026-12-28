@@ -9,6 +9,7 @@
 ## Horde movement
 
 - Share [flow fields](https://www.redblobgames.com/pathfinding/tower-defense/) across units with compatible movement and attack rules. Compute distances outward from valid attack positions. Point each cell toward a closer reachable neighbor so new units can move without a separate path search.
+- Use [terrain routes](../src/simulation/navigation.ts) to bypass trees, mountains, water, ravines and cliff faces. Follow a clear line when possible. Crossing a slope connects low and high ground. Both armies move 40% faster on the painted trails.
 - The [siege flow fields](../src/simulation/siege.ts) route troops to the courtyard and around water toward other targets. Share each target's route until its grid cell changes. Invalidate routes on a breach or collapse so moving troops can use new openings.
 - A [moat](../src/fort.ts) always has a bridge at the gate. A partial moat names its dry flank. Infantry route around water to the bridge or a dry flank. Archers can fire across water through openings, but never target walls. Both armies need dry footing, including guard posts and passing maneuvers. Destroying the keep frees the courtyard for drawing and leaves the moat and bridge in place.
 - Each keep, bombard tower and guard shares one [perimeter flow](../src/simulation/perimeter.ts) across approaching infantry. After guards move and strike, nearby troops steer along occupied arcs toward the nearest opening. Troops in reach keep attacking. A full ring leaves the next ranks queued.

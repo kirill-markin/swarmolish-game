@@ -7,7 +7,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { supportingTower } from '../src/simulation/support.ts'
-import { isVictory, levelViewport, projection, radius, towerRadius } from '../src/world.ts'
+import { cameraFrame, isVictory, levelViewport, projection, radius, towerRadius } from '../src/world.ts'
 
 const seeds = [0, 1, 42, 0x12345678, 0xffffffff]
 const screens = [[1440, 900], [1280, 720], [681, 481], [375, 812], [320, 568], [640, 320], [320, 180]]
@@ -71,7 +71,7 @@ test('replay depends only on run seed and level, including after resizing', () =
   const saved = JSON.parse(JSON.stringify(level))
   assert.equal(saved.seed, 42)
   assert.equal(saved.number, 25)
-  assert.equal(saved.version, 5)
+  assert.equal(saved.version, 6)
   for (const [w, h] of screens) levelViewport(w, h, level)
   assert.deepEqual(level, saved)
   assert.notDeepEqual(generateLevel(43, 25).buildings, saved.buildings)
@@ -128,35 +128,25 @@ function checkLayout(level) {
 }
 
 function checkScreen(level, width, height) {
-  const { w, h, cx, cy } = levelViewport(width, height, level)
-  assert.ok(cx >= level.width / 2 && cx + level.width / 2 <= w)
-  assert.ok(cy >= level.height * projection / 2 && cy + level.height * projection / 2 <= h)
-  const compact = width <= 680 || height <= 480
-  const top = Math.min(height / 4, compact ? 72 : 120)
-  const bottom = height - Math.min(height / 4, height * 0.05 + (compact ? 50 : 72))
-  for (const b of level.buildings) {
-    const x = Math.round(cx + b.x)
-    const y = Math.round(cy + b.y * projection)
-    assert.ok(x >= 72 && x + 72 <= w)
-    assert.ok((y - 115 - 16) * height / h >= top)
-    assert.ok((y + 37) * height / h <= bottom)
-  }
-  for (const t of level.towers) {
-    const feet = Math.round(cy + t.y * projection)
-    assert.ok(Math.abs(t.x) + 27 <= w / 2)
-    assert.ok((feet - 88) * height / h >= top)
-    assert.ok((feet + 16) * height / h <= bottom)
-  }
-  for (const { x, y, creature } of level.guards) {
-    const feet = Math.round(cy + y * projection)
-    const extent = 2 * creature.attacks[0].areaRadius
-    assert.ok(cx + x >= extent && cx + x + extent <= w)
-    assert.ok((feet - creature.appearance.height - 16) * height / h >= top)
-    assert.ok((feet + extent * projection) * height / h <= bottom)
+  const { viewAt, limitX, limitY } = cameraFrame(width, height, level)
+  const { w, h } = viewAt(0, 0)
+  const left = viewAt(-Infinity, -Infinity)
+  const right = viewAt(Infinity, Infinity)
+  assert.ok(left.cx >= level.width / 2 && right.cx + level.width / 2 <= w)
+  assert.ok(left.cy >= level.height * projection / 2)
+  assert.ok(right.cy + level.height * projection / 2 <= h - Math.min(height / 4, 92) * h / height)
+  if (width <= 375) assert.ok(limitX > 0)
+  if (height <= 320) assert.ok(limitY > 0)
+  if (level.number === 1 && width >= 1280) assert.deepEqual([limitX, limitY], [0, 0])
+  for (const site of [...level.buildings, ...level.towers, ...level.guards]) {
+    const { cx, cy } = viewAt(site.x, site.y * projection)
+    assert.ok(cx + site.x >= 72 && cx + site.x + 72 <= w)
+    const feet = cy + site.y * projection
+    assert.ok(feet >= 0 && feet < h)
   }
 }
 
-test('open attack and spawn space, visible keeps, guards and bars on every screen', () => {
+test('open attack and spawn space with every objective reachable by camera', () => {
   for (const seed of seeds) {
     for (const number of [...Array.from({ length: 105 }, (_, i) => i + 1), 10001, Number.MAX_SAFE_INTEGER]) {
       const level = generateLevel(seed, number)

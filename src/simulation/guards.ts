@@ -55,6 +55,7 @@ export function advanceGuards(
   clearOfEnemies: ClearOfEnemies,
   visible: (from: GuardSnapshot, x: number, y: number) => boolean,
   hurt: (i: number, damage: number) => void,
+  pace: (x: number, y: number) => number,
 ): number {
   let slams = 0
   for (let k = 0; k < guards.length; k++) {
@@ -105,7 +106,7 @@ export function advanceGuards(
       continue
     }
 
-    const step = Math.min(body.speed, distance)
+    const step = Math.min(body.speed * pace(g.x, g.y), distance)
     const dx = tx * (step / distance)
     const dy = ty * (step / distance)
     // Keep room for a surrounding rank and the sprite above its feet at any viewport size.

@@ -1,4 +1,5 @@
-import { lands, races } from './content/races.ts'
+import { biomeFor, climateBands } from './content/biomes.ts'
+import { races } from './content/races.ts'
 import type { Level } from './world.ts'
 import './debug.css'
 
@@ -165,7 +166,9 @@ export function bindDebug(visible: boolean, {
   }
   biome.onclick = () => {
     const level = getLevel()
-    change({ race: level.race, biome: level.biome === 'grassland' ? 'inferno' : 'grassland' })
+    const bands = climateBands()
+    const next = bands[(bands.findIndex(profile => profile.id === level.biome) + 1) % bands.length]
+    change({ race: level.race, biome: next.id })
   }
 
   const seed = panel.querySelector<HTMLOutputElement>('#debug-seed')!
@@ -185,7 +188,7 @@ export function bindDebug(visible: boolean, {
     battle.hidden = !level
     if (!level) return
     race.querySelector('span')!.textContent = races[level.race].name
-    biome.querySelector('span')!.textContent = lands[level.biome]
+    biome.querySelector('span')!.textContent = biomeFor(level.biome).name
     input.value = String(level.number)
     input.setCustomValidity('')
     for (const button of steps) {

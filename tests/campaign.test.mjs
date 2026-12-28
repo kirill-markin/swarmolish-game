@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { campaignCodec } from '../src/campaign-codec.ts'
+import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
 import { readinessWarning } from '../src/battle-readiness.ts'
-import { decodeCampaignSave, freshCampaign, InvalidCampaignSave } from '../src/campaign-save.ts'
+import { freshCampaign, InvalidCampaignSave } from '../src/campaign-save.ts'
 import { unit, unitFor } from '../src/content/units.ts'
-import { battleBearings, battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
-import { createOpening } from '../src/generation/campaign-base.ts'
+import { battleBearings, createKingdom, frontier } from '../src/generation/campaign.ts'
+import { battlefield } from '../src/generation/level.ts'
+import { battleSetting, createOpening } from '../src/generation/campaign-base.ts'
+import { openingLevel } from '../src/generation/opening-level.ts'
 import { along, district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
 import { atlasWindow, fitAtlas, maxAtlasZoom, minAtlasZoom, previewFullZoom, previewRevealZoom, previewSwitchZoom,
   settlePreviewZoom, zoomAt, zoomTowardSettlement } from '../src/input/atlas.ts'
-import { adjustDebugPoints, armyFor, expeditionReady, hasPurchases, plans, siegeRecruit, upgradeTree, victoryPoints } from '../src/progression.ts'
+import { adjustDebugPoints, armyFor, openingMilestones, openingRecruited, plans, siegeRecruit, upgradeTree, victoryPoints } from '../src/progression.ts'
 import { prepareArmy } from '../src/upgrade-draft.ts'
 import { atlasGround } from '../src/rendering/atlas-ground.ts'
 import { atlasTileLevel, tileRange } from '../src/rendering/atlas-tiles.ts'
@@ -46,17 +50,18 @@ test('a single route through five battles opens into a choice of roads', () => {
 test('the fifth capture earns a siege recruit for free and keeps earlier purchases available', () => {
   const opening = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
   const engineer = { kind: 'unit', troop: unit.engineer }
-  assert.equal(siegeRecruit(4, opening), undefined)
-  assert.deepEqual(siegeRecruit(5, opening), engineer)
-  assert.equal(siegeRecruit(5, [...opening, engineer]), undefined)
-  assert.equal(siegeRecruit(6, [...opening, engineer]), undefined)
   for (const plan of Object.values(plans)) {
-    assert.equal(expeditionReady(armyFor(plan, opening.slice(0, 1)).roster), false)
-    assert.equal(expeditionReady(armyFor(plan, opening).roster), true)
+    const { catalog } = plan
+    assert.equal(siegeRecruit(catalog, 4, opening), undefined)
+    assert.deepEqual(siegeRecruit(catalog, 5, opening), engineer)
+    assert.equal(siegeRecruit(catalog, 5, [...opening, engineer]), undefined)
+    assert.equal(siegeRecruit(catalog, 6, [...opening, engineer]), undefined)
+    assert.equal(openingRecruited(plan, armyFor(plan, opening.slice(0, 1)).roster), false)
+    assert.equal(openingRecruited(plan, armyFor(plan, opening).roster), true)
     const bought = prepareArmy(plan, opening, 1, [engineer])
     assert.deepEqual(bought.selected, [engineer])
     assert.equal(bought.remaining, 0)
-    assert.equal(siegeRecruit(5, bought.draft), undefined)
+    assert.equal(siegeRecruit(catalog, 5, bought.draft), undefined)
   }
 })
 
@@ -82,9 +87,11 @@ test('old saves earn the same siege recruit with zero points and retain the unfi
       ...freshCampaign(seed, true), version, layout, runId: 'old-campaign', revision: 14,
       race, owned, lastVictory: owned.at(-1), battle, rewards: purchases,
     }
-    const restored = decodeCampaignSave(save)
-    assert.deepEqual(restored, { ...save, version: 3, rewards: [...purchases, engineer] })
-    assert.deepEqual(decodeCampaignSave(restored), restored)
+    const restored = campaignCodec.decode(normalizeLegacyCampaign(save)).campaign
+    assert.equal(restored.points, 0)
+    assert.deepEqual(restored.rewards, [...purchases, engineer])
+    assert.deepEqual(restored.battle, battle)
+    assert.deepEqual(campaignCodec.decode(campaignCodec.encode(restored)), { campaign: restored, rewrite: false })
 
     const plan = plans[race]
     const army = armyFor(plan, restored.rewards)
@@ -104,26 +111,22 @@ test('restoring an earned siege recruit works before its purchase prerequisite i
   const saved = freshCampaign(42, true)
   const world = createKingdom(saved.seed, 1)
   const owned = world.trail.map(({ col, row }) => ({ col, row }))
-  const restored = decodeCampaignSave({
-    ...saved, version: 1, runId: 'legacy-campaign', revision: 10,
-    race: 'humans', owned, battle: null, lastVictory: owned.at(-1),
-  })
-  assert.equal(restored.points, 1)
-  assert.deepEqual(restored.rewards, [{ kind: 'unit', troop: unit.engineer }])
-  assert.equal(expeditionReady(armyFor(plans.humans, restored.rewards).roster), true)
-  assert.equal(hasPurchases(restored.rewards), false)
-  assert.deepEqual(decodeCampaignSave(restored), restored)
-  const afterPurchase = decodeCampaignSave({
-    ...restored, rewards: [...restored.rewards, { kind: 'unit', troop: unit.infantry }],
-  })
-  assert.deepEqual(afterPurchase.rewards.map(reward => reward.troop), [unit.engineer, unit.infantry])
-  assert.equal(hasPurchases(afterPurchase.rewards), true)
-  assert.throws(() => decodeCampaignSave({
-    ...restored, owned: owned.slice(0, 4), lastVictory: owned[3],
-  }), InvalidCampaignSave)
-  assert.throws(() => decodeCampaignSave({
-    ...restored, rewards: [...restored.rewards, ...restored.rewards],
-  }), InvalidCampaignSave)
+  const progress = { ...saved, runId: 'legacy-campaign', revision: 10, battle: null }
+  for (const [race, id] of [['humans', 12834], ['demons', 32273]]) {
+    const before = campaignCodec.encode({ ...progress, race, owned: owned.slice(0, 4), lastVictory: owned[3] })
+    const after = { ...before, owned, lastVictory: owned.at(-1) }
+    assert.deepEqual(campaignCodec.decode(before).campaign.rewards, [])
+    assert.equal(campaignCodec.decode(before).campaign.openingMilestone, openingMilestones.factionChoice)
+    const { campaign: restored, rewrite } = campaignCodec.decode(after)
+    assert.equal(rewrite, true)
+    assert.equal(restored.points, 0)
+    assert.deepEqual(restored.rewards, [{ kind: 'unit', troop: unit.engineer }])
+    assert.equal(restored.openingMilestone, openingMilestones.expeditionAvailable)
+    const encoded = campaignCodec.encode(restored)
+    assert.deepEqual(encoded.rewards, [id])
+    assert.deepEqual(campaignCodec.decode(encoded), { campaign: restored, rewrite: false })
+    assert.throws(() => campaignCodec.decode({ ...encoded, rewards: [id, id] }), InvalidCampaignSave)
+  }
 })
 
 test('a kingdom of adjacent settlements has one dashed perimeter in the player color', () => {
@@ -519,14 +522,21 @@ test('the capital funds both first-expedition recruits for either faction', () =
   }
 })
 
+test('the campaign generator rejects an unsupported layout', () => {
+  for (const layout of [undefined, '2', 3]) assert.throws(() => createKingdom(42, layout), /Unknown campaign layout/)
+})
+
 test('regional maps mix riverside towns, pass forts and farms and keep the opening approachable', () => {
   for (const seed of [0, 42, 318, 0xffffffff]) {
     const world = createKingdom(seed, 2)
     const legacy = createKingdom(seed, 1)
     const opening = createOpening(seed)
-    assert.deepEqual(opening.capital, world.capital)
-    assert.deepEqual(battleBearings(opening, opening.capital), battleBearings(world, world.capital))
-    assert.deepEqual(battleBearings(opening, opening.capital), battleBearings(legacy, legacy.capital))
+    const battle = openingLevel(seed, battleSetting(opening, opening.capital))
+    for (const kingdom of [legacy, world]) {
+      assert.deepEqual(opening.capital, kingdom.capital)
+      assert.deepEqual(battleBearings(opening, opening.capital), battleBearings(kingdom, kingdom.capital))
+      assert.deepEqual(battle, battlefield(kingdom, kingdom.capital))
+    }
     const owned = new Map()
     for (const [i, site] of world.trail.entries()) {
       assert.deepEqual(frontier(world, owned), new Set([site.id]))

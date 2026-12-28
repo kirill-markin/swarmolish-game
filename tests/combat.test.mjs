@@ -4,9 +4,9 @@ import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { bombard } from '../src/content/bombard.ts'
 import { faction, guard, infantry, resolveGuard, settlementUnit, troop } from '../src/content/creatures.ts'
-import { unit } from '../src/content/units.ts'
+import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { abilities } from '../src/progression.ts'
+import { lastBlast } from '../src/content/battle-rules.ts'
 import { reach } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
 import { drawDamageNumbers } from '../src/rendering/numbers.ts'
@@ -18,6 +18,7 @@ import { atlasWidth, badgeSize, damageY } from '../src/rendering/sheet.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { unitPageHeight, unitPageWidth } from '../src/rendering/unit-sheet.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
+import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
@@ -293,7 +294,7 @@ test('guard heads fit their unit page and erasure frames clear bombard art', () 
   assert.ok(armor.u + directions * armor.width <= unitPageWidth)
   assert.ok(Math.max(unitPageWidth, unitPageHeight) <= 4096)
   for (let d = 0; d < directions; d++) {
-    const { u, v, size } = headFrame(2 * Math.PI * d / directions, 0, directions)
+    const { u, v, size } = headFrame(2 * Math.PI * d / directions, 0, 0, directions)
     assert.ok(u >= armor.u && u + size <= unitPageWidth)
     assert.ok(v >= armor.frames * armor.height && v + size <= unitPageHeight)
   }
@@ -307,7 +308,7 @@ test('guard heads fit their unit page and erasure frames clear bombard art', () 
 })
 
 test('strike rings clear death frames, the alternate keep rows and walls', () => {
-  const radii = [abilities.lastBlast.radius, guard.attacks[0].areaRadius, 30, 31, 32, bombard.blastRadius]
+  const radii = [lastBlast.radius, guard.attacks[0].areaRadius, 30, 31, 32, bombard.blastRadius]
   let end = infantryDeath.v + infantryDeath.height
   for (const radius of radii) {
     assert.ok(ringRow(radius) >= end)
@@ -564,7 +565,7 @@ function simulationWorker(t) {
   const bridge = `
     import { parentPort } from 'node:worker_threads'
     globalThis.self = globalThis
-    globalThis.postMessage = (snapshot, options) => parentPort.postMessage(snapshot, options.transfer)
+    globalThis.postMessage = (message, options) => parentPort.postMessage(message, options?.transfer)
     let tick
     globalThis.setInterval = callback => { tick = callback }
     await import('${url}')
@@ -584,14 +585,19 @@ function simulationWorker(t) {
   return { worker, next, recycle }
 }
 
-test('the worker delivers victory and a paused reset with all three buffers in flight', { timeout: 5000 }, async t => {
+test('the worker delivers victory, a paused reset and a mixed impact with all three buffers in flight', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const level = {
     ...post, buildings: [{ x: 0, y: 0, material: 'wood', maxHp: 1 }],
     guards: [{ x: -160, y: 0, creature: resolveGuard(1, 100, 26) }],
   }
+  const catalog = unitCatalogs.humans
+  const slots = [catalog.opening.frontline]
+  const input = resolveBattleInput(level, catalog, slots)
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.deepEqual(await next(), { type: 'defenses-ready' })
   worker.postMessage({ type: 'down', x: 100, y: 0 })
-  worker.postMessage({ type: 'load', sessionId: 7, level })
+  worker.postMessage({ type: 'load', sessionId: 7, level: input, paused: false })
   worker.postMessage({ type: 'down', x: 49, y: 0 })
   worker.postMessage({ type: 'stop' })
   worker.postMessage({ type: 'tick' })
@@ -610,7 +616,7 @@ test('the worker delivers victory and a paused reset with all three buffers in f
   assert.deepEqual(Array.from(win.deaths), [win.guards[0].x, win.guards[0].y, faction.enemy, win.tick, 0])
   assert.deepEqual([...win.deathPoses], [Math.fround(win.guards[0].facing), 0])
 
-  worker.postMessage({ type: 'load', sessionId: 8, level, paused: true })
+  worker.postMessage({ type: 'load', sessionId: 8, level: input, paused: true })
   worker.postMessage({ type: 'down', x: 49, y: 0 })
   worker.postMessage({ type: 'tick' })
   recycle(second)
@@ -630,6 +636,38 @@ test('the worker delivers victory and a paused reset with all three buffers in f
   assert.equal(resumed.tick, 1)
   assert.equal(resumed.count, 0)
   assert.ok(new Float32Array(resumed.data.buffer).every(value => value === 0))
+
+  recycle(reset)
+  recycle(resumed)
+  const mixed = {
+    ...settlementUnit('humans', unit.greatsword),
+    body: { ...guard.body, speed: 0 },
+    powers: [
+      { ...guard.attacks[0], damage: 1, impactTick: 2 },
+      { ...infantry.attacks[0], trigger: 24 },
+    ],
+  }
+  const mixedInput = resolveBattleInput({
+    ...level, buildings: [{ x: -220, y: 0, maxHp: 120 }], guards: [{ x: 0, y: 0, creature: mixed }],
+  }, catalog, slots)
+  worker.postMessage({ type: 'load', sessionId: 9, level: mixedInput, paused: false })
+  worker.postMessage({ type: 'down', x: 19, y: 0 })
+  worker.postMessage({ type: 'stop' })
+  worker.postMessage({ type: 'tick' })
+  const load = await next(), spawn = await next(), windup = await next()
+  assert.equal(windup.guards[0].attackTick, 0)
+  assert.equal(windup.powerImpacts, undefined)
+  for (let i = 0; i < 4; i++) worker.postMessage({ type: 'tick' })
+  recycle(load)
+  const switched = await next()
+  assert.equal(switched.tick, 5)
+  assert.equal(switched.guards[0].powerIndex, 1)
+  assert.deepEqual(switched.powerImpacts.map(({ kind, faction, tick }) => [kind, faction, tick]), [
+    ['forwardCircle', faction.enemy, 3],
+  ])
+  recycle(spawn)
+  recycle(windup)
+  recycle(switched)
 })
 
 test('a handbook pause finds the same wounded airborne troop after its packed slot moves', { timeout: 5000 }, async t => {
@@ -648,7 +686,10 @@ test('a handbook pause finds the same wounded airborne troop after its packed sl
     worker.postMessage({ type: 'stop' })
     return next()
   }
-  worker.postMessage({ type: 'load', sessionId: 9, level })
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.deepEqual(await next(), { type: 'defenses-ready' })
+  const input = resolveBattleInput(level, unitCatalogs.humans, level.roster)
+  worker.postMessage({ type: 'load', sessionId: 9, level: input, paused: false })
   recycle(await next())
   recycle(await brush(unit.worker, -210, 110))
   const visible = await brush(unit.greatswordElite, 0, 0)
@@ -699,7 +740,10 @@ test('handbook pauses confirm the latest requested frame with queued ticks and a
     towers: [{ x: 160, y: 120, kind: 'barracks', maxHp: 100 }],
     guards: [{ x: 160, y: 120, creature: guard, reserveFor: 0 }],
   }
-  worker.postMessage({ type: 'load', sessionId: 9, level, paused: true })
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.deepEqual(await next(), { type: 'defenses-ready' })
+  const input = resolveBattleInput(level, unitCatalogs.humans, [troop.infantry])
+  worker.postMessage({ type: 'load', sessionId: 9, level: input, paused: true })
   const initial = await next()
 
   worker.postMessage({ type: 'pause' })

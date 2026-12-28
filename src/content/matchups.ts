@@ -1,10 +1,10 @@
-import { bolt, outposts, type Material } from './buildings.ts'
+import { bolt, fireArrows } from './battle-rules.ts'
+import type { MaterialCombat, MaterialRecipe } from './materials.ts'
 import type { Attack, Body, Power } from './units.ts'
-import { abilities } from '../progression.ts'
 
 export type BodyClass = 'light' | 'armored'
-export type DamageTarget = BodyClass | Material | Readonly<{ wall: Material }>
-type Resistance = Readonly<Record<BodyClass | Material, number>>
+export type DamageTarget = BodyClass | MaterialCombat | Readonly<{ wall: MaterialCombat }>
+type Resistance = Readonly<Record<BodyClass | MaterialRecipe, number>>
 
 const matchups = {
   blade:   { light: 1,   armored: .5,   wood: 1,   brick: 0,    stone: 0 },
@@ -21,7 +21,7 @@ export type DamageModifiers = Readonly<{
   siegecraft?: boolean
   deadeye?: boolean
   fury?: boolean
-  barracks?: boolean
+  barracks?: number
 }>
 
 export function bodyClass(body: Body): BodyClass {
@@ -34,13 +34,14 @@ function wholeDamage(damage: number): number {
 
 // Damage before remaining HP, temporary shields and immunity.
 export function resolveDamage(attack: Attack, target: DamageTarget, modifiers: DamageModifiers): number {
-  const wall = typeof target === 'object'
+  const body = typeof target === 'string'
+  const wall = !body && 'wall' in target
   if (wall && attack.shape !== 'single') return 0
-  const body = target === 'light' || target === 'armored'
-  const matchup = matchups[attack.profile][wall ? target.wall : target]
+  const surface = body ? target : (wall ? target.wall : target).resistance
+  const matchup = attack.profile === undefined || surface === undefined ? 1 : matchups[attack.profile][surface]
   if (!matchup) return 0
   const base = wall && attack.shape === 'single' ? attack.wallDamage : attack.damage
-  const boosted = modifiers.barracks ? Math.round(base * outposts.barracks.support.scale) : base
+  const boosted = modifiers.barracks ? Math.round(base * modifiers.barracks) : base
   const bonus = body ? modifiers.deadeye && attack.shape === 'arrow' ? 2 : 1
     : !wall && modifiers.siegecraft ? 1.5 : 1
   return wholeDamage(boosted * matchup * bonus * (modifiers.fury ? 2 : 1))
@@ -50,11 +51,14 @@ export function resolveGarrisonDamage(target: BodyClass): number {
   return wholeDamage(bolt.damage * matchups.bow[target])
 }
 
-const fire = abilities.fireArrows
-const woodBurn = { duration: fire.pulses * fire.interval, damage: fire.damage, interval: fire.interval } as const
 export type ArrowBurn = Readonly<{ duration: number, damage: number, interval: number }>
 
 // Ignition is a separate effect from the direct arrow impact.
 export function fireArrowBurn(power: Power, target: DamageTarget, learned: boolean): ArrowBurn | undefined {
-  return learned && power.shape === 'arrow' && target === 'wood' ? woodBurn : undefined
+  if (!learned || power.shape !== 'arrow' || typeof target !== 'object' || 'wall' in target) return
+  const { ignition } = target
+  if (!ignition) return
+  const { pulses, interval, damage } = fireArrows
+  return { duration: Math.max(1, Math.round(pulses * ignition.pulseScale)) * interval,
+    damage: Math.max(1, Math.round(damage * ignition.damageScale)), interval }
 }

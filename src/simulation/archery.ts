@@ -1,11 +1,14 @@
-import { bolt, rampartHeight, type Garrison } from '../content/buildings.ts'
-import { radius, siteSpec, type Bolt, type Level, type Point } from '../world.ts'
+import { bolt } from '../content/battle-rules.ts'
+import type { Garrison } from '../content/buildings.ts'
+import type { BattleInput } from './battle-input.ts'
+import { radius } from '../world-core.ts'
+import type { Bolt, Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 
 type Post = Point & { target: number, garrison: Garrison, height: number, alive: () => boolean, manor: boolean, ready: number, suppressedUntil: number }
 
 export function createArchery(
-  level: Level, hp: readonly number[], wallHp: readonly number[], grid: ReturnType<typeof createGrid>,
+  level: BattleInput, hp: readonly number[], wallHp: readonly number[], grid: ReturnType<typeof createGrid>,
   leadDistance: (offset: number, flightTicks: number) => number, elevationOf: (offset: number) => number,
   reprisal: (site: number, tick: number) => boolean,
 ) {
@@ -17,10 +20,12 @@ export function createArchery(
     posts.push({ target, x: point.x, y: point.y, garrison, height, alive, manor, ready: 1 + posts.length * 11 % garrison.reloadTicks, suppressedUntil: 0 })
   }
   for (const [i, building] of [...level.buildings, ...level.towers].entries()) {
-    man(i, building, building.garrison, siteSpec(level, i).height, () => hp[i] > 0, level.buildings[i]?.kind === 'manor')
+    const { height, garrison, tactic } = level.sites[i]
+    man(i, building, garrison, height, () => hp[i] > 0, tactic === 'volley')
   }
-  for (const [i, wall] of (level.fort?.walls ?? []).entries()) {
-    man(hp.length + level.guards.length + i, wall, level.fort!.garrison, rampartHeight, () => wallHp[i] > 0, false)
+  if (level.fort && level.rampart) {
+    const { fort, rampart: { height, garrison } } = level
+    for (const [i, wall] of fort.walls.entries()) man(hp.length + level.guards.length + i, wall, garrison, height, () => wallHp[i] > 0, false)
   }
 
   function advance(tick: number, units: Float32Array, hurt: (i: number, x: number, y: number) => void): void {

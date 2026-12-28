@@ -163,7 +163,10 @@
     </dialog>
     <div id="cursor"></div>
     <p id="save-status" class="save-status panel" data-save-status role="status"></p>
-    <div id="error" role="alert" hidden></div>
+    <div id="error" hidden>
+      <div id="error-message" role="alert"></div>
+      <button id="retry-battle" class="panel" type="button" aria-describedby="error-message" hidden>Retry battle</button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

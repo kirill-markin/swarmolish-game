@@ -1,46 +1,113 @@
-import type { Material } from './content/buildings.ts'
+import type { CampaignProgress } from './campaign-codec.ts'
+import { lastBlast } from './content/battle-rules.ts'
 import { defenderUnit } from './content/creatures.ts'
-import { bodyClass, fireArrowBurn, resolveDamage, type BodyClass, type DamageModifiers } from './content/matchups.ts'
-import { races } from './content/races.ts'
-import { unitFor, unitOrder, type Power, type UnitId } from './content/units.ts'
-import { trainUnit, type armyFor } from './progression.ts'
-import { siteMaterial, type Level } from './world.ts'
+import { materialFor, type MaterialId } from './content/materials.ts'
+import { bodyClass, fireArrowBurn, resolveDamage, type BodyClass, type DamageModifiers, type DamageTarget } from './content/matchups.ts'
+import { unitCatalogs, unitFor, type Power, type UnitSlot } from './content/units.ts'
+import { armyFor, plans, siegeSpecialist } from './progression.ts'
+import { fortSpec, siteFootprint, siteMaterial, siteSpec, type Level, type Point } from './world.ts'
 
 const objectiveList = new Intl.ListFormat('en', { type: 'disjunction' })
 
-export function readinessWarning(level: Level, army: ReturnType<typeof armyFor>): string {
-  const { playerRace, roster, abilities, upgrades, spells } = army
-  const troops = roster.map(id => trainUnit(playerRace, id, upgrades))
-  // Last Blast can bypass material and body resistance if an infantry unit falls nearby.
-  if (abilities.has('lastBlast') && troops.some(({ line }) => line === 'infantry')) return ''
+type Army = ReturnType<typeof armyFor>
 
-  const damage: DamageModifiers = {
+function attackCoverage({ playerRace, roster, abilities, spells }: Army) {
+  const troops = roster.map(id => unitFor(playerRace, id))
+  const modifiers: DamageModifiers = {
     siegecraft: abilities.has('siegecraft'), deadeye: abilities.has('deadeye'), fury: spells.has('fury'),
   }
   const fire = abilities.has('fireArrows')
-  const objectives = new Map<Material | BodyClass, string>()
-  const names = races[level.race].buildings
+  function damages(power: Power, target: DamageTarget): boolean {
+    return power.shape !== 'heal' && (resolveDamage(power, target, modifiers) > 0 || fireArrowBurn(power, target, fire) !== undefined)
+  }
+  return { troops, damages }
+}
+
+export function restoredSiegeRecruit(level: Level, { race, rewards }: CampaignProgress) {
+  if (!race) return
+  const catalog = unitCatalogs[race]
+  const specialist = siegeSpecialist(catalog)
+  if (!specialist) return
+  const { troops, damages } = attackCoverage(armyFor(plans[race], rewards))
   const sites = [...level.buildings, ...level.towers]
-  sites.forEach(({ kind, maxHp }, index) => {
-    const material = siteMaterial(level, index)
-    const name = names[kind ?? (index < level.buildings.length ? 'keep' : 'bombard')]
-    if (maxHp > 0 && !objectives.has(material)) objectives.set(material, `${material} ${name}`)
+  const needsSiege = sites.some(({ maxHp }, index) => {
+    const material = materialFor(siteMaterial(level, index))
+    return maxHp > 0 && (material.resistance === 'brick' || material.resistance === 'stone')
+      && !troops.some(spec => spec.powers.some(power => damages(power, material)))
+      && specialist.powers.some(power => damages(power, material))
   })
-  for (const { reserveFor, creature } of level.guards) {
-    if (reserveFor !== undefined || creature.body.maxHp <= 0) continue
-    const spec = defenderUnit(creature, level.race)
-    const armor = bodyClass(spec.body)
-    if (!objectives.has(armor)) objectives.set(armor, `${armor} ${spec.name}`)
+  if (needsSiege) return { kind: 'unit', troop: specialist.slot } as const
+}
+
+export function readinessWarning(level: Level, army: Army): string {
+  const { playerRace, abilities } = army
+  const { troops, damages } = attackCoverage(army)
+  const sites = [...level.buildings, ...level.towers]
+  const guards = level.guards.map(({ creature }) => defenderUnit(creature, level.race))
+  const infantry = abilities.has('lastBlast') ? troops.filter(spec => spec.line === 'infantry') : []
+  const missing = new Map<UnitSlot | undefined, string[]>()
+  const warned = new Set<MaterialId | BodyClass>()
+  const { fort } = level
+
+  // Approximate where a defender can cause a blast using firing ranges and guard posts.
+  function blastCanReach(target: Point, size: number): boolean {
+    if (!infantry.length) return false
+    const reach = size + lastBlast.radius
+    const smallestInfantry = Math.min(...infantry.map(troop => troop.body.radius))
+    const distance = (point: Point) => Math.hypot(point.x - target.x, point.y - target.y)
+    if (sites.some((site, index) => {
+      if (site.maxHp <= 0) return false
+      const spec = siteSpec(level, index)
+      const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
+      const gap = distance(site)
+      if (garrison && gap <= garrison.range + reach
+        && garrison.range >= siteFootprint(site, spec).radius + smallestInfantry) return true
+      const battery = 'bombard' in spec ? spec.bombard : undefined
+      return battery && battery.damage > 0 && gap <= battery.range + reach + battery.blastRadius
+        && gap + reach + battery.blastRadius >= battery.minRange
+    })) return true
+    if (fort && fort.maxHp > 0 && level.buildings[fort.keep].maxHp > 0) {
+      const spec = fortSpec(level.race, fort, 'rampart')
+      const garrison = fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison
+      if (garrison && fort.walls.some(wall => distance(wall) <= garrison.range + reach)) return true
+    }
+    return level.guards.some((home, index) => {
+      const { reserveFor } = home
+      const { body, behavior, powers } = guards[index]
+      if (body.maxHp <= 0 || (reserveFor !== undefined && !(level.towers[reserveFor]?.maxHp > 0))) return false
+      const gap = distance(home)
+      return powers.some(power => {
+        if (power.shape === 'heal') return false
+        const range = power.shape === 'forwardCircle' ? (power.offset ?? power.areaRadius) + power.areaRadius
+          : body.radius + power.trigger
+        return infantry.some(troop => gap <= reach + behavior.leash + troop.body.radius + range
+          && resolveDamage(power, bodyClass(troop.body), {}) > 0)
+      })
+    })
   }
 
-  const missing = new Map<UnitId | undefined, string[]>()
-  for (const [target, name] of objectives) {
-    const canDamage = (power: Power) => power.shape !== 'heal' &&
-      (resolveDamage(power, target, damage) > 0 || fireArrowBurn(power, target, fire) !== undefined)
-    if (troops.some(spec => canDamage(spec.powers[0]))) continue
-    const recruit = unitOrder.find(id => canDamage(unitFor(playerRace, id).powers[0]))
+  function check(target: MaterialId | BodyClass, objective: Point, size: number, name: string) {
+    if (warned.has(target)) return
+    const surface = typeof target === 'number' ? materialFor(target) : target
+    const canDamage = (power: Power) => damages(power, surface)
+    if (troops.some(spec => spec.powers.some(canDamage)) || blastCanReach(objective, size)) return
+    warned.add(target)
+    const recruit = unitCatalogs[playerRace].order.find(spec => spec.powers.some(canDamage))?.slot
     missing.set(recruit, [...(missing.get(recruit) ?? []), `the ${name}`])
   }
+  sites.forEach((site, index) => {
+    if (site.maxHp <= 0) return
+    const material = siteMaterial(level, index)
+    const spec = siteSpec(level, index)
+    check(material, site, siteFootprint(site, spec).radius, `${materialFor(material).art} ${spec.name}`)
+  })
+  level.guards.forEach((home, index) => {
+    const { body, name } = guards[index]
+    if (home.reserveFor !== undefined || body.maxHp <= 0) return
+    const armor = bodyClass(body)
+    check(armor, home, body.radius, `${armor} ${name}`)
+  })
+
   return Array.from(missing, ([recruit, names]) =>
     `Your army can’t damage ${objectiveList.format(names)}.` +
     (recruit === undefined ? '' : ` Recruit ${unitFor(playerRace, recruit).name}.`)).join(' ')

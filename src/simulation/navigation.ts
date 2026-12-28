@@ -1,7 +1,48 @@
-import { bothElevations, cellAt, center, elevations, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, obstruction } from '../terrain.ts'
-import { radius, type Level, type Point } from '../world.ts'
+import { ground } from '../content/ground.ts'
+import { bothElevations, cellAt, center, distanceToSegmentSquared, elevations, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, obstruction } from '../terrain.ts'
+import { radius } from '../world-core.ts'
+import type { Level, Point } from '../world.ts'
+
+export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
 
 export type ActionRange = Readonly<{ min: number, max: number }>
+export type PostBounds = Readonly<{ home: Point, leash: number, right: number, top: number, bottom: number }>
+export type ActionRoute = Readonly<{ range: ActionRange, post?: PostBounds }>
+export type RouteRange = ActionRange | ActionRoute | undefined
+
+export function actionRouteKey(goal: Point, { range, post }: ActionRoute): string {
+  return `action/${goal.x}/${goal.y}/${range.min}/${range.max}`
+    + (post ? `/${post.home.x}/${post.home.y}/${post.leash}/${post.right}/${post.top}/${post.bottom}` : '')
+}
+
+export function withinPost(post: PostBounds, from: Point, x: number, y: number): boolean {
+  const { home, leash, right, top, bottom } = post
+  if (Math.abs(x) > right || y < top || y > bottom) return false
+  const stray = (x - home.x) ** 2 + (y - home.y) ** 2
+  return stray <= leash ** 2 || stray < (from.x - home.x) ** 2 + (from.y - home.y) ** 2
+}
+
+export function actionStep(from: Point, to: Point, goal: Point, { range, post }: ActionRoute): boolean {
+  if (post) {
+    if (!withinPost(post, from, to.x, to.y)) return false
+    const { home, leash } = post
+    if ((to.x - home.x) ** 2 + (to.y - home.y) ** 2 > leash ** 2
+      && (to.x - home.x) * (to.x - from.x) + (to.y - home.y) * (to.y - from.y) > 0) return false
+  }
+  const dx = from.x - goal.x, dy = from.y - goal.y, min = range.min ** 2
+  // Until a bow clears its inner range, its movement must take it away from the target.
+  return dx * dx + dy * dy < min
+    ? dx * (to.x - from.x) + dy * (to.y - from.y) >= 0
+    : distanceToSegmentSquared(goal, from, to) >= min - 1e-8
+}
+
+export function actionPosition(from: Point, goal: Point, range: ActionRange): Point {
+  const dx = from.x - goal.x, dy = from.y - goal.y
+  const distance = Math.hypot(dx, dy)
+  if (!distance || distance >= range.min) return attackPosition(from, goal, range)
+  const inner = (range.min + Math.min(0.01, (range.max - range.min) / 2)) / distance
+  return { x: goal.x + dx * inner, y: goal.y + dy * inner }
+}
 
 export function inRange(from: Point, goal: Point, { min, max }: ActionRange): boolean {
   const squared = (from.x - goal.x) ** 2 + (from.y - goal.y) ** 2
@@ -20,11 +61,46 @@ export function retreatAxis(from: number, to: number, min: number, max: number):
   return (to < min && to < from) || (to > max && to > from) ? from : to
 }
 
-type Field = { next: Int32Array, stops: ReadonlyMap<number, Point>, goal: Point }
+type RouteField = { next: Int32Array, stops: ReadonlyMap<number, Point> }
+type Field = RouteField & { goal: Point }
 
 type LandingPoints = { firing: Point[], dry: Point[] }
 type LandingBand = LandingPoints & { nearby: Map<string, LandingPoints> }
+type LandingPass = { band: LandingBand, next: number, stalled: Set<string> }
 export type Landing = Readonly<{ point: Point, firing: boolean }>
+
+export function landingSearch() {
+  return {
+    cursor: 0, stalled: 0, closest: Infinity,
+    rejected: undefined as { point: Point, until: number } | undefined,
+    pass: undefined as LandingPass | undefined,
+  }
+}
+
+type LandingSearch = ReturnType<typeof landingSearch>
+
+const landingStallTicks = 4
+const landingRetryTicks = 20
+
+export function blockedLanding(
+  search: LandingSearch, previous: Point | undefined, point: Point, distance: number, tick: number,
+): boolean {
+  if (point !== previous || distance < search.closest - 1e-4) {
+    search.closest = distance
+    search.stalled = 0
+    return false
+  }
+  if (++search.stalled < landingStallTicks) return false
+  search.rejected = { point, until: tick + landingRetryTicks }
+  return true
+}
+
+function landingFree(search: LandingSearch, tick: number, free: (x: number, y: number) => boolean): (x: number, y: number) => boolean {
+  const rejected = search.rejected
+  return rejected && tick < rejected.until
+    ? (x, y) => Math.hypot(x - rejected.point.x, y - rejected.point.y) > 1e-4 && free(x, y)
+    : free
+}
 
 const landingStep = tile / 2
 // A retained point, seven direct candidates and two twelve-point grid batches fit in 32 occupancy checks.
@@ -44,6 +120,21 @@ function openLanding(points: readonly Point[], nearby: readonly Point[], tick: n
   return undefined
 }
 
+const dryLandingBatch = 16
+
+function ringPoint(index: number, x: number, y: number): Point {
+  const ring = Math.ceil((Math.sqrt(index + 1) - 1) / 2)
+  if (!ring) return { x, y }
+  const side = 2 * ring
+  const offset = index - (side - 1) ** 2
+  const along = (offset % side - ring) * landingStep
+  const edge = ring * landingStep
+  if (offset < side) return { x: x + along, y: y - edge }
+  if (offset < 2 * side) return { x: x + edge, y: y + along }
+  if (offset < 3 * side) return { x: x - along, y: y + edge }
+  return { x: x - edge, y: y - along }
+}
+
 type SegmentClear = (x: number, y: number, goal: Point, size: number) => boolean
 type RouteGeometry = Readonly<{
   clear: SegmentClear
@@ -51,11 +142,12 @@ type RouteGeometry = Readonly<{
   visible: (goal: Point, x: number, y: number) => boolean
 }>
 
-function terrainRoutes(level: Level, points: readonly Point[] | undefined, clearTerrain: SegmentClear, geometry: RouteGeometry | undefined) {
+function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined, clearTerrain: SegmentClear, geometry: RouteGeometry | undefined) {
   const { width, height, terrain } = level
   const cols = width / tile
+  let points = terrainPoints
   const fields = new Map<number, Map<string, Field>>()
-  const footprints = new Map<number, NonNullable<Level['terrain']>['cells']>()
+  const grids = new Map<number, { centers: readonly Point[], cells: NonNullable<Level['terrain']>['cells'] }>()
   const clear: SegmentClear = geometry
     ? (x, y, goal, size) => geometry.clear(x, y, goal, size) && clearTerrain(x, y, goal, size)
     : clearTerrain
@@ -73,24 +165,33 @@ function terrainRoutes(level: Level, points: readonly Point[] | undefined, clear
     return nearby
   }
 
+  function routeGrid(size: number) {
+    const cached = grids.get(size)
+    if (cached) return cached
+    const centers = points ??= Array.from({ length: cols * height / tile }, (_, i) => center(level, i))
+    const cells = terrain && size <= radius && !geometry ? terrain.cells : centers.map(({ x, y }, i) =>
+      obstruction(level, x, y, size) || geometry?.blocked(x, y, size) ? ground.mountain : terrain?.cells[i] ?? ground.grass)
+    const grid = { centers, cells }
+    grids.set(size, grid)
+    return grid
+  }
+
   function reachableApproach(
-    x: number, y: number, goal: Point, size: number, range: ActionRange | undefined,
+    x: number, y: number, goal: Point, size: number, query: RouteRange,
   ): Point | undefined {
-    if (clear(x, y, goal, size)) return goal
-    if (!terrain || !points) return undefined
+    const action = query && 'range' in query ? query : undefined
+    const range = query && 'range' in query ? query.range : query
+    if (!action && clear(x, y, goal, size)) return goal
+    if (!terrain && !action) return undefined
     const start = { x, y }
+    const step = (from: Point, to: Point) => (!action || actionStep(from, to, goal, action)) && clear(from.x, from.y, to, size)
     if (range) {
-      const stop = attackPosition(start, goal, range)
-      if (stop !== start && clear(x, y, stop, size) && (!geometry || geometry.visible(goal, stop.x, stop.y))) return stop
+      const stop = action ? actionPosition(start, goal, range) : attackPosition(start, goal, range)
+      if ((stop !== start || action) && (!action || (!obstruction(level, stop.x, stop.y, size) && inRange(stop, goal, range)))
+        && step(start, stop) && (!geometry || geometry.visible(goal, stop.x, stop.y))) return stop
     }
-    let cells = footprints.get(size)
-    if (!cells) {
-      cells = size <= radius && !geometry ? terrain.cells : terrain.cells.map((ground, i) => {
-        const { x, y } = points[i]
-        return obstruction(level, x, y, size) || geometry?.blocked(x, y, size) ? 'mountain' : ground
-      })
-      footprints.set(size, cells)
-    }
+    if (!terrain && (!Number.isInteger(cols) || height % tile)) return undefined
+    const { centers, cells } = routeGrid(size)
     let routesByGoal = fields.get(size)
     if (!routesByGoal) {
       routesByGoal = new Map()
@@ -98,7 +199,9 @@ function terrainRoutes(level: Level, points: readonly Point[] | undefined, clear
     }
     const destination = cellAt(level, goal.x, goal.y)
     const source = cellAt(level, x, y)
-    const key = range ? `${destination}/${range.min}/${range.max}`
+    const post = action?.post
+    const key = action ? actionRouteKey(goal, action)
+      : range ? `${destination}/${range.min}/${range.max}`
       : geometry ? `${goal.x}/${goal.y}` : String(destination)
     let field = routesByGoal.get(key)
     const stop = field?.stops.get(source)
@@ -114,53 +217,98 @@ function terrainRoutes(level: Level, points: readonly Point[] | undefined, clear
         for (let row = top; row <= bottom; row++) {
           for (let col = left; col <= right; col++) {
             const i = row * cols + col
-            const p = points[i]
+            const p = centers[i]
             if (!elevations(cells[i]) || (p.x - goal.x) ** 2 + (p.y - goal.y) ** 2 > extent ** 2) continue
-            const stop = attackPosition(p, goal, range)
-            if (firing(stop, goal, range) && clear(p.x, p.y, stop, size)) stops.set(i, stop)
+            const stop = action ? actionPosition(p, goal, range) : attackPosition(p, goal, range)
+            if (firing(stop, goal, range) && (!post || withinPost(post, post.home, stop.x, stop.y))
+              && (!action || !obstruction(level, stop.x, stop.y, size)) && step(p, stop)) stops.set(i, stop)
           }
         }
       } else if (geometry) {
         for (const i of nearbyCells(destination)) {
-          const p = points[i]
+          const p = centers[i]
           if (elevations(cells[i]) && clear(p.x, p.y, goal, size)) stops.set(i, goal)
         }
       }
-      field = { next: routes(cols, cells, range || geometry ? [...stops.keys()] : destination), stops, goal: { ...goal } }
+      const moves = action && ((from: number, to: number) => step(centers[from], centers[to]))
+      field = { next: routes(cols, cells, range || geometry ? [...stops.keys()] : destination, moves), stops, goal: { ...goal } }
       if (!routesByGoal.has(key) && routesByGoal.size === 32) routesByGoal.delete(routesByGoal.keys().next().value!)
       routesByGoal.set(key, field)
     }
-    let i = source
-    if (field.next[i] < 0) {
-      if (!geometry) return undefined
-      // A walkable position can share a tile with a blocked center.
-      let nearest = Infinity
-      for (const neighbor of nearbyCells(source)) {
-        const p = points[neighbor]
-        const distance = (x - p.x) ** 2 + (y - p.y) ** 2
-        if (field.next[neighbor] < 0 || distance >= nearest || !clear(x, y, p, size)) continue
-        i = neighbor
-        nearest = distance
+    return followRoute(start, source, centers, field, step, point => !geometry || !range || firing(point, goal, range), action)
+  }
+
+  function routeToEntries(
+    entries: readonly Point[], exterior: (point: Point) => boolean, size: number, goal: Point, action: ActionRoute,
+  ): (x: number, y: number) => Point | undefined {
+    if (!entries.length || (!terrain && (!Number.isInteger(cols) || height % tile))) return () => undefined
+    const { centers, cells } = routeGrid(size)
+    const step = (from: Point, to: Point) => actionStep(from, to, goal, action) && clear(from.x, from.y, to, size)
+    const stops = new Map<number, Point>()
+    // Keep the exact fine-mesh endpoint, which may sit between terrain tile centers.
+    for (const entry of entries) {
+      for (const i of nearbyCells(cellAt(level, entry.x, entry.y))) {
+        const p = centers[i]
+        if (!elevations(cells[i]) || !exterior(p) || !step(p, entry)) continue
+        const current = stops.get(i)
+        if (!current || (p.x - entry.x) ** 2 + (p.y - entry.y) ** 2 < (p.x - current.x) ** 2 + (p.y - current.y) ** 2) {
+          stops.set(i, entry)
+        }
       }
-      if (field.next[i] < 0) return undefined
     }
-    for (let step = 0; step < 5; step++) {
-      const next = field.next[i]
-      if (next < 0 || next === i || !clear(x, y, points[next], size)) break
-      i = next
+    const next = routes(cols, cells, [...stops.keys()], (from, to) => exterior(centers[from]) && step(centers[from], centers[to]))
+    const field = { next, stops }
+    return (x, y) => followRoute({ x, y }, cellAt(level, x, y), centers, field, step, () => true, action)
+  }
+
+  function followRoute(
+    start: Point, source: number, centers: readonly Point[], field: RouteField, step: (from: Point, to: Point) => boolean,
+    validStop: (point: Point) => boolean, action: ActionRoute | undefined,
+  ): Point | undefined {
+    const { x, y } = start
+    const { next, stops } = field
+    function follow(from: number): Point | undefined {
+      let i = from
+      if (next[i] < 0 || !centers[i]) return undefined
+      for (let lookahead = 0; lookahead < 5; lookahead++) {
+        const neighbor = next[i]
+        if (neighbor < 0 || neighbor === i || !step(start, centers[neighbor])) break
+        i = neighbor
+      }
+      const end = stops.get(i)
+      if (end && step(start, end) && validStop(end)) return end
+      const waypoint = centers[i]
+      if (action && waypoint.x === x && waypoint.y === y) return undefined
+      return (!geometry && !action) || step(start, waypoint) ? waypoint : undefined
     }
-    const end = field.stops.get(i)
-    if (end && clear(x, y, end, size) && (!geometry || !range || firing(end, goal, range))) return end
-    const waypoint = points[i]
-    return !geometry || clear(x, y, waypoint, size) ? waypoint : undefined
+
+    const waypoint = follow(source)
+    if (waypoint || (!action && (!geometry || field.next[source] >= 0))) return waypoint
+    // A walkable position can share a tile with a blocked center.
+    let nearest = Infinity
+    let best: Point | undefined
+    let bestIndex = source
+    for (const neighbor of nearbyCells(source)) {
+      if (neighbor === source) continue
+      const p = centers[neighbor]
+      const distance = (x - p.x) ** 2 + (y - p.y) ** 2
+      if (distance >= nearest || !step(start, p)) continue
+      if (field.next[neighbor] < 0) continue
+      const candidate = action ? follow(neighbor) : p
+      if (!candidate) continue
+      nearest = distance
+      best = candidate
+      bestIndex = neighbor
+    }
+    return action ? best : follow(bestIndex)
   }
 
   function invalidate(): void {
     fields.clear()
-    footprints.clear()
+    grids.clear()
   }
 
-  return { reachableApproach, invalidate }
+  return { reachableApproach, routeToEntries, invalidate }
 }
 
 export function navigation(
@@ -240,7 +388,8 @@ export function navigation(
   }
 
   function landingSite(
-    x: number, y: number, goal: Point, range: ActionRange, size: number, tick: number, free: (x: number, y: number) => boolean,
+    x: number, y: number, goal: Point, range: ActionRange, size: number, tick: number,
+    free: (x: number, y: number) => boolean,
   ): Point | undefined {
     const band = landingBand(goal, range, size)
     if (!band.firing.length && !band.dry.length) return undefined
@@ -309,22 +458,72 @@ export function navigation(
 
   function flightLanding(
     x: number, y: number, goal: Point, range: ActionRange, size: number, tick: number,
-    previous: Landing | undefined, free: (x: number, y: number) => boolean,
+    previous: Landing | undefined, free: (x: number, y: number) => boolean, search?: LandingSearch,
   ): Landing | undefined {
+    const available = search ? landingFree(search, tick, free) : free
     const firing = (point: Point) => inRange(point, goal, range) && visible(goal, point.x, point.y)
+    const nearby = (point: Point) => Math.max(Math.abs(point.x - goal.x), Math.abs(point.y - goal.y)) < range.max + tile + landingStep
     if (previous) {
       const { point } = previous
-      const nearby = Math.max(Math.abs(point.x - goal.x), Math.abs(point.y - goal.y)) < range.max + tile + landingStep
-      if ((previous.firing ? firing(point) : nearby) && ground(point.x, point.y, size) && free(point.x, point.y)) return previous
+      if ((previous.firing ? firing(point) : nearby(point)) && ground(point.x, point.y, size) && available(point.x, point.y)) return previous
     }
 
     const dx = x - goal.x, dy = y - goal.y
     const distance = Math.hypot(dx, dy)
-    if (distance > range.max) return undefined
-    const direct = distance > 0 && directLanding(goal, range, size, dx / distance, dy / distance, tick, free)
+    if (distance > range.max && !search?.rejected) return undefined
+    if (search?.rejected) {
+      const pass = search.pass ??= { band: landingBand(goal, range, size), next: 0, stalled: new Set<string>() }
+      const { band } = pass
+      if (tick < search.rejected.until) pass.stalled.add(`${search.rejected.point.x}/${search.rejected.point.y}`)
+      const freeInPass = (x: number, y: number) => !pass.stalled.has(`${x}/${y}`) && available(x, y)
+      const end = band.firing.length + band.dry.length
+      // Keep the candidate order for the pass even when the target moves. Recheck each pad against the current target.
+      const stop = Math.min(end, pass.next + 2 * rotatingChecks)
+      while (pass.next < stop) {
+        const index = pass.next++
+        const point = band.firing[index] ?? band.dry[index - band.firing.length]
+        const canFire = firing(point)
+        if ((canFire || (index >= band.firing.length && nearby(point))) && ground(point.x, point.y, size)
+          && freeInPass(point.x, point.y)) return { point, firing: canFire }
+      }
+      if (pass.next < end) return undefined
+      search.pass = undefined
+      const direct = distance > 0 && directLanding(goal, range, size, dx / distance, dy / distance, tick, freeInPass)
+      return direct ? { point: direct, firing: true } : undefined
+    }
+    const direct = distance > 0 && directLanding(goal, range, size, dx / distance, dy / distance, tick, available)
     if (direct) return { point: direct, firing: true }
-    const point = landingSite(x, y, goal, range, size, tick, free)
+    const point = landingSite(x, y, goal, range, size, tick, available)
     if (point) return { point, firing: firing(point) }
+    return undefined
+  }
+
+  function dryLanding(
+    x: number, y: number, anchor: Point, size: number, tick: number, search: LandingSearch,
+    previous: Landing | undefined, free: (x: number, y: number) => boolean,
+  ): Landing | undefined {
+    const available = landingFree(search, tick, free)
+    const legal = (point: Point) => ground(point.x, point.y, size) && available(point.x, point.y)
+    if (previous && legal(previous.point)) return previous
+    const here = { x, y }
+    const close = legal(here) ? here : legal(anchor) ? anchor : undefined
+    if (close) return { point: close, firing: false }
+
+    const col = Math.round((anchor.x + width / 2) / landingStep)
+    const row = Math.round((anchor.y + height / 2) / landingStep)
+    const outer = Math.max(col, landingCols - 1 - col, row, landingRows - 1 - row)
+    const local = (2 * Math.min(outer, 8) + 1) ** 2
+    const distant = (2 * outer + 1) ** 2 - local
+    const startX = col * landingStep - width / 2, startY = row * landingStep - height / 2
+    // Revisit nearby ground as troops move while extending the search across the rest of the map.
+    for (let i = 0; i < dryLandingBatch; i++) {
+      const probe = search.cursor++
+      const nearby = ringPoint(probe % local, startX, startY)
+      if (legal(nearby)) return { point: nearby, firing: false }
+      if (!distant) continue
+      const farther = ringPoint(local + probe % distant, startX, startY)
+      if (legal(farther)) return { point: farther, firing: false }
+    }
     return undefined
   }
 
@@ -337,5 +536,7 @@ export function navigation(
     return terrainRoutes(level, points, clear, geometry)
   }
 
-  return { approach, routesAround, pace, landingSite, flightLanding, clearLandings, clear }
+  return { approach, reachableApproach, routesAround, pace, landingSite, flightLanding, dryLanding, clearLandings, clear }
 }
+
+export const coincidentRetreatTurns = [...turns, [0, 1], [0, -1], ...turns.map(([cos, sin]) => [-cos, -sin])]

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { biomeId } from '../src/content/biomes.ts'
+import { ground } from '../src/content/ground.ts'
 import { bolt } from '../src/content/buildings.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
@@ -9,7 +11,7 @@ import { siteSpec, stride } from '../src/world.ts'
 
 const flat = {
   seed: 1, version: 1, number: 12, width: 648, height: 480,
-  race: 'humans', playerRace: 'humans', biome: 'grassland', buildings: [], towers: [], guards: [],
+  race: 'humans', playerRace: 'humans', biome: biomeId.grassland, buildings: [], towers: [], guards: [],
 }
 
 function post(id, x = 0, y = 0) {
@@ -54,7 +56,7 @@ test('an airborne Kite cannot hide a grounded ally at the Peasant flank', () => 
   defender.creature.body = { ...defender.creature.body, radius: 4.5 }
   const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
     const { x, y } = center(flat, index)
-    return x === 18 && y === -6 ? 'water' : 'grass'
+    return x === 18 && y === -6 ? ground.water : ground.grass
   })
   for (const support of [false, true]) {
     const horde = createHorde({ ...flat, guards: [defender], terrain: { cells, trail: [] } }, 1)
@@ -110,7 +112,7 @@ test('a tracked bolt follows its airborne target through a rampart, and pierce n
   const creature = { ...wing, behavior: { ...wing.behavior, aggro: 0, leash: 200 } }
   const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
     const { x, y } = center(flat, index)
-    return x >= -18 && x <= 42 && y < 0 ? 'water' : 'grass'
+    return x >= -18 && x <= 42 && y < 0 ? ground.water : ground.grass
   })
   for (const walled of [false, true]) {
     const horde = createHorde({
@@ -276,7 +278,7 @@ test('garrison aim leads a road runner through the end of an Ashbow slow', () =>
   }
   const building = { x: -100, y: 0, kind: 'hut', maxHp: 1000, garrison: { range: 300, reloadTicks: 27, shots: 1 } }
   const terrain = {
-    cells: Array(flat.width * flat.height / tile ** 2).fill('grass'),
+    cells: Array(flat.width * flat.height / tile ** 2).fill(ground.grass),
     trail: Array.from({ length: 31 }, (_, i) => ({ x: (i - 15) * tile, y: 0 })),
   }
   const horde = createHorde({
@@ -305,7 +307,7 @@ test('garrison aim leads a road runner through the end of an Ashbow slow', () =>
 test('garrison bolts lead a hasted Archangel at flight pace and hit only their forecast layer', () => {
   const building = { x: -120, y: 0, kind: 'hut', maxHp: 1000, garrison: { range: 300, reloadTicks: 10, shots: 1 } }
   const terrain = {
-    cells: Array(flat.width * flat.height / tile ** 2).fill('grass'),
+    cells: Array(flat.width * flat.height / tile ** 2).fill(ground.grass),
     trail: Array.from({ length: 31 }, (_, i) => ({ x: (i - 15) * tile, y: 0 })),
   }
   const horde = createHorde({ ...flat, buildings: [building], terrain, spells: new Set(['haste']) }, 1)
@@ -313,8 +315,8 @@ test('garrison bolts lead a hasted Archangel at flight pace and hit only their f
   spawn(horde, unit.greatswordElite, 130)
   horde.cast('haste')
   const launch = until(horde, 2, frame => frame.bolts.length > 0)
-  const [ground] = launch.bolts
-  assert.equal(ground.elevation, undefined)
+  const [groundBolt] = launch.bolts
+  assert.equal(groundBolt.elevation, undefined)
   const volley = launch.tick + building.garrison.reloadTicks
   const before = until(horde, volley, frame => frame.tick === volley - 1)
   horde.advance()
@@ -323,9 +325,9 @@ test('garrison bolts lead a hasted Archangel at flight pace and hit only their f
   const lead = angel.body.speed * 1.5 * bolt.flightTicks
   assert.ok(Math.abs(air.toX - (before.data[0] - lead)) < .001)
 
-  const beforeGround = until(horde, bolt.flightTicks, frame => frame.tick === ground.impact - 1)
+  const beforeGround = until(horde, bolt.flightTicks, frame => frame.tick === groundBolt.impact - 1)
   assert.deepEqual(beforeGround.airborne, [0])
-  assert.ok(Math.abs(beforeGround.data[0] - ground.toX) < .001)
+  assert.ok(Math.abs(beforeGround.data[0] - groundBolt.toX) < .001)
   horde.advance()
   assert.equal(horde.snapshot().damage.length, 0)
   const hit = until(horde, bolt.flightTicks, frame => frame.tick === air.impact)

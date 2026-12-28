@@ -1,35 +1,18 @@
-import type { Biome, Race } from './content/races.ts'
+import type { Biome } from './content/biomes.ts'
+import type { Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Spell } from './progression.ts'
 import type { Fort } from './fort.ts'
-import { fortifications, outpostSpec, strongholds, type Fortification, type Garrison, type Material, type Outpost, type Stronghold } from './content/buildings.ts'
+import { buildingCatalogs, buildingFor, type BuildingId, type BuildingSpec, type Fortification, type Garrison, type Outpost, type OutpostSpec, type Stronghold, type StrongholdSpec } from './content/buildings.ts'
+import { materialId, type MaterialId } from './content/materials.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
-import type { Attack, Movement, UnitId } from './content/units.ts'
+import type { UnitSlot } from './content/units.ts'
 
-export const stepMs = 1000 / 30
-export const radius = infantry.body.radius
-export const eraserRadius = 7.5 * radius
-export const troopSpacing = 2 * radius + 0.25
-export const towerRadius = strongholds.keep.radius
-export const projection = 0.72
-export const stride = 6
-export const passTicks = 5
-// A negative crossing distance marks a single archer running through the ranks.
-export const crossingTicks = (distance: number) => distance < 0 ? Math.ceil(-distance / 3.5) : passTicks
-// Paired units walk opposite half circles around the midpoint.
-export function passOffset(angle: number, distance: number, age: number, axis: 0 | 1): number {
-  const facing = angle - axis * Math.PI / 2
-  const progress = Math.min(1, age / crossingTicks(distance))
-  if (distance < 0) return distance * (1 - progress) * Math.cos(facing)
-  const turn = Math.PI * progress
-  return -distance / 2 * (Math.cos(facing) + Math.cos(facing + turn))
-}
+import { keepOverhang, projection, productionDoor } from './world-core.ts'
 
-export function passingPosition(data: Float32Array, i: number, axis: 0 | 1, tick: number): number {
-  const age = tick + data[i + 4] + 1
-  return data[i + axis] + passOffset(data[i + 2], data[i + 3], age, axis)
-}
+export * from './world-core.ts'
 
+export const towerRadius = buildingCatalogs.humans.legacy.strongholds.keep.radius
 export const swingTicks = infantry.attacks[0].ticks
 
 export type Point = { x: number, y: number }
@@ -40,7 +23,7 @@ export type Snapshot = {
   tick: number
   hits: number
   count: number
-  // Per soldier: x, y, facing angle, run phase, attack tick, UnitId.
+  // Per soldier: x, y, facing angle, run phase, attack tick, faction-local unit slot.
   // Outside attacks (attack tick -1), a negative run phase is the negated tick when the unit stopped.
   // While passing, attack tick is -1 minus the start tick and run phase holds the crossing distance.
   data: Float32Array<ArrayBuffer>
@@ -49,12 +32,21 @@ export type Snapshot = {
 export type View = { w: number, h: number, cx: number, cy: number }
 
 // World coordinates are relative to the center of the map, before projection.
-export type Site = Readonly<Point & { maxHp: number, garrison?: Garrison, material?: Material }>
-export type Building = Site & { readonly kind?: Stronghold } // A keep unless specified.
-export type Tower = Site & { readonly kind?: Outpost } // A bombard tower unless specified.
-type LevelFort = Fort & { readonly materials?: Readonly<Record<Fortification, Material>> }
+const legacyMaterials = { wood: materialId.wood, brick: materialId.brick, stone: materialId.stone } as const
+type RecordedMaterial = MaterialId | keyof typeof legacyMaterials
+type SiteFootprint = Readonly<{ radius: number, height: number }>
+export type Site = Readonly<Point & { maxHp: number, footprint?: SiteFootprint, garrison?: Garrison, material?: RecordedMaterial }>
+type SiteIdentity<Legacy> = Readonly<{ buildingId: BuildingId, kind?: never } | { buildingId?: never, kind?: Legacy }>
+export type Building = Site & SiteIdentity<Stronghold>
+export type Tower = Site & SiteIdentity<Outpost>
+type LevelFort = Fort & Readonly<{
+  buildingIds?: Readonly<Record<Fortification, BuildingId>>
+  materials?: Readonly<Partial<Record<Fortification, RecordedMaterial>>>
+}>
+export type DefenderTuning = Readonly<{ maxHp: number, damage: number, areaRadius: number | null }>
 export type GuardHome = Readonly<Point & {
   creature: Guard | SettlementUnit
+  tuning?: DefenderTuning
   reserveFor?: number // Production site index in Level.towers.
   patrol?: readonly [Point, Point]
 }>
@@ -68,34 +60,77 @@ export type Level = Readonly<{
   height: number
   terrain?: Terrain
   playerRace?: Race // Omit to use the original human brush and training bonuses.
-  roster?: readonly UnitId[]
+  roster?: readonly UnitSlot[]
   abilities?: ReadonlySet<Ability>
   spells?: ReadonlySet<Spell>
   upgrades?: Ranks
   fort?: LevelFort
   buildings: readonly Building[]
   towers: readonly Tower[]
+  // A resolved roster owns its producer links. Indexed by tower, with zero for towers without reserves.
+  reserveTicks?: readonly number[]
   guards: readonly GuardHome[]
 }>
 
+function strongholdSpec(recordedRace: Race | undefined, building: Building): StrongholdSpec {
+  const race = recordedRace ?? 'humans'
+  const spec = building.buildingId === undefined ? buildingCatalogs[race].legacy.strongholds[building.kind ?? 'keep']
+    : buildingFor(race, building.buildingId)
+  if (!spec || !('durability' in spec)) throw new RangeError(`Invalid ${race} stronghold ${building.buildingId ?? building.kind}`)
+  return spec
+}
+
+export function towerSpec(recordedRace: Race | undefined, tower: Tower): OutpostSpec {
+  const race = recordedRace ?? 'humans'
+  const spec = tower.buildingId === undefined ? buildingCatalogs[race].legacy.outposts[tower.kind ?? 'bombard']
+    : buildingFor(race, tower.buildingId)
+  if (!spec || !('maxHp' in spec)) throw new RangeError(`Invalid ${race} outpost ${tower.buildingId ?? tower.kind}`)
+  return spec
+}
+
 // Index keeps first, then towers, as in GameSnapshot.hp.
-export function siteSpec({ buildings, towers }: Pick<Level, 'buildings' | 'towers'>, index: number) {
-  return index < buildings.length ? strongholds[buildings[index].kind ?? 'keep']
-    : outpostSpec(towers[index - buildings.length].kind)
+type Sites = Pick<Level, 'buildings' | 'towers'> & Partial<Pick<Level, 'race'>>
+export function siteSpec({ buildings, towers, race }: Sites, index: number) {
+  return index < buildings.length ? strongholdSpec(race, buildings[index])
+    : towerSpec(race, towers[index - buildings.length])
 }
 
-export function recruitDoor(tower: Tower, size: number): Point {
-  return { x: tower.x, y: tower.y + outpostSpec(tower.kind).radius + size + 1 }
+export function siteFootprint(site: Site, spec: SiteFootprint): SiteFootprint {
+  return site.footprint ?? spec
 }
 
-export function siteMaterial(level: Pick<Level, 'buildings' | 'towers'>, index: number): Material {
+export function recruitDoor(race: Race, tower: Tower, size: number): Point {
+  return productionDoor(tower, siteFootprint(tower, towerSpec(race, tower)).radius, size)
+}
+
+export function fortSpec<K extends Fortification>(recordedRace: Race | undefined, fort: LevelFort, kind: K):
+  Extract<BuildingSpec, { art: K }> {
+  const race = recordedRace ?? 'humans'
+  const id = fort.buildingIds?.[kind]
+  if (fort.buildingIds && id === undefined) throw new RangeError(`Missing ${race} ${kind} ID`)
+  const spec = id === undefined ? buildingCatalogs[race].legacy.fortifications[kind] : buildingFor(race, id)
+  if (spec.art !== kind) {
+    throw new RangeError(`Invalid ${race} ${kind} ${id}`)
+  }
+  return spec as Extract<BuildingSpec, { art: K }>
+}
+
+function recordedMaterial(material: RecordedMaterial): MaterialId {
+  if (typeof material === 'number') return material
+  if (!Object.hasOwn(legacyMaterials, material)) throw new RangeError(`Unknown legacy material ${material}`)
+  return legacyMaterials[material]
+}
+
+export function siteMaterial(level: Sites, index: number): MaterialId {
   const { buildings, towers } = level
   const site = index < buildings.length ? buildings[index] : towers[index - buildings.length]
-  return site.material ?? siteSpec(level, index).material
+  return site.material === undefined ? siteSpec(level, index).legacyMaterial : recordedMaterial(site.material)
 }
 
-export function fortMaterial(fort: LevelFort, kind: Fortification): Material {
-  return fort.materials?.[kind] ?? fortifications[kind].material
+export function fortMaterial(race: Race, fort: LevelFort, kind: Fortification): MaterialId {
+  const spec = fortSpec(race, fort, kind)
+  const material = fort.materials?.[kind]
+  return material === undefined ? spec.legacyMaterial : recordedMaterial(material)
 }
 
 export type GuardSnapshot = Readonly<Point & {
@@ -106,22 +141,9 @@ export type GuardSnapshot = Readonly<Point & {
   runPhase: number // -1 at rest, otherwise distance along the walk cycle.
   // -1 outside a strike, otherwise 0 through ticks - 1 including recovery.
   attackTick: number
+  powerIndex?: number // Catalog index of the animated action, zero when omitted.
   airborne?: boolean
 }>
-
-export function guardStrike({ x, y, facing }: Point & { facing: number }, attack: Extract<Attack, { shape: 'forwardCircle' }>): Point {
-  const offset = attack.offset ?? attack.areaRadius
-  return { x: x + Math.cos(facing) * offset, y: y + Math.sin(facing) * offset }
-}
-
-export const deathStride = 5
-export const deathPoseStride = 2
-export const maxDeaths = 128
-export const deathTicks = 18
-export const vanishTicks = 18
-export const effectTicks = 12
-export const damageTicks = 20
-export const deflectionTicks = 12
 
 export type Damage = Readonly<Point & {
   tick: number
@@ -130,11 +152,8 @@ export type Damage = Readonly<Point & {
   flash?: Faction
   kind: 'melee' | 'arrow' | 'fire' | 'blast' | 'sappers' | 'incoming'
 }>
-export type Erasure = Readonly<Point & { facing: number, kind: UnitId, tick: number, elevation?: number }>
+export type Erasure = Readonly<Point & { facing: number, kind: UnitSlot, tick: number, elevation?: number }>
 
-export function unitElevation(movement: Movement | undefined, airborne: boolean | undefined): number {
-  return airborne && movement?.kind === 'flight' ? movement.altitude : 0
-}
 export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers' | 'rush' | 'cover' | 'disrupt' | 'expose', tick: number }>
 
 export type Deflection = Readonly<Point & { tick: number, ricochet?: number, elevation?: number }>
@@ -143,8 +162,12 @@ export type SiteEffect = Readonly<{ site: number, until: number } & (
   | { kind: 'cinders', point: Point }
   | { kind: 'ward' | 'charge', guard: number }
 )>
+export type PowerImpact = Readonly<Point & {
+  kind: 'forwardCircle', tick: number, faction: Faction, feetY: number, radius: number, upfield: boolean, elevation?: number
+}>
+
 export type Shell = Readonly<Point & { tower: number, impact: number }>
-export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction, elevation?: number }>
+export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction, sourceElevation?: number, elevation?: number }>
 export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, impact: number, elevation?: number }>
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 export type Heal = Readonly<{ hospital: number, guard: number, tick: number }>
@@ -161,10 +184,8 @@ export type ImpactCounts = {
   collapse: number
 }
 
-export type Tool = UnitId | 'eraser'
-export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'resume' } | { type: 'pause', request?: number, troop?: number } | Recycle | { type: 'load', sessionId: number, level: Level, paused?: boolean }
-export type InspectedTroop = Readonly<{ tool: UnitId, hp: number, airborne: boolean }>
-
+export type Tool = UnitSlot | 'eraser'
+export type InspectedTroop = Readonly<{ tool: UnitSlot, hp: number, airborne: boolean }>
 export type GameSnapshot = Snapshot & {
   sessionId: number
   pauseRequest?: number
@@ -172,23 +193,26 @@ export type GameSnapshot = Snapshot & {
   troopIds?: Int32Array // Battle-local identities in packed troop order.
   impacts: Readonly<ImpactCounts>
   castAt: Readonly<Partial<Record<Spell, number>>>
-  spawnReadyAt?: Readonly<Partial<Record<UnitId, number>>>
+  spawnReadyAt?: Readonly<Partial<Record<UnitSlot, number>>>
   // Keeps followed by all towers, including zeroes for destroyed buildings.
   hp: readonly number[]
   burning: readonly number[] // Remaining fire ticks in building order.
   repairBudget: readonly number[] // Remaining repair allowance in building order.
-  repairs: readonly Repair[] // Latest pulse. Workshop indexes Level.towers, target indexes hp.
+  repairs: readonly Repair[] // Latest pulse. Workshop is the repair source in Level.towers. Target indexes hp.
   wallHp: readonly number[]
   guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.
-  heals: readonly Heal[] // Latest pulse. Hospital indexes Level.towers.
+  heals: readonly Heal[] // Latest pulse. Hospital is the healing source in Level.towers.
   training: readonly number[] // Ticks until ready, -1 if the exit is blocked, zero for inactive slots.
-  // Optional for recorded battles. The attack tick refers to powers[0].
+  // Without a power index, the attack tick refers to powers[0].
+  playerPowerIndices?: Readonly<Partial<Record<number, number>>> // Data offset to catalog power index.
+  // Optional for recorded battles.
   unitSpecs?: Readonly<{
-    player: Readonly<Record<UnitId, BattleUnit>>
+    player: Readonly<Partial<Record<UnitSlot, BattleUnit>>>
     settlement: readonly SettlementUnit[]
   }>
   airborne?: readonly number[] // Offsets into data.
   unitHeals?: readonly Readonly<Point & { tick: number, amount: number, faction: Faction }>[]
+  powerImpacts?: readonly PowerImpact[]
   arrows: readonly Arrow[]
   bolts: readonly Bolt[] // Enemy arrows, earliest impact first.
   effects: readonly CombatEffect[]
@@ -200,17 +224,10 @@ export type GameSnapshot = Snapshot & {
   rosterRevision: number // Advance on troop removal, even if a spawn restores count.
   // Oldest first, age < deathTicks. Each entry is x, y, faction, tick, explosion flag.
   deaths: Float64Array
-  deathUnits?: Int32Array // One per death. Player unit ID or settlement spec index, by faction.
+  deathUnits?: Int32Array // One per death. Player unit slot or settlement spec index, by faction.
   deathPoses?: Float32Array<ArrayBuffer> // Facing in radians and elevation per death.
   erasures: readonly Erasure[]
 }
-
-export function isVictory({ hp, guards }: Pick<GameSnapshot, 'hp' | 'guards'>): boolean {
-  return hp.every(value => value === 0) && guards.every(g => g.hp === 0)
-}
-
-// Logical pixels above the playable ground for the roof and health bar.
-export const keepOverhang = 40
 
 // Keep the opening arena in view on desktop and a playable sprite size on small screens.
 export function cameraFrame(width: number, height: number, level: Level, northOverhang?: number) {

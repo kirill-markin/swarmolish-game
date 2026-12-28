@@ -1,34 +1,38 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { outpostSpec, outposts, recruitAt } from '../src/content/buildings.ts'
+import { biomeId } from '../src/content/biomes.ts'
+import { buildingCatalogs, recruitAt, supportRange } from '../src/content/buildings.ts'
 import { defender, defenderUnit, infantry } from '../src/content/creatures.ts'
-import { greatswords, unitFor, unitOrder } from '../src/content/units.ts'
+import { grounds } from '../src/content/ground.ts'
+import { materialId } from '../src/content/materials.ts'
+import { unitCatalogs, unitFor } from '../src/content/units.ts'
 import { enclose, moatGeometry, span } from '../src/fort.ts'
-import { battleBearings, battlefield, createKingdom } from '../src/generation/campaign.ts'
-import { generateLevel } from '../src/generation/level.ts'
+import { battleBearings, createKingdom } from '../src/generation/campaign.ts'
+import { battlefield, generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { supportRange, supportingTower } from '../src/simulation/support.ts'
-import { cameraFrame, fortMaterial, isVictory, levelViewport, projection, radius, siteMaterial, siteSpec, towerRadius } from '../src/world.ts'
+import { supportingTower } from '../src/simulation/support.ts'
+import { cameraFrame, fortMaterial, fortSpec, isVictory, levelViewport, projection, radius, siteMaterial, siteSpec, towerRadius, towerSpec } from '../src/world.ts'
 
 const seeds = [0, 1, 42, 0x12345678, 0xffffffff]
+const { outposts } = buildingCatalogs.humans.legacy
 const screens = [[1440, 900], [1280, 720], [681, 481], [375, 812], [320, 568], [640, 320], [320, 180]]
 
 test('the opening isolates each new defense before combining them at the peaks', () => {
   for (const seed of seeds) {
     const first = generateLevel(seed, 1)
-    assert.deepEqual(first.buildings.map(({ x, y, kind, maxHp, material }) => ({ x, y, kind, maxHp, material })),
-      [{ x: 0, y: 0, kind: 'hut', maxHp: 2000, material: 'wood' }])
+    assert.deepEqual(first.buildings.map(({ x, y, buildingId, maxHp, material }) => ({ x, y, buildingId, maxHp, material })),
+      [{ x: 0, y: 0, buildingId: buildingCatalogs.humans.strongholds.hut[0].contentId, maxHp: 2000, material: materialId.wood }])
     assert.deepEqual(first.towers, [])
     const levels = Array.from({ length: 10 }, (_, i) => generateLevel(seed, i + 1))
     assert.deepEqual(levels.slice(0, 6).map(l => [l.buildings.length, l.guards.filter(g => g.reserveFor === undefined).length, !!l.fort]), [
       [1, 0, false], [1, 1, false], [1, 1, true], [2, 0, false], [3, 5, true], [2, 1, false],
     ])
-    const opponents = levels.slice(0, 5).map(l => new Set(l.buildings.map(b => b.kind)))
+    const opponents = levels.slice(0, 5).map(l => new Set(l.buildings.map((_, i) => siteSpec(l, i).art)))
     assert.deepEqual(opponents.slice(0, 4), [new Set(['hut']), new Set(['hut']), new Set(['manor']), new Set(['manor'])])
     assert.ok(opponents[4].has('keep'))
     assert.ok(levels.every(l => [...l.buildings, ...l.towers].every(site => site.garrison)))
     const outskirts = ['watchtower', 'hospital', 'house', 'mill']
-    const kinds = levels.map(l => l.towers.map(t => t.kind ?? 'bombard').filter(kind => !outskirts.includes(kind)))
+    const kinds = levels.map(l => l.towers.map(t => towerSpec(l.race, t).art).filter(kind => !outskirts.includes(kind)))
     assert.deepEqual(kinds.slice(0, 9), [[], [], [], ['bombard'], ['bombard'], [], [], ['barracks'], ['bombard', 'workshop']])
     assert.ok(levels.slice(0, 6).every(l => !l.fort?.moat))
     assert.ok(['left', 'right'].includes(levels[6].fort.moat))
@@ -39,8 +43,8 @@ test('the opening isolates each new defense before combining them at the peaks',
 })
 
 test('a breather with a secondary abbey wards its lone starting guard even at campaign junctions', () => {
-  const levels = [generateLevel(1, 6, { race: 'humans', biome: 'grassland' }),
-    generateLevel(1, 6, { race: 'demons', biome: 'inferno' })]
+  const levels = [generateLevel(1, 6, { race: 'humans', biome: biomeId.grassland }),
+    generateLevel(1, 6, { race: 'demons', biome: biomeId.inferno })]
   for (const [worldSeed, layout, col, row, roads] of [[17, 1, 2, 2, 4], [17, 2, 10, 0, 3], [301, 2, 18, 0, 3]]) {
     const world = createKingdom(worldSeed, layout)
     const site = world.at(col, row)
@@ -49,7 +53,7 @@ test('a breather with a secondary abbey wards its lone starting guard even at ca
     levels.push(battlefield(world, site))
   }
   for (const level of levels) {
-    const abbey = level.buildings.findIndex(building => building.kind === 'abbey')
+    const abbey = level.buildings.findIndex((_, i) => siteSpec(level, i).tactic === 'ward')
     assert.ok(abbey >= 0)
     assert.equal(level.guards.filter(g => g.reserveFor === undefined).length, 1)
     const [guard] = level.guards
@@ -62,52 +66,72 @@ test('a breather with a secondary abbey wards its lone starting guard even at ca
 })
 
 test('both factions upgrade watchtowers and ramparts without closing the gate', () => {
-  for (const [race, biome] of [['humans', 'grassland'], ['demons', 'inferno']]) {
+  const { wood, brick, stone } = materialId
+  for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
     const levels = [3, 5, 7, 15].map(n => generateLevel(42, n, { race, biome }))
-    const watchtowers = levels.map(level => level.towers.find(t => t.kind === 'watchtower'))
-    assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [['wood', 1024], ['wood', 1024], ['brick', 1152], ['stone', 1280]])
-    assert.deepEqual(levels.map(({ buildings, fort }) => buildings[fort.keep].material), ['wood', 'wood', 'stone', 'stone'])
-    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'rampart')), ['wood', 'brick', 'brick', 'stone'])
-    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'gate')), ['wood', 'wood', 'brick', 'stone'])
+    const watchtowers = levels.map(level => level.towers.find(t => towerSpec(race, t).art === 'watchtower'))
+    assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [[wood, 1024], [wood, 1024], [brick, 1152], [stone, 1280]])
+    assert.deepEqual(levels.map(({ buildings, fort }) => buildings[fort.keep].material), [wood, wood, stone, stone])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(race, fort, 'rampart')), [wood, brick, brick, stone])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(race, fort, 'gate')), [wood, wood, brick, stone])
     for (const { buildings, fort } of levels) {
       const keep = buildings[fort.keep]
+      for (const kind of ['rampart', 'gate']) {
+        assert.equal(fort.buildingIds[kind], buildingCatalogs[race].fortifications[kind][0].contentId)
+        assert.equal(fortSpec(race, fort, kind).art, kind)
+      }
       const old = enclose(keep, fort.keep, fort.gate.x - keep.x, fort.maxHp)
       assert.deepEqual(fort.gate, old.gate)
       assert.deepEqual(fort.walls, old.walls)
       assert.equal(Math.abs(fort.gate.x - keep.x), span)
-      assert.equal(fortMaterial(old, 'rampart'), 'stone')
-      assert.equal(fortMaterial(old, 'gate'), 'stone')
+      assert.equal(fortMaterial(race, old, 'rampart'), stone)
+      assert.equal(fortMaterial(race, old, 'gate'), stone)
+      const recorded = { ...old, materials: { rampart: 'brick', gate: 'wood' } }
+      assert.equal(fortMaterial(race, recorded, 'rampart'), brick)
+      assert.equal(fortMaterial(race, recorded, 'gate'), wood)
     }
   }
   const old = {
     buildings: [{ x: -90, y: 0, maxHp: 2000, kind: 'hut' }, { x: 90, y: 0, maxHp: 7200 }],
-    towers: [{ x: -90, y: 100, maxHp: 640, kind: 'house' }, { x: 90, y: 100, maxHp: 1440 }],
+    towers: [
+      { x: -90, y: 100, maxHp: 640, kind: 'house' },
+      { x: 90, y: 100, maxHp: 1440 },
+      { x: 200, y: 100, maxHp: 1152, kind: 'watchtower', material: 'brick' },
+    ],
   }
-  assert.deepEqual([0, 1, 2, 3].map(i => siteMaterial(old, i)), ['wood', 'stone', 'wood', 'stone'])
+  assert.deepEqual([0, 1, 2, 3, 4].map(i => siteMaterial(old, i)), [wood, stone, wood, stone, brick])
 })
 
 test('homelands introduce both races before seeded excursions in both directions', () => {
-  const setting = level => [level.race, level.biome].join('/')
+  const { grassland, inferno } = biomeId
+  const setting = ({ race, biome }) => [race, biome]
   const opening = [1, 3, 5, 6].map(n => setting(generateLevel(42, n)))
-  assert.deepEqual(opening, ['humans/grassland', 'demons/inferno', 'demons/inferno', 'humans/grassland'])
-  const late = new Set(Array.from({ length: 40 }, (_, i) => setting(generateLevel(42, 11 + i))))
-  assert.deepEqual(late, new Set(['humans/grassland', 'humans/inferno', 'demons/grassland', 'demons/inferno']))
+  assert.deepEqual(opening, [['humans', grassland], ['demons', inferno], ['demons', inferno], ['humans', grassland]])
+  const late = new Set(Array.from({ length: 40 }, (_, i) => JSON.stringify(setting(generateLevel(42, 11 + i)))))
+  const expected = ['humans', 'demons'].flatMap(race => [grassland, inferno].map(biome => JSON.stringify([race, biome])))
+  assert.deepEqual(late, new Set(expected))
 })
 
 test('changing occupants keeps terrain and sites fixed, changing land keeps the army and roads', () => {
   const demons = generateLevel(42, 5)
-  const humans = generateLevel(42, 5, { race: 'humans', biome: 'inferno' })
-  const away = generateLevel(42, 5, { race: 'demons', biome: 'grassland' })
+  const humans = generateLevel(42, 5, { race: 'humans', biome: biomeId.inferno })
+  const away = generateLevel(42, 5, { race: 'demons', biome: biomeId.grassland })
+  const home = generateLevel(42, 5, { race: 'humans', biome: biomeId.grassland })
+  assert.deepEqual(home.terrain, away.terrain)
   assert.deepEqual(demons.terrain, humans.terrain)
-  assert.deepEqual(demons.buildings, humans.buildings)
-  assert.deepEqual(demons.towers, humans.towers)
+  const geometry = sites => sites.map(({ buildingId, ...site }) => site)
+  assert.deepEqual(geometry(demons.buildings), geometry(humans.buildings))
+  assert.deepEqual(geometry(demons.towers), geometry(humans.towers))
+  assert.notDeepEqual(demons.buildings.map(site => site.buildingId), humans.buildings.map(site => site.buildingId))
+  assert.notDeepEqual(demons.fort.buildingIds, humans.fort.buildingIds)
   assert.deepEqual(demons.guards, away.guards)
   assert.deepEqual(demons.terrain.trail, away.terrain.trail)
-  assert.notDeepEqual(demons.terrain.cells, away.terrain.cells)
+  const roles = level => level.terrain.cells.map(cell => grounds[cell].sketch)
+  assert.notDeepEqual(roles(demons), roles(away))
   for (const level of [humans, demons]) {
     const [elite, veteran, recruit] = level.guards.map(g => g.creature)
     assert.deepEqual([elite.appearance.tier, veteran.appearance.tier, recruit.appearance.tier], [2, 1, 0])
-    for (const [tier, id] of greatswords.entries()) {
+    for (const [tier, id] of unitCatalogs[level.race].guards.entries()) {
       const current = level.guards[2 - tier].creature
       const legacy = defender(level.race, tier, current.body.maxHp, current.powers[0].damage, 29)
       assert.equal(current.id, id)
@@ -118,7 +142,7 @@ test('changing occupants keeps terrain and sites fixed, changing land keeps the 
   assert.equal(angel.movement.kind, 'flight')
   assert.equal(angel.powers[0].shape, 'single')
   assert.equal(knight.movement.kind, 'mounted')
-  assert.ok(knight.powers[0].offset > knight.powers[0].areaRadius)
+  assert.deepEqual([knight.powers[0].areaRadius, knight.powers[0].offset], [26, 40])
   assert.equal(squire.movement.kind, 'ground')
   const [sovereign, hellguard, hornSquire] = demons.guards.map(g => g.creature)
   const [duel, counter, sweep] = [sovereign, hellguard, hornSquire].map(unit => unit.powers[0])
@@ -127,6 +151,11 @@ test('changing occupants keeps terrain and sites fixed, changing land keeps the 
   assert.equal(counter.shape, 'forwardCircle')
   assert.equal(counter.counter, 2)
   assert.ok(counter.offset > sweep.areaRadius)
+  assert.ok(counter.areaRadius < sweep.areaRadius)
+  const late = [12, 19, 40].map(n => generateLevel(42, n, { race: 'demons', biome: biomeId.inferno }))
+  const lateCounters = late.map(level => level.guards.find(({ creature }) => creature.id === hellguard.id))
+  assert.ok(lateCounters.every(home => home && home.creature.powers[0].offset === counter.offset))
+  assert.ok(new Set(lateCounters.map(home => home.tuning.areaRadius)).size > 1)
   assert.equal(duel.shape, 'single')
   assert.equal(duel.profile, 'duel')
   assert.ok(duel.impactTick > sweep.impactTick)
@@ -153,8 +182,8 @@ test('generated bridges and dry flanks accept infantry', () => {
   }
 })
 
-test('generated sites field the entire shared roster for either faction', () => {
-  for (const [race, biome] of [['humans', 'grassland'], ['demons', 'inferno']]) {
+test('generated sites deploy the troops assigned to defensive roles for either faction', () => {
+  for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
     const seen = new Set()
     for (const n of [2, 5, 6, 7, 8, 9, 11, 13, 14, 16, 17, 21, 22, 24]) {
       const level = generateLevel(0, n, { race, biome })
@@ -168,17 +197,25 @@ test('generated sites field the entire shared roster for either faction', () => 
         assert.equal(end.unitSpecs.settlement[i].name, unitFor(race, id).name)
         assert.ok(end.guards[i].hp > 0)
         if (home.reserveFor !== undefined) {
-          const { kind } = level.towers[home.reserveFor]
-          assert.equal(id, recruitAt(kind, n))
+          const spec = towerSpec(race, level.towers[home.reserveFor])
+          assert.equal(id, recruitAt(spec, n, race))
           assert.deepEqual(home.creature.body, unitFor(race, id).body)
           assert.equal(start.guards[i].hp, 0)
-          assert.equal(end.guards[i].spawnedAt, outpostSpec(kind).recruit.ticks)
+          assert.equal(end.guards[i].spawnedAt, spec.recruit.ticks)
           assert.equal(end.training[i], 0)
         }
         seen.add(id)
       }
     }
-    assert.deepEqual(seen, new Set(unitOrder))
+    const { guards, content } = unitCatalogs[race]
+    const assigned = new Set(guards)
+    for (const spec of Object.values(buildingCatalogs[race].outposts).flat()) {
+      for (const { unitId } of spec.recruit?.ranks ?? []) {
+        const unit = content.get(unitId)
+        if (unit?.status === 'active') assigned.add(unit.unit.slot)
+      }
+    }
+    assert.deepEqual(seen, assigned)
   }
 })
 
@@ -225,10 +262,13 @@ function checkLayout(level) {
     }
   }
   const hp = [...buildings, ...towers].map(b => b.maxHp)
-  for (const [i, { kind }] of towers.entries()) {
-    assert.equal(guards.filter(g => g.reserveFor === i).length, Number(recruitAt(kind, level.number) !== undefined))
-    if (kind === 'workshop') assert.ok(buildings.some(b => supportingTower(level, hp, kind, b) === i))
-    if (kind === 'arsenal') assert.ok(guards.some(g => g.reserveFor === undefined && supportingTower(level, hp, kind, g) === i))
+  for (const [i, tower] of towers.entries()) {
+    const spec = towerSpec(level.race, tower)
+    assert.equal(guards.filter(g => g.reserveFor === i).length, Number(recruitAt(spec, level.number, level.race) !== undefined))
+    if (spec.support?.kind === 'repair') assert.ok(buildings.some(b => supportingTower(level, hp, 'repair', b)?.index === i))
+    if (spec.support?.kind === 'recovery') {
+      assert.ok(guards.some(g => g.reserveFor === undefined && supportingTower(level, hp, 'recovery', g)?.index === i))
+    }
   }
   const active = guards.filter(g => g.reserveFor === undefined)
   assert.ok(active.length <= 7 && active.length <= 2 * buildings.length)
@@ -322,9 +362,9 @@ test('target HP including one deployment rises, dips and reaches higher peaks un
 test('late maps vary moat coverage and support combinations at the same difficulty', () => {
   const moats = new Set(), combinations = new Set()
   for (let seed = 0; seed < 100; seed++) {
-    const { fort, towers } = generateLevel(seed, 100)
+    const { fort, towers, race } = generateLevel(seed, 100)
     moats.add(fort?.moat)
-    combinations.add(towers.filter(t => t.kind).map(t => t.kind).sort().join())
+    combinations.add(towers.map(t => towerSpec(race, t).art).filter(job => job !== 'bombard').sort().join())
   }
   assert.deepEqual(moats, new Set([undefined, 'full', 'left', 'right']))
   assert.ok(combinations.size >= 3)

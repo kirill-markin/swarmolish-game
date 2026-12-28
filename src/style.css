@@ -195,6 +195,8 @@ body:has(dialog[open]) > #save-status { display: none; }
   to { transform: scale(1.35); opacity: 0; }
 }
 #error { position: fixed; z-index: 4; inset: 30% 10% auto; pointer-events: none; padding: 24px; background: #302633; font-size: 24px; }
+#retry-battle { margin-top: 12px; padding: 0 14px; }
+#retry-battle[hidden] { display: none; }
 @media (max-width: 1100px), (max-height: 480px) {
   body { --gear-size: 44px; }
   header { gap: 11px; inset: 12px 14px auto; }
@@ -460,7 +462,7 @@ body:has(#campaign:not([hidden])) #save-status {
 #opening h2 { font-size: clamp(26px, 5vw, 46px); }
 #opening { width: min(380px, 100vw - 20px); }
 #opening .victory-actions { margin-top: 16px; }
-#opening-reset[hidden] { display: none; }
+#opening-reset[hidden], #reset-progress[hidden] { display: none; }
 #opening-reset { margin-top: 12px; width: 100%; color: #ffb1a4; }
 #opening #error { position: static; margin-top: 16px; padding: 0; background: none; overflow-wrap: anywhere; }
 #opening .victory-actions { display: flex; align-items: center; gap: 16px; }

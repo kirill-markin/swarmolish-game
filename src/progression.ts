@@ -1,4 +1,4 @@
-import { unit, unitFor, unitOrder, type Power, type UnitId } from './content/units.ts'
+import { actionFrame, unitCatalogs, type Power, type PowerList, type UnitCatalog, type UnitDefinition, type UnitSlot } from './content/units.ts'
 import type { Race } from './content/races.ts'
 import type { Location } from './generation/campaign.ts'
 
@@ -11,86 +11,111 @@ export const rangeBonus = (rank: number) => 8 * rank
 export const marchBonus = (rank: number) => 8 * rank
 export const blockPercent = (rank: number) => 10 * rank
 
-export const baseRanks = { swords: 0, shields: 0, volley: 0, longbows: 0, march: 0 } as const
-export type Upgrade = keyof typeof baseRanks
-export type Ranks = Readonly<Record<Upgrade, number>>
+// Content IDs stay with the purchase across renames and prerequisite changes.
+export const upgradeIds = {
+  swords: 52603,
+  shields: 40183,
+  volley: 24718,
+  longbows: 57092,
+  march: 7816,
+}
 
-export const abilities = {
-  fireArrows: { damage: 8, interval: 10, pulses: 6 },
-  lastBlast: { damage: 12, radius: 26 },
+export type Upgrade = keyof typeof upgradeIds
+export type Ranks = Readonly<Record<Upgrade, number>>
+export const baseRanks: Ranks = { swords: 0, shields: 0, volley: 0, longbows: 0, march: 0 }
+
+export const abilityIds = {
+  shieldWall: 25986,
+  fireArrows: 48135,
+  multishot: 15739,
+  lastBlast: 32671,
+  sappers: 6360,
+  deadeye: 46105,
+  siegecraft: 55521,
+  reserves: 36287,
 } as const
-export type Ability = keyof typeof abilities | 'shieldWall' | 'multishot' | 'sappers' | 'deadeye' | 'siegecraft' | 'reserves'
-export type Spell = 'haste' | 'aegis' | 'fury'
-export const duration = 4
-export const cooldown = 20
+export type Ability = keyof typeof abilityIds
+export const spellIds = {
+  haste: 39246,
+  aegis: 13289,
+  fury: 31964,
+} as const
+export type Spell = keyof typeof spellIds
+export { cooldown, duration } from './content/battle-rules.ts'
 
 export type Reward =
-  | { kind: 'unit', troop: UnitId }
+  | { kind: 'unit', troop: UnitSlot }
   | { kind: 'ability', id: Ability }
   | { kind: 'training', id: Upgrade }
   | { kind: 'spell', id: Spell }
 export type Rewards = readonly Reward[]
-export type Roster = readonly UnitId[]
+export const openingMilestones = { factionChoice: 0, factionLocked: 1, expeditionAvailable: 2 } as const
+export type OpeningMilestone = typeof openingMilestones[keyof typeof openingMilestones]
+export type Roster = readonly UnitSlot[]
 type Node = Readonly<{ reward: Reward, children: readonly Node[], branch?: string }>
-export type ArmyPlan = Readonly<{ race: Race, root: Node }>
+export type ArmyPlan = Readonly<{ race: Race, catalog: UnitCatalog, root: Node }>
 
 const skill = (id: Ability, ...children: Node[]): Node => ({ reward: { kind: 'ability', id }, children })
 const train = (id: Upgrade, ...children: Node[]): Node => ({ reward: { kind: 'training', id }, children })
 const spell = (id: Spell, ...children: Node[]): Node => ({ reward: { kind: 'spell', id }, children })
 
-function recruitParent(race: Race, id: UnitId): UnitId | null {
-  if (id === unit.worker) return null
-  if (id === unit.infantry) return unit.worker
-  if (id === unit.archer) return unit.infantry
-  if (id === unit.legendary) return unit.greatswordElite
-  if (id === unit.greatsword) return unit.infantryElite
-  // The first two points go toward a frontline and ranged support.
-  if (id === unit.infantryVeteran) return unit.archer
-  return unitFor(race, id).previousRank ?? unit.archer
+const branches: Record<Race, readonly Node[]> = {
+  humans: [
+    { ...skill('shieldWall', train('shields', skill('lastBlast')), train('swords', skill('sappers'))), branch: 'Infantry training' },
+    { ...skill('fireArrows', train('volley', skill('multishot')), train('longbows', skill('deadeye'))), branch: 'Ranged training' },
+    { ...skill('reserves', train('march', skill('siegecraft'))), branch: 'Army training' },
+    { ...spell('haste', spell('aegis')), branch: 'Spells' },
+  ],
+  demons: [
+    { ...skill('lastBlast', skill('sappers', train('swords')), skill('shieldWall', train('shields'))), branch: 'Infantry training' },
+    { ...skill('multishot', skill('deadeye', train('longbows')), skill('fireArrows', train('volley'))), branch: 'Ranged training' },
+    { ...train('march', skill('siegecraft', skill('reserves'))), branch: 'Army training' },
+    { ...spell('fury', spell('haste')), branch: 'Spells' },
+  ],
 }
 
-function plan(race: Race, melee: Node, bows: Node, army: Node, magic: Node): ArmyPlan {
-  function recruit(id: UnitId): Node {
-    const children = unitOrder.filter(child => recruitParent(race, child) === id).map(recruit)
-    if (id === unit.archer) children.push(
-      { ...melee, branch: 'Infantry training' },
-      { ...bows, branch: 'Ranged training' },
-      { ...army, branch: 'Army training' },
-      { ...magic, branch: 'Spells' },
-    )
-    return { reward: { kind: 'unit', troop: id }, children }
+export function factionHasUpgrade(race: Race, reward: Reward): boolean {
+  function includes(node: Node): boolean {
+    const candidate = node.reward
+    return (candidate.kind !== 'unit' && reward.kind !== 'unit' && candidate.kind === reward.kind && candidate.id === reward.id)
+      || node.children.some(includes)
   }
-  return { race, root: recruit(unit.worker) }
+  return branches[race].some(includes)
 }
 
-export const plans: Record<Race, ArmyPlan> = {
-  humans: plan('humans',
-    skill('shieldWall', train('shields', skill('lastBlast')), train('swords', skill('sappers'))),
-    skill('fireArrows', train('volley', skill('multishot')), train('longbows', skill('deadeye'))),
-    skill('reserves', train('march', skill('siegecraft'))),
-    spell('haste', spell('aegis')),
-  ),
-  demons: plan('demons',
-    skill('lastBlast', skill('sappers', train('swords')), skill('shieldWall', train('shields'))),
-    skill('multishot', skill('deadeye', train('longbows')), skill('fireArrows', train('volley'))),
-    train('march', skill('siegecraft', skill('reserves'))),
-    spell('fury', spell('haste')),
-  ),
+export function createArmyPlan(catalog: UnitCatalog): ArmyPlan {
+  const { race, opening, order } = catalog
+  function recruit(slot: UnitSlot): Node {
+    const children = order.filter(spec => spec.requires === slot).map(spec => recruit(spec.slot))
+    if (slot === opening.ranged) children.push(...branches[race])
+    return { reward: { kind: 'unit', troop: slot }, children }
+  }
+  return { race, catalog, root: recruit(opening.starter) }
 }
+
+export const plans = {
+  humans: createArmyPlan(unitCatalogs.humans),
+  demons: createArmyPlan(unitCatalogs.demons),
+} satisfies Record<Race, ArmyPlan>
 
 export function armyFor(plan: ArmyPlan, rewards: Rewards) {
-  const recruits = new Set<UnitId>([unit.worker])
+  const recruits = new Set<UnitSlot>([plan.catalog.opening.starter])
   const learned = new Set<Ability>()
   const spells = new Set<Spell>()
-  const upgrades: Record<Upgrade, number> = { ...baseRanks }
+  const upgrades = { ...baseRanks }
   for (const reward of rewards) {
     if (reward.kind === 'unit') recruits.add(reward.troop)
     else if (reward.kind === 'ability') learned.add(reward.id)
     else if (reward.kind === 'spell') spells.add(reward.id)
     else upgrades[reward.id]++
   }
-  const roster: Roster = unitOrder.filter(id => recruits.has(id))
+  const roster: Roster = plan.catalog.order.filter(({ slot }) => recruits.has(slot)).map(({ slot }) => slot)
   return { playerRace: plan.race, roster, abilities: learned, upgrades, spells }
+}
+
+export function openingRecruited(plan: ArmyPlan, roster: Roster): boolean {
+  const { frontline, ranged } = plan.catalog.opening
+  return roster.includes(frontline) && roster.includes(ranged)
 }
 
 export type TreeNode = Readonly<{
@@ -99,38 +124,68 @@ export type TreeNode = Readonly<{
   rank: number
   limit: number
   available: boolean
+  openingUnit: boolean
   children: readonly TreeNode[]
 }>
 
-export function upgradeTree(plan: ArmyPlan, rewards: Rewards, points: number) {
+export function upgradeTree(plan: ArmyPlan, rewards: Rewards, points: number, milestone?: OpeningMilestone) {
   const army = armyFor(plan, rewards)
+  const { starter, frontline, ranged } = plan.catalog.opening
+  const ready = milestone === openingMilestones.expeditionAvailable || openingRecruited(plan, army.roster)
   function visit({ reward, branch, children }: Node, unlocked: boolean): TreeNode {
     const rank = reward.kind === 'training' ? army.upgrades[reward.id]
       : reward.kind === 'unit' ? Number(army.roster.includes(reward.troop))
       : reward.kind === 'ability' ? Number(army.abilities.has(reward.id))
       : Number(army.spells.has(reward.id))
     const limit = reward.kind === 'training' ? maxRank : 1
+    const openingUnit = reward.kind === 'unit' && (reward.troop === starter || reward.troop === frontline || reward.troop === ranged)
     return {
-      reward, branch, rank, limit, available: points >= upgradeCost && unlocked && rank < limit,
+      reward, branch, rank, limit, openingUnit,
+      available: (ready || openingUnit) && points >= upgradeCost && unlocked && rank < limit,
       children: children.map(child => visit(child, rank > 0)),
     }
   }
   return visit(plan.root, true)
 }
 
-export function trainUnit(race: Race, id: UnitId, ranks: Ranks) {
-  const spec = unitFor(race, id)
-  const [power] = spec.powers
-  const powers: readonly [Power, ...Power[]] = spec.line === 'infantry'
-    ? [{ ...power, ticks: swingTicks(power.ticks, ranks.swords) }]
-    : spec.line === 'ranged' ? [{ ...power, ticks: shotTicks(power.ticks, ranks.volley) }]
-    : spec.powers
+export function trainUnit(spec: UnitDefinition, ranks: Ranks) {
+  const [first] = spec.powers
+  function trainPower(power: Power): Power {
+    const ticks = spec.line === 'infantry' && power.shape !== 'heal' ? swingTicks(power.ticks, ranks.swords)
+      : spec.line === 'ranged' && power.shape === 'arrow' ? shotTicks(power.ticks, ranks.volley) : power.ticks
+    return ticks === power.ticks ? power : { ...power, ticks: Math.max(ticks, actionFrame(power) + 1) }
+  }
+  const trained = trainPower(first)
+  const powers: PowerList = spec.powers.length > 1 ? [trained, ...spec.powers.slice(1).map(trainPower)]
+    : trained === first ? spec.powers : [trained]
+  const structureRangeBonus = spec.line === 'ranged' ? rangeBonus(ranks.longbows) : 0
   return {
     ...spec,
     body: { ...spec.body, speed: spec.body.speed * (1 + marchBonus(ranks.march) / 100) },
     powers,
-    structureRange: spec.line === 'ranged' ? power.trigger + rangeBonus(ranks.longbows) : undefined,
+    structureRangeBonus,
+    structureRange: first.shape === 'arrow' && spec.line === 'ranged' ? first.trigger + structureRangeBonus : undefined,
   }
+}
+
+function mastered(node: TreeNode): boolean {
+  return node.rank === node.limit && node.children.every(mastered)
+}
+
+const siegeRecruitId = { humans: 12834, demons: 32273 } as const
+
+export const siegeUnlockCaptures = 5
+
+export function siegeSpecialist(catalog: UnitCatalog): UnitDefinition | undefined {
+  const entry = catalog.content.get(siegeRecruitId[catalog.race])
+  return entry?.status === 'active' ? entry.unit : undefined
+}
+
+export function siegeRecruit(catalog: UnitCatalog, captures: number, rewards: Rewards): Extract<Reward, { kind: 'unit' }> | undefined {
+  if (captures < siegeUnlockCaptures) return
+  const spec = siegeSpecialist(catalog)
+  if (!spec || rewards.some(reward => reward.kind === 'unit' && reward.troop === spec.slot)) return
+  return { kind: 'unit', troop: spec.slot }
 }
 
 export function victoryPoints(site: Location, owned: ReadonlyMap<number, Location>): number {
@@ -138,21 +193,40 @@ export function victoryPoints(site: Location, owned: ReadonlyMap<number, Locatio
   return site.difficulty === 1 ? 2 * upgradeCost : capturePoints
 }
 
-export function siegeRecruit(captures: number, rewards: Rewards): Extract<Reward, { kind: 'unit' }> | undefined {
-  if (captures >= 5 && !rewards.some(reward => reward.kind === 'unit' && reward.troop === unit.engineer)) {
-    return { kind: 'unit', troop: unit.engineer }
-  }
+export function rewardKey(reward: Reward): string {
+  return reward.kind === 'unit' ? `unit-${reward.troop}` : reward.id
 }
 
-export function hasPurchases(rewards: Rewards): boolean {
-  // A purchased Engineer always follows other recruits.
-  return rewards.some(reward => reward.kind !== 'unit' || reward.troop !== unit.engineer)
-}
-
-export function expeditionReady(roster: Roster): boolean {
-  return roster.includes(unit.archer) || roster.includes(unit.engineer)
+function canSelect(node: TreeNode, key: string): boolean {
+  return (node.available && rewardKey(node.reward) === key) || node.children.some(child => canSelect(child, key))
 }
 
 export function adjustDebugPoints(points: number, delta: number): number {
   return Math.max(0, points + delta)
+}
+
+export function prepareArmy(
+  plan: ArmyPlan, rewards: Rewards, points: number, choices: readonly Reward[], milestone?: OpeningMilestone,
+) {
+  const draft = [...rewards]
+  const selected: Reward[] = []
+  let remaining = points
+  let tree = upgradeTree(plan, draft, remaining, milestone)
+  for (const reward of choices) {
+    // Removing a prerequisite also removes pending upgrades that relied on it.
+    const key = rewardKey(reward)
+    if (selected.some(choice => rewardKey(choice) === key) || !canSelect(tree, key)) continue
+    draft.push(reward)
+    selected.push(reward)
+    remaining -= upgradeCost
+    tree = upgradeTree(plan, draft, remaining, milestone)
+  }
+  const { frontline, ranged } = plan.catalog.opening
+  const openingMilestone = milestone === openingMilestones.expeditionAvailable
+      || (draft.some(reward => reward.kind === 'unit' && reward.troop === frontline)
+        && draft.some(reward => reward.kind === 'unit' && reward.troop === ranged))
+    ? openingMilestones.expeditionAvailable
+    : draft.length || milestone === openingMilestones.factionLocked
+      ? openingMilestones.factionLocked : openingMilestones.factionChoice
+  return { draft, selected, remaining, tree, openingMilestone, complete: mastered(tree) }
 }

@@ -1,16 +1,18 @@
 import { bombard } from '../content/bombard.ts'
-import { outposts, siteTactics, supportRange } from '../content/buildings.ts'
-import type { GuardSnapshot, Level, Point, Site, SiteEffect } from '../world.ts'
+import { siteTactics } from '../content/battle-rules.ts'
+import { supportRange } from '../content/building-definitions.ts'
+import type { BattleInput } from './battle-input.ts'
+import type { GuardSnapshot, Point, Site, SiteEffect } from '../world.ts'
 import type { createGrid } from './grid.ts'
-import { supportingTower } from './support.ts'
+import { inSupportRange } from './support-rules.ts'
 
-export function createSiteTactics(level: Level, sites: readonly Site[], hp: readonly number[]) {
+export function createSiteTactics(level: BattleInput, sites: readonly Site[], hp: readonly number[]) {
   const effects = new Map<number, SiteEffect>()
   const wards = new Map<number, number>()
   const chargedBy = level.guards.map(() => -1)
   const firstTower = level.buildings.length
-  for (const [site, building] of level.buildings.entries()) {
-    if (building.kind !== 'abbey') continue
+  for (const [site, building] of sites.entries()) {
+    if (level.sites[site].tactic !== 'ward') continue
     let guard = -1, nearest = supportRange ** 2
     for (const [i, home] of level.guards.entries()) {
       if (home.reserveFor !== undefined || wards.has(i)) continue
@@ -26,20 +28,20 @@ export function createSiteTactics(level: Level, sites: readonly Site[], hp: read
   const slowed = new Set<number>()
 
   function gust(site: number, tick: number): boolean {
-    if (level.race !== 'humans' || level.towers[site - firstTower]?.kind !== 'mill') return false
+    if (level.sites[site]?.tactic !== 'gust') return false
     if (!effects.has(site)) effects.set(site, { kind: 'gust', site, until: tick + siteTactics.gustTicks })
     return active(site, tick)
   }
 
   function damaged(site: number, tick: number, x: number, y: number, source: Point | undefined): void {
     if (effects.has(site)) return
-    if (level.buildings[site]?.kind === 'manor' && sites[site].garrison) {
+    if (level.sites[site].tactic === 'volley' && level.sites[site].garrison) {
       effects.set(site, { kind: 'volley', site, until: tick + siteTactics.volleyTicks })
-    } else if (level.race === 'demons' && level.towers[site - firstTower]?.kind === 'mill') {
+    } else if (level.sites[site].tactic === 'cinders') {
       const mill = sites[site]
       const dx = (source?.x ?? x) - mill.x, dy = (source?.y ?? y) - mill.y
       const distance = Math.hypot(dx, dy)
-      const { radius } = outposts.mill
+      const { radius } = level.sites[site]
       const point = distance ? { x: mill.x + dx * radius / distance, y: mill.y + dy * radius / distance }
         : { x: mill.x + radius, y: mill.y }
       effects.set(site, { kind: 'cinders', site, point, until: tick + siteTactics.cinderTicks })
@@ -57,24 +59,34 @@ export function createSiteTactics(level: Level, sites: readonly Site[], hp: read
 
   function ward(guard: number): boolean {
     const site = wards.get(guard)
-    if (site === undefined || !hp[site]) return false
+    if (site === undefined) return false
     wards.delete(guard)
     effects.delete(site)
-    return true
+    return !!hp[site]
+  }
+
+  function fallen(guard: number): void {
+    chargedBy[guard] = -1
   }
 
   function charge(guard: number, point: Point, tick: number): void {
-    if (recoveringFaster(guard, point, tick)) return
-    const tower = supportingTower(level, hp, 'arsenal', point, i => !effects.has(firstTower + i))
+    if (recoveryBonus(guard, point, tick)) return
+    const tower = level.towers.findIndex((tower, i) => {
+      const site = firstTower + i
+      const support = level.towerRules[i].support
+      return level.sites[site].tactic === 'charge' && hp[site] && !effects.has(site)
+        && support?.kind === 'recovery' && inSupportRange(tower, point, support.range)
+    })
     if (tower < 0) return
     const site = firstTower + tower
     chargedBy[guard] = site
     effects.set(site, { kind: 'charge', site, guard, until: tick + siteTactics.chargeTicks })
   }
 
-  function recoveringFaster(guard: number, point: Point, tick: number): boolean {
+  function recoveryBonus(guard: number, point: Point, tick: number): number {
     const site = chargedBy[guard]
-    return active(site, tick) && (sites[site].x - point.x) ** 2 + (sites[site].y - point.y) ** 2 <= supportRange ** 2
+    const support = level.towerRules[site - firstTower]?.support
+    return support?.kind === 'recovery' && active(site, tick) && inSupportRange(sites[site], point, support.range) ? support.ticks : 0
   }
 
   function cinders(tick: number, units: Float32Array, grid: ReturnType<typeof createGrid>): ReadonlySet<number> {
@@ -103,12 +115,12 @@ export function createSiteTactics(level: Level, sites: readonly Site[], hp: read
     for (const effect of effects.values()) {
       if (!hp[effect.site]) continue
       if (effect.kind === 'charge' && (chargedBy[effect.guard] !== effect.site
-        || !guards[effect.guard].hp || !recoveringFaster(effect.guard, guards[effect.guard], tick))) {
+        || !guards[effect.guard].hp || !recoveryBonus(effect.guard, guards[effect.guard], tick))) {
         visible.push({ kind: 'spentCharge', site: effect.site, until: effect.until })
       } else if (active(effect.site, tick)) visible.push(effect)
     }
     return visible
   }
 
-  return { gust, damaged, reprisal, ward, charge, recoveringFaster, cinders, cinderTicks, snapshot }
+  return { gust, damaged, reprisal, ward, fallen, charge, recoveryBonus, cinders, cinderTicks, snapshot }
 }

@@ -1,8 +1,9 @@
+import { biomeFor } from './content/biomes.ts'
 import { objectives } from './battle-counts.ts'
-import { CampaignConflict } from './campaign-save.ts'
+import { CampaignConflict, UnsupportedCampaignSave } from './campaign-save.ts'
 import { defenderUnit } from './content/creatures.ts'
-import { lands, races } from './content/races.ts'
-import { unit } from './content/units.ts'
+import { races } from './content/races.ts'
+import { unitCatalogs } from './content/units.ts'
 import { LegacyLessonCleanupError } from './lesson.ts'
 import { badgeSize, badgeTile, badges } from './rendering/sheet.ts'
 import { portrait, type Portraits } from './roster.ts'
@@ -123,7 +124,7 @@ type BattleMenu = Readonly<{
 }>
 
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
-  bindMute: (mute: HTMLInputElement) => void, restart: () => void, withdraw: () => void,
+  bindMute: (mute: HTMLInputElement) => void, restart: () => void, withdraw: () => Promise<void>,
   eraseProgress: (() => Promise<void>) | undefined) {
   const template = document.createElement('template')
   template.innerHTML = menuMarkup
@@ -146,7 +147,11 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
 
   bindMute(body.querySelector<HTMLInputElement>('#mute')!)
   body.querySelector<HTMLButtonElement>('#reset')!.onclick = restart
-  body.querySelector<HTMLButtonElement>('#withdraw')!.onclick = withdraw
+  const withdrawButton = body.querySelector<HTMLButtonElement>('#withdraw')!
+  withdrawButton.onclick = async () => {
+    withdrawButton.disabled = true
+    try { await withdraw() } finally { withdrawButton.disabled = false }
+  }
   body.querySelector<HTMLButtonElement>('#reset-progress')!.onclick = showResetConfirmation
 
   const cancelReset = confirmation.querySelector<HTMLButtonElement>('#cancel-reset')!
@@ -173,6 +178,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
       console.error('Cannot reset campaign progress.', { error })
       resetError.textContent = error instanceof CampaignConflict
         ? 'Campaign data changed in another tab or was cleared. Reload before resetting.'
+        : error instanceof UnsupportedCampaignSave ? error.message
         : error instanceof LegacyLessonCleanupError
           ? 'Tutorial progress could not be cleared. Check your browser’s site data settings and try again.'
           : 'Campaign progress could not be erased. Try again.'
@@ -189,10 +195,12 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     for (const { kind, output } of army) output.textContent = String(frame?.[kind] ?? 0)
   }
 
-  function show(battle: BattleMenu | undefined) {
+  function show(battle: BattleMenu | undefined, unavailable: boolean) {
+    withdrawButton.hidden = !battle && !unavailable
+    withdrawButton.textContent = battle ? 'Withdraw' : 'Withdraw from saved battle'
     if (!battle) return
     const { level, scenery, portraits, frame } = battle
-    battlefield.textContent = 'Difficulty ' + level.number + ' · ' + races[level.race].name + ' · ' + lands[level.biome]
+    battlefield.textContent = 'Difficulty ' + level.number + ' · ' + races[level.race].name + ' · ' + biomeFor(level.biome).name
     defenders.textContent = [...new Set(level.guards.map(({ creature }) => defenderUnit(creature, level.race).name))].join(' · ')
     const initial = objectives(level, undefined)
     for (const { kind, badge, row, emblem } of supports) {
@@ -203,7 +211,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
       ctx.clearRect(0, 0, badgeSize, badgeSize)
       ctx.drawImage(scenery, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
     }
-    const icon = portrait(portraits, unit.worker)
+    const icon = portrait(portraits, unitCatalogs[portraits.race].opening.starter)
     knight.clearRect(0, 0, icon.width, icon.height)
     knight.drawImage(icon, 0, 0)
     update(level, frame)

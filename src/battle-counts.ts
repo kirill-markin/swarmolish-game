@@ -1,4 +1,6 @@
-import type { GameSnapshot, Level } from './world.ts'
+import { towerSpec, type GameSnapshot, type Level } from './world.ts'
+
+export const supportBadge = { attack: 'barracks', heal: 'hospital', repair: 'workshop', recovery: 'arsenal' } as const
 
 export function objectives(level: Level, frame: GameSnapshot | undefined) {
   const guards = frame
@@ -9,8 +11,12 @@ export function objectives(level: Level, frame: GameSnapshot | undefined) {
     keeps, guards, towers: 0, barracks: 0, hospital: 0, workshop: 0, arsenal: 0, watchtower: 0, house: 0,
     stables: 0, aviary: 0, menagerie: 0,
   }
-  level.towers.forEach(({ kind }, i) => {
-    if (frame?.hp[i + level.buildings.length] !== 0) left[kind === 'mill' ? 'house' : kind ?? 'towers']++
+  level.towers.forEach((tower, i) => {
+    if (frame?.hp[i + level.buildings.length] === 0) return
+    const { countsAs, support, bombard } = towerSpec(level.race, tower)
+    if (support) left[supportBadge[support.kind]]++
+    if (bombard) left.towers++
+    if (countsAs) left[countsAs]++
   })
   return left
 }

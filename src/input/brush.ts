@@ -1,5 +1,6 @@
 import { lineLength } from '../lesson.ts'
-import { eraserRadius, projection, type GameCommand, type Point, type View } from '../world.ts'
+import { eraserRadius, projection, type Point, type View } from '../world.ts'
+import type { GameCommand } from '../simulation/worker-protocol.ts'
 
 export type BrushPreview = string | { action: string, reserve: number }
 

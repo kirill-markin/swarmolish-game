@@ -1,6 +1,6 @@
 export type FieldSubject =
   | { kind: 'troop', id: number }
-  | { kind: 'defender', index: number }
+  | { kind: 'defender', index: number, spawnedAt?: number }
   | { kind: 'site', index: number }
 
 export type FieldFrame = Readonly<{

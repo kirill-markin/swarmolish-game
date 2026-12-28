@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ground } from '../src/content/ground.ts'
 import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { crossesWater, enclose, extent, moatGeometry, outerBank, overlapsWater, span } from '../src/fort.ts'
@@ -130,7 +131,7 @@ for (const [scenario, stripY, target, afterCapture] of [
     level.terrain = {
       cells: Array.from({ length: level.width * level.height / tile ** 2 }, (_, index) => {
         const { x, y } = center(level, index)
-        return Math.abs(x) < 204 && y === stripY && !(shortcut && Math.abs(x) <= 6) ? 'water' : 'grass'
+        return Math.abs(x) < 204 && y === stripY && !(shortcut && Math.abs(x) <= 6) ? ground.water : ground.grass
       }),
       trail: [],
     }
@@ -170,7 +171,7 @@ test('a peasant reaches a hut by a connected local path inside the fort grid', (
   level.terrain = {
     cells: Array.from({ length: level.width * level.height / tile ** 2 }, (_, index) => {
       const { x, y } = center(level, index)
-      return x === 18 && y === -138 ? 'tree' : 'grass'
+      return x === 18 && y === -138 ? ground.tree : ground.grass
     }),
     trail: [],
   }
@@ -202,8 +203,8 @@ test('an Imp pursues a hut through an exterior ramp when the elevation seam spli
   level.terrain = {
     cells: Array.from({ length: level.width * level.height / tile ** 2 }, (_, index) => {
       const { x, y } = center(level, index)
-      if (y === -tile / 2 && (x < rampX || x === -102)) return 'slope'
-      return y < 0 ? 'high' : 'grass'
+      if (y === -tile / 2 && (x < rampX || x === -102)) return ground.slope
+      return y < 0 ? ground.high : ground.grass
     }),
     trail: [],
   }

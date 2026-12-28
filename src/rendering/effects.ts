@@ -1,8 +1,7 @@
 import type { Race } from '../content/races.ts'
 import { bombard } from '../content/bombard.ts'
 import type { Attack } from '../content/creatures.ts'
-import { abilities } from '../progression.ts'
-import { projection } from '../world.ts'
+import { powerImpactTicks, projection } from '../world.ts'
 import { castleY } from './troop.ts'
 import { fallenGuard } from './guard.ts'
 import type { pixels } from './pixels.ts'
@@ -12,7 +11,7 @@ type Brush = ReturnType<typeof pixels>
 export const deathFrames = 6
 export const guardDeath = { v: castleY + 4 * 152, width: 80, height: 80, feet: 64 }
 export const infantryDeath = { v: guardDeath.v + guardDeath.height, width: 32, height: 32, feet: 25 }
-const firstRadius = abilities.lastBlast.radius
+const firstRadius = 24
 const lastRadius = bombard.blastRadius
 export const ring = { v: infantryDeath.v + infantryDeath.height, width: 80, height: 60, rows: lastRadius - firstRadius + 1 }
 
@@ -25,7 +24,7 @@ export function ringRow(radius: number) {
 
 export function ringFrame(tick: number, attack: Pick<Attack, 'impactTick'>) {
   const age = tick - attack.impactTick
-  if (tick < 0 || age >= 6) return -1
+  if (tick < 0 || age >= powerImpactTicks.forwardCircle) return -1
   return age < 0 ? Math.floor(3 * tick / attack.impactTick) : 3 + Math.floor(age / 2)
 }
 

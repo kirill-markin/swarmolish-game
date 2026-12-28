@@ -1,29 +1,20 @@
-import type { Biome } from '../content/races.ts'
+import { biomeFor, type Biome } from '../content/biomes.ts'
+import { grounds } from '../content/ground.ts'
 import { moatGeometry } from '../fort.ts'
 import { woodland } from '../generation/woodland.ts'
 import { cellAt, tile, trailWidth, walkable, type Ground } from '../terrain.ts'
 import { projection, type Level } from '../world.ts'
 import { paint } from './contour.ts'
-import { fadeEdges, groundCenter } from './landscape.ts'
+import { fadeEdges, groundCenter } from './landscape-layout.ts'
 import { pixels } from './pixels.ts'
 
-const palette: Record<Biome, Record<Ground | 'road', number>> = {
-  grassland: {
-    grass: 0x8abc4e, high: 0xb8d25e, slope: 0xa3c656, cliff: 0x8e5541, ravine: 0x382735,
-    water: 0x227799, mountain: 0x967064, tree: 0x3f7440, road: 0xdcae62,
-  },
-  inferno: {
-    grass: 0x80464b, high: 0xb55340, slope: 0x9b4d46, cliff: 0x442941, ravine: 0x211c30,
-    water: 0xff6d12, mountain: 0x4f3a52, tree: 0x392038, road: 0xd3956a,
-  },
-}
 const hex = (color: number) => '#' + color.toString(16).padStart(6, '0')
-export const grassColor = (biome: Biome) => hex(palette[biome].grass)
+export const grassColor = (biome: Biome) => hex(biomeFor(biome).sketch.lowland)
 
 // The ground to play on while the worker paints. One flat color per terrain cell.
 export function sketch(level: Level): OffscreenCanvas {
   const { width, height, terrain, fort } = level
-  const colors = palette[level.biome]
+  const { sketch: colors, landscape: { lowland, wooded: obstacle } } = biomeFor(level.biome)
   const { cx, cy } = groundCenter(level)
   const { canvas, ctx, box } = pixels(2 * cx, 2 * cy)
   const left = -width / 2 - Math.ceil((cx - width / 2) / tile) * tile
@@ -34,12 +25,13 @@ export function sketch(level: Level): OffscreenCanvas {
   const wooded = woodland(level)
   const inside = (x: number, y: number) => Math.abs(x) < width / 2 && Math.abs(y) < height / 2
   const groundAt = (x: number, y: number): Ground => {
-    if (!inside(x, y)) return wooded({ x, y }) ? 'tree' : 'grass'
-    return terrain ? terrain.cells[cellAt(level, x, y)] : 'grass'
+    if (!inside(x, y)) return wooded({ x, y }) ? obstacle : lowland
+    return terrain ? terrain.cells[cellAt(level, x, y)] : lowland
   }
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      paint(image, col, row, colors[groundAt(left + (col + .5) * tile, top + (row + .5) * tile)])
+      const cell = groundAt(left + (col + .5) * tile, top + (row + .5) * tile)
+      paint(image, col, row, colors[grounds[cell].sketch])
     }
   }
   for (const point of terrain?.trail ?? []) {
@@ -57,7 +49,7 @@ export function sketch(level: Level): OffscreenCanvas {
   ctx.drawImage(cells.canvas, cx + left, cy + top * projection, cols * tile, rows * tile * projection)
   const moat = fort && moatGeometry(fort, level.buildings[fort.keep])
   if (moat) {
-    const banks = [...moat.water.map(bank => ({ ...bank, color: hex(colors.water) })), { ...moat.bridge, color: '#bc7039' }]
+    const banks = [...moat.water.map(bank => ({ ...bank, color: hex(colors.liquid) })), { ...moat.bridge, color: '#bc7039' }]
     for (const { left, right, top, bottom, color } of banks) {
       box(cx + left, cy + top * projection, right - left, (bottom - top) * projection, color)
     }

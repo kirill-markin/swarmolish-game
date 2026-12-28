@@ -1,4 +1,4 @@
-import type { Material as StructureMaterial } from '../content/buildings.ts'
+import type { MaterialRecipe as StructureMaterial } from '../content/materials.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import { pixels } from './pixels.ts'
 

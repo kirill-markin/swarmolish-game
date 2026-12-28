@@ -1,7 +1,9 @@
+import { bothElevations, ground, grounds, type Ground } from './content/ground.ts'
 import type { Level, Point } from './world.ts'
 
 export const tile = 12
-export type Ground = 'grass' | 'high' | 'slope' | 'cliff' | 'ravine' | 'water' | 'mountain' | 'tree'
+export type { Ground } from './content/ground.ts'
+export { bothElevations } from './content/ground.ts'
 export type Plot = Readonly<Point & { width: number, height: number }>
 export type Terrain = Readonly<{
   cells: readonly Ground[]
@@ -11,11 +13,8 @@ export type Terrain = Readonly<{
 }>
 
 // A footprint must share one elevation across all touched cells. Ramps accept either.
-const low = 1, high = 2
-export const bothElevations = low | high
-
-export function elevations(cell: Ground): number {
-  return cell === 'grass' ? low : cell === 'high' ? high : cell === 'slope' ? bothElevations : 0
+export function elevations(cell: Ground | undefined): number {
+  return cell === undefined ? 0 : grounds[cell].elevations
 }
 
 export function walkable(cell: Ground): boolean {
@@ -44,7 +43,7 @@ export function obstruction({ width, height, terrain }: Level, x: number, y: num
       const layers = elevations(cell)
       if (!layers) return cell
       allowed &= layers
-      if (!allowed) return 'cliff'
+      if (!allowed) return ground.cliff
     }
   }
 }
@@ -80,7 +79,9 @@ export function roadDistances(trail: readonly Point[], width: number, height: nu
 }
 
 // Reverse flood. A diagonal must have room for both shoulders of the moving unit.
-export function routes(cols: number, cells: readonly Ground[], destinations: number | readonly number[]): Int32Array {
+export function routes(
+  cols: number, cells: readonly Ground[], destinations: number | readonly number[], moves?: (from: number, to: number) => boolean,
+): Int32Array {
   const next = new Int32Array(cells.length).fill(-1)
   const queue = new Int32Array(cells.length)
   let end = 0
@@ -96,7 +97,7 @@ export function routes(cols: number, cells: readonly Ground[], destinations: num
       if (next[j] !== -1 || Math.abs(j % cols - i % cols) > 1) continue
       const row = Math.round(step / cols) * cols
       const shared = elevations(cells[i]) & elevations(cells[j])
-      if (!(shared & elevations(cells[i + row]) & elevations(cells[j - row]))) continue
+      if (!(shared & elevations(cells[i + row]) & elevations(cells[j - row])) || (moves && !moves(j, i))) continue
       next[j] = i
       queue[end++] = j
     }

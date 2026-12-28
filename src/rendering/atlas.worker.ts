@@ -1,4 +1,5 @@
 import { biomeFor, type BiomeProfile } from '../content/biomes.ts'
+import type { CampaignLayout } from '../generation/campaign-base.ts'
 import { createKingdom } from '../generation/campaign.ts'
 import type { Tile } from './atlas.ts'
 import { atlasGround, fringe, maxRise } from './atlas-ground.ts'
@@ -45,8 +46,8 @@ function drawScenery(image: ImageData, depth: Int16Array, sprite: ImageData, x: 
   }
 }
 
-function painter(seed: number) {
-  const world = createKingdom(seed)
+function painter(seed: number, layout: CampaignLayout) {
+  const world = createKingdom(seed, layout)
   const noise = grain(seed)
   const spritesByArt = {
     pine: [4, 5, 6, 7].flatMap(size => [-1, 1].map(lean => scenery(size, 'pine', lean))),
@@ -100,9 +101,9 @@ function painter(seed: number) {
 }
 
 let paintTile: ReturnType<typeof painter>
-self.onmessage = ({ data }: MessageEvent<number | Tile>) => {
-  if (typeof data === 'number') {
-    paintTile = painter(data)
+self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: CampaignLayout } | Tile>) => {
+  if ('seed' in data) {
+    paintTile = painter(data.seed, data.layout)
     return
   }
   const bitmap = paintTile(data)

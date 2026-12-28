@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { campaignCodec, catalogVersion, createCampaignCodec, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
 import { assertCampaignReset, CampaignConflict, freshCampaign } from '../src/campaign-save.ts'
+import { createKingdom } from '../src/generation/campaign.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
 import { defineUnitCatalogs, unit, unitCatalogs } from '../src/content/units.ts'
 import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
@@ -13,7 +14,7 @@ const capital = { col: 0, row: 0 }
 const village = { col: 1, row: -1 }
 const nextSite = { col: 2, row: -1 }
 const midgame = {
-  version: 3, catalogVersion, runId: '1909039760-944656736-3241170261-175383729', revision: 28, seed: 4142725101,
+  version: 4, catalogVersion, runId: '1909039760-944656736-3241170261-175383729', revision: 28, seed: 4142725101, layout: 1,
   points: 7, race: 52749, owned: [capital, village], lastVictory: village, battle: nextSite, lineDrawn: true,
   playerColor: defaultPlayerColor, openingMilestone: openingMilestones.expeditionAvailable,
   rewards: [10863, 15602, 25986, 52603, 52603, 6360, 39246, 13289],
@@ -91,6 +92,50 @@ test('published v2 slots and names encode as numeric purchases for each faction 
   }
   assert.deepEqual(reopen(normalizeLegacyCampaign({ ...opening, version: 2, race: null }), campaignCodec).canonical,
     { ...opening, race: null })
+})
+
+const publishedV3 = {
+  version: 3, runId: midgame.runId, revision: 28, seed: 4142725101,
+  points: 7, race: 'humans', playerColor: '#9a2cFE', lineDrawn: true,
+  rewards: [recruit(0), recruit(1), recruit(3)],
+}
+
+test('published v3 grids and regions migrate to v4 with the same campaign identity and checkpoint', () => {
+  for (const [layout, village, town] of [
+    [1, { col: -1, row: 0 }, { col: -1, row: 1 }],
+    [2, { col: 1, row: 0 }, { col: 2, row: 0 }],
+  ]) {
+    const raw = { ...publishedV3, layout, owned: [capital, village], lastVictory: village, battle: town }
+    const { campaign, canonical } = reopen(normalizeLegacyCampaign(raw), campaignCodec)
+    assert.deepEqual(canonical, {
+      ...midgame, layout, owned: raw.owned, lastVictory: village, battle: town,
+      playerColor: raw.playerColor, rewards: [10863, 15602, 25633],
+    })
+    const world = createKingdom(campaign.seed, campaign.layout)
+    assert.deepEqual(world.at(campaign.battle.col, campaign.battle.row), world.trail[2])
+    assert.equal(campaign.openingMilestone, openingMilestones.expeditionAvailable)
+  }
+
+  const pending = { ...publishedV3, layout: 2, owned: [capital], lastVictory: capital, battle: null, points: 1, rewards: [recruit(0)] }
+  const { campaign } = reopen(normalizeLegacyCampaign(pending), campaignCodec)
+  assert.equal(campaign.points, 1)
+  assert.equal(campaign.openingMilestone, openingMilestones.factionLocked)
+})
+
+test('v3 and v4 require a supported layout while v1 and v2 retain the legacy grid', () => {
+  const raw = { ...publishedV3, owned: [capital, village], lastVictory: village, battle: nextSite }
+  for (const layout of [undefined, null, 0, '2', 3, NaN]) {
+    assert.throws(() => campaignCodec.decode(normalizeLegacyCampaign({ ...raw, layout })), /invalid layout/)
+    assert.throws(() => campaignCodec.decode({ ...midgame, layout }), /invalid layout/)
+  }
+  for (const [version, rewards] of [[1, [recruit(1)]], [2, [recruit(0), recruit(1)]]]) {
+    const legacy = { ...raw, version, rewards }
+    assert.equal(reopen(normalizeLegacyCampaign(legacy), campaignCodec).campaign.layout, 1)
+  }
+  const { canonical } = reopen(campaignCodec.encode({ ...freshCampaign(midgame.seed, false), runId: midgame.runId, revision: 0 }), campaignCodec)
+  assert.equal(canonical.version, 4)
+  assert.equal(canonical.layout, 2)
+  assert.equal(canonical.race, null)
 })
 
 function withHumanCatalog(entries, retired) {
@@ -199,8 +244,8 @@ test('the current codec keeps only numeric identity and rejects malformed or ove
   ]) {
     assert.throws(() => campaignCodec.decode({ ...midgame, ...patch }), InvalidCampaignSave)
   }
-  assert.throws(() => campaignCodec.decode({ ...midgame, version: 4 }), UnsupportedCampaignSave)
-  assert.throws(() => campaignCodec.decode({ ...midgame, version: '3' }), /invalid version fields/)
+  assert.throws(() => campaignCodec.decode({ ...midgame, version: 5 }), UnsupportedCampaignSave)
+  assert.throws(() => campaignCodec.decode({ ...midgame, version: '4' }), /invalid version fields/)
   const { campaign } = campaignCodec.decode(midgame)
   assert.throws(() => campaignCodec.encode({ ...campaign, points: 2 ** 53 }), InvalidCampaignSave)
 })
@@ -244,10 +289,10 @@ test('reset confirmation is valid only for the same malformed record and a suppo
   ]) {
     assert.throws(() => assertCampaignReset(malformed, changed), CampaignConflict)
   }
-  const missingIdentity = { version: 3, catalogVersion }
+  const missingIdentity = { version: 4, catalogVersion }
   assert.doesNotThrow(() => assertCampaignReset(missingIdentity, structuredClone(missingIdentity)))
   assert.throws(() => assertCampaignReset(malformed, { ...malformed, catalogVersion: catalogVersion + 1 }), UnsupportedCampaignSave)
-  assert.throws(() => assertCampaignReset(malformed, { ...malformed, version: 4 }), UnsupportedCampaignSave)
+  assert.throws(() => assertCampaignReset(malformed, { ...malformed, version: 5 }), UnsupportedCampaignSave)
 })
 
 test('an earned expedition stays open when the original bow is replaced outside the opening pair', () => {
@@ -258,9 +303,9 @@ test('an earned expedition stays open when the original bow is replaced outside 
     [15602, { race: 'humans', limit: 1, replacement: 61883, refund: 1 }],
   ]), catalogVersion + 1, factionHasUpgrade)
   const plan = createArmyPlan(catalogs.humans)
-  const v3 = { ...midgame, points: 0, owned: [capital], lastVictory: capital, battle: null, rewards: [10863, 15602] }
-  const v1 = { ...v3, version: 1, race: 'humans', rewards: [recruit(1)] }
-  for (const wire of [normalizeLegacyCampaign(v1), v3]) {
+  const current = { ...midgame, points: 0, owned: [capital], lastVictory: capital, battle: null, rewards: [10863, 15602] }
+  const v1 = { ...current, version: 1, race: 'humans', rewards: [recruit(1)] }
+  for (const wire of [normalizeLegacyCampaign(v1), current]) {
     const { campaign } = reopen(wire, codec)
     assert.equal(campaign.points, 0)
     assert.deepEqual(campaign.rewards, [recruit(unit.infantry), recruit(unit.medic)])
@@ -420,9 +465,9 @@ test('a Demon Haste retirement preserves Human Haste and migrates Demon purchase
 test('player colors survive all versions, with missing or undefined legacy colors using the default', () => {
   const { playerColor, ...withoutColor } = opening
   const colors = ['#9a2cFE', '#000000', '#FFFFFF']
-  for (const version of [1, 2, 3]) {
-    const fixture = { ...withoutColor, version, race: version === 3 ? null : 'humans' }
-    const wire = value => version === 3 ? value : normalizeLegacyCampaign(value)
+  for (const version of [1, 2, 3, 4]) {
+    const fixture = { ...withoutColor, version, race: version === 1 ? 'humans' : null }
+    const wire = value => version === 4 ? value : normalizeLegacyCampaign(value)
     for (const playerColor of colors) {
       assert.equal(reopen(wire({ ...fixture, playerColor }), campaignCodec).campaign.playerColor, playerColor)
     }
@@ -430,7 +475,7 @@ test('player colors survive all versions, with missing or undefined legacy color
       assert.throws(() => campaignCodec.decode(wire({ ...fixture, playerColor })), /invalid player color/)
     }
     for (const missing of [fixture, { ...fixture, playerColor: undefined }]) {
-      if (version === 3) assert.throws(() => campaignCodec.decode(missing), /invalid player color/)
+      if (version === 4) assert.throws(() => campaignCodec.decode(missing), /invalid player color/)
       else assert.equal(reopen(wire(missing), campaignCodec).canonical.playerColor, defaultPlayerColor)
     }
   }

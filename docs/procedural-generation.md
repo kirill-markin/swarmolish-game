@@ -2,11 +2,11 @@
 
 ## World map
 
-The [campaign generator](../src/generation/campaign.ts) spreads settlements across dry lowlands, leaving room for mountain ranges, rivers and lava channels. The capital, village, town, city and castle form one winding road. The castle opens multiple routes. Farther settlements draw their difficulty from distance and local variation. Each site keeps its difficulty, biome and defenders regardless of conquest order. Settlement ranks show difficulty through the scale and fortifications of their silhouettes. Each defending race has its own architecture, and small details vary with the site seed.
+The capital, village, town, city and castle form one winding road. The castle opens multiple routes. Beyond it, [seeded regions](../src/generation/settlement-regions.ts) put market towns and villages near riverbanks, forts at mountain passes, and small farms in quieter districts. The terrain and regional profile set settlement density and scale. Distance and local variation set battle difficulty independently. A site keeps its difficulty, biome and defenders regardless of conquest order.
 
-The [road network](../src/generation/roads.ts) compares curved paths against the same terrain used by the [map renderer](../src/rendering/atlas-ground.ts). Connect each district with a minimum spanning tree and occasional loops. Prefer dry passes and bridge river crossings. Cache nearby districts and terrain tiles independently of ownership.
+The [regional road network](../src/generation/regional-roads.ts) connects each district with a minimum spanning tree and occasional loops. One crossing links each pair of neighboring districts. Routes prefer dry passes and bridge rivers. Site and road queries take world bounds, so the detailed view and terrain tiles generate only nearby regions. Distant views can sample terrain directly.
 
-Near the grassland–inferno boundary, riverbanks, lake shores, rock and forest influence where the biome changes. [Kingdom borders](../src/rendering/atlas-borders.ts) follow nearby terrain features between shared territory corners.
+Near the grassland–inferno boundary, riverbanks, lake shores, rock and forest influence where the biome changes. [Kingdom borders](../src/rendering/atlas-borders.ts) follow terrain features between the shared edges of neighboring settlements' territories.
 
 ## Battle difficulty
 

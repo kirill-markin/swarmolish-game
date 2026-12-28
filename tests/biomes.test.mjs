@@ -62,25 +62,30 @@ test('seeded atlas pixels match the baseline across the climate boundary and lav
   let bitmap
   globalThis.self = { postMessage: image => { bitmap = image } }
   await import('../src/rendering/atlas.worker.ts')
-  self.onmessage({ data: 42 })
+  self.onmessage({ data: { seed: 42, layout: 1 } })
   // Both tile fingerprints come from the same pre-catalog baseline as the battlefield.
   const boundary = { left: -96, top: -96, size: 128 }
   const lavaShore = { left: 176, top: -384, size: 128 }
+  const legacyLavaPixels = 'e8ab6188b793708728a5f46bdeb7c6f9c1f452ec278eec8d9d37ccaea88126e9'
   for (const [tile, pixels] of [
     [boundary, '3a2de6460c4dce21fb1feee865d62a32fe5935a4fcd9493def211d9d0d90d0c9'],
-    [lavaShore, 'e8ab6188b793708728a5f46bdeb7c6f9c1f452ec278eec8d9d37ccaea88126e9'],
+    [lavaShore, legacyLavaPixels],
   ]) {
     self.onmessage({ data: tile })
     assert.equal(pixelDigest(bitmap), pixels)
   }
-  const ground = atlasGround(createKingdom(42), grain(42), boundary)
+  self.onmessage({ data: { seed: 42, layout: 2 } })
+  self.onmessage({ data: lavaShore })
+  assert.notEqual(pixelDigest(bitmap), legacyLavaPixels)
+
+  const ground = atlasGround(createKingdom(42, 1), grain(42), boundary)
   assert.equal(ground.biome(-19, -38), biomeId.inferno)
   assert.equal(ground.biome(-19, -37), biomeId.grassland)
 })
 
 test('atlas forest precision preserves the lava cutoff pixel', () => {
   const seed = 42, x = 200, y = -356
-  const world = createKingdom(seed), tile = { left: x - 4, top: y - 4, size: 8 }
+  const world = createKingdom(seed, 1), tile = { left: x - 4, top: y - 4, size: 8 }
   const atlas = atlasGround(world, grain(seed), tile)
   assert.equal(atlas.color(x, y), 0x61333c)
 
@@ -94,7 +99,7 @@ test('atlas forest precision preserves the lava cutoff pixel', () => {
 
 test('a third biome changes settlement generation, placement and terrain painting through its profile', () => {
   const seed = 42
-  const original = createKingdom(seed)
+  const original = createKingdom(seed, 1)
   const grassland = biomeFor(biomeId.grassland)
   const fixture = {
     ...grassland, id: 401, name: 'Flint Flats', heatAbove: .34,
@@ -108,12 +113,13 @@ test('a third biome changes settlement generation, placement and terrain paintin
   }
   const id = registerBiome(fixture)
   assert.equal(id, fixture.id)
-  const world = createKingdom(seed)
+  const world = createKingdom(seed, 1)
   const site = world.trail[2]
   assert.equal(original.trail[2].biome, biomeId.inferno)
   assert.equal(site.biome, id)
   assert.equal(site.race, grassland.occupant)
   assert.equal(site.name, 'Flintbank')
+  assert.equal(createKingdom(seed, 2).trail[2].name, site.name)
   assert.equal(world.capital.biome, biomeId.grassland)
   assert.equal(world.biomeAtHeat(0).id, biomeId.grassland)
   assert.equal(world.biomeAtHeat(fixture.heatAbove).id, biomeId.inferno)

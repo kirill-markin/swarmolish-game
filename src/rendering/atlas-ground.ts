@@ -1,4 +1,4 @@
-import { rowHeight, spacing, type Kingdom } from '../generation/campaign.ts'
+import type { Kingdom } from '../generation/campaign.ts'
 import { along, shore } from '../generation/roads.ts'
 import { projection } from '../world.ts'
 import type { Tile } from './atlas.ts'
@@ -57,25 +57,17 @@ function clearance(world: Kingdom, left: number, top: number, width: number, dep
       }
     }
   }
-  const row = rowHeight * projection
-  for (let j = Math.floor(north / row) - 2; j <= Math.ceil((north + h) / row) + 2; j++) {
-    for (let i = Math.floor(west / spacing) - 2; i <= Math.ceil((west + w) / spacing) + 2; i++) {
-      const site = world.at(i, j)
-      mark(site.x, site.y, 19)
-      for (const road of world.roads(site)) {
-        const { a, b, via } = road
-        if (a.id !== site.id) continue
-        if (Math.max(a.x, b.x, via.x) < west - 5 || Math.min(a.x, b.x, via.x) > west + w + 5
-          || Math.max(a.y, b.y, via.y) * projection < north - 5
-          || Math.min(a.y, b.y, via.y) * projection > north + h + 5) continue
-        const length = Math.hypot(a.x - via.x, a.y - via.y) + Math.hypot(b.x - via.x, b.y - via.y)
-        const steps = Math.ceil(length / 1.5)
-        for (let k = 0; k <= steps; k++) {
-          const point = along(road, k / steps)
-          if (k % 2 === 0 || k === steps) mark(point.x, point.y, 6)
-          pave(point.x, point.y)
-        }
-      }
+  for (const site of world.sitesIn(west - 24, (north - 24) / projection, west + w + 24, (north + h + 24) / projection)) {
+    mark(site.x, site.y, 19)
+  }
+  for (const road of world.roadsIn(west - 6, (north - 6) / projection, west + w + 6, (north + h + 6) / projection)) {
+    const { a, b, via } = road
+    const length = Math.hypot(a.x - via.x, a.y - via.y) + Math.hypot(b.x - via.x, b.y - via.y)
+    const steps = Math.ceil(length / 1.5)
+    for (let k = 0; k <= steps; k++) {
+      const point = along(road, k / steps)
+      if (k % 2 === 0 || k === steps) mark(point.x, point.y, 6)
+      pave(point.x, point.y)
     }
   }
   for (let i = w + 1, y = 1; y < h - 1; y++, i += 2) {

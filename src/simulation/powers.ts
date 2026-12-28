@@ -22,15 +22,16 @@ export function reachesAir(power: Power, movement: Movement): boolean {
 
 type Bow = Extract<Attack, { shape: 'arrow' }>
 type Sweep = Extract<Attack, { shape: 'forwardCircle' }>
-type Shot = Arrow & { faction: Faction, attack: Bow, boosted: boolean }
+export type Shot = Arrow & { faction: Faction, attack: Bow, boosted: boolean, role: number | undefined }
 
 export function createPowers(
   point: (target: number) => Point | undefined,
   sizeOf: (target: number) => number,
   elevationOf: (target: number) => number,
-  hit: (target: number, attack: Attack, x: number, y: number, shot: Arrow | undefined, boosted: boolean) => void,
+  hit: (target: number, attack: Attack, x: number, y: number, boosted: boolean, role: number | undefined, sourceX: number, sourceY: number) => void,
+  impactArrow: (shot: Shot, contact: Point | undefined) => void,
   heal: (target: number, amount: number) => void,
-  sweep: (owner: Faction, x: number, y: number, center: Point, attack: Sweep, boosted: boolean, edge?: 'body') => void,
+  sweep: (owner: Faction, x: number, y: number, center: Point, attack: Sweep, boosted: boolean, edge: 'body' | undefined, role: number | undefined) => void,
 ) {
   const flights = new Map<number, Shot[]>()
 
@@ -38,15 +39,15 @@ export function createPowers(
     const dx = goal.x - x, dy = goal.y - y
     const distance = Math.hypot(dx, dy)
     const edgeRatio = distance ? Math.max(0, 1 - sizeOf(target) / distance) : 0
-    return { toX: x + dx * edgeRatio, toY: y + dy * edgeRatio }
+    return { x: x + dx * edgeRatio, y: y + dy * edgeRatio }
   }
 
   function apply(
     owner: Faction, power: Power, x: number, y: number, facing: number, target: number,
-    goal: Point | undefined, tick: number, flaming: boolean, boosted: boolean, edge?: 'body',
+    goal: Point | undefined, tick: number, flaming: boolean, boosted: boolean, edge?: 'body', role?: number,
   ): void {
     if (power.shape === 'forwardCircle') {
-      sweep(owner, x, y, guardStrike({ x, y, facing }, power), power, boosted, edge)
+      sweep(owner, x, y, guardStrike({ x, y, facing }, power), power, boosted, edge, role)
       return
     }
     if (!goal || !point(target)) return
@@ -54,15 +55,15 @@ export function createPowers(
       heal(target, power.amount)
       return
     }
-    const { toX, toY } = contact(x, y, target, goal)
+    const { x: toX, y: toY } = contact(x, y, target, goal)
     if (power.shape === 'single') {
-      hit(target, power, toX, toY, undefined, boosted)
+      hit(target, power, toX, toY, boosted, role, x, y)
       return
     }
 
     const impact = tick + power.flightTicks
     const elevation = elevationOf(target)
-    const shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, attack: power, boosted,
+    const shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, attack: power, boosted, role,
       ...(elevation ? { elevation } : {}) }
     const batch = flights.get(impact)
     if (batch) batch.push(shot)
@@ -74,9 +75,7 @@ export function createPowers(
     if (!batch) return
     for (const shot of batch) {
       const goal = point(shot.target)
-      if (!goal) continue
-      const { toX, toY } = contact(shot.x, shot.y, shot.target, goal)
-      hit(shot.target, shot.attack, toX, toY, shot, shot.boosted)
+      impactArrow(shot, goal && contact(shot.x, shot.y, shot.target, goal))
     }
     flights.delete(tick)
   }
@@ -84,7 +83,9 @@ export function createPowers(
   function snapshot(): Arrow[] {
     return [...flights.values()].sort((a, b) => a[0].impact - b[0].impact).flatMap(batch => batch.map(shot => {
       const goal = point(shot.target)
-      return goal ? { ...shot, ...contact(shot.x, shot.y, shot.target, goal), elevation: elevationOf(shot.target) || undefined } : shot
+      if (!goal) return shot
+      const { x: toX, y: toY } = contact(shot.x, shot.y, shot.target, goal)
+      return { ...shot, toX, toY, elevation: elevationOf(shot.target) || undefined }
     }))
   }
 

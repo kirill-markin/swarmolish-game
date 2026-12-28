@@ -60,7 +60,8 @@ function direction(angle: number) {
 const depthMargin = 144
 const untinted = -1
 // Store the team in the remainder of the instance style so poses reuse the existing instance layout.
-const teamCount = 3
+const exposed = 2
+const teamCount = 4
 const transforms = unitTransforms.map(components => `vec4(${components.map(value => value.toFixed(5)).join(',')})`).join(',')
 const vertex = `#version 300 es
 layout(location=0) in vec2 position;
@@ -125,6 +126,7 @@ void main(){
   if (color.a == 0.) discard;
   vec2 light = clamp(forestLight, 0., 1.);
   color.rgb = mix(border * color.a, color.rgb, light.x * light.y);
+  if (team == ${exposed}.) color.rgb = mix(color.rgb, vec3(1., .22, .58) * color.a, .75);
   if (obscured) {
     if (team == ${untinted}.) discard;
     vec3 tint = team == 0. ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
@@ -672,7 +674,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       style?: number, depth?: number, target?: number) {
       const base = Math.round(feet)
       const row = base + depthMargin
-      const transformed = style !== undefined && style > faction.enemy
+      const transformed = style !== undefined && style > exposed
       if (row < 0 || row >= rows.length || (!transformed && (x >= view.w || x + w <= 0))) return
       links[queued] = rows[row]
       rows[row] = queued
@@ -884,7 +886,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const frame = reducedMotion.matches ? 1 : Math.floor(age * pulse.frames / effectTicks)
       const { u, v } = pulseTile(effect.kind, frame)
       const x = Math.round(view.cx + effect.x), y = Math.round(view.cy + effect.y * projection)
-      actor(x - pulse.size / 2, y - pulse.feet, u, abilityY + v, pulse.size, pulse.size, y, untinted)
+      const mark = effect.kind === 'expose'
+      actor(x - pulse.size / 2, y - pulse.feet - (mark ? 12 : 0), u, abilityY + v, pulse.size, pulse.size, y, mark ? exposed : untinted,
+        mark || effect.kind === 'rush' || effect.kind === 'cover' || effect.kind === 'disrupt' ? view.h + depthMargin : undefined)
     }
     const blocked = pulseTile('shields', 1)
     for (const hit of deflections) {

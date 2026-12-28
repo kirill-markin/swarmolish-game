@@ -1,3 +1,4 @@
+import { unitJob } from './content/unit-jobs.ts'
 import type { Race } from './content/races.ts'
 import { unitFor, type UnitId } from './content/units.ts'
 import { portraitSize } from './rendering/unit-sheet.ts'
@@ -21,7 +22,8 @@ export function secondsLeft(ticks: number): number {
 }
 
 export function recruitDescription(race: Race, id: UnitId) {
-  const { name, job, spawnCooldownTicks } = unitFor(race, id)
+  const { name, spawnCooldownTicks } = unitFor(race, id)
+  const job = unitJob(race, id)
   const cooldown = secondsLeft(spawnCooldownTicks)
   return { name, effect: cooldown ? `${job} ${cooldown}s summon cooldown.` : job }
 }

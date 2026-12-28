@@ -11,7 +11,7 @@ import {
 } from '../world.ts'
 import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
 import { obstruction } from '../terrain.ts'
-import { inRange, navigation, retreatAxis, type ActionRange } from './navigation.ts'
+import { navigation, retreatAxis, type ActionRange, type Landing } from './navigation.ts'
 import { createSiege } from './siege.ts'
 import type { SpawnPoint } from './stroke.ts'
 import { createGrid } from './grid.ts'
@@ -48,8 +48,9 @@ export function createHorde(level: Level, sessionId: number) {
   const guardDamage = abilities?.has('deadeye') ? 2 : 1
   const castAt: Partial<Record<Spell, number>> = {}
   const buildings = [...level.buildings, ...level.towers]
-  const { approach, pace, landingSite, clearLandings, clear: clearTerrain } = navigation(level, ground, visible)
-  const siege = fort && createSiege(fort, buildings[fort.keep], level, clearTerrain, clearLandings)
+  const nav = navigation(level, ground, visible)
+  const { approach, pace, flightLanding, clearLandings, clear: clearTerrain } = nav
+  const siege = fort && createSiege(fort, buildings[fort.keep], level, nav, clearLandings)
   if (siege?.moat) {
     for (const [i, home] of level.guards.entries()) {
       if (siege.blocked(home.x, home.y, home.creature.body.radius)) {
@@ -108,6 +109,7 @@ export function createHorde(level: Level, sessionId: number) {
   const tracked = new Map<number, number>()
   let nextHandle = noTarget
   const airborne = new Set<number>()
+  const landings = new Map<number, Landing>()
   const unitHeals: NonNullable<GameSnapshot['unitHeals']>[number][] = []
   const powers = createPowers(alive, sizeOf, hit, heal, sweep)
   const spawnReadyAt: Partial<Record<UnitId, number>> = {}
@@ -269,8 +271,7 @@ export function createHorde(level: Level, sessionId: number) {
 
   function attackApproach(x: number, y: number, goal: Point, size: number, range: ActionRange | undefined): Point {
     const waypoint = approach(x, y, goal, size, range)
-    if (!siege || (waypoint !== goal && siege.clearPath(x, y, waypoint, size))) return waypoint
-    return siege.approach(x, y, goal, size, range)
+    return siege?.approach(x, y, goal, size, range, waypoint) ?? waypoint
   }
 
   function flightStep(x: number, y: number, size: number): boolean {
@@ -411,6 +412,7 @@ export function createHorde(level: Level, sessionId: number) {
     }
     if (handles[index]) tracked.delete(handles[index])
     airborne.delete(i)
+    landings.delete(i)
     if (last !== i) {
       units.copyWithin(i, last, last + stride)
       targets[index] = targets[count]
@@ -420,6 +422,11 @@ export function createHorde(level: Level, sessionId: number) {
       handles[index] = handles[count]
       if (handles[index]) tracked.set(handles[index], i)
       if (airborne.delete(last)) airborne.add(i)
+      const landing = landings.get(last)
+      if (landing) {
+        landings.set(i, landing)
+        landings.delete(last)
+      }
     }
     handles[count] = 0
     units.fill(0, last, last + stride)
@@ -608,7 +615,7 @@ export function createHorde(level: Level, sessionId: number) {
     clear: (x, y, size, self, flying) => flying
       ? flightStep(x, y, size) && clearObjectives(x, y, size, self)
       : clearOfEnemies(x, y, size, self),
-    visible, track, troopRadius: i => specAt(i).body.radius, ally: guardAlly, point, size: sizeOf, wounded, pace, landingSite,
+    visible, track, troopRadius: i => specAt(i).body.radius, ally: guardAlly, point, size: sizeOf, wounded, pace, flightLanding,
     approach: attackApproach,
     apply: (index, target, goal) => {
       const { x, y, facing } = guards[index]
@@ -686,6 +693,7 @@ export function createHorde(level: Level, sessionId: number) {
         const next = attack.shape === 'heal' ? nearestAlly(i, x, y) : chooseTarget(x, y, spec)
         if (target !== next) {
           target = targets[index] = next
+          if (flying) landings.delete(i)
           if (attack.shape !== 'forwardCircle' || units[i + 4] < 0) units[i + 4] = -1
           movement[index] = 0
         }
@@ -743,10 +751,15 @@ export function createHorde(level: Level, sessionId: number) {
       units[i + 4] = -1
       if (attack.shape === 'arrow') movement[index] = backing ? retreat : 0
       const band: ActionRange = { min: contact + (attack.shape === 'arrow' ? attack.minRange : 0), max: contact + range }
-      const landing = inFlight && gap <= range
-        ? landingSite(x, y, goal, band, radius, tick, (nx, ny) =>
-          clearObjectives(nx, ny, radius, null) && grid.blocker(units, nx, ny, i, radius) < 0)
-        : undefined
+      let landing: Point | undefined
+      if (inFlight) {
+        const choice = flightLanding(x, y, goal, band, radius, tick, landings.get(i),
+          (nx, ny) => clearObjectives(nx, ny, radius, null) && grid.blocker(units, nx, ny, i, radius) < 0)
+        if (choice) {
+          landings.set(i, choice)
+          landing = choice.point
+        } else landings.delete(i)
+      }
       let aim = landing
       if (!backing && !flying) {
         const destination = wall ? { x: x + tx, y: y + ty } : goal
@@ -760,7 +773,10 @@ export function createHorde(level: Level, sessionId: number) {
         distance = Math.hypot(tx, ty)
       }
       if (!distance) {
-        if (landing) airborne.delete(i)
+        if (landing) {
+          airborne.delete(i)
+          landings.delete(i)
+        }
         continue
       }
       const turn = backing || wall || attack.shape === 'heal' || flying || (aim && aim !== goal)
@@ -800,9 +816,10 @@ export function createHorde(level: Level, sessionId: number) {
         if (checkPass && cos === 1) movement[index] = 0
         if (flying) {
           if (!flightStep(nx, ny, radius) || !clearObjectives(nx, ny, radius, null)) continue
-          if (ground(nx, ny, radius) && (!landing || (cos === 1 && speed === distance)
-            || (inRange({ x: nx, y: ny }, goal, band) && visible(goal, nx, ny)))) airborne.delete(i)
-          else airborne.add(i)
+          if ((!landing || (cos === 1 && speed === distance)) && ground(nx, ny, radius)) {
+            airborne.delete(i)
+            landings.delete(i)
+          } else airborne.add(i)
         } else {
           if (siege?.moat && crossesWater(siege.moat, x, y, nx, ny, radius)) continue
           if (!clearOfEnemies(nx, ny, radius, null)) continue

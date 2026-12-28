@@ -2,7 +2,7 @@ import { keepOverhang, projection, radius, type GuardHome, type GuardSnapshot, t
 import type { createGrid } from './grid.ts'
 import { outposts } from '../content/buildings.ts'
 import { actionFrame, noTarget, retreating } from './powers.ts'
-import { inRange, retreatAxis, type ActionRange, type navigation } from './navigation.ts'
+import { retreatAxis, type ActionRange, type Landing, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import { supportingTower } from './support.ts'
 
@@ -28,6 +28,7 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
   const guards = level.guards.map(home => guardState(home, 0))
   const locked = new Int32Array(guards.length).fill(noTarget)
   const backing = new Uint8Array(guards.length)
+  const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
   const reserves = new Map<number, number>()
   const ready = level.guards.map(() => reserveTicks)
   for (const [index, { reserveFor }] of level.guards.entries()) {
@@ -54,12 +55,14 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
       delete g.airborne
       locked[index] = noTarget
       backing[index] = 0
+      landings[index] = undefined
     }
   }
 
   function fallen(index: number, tick: number) {
     const g = guards[index]
     g.attackTick = g.runPhase = -1
+    landings[index] = undefined
     ready[index] = tick + reserveTicks
   }
 
@@ -70,7 +73,7 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
     })
   }
 
-  return { guards, locked, backing, deploy, fallen, training }
+  return { guards, locked, backing, landings, deploy, fallen, training }
 }
 
 export type GuardActions = {
@@ -84,7 +87,7 @@ export type GuardActions = {
   size: (target: number) => number
   wounded: (target: number) => boolean
   approach: (x: number, y: number, goal: Point, size: number, range: ActionRange | undefined) => Point
-  landingSite: ReturnType<typeof navigation>['landingSite']
+  flightLanding: ReturnType<typeof navigation>['flightLanding']
   pace: (x: number, y: number) => number
   apply: (index: number, target: number, goal: Point | undefined) => void
 }
@@ -93,8 +96,8 @@ export function advanceGuards(
   level: Level, hp: readonly number[], state: ReturnType<typeof createGuards>, specs: readonly SettlementUnit[],
   units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number,
 ): void {
-  const { guards, locked, backing } = state
-  const { ground, clear, visible, track, troopRadius, ally, point, size, wounded, approach, pace, landingSite, apply } = actions
+  const { guards, locked, backing, landings } = state
+  const { ground, clear, visible, track, troopRadius, ally, point, size, wounded, approach, pace, flightLanding, apply } = actions
   for (let k = 0; k < guards.length; k++) {
     const g = guards[k]
     if (!g.hp) continue
@@ -143,6 +146,7 @@ export function advanceGuards(
     }
 
     const goal = point(target)
+    if (g.airborne && !goal) landings[k] = undefined
     let tx = (goal ?? home).x - g.x, ty = (goal ?? home).y - g.y
     let distance = Math.hypot(tx, ty)
     const phase = g.runPhase
@@ -173,10 +177,14 @@ export function advanceGuards(
       return stray <= behavior.leash || stray < currentStray
     }
     const band = { min: contact + (power.shape === 'arrow' ? power.minRange : 0), max: contact + power.trigger }
-    const landing = goal && g.airborne && gap <= power.trigger
-      ? landingSite(g.x, g.y, goal, band, body.radius, tick, (x, y) => withinPost(x, y)
-        && clear(x, y, body.radius, g, true) && grid.blocker(units, x, y, -1, body.radius) < 0)
-      : undefined
+    let landing: Point | undefined
+    if (goal && g.airborne) {
+      const previous = landings[k]
+      const choice = flightLanding(g.x, g.y, goal, band, body.radius, tick, previous?.target === target ? previous.choice : undefined,
+        (x, y) => withinPost(x, y) && clear(x, y, body.radius, g, true) && grid.blocker(units, x, y, -1, body.radius) < 0)
+      landings[k] = choice && (choice === previous?.choice ? previous : { target, choice })
+      landing = choice?.point
+    }
     let waypoint = landing
     if (!legacy && !flying && !retreat) {
       waypoint = approach(g.x, g.y, goal ?? home, body.radius, goal ? band : undefined)
@@ -186,7 +194,10 @@ export function advanceGuards(
       ty = waypoint.y - g.y
       distance = Math.hypot(tx, ty)
       if (!distance) {
-        if (landing) g.airborne = false
+        if (landing) {
+          g.airborne = false
+          landings[k] = undefined
+        }
         continue
       }
     }
@@ -208,9 +219,10 @@ export function advanceGuards(
       if (!retreat) g.facing = Math.atan2(y - g.y, x - g.x)
       g.idleTicks = 0
       g.runPhase = (Math.max(phase, 0) + step) % 12
-      if (flying) g.airborne = !ground(x, y, body.radius)
-        || !!(landing && goal && !(cos === 1 && step === distance)
-          && !(inRange({ x, y }, goal, band) && visible(goal, x, y)))
+      if (flying) {
+        g.airborne = (!!landing && !(cos === 1 && step === distance)) || !ground(x, y, body.radius)
+        if (!g.airborne) landings[k] = undefined
+      }
       g.x = x
       g.y = y
       break

@@ -5,14 +5,19 @@ import { unit, unitFor } from '../src/content/units.ts'
 import { battleBearings, battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
 import { createOpening } from '../src/generation/campaign-base.ts'
 import { along, district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
-import { zoomAt } from '../src/input/atlas.ts'
+import { atlasWindow, fitAtlas, maxAtlasZoom, minAtlasZoom, previewFullZoom, previewRevealZoom, previewSwitchZoom,
+  settlePreviewZoom, zoomAt, zoomTowardSettlement } from '../src/input/atlas.ts'
 import { adjustDebugPoints, armyFor, expeditionReady, hasPurchases, plans, prepareArmy, siegeRecruit, upgradeTree, victoryPoints } from '../src/progression.ts'
 import { atlasGround } from '../src/rendering/atlas-ground.ts'
-import { routes } from '../src/rendering/campaign.ts'
+import { atlasTileLevel, tileRange } from '../src/rendering/atlas-tiles.ts'
+import { kingdomOutline } from '../src/rendering/campaign.ts'
 import { grain } from '../src/rendering/contour.ts'
+import { previewRaster } from '../src/rendering/preview-frame.ts'
+import { previewCoverage, previewRoads, previewScale } from '../src/rendering/preview-surroundings.ts'
+import { coversPreview, nearestSettlement, previewSite, previewViewArea } from '../src/settlement-preview.ts'
 import { obstruction } from '../src/terrain.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { radius } from '../src/world.ts'
+import { projection, radius } from '../src/world.ts'
 
 test('a single route through five battles opens into a choice of roads', () => {
   for (const seed of [0, 42, 318, 0xffffffff]) {
@@ -119,7 +124,7 @@ test('a kingdom of adjacent settlements has one dashed perimeter in the player c
     const world = createKingdom(seed, 1)
     const owned = new Map(world.trail.map(site => [site.id, site]))
     const color = '#b7a3d8'
-    const map = routes(world, world.trail, world.trail.flatMap(site => world.roads(site).filter(road => road.a.id === site.id)), owned, frontier(world, owned), color)
+    const map = kingdomOutline(world, owned, color).markup
     const dashes = map.match(/<g class="kingdom-dashes">\s*<path stroke="#342333" d="([^"]*)"\/>\s*<path stroke="([^"]*)" d="([^"]*)"\/>/)
     assert.ok(dashes)
     assert.equal(dashes[1], dashes[3])
@@ -308,13 +313,152 @@ test('wheel and pinch keep the world point under the moving gesture even at the 
   const view = { x: 90, y: -70, zoom: 2 }
   const from = { x: -180, y: 120 }
   for (const to of [from, { x: 50, y: 210 }]) {
-    for (const factor of [.1, 1, 1.25, 10]) {
+    for (const factor of [0, .1, 1, 1.25, 10, Infinity]) {
       const next = zoomAt(view, from, to, factor)
-      assert.ok(next.zoom >= 1 && next.zoom <= 5)
-      assert.equal(next.x + to.x / next.zoom, view.x + from.x / view.zoom)
-      assert.equal(next.y + to.y / next.zoom, view.y + from.y / view.zoom)
+      assert.equal(next.zoom, Math.min(maxAtlasZoom, Math.max(minAtlasZoom, view.zoom * factor)))
+      assert.ok(Math.abs(next.x + to.x / next.zoom - view.x - from.x / view.zoom) < 1e-8)
+      assert.ok(Math.abs(next.y + to.y / next.zoom - view.y - from.y / view.zoom) < 1e-8)
     }
   }
+})
+
+test('Fit my kingdom puts the whole perimeter inside the space between the HUD panels', () => {
+  const world = createKingdom(318, 1)
+  const sites = [...world.trail, world.at(4, -2)]
+  const owned = new Map(sites.map(site => [site.id, site]))
+  const { bounds } = kingdomOutline(world, owned, '#b7a3d8')
+  for (const viewport of [
+    { left: -550, right: 550, top: -250, bottom: 270 },
+    { left: -145, right: 145, top: -245, bottom: 305 },
+    { left: -250, right: 250, top: -75, bottom: 105 },
+  ]) {
+    const view = fitAtlas(bounds, viewport, 2.15)
+    const window = atlasWindow(view, viewport)
+    assert.ok(view.zoom < 2.15)
+    assert.ok(bounds.left >= window.left - 1e-9 && bounds.right <= window.right + 1e-9)
+    assert.ok(bounds.top >= window.top - 1e-9 && bounds.bottom <= window.bottom + 1e-9)
+  }
+})
+
+test('landscape tile count stays bounded while zooming out through every detail level', () => {
+  for (let zoom = maxAtlasZoom; zoom >= minAtlasZoom; zoom *= .9) {
+    const view = { x: -340_001, y: 1_754_033, zoom }
+    const level = atlasTileLevel(zoom)
+    for (const scale of [level, level + 2]) {
+      const { left, right, top, bottom, size } = tileRange(view, 1440, 900, scale)
+      assert.ok((right - left + 1) * (bottom - top + 1) < 110)
+      assert.ok(left * size <= view.x - 720 / zoom && (right + 1) * size >= view.x + 720 / zoom)
+      assert.ok(top * size <= view.y - 450 / zoom && (bottom + 1) * size >= view.y + 450 / zoom)
+    }
+  }
+})
+
+test('zoom previews follow the pointing position and can inspect owned and remote settlements', () => {
+  const world = createKingdom(318, 1)
+  const owned = world.capital
+  const remote = world.at(5, 3)
+  const sites = [owned, remote]
+  const aim = { x: 290, y: -160 }
+  for (const site of sites) {
+    const zoom = 8
+    const view = { x: site.x - aim.x / zoom, y: site.y * projection - aim.y / zoom, zoom }
+    assert.equal(previewSite(view, aim, sites, undefined), site)
+    assert.equal(previewSite({ ...view, x: view.x + 52 }, aim, sites, site), site)
+    assert.equal(previewSite({ ...view, x: view.x + 90 }, aim, sites, site), undefined)
+    assert.equal(previewSite({ ...view, zoom: 2 }, aim, sites, site), undefined)
+  }
+})
+
+test('zooming between settlements picks the nearest site in the projected atlas', () => {
+  for (const seed of [0, 7, 318]) {
+    const world = createKingdom(seed, 1)
+    for (const [col, row] of [[0, 0], [19, -31], [-23, 8]]) {
+      const a = world.at(col, row), b = world.at(col - 1, row)
+      const point = { x: .53 * a.x + .47 * b.x, y: (.53 * a.y + .47 * b.y) * projection }
+      const sites = []
+      for (let r = row - 4; r <= row + 4; r++) {
+        for (let c = col - 4; c <= col + 4; c++) sites.push(world.at(c, r))
+      }
+      const distance = site => Math.hypot(site.x - point.x, site.y * projection - point.y)
+      const nearest = sites.sort((a, b) => distance(a) - distance(b))[0]
+      assert.ok(distance(nearest) > 45)
+      assert.equal(nearestSettlement(world, point).id, nearest.id)
+    }
+  }
+  const world = createKingdom(318, 2)
+  for (const point of [{ x: 319, y: -320 * projection }, { x: -2561, y: 968 * projection }]) {
+    const distance = site => Math.hypot(site.x - point.x, site.y * projection - point.y)
+    const y = point.y / projection
+    const [nearest] = world.sitesIn(point.x - 640, y - 640, point.x + 640, y + 640)
+      .sort((a, b) => distance(a) - distance(b))
+    assert.ok(distance(nearest) < 640 * projection)
+    assert.equal(nearestSettlement(world, point).id, nearest.id)
+  }
+})
+
+test('a close frame can be prepared under the pointer and must cover the whole viewport', () => {
+  const view = { x: 14, y: 29, zoom: 3.5 }
+  const aim = { x: 321, y: -110 }
+  const area = previewViewArea(view, aim, 1440, 900)
+  const entry = zoomAt(view, aim, aim, previewSwitchZoom / view.zoom)
+  assert.equal(area.left, entry.x - 720 / previewSwitchZoom)
+  assert.equal(area.top, entry.y - 450 / previewSwitchZoom)
+  const raster = previewRaster(area, .16)
+  assert.ok(coversPreview(raster.area, area))
+  assert.ok(!coversPreview(raster.area, { ...area, right: area.right + 4 }))
+  const wide = previewRaster({ left: 0, top: 0, right: 1320, bottom: 910 }, .13)
+  assert.ok(wide.cols * wide.rows <= 2_000_000)
+  assert.ok(coversPreview(wide.area, { left: 0, top: 0, right: 1320, bottom: 910 }))
+})
+
+test('a capital preview on an island preserves the atlas shore and joins the existing road', () => {
+  const world = createKingdom(7, 1)
+  const site = world.capital
+  const level = battlefield(world, site)
+  const scale = previewScale(level)
+  const halfWidth = level.width / 2 + 128, halfHeight = Math.ceil(level.height * projection / 2) + 128
+  const coverage = previewCoverage(world, site, level, scale, halfWidth, halfHeight)
+  const ground = atlasGround(world, grain(world.seed), { left: -85, top: -85, size: 170 })
+  assert.equal(coverage({ x: 0, y: 0 }), 1)
+  for (const [x, y] of [[30, 0], [-30, 0], [0, 22], [0, -22]]) {
+    assert.ok(ground.wetness(x, y) > 0)
+    assert.equal(coverage({ x: x / scale, y: y / scale }), 0)
+  }
+  for (const x of [-halfWidth, halfWidth]) {
+    for (const y of [-halfHeight, halfHeight]) assert.equal(coverage({ x, y }), 0)
+  }
+
+  const [road] = world.roads(site)
+  const curve = Array.from({ length: 257 }, (_, i) => along(road, i / 256))
+  const [bearing] = battleBearings(world, site)
+  const length = Math.hypot(bearing.x, bearing.y)
+  const edge = length / Math.max(Math.abs(2 * bearing.x / level.width), Math.abs(2 * bearing.y / level.height))
+  const aligned = previewRoads(world, site, level, scale)
+  let joined = 0
+  for (const [i, point] of level.terrain.trail.entries()) {
+    if (Math.hypot(point.x, point.y) < 160) assert.equal(aligned[i], point)
+    const distance = (point.x * bearing.x + point.y * bearing.y) / length
+    if (distance < edge + 25 || distance > edge + 65) continue
+    assert.ok(curve.some(p => Math.hypot(p.x - site.x - aligned[i].x * scale, p.y - site.y - aligned[i].y * scale) < .7))
+    joined++
+  }
+  assert.ok(joined > 2)
+})
+
+test('settlement zoom absorbs a fast entry and keeps moving with further input', () => {
+  assert.equal(zoomTowardSettlement(2, 2, 100), previewFullZoom)
+  assert.equal(settlePreviewZoom(5.1, 1), previewFullZoom)
+  assert.ok(settlePreviewZoom(6.7, -1) < previewRevealZoom)
+  assert.equal(settlePreviewZoom(2.4, 1), 2.4)
+  assert.equal(settlePreviewZoom(9, -1), 9)
+  let zoom = previewFullZoom
+  for (let i = 0; i < 50 && zoom < maxAtlasZoom; i++) {
+    const next = zoomTowardSettlement(zoom, zoom, 1.18)
+    assert.ok(next > zoom)
+    if (i === 0) assert.ok(next < zoom * 1.08)
+    zoom = next
+  }
+  assert.equal(zoom, maxAtlasZoom)
 })
 
 test('the capital funds both first-expedition recruits for either faction', () => {
@@ -430,7 +574,7 @@ test('regional road and territory queries agree across view boundaries and cache
   const halves = new Set([...world.roadsIn(-320, -320, 0, 320), ...world.roadsIn(0, -320, 320, 320)])
   assert.deepEqual(halves, new Set(roadsNear))
   const owned = new Map(world.trail.map(site => [site.id, site]))
-  const map = routes(world, world.trail, roadsNear, owned, frontier(world, owned), '#b7a3d8')
+  const map = kingdomOutline(world, owned, '#b7a3d8').markup
   const border = map.match(/<g class="kingdom-dashes">\s*<path stroke="#342333" d="([^"]*)"\/>/)[1]
   assert.equal(border.match(/M/g).length, 1)
   assert.ok(border.endsWith('Z'))

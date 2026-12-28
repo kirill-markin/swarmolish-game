@@ -1,7 +1,7 @@
 import type { Kingdom } from '../generation/campaign.ts'
 import { along, shore } from '../generation/roads.ts'
 import { projection } from '../world.ts'
-import type { Tile } from './atlas.ts'
+import type { Tile } from './atlas-tiles.ts'
 import { tone, type Grain } from './contour.ts'
 import { basalt, granite } from './rock.ts'
 
@@ -22,6 +22,35 @@ function blend(cool: number, warm: number, mix: number) {
     return Math.round(a + (b - a) * mix) << shift
   }
   return channel(16) | channel(8) | channel(0)
+}
+
+export function regionalGround(world: Kingdom, noise: Grain, step: number) {
+  const hillDetail = Math.min(1, 24 / step)
+  const riverDetail = Math.min(1, 13 / step)
+  const landDetail = Math.min(1, 200 / step)
+  return (x: number, y: number) => {
+    const wy = y / projection
+    const height = world.height(x, wy)
+    const river = world.river(x, wy)
+    const forest = world.forest(x, wy)
+    const heat = world.heat(x, wy, height, river, forest)
+    const warmth = .46 + Math.max(-.46, Math.min(.54, heat * 2.4)) * landDetail
+    const relief = (height - world.height(x - 9, wy - 9)) * 4
+    const light = 4.25 + (relief - .95 * Math.max(0, forest) + .62 * noise(x / 8, y / 7)) * hillDetail
+    let color = blend(tone(grass, light), tone(ash, light), warmth)
+    const rock = Math.min(1, Math.max(0, (height - .24) * 3)) * hillDetail
+    if (rock > 0) color = blend(color, blend(tone(granite, 4 + relief), tone(basalt, 4 + relief), warmth), rock)
+    const lake = Math.min(1, Math.max(0, (shore - height) * 24)) * landDetail
+    const channel = Math.min(1, Math.max(0, (river + step / 2) / step)) * riverDetail
+    const depth = Math.max(lake, channel)
+    if (depth > 0) return blend(color, tone(waterColors, 3.8 - Math.min(2.5, (lake + channel) * 1.8)), depth)
+    if (heat > .32 && river < -20 && height > shore + .10 && height < .22) {
+      const pool = noise(x / 33 + 110, y / 27 - 54) + .23 * noise(x / 13, y / 11)
+      const lava = Math.min(1, Math.max(0, (pool - .27) * 4)) * hillDetail
+      return blend(color, tone(lavaColors, 1 + 3 * lava), lava)
+    }
+    return color
+  }
 }
 
 // Measure distance in projected pixels so raised ground cannot cover a road or settlement.
@@ -76,8 +105,12 @@ function clearance(world: Kingdom, left: number, top: number, width: number, dep
 }
 
 export function atlasGround(world: Kingdom, noise: Grain, { left, top, size }: Tile) {
+  return atlasGroundRegion(world, noise, left, top, size, size)
+}
+
+export function atlasGroundRegion(world: Kingdom, noise: Grain, left: number, top: number, cols: number, rows: number) {
   const west = left - fringe, north = top - 10
-  const width = size + 2 * fringe, depth = size + maxRise + fringe + 10
+  const width = cols + 2 * fringe, depth = rows + maxRise + fringe + 10
   const { distance, track } = clearance(world, west, north, width, depth)
   const elevations = new Float32Array(width * depth)
   const water = new Float32Array(elevations.length)
@@ -156,6 +189,10 @@ export function atlasGround(world: Kingdom, noise: Grain, { left, top, size }: T
     rise,
     color,
     dry: (x: number, y: number) => water[index(x, y)] < -.02,
+    wetness: (x: number, y: number) => water[index(x, y)],
+    lava: (x: number, y: number) => lava[index(x, y)] !== 0,
+    warmth: (x: number, y: number) => heat[index(x, y)],
+    roadDistance: (x: number, y: number) => Math.sqrt(track[index(x, y)] / 3),
     open: (x: number, y: number) => distance(x - west, y - north) > 3,
     forest: (x: number, y: number) => cover[index(x, y)],
     inferno: (x: number, y: number) => heat[index(x, y)] > 0,

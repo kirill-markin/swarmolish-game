@@ -1,7 +1,7 @@
 import type { CampaignLayout } from '../generation/campaign-base.ts'
 import { createKingdom } from '../generation/campaign.ts'
-import type { Tile } from './atlas.ts'
-import { atlasGround, fringe, maxRise } from './atlas-ground.ts'
+import { atlasTileSize, type Tile } from './atlas-tiles.ts'
+import { atlasGround, fringe, maxRise, regionalGround } from './atlas-ground.ts'
 import { grain, paint } from './contour.ts'
 import { paintPine } from './foliage.ts'
 import { brushes, random } from './pixels.ts'
@@ -48,13 +48,28 @@ function drawScenery(image: ImageData, depth: Int16Array, sprite: ImageData, x: 
 function painter(seed: number, layout: CampaignLayout) {
   const world = createKingdom(seed, layout)
   const noise = grain(seed)
-  const pines = [4, 5, 6, 7].flatMap(size => [-1, 1].map(lean => scenery(size, false, lean)))
-  const spires = [3, 4, 5, 6].map(size => scenery(size, true, 0))
+  let plants: { pines: ImageData[], spires: ImageData[] } | undefined
   return (tile: Tile) => {
     const { left, top, size } = tile
-    const canvas = new OffscreenCanvas(size, size)
+    const resolution = size === atlasTileSize ? size : 128
+    const canvas = new OffscreenCanvas(resolution, resolution)
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('World map requires an OffscreenCanvas 2D context')
+    if (size > atlasTileSize) {
+      const step = size / resolution
+      const color = regionalGround(world, noise, step)
+      const image = ctx.createImageData(resolution, resolution)
+      for (let j = 0; j < resolution; j++) {
+        for (let i = 0; i < resolution; i++) paint(image, i, j, color(left + (i + .5) * step, top + (j + .5) * step))
+      }
+      ctx.putImageData(image, 0, 0)
+      return canvas.transferToImageBitmap()
+    }
+    plants ??= {
+      pines: [4, 5, 6, 7].flatMap(size => [-1, 1].map(lean => scenery(size, false, lean))),
+      spires: [3, 4, 5, 6].map(size => scenery(size, true, 0)),
+    }
+    const { pines, spires } = plants
     const ground = atlasGround(world, noise, tile)
     const image = ctx.createImageData(size, size)
     const depth = new Int16Array(size * size)

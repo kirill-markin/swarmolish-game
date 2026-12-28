@@ -1,6 +1,7 @@
 import { basaltFace, basaltRim, cinders, lavaColor } from './inferno.ts'
 import type { Level } from '../world.ts'
-import { contour, paint, tone, type Grain } from './contour.ts'
+import { contour, hillContour, lip, rise } from '../contour.ts'
+import { paint, tone, type Grain } from './contour.ts'
 import type { pixels } from './pixels.ts'
 
 const water = [0x17496c, 0x18587e, 0x1c668f, 0x227799, 0x288ca7, 0x38a9b5, 0x5dc5be, 0x8cdbbf, 0xc3ebc7]
@@ -18,16 +19,6 @@ export function waterColor(x: number, y: number, d: number, north: number, noise
 }
 
 export type HillColumn = { x: number, top: number, base: number, bottom: number }
-
-const rise = 14
-
-export function hillContour(level: Level) {
-  const hill = contour(level, ['high', 'cliff'])
-  const ramp = contour(level, ['slope'])
-  const depth = (x: number, y: number) =>
-    Math.max(hill.depth(x, y), Math.min(hill.depth(x, y + rise), -ramp.depth(x, y + rise / 2)))
-  return { ...hill, top: hill.top - rise, depth, footprint: hill.depth, ramp }
-}
 
 export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, noise: Grain, hill: ReturnType<typeof hillContour>) {
   const { ctx, canvas, line } = brush
@@ -83,16 +74,13 @@ export function paintRelief(brush: ReturnType<typeof pixels>, level: Level, nois
               }
             }
             if (plateau > 1) continue
-            // The rock face narrows around the sides until the plateau hides it at the back.
-            const exposure = (depth(u, v - 14) - depth(u, v + 14)) / 2
-            const faceWidth = Math.max(0, 10 + exposure)
-            const inner = Math.max(plateau, d - faceWidth)
+            const inner = Math.max(plateau, d - hill.faceWidth(u, v))
             if (inner > 1 && d > 2) continue
             const facing = (rim.depth(u - 4, v - 19) - rim.depth(u + 4, v + 19)) / 22
             if (d < 0) {
               if (d < -4 + grit || (north < 0 && depth(u - 4, v) < 0)) continue
               color = tone(grass, 1.5 - d * .5 + light * .38)
-            } else if (inner > -3) {
+            } else if (inner > -lip) {
               color = tone(grass, 5 + Math.abs(facing) + light * .52)
             } else {
               const ledge = noise(x / 9, y / 3) + grit * .32

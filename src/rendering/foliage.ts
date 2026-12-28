@@ -17,6 +17,7 @@ const angles = Array.from({ length: 13 }, (_, i) => {
 })
 const rounded: Profile = [[0, 0], [.12, .62], [.29, .91], [.49, 1], [.72, .88], [.90, .54], [1, 0]]
 const skirt: Profile = [[0, 0], [.06, .65], [.18, 1], [.35, .89], [.63, .54], [.84, .25], [1, 0]]
+const branches: Profile = [[0, 0], [.05, .6], [.13, 1], [.28, .74], [.53, .42], [.85, .17], [1, 0]]
 const oakColors = [
   ['#173d38', '#22513b', '#316642', '#437945', '#58903f', '#76a644', '#a0c456'],
   ['#193c3f', '#245345', '#2d674a', '#397e4e', '#509451', '#69a956', '#94c468'],
@@ -126,12 +127,20 @@ export function paintOak(brush: Ink, x: number, y: number, r: number, roll: Retu
 }
 
 export function paintPine(brush: Ink, x: number, y: number, size: number, lean: number, width = 24, top = 23) {
-  brush.box(x - 1, y - size, 3, size + 1, '#4b3b34')
-  brush.box(x - 1, y - size, 1, size, '#997353')
-  const boughs = [.52, 1.36, 2.11].map((z, i) => ({
-    x: lean * (i + 1) * .65, y: (i - 1) * size * .09, z: z * size,
-    width: (1 - i * .235) * size, depth: (.95 - i * .22) * size,
-    height: (1.68 - i * .08) * size, profile: skirt, twist: lean + i * 2, tint: i * .04,
-  }))
+  const trunk = Math.max(1, Math.round(size / 11))
+  brush.box(x - trunk, y - size, 2 * trunk + 1, size + 1, '#4b3b34')
+  brush.box(x - trunk, y - size, trunk, size, '#997353')
+  const mature = size > 16
+  const tiers = mature ? [.48, 1.08, 1.62, 2.14] : [.52, 1.36, 2.11]
+  const rise = mature ? 1 + lean * .10 : 1
+  const boughs = tiers.map((z, i) => {
+    const taper = 2 * i / (tiers.length - 1)
+    return {
+      x: lean * (i + 1) * (mature ? size * .05 : .65), y: (taper - 1) * size * .09, z: z * size * rise,
+      width: (1 - taper * .235) * size, depth: (.95 - taper * .22) * size,
+      height: (1.68 - taper * .08) * size * rise, profile: mature ? branches : skirt, twist: lean + i * 2,
+      tint: mature ? (taper - 1) * .12 + lean * .05 : taper * .04,
+    }
+  })
   canopy(brush, x, y, width, top, boughs, pineColors, size * 17 + lean)
 }

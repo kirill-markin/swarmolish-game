@@ -1,13 +1,15 @@
 import { segmentDepth, segmentIndex } from '../generation/world-grid.ts'
 import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } from '../generation/world-network.ts'
 import { unitInterval } from '../generation/world-relief.ts'
-import { cacheDistricts, worldTrees, type WorldBattle } from '../generation/world-settlements.ts'
+import { groveClearance, groveSpacing, worldTrees } from '../generation/world-trees.ts'
+import { worldVersion } from '../generation/opening-level.ts'
+import { cacheDistricts, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
 import { districtStep, worldTileApron } from './atlas-tiles.ts'
 import { grain, paint, tone } from './contour.ts'
 import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
-import { basaltRow, paintLandmarks, pineRow, ridgeX, treeTile } from './landscape.ts'
-import { groundCenter } from './landscape-layout.ts'
+import { treeFrame } from './landscape.ts'
+import { canopyTile, groundCenter } from './landscape-layout.ts'
 import { sampleTerrain } from './world-samples.ts'
 import { paintDetails, paintTrees } from './world-understory.ts'
 import { biomeFor } from '../content/biomes.ts'
@@ -51,21 +53,25 @@ function shades(palette: number[]) {
 const grassShade = shades(grass), forestShade = shades(forest)
 const ashShade = shades(ash), desertShade = shades(desert)
 
-function treeFrames(world: WorldSurface, west: number, north: number, east: number, south: number, districts: readonly WorldBattle[], spacing: number) {
-  const paths = segmentIndex(districts.flatMap(district => [...district.paths]), 30, 48)
+function treeFrames(world: WorldSurface, west: number, north: number, east: number, south: number,
+  districts: readonly WorldBattle[], step: number, version: number) {
+  const paths = segmentIndex(districts.flatMap(district => [...district.paths]), groveClearance, groveSpacing)
   const lots = districts.flatMap(district => [...district.lots])
   const distance = (x: number, y: number) => segmentDepth(x, y, paths(x, y))
-  return worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing)
-    .filter(({ x, y }) => spacing === 48 || world.roadAt(x, y) < -spacing * .87 && world.water.riverAt(x, y) < -spacing * .62)
-    .map(({ x, y, inferno, pine, variant }) => ({
-      x, y: Math.round(y * projection), v: inferno ? basaltRow : pine ? pineRow : 0,
-      u: variant * treeTile.width,
-      ...treeTile,
+  const spacing = step <= 8 ? groveSpacing : groveSpacing * 4
+  return worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing, version)
+    .filter(({ x, y, growth, variant }) => {
+      if (step <= 2) return true
+      if (!growth && (step >= 8 || variant < 12)) return false
+      return spacing === groveSpacing || world.roadAt(x, y) < -spacing * .87 && world.water.riverAt(x, y) < -spacing * .62
+    })
+    .map(({ x, y, inferno, pine, variant, growth }) => ({
+      x, y: Math.round(y * projection), inferno, growth, ...treeFrame(inferno, pine, variant, growth),
     }))
 }
 
 function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
-  bridges: ReturnType<typeof bridgeRuns>) {
+  bridges: ReturnType<typeof bridgeRuns>, version: number) {
   const noise = grain(world.seed ^ 0x85e2a5)
   return (left: number, top: number, width: number, height: number, step: number, districts: readonly WorldBattle[]) => {
     const { canvas, ctx } = pixels(width, height)
@@ -142,16 +148,16 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     }
     if (cover) paintDetails(image, cover, left, top, step, world.seed, noise)
     const { columns, depth } = paintMountains(image, step <= 256 ? world.ridges : [], left, top, step, noise, !vegetation)
-    if (step <= 32) {
-      const spacing = step <= 4 ? 48 : step <= 8 ? 96 : 192
-      const scale = step === 1 ? 1 : step <= 8 ? .54 * step + .46 : 8
-      const pad = Math.ceil(treeTile.height * scale)
-      const sprites = treeFrames(world, left - pad, top - pad, left + width * step + pad, top + height * step + pad, districts, spacing)
-      paintTrees(image, sprites, vegetation, depth, left, top, step, scale)
-    }
+    // The distant atlas uses one symbol per stand. Individual crowns keep
+    // their physical size across every regional and playable zoom.
+    const scale = step <= 8 ? 1 : 3.5
+    const pad = canopyTile.height * scale
+    const sprites = step > 32 ? [] : treeFrames(world, left - pad / 2, top - pad / 4,
+      left + width * step + pad / 2, top + height * step + pad, districts, step, version)
+    paintTrees(image, sprites, vegetation, depth, left, top, step, scale)
     ctx.putImageData(image, 0, 0)
     paintWorldBridges(ctx, bridges, left, top, width, height, step)
-    return { canvas, columns }
+    return { canvas, columns, sprites }
   }
 }
 
@@ -184,13 +190,10 @@ function decoration(level: Level) {
   return brush.canvas
 }
 
-export function paintWorldAtlas(plan: AtlasPlan) {
+export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   const world = materializeWorld(plan)
   const district = cacheDistricts(world)
-  const { canvas, ...brush } = pixels(ridgeX, basaltRow + treeTile.height)
-  paintLandmarks({ canvas, ...brush }, 0)
-  const sheet = brush.ctx.getImageData(0, 0, canvas.width, canvas.height)
-  const paintTile = worldPainter(world, sheet, bridgeRuns(world.roads.flatMap(road => road.pieces)))
+  const paintTile = worldPainter(world, sheet, bridgeRuns(world.roads.flatMap(road => road.pieces)), worldVersion)
   const details = new Map<Level, OffscreenCanvas | null>()
   const masks = new Map<number, OffscreenCanvas>()
   return (left: number, top: number, resolution: number, step: number) => {
@@ -241,9 +244,9 @@ export function worldBattleGround(level: Level) {
   const { x, y } = district.origin
   const { cx, cy } = groundCenter(level)
   const groundY = Math.round(y * projection)
-  const { canvas, columns } = worldPainter(world, undefined, bridgeRuns(district.roads))(x - cx, groundY - cy, 2 * cx, 2 * cy, 1, [district])
-  const landmarks = treeFrames(world, x - cx - 36, groundY - cy - 36, x + cx + 36, groundY + cy + 40, [district], 48)
-    .map(tree => ({ ...tree, x: tree.x - x, y: tree.y - groundY }))
+  const paintBattle = worldPainter(world, undefined, bridgeRuns(district.roads), level.version)
+  const { canvas, columns, sprites } = paintBattle(x - cx, groundY - cy, 2 * cx, 2 * cy, 1, [district])
+  const landmarks = sprites.map(tree => ({ ...tree, x: tree.x - x, y: tree.y - groundY }))
   const layer = decoration(level)
   if (layer) canvas.getContext('2d')!.drawImage(layer, 0, 0)
   return { canvas, columns, landmarks, mountains: undefined }

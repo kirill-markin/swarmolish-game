@@ -1,5 +1,5 @@
 import { lands, races, type Race } from './content/races.ts'
-import { armyFor, plans, victoryPoints, type Reward } from './progression.ts'
+import { armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
 import { showTree } from './victory.ts'
 import { bindCampaign, campaign } from './campaign.ts'
@@ -63,9 +63,8 @@ document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }
   soldier.style.animationDelay = i / 4 + 's'
   return soldier
 }))
-let rewards = new Map<number, Reward>()
-let unspent: readonly number[] = []
-let mastered = false
+let rewards: Rewards = []
+let upgradePoints = 0
 const kingdom = createKingdom(newSeed())
 const owned = new Map<number, Location>()
 let site = kingdom.capital
@@ -210,20 +209,23 @@ function jump(number: number) {
 }
 
 function showPoints() {
-  document.querySelector('#points')!.textContent = String(unspent.length)
+  document.querySelector('#points')!.textContent = String(upgradePoints)
+  document.querySelector('#upgrades')!.ariaLabel = `Upgrades · ${upgradePoints} upgrade ${upgradePoints === 1 ? 'point' : 'points'}`
 }
 
 function train(destination: Location | undefined) {
-  showTree(destination, race, rewards, unspent, scene.sheet, (faction, prepared) => {
-    race = faction
-    rewards = prepared.draft
-    unspent = prepared.remaining
-    mastered = prepared.complete
-    showPoints()
-    if (destination) {
+  const expedition = destination && {
+    destination,
+    start: () => {
       site = destination
       load(battlefield(site))
-    }
+    },
+  }
+  showTree(expedition, race, rewards, upgradePoints, scene.sheet, (faction, purchased, balance) => {
+    race = faction
+    rewards = purchased
+    upgradePoints = balance
+    showPoints()
   })
 }
 
@@ -296,10 +298,8 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (data.casualties !== previous?.casualties) casualties.textContent = String(data.casualties)
   if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
   if (isVictory(data)) {
-    if (!owned.has(site.id)) {
-      owned.set(site.id, site)
-      if (!mastered) unspent = victoryPoints(site.id, rewards, unspent)
-    }
+    upgradePoints += victoryPoints(site, owned)
+    owned.set(site.id, site)
     lastVictory = site
     campaign.classList.add('conquest')
     returnToMap()

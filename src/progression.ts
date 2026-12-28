@@ -1,7 +1,10 @@
 import { troop, troops, type Troop } from './content/creatures.ts'
 import type { Race } from './content/races.ts'
+import type { Location } from './generation/campaign.ts'
 
 export const maxRank = 5
+export const upgradeCost = 1
+const capturePoints = 1
 const [infantry, archer] = troops
 const sword = infantry.attacks[0]
 const bow = archer.attacks[0]
@@ -54,7 +57,7 @@ export type Reward =
   | { kind: 'ability', id: Ability }
   | { kind: 'training', id: Upgrade }
   | { kind: 'spell', id: Spell }
-export type Rewards = ReadonlyMap<number, Reward>
+export type Rewards = readonly Reward[]
 export type Roster = readonly [Troop, ...Troop[]]
 type Node = Readonly<{ reward: Reward, children: readonly Node[], branch?: string }>
 export type ArmyPlan = Readonly<{ starter: Troop, root: Node }>
@@ -98,7 +101,7 @@ export function armyFor(plan: ArmyPlan, rewards: Rewards) {
   const learned = new Set<Ability>()
   const spells = new Set<Spell>()
   const upgrades = { ...baseRanks }
-  for (const reward of rewards.values()) {
+  for (const reward of rewards) {
     if (reward.kind === 'unit') roster.push(reward.troop)
     else if (reward.kind === 'ability') learned.add(reward.id)
     else if (reward.kind === 'spell') spells.add(reward.id)
@@ -116,9 +119,8 @@ export type TreeNode = Readonly<{
   children: readonly TreeNode[]
 }>
 
-export function upgradeTree(plan: ArmyPlan, site: number | undefined, rewards: Rewards) {
+export function upgradeTree(plan: ArmyPlan, rewards: Rewards, points: number) {
   const army = armyFor(plan, rewards)
-  const paid = site === undefined || rewards.has(site)
   function visit({ reward, branch, children }: Node, unlocked: boolean): TreeNode {
     const rank = reward.kind === 'training' ? army.upgrades[reward.id]
       : reward.kind === 'unit' ? Number(army.roster.includes(reward.troop))
@@ -126,7 +128,7 @@ export function upgradeTree(plan: ArmyPlan, site: number | undefined, rewards: R
       : Number(army.spells.has(reward.id))
     const limit = reward.kind === 'training' ? maxRank : 1
     return {
-      reward, branch, rank, limit, available: !paid && unlocked && rank < limit,
+      reward, branch, rank, limit, available: points >= upgradeCost && unlocked && rank < limit,
       children: children.map(child => visit(child, rank > 0)),
     }
   }
@@ -153,20 +155,30 @@ export function trainArmy(ranks: Ranks) {
   } as const
 }
 
-export function victoryPoints(site: number, rewards: Rewards, unspent: readonly number[]) {
-  return rewards.has(site) || unspent.includes(site) ? unspent : [...unspent, site]
-}
-
 function mastered(node: TreeNode): boolean {
   return node.rank === node.limit && node.children.every(mastered)
 }
 
-export function prepareArmy(plan: ArmyPlan, rewards: Rewards, points: readonly number[], choices: readonly Reward[]) {
-  if (choices.length > points.length) throw new RangeError('Each upgrade requires a victory point')
-  const draft = new Map(rewards)
-  for (const [i, reward] of choices.entries()) draft.set(points[i], reward)
-  const tree = upgradeTree(plan, points[choices.length], draft)
-  const complete = mastered(tree)
-  const remaining = complete ? [] : points.slice(choices.length)
-  return { draft, remaining, tree, complete, ready: tree.rank > 0 }
+export function victoryPoints(site: Location, owned: ReadonlyMap<number, Location>): number {
+  return owned.has(site.id) ? 0 : capturePoints
+}
+
+function canSelect(node: TreeNode, reward: Reward): boolean {
+  return (node.reward === reward && node.available) || node.children.some(child => canSelect(child, reward))
+}
+
+export function prepareArmy(plan: ArmyPlan, rewards: Rewards, points: number, choices: readonly Reward[]) {
+  const draft = [...rewards]
+  const selected: Reward[] = []
+  let remaining = points
+  let tree = upgradeTree(plan, draft, remaining)
+  for (const reward of choices) {
+    // Removing a prerequisite also removes pending upgrades that relied on it.
+    if (selected.includes(reward) || !canSelect(tree, reward)) continue
+    draft.push(reward)
+    selected.push(reward)
+    remaining -= upgradeCost
+    tree = upgradeTree(plan, draft, remaining)
+  }
+  return { draft, selected, remaining, tree, complete: mastered(tree) }
 }

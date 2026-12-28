@@ -22,7 +22,7 @@ import { castX, castY } from './lighting.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { vanishFrames, vanishRow } from './vanish.ts'
 import { forestFade, landscapeHeight, landscapeY, ridgeX } from './landscape.ts'
-import { createDamageNumbers } from './numbers.ts'
+import { drawDamageNumbers } from './numbers.ts'
 import { field } from './field.ts'
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
@@ -128,7 +128,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   const mapBounds = gl.getUniformLocation(program, 'mapBounds')
   const sheet = atlas('humans')
   let infernal: HTMLCanvasElement | undefined
-  const drawDamage = createDamageNumbers()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
@@ -648,7 +647,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (frame >= 0) sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(bombard.blastRadius), ring.width, ring.height)
     }
     drawHealth(now)
-    drawDamage(view, now, now.tick + (victory ? extraTicks : alpha), reducedMotion.matches, sprite)
+    drawDamageNumbers(view, now.damage, now.tick + (victory ? extraTicks : alpha), reducedMotion.matches, sprite)
 
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(shadowStart, used), gl.STREAM_DRAW)

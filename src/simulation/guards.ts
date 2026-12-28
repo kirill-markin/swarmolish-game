@@ -39,7 +39,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       throw new RangeError(`Guard ${index} needs a dedicated production site at tower ${reserveFor}`)
     }
     duration[index] = ready[index] = production
-    reserves.set(reserveFor, { index, door: productionDoor(tower, spec.radius, creature.body.radius) })
+    const size = level.sites[level.buildings.length + reserveFor].radius
+    reserves.set(reserveFor, { index, door: productionDoor(tower, size, creature.body.radius) })
   }
   let maxRecoveryBonus = 0
   for (const [index, spec] of level.towerRules.entries()) {

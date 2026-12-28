@@ -9,7 +9,7 @@ import { tuneStrike, unitCatalogs } from './content/units.ts'
 import { fortGeometry, fortProfiles, initialFortOverlap, moatGeometry, overlaps, overlapsWater, type FortProfile, type Moat } from './fort.ts'
 import { obstruction, tile, type Terrain } from './terrain.ts'
 import {
-  radius, recruitDoor, siteSpec,
+  radius, recruitDoor, siteFootprint, siteSpec,
   type DefenderTuning, type GuardHome, type Level, type Point,
 } from './world.ts'
 
@@ -109,11 +109,17 @@ function readTerrain(value: unknown, area: Area): Terrain {
 const readMaterial = (value: unknown) => catalogReference(value, materialFor, 'material ID').id
 
 function readSite(value: unknown, race: Race, area: Area) {
-  const [x, y, buildingId, material, maxHp, garrison] = tuple(value, 6, 'structure')
+  const row = list(value, 6, 8, 'structure')
+  if (row.length === 7) invalid('structure')
+  const [x, y, buildingId, material, maxHp, garrison, radius, height] = row
   const spec = typeof buildingId === 'number' ? buildingCatalogs[race].byId.get(buildingId) : undefined
   if (!spec || !('radius' in spec)) invalid('structure ID for the defending faction')
-  return { spec, site: { ...point(x, y, area, -spec.radius, 'structure coordinates'), buildingId: spec.contentId,
-    material: readMaterial(material), maxHp: positive(maxHp, 'structure health'), garrison: readGarrison(garrison) } }
+  const footprint = row.length === 8 ? {
+    radius: positive(radius, 'structure radius'), height: positive(height, 'structure height'),
+  } : undefined
+  return { spec, site: { ...point(x, y, area, -(footprint ?? spec).radius, 'structure coordinates'), buildingId: spec.contentId,
+    material: readMaterial(material), maxHp: positive(maxHp, 'structure health'), garrison: readGarrison(garrison),
+    ...(footprint && { footprint }) } }
 }
 
 function readFort(value: unknown, race: Race, area: Area, buildings: Level['buildings']): NonNullable<Level['fort']> {
@@ -204,7 +210,7 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined): Record
       const door = recruitDoor(race, towers[reserveFor], size)
       if (blocked(door)
         || [...buildings, ...towers].some((site, i) => i !== buildings.length + reserveFor
-          && Math.hypot(site.x - door.x, site.y - door.y) < siteSpec(level, i).radius + size)) return 'recruit exit footprint'
+          && Math.hypot(site.x - door.x, site.y - door.y) < siteFootprint(site, siteSpec(level, i)).radius + size)) return 'recruit exit footprint'
     }
   }
 

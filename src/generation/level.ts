@@ -1,18 +1,20 @@
-import type { Biome } from '../content/biomes.ts'
-import { buildingCatalogs, recruitAt, standingRecruitAt, type OutpostJob, type OutpostSpec, type StrongholdSpec } from '../content/buildings.ts'
-import { materialAt, materialFor, type MaterialId } from '../content/materials.ts'
+import { buildingCatalogs, recruitAt, standingRecruitAt, type OutpostJob, type OutpostSpec } from '../content/buildings.ts'
+import { materialAt } from '../content/materials.ts'
 import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
 import { tuneStrike, unitCatalogs } from '../content/units.ts'
 import { enclose, extent, fortGeometry, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
-import { keepOverhang, projection, radius, siteSpec, towerSpec, type Building, type DefenderTuning, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { keepOverhang, projection, radius, siteSpec, towerSpec, type DefenderTuning, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { tile } from '../terrain.ts'
 import { hasSupportTarget, outskirts } from './outskirts.ts'
 import { recruitPost } from './recruits.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
+import { battleSetting, type BattleWorld, type Location } from './campaign-base.ts'
 import { resolveSettings } from './dimensions.ts'
+import { choose, levelRoll, levelVersion, materialHp, settle, type LevelSetting } from './level-recipe.ts'
+import { openingLevel } from './opening-level.ts'
 
 type Roll = ReturnType<typeof random>
 type Settings = ReturnType<typeof resolveSettings>
@@ -58,12 +60,6 @@ function supports(number: number, { count, guardCount, supportCount }: Settings,
   if (guardCount > 1) choices.push('barracks')
   if (guardCount > count) choices.push('arsenal')
   return Array.from({ length: supportCount }, () => choices.splice(roll(choices.length), 1)[0])
-}
-
-function choose<T>(choices: readonly [T, ...T[]], roll: Roll): T
-function choose<T>(choices: readonly T[], roll: Roll): T | undefined
-function choose<T>(choices: readonly T[], roll: Roll): T | undefined {
-  return choices.length > 1 ? choices[roll(choices.length)] : choices[0]
 }
 
 function preferredFirst(specs: readonly OutpostSpec[], roll: Roll): readonly OutpostSpec[] {
@@ -153,14 +149,8 @@ function validateCentralLayout(level: Level): number | CentralConflict | undefin
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
   const strongholds = Object.values(buildingCatalogs[level.race].strongholds).flat()
   const keepRadius = Math.max(...strongholds.map(spec => spec.radius))
-  const keepRoof = Math.max(...strongholds.map(spec => spec.height))
   const clearance = keepRadius + 6 * radius
   for (const [i, { x, y }] of buildings.entries()) {
-    const edgeX = width / 2 - Math.abs(x)
-    const edgeY = height / 2 - Math.abs(y)
-    if (!(edgeX >= Math.max(clearance, 72) && edgeY >= clearance && edgeY * projection + keepOverhang >= keepRoof + 16)) {
-      throw new RangeError(`Keep ${i} at (${x}, ${y}) lacks map clearance`)
-    }
     for (let j = 0; j < i; j++) {
       const dx = Math.abs(buildings[j].x - x)
       const dy = Math.abs(buildings[j].y - y)
@@ -277,23 +267,7 @@ function centralLayout(floor: Omit<Level, 'towers' | 'guards'>, sites: readonly 
   }
 }
 
-function materialHp(hits: number, material: MaterialId): number {
-  const { hpScale } = materialFor(material)
-  const hp = Math.round(hits * hpScale) * baseDamage
-  if (!Number.isSafeInteger(hp) || hp < 1) {
-    throw new RangeError(`Invalid HP ${hp} for material ${material} from ${hits} hits at scale ${hpScale}, expected a positive safe integer`)
-  }
-  return hp
-}
-
-function settle({ x, y, hits }: Point & { hits: number }, spec: StrongholdSpec, number: number): Building {
-  const material = materialAt(spec.materialSchedule, number)
-  return { x, y, maxHp: materialHp(hits * spec.durability, material), buildingId: spec.contentId, garrison: spec.garrison, material }
-}
-
-type Setting = Readonly<{ race: Race, biome: Biome, bearings?: readonly Point[] }>
-
-function settingFor(seed: number, number: number): Setting {
+function settingFor(seed: number, number: number): LevelSetting {
   // Keep the layout stream independent of the occupying army and its homeland.
   if (number <= 8) {
     const race = number >= 3 && number <= 5 ? 'demons' : 'humans'
@@ -306,23 +280,26 @@ function settingFor(seed: number, number: number): Setting {
   return { race, biome: races[native].homeland }
 }
 
-export function generateLevel(seed: number, number: number, setting?: Setting): Level {
-  if (seed !== (seed >>> 0)) throw new RangeError(`Expected an unsigned 32-bit run seed, got ${seed}`)
+export function generateLevel(seed: number, number: number, setting?: LevelSetting): Level {
   if (!Number.isSafeInteger(number) || number < 1) throw new RangeError(`Expected a positive level number, got ${number}`)
-  const roll = random(seed ^ Math.imul(number, 0x9e3779b9) ^ Math.floor(number / 2 ** 32))
-  const { race, biome, bearings } = setting ?? settingFor(seed, number)
+  const resolved = setting ?? settingFor(seed, number)
+  if (number === 1) return openingLevel(seed, resolved)
+  const roll = levelRoll(seed, number)
+  const { race, biome, bearings } = resolved
   const { strongholds, outposts, fortifications } = buildingCatalogs[race]
   const difficulty = resolveSettings(number, roll)
   const settings = fortifications ? difficulty : { ...difficulty, wallHp: 0, moat: 0 }
   const { count, wallHp, bombardCount } = settings
-  const { width, height, rows, buildings: plots } = layout(settings, roll)
+  const bounds = layout(settings, roll)
+  const { width, height, rows, buildings: plots } = bounds
   const start = roll(count)
+  const activeStrongholds = Object.values(strongholds).flat()
   const secondary = [strongholds.manor, ...(strongholds.abbey.length ? [strongholds.abbey] : []), strongholds.keep]
   const buildings = plots.map((plot, i) => {
     const choices = number < 3 ? strongholds.hut : number < 5 ? strongholds.manor
       : i === start ? strongholds.keep : secondary[roll(secondary.length)]
     const village = number > 10 && number % 5 === 1 && i === (start + 1) % count
-    return settle(plot, choose(village ? strongholds.hut : choices, roll)!, number)
+    return settle(plot, choose(village ? strongholds.hut : choices, roll)!, number, bounds, activeStrongholds)
   })
   const gate = roll(2) ? span : -span
   const full = number === 10 || (number > 10 && roll(2))
@@ -344,7 +321,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   const supportSites = supports(number, settings, roll)
     .map(job => preferredFirst(outposts[job] ?? [], roll)).filter(choices => choices.length)
   const central = sites(rows, bombardCount, outposts.bombard ?? [], supportSites, start, roll)
-  const floor = { seed, version: 14, number, race, biome, width, height, buildings, ...(fort && { fort }) }
+  const floor = { seed, version: levelVersion, number, race, biome, width, height, buildings, ...(fort && { fort }) }
   const open = centralLayout(floor, central, start, settings, outposts.watchtower ?? [], roll)
   const houses = outposts.house ?? []
   const mills = outposts.mill ?? []
@@ -376,4 +353,8 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   const reserveTicks = level.towers.map((tower, i) => placed.guards.some(guard => guard.reserveFor === i)
     ? towerSpec(race, tower).recruit!.ticks : 0)
   return { ...settled, reserveTicks, guards: assignPatrols(settled), terrain: { ...terrain, plots: productionPlots(settled) } }
+}
+
+export function battlefield(world: Pick<BattleWorld, 'roads'>, site: Location): Level {
+  return generateLevel(site.seed, site.difficulty, battleSetting(world, site))
 }

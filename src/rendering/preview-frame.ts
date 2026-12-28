@@ -1,4 +1,3 @@
-import { biomeFor } from '../content/biomes.ts'
 import { interpolate } from '../contour.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import type { AtlasBounds } from '../input/atlas.ts'
@@ -6,7 +5,7 @@ import { random } from '../random.ts'
 import { atlasGroundRegion } from './atlas-ground.ts'
 import { grain, paint, tone } from './contour.ts'
 import { ash } from './inferno.ts'
-import { obstacleRows, treeTile } from './landscape.ts'
+import { obstacleRow, treeTile } from './landscape-layout.ts'
 import { liquidPainters } from './relief.ts'
 import { basalt, granite } from './rock.ts'
 import { landscapeY } from './sheet.ts'
@@ -114,8 +113,7 @@ function drawWoodland(ctx: OffscreenCanvasRenderingContext2D, sheet: ImageBitmap
       const x = col * step + roll(step), y = row * step + roll(step)
       if (ground.wetness(x, y) > -.04 || ground.roadDistance(x, y) < 6
         || ground.forest(x, y) < .16 + roll(18) / 100 || ground.rise(x, y) > 22) continue
-      const { battleArt: { obstacle } } = biomeFor(ground.biome(x, y))
-      trees.push({ x, y, u: roll(30) * width, v: landscapeY + obstacleRows[obstacle] })
+      trees.push({ x, y, u: roll(30) * width, v: landscapeY + obstacleRow(ground.biome(x, y)) })
     }
     for (const { x, y, u, v } of trees.sort((a, b) => a.y - b.y)) {
       const px = Math.round((x - left) / scale), py = Math.round((y - top) / scale)

@@ -8,7 +8,7 @@ import { intersects, network } from './roads.ts'
 import { regionalRoads } from './regional-roads.ts'
 import { settlementRegions } from './settlement-regions.ts'
 
-export { battleBearings, battlefield, rowHeight, spacing, type Location } from './campaign-base.ts'
+export { battleBearings, rowHeight, spacing, type Location } from './campaign-base.ts'
 
 function settlementKind(difficulty: number): Location['kind'] {
   if (difficulty >= 12) return 'Fortress'

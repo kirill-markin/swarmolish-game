@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { unit, unitFor } from '../src/content/units.ts'
-import { battleBearings, battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
-import { createOpening } from '../src/generation/campaign-base.ts'
+import { battleBearings, createKingdom, frontier } from '../src/generation/campaign.ts'
+import { battlefield } from '../src/generation/level.ts'
+import { battleSetting, createOpening } from '../src/generation/campaign-base.ts'
+import { openingLevel } from '../src/generation/opening-level.ts'
 import { along, district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
 import { atlasWindow, fitAtlas, maxAtlasZoom, minAtlasZoom, previewFullZoom, previewRevealZoom, previewSwitchZoom,
   settlePreviewZoom, zoomAt, zoomTowardSettlement } from '../src/input/atlas.ts'
@@ -442,7 +444,7 @@ test('regional maps mix riverside towns, pass forts and farms and keep the openi
     const world = createKingdom(seed, 2)
     const legacy = createKingdom(seed, 1)
     const opening = createOpening(seed)
-    const battle = battlefield(opening, opening.capital)
+    const battle = openingLevel(seed, battleSetting(opening, opening.capital))
     for (const kingdom of [legacy, world]) {
       assert.deepEqual(opening.capital, kingdom.capital)
       assert.deepEqual(battleBearings(opening, opening.capital), battleBearings(kingdom, kingdom.capital))

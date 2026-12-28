@@ -7,6 +7,12 @@ export const landscapeHeight = 192
 export const treeVariants = 3
 export const ridgeX = 10 * treeVariants * treeTile.width
 
+const obstacleRows = { oak: 0, needle: treeTile.height }
+
+export function obstacleRow(biome: number): number {
+  return obstacleRows[biomeFor(biome).battleArt.obstacle]
+}
+
 // The painted ground reaches past the battlefield on every side, with the battlefield in the middle.
 export function groundCenter({ width, height }: Level) {
   return { cx: Math.ceil(width / 2) + 128, cy: Math.ceil(height * projection / 2) + 128 }

@@ -3,7 +3,7 @@ import { interpolate } from '../contour.ts'
 import { along, ridge, shore, survey, type Road } from './road-path.ts'
 import { random } from '../random.ts'
 import type { Level, Point } from '../world.ts'
-import { generateLevel } from './level.ts'
+import type { LevelSetting } from './level-recipe.ts'
 
 export const legacyLayout = 1
 export const latestLayout = 2
@@ -92,7 +92,7 @@ export function siteName({ roots, endings }: BiomeProfile['placeNames'], roll: R
 
 export const namingRoll = (seed: number) => random(seed ^ 0xba7148)
 
-type BattleWorld = {
+export type BattleWorld = {
   seed: number
   capital: Location
   roads: (site: Location) => Road<Pick<Location, 'id' | 'seed' | 'x' | 'y'>>[]
@@ -120,6 +120,6 @@ export function battleBearings(world: Pick<BattleWorld, 'roads'>, site: Location
   })
 }
 
-export function battlefield(world: Pick<BattleWorld, 'roads'>, site: Location) {
-  return generateLevel(site.seed, site.difficulty, { biome: site.biome, race: site.race, bearings: battleBearings(world, site) })
+export function battleSetting(world: Pick<BattleWorld, 'roads'>, site: Location): LevelSetting {
+  return { biome: site.biome, race: site.race, bearings: battleBearings(world, site) }
 }

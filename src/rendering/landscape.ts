@@ -7,7 +7,7 @@ import { projection, type Level } from '../world.ts'
 import type { HillColumn } from './relief.ts'
 import type { Grain } from './contour.ts'
 import { ridge } from './ridge.ts'
-import { fadeEdges, ridgeX, treeTile, treeVariants } from './landscape-layout.ts'
+import { fadeEdges, obstacleRow, ridgeX, treeTile, treeVariants } from './landscape-layout.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
 import { random, type pixels } from './pixels.ts'
 
@@ -18,7 +18,6 @@ type Ink = ReturnType<typeof pixels>
 const trees = Array.from({ length: ridgeX / treeTile.width }, (_, i) => ({
   u: i * treeTile.width, radius: 8 + Math.floor(i / treeVariants),
 }))
-export const obstacleRows = { oak: 0, needle: treeTile.height }
 
 type Landmark = { x: number, y: number, u: number, v: number, width: number, top: number, height: number }
 
@@ -37,8 +36,8 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
   const { width, height, terrain } = level
   const cx = canvas.width / 2, cy = canvas.height / 2
   const landmarks: Landmark[] = []
-  const { landscape, battleArt } = biomeFor(level.biome)
-  const v = obstacleRows[battleArt.obstacle]
+  const { landscape } = biomeFor(level.biome)
+  const v = obstacleRow(level.biome)
   function plant(x: number, y: number) {
     const roll = random(level.seed ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663))
     const depth = Math.max(Math.abs(x) - width / 2, Math.abs(y) - height / 2)

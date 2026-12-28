@@ -6,7 +6,7 @@ import { races, type Race } from './content/races.ts'
 import { unitCatalogs } from './content/units.ts'
 import { originalFortProfile } from './fort.ts'
 import type { Terrain } from './terrain.ts'
-import { fortMaterial, fortSpec, siteMaterial, siteSpec, towerSpec, type GuardHome, type Level, type Point } from './world.ts'
+import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GuardHome, type Level, type Point } from './world.ts'
 
 type CheckpointCampaign = Pick<CampaignProgress, 'seed' | 'layout' | 'battle'>
 
@@ -67,7 +67,8 @@ export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, 
     const { x, y, maxHp } = site
     const spec = siteSpec(level, i)
     const garrison = site.buildingId !== undefined && !Object.hasOwn(site, 'garrison') ? spec.garrison : site.garrison
-    return [x, y, spec.contentId, siteMaterial(level, i), maxHp, writeGarrison(garrison)]
+    const { radius, height } = siteFootprint(site, spec)
+    return [x, y, spec.contentId, siteMaterial(level, i), maxHp, writeGarrison(garrison), radius, height]
   })
   return { version: arenaVersion, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: [
     level.seed, level.version, level.number, races[race].contentId, level.biome, level.width, level.height,

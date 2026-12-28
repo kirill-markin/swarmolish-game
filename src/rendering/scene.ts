@@ -15,7 +15,7 @@ import {
 import { reach, shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { archer, defenderUnit, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
-import { deathPoseStride, deathStride, deathTicks, effectTicks, fortMaterial, guardStrike, isVictory, passingPosition, projection, siteMaterial, siteSpec, stepMs, stride, towerSpec, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { deathPoseStride, deathStride, deathTicks, effectTicks, fortMaterial, guardStrike, isVictory, passingPosition, projection, siteFootprint, siteMaterial, siteSpec, stepMs, stride, towerSpec, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { directions, idleFrame, movementFrame, tile } from './troop.ts'
 import { bar, impact, flame, guardBar, keepFrames, siteMeter } from './soldier.ts'
 import { damageStage, debris, embers, towerFrames } from './damage.ts'
@@ -38,7 +38,7 @@ const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCat
 
 type Site = Point & {
   tower: boolean, recipe: SiteRecipe | 'keep', art: MaterialRecipe, index: number, maxHp: number, barTop: number,
-  radius: number, meter: typeof bar, artillery: boolean,
+  artRadius: number, meter: typeof bar, artillery: boolean,
 }
 type Defender = Point & { creature: SettlementUnit, barTop: number, buffed?: 'arsenal' | 'barracks' }
 type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
@@ -481,15 +481,17 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     landmarks = (map?.landmarks ?? []).filter(({ x, y, width, top, height }) =>
       view.cx + x + width / 2 > 0 && view.cx + x - width / 2 < view.w &&
       view.cy + y - top + height > 0 && view.cy + y - top < view.h)
-    sites = [...level.buildings, ...level.towers].map(({ x, y, maxHp }, index) => {
+    sites = [...level.buildings, ...level.towers].map((site, index) => {
+      const { x, y, maxHp } = site
       const row = Math.round(view.cy + y * projection)
       const tower = index >= level.buildings.length
       const spec = siteSpec(level, index)
-      const { radius, height, art: recipe } = spec
+      const { height } = siteFootprint(site, spec)
+      const { radius: artRadius, art: recipe } = spec
       return {
-        x: Math.round(view.cx + x), y: row, barTop: row - height - 12, maxHp, index, tower, recipe, radius, artillery: 'bombard' in spec && !!spec.bombard,
+        x: Math.round(view.cx + x), y: row, barTop: row - height - 12, maxHp, index, tower, recipe, artRadius, artillery: 'bombard' in spec && !!spec.bombard,
         art: materialFor(siteMaterial(level, index)).art,
-        meter: siteMeter(radius),
+        meter: siteMeter(artRadius),
       }
     })
     towers = sites.slice(level.buildings.length)
@@ -578,10 +580,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         if (artillery && hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
       }
     }
-    for (const { x, y, index, recipe, radius, art } of sites) {
+    for (const { x, y, index, recipe, artRadius, art } of sites) {
       if (hp[index]) {
         fallen[index] = undefined
-        cast(x, y, siteShadow(recipe, radius))
+        cast(x, y, siteShadow(recipe, artRadius))
         continue
       }
       const start = fallen[index] ??= demolitionTime
@@ -844,7 +846,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       cast(Math.round(px) + castX(height), Math.round(groundY) + castY(height), shade.shell, Math.round(groundY))
       actor(Math.round(px) - 10, Math.round(groundY - height) - 10, shellX, towerY, 20, 20, groundY, faction.enemy)
     }
-    for (const { x, y, index, tower, recipe, radius, maxHp } of sites) {
+    for (const { x, y, index, tower, recipe, artRadius, maxHp } of sites) {
       const current = hp[index], life = lastHp[index]
       if (current !== life) barUntil[index] = current ? now.tick + buildingBarTicks : 0
       if (!current || current > life || reducedMotion.matches) chippedAt[index] = -Infinity
@@ -862,7 +864,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const age = Math.floor((now.tick - chippedAt[index]) / 1.5)
       if (age < debris.frames) {
         const side = (Math.floor(chippedAt[index] / 10) + index) % 2 ? 1 : -1
-        actor(x + side * Math.round(radius * (tower ? .7 : .9)) - 32, y - 57, debris.u + age * debris.size, damageY, debris.size, debris.size, base, untinted)
+        actor(x + side * Math.round(artRadius * (tower ? .7 : .9)) - 32, y - 57, debris.u + age * debris.size, damageY, debris.size, debris.size, base, untinted)
       }
       if (stage === 3) {
         const frame = reducedMotion.matches ? 0 : Math.floor((now.tick + index * 5) / 4) % embers.frames

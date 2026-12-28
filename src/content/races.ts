@@ -1,4 +1,4 @@
-import type { Stronghold, outposts } from './buildings.ts'
+import type { Fortification, Stronghold, outposts } from './buildings.ts'
 import { greatswords, unitFor } from './units.ts'
 
 export type Race = 'humans' | 'demons'
@@ -9,7 +9,7 @@ type Defender = Readonly<{ name: string, speed: number, ticks: number }>
 type RaceSpec = Readonly<{
   name: string
   homeland: Biome
-  buildings: Record<BuildingKind, string>
+  buildings: Record<BuildingKind | Fortification, string>
   defenders: readonly [Defender, Defender, Defender]
 }>
 
@@ -26,6 +26,7 @@ export const races = {
       hut: 'Hut', manor: 'Manor', abbey: 'Abbey', keep: 'Castle',
       house: 'Village house', mill: 'Windmill', watchtower: 'Watchtower', bombard: 'Bombard tower',
       barracks: 'Barracks', hospital: 'Hospital', workshop: 'Workshop', arsenal: 'Arsenal',
+      rampart: 'Rampart', gate: 'Gate',
     },
     defenders: [defenderRank('humans', 0), defenderRank('humans', 1), defenderRank('humans', 2)],
   },
@@ -35,6 +36,7 @@ export const races = {
       hut: 'Cinder den', manor: 'Horn hall', abbey: 'Ash shrine', keep: 'Hellgate',
       house: 'Imp nest', mill: 'Blade mill', watchtower: 'Evil eye', bombard: 'Magma cannon',
       barracks: 'Brood pit', hospital: 'Soul well', workshop: 'Ember forge', arsenal: 'Wrath vault',
+      rampart: 'Ash wall', gate: 'Ember gate',
     },
     defenders: [defenderRank('demons', 0), defenderRank('demons', 1), defenderRank('demons', 2)],
   },

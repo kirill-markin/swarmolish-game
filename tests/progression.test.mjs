@@ -175,7 +175,7 @@ const bow = archer.attacks[0]
 const launchTick = bow.impactTick - bow.flightTicks + 1
 
 test('multishot ignites two distinct targets, respects range and keeps burning between shots', () => {
-  const buildings = [-90, 90, 190].map(x => ({ x, y: 0, maxHp: 40 }))
+  const buildings = [-90, 90, 190].map(x => ({ x, y: 0, maxHp: 40, material: 'wood' }))
   const horde = createHorde({ ...field, buildings, abilities: new Set(['fireArrows', 'multishot']) }, 1)
   horde.select(troop.archer)
   horde.spawn({ x: 0, y: 0 })
@@ -191,6 +191,47 @@ test('multishot ignites two distinct targets, respects range and keeps burning b
   assert.deepEqual(horde.snapshot().hp, [20, 20, 40])
   assert.deepEqual(horde.snapshot().damage.map(hit => [hit.kind, hit.x, hit.amount]),
     [['fire', -90, 8], ['fire', 90, 8], ['fire', -90, 8], ['fire', 90, 8]])
+})
+
+test('a single arrow sustains wood fire and leaves only a brief burn on masonry', () => {
+  for (const [material, duration, damage] of [['wood', 60, 48], ['brick', 20, 4], ['stone', 10, 1], [undefined, 10, 1]]) {
+    const buildings = [{ x: 90, y: 0, maxHp: 200, material }]
+    const horde = createHorde({ ...field, buildings, abilities: new Set(['fireArrows']) }, 1)
+    horde.select(troop.archer)
+    horde.spawn({ x: 0, y: 0 })
+    for (let t = 0; t < launchTick; t++) horde.advance()
+    horde.erase({ x: 0, y: 0 })
+    for (let t = 0; t < bow.flightTicks; t++) horde.advance()
+    assert.deepEqual(horde.snapshot().burning, [duration])
+    assert.deepEqual(horde.snapshot().hp, [200 - bow.damage])
+    for (let t = 0; t <= duration; t++) horde.advance()
+    assert.deepEqual(horde.snapshot().burning, [0])
+    assert.deepEqual(horde.snapshot().hp, [200 - bow.damage - damage])
+    for (let t = 0; t < 60; t++) horde.advance()
+    assert.deepEqual(horde.snapshot().hp, [200 - bow.damage - damage])
+  }
+})
+
+test('a second arrow refreshes duration without shifting the fire pulses', () => {
+  const buildings = [{ x: 90, y: 0, maxHp: 200, kind: 'hut' }]
+  const horde = createHorde({ ...field, buildings, abilities: new Set(['fireArrows']) }, 1)
+  horde.select(troop.archer)
+  horde.spawn({ x: 0, y: 0 })
+  const impacts = [], pulses = []
+  for (let t = 0; t < launchTick + bow.flightTicks + bow.ticks + 61; t++) {
+    horde.advance()
+    const { tick, damage, burning } = horde.snapshot()
+    if (damage.some(hit => hit.tick === tick && hit.kind === 'arrow')) {
+      impacts.push(tick)
+      assert.deepEqual(burning, [60])
+      if (impacts.length === 2) horde.erase({ x: 0, y: 0 })
+    }
+    if (damage.some(hit => hit.tick === tick && hit.kind === 'fire')) pulses.push(tick)
+  }
+  assert.equal(impacts.length, 2)
+  assert.equal(impacts[1] - impacts[0], bow.ticks)
+  assert.deepEqual(pulses, Array.from({ length: 10 }, (_, i) => impacts[0] + (i + 1) * 10))
+  assert.deepEqual(horde.snapshot().burning, [0])
 })
 
 test('a Fury volley applies Deadeye to guards and Siegecraft to buildings', () => {

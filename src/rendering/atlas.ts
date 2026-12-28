@@ -1,85 +1,120 @@
+import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
 import { LoadError } from '../lazy.ts'
 
-export type Tile = { left: number, top: number, size: number }
-const size = 256
+import { atlasTileLevel, atlasTileSize, tileBounds, tileKey, tileRange, tilesFor, type Tile } from './atlas-tiles.ts'
+
+const cacheMargin = 48
 
 export function landscape(layer: Element, seed: number) {
   let worker: Worker | undefined
   let paused = false
-  const cache = new Map<string, HTMLCanvasElement>()
-  const wanted = new Map<string, Tile>()
-  let active: string | undefined
-  let latest: { resolve: () => void, reject: (reason: Error) => void } | undefined
+  const cache = new Map<string, { tile: Tile, canvas: HTMLCanvasElement }>()
+  let wanted: Tile[] = []
+  let active: Tile | undefined
+  let key = ''
+  let visible: AtlasBounds
+  let primarySize = atlasTileSize
+  let latest: { promise: Promise<void>, resolve: () => void, reject: (reason: Error) => void } | undefined
+
   function paintNext() {
-    if (active || paused) return
-    for (const [key, tile] of wanted) {
-      if (cache.has(key)) continue
-      active = key
+    if (active || paused || !latest) return
+    for (const tile of wanted) {
+      if (cache.has(tileKey(tile))) continue
+      active = tile
       worker ??= startWorker()
       worker.postMessage(tile)
       return
     }
-    latest?.resolve()
+    latest.resolve()
   }
+
   function startWorker(): Worker {
     const started = new Worker(new URL('./atlas.worker.ts', import.meta.url), { type: 'module' })
     started.onerror = event => {
-      // Only the view that needs this land should show the failure.
       event.preventDefault()
-      // Start afresh on the next request.
       started.terminate()
       worker = active = undefined
       latest?.reject(new LoadError('Cannot paint the world map: '
         + (event.message || 'the painter failed to load. Check your connection and reload the page.')))
+      key = ''
+      latest = undefined
     }
     started.onmessage = receive
     started.postMessage(seed)
     return started
   }
-  function receive({ data }: MessageEvent<ImageBitmap>) {
-    const key = active!
-    active = undefined
-    const tile = wanted.get(key)
-    if (tile) {
-      const canvas = document.createElement('canvas')
-      canvas.width = canvas.height = size
-      canvas.style.left = tile.left + 'px'
-      canvas.style.top = tile.top + 'px'
-      canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)
-      cache.set(key, canvas)
-      layer.append(canvas)
-    } else data.close()
-    paintNext()
-  }
-  // Resolves once these tiles are painted or another view replaces them. Rejects if the painter fails.
-  function request(x: number, y: number, w: number, h: number): Promise<void> {
-    latest?.resolve()
-    const settled = new Promise<void>((resolve, reject) => { latest = { resolve, reject } })
-    const pending = []
-    const distance = (t: Tile) => (t.left + size / 2 - x) ** 2 + (t.top + size / 2 - y) ** 2
-    // The outer ring only shows once the player pans, so it waits for the whole view.
-    const offscreen = ({ left, top }: Tile) =>
-      Number(left + size <= x - w || left >= x + w || top + size <= y - h || top >= y + h)
-    for (let j = Math.floor((y - h) / size) - 1; j <= Math.floor((y + h) / size) + 1; j++) {
-      for (let i = Math.floor((x - w) / size) - 1; i <= Math.floor((x + w) / size) + 1; i++) {
-        pending.push({ left: i * size, top: j * size, size })
-      }
-    }
-    wanted.clear()
-    for (const tile of pending.sort((a, b) => offscreen(a) - offscreen(b) || distance(a) - distance(b))) {
-      const key = tile.left + ',' + tile.top
-      wanted.set(key, tile)
-      const canvas = cache.get(key)
-      if (canvas && !canvas.isConnected) layer.append(canvas)
-    }
-    for (const [key, canvas] of cache) {
-      if (wanted.has(key)) continue
+
+  function present(tile: Tile, canvas: HTMLCanvasElement) {
+    if (!atlasOverlaps(tileBounds(tile), visible)) {
       canvas.remove()
-      if (cache.size > wanted.size + 32) cache.delete(key)
+      return
     }
-    paintNext()
-    return settled
+    // Keep already painted scales underneath the requested one until its tiles arrive.
+    const level = Math.log2(tile.size / atlasTileSize)
+    canvas.style.zIndex = String(tile.size === primarySize ? 32 : 30 - level)
+    if (!canvas.isConnected) layer.append(canvas)
   }
+
+  function trim() {
+    if (cache.size <= wanted.length + cacheMargin) return
+    const keep = new Set(wanted.map(tileKey))
+    for (const [id, { canvas }] of cache) {
+      if (keep.has(id)) continue
+      canvas.remove()
+      cache.delete(id)
+      if (cache.size <= wanted.length + cacheMargin) break
+    }
+  }
+
+  function receive({ data }: MessageEvent<ImageBitmap>) {
+    const tile = active!
+    active = undefined
+    const canvas = document.createElement('canvas')
+    canvas.width = data.width
+    canvas.height = data.height
+    canvas.style.left = tile.left + 'px'
+    canvas.style.top = tile.top + 'px'
+    canvas.style.width = canvas.style.height = tile.size + 'px'
+    if (tile.size > atlasTileSize) canvas.className = 'atlas-regional'
+    canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)
+    cache.set(tileKey(tile), { tile, canvas })
+    present(tile, canvas)
+    trim()
+    paintNext()
+  }
+
+  // Resolves when the requested view is painted or replaced by another view.
+  function request(view: AtlasView, width: number, height: number): Promise<void> {
+    const level = atlasTileLevel(view.zoom)
+    const primary = tileRange(view, width, height, level)
+    const backup = tileRange(view, width, height, level + 2)
+    const next = Object.values(primary).concat(Object.values(backup)).join(',')
+    if (next === key && latest) return latest.promise
+
+    key = next
+    primarySize = primary.size
+    const w = width / (2 * view.zoom), h = height / (2 * view.zoom)
+    const screen = { left: view.x - w, right: view.x + w, top: view.y - h, bottom: view.y + h }
+    visible = {
+      left: primary.left * primary.size, top: primary.top * primary.size,
+      right: (primary.right + 1) * primary.size, bottom: (primary.bottom + 1) * primary.size,
+    }
+    const detail = tilesFor(primary, view)
+    const coarse = tilesFor(backup, view)
+    const onScreen = (tile: Tile) => atlasOverlaps(tileBounds(tile), screen)
+    wanted = [...coarse.filter(onScreen), ...detail.filter(onScreen), ...detail.filter(tile => !onScreen(tile)),
+      ...coarse.filter(tile => !onScreen(tile))]
+    for (const { tile, canvas } of cache.values()) present(tile, canvas)
+    trim()
+    latest?.resolve()
+    let resolve!: () => void
+    let reject!: (reason: Error) => void
+    const promise = new Promise<void>((done, fail) => { resolve = done; reject = fail })
+    latest = { promise, resolve, reject }
+    paintNext()
+    return promise
+  }
+
   return {
     request,
     pause() { paused = true },

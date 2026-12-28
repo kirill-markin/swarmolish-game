@@ -48,11 +48,20 @@ export function obstruction({ width, height, terrain }: Level, x: number, y: num
 
 // Stamp the same world-space centerline for the ground painter and both armies.
 export const trailWidth = 12
+export const vergeWidth = 28, vergeDepth = 24
+export function roadVerges(dx: number, dy: number): boolean {
+  const y = Math.max(-dy, dy - vergeDepth, 0)
+  return dx * dx + y * y < vergeWidth ** 2
+}
+
 export function trailDistances({ width, height, terrain }: Level) {
+  return roadDistances(terrain!.trail, width, height, trailWidth + 6)
+}
+
+export function roadDistances(trail: readonly Point[], width: number, height: number, reach: number) {
   const distances = new Uint8Array(width * height).fill(255)
-  for (const point of terrain!.trail) {
+  for (const point of trail) {
     const cx = Math.round(point.x + width / 2), cy = Math.round(point.y + height / 2)
-    const reach = trailWidth + 6
     for (let y = Math.max(0, cy - reach); y <= cy + reach && y < height; y++) {
       for (let x = Math.max(0, cx - reach); x <= cx + reach && x < width; x++) {
         const i = y * width + x
@@ -61,7 +70,10 @@ export function trailDistances({ width, height, terrain }: Level) {
       }
     }
   }
-  return (x: number, y: number) => distances[Math.floor(y + height / 2) * width + Math.floor(x + width / 2)]
+  return (x: number, y: number) => {
+    const col = Math.floor(x + width / 2), row = Math.floor(y + height / 2)
+    return col < 0 || col >= width || row < 0 || row >= height ? 255 : distances[row * width + col]
+  }
 }
 
 // Reverse flood. A diagonal must have room for both shoulders of the moving unit.

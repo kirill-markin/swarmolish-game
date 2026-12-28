@@ -25,7 +25,7 @@ The [terrain generator](../src/generation/terrain.ts) bends lava into channels w
 
 ## Battlefield
 
-Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. Reserve room for attacks, guard patrols, bridge approaches and roads. Use the [hill contour](../src/contour.ts) to separate walkable plateau from exposed rock. A hidden drop blocks movement between high and low ground except through the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning. The seed and difficulty determine the battlefield layout. Screen size and orientation affect the camera.
+Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. Reserve room for attacks, guard patrols, bridge approaches and roads. Use the [hill contour](../src/contour.ts) to separate walkable plateau from exposed rock. A hidden drop blocks movement between high and low ground except through the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning. Each campaign road sets the bearing of one battle approach. A shared woodland field shapes the trees inside and outside the playable edge, with open verges along the approaches. The seed, difficulty and road bearings determine the battlefield layout. Screen size and orientation affect the camera.
 
 ## Inspecting battles
 

@@ -34,19 +34,19 @@ test('seeded landscapes keep objectives clear and reject obstructed and off-map 
 test('the brush can place troops on the flat crest without straddling a drop', () => {
   const level = generateLevel(0, 1)
   for (const unit of [troop.infantry, troop.archer]) {
-    for (const y of [90, 98]) {
+    for (const y of [54, 60]) {
       const battle = createHorde(level, 1)
       battle.select(unit)
-      assert.equal(obstruction(level, 258, y, radius), undefined)
-      battle.spawn({ x: 258, y })
-      battle.spawn({ x: 258, y })
+      assert.equal(obstruction(level, -234, y, radius), undefined)
+      battle.spawn({ x: -234, y })
+      battle.spawn({ x: -234, y })
       const frame = battle.snapshot()
       assert.equal(frame.count, 1)
-      assert.deepEqual([...frame.data.slice(0, 2)], [258, y])
+      assert.deepEqual([...frame.data.slice(0, 2)], [-234, y])
       assert.equal(frame.data[5], unit)
     }
   }
-  assert.equal(obstruction(level, 258, 72, radius), 'cliff')
+  assert.equal(obstruction(level, -234, 36, radius), 'cliff')
 })
 
 test('infantry leave the high ground through a slope and reach the keep', () => {

@@ -7,7 +7,7 @@ import { grain, paint, type Grain } from './contour.ts'
 import { hillContour } from '../contour.ts'
 import { paintRelief, waterColor } from './relief.ts'
 import { paintLandscape } from './landscape.ts'
-import { trailDistances, trailWidth } from '../terrain.ts'
+import { roadDistances, trailWidth, vergeWidth } from '../terrain.ts'
 
 function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof waterColor) {
   const row = (y: number) => Math.round(cy + y * projection)
@@ -61,7 +61,8 @@ export function field(level: Level) {
   const { canvas, ctx, box, oval, line } = brush
   const { fort, seed } = level
   const rand = random(seed)
-  const distance = level.terrain && trailDistances(level)
+  const groundHeight = 2 * Math.ceil(cy / projection)
+  const distance = roadDistances(level.terrain?.trail ?? [], w, groundHeight, vergeWidth)
   const hill = level.terrain && hillContour(level)
   const trail = new Uint8Array(w * h).fill(255)
   const inferno = level.biome === 'inferno'
@@ -76,8 +77,7 @@ export function field(level: Level) {
       const i = y * w + x
       const patch = Math.sin(x / 30 + y / 16) + Math.cos(x / 19 - y / 12) + Math.cos(x / 9 + Math.cos(y / 8))
       const wx = x - cx, wy = (y - cy) / projection
-      const inside = Math.abs(wx) < level.width / 2 && Math.abs(wy) < level.height / 2
-      if (inside && distance) trail[i] = distance(wx, wy)
+      trail[i] = distance(wx, wy)
       const raised = hillRow && wx >= hill.left && wx <= hill.right && hill.depth(wx, y - cy) >= 0
       const edge = trail[i] + patch + rand(4) - 2
       const tone = Math.max(0, Math.min(4, Math.floor(2.4 + patch * 0.58 + rand(5) * 0.12)))
@@ -130,7 +130,7 @@ export function field(level: Level) {
     }
   }
   const columns = hill ? paintRelief(brush, level, noise, hill) : []
-  const landscape = paintLandscape(brush, level, rand, noise, columns)
+  const landscape = paintLandscape(brush, level, noise, columns, distance)
   if (fort) {
     const keep = level.buildings[fort.keep]
     const halfHeight = Math.round(extent * projection)

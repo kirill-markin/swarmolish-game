@@ -1,5 +1,6 @@
 import { needles } from './inferno.ts'
-import { center } from '../terrain.ts'
+import { center, tile, vergeDepth, vergeWidth } from '../terrain.ts'
+import { woodland } from '../generation/woodland.ts'
 import { projection, type Level } from '../world.ts'
 import type { HillColumn } from './relief.ts'
 import type { Grain } from './contour.ts'
@@ -53,7 +54,7 @@ export function paintLandmarks(brush: Ink) {
   }
 }
 
-export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grain, columns: HillColumn[]) {
+export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: HillColumn[], distance: (x: number, y: number) => number) {
   const { canvas, ctx } = brush
   const { width, height, terrain } = level
   const cx = canvas.width / 2, cy = canvas.height / 2
@@ -61,10 +62,14 @@ export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grai
   const inferno = level.biome === 'inferno'
   const edge = inferno ? '#231727' : '#173938'
   const v = landscapeY + (inferno ? treeTile.height : 0)
-  function plant(x: number, y: number, radius: number) {
+  function plant(x: number, y: number) {
+    const roll = random(level.seed ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663))
+    const depth = Math.max(Math.abs(x) - width / 2, Math.abs(y) - height / 2)
+    const radius = 8 + roll(6) + Math.max(0, Math.min(4, Math.floor((depth + 18) / 18)))
     const { u } = trees[(radius - 8) * variants + roll(variants)]
-    brush.oval(x + castX(radius), y + castY(radius), radius + 2, Math.ceil(radius / 2), shadowInk + '61')
-    landmarks.push({ x: x - cx, y: y - cy, u, v, ...treeTile })
+    const px = x + roll(5) - 2, py = Math.round(y * projection) + roll(3) - 1
+    brush.oval(cx + px + castX(radius), cy + py + castY(radius), radius + 2, Math.ceil(radius / 2), shadowInk + '61')
+    landmarks.push({ x: px, y: py, u, v, ...treeTile })
   }
   // Scenery shadows belong on the low ground, including those of the border forest.
   ctx.save()
@@ -81,15 +86,18 @@ export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grai
     terrain.cells.forEach((kind, i) => {
       if (kind !== 'tree') return
       const p = center(level, i)
-      plant(cx + p.x, cy + Math.round(p.y * projection), 8 + roll(5))
+      plant(p.x, p.y)
     })
   }
-  // Fade the impassable forest out to the page color on very tall or wide screens.
-  for (let y = -cy; y < cy + 20; y += 12) {
-    for (let x = -cx; x < cx; x += 16) {
-      const depth = Math.max(Math.abs(x) - width / 2, Math.abs(y) - height * projection / 2)
-      if (depth < 8) continue
-      plant(cx + x + roll(7) - 3, cy + y + roll(6), 11 + roll(7))
+  const wooded = woodland(level)
+  const top = -height / 2 - Math.ceil((cy / projection - height / 2) / tile) * tile
+  const left = -width / 2 - Math.ceil((cx - width / 2) / tile) * tile
+  for (let y = top + tile / 2; y * projection < cy + 40; y += tile) {
+    for (let x = left + tile / 2; x < cx + 20; x += tile) {
+      if (Math.abs(x) < width / 2 && Math.abs(y) < height / 2) continue
+      if (!wooded({ x, y })) continue
+      if ([0, vergeDepth / 2, vergeDepth].some(d => distance(x, y - d) < vergeWidth)) continue
+      plant(x, y)
     }
   }
   ctx.restore()

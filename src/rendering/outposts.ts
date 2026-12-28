@@ -28,8 +28,8 @@ const rubble: Record<SiteKind, readonly string[]> = {
 }
 // Chimney tops, relative to the ground point.
 export const chimneys: Partial<Record<SiteKind, readonly (readonly [number, number])[]>> = {
-  hut: [[16, -48]], house: [[16, -49]], manor: [[-10, -74], [30, -69]],
-  barracks: [[23, -54]], hospital: [[24, -56]], workshop: [[18, -58]],
+  hut: [[18, -49]], house: [[18, -50]], manor: [[-8, -75], [32, -70]],
+  barracks: [[25, -55]], hospital: [[26, -57]], workshop: [[20, -59]],
 }
 
 const palette: Record<Badge, readonly [string, string, string]> = {

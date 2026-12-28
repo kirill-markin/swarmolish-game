@@ -6,9 +6,10 @@ import {
 import { gold, ink, light, roundTower, type Brush } from './masonry.ts'
 import { sailTiles } from './sheet.ts'
 
-function fence({ box }: Brush, x: number, y: number, count: number) {
-  box(x, y - 5, count * 5, 3, ink)
-  box(x, y - 4, count * 5, 1, '#c98445')
+function fence({ box, line }: Brush, x: number, y: number, count: number) {
+  const span = (count - 1) * 5
+  line(x, y - 5, x + span, y - 5 + span / 6, ink, 3)
+  line(x, y - 4, x + span, y - 4 + span / 6, '#c98445', 1)
   for (let i = 0; i < count; i++) {
     const top = y + Math.round(i * 5 / 6)
     box(x + i * 5, top - 9, 4, 10, ink)
@@ -34,7 +35,7 @@ export function hut() {
   // Wattle walls under a heavy straw roof.
   const wall = (lit: string, dark: string, joint: string) => (a: number, b: number) =>
     a % 9 === 0 ? joint : (b + Math.floor(a / 9) * 2) % 4 === 3 ? joint : (b + a) % 5 ? lit : dark
-  chimney(tile, 13, -31, 15)
+  chimney(tile, 13, -27, 19)
   longhouse(tile, {
     x, y, ...size, height: 17, rise: 15, eave: 7,
     front: wall('#d6a066', '#c08a55', '#8a5537'), side: wall('#926049', '#805241', '#573541'),

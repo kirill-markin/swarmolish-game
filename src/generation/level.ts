@@ -183,7 +183,7 @@ function settle({ x, y, maxHp }: Building, kind: Stronghold): Building {
   return { x, y, maxHp: Math.round(maxHp * durability) * baseDamage, kind, garrison }
 }
 
-type Setting = Readonly<{ race: Race, biome: Biome }>
+type Setting = Readonly<{ race: Race, biome: Biome, bearings?: readonly Point[] }>
 
 function settingFor(seed: number, number: number): Setting {
   // Keep the layout stream independent of the occupying army and its homeland.
@@ -221,9 +221,9 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
     garrison: rampart,
   } : undefined
   const towers = sites(rows, bombardCount, supports(number, settings, roll), start, roll)
-  const { race, biome } = setting ?? settingFor(seed, number)
+  const { race, biome, bearings } = setting ?? settingFor(seed, number)
   const guards = posts(race, number, buildings, towers, fort, start, settings, roll)
-  const layoutBounds = { seed, version: 10, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
+  const layoutBounds = { seed, version: 11, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
   validate(layoutBounds)
   const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
   const open = {
@@ -241,5 +241,5 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
     towers: [...towers, ...outskirts(open, kinds, start, roll)]
       .map(tower => ({ ...tower, garrison: outposts[tower.kind ?? 'bombard'].garrison })),
   }
-  return { ...level, terrain: landscape(level, roll) }
+  return { ...level, terrain: landscape(level, roll, bearings) }
 }

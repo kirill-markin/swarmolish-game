@@ -3,13 +3,12 @@ import { along, shore } from '../generation/roads.ts'
 import { projection } from '../world.ts'
 import type { Tile } from './atlas.ts'
 import { tone, type Grain } from './contour.ts'
+import { basalt, granite, rockBlock } from './rock.ts'
 
 export const maxRise = 62
 export const fringe = 24
 const grass = [0x435936, 0x5c773b, 0x718940, 0x859d46, 0x98b551, 0xaac359, 0xc3ce69]
 const ash = [0x392937, 0x4d303c, 0x603741, 0x754246, 0x894b47, 0xa45b4b, 0xba6a4e]
-const granite = [0x403743, 0x51424b, 0x67514f, 0x7d6258, 0x977762, 0xae906f, 0xc8ab82, 0xe7cca4, 0xffe6bf]
-const basalt = [0x2d2332, 0x3c2938, 0x4f303b, 0x65404a, 0x83484a, 0x9b584e, 0xb77152, 0xcf855a, 0xe6a16c]
 const waterColors = [0x1c4862, 0x23627e, 0x297e95, 0x369aa5, 0x52b6b3, 0x81d0bd, 0xb4e1c4]
 const lavaColors = [0xaf3b34, 0xe45b28, 0xff8526, 0xffbf43, 0xffdd70]
 const dirt = [0x79583f, 0x98734c, 0xb98e5d, 0xc8a06c, 0xd7b37e, 0xe8c58a]
@@ -85,8 +84,8 @@ function clearance(world: Kingdom, left: number, top: number, width: number, dep
 }
 
 export function atlasGround(world: Kingdom, noise: Grain, { left, top, size }: Tile) {
-  const west = left - fringe, north = top - 4
-  const width = size + 2 * fringe, depth = size + maxRise + fringe + 4
+  const west = left - fringe, north = top - 10
+  const width = size + 2 * fringe, depth = size + maxRise + fringe + 10
   const { distance, track } = clearance(world, west, north, width, depth)
   const elevations = new Float32Array(width * depth)
   const water = new Float32Array(elevations.length)
@@ -146,8 +145,18 @@ export function atlasGround(world: Kingdom, noise: Grain, { left, top, size }: T
     const dx = (elevations[at + 1] - elevations[at - 1]) / 2
     const dy = (elevations[at + width] - elevations[at - width]) / 2
     const light = (.73 * dx + .56 * dy + .55) / Math.hypot(dx, dy, 1)
-    if (h > 12 + seam * 5 + grit * 2 && (h > 24 || Math.hypot(dx, dy) > .62)) {
-      return material(granite, basalt, 3.3 + light * 3.9 + seam * 1.6 + grit * .66 + (h - 25) * .065)
+    if (h > 7) {
+      const u = rockBlock(x), v = rockBlock(y)
+      const rockHeight = rise(u, v)
+      const faceX = (rise(u + 3, v) - rise(u - 3, v)) / 6
+      const faceY = (rise(u, v + 3) - rise(u, v - 3)) / 6
+      const joint = noise((u + v * .58) / 8, v / 13)
+      if (rockHeight > 13 + joint * 4 && (rockHeight > 23 || Math.hypot(faceX, faceY) > .62)) {
+        const sun = (.84 * faceX + .49 * faceY + .47) / Math.hypot(faceX, faceY, 1)
+        const band = Math.max(0, Math.min(5, Math.floor(2.5 + 2 * heat[index(u, v)]))) / 5
+        const value = 2.6 + sun * 3.2 + joint * 1.6 + (rockHeight - 25) * .04
+        return blend(tone(granite, value), tone(basalt, value), band)
+      }
     }
     const bank = Math.max(water[at + 1], water[at - 1], water[at + width], water[at - width])
     if (bank > 0) return material(dirt, scree, 2.6 + light + grit)
@@ -155,7 +164,11 @@ export function atlasGround(world: Kingdom, noise: Grain, { left, top, size }: T
     return material(grass, ash, 3.2 + light * 2.3 - shade + .93 * noise(x / 6, y / 5) + grit * .61 - 1.2 * Math.max(0, cover[at]))
   }
   return {
-    rise, color,
+    rise: (x: number, y: number) => {
+      const h = rise(x, y)
+      return h > 10 ? -rockBlock(-h) : h
+    },
+    color,
     dry: (x: number, y: number) => water[index(x, y)] < -.02,
     open: (x: number, y: number) => distance(x - west, y - north) > 3,
     forest: (x: number, y: number) => cover[index(x, y)],

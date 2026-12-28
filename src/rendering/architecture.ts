@@ -172,12 +172,13 @@ export function gabled(brush: Brush, { x, y, width: w, depth: d, height: h, rise
   })
 }
 
-export function pane({ box }: Brush, x: number, y: number, width: number, height: number) {
-  box(x - 1, y - 1, width + 2, height + 2, ink)
-  box(x, y, width, height, '#eb6a26')
-  box(x, y, width, Math.ceil(height / 2), gold)
-  box(x + Math.floor(width / 2), y, 1, height, '#5b3132')
-  box(x - 1, y + height, width + 3, 1, light)
+export function pane(brush: Brush, x: number, y: number, width: number, height: number) {
+  outlined(brush, part => {
+    const across: Vector = [width, drop(width)]
+    face(part, x, y, across, [0, height], (a, b) =>
+      a === Math.floor(width / 2) ? '#5b3132' : b < height / 2 ? gold : '#eb6a26')
+    face(part, x - 1, y + height, [width + 3, drop(width + 3)], [0, 1], () => light)
+  })
 }
 
 export function arch({ box }: Brush, x: number, y: number, width: number, height: number, frame: string, inside: string) {
@@ -201,14 +202,18 @@ export function door(brush: Brush, x: number, y: number, width: number, height: 
   box(x + width - 5, y - Math.round(height / 2) + 1, 2, 2, gold)
 }
 
-export function chimney({ box }: Brush, x: number, y: number, height: number) {
-  box(x - 1, y - height - 1, 8, height + 2, ink)
-  for (let row = 0; row < height; row++) {
-    box(x, y - height + row, 6, 1, row % 3 === 2 ? '#7c4f50' : '#c98a68')
-    box(x + 4, y - height + row, 2, 1, '#8e6063')
-  }
-  box(x - 2, y - height - 3, 10, 4, ink)
-  box(x - 1, y - height - 2, 8, 2, light)
+export function chimney(brush: Brush, x: number, y: number, height: number) {
+  const top = y - height
+  outlined(brush, part => {
+    face(part, x, top, [6, 1], [0, height], (a, b) =>
+      b % 3 === 2 || (a + Math.floor(b / 3) * 2) % 6 === 5 ? '#7c4f50' : '#c98a68')
+    face(part, x + 6, top + 1, [4, -4], [0, height], (_, b) =>
+      b % 3 === 2 ? '#573845' : '#8e6063')
+    face(part, x - 1, top - 1, [8, 1], [0, 2], () => '#c58e69')
+    face(part, x + 7, top, [5, -5], [0, 2], () => '#8e6063')
+    face(part, x - 1, top - 1, [8, 1], [5, -5], (a, b) =>
+      a > 0 && a < 7 && b > 0 && b < 4 ? '#56363e' : light)
+  })
 }
 
 export function barrel({ box, oval }: Brush, x: number, y: number) {
@@ -220,18 +225,27 @@ export function barrel({ box, oval }: Brush, x: number, y: number) {
   oval(x, y - 10, 3, 1, '#e8b06b')
 }
 
-export function crate({ box, line }: Brush, x: number, y: number, size: number) {
-  box(x - 1, y - size - 1, size + 2, size + 2, ink)
-  box(x, y - size, size, size, '#c07a3d')
-  box(x, y - size, size, 1, '#f3bd74')
-  line(x + 1, y - size + 1, x + size - 2, y - 2, '#7c462f', 1)
-  line(x + size - 2, y - size + 1, x + 1, y - 2, '#7c462f', 1)
+export function crate(brush: Brush, x: number, y: number, size: number) {
+  const depth = Math.ceil(size / 3)
+  const top = y - size
+  const across: Vector = [size, drop(size)]
+  const side: Vector = [depth, -depth]
+  const wood = planks('shaded')
+  outlined(brush, part => {
+    face(part, x, top, across, side, (_, b) => b === 0 ? '#f3bd74' : '#dc9a58')
+    face(part, x + size, top + across[1], side, [0, size], wood)
+    face(part, x, top, across, [0, size], (a, b) => {
+      if (a === 0 || a === size - 1 || b === 0 || b === size - 1) return '#e6ab61'
+      return Math.abs(a - b) < 1 ? '#a4653b' : '#c07a3d'
+    })
+  })
 }
 
-export function log({ box, oval }: Brush, x: number, y: number, length: number) {
-  box(x, y - 4, length, 6, ink)
-  box(x, y - 3, length, 4, '#8a4d30')
-  box(x, y - 3, length, 1, '#c47c45')
+export function log({ box, line, oval }: Brush, x: number, y: number, length: number) {
+  const end = y + drop(length)
+  line(x, y - 4, x + length, end - 4, ink, 5)
+  line(x, y - 3, x + length - 1, end - 3, '#8a4d30', 4)
+  line(x, y - 3, x + length - 1, end - 3, '#c47c45', 1)
   oval(x, y - 1, 3, 3, ink)
   oval(x, y - 1, 2, 2, '#f0bf7d')
   box(x, y - 1, 1, 1, '#a9612f')

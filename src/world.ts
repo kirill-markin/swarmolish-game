@@ -8,30 +8,11 @@ import { materialId, type MaterialId } from './content/materials.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
 import type { Attack, Movement, UnitSlot } from './content/units.ts'
 
-export const stepMs = 1000 / 30
-export const radius = infantry.body.radius
-export const eraserRadius = 7.5 * radius
-export const troopSpacing = 2 * radius + 0.25
+import { keepOverhang, projection, productionDoor } from './world-core.ts'
+
+export * from './world-core.ts'
+
 export const towerRadius = buildingCatalogs.humans.legacy.strongholds.keep.radius
-export const projection = 0.72
-export const stride = 6
-export const passTicks = 5
-// A negative crossing distance marks a single archer running through the ranks.
-export const crossingTicks = (distance: number) => distance < 0 ? Math.ceil(-distance / 3.5) : passTicks
-// Paired units walk opposite half circles around the midpoint.
-export function passOffset(angle: number, distance: number, age: number, axis: 0 | 1): number {
-  const facing = angle - axis * Math.PI / 2
-  const progress = Math.min(1, age / crossingTicks(distance))
-  if (distance < 0) return distance * (1 - progress) * Math.cos(facing)
-  const turn = Math.PI * progress
-  return -distance / 2 * (Math.cos(facing) + Math.cos(facing + turn))
-}
-
-export function passingPosition(data: Float32Array, i: number, axis: 0 | 1, tick: number): number {
-  const age = tick + data[i + 4] + 1
-  return data[i + axis] + passOffset(data[i + 2], data[i + 3], age, axis)
-}
-
 export const swingTicks = infantry.attacks[0].ticks
 
 export type Point = { x: number, y: number }
@@ -110,7 +91,7 @@ export function siteSpec({ buildings, towers, race }: Sites, index: number) {
 }
 
 export function recruitDoor(race: Race, tower: Tower, size: number): Point {
-  return { x: tower.x, y: tower.y + towerSpec(race, tower).radius + size + 1 }
+  return productionDoor(tower, towerSpec(race, tower).radius, size)
 }
 
 export function fortSpec<K extends Fortification>(recordedRace: Race | undefined, fort: LevelFort, kind: K):
@@ -155,19 +136,6 @@ export type GuardSnapshot = Readonly<Point & {
   airborne?: boolean
 }>
 
-export function guardStrike({ x, y, facing }: Point & { facing: number }, attack: Extract<Attack, { shape: 'forwardCircle' }>): Point {
-  return { x: x + Math.cos(facing) * attack.areaRadius, y: y + Math.sin(facing) * attack.areaRadius }
-}
-
-export const deathStride = 5
-export const deathPoseStride = 2
-export const maxDeaths = 128
-export const deathTicks = 18
-export const vanishTicks = 18
-export const effectTicks = 12
-export const damageTicks = 20
-export const powerImpactTicks = { single: 5, forwardCircle: 6 } as const
-
 export type Damage = Readonly<Point & {
   tick: number
   amount: number
@@ -175,9 +143,6 @@ export type Damage = Readonly<Point & {
 }>
 export type Erasure = Readonly<Point & { facing: number, kind: UnitSlot, tick: number, elevation?: number }>
 
-export function unitElevation(movement: Movement | undefined, airborne: boolean | undefined): number {
-  return airborne && movement?.kind === 'flight' ? movement.altitude : 0
-}
 export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers', tick: number }>
 
 export type PowerImpact = Readonly<Point & { tick: number, faction: Faction } & (
@@ -204,7 +169,6 @@ export type ImpactCounts = {
 }
 
 export type Tool = UnitSlot | 'eraser'
-export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level, paused?: boolean }
 export type GameSnapshot = Snapshot & {
   sessionId: number
   impacts: Readonly<ImpactCounts>
@@ -242,13 +206,6 @@ export type GameSnapshot = Snapshot & {
   deathPoses?: Float32Array<ArrayBuffer> // Facing in radians and elevation per death.
   erasures: readonly Erasure[]
 }
-
-export function isVictory({ hp, guards }: Pick<GameSnapshot, 'hp' | 'guards'>): boolean {
-  return hp.every(value => value === 0) && guards.every(g => g.hp === 0)
-}
-
-// Logical pixels above the playable ground for the roof and health bar.
-export const keepOverhang = 40
 
 // Keep the opening arena in view on desktop and a playable sprite size on small screens.
 export function cameraFrame(width: number, height: number, level: Level, northOverhang?: number) {

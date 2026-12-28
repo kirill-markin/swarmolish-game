@@ -1,3 +1,4 @@
+import { parseAst } from 'vite'
 import { readFile } from 'node:fs/promises'
 import { dist, pack } from './dist.ts'
 
@@ -19,17 +20,41 @@ const styles = linked.filter(name => name.endsWith('.css'))
 const styled = (await Promise.all(styles.map(async name =>
   assets((await read(name)).toString(), /url\(["']?\/(assets\/[^"')]+)/g)))).flat()
 
+function localAsset(importer: string, specifier: string): string {
+  const url = new URL(specifier, `https://swarmolish.invalid/${importer}`)
+  if (url.origin !== 'https://swarmolish.invalid' || !url.pathname.startsWith('/assets/') || !/^\.{0,2}\//.test(specifier)) {
+    throw new Error(`Cannot audit static import ${specifier} in dist/${importer}.`)
+  }
+  return url.pathname.slice(1)
+}
+
+async function staticModules(entries: readonly string[]): Promise<Map<string, string>> {
+  const modules = new Map<string, string>()
+  async function visit(name: string) {
+    if (modules.has(name)) return
+    const code = (await read(name)).toString()
+    modules.set(name, code)
+    for (const statement of parseAst(code).body) {
+      if ((statement.type === 'ImportDeclaration' || statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportAllDeclaration')
+        && statement.source) await visit(localAsset(name, statement.source.value))
+    }
+  }
+  for (const entry of entries) await visit(entry)
+  return modules
+}
+
+const pageModules = await staticModules(linked.filter(name => name.endsWith('.js')))
 // The simulation starts during opening. The ground painter starts after the first frame.
-const workers = (await Promise.all(linked.filter(name => name.endsWith('.js')).map(async name => {
-  const code = (await read(name)).toString()
+const workers = Array.from(pageModules, ([name, code]) => {
   const found = assets(code, /new Worker\(new URL\(["'`]\/(assets\/[^"'`]+)/g)
   if (found.length !== code.split('new Worker(').length - 1) throw new Error(`Cannot find every worker in dist/${name}.`)
   return found
-}))).flat()
+}).flat()
 const simulation = workers.filter(name => /^assets\/worker-/.test(name))
 if (simulation.length !== 1 || workers.length !== 2 || !workers.some(name => /^assets\/ground\.worker-/.test(name))) {
   throw new Error('Cannot identify the simulation and ground workers in dist/.')
 }
+const workerModules = await staticModules(simulation)
 for (const type of ['.js', '.css', '.woff2']) {
   if (!linked.some(name => name.endsWith(type))) throw new Error(`dist/index.html links no ${type} file.`)
 }
@@ -39,7 +64,7 @@ function openingSheet(name: string): string {
   return asset
 }
 
-const common = ['index.html', ...linked, ...styled, ...simulation, openingSheet('first')]
+const common = ['index.html', ...linked, ...styled, ...pageModules.keys(), ...workerModules.keys(), openingSheet('first')]
 const kilobytes = (size: number) => (size / 1000).toFixed(1) + ' kB'
 
 for (const race of ['humans', 'demons']) {

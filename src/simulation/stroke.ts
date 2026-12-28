@@ -1,4 +1,5 @@
-import { radius, troopSpacing, type Brush, type Level, type Point } from '../world.ts'
+import { radius, troopSpacing } from '../world-core.ts'
+import type { Brush, Level, Point } from '../world.ts'
 
 export type SpawnPoint = Point & { reserve?: true }
 

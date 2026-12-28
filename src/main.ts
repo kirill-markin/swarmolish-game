@@ -27,18 +27,25 @@ import { holdGround, prepareGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { portraitSize } from './rendering/unit-sheet.ts'
-import { isVictory, radius, siteSpec, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
+import { bindSimulation } from './simulation/worker-client.ts'
+import { needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
+import { isVictory, radius, siteSpec, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
 // Another attempt can clear a failed load. Any other error stays until the page reloads.
 let failedLoad = false
-function report(reason: Error | string) {
+function report(reason: Error | string, retry?: () => void) {
   const retryable = reason instanceof LoadError
   if (retryable && !error.hidden && !failedLoad) return
   failedLoad = retryable
-  error.textContent = reason instanceof Error ? reason.message : reason
+  error.querySelector('#error-message')!.textContent = reason instanceof Error ? reason.message : reason
+  const retryButton = error.querySelector<HTMLButtonElement>('#retry-battle')!
+  retryButton.onclick = retry ?? null
+  retryButton.hidden = !retry
   document.querySelector('#opening[open]')?.append(error)
   error.hidden = false
+  if (retry) retryButton.focus()
 }
 function hideFailedLoad() {
   if (!failedLoad) return
@@ -126,15 +133,14 @@ function battleAt(world: Pick<typeof kingdom, 'roads'>, destination: Location) {
 }
 const restored = progress.battle ? battleAt(kingdom, site) : undefined
 
-let worker: Worker
+let simulation: ReturnType<typeof bindSimulation>
 function startSimulation() {
-  if (worker) return
-  worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
-  worker.onerror = event => {
+  if (simulation) return simulation
+  const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
+  return simulation = bindSimulation(worker, receive, event => {
     if (opening.open) for (const button of factionButtons) button.disabled = true
     report(event.message || 'The simulation worker failed to start. Reload the page to try again.')
-  }
-  worker.onmessage = receive
+  })
 }
 // A failure here is repeated, and shown, when the player needs the result.
 const warnInAdvance = (reason: unknown) => console.warn('Cannot prepare a screen in advance.', { reason })
@@ -183,7 +189,7 @@ const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
 const opening = document.querySelector<HTMLDialogElement>('#opening')!
 const factionButtons = [...opening.querySelectorAll<HTMLButtonElement>('[data-race]')]
-const send = (cmd: GameCommand) => worker.postMessage(cmd)
+const send = (cmd: GameCommand) => simulation.send(cmd)
 
 const spells = bindSpells(spell => {
   if (!battleBlocked()) send({ type: 'cast', spell })
@@ -375,15 +381,17 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
 
 async function prepareBattle(destination: Location, faction: Race, calm: Calm): Promise<void> {
   const world = await loadKingdom()
+  await calm()
   const next = battleAt(world, destination)
   const ground = prepareGround(next).catch(warnInAdvance)
-  await battleArt(next, faction, calm)
-  await ground
-}
-
-function recycle(snapshot: GameSnapshot) {
-  const buffer = snapshot.data.buffer
-  worker.postMessage({ type: 'recycle', buffer }, [buffer])
+  const art = battleArt(next, faction, calm)
+  try {
+    await Promise.all([art, needsDefenses(next) && startSimulation().prepareDefenses(), ground])
+  } catch (reason) {
+    // This pass has one calm-frame continuation. Finish pending art before the next step can use it.
+    await Promise.allSettled([art])
+    throw reason
+  }
 }
 
 function resize() {
@@ -416,21 +424,30 @@ function showObjectives() {
   objective.textContent = tip.detail
 }
 
-type BattleArt = Awaited<ReturnType<typeof battleArt>>
+type PreparedBattle = Readonly<{
+  art: Awaited<ReturnType<typeof battleArt>>
+  army: ReturnType<typeof armyFor>
+  input: BattleInput
+}>
 
-async function requestBattle(next: Level, faction: Race, commit: (art: BattleArt) => void): Promise<boolean> {
+async function requestBattle(next: Level, faction: Race, commit: (battle: PreparedBattle) => void): Promise<boolean> {
   hideFailedLoad()
   const request = beginRequest()
   const { signal } = request
   const cancelled = new Promise<undefined>(resolve => signal.addEventListener('abort', () => resolve(undefined), { once: true }))
   try {
-    startSimulation()
-    const art = await Promise.race([cancelled, battleArt(next, faction, async () => {
+    const worker = startSimulation()
+    const art = battleArt(next, faction, async () => {
       await new Promise(requestAnimationFrame)
       signal.throwIfAborted()
-    })])
-    if (!art || signal.aborted) return false
-    commit(art)
+    })
+    const prepared = needsDefenses(next) ? Promise.all([art, worker.prepareDefenses()]).then(([art]) => art) : art
+    const ready = await Promise.race([cancelled, prepared])
+    if (!ready || signal.aborted) return false
+    const plan = plans[faction]
+    const currentArmy = armyFor(plan, rewards)
+    const input = resolveBattleInput({ ...next, ...currentArmy }, plan.catalog, currentArmy.roster)
+    commit({ art: ready, army: currentArmy, input })
     return true
   } catch (reason) {
     if (!signal.aborted) throw reason
@@ -443,10 +460,20 @@ async function requestBattle(next: Level, faction: Race, commit: (art: BattleArt
 async function load(next: Level) {
   const faction = race
   if (!faction) throw new Error('Choose a faction before starting a battle.')
-  return requestBattle(next, faction, art => showBattle(next, art, faction))
+  return requestBattle(next, faction, battle => showBattle(next, battle))
 }
 
-function showBattle(next: Level, { scenery, units, portraits }: BattleArt, faction: Race) {
+async function restoreBattle(next: Level) {
+  try {
+    await load(next)
+  } catch (reason) {
+    if (!(reason instanceof LoadError)) throw reason
+    report(new LoadError('Could not load your saved battle.', { cause: reason }), () => void restoreBattle(next))
+  }
+}
+
+function showBattle(next: Level, { art: { scenery, units, portraits }, army: currentArmy, input }: PreparedBattle) {
+  const faction = currentArmy.playerRace
   scene.setSheet(scenery)
   for (const page of units) scene.setUnits(page)
   audio.stop()
@@ -467,7 +494,7 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
     ctx.clearRect(0, 0, badgeSize, badgeSize)
     ctx.drawImage(scenery, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
   }
-  army = armyFor(plans[faction], rewards)
+  army = currentArmy
   level = next
   drawn = false
   canvas.inert = true
@@ -479,9 +506,9 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
   outcome = undefined
   sessionId++
   workerPaused = battleBlocked()
-  send({ type: 'load', sessionId, level: { ...level, ...army }, paused: workerPaused })
-  if (previous) recycle(previous)
-  if (current) recycle(current)
+  send({ type: 'load', sessionId, level: input, paused: workerPaused })
+  if (previous) simulation.recycle(previous)
+  if (current) simulation.recycle(current)
   previous = current = undefined
   battleTitle.textContent = site.name
   const spec = races[level.race]
@@ -539,10 +566,10 @@ function saveProgress(battle: Location | null) {
 
 function startBattle(destination: Location, faction: Race) {
   const next = battleAt(kingdom, destination)
-  return requestBattle(next, faction, art => {
+  return requestBattle(next, faction, battle => {
     race = faction
     site = destination
-    showBattle(next, art, faction)
+    showBattle(next, battle)
     saveProgress(site)
   })
 }
@@ -741,9 +768,9 @@ document.addEventListener('visibilitychange', syncBattlePause)
 window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', syncBattlePause)
 
-function receive({ data }: MessageEvent<GameSnapshot>) {
-  if (data.sessionId !== sessionId || outcome || !campaign.hidden) return recycle(data)
-  if (previous) recycle(previous)
+function receive(data: GameSnapshot) {
+  if (data.sessionId !== sessionId || outcome || !campaign.hidden) return simulation.recycle(data)
+  if (previous) simulation.recycle(previous)
   previous = current
   current = data
   // The simulation has answered, so a stroke now summons troops. scripts/startup.html reads both marks.
@@ -832,7 +859,7 @@ if (!race) {
     campaign.hidden = true
     hint.hidden = lineDrawn
     hint.classList.toggle('lesson', !lineDrawn)
-    void load(restored)
+    void restoreBattle(restored)
   } else returnToMap()
 }
 requestAnimationFrame(render)

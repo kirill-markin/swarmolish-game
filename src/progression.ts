@@ -1,3 +1,4 @@
+import { fireArrows, lastBlast } from './content/battle-rules.ts'
 import { archer, infantry } from './content/creatures.ts'
 import { actionFrame, unitCatalogs, type Power, type PowerList, type UnitCatalog, type UnitDefinition, type UnitSlot } from './content/units.ts'
 import type { Race } from './content/races.ts'
@@ -31,12 +32,12 @@ export const abilities = {
   shieldWall: { contentId: 25986, name: 'Shield wall', effect: 'Each infantry soldier survives one lethal hit.' },
   fireArrows: {
     contentId: 48135, name: 'Fire arrows', effect: 'Arrows set keeps and towers on fire.',
-    damage: 8, interval: 10, pulses: 6,
+    ...fireArrows,
   },
   multishot: { contentId: 15739, name: 'Multishot', effect: 'Archers shoot a second enemy in range.' },
   lastBlast: {
     contentId: 32671, name: 'Last blast', effect: 'Fallen infantry explode, damaging nearby enemies.',
-    damage: 12, radius: 26,
+    ...lastBlast,
   },
   sappers: { contentId: 6360, name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections.' },
   deadeye: { contentId: 46105, name: 'Deadeye', effect: 'Arrows deal double damage to guards.' },
@@ -50,8 +51,7 @@ export const spells = {
   fury: { contentId: 31964, name: 'Fury', effect: 'Troop attacks deal double damage.' },
 } as const
 export type Spell = keyof typeof spells
-export const duration = 4
-export const cooldown = 20
+export { cooldown, duration } from './content/battle-rules.ts'
 
 export type Reward =
   | { kind: 'unit', troop: UnitSlot }

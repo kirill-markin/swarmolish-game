@@ -1,5 +1,6 @@
 import type { Garrison } from './content/buildings.ts'
-import { radius, type Level, type Point } from './world.ts'
+import { radius } from './world-core.ts'
+import type { Level, Point } from './world.ts'
 
 export const span = 36
 export const extent = 2.5 * span

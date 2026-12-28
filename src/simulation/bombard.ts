@@ -1,8 +1,10 @@
-import { radius, towerSpec, type Level, type Shell } from '../world.ts'
+import type { BattleInput } from './battle-input.ts'
+import { radius } from '../world-core.ts'
+import type { Shell } from '../world.ts'
 import type { createGrid } from './grid.ts'
 
-export function createBattery(level: Level, grid: ReturnType<typeof createGrid>) {
-  const batteries = level.towers.map(tower => towerSpec(level.race, tower).bombard)
+export function createBattery(level: BattleInput, grid: ReturnType<typeof createGrid>) {
+  const batteries = level.towerRules.map(rule => rule.bombard)
   const ready = level.towers.map(() => 0)
   const shells: Shell[] = []
 

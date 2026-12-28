@@ -1,7 +1,9 @@
 import type { Faction } from '../content/creatures.ts'
-import { actionFrame, type Power, type PowerList } from '../content/units.ts'
+import { actionFrame } from '../content/battle-rules.ts'
+import type { Power, PowerList } from '../content/units.ts'
 import { landingSearch, type ActionRange } from './navigation.ts'
-import { guardStrike, type Arrow, type Point, type PowerImpact } from '../world.ts'
+import { guardStrike } from '../world-core.ts'
+import type { Arrow, Point, PowerImpact } from '../world.ts'
 
 export const noTarget = -1
 

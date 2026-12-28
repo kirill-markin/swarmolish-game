@@ -1,4 +1,7 @@
+import { baseDamage, actionFrame, soldierRadius } from './battle-rules.ts'
 import type { Race, Tier } from './races.ts'
+
+export { baseDamage, actionFrame, canAttack } from './battle-rules.ts'
 
 declare const slotBrand: unique symbol
 declare const contentIdBrand: unique symbol
@@ -13,7 +16,6 @@ export const unit = {
   greatsword: 11 as UnitSlot, greatswordVeteran: 12 as UnitSlot, greatswordElite: 13 as UnitSlot, legendary: 14 as UnitSlot,
 } as const
 
-export const baseDamage = 4
 export type Body = Readonly<{ radius: number, speed: number, maxHp: number }>
 export type Movement = Readonly<{ kind: 'ground' | 'mounted' } | { kind: 'flight', altitude: number }>
 
@@ -28,14 +30,6 @@ export type Attack = Readonly<ActionTiming & { damage: number } & (
 export type HealPower = Readonly<ActionTiming & { shape: 'heal', amount: number }>
 export type Power = Attack | HealPower
 export type PowerList = readonly [Power, ...Power[]]
-
-export function canAttack(powers: PowerList): boolean {
-  return powers[0].shape !== 'heal' || (powers.length > 1 && powers.some(power => power.shape !== 'heal'))
-}
-
-export function actionFrame(power: Power): number {
-  return power.impactTick - (power.shape === 'arrow' ? power.flightTicks : 0)
-}
 
 type Line = 'worker' | 'infantry' | 'ranged' | 'medic' | 'engineer' | 'fast' | 'flier' | 'greatsword' | 'legendary'
 export type UnitAppearance = Readonly<{ height: number, silhouette: string } & (
@@ -159,7 +153,6 @@ export function defineUnitCatalogs(definitions: Readonly<Record<Race, RosterDefi
 }
 
 const ground = { kind: 'ground' } as const
-const soldierRadius = 4.5
 const guardRadius = 3 * soldierRadius
 const guardHeight = 63
 

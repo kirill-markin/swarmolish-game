@@ -185,7 +185,7 @@ function settle({ x, y, maxHp }: Building, kind: Stronghold): Building {
 
 type Setting = Readonly<{ race: Race, biome: Biome }>
 
-export function settingFor(seed: number, number: number): Setting {
+function settingFor(seed: number, number: number): Setting {
   // Keep the layout stream independent of the occupying army and its homeland.
   if (number <= 8) {
     const race = number >= 3 && number <= 5 ? 'demons' : 'humans'

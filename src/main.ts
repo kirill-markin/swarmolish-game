@@ -1,5 +1,6 @@
-import { lands, races } from './content/races.ts'
-import { armyFor, campaign, type Reward } from './progression.ts'
+import { lands, races, type Race } from './content/races.ts'
+import { armyFor, plans, type Reward } from './progression.ts'
+import { bindSpells } from './input/spells.ts'
 import { showVictory, victory } from './victory.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
@@ -64,7 +65,9 @@ const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { 
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
-let army = armyFor(campaign, rewards)
+const spells = bindSpells(spell => send({ type: 'cast', spell }))
+let race: Race = 'humans'
+let army = armyFor(plans[race], rewards)
 let selected: Tool | undefined
 let lineDrawn = recallLine()
 const teaching = () => !lineDrawn && selected !== 'eraser'
@@ -167,7 +170,8 @@ function load(next: Level) {
   audio.stop()
   camera.center(next.buildings[0])
   level = next
-  army = armyFor(campaign, rewards)
+  army = armyFor(plans[race], rewards)
+  spells.show(army.spells)
   resize()
   send({ type: 'load', sessionId: ++sessionId, level: { ...level, ...army } })
   if (previous) recycle(previous)
@@ -217,6 +221,7 @@ window.addEventListener('keydown', e => {
     e.preventDefault()
     openMenu()
   }
+  spells.activate(e.code)
   const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)
   if (digit) hotbar.activate(digit[1])
 })
@@ -227,6 +232,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (previous) recycle(previous)
   previous = current
   current = data
+  spells.update(data)
   if (previous && !menu.open) audio.damage(previous.impacts, data.impacts)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i].hp))
@@ -245,8 +251,10 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
     menu.close()
     canvas.inert = true
     hotbar.hide()
-    showVictory(level, campaign, rewards, scene.sheet, choice => {
+    spells.hide()
+    showVictory(level, race, rewards, scene.sheet, (choice, faction) => {
       const next = generateLevel(level.seed, level.number + 1)
+      race = faction
       if (choice) rewards.set(level.number, choice)
       load(next)
     })

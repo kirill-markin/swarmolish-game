@@ -22,6 +22,7 @@
           <path fill="currentColor" fill-rule="evenodd" d="M8 1h4v3h2V3h3v3h-1v2h3v4h-3v2h1v3h-3v-1h-2v3H8v-3H6v1H3v-3h1v-2H1V8h3V6H3V3h3v1h2zM8 7v1H7v4h1v1h4v-1h1V8h-1V7z"/>
         </svg>
       </button>
+      <div id="spells" role="group" aria-label="Cast spells"></div>
     </header>
     <dialog id="menu" class="panel" aria-labelledby="menu-title">
       <h2 id="menu-title">Level <span id="level"></span></h2>
@@ -134,10 +135,13 @@
       </div>
     </div>
     <dialog id="victory" aria-label="Victory">
-      <h2 tabindex="-1" autofocus>Victory!</h2>
+      <div class="tree-heading">
+        <h2 tabindex="-1" autofocus>Victory!</h2>
+        <div id="factions" role="group" aria-label="Choose your army for this run"></div>
+      </div>
       <div id="reward-prompt"></div>
-      <div id="rewards" role="group" aria-labelledby="reward-prompt"></div>
-      <div id="army" aria-label="Current upgrades"></div>
+      <div id="rewards" role="group" aria-label="Upgrade tree"></div>
+      <div id="details" aria-live="polite"></div>
       <div class="victory-actions">
         <button id="replay" class="panel">Replay</button>
         <button id="next" class="panel">Next Level

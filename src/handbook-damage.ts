@@ -45,7 +45,7 @@ export const contextualDamageRows: ContextualDamageRows = ({ side, stats }, { ar
   if (burn) {
     const seconds = (burn.interval * stepMs / 1000).toFixed(2)
     rows.push([abilityLabels.fireArrows.name,
-      `Wood buildings only. Separate burn deals ${hp(burn.damage)} every ${burn.interval} ticks (${seconds} s) for ${burn.duration / burn.interval} pulses per ignition.`])
+      `Wood buildings only. One isolated hit starts a burn that deals ${hp(burn.damage)} every ${burn.interval} ticks (${seconds} s) for ${burn.duration / burn.interval} pulses. Hits while it burns refresh the duration and keep the existing pulse cadence.`])
   }
   return rows
 }

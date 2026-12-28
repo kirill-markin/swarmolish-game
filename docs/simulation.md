@@ -5,11 +5,12 @@
 - Run fixed ticks in a Web Worker. Keep camera controls responsive on the main thread. Exchange compact snapshots through reusable buffers and interpolate movement between ticks. Show newly spawned units immediately on receipt.
 - Pause the live battle when the tab is hidden, the browser window loses focus, a dialog is open, or the world map is shown. Stop the active brush stroke and battle sounds. Returning to the focused, visible battlefield resumes its worker from the same tick, and a battle loaded while blocked waits at tick zero. A reload or discard restarts an unfinished battle from its campaign checkpoint.
 - Store positions, health, type IDs and other per-unit state in dense typed arrays. Reuse freed slots and scratch buffers. Store common stats once per type.
-- Share one [archery loop](../src/simulation/archery.ts) between every garrison. Stagger the volleys. An arrow flies to a predicted point and hits the nearest soldier there on landing.
+- Share one [archery loop](../src/simulation/archery.ts) between every garrison. Stagger the volleys. A bolt flies to a predicted point and hits the nearest soldier there on its original ground or air layer. Troop arrows track their target and use its current layer at impact.
 - Resolve the same catalog powers for brush units and settlement defenders. Settlement difficulty sets the strength of armored starting guards. Each producer has one defender slot. When training finishes, deploy at the entrance as soon as the recruit's footprint is clear. A deployed defender stays in the battle if the site falls. Resolve combat before deployment and building support on the same tick. [Unit catalog](../src/content/units.ts) · [Deployment](../src/simulation/guards.ts)
-- Share the healing allowance for a defender across hospitals and medics. Share each building's repair allowance across workshops. Fire arrows use the site's material to set burn duration and damage. [Building support](../src/simulation/support.ts)
+- Share the healing allowance for a defender across hospitals and medics. Share each building's repair allowance across workshops. [Building support](../src/simulation/support.ts)
+- Resolve [body and material matchups](../src/content/matchups.ts) before applying live circumstances such as exposure and protection. Sample Fury at impact and the Barracks bonus when the defender swings or releases its shot. Fire Arrows ignite wood buildings separately from direct damage. An isolated ignition runs for its full set of pulses. Hits on an already burning building refresh the duration and keep the pulse cadence.
 - Keep site charges and their timers in the live battle. Resolve [site tactics](../src/simulation/site-tactics.ts) on impact or windup and query active cinder patches through the unit grid.
-- Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit. Resolve troop arrows against their tracked target at impact. Draw them toward its current position and elevation.
+- Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit.
 
 ## Horde movement
 

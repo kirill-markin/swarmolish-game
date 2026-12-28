@@ -1,4 +1,4 @@
-import { guard, infantry, troop } from '../src/content/creatures.ts'
+import { faction, guard, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose } from '../src/fort.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
@@ -57,10 +57,17 @@ const friendly = [.24, .93, 1], enemy = [1, .42, .22]
 type Subject = 'infantry' | 'archer' | 'guard' | 'impact' | 'arrow'
 function check(name: string, x: number, y: number, tint: number[] | null, kind: Subject, height: number, frame?: GameSnapshot) {
   const background = frame ?? empty
-  function actor(at: number) {
+  function actor(at: number): GameSnapshot {
     if (kind === 'guard') return { ...background, guards: [{ ...start.guards[0], x: at, y }] }
     if (kind === 'arrow') return { ...background, arrows: [{ x: at - 8, y, toX: at + 10, toY: y, impact: 6, target: 0, flaming: false }] }
-    const unit = kind === 'impact' ? [at - 9, y, 0, 0, infantry.attacks[0].impactTick, troop.infantry] : [at, y, 0, 0, -1, troop[kind]]
+    if (kind === 'impact') {
+      // One tick later, the damage number leaves the sampled flash pixel clear.
+      return {
+        ...background, tick: background.tick + 1,
+        damage: [{ x: at, y, tick: background.tick, amount: 11, kind: 'melee', flash: faction.player }],
+      }
+    }
+    const unit = [at, y, 0, 0, -1, troop[kind]]
     return { ...background, count: 1, data: new Float32Array(unit) }
   }
   // Compare the same opaque pixel against clear ground, allowing for GPU rounding.
@@ -73,7 +80,7 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
   if (exposed[3] !== 255 || expected.some((value, i) => Math.abs(actual[i] - value) > 2)) {
     failures.push(`${name} got ${actual}, expected ${expected.map(Math.round)}`)
   }
-  if (!frame) samples.push(...actor(x).data)
+  if (!frame && kind !== 'impact') samples.push(...actor(x).data)
 }
 
 check('rear wall', -72, -101, friendly, 'infantry', 6)

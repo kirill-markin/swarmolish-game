@@ -6,7 +6,13 @@ const cell = (position: number) => Math.floor(position / spacing)
 const index = (n: number) => n < 0 ? -2 * n - 1 : 2 * n
 const slot = (position: number) => index(cell(position))
 
-export function createGrid() {
+type UnitFootprints = Readonly<{
+  radiusAt: (offset: number) => number
+  maxRadius: () => number
+  standardOnly: () => boolean
+}>
+
+export function createGrid(footprints?: UnitFootprints) {
   const rows: number[][][] = []
   const emptyBuckets: number[][] = []
   const nearby: number[] = []
@@ -54,19 +60,26 @@ export function createGrid() {
     }
   }
 
-  function blocker(units: Float32Array, x: number, y: number, self: number): number {
-    const col = cell(x), row = cell(y)
-    for (let r = row - 1; r <= row + 1; r++) {
+  function blocker(units: Float32Array, x: number, y: number, self: number, footprint?: number): number {
+    const size = footprint ?? radius
+    const max = footprints?.maxRadius() ?? radius
+    const ordinary = size === radius && (footprints?.standardOnly() ?? true)
+    const left = ordinary ? cell(x) - 1 : cell(x - size - max)
+    const right = ordinary ? left + 2 : cell(x + size + max)
+    const top = ordinary ? cell(y) - 1 : cell(y - size - max)
+    const bottom = ordinary ? top + 2 : cell(y + size + max)
+    for (let r = top; r <= bottom; r++) {
       const buckets = rows[index(r)]
       if (!buckets) continue
-      for (let c = col - 1; c <= col + 1; c++) {
+      for (let c = left; c <= right; c++) {
         const bucket = buckets[index(c)]
         if (!bucket) continue
         for (const i of bucket) {
           if (self === i) continue
           const dx = x - units[i]
           const dy = y - units[i + 1]
-          if (dx * dx + dy * dy < spacing * spacing) return i
+          const contact = ordinary ? spacing : size + (footprints?.radiusAt(i) ?? radius)
+          if (dx * dx + dy * dy < contact * contact) return i
         }
       }
     }
@@ -74,12 +87,15 @@ export function createGrid() {
   }
 
   // A strike can remove soldiers while iterating. Collect offsets before mutating buckets.
-  function within(units: Float32Array, x: number, y: number, range: number): number[] {
+  function within(units: Float32Array, x: number, y: number, range: number, edge?: 'body'): number[] {
     nearby.length = 0
-    const left = cell(x - range)
-    const right = cell(x + range)
-    const bottom = cell(y + range)
-    for (let row = cell(y - range); row <= bottom; row++) {
+    const varied = edge === 'body' && footprints && !footprints.standardOnly()
+    const base = edge === 'body' ? range + radius : range
+    const search = varied ? range + footprints.maxRadius() : base
+    const left = cell(x - search)
+    const right = cell(x + search)
+    const bottom = cell(y + search)
+    for (let row = cell(y - search); row <= bottom; row++) {
       const buckets = rows[index(row)]
       if (!buckets) continue
       for (let col = left; col <= right; col++) {
@@ -88,7 +104,8 @@ export function createGrid() {
         for (const i of bucket) {
           const dx = x - units[i]
           const dy = y - units[i + 1]
-          if (dx * dx + dy * dy <= range * range) nearby.push(i)
+          const contact = varied ? range + footprints.radiusAt(i) : base
+          if (dx * dx + dy * dy <= contact * contact) nearby.push(i)
         }
       }
     }

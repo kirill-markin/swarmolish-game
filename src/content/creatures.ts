@@ -1,5 +1,5 @@
 import type { Race, Tier } from './races.ts'
-import { greatswords, unit, unitFor, type Attack, type Body } from './units.ts'
+import { greatswords, unit, unitFor, type Attack, type Body, type UnitDefinition, type UnitId } from './units.ts'
 
 export { baseDamage, type Attack, type Body } from './units.ts'
 
@@ -63,3 +63,26 @@ export function resolveGuard(maxHp: number, damage: number, areaRadius: number) 
 const knight = unitFor('humans', unit.greatswordVeteran)
 export const guard = resolveGuard(knight.body.maxHp, knight.powers[0].damage, knight.powers[0].areaRadius)
 export type Guard = ReturnType<typeof defender>
+
+export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'body' | 'appearance' | 'movement' | 'powers'> & {
+  id: UnitId
+  race: Race
+  faction: Faction
+  structureRange?: number
+}>
+
+export type SettlementUnit = BattleUnit & Readonly<{
+  faction: typeof faction.enemy
+  behavior: Extract<Behavior, { kind: 'defend' }>
+}>
+
+export function settlementUnit(race: Race, id: UnitId): SettlementUnit {
+  return { ...unitFor(race, id), id, race, faction: faction.enemy, behavior: { kind: 'defend', aggro: 112, leash: 72 } }
+}
+
+export function defenderUnit(creature: Guard | SettlementUnit, race: Race): SettlementUnit {
+  if ('id' in creature) return creature
+  const { tier, body, behavior, attacks: powers } = creature
+  const id = greatswords[tier]
+  return { ...unitFor(race, id), id, race, faction: faction.enemy, body, behavior, powers }
+}

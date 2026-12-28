@@ -1,6 +1,6 @@
 import type { Race, Tier } from '../content/races.ts'
 import { head } from './crests.ts'
-import type { Guard } from '../content/creatures.ts'
+import type { Power } from '../content/units.ts'
 import { projection, type GuardSnapshot } from '../world.ts'
 import { cleave, glowing, greatsword, silver } from './greatsword.ts'
 import { idlePose } from './idle.ts'
@@ -22,7 +22,7 @@ const poses = [
 ]
 export const armor = { u: 512, width: 116, height: 114, feet: 72, frames: poses.length }
 
-export function guardFrame(state: GuardSnapshot, attack: Guard['attacks'][0], tick: number) {
+export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 'runPhase' | 'attackTick'>, attack: Pick<Power, 'impactTick'>, tick: number) {
   const { attackTick, runPhase } = state
   if (attackTick < 0) {
     if (runPhase >= 0) return 2 + Math.floor(runPhase / 3)

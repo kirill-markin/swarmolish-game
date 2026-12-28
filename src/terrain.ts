@@ -77,12 +77,15 @@ export function roadDistances(trail: readonly Point[], width: number, height: nu
 }
 
 // Reverse flood. A diagonal must have room for both shoulders of the moving unit.
-export function routes(cols: number, cells: readonly Ground[], destination: number): Int32Array {
+export function routes(cols: number, cells: readonly Ground[], destinations: number | readonly number[]): Int32Array {
   const next = new Int32Array(cells.length).fill(-1)
   const queue = new Int32Array(cells.length)
-  next[destination] = queue[0] = destination
+  let end = 0
+  for (const destination of typeof destinations === 'number' ? [destinations] : destinations) {
+    next[destination] = destination
+    queue[end++] = destination
+  }
   const steps = [1, -1, cols, -cols, cols + 1, cols - 1, 1 - cols, -1 - cols]
-  let end = 1
   for (let head = 0; head < end; head++) {
     const i = queue[head]
     for (const step of steps) {

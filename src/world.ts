@@ -152,9 +152,10 @@ export type ImpactCounts = {
 }
 
 export type Tool = UnitId | 'eraser'
-export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level, paused?: boolean }
+export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'resume' } | { type: 'pause', request?: number } | Recycle | { type: 'load', sessionId: number, level: Level, paused?: boolean }
 export type GameSnapshot = Snapshot & {
   sessionId: number
+  pauseRequest?: number
   impacts: Readonly<ImpactCounts>
   castAt: Readonly<Partial<Record<Spell, number>>>
   spawnReadyAt?: Readonly<Partial<Record<UnitId, number>>>

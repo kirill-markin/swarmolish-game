@@ -1,3 +1,4 @@
+import { inspectField, type FieldFrame } from '../input/inspect-field.ts'
 import type { Race } from '../content/races.ts'
 import { unit, type Power, type UnitId } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
@@ -213,9 +214,33 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   const fallen: (number | undefined)[] = []
   let rows = new Int32Array(0)
   let links = new Int32Array(0)
+  let actorTargets = new Int32Array(0)
+  let siteTargets = new Int32Array(0)
+  let fieldFrame: FieldFrame | undefined
+  let fieldMountains: ImageBitmap | undefined
+  let pixelReader: OffscreenCanvasRenderingContext2D | undefined
   let staged = new Float32Array(0)
   let instances = new Float32Array(0)
   let used = 0, shadowStart = 0
+  function inspect(x: number, y: number) {
+    if (!fieldFrame) return
+    return inspectField(x, y, fieldFrame, depthMargin, (u, v) => {
+      const page = Math.floor(u / unitPageWidth)
+      let image = page ? unitTextures[page - 1].shown!.sheet : shown!.sheet
+      u -= page * unitPageWidth
+      if (!page && fieldMountains && u >= ridgeX && u < ridgeX + fieldMountains.width
+        && v >= landscapeY && v < landscapeY + fieldMountains.height) {
+        image = fieldMountains
+        u -= ridgeX
+        v -= landscapeY
+      }
+      pixelReader ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+      pixelReader.clearRect(0, 0, 1, 1)
+      pixelReader.drawImage(image, u, v, 1, 1, 0, 0, 1, 1)
+      return pixelReader.getImageData(0, 0, 1, 1).data[3] !== 0
+    })
+  }
+
   function batch(start: number, end: number) {
     if (start === end) return
     for (let i = 0; i < 4; i++) {
@@ -424,6 +449,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
 
   // Removes the last frame, so a battle entered again does not open on its old ruins.
   function clear(): void {
+    fieldFrame = undefined
     ground.style.backgroundColor = grassColor(battlefield.biome)
     background.clearRect(0, 0, ground.width, ground.height)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
@@ -443,6 +469,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     battlefield = level
     // Resizing clears both canvases. A restart keeps its last frame until the next one.
     if (replaced || canvas.width !== view.w || canvas.height !== view.h) {
+      fieldFrame = undefined
       canvas.width = ground.width = view.w
       canvas.height = ground.height = view.h
       rows = new Int32Array(view.h + 2 * depthMargin)
@@ -546,7 +573,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const capacity = scenery + (columns.length + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
       + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + digits + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
-    if (links.length < actorLimit) links = new Int32Array(2 * actorLimit)
+    if (links.length < actorLimit) {
+      links = new Int32Array(2 * actorLimit)
+      actorTargets = new Int32Array(links.length)
+    }
+    if (siteTargets.length < 2 * sites.length) siteTargets = new Int32Array(2 * sites.length)
     if (staged.length < actorLimit * 8) staged = new Float32Array(2 * actorLimit * 8)
     const sameSession = old.sessionId === now.sessionId
     const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
@@ -608,37 +639,43 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         sprite(gate.x - 32, gate.y - 40, gateArt.u, gateArt.gate, wallTile, gateHeight, gate.y + wallBase)
       }
     }
+    const siteStart = used
+    function siteSprite(index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth: number) {
+      siteTargets[(used - siteStart) / 8] = index
+      sprite(x, y, u, v, w, h, depth)
+    }
     for (const { x, y, index, tower, kind, maxHp, material } of sites) {
       if (!hp[index]) continue
       const stage = damageStage(hp[index], maxHp)
       if (kind || tower) {
         const { u, v } = siteFrames(kind ?? 'bombard', material)
-        sprite(x - 72, y - 115, u + (stage ? siteDamageX + (stage - 1) * 144 : 0), v, 144, 152, y + siteBase)
+        siteSprite(index, x - 72, y - 115, u + (stage ? siteDamageX + (stage - 1) * 144 : 0), v, 144, 152, y + siteBase)
         if (kind === 'mill' && battlefield.race === 'humans' && stage < 3) {
           const frame = reducedMotion.matches ? 0 : Math.floor(now.tick / 4) % sailTiles.frames
-          sprite(x - sailTiles.size / 2, y - 44 - sailTiles.size / 2, sailTiles.u + frame * sailTiles.size, sailTiles.v,
+          siteSprite(index, x - sailTiles.size / 2, y - 44 - sailTiles.size / 2, sailTiles.u + frame * sailTiles.size, sailTiles.v,
             sailTiles.size, sailTiles.size, y + siteBase)
         }
       } else {
         const keep = keepFrames(material)
         const u = keep.u + (stage ? (stage - 1) * 144 : 0)
-        sprite(x - 72, y - 115, u, stage ? keep.damage : keep.v, 144, 152, y + siteBase)
+        siteSprite(index, x - 72, y - 115, u, stage ? keep.damage : keep.v, 144, 152, y + siteBase)
       }
     }
     // The two actor passes share read-only scenery depth, so both need back-to-front blending.
     rows.fill(-1)
     let queued = 0
     function actor(x: number, y: number, u: number, v: number, w: number, h: number, feet: number,
-      style?: number, depth?: number) {
+      style?: number, depth?: number, target?: number) {
       const base = Math.round(feet)
       const row = base + depthMargin
       const transformed = style !== undefined && style > faction.enemy
       if (row < 0 || row >= rows.length || (!transformed && (x >= view.w || x + w <= 0))) return
       links[queued] = rows[row]
       rows[row] = queued
+      actorTargets[queued] = target ?? 0
       write(staged, queued++ * 8, x, y, u, v, w, h, depth ?? base, style ?? faction.player)
     }
-    function drawUnit(tile: UnitFrame, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, fallen: boolean) {
+    function drawUnit(tile: UnitFrame, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, fallen: boolean, target: number | undefined) {
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
       const left = Math.round(x - tile.left * width - tile.feet * shear)
@@ -646,12 +683,12 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const starter = unitTextures[page].starter
       const u = starter ? tile.u - (fallen ? starterFrames.fall.u : starterFrames.body.u) : tile.u
       const v = starter ? fallen ? starterFrames.height : tile.v - starterFrames.body.v : tile.v
-      actor(left, top, u + (page + 1) * unitPageWidth, v, tile.width, tile.height, y, team + teamCount * pose)
+      actor(left, top, u + (page + 1) * unitPageWidth, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)
     }
-    function drawBody(id: UnitId, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number) {
+    function drawBody(id: UnitId, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, target: number | undefined) {
       const [body, head] = unitParts(id, d, frame)
-      drawUnit(body, x, y, elevation, race, team, pose, false)
-      if (head) drawUnit(head, x, y, elevation, race, team, pose, false)
+      drawUnit(body, x, y, elevation, race, team, pose, false, target)
+      if (head) drawUnit(head, x, y, elevation, race, team, pose, false, target)
     }
     // A strike upfield belongs above its victims but behind the guard. Use the
     // nearest depth so structures cannot hide the warning in the actor pass.
@@ -679,7 +716,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (frame < squash.length) {
         const race = now.unitSpecs?.player[effect.kind].race ?? battlefield.playerRace ?? 'humans'
         cast(x + castX(elevation), y + castY(elevation), shade.vanish[frame], y)
-        drawBody(effect.kind, d, 0, x, y, elevation + squash[frame][2], race, faction.player, eraseTransform(frame))
+        drawBody(effect.kind, d, 0, x, y, elevation + squash[frame][2], race, faction.player, eraseTransform(frame), undefined)
       }
       actor(x - 16, y - 23 - elevation, u, vanishRow(frame), tile, tile, y)
     }
@@ -699,9 +736,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       cast(x + castX(elevation), y + castY(elevation), (armored ? shade.fallenGuard : shade.fallenTroop)[frame], y)
       const team = deaths[i + 2] as Faction
       if (spec && facing !== undefined) {
-        drawBody(spec.id, direction(facing), 0, x, y, elevation, spec.race, team, deathTransform(frame, facing))
+        drawBody(spec.id, direction(facing), 0, x, y, elevation, spec.race, team, deathTransform(frame, facing), undefined)
       } else if (spec) {
-        drawUnit(unitDeath(spec.id, frame), x, y, 0, spec.race, team, 0, true)
+        drawUnit(unitDeath(spec.id, frame), x, y, 0, spec.race, team, 0, true, undefined)
       } else {
         const { v, width, height, feet } = armored ? guardDeath : infantryDeath
         actor(x - width / 2, y - feet, frame * width, v, width, height, y, team)
@@ -731,7 +768,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
           : current.runPhase < 0 ? idleFrame(current.x, current.y, current.idleTicks)
             : movementFrame(current.x, current.y, current.runPhase, now.tick)
       cast(x + castX(elevation), y + castY(elevation), armored || id === unit.legendary ? shade.guard : shade.troop, y)
-      drawBody(id, d, frame, x, y, elevation, race, team, 0)
+      drawBody(id, d, frame, x, y, elevation, race, team, 0, -i - 1)
     }
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
@@ -757,7 +794,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         : armored ? guardFrame({ x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power, now.tick)
           : swing < 0 ? movementFrame(data[i], data[i + 1], phase, now.tick) : unitAttackFrame(power, swing)
       cast(x + castX(elevation), y + castY(elevation), armored || id === unit.legendary ? shade.guard : shade.troop, y)
-      drawBody(id, d, frame, x, y, elevation, race, team, 0)
+      drawBody(id, d, frame, x, y, elevation, race, team, 0, id + 1)
       const age = swing - power.impactTick
       if (victory || power.shape !== 'single' || age < 0 || age >= impact.frames) continue
       const reach = 6 + power.trigger
@@ -919,6 +956,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.depthMask(true)
     gl.disable(gl.DEPTH_TEST)
     batch(overlays, used)
+    fieldMountains = map?.mountains
+    fieldFrame = { instances, terrainStart: scenery, sceneryStart, siteStart, actorStart: actors, staged, rows, links, actorTargets, siteTargets }
   }
-  return { prepareSheet, prepareUnits, setSheet, setUnits, clear, resize, pan, draw }
+  return { prepareSheet, prepareUnits, setSheet, setUnits, clear, resize, pan, draw, inspect }
 }

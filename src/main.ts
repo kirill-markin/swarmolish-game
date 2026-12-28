@@ -8,6 +8,7 @@ import type { DebugWindow } from './debug.ts'
 import { CampaignConflict, freshCampaign, openCampaign } from './campaign-save.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { drawHint, eraserHint, lineHint, needsBattleUi, objectives } from './battle-objectives.ts'
+import type { HandbookSubject } from './handbook.ts'
 import type { battleHint, bindSpells } from './later-battle-ui.ts'
 import { LegacyLessonCleanupError, legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
@@ -145,6 +146,7 @@ const worldMap = lazy('world map', async () => {
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
 const resultsScreen = lazy('battle results', () => import('./battle-result.ts'))
+const handbookScreen = lazy('field handbook', () => import('./handbook.ts'))
 const laterBattleUi = lazy('battle controls and guidance', () => import('./later-battle-ui.ts'))
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -171,6 +173,9 @@ const menu = document.querySelector<HTMLDialogElement>('#menu')!
 const confirmation = document.querySelector<HTMLDialogElement>('#reset-confirmation')!
 const training = document.querySelector<HTMLDialogElement>('#training')!
 const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
+const handbook = document.querySelector<HTMLDialogElement>('#handbook')!
+const handbookStatus = document.querySelector<HTMLElement>('#handbook-status')!
+const handbookEntry = document.querySelector<HTMLElement>('#handbook-entry')!
 const count = document.querySelector('#count')!
 const casualties = document.querySelector('#casualties')!
 const hits = document.querySelector('#hits')!
@@ -185,6 +190,7 @@ const send = (cmd: GameCommand) => worker.postMessage(cmd)
 let spells: ReturnType<typeof bindSpells> | undefined
 let race = progress.race
 let army: ReturnType<typeof armyFor>
+let battlePortraits: Portraits
 let selected: Tool | undefined
 let lineDrawn = progress.lineDrawn
 const teaching = () => !lineDrawn && selected !== 'eraser'
@@ -198,7 +204,7 @@ const hotbar = bindHotbar(tool => {
   else send({ type: 'select', tool })
   showObjectives()
   refresh()
-}, () => stop())
+}, () => stop(), tool => openHandbook({ kind: 'tool', tool }))
 
 let level: Level
 let requested: AbortController | undefined
@@ -219,6 +225,8 @@ let current: GameSnapshot | undefined
 let tacticalHint: typeof battleHint | undefined
 let received = 0
 let drawn = false
+let handbookRequest = 0
+let answerHandbook: ((snapshot: GameSnapshot) => void) | undefined
 let outcome: BattleOutcome | undefined
 
 function footprint(): number {
@@ -262,21 +270,66 @@ function preview({ x, y }: Point): BrushPreview {
   return ''
 }
 
-function battleBlocked() {
+function battleUnavailable() {
   return !sessionId || Boolean(outcome) || pageAway || document.hidden || !document.hasFocus()
-    || !campaign.hidden || opening.open || menu.open || confirmation.open || training.open || picker.open
+    || !campaign.hidden || opening.open || menu.open || confirmation.open || training.open || handbook.open
+}
+
+function battleBlocked() {
+  return battleUnavailable() || picker.open
+}
+
+function pauseBattle(request: number | undefined) {
+  if (!workerPaused) {
+    workerPaused = true
+    stop()
+    audio.stop()
+  }
+  send({ type: 'pause', request })
 }
 
 function syncBattlePause() {
   if (workerPaused === undefined) return
   const paused = battleBlocked()
   if (paused === workerPaused) return
-  workerPaused = paused
-  if (paused) {
-    stop()
-    audio.stop()
+  if (paused) pauseBattle(undefined)
+  else {
+    workerPaused = false
+    send({ type: 'resume' })
   }
-  send({ type: paused ? 'pause' : 'resume' })
+}
+
+function openHandbook(subject: HandbookSubject) {
+  if (!current || battleUnavailable()) return
+  const battle = sessionId
+  const context = { level, army, portraits: battlePortraits }
+  cancelRequest()
+  const request = ++handbookRequest
+  handbookEntry.replaceChildren()
+  handbookStatus.textContent = 'Loading entry…'
+  const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
+  handbook.showModal()
+  pauseBattle(request)
+
+  const stillOpen = () => handbook.open && sessionId === battle && handbookRequest === request
+  void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook }, snapshot]) => {
+    if (!stillOpen()) return
+    renderHandbook(handbookEntry, subject, { ...context, snapshot }, undefined)
+    handbookStatus.textContent = ''
+  }, reason => {
+    if (!stillOpen()) return
+    console.error('Cannot load the handbook entry.', { reason })
+    handbookStatus.textContent = 'Could not load the entry. Close the handbook and try again.'
+  })
+}
+
+canvas.oncontextmenu = event => {
+  if (!current || !drawn || battleBlocked() || (event instanceof PointerEvent && event.pointerType === 'touch')) return
+  const { left, top, width, height } = canvas.getBoundingClientRect()
+  const subject = scene.inspect((event.clientX - left) * canvas.width / width, (event.clientY - top) * canvas.height / height)
+  if (!subject) return
+  event.preventDefault()
+  openHandbook(subject)
 }
 
 const camera = bindCamera(canvas, battleBlocked, next => {
@@ -314,7 +367,7 @@ const debugWindow = lazy('debug window', async () => {
 
 const warmUp = createWarmUp({
   currentArt: async () => { if (race) await loadPortraits(race) },
-  laterScreens: [resultsScreen, worldMap, upgradesScreen, ...development ? [debugWindow] : []],
+  laterScreens: [resultsScreen, worldMap, upgradesScreen, handbookScreen, ...development ? [debugWindow] : []],
   victoryMap: async calm => {
     const map = await worldMap()
     if (campaign.hidden) await map.prepare(site, new Map(owned).set(site.id, site), calm)
@@ -468,15 +521,17 @@ function showBattle(next: Level, { scenery, units, portraits, ui }: BattleArt, f
     ctx.drawImage(scenery, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
   }
   army = armyFor(plans[faction], rewards)
+  battlePortraits = portraits
   level = next
   tacticalHint = ui?.battleHint
   drawn = false
   canvas.inert = true
   if (ui) spells ??= ui.bindSpells(spell => {
     if (!battleBlocked()) send({ type: 'cast', spell })
-  })
+  }, spell => openHandbook({ kind: 'spell', spell }))
   spells?.show(army.spells)
   resize()
+  handbook.close()
   if (!campaign.hidden) scene.clear()
   menu.close()
   campaign.hidden = true
@@ -621,6 +676,7 @@ function finishBattle(result: BattleOutcome) {
 
 async function showResult(result: BattleOutcome) {
   menu.close()
+  handbook.close()
   picker.close()
   hideFailedLoad()
   gear.disabled = true
@@ -656,6 +712,11 @@ function openMenu() {
 }
 
 gear.onclick = openMenu
+handbook.querySelector<HTMLButtonElement>('#close-handbook')!.onclick = () => handbook.close()
+handbook.onclose = () => {
+  if (!handbook.open) answerHandbook = undefined
+  syncBattlePause()
+}
 menu.onclose = confirmation.onclose = training.onclose = picker.onclose = syncBattlePause
 if (!('closedBy' in HTMLDialogElement.prototype)) void import('./dialog-dismiss.ts')
 document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
@@ -710,7 +771,7 @@ confirmReset.onclick = async () => {
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
-  if (gear.disabled || opening.open || confirmation.open || training.open || picker.open) return
+  if (gear.disabled || opening.open || confirmation.open || training.open || picker.open || handbook.open) return
   if (sessionId && !outcome && campaign.hidden && e.code === 'KeyR') reset()
   if (menu.open || e.shiftKey) return
   if (e.code === 'Escape') {
@@ -742,6 +803,10 @@ function receive({ data }: MessageEvent<GameSnapshot>) {
   if (previous) recycle(previous)
   previous = current
   current = data
+  if (data.pauseRequest === handbookRequest && handbook.open) {
+    answerHandbook?.(data)
+    answerHandbook = undefined
+  }
   // The simulation has answered, so a stroke now summons troops. scripts/startup.html reads both marks.
   if (!previous) {
     canvas.inert = false
@@ -770,6 +835,10 @@ function receive({ data }: MessageEvent<GameSnapshot>) {
   if (isVictory(data)) void finishBattle('victory')
 }
 
+function frameAlpha(time: number): number {
+  return Math.min(1, Math.max(0, (time - received) / stepMs))
+}
+
 function render(time: number) {
   const focused = !document.hidden && document.hasFocus()
   if (drawn && focused && preloadAudio) {
@@ -778,8 +847,7 @@ function render(time: number) {
   }
   camera.update(time)
   if (current && (campaign.hidden || time - received < 850)) {
-    const alpha = Math.min(1, Math.max(0, (time - received) / stepMs))
-    scene.draw(view, previous ?? current, current, alpha, time)
+    scene.draw(view, previous ?? current, current, frameAlpha(time), time)
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')

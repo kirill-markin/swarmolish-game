@@ -529,7 +529,7 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
   }
 })
 
-test('the worker delivers victory and a paused reset with all three buffers in flight', { timeout: 5000 }, async t => {
+function simulationWorker(t) {
   const url = new URL('../src/simulation/worker.ts', import.meta.url)
   const bridge = `
     import { parentPort } from 'node:worker_threads'
@@ -551,7 +551,11 @@ test('the worker delivers victory and a paused reset with all three buffers in f
     worker.postMessage({ type: 'recycle', buffer }, [buffer])
     assert.equal(buffer.byteLength, 0)
   }
+  return { worker, next, recycle }
+}
 
+test('the worker delivers victory and a paused reset with all three buffers in flight', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
   const level = {
     ...post, buildings: [{ x: 0, y: 0, maxHp: 1 }],
     guards: [{ x: -160, y: 0, creature: resolveGuard(1, 100, 26) }],
@@ -596,4 +600,57 @@ test('the worker delivers victory and a paused reset with all three buffers in f
   assert.equal(resumed.tick, 1)
   assert.equal(resumed.count, 0)
   assert.ok(new Float32Array(resumed.data.buffer).every(value => value === 0))
+})
+
+test('handbook pauses confirm the latest requested frame with queued ticks and a preceding cast', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const level = {
+    ...post,
+    spells: new Set(['haste']),
+    buildings: [{ x: 0, y: 0, maxHp: 100 }],
+    towers: [{ x: 160, y: 120, kind: 'barracks', maxHp: 100 }],
+    guards: [{ x: 160, y: 120, creature: guard, reserveFor: 0 }],
+  }
+  worker.postMessage({ type: 'load', sessionId: 9, level, paused: true })
+  const initial = await next()
+
+  worker.postMessage({ type: 'pause' })
+  worker.postMessage({ type: 'pause', request: 1 })
+  const fromArmy = await next()
+  assert.equal(fromArmy.pauseRequest, 1)
+  assert.equal(fromArmy.tick, initial.tick)
+  assert.deepEqual(fromArmy.training, initial.training)
+
+  worker.postMessage({ type: 'resume' })
+  worker.postMessage({ type: 'down', x: 49, y: 0 })
+  worker.postMessage({ type: 'stop' })
+  const beforeCast = await next()
+  assert.equal(beforeCast.count, 1)
+  assert.equal(beforeCast.castAt.haste, undefined)
+
+  const ticks = 1 + infantry.attacks[0].impactTick
+  for (let i = 0; i < ticks; i++) worker.postMessage({ type: 'tick' })
+  worker.postMessage({ type: 'cast', spell: 'haste' })
+  worker.postMessage({ type: 'pause', request: 2 })
+  worker.postMessage({ type: 'tick' })
+  worker.postMessage({ type: 'pause', request: 3 })
+  recycle(initial)
+
+  const paused = await next()
+  assert.equal(paused.sessionId, 9)
+  assert.equal(paused.pauseRequest, 3)
+  assert.equal(paused.tick, ticks)
+  assert.equal(paused.castAt.haste, ticks)
+  assert.equal(paused.training[0], fromArmy.training[0] - ticks)
+  assert.equal(paused.hp[0], beforeCast.hp[0] - infantry.attacks[0].damage)
+
+  recycle(fromArmy)
+  recycle(beforeCast)
+  worker.postMessage({ type: 'pause' })
+  worker.postMessage({ type: 'tick' })
+  worker.postMessage({ type: 'pause', request: 4 })
+  const reopened = await next()
+  assert.equal(reopened.pauseRequest, 4)
+  assert.equal(reopened.tick, paused.tick)
+  assert.deepEqual(reopened.castAt, paused.castAt)
 })

@@ -1,0 +1,22 @@
+#handbook-entry h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  color: #ffda75;
+  font-size: clamp(24px, 6vw, 36px);
+  font-weight: normal;
+  line-height: 1;
+}
+#handbook-entry :is(canvas, svg) { width: 1em; flex: none; }
+#handbook-entry p { margin: 10px 0 14px; }
+#handbook-entry dl { margin: 0; }
+#handbook-entry dl div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid #624449;
+}
+#handbook-entry dt { color: #e7bd82; }
+#handbook-entry dd { margin: 0; }

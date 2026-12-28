@@ -282,6 +282,7 @@ h2 { font-size: 56px; }
   justify-content: space-between;
   min-height: 34px;
 }
+.brush-selection { display: flex; align-items: center; gap: 4px; }
 #brush-selection {
   padding: 2px 6px;
   border-radius: 3px;
@@ -442,7 +443,7 @@ body:has(#campaign:not([hidden])) #save-status {
   #mission { font-size: 16px; padding: 8px; }
 }
 
-#opening, #army-picker {
+#opening, #army-picker, #handbook {
   box-sizing: border-box;
   width: min(620px, 100vw - 20px);
   max-width: none;
@@ -472,8 +473,40 @@ body:has(#campaign:not([hidden])) #save-status {
 #army-picker .tree-heading { justify-content: space-between; text-align: left; margin-bottom: 12px; }
 #army-picker button { height: auto; min-height: 44px; padding: 4px 8px; }
 #army-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr)); }
-#army-list button { gap: 6px; justify-content: flex-start; text-align: left; }
+.army-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px; }
+#army-list .panel { gap: 6px; justify-content: flex-start; text-align: left; }
 #army-list button canvas { width: 28px; flex-shrink: 0; }
+#army-list .panel span { overflow-wrap: anywhere; }
 #army-list small { margin-left: auto; text-align: right; letter-spacing: 0; }
 #army-list [aria-pressed="true"] { border-color: #ffda75; background: #684035; }
 :is(#brush-slots, #army-list) .cooling canvas { opacity: .48; }
+
+.info-button {
+  align-self: start;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #b98653;
+  border-radius: 4px;
+  background: #302734;
+  color: #ffda75;
+  font-size: 20px;
+  line-height: 1;
+}
+#army-list .info-button { width: 32px; }
+#handbook {
+  width: min(460px, 100vw - 20px);
+  height: min(510px, 100dvh - 20px);
+  padding: 14px;
+  text-align: left;
+  font-size: 20px;
+  line-height: 1.15;
+  overflow: hidden;
+}
+#handbook[open] { display: flex; flex-direction: column; }
+#handbook h2 { font-size: clamp(24px, 6vw, 36px); }
+#handbook .menu-heading { align-items: center; margin-bottom: 12px; }
+#handbook-status { margin: 0; }
+#handbook-status:empty, #handbook-entry:empty { display: none; }
+#handbook-entry { overflow: auto; overflow-wrap: anywhere; scrollbar-gutter: stable; }
+#handbook-entry:focus-visible { outline: 2px solid #ffcd55; outline-offset: -2px; }

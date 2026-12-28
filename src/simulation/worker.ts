@@ -9,13 +9,18 @@ let pending = 0
 let initial: GameSnapshot | undefined
 let dirty = false
 let paused = false
+let pauseRequest: number | undefined
 
 // Keep the load frame and coalesce later ticks, including victory, until a buffer returns.
 function flush(): void {
-  if (!horde || pending >= 3 || (!initial && !dirty)) return
+  if (!horde || pending >= 3 || (!initial && !dirty && pauseRequest === undefined)) return
   const snapshot = initial ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
-  else dirty = false
+  else {
+    dirty = false
+    if (pauseRequest !== undefined) snapshot.pauseRequest = pauseRequest
+    pauseRequest = undefined
+  }
   const transfer = [snapshot.data.buffer]
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
   postMessage(snapshot, { transfer })
@@ -31,6 +36,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       break
     case 'load':
       paused = data.paused === true
+      pauseRequest = undefined
       horde = createHorde(data.level, data.sessionId)
       stroke = createStroke(horde.spawn, data.level)
       initial = horde.snapshot(buffers.pop())
@@ -50,9 +56,14 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'pause':
       paused = true
       stroke?.stop()
+      if (data.request !== undefined) {
+        pauseRequest = data.request
+        flush()
+      }
       break
     case 'resume':
       paused = false
+      pauseRequest = undefined
       break
     default:
       if (paused || !horde || horde.cleared) return

@@ -34,3 +34,4 @@ export function badgeTile(kind: Badge) {
 }
 export const meterTile = { u: extrasX + 130, v: damageY + 100, width: 34 }
 export const hallShade = { u: extrasX + 280, v: damageY + 82, width: 136, height: 68, left: 50, top: 32 }
+export const digitTiles = { u: hallShade.u + hallShade.width, v: hallShade.v, width: 9, height: 12 }

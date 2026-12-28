@@ -22,6 +22,7 @@ import { castX, castY } from './lighting.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { vanishFrames, vanishRow } from './vanish.ts'
 import { forestFade, landscapeHeight, landscapeY, ridgeX } from './landscape.ts'
+import { createDamageNumbers } from './numbers.ts'
 import { field } from './field.ts'
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
@@ -127,6 +128,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   const mapBounds = gl.getUniformLocation(program, 'mapBounds')
   const sheet = atlas('humans')
   let infernal: HTMLCanvasElement | undefined
+  const drawDamage = createDamageNumbers()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
@@ -355,8 +357,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
     const actorLimit = bodies + count + shots + 2 * guards.length + fatalities + now.effects.length + 5 * sites.length
+    const digits = now.damage.reduce((sum, hit) => sum + String(hit.amount).length, 0)
     const capacity = scenery + (columns.length + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
-      + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
+      + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + digits + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     if (links.length < actorLimit) links = new Int32Array(2 * actorLimit)
     if (staged.length < actorLimit * 8) staged = new Float32Array(2 * actorLimit * 8)
@@ -645,6 +648,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (frame >= 0) sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(bombard.blastRadius), ring.width, ring.height)
     }
     drawHealth(now)
+    drawDamage(view, now, now.tick + (victory ? extraTicks : alpha), reducedMotion.matches, sprite)
 
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(shadowStart, used), gl.STREAM_DRAW)

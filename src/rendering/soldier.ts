@@ -1,4 +1,5 @@
 import type { Race } from '../content/races.ts'
+import { paintNumbers } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
 import { crossingTicks } from '../world.ts'
 import { paintRamparts } from './rampart.ts'
@@ -53,6 +54,7 @@ export function atlas(race: Race): HTMLCanvasElement {
     ctx.drawImage(collapse(damaged, frame), u, v)
   }
   paintShadows(brush)
+  paintNumbers(brush)
 
   for (const { u, v, width, height, border } of [bar, towerBar, guardBar]) {
     const fillY = v + height + 2 * border

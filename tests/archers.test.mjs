@@ -8,7 +8,7 @@ import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { crossingTicks, passTicks, radius, stride, towerRadius } from '../src/world.ts'
 
-const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 600 }] }
+const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 2400 }] }
 const bow = archer.attacks[0]
 
 test('changing the brush mid-stroke affects only new troops and archers stop behind infantry', () => {
@@ -51,7 +51,7 @@ test('a released arrow can win after its archer falls', () => {
 
 test('archers fire through the opening made by infantry', () => {
   const buildings = [{ x: 0, y: 0, maxHp: 1 }]
-  const fort = enclose(buildings[0], 0, 0, 1)
+  const fort = enclose(buildings[0], 0, 0, 4)
   const horde = createHorde({ ...field, buildings, fort }, 3)
   for (const y of [-5, 5]) horde.spawn({ x: 101, y })
   horde.select(troop.archer)

@@ -9,7 +9,7 @@ type Spec = Readonly<{
 }>
 
 // One arrow drops an unshielded infantry soldier or archer.
-export const bolt = { damage: 12, flightTicks: 12, hitRadius: 8 } as const
+export const bolt = { damage: 48, flightTicks: 12, hitRadius: 8 } as const
 
 export const strongholds = {
   hut: { radius: 28, height: 50, durability: 0.278, garrison: { shots: 1, reloadTicks: 45, range: 120 } },
@@ -21,13 +21,13 @@ export type Stronghold = keyof typeof strongholds
 
 export const outposts = {
   bombard: { radius: bombard.radius, height: 72, maxHp: bombard.maxHp, garrison: { shots: 1, reloadTicks: 30, range: 110 } },
-  watchtower: { radius: 20, height: 98, maxHp: 320, garrison: { shots: 2, reloadTicks: 24, range: 185 } },
-  barracks: { radius: 30, height: 62, maxHp: 380, garrison: { shots: 1, reloadTicks: 28, range: 130 } },
-  hospital: { radius: 30, height: 62, maxHp: 320, garrison: { shots: 1, reloadTicks: 30, range: 120 } },
-  workshop: { radius: 30, height: 62, maxHp: 320, garrison: { shots: 1, reloadTicks: 30, range: 120 } },
-  arsenal: { radius: 30, height: 68, maxHp: 420, garrison: { shots: 2, reloadTicks: 28, range: 140 } },
-  house: { radius: 25, height: 54, maxHp: 160, garrison: { shots: 1, reloadTicks: 50, range: 105 } },
-  mill: { radius: 22, height: 66, maxHp: 200, garrison: { shots: 1, reloadTicks: 50, range: 105 } },
+  watchtower: { radius: 20, height: 98, maxHp: 1280, garrison: { shots: 2, reloadTicks: 24, range: 185 } },
+  barracks: { radius: 30, height: 62, maxHp: 1520, garrison: { shots: 1, reloadTicks: 28, range: 130 } },
+  hospital: { radius: 30, height: 62, maxHp: 1280, garrison: { shots: 1, reloadTicks: 30, range: 120 } },
+  workshop: { radius: 30, height: 62, maxHp: 1280, garrison: { shots: 1, reloadTicks: 30, range: 120 } },
+  arsenal: { radius: 30, height: 68, maxHp: 1680, garrison: { shots: 2, reloadTicks: 28, range: 140 } },
+  house: { radius: 25, height: 54, maxHp: 640, garrison: { shots: 1, reloadTicks: 50, range: 105 } },
+  mill: { radius: 22, height: 66, maxHp: 800, garrison: { shots: 1, reloadTicks: 50, range: 105 } },
 } as const satisfies Record<string, Spec & { maxHp: number }>
 export type Outpost = Exclude<keyof typeof outposts, 'bombard'>
 

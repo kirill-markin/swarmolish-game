@@ -17,9 +17,9 @@
 #reset svg { width: .8em; }
 #battlefield { text-align: center; margin-top: 6px; color: #ffda75; }
 #defenders { text-align: center; margin-top: 5px; }
-#menu.on-map :is(#battlefield, #defenders, .stats, #reset) { display: none; }
+#menu.on-map :is(#battlefield, #defenders, .stats, #reset, #explore) { display: none; }
 #withdraw[hidden] { display: none; }
-#withdraw, #reset-progress { margin-top: 14px; width: 100%; }
+#explore, #withdraw, #reset-progress { margin-top: 14px; width: 100%; }
 #reset-progress { color: #ffb1a4; }
 
 @media (max-width: 460px), (max-height: 400px) {

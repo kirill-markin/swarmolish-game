@@ -223,7 +223,7 @@ export async function openCampaign(seed: number) {
       loaded = await load()
     }
     const { initial, arena } = loaded
-    const siegeLoan = arena && !(initial instanceof InvalidCampaignSave) && initial.battleArena?.version === 1
+    const siegeLoan = arena && !(initial instanceof InvalidCampaignSave)
       && initial.owned.length > 0 && initial.owned.length < siegeUnlockCaptures
       ? (await import('./battle-readiness.ts')).restoredSiegeRecruit(arena, initial) : undefined
     return { ...loaded, siegeLoan }
@@ -284,8 +284,8 @@ export async function openCampaign(seed: number) {
     arenaUnavailable,
     siegeLoan,
     save: (progress: Omit<CampaignProgress, 'battleArena'>, level: Level | 'retain' | undefined) => write(current => {
-      if (progress.seed !== current.seed || progress.layout !== current.layout) {
-        throw new InvalidCampaignSave('Cannot change the seed or layout of an existing campaign.')
+      if (progress.seed !== current.seed || (progress.layout !== current.layout && progress.layout !== latestLayout)) {
+        throw new InvalidCampaignSave('Cannot replace the campaign seed or move progress to an older map layout.')
       }
       if (progress.openingMilestone < current.openingMilestone
         || (current.openingMilestone >= openingMilestones.factionLocked && progress.race !== current.race)) {
@@ -296,18 +296,18 @@ export async function openCampaign(seed: number) {
         if (!arenaUnavailable || !current.battleArena || progress.battle) {
           throw new InvalidCampaignSave('There is no unavailable battlefield to retain.')
         }
-        return { ...progress, ...identity, battle: current.battle, battleArena: current.battleArena }
+        return { ...progress, ...identity, layout: current.layout, owned: current.owned, lastVictory: current.lastVictory, battle: current.battle, battleArena: current.battleArena }
       }
       const battle = progress.battle
       if (Boolean(level) !== Boolean(battle && progress.race)) {
         throw new InvalidCampaignSave('A saved battle needs a resolved battlefield and a player faction.')
       }
       if (!level) return { ...progress, ...identity }
-      if (level !== recordedLevel || recordedArena?.col !== battle?.col || recordedArena?.row !== battle?.row) {
+      if (!recordedArena || level !== recordedLevel) {
         recordedArena = recordBattleArena(progress, level)
         recordedLevel = level
       }
-      return { ...progress, ...identity, battleArena: recordedArena }
+      return { ...progress, ...identity, battleArena: { ...recordedArena, ...battle, layout: progress.layout } }
     }).then(() => predictScreen(progress)),
     reset: (seed: number) => write(() => resetRun(seed)).then(forgetScreen),
   }

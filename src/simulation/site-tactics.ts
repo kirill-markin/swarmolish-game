@@ -12,7 +12,7 @@ export function createSiteTactics(level: BattleInput, sites: readonly Site[], hp
   const chargedBy = level.guards.map(() => -1)
   const firstTower = level.buildings.length
   for (const [site, building] of sites.entries()) {
-    if (level.sites[site].tactic !== 'ward') continue
+    if (!hp[site] || level.sites[site].tactic !== 'ward') continue
     let guard = -1, nearest = supportRange ** 2
     for (const [i, home] of level.guards.entries()) {
       if (home.reserveFor !== undefined || wards.has(i)) continue

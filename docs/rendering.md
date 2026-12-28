@@ -33,8 +33,8 @@ Use *Cossacks: European Wars* as a visual reference for [hills and gorges](https
 - Use the same tilt and upper-left light for [round tree crowns and tiered pines](../src/rendering/foliage.ts).
 - Follow the [shore](../src/rendering/relief.ts) with a broken waterline, pale shallows and darker open water. Keep ripples horizontal and give straight moat banks the same depth cues.
 - Bake beveled roads and recessed water into the world tiles. Draw raised bridge decks and conquest highlights over the tiles, and keep settlement art centered on each road junction.
-- As the campaign camera pulls back, paint larger terrain tiles in the worker at a fixed resolution and reuse cached tiles while the new scale paints. Keep the kingdom outline and simplify its surroundings as settlement details become too small to read.
-- Zoom toward the nearest settlement to inspect its battlefield and intact buildings. The camera uses the atlas while the detailed frame paints. The close view redraws the whole screen at one pixel scale and carries the atlas road widths through the approaches.
-- Mark the kingdom with a bold dashed perimeter and town pennants in the owner's color. Keep the gold routes distinct as the way to the next attack.
+- Paint world tiles in workers and reuse cached tiles while the next scale paints. Overlap tiles with irregular feathered edges. Keep the terrain grid aligned across scales and battle crops.
+- Zoom freely around the cursor or pinch center. Replace markers with intact buildings in the close view. Share district paths, plots, moats and vegetation with the battle.
+- Mark captured sites with town pennants and routes in the player color. Mark attacks in gold and island crossings with dashes.
 - Blend grass into ash and granite into basalt across the same terrain. Keep rivers and lakes continuous across biomes and confine lava to separate basins.
 - Check silhouettes at play scale against the [terrain grid](../src/terrain.ts). The brush and troops use the original cells even where the art rounds a corner.

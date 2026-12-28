@@ -391,17 +391,19 @@ test('Abbey and Ash shrine each intercept one lethal blow to a linked defender',
 
 test('a resolved outpost ward absorbs one lethal hit to a starting guard', () => {
   const creature = resolveGuard(1, 100, 29)
-  const towers = [{ kind: 'arsenal', x: 110, y: 0, maxHp: 120 }]
+  const live = { kind: 'arsenal', x: 110, y: 0, maxHp: 120 }
   const guards = [{ x: 0, y: 0, creature: { ...creature, behavior: { ...creature.behavior, aggro: 0 } } }]
-  const level = resolveBattleInput({ ...field, towers, guards, roster: [unit.archerElite] }, unitCatalogs.humans, [unit.archerElite])
-  const horde = createBattleHorde({ ...level, sites: [{ ...level.sites[0], tactic: 'ward' }] }, 1, defenses)
-  assert.deepEqual(horde.snapshot().siteEffects, [{ kind: 'ward', site: 0, guard: 0, until: Infinity }])
-  horde.spawn({ x: -70, y: 0 })
-  const blocked = advance(horde, 26)
-  assert.equal(blocked.guards[0].hp, creature.body.maxHp)
-  assert.equal(blocked.deflections.length, 1)
-  assert.deepEqual(blocked.siteEffects, [])
-  assert.equal(advance(horde, 60).guards[0].hp, 0)
+  for (const towers of [[live], [{ ...live, x: 0, y: 100, maxHp: 0 }, live]]) {
+    const level = resolveBattleInput({ ...field, towers, guards, roster: [unit.archerElite] }, unitCatalogs.humans, [unit.archerElite])
+    const horde = createBattleHorde({ ...level, sites: level.sites.map(site => ({ ...site, tactic: 'ward' })) }, 1, defenses)
+    assert.deepEqual(horde.snapshot().siteEffects, [{ kind: 'ward', site: towers.length - 1, guard: 0, until: Infinity }])
+    horde.spawn({ x: -70, y: 0 })
+    const blocked = advance(horde, 26)
+    assert.equal(blocked.guards[0].hp, creature.body.maxHp)
+    assert.equal(blocked.deflections.length, 1)
+    assert.deepEqual(blocked.siteEffects, [])
+    assert.equal(advance(horde, 60).guards[0].hp, 0)
+  }
 })
 
 test('a recruit marches from the barracks to its post, and a fallen one is trained again in the same slot', () => {

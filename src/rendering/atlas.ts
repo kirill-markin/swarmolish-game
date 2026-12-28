@@ -1,52 +1,63 @@
-import type { CampaignLayout } from '../generation/campaign-base.ts'
+import type { AtlasPlan } from '../generation/world-network.ts'
 import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
 import { LoadError } from '../lazy.ts'
 
-import { atlasTileLevel, atlasTileSize, tileBounds, tileKey, tileRange, tilesFor, type Tile } from './atlas-tiles.ts'
+import { atlasTileLevel, atlasTileSize, tileBounds, tileKey, tileRange, tilesFor, worldTileApron, type Tile } from './atlas-tiles.ts'
 
 const cacheMargin = 48
 
-export function landscape(layer: Element, seed: number, layout: CampaignLayout) {
-  let worker: Worker | undefined
+export type AtlasSource = AtlasPlan
+
+export function landscape(layer: Element, source: AtlasSource) {
+  const workers = new Map<Worker, Tile | undefined>()
   let paused = false
   const cache = new Map<string, { tile: Tile, canvas: HTMLCanvasElement }>()
   let wanted: Tile[] = []
-  let active: Tile | undefined
   let key = ''
   let visible: AtlasBounds
   let primarySize = atlasTileSize
+  const overview = new Set<string>()
   let latest: { promise: Promise<void>, resolve: () => void, reject: (reason: Error) => void } | undefined
 
+  const capacity = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
+
   function paintNext() {
-    if (active || paused || !latest) return
+    if (paused || !latest) return
+    const busy = new Set([...workers.values()].flatMap(tile => tile ? [tileKey(tile)] : []))
+    let pending = false
     for (const tile of wanted) {
-      if (cache.has(tileKey(tile))) continue
-      active = tile
-      worker ??= startWorker()
+      const id = tileKey(tile)
+      if (cache.has(id)) continue
+      pending = true
+      if (busy.has(id)) continue
+      const idle = [...workers].find(([, current]) => !current)
+      if (!idle && workers.size >= capacity) return
+      const worker = idle?.[0] ?? startWorker()
+      workers.set(worker, tile)
       worker.postMessage(tile)
-      return
+      busy.add(id)
     }
-    latest.resolve()
+    if (!pending) latest.resolve()
   }
 
-  function startWorker(): Worker {
+  function startWorker() {
     const started = new Worker(new URL('./atlas.worker.ts', import.meta.url), { type: 'module' })
     started.onerror = event => {
       event.preventDefault()
-      started.terminate()
-      worker = active = undefined
+      for (const worker of workers.keys()) worker.terminate()
+      workers.clear()
       latest?.reject(new LoadError('Cannot paint the world map: '
         + (event.message || 'the painter failed to load. Check your connection and reload the page.')))
       key = ''
       latest = undefined
     }
-    started.onmessage = receive
-    started.postMessage({ seed, layout })
+    started.onmessage = event => receive(started, event.data)
+    started.postMessage(source)
     return started
   }
 
   function present(tile: Tile, canvas: HTMLCanvasElement) {
-    if (!atlasOverlaps(tileBounds(tile), visible)) {
+    if (!overview.has(tileKey(tile)) && !atlasOverlaps(tileBounds(tile), visible)) {
       canvas.remove()
       return
     }
@@ -60,23 +71,24 @@ export function landscape(layer: Element, seed: number, layout: CampaignLayout) 
     if (cache.size <= wanted.length + cacheMargin) return
     const keep = new Set(wanted.map(tileKey))
     for (const [id, { canvas }] of cache) {
-      if (keep.has(id)) continue
+      if (keep.has(id) || overview.has(id)) continue
       canvas.remove()
       cache.delete(id)
       if (cache.size <= wanted.length + cacheMargin) break
     }
   }
 
-  function receive({ data }: MessageEvent<ImageBitmap>) {
-    const tile = active!
-    active = undefined
+  function receive(worker: Worker, data: ImageBitmap) {
+    const tile = workers.get(worker)!
+    workers.set(worker, undefined)
     const canvas = document.createElement('canvas')
     canvas.width = data.width
     canvas.height = data.height
-    canvas.style.left = tile.left + 'px'
-    canvas.style.top = tile.top + 'px'
-    canvas.style.width = canvas.style.height = tile.size + 'px'
-    if (tile.size > atlasTileSize) canvas.className = 'atlas-regional'
+    const apron = worldTileApron * tile.size / (data.width - 2 * worldTileApron)
+    canvas.style.left = tile.left - apron + 'px'
+    canvas.style.top = tile.top - apron + 'px'
+    canvas.style.width = canvas.style.height = tile.size + 2 * apron + 'px'
+    if (tile.size > atlasTileSize) canvas.classList.add('atlas-regional')
     canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)
     cache.set(tileKey(tile), { tile, canvas })
     present(tile, canvas)
@@ -86,7 +98,8 @@ export function landscape(layer: Element, seed: number, layout: CampaignLayout) 
 
   // Resolves when the requested view is painted or replaced by another view.
   function request(view: AtlasView, width: number, height: number): Promise<void> {
-    const level = atlasTileLevel(view.zoom)
+    // Keep near-native tiles for buildings, spend fewer pixels on wide views.
+    const level = atlasTileLevel(view.zoom >= .09 && view.zoom < .7 ? Math.max(.09, view.zoom * .79) : view.zoom)
     const primary = tileRange(view, width, height, level)
     const backup = tileRange(view, width, height, level + 2)
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
@@ -102,6 +115,9 @@ export function landscape(layer: Element, seed: number, layout: CampaignLayout) 
     }
     const detail = tilesFor(primary, view)
     const coarse = tilesFor(backup, view)
+    if (!overview.size) {
+      for (const tile of coarse) overview.add(tileKey(tile))
+    }
     const onScreen = (tile: Tile) => atlasOverlaps(tileBounds(tile), screen)
     wanted = [...coarse.filter(onScreen), ...detail.filter(onScreen), ...detail.filter(tile => !onScreen(tile)),
       ...coarse.filter(tile => !onScreen(tile))]

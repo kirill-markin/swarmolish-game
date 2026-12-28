@@ -112,6 +112,7 @@ const menuMarkup = `
     <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 2h7v2h3v3h2v7h-2v3h-3v2H6v-2H3v-3H1v-2h4v2h2v2h6v-2h2V8h-2V6H8v2h2v2H1V1h2v3h2V3h2z"/></svg>
     Restart
   </button>
+  <button id="explore" class="panel">Explore world</button>
   <button id="withdraw" class="panel">Withdraw</button>
   <button id="reset-progress" class="panel" aria-haspopup="dialog" aria-controls="reset-confirmation">Reset all progress</button>
 `
@@ -124,7 +125,7 @@ type BattleMenu = Readonly<{
 }>
 
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
-  bindMute: (mute: HTMLInputElement) => void, restart: () => void, withdraw: () => Promise<void>,
+  bindMute: (mute: HTMLInputElement) => void, restart: () => void, explore: () => void, withdraw: () => Promise<void>,
   eraseProgress: (() => Promise<void>) | undefined) {
   const template = document.createElement('template')
   template.innerHTML = menuMarkup
@@ -147,6 +148,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
 
   bindMute(body.querySelector<HTMLInputElement>('#mute')!)
   body.querySelector<HTMLButtonElement>('#reset')!.onclick = restart
+  body.querySelector<HTMLButtonElement>('#explore')!.onclick = explore
   const withdrawButton = body.querySelector<HTMLButtonElement>('#withdraw')!
   withdrawButton.onclick = async () => {
     withdrawButton.disabled = true

@@ -11,9 +11,7 @@ import { materialId } from '../src/content/materials.ts'
 import { races } from '../src/content/races.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { fortGeometry, initialFortOverlap, moatGeometry } from '../src/fort.ts'
-import { createKingdom } from '../src/generation/campaign.ts'
-import { battlefield, generateLevel } from '../src/generation/level.ts'
-import { openingLevel } from '../src/generation/opening-level.ts'
+import { generateLevel, openingLevel } from '../src/generation/level.ts'
 import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
 import { armyFor, openingMilestones, plans, siegeRecruit } from '../src/progression.ts'
 import { restoreBattleArena, UnavailableBattleArena } from '../src/restore-battle-checkpoint.ts'
@@ -72,10 +70,9 @@ test('both fortified battlefields keep their exact layout and occupants across g
   }
 })
 
-test('published v1–v3 and earlier v4 records attach an arena using their saved campaign layout', () => {
+test('published v1–v3 and earlier v4 records can attach an arena after decoding', () => {
   for (const [version, layout, race] of [[1, 1, 'humans'], [2, 1, 'demons'], [3, 1, 'demons'], [3, 2, 'humans'], [4, 2, 'demons']]) {
-    const world = createKingdom(seed, layout)
-    const { col, row } = world.trail[2]
+    const { col, row } = destination
     const current = { ...record(race), layout, battle: { col, row } }
     const old = version === 4 ? campaignCodec.encode(current)
       : normalizeLegacyCampaign({
@@ -84,7 +81,7 @@ test('published v1–v3 and earlier v4 records attach an arena using their saved
     const { campaign } = campaignCodec.decode(old)
     assert.equal(campaign.battleArena, undefined)
     assert.equal(campaign.layout, layout)
-    const original = battlefield(world, world.at(campaign.battle.col, campaign.battle.row))
+    const original = generateLevel(seed, 3)
     const { battleArena, ...progress } = reopened(campaign, original)
     assert.deepEqual(progress, campaign)
     assert.deepEqual(restoreBattleArena(battleArena), withFootprints(original))
@@ -431,15 +428,14 @@ test('single-strike defenders keep tuned health and damage in both current and o
 })
 
 test('an early recorded masonry objective lends the faction siege crew without awarding the purchase', () => {
-  const world = createKingdom(seed, 1)
   for (const plan of Object.values(plans)) {
     const { frontline, ranged } = plan.catalog.opening
     const rewards = [frontline, ranged].map(troop => ({ kind: 'unit', troop }))
     for (const difficulty of [4, 5]) {
-      const owned = world.trail.slice(0, difficulty - 1).map(({ col, row }) => ({ col, row }))
-      const destination = world.trail[difficulty - 1]
+      const owned = [{ col: 0, row: 0 }, { col: 1, row: 1 }, { col: -6, row: 5 }, { col: -4, row: 7 }]
+        .slice(0, difficulty - 1)
       const { col, row } = destination
-      const fresh = battlefield(world, destination)
+      const fresh = generateLevel(seed, difficulty)
       const legacy = { ...fresh, guards: fresh.guards.map(home => home.tuning?.areaRadius === null
         ? { ...home, tuning: { ...home.tuning, areaRadius: 30 } } : home) }
       const field = difficulty === 4

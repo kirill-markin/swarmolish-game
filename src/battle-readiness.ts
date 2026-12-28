@@ -4,6 +4,7 @@ import { defenderUnit } from './content/creatures.ts'
 import { materialFor, type MaterialId } from './content/materials.ts'
 import { bodyClass, fireArrowBurn, resolveDamage, type BodyClass, type DamageModifiers, type DamageTarget } from './content/matchups.ts'
 import { unitCatalogs, unitFor, type Power, type UnitSlot } from './content/units.ts'
+import { fortGeometry } from './fort.ts'
 import { armyFor, plans, siegeSpecialist } from './progression.ts'
 import { fortSpec, siteFootprint, siteMaterial, siteSpec, type Level, type Point } from './world.ts'
 
@@ -60,16 +61,20 @@ export function readinessWarning(level: Level, army: Army): string {
       const spec = siteSpec(level, index)
       const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
       const gap = distance(site)
-      if (garrison && gap <= garrison.range + reach
-        && garrison.range >= siteFootprint(site, spec).radius + smallestInfantry) return true
+      const clearance = siteFootprint(site, spec).radius + smallestInfantry
+      if (garrison && gap <= garrison.range + reach && garrison.range >= clearance) return true
       const battery = 'bombard' in spec ? spec.bombard : undefined
-      return battery && battery.damage > 0 && gap <= battery.range + reach + battery.blastRadius
-        && gap + reach + battery.blastRadius >= battery.minRange
+      if (!battery || battery.damage <= 0) return false
+      const minimum = Math.max(battery.minRange, clearance)
+      return battery.range >= minimum && gap <= battery.range + reach + battery.blastRadius
+        && gap + reach + battery.blastRadius >= minimum
     })) return true
     if (fort && fort.maxHp > 0 && level.buildings[fort.keep].maxHp > 0) {
       const spec = fortSpec(level.race, fort, 'rampart')
       const garrison = fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison
-      if (garrison && fort.walls.some(wall => distance(wall) <= garrison.range + reach)) return true
+      const clearance = fortGeometry(fort).thickness / 2 + smallestInfantry
+      if (garrison && garrison.range >= clearance
+        && fort.walls.some(wall => distance(wall) <= garrison.range + reach)) return true
     }
     return level.guards.some((home, index) => {
       const { reserveFor } = home

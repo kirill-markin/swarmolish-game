@@ -498,6 +498,31 @@ for (const [label, owner] of Object.entries(faction)) {
     }
   })
 
+  for (const [motion, target] of [['approach', 37], ['retreat', 33]]) {
+    test(`${label}: an airborne bow can ${motion} into a firing band narrower than one step`, () => {
+      const flight = {
+        body: { ...body, speed: 4 },
+        movement: { kind: 'flight', airStrike: true, altitude: 34 },
+      }
+      const arrow = { ...bow, minRange: 25, resumeRange: 26, trigger: 27, retreatSpeed: 4 }
+      for (const powers of [[arrow], [mend, arrow]]) {
+        const horde = battle(player ? [guard(inert, target, 0, [passive])] : [scout(0, 0, powers, flight)], powers, {}, flight)
+        spawn(horde, player ? mixed : inert, player ? 0 : target, 0)
+        const start = at(horde, 2)
+        const power = powers.indexOf(arrow)
+        expectAction(start, owner, power, 0)
+        const launched = at(horde, start.tick + actionFrame(arrow))
+        const [shot] = launched.arrows
+        assert.equal(launched.arrows.length, 1)
+        assert.equal(shot.faction, owner)
+        assert.equal(shot.sourceElevation, flight.movement.altitude)
+        const gap = Math.hypot(target - shot.x, shot.y) - 2 * body.radius
+        assert.ok(gap >= (motion === 'retreat' ? arrow.resumeRange : arrow.minRange) && gap <= arrow.trigger)
+        assert.ok(at(horde, shot.impact).damage.some(hit => hit.tick === shot.impact && hit.amount === arrow.damage))
+      }
+    })
+  }
+
   test(`${label}: an interrupt uses the victim’s current power release frame`, () => {
     const bell = settlementUnit('humans', unit.legendary)
     for (const beforeRelease of [true, false]) {
@@ -547,6 +572,7 @@ for (const [label, owner] of Object.entries(faction)) {
       const before = at(horde, 5)
       assert.equal(before.powerImpacts, undefined)
       expectAction(before, owner, 1, 4)
+      if (sweep) assert.ok(player ? before.airborne.includes(stride) : before.guards[0].airborne)
       for (let elapsed = 0; elapsed < 3; elapsed++) horde.advance()
       const coalesced = structuredClone(horde.snapshot())
       expectAction(coalesced, owner, 0, sweep ? -1 : 1)
@@ -558,13 +584,10 @@ for (const [label, owner] of Object.entries(faction)) {
       }
       assert.equal(coalesced.powerImpacts.length, 1)
       const [effect] = coalesced.powerImpacts
-      assert.equal(effect.tick, 6)
-      assert.equal(effect.faction, owner)
-      assert.equal(effect.kind, attack.shape)
-      assert.equal(effect.y, 0)
-      assert.equal(effect.x, 26)
-      assert.equal(effect.elevation, flight.movement.altitude)
-      assert.equal(effect.radius, attack.areaRadius)
+      assert.deepEqual(effect, {
+        kind: attack.shape, tick: 6, faction: owner, x: 26, y: 0, feetY: 0, radius: attack.areaRadius, upfield: false,
+      })
+      assert.ok(coalesced.damage.some(hit => hit.tick === effect.tick && hit.amount === attack.damage && hit.y === effect.y))
       assert.ok(ringRow(effect.radius) >= ring.v)
       assert.equal(ringFrame(coalesced.tick - effect.tick, { impactTick: 0 }), 4)
       const expiry = effect.tick + powerImpactTicks[effect.kind]

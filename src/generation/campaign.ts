@@ -1,17 +1,11 @@
-import { interpolate } from '../contour.ts'
-import { along, network, ridge, shore } from './roads.ts'
-import { random } from '../random.ts'
-import type { Level, Point } from '../world.ts'
-import { generateLevel } from './level.ts'
+import { campaignTerrain, describeSite } from './campaign-terrain.ts'
+import { gridPosition, identity, latestLayout, mix, namingRoll, rowHeight, spacing, type CampaignLayout, type Location } from './campaign-base.ts'
+import type { Point } from '../world.ts'
+import { intersects, network } from './roads.ts'
+import { regionalRoads } from './regional-roads.ts'
+import { settlementRegions } from './settlement-regions.ts'
 
-export type Location = Pick<Level, 'seed' | 'race' | 'biome'> & Point & {
-  id: number
-  col: number
-  row: number
-  name: string
-  kind: 'Farmstead' | 'Village' | 'Town' | 'City' | 'Castle' | 'Stronghold' | 'Fortress'
-  difficulty: number
-}
+export { battleBearings, battlefield, rowHeight, spacing, type Location } from './campaign-base.ts'
 
 function settlementKind(difficulty: number): Location['kind'] {
   if (difficulty >= 12) return 'Fortress'
@@ -23,99 +17,18 @@ function settlementKind(difficulty: number): Location['kind'] {
   return 'Farmstead'
 }
 
-const roots = {
-  grassland: ['Oak', 'Willow', 'Green', 'Briar', 'Wolf', 'Gold', 'Thorn', 'Moss', 'Pine', 'Fox', 'Silver', 'Raven', 'Elm', 'Stone'],
-  inferno: ['Ash', 'Grim', 'Scorch', 'Dusk', 'Black', 'Ember', 'Cinder', 'Fang', 'Doom', 'Flame', 'Iron', 'Blood', 'Night', 'Coal'],
-}
-const endings = ['ford', 'vale', 'watch', 'fall', 'moor', 'rock', 'gate', 'crest', 'hold', 'reach', 'mere', 'ridge', 'spire', 'wick']
-
-export const spacing = 152
-export const rowHeight = 144
-
-// Pair signed coordinates independently of the 32-bit seed used by the battlefield.
-function identity(col: number, row: number) {
-  const x = col < 0 ? -2 * col - 1 : 2 * col
-  const y = row < 0 ? -2 * row - 1 : 2 * row
-  return (x + y) * (x + y + 1) / 2 + y
-}
-
-function mix(n: number) {
-  n = Math.imul(n ^ n >>> 16, 0x7feb352d)
-  n = Math.imul(n ^ n >>> 15, 0x846ca68b)
-  return (n ^ n >>> 16) >>> 0
-}
-
-export function createKingdom(seed: number) {
-  const sample = (x: number, y: number) => mix(seed ^ Math.imul(374761393, x) ^ Math.imul(668265263, y)) / 2 ** 31 - 1
+export function createKingdom(seed: number, layout: CampaignLayout) {
+  const terrain = campaignTerrain(seed)
+  const { height, river } = terrain
   const turn = seed & 1 ? 1 : -1
   const path = [[0, 0], [-1, 0], [-1, turn], [0, turn * 2], [1, turn * 2]]
   const steps = new Map(path.map(([x, y], i) => [identity(x, y), i + 1]))
-  function smooth(x: number, y: number) {
-    const ease = (n: number) => {
-      const base = Math.floor(n), fraction = n - base
-      return base + fraction * fraction * (3 - 2 * fraction)
-    }
-    return interpolate(ease(x), ease(y), sample)
-  }
-  function climate(x: number, y: number) {
-    const land = interpolate(x / 350, y / 340, sample) + .32 * interpolate(x / 115, y / 104, sample)
-      + .10 * interpolate(x / 30, y / 30, sample)
-    const influence = Math.min(1, Math.max(0, (Math.hypot(x, y) - 185) / 240))
-    if (influence === 1) return land
-    const border = (turn * y - 48) / 100 + .11 * Math.sin(x / 26) + .08 * interpolate(x / 16, y / 16, sample)
-    return (1 - influence) * border + influence * land
-  }
 
-  function river(x: number, y: number) {
-    const bend = 96 * smooth(x / 1260 + 41, y / 175 + 27)
-    const bank = 28 * smooth(x / 720 - 84, y / 76 + 33)
-    const channel = x + 200 + bend + bank
-    const valley = Math.round(channel / 400)
-    const width = 8.5 + 2.5 * smooth(valley + 70, y / 93 - 32)
-    return width - Math.abs(channel - valley * 400)
-  }
-
-  function height(x: number, y: number) {
-    const high = smooth(x / 149 + 135, y / 115 - 74) + .33 * smooth(x / 47, y / 39)
-    return Math.min(high, .09 + Math.max(0, -river(x, y) - 4) * .029)
-  }
-
-  function forest(x: number, y: number) {
-    return smooth(x / 39 + 75, y / 38) + .28 * smooth(x / 17 - 11, y / 19 + 26)
-  }
-
-  function heat(x: number, y: number, z: number, channel: number, cover: number) {
-    const warmth = climate(x, y)
-    if (Math.abs(warmth) > .6) return warmth
-    // Let outcrops and lake rims hold the warm side, with woods and low riverbanks on the cool side.
-    const rock = Math.min(1, Math.max(0, (z - .23) / .32))
-    const shoreland = Math.max(0, 1 - Math.abs(z - shore - .07) / .19)
-    const bank = Math.max(0, 1 - Math.abs(channel + 5) / 20)
-    const woods = Math.min(1, Math.max(0, (cover - .04) * 2))
-    const terrain = .43 * rock + .16 * shoreland - .32 * bank - .38 * woods * (1 - rock)
-    return warmth + terrain * (1 - (warmth / .6) ** 2)
-  }
-
-  function position(col: number, row: number, seed: number) {
-    if (!col && !row) return { x: 0, y: 0 }
-    const roll = random(seed)
-    const x = (col + (row & 1) / 2) * spacing, y = row * rowHeight
-    const candidates = Array.from({ length: 8 }, () => ({ x: x + roll(53) - 26, y: y + roll(45) - 22 }))
-    // At least one edge of the placement window clears the widest channel.
-    candidates.push({ x: x - 42, y }, { x: x + 42, y })
-    let best: Point | undefined
-    let score = Infinity
-    for (const point of candidates) {
-      if (river(point.x, point.y) > -14) continue
-      const z = height(point.x, point.y)
-      if (z > shore + .12 && z < ridge - .12) return point
-      if (Math.abs(z) < score) {
-        score = Math.abs(z)
-        best = point
-      }
-    }
-    if (!best) throw new Error(`No dry settlement bank near ${x},${y}`)
-    return best
+  function location(col: number, row: number, point: Point, battleSeed: number,
+    step: number | undefined, rank: Location['kind'] | undefined) {
+    const roll = namingRoll(battleSeed)
+    const difficulty = step ?? Math.max(4, Math.round(1.45 * (Math.hypot(point.x, point.y) / spacing)) + 1 + roll(3))
+    return describeSite(terrain, col, row, point, battleSeed, difficulty, rank ?? settlementKind(difficulty), roll)
   }
 
   const sites = new Map<number, Location>()
@@ -124,16 +37,7 @@ export function createKingdom(seed: number) {
     const cached = sites.get(id)
     if (cached) return cached
     const battleSeed = id === 0 ? seed : mix(seed ^ id)
-    const roll = random(battleSeed ^ 0xba7148)
-    const { x, y } = position(col, row, battleSeed)
-    const biome = heat(x, y, height(x, y), river(x, y), forest(x, y)) > 0 ? 'inferno' : 'grassland'
-    const race = biome === 'inferno' ? 'demons' : 'humans'
-    const distance = Math.hypot(x, y) / spacing
-    const step = steps.get(id)
-    const difficulty = step ?? Math.max(4, Math.round(1.45 * distance) + 1 + roll(3))
-    const name = roots[biome][roll(roots[biome].length)] + endings[roll(endings.length)]
-    const kind = settlementKind(difficulty)
-    const site = { id, col, row, x, y, seed: battleSeed, name, race, biome, difficulty, kind } satisfies Location
+    const site = location(col, row, gridPosition(terrain, col, row, battleSeed), battleSeed, steps.get(id), undefined)
     if (sites.size >= 4096) sites.delete(sites.keys().next().value!)
     sites.set(id, site)
     return site
@@ -147,10 +51,33 @@ export function createKingdom(seed: number) {
       at(col - 1, row), at(east - 1, row - 1), at(east, row - 1),
     ]
   }
-
   const trail = path.map(([col, row]) => at(col, row))
+  if (layout === latestLayout) {
+    const opening = trail.map((site, i) => ({ ...site, id: identity(i, 0), col: i, row: 0 }))
+    const regions = settlementRegions(seed, height, river, opening, (col, row, point, rank) =>
+      location(col, row, point, mix(seed ^ identity(col, row)), undefined, rank))
+    return { ...terrain, layout, at: regions.at, sitesIn: regions.sitesIn,
+      ...regionalRoads(regions.region, height, river, opening), capital: opening[0], trail: opening }
+  }
+
+  function sitesIn(west: number, north: number, east: number, south: number) {
+    const result: Location[] = []
+    for (let row = Math.floor(north / rowHeight) - 1; row <= Math.ceil(south / rowHeight) + 1; row++) {
+      for (let col = Math.floor(west / spacing) - 1; col <= Math.ceil(east / spacing) + 1; col++) {
+        const site = at(col, row)
+        if (site.x >= west && site.x <= east && site.y >= north && site.y <= south) result.push(site)
+      }
+    }
+    return result
+  }
+
   const roads = network(at, neighbors, height, river, trail)
-  return { seed, heat, height, river, forest, at, neighbors, roads, capital: trail[0], trail }
+  function roadsIn(west: number, north: number, east: number, south: number) {
+    const reach = 282
+    return sitesIn(west - reach, north - reach, east + reach, south + reach).flatMap(site =>
+      roads(site).filter(road => road.a.id === site.id && intersects(road, west, north, east, south)))
+  }
+  return { ...terrain, layout, at, neighbors, roads, sitesIn, roadsIn, capital: trail[0], trail }
 }
 
 export type Kingdom = ReturnType<typeof createKingdom>
@@ -165,15 +92,4 @@ export function frontier(world: Kingdom, owned: ReadonlyMap<number, Location>) {
     }
   }
   return targets
-}
-
-export function battleBearings(world: Kingdom, site: Location): Point[] {
-  return world.roads(site).map(road => {
-    const near = along(road, road.a.id === site.id ? .15 : .85)
-    return { x: near.x - site.x, y: near.y - site.y }
-  })
-}
-
-export function battlefield(world: Kingdom, site: Location) {
-  return generateLevel(site.seed, site.difficulty, { biome: site.biome, race: site.race, bearings: battleBearings(world, site) })
 }

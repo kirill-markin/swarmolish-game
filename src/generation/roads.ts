@@ -1,21 +1,26 @@
 import type { Point } from '../world.ts'
-import type { Location } from './campaign.ts'
-import { random } from '../random.ts'
+import type { Location } from './campaign-base.ts'
+import { along, survey, type Road } from './road-path.ts'
 
-export type Road = { a: Location, b: Location, via: Point, cost: number, barrier: boolean }
-export function along({ a, b, via }: Road, t: number) {
-  const u = 1 - t
-  return {
-    x: u * u * a.x + 2 * t * u * via.x + t * t * b.x,
-    y: u * u * a.y + 2 * t * u * via.y + t * t * b.y,
-  }
+export { along, ridge, shore, survey, type Road } from './road-path.ts'
+
+function extent(a: number, b: number, via: number) {
+  const turn = (a - via) / (a + b - 2 * via)
+  const u = 1 - turn
+  const peak = turn > 0 && turn < 1 ? u * u * a + 2 * u * turn * via + turn * turn * b : a
+  return [Math.min(a, b, peak), Math.max(a, b, peak)]
 }
 
-export const ridge = .48
-export const shore = -.46
+export function intersects({ a, b, via }: Road, west: number, north: number, east: number, south: number) {
+  const [left, right] = extent(a.x, b.x, via.x)
+  if (left > east || right < west) return false
+  const [top, bottom] = extent(a.y, b.y, via.y)
+  return top <= south && bottom >= north
+}
 
 export function roadSurface(road: Road, river: (x: number, y: number) => number) {
-  const points = Array.from({ length: 65 }, (_, i) => along(road, i / 64))
+  const steps = Math.max(64, Math.ceil(Math.hypot(road.a.x - road.b.x, road.a.y - road.b.y) / 5))
+  const points = Array.from({ length: steps + 1 }, (_, i) => along(road, i / steps))
   const bridges: Point[][] = [], ground: Point[][] = []
   let start = 0, bank = 0
   let wet = false
@@ -35,32 +40,6 @@ export function roadSurface(road: Road, river: (x: number, y: number) => number)
   }
   ground.push(points.slice(start))
   return { bridges, ground }
-}
-
-function survey(a: Location, b: Location, height: (x: number, y: number) => number, river: (x: number, y: number) => number) {
-  const roll = random(a.seed ^ b.seed)
-  const dx = b.x - a.x, dy = b.y - a.y
-  const cost = Math.hypot(dx, dy) / 150 + roll(100) / 100
-  let best: Road | undefined
-  for (const bend of [(roll(31) - 15) / 100, -.38, .38]) {
-    const via = { x: a.x + dx / 2 - bend * dy, y: a.y + dy / 2 + bend * dx }
-    const route = { a, b, via, cost: cost + Math.abs(bend), barrier: false }
-    for (let i = 2; i < 19; i++) {
-      const { x, y } = along(route, i / 20)
-      const z = height(x, y)
-      route.cost += .10 * Math.abs(z)
-      if (z > ridge || z < shore) {
-        route.barrier = true
-        route.cost += 1.8 + Math.abs(z)
-      }
-      if (river(x, y) > -2) {
-        route.barrier = true
-        route.cost += 2.8
-      }
-    }
-    if (!best || route.cost < best.cost) best = route
-  }
-  return best!
 }
 
 // Each district owns its internal roads and the passes on its east and south edges.
@@ -92,7 +71,7 @@ export function network(at: (x: number, y: number) => Location, neighbors: (site
       }
     }
     if (cx === 0 && cy === 0) {
-      for (let i = 1; i < trail.length; i++) link(survey(trail[i - 1], trail[i], height, river))
+      for (let i = 1; i < trail.length; i++) link(survey(trail[i - 1], trail[i], height, river, 20))
     }
     const inside: Road[] = [], east: Road[] = [], south: Road[] = []
     for (let j = -half; j <= half; j++) {
@@ -103,7 +82,7 @@ export function network(at: (x: number, y: number) => Location, neighbors: (site
           if (opening.has(b.id)) continue
           const dx = region(b.col) - cx, dy = region(b.row) - cy
           if (dx < 0 || dy < 0 || dx + dy > 1 || (!dx && !dy && a.id > b.id)) continue
-          const road = survey(a, b, height, river)
+          const road = survey(a, b, height, river, 20)
           if (dx) east.push(road)
           else if (dy) south.push(road)
           else if (a.id === exit.id || b.id === exit.id) link(road)

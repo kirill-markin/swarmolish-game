@@ -116,9 +116,9 @@ export type TreeNode = Readonly<{
   children: readonly TreeNode[]
 }>
 
-export function upgradeTree(plan: ArmyPlan, level: number, rewards: Rewards) {
+export function upgradeTree(plan: ArmyPlan, level: number | undefined, rewards: Rewards) {
   const army = armyFor(plan, rewards)
-  const paid = rewards.has(level) || level === Number.MAX_SAFE_INTEGER
+  const paid = level === undefined || rewards.has(level) || level === Number.MAX_SAFE_INTEGER
   function visit({ reward, branch, children }: Node, unlocked: boolean): TreeNode {
     const rank = reward.kind === 'training' ? army.upgrades[reward.id]
       : reward.kind === 'unit' ? Number(army.roster.includes(reward.troop))
@@ -151,4 +151,22 @@ export function trainArmy(ranks: Ranks) {
       },
     ],
   } as const
+}
+
+export function victoryPoints(level: number, rewards: Rewards, unspent: readonly number[]) {
+  return rewards.has(level) || unspent.includes(level) ? unspent : [...unspent, level]
+}
+
+function mastered(node: TreeNode): boolean {
+  return node.rank === node.limit && node.children.every(mastered)
+}
+
+export function prepareArmy(plan: ArmyPlan, rewards: Rewards, points: readonly number[], choices: readonly Reward[]) {
+  if (choices.length > points.length) throw new RangeError('Each upgrade requires a victory point')
+  const draft = new Map(rewards)
+  for (const [i, reward] of choices.entries()) draft.set(points[i], reward)
+  const tree = upgradeTree(plan, points[choices.length], draft)
+  const complete = mastered(tree)
+  const remaining = complete ? [] : points.slice(choices.length)
+  return { draft, remaining, tree, complete, ready: tree.rank > 0 }
 }

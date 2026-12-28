@@ -45,9 +45,9 @@ For future opponents and player builds, generate compatible combinations of spec
 
 ## Endless progression between sessions
 
-- Start with infantry. On the first victory, preview the [faction trees](../src/progression.ts), choose Humans or Demons for the run and spend the first point on Archers. The player’s faction sets the paths and spells. Both use the same troop brushes and sprites.
-- Show the entire tree between levels. Each new victory buys one recruit, passive, spell or training rank. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
-- **Next Level** confirms the selection. **Replay** discards it. Each level number pays once, even across debug jumps and seed changes. A completed tree stays visible and allows advancing without spending. Refreshing starts a new run.
+- Start the first battle immediately with infantry. After each victory, choose one of two connected settlements on the world map. Before the second battle, preview the [faction trees](../src/progression.ts), choose Humans or Demons for the run and spend the first point on Archers. The player’s faction sets the paths and spells. Both use the same troop brushes and sprites.
+- Show the entire tree after choosing a destination. Each victory point buys one recruit, passive, spell or training rank. Only Archers are required. Save unused points for later battles. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
+- **Battle** confirms the upgrades and destination. **Map** discards tentative picks. **Replay** restarts the cleared battlefield with the same army. Each level number pays once, even across debug jumps and seed changes. A completed tree stays visible and allows advancing without spending. Refreshing starts a new run.
 
 ## Open design questions
 

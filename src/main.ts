@@ -163,7 +163,7 @@ function load(next: Level) {
   previous = current = undefined
   number.textContent = String(level.number)
   count.textContent = casualties.textContent = hits.textContent = '0'
-  hotbar.show(army.roster)
+  hotbar.show(army.roster, level.number)
   hint.classList.remove('playing')
   menu.close()
   victory.close()

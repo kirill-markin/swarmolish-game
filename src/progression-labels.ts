@@ -6,7 +6,7 @@ const [bow] = unitFor('humans', unit.archer).powers
 
 export const abilityLabels = {
   shieldWall: { name: 'Shield wall', effect: 'Each infantry soldier survives one lethal hit.' },
-  fireArrows: { name: 'Fire arrows', effect: 'Arrows set keeps and towers on fire.' },
+  fireArrows: { name: 'Fire arrows', effect: 'Arrows ignite wooden buildings only.' },
   multishot: { name: 'Multishot', effect: 'Archers shoot a second enemy in range.' },
   lastBlast: { name: 'Last blast', effect: 'Fallen infantry explode, damaging nearby enemies.' },
   sappers: { name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections.' },

@@ -9,17 +9,20 @@ let pending = 0
 let initial: GameSnapshot | undefined
 let dirty = false
 let paused = false
-let pauseRequest: number | undefined
+let pause: Extract<GameCommand, { type: 'pause' }> | undefined
 
 // Keep the load frame and coalesce later ticks, including victory, until a buffer returns.
 function flush(): void {
-  if (!horde || pending >= 3 || (!initial && !dirty && pauseRequest === undefined)) return
+  if (!horde || pending >= 3 || (!initial && !dirty && !pause)) return
   const snapshot = initial ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else {
     dirty = false
-    if (pauseRequest !== undefined) snapshot.pauseRequest = pauseRequest
-    pauseRequest = undefined
+    if (pause) {
+      snapshot.pauseRequest = pause.request
+      if (pause.troop !== undefined) snapshot.inspectedTroop = horde.inspect(pause.troop)
+      pause = undefined
+    }
   }
   const transfer = [snapshot.data.buffer]
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
@@ -36,7 +39,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       break
     case 'load':
       paused = data.paused === true
-      pauseRequest = undefined
+      pause = undefined
       horde = createHorde(data.level, data.sessionId)
       stroke = createStroke(horde.spawn, data.level)
       initial = horde.snapshot(buffers.pop())
@@ -57,13 +60,13 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       paused = true
       stroke?.stop()
       if (data.request !== undefined) {
-        pauseRequest = data.request
+        pause = data
         flush()
       }
       break
     case 'resume':
       paused = false
-      pauseRequest = undefined
+      pause = undefined
       break
     default:
       if (paused || !horde || horde.cleared) return

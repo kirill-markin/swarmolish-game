@@ -12,12 +12,12 @@ import { blockPercent, cooldown, duration, trainUnit, type Ability, type Spell, 
 import { abilityLabels, spells } from './progression-labels.ts'
 import { portrait, secondsLeft, type Portraits } from './roster.ts'
 import { reachesAir } from './simulation/powers.ts'
-import { siteMaterial, stepMs, type GameSnapshot, type Level, type SiteEffect } from './world.ts'
+import { siteMaterial, stepMs, type GameSnapshot, type InspectedTroop, type Level, type SiteEffect } from './world.ts'
 import './handbook.css'
 
 export { contextualDamageRows } from './handbook-damage.ts'
 
-export type HandbookSubject = FieldSubject | { kind: 'tool', tool: 'eraser' } | { kind: 'spell', spell: Spell }
+export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitId | 'eraser' } | { kind: 'spell', spell: Spell }
 type HandbookContext = Readonly<{
   level: Level
   army: ReturnType<typeof armyFor>
@@ -80,13 +80,17 @@ function unitRows(entry: UnitEntry): Row[] {
   return rows
 }
 
-function troopCard(tool: UnitId, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
+function troopCard(tool: UnitId, context: HandbookContext, extraDamage: ContextualDamageRows | undefined, live?: InspectedTroop): Card {
   const { army, snapshot, portraits } = context
   const race = army.playerRace
   const base = unitFor(race, tool)
   const stats = snapshot.unitSpecs?.player[tool] ?? trainUnit(race, tool, army.upgrades)
   const entry: UnitEntry = { id: tool, race, side: 'player', stats }
   const rows = unitRows(entry)
+  if (live) {
+    rows.unshift(['Current HP', number(live.hp)])
+    if (stats.movement.kind === 'flight') rows.push(['Position', live.airborne ? 'Airborne' : 'On the ground'])
+  }
   if (base.spawnCooldownTicks) {
     const remaining = secondsLeft((snapshot.spawnReadyAt?.[tool] ?? snapshot.tick) - snapshot.tick)
     rows.push(['Summon status', remaining ? `${remaining} s to ready` : 'Ready'])
@@ -219,6 +223,13 @@ function cardFor(subject: HandbookSubject, context: HandbookContext, extraDamage
   if (subject.kind === 'spell') return spellCard(subject.spell, context.snapshot)
   if (subject.kind === 'site') return siteCard(subject.index, context)
   if (subject.kind === 'defender') return defenderCard(subject.index, context, extraDamage)
+  if (subject.kind === 'troop') {
+    const live = context.snapshot.inspectedTroop
+    return live ? troopCard(live.tool, context, extraDamage, live) : {
+      name: 'Troop unavailable', category: 'Your army',
+      description: 'This troop left the battlefield before it paused.', rows: [],
+    }
+  }
   if (subject.tool !== 'eraser') return troopCard(subject.tool, context, extraDamage)
   return {
     name: 'Eraser', category: 'Brush tool',

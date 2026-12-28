@@ -10,6 +10,7 @@ const matchups = {
   blade:   { light: 1,   armored: .5,   wood: 1,   brick: 0,    stone: 0 },
   cleave:  { light: 1,   armored: .5,   wood: .25, brick: 0,    stone: 0 },
   breaker: { light: 1,   armored: 1.25, wood: .5,  brick: 0,    stone: 0 },
+  duel:    { light: .5,  armored: 1.5,  wood: .1,  brick: 0,    stone: 0 },
   bow:     { light: 1,   armored: .25,  wood: 0,   brick: 0,    stone: 0 },
   bolt:    { light: 1,   armored: 1.25, wood: .1,  brick: 0,    stone: 0 },
   siege:   { light: .05, armored: 0,    wood: 1,   brick: 1.25, stone: 1.5 },

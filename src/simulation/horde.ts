@@ -8,7 +8,7 @@ import { unit, unitFor, unitOrder, wallAttack, type Attack, type Power, type Uni
 import { actionFrame, createPowers, noTarget, reachesAir, retreating, strikesInFlight, type Shot } from './powers.ts'
 import {
   crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, fortMaterial, isVictory, maxDeaths, passingPosition, radius, siteMaterial, siteSpec, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
-  type Arrow, type CombatEffect, type Damage, type Deflection, type Erasure, type GameSnapshot, type GuardSnapshot, type Heal, type Level, type Point, type Repair,
+  type Arrow, type CombatEffect, type Damage, type Deflection, type Erasure, type GameSnapshot, type GuardSnapshot, type InspectedTroop, type Heal, type Level, type Point, type Repair,
 } from '../world.ts'
 import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
 import { distanceToSegmentSquared, obstruction } from '../terrain.ts'
@@ -75,6 +75,7 @@ export function createHorde(level: Level, sessionId: number) {
   const repairBudget = buildings.map(repairAllowance)
   const burning = buildings.map(() => 0)
   const nextBurn = buildings.map(() => 0)
+  const ignitions: Point[] = []
   const wallTarget = fort && { wall: fortMaterial(fort, 'rampart') }
   const targetClasses: readonly DamageTarget[] = [
     ...buildings.map((_, i) => siteMaterial(level, i)),
@@ -129,6 +130,7 @@ export function createHorde(level: Level, sessionId: number) {
   let shields = new Uint8Array(targets.length)
   // Only troops targeted by a creature need a handle across dense slot swaps.
   let handles = new Int32Array(targets.length)
+  let troopIds = new Int32Array(targets.length)
   const tracked = new Map<number, number>()
   let nextHandle = noTarget
   const landings = new Map<number, Landing>()
@@ -381,6 +383,9 @@ export function createHorde(level: Level, sessionId: number) {
       const nextHandles = new Int32Array(next.length)
       nextHandles.set(handles)
       handles = nextHandles
+      const nextIds = new Int32Array(next.length)
+      nextIds.set(troopIds)
+      troopIds = nextIds
       const nextMovement = new Int8Array(next.length)
       nextMovement.set(movement)
       movement = nextMovement
@@ -397,6 +402,7 @@ export function createHorde(level: Level, sessionId: number) {
     units[i + 5] = selected
     movement[count] = 0
     health[count] = spec.body.maxHp
+    troopIds[count] = count + rosterRevision + 1
     shields[count] = shieldWall && infantryLine.has(selected) ? 1 : 0
     const k = spec.powers[0].shape === 'heal' ? nearestAlly(i, x, y) : chooseTarget(x, y, spec)
     targets[count] = k
@@ -529,6 +535,7 @@ export function createHorde(level: Level, sessionId: number) {
       targets[index] = targets[count]
       movement[index] = movement[count]
       health[index] = health[count]
+      troopIds[index] = troopIds[count]
       shields[index] = shields[count]
       handles[index] = handles[count]
       if (handles[index]) tracked.set(handles[index], i)
@@ -540,6 +547,7 @@ export function createHorde(level: Level, sessionId: number) {
       }
     }
     handles[count] = 0
+    troopIds[count] = 0
     units.fill(0, last, last + stride)
   }
 
@@ -843,7 +851,10 @@ export function createHorde(level: Level, sessionId: number) {
     else if (!burn) deflect(x, y, shot, elevationOf(target))
     if (kind === role.bell && structure && enemyHp(target) && archery.suppress(target, tick + 48)) cue('disrupt', x, y)
     if (burn && hp[target]) {
-      if (!burning[target]) nextBurn[target] = tick + burn.interval
+      if (!burning[target]) {
+        nextBurn[target] = tick + burn.interval
+        ignitions[target] = { x: sourceX, y: sourceY }
+      }
       burning[target] = burn.duration
     }
   }
@@ -1047,7 +1058,7 @@ export function createHorde(level: Level, sessionId: number) {
         if (tick === nextBurn[k]) {
           nextBurn[k] += interval
           const { x, y } = buildings[k]
-          strike(k, damage, 'fire', x, y, x, y)
+          strike(k, damage, 'fire', x, y, ignitions[k].x, ignitions[k].y)
         }
       }
     }
@@ -1267,12 +1278,23 @@ export function createHorde(level: Level, sessionId: number) {
     }
   }
 
+  function inspect(id: number): InspectedTroop | undefined {
+    const slot = troopIds.indexOf(id)
+    if (slot < 0 || slot >= count) return
+    const i = slot * stride
+    return { tool: specAt(i).id, hp: health[slot], airborne: airborne.has(i) }
+  }
+
   function snapshot(buffer: ArrayBuffer | undefined): GameSnapshot {
-    const storage = buffer?.byteLength === units.byteLength ? new Float32Array(buffer) : new Float32Array(units.length)
-    storage.set(units)
+    const byteLength = units.byteLength + troopIds.byteLength
+    const storage = buffer?.byteLength === byteLength ? buffer : new ArrayBuffer(byteLength)
+    const data = new Float32Array(storage, 0, units.length)
+    const identities = new Int32Array(storage, units.byteLength, troopIds.length)
+    data.set(units)
+    identities.set(troopIds)
     return {
       castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
-      sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick, impacts: { ...impacts },
+      sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: { ...impacts },
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: training(tick), bolts: archery.bolts.slice(), shells: battery.shells.slice(), arrows: powers.snapshot(),
       unitSpecs, airborne: [...airborne], unitHeals: unitHeals.slice(),
       siteEffects: tactics.snapshot(tick, guards),
@@ -1286,5 +1308,5 @@ export function createHorde(level: Level, sessionId: number) {
     if (!roster || roster.includes(kind)) selected = kind
   }
 
-  return { spawn, erase, select, cast, advance, snapshot, get cleared() { return cleared } }
+  return { spawn, erase, select, cast, advance, inspect, snapshot, get cleared() { return cleared } }
 }

@@ -790,7 +790,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const frame = victory ? 0 : swing < -1 ? now.tick % 4 + (usesGuardFrames(id) ? 2 : 0)
         : unitAnimationFrame(id, { x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power, now.tick)
       cast(x + castX(elevation), y + castY(elevation), id >= unit.greatsword ? shade.guard : shade.troop, y)
-      drawBody(id, d, frame, x, y, elevation, race, team, 0, id + 1)
+      drawBody(id, d, frame, x, y, elevation, race, team, 0, now.troopIds?.[i / stride])
     }
     for (const hit of now.damage) {
       const age = Math.floor(now.tick + extraTicks - hit.tick)

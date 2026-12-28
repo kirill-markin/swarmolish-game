@@ -9,12 +9,20 @@ export type Location = Pick<Level, 'seed' | 'race' | 'biome'> & Point & {
   col: number
   row: number
   name: string
-  kind: 'Farmstead' | 'Village' | 'Town' | 'Castle'
+  kind: 'Farmstead' | 'Village' | 'Town' | 'City' | 'Castle' | 'Stronghold' | 'Fortress'
   difficulty: number
 }
 
-const kinds = ['Farmstead', 'Village', 'Town', 'Castle'] as const
-const trailKinds = ['Farmstead', 'Village', 'Town', 'Village', 'Castle'] as const
+function settlementKind(difficulty: number): Location['kind'] {
+  if (difficulty >= 12) return 'Fortress'
+  if (difficulty >= 8) return 'Stronghold'
+  if (difficulty >= 5) return 'Castle'
+  if (difficulty === 4) return 'City'
+  if (difficulty === 3) return 'Town'
+  if (difficulty === 2) return 'Village'
+  return 'Farmstead'
+}
+
 const roots = {
   grassland: ['Oak', 'Willow', 'Green', 'Briar', 'Wolf', 'Gold', 'Thorn', 'Moss', 'Pine', 'Fox', 'Silver', 'Raven', 'Elm', 'Stone'],
   inferno: ['Ash', 'Grim', 'Scorch', 'Dusk', 'Black', 'Ember', 'Cinder', 'Fang', 'Doom', 'Flame', 'Iron', 'Blood', 'Night', 'Coal'],
@@ -124,7 +132,7 @@ export function createKingdom(seed: number) {
     const step = steps.get(id)
     const difficulty = step ?? Math.max(4, Math.round(1.45 * distance) + 1 + roll(3))
     const name = roots[biome][roll(roots[biome].length)] + endings[roll(endings.length)]
-    const kind = step ? trailKinds[step - 1] : kinds[roll(kinds.length)]
+    const kind = settlementKind(difficulty)
     const site = { id, col, row, x, y, seed: battleSeed, name, race, biome, difficulty, kind } satisfies Location
     if (sites.size >= 4096) sites.delete(sites.keys().next().value!)
     sites.set(id, site)

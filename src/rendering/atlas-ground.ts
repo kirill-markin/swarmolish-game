@@ -10,6 +10,20 @@ const grass = [0x435936, 0x5c773b, 0x718940, 0x859d46, 0x98b551, 0xaac359, 0xc3c
 const ash = [0x392937, 0x4d303c, 0x603741, 0x754246, 0x894b47, 0xa45b4b, 0xba6a4e]
 const granite = [0x403743, 0x51424b, 0x67514f, 0x7d6258, 0x977762, 0xae906f, 0xc8ab82, 0xe7cca4, 0xffe6bf]
 const basalt = [0x2d2332, 0x3c2938, 0x4f303b, 0x65404a, 0x83484a, 0x9b584e, 0xb77152, 0xcf855a, 0xe6a16c]
+const waterColors = [0x1c4862, 0x23627e, 0x297e95, 0x369aa5, 0x52b6b3, 0x81d0bd, 0xb4e1c4]
+const lavaColors = [0xaf3b34, 0xe45b28, 0xff8526, 0xffbf43, 0xffdd70]
+const dirt = [0x79583f, 0x98734c, 0xb98e5d, 0xc8a06c, 0xd7b37e, 0xe8c58a]
+const scree = [0x5e3b41, 0x7c4c46, 0x995d50, 0xa86c55, 0xbb825f, 0xd19468]
+
+function blend(cool: number, warm: number, mix: number) {
+  if (mix === 0) return cool
+  if (mix === 1) return warm
+  const channel = (shift: number) => {
+    const a = cool >> shift & 255, b = warm >> shift & 255
+    return Math.round(a + (b - a) * mix) << shift
+  }
+  return channel(16) | channel(8) | channel(0)
+}
 
 // Measure distance in projected pixels so raised ground cannot cover a road or settlement.
 function clearance(world: Kingdom, left: number, top: number, width: number, depth: number) {
@@ -17,6 +31,7 @@ function clearance(world: Kingdom, left: number, top: number, width: number, dep
   const west = left - margin, north = top - margin
   const w = width + 2 * margin, h = depth + 2 * margin
   const field = new Uint16Array(w * h).fill(1000)
+  const track = new Uint8Array(width * depth).fill(255)
   function mark(x: number, y: number, r: number) {
     const cx = Math.round(x) - west, cy = Math.round(y * projection) - north
     if (cx < -r || cy < -r || cx >= w + r || cy >= h + r) return
@@ -24,6 +39,15 @@ function clearance(world: Kingdom, left: number, top: number, width: number, dep
       const span = Math.floor(Math.sqrt(r * r - (cy - j) ** 2))
       const start = Math.max(0, cx - span), end = Math.min(w - 1, cx + span)
       if (start <= end) field.fill(0, j * w + start, j * w + end + 1)
+    }
+  }
+  function pave(x: number, y: number) {
+    const cx = x - left, cy = y * projection - top
+    for (let j = Math.max(0, Math.ceil(cy - 6)); j <= Math.min(depth - 1, cy + 6); j++) {
+      for (let i = Math.max(0, Math.ceil(cx - 6)); i <= Math.min(width - 1, cx + 6); i++) {
+        const index = j * width + i
+        track[index] = Math.min(track[index], Math.round(3 * ((i - cx) ** 2 + (j - cy) ** 2)))
+      }
     }
   }
   const row = rowHeight * projection
@@ -37,10 +61,12 @@ function clearance(world: Kingdom, left: number, top: number, width: number, dep
         if (Math.max(a.x, b.x, via.x) < west - 5 || Math.min(a.x, b.x, via.x) > west + w + 5
           || Math.max(a.y, b.y, via.y) * projection < north - 5
           || Math.min(a.y, b.y, via.y) * projection > north + h + 5) continue
-        const steps = Math.ceil((Math.hypot(a.x - via.x, a.y - via.y) + Math.hypot(b.x - via.x, b.y - via.y)) / 3)
+        const length = Math.hypot(a.x - via.x, a.y - via.y) + Math.hypot(b.x - via.x, b.y - via.y)
+        const steps = Math.ceil(length / 1.5)
         for (let k = 0; k <= steps; k++) {
           const point = along(road, k / steps)
-          mark(point.x, point.y, 5)
+          if (k % 2 === 0 || k === steps) mark(point.x, point.y, 6)
+          pave(point.x, point.y)
         }
       }
     }
@@ -55,60 +81,84 @@ function clearance(world: Kingdom, left: number, top: number, width: number, dep
       field[i] = Math.min(field[i], field[i + 1] + 10, field[i + w] + 10, field[i + w - 1] + 14, field[i + w + 1] + 14)
     }
   }
-  return (x: number, y: number) => field[(y + margin) * w + x + margin] / 10
+  return { track, distance: (x: number, y: number) => field[(y + margin) * w + x + margin] / 10 }
 }
 
 export function atlasGround(world: Kingdom, noise: Grain, { left, top, size }: Tile) {
   const west = left - fringe, north = top - 4
   const width = size + 2 * fringe, depth = size + maxRise + fringe + 4
-  const distance = clearance(world, west, north, width, depth)
+  const { distance, track } = clearance(world, west, north, width, depth)
   const elevations = new Float32Array(width * depth)
   const water = new Float32Array(elevations.length)
   const heat = new Float32Array(elevations.length)
+  const cover = new Float32Array(elevations.length)
+  const lava = new Uint8Array(elevations.length)
   const index = (x: number, y: number) => (y - north) * width + x - west
   for (let j = 0; j < depth; j++) {
     const y = north + j
     for (let i = 0; i < width; i++) {
       const x = west + i, wy = y / projection, at = j * width + i
       const gap = distance(i, j)
-      const z = world.height(x, wy) + .08 * noise(x / 14, y / 12)
+      const height = world.height(x, wy)
+      const z = height + .08 * noise(x / 14, y / 12)
       const river = world.river(x, wy)
-      heat[at] = world.heat(x, wy)
-      water[at] = Math.max(river / 44, Math.min(shore - z, (gap - 2) / 30))
+      cover[at] = world.forest(x, wy)
+      heat[at] = world.heat(x, wy, height, river, cover[at])
+      const lake = Math.min(shore - z, (gap - 2) / 30)
+      const pool = heat[at] > .32 && river < -20 && z > shore + .10 && z < .22 && gap > 2
+        ? Math.min((heat[at] - .32) * .55, (z - shore - .10) * .7, (.22 - z) * .6,
+          (-river - 20) / 38, (gap - 2) / 24,
+          .45 * (noise(x / 33 + 110, y / 27 - 54) + .23 * noise(x / 13, y / 11) - .27))
+        : 0
+      lava[at] = Number(pool > 0)
+      water[at] = Math.max(river / 38, lake, pool > 0 ? pool : -1)
       const fold = noise((x + y * .48) / 14, y / 15)
-      const rise = Math.max(0, z - .12) ** 1.65 * (93 + fold * 29)
-      elevations[at] = water[at] > 0 ? 0 : Math.min(maxRise, rise, Math.max(0, gap - 1) * .79)
+      const rise = water[at] > 0
+        ? -Math.min(3, water[at] * 44)
+        : Math.max(0, z - .12) ** 1.65 * (93 + fold * 29)
+      elevations[at] = Math.min(maxRise, rise, Math.max(0, gap - 1) * .79)
     }
   }
   const rise = (x: number, y: number) => elevations[index(x, y)]
   function color(x: number, y: number) {
     const at = index(x, y)
-    const inferno = heat[at] > 0
     const grit = noise(x, y)
+    const seam = noise((x + y * .42) / 5, y / 7)
+    const warm = Math.max(0, Math.min(1, .5 + 2.4 * heat[at] + .23 * seam + .12 * grit))
+    const material = (cool: number[], hot: number[], value: number) =>
+      blend(tone(cool, value), tone(hot, value), warm)
     const d = water[at]
     if (d > 0) {
       const ripple = noise(x / 8, y) + noise(x / 23, y / 5) * .65
-      const lip = d < .032 + ripple * .010
-      if (inferno) return lip ? 0x52293b : tone([0xb4372b, 0xe65322, 0xff8526, 0xffbf43], 1 + d * 8 + ripple)
-      if (lip) return water[at - width] < d ? 0x9f8961 : 0xe1e7a9
-      return tone([0x1e526e, 0x246e8d, 0x298ba0, 0x3da9ad, 0x68c8b7, 0xa0dbbf],
-        5.2 - Math.sqrt(d) * 7.3 + ripple * .6 + grit * .16)
+      const bank = Math.max(-1, Math.min(1, 13 * (d - water[at - width - 1])))
+      if (lava[at]) return d < .026 + ripple * .008 ? 0x61333c : tone(lavaColors, .8 + d * 18 + ripple * 1.35 - bank)
+      if (d < .038 + ripple * .009) return bank > .32 ? 0x4f7974 : 0xb7d4a3
+      return tone(waterColors, 6.1 - Math.sqrt(d) * 8.5 + ripple * .85 + grit * .16 - Math.max(0, bank) * 1.6)
+    }
+    const road = Math.sqrt(track[at] / 3)
+    if (road < 4.5 + grit * .55) {
+      const facing = (track[at + width + 1] - track[at - width - 1]) / 70
+      const crown = road > 2.7 ? 1.3 * facing : -.57 * Math.max(0, 1 - Math.abs(road - 1.5))
+      const stone = .8 * noise(x / 3, y / 2) + .85 * grit
+      return material(dirt, scree, 4.0 - road * .32 + crown + stone)
     }
     const h = elevations[at]
     const dx = (elevations[at + 1] - elevations[at - 1]) / 2
     const dy = (elevations[at + width] - elevations[at - width]) / 2
     const light = (.73 * dx + .56 * dy + .55) / Math.hypot(dx, dy, 1)
-    const seam = noise((x + y * .42) / 5, y / 7)
     if (h > 12 + seam * 5 + grit * 2 && (h > 24 || Math.hypot(dx, dy) > .62)) {
-      return tone(inferno ? basalt : granite, 3.3 + light * 3.9 + seam * 1.6 + grit * .66 + (h - 25) * .065)
+      return material(granite, basalt, 3.3 + light * 3.9 + seam * 1.6 + grit * .66 + (h - 25) * .065)
     }
+    const bank = Math.max(water[at + 1], water[at - 1], water[at + width], water[at - width])
+    if (bank > 0) return material(dirt, scree, 2.6 + light + grit)
     const shade = Math.min(1.7, Math.max(0, rise(x - 8, y - 3) - h - 8) * .12)
-    return tone(inferno ? ash : grass, 3.2 + light * 2.3 - shade + .93 * noise(x / 6, y / 5) + grit * .61)
+    return material(grass, ash, 3.2 + light * 2.3 - shade + .93 * noise(x / 6, y / 5) + grit * .61 - 1.2 * Math.max(0, cover[at]))
   }
   return {
     rise, color,
     dry: (x: number, y: number) => water[index(x, y)] < -.02,
-    open: (x: number, y: number) => distance(x - west, y - north) > 5,
+    open: (x: number, y: number) => distance(x - west, y - north) > 3,
+    forest: (x: number, y: number) => cover[index(x, y)],
     inferno: (x: number, y: number) => heat[index(x, y)] > 0,
   }
 }

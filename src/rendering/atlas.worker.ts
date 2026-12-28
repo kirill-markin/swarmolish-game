@@ -9,21 +9,43 @@ function scenery(size: number, inferno: boolean) {
   const ctx = sprite.getContext('2d')
   if (!ctx) throw new Error('World map requires an OffscreenCanvas 2D context')
   const { box, oval } = brushes(ctx)
-  oval(14, 23, size + 2, 2, inferno ? '#50303c' : '#4b623a')
+  oval(15, 23, size + 1, 2, '#29273155')
+  oval(13, 23, size - 1, 1, '#26243488')
   if (inferno) {
-    for (let i = 0; i < size * 2; i++) {
-      const w = Math.floor(i / 3)
-      const y = 24 - size * 2 + i
-      box(11 - w, y, w * 2 + 1, 1, '#47303a')
-      box(11 - w, y, w + 1, 1, i < size ? '#ce7652' : '#925044')
+    for (const [x, h] of [[15, size + 3], [8, size + 1], [11, size * 2 + 1]]) {
+      for (let i = 0; i < h; i++) {
+        const w = 1 + Math.floor(i / 4)
+        const y = 24 - h + i
+        box(x - w, y, w * 2 + 1, 1, '#49323f')
+        box(x - w, y, w, 1, i < h / 3 ? '#d38c63' : i % 4 === 2 ? '#a46554' : '#86504c')
+        if (w > 2) box(x + 1, y, 1, 1, '#61414b')
+      }
     }
   } else {
-    box(11, 18, 3, 6, '#63503a')
-    for (let i = 0; i < size * 2; i++) {
-      const w = Math.floor(i / 2) + (i % 4 === 3 ? 1 : 0)
-      const y = 21 - size * 2 + i
-      box(12 - w, y, 2 * w + 1, 2, '#25473b')
-      box(12 - w, y, w + 1, 1, i % 4 === 0 ? '#859f4d' : '#477448')
+    box(10, 17, 4, 7, '#4b3b34')
+    box(10, 17, 2, 6, '#997353')
+    for (let tier = 0; tier < 3; tier++) {
+      const base = 21 - Math.round(tier * size * .72)
+      const h = size + 4 - tier
+      const radius = size - tier - 1
+      for (let i = 0; i < h; i++) {
+        const y = base - h + i
+        const w = Math.round(radius * Math.sin(i / (h - 1) * 2.26))
+        const left = 11 - w - Number(i % 3 === 1 && i > 2)
+        const right = 12 + w - Number(i % 3 === 0)
+        const ridge = 11 + Number(i > h / 2)
+        const underside = i >= h - 2
+        box(left, y, right - left + 1, 1, underside ? '#253d35' : '#335443')
+        if (underside) {
+          box(left + 1, y, Math.max(1, w - 1), 1, '#3a5841')
+        } else {
+          box(left, y, ridge - left + 1, 1, i % 3 === 1 ? '#79994d' : '#658749')
+          if (w > 2) {
+            box(left + 1, y, 2, 1, '#8eab57')
+            box(ridge + 1, y, w - 1, 1, i % 3 === 0 ? '#4e7348' : '#43664a')
+          }
+        }
+      }
     }
   }
   return ctx.getImageData(0, 0, sprite.width, sprite.height)
@@ -34,10 +56,12 @@ function drawScenery(image: ImageData, depth: Int16Array, sprite: ImageData, x: 
     for (let i = Math.max(0, -x); i < Math.min(sprite.width, image.width - x); i++) {
       const dest = (y + j) * image.width + x + i
       const source = (j * sprite.width + i) * 4
-      if (depth[dest] > base || !sprite.data[source + 3]) continue
-      image.data[dest * 4] = sprite.data[source]
-      image.data[dest * 4 + 1] = sprite.data[source + 1]
-      image.data[dest * 4 + 2] = sprite.data[source + 2]
+      const alpha = sprite.data[source + 3] / 255
+      if (depth[dest] > base || !alpha) continue
+      for (let c = 0; c < 3; c++) {
+        const pixel = dest * 4 + c
+        image.data[pixel] += (sprite.data[source + c] - image.data[pixel]) * alpha
+      }
     }
   }
 }
@@ -58,8 +82,8 @@ function painter(seed: number) {
     // Scan from back to front and join adjacent height samples into a continuous surface.
     for (let i = 0; i < size; i++) {
       const x = left + i
-      let previous = -1
-      for (let j = 0; j < size + maxRise; j++) {
+      let previous = -4
+      for (let j = -3; j < size + maxRise; j++) {
         const y = top + j
         const row = j - Math.round(ground.rise(x, y))
         const first = Math.max(0, Math.min(row, previous + 1))
@@ -80,7 +104,7 @@ function painter(seed: number) {
         const roll = random(seed ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663))
         const px = x + roll(8), py = y + roll(8)
         if (py < top - 3 || !ground.dry(px, py) || !ground.open(px, py) || ground.rise(px, py) > 15) continue
-        if (noise(px / 34 + 75, py / 29) < .14 || !roll(4)) continue
+        if (ground.forest(px, py) < .13 + roll(15) / 100 || !roll(4)) continue
         const sprites = ground.inferno(px, py) ? spires : pines
         plants.push({ px, py, sprite: sprites[roll(sprites.length)] })
       }

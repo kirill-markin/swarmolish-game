@@ -49,7 +49,7 @@ export function createKingdom(seed: number) {
     }
     return interpolate(ease(x), ease(y), sample)
   }
-  function heat(x: number, y: number) {
+  function climate(x: number, y: number) {
     const land = interpolate(x / 350, y / 340, sample) + .32 * interpolate(x / 115, y / 104, sample)
       + .10 * interpolate(x / 30, y / 30, sample)
     const influence = Math.min(1, Math.max(0, (Math.hypot(x, y) - 185) / 240))
@@ -70,6 +70,22 @@ export function createKingdom(seed: number) {
   function height(x: number, y: number) {
     const high = smooth(x / 149 + 135, y / 115 - 74) + .33 * smooth(x / 47, y / 39)
     return Math.min(high, .09 + Math.max(0, -river(x, y) - 4) * .029)
+  }
+
+  function forest(x: number, y: number) {
+    return smooth(x / 39 + 75, y / 38) + .28 * smooth(x / 17 - 11, y / 19 + 26)
+  }
+
+  function heat(x: number, y: number, z: number, channel: number, cover: number) {
+    const warmth = climate(x, y)
+    if (Math.abs(warmth) > .6) return warmth
+    // Let outcrops and lake rims hold the warm side, with woods and low riverbanks on the cool side.
+    const rock = Math.min(1, Math.max(0, (z - .23) / .32))
+    const shoreland = Math.max(0, 1 - Math.abs(z - shore - .07) / .19)
+    const bank = Math.max(0, 1 - Math.abs(channel + 5) / 20)
+    const woods = Math.min(1, Math.max(0, (cover - .04) * 2))
+    const terrain = .43 * rock + .16 * shoreland - .32 * bank - .38 * woods * (1 - rock)
+    return warmth + terrain * (1 - (warmth / .6) ** 2)
   }
 
   function position(col: number, row: number, seed: number) {
@@ -102,7 +118,7 @@ export function createKingdom(seed: number) {
     const battleSeed = id === 0 ? seed : mix(seed ^ id)
     const roll = random(battleSeed ^ 0xba7148)
     const { x, y } = position(col, row, battleSeed)
-    const biome = heat(x, y) > 0 ? 'inferno' : 'grassland'
+    const biome = heat(x, y, height(x, y), river(x, y), forest(x, y)) > 0 ? 'inferno' : 'grassland'
     const race = biome === 'inferno' ? 'demons' : 'humans'
     const distance = Math.hypot(x, y) / spacing
     const step = steps.get(id)
@@ -126,7 +142,7 @@ export function createKingdom(seed: number) {
 
   const trail = path.map(([col, row]) => at(col, row))
   const roads = network(at, neighbors, height, river, trail)
-  return { seed, heat, height, river, at, neighbors, roads, capital: trail[0], trail }
+  return { seed, heat, height, river, forest, at, neighbors, roads, capital: trail[0], trail }
 }
 
 export type Kingdom = ReturnType<typeof createKingdom>

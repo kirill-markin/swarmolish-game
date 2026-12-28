@@ -3,9 +3,11 @@ import test from 'node:test'
 import { troop } from '../src/content/creatures.ts'
 import { adjustDebugPoints } from '../src/debug.ts'
 import { battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
-import { bridgeSpans, district, ridge, shore } from '../src/generation/roads.ts'
+import { district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
 import { zoomAt } from '../src/input/atlas.ts'
 import { armyFor, plans, prepareArmy, victoryPoints } from '../src/progression.ts'
+import { atlasGround } from '../src/rendering/atlas-ground.ts'
+import { grain } from '../src/rendering/contour.ts'
 
 test('a single route through five battles opens into a choice of roads', () => {
   for (const seed of [0, 42, 318, 0xffffffff]) {
@@ -113,10 +115,14 @@ test('settlements stay on dry banks and roads bridge some channels while leaving
         assert.ok(world.river(site.x, site.y) <= -14)
         const roads = world.roads(site)
         for (const road of roads.filter(road => road.a.id === site.id)) {
-          for (const span of bridgeSpans(road, world.river)) {
+          const surface = roadSurface(road, world.river)
+          assert.equal(surface.ground.length, surface.bridges.length + 1)
+          for (const [i, span] of surface.bridges.entries()) {
             assert.ok(world.river(span[0].x, span[0].y) < 0)
             assert.ok(world.river(span.at(-1).x, span.at(-1).y) < 0)
             assert.ok(span.some(p => world.river(p.x, p.y) > 0))
+            assert.deepEqual(surface.ground[i].at(-1), span[0])
+            assert.deepEqual(surface.ground[i + 1][0], span.at(-1))
             bridges++
           }
         }
@@ -134,6 +140,19 @@ test('settlements stay on dry banks and roads bridge some channels while leaving
     }
     assert.ok(bridges > 0)
     assert.ok(gaps > bridges)
+  }
+})
+
+test('neighboring atlas tiles agree on terrain relief and materials across their seam', () => {
+  const world = createKingdom(318)
+  const noise = grain(world.seed)
+  const west = atlasGround(world, noise, { left: -256, top: -128, size: 256 })
+  const east = atlasGround(world, noise, { left: 0, top: -128, size: 256 })
+  for (let x = -16; x <= 16; x++) {
+    for (let y = -128; y < 128; y++) {
+      assert.equal(west.rise(x, y), east.rise(x, y))
+      assert.equal(west.color(x, y), east.color(x, y))
+    }
   }
 })
 

@@ -46,7 +46,7 @@ Each newly captured settlement gives you one upgrade point. After Archers, you c
 
 Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. **Start battle** starts the chosen fight with your current army. **Map** discards selections and keeps purchases. **Replay** on the map restarts the last captured battle with your current army. You can leave a siege through the gear menu. The game keeps generating new battles after you've learned every skill.
 
-**Refreshing the page starts a new run** with new maps and a fresh army.
+Your campaign is saved in this browser. If a save is in progress, wait for **Campaign saved** before reloading. Reloading returns you to the world map or restarts your selected battle from the beginning with your upgrades. Clearing this site’s data removes the save. A private window has its own temporary campaign.
 
 ## Controls
 
@@ -59,8 +59,9 @@ Tap an upgrade again to clear its selection. **Buy** spends points and applies t
 | Change shortcuts | Drag an icon to another slot. |
 | Explore the world | Drag, use WASD or the arrows. Zoom with the wheel, pinch or +/−. Press Home to find your capital. |
 | Move around a battlefield | Use WASD, arrow keys, the screen edges or a middle-button drag. On touch, tap the four arrows, drag the map, then select a tool. |
-| Pause, check battle stats or mute sounds | Open the gear menu or press `Esc`. |
+| Open the game menu | Click the gear on the battlefield or world map, or press `Esc`. In battle, the menu pauses the fight and shows its stats. |
 | Restart the current battle | Choose **Restart** in the menu or press `R`. |
+| Start a fresh campaign | Choose **Reset all progress** in the gear menu and confirm. This erases your territory and upgrades and brings back the tutorial. |
 
 ## Run locally
 

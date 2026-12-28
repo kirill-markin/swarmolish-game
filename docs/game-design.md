@@ -32,7 +32,7 @@ For future opponents and player builds, generate compatible combinations of spec
 
 ## Battle guidance
 
-- First teach one gesture: draw a line. Loop a short demonstration and keep it on screen through fights and levels, ahead of tactical hints, until the player draws a [long enough line](../src/lesson.ts). Clicking or holding still does not finish the lesson. Remember it in the browser and never repeat it.
+- First teach one gesture: draw a line. Loop a short demonstration and keep it on screen through fights and levels, ahead of tactical hints, until the player draws a [long enough line](../src/lesson.ts). Clicking or holding still does not finish the lesson. Remember completion for the campaign.
 - After the lesson, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
 - Match the symbols on outposts to hints and the gear menu. A helmet marks training and deployment, a green cross marks healing, a hammer marks a repair and double chevrons mark a guard in arsenal range. Each symbol flies from the building to whoever it helps. Only bombard towers show targeting rings.
 - Keep counts in the gear menu. Count each building type separately from bombard towers, with mills among the houses. A reserve counts as a guard only while alive, even if its barracks falls.
@@ -47,7 +47,8 @@ For future opponents and player builds, generate compatible combinations of spec
 
 - Start with infantry at the capital. Victory opens the world map. Follow a single road through the fifth victory, then expand from any owned settlement along the roads. See [world generation](procedural-generation.md#world-map).
 - Open the [faction tree](../src/progression.ts) from the map or automatically before a new siege. Choose Humans or Demons and buy Archers before the first expedition. Both factions use the same troop brushes and sprites. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
-- Each settlement awards upgrade points on first capture. Unspent points carry forward. Select any number of affordable upgrades and tap again to deselect. **Buy** spends points immediately and keeps the tree open. **Start battle** deploys the current army once the selection is clear. **Map** discards the selection. **Replay** restarts the most recent conquest with the current army. Refreshing starts a new run.
+- Each settlement awards upgrade points on first capture. Unspent points carry forward. Select any number of affordable upgrades and tap again to deselect. **Buy** spends points immediately and keeps the tree open. **Start battle** deploys the current army once the selection is clear. **Map** discards the selection. **Replay** restarts the most recent conquest with the current army.
+- Save the campaign after progress changes. The seed and settlement coordinates reconstruct the kingdom. Reloading on the map returns there. Reloading during a battle restarts that settlement with the saved army. From either screen, **Reset all progress** in the gear menu asks for confirmation before replacing the campaign with a fresh seed and tutorial.
 
 ## Open design questions
 

@@ -20,6 +20,16 @@
 #training h2 { outline: none; }
 #training button { pointer-events: inherit; }
 #training::backdrop { background: #171326a8; }
+#training > .save-status {
+  position: static;
+  clip-path: none;
+  min-height: 2lh;
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+@media (max-width: 420px) {
+  #training > .save-status { min-height: 3lh; }
+}
 .tree-heading, #factions, .victory-actions {
   display: flex;
   align-items: center;

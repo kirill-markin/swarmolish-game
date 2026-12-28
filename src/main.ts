@@ -3,9 +3,10 @@ import { armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
 import { showTree } from './victory.ts'
 import { bindCampaign, campaign } from './campaign.ts'
+import { CampaignConflict, freshCampaign, openCampaign } from './campaign-save.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
-import { lineTroops, recallLine, rememberLine } from './lesson.ts'
+import { LegacyLessonCleanupError, legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait } from './roster.ts'
 import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
@@ -32,12 +33,48 @@ function newSeed() {
 
 window.addEventListener('error', event => report(event.message))
 
+const saveNotices = document.querySelectorAll<HTMLElement>('[data-save-status]')
+let hideSaved: number | undefined
+function showSaveStatus(message: string, state: 'pending' | 'saved' | 'error') {
+  clearTimeout(hideSaved)
+  for (const notice of saveNotices) {
+    notice.dataset.state = state
+    notice.textContent = message
+  }
+  if (state === 'saved' && message) {
+    hideSaved = window.setTimeout(() => showSaveStatus('', 'saved'), 2500)
+  }
+}
+
+function temporaryCampaign(seed: number) {
+  try {
+    return freshCampaign(seed, legacyLineDrawn())
+  } catch (error) {
+    console.warn('Cannot read legacy lesson progress for the temporary session.', { error })
+    return freshCampaign(seed, false)
+  }
+}
+
+const seed = newSeed()
+const campaignStore = await openCampaign(seed).catch(error => {
+  console.error('Cannot open campaign progress.', { error })
+  showSaveStatus('Campaign saves are unavailable. This session’s progress will be lost on reload.', 'error')
+})
+if (campaignStore?.status === 'invalid') {
+  console.error('Cannot read campaign progress.', { error: campaignStore.error })
+  showSaveStatus('The saved campaign is unreadable. This session is temporary. Use Reset all progress to start over.', 'error')
+}
+const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
+const progress = storage?.progress ?? temporaryCampaign(seed)
+
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
 const audio = bindBattleAudio()
 const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2d')!
 icon.drawImage(scene.sheet, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
 const battleTitle = document.querySelector('#menu-title')!
+const resume = document.querySelector<HTMLButtonElement>('#resume')!
+const resumeLabel = document.querySelector('#resume-label')!
 const withdraw = document.querySelector<HTMLButtonElement>('#withdraw')!
 const replay = document.querySelector<HTMLButtonElement>('#replay')!
 const keeps = document.querySelector('#keeps')!
@@ -64,22 +101,26 @@ document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }
   soldier.style.animationDelay = i / 4 + 's'
   return soldier
 }))
-let rewards: Rewards = []
-let upgradePoints = 0
-const kingdom = createKingdom(newSeed())
-const owned = new Map<number, Location>()
-let site = kingdom.capital
-let lastVictory = site
+let rewards: Rewards = progress.rewards
+let upgradePoints = progress.points
+const kingdom = createKingdom(progress.seed)
+const restoreSite = ({ col, row }: Pick<Location, 'col' | 'row'>) => kingdom.at(col, row)
+const owned = new Map(progress.owned.map(coordinates => {
+  const site = restoreSite(coordinates)
+  return [site.id, site]
+}))
+let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
+let site = progress.battle ? restoreSite(progress.battle) : kingdom.capital
 const showMap = bindCampaign(kingdom, owned, train)
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
 const spells = bindSpells(spell => send({ type: 'cast', spell }))
-let race: Race = 'humans'
+let race: Race = progress.race
 let army = armyFor(plans[race], rewards)
 let selected: Tool | undefined
-let lineDrawn = recallLine()
+let lineDrawn = progress.lineDrawn
 const teaching = () => !lineDrawn && selected !== 'eraser'
 
 const hotbar = bindHotbar(scene.sheet, tool => {
@@ -135,7 +176,7 @@ const camera = bindCamera(canvas, () => menu.open || !campaign.hidden, next => {
 const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, send, () => {
   if (lineDrawn) return
   lineDrawn = true
-  rememberLine()
+  saveProgress(site)
 })
 const debug = bindDebug(import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false', {
   getLevel: () => level, jump, replay: reset,
@@ -147,6 +188,7 @@ const debug = bindDebug(import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'f
   win: winBattle, lose: withdrawBattle,
   adjustPoints: delta => {
     upgradePoints = adjustDebugPoints(upgradePoints, delta)
+    saveProgress(campaign.hidden ? site : null)
     showPoints()
   },
 })
@@ -224,23 +266,54 @@ function showPoints() {
   debug.showPoints(upgradePoints)
 }
 
+let requestedPersistence = false
+let latestSave = 0
+function saveProgress(battle: Location | null) {
+  if (!storage) return
+  const saving = ++latestSave
+  showSaveStatus('Saving campaign… Wait before reloading.', 'pending')
+  const coordinates = ({ col, row }: Location) => ({ col, row })
+  void storage.save({
+    seed: kingdom.seed, points: upgradePoints, rewards, race, lineDrawn,
+    owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
+    battle: battle && coordinates(battle),
+  }).then(() => {
+    if (saving === latestSave) showSaveStatus('Campaign saved.', 'saved')
+  }, error => {
+    console.error('Cannot save campaign progress.', { error })
+    if (saving !== latestSave) return
+    showSaveStatus(error instanceof CampaignConflict
+      ? 'Campaign data changed in another tab or was cleared. Reload to continue saving.'
+      : 'Campaign progress could not be saved. Check your browser’s site data settings.', 'error')
+  })
+  if (!requestedPersistence && navigator.userActivation?.isActive && navigator.storage?.persist) {
+    requestedPersistence = true
+    void navigator.storage.persist().catch(error => {
+      console.warn('Cannot request persistent browser storage.', { error })
+    })
+  }
+}
+
+function startBattle(destination: Location) {
+  site = destination
+  saveProgress(site)
+  load(battlefield(kingdom, site))
+}
+
 function train(destination: Location | undefined) {
   if (destination && !owned.size) {
-    site = destination
-    load(battlefield(kingdom, site))
+    startBattle(destination)
     return
   }
   const expedition = destination && {
     destination,
-    start: () => {
-      site = destination
-      load(battlefield(kingdom, site))
-    },
+    start: () => startBattle(destination),
   }
   showTree(expedition, race, rewards, upgradePoints, scene.sheet, (faction, purchased, balance) => {
     race = faction
     rewards = purchased
     upgradePoints = balance
+    saveProgress(null)
     showPoints()
   })
 }
@@ -255,7 +328,7 @@ function returnToMap() {
   hint.classList.add('playing')
   showPoints()
   replay.hidden = !owned.size
-  showMap(lastVictory)
+  showMap(lastVictory ?? kingdom.capital)
   debug.showBattle(undefined)
 }
 
@@ -264,23 +337,31 @@ function winBattle() {
   owned.set(site.id, site)
   lastVictory = site
   campaign.classList.add('conquest')
+  saveProgress(null)
   returnToMap()
 }
 
 function withdrawBattle() {
   campaign.classList.remove('conquest')
+  saveProgress(null)
   returnToMap()
 }
 
 function openMenu() {
-  stop()
-  audio.stop()
+  const onMap = !campaign.hidden
+  menu.classList.toggle('on-map', onMap)
+  battleTitle.textContent = onMap ? 'World map' : site.name
+  resumeLabel.textContent = onMap ? 'Close' : 'Resume'
+  if (!onMap) {
+    stop()
+    audio.stop()
+    send({ type: 'pause' })
+  }
   menu.showModal()
-  send({ type: 'pause' })
 }
 
 document.querySelector('#gear')!.addEventListener('click', openMenu)
-document.querySelector('#resume')!.addEventListener('click', () => menu.close())
+resume.onclick = () => menu.close()
 menu.onclose = () => {
   if (!menu.open && campaign.hidden) send({ type: 'resume' })
 }
@@ -288,24 +369,61 @@ document.querySelector('#reset')!.addEventListener('click', reset)
 withdraw.onclick = withdrawBattle
 document.querySelector('#upgrades')!.addEventListener('click', () => train(undefined))
 replay.onclick = () => {
-  site = lastVictory
-  load(battlefield(kingdom, site))
+  if (lastVictory) startBattle(lastVictory)
 }
+
+const confirmation = document.querySelector<HTMLDialogElement>('#reset-confirmation')!
+const cancelReset = document.querySelector<HTMLButtonElement>('#cancel-reset')!
+const confirmReset = document.querySelector<HTMLButtonElement>('#confirm-reset')!
+const resetError = document.querySelector<HTMLElement>('#reset-error')!
+document.querySelector('#reset-progress')!.addEventListener('click', () => {
+  resetError.textContent = ''
+  confirmation.showModal()
+})
+cancelReset.onclick = () => confirmation.close()
+confirmation.oncancel = event => {
+  if (confirmReset.disabled) event.preventDefault()
+}
+confirmReset.onclick = async () => {
+  if (!campaignStore) {
+    resetError.textContent = 'Campaign storage is unavailable. Reload to try again.'
+    return
+  }
+  confirmReset.disabled = cancelReset.disabled = true
+  resetError.textContent = 'Resetting progress…'
+  try {
+    const seed = newSeed()
+    await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
+    location.reload()
+  } catch (error) {
+    console.error('Cannot reset campaign progress.', { error })
+    resetError.textContent = error instanceof CampaignConflict
+      ? 'Campaign data changed in another tab or was cleared. Reload before resetting.'
+      : error instanceof LegacyLessonCleanupError
+        ? 'Tutorial progress could not be cleared. Check your browser’s site data settings and try again.'
+        : 'Campaign progress could not be erased. Try again.'
+    confirmReset.disabled = cancelReset.disabled = false
+    cancelReset.focus()
+  }
+}
+
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
-  if (!campaign.hidden) return
-  if (e.code === 'KeyR') reset()
+  if (confirmation.open) return
+  if (campaign.hidden && e.code === 'KeyR') reset()
   if (menu.open || e.shiftKey) return
   if (e.code === 'Escape') {
+    if (document.querySelector('dialog[open]')) return
     e.preventDefault()
     openMenu()
   }
+  if (!campaign.hidden) return
   spells.activate(e.code)
   const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)
   if (digit) hotbar.activate(digit[1])
 })
-window.addEventListener('resize', resize)
+window.addEventListener('resize', () => { if (level) resize() })
 
 worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (data.sessionId !== sessionId || !campaign.hidden) return recycle(data)
@@ -339,5 +457,8 @@ function render(time: number) {
   requestAnimationFrame(render)
 }
 
-load(battlefield(kingdom, site))
+if (progress.battle) {
+  showPoints()
+  load(battlefield(kingdom, site))
+} else returnToMap()
 requestAnimationFrame(render)

@@ -8,7 +8,7 @@ import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { enclose, extent, span } from '../src/fort.ts'
 
-const field = { ...generateLevel(42, 1), terrain: undefined }
+const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 600 }] }
 
 test('starter, locked brushes and first recruit follow the roster even on a debug jump', () => {
   for (const roster of [campaign.roster, [...campaign.roster].reverse()]) {

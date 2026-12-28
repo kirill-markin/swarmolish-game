@@ -57,15 +57,15 @@ export function stones(tile: Brush, x: number, y: number) {
 export const towerFrames = 6
 
 export function paintTowerCollapse(brush: Brush, damaged: HTMLCanvasElement, v: number, stone: readonly string[],
-  wreckage?: (brush: Brush) => void) {
+  spread: number, wreckage?: (brush: Brush) => void) {
   const { ctx, box, oval } = brush
   for (let frame = 1; frame < towerFrames; frame++) {
     ctx.save()
     ctx.translate(frame * 144 + 72, v + 115)
     const rand = random(232)
-    oval(3, 2, 26, 13, shadowInk + '66')
-    for (let j = 0; j < 32; j++) {
-      const x = rand(40) - 20, y = rand(16) - 9
+    oval(3, 2, Math.round(26 * spread), Math.round(13 * spread), shadowInk + '66')
+    for (let j = 0; j < 32 * spread * spread; j++) {
+      const x = Math.round((rand(40) - 20) * spread), y = Math.round((rand(16) - 9) * spread)
       box(x - 1, y - 1, 9, 6, '#292237')
       box(x, y, 7, 4, stone[rand(stone.length)])
       box(x, y, 6, 1, '#ffedbf')
@@ -77,7 +77,7 @@ export function paintTowerCollapse(brush: Brush, damaged: HTMLCanvasElement, v: 
     const t = frame / (towerFrames - 1)
     ctx.globalAlpha = Math.min(1, (1 - t) * 2)
     for (let j = 0; j < 16; j++) {
-      const x = (rand(52) - 26) * (.6 + t), y = 6 - rand(10) - frame * rand(10)
+      const x = (rand(52) - 26) * (.6 + t) * spread, y = 6 - rand(10) - frame * rand(10)
       oval(x, y, 9, 8, '#b37151')
       oval(x, y - 3, 9, 7, frame < 3 ? '#ffec9b' : '#f6d79d')
     }

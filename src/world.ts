@@ -1,13 +1,14 @@
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Roster } from './progression.ts'
 import type { Fort } from './fort.ts'
+import { outposts, strongholds, type Garrison, type Outpost, type Stronghold } from './content/buildings.ts'
 import { infantry, type Guard, type Troop } from './content/creatures.ts'
 
 export const stepMs = 1000 / 30
 export const radius = infantry.body.radius
 export const eraserRadius = 3 * radius
 export const troopSpacing = 2 * radius + 0.25
-export const towerRadius = 43
+export const towerRadius = strongholds.keep.radius
 export const projection = 0.72
 export const stride = 6
 export const passTicks = 5
@@ -32,8 +33,9 @@ export type Snapshot = {
 export type View = { w: number, h: number, cx: number, cy: number }
 
 // World coordinates are relative to the center of the map, before projection.
-export type Building = Readonly<Point & { maxHp: number }>
-export type Tower = Building & { readonly kind?: 'barracks' | 'workshop' | 'arsenal' }
+export type Site = Readonly<Point & { maxHp: number, garrison?: Garrison }>
+export type Building = Site & { readonly kind?: Stronghold } // A keep unless specified.
+export type Tower = Site & { readonly kind?: Outpost } // A bombard tower unless specified.
 export type GuardHome = Readonly<Point & {
   creature: Guard
   reserveFor?: number // Barracks index in Level.towers.
@@ -53,6 +55,12 @@ export type Level = Readonly<{
   towers: readonly Tower[]
   guards: readonly GuardHome[]
 }>
+
+// Index keeps first, then towers, as in GameSnapshot.hp.
+export function siteSpec({ buildings, towers }: Pick<Level, 'buildings' | 'towers'>, index: number) {
+  return index < buildings.length ? strongholds[buildings[index].kind ?? 'keep']
+    : outposts[towers[index - buildings.length].kind ?? 'bombard']
+}
 
 export type GuardSnapshot = Readonly<Point & {
   hp: number
@@ -79,7 +87,9 @@ export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | '
 
 export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean }>
+export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, impact: number }>
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
+export type Heal = Readonly<{ hospital: number, guard: number, tick: number }>
 
 // Cumulative so coalesced worker ticks need no per-hit event queue.
 export type ImpactCounts = {
@@ -105,7 +115,10 @@ export type GameSnapshot = Snapshot & {
   repairs: readonly Repair[] // Latest pulse. Workshop indexes Level.towers, target indexes hp.
   wallHp: readonly number[]
   guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.
+  heals: readonly Heal[] // Latest pulse. Hospital indexes Level.towers.
+  training: readonly number[] // Ticks until each reserve guard is ready, zero while it is alive.
   arrows: readonly Arrow[]
+  bolts: readonly Bolt[] // Enemy arrows, earliest impact first.
   effects: readonly CombatEffect[]
   shells: readonly Shell[]
   casualties: number // Troops lost since load.

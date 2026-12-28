@@ -1,3 +1,4 @@
+import type { Garrison } from './content/buildings.ts'
 import { radius, type Level, type Point } from './world.ts'
 
 export const span = 36
@@ -13,6 +14,7 @@ export type Fort = Readonly<{
   gate: Point
   walls: readonly Wall[]
   maxHp: number
+  garrison?: Garrison // Shared by every standing section.
 }>
 
 type Bounds = Readonly<{ left: number, right: number, top: number, bottom: number }>

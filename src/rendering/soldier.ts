@@ -1,23 +1,21 @@
 import { paintShadows } from './shadows.ts'
 import { crossingTicks } from '../world.ts'
 import { paintRamparts } from './rampart.ts'
-import { paintBombard, reach, towerY } from './bombard.ts'
+import { paintBombard } from './bombard.ts'
 import { paintArchers } from './archer.ts'
-import { armor, paintGuards } from './guard.ts'
-import { paintVanish, vanishBottom } from './vanish.ts'
+import { paintGuards } from './guard.ts'
+import { paintVanish } from './vanish.ts'
 import { blast, paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
 import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, paintKeep } from './keep.ts'
 import { paintOutposts } from './outposts.ts'
 import { paintDamageEffects } from './damage.ts'
+import { abilityY, atlasWidth, damageY } from './sheet.ts'
 import { castleY, directions, tile, troopFrames } from './troop.ts'
 
 export { directions }
-export const damageY = Math.max(vanishBottom, towerY + reach.size)
-export const outpostY = { barracks: damageY + 152, workshop: damageY + 304, arsenal: damageY + 456 }
-export const abilityY = outpostY.arsenal + 152
-export const atlasHeight = abilityY + blast.size
+const atlasHeight = abilityY + blast.size
 const collapseY = castleY + 152
 export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) => ({
   u: (frame % 3) * 144, v: collapseY + Math.floor(frame / 3) * 152,
@@ -37,7 +35,7 @@ export function passOffset(angle: number, distance: number, age: number, axis: 0
 }
 
 export function atlas(): HTMLCanvasElement {
-  const brush = pixels(armor.u + directions * armor.width, atlasHeight)
+  const brush = pixels(atlasWidth, atlasHeight)
   const { ctx, canvas, box, line, oval } = brush
   paintGuards(brush, directions)
   paintEffects(brush)
@@ -46,7 +44,7 @@ export function atlas(): HTMLCanvasElement {
   paintRamparts(brush)
   paintBombard(brush, damageY)
   paintDamageEffects(brush, damageY)
-  paintOutposts(brush, outpostY)
+  paintOutposts(brush)
   const damaged = paintKeep(ctx, castleY, damageY)
   for (const [frame, { u, v }] of collapseTiles.entries()) {
     ctx.drawImage(collapse(damaged, frame), u, v)

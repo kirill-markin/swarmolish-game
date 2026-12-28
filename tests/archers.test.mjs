@@ -8,7 +8,7 @@ import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { crossingTicks, passTicks, radius, stride, towerRadius } from '../src/world.ts'
 
-const field = { ...generateLevel(42, 1), terrain: undefined }
+const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 600 }] }
 const bow = archer.attacks[0]
 
 test('changing the brush mid-stroke affects only new troops and archers stop behind infantry', () => {

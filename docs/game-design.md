@@ -10,10 +10,14 @@ For future opponents and player builds, generate compatible combinations of spec
 
 - Treat each session as a tactical puzzle on one generated map. Win only when every enemy unit, building and fortification on the map has been destroyed.
 - Infantry approaching a fortified keep use a nearby gate or gap. Otherwise they automatically attack the dry wall ahead for a quarter of their normal damage. Reserve fast wall demolition for future siege units. Destroying the keep collapses all remaining sections, so the player never has to hunt down leftover walls.
+- Every [building](../src/content/buildings.ts) and wall section shoots back at troops in range. One arrow kills an ordinary soldier, and a shield absorbs one. Huts and village houses shoot slowly, watchtowers and halls about once a second or faster, and castles loose whole volleys. Arrows lead runners, so troops that change course can dodge.
+- Buildings take a long time to dismantle. Stone castles hold several times more than wooden houses. A new run opens on a hut, moves on to manors and reaches castles at level 5.
+- Watchtowers ring the strongholds with the longest bow range. Take them down first to open a safer approach.
 - [Bombard towers](../src/content/bombard.ts) lob shells over walls at the nearest troop between the white and red rings. The marked ground takes splash damage even if the target moves. Draw infantry inside the white ring to destroy a tower before massing archers, or attack a keep from beyond the tower’s reach. Towers survive the loss of nearby keeps and must be destroyed.
-- Support outposts share the bombard footprint and must also fall. Destroying one cuts off its support immediately.
-  - Barracks train one guard at a time. Training takes five seconds at the start and after each loss. Occupy the post to delay deployment. A guard already in the field fights on after demolition.
-  - Every two seconds, a workshop repairs each surviving keep, bombard tower or other outpost within 210 units. Each pulse restores 3% of the target’s maximum HP (at least 1, at most 20), limited by damage and a 25% repair allowance per target per level. Overlapping workshops share the allowance and their pulses do not stack. Destroy the workshop first to shorten the siege.
+- Support buildings must also fall. Destroying one cuts off its support immediately.
+  - Barracks train one guard at a time. Training takes five seconds at the start and after each loss, shown by a meter over the roof. The recruit steps out of the door and marches to its post. Crowd the door to hold it inside. A guard already in the field fights on after demolition.
+  - Every two seconds, a hospital heals each wounded guard within 210 units by 16 HP.
+  - Every two seconds, a workshop repairs every other surviving building within 210 units. Each pulse restores 3% of the target’s maximum HP (at least 1, at most 20), limited by damage and a 25% repair allowance per target per level. Overlapping workshops share the allowance and their pulses do not stack. Destroy the workshop first to shorten the siege.
   - Arsenals shorten recovery between strikes for guards within 210 units. The warning and impact timing stay the same.
 - Give the enemy fewer, stronger units whose main job is to defend. Keep individual player units weaker than their enemy counterparts, even after upgrades and even for the player's largest units.
 - Let the player solve the puzzle by choosing what to spawn, where to draw each stroke and when to concentrate or split the horde. Units choose targets, move and fight automatically.
@@ -22,8 +26,8 @@ For future opponents and player builds, generate compatible combinations of spec
 
 - First teach one gesture: draw a line. Loop a short demonstration and keep it on screen through fights and levels, ahead of tactical hints, until the player draws a [long enough line](../src/lesson.ts). Clicking or holding still does not finish the lesson. Remember it in the browser and never repeat it.
 - After the lesson, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
-- Match the symbols on outposts to hints and the gear menu. A helmet marks a new deployment, a green cross marks an actual repair and double chevrons mark a guard in arsenal range. Only bombard towers show targeting rings.
-- Keep counts in the gear menu. Count each outpost type separately from bombard towers. A reserve counts as a guard only while alive, even if its barracks falls.
+- Match the symbols on outposts to hints and the gear menu. A helmet marks training and deployment, a green cross marks healing, a hammer marks a repair and double chevrons mark a guard in arsenal range. Each symbol flies from the building to whoever it helps. Only bombard towers show targeting rings.
+- Keep counts in the gear menu. Count each building type separately from bombard towers, with mills among the houses. A reserve counts as a guard only while alive, even if its barracks falls.
 
 ## Endless levels and difficulty
 

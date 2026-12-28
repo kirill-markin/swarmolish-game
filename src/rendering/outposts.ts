@@ -1,22 +1,45 @@
-import type { Tower } from '../world.ts'
-import { breakTop, crack, paintDamage, paintTowerCollapse, stones, towerFrames } from './damage.ts'
-import { pixels } from './pixels.ts'
+import { site } from './architecture.ts'
+import { breakTop, crack, paintDamage, paintTowerCollapse, stones } from './damage.ts'
+import { arsenal, barracks, hospital, workshop } from './garrison.ts'
+import { gold, ink, light, type Brush } from './masonry.ts'
+import { directions } from './troop.ts'
+import {
+  arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, sailTiles, siteDamageX, siteFrames, siteKinds, smoke,
+  type Badge, type SiteKind,
+} from './sheet.ts'
+import { abbey, house, hut, manor, mill, paintSails, watchtower } from './village.ts'
 
-type Brush = ReturnType<typeof pixels>
-export type Outpost = NonNullable<Tower['kind']>
-export const outposts = ['barracks', 'workshop', 'arsenal'] as const
-export const outpostDamageX = towerFrames * 144
-export const badge = { u: outpostDamageX + 3 * 144, size: 20 }
-export const arrival = { u: badge.u + badge.size, size: 80, frames: 6 }
-
-const ink = '#292237', gold = '#ffbc38', light = '#fff0bd'
-const palette = {
-  barracks: ['#ff7842', '#dc3435', '#892338'],
-  workshop: ['#74f3af', '#1cab83', '#12615f'],
-  arsenal: ['#ce9bff', '#824cc8', '#4b317f'],
+const painters: Record<SiteKind, () => HTMLCanvasElement> = {
+  hut, house, mill, manor, abbey, watchtower, barracks, hospital, workshop, arsenal,
+}
+const rubble: Record<SiteKind, readonly string[]> = {
+  hut: ['#d6a066', '#efbd55', '#a8683f', '#8a5537'],
+  house: ['#ffe9bd', '#e4483c', '#a8683f', '#b52e3a'],
+  mill: ['#fff0ca', '#a8643c', '#e2bd92', '#a38283'],
+  manor: ['#efd09c', '#6f8fbb', '#a8683f', '#dcb58c'],
+  abbey: ['#efd09c', '#8560cf', '#dcb58c', '#a08180'],
+  watchtower: ['#e3c69d', '#e4483c', '#c98445', '#b49284'],
+  barracks: ['#e4483c', '#c98445', '#dcb58c', '#892338'],
+  hospital: ['#fffaf0', '#2fae83', '#a8683f', '#bcb0b6'],
+  workshop: ['#a8643c', '#c98445', '#8a4d30', '#e8a662'],
+  arsenal: ['#efd09c', '#8560cf', '#a08180', '#dcb58c'],
+}
+// Chimney tops, relative to the ground point.
+export const chimneys: Partial<Record<SiteKind, readonly (readonly [number, number])[]>> = {
+  hut: [[16, -48]], house: [[16, -49]], manor: [[-10, -74], [30, -69]],
+  barracks: [[23, -54]], hospital: [[24, -56]], workshop: [[18, -58]],
 }
 
-function emblem({ box, line, oval }: Brush, kind: Outpost) {
+const palette: Record<Badge, readonly [string, string, string]> = {
+  barracks: ['#ff7842', '#dc3435', '#892338'],
+  hospital: ['#8ff0b0', '#1cab83', '#12615f'],
+  workshop: ['#ffcf8c', '#c98445', '#7c4630'],
+  arsenal: ['#ce9bff', '#824cc8', '#4b317f'],
+  watchtower: ['#8fd0ff', '#4f7fc4', '#2e4a86'],
+  house: ['#ffe58a', '#d99b41', '#8a5537'],
+}
+
+function emblem({ box, line, oval }: Brush, kind: Badge) {
   const [shine, color, shade] = palette[kind]
   oval(0, 0, 9, 9, ink)
   oval(0, 0, 7, 7, shade)
@@ -31,14 +54,20 @@ function emblem({ box, line, oval }: Brush, kind: Outpost) {
     box(4, 1, 2, 4, '#eab675')
     box(-6, -2, 13, 2, light)
     box(-1, -5, 3, 10, gold)
-  } else if (kind === 'workshop') {
+  } else if (kind === 'hospital') {
     box(-3, -7, 7, 15, '#074843')
     box(-7, -3, 15, 7, '#074843')
     box(-2, -6, 5, 13, shine)
     box(-6, -2, 13, 5, shine)
     box(-2, -6, 4, 11, '#efffce')
     box(-6, -2, 12, 3, '#efffce')
-  } else {
+  } else if (kind === 'workshop') {
+    line(4, 5, -2, -2, ink, 4)
+    line(4, 5, -2, -2, '#fff0bd', 2)
+    box(-7, -7, 10, 7, ink)
+    box(-6, -6, 8, 5, '#a9b0c3')
+    box(-6, -6, 8, 2, '#f3f7fb')
+  } else if (kind === 'arsenal') {
     for (const y of [-6, 0]) {
       for (const side of [-1, 1]) {
         line(-1, y + 1, side * 5 - 1, y + 4, ink, 3)
@@ -46,159 +75,110 @@ function emblem({ box, line, oval }: Brush, kind: Outpost) {
         line(0, y, side * 5, y + 3, light, 1)
       }
     }
+  } else if (kind === 'watchtower') {
+    line(-5, 5, 4, -4, ink, 4)
+    line(-5, 5, 4, -4, '#fff0bd', 2)
+    box(1, -7, 6, 6, ink)
+    box(2, -6, 4, 4, '#f3f7fb')
+    box(-7, 3, 5, 5, '#d93a3c')
+  } else {
+    for (let i = 0; i < 6; i++) box(-i - 1, i - 7, 2 * i + 3, 1, i < 5 ? '#e4483c' : ink)
+    box(-5, -1, 11, 8, ink)
+    box(-4, -1, 9, 7, '#ffe9bd')
+    box(-1, 1, 3, 5, '#7c4630')
   }
 }
 
-function barracks({ box, oval }: Brush) {
-  for (const side of [-1, 1]) {
-    const x = side * 17
-    box(x - 2, -62, 5, 40, ink)
-    box(x, -62, 1, 35, gold)
-    oval(x, -63, 3, 3, ink)
-    oval(x, -63, 2, 2, gold)
-    for (let i = 0; i < 13; i++) {
-      const y = -60 + Math.floor(i / 6), cut = Math.max(0, i - 6)
-      box(x + side * i, y, 1, 13 - cut, ink)
-      box(x + side * i, y + 2, 1, 8 - cut, '#f83b36')
-      box(x + side * i, y + 2, 1, 2, gold)
-    }
-  }
-  for (let i = 0; i < 24; i++) {
-    const w = 3 + Math.round(i * .96)
-    const y = i - 52
-    box(-w - 2, y, 2 * w + 5, 3, ink)
-    if (i < 2) continue
-    box(-w, y, 2 * w + 1, 1, palette.barracks[i % 6 === 5 ? 2 : 1])
-    box(-w, y, w, 1, i % 6 === 5 ? '#a31f36' : '#ff5735')
-    box(-w, y, 3, 1, gold)
-  }
-  for (const side of [-1, 1]) {
-    const x = side * 16
-    box(x - 5, -24, 11, 33, ink)
-    box(x - 3, -23, 7, 28, '#a32a39')
-    box(x - 3, -22, 4, 21, '#ef4136')
-    box(x - 3, -4, 7, 3, gold)
-  }
-  oval(0, -6, 11, 10, ink)
-  box(-11, -6, 23, 16, ink)
-  for (let x = -6; x <= 6; x += 4) {
-    box(x - 1, -12, 3, 9, '#895151')
-    box(x, -12, 1, 10, '#ffc86b')
-  }
-  box(-10, 7, 21, 2, '#c58e61')
-}
-
-function workshop({ box, line }: Brush) {
-  box(7, -61, 14, 33, ink)
-  for (let i = 0; i < 5; i++) {
-    box(9, -57 + i * 5, 10, 4, '#a15a44')
-    box(9, -57 + i * 5, i % 2 ? 4 : 7, 4, '#e79454')
-  }
-  box(5, -64, 18, 8, ink)
-  box(7, -62, 14, 4, '#b58a75')
-  box(7, -62, 10, 2, light)
-  for (let i = 0; i < 5; i++) {
-    const w = 17 + 2 * i, y = -52 + 5 * i
-    box(-w - 2, y, 2 * w + 5, 9, ink)
-    box(-w, y + 2, 2 * w + 1, 5, '#12615f')
-    box(-w, y + 2, w + 6, 4, '#1cab83')
-    box(-w, y + 2, w + 5, 1, '#74f3af')
-    for (let x = -w + 4; x < w; x += 7) box(x, y + 2, 1, 4, '#0f565d')
-  }
-  for (const side of [-1, 1]) {
-    line(16 * side - 2, -21, -2, 2, ink, 5)
-    line(16 * side - 1, -21, -1, 2, '#98502f', 3)
-  }
-  box(-11, -10, 23, 19, ink)
-  box(-8, -7, 17, 12, '#a32b25')
-  box(-7, -5, 15, 9, '#ff7826')
-  box(-6, -2, 13, 6, '#ffda4d')
-  for (let x = -6; x <= 6; x += 4) box(x - 1, -7, 2, 12, ink)
-  box(-10, 6, 21, 2, '#ffbb6c')
-}
-
-function arsenal({ box, line, oval }: Brush) {
-  box(-22, -35, 45, 37, ink)
-  box(-20, -32, 41, 32, '#4b317f')
-  box(-13, -32, 24, 32, '#824cc8')
-  for (let x = -24; x <= 16; x += 10) {
-    box(x, -42, 9, 12, ink)
-    box(x + 2, -40, 5, 8, '#9985ae')
-    box(x + 2, -40, 5, 2, '#ebd9ff')
-  }
-  for (const side of [-1, 1]) {
-    const tip = side * 23
-    for (let i = 0; i < 7; i++) {
-      const x = tip + side * (4 - i / 2)
-      box(x - i / 2 - 1, i - 69, i + 3, 2, ink)
-      if (i > 1) box(x - i / 2, i - 69, i, 1, light)
-    }
-    line(tip - 4, -65, -tip - 4, -7, ink, 9)
-    line(tip - 2, -63, -tip - 2, -7, '#98a3cf', 5)
-    line(tip - 2, -63, -tip - 2, -7, '#fffbe9', 2)
-    line(-side * 22 - 2, -23, -side * 10 - 2, -13, ink, 6)
-    line(-side * 22 - 1, -22, -side * 10 - 1, -12, gold, 4)
-    oval(-tip, -4, 4, 4, ink)
-    oval(-tip, -4, 2, 2, gold)
-  }
-  for (let y = 0; y < 11; y++) {
-    const w = 11 - y
-    box(-w, y - 10, w * 2 + 1, 1, gold)
-    box(1 - w, y - 10, w, 1, '#ffeb98')
+// Knock out part of the roofline, following the silhouette of the building.
+function cave(tile: Brush, from: number, to: number, depth: number) {
+  const { width, height } = tile.canvas
+  const { data } = tile.ctx.getImageData(0, 0, width, height)
+  for (let x = from; x < to; x += 5) {
+    let top = 0
+    while (top < height && !data[(top * width + x + 2) * 4 + 3]) top++
+    const bite = depth + (x * 7) % 9
+    if (top + bite < site.y - 12) breakTop(tile, x, [top + bite])
   }
 }
 
-const paint = { barracks, workshop, arsenal }
-
-export function paintOutposts(brush: Brush, rows: Record<Outpost, number>) {
+export function paintOutposts(brush: Brush) {
   const { ctx } = brush
-  for (const kind of outposts) {
-    const v = rows[kind]
-    const tile = pixels(144, 152)
-    const { box } = tile
-    tile.ctx.translate(72, 115)
-    box(-22, -30, 45, 40, ink)
-    for (let j = 0; j < 7; j++) {
-      for (let x = -20; x < 20; x += 10) {
-        box(x, -28 + 5 * j, 9, 4, x >= 10 ? '#977981' : '#d4a47b')
-        box(x, -28 + 5 * j, 9, 1, '#ffda99')
-      }
-    }
-    box(-24, 2, 49, 9, ink)
-    box(-22, 4, 45, 4, '#a28177')
-    box(-22, 4, 29, 3, '#e2c39a')
-    box(-22, 4, 43, 1, light)
-    paint[kind](tile)
-    tile.oval(0, -28, 13, 13, ink)
-    tile.oval(0, -28, 11, 11, gold)
-    tile.ctx.translate(0, -28)
-    emblem(tile, kind)
-    ctx.drawImage(tile.canvas, 0, v)
-    const damaged = paintDamage(ctx, tile.canvas, outpostDamageX, v, [
-      copy => {
-        crack(copy, 56, 95, 1)
-        stones(copy, 61, 124)
+  for (const kind of siteKinds) {
+    const { u, v } = siteFrames(kind)
+    const intact = painters[kind]()
+    const wide = kind === 'manor' || kind === 'abbey' ? 1.5 : kind === 'watchtower' || kind === 'mill' ? 1 : 1.25
+    ctx.drawImage(intact, u, v)
+    const damaged = paintDamage(ctx, intact, u + siteDamageX, v, [
+      tile => {
+        crack(tile, 60, 92, 1)
+        stones(tile, 61, 126)
       },
-      copy => {
-        breakTop(copy, 42, [94, 88, 85, 80])
-        stones(copy, 88, 123)
+      tile => {
+        cave(tile, 76, 104, 7)
+        crack(tile, 84, 96, -1)
+        stones(tile, 90, 124)
       },
-      copy => {
-        breakTop(copy, 84, [82, 87, 94, 97])
-        breakTop(copy, 52, [92, 95, 89])
-        crack(copy, 87, 96, -1)
+      tile => {
+        cave(tile, 34, 72, 13)
+        cave(tile, 82, 94, 6)
+        crack(tile, 70, 98, 1)
       },
     ])
-    paintTowerCollapse(brush, damaged, v, ['#ab8576', '#d2ae89', ...palette[kind]])
     ctx.save()
-    ctx.translate(badge.u + 10, v + 10)
+    ctx.translate(u, 0)
+    paintTowerCollapse(brush, damaged, v, rubble[kind], wide)
+    ctx.restore()
+  }
+
+  for (const kind of badges) {
+    const { u, v } = badgeTile(kind)
+    ctx.save()
+    ctx.translate(u + badgeSize / 2, v + badgeSize / 2)
     emblem(brush, kind)
+    ctx.restore()
+  }
+  brush.box(meterTile.u, meterTile.v, meterTile.width + 2, 6, ink)
+  brush.box(meterTile.u + 1, meterTile.v + 1, meterTile.width, 4, '#593444')
+  brush.box(meterTile.u, meterTile.v + 7, meterTile.width, 4, '#ffb347')
+  brush.box(meterTile.u, meterTile.v + 7, meterTile.width, 1, light)
+
+  for (let d = 0; d < directions; d++) {
+    const angle = d * Math.PI * 2 / directions
+    const dx = Math.cos(angle), dy = Math.sin(angle)
+    ctx.save()
+    ctx.translate(boltTiles.u + (d + .5) * boltTiles.size, boltTiles.v + boltTiles.size / 2)
+    brush.line(-6 * dx - 1, -6 * dy - 1, 5 * dx - 1, 5 * dy - 1, ink, 3)
+    brush.line(-6 * dx, -6 * dy, 5 * dx, 5 * dy, '#f0c993', 1)
+    brush.line(-6 * dx - 1, -6 * dy - 1, -4 * dx - 1, -4 * dy - 1, '#ff3f38', 3)
+    brush.box(5 * dx - 1, 5 * dy - 1, 3, 3, '#f3f7fb')
+    ctx.restore()
+  }
+
+  for (let frame = 0; frame < sailTiles.frames; frame++) {
+    ctx.save()
+    ctx.translate(sailTiles.u + (frame + .5) * sailTiles.size, sailTiles.v + sailTiles.size / 2)
+    paintSails(brush, frame)
+    ctx.restore()
+  }
+
+  // Three puffs climb and thin out over the loop.
+  for (let frame = 0; frame < smoke.frames; frame++) {
+    ctx.save()
+    ctx.translate(smoke.u + (frame + .5) * smoke.size, smoke.v + smoke.height - 5)
+    for (let i = 0; i < 3; i++) {
+      const age = (i + frame / smoke.frames) / 3
+      ctx.globalAlpha = .75 * (1 - age)
+      const x = Math.round(5 * age + 2 * Math.sin(age * 9)), y = -Math.round(28 * age)
+      const r = 2 + Math.round(4 * age)
+      brush.oval(x, y, r, r, '#b9adb5')
+      brush.oval(x - 1, y - 1, r - 1, r - 1, '#f3ece6')
+    }
     ctx.restore()
   }
 
   for (let frame = 0; frame < arrival.frames; frame++) {
     ctx.save()
-    ctx.translate(arrival.u + (frame + .5) * arrival.size, rows.barracks + 64)
+    ctx.translate(arrival.u + (frame + .5) * arrival.size, arrival.v + 64)
     ctx.globalAlpha = 1 - frame / arrival.frames
     for (const side of [-1, 1]) {
       for (let i = 0; i < 5; i++) {

@@ -16,7 +16,8 @@ function interpolate(points: Curve, x: number): number {
 }
 
 const opening = {
-  count: 1, bombardCount: 0, supportCount: 0, wallHp: 0, moat: 0, size: 0, variation: 0, health: 600,
+  count: 1, bombardCount: 0, supportCount: 0, watchCount: 0, hospitalCount: 0, houseCount: 0,
+  wallHp: 0, moat: 0, size: 0, variation: 0, health: 1800,
   guardCount: 0, guardVariation: 0, guardHp: guard.body.maxHp,
   damage: guard.attacks[0].damage, strikeRadius: guard.attacks[0].areaRadius,
 }
@@ -92,10 +93,10 @@ const dimensions: Dimension[] = [
   },
   {
     id: 'wallHp', category: 'defense', from: 3, compatible: guarded,
-    values: { min: 0, max: 48, spread: 4 },
+    values: { min: 0, max: 96, spread: 8 },
     probability: [[3, 1], [5, 1], [6, 0], [7, 1], [8, 0], [9, 0], [10, 1], [11, 0.6], [15, 0.9]],
-    intensity: [[0, 16], [20, 20], [80, 48]],
-    cost: [[0, 0], [48, 4]],
+    intensity: [[0, 32], [20, 40], [80, 96]],
+    cost: [[0, 0], [96, 4]],
   },
   {
     id: 'bombardCount', category: 'defense', from: 4, compatible: s => s.count >= 2,
@@ -119,11 +120,32 @@ const dimensions: Dimension[] = [
     cost: [[0, 0], [2, 1.5]],
   },
   {
-    id: 'health', category: 'objectives', from: 2, compatible: () => true,
-    values: { min: opening.health, max: 1000, spread: 40 },
+    id: 'watchCount', category: 'defense', from: 3, compatible: () => true,
+    values: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    probability: [[3, 1]],
+    intensity: [[0, 0], [15, 1], [30, 2], [40, 3], [60, 5], [80, 8]],
+    cost: [[0, 0], [8, 4]],
+  },
+  {
+    id: 'hospitalCount', category: 'defense', from: 7, compatible: guarded,
+    values: [0, 1],
+    probability: [[7, 1], [8, 0], [9, 0], [10, 0.5], [25, 0.9]],
+    intensity: [[0, 1]],
+    cost: [[0, 0], [1, 0.5]],
+  },
+  {
+    id: 'houseCount', category: 'objectives', from: 2, compatible: () => true,
+    values: [0, 1, 2, 3, 4],
     probability: [[2, 1]],
-    intensity: [[0, opening.health], [50, 850], [70, 900], [80, 1000]],
-    cost: [[opening.health, 0], [1000, 14]],
+    intensity: [[0, 1], [25, 2], [50, 3], [80, 4]],
+    cost: [[0, 0], [4, 1]],
+  },
+  {
+    id: 'health', category: 'objectives', from: 2, compatible: () => true,
+    values: { min: opening.health, max: 3000, spread: 120 },
+    probability: [[2, 1]],
+    intensity: [[0, opening.health], [50, 2550], [70, 2700], [80, 3000]],
+    cost: [[opening.health, 0], [3000, 14]],
   },
 ]
 
@@ -141,7 +163,7 @@ export function resolveSettings(number: number, roll: ReturnType<typeof random>)
     const affordable = interpolate(d.cost.map(([value, cost]) => [cost, value]), remaining)
     const limit = Math.min(affordable, interpolate(d.intensity, target))
     const value = 'max' in d.values
-      ? Math.min(d.values.max, limit) - (d.values.spread ? roll(d.values.spread) : 0)
+      ? Math.min(limit, d.values.max, Math.max(d.values.min, Math.min(d.values.max, limit) - (d.values.spread ? roll(d.values.spread) : 0)))
       : d.values.findLast(v => v <= limit)
     if (value === undefined || ('min' in d.values && value < d.values.min)) {
       throw new RangeError(`No allowed ${d.id} value within level ${number} limit ${limit}`)

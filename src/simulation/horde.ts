@@ -1,10 +1,10 @@
-import { bombard } from '../content/bombard.ts'
+import { createArchery } from './archery.ts'
 import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, trainArmy } from '../progression.ts'
 import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
-  crossingTicks, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, radius, stride, towerRadius, troopSpacing, vanishTicks,
-  type Arrow, type CombatEffect, type Erasure, type GameSnapshot, type GuardSnapshot, type Level, type Point, type Repair,
+  crossingTicks, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, radius, siteSpec, stride, troopSpacing, vanishTicks,
+  type Arrow, type CombatEffect, type Erasure, type GameSnapshot, type GuardSnapshot, type Heal, type Level, type Point, type Repair,
 } from '../world.ts'
 import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
 import { obstruction } from '../terrain.ts'
@@ -14,7 +14,7 @@ import type { SpawnPoint } from './stroke.ts'
 import { createGrid } from './grid.ts'
 import { advanceGuards, createGuards, turns } from './guards.ts'
 import { createPerimeter } from './perimeter.ts'
-import { repairAllowance, repairBuildings, repairInterval } from './support.ts'
+import { healGuards, repairAllowance, repairBuildings, repairInterval } from './support.ts'
 
 // Infantry count consecutive blocked checks. Archers remember when to keep backing up.
 const retreat = -1
@@ -45,15 +45,16 @@ export function createHorde(level: Level, sessionId: number) {
   const repairBudget = buildings.map(repairAllowance)
   const burning = buildings.map(() => 0)
   let repairs: Repair[] = []
+  let heals: Heal[] = []
   const grid = createGrid()
-  const { guards, deploy, fallen } = createGuards(level, hp, grid, clearOfEnemies)
+  const { guards, deploy, fallen, training } = createGuards(level, hp, grid, clearOfEnemies)
   const objectives = [...buildings, ...guards]
   const sizes = [
-    ...level.buildings.map(() => towerRadius),
-    ...level.towers.map(() => bombard.radius),
+    ...buildings.map((_, i) => siteSpec(level, i).radius),
     ...level.guards.map(g => g.creature.body.radius),
   ]
   const battery = createBattery(level, grid)
+  const archery = createArchery(level, hp, wallHp, grid)
   const perimeters = sizes.map(size => createPerimeter(size + radius + infantry.attacks[0].trigger))
   const erasures: Erasure[] = []
   const effects: CombatEffect[] = []
@@ -389,6 +390,7 @@ export function createHorde(level: Level, sessionId: number) {
     impacts.slam += advanceGuards(level, hp, guards, units, grid, clearOfEnemies, visible, hurt, pace)
     const shells = battery.advance(tick, hp, units, hurt)
     impacts.blast += shells
+    archery.advance(tick, units, hurt)
     if (fire) {
       for (let k = 0; k < burning.length; k++) {
         if (!burning[k] || !hp[k]) continue
@@ -524,7 +526,10 @@ export function createHorde(level: Level, sessionId: number) {
     }
     // Resolve support after damage so demolition on a deployment or repair tick wins.
     deploy(tick, units)
-    if (tick % repairInterval === 0) repairs = repairBuildings(level, buildings, hp, repairBudget, tick)
+    if (tick % repairInterval === 0) {
+      repairs = repairBuildings(level, buildings, hp, repairBudget, tick)
+      heals = healGuards(level, hp, guards, tick)
+    }
   }
 
   function snapshot(buffer: ArrayBuffer | undefined): GameSnapshot {
@@ -533,7 +538,7 @@ export function createHorde(level: Level, sessionId: number) {
     storage.set(units)
     return {
       sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: storage.subarray(0, count * stride), count, hits, tick, impacts: { ...impacts },
-      burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, shells: battery.shells.slice(), arrows: arrows.slice(),
+      burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: training(tick), bolts: archery.bolts.slice(), shells: battery.shells.slice(), arrows: arrows.slice(),
       effects: effects.slice(), erasures: erasures.slice(), guards: guards.map(g => ({ ...g })),
       deaths: deaths.slice(0, deathLength), casualties, rosterRevision,
     }

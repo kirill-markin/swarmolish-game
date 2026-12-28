@@ -16,10 +16,11 @@ function advance(horde, ticks) {
 
 test('bombards cover the lanes between keeps after the first siege', () => {
   for (const seed of [0, 42, 123, 0xffffffff]) {
-    assert.equal(generateLevel(seed, 3).towers.length, 0)
+    const bombards = n => generateLevel(seed, n).towers.filter(t => !t.kind)
+    assert.equal(bombards(3).length, 0)
     const lesson = generateLevel(seed, 4)
     const [tower] = lesson.towers
-    assert.equal(lesson.towers.length, 1)
+    assert.equal(bombards(4).length, 1)
     assert.equal(tower.kind, undefined)
     assert.ok(Math.abs(tower.y) + bombard.range <= lesson.height / 2)
     const wave = createHorde(lesson, 1)
@@ -29,7 +30,7 @@ test('bombards cover the lanes between keeps after the first siege', () => {
     }
     assert.equal(wave.snapshot().count, 24)
     assert.deepEqual(advance(wave, 1).shells, [])
-    assert.equal(generateLevel(seed, 6).towers.length, 0)
+    assert.equal(bombards(6).length, 0)
     const level = generateLevel(seed, 25)
     const battery = level.towers.filter(t => !t.kind)
     assert.equal(battery.length, 2)

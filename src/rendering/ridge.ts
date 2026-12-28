@@ -1,6 +1,6 @@
 import { biomeFor } from '../content/biomes.ts'
 import { ground } from '../content/ground.ts'
-import { landscapeHeight as ridgeHeight } from './landscape-layout.ts'
+import { ridgeHeight } from './landscape-layout.ts'
 import { basaltRim } from './inferno.ts'
 import type { Level } from '../world.ts'
 import { contour } from '../contour.ts'

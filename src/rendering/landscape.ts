@@ -1,6 +1,7 @@
 import { needles } from './inferno.ts'
 import { center } from '../terrain.ts'
 import { projection, type Level } from '../world.ts'
+import type { HillColumn } from './relief.ts'
 import type { Grain } from './contour.ts'
 import { ridge, ridgeHeight } from './ridge.ts'
 import { abilityY } from './sheet.ts'
@@ -52,7 +53,7 @@ export function paintLandmarks(brush: Ink) {
   }
 }
 
-export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grain) {
+export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grain, columns: HillColumn[]) {
   const { canvas, ctx } = brush
   const { width, height, terrain } = level
   const cx = canvas.width / 2, cy = canvas.height / 2
@@ -64,6 +65,14 @@ export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grai
     const { u } = trees[(radius - 8) * variants + roll(variants)]
     brush.oval(x + castX(radius), y + castY(radius), radius + 2, Math.ceil(radius / 2), shadowInk + '61')
     landmarks.push({ x: x - cx, y: y - cy, u, v, ...treeTile })
+  }
+  // Scenery shadows belong on the low ground, including those of the border forest.
+  ctx.save()
+  if (columns.length) {
+    ctx.beginPath()
+    ctx.rect(0, 0, canvas.width, canvas.height)
+    for (const { x, top, bottom } of columns) ctx.rect(cx + x, cy + top, 1, bottom - top)
+    ctx.clip('evenodd')
   }
   let range: ReturnType<typeof ridge>
   if (terrain) {
@@ -83,6 +92,7 @@ export function paintLandscape(brush: Ink, level: Level, roll: Roll, noise: Grai
       plant(cx + x + roll(7) - 3, cy + y + roll(6), 11 + roll(7))
     }
   }
+  ctx.restore()
   for (const [dx, dy] of [[cx, 0], [-cx, 0], [0, cy], [0, -cy]]) {
     const fade = ctx.createLinearGradient(cx, cy, cx + dx, cy + dy)
     fade.addColorStop(1 - forestFade / Math.abs(dx || dy), edge + '00')

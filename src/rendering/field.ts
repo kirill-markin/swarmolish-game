@@ -2,10 +2,12 @@ import { castX, castY, shadowInk } from './lighting.ts'
 import { extent, moatGeometry, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
 import { projection, type Level, type View } from '../world.ts'
+import { grain, paint, type Grain } from './contour.ts'
+import { waterColor } from './relief.ts'
 import { paintLandscape } from './landscape.ts'
 import { cellAt, trailDistances, trailWidth } from '../terrain.ts'
 
-function paintMoat({ box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>) {
+function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain) {
   const row = (y: number) => Math.round(cy + y * projection)
   const channels = moat.water.map(({ left, right, top, bottom }) => ({
     x: cx + left, y: row(top), width: right - left, height: row(bottom) - row(top),
@@ -14,20 +16,19 @@ function paintMoat({ box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: M
     box(x - 2, y - 2, width + 4, height + 5, '#634634')
     box(x - 1, y - 1, width + 2, height + 3, '#ae763d')
   }
-  for (const { x, y, width, height } of channels) box(x, y, width, height, '#174861')
+  const wet = (px: number, py: number) => channels.some(({ x, y, width, height }) =>
+    px >= x && px < x + width && py >= y && py < y + height)
   for (const { x, y, width, height } of channels) {
-    if (height > width) {
-      // Join the side channels across the shadows at the two bends.
-      box(x + 1, y - 2, width - 2, height + 5, '#248bae')
-    } else {
-      box(x + 1, y + 3, width - 2, height - 4, '#248bae')
-      box(x + 1, y + height - 2, width - 2, 1, '#7ce4d6')
+    const surface = ctx.createImageData(width, height)
+    for (let j = 0; j < height; j++) {
+      for (let i = 0; i < width; i++) {
+        const px = x + i, py = y + j
+        let d = 1
+        while (d < 14 && wet(px + d, py) && wet(px - d, py) && wet(px, py - d) && wet(px, py + d)) d++
+        paint(surface, i, j, waterColor(px, py, d * 1.65, wet(px, py - 4) ? 1 : -4, noise))
+      }
     }
-    for (let i = 0; i < width * height / 24; i++) {
-      const px = x + 2 + rand(width - 10), py = y + 4 + rand(height - 7)
-      box(px, py, 3 + rand(6), 1, rand(2) ? '#1e709d' : '#3ab9c5')
-      if (!rand(5)) box(px + 2, py - 1, 3, 1, '#a3f6e1')
-    }
+    ctx.putImageData(surface, x, y)
   }
 
   const { left, right, top, bottom } = moat.bridge
@@ -115,13 +116,14 @@ export function field(level: Level) {
       }
     }
   }
-  const landmarks = paintLandscape(brush, level, rand)
+  const noise = grain(seed)
+  const landscape = paintLandscape(brush, level, rand, noise)
   if (fort) {
     const keep = level.buildings[fort.keep]
     const halfHeight = Math.round(extent * projection)
     box(cx + keep.x - extent, cy + keep.y * projection - halfHeight, 2 * extent, 2 * halfHeight, '#7b412853')
     const moat = moatGeometry(fort, level.buildings[fort.keep])
-    if (moat) paintMoat(brush, view, moat, rand)
+    if (moat) paintMoat(brush, view, moat, rand, noise)
   }
-  return { canvas, landmarks }
+  return { canvas, ...landscape }
 }

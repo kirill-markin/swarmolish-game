@@ -1,4 +1,5 @@
-import { lands, races } from './content/races.ts'
+import { biomeFor } from './content/biomes.ts'
+import { races } from './content/races.ts'
 import { frontier, rowHeight, spacing, type Kingdom, type Location } from './generation/campaign.ts'
 import { bindAtlas, type AtlasView } from './input/atlas.ts'
 import { landscape } from './rendering/atlas.ts'
@@ -45,7 +46,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     button.dataset.site = String(site.id)
     button.dataset.difficulty = String(site.difficulty)
     const state = taken ? 'In your kingdom' : open ? 'Attack' : 'Capture a neighbor by road'
-    const detail = site.name + ' · ' + site.kind + ' · Difficulty ' + site.difficulty + ' · ' + races[site.race].name + ' · ' + lands[site.biome]
+    const detail = site.name + ' · ' + site.kind + ' · Difficulty ' + site.difficulty + ' · ' + races[site.race].name + ' · ' + biomeFor(site.biome).name
     button.ariaLabel = detail + ' · ' + state
     if (!open) {
       button.ariaDisabled = 'true'

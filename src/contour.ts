@@ -1,3 +1,4 @@
+import { ground } from './content/ground.ts'
 import { center, tile, type Ground } from './terrain.ts'
 import { projection, type Level } from './world.ts'
 
@@ -46,8 +47,8 @@ export const rise = 14
 export const lip = 3
 
 export function hillContour(level: Level) {
-  const hill = contour(level, ['high', 'cliff'])
-  const ramp = contour(level, ['slope'])
+  const hill = contour(level, [ground.high, ground.cliff])
+  const ramp = contour(level, [ground.slope])
   const depth = (x: number, y: number) =>
     Math.max(hill.depth(x, y), Math.min(hill.depth(x, y + rise), -ramp.depth(x, y + rise / 2)))
   // Only the near face and the tapered sides expose rock.

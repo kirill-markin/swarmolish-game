@@ -1,3 +1,4 @@
+import { ground } from '../content/ground.ts'
 import { bothElevations, cellAt, center, elevations, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, obstruction } from '../terrain.ts'
 import { radius, type Level, type Point } from '../world.ts'
 
@@ -85,9 +86,9 @@ function terrainRoutes(level: Level, points: readonly Point[] | undefined, clear
     }
     let cells = footprints.get(size)
     if (!cells) {
-      cells = size <= radius && !geometry ? terrain.cells : terrain.cells.map((ground, i) => {
+      cells = size <= radius && !geometry ? terrain.cells : terrain.cells.map((cell, i) => {
         const { x, y } = points[i]
-        return obstruction(level, x, y, size) || geometry?.blocked(x, y, size) ? 'mountain' : ground
+        return obstruction(level, x, y, size) || geometry?.blocked(x, y, size) ? ground.mountain : cell
       })
       footprints.set(size, cells)
     }

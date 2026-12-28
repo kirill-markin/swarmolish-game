@@ -1,4 +1,5 @@
-import type { Biome, Race } from './content/races.ts'
+import type { Biome } from './content/biomes.ts'
+import type { Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Spell } from './progression.ts'
 import type { Fort } from './fort.ts'

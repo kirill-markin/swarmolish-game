@@ -21,7 +21,9 @@ Near the grassland–inferno boundary, riverbanks, lake shores, rock and forest 
 
 Campaign battles take the defending faction and biome from the settlement. For standalone generator calls, Humans defend grassland on difficulties 1–2 and 6–8. Demons defend the inferno on difficulties 3–5. From difficulty 9 the seed chooses the occupants, with a one-in-five chance of fighting on the other faction's land. Later waves can open with a small secondary hut.
 
-The [terrain generator](../src/generation/terrain.ts) bends lava into channels where grassland has lakes. Lava and basalt needles use the same movement and brush rules as water and trees. Thin glowing cracks in the ash are walkable. A moat follows the land, while walls and gateposts follow the occupants.
+[Biome profiles](../src/content/biomes.ts) supply the world climate bands, settlement names and default occupants. The world map uses the same climate classifier as settlements. A biome selects battlefield landmarks, ground types and art recipes. Grassland uses lakes and the Inferno uses channels. A moat follows the land, while walls and gateposts follow the occupants.
+
+Keep biome IDs and [ground IDs](../src/content/ground.ts) permanent. Ground definitions assign movement independently of art. Water and lava share the same obstruction rule, as do trees and basalt needles.
 
 ## Battlefield
 

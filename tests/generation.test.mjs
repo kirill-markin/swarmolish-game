@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { biomeId } from '../src/content/biomes.ts'
 import { outpostSpec, outposts, recruitAt } from '../src/content/buildings.ts'
 import { infantry } from '../src/content/creatures.ts'
+import { grounds } from '../src/content/ground.ts'
 import { unitFor, unitOrder } from '../src/content/units.ts'
 import { enclose, moatGeometry, span } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
@@ -38,7 +40,7 @@ test('the opening isolates each new defense before combining them at the peaks',
 })
 
 test('both factions upgrade watchtowers and ramparts without closing the gate', () => {
-  for (const [race, biome] of [['humans', 'grassland'], ['demons', 'inferno']]) {
+  for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
     const levels = [3, 5, 15].map(n => generateLevel(42, n, { race, biome }))
     const watchtowers = levels.map(level => level.towers.find(t => t.kind === 'watchtower'))
     assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [['wood', 1024], ['brick', 1152], ['stone', 1280]])
@@ -63,23 +65,28 @@ test('both factions upgrade watchtowers and ramparts without closing the gate', 
 })
 
 test('homelands introduce both races before seeded excursions in both directions', () => {
-  const setting = level => [level.race, level.biome].join('/')
+  const { grassland, inferno } = biomeId
+  const setting = ({ race, biome }) => [race, biome]
   const opening = [1, 3, 5, 6].map(n => setting(generateLevel(42, n)))
-  assert.deepEqual(opening, ['humans/grassland', 'demons/inferno', 'demons/inferno', 'humans/grassland'])
-  const late = new Set(Array.from({ length: 40 }, (_, i) => setting(generateLevel(42, 11 + i))))
-  assert.deepEqual(late, new Set(['humans/grassland', 'humans/inferno', 'demons/grassland', 'demons/inferno']))
+  assert.deepEqual(opening, [['humans', grassland], ['demons', inferno], ['demons', inferno], ['humans', grassland]])
+  const late = new Set(Array.from({ length: 40 }, (_, i) => JSON.stringify(setting(generateLevel(42, 11 + i)))))
+  const expected = ['humans', 'demons'].flatMap(race => [grassland, inferno].map(biome => JSON.stringify([race, biome])))
+  assert.deepEqual(late, new Set(expected))
 })
 
 test('changing occupants keeps terrain and sites fixed, changing land keeps the army and roads', () => {
   const demons = generateLevel(42, 5)
-  const humans = generateLevel(42, 5, { race: 'humans', biome: 'inferno' })
-  const away = generateLevel(42, 5, { race: 'demons', biome: 'grassland' })
+  const humans = generateLevel(42, 5, { race: 'humans', biome: biomeId.inferno })
+  const away = generateLevel(42, 5, { race: 'demons', biome: biomeId.grassland })
+  const home = generateLevel(42, 5, { race: 'humans', biome: biomeId.grassland })
+  assert.deepEqual(home.terrain, away.terrain)
   assert.deepEqual(demons.terrain, humans.terrain)
   assert.deepEqual(demons.buildings, humans.buildings)
   assert.deepEqual(demons.towers, humans.towers)
   assert.deepEqual(demons.guards, away.guards)
   assert.deepEqual(demons.terrain.trail, away.terrain.trail)
-  assert.notDeepEqual(demons.terrain.cells, away.terrain.cells)
+  const roles = level => level.terrain.cells.map(cell => grounds[cell].sketch)
+  assert.notDeepEqual(roles(demons), roles(away))
   for (const level of [humans, demons]) {
     const [elite, veteran, recruit] = level.guards.map(g => g.creature)
     assert.deepEqual([elite.appearance.tier, veteran.appearance.tier, recruit.appearance.tier], [2, 1, 0])
@@ -113,7 +120,7 @@ test('generated bridges and dry flanks accept infantry', () => {
 })
 
 test('generated sites field the entire shared roster for either faction', () => {
-  for (const [race, biome] of [['humans', 'grassland'], ['demons', 'inferno']]) {
+  for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
     const seen = new Set()
     for (const n of [2, 5, 6, 7, 8, 9, 11, 13, 14, 16, 17, 21, 22, 24]) {
       const level = generateLevel(0, n, { race, biome })

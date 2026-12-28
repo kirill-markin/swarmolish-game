@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { biomeFor } from '../src/content/biomes.ts'
+import { ground } from '../src/content/ground.ts'
 import { guard, infantry, troop } from '../src/content/creatures.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { cellAt, center, obstruction, tile, walkable } from '../src/terrain.ts'
+import { cellAt, center, obstruction, routes, tile, walkable } from '../src/terrain.ts'
 import { radius } from '../src/world.ts'
 
 test('seeded landscapes keep objectives clear and reject obstructed and off-map spawns', () => {
@@ -12,7 +14,8 @@ test('seeded landscapes keep objectives clear and reject obstructed and off-map 
       const level = generateLevel(seed, number)
       const { cells } = level.terrain
       const battle = createHorde(level, 1)
-      for (const kind of ['tree', 'water', 'ravine', 'cliff', 'mountain']) {
+      const { wooded, liquid } = biomeFor(level.biome).landscape
+      for (const kind of [wooded, liquid, ground.ravine, ground.cliff, ground.mountain]) {
         assert.ok(cells.includes(kind))
         battle.spawn(center(level, cells.indexOf(kind)))
       }
@@ -46,7 +49,7 @@ test('the brush can place troops on the flat crest without straddling a drop', (
       assert.equal(frame.data[5], unit)
     }
   }
-  assert.equal(obstruction(level, -234, 36, radius), 'cliff')
+  assert.equal(obstruction(level, -234, 36, radius), ground.cliff)
 })
 
 test('infantry leave the high ground through a slope and reach the keep', () => {
@@ -55,7 +58,7 @@ test('infantry leave the high ground through a slope and reach the keep', () => 
     const level = { ...generated, buildings: generated.buildings.map(b => ({ ...b, garrison: undefined })) }
     const { cells } = level.terrain
     const battle = createHorde(level, seed)
-    const high = cells.indexOf('high')
+    const high = cells.indexOf(ground.high)
     assert.ok(high >= 0)
     battle.spawn(center(level, high))
     let frame = battle.snapshot()
@@ -64,8 +67,8 @@ test('infantry leave the high ground through a slope and reach the keep', () => 
       const [x, y] = frame.data
       assert.equal(obstruction(level, x, y, radius), undefined)
       const kind = cells[cellAt(level, x, y)]
-      if (kind === 'slope') descended = true
-      if (kind === 'grass') assert.ok(descended)
+      if (kind === ground.slope) descended = true
+      if (kind === ground.grass) assert.ok(descended)
       battle.advance()
       frame = battle.snapshot(frame.data.buffer)
     }
@@ -75,9 +78,9 @@ test('infantry leave the high ground through a slope and reach the keep', () => 
 
 test('both troop types detour around a long barrier without clipping corners', () => {
   const width = 32 * tile, height = 30 * tile
-  for (const kind of ['tree', 'water', 'ravine', 'cliff', 'mountain']) {
+  for (const kind of [ground.tree, ground.water, ground.lava, ground.ravine, ground.cliff, ground.mountain]) {
     const cells = Array.from({ length: 32 * 30 }, (_, i) =>
-      i % 32 === 12 && i >= 32 * 4 && i < 32 * 26 ? kind : 'grass')
+      i % 32 === 12 && i >= 32 * 4 && i < 32 * 26 ? kind : ground.grass)
     const level = { ...generateLevel(0, 1), width, height, terrain: { cells, trail: [] }, buildings: [{ x: 108, y: 0, maxHp: 1 }] }
     for (const unit of [troop.infantry, troop.archer]) {
       const battle = createHorde(level, 1)
@@ -96,9 +99,14 @@ test('both troop types detour around a long barrier without clipping corners', (
   }
 })
 
+test('routing across a compact grid treats off-grid shoulders as blocked', () => {
+  const cells = Array(4).fill(ground.grass)
+  assert.ok(routes(2, cells, 0).every(next => next >= 0))
+})
+
 test('a trail speeds up the attacking soldier and pursuing guard', () => {
   const base = generateLevel(0, 1)
-  const cells = base.terrain.cells.map(() => 'grass')
+  const cells = base.terrain.cells.map(() => ground.grass)
   const guards = [{ x: 100, y: 0, creature: guard }]
   for (const trail of [[], [{ x: 100, y: 0 }, { x: 174, y: 0 }]]) {
     const battle = createHorde({ ...base, guards, terrain: { cells, trail } }, 1)

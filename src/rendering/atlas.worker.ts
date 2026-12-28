@@ -1,3 +1,4 @@
+import { biomeFor, type BiomeProfile } from '../content/biomes.ts'
 import { createKingdom } from '../generation/campaign.ts'
 import type { Tile } from './atlas.ts'
 import { atlasGround, fringe, maxRise } from './atlas-ground.ts'
@@ -5,7 +6,7 @@ import { grain, paint } from './contour.ts'
 import { paintPine } from './foliage.ts'
 import { brushes, random } from './pixels.ts'
 
-function scenery(size: number, inferno: boolean, lean: number) {
+function scenery(size: number, art: BiomeProfile['atlas']['scenery'], lean: number) {
   const sprite = new OffscreenCanvas(24, 26)
   const ctx = sprite.getContext('2d')
   if (!ctx) throw new Error('World map requires an OffscreenCanvas 2D context')
@@ -13,7 +14,7 @@ function scenery(size: number, inferno: boolean, lean: number) {
   const { box, oval } = brush
   oval(15, 23, size + 1, 2, '#29273155')
   oval(13, 23, size - 1, 1, '#26243488')
-  if (inferno) {
+  if (art === 'spire') {
     for (const [x, h] of [[15, size + 3], [8, size + 1], [11, size * 2 + 1]]) {
       for (let i = 0; i < h; i++) {
         const w = 1 + Math.floor(i / 4)
@@ -47,8 +48,10 @@ function drawScenery(image: ImageData, depth: Int16Array, sprite: ImageData, x: 
 function painter(seed: number) {
   const world = createKingdom(seed)
   const noise = grain(seed)
-  const pines = [4, 5, 6, 7].flatMap(size => [-1, 1].map(lean => scenery(size, false, lean)))
-  const spires = [3, 4, 5, 6].map(size => scenery(size, true, 0))
+  const spritesByArt = {
+    pine: [4, 5, 6, 7].flatMap(size => [-1, 1].map(lean => scenery(size, 'pine', lean))),
+    spire: [3, 4, 5, 6].map(size => scenery(size, 'spire', 0)),
+  }
   return (tile: Tile) => {
     const { left, top, size } = tile
     const canvas = new OffscreenCanvas(size, size)
@@ -83,7 +86,7 @@ function painter(seed: number) {
         const px = x + roll(8), py = y + roll(8)
         if (py < top - 3 || !ground.dry(px, py) || !ground.open(px, py) || ground.rise(px, py) > 15) continue
         if (ground.forest(px, py) < .13 + roll(15) / 100 || !roll(4)) continue
-        const sprites = ground.inferno(px, py) ? spires : pines
+        const sprites = spritesByArt[biomeFor(ground.biome(px, py)).atlas.scenery]
         plants.push({ px, py, sprite: sprites[roll(sprites.length)] })
       }
       for (const { px, py, sprite } of plants.sort((a, b) => a.py - b.py)) {

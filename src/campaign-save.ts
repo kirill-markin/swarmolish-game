@@ -3,7 +3,7 @@ import type { Race } from './content/races.ts'
 import { unit } from './content/units.ts'
 import { latestLayout, type CampaignLayout, type Location } from './generation/campaign-base.ts'
 import { clearLegacyLesson, legacyLineDrawn } from './lesson.ts'
-import { plans, upgradeCost, upgradeTree, type Reward, type Rewards, type TreeNode } from './progression.ts'
+import { plans, siegeRecruit, upgradeCost, upgradeTree, type Reward, type Rewards, type TreeNode } from './progression.ts'
 
 type Settlement = Pick<Location, 'col' | 'row'>
 export type CampaignProgress = Readonly<{
@@ -104,7 +104,7 @@ function availableReward(node: TreeNode, value: Record<string, unknown>): Reward
   }
 }
 
-function decode(value: unknown): Save {
+export function decodeCampaignSave(value: unknown): Save {
   if (!object(value)) invalidSave()
   const { seed, points, race, lineDrawn, runId, revision } = value
   const legacy = value.version === 1
@@ -137,22 +137,25 @@ function decode(value: unknown): Save {
       rewards.push({ kind: 'unit', troop: unit.infantry })
       candidate = { kind: 'unit', troop: unit.archer }
     }
-    const reward = availableReward(upgradeTree(plans[race], rewards, upgradeCost), candidate)
+    // A milestone recruit can precede its purchase prerequisite in older campaigns.
+    const earned = candidate.kind === 'unit' && candidate.troop === unit.engineer ? siegeRecruit(owned.length, rewards) : undefined
+    const reward = earned ?? availableReward(upgradeTree(plans[race], rewards, upgradeCost), candidate)
     if (!reward) invalidSave()
     rewards.push(reward)
   }
+  const earned = siegeRecruit(owned.length, rewards)
   return {
     version, runId, revision, seed, layout,
     points: legacy && captured.has('0,0') && !rewards.length ? Math.min(Number.MAX_SAFE_INTEGER, points + upgradeCost) : points,
     // V1 initialized Humans at the capital before the player took any action.
     race: legacy && race === 'humans' && revision === 0 && opening && !lineDrawn ? null : race,
-    playerColor: playerColor(value.playerColor), owned, lastVictory, battle, lineDrawn, rewards,
+    playerColor: playerColor(value.playerColor), owned, lastVictory, battle, lineDrawn, rewards: earned ? [...rewards, earned] : rewards,
   }
 }
 
 function readSave(value: unknown): Save | InvalidCampaignSave {
   try {
-    return decode(value)
+    return decodeCampaignSave(value)
   } catch (error) {
     if (error instanceof InvalidCampaignSave) return error
     throw error
@@ -210,7 +213,8 @@ export async function openCampaign(seed: number) {
   const { initial, migratedLesson } = await transaction(db, (store, record) => {
     if (record) {
       const initial = readSave(record.value)
-      if (!(initial instanceof InvalidCampaignSave) && record.value.version !== version) record.update(initial)
+      if (!(initial instanceof InvalidCampaignSave)
+        && (record.value.version !== version || record.value.rewards.length !== initial.rewards.length)) record.update(initial)
       return { initial, migratedLesson: false }
     }
     const first = newRun(freshCampaign(seed, legacyLineDrawn()))

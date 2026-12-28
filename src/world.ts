@@ -120,6 +120,7 @@ export const deathTicks = 18
 export const vanishTicks = 18
 export const effectTicks = 12
 export const damageTicks = 20
+export const deflectionTicks = 12
 
 export type Damage = Readonly<Point & {
   tick: number
@@ -133,6 +134,7 @@ export function unitElevation(movement: Movement | undefined, airborne: boolean 
 }
 export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers', tick: number }>
 
+export type Deflection = Readonly<Point & { tick: number, ricochet?: number }>
 export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction }>
 export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, impact: number }>
@@ -179,6 +181,7 @@ export type GameSnapshot = Snapshot & {
   bolts: readonly Bolt[] // Enemy arrows, earliest impact first.
   effects: readonly CombatEffect[]
   damage: readonly Damage[]
+  deflections?: readonly Deflection[]
   shells: readonly Shell[]
   casualties: number // Troops lost since load.
   rosterRevision: number // Advance on troop removal, even if a spawn restores count.

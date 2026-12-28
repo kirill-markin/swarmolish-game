@@ -13,7 +13,7 @@ import {
 import { reach, shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { archer, defenderUnit, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
-import { deathPoseStride, deathStride, deathTicks, effectTicks, fortMaterial, guardStrike, isVictory, passingPosition, projection, siteMaterial, siteSpec, stepMs, stride, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, fortMaterial, guardStrike, isVictory, passingPosition, projection, siteMaterial, siteSpec, stepMs, stride, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { directions, idleFrame, movementFrame, tile } from './troop.ts'
 import { bar, impact, flame, guardBar, keepFrames, towerBar } from './soldier.ts'
 import { damageStage, debris, embers, towerFrames } from './damage.ts'
@@ -568,7 +568,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const bodies = count + guards.length + fatalities + erasures.length
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
-    const actorLimit = bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + 5 * sites.length
+    const deflections = now.deflections ?? []
+    const actorLimit = 2 * deflections.length + bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + 5 * sites.length
     const digits = now.damage.reduce((sum, hit) => sum + String(hit.amount).length, 0)
     const capacity = scenery + (columns.length + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
       + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + digits + 2) * 8
@@ -884,6 +885,20 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const { u, v } = pulseTile(effect.kind, frame)
       const x = Math.round(view.cx + effect.x), y = Math.round(view.cy + effect.y * projection)
       actor(x - pulse.size / 2, y - pulse.feet, u, abilityY + v, pulse.size, pulse.size, y, untinted)
+    }
+    const blocked = pulseTile('shields', 1)
+    for (const hit of deflections) {
+      const elapsed = now.tick + extraTicks - hit.tick
+      if (elapsed >= deflectionTicks) continue
+      const x = view.cx + hit.x, y = view.cy + hit.y * projection
+      actor(Math.round(x) - pulse.size / 2, Math.round(y) - pulse.feet, blocked.u, abilityY + blocked.v, pulse.size, pulse.size, y, untinted)
+      const age = elapsed + alpha
+      if (reducedMotion.matches || hit.ricochet === undefined || age >= deflectionTicks) continue
+      const dx = Math.cos(hit.ricochet), dy = Math.sin(hit.ricochet) * projection
+      const feet = y + 2 * age * dy
+      const lift = 9 + 3 * age * (1 - age / deflectionTicks)
+      const u = direction(Math.atan2(dy, dx)) * arrowSize
+      actor(Math.round(x + 2 * age * dx) - 8, Math.round(feet - lift) - 8, u, arrowY, arrowSize, arrowSize, feet)
     }
     // Walk the linked lists backwards into the upload buffer to preserve ties.
     used += queued * 8

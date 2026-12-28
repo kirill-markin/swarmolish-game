@@ -39,12 +39,12 @@ test('the opening isolates each new defense before combining them at the peaks',
 
 test('both factions upgrade watchtowers and ramparts without closing the gate', () => {
   for (const [race, biome] of [['humans', 'grassland'], ['demons', 'inferno']]) {
-    const levels = [3, 5, 15].map(n => generateLevel(42, n, { race, biome }))
+    const levels = [3, 5, 7, 15].map(n => generateLevel(42, n, { race, biome }))
     const watchtowers = levels.map(level => level.towers.find(t => t.kind === 'watchtower'))
-    assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [['wood', 1024], ['brick', 1152], ['stone', 1280]])
-    assert.deepEqual(levels.map(({ buildings, fort }) => buildings[fort.keep].material), ['wood', 'stone', 'stone'])
-    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'rampart')), ['wood', 'brick', 'stone'])
-    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'gate')), ['wood', 'wood', 'stone'])
+    assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [['wood', 1024], ['wood', 1024], ['brick', 1152], ['stone', 1280]])
+    assert.deepEqual(levels.map(({ buildings, fort }) => buildings[fort.keep].material), ['wood', 'wood', 'stone', 'stone'])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'rampart')), ['wood', 'brick', 'brick', 'stone'])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'gate')), ['wood', 'wood', 'brick', 'stone'])
     for (const { buildings, fort } of levels) {
       const keep = buildings[fort.keep]
       const old = enclose(keep, fort.keep, fort.gate.x - keep.x, fort.maxHp)

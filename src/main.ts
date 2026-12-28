@@ -1,5 +1,5 @@
 import { lands, races, type Race } from './content/races.ts'
-import { adjustDebugPoints, armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
+import { adjustDebugPoints, armyFor, hasPurchases, plans, siegeRecruit, victoryPoints, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
 import { createWarmUp, type Calm } from './warm-up.ts'
 import type { BattleOutcome } from './battle-result.ts'
@@ -614,7 +614,7 @@ async function train(destination: Location | undefined) {
   hideFailedLoad()
   if (destination) warmUp.restart(calm => prepareBattle(destination, faction, calm))
   const request = beginRequest()
-  const factions = rewards.length ? [faction] : Object.keys(races) as Race[]
+  const factions = hasPurchases(rewards) ? [faction] : Object.keys(races) as Race[]
   const art = await Promise.all([
     upgradesScreen(),
     Promise.all(factions.map(async id => [id, await loadPortraits(id)] as const)),
@@ -630,7 +630,7 @@ async function train(destination: Location | undefined) {
   cancelRequest()
   const expedition = destination && {
     destination,
-    start: () => { if (race) void startBattle(destination, race) },
+    start: (chosen: Race) => { void startBattle(destination, chosen) },
   }
   showTree(expedition, faction, rewards, upgradePoints, new Map(portraits), (faction, purchased, balance) => {
     race = faction
@@ -687,11 +687,14 @@ async function showResult(result: BattleOutcome) {
   if (!screen) return
   const won = result === 'victory'
   const points = won ? victoryPoints(site, owned) : 0
+  const recruit = points ? siegeRecruit(owned.size + 1, rewards) : undefined
+  const recruitName = recruit && unitFor(army.playerRace, recruit.troop).name
   const seconds = Math.floor((current?.tick ?? 0) * stepMs / 1000)
-  screen.showBattleResult(site.name, result, points, seconds, current, reset, () => {
+  screen.showBattleResult(site.name, result, points, recruitName, seconds, current, reset, () => {
     if (won) {
       owned.set(site.id, site)
       upgradePoints += points
+      if (recruit) rewards = [...rewards, recruit]
       lastVictory = site
     }
     outcome = undefined

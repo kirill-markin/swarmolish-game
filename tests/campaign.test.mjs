@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { decodeCampaignSave, freshCampaign, InvalidCampaignSave } from '../src/campaign-save.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { battleBearings, battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
 import { createOpening } from '../src/generation/campaign-base.ts'
 import { along, district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
 import { zoomAt } from '../src/input/atlas.ts'
-import { adjustDebugPoints, armyFor, plans, prepareArmy, victoryPoints } from '../src/progression.ts'
+import { adjustDebugPoints, armyFor, expeditionReady, hasPurchases, plans, prepareArmy, siegeRecruit, upgradeTree, victoryPoints } from '../src/progression.ts'
 import { atlasGround } from '../src/rendering/atlas-ground.ts'
 import { routes } from '../src/rendering/campaign.ts'
 import { grain } from '../src/rendering/contour.ts'
@@ -33,6 +34,84 @@ test('a single route through five battles opens into a choice of roads', () => {
     assert.ok(!expanded.has(next.id))
     for (const id of open) assert.ok(expanded.has(id))
   }
+})
+
+test('the fifth capture earns a siege recruit for free and keeps earlier purchases available', () => {
+  const opening = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
+  const engineer = { kind: 'unit', troop: unit.engineer }
+  assert.equal(siegeRecruit(4, opening), undefined)
+  assert.deepEqual(siegeRecruit(5, opening), engineer)
+  assert.equal(siegeRecruit(5, [...opening, engineer]), undefined)
+  assert.equal(siegeRecruit(6, [...opening, engineer]), undefined)
+  for (const plan of Object.values(plans)) {
+    assert.equal(expeditionReady(armyFor(plan, opening.slice(0, 1)).roster), false)
+    assert.equal(expeditionReady(armyFor(plan, opening).roster), true)
+    const bought = prepareArmy(plan, opening, 1, [engineer])
+    assert.deepEqual(bought.selected, [engineer])
+    assert.equal(bought.remaining, 0)
+    assert.equal(siegeRecruit(5, bought.draft), undefined)
+  }
+})
+
+test('old saves earn the same siege recruit with zero points and retain the unfinished battle', () => {
+  const seed = 1
+  const coordinates = ({ col, row }) => ({ col, row })
+  const engineer = { kind: 'unit', troop: unit.engineer }
+  for (const [version, layout, race] of [[2, 1, 'humans'], [3, 1, 'demons'], [3, 2, 'humans'], [3, 2, 'demons']]) {
+    const world = createKingdom(seed, layout)
+    const owned = world.trail.map(coordinates)
+    const castle = world.trail.at(-1)
+    const checkpoint = world.roads(castle).map(({ a, b }) => a.id === castle.id ? b : a)
+      .find(site => site.difficulty > 5)
+    assert.ok(checkpoint)
+    const battle = coordinates(checkpoint)
+    const ranged = race === 'humans' ? ['fireArrows'] : ['multishot', 'fireArrows']
+    const purchases = [
+      ...[unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop })),
+      ...ranged.map(id => ({ kind: 'ability', id })),
+      ...Array.from({ length: 4 - ranged.length }, () => ({ kind: 'training', id: 'volley' })),
+    ]
+    const save = {
+      ...freshCampaign(seed, true), version, layout, runId: 'old-campaign', revision: 14,
+      race, owned, lastVictory: owned.at(-1), battle, rewards: purchases,
+    }
+    const restored = decodeCampaignSave(save)
+    assert.deepEqual(restored, { ...save, version: 3, rewards: [...purchases, engineer] })
+    assert.deepEqual(decodeCampaignSave(restored), restored)
+
+    const plan = plans[race]
+    assert.ok(armyFor(plan, restored.rewards).roster.includes(unit.engineer))
+    const bow = upgradeTree(plan, restored.rewards, restored.points).children[0].children[0]
+    const node = bow.children.find(node => node.reward.troop === unit.engineer)
+    assert.equal(node.rank, 1)
+    assert.equal(node.available, false)
+  }
+})
+
+test('restoring an earned siege recruit works before its purchase prerequisite is learned', () => {
+  const saved = freshCampaign(42, true)
+  const world = createKingdom(saved.seed, 1)
+  const owned = world.trail.map(({ col, row }) => ({ col, row }))
+  const restored = decodeCampaignSave({
+    ...saved, version: 1, runId: 'legacy-campaign', revision: 10,
+    race: 'humans', owned, battle: null, lastVictory: owned.at(-1),
+  })
+  assert.equal(restored.points, 1)
+  assert.deepEqual(restored.rewards, [{ kind: 'unit', troop: unit.engineer }])
+  assert.equal(expeditionReady(armyFor(plans.humans, restored.rewards).roster), true)
+  assert.equal(hasPurchases(restored.rewards), false)
+  assert.deepEqual(decodeCampaignSave(restored), restored)
+  const afterPurchase = decodeCampaignSave({
+    ...restored, rewards: [...restored.rewards, { kind: 'unit', troop: unit.infantry }],
+  })
+  assert.deepEqual(afterPurchase.rewards.map(reward => reward.troop), [unit.engineer, unit.infantry])
+  assert.equal(hasPurchases(afterPurchase.rewards), true)
+  assert.throws(() => decodeCampaignSave({
+    ...restored, owned: owned.slice(0, 4), lastVictory: owned[3],
+  }), InvalidCampaignSave)
+  assert.throws(() => decodeCampaignSave({
+    ...restored, rewards: [...restored.rewards, ...restored.rewards],
+  }), InvalidCampaignSave)
 })
 
 test('a kingdom of adjacent settlements has one dashed perimeter in the player color', () => {

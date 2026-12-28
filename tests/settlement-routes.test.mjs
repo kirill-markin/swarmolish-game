@@ -1,16 +1,41 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { unit } from '../src/content/units.ts'
+import { unit, unitFor } from '../src/content/units.ts'
 import { battleBearings, battlefield, createKingdom } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
 import { createSiege } from '../src/simulation/siege.ts'
 import { distanceToSegmentSquared, obstruction, roadDistances, pathWidth, trailWidth } from '../src/terrain.ts'
-import { radius, recruitDoor, siteSpec } from '../src/world.ts'
+import { radius, recruitDoor, siteMaterial, siteSpec } from '../src/world.ts'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+
+test('the first five campaign layouts have a mandatory-target counter for both starting factions', () => {
+  for (const layout of [1, 2]) {
+    for (const seed of [1, 2, 17, 100, 301]) {
+      const world = createKingdom(seed, layout)
+      assert.deepEqual(world.trail.map(site => site.difficulty), [1, 2, 3, 4, 5])
+      for (const site of world.trail) {
+        const level = battlefield(world, site)
+        if (site.difficulty >= 4) assert.ok(level.towers.some(tower => !tower.kind))
+        for (const race of ['humans', 'demons']) {
+          const starter = unitFor(race, unit.worker).powers[0]
+          for (let i = 0; i < level.buildings.length + level.towers.length; i++) {
+            const material = siteMaterial(level, i)
+            assert.equal(material, 'wood')
+            assert.ok(resolveDamage(starter, material, {}) > 0)
+          }
+          for (const { creature } of level.guards) {
+            assert.ok(resolveDamage(starter, bodyClass(creature.body), {}) > 0)
+          }
+        }
+      }
+    }
+  }
+})
 
 test('campaign entries connect to the gate and local paths reach clear recruit doors', () => {
   const world = createKingdom(42, 1)

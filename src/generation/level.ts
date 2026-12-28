@@ -223,10 +223,12 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   const { count, wallHp, bombardCount } = settings
   const { width, height, rows, buildings: plots } = layout(settings, roll)
   const start = roll(count)
+  // The mandatory road can be completed before the player recruits a siege crew.
+  const siteDifficulty = number <= 5 ? 1 : number
   const buildings = plots.map((plot, i) => {
     const kind = strongholdFor(number, i === start, roll)
     const village = number > 10 && number % 5 === 1 && i === (start + 1) % count
-    return settle(plot, village ? 'hut' : kind, number)
+    return settle(plot, village ? 'hut' : kind, siteDifficulty)
   })
   const gate = roll(2) ? span : -span
   const full = number === 10 || (number > 10 && roll(2))
@@ -272,7 +274,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
     guards: placed.guards,
     towers: placed.towers.map(tower => {
       const spec = outpostSpec(tower.kind)
-      const material = materialAt(spec, number)
+      const material = materialAt(spec, siteDifficulty)
       return { ...tower, maxHp: materialHp(tower.maxHp / baseDamage, material), garrison: spec.garrison, material }
     }),
   }

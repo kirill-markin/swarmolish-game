@@ -18,7 +18,7 @@ const level = {
   towers: [
     { x: -220, y: 30, kind: 'workshop', maxHp: 1 },
     { x: -110, y: 30, maxHp: 120 },
-    { x: 20, y: 30, kind: 'arsenal', maxHp: 1 },
+    { x: 20, y: 30, kind: 'arsenal', material: 'wood', maxHp: 1 },
     { x: 220, y: 30, kind: 'barracks', maxHp: 100 },
   ],
   guards: [{ x: 130, y: 30, creature: resolveGuard(1, 25, 29), reserveFor: 3 }],
@@ -96,11 +96,11 @@ test('arsenal priority follows deployed guards and available reserve posts', () 
   assert.equal(hint({ ...active, guards: [{ ...post, hp: 1 }] }).kind, 'barracks')
 })
 
-test('ordinary archers get a reachable firing position on a full moat', () => {
+test('archers with Fire Arrows can shoot through the gate on a full moat', () => {
   for (const offset of [-span, span]) {
-    const keep = { x: 0, y: 0, maxHp: 1 }
+    const keep = { x: 0, y: 0, material: 'wood', maxHp: 1 }
     const fort = { ...enclose(keep, 0, offset, 10), moat: 'full' }
-    const map = { ...level, buildings: [keep], guards: [], towers: [], fort }
+    const map = { ...level, buildings: [keep], guards: [], towers: [], fort, abilities: new Set(['fireArrows']) }
     const tip = battleHint(map, undefined, [troop.infantry, troop.archer], objectives(map))
     assert.equal(tip.detail, 'Fire through the gate from the bridge')
     const battle = createHorde(map, 1)

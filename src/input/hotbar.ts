@@ -1,3 +1,4 @@
+import type { Troop } from '../content/creatures.ts'
 import type { Roster } from '../progression.ts'
 import { portrait, portraits } from '../roster.ts'
 import type { Tool } from '../world.ts'
@@ -18,8 +19,9 @@ const eraserIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">
 export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undefined) => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
-  slots[digits.indexOf('0')] = 'eraser'
-  let selected = 0
+  slots[0] = 'eraser'
+  let selected = 1
+  let recruit: { kind: Troop, level: number } | undefined
   let drag: { id: number, from: number, x: number, y: number, icon: Element } | undefined
   let target: HTMLButtonElement | undefined
   let moved = false
@@ -43,10 +45,16 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
   bar.replaceChildren(...buttons)
 
   function selectSlot(index: number) {
+    recruit = undefined
     selected = index
-    buttons.forEach((button, i) => button.ariaPressed = String(i === selected))
-    if (bar.contains(document.activeElement)) buttons[selected].focus({ preventScroll: true })
-    select(slots[selected])
+    applySelection()
+  }
+
+  function applySelection() {
+    const active = recruit ? slots.indexOf(recruit.kind) : selected
+    buttons.forEach((button, i) => button.ariaPressed = String(i === active))
+    if (bar.contains(document.activeElement)) buttons[active].focus({ preventScroll: true })
+    select(slots[active])
   }
 
   function render() {
@@ -69,7 +77,7 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
       if (tool === 'eraser') button.insertAdjacentHTML('beforeend', eraserIcon)
       else button.append(portrait(sheet, tool))
     })
-    selectSlot(selected)
+    applySelection()
   }
 
   function move(e: PointerEvent) {
@@ -113,13 +121,15 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
   }
   window.addEventListener('blur', cancel)
 
-  function show(roster: Roster) {
+  function show(roster: Roster, level: number) {
     cancel()
+    if (recruit?.level !== level) recruit = undefined
     roster.forEach((kind, i) => {
       if (slots.includes(kind)) return
-      const index = slots[i] === undefined ? i : slots.indexOf(undefined)
+      const preferred = i + 1
+      const index = slots[preferred] === undefined ? preferred : slots.indexOf(undefined)
       slots[index] = kind
-      selected = index
+      if (i > 0) recruit = { kind, level }
     })
     bar.hidden = false
     render()

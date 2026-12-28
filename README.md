@@ -73,6 +73,6 @@ npm ci
 npm run dev
 ```
 
-Open the local URL Vite prints. Press the backtick key to hide or show the [debug panel](docs/procedural-generation.md#inspecting-battles). To type-check and build the game without the panel, run `VITE_DEBUG=false npm run build`. Vite writes the result to `dist/`.
+Open the local URL Vite prints. Press backtick to toggle the [debug panel](docs/procedural-generation.md#inspecting-battles). Run `npm run build` to type-check and write the production build to `dist/`.
 
 The [simulation](docs/simulation.md) runs in a Web Worker. The [renderer](docs/rendering.md) draws snapshots of the battle. See [game design](docs/game-design.md) and [brush controls](docs/brush.md) for the rules behind each stroke.

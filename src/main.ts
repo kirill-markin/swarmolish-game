@@ -9,7 +9,7 @@ import { lineTroops, recallLine, rememberLine } from './lesson.ts'
 import { portrait } from './roster.ts'
 import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
-import { bindDebug } from './debug.ts'
+import { adjustDebugPoints, bindDebug } from './debug.ts'
 import { battlefield, createKingdom, type Location } from './generation/campaign.ts'
 import { generateLevel } from './generation/level.ts'
 import { obstruction } from './terrain.ts'
@@ -39,6 +39,7 @@ const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2
 icon.drawImage(scene.sheet, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
 const battleTitle = document.querySelector('#menu-title')!
 const withdraw = document.querySelector<HTMLButtonElement>('#withdraw')!
+const replay = document.querySelector<HTMLButtonElement>('#replay')!
 const keeps = document.querySelector('#keeps')!
 const guards = document.querySelector('#guards')!
 const towers = document.querySelector('#towers')!
@@ -137,10 +138,16 @@ const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, send, ()
   lineDrawn = true
   rememberLine()
 })
-const updateDebug = import.meta.env.VITE_DEBUG !== 'false'
-  ? bindDebug(() => level, jump, reset, () => load(generateLevel(newSeed(), level.number)),
-    setting => load(generateLevel(level.seed, level.number, setting)))
-  : undefined
+const debug = bindDebug(import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false', {
+  getLevel: () => level, jump, replay: reset,
+  regenerate: () => load(generateLevel(newSeed(), level.number)),
+  change: setting => load(generateLevel(level.seed, level.number, setting)),
+  win: winBattle, lose: withdrawBattle,
+  adjustPoints: delta => {
+    unspent = adjustDebugPoints(rewards, unspent, delta)
+    showPoints()
+  },
+})
 
 function recycle(snapshot: GameSnapshot) {
   const buffer = snapshot.data.buffer
@@ -198,7 +205,7 @@ function load(next: Level) {
   hint.classList.remove('playing')
   menu.close()
   campaign.hidden = true
-  updateDebug?.()
+  debug.showBattle(level)
 }
 
 function reset() {
@@ -211,9 +218,15 @@ function jump(number: number) {
 
 function showPoints() {
   document.querySelector('#points')!.textContent = String(unspent.length)
+  debug.showPoints(unspent.length)
 }
 
 function train(destination: Location | undefined) {
+  if (destination && !owned.size) {
+    site = destination
+    load(battlefield(site))
+    return
+  }
   showTree(destination, race, rewards, unspent, scene.sheet, (faction, prepared) => {
     race = faction
     rewards = prepared.draft
@@ -229,13 +242,31 @@ function train(destination: Location | undefined) {
 
 function returnToMap() {
   stop()
+  send({ type: 'pause' })
   menu.close()
   canvas.inert = true
   hotbar.hide()
   spells.hide()
   hint.classList.add('playing')
   showPoints()
+  replay.hidden = !owned.size
   showMap(lastVictory)
+  debug.showBattle(undefined)
+}
+
+function winBattle() {
+  if (!owned.has(site.id)) {
+    owned.set(site.id, site)
+    if (!mastered) unspent = victoryPoints(site.id, rewards, unspent)
+  }
+  lastVictory = site
+  campaign.classList.add('conquest')
+  returnToMap()
+}
+
+function withdrawBattle() {
+  campaign.classList.remove('conquest')
+  returnToMap()
 }
 
 function openMenu() {
@@ -251,15 +282,12 @@ menu.onclose = () => {
   if (!menu.open && campaign.hidden) send({ type: 'resume' })
 }
 document.querySelector('#reset')!.addEventListener('click', reset)
-withdraw.onclick = () => {
-  campaign.classList.remove('conquest')
-  returnToMap()
-}
+withdraw.onclick = withdrawBattle
 document.querySelector('#upgrades')!.addEventListener('click', () => train(undefined))
-document.querySelector('#replay')!.addEventListener('click', () => {
+replay.onclick = () => {
   site = lastVictory
   load(battlefield(site))
-})
+}
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
@@ -295,15 +323,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (data.count !== previous?.count) count.textContent = String(data.count)
   if (data.casualties !== previous?.casualties) casualties.textContent = String(data.casualties)
   if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
-  if (isVictory(data)) {
-    if (!owned.has(site.id)) {
-      owned.set(site.id, site)
-      if (!mastered) unspent = victoryPoints(site.id, rewards, unspent)
-    }
-    lastVictory = site
-    campaign.classList.add('conquest')
-    returnToMap()
-  }
+  if (isVictory(data)) winBattle()
   hint.classList.toggle('playing', !campaign.hidden || (data.count > 0 && !teaching()))
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { troop } from '../src/content/creatures.ts'
+import { adjustDebugPoints } from '../src/debug.ts'
 import { battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
 import { bridgeSpans, district, ridge, shore } from '../src/generation/roads.ts'
 import { zoomAt } from '../src/input/atlas.ts'
@@ -14,7 +15,7 @@ test('a single route through five battles opens into a choice of roads', () => {
     assert.deepEqual(world.trail.map(s => s.difficulty), [1, 2, 3, 4, 5])
     assert.equal(new Set(world.trail.map(s => s.kind)).size, 4)
     for (const site of world.trail) {
-      if (owned.size) assert.deepEqual(frontier(world, owned), new Set([site.id]))
+      assert.deepEqual(frontier(world, owned), new Set([site.id]))
       owned.set(site.id, site)
     }
     const open = frontier(world, owned)
@@ -35,6 +36,22 @@ test('different settlements of equal difficulty pay separately and only once', (
   const points = victoryPoints(b.id, new Map(), [a.id])
   assert.deepEqual(points, [a.id, b.id])
   assert.deepEqual(victoryPoints(a.id, new Map(), points), points)
+})
+
+test('debug points can fund upgrades alongside settlement points and be removed down to zero', () => {
+  const plan = plans.humans
+  const empty = new Map()
+  const points = victoryPoints(0, empty, adjustDebugPoints(empty, [], 1))
+  const army = prepareArmy(plan, empty, points, [plan.root.reward])
+  const more = adjustDebugPoints(army.draft, army.remaining, 5)
+  const shieldWall = army.tree.children[0]
+  const trained = prepareArmy(plan, army.draft, more, [shieldWall.reward, shieldWall.children[0].reward])
+
+  assert.deepEqual(more, [0, -2, -3, -4, -5, -6])
+  assert.equal(trained.draft.size, 3)
+  assert.deepEqual(adjustDebugPoints(trained.draft, trained.remaining, -5), [])
+  assert.equal(armyFor(plan, trained.draft).roster[1], troop.archer)
+  assert.equal(armyFor(plan, trained.draft).upgrades.shields, 1)
 })
 
 test('sparse roads connect entire districts and steer around ridges and lakes', () => {

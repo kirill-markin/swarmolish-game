@@ -3,6 +3,7 @@ import { firstRoad } from './opening-level.ts'
 import { capitalSite, identity, mix, namingRoll, siteName, type Location } from './campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { random } from '../random.ts'
+import { groveClearance } from './world-trees.ts'
 import { gridIndex, gridNeighbors, gridPoint, minQueue, segmentDepth, segmentIndex, worldCols, worldRows, worldStep, worldWidth, worldHeight, type Segment } from './world-grid.ts'
 import { drainage, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
 import { lavaDepth, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
@@ -369,7 +370,7 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
     Math.min(clearance(x, y), natural.wetness(x, y, z)) }
   const fire = (x: number, y: number, heat: number, wet: number) =>
     Math.min(clearance(x, y), lavaDepth(relief, x, y, heat, wet))
-  const findRoad = segmentIndex(pieces, 75)
+  const findRoad = segmentIndex(pieces, groveClearance)
   function nearbyRoads(x: number, y: number, width: number, height: number) {
     const near = new Set<RoadPiece>()
     for (let j = y - height / 2 - 240; j <= y + height / 2 + 240 + worldStep; j += worldStep) {

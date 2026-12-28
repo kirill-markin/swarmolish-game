@@ -7,7 +7,7 @@ import { projection, type Level } from '../world.ts'
 import type { HillColumn } from './relief.ts'
 import type { Grain } from './contour.ts'
 import { ridge } from './ridge.ts'
-import { fadeEdges, obstacleRow, ridgeX, treeTile, treeVariants } from './landscape-layout.ts'
+import { canopyTile, fadeEdges, obstacleRow, ridgeHeight, ridgeX, treeTile, treeVariants } from './landscape-layout.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
 import { random, type pixels } from './pixels.ts'
 
@@ -17,6 +17,17 @@ export const pineRow = 2 * treeTile.height + 6
 export const basaltRow = pineRow + treeTile.height
 
 type Ink = ReturnType<typeof pixels>
+
+const radii = [21, 27, 34, 41]
+const canopyFrames = radii.length * treeVariants
+export const canopyWidth = 3 * canopyFrames * canopyTile.width
+
+export function treeFrame(inferno: boolean, pine: boolean, variant: number, growth: number) {
+  const species = inferno ? 2 : pine ? 1 : 0
+  if (!growth) return { ...treeTile, u: variant * treeTile.width, v: [0, pineRow, basaltRow][species] }
+  const index = species * canopyFrames + (growth - 1) * treeVariants + variant % treeVariants
+  return { ...canopyTile, u: index * canopyTile.width, v: ridgeHeight }
+}
 
 const trees = Array.from({ length: ridgeX / treeTile.width }, (_, i) => ({
   u: i * treeTile.width, radius: 8 + Math.floor(i / treeVariants),
@@ -34,6 +45,15 @@ export function paintLandmarks(brush: Ink, row: number) {
     needles(brush, x, y + treeTile.height, radius, lava)
     basaltGrove(brush, x, y + basaltRow, radius, basalt)
     paintPine(brush, x, y + pineRow, Math.min(15, radius + 1), u / treeTile.width % 3 - 1, treeTile.width, treeTile.top)
+  }
+  const y = row + ridgeHeight + canopyTile.top
+  for (let i = 0; i < canopyFrames; i++) {
+    const radius = radii[Math.floor(i / treeVariants)]
+    const x = (i + .5) * canopyTile.width
+    const stride = canopyFrames * canopyTile.width
+    paintOak(brush, x, y, radius, roll, canopyTile.width, canopyTile.top)
+    paintPine(brush, x + stride, y, radius, i % treeVariants - 1, canopyTile.width, canopyTile.top)
+    basaltGrove(brush, x + 2 * stride, y, radius, basalt)
   }
 }
 

@@ -1,105 +1,89 @@
-import { campaignTerrain, describeSite } from './campaign-terrain.ts'
-import {
-  capitalSite, gridPosition, identity, isCampaignLayout, latestLayout, mix, namingRoll, rowHeight, spacing,
-  type CampaignLayout, type Location,
-} from './campaign-base.ts'
-import type { Point } from '../world.ts'
-import { intersects, network } from './roads.ts'
-import { regionalRoads } from './regional-roads.ts'
-import { settlementRegions } from './settlement-regions.ts'
+import type { CampaignProgress } from '../campaign-codec.ts'
+import { LoadError } from '../lazy.ts'
+import type { Level } from '../world.ts'
+import { identity, latestLayout, type Location } from './campaign-base.ts'
+import type { AtlasPlan, WorldPlan, WorldSite } from './world-network.ts'
 
-export { battleBearings, rowHeight, spacing, type Location } from './campaign-base.ts'
+export type { Location }
+type Plan = AtlasPlan & Pick<WorldPlan, 'capital' | 'crossings'>
+type Progress = Pick<CampaignProgress, 'layout' | 'owned' | 'battle'>
 
-function settlementKind(difficulty: number): Location['kind'] {
-  if (difficulty >= 12) return 'Fortress'
-  if (difficulty >= 8) return 'Stronghold'
-  if (difficulty >= 5) return 'Castle'
-  if (difficulty === 4) return 'City'
-  if (difficulty === 3) return 'Town'
-  if (difficulty === 2) return 'Village'
-  return 'Farmstead'
-}
-
-export function createKingdom(seed: number, layout: CampaignLayout) {
-  if (!isCampaignLayout(layout)) throw new RangeError(`Unknown campaign layout ${layout}`)
-  const terrain = campaignTerrain(seed)
-  const { height, river } = terrain
-  const turn = seed & 1 ? 1 : -1
-  const path = [[0, 0], [-1, 0], [-1, turn], [0, turn * 2], [1, turn * 2]]
-  const steps = new Map(path.map(([x, y], i) => [identity(x, y), i + 1]))
-
-  function location(col: number, row: number, point: Point, battleSeed: number,
-    step: number | undefined, rank: Location['kind'] | undefined) {
-    const roll = namingRoll(battleSeed)
-    const difficulty = step ?? Math.max(4, Math.round(1.45 * (Math.hypot(point.x, point.y) / spacing)) + 1 + roll(3))
-    return describeSite(terrain, col, row, point, battleSeed, difficulty, rank ?? settlementKind(difficulty), roll)
+// Older layouts had unrelated coordinates. Keep conquest order and replays
+// together on a connected breadth-first prefix, then save the new addresses.
+export function campaignSites(plan: Plan, progress: Progress) {
+  const { sites, capital } = plan
+  const byId = new Map(sites.map(s => [s.id, s]))
+  const restored = new Map<number, WorldSite>()
+  if (progress.layout !== latestLayout) {
+    restored.set(0, capital)
+    for (const { col, row } of [...progress.owned, ...(progress.battle ? [progress.battle] : [])]) {
+      const key = identity(col, row)
+      // The previous map was unbounded. A larger kingdom owns the entire
+      // new world, with its remaining addresses pointing at the final site.
+      if (!restored.has(key)) restored.set(key, sites[Math.min(restored.size, sites.length - 1)])
+    }
   }
-
-  const capital = capitalSite(seed)
-  const sites = new Map<number, Location>()
-  function at(col: number, row: number): Location {
-    const id = identity(col, row)
-    if (id === capital.id) return capital
-    const cached = sites.get(id)
-    if (cached) return cached
-    const battleSeed = mix(seed ^ id)
-    const site = location(col, row, gridPosition(terrain, col, row, battleSeed), battleSeed, steps.get(id), undefined)
-    if (sites.size >= 4096) sites.delete(sites.keys().next().value!)
-    sites.set(id, site)
-    return site
+  const adjacent = new Map(sites.map(site => [site.id, new Set<WorldSite>()]))
+  for (const { a, b } of [...plan.roads, ...plan.crossings]) {
+    adjacent.get(a.id)!.add(b)
+    adjacent.get(b.id)!.add(a)
   }
-
-  // Clockwise from east. Adjacent triples also define the shared corners of each territory.
-  function neighbors({ col, row }: Location) {
-    const east = col + (row & 1)
-    return [
-      at(col + 1, row), at(east, row + 1), at(east - 1, row + 1),
-      at(col - 1, row), at(east - 1, row - 1), at(east, row - 1),
-    ]
-  }
-  const trail = path.map(([col, row]) => at(col, row))
-  if (layout === latestLayout) {
-    const opening = trail.map((site, i) => ({ ...site, id: identity(i, 0), col: i, row: 0 }))
-    const regions = settlementRegions(seed, height, river, opening, (col, row, point, rank) =>
-      location(col, row, point, mix(seed ^ identity(col, row)), undefined, rank))
-    return { ...terrain, layout, at: regions.at, sitesIn: regions.sitesIn,
-      ...regionalRoads(regions.region, height, river, opening), capital: opening[0], trail: opening }
-  }
-
-  function sitesIn(west: number, north: number, east: number, south: number) {
-    const result: Location[] = []
-    for (let row = Math.floor(north / rowHeight) - 1; row <= Math.ceil(south / rowHeight) + 1; row++) {
-      for (let col = Math.floor(west / spacing) - 1; col <= Math.ceil(east / spacing) + 1; col++) {
-        const site = at(col, row)
-        if (site.x >= west && site.x <= east && site.y >= north && site.y <= south) result.push(site)
-      }
+  function frontier(owned: ReadonlyMap<number, Location>) {
+    if (!owned.size) return new Set([capital])
+    const result = new Set<WorldSite>()
+    for (const id of owned.keys()) {
+      for (const next of adjacent.get(id)!) if (!owned.has(next.id)) result.add(next)
     }
     return result
   }
-
-  const roads = network(at, neighbors, height, river, trail)
-  function roadsIn(west: number, north: number, east: number, south: number) {
-    const reach = 282
-    return sitesIn(west - reach, north - reach, east + reach, south + reach).flatMap(site =>
-      roads(site).filter(road => road.a.id === site.id && intersects(road, west, north, east, south)))
+  return {
+    at: (col: number, row: number) => (progress.layout === latestLayout ? byId : restored).get(identity(col, row)),
+    frontier,
   }
-  return { ...terrain, layout, at, neighbors, roads, sitesIn, roadsIn, capital: trail[0], trail }
 }
 
-export type Kingdom = ReturnType<typeof createKingdom>
-
-export function frontier(world: Kingdom, owned: ReadonlyMap<number, Location>) {
-  return new Set(frontierSites(world, owned).keys())
+function deferred<T>() {
+  let resolve!: (value: T) => void, reject!: (reason: Error) => void
+  const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail })
+  return { promise, resolve, reject }
 }
 
-export function frontierSites(world: Kingdom, owned: ReadonlyMap<number, Location>) {
-  if (!owned.size) return new Map([[world.capital.id, world.capital]])
-  const targets = new Map<number, Location>()
-  for (const site of owned.values()) {
-    for (const { a, b } of world.roads(site)) {
-      const next = a.id === site.id ? b : a
-      if (!owned.has(next.id)) targets.set(next.id, next)
+export async function createKingdom(seed: number, progress: Progress) {
+  const worker = new Worker(new URL('./world-plan.worker.ts', import.meta.url), { type: 'module' })
+  const pending = new Map<number, ReturnType<typeof deferred<Level>>>()
+  const cache = new Map<number, Level>()
+  const ready = deferred<Plan>()
+  let failure: LoadError | undefined
+  worker.onerror = event => {
+    event.preventDefault()
+    worker.terminate()
+    failure = new LoadError(event.message || 'The world planner could not start.')
+    ready.reject(failure)
+    for (const request of pending.values()) request.reject(failure)
+    pending.clear()
+  }
+  worker.onmessage = event => ready.resolve(event.data)
+  worker.postMessage(seed)
+  const plan = await ready.promise
+  worker.onmessage = ({ data: { id, level } }: MessageEvent<{ id: number, level: Level }>) => {
+    if (cache.size >= 48) cache.delete(cache.keys().next().value!)
+    cache.set(id, level)
+    pending.get(id)!.resolve(level)
+    pending.delete(id)
+  }
+  async function district(site: Location) {
+    const cached = cache.get(site.id)
+    if (cached) return cached
+    if (failure) throw failure
+    let request = pending.get(site.id)
+    if (!request) {
+      request = deferred<Level>()
+      pending.set(site.id, request)
+      worker.postMessage(site.id)
     }
+    return request.promise
   }
-  return targets
+  return { seed, plan, capital: plan.capital, district, ...campaignSites(plan, progress) }
 }
+
+export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

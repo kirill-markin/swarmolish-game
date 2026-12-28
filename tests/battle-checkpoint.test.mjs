@@ -9,9 +9,8 @@ import { ground } from '../src/content/ground.ts'
 import { races } from '../src/content/races.ts'
 import { unitCatalogs } from '../src/content/units.ts'
 import { fortGeometry, initialFortOverlap, moatGeometry } from '../src/fort.ts'
-import { createKingdom } from '../src/generation/campaign.ts'
-import { battlefield, generateLevel } from '../src/generation/level.ts'
-import { openingLevel } from '../src/generation/opening-level.ts'
+import { generateLevel } from '../src/generation/level.ts'
+import { openingLevel } from '../src/generation/level.ts'
 import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
 import { restoreBattleArena, UnavailableBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -71,8 +70,7 @@ test('both fortified battlefields keep their exact layout and occupants across g
 
 test('published v1–v3 and earlier v4 records attach an arena using their saved campaign layout', () => {
   for (const [version, layout, race] of [[1, 1, 'humans'], [2, 1, 'demons'], [3, 1, 'demons'], [3, 2, 'humans'], [4, 2, 'demons']]) {
-    const world = createKingdom(seed, layout)
-    const { col, row } = world.trail[2]
+    const { col, row } = destination
     const current = { ...record(race), layout, battle: { col, row } }
     const old = version === 4 ? campaignCodec.encode(current)
       : normalizeLegacyCampaign({
@@ -81,7 +79,7 @@ test('published v1–v3 and earlier v4 records attach an arena using their saved
     const { campaign } = campaignCodec.decode(old)
     assert.equal(campaign.battleArena, undefined)
     assert.equal(campaign.layout, layout)
-    const original = battlefield(world, world.at(campaign.battle.col, campaign.battle.row))
+    const original = generateLevel(seed, 3)
     const { battleArena, ...progress } = reopened(campaign, original)
     assert.deepEqual(progress, campaign)
     assert.deepEqual(restoreBattleArena(battleArena), withFootprints(original))

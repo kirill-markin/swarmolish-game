@@ -279,7 +279,7 @@ export async function openCampaign(seed: number) {
     arena,
     arenaUnavailable,
     save: (progress: Omit<CampaignProgress, 'battleArena'>, level: Level | 'retain' | undefined) => write(current => {
-      if (progress.seed !== current.seed || progress.layout !== current.layout) {
+      if (progress.seed !== current.seed || (progress.layout !== current.layout && progress.layout !== latestLayout)) {
         throw new InvalidCampaignSave('Cannot change the seed or layout of an existing campaign.')
       }
       if (progress.openingMilestone < current.openingMilestone
@@ -291,14 +291,14 @@ export async function openCampaign(seed: number) {
         if (!arenaUnavailable || !current.battleArena || progress.battle) {
           throw new InvalidCampaignSave('There is no unavailable battlefield to retain.')
         }
-        return { ...progress, ...identity, battle: current.battle, battleArena: current.battleArena }
+        return { ...progress, ...identity, layout: current.layout, owned: current.owned, lastVictory: current.lastVictory, battle: current.battle, battleArena: current.battleArena }
       }
       const battle = progress.battle
       if (Boolean(level) !== Boolean(battle && progress.race)) {
         throw new InvalidCampaignSave('A saved battle needs a resolved battlefield and a player faction.')
       }
       if (!level) return { ...progress, ...identity }
-      if (level !== recordedLevel || recordedArena?.col !== battle?.col || recordedArena?.row !== battle?.row) {
+      if (level !== recordedLevel || recordedArena?.layout !== progress.layout || recordedArena?.col !== battle?.col || recordedArena?.row !== battle?.row) {
         recordedArena = recordBattleArena(progress, level)
         recordedLevel = level
       }

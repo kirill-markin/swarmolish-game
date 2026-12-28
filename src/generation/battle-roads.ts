@@ -87,7 +87,7 @@ function straight(a: Point, b: Point): Point[] {
   return roadBetween(a, b, 0)
 }
 
-export function battleRoads(level: Level, bearings: readonly Point[] | undefined, roll: ReturnType<typeof random>) {
+export function battleRoads(level: Level, bearings: readonly Point[] | undefined, roll: ReturnType<typeof random>, junctions: readonly Point[] = []) {
   const { width, height, buildings, towers, guards, fort } = level
   const keep = fort && buildings[fort.keep]
   const bank = fort?.moat ? outerBank : extent + thickness / 2
@@ -118,6 +118,11 @@ export function battleRoads(level: Level, bearings: readonly Point[] | undefined
     const inlet = pointAt(-58)
     const network = trail.filter(p => Math.abs(p.x) <= width / 2 - 60 && Math.abs(p.y) <= height / 2 - 60)
     trail.push(...join(inlet, network, apron), ...straight(inlet, edge), ...straight(edge, pointAt(256)))
+  }
+
+  if (junctions.length) {
+    const connections = junctions.filter(p => clear(p, apron))
+    if (connections.length) trail.push(...join(hub, connections, apron))
   }
 
   for (const [i, tower] of towers.entries()) {

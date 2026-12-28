@@ -1,5 +1,6 @@
 import { bothElevations, ground, grounds, type Ground } from './content/ground.ts'
 import type { Level, Point } from './world.ts'
+import type { WorldBattle } from './generation/world-settlements.ts'
 
 export const tile = 12
 export type { Ground } from './content/ground.ts'
@@ -10,6 +11,7 @@ export type Terrain = Readonly<{
   trail: readonly Point[]
   paths?: readonly Point[]
   plots?: readonly Plot[]
+  world?: WorldBattle
 }>
 
 // A footprint must share one elevation across all touched cells. Ramps accept either.

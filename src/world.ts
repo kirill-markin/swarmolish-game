@@ -2,7 +2,7 @@ import type { Biome, Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Roster, Spell } from './progression.ts'
 import type { Fort } from './fort.ts'
-import { outposts, strongholds, type Garrison, type Outpost, type Stronghold } from './content/buildings.ts'
+import { fortifications, outposts, strongholds, type Fortification, type Garrison, type Material, type Outpost, type Stronghold } from './content/buildings.ts'
 import { infantry, type Guard, type Troop } from './content/creatures.ts'
 
 export const stepMs = 1000 / 30
@@ -34,9 +34,10 @@ export type Snapshot = {
 export type View = { w: number, h: number, cx: number, cy: number }
 
 // World coordinates are relative to the center of the map, before projection.
-export type Site = Readonly<Point & { maxHp: number, garrison?: Garrison }>
+export type Site = Readonly<Point & { maxHp: number, garrison?: Garrison, material?: Material }>
 export type Building = Site & { readonly kind?: Stronghold } // A keep unless specified.
 export type Tower = Site & { readonly kind?: Outpost } // A bombard tower unless specified.
+type LevelFort = Fort & { readonly materials?: Readonly<Record<Fortification, Material>> }
 export type GuardHome = Readonly<Point & {
   creature: Guard
   reserveFor?: number // Barracks index in Level.towers.
@@ -54,7 +55,7 @@ export type Level = Readonly<{
   abilities?: ReadonlySet<Ability>
   spells?: ReadonlySet<Spell>
   upgrades?: Ranks
-  fort?: Fort
+  fort?: LevelFort
   buildings: readonly Building[]
   towers: readonly Tower[]
   guards: readonly GuardHome[]
@@ -64,6 +65,16 @@ export type Level = Readonly<{
 export function siteSpec({ buildings, towers }: Pick<Level, 'buildings' | 'towers'>, index: number) {
   return index < buildings.length ? strongholds[buildings[index].kind ?? 'keep']
     : outposts[towers[index - buildings.length].kind ?? 'bombard']
+}
+
+export function siteMaterial(level: Pick<Level, 'buildings' | 'towers'>, index: number): Material {
+  const { buildings, towers } = level
+  const site = index < buildings.length ? buildings[index] : towers[index - buildings.length]
+  return site.material ?? siteSpec(level, index).material
+}
+
+export function fortMaterial(fort: LevelFort, kind: Fortification): Material {
+  return fort.materials?.[kind] ?? fortifications[kind].material
 }
 
 export type GuardSnapshot = Readonly<Point & {

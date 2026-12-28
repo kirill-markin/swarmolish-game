@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { outposts } from '../src/content/buildings.ts'
 import { infantry } from '../src/content/creatures.ts'
-import { moatGeometry } from '../src/fort.ts'
+import { enclose, moatGeometry, span } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { supportingTower } from '../src/simulation/support.ts'
-import { cameraFrame, isVictory, levelViewport, projection, radius, towerRadius } from '../src/world.ts'
+import { cameraFrame, fortMaterial, isVictory, levelViewport, projection, radius, siteMaterial, towerRadius } from '../src/world.ts'
 
 const seeds = [0, 1, 42, 0x12345678, 0xffffffff]
 const screens = [[1440, 900], [1280, 720], [681, 481], [375, 812], [320, 568], [640, 320], [320, 180]]
@@ -15,7 +15,8 @@ const screens = [[1440, 900], [1280, 720], [681, 481], [375, 812], [320, 568], [
 test('the opening isolates each new defense before combining them at the peaks', () => {
   for (const seed of seeds) {
     const first = generateLevel(seed, 1)
-    assert.deepEqual(first.buildings.map(({ x, y, kind, maxHp }) => ({ x, y, kind, maxHp })), [{ x: 0, y: 0, kind: 'hut', maxHp: 2000 }])
+    assert.deepEqual(first.buildings.map(({ x, y, kind, maxHp, material }) => ({ x, y, kind, maxHp, material })),
+      [{ x: 0, y: 0, kind: 'hut', maxHp: 2000, material: 'wood' }])
     assert.deepEqual(first.towers, [])
     const levels = Array.from({ length: 10 }, (_, i) => generateLevel(seed, i + 1))
     assert.deepEqual(levels.slice(0, 6).map(l => [l.buildings.length, l.guards.length, !!l.fort]), [
@@ -34,6 +35,31 @@ test('the opening isolates each new defense before combining them at the peaks',
     assert.ok(kinds[9].includes('bombard') && kinds[9].includes('arsenal'))
     assert.ok(kinds[9].includes('barracks') || kinds[9].includes('workshop'))
   }
+})
+
+test('both factions upgrade watchtowers and ramparts without closing the gate', () => {
+  for (const [race, biome] of [['humans', 'grassland'], ['demons', 'inferno']]) {
+    const levels = [3, 5, 15].map(n => generateLevel(42, n, { race, biome }))
+    const watchtowers = levels.map(level => level.towers.find(t => t.kind === 'watchtower'))
+    assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [['wood', 1024], ['brick', 1152], ['stone', 1280]])
+    assert.deepEqual(levels.map(({ buildings, fort }) => buildings[fort.keep].material), ['wood', 'stone', 'stone'])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'rampart')), ['wood', 'brick', 'stone'])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(fort, 'gate')), ['wood', 'wood', 'stone'])
+    for (const { buildings, fort } of levels) {
+      const keep = buildings[fort.keep]
+      const old = enclose(keep, fort.keep, fort.gate.x - keep.x, fort.maxHp)
+      assert.deepEqual(fort.gate, old.gate)
+      assert.deepEqual(fort.walls, old.walls)
+      assert.equal(Math.abs(fort.gate.x - keep.x), span)
+      assert.equal(fortMaterial(old, 'rampart'), 'stone')
+      assert.equal(fortMaterial(old, 'gate'), 'stone')
+    }
+  }
+  const old = {
+    buildings: [{ x: -90, y: 0, maxHp: 2000, kind: 'hut' }, { x: 90, y: 0, maxHp: 7200 }],
+    towers: [{ x: -90, y: 100, maxHp: 640, kind: 'house' }, { x: 90, y: 100, maxHp: 1440 }],
+  }
+  assert.deepEqual([0, 1, 2, 3].map(i => siteMaterial(old, i)), ['wood', 'stone', 'wood', 'stone'])
 })
 
 test('homelands introduce both races before seeded excursions in both directions', () => {
@@ -107,7 +133,7 @@ test('replay depends only on run seed and level, including after resizing', () =
   const saved = JSON.parse(JSON.stringify(level))
   assert.equal(saved.seed, 42)
   assert.equal(saved.number, 25)
-  assert.equal(saved.version, 11)
+  assert.equal(saved.version, 12)
   for (const [w, h] of screens) levelViewport(w, h, level)
   assert.deepEqual(level, saved)
   assert.notDeepEqual(generateLevel(43, 25).buildings, saved.buildings)

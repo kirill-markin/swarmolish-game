@@ -1,9 +1,10 @@
 import { createArchery } from './archery.ts'
 import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, cooldown, duration, trainArmy, type Spell } from '../progression.ts'
+import { materials } from '../content/buildings.ts'
 import { baseDamage, infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
-  crossingTicks, damageTicks, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, radius, siteSpec, stepMs, stride, troopSpacing, vanishTicks,
+  crossingTicks, damageTicks, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, radius, siteMaterial, siteSpec, stepMs, stride, troopSpacing, vanishTicks,
   type Arrow, type CombatEffect, type Damage, type Erasure, type GameSnapshot, type GuardSnapshot, type Heal, type Level, type Point, type Repair,
 } from '../world.ts'
 import { crossesWater, overlapsWater, protectedGround, span, thickness } from '../fort.ts'
@@ -47,6 +48,14 @@ export function createHorde(level: Level, sessionId: number) {
   const hp = buildings.map(b => b.maxHp)
   const repairBudget = buildings.map(repairAllowance)
   const burning = buildings.map(() => 0)
+  const nextBurn = buildings.map(() => 0)
+  const burnStats = fire ? buildings.map((_, i) => {
+    const material = materials[siteMaterial(level, i)]
+    return {
+      duration: Math.max(1, Math.round(fire.pulses * material.burnPulseScale)) * fire.interval,
+      damage: Math.max(1, Math.round(fire.damage * material.burnDamageScale)),
+    }
+  }) : []
   let repairs: Repair[] = []
   let heals: Heal[] = []
   const grid = createGrid()
@@ -425,9 +434,12 @@ export function createHorde(level: Level, sessionId: number) {
     archery.advance(tick, units, hurt)
     if (fire) {
       for (let k = 0; k < burning.length; k++) {
-        if (!burning[k] || !hp[k]) continue
+        if (!burning[k]) continue
         burning[k]--
-        if (burning[k] % fire.interval === 0) strike(k, fire.damage, 'fire', buildings[k].x, buildings[k].y)
+        if (tick === nextBurn[k]) {
+          nextBurn[k] += fire.interval
+          strike(k, burnStats[k].damage, 'fire', buildings[k].x, buildings[k].y)
+        }
       }
     }
     let landed = 0
@@ -437,8 +449,10 @@ export function createHorde(level: Level, sessionId: number) {
       if (target < buildings.length) impacts.arrowStone++
       else impacts.arrowArmor++
       strike(target, bow.damage * power * (target < buildings.length ? siegeDamage : guardDamage), 'arrow', toX, toY)
-      // Refresh the duration without resetting the damage cadence.
-      if (flaming && fire && hp[target]) burning[target] = fire.pulses * fire.interval + burning[target] % fire.interval
+      if (flaming && fire && hp[target]) {
+        if (!burning[target]) nextBurn[target] = tick + fire.interval
+        burning[target] = burnStats[target].duration
+      }
     }
     if (landed) arrows.splice(0, landed)
     if (cleared) return

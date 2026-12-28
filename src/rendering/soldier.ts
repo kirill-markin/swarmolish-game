@@ -26,6 +26,7 @@ export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) =
 export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
 export const guardBar = { u: 352, v: castleY, width: 34, height: 8, border: 3 }
 export const towerBar = { ...bar, u: 400, width: guardBar.width }
+export const impact = { u: 144, v: castleY, size: 16, frames: 5 }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
 // The simulation already holds the destination. Walk opposite half circles around the midpoint.
@@ -37,7 +38,7 @@ export function passOffset(angle: number, distance: number, age: number, axis: 0
   return -distance / 2 * (Math.cos(facing) + Math.cos(facing + turn))
 }
 
-export function atlas(race: Race): HTMLCanvasElement {
+export function atlas(race: Race): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
   const { ctx, canvas, box, line, oval } = brush
   paintGuards(brush, directions, race)
@@ -82,8 +83,8 @@ export function atlas(race: Race): HTMLCanvasElement {
     oval(x, y, 4, 3, '#fff5ae')
   }
 
-  for (let age = 0; age < 5; age++) {
-    const x = 152 + age * 16, y = castleY + 8
+  for (let age = 0; age < impact.frames; age++) {
+    const x = impact.u + (age + .5) * impact.size, y = impact.v + impact.size / 2
     const r = 2 + age
     const color = age < 2 ? '#ffffce' : '#ffcc3a'
     if (age < 3) {

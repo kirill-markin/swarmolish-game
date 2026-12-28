@@ -11,7 +11,7 @@ import {
 } from './sheet.ts'
 import { abbey, house, hut, manor, mill, paintSails, watchtower } from './village.ts'
 
-const painters: Record<SiteKind, () => HTMLCanvasElement> = {
+const painters: Record<SiteKind, () => OffscreenCanvas> = {
   hut, house, mill, manor, abbey, watchtower, barracks, hospital, workshop, arsenal,
 }
 const rubble: Record<SiteKind, readonly string[]> = {

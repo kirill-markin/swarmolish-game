@@ -1,14 +1,11 @@
-
 export function pixels(w: number, h: number) {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
+  const canvas = new OffscreenCanvas(w, h)
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas 2D is unavailable')
   return { canvas, ctx: context, ...brushes(context) }
 }
 
-export function brushes(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) {
+export function brushes(ctx: OffscreenCanvasRenderingContext2D) {
   ctx.imageSmoothingEnabled = false
   function box(x: number, y: number, width: number, height: number, color: string) {
     ctx.fillStyle = color

@@ -5,7 +5,7 @@ import { reserveTicks } from '../simulation/guards.ts'
 import { repairInterval, supportingTower } from '../simulation/support.ts'
 import { chimneys } from './outposts.ts'
 import {
-  abilityY, arrival, badgeSize, badgeTile, boltTiles, damageY, meterTile, sailTiles, siteDamageX, siteFrames, smoke,
+  abilityY, arrival, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, meterTile, sailTiles, siteDamageX, siteFrames, smoke,
   type Badge, type SiteKind,
 } from './sheet.ts'
 import { reach, shellX, towerY } from './bombard.ts'
@@ -13,7 +13,7 @@ import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, effectTicks, guardStrike, isVictory, projection, siteSpec, stepMs, stride, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { castleY, directions, infantryAttackFrame, movementFrame, tile } from './troop.ts'
-import { atlas, bar, collapseTiles, flame, guardBar, passOffset, towerBar } from './soldier.ts'
+import { bar, collapseTiles, flame, guardBar, impact, passOffset, towerBar } from './soldier.ts'
 import { damageStage, debris, embers, towerDamageX, towerFrames } from './damage.ts'
 import { armor, guardFrame, headFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
@@ -21,15 +21,20 @@ import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from '
 import { castX, castY } from './lighting.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { vanishFrames, vanishRow } from './vanish.ts'
-import { forestFade, landscapeHeight, landscapeY, ridgeX } from './landscape.ts'
+import { forestEdge, forestFade, groundCenter, landscapeHeight, landscapeY, ridgeX } from './landscape.ts'
 import { drawDamageNumbers } from './numbers.ts'
-import { field } from './field.ts'
+import { requestGround, type Ground } from './grounds.ts'
+import { grassColor, sketch } from './sketch.ts'
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
 type Site = Point & { tower: boolean, kind: SiteKind | undefined, index: number, maxHp: number, barTop: number, radius: number, meter: typeof bar }
+type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
 type Defender = Point & { creature: Guard, barTop: number, buffed: boolean }
 
 const siteBase = 8
+const revealMs = 200
+// Uploading a whole sheet at once drops frames.
+const stripRows = 256
 const buildingBarTicks = Math.round(2500 / stepMs)
 
 function clearBar(guard: Defender, top: number, other: Site | Defender, meter: typeof bar) {
@@ -57,7 +62,9 @@ layout(location=3) in vec2 depthAndTeam;
 uniform vec2 viewport;
 uniform vec2 sheet;
 uniform vec4 mapBounds;
+uniform float landscapeOpacity;
 out vec2 forestLight;
+out float opacity;
 out vec2 uv;
 flat out float team;
 void main(){
@@ -65,7 +72,9 @@ void main(){
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   uv = (source + corner * size) / sheet;
   vec2 pixel = position + corner * size;
-  forestLight = source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.
+  bool landscape = source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
+  opacity = landscape ? landscapeOpacity : 1.;
+  forestLight = landscape
     ? (mapBounds.zw - abs(pixel - mapBounds.xy)) / ${forestFade}. : vec2(1.);
   float row = (depthAndTeam.x + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
   float depth = clamp(1. - 2. * row, -1., 1.);
@@ -77,6 +86,7 @@ const fragment = `#version 300 es
 precision highp float;
 in vec2 uv;
 in vec2 forestLight;
+in float opacity;
 flat in highp float team;
 uniform sampler2D sprites;
 uniform bool terrainDepth;
@@ -98,6 +108,7 @@ void main(){
     color.rgb = mix(color.rgb, tint * color.a, .42);
     color *= .52;
   }
+  color *= opacity;
 }`
 
 function programFor(gl: WebGL2RenderingContext) {
@@ -126,15 +137,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   const terrainDepth = gl.getUniformLocation(program, 'terrainDepth')
   const obscured = gl.getUniformLocation(program, 'obscured')
   const mapBounds = gl.getUniformLocation(program, 'mapBounds')
-  const sheet = atlas('humans')
-  let infernal: HTMLCanvasElement | undefined
+  const landscapeOpacity = gl.getUniformLocation(program, 'landscapeOpacity')
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-  gl.uniform2f(gl.getUniformLocation(program, 'sheet'), sheet.width, sheet.height)
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
@@ -143,10 +148,18 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.vertexAttribDivisor(i, 1)
   }
 
+  let shown: Texture | undefined
+  // Holds the previous sheet or receives the next one while the battle goes on.
+  let spare: Texture | undefined
   let battlefield: Level
-  let map: ReturnType<typeof field>
-  let landmarks: typeof map.landmarks = []
-  let columns: typeof map.columns = []
+  let shownView: View
+  let map: Ground | undefined
+  // Shown until the painted map has faded in over it.
+  let plain: OffscreenCanvas | undefined
+  let revealedAt: number | undefined
+  let groundChanged = false
+  let landmarks: Ground['landmarks'] = []
+  let columns: Ground['columns'] = []
   let fort: Level['fort']
   let sections: Point[] = []
   let gate: Point | undefined
@@ -281,38 +294,95 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
   }
 
+  // Mountains belong to the level and overlay a blank corner of every sheet.
+  function uploadMountains(): void {
+    if (map?.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
+  }
+
+  function allocate({ width, height }: ImageBitmap): WebGLTexture {
+    const handle = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, handle)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    return handle
+  }
+
+  // Uploads one strip of an upcoming sheet and returns whether all of it is ready. All sheets share one size.
+  function prepareSheet(next: ImageBitmap): boolean {
+    if (shown?.sheet === next) return true
+    if (spare?.sheet !== next) spare = { handle: spare?.handle ?? allocate(next), sheet: next, rows: 0 }
+    const { handle, rows } = spare
+    const height = Math.min(stripRows, next.height - rows)
+    if (height) {
+      gl.bindTexture(gl.TEXTURE_2D, handle)
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, rows)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, rows, next.width, height, gl.RGBA, gl.UNSIGNED_BYTE, next)
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+      gl.bindTexture(gl.TEXTURE_2D, shown?.handle ?? null)
+      spare.rows += height
+    }
+    return spare.rows === next.height
+  }
+
+  function setSheet(next: ImageBitmap): void {
+    if (shown?.sheet === next) return
+    while (!prepareSheet(next));
+    [shown, spare] = [spare!, shown]
+    gl.bindTexture(gl.TEXTURE_2D, shown.handle)
+    gl.uniform2f(gl.getUniformLocation(program, 'sheet'), next.width, next.height)
+    uploadMountains()
+  }
+
+  // Removes the last frame, so a battle entered again does not open on its old ruins.
+  function clear(): void {
+    ground.style.backgroundColor = grassColor(battlefield.biome)
+    background.clearRect(0, 0, ground.width, ground.height)
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    groundChanged = true
+  }
+
   function resize(view: View, level: Level): void {
     // Keep the last point of health visible when the map is scaled down.
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
-    if (battlefield !== level) {
-      if ((battlefield?.race ?? 'humans') !== level.race) {
-        const sprites = level.race === 'humans' ? sheet : infernal ??= atlas('demons')
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sprites)
-      }
-      map = field(level)
-      ground.style.backgroundColor = map.edge
-      const rgb = parseInt(map.edge.slice(1), 16)
+    const replaced = battlefield !== level
+    if (replaced) {
+      map = plain = revealedAt = undefined
+      ground.style.backgroundColor = grassColor(level.biome)
+      const rgb = parseInt(forestEdge[level.biome].slice(1), 16)
       gl.uniform3f(gl.getUniformLocation(program, 'border'), (rgb >> 16) / 255, (rgb >> 8 & 255) / 255, (rgb & 255) / 255)
-      if (map.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
     }
     battlefield = level
-    canvas.width = ground.width = view.w
-    canvas.height = ground.height = view.h
-    rows = new Int32Array(view.h + 2 * depthMargin)
-    gl.viewport(0, 0, view.w, view.h)
-    gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
+    // Resizing clears both canvases. A restart keeps its last frame until the next one.
+    if (replaced || canvas.width !== view.w || canvas.height !== view.h) {
+      canvas.width = ground.width = view.w
+      canvas.height = ground.height = view.h
+      rows = new Int32Array(view.h + 2 * depthMargin)
+      gl.viewport(0, 0, view.w, view.h)
+      gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
+    }
     pan(view)
+    if (map) return
+    requestGround(level).then(painted => {
+      if (!painted || battlefield !== level) return
+      map = painted
+      uploadMountains()
+      pan(shownView)
+    }, reason => {
+      if (battlefield === level) throw reason
+      console.warn('Cannot paint the ground of an abandoned battle.', { reason })
+    })
   }
 
   function pan(view: View): void {
     const level = battlefield
-    background.clearRect(0, 0, view.w, view.h)
-    const { width, height } = map.canvas
-    background.drawImage(map.canvas, view.cx - width / 2, view.cy - height / 2)
-    gl.uniform4f(mapBounds, view.cx, view.cy, width / 2, height / 2)
-    columns = map.columns.filter(({ x, top, bottom }) =>
+    shownView = view
+    groundChanged = true
+    const { cx, cy } = groundCenter(level)
+    gl.uniform4f(mapBounds, view.cx, view.cy, cx, cy)
+    columns = (map?.columns ?? []).filter(({ x, top, bottom }) =>
       view.cx + x >= 0 && view.cx + x < view.w && view.cy + bottom > 0 && view.cy + top < view.h)
-    landmarks = map.landmarks.filter(({ x, y, width, top, height }) =>
+    landmarks = (map?.landmarks ?? []).filter(({ x, y, width, top, height }) =>
       view.cx + x + width / 2 > 0 && view.cx + x - width / 2 < view.w &&
       view.cy + y - top + height > 0 && view.cy + y - top < view.h)
     sites = [...level.buildings, ...level.towers].map(({ x, y, maxHp }, index) => {
@@ -334,7 +404,31 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gate = fort && project(fort.gate)
   }
 
+  // Called with the sprites so the ground never appears without its buildings.
+  function drawGround(view: View, time: number): void {
+    let opacity = 1
+    if (map && plain) {
+      revealedAt ??= time
+      if (!reducedMotion.matches) opacity = Math.min(1, (time - revealedAt) / revealMs)
+      if (opacity === 1) plain = undefined
+      groundChanged = true
+    }
+    if (!groundChanged) return
+    groundChanged = false
+    if (!map) plain ??= sketch(battlefield)
+    ground.style.backgroundColor = forestEdge[battlefield.biome]
+    gl.uniform1f(landscapeOpacity, opacity)
+    const { cx, cy } = groundCenter(battlefield)
+    background.clearRect(0, 0, view.w, view.h)
+    if (plain) background.drawImage(plain, view.cx - cx, view.cy - cy)
+    if (!map) return
+    background.globalAlpha = opacity
+    background.drawImage(map.image, view.cx - cx, view.cy - cy)
+    background.globalAlpha = 1
+  }
+
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number) {
+    drawGround(view, time)
     const { data, count, hp, guards, deaths, erasures } = now
     const victory = isVictory(now)
     if (sessionId !== now.sessionId) {
@@ -473,7 +567,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const age = now.tick - effect.tick + alpha + extraTicks
       if (age >= vanishTicks) continue
       const frame = Math.floor(age * vanishFrames / vanishTicks)
-      const u = sheet.width - (directions - direction(effect.facing)) * tile
+      const u = atlasWidth - (directions - direction(effect.facing)) * tile
       const x = Math.round(view.cx + effect.x), y = Math.round(view.cy + effect.y * projection)
       if (frame < shade.vanish.length) cast(x, y, shade.vanish[frame])
       actor(x - 16, y - 23, u, vanishRow(frame, effect.kind), tile, tile, y)
@@ -526,10 +620,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       cast(x, y, shade.troop)
       actor(x - 16, y - 23, direction(angle) * tile, v, tile, tile, y)
       const age = swing - infantry.attacks[0].impactTick
-      if (victory || ranged || age < 0 || age > 4) continue
+      if (victory || ranged || age < 0 || age >= impact.frames) continue
       const hitX = Math.round(center + Math.cos(angle) * 9)
       const hitY = Math.round(feet + Math.sin(angle) * 9 * projection)
-      actor(hitX - 8, hitY - 21 - age, 144 + age * 16, castleY, 16, 16, hitY)
+      actor(hitX - impact.size / 2, hitY - 21 - age, impact.u + age * impact.size, impact.v, impact.size, impact.size, hitY)
     }
     for (const shot of now.arrows) {
       if (victory) break
@@ -677,5 +771,5 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.disable(gl.DEPTH_TEST)
     batch(overlays, used)
   }
-  return { resize, pan, draw, sheet }
+  return { prepareSheet, setSheet, clear, resize, pan, draw }
 }

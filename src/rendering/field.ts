@@ -6,7 +6,7 @@ import { projection, type Level, type View } from '../world.ts'
 import { grain, paint, type Grain } from './contour.ts'
 import { hillContour } from '../contour.ts'
 import { paintRelief, waterColor } from './relief.ts'
-import { paintLandscape } from './landscape.ts'
+import { groundCenter, paintLandscape } from './landscape.ts'
 import { roadDistances, trailWidth, vergeWidth } from '../terrain.ts'
 
 function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof waterColor) {
@@ -54,7 +54,7 @@ function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, mo
 }
 
 export function field(level: Level) {
-  const cx = Math.ceil(level.width / 2) + 128, cy = Math.ceil(level.height * projection / 2) + 128
+  const { cx, cy } = groundCenter(level)
   const w = 2 * cx, h = 2 * cy
   const view = { cx, cy, w, h }
   const brush = pixels(w, h)

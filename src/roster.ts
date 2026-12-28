@@ -6,7 +6,7 @@ export const portraits = {
   [troop.archer]: { id: 'archers', name: 'Archers', effect: 'Draw archers to fire from behind the front line.', frame: archerY + 5 * 32 },
 }
 
-export function portrait(sheet: HTMLCanvasElement, kind: Troop) {
+export function portrait(sheet: ImageBitmap, kind: Troop) {
   const icon = document.createElement('canvas')
   icon.width = icon.height = 24
   icon.setAttribute('aria-hidden', 'true')

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { resolveGuard, troop } from '../src/content/creatures.ts'
 import { enclose, span } from '../src/fort.ts'
-import { battleHint, objectives } from '../src/guidance.ts'
+import { battlefield, createKingdom } from '../src/generation/campaign.ts'
+import { battleHint, lineHint, objectives } from '../src/guidance.ts'
 import { reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 
@@ -79,4 +81,14 @@ test('ordinary archers get a reachable firing position on a full moat', () => {
     assert.ok(battle.cleared)
     assert.equal(frame.data[1], fort.gate.y + 18)
   }
+})
+
+test('the page already contains the hints of the first battle', async () => {
+  const page = await readFile(new URL('../index.html', import.meta.url), 'utf8')
+  const kingdom = createKingdom(42)
+  const first = battlefield(kingdom, kingdom.capital)
+  const { action, detail } = battleHint(first, undefined, [troop.infantry], objectives(first, undefined))
+  assert.ok(page.includes(`<span id="action">${lineHint.action}</span>`))
+  assert.ok(page.includes(`textContent = '${action}'`))
+  assert.ok(page.includes(`textContent = '${detail}'`))
 })

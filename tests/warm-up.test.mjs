@@ -7,7 +7,7 @@ function setup(overrides) {
   const step = name => async () => { log.push(name) }
   const warmUp = createWarmUp({
     currentArt: step('humans'), laterScreens: [step('map'), step('upgrades')], victoryMap: step('victory'),
-    nextBattle: step('next'), laterArt: step('demons'), sounds: step('sounds'), ...overrides,
+    nextBattle: step('next'), laterArt: step('demons'), extras: [step('sounds'), step('menu')], ...overrides,
   }, paused => pauses.push(paused), reason => failures.push(reason.message))
   let time = 0
   async function play(frames, interval, focused) {
@@ -19,7 +19,7 @@ function setup(overrides) {
   return { warmUp, log, failures, pauses, play }
 }
 
-const order = ['humans', 'map', 'upgrades', 'victory', 'next', 'demons', 'sounds']
+const order = ['humans', 'map', 'upgrades', 'victory', 'next', 'demons', 'sounds', 'menu']
 
 test('steps run in order, one at a time, and a failure does not stop the rest', async () => {
   let finish
@@ -73,5 +73,5 @@ test('a chosen battle goes first and ends the earlier pass', async () => {
   while (!log.length) await play(1, 16, true)
   warmUp.restart(async () => { log.push('chosen') })
   await play(60, 16, true)
-  assert.deepEqual(log, ['humans', 'chosen', 'humans', 'slice', 'map', 'upgrades', 'demons', 'sounds'])
+  assert.deepEqual(log, ['humans', 'chosen', 'humans', 'slice', 'map', 'upgrades', 'demons', 'sounds', 'menu'])
 })

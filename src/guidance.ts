@@ -3,7 +3,8 @@ import { unit, unitFor, wallAttack } from './content/units.ts'
 import { races } from './content/races.ts'
 import type { armyFor } from './progression.ts'
 import { repairAllowance, supportingTower } from './simulation/support.ts'
-import type { Hint, objectives } from './battle-objectives.ts'
+import type { objectives } from './battle-counts.ts'
+import type { Hint } from './battle-objectives.ts'
 import { fortMaterial, siteMaterial, type GameSnapshot, type Level } from './world.ts'
 
 export function battleHint(level: Level, frame: GameSnapshot | undefined, army: ReturnType<typeof armyFor>,

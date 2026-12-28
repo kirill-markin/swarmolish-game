@@ -10,6 +10,24 @@ import type { Calm } from './warm-up.ts'
 import './campaign.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
+campaign.innerHTML = `
+  <div id="atlas" hidden tabindex="0" aria-label="Drag to pan. Scroll or pinch to zoom. Home fits your kingdom.">
+    <div id="plane">
+      <div id="lands" aria-hidden="true"></div>
+      <svg id="roads" aria-hidden="true" fill="none"></svg>
+      <div id="settlements"></div>
+    </div>
+  </div>
+  <button id="replay" class="panel" hidden>Replay</button>
+  <div id="scout" class="panel" hidden></div>
+  <div class="map-tools" hidden>
+    <button id="home" class="panel" title="Fit my kingdom (Home)" aria-label="Fit my kingdom">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h2v3h6v6h3v2h-3v6h-6v3H9v-3H3v-6H0V9h3V3h6zM5 5v10h10V5zM8 8h4v4H8z"/></svg>
+    </button>
+    <button id="farther" class="panel" aria-label="Zoom out">−</button>
+    <button id="closer" class="panel" aria-label="Zoom in">+</button>
+  </div>
+`
 const surface = campaign.querySelector<HTMLElement>('#atlas')!
 const plane = campaign.querySelector<HTMLElement>('#plane')!
 const terrain = campaign.querySelector('#lands')!
@@ -42,12 +60,13 @@ export type WorldMap = Readonly<{
 }>
 
 export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, color: PlayerColor, choose: (site: Location) => void,
-  report: (error: Error) => void): WorldMap {
+  replayBattle: () => void, report: (error: Error) => void): WorldMap {
   const tiles = landscape(terrain, world.seed, world.layout)
   const outlineLayer = mapPaths('kingdom-outline')
   const expedition = mapPaths('expedition')
   roads.before(outlineLayer)
   roads.after(expedition)
+  replay.onclick = replayBattle
   home.setAttribute('aria-keyshortcuts', 'Home')
   const buttons = new Map<number, HTMLButtonElement>()
   let bounds = ''

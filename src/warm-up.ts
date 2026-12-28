@@ -8,7 +8,7 @@ type Steps = Readonly<{
   victoryMap: Step
   nextBattle: Step
   laterArt: Step
-  sounds: Step
+  extras: readonly Step[]
 }>
 
 // Milliseconds between frames, averaged over about ten of them.
@@ -42,12 +42,12 @@ export function createWarmUp(steps: Steps, pausePainting: (paused: boolean) => v
   // Goes through the order again, where finished loads answer from their caches.
   // The previous pass ends with the load it is waiting for. A chosen battle replaces the likely next one.
   function restart(chosenBattle: Step | undefined): void {
-    const { currentArt, laterScreens, victoryMap, nextBattle, laterArt, sounds } = steps
+    const { currentArt, laterScreens, victoryMap, nextBattle, laterArt, extras } = steps
     const current = ++pass
     proceed = calm = undefined
     void run(chosenBattle
-      ? [chosenBattle, currentArt, ...laterScreens, laterArt, sounds]
-      : [currentArt, ...laterScreens, victoryMap, nextBattle, laterArt, sounds],
+      ? [chosenBattle, currentArt, ...laterScreens, laterArt, ...extras]
+      : [currentArt, ...laterScreens, victoryMap, nextBattle, laterArt, ...extras],
     () => new Promise(resolve => { if (current === pass) proceed = resolve }))
   }
 

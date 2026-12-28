@@ -10,6 +10,35 @@ import { portrait, recruitDescription, type Portraits } from './roster.ts'
 import './victory.css'
 
 const training = document.querySelector<HTMLDialogElement>('#training')!
+training.insertAdjacentHTML('afterbegin', `
+  <section id="preparation">
+    <div class="tree-heading">
+      <div>
+        <h2 id="upgrade-title" tabindex="-1" autofocus>Upgrades</h2>
+        <div id="battle-destination" hidden></div>
+      </div>
+      <div id="factions" role="group" aria-label="Choose your army for this run"></div>
+      <div class="upgrade-meta">
+        <div class="upgrade-balance" role="status">
+          <strong id="upgrade-points"></strong> Upgrade points
+        </div>
+        <button id="close-training" class="panel dialog-close" aria-label="Close upgrades">×</button>
+      </div>
+    </div>
+    <div id="reward-prompt" aria-live="polite"></div>
+    <div id="rewards" role="group" aria-label="Upgrade tree"></div>
+    <div class="training-footer">
+      <div id="details" aria-live="polite"></div>
+      <div class="victory-actions">
+        <button id="buy-upgrades" class="panel" disabled>Buy</button>
+        <button id="start-battle" class="panel" hidden>Start battle
+          <svg viewBox="0 0 12 14" aria-hidden="true">
+            <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>`)
 const destination = training.querySelector<HTMLElement>('#battle-destination')!
 const close = training.querySelector<HTMLButtonElement>('#close-training')!
 const buy = training.querySelector<HTMLButtonElement>('#buy-upgrades')!

@@ -1,5 +1,6 @@
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
+import { powerImpactTicks } from '../world.ts'
 import { paintNumbers } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
 import { paintRamparts } from './rampart.ts'
@@ -40,7 +41,7 @@ export function keepFrames(recipe: MaterialRecipe) {
 export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
 export const guardBar = { u: 352, v: castleY, width: 34, height: 8, border: 3 }
 export const towerBar = { ...bar, u: 400, width: guardBar.width }
-export const impact = { u: 144, v: castleY, size: 16, frames: 5 }
+export const impact = { u: 144, v: castleY, size: 16, frames: powerImpactTicks.single }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
 export function atlas(race: Race): OffscreenCanvas {

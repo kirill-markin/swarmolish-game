@@ -3,7 +3,7 @@ import { fortifications, outpostSpec, outposts, recruitAt, strongholds, type Out
 import { materialAt, materialFor, type MaterialId } from '../content/materials.ts'
 import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
-import { unitCatalogs } from '../content/units.ts'
+import { unitCatalogs, type Power, type PowerList } from '../content/units.ts'
 import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
 import { supportRange } from '../simulation/support.ts'
@@ -77,6 +77,12 @@ function sites(rows: readonly number[], bombardCount: number, kinds: readonly Su
   return [...battery, ...support]
 }
 
+function tuneStrike(powers: PowerList, strike: Extract<Power, { shape: 'forwardCircle' }>, damage: number, areaRadius: number): PowerList {
+  const tuned = { ...strike, damage, areaRadius }
+  const [first, ...others] = powers
+  return [first === strike ? tuned : first, ...others.map(power => power === strike ? tuned : power)]
+}
+
 function posts(race: Race, number: number, buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, roll: Roll): GuardHome[] {
   const { guardCount, guardHp, damage, strikeRadius, guardVariation } = settings
   if (!guardCount) return []
@@ -96,11 +102,11 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
     }
     const ranged = number >= 11 && i % 3 === 2 ? recruitAt('watchtower', number, race) : undefined
     const creature = settlementUnit(race, ranged ?? unitCatalogs[race].guards[tier])
-    const [power] = creature.powers
-    const trained = power.shape === 'forwardCircle' ? {
+    const strike = ranged === undefined && creature.powers.find(power => power.shape === 'forwardCircle')
+    const trained = strike ? {
       ...creature,
       body: { ...creature.body, maxHp: Math.floor(guardHp) * baseDamage },
-      powers: [{ ...power, damage: Math.floor(damage) * baseDamage, areaRadius: Math.floor(strikeRadius) + tier - 2 }] as const,
+      powers: tuneStrike(creature.powers, strike, Math.floor(damage) * baseDamage, Math.floor(strikeRadius) + tier - 2),
     } : creature
     const index = (start + i) % buildings.length
     const { x, y } = buildings[index]

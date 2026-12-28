@@ -1,6 +1,6 @@
 import type { Race, Tier } from '../content/races.ts'
 import { head } from './crests.ts'
-import type { Power } from '../content/units.ts'
+import { actionFrame, type Power } from '../content/units.ts'
 import { projection, type GuardSnapshot } from '../world.ts'
 import { cleave, glowing, greatsword, silver } from './greatsword.ts'
 import { idlePose } from './idle.ts'
@@ -22,18 +22,19 @@ const poses = [
 ]
 export const armor = { u: 0, width: 124, height: 128, feet: 86, frames: poses.length }
 
-export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 'runPhase' | 'attackTick'>, attack: Pick<Power, 'impactTick'>, tick: number) {
+export function guardFrame(state: Pick<GuardSnapshot, 'x' | 'y' | 'idleTicks' | 'runPhase' | 'attackTick'>, attack: Power, tick: number) {
   const { attackTick, runPhase } = state
   if (attackTick < 0) {
     if (runPhase >= 0) return 2 + Math.floor(runPhase / 3)
     const pose = idlePose(state.x, state.y, state.idleTicks)
     return pose ? 14 + pose : Math.floor(tick / 19) % 2
   }
-  const age = attackTick - attack.impactTick
+  const contact = actionFrame(attack)
+  const age = attackTick - contact
   if (age < 0) {
     if (age >= -2) return 11
     if (age >= -4) return 10
-    const t = attackTick / attack.impactTick
+    const t = attackTick / contact
     return t < .2 ? 6 : t < .4 ? 7 : t < .65 ? 8 : 9
   }
   return age < 3 ? 12 : age < 8 ? 13 : age < 14 ? 14 : 0

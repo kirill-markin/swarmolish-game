@@ -1,12 +1,13 @@
-import { unitCatalogs, unitFor, type Power, type UnitCatalog, type UnitDefinition, type UnitSlot } from './content/units.ts'
+import { archer, infantry } from './content/creatures.ts'
+import { actionFrame, unitCatalogs, type Power, type PowerList, type UnitCatalog, type UnitDefinition, type UnitSlot } from './content/units.ts'
 import type { Race } from './content/races.ts'
 import type { Location } from './generation/campaign.ts'
 
 export const maxRank = 5
 export const upgradeCost = 1
 const capturePoints = 1
-const [sword] = unitFor('humans', unitCatalogs.humans.opening.frontline).powers
-const [bow] = unitFor('humans', unitCatalogs.humans.opening.ranged).powers
+const [sword] = infantry.attacks
+const [bow] = archer.attacks
 const swingTicks = (ticks: number, rank: number) => ticks - 2 * rank
 const shotTicks = (ticks: number, rank: number) => ticks - 4 * rank
 const rangeBonus = (rank: number) => 8 * rank
@@ -158,16 +159,22 @@ export function upgradeTree(plan: ArmyPlan, rewards: Rewards, points: number, mi
 }
 
 export function trainUnit(spec: UnitDefinition, ranks: Ranks) {
-  const [power] = spec.powers
-  const powers: readonly [Power, ...Power[]] = spec.line === 'infantry'
-    ? [{ ...power, ticks: swingTicks(power.ticks, ranks.swords) }]
-    : spec.line === 'ranged' ? [{ ...power, ticks: shotTicks(power.ticks, ranks.volley) }]
-    : spec.powers
+  const [first] = spec.powers
+  function trainPower(power: Power): Power {
+    const ticks = spec.line === 'infantry' && power.shape !== 'heal' ? swingTicks(power.ticks, ranks.swords)
+      : spec.line === 'ranged' && power.shape === 'arrow' ? shotTicks(power.ticks, ranks.volley) : power.ticks
+    return ticks === power.ticks ? power : { ...power, ticks: Math.max(ticks, actionFrame(power) + 1) }
+  }
+  const trained = trainPower(first)
+  const powers: PowerList = spec.powers.length > 1 ? [trained, ...spec.powers.slice(1).map(trainPower)]
+    : trained === first ? spec.powers : [trained]
+  const structureRangeBonus = spec.line === 'ranged' ? rangeBonus(ranks.longbows) : 0
   return {
     ...spec,
     body: { ...spec.body, speed: spec.body.speed * (1 + marchBonus(ranks.march) / 100) },
     powers,
-    structureRange: spec.line === 'ranged' ? power.trigger + rangeBonus(ranks.longbows) : undefined,
+    structureRangeBonus,
+    structureRange: first.shape === 'arrow' && spec.line === 'ranged' ? first.trigger + structureRangeBonus : undefined,
   }
 }
 

@@ -17,7 +17,8 @@ export const baseDamage = 4
 export type Body = Readonly<{ radius: number, speed: number, maxHp: number }>
 export type Movement = Readonly<{ kind: 'ground' | 'mounted' } | { kind: 'flight', altitude: number }>
 
-// Trigger measures the gap between body edges. The first windup frame is tick zero.
+// Trigger measures the gap between body edges. Ticks measures the interval between starts.
+// The first windup frame is tick zero.
 type ActionTiming = Readonly<{ trigger: number, ticks: number, impactTick: number }>
 export type Attack = Readonly<ActionTiming & { damage: number } & (
   | { shape: 'single', wallDamage: number }
@@ -26,6 +27,15 @@ export type Attack = Readonly<ActionTiming & { damage: number } & (
 )>
 export type HealPower = Readonly<ActionTiming & { shape: 'heal', amount: number }>
 export type Power = Attack | HealPower
+export type PowerList = readonly [Power, ...Power[]]
+
+export function canAttack(powers: PowerList): boolean {
+  return powers[0].shape !== 'heal' || (powers.length > 1 && powers.some(power => power.shape !== 'heal'))
+}
+
+export function actionFrame(power: Power): number {
+  return power.impactTick - (power.shape === 'arrow' ? power.flightTicks : 0)
+}
 
 type Line = 'worker' | 'infantry' | 'ranged' | 'medic' | 'engineer' | 'fast' | 'flier' | 'greatsword' | 'legendary'
 export type UnitAppearance = Readonly<{ height: number, silhouette: string } & (
@@ -55,7 +65,7 @@ export type UnitEntry = Readonly<{
   appearance: UnitAppearance
   body: Body
   movement: Movement
-  powers: readonly [Power, ...Power[]]
+  powers: PowerList // Highest priority first among ready powers with a valid target in range.
 }>
 export type UnitDefinition = UnitEntry & Readonly<{
   slot: UnitSlot
@@ -126,7 +136,8 @@ export function defineUnitCatalogs(definitions: Readonly<Record<Race, RosterDefi
       throw new RangeError(`Invalid ${race} opening recruitment path`)
     }
     for (const slot of guards) {
-      if (bySlot.get(slot)?.powers[0].shape !== 'forwardCircle' || bySlot.get(slot)?.appearance.kind !== 'armoredGuard') {
+      const spec = bySlot.get(slot)
+      if (spec?.appearance.kind !== 'armoredGuard' || !spec.powers.some(power => power.shape === 'forwardCircle')) {
         throw new RangeError(`Invalid ${race} armored guard slot ${slot}`)
       }
     }
@@ -439,8 +450,8 @@ export function unitFor(race: Race, slot: UnitSlot): UnitDefinition {
 
 export function guardSpec(race: Race, tier: Tier) {
   const spec = unitFor(race, unitCatalogs[race].guards[tier])
-  const [strike] = spec.powers
-  if (strike.shape !== 'forwardCircle' || spec.appearance.kind !== 'armoredGuard') {
+  const strike = spec.powers.find(power => power.shape === 'forwardCircle')
+  if (!strike || spec.appearance.kind !== 'armoredGuard') {
     throw new RangeError(`Invalid ${race} armored guard tier ${tier}`)
   }
   return { name: spec.name, body: spec.body, appearance: spec.appearance, strike }

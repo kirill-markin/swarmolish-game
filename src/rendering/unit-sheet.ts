@@ -1,5 +1,5 @@
 import type { Race } from '../content/races.ts'
-import { unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
+import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { paintArchers } from './archer.ts'
 import { deathFrames } from './effects.ts'
 import { armor, fallenGuard, headFrame, heads, paintGuards } from './guard.ts'
@@ -71,7 +71,7 @@ export const unitPageHeight = Math.max(...blocks.map(({ v, height }) => v + heig
 
 export function unitAttackFrame(power: Power, tick: number) {
   // Archers release a shot before the reported impact. The cast and swing poses peak on contact.
-  const contact = power.shape === 'arrow' ? power.impactTick - power.flightTicks : power.impactTick
+  const contact = actionFrame(power)
   const age = tick - contact
   if (age < 0) return tick < contact / 2 ? 4 : 5
   return age < 3 ? 6 : age < 7 ? 7 : 0

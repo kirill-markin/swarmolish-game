@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Canvas } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
-import { worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { atlasTileLevel, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { worldDistrict } from '../src/generation/world-settlements.ts'
@@ -88,6 +88,33 @@ test('a junction next to lava can reach dry building lots on the battle grid', (
   assert.ok(worldDistrict(volcanic, bank).buildings.length)
 })
 
+test('the first district tiles carry the same moated forts and outposts as the close view', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const paint = paintWorldAtlas(atlasPlan(plan))
+    for (const race of ['humans', 'demons']) {
+      const site = plan.sites.find(s => s.race === race && s.difficulty === 10)
+      const level = worldDistrict(world, site)
+      assert.ok(level.fort.moat && level.terrain.world.paths.length)
+      const keep = level.buildings[level.fort.keep]
+      const at = zoom => {
+        const step = 2 ** atlasTileLevel(zoom)
+        const x = site.x + keep.x, y = Math.round((site.y + keep.y) * projection)
+        return paint(x - 64 * step, y - 64 * step, 128, step).settlements.find(s => s.id === site.id)
+      }
+      assert.equal(at(.18), undefined)
+      const district = at(.26)
+      assert.deepEqual(district.fort, level.fort)
+      assert.deepEqual(district.buildings, level.buildings)
+      assert.deepEqual(district.towers, level.towers)
+      assert.deepEqual(at(1), district)
+    }
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
 test('projected mountain columns match battle ground and survive regional tile seams', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
@@ -102,12 +129,12 @@ test('projected mountain columns match battle ground and survive regional tile s
     const column = battle.columns.find(c => c.bottom - c.top > 100 && Math.abs(c.x) < cx - 40)
     assert.ok(column)
     const px = site.x + column.x, py = Math.round(site.y * projection) + column.top + 36
-    const detail = tile(px - 32, py - 32, 64, 1).getContext('2d')
+    const detail = tile(px - 32, py - 32, 64, 1).canvas.getContext('2d')
     const sample = (c, x, y) => Array.from(c.getImageData(x, y, 1, 1).data)
     assert.deepEqual(sample(detail, 32 + worldTileApron, 32 + worldTileApron),
       sample(ctx, cx + column.x, cy + column.top + 36))
-    const west = tile(px - 512, py - 256, 64, 8).getContext('2d')
-    const east = tile(px, py - 256, 64, 8).getContext('2d')
+    const west = tile(px - 512, py - 256, 64, 8).canvas.getContext('2d')
+    const east = tile(px, py - 256, 64, 8).canvas.getContext('2d')
     for (let i = 6; i < 58; i++) {
       assert.deepEqual(sample(west, 64 + worldTileApron, i + worldTileApron).slice(0, 3),
         sample(east, worldTileApron, i + worldTileApron).slice(0, 3))

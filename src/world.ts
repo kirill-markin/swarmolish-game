@@ -6,7 +6,7 @@ import { infantry, type Guard, type Troop } from './content/creatures.ts'
 
 export const stepMs = 1000 / 30
 export const radius = infantry.body.radius
-export const eraserRadius = 3 * radius
+export const eraserRadius = 7.5 * radius
 export const troopSpacing = 2 * radius + 0.25
 export const towerRadius = strongholds.keep.radius
 export const projection = 0.72

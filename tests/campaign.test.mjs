@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { troop } from '../src/content/creatures.ts'
 import { battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
-import { district, ridge, shore } from '../src/generation/roads.ts'
+import { bridgeSpans, district, ridge, shore } from '../src/generation/roads.ts'
 import { zoomAt } from '../src/input/atlas.ts'
 import { armyFor, plans, prepareArmy, victoryPoints } from '../src/progression.ts'
 
@@ -80,6 +80,40 @@ test('roads and advertised battles stay fixed after exploring beyond the cache',
     assert.equal(battle.race, site.race)
     assert.equal(battle.biome, site.biome)
     assert.equal(battle.seed, site.seed)
+  }
+})
+
+test('settlements stay on dry banks and roads bridge some channels while leaving gaps elsewhere', () => {
+  for (const seed of [0, 42, 318, 0xffffffff]) {
+    const world = createKingdom(seed)
+    let bridges = 0, gaps = 0
+    for (let row = -5; row <= 5; row++) {
+      for (let col = -5; col <= 5; col++) {
+        const site = world.at(col, row)
+        assert.ok(world.river(site.x, site.y) <= -14)
+        const roads = world.roads(site)
+        for (const road of roads.filter(road => road.a.id === site.id)) {
+          for (const span of bridgeSpans(road, world.river)) {
+            assert.ok(world.river(span[0].x, span[0].y) < 0)
+            assert.ok(world.river(span.at(-1).x, span.at(-1).y) < 0)
+            assert.ok(span.some(p => world.river(p.x, p.y) > 0))
+            bridges++
+          }
+        }
+        for (const other of world.neighbors(site).filter(n => n.id > site.id)) {
+          if (roads.some(road => road.a.id === other.id || road.b.id === other.id)) continue
+          for (let i = 1; i < 16; i++) {
+            const t = i / 16
+            if (world.river(site.x * (1 - t) + other.x * t, site.y * (1 - t) + other.y * t) > 0) {
+              gaps++
+              break
+            }
+          }
+        }
+      }
+    }
+    assert.ok(bridges > 0)
+    assert.ok(gaps > bridges)
   }
 })
 

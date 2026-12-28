@@ -21,8 +21,8 @@ const roots = {
 }
 const endings = ['ford', 'vale', 'watch', 'fall', 'moor', 'rock', 'gate', 'crest', 'hold', 'reach', 'mere', 'ridge', 'spire', 'wick']
 
-export const spacing = 112
-export const rowHeight = 96
+export const spacing = 152
+export const rowHeight = 144
 
 // Pair signed coordinates independently of the 32-bit seed used by the battlefield.
 function identity(col: number, row: number) {
@@ -42,33 +42,55 @@ export function createKingdom(seed: number) {
   const turn = seed & 1 ? 1 : -1
   const path = [[0, 0], [-1, 0], [-1, turn], [0, turn * 2], [1, turn * 2]]
   const steps = new Map(path.map(([x, y], i) => [identity(x, y), i + 1]))
+  function smooth(x: number, y: number) {
+    const ease = (n: number) => {
+      const base = Math.floor(n), fraction = n - base
+      return base + fraction * fraction * (3 - 2 * fraction)
+    }
+    return interpolate(ease(x), ease(y), sample)
+  }
   function heat(x: number, y: number) {
-    const land = interpolate(x / 236, y / 236, sample) + .36 * interpolate(x / 74, y / 74, sample)
-      + .13 * interpolate(x / 21, y / 21, sample)
-    const influence = Math.min(1, Math.max(0, (Math.hypot(x, y) - 155) / 150))
+    const land = interpolate(x / 350, y / 340, sample) + .32 * interpolate(x / 115, y / 104, sample)
+      + .10 * interpolate(x / 30, y / 30, sample)
+    const influence = Math.min(1, Math.max(0, (Math.hypot(x, y) - 185) / 240))
     if (influence === 1) return land
     const border = (turn * y - 48) / 100 + .11 * Math.sin(x / 26) + .08 * interpolate(x / 16, y / 16, sample)
     return (1 - influence) * border + influence * land
   }
 
+  function river(x: number, y: number) {
+    const bend = 96 * smooth(x / 1260 + 41, y / 175 + 27)
+    const bank = 28 * smooth(x / 720 - 84, y / 76 + 33)
+    const channel = x + 200 + bend + bank
+    const valley = Math.round(channel / 400)
+    const width = 8.5 + 2.5 * smooth(valley + 70, y / 93 - 32)
+    return width - Math.abs(channel - valley * 400)
+  }
+
   function height(x: number, y: number) {
-    return interpolate(x / 105 + 135, y / 89 - 74, sample) + .32 * interpolate(x / 36, y / 31, sample)
+    const high = smooth(x / 149 + 135, y / 115 - 74) + .33 * smooth(x / 47, y / 39)
+    return Math.min(high, .09 + Math.max(0, -river(x, y) - 4) * .029)
   }
 
   function position(col: number, row: number, seed: number) {
     if (!col && !row) return { x: 0, y: 0 }
     const roll = random(seed)
-    const candidate = () => ({
-      x: (col + (row & 1) / 2) * spacing + roll(37) - 18,
-      y: row * rowHeight + roll(33) - 16,
-    })
-    let best = candidate()
-    for (let i = 0; i < 5; i++) {
-      const z = height(best.x, best.y)
-      if (z > shore + .16 && z < ridge - .16) break
-      const next = candidate()
-      if (Math.abs(height(next.x, next.y)) < Math.abs(z)) best = next
+    const x = (col + (row & 1) / 2) * spacing, y = row * rowHeight
+    const candidates = Array.from({ length: 8 }, () => ({ x: x + roll(53) - 26, y: y + roll(45) - 22 }))
+    // At least one edge of the placement window clears the widest channel.
+    candidates.push({ x: x - 42, y }, { x: x + 42, y })
+    let best: Point | undefined
+    let score = Infinity
+    for (const point of candidates) {
+      if (river(point.x, point.y) > -14) continue
+      const z = height(point.x, point.y)
+      if (z > shore + .12 && z < ridge - .12) return point
+      if (Math.abs(z) < score) {
+        score = Math.abs(z)
+        best = point
+      }
     }
+    if (!best) throw new Error(`No dry settlement bank near ${x},${y}`)
     return best
   }
 
@@ -103,8 +125,8 @@ export function createKingdom(seed: number) {
   }
 
   const trail = path.map(([col, row]) => at(col, row))
-  const roads = network(at, neighbors, height, trail)
-  return { seed, heat, height, at, neighbors, roads, capital: trail[0], trail }
+  const roads = network(at, neighbors, height, river, trail)
+  return { seed, heat, height, river, at, neighbors, roads, capital: trail[0], trail }
 }
 
 export type Kingdom = ReturnType<typeof createKingdom>

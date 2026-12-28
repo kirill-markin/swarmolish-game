@@ -63,10 +63,18 @@ body:has(#campaign:not([hidden])) :is(#debug, header) { visibility: hidden; }
   cursor: help;
   font-size: 12px;
 }
-.location canvas { pointer-events: none; width: 34px; margin-top: -6px; filter: drop-shadow(0 1px #22172d); }
+.location canvas {
+  position: absolute;
+  left: 50%;
+  bottom: 17px;
+  translate: -50% 0;
+  pointer-events: none;
+  width: 34px;
+  filter: drop-shadow(0 1px #22172d);
+}
 .location > span {
   position: absolute;
-  top: 33px;
+  top: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -99,7 +107,7 @@ body:has(#campaign:not([hidden])) :is(#debug, header) { visibility: hidden; }
 .reachable::before {
   content: '';
   position: absolute;
-  top: -12px;
+  top: -15px;
   width: 12px;
   height: 8px;
   background: #ffe478;

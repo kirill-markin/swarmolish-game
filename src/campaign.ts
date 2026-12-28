@@ -3,6 +3,7 @@ import { frontier, rowHeight, spacing, type Kingdom, type Location } from './gen
 import { bindAtlas, type AtlasView } from './input/atlas.ts'
 import { landscape } from './rendering/atlas.ts'
 import { marker, routes } from './rendering/campaign.ts'
+import { projection } from './world.ts'
 import './campaign.css'
 
 export const campaign = document.querySelector<HTMLElement>('#campaign')!
@@ -28,7 +29,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     const button = document.createElement('button')
     button.className = 'location ' + (taken ? 'captured' : open ? 'reachable' : 'remote')
     button.style.left = site.x + 'px'
-    button.style.top = site.y + 'px'
+    button.style.top = site.y * projection + 'px'
     button.dataset.site = String(site.id)
     button.dataset.difficulty = String(site.difficulty)
     const state = taken ? 'In your kingdom' : open ? 'Attack' : 'Capture a neighbor by road'
@@ -51,7 +52,9 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     button.onfocus = () => {
       if (!button.matches(':focus-visible')) return
       const rect = button.getBoundingClientRect()
-      if (rect.left < 0 || rect.top < 80 || rect.right > innerWidth || rect.bottom > innerHeight - 80) focus(site)
+      if (rect.left < 0 || rect.top < 80 || rect.right > innerWidth || rect.bottom > innerHeight - 80) {
+        focus({ x: site.x, y: site.y * projection })
+      }
       inspect()
     }
     button.onblur = button.onpointerleave = () => { summary.hidden = true }
@@ -72,8 +75,8 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     const halfWidth = innerWidth / (2 * zoom), halfHeight = innerHeight / (2 * zoom)
     const west = Math.floor((x - halfWidth) / spacing) - 1
     const east = Math.ceil((x + halfWidth) / spacing) + 1
-    const north = Math.floor((y - halfHeight) / rowHeight) - 1
-    const south = Math.ceil((y + halfHeight) / rowHeight) + 1
+    const north = Math.floor((y - halfHeight) / (rowHeight * projection)) - 1
+    const south = Math.ceil((y + halfHeight) / (rowHeight * projection)) + 1
     const key = [west, east, north, south].join(',')
     if (key === bounds) return
     bounds = key
@@ -115,7 +118,8 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     bounds = ''
     buttons.clear()
     settlements.replaceChildren()
-    focus(next ? { x: (last.x + next.x) / 2, y: (last.y + next.y) / 2 } : last)
+    focus(next ? { x: (last.x + next.x) / 2, y: (last.y + next.y) * projection / 2 }
+      : { x: last.x, y: last.y * projection })
     surface.focus({ preventScroll: true })
   }
 }

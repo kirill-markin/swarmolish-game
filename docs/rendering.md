@@ -24,6 +24,7 @@
 
 Use *Cossacks: European Wars* as a visual reference for [hills and gorges](https://www.gamewatcher.com/cossacks-european-wars/screens) and [coastlines](https://store.steampowered.com/app/4880/Cossacks_European_Wars/). Keep Swarmolish’s pixel scale, colors and upper-left light.
 
+- Use the battlefield’s fixed viewing angle on the world map. Raise shaded ridges over their foothills and keep roads and settlement bases at ground level. Project the tiles, roads, borders and settlement bases from the same ground coordinates.
 - Read the land as a continuous surface. Carry grass over the lip of a plateau, expose rock on the near face and keep the road visible through the slope. A ravine reverses the light pattern, with a far wall that darkens toward the floor.
 - Shape [mountains](../src/rendering/ridge.ts) as connected ridges with sunlit crests, shaded folds and grassy feet. Sort each vertical slice at its own foothill.
 - Follow the [shore](../src/rendering/relief.ts) with a broken waterline, pale shallows and darker open water. Keep ripples horizontal and give straight moat banks the same depth cues.

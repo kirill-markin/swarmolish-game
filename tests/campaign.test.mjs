@@ -33,23 +33,26 @@ test('different settlements of equal difficulty pay separately and only once', (
   const world = createKingdom(42)
   const a = world.at(0, 1), b = world.at(-1, 1)
   assert.equal(a.difficulty, b.difficulty)
-  const points = victoryPoints(b.id, new Map(), [a.id])
-  assert.deepEqual(points, [a.id, b.id])
-  assert.deepEqual(victoryPoints(a.id, new Map(), points), points)
+  const owned = new Map([[a.id, a]])
+  assert.equal(victoryPoints(a, owned), 0)
+  assert.equal(victoryPoints(b, owned), 1)
+  owned.set(b.id, b)
+  assert.equal(victoryPoints(b, owned), 0)
 })
 
 test('debug points can fund upgrades alongside settlement points and be removed down to zero', () => {
   const plan = plans.humans
-  const empty = new Map()
-  const points = victoryPoints(0, empty, adjustDebugPoints(empty, [], 1))
-  const army = prepareArmy(plan, empty, points, [plan.root.reward])
-  const more = adjustDebugPoints(army.draft, army.remaining, 5)
+  const capital = createKingdom(42).capital
+  const points = adjustDebugPoints(victoryPoints(capital, new Map()), 1)
+  const army = prepareArmy(plan, [], points, [plan.root.reward])
+  const more = adjustDebugPoints(army.remaining, 5)
   const shieldWall = army.tree.children[0]
   const trained = prepareArmy(plan, army.draft, more, [shieldWall.reward, shieldWall.children[0].reward])
 
-  assert.deepEqual(more, [0, -2, -3, -4, -5, -6])
-  assert.equal(trained.draft.size, 3)
-  assert.deepEqual(adjustDebugPoints(trained.draft, trained.remaining, -5), [])
+  assert.equal(more, 6)
+  assert.equal(trained.draft.length, 3)
+  assert.equal(trained.remaining, 4)
+  assert.equal(adjustDebugPoints(trained.remaining, -5), 0)
   assert.equal(armyFor(plan, trained.draft).roster[1], troop.archer)
   assert.equal(armyFor(plan, trained.draft).upgrades.shields, 1)
 })
@@ -147,28 +150,31 @@ test('wheel and pinch keep the world point under the moving gesture even at the 
   }
 })
 
-test('only Archers are required, then saved victories can fund a whole branch without paying twice', () => {
+test('Archers can be selected and cleared before purchase, then saved points can fund a branch', () => {
   for (const plan of Object.values(plans)) {
-    const initial = new Map()
-    const first = victoryPoints(1, initial, [])
-    const opening = prepareArmy(plan, initial, first, [])
-    assert.equal(opening.ready, false)
-    const recruited = prepareArmy(plan, initial, first, [opening.tree.reward])
-    assert.equal(recruited.ready, true)
+    const initial = []
+    const archers = plan.root.reward
+    const recruited = prepareArmy(plan, initial, 1, [archers])
+    assert.equal(recruited.remaining, 0)
+    assert.deepEqual(armyFor(plan, initial).roster, [troop.infantry])
+    const cleared = prepareArmy(plan, initial, 1, [])
+    assert.equal(cleared.remaining, 1)
+    assert.deepEqual(cleared.draft, initial)
     assert.deepEqual(armyFor(plan, recruited.draft).roster, [troop.infantry, troop.archer])
-    assert.equal(initial.size, 0)
 
-    const second = victoryPoints(2, recruited.draft, recruited.remaining)
-    const skipped = prepareArmy(plan, recruited.draft, second, [])
-    assert.equal(skipped.ready, true)
-    assert.deepEqual(victoryPoints(2, skipped.draft, skipped.remaining), [2])
-    const third = victoryPoints(3, skipped.draft, skipped.remaining)
-    const spell = skipped.tree.children[3]
-    const learned = prepareArmy(plan, skipped.draft, third, [spell.reward])
-    assert.ok(learned.tree.children[3].children[0].available)
-    const both = prepareArmy(plan, skipped.draft, third, [spell.reward, spell.children[0].reward])
+    const skipped = prepareArmy(plan, recruited.draft, 1, [])
+    assert.equal(skipped.remaining, 1)
+    const spell = plan.root.children[3]
+    const advanced = spell.children[0].reward
+    const both = prepareArmy(plan, skipped.draft, 2, [spell.reward, advanced])
     assert.equal(armyFor(plan, both.draft).spells.size, 2)
-    assert.deepEqual(victoryPoints(2, both.draft, both.remaining), [])
-    assert.deepEqual(victoryPoints(3, both.draft, both.remaining), [])
+    assert.equal(both.remaining, 0)
+    const infantry = plan.root.children[0].reward
+    const pruned = prepareArmy(plan, skipped.draft, 3, [advanced, infantry])
+    assert.deepEqual(pruned.selected, [infantry])
+    assert.equal(pruned.remaining, 2)
+    const short = prepareArmy(plan, skipped.draft, 1, [spell.reward, advanced])
+    assert.deepEqual(short.selected, [spell.reward])
+    assert.equal(short.remaining, 0)
   }
 })

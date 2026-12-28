@@ -1,12 +1,8 @@
 import { lands, races } from './content/races.ts'
-import type { Rewards } from './progression.ts'
 import type { Level } from './world.ts'
 
-export function adjustDebugPoints(rewards: Rewards, unspent: readonly number[], delta: number): readonly number[] {
-  if (delta <= 0) return unspent.slice(0, Math.max(0, unspent.length + delta))
-  // Campaign settlement IDs are nonnegative.
-  const lowest = [...rewards.keys(), ...unspent].reduce((min, id) => Math.min(min, id), 0)
-  return [...unspent, ...Array.from({ length: delta }, (_, i) => lowest - i - 1)]
+export function adjustDebugPoints(points: number, delta: number): number {
+  return Math.max(0, points + delta)
 }
 
 function bindDrag(panel: HTMLElement, handle: HTMLElement) {

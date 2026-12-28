@@ -69,7 +69,7 @@ body:has(#campaign:not([hidden])) header { visibility: hidden; }
   bottom: 17px;
   translate: -50% 0;
   pointer-events: none;
-  width: 34px;
+  width: 44px;
   filter: drop-shadow(0 1px #22172d);
 }
 .location > span {
@@ -97,7 +97,7 @@ body:has(#campaign:not([hidden])) header { visibility: hidden; }
 .captured strong { background: #196e65; }
 .captured > span { color: #80ffe2; }
 #settlements .reachable { cursor: pointer; z-index: 1; }
-.reachable canvas { width: 41px; filter: drop-shadow(0 0 3px #fff3ae); }
+.reachable canvas { width: 48px; filter: drop-shadow(0 0 3px #fff3ae); }
 .reachable > span {
   background: #ffce53;
   color: #3a2031;
@@ -107,7 +107,7 @@ body:has(#campaign:not([hidden])) header { visibility: hidden; }
 .reachable::before {
   content: '';
   position: absolute;
-  top: -15px;
+  top: -22px;
   width: 12px;
   height: 8px;
   background: #ffe478;

@@ -17,7 +17,7 @@ test('a single route through five battles opens into a choice of roads', () => {
     const owned = new Map()
     assert.equal(world.trail[0], world.capital)
     assert.deepEqual(world.trail.map(s => s.difficulty), [1, 2, 3, 4, 5])
-    assert.equal(new Set(world.trail.map(s => s.kind)).size, 4)
+    assert.deepEqual(world.trail.map(s => s.kind), ['Farmstead', 'Village', 'Town', 'City', 'Castle'])
     for (const site of world.trail) {
       assert.deepEqual(frontier(world, owned), new Set([site.id]))
       owned.set(site.id, site)
@@ -42,6 +42,26 @@ test('different settlements of equal difficulty pay separately and only once', (
   assert.equal(victoryPoints(b, owned), 1)
   owned.set(b.id, b)
   assert.equal(victoryPoints(b, owned), 0)
+})
+
+test('settlement ranks rise with difficulty in both lands', () => {
+  const world = createKingdom(318)
+  const kindsByDifficulty = [
+    'City', 'Castle', 'Castle', 'Castle', 'Stronghold', 'Stronghold', 'Stronghold', 'Stronghold', 'Fortress',
+  ]
+  const racesByRank = new Map()
+  for (let row = -8; row <= 8; row++) {
+    for (let col = -8; col <= 8; col++) {
+      const { difficulty, kind, race } = world.at(col, row)
+      if (difficulty < 4) continue
+      assert.equal(kind, kindsByDifficulty[Math.min(difficulty, 12) - 4])
+      if (!racesByRank.has(kind)) racesByRank.set(kind, new Set())
+      racesByRank.get(kind).add(race)
+    }
+  }
+  for (const kind of new Set(kindsByDifficulty)) {
+    assert.deepEqual(racesByRank.get(kind), new Set(['humans', 'demons']))
+  }
 })
 
 test('debug points can fund upgrades alongside settlement points and be removed down to zero', () => {

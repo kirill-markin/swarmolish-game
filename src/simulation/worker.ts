@@ -1,8 +1,17 @@
-import { stepMs, type GameCommand, type GameSnapshot } from '../world.ts'
-import { createHorde } from './horde.ts'
+import { stepMs } from '../world-core.ts'
+import type { GameSnapshot } from '../world.ts'
+import { createBattleHorde } from './battle-horde.ts'
+import { needsDefenses, type GameCommand, type WorkerReply } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
 
-let horde: ReturnType<typeof createHorde> | undefined
+// The Vite worker build supplies the hashed module path.
+declare const __SWARMOLISH_DEFENSE_CHUNK__: string
+type Defenses = typeof import('./defenses.ts')
+let defenses: Defenses | undefined
+let preparing = false
+let defenseFailures = 0
+
+let horde: ReturnType<typeof createBattleHorde> | undefined
 let stroke: ReturnType<typeof createStroke> | undefined
 const buffers: ArrayBuffer[] = []
 let pending = 0
@@ -22,6 +31,29 @@ function flush(): void {
   pending++
 }
 
+function prepareDefenses(): void {
+  if (preparing) return
+  if (defenses) {
+    postMessage({ type: 'defenses-ready' } satisfies WorkerReply)
+    return
+  }
+  preparing = true
+  // A worker's module map can keep a failed fetch. Retry with a fresh URL for the same chunk.
+  const path = typeof __SWARMOLISH_DEFENSE_CHUNK__ === 'string' ? __SWARMOLISH_DEFENSE_CHUNK__ : './defenses.ts'
+  const pendingModule: Promise<Defenses> = defenseFailures
+    ? import(/* @vite-ignore */ path + '?retry=' + defenseFailures)
+    : import('./defenses.ts')
+  void pendingModule.then(module => {
+    preparing = false
+    defenses = module
+    postMessage({ type: 'defenses-ready' } satisfies WorkerReply)
+  }, reason => {
+    preparing = false
+    defenseFailures++
+    postMessage({ type: 'defenses-failed', message: String(reason) } satisfies WorkerReply)
+  })
+}
+
 self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
   switch (data.type) {
     case 'recycle':
@@ -29,9 +61,12 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       if (!initial) buffers.push(data.buffer)
       flush()
       break
+    case 'prepare-defenses':
+      prepareDefenses()
+      break
     case 'load':
-      paused = data.paused === true
-      horde = createHorde(data.level, data.sessionId)
+      horde = createBattleHorde(data.level, data.sessionId, needsDefenses(data.level) ? defenses : undefined)
+      paused = data.paused
       stroke = createStroke(horde.spawn, data.level)
       initial = horde.snapshot(buffers.pop())
       dirty = false

@@ -20,6 +20,18 @@ Higher greatsword ranks pursue faster, recover sooner and sweep a wider circle. 
 
 For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across both factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
 
+### Adding a unit
+
+Give each unit, building, biome and ground type an unused opaque numeric ID within its catalog. Treat it like a UUID. Assign it once, keep it through renames and reordering, and reserve it after retirement.
+
+Units, abilities, spells and training upgrades share a purchase ID namespace across factions. Check active IDs, retained unit IDs and retired purchase keys in the [save codec](../src/campaign-codec.ts) before assigning a new ID. The sprite build validates the registry.
+
+Add a unit to its faction’s [catalog](../src/content/units.ts) with a free faction-local runtime slot, an art recipe, ordered powers and a summon cooldown. For a player recruit, set its prerequisite and unlock rank in the catalog and check its place in the [progression tree](../src/progression.ts).
+
+Select starting defenders by tier in the faction’s `guards` list. Set each [producer’s recruit schedule](../src/content/building-definitions.ts) by unit content ID and difficulty. A unit’s `post` pairs equivalent recruit roles across factions so a [producer exit and post](../src/generation/recruits.ts) leave room for both body sizes.
+
+To retire a unit, retain its ID in the faction’s retired list, update recruit schedules and prerequisites, and check the [replacement or refund](../src/campaign-codec.ts) for paid unlocks. See [battlefield restore rules](procedural-generation.md#battlefield) for recorded defenders.
+
 ## Sessions
 
 - Treat each session as a tactical puzzle on one generated map. Win by demolishing every building and defeating every deployed defender.
@@ -51,10 +63,11 @@ For future opponents and player builds, generate compatible combinations of spec
 
 - Choose Humans or Demons before the capital battle. Draw Peasants or Imps to capture it. Follow a single road through the fifth victory, then expand from any owned settlement along the roads. See [world generation](procedural-generation.md#world-map).
 - Winning or withdrawing opens the battle results with stats and the upgrade-point reward. **Accept victory** claims the settlement and reward. **Accept defeat** returns to the world map with the same territory and balance. **Replay** starts the same battle from the beginning with the current army and discards the pending result.
-- First capture awards two upgrade points at the capital and one elsewhere. Unspent points carry forward. Open Upgrades from the map or by selecting a destination. Each plan requires a front-line recruit and then a ranged recruit before the first expedition opens. The faction can change until the first purchase. Both factions use the same brush controls.
+- First capture awards two upgrade points at the capital and one elsewhere. Unspent points carry forward. Open Upgrades from the map or by selecting a destination. Each plan requires a front-line recruit and then a ranged recruit before the first expedition opens. The first purchase locks the faction. Both factions use the same brush controls.
 - Each node or training rank costs one point. One rank unlocks its children. Both plans offer recruitment, infantry training, ranged training, army training and spells. The factions order abilities differently and have different spells. Spell cooldowns run in simulation time and reset for each battle. Select upgrades and tap again to deselect. **Buy** applies the selection and keeps the tree open. **Start battle** deploys the current army once the selection is clear. Closing Upgrades discards unpurchased selections. **Replay** restarts the most recent victory with the current army. [Faction plans](../src/progression.ts)
 - Save the campaign after progress changes. Seed and settlement coordinates reconstruct the kingdom. The save tracks faction, player color, purchases, unspent points, territory, last victory, the battle checkpoint and tutorial completion. Reloading on the map returns there. Reloading during a battle or before accepting its result restarts that settlement with the saved faction and army. From the map or battlefield, **Reset all progress** in the gear menu asks for confirmation before replacing the campaign with a fresh seed, faction choice and tutorial.
-- The [IndexedDB save](../src/campaign-save.ts) stores the layout version with the seed. New campaigns use regional settlement placement. Existing campaigns load their original grid and battles. The v1 migration credits the extra capital point once when loading v1 progress. It adds the front-line recruit for players who bought the ranged recruit and adds an unspent point for players who captured the capital without buying troops. An untouched v1 Human opening preserves its seed and offers the faction choice.
+- Campaign purchases use permanent content IDs. Loading preserves earned purchases across changes to prerequisites, along with the faction lock and expedition access. When content retires, the [save codec](../src/campaign-codec.ts) applies its replacement or refund policy.
+- The [IndexedDB save](../src/campaign-save.ts) stores the layout version with the seed. New campaigns use regional settlement placement. Saved campaigns keep their original layout and settlement coordinates. The v1 migration credits the extra capital point once. It adds the front-line recruit for players who bought the ranged recruit and adds an unspent point for players who captured the capital without buying troops. An untouched v1 Human opening preserves its seed and offers the faction choice.
 
 ## Future modes
 

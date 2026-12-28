@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bolt, outposts, strongholds } from '../src/content/buildings.ts'
+import { bolt, buildingCatalogs, outposts, strongholds } from '../src/content/buildings.ts'
 import { troop } from '../src/content/creatures.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 
@@ -51,4 +51,26 @@ test('walls shoot until their section or castle falls', () => {
   horde.spawn({ x: 0, y: 150 })
   const [shot] = advance(horde, 1).bolts
   assert.deepEqual([shot.x, shot.y], [wall.x, wall.y])
+})
+
+test('numeric sites and forts respect recorded garrisons and default only when absent', () => {
+  const wall = { x: 0, y: 90, vertical: false }
+  const { rampart, gate } = buildingCatalogs.humans.legacy.fortifications
+  const building = { x: 0, y: 0, maxHp: 1000, buildingId: strongholds.keep.contentId }
+  const tower = { ...building, buildingId: outposts.house.contentId }
+  const fort = {
+    keep: 0, maxHp: 10, walls: [wall], gate: { x: 36, y: 90 },
+    buildingIds: { rampart: rampart.contentId, gate: gate.contentId },
+  }
+  for (const [overrides, fires] of [[{}, true], [{ garrison: undefined }, false], [{ garrison: { ...garrison, range: 1 } }, false]]) {
+    for (const [level, y] of [
+      [{ ...field, buildings: [{ ...building, ...overrides }] }, 100],
+      [{ ...field, towers: [{ ...tower, ...overrides }] }, 100],
+      [{ ...field, buildings: [{ ...building, garrison: undefined }], fort: { ...fort, ...overrides } }, 150],
+    ]) {
+      const horde = createHorde(level, 1)
+      horde.spawn({ x: 0, y })
+      assert.equal(advance(horde, 1).bolts.length > 0, fires)
+    }
+  }
 })

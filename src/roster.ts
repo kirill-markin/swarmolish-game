@@ -1,24 +1,29 @@
 import type { Race } from './content/races.ts'
-import { unitFor, type UnitId } from './content/units.ts'
-import { portraitSize } from './rendering/unit-sheet.ts'
+import { unitCatalogs, unitFor, type UnitSlot } from './content/units.ts'
+import { portraitOffset, portraitSize, starterFrames } from './rendering/unit-sheet.ts'
 import { stepMs } from './world.ts'
 
-export type Portraits = Readonly<{ bitmap: ImageBitmap, x: number, y: number }>
+export type Portraits = Readonly<{ race: Race, bitmap: ImageBitmap, starter: boolean }>
 
 export function secondsLeft(ticks: number): number {
   return Math.max(0, Math.ceil(ticks * stepMs / 1000))
 }
 
-export function recruitDescription(race: Race, id: UnitId) {
+export function recruitDescription(race: Race, id: UnitSlot) {
   const { name, job, spawnCooldownTicks } = unitFor(race, id)
   const cooldown = secondsLeft(spawnCooldownTicks)
   return { name, effect: cooldown ? `${job} ${cooldown}s summon cooldown.` : job }
 }
 
-export function portrait({ bitmap, x, y }: Portraits, id: UnitId) {
+export function portrait({ race, bitmap, starter }: Portraits, slot: UnitSlot) {
+  const catalog = unitCatalogs[race]
+  if (starter && slot !== catalog.opening.starter) throw new RangeError(`The ${race} starter sheet has no portrait for slot ${slot}`)
+  const opening = starter ? starterFrames(catalog) : undefined
+  const x = opening ? opening.portraitX : portraitOffset(catalog, slot)
+  const y = opening?.height ?? 0
   const icon = document.createElement('canvas')
   icon.width = icon.height = portraitSize
   icon.setAttribute('aria-hidden', 'true')
-  icon.getContext('2d')!.drawImage(bitmap, x + id * portraitSize, y, portraitSize, portraitSize, 0, 0, portraitSize, portraitSize)
+  icon.getContext('2d')!.drawImage(bitmap, x, y, portraitSize, portraitSize, 0, 0, portraitSize, portraitSize)
   return icon
 }

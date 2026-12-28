@@ -1,3 +1,6 @@
+import { biomeFor } from '../content/biomes.ts'
+import { ground } from '../content/ground.ts'
+import { landscapeHeight as ridgeHeight } from './landscape-layout.ts'
 import { basaltRim } from './inferno.ts'
 import type { Level } from '../world.ts'
 import { contour } from '../contour.ts'
@@ -6,15 +9,16 @@ import { castX, castY, shadowInk } from './lighting.ts'
 import { pixels } from './pixels.ts'
 import { basalt, granite } from './rock.ts'
 
-export const ridgeHeight = 192
 const maxRise = 84
-const grassland = [0x414832, 0x596331, 0x718237, 0x879a3c, 0xa2b647, 0xc3ca57]
+const ridgePalettes = {
+  sandstone: { rock: granite, turf: [0x414832, 0x596331, 0x718237, 0x879a3c, 0xa2b647, 0xc3ca57] },
+  basalt: { rock: basalt, turf: basaltRim },
+}
 
 export function ridge(level: Level, brush: ReturnType<typeof pixels>, noise: Grain, start: number) {
-  const { left, right, top, bottom, depth } = contour(level, ['mountain'])
+  const { left, right, top, bottom, depth } = contour(level, [ground.mountain])
   if (right < left) return
-  const rock = level.biome === 'inferno' ? basalt : granite
-  const turf = level.biome === 'inferno' ? basaltRim : grassland
+  const { rock, turf } = ridgePalettes[biomeFor(level.biome).battleArt.relief]
   const strip = pixels(right - left, ridgeHeight)
   const image = strip.ctx.createImageData(strip.canvas.width, ridgeHeight)
   const shadow = pixels(right - left + castX(maxRise) + 4, bottom - top + castY(maxRise) + 4)

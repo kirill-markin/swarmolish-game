@@ -1,5 +1,6 @@
 import { baseDamage, guard } from '../content/creatures.ts'
 import type { random } from '../random.ts'
+import { openingHealth } from './opening-level.ts'
 
 type Curve = readonly (readonly [number, number])[]
 
@@ -18,7 +19,7 @@ function interpolate(points: Curve, x: number): number {
 // Budget health and damage in basic hits so rounding and random spreads preserve hit counts.
 const opening = {
   count: 1, bombardCount: 0, supportCount: 0, watchCount: 0, hospitalCount: 0, houseCount: 0,
-  wallHp: 0, moat: 0, size: 0, variation: 0, health: 1800,
+  wallHp: 0, moat: 0, size: 0, variation: 0, health: openingHealth,
   guardCount: 0, guardVariation: 0, guardHp: guard.body.maxHp / baseDamage,
   damage: guard.attacks[0].damage / baseDamage, strikeRadius: guard.attacks[0].areaRadius,
 }

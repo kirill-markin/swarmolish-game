@@ -1,0 +1,54 @@
+import { soldierRadius } from './content/battle-rules.ts'
+import type { Attack, Movement } from './content/units.ts'
+import type { GameSnapshot, Point } from './world.ts'
+
+export const stepMs = 1000 / 30
+export const radius = soldierRadius
+export const eraserRadius = 7.5 * radius
+export const troopSpacing = 2 * radius + 0.25
+export const projection = 0.72
+export const stride = 6
+export const passTicks = 5
+// A negative crossing distance marks a single archer running through the ranks.
+export const crossingTicks = (distance: number) => distance < 0 ? Math.ceil(-distance / 3.5) : passTicks
+// Paired units walk opposite half circles around the midpoint.
+export function passOffset(angle: number, distance: number, age: number, axis: 0 | 1): number {
+  const facing = angle - axis * Math.PI / 2
+  const progress = Math.min(1, age / crossingTicks(distance))
+  if (distance < 0) return distance * (1 - progress) * Math.cos(facing)
+  const turn = Math.PI * progress
+  return -distance / 2 * (Math.cos(facing) + Math.cos(facing + turn))
+}
+
+export function passingPosition(data: Float32Array, i: number, axis: 0 | 1, tick: number): number {
+  const age = tick + data[i + 4] + 1
+  return data[i + axis] + passOffset(data[i + 2], data[i + 3], age, axis)
+}
+
+export function guardStrike({ x, y, facing }: Point & { facing: number }, attack: Extract<Attack, { shape: 'forwardCircle' }>): Point {
+  return { x: x + Math.cos(facing) * attack.areaRadius, y: y + Math.sin(facing) * attack.areaRadius }
+}
+
+export const deathStride = 5
+export const deathPoseStride = 2
+export const maxDeaths = 128
+export const deathTicks = 18
+export const vanishTicks = 18
+export const effectTicks = 12
+export const damageTicks = 20
+export const powerImpactTicks = { single: 5, forwardCircle: 6 } as const
+
+export function unitElevation(movement: Movement | undefined, airborne: boolean | undefined): number {
+  return airborne && movement?.kind === 'flight' ? movement.altitude : 0
+}
+
+export function isVictory({ hp, guards }: Pick<GameSnapshot, 'hp' | 'guards'>): boolean {
+  return hp.every(value => value === 0) && guards.every(g => g.hp === 0)
+}
+
+// Logical pixels above the playable ground for the roof and health bar.
+export const keepOverhang = 40
+
+export function productionDoor(site: Point, radius: number, size: number): Point {
+  return { x: site.x, y: site.y + radius + size + 1 }
+}

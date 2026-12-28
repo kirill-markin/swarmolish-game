@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { biomeId } from '../src/content/biomes.ts'
+import { ground } from '../src/content/ground.ts'
 import { strongholds } from '../src/content/buildings.ts'
 import { faction, settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
@@ -14,7 +16,7 @@ import { deathStride, deathTicks, radius, stride } from '../src/world.ts'
 
 const flat = {
   seed: 1, version: 1, number: 12, width: 648, height: 480, race: 'humans', playerRace: 'humans',
-  biome: 'grassland', buildings: [], towers: [], guards: [],
+  biome: biomeId.grassland, buildings: [], towers: [], guards: [],
 }
 
 function spawn(horde, id, x, y = 0) {
@@ -198,7 +200,7 @@ test('erasing a Lantern Medic’s patient after impact preserves the full interv
 function strip(gap) {
   const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
     const { x, y } = center(flat, index)
-    return Math.abs(x) < 12 && !(gap && y === 6) ? 'water' : 'grass'
+    return Math.abs(x) < 12 && !(gap && y === 6) ? ground.water : ground.grass
   })
   return { cells, trail: [] }
 }
@@ -224,7 +226,7 @@ test('demons on either side cross water in flight and land before dealing melee 
 
 test('a Hookwing retains its facing and altitude when erased or killed during a crossing', () => {
   const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) =>
-    Math.abs(center(flat, index).x) < 36 ? 'water' : 'grass')
+    Math.abs(center(flat, index).x) < 36 ? ground.water : ground.grass)
   const wing = settlementUnit('demons', unit.flier)
   const arbalist = settlementUnit('humans', unit.archerElite)
   for (const owner of [faction.player, faction.enemy]) {
@@ -267,7 +269,7 @@ test('Hookwings on both sides land beside a target when the direct approach ends
     const { x, y } = center(flat, index)
     const island = Math.abs(x) < 12 && y === 6
     const pad = Math.abs(x + 12) < 12 && (y === 18 || y === 30)
-    return x < -48 || island || pad ? 'grass' : 'water'
+    return x < -48 || island || pad ? ground.grass : ground.water
   })
   const level = { ...flat, race: 'demons', playerRace: 'demons', terrain: { cells, trail: [] } }
   const hookwing = settlementUnit('demons', unit.flier)
@@ -292,7 +294,7 @@ test('Hookwings on both sides land beside a target when the direct approach ends
 test('Hookwings on either side take an off-grid melee landing before diverting to a dry bank', () => {
   const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
     const { x, y } = center(flat, index)
-    return x < -36 || y < -12 || (x > 0 && x < 36 && y > 0 && y < 24) ? 'grass' : 'water'
+    return x < -36 || y < -12 || (x > 0 && x < 36 && y > 0 && y < 24) ? ground.grass : ground.water
   })
   const level = { ...flat, race: 'demons', playerRace: 'demons', terrain: { cells, trail: [] } }
   const hookwing = settlementUnit('demons', unit.flier)
@@ -328,10 +330,10 @@ test('Hookwings on both sides touch down and attack in a dry interval between th
 function checkDirectHookwingLanding(target, start, landingInterval) {
   const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
     const { x, y } = center(flat, index)
-    if (x < -36 || y < -12) return 'grass'
-    if (y < 0 || y > 24) return 'water'
-    if (Math.abs(x) < 12) return 'high'
-    return x > 12 && x < 36 ? 'grass' : 'water'
+    if (x < -36 || y < -12) return ground.grass
+    if (y < 0 || y > 24) return ground.water
+    if (Math.abs(x) < 12) return ground.high
+    return x > 12 && x < 36 ? ground.grass : ground.water
   })
   const level = { ...flat, race: 'demons', playerRace: 'demons', terrain: { cells, trail: [] } }
   const hookwing = settlementUnit('demons', unit.flier)
@@ -345,7 +347,7 @@ function checkDirectHookwingLanding(target, start, landingInterval) {
     const x = target.x - distance / Math.hypot(1, slope)
     return [x, approachY(x), size]
   }
-  assert.equal(obstruction(level, ...atDistance(contact + 0.01)), 'cliff')
+  assert.equal(obstruction(level, ...atDistance(contact + 0.01)), ground.cliff)
   if (landingInterval) {
     const [min, max] = landingInterval
     assert.equal(obstruction(level, ...atDistance((min + max) / 2)), undefined)
@@ -428,7 +430,7 @@ test('a kite on either side finds a lateral dry firing position after crossing w
     const { x, y } = center(flat, index)
     const island = Math.abs(x) < 12 && y === 6
     const landing = Math.abs(x + 66) <= 12 && Math.abs(y - 42) <= 12
-    return Math.abs(x) < 96 && !island && !landing ? 'water' : 'grass'
+    return Math.abs(x) < 96 && !island && !landing ? ground.water : ground.grass
   })
   const level = { ...flat, terrain: { cells, trail: [] } }
   const kite = settlementUnit('humans', unit.flier)
@@ -454,7 +456,7 @@ test('Kites share a failed static landing search, then retry after a breach and 
   const fort = enclose(keep, 0, span, 1)
   const cells = Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) => {
     const { x, y } = center(flat, index)
-    return Math.abs(x) === 6 && (y === -90 || y === -102) ? 'grass' : 'water'
+    return Math.abs(x) === 6 && (y === -90 || y === -102) ? ground.grass : ground.water
   })
   const level = { ...flat, buildings: [keep], fort, terrain: { cells, trail: [] } }
   const kite = unitFor('humans', unit.flier)
@@ -540,7 +542,7 @@ test('Kites keep a landing from the rotating probes through touchdown and a shot
     const target = Math.abs(x) === 6 && y === 6
     const crowded = Math.abs(x) < 24 && Math.abs(y + 48) < 24
     const landing = Math.abs(x - 72) < 12 && Math.abs(y) < 12
-    return x < -108 || target || crowded || landing ? 'grass' : 'water'
+    return x < -108 || target || crowded || landing ? ground.grass : ground.water
   })
   const hut = { x: 0, y: -48, kind: 'hut', maxHp: 120 }
   const kite = settlementUnit('humans', unit.flier)
@@ -584,7 +586,7 @@ test('a Kite finishes its dry fallback and attacks after a blocker frees the fir
     const target = Math.abs(x) === 6 && y === 6
     const fallback = Math.abs(x + 96) < 12 && Math.abs(y - 48) < 12
     const firing = Math.abs(x + 60) < 12 && Math.abs(y - 24) < 12
-    return x < -132 || target || fallback || firing ? 'grass' : 'water'
+    return x < -132 || target || fallback || firing ? ground.grass : ground.water
   })
   const peasant = settlementUnit('humans', unit.worker)
   const post = { ...peasant, behavior: { ...peasant.behavior, aggro: 0, leash: 0 } }

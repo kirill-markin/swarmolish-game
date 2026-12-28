@@ -1,13 +1,14 @@
 import { defaultPlayerColor, type PlayerColor } from './content/player-color.ts'
 import type { Race } from './content/races.ts'
 import { unit } from './content/units.ts'
-import type { Location } from './generation/campaign.ts'
+import { latestLayout, type CampaignLayout, type Location } from './generation/campaign-base.ts'
 import { clearLegacyLesson, legacyLineDrawn } from './lesson.ts'
 import { plans, upgradeCost, upgradeTree, type Reward, type Rewards, type TreeNode } from './progression.ts'
 
 type Settlement = Pick<Location, 'col' | 'row'>
 export type CampaignProgress = Readonly<{
   seed: number
+  layout: CampaignLayout
   points: number
   rewards: Rewards
   race: Race | null
@@ -18,7 +19,7 @@ export type CampaignProgress = Readonly<{
   lineDrawn: boolean
 }>
 
-const version = 2
+const version = 3
 const legacyArcher = 1
 const storeName = 'campaign'
 const slot = 'current'
@@ -50,7 +51,7 @@ export class InvalidCampaignSave extends Error {}
 
 export function freshCampaign(seed: number, lineDrawn: boolean): CampaignProgress {
   return {
-    seed, points: 0, rewards: [], race: null, playerColor: defaultPlayerColor,
+    seed, layout: latestLayout, points: 0, rewards: [], race: null, playerColor: defaultPlayerColor,
     owned: [], lastVictory: null, battle: { col: 0, row: 0 }, lineDrawn,
   }
 }
@@ -107,7 +108,8 @@ function decode(value: unknown): Save {
   if (!object(value)) invalidSave()
   const { seed, points, race, lineDrawn, runId, revision } = value
   const legacy = value.version === 1
-  if ((!legacy && value.version !== version) || typeof runId !== 'string' || !runId || !whole(revision, 0, Number.MAX_SAFE_INTEGER)
+  const layout = legacy || value.version === 2 ? 1 : value.layout
+  if ((!legacy && value.version !== 2 && value.version !== version) || (layout !== 1 && layout !== latestLayout) || typeof runId !== 'string' || !runId || !whole(revision, 0, Number.MAX_SAFE_INTEGER)
     || !whole(seed, 0, 0xffffffff) || !whole(points, 0, Number.MAX_SAFE_INTEGER) || typeof lineDrawn !== 'boolean'
     || (race !== 'humans' && race !== 'demons' && (legacy || race !== null))
     || !Array.isArray(value.owned) || !Array.isArray(value.rewards)) invalidSave()
@@ -140,7 +142,7 @@ function decode(value: unknown): Save {
     rewards.push(reward)
   }
   return {
-    version, runId, revision, seed,
+    version, runId, revision, seed, layout,
     points: legacy && captured.has('0,0') && !rewards.length ? Math.min(Number.MAX_SAFE_INTEGER, points + upgradeCost) : points,
     // V1 initialized Humans at the capital before the player took any action.
     race: legacy && race === 'humans' && revision === 0 && opening && !lineDrawn ? null : race,

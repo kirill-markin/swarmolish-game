@@ -1,7 +1,9 @@
 import { races, type Race } from './content/races.ts'
+import { showMap } from './campaign.ts'
+import type { Location } from './generation/campaign.ts'
 import { emblem } from './emblems.ts'
 import {
-  abilities, cooldown, duration, plans, spells, upgrades, upgradeTree,
+  abilities, cooldown, duration, plans, prepareArmy, spells, upgrades,
   type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
 import { portrait, portraits } from './roster.ts'
@@ -9,12 +11,20 @@ import type { Level } from './world.ts'
 import './victory.css'
 
 export const victory = document.querySelector<HTMLDialogElement>('#victory')!
+const campaign = victory.querySelector<HTMLElement>('#campaign')!
+const preparation = victory.querySelector<HTMLElement>('#preparation')!
+const title = victory.querySelector<HTMLElement>('#battle-title')!
+const back = victory.querySelector<HTMLButtonElement>('#back')!
+const undo = victory.querySelector<HTMLButtonElement>('#undo')!
 const next = victory.querySelector<HTMLButtonElement>('#next')!
 const prompt = victory.querySelector('#reward-prompt')!
 const tree = victory.querySelector('#rewards')!
 const factions = victory.querySelector('#factions')!
 const details = victory.querySelector('#details')!
-victory.oncancel = event => event.preventDefault()
+victory.oncancel = event => {
+  event.preventDefault()
+  if (!preparation.hidden) back.click()
+}
 
 function describe({ reward, rank, limit }: TreeNode) {
   if (reward.kind === 'unit') return portraits[reward.troop]
@@ -28,17 +38,42 @@ function describe({ reward, rank, limit }: TreeNode) {
   return { name, effect: `${effect} ${change} · Rank ${rank}/${limit}` }
 }
 
+type Advance = (site: Location, level: Level, faction: Race, army: ReturnType<typeof prepareArmy>) => void
+
 export function showVictory(
-  level: Level, race: Race, rewards: Rewards, sheet: HTMLCanvasElement,
-  advance: (choice: Reward | undefined, faction: Race) => void,
+  run: number, trail: readonly Location[], race: Race, rewards: Rewards, points: readonly number[],
+  sheet: HTMLCanvasElement, advance: Advance,
 ) {
-  const last = level.number === Number.MAX_SAFE_INTEGER
-  const first = !rewards.size && !last
+  preparation.hidden = true
+  campaign.hidden = false
+  showMap(run, trail, (site, battle) => {
+    campaign.hidden = true
+    preparation.hidden = false
+    title.textContent = site.name
+    back.onclick = () => {
+      preparation.hidden = true
+      campaign.hidden = false
+      victory.scrollTop = 0
+      campaign.querySelector<HTMLButtonElement>(`[data-seed="${site.seed}"]`)!.focus()
+    }
+    showTree(race, rewards, points, sheet, (faction, army) => advance(site, battle, faction, army))
+    title.focus()
+    victory.scrollTop = 0
+  })
+  victory.showModal()
+  victory.scrollTop = 0
+}
+
+function showTree(
+  race: Race, rewards: Rewards, points: readonly number[], sheet: HTMLCanvasElement,
+  confirm: (faction: Race, army: ReturnType<typeof prepareArmy>) => void,
+) {
+  const first = !rewards.size
   let faction = race
-  let selected: HTMLButtonElement | undefined
-  let choice: Reward | undefined
-  next.onclick = () => {
-    if (victory.open && !next.disabled) advance(choice, faction)
+  const choices: Reward[] = []
+  undo.onclick = () => {
+    choices.pop()
+    render()
   }
 
   function draw(node: TreeNode, parent: TreeNode | undefined): HTMLElement {
@@ -55,7 +90,7 @@ export function showVictory(
     const status = locked ? 'Requires ' + describe(parent).name
       : rank === limit ? 'Learned' : available ? 'Available' : 'No points'
     button.ariaLabel = [name, status, effect].join(' · ')
-    if (available) button.ariaPressed = 'false'
+    if (available) button.classList.add('available')
     if (rank) group.classList.add('learned')
     if (locked) group.classList.add('locked')
     if (reward.kind === 'unit') button.append(portrait(sheet, reward.troop))
@@ -68,21 +103,15 @@ export function showVictory(
       button.insertAdjacentHTML('beforeend', '<div class="ranks">' + '<b></b>'.repeat(rank) + '<i></i>'.repeat(limit - rank) + '</div>')
     }
     function inspect() {
-      const state = selected === button ? 'Selected' : status
-      details.innerHTML = `<b>${name} · ${state}</b><span>${effect}</span>`
+      details.innerHTML = `<b>${name} · ${status}</b><span>${effect}</span>`
     }
     button.onfocus = inspect
     button.onpointerenter = inspect
     button.onclick = () => {
-      if (available) {
-        if (selected) selected.ariaPressed = 'false'
-        selected = button
-        choice = reward
-        button.ariaPressed = 'true'
-        next.disabled = false
-        prompt.textContent = name + ' selected · Next Level confirms'
-      }
-      inspect()
+      if (!available) return inspect()
+      choices.push(reward)
+      render()
+      tree.querySelector<HTMLButtonElement>(`[data-node="${button.dataset.node}"]`)!.focus({ preventScroll: true })
     }
     group.append(button)
     if (children.length) {
@@ -95,18 +124,19 @@ export function showVictory(
   }
 
   function render() {
-    const root = upgradeTree(plans[faction], level.number, rewards)
-    tree.replaceChildren(draw(root, undefined))
-    const available = tree.querySelector('[aria-pressed]')
-    selected = undefined
-    choice = undefined
-    next.disabled = last || !!available
-    prompt.textContent = last ? 'Last level reached'
-      : rewards.has(level.number) ? 'Upgrade already claimed'
-      : !available ? 'All upgrades mastered'
-      : first ? 'Pick a faction for this run · Recruit Archers'
-      : '1 point · Choose an upgrade'
-    details.innerHTML = first ? '<b>Archers</b><span>' + describe(root).effect + '</span>'
+    const army = prepareArmy(plans[faction], rewards, points, choices)
+    tree.replaceChildren(draw(army.tree, undefined))
+    next.disabled = !army.ready
+    next.onclick = () => {
+      if (victory.open && !preparation.hidden && army.ready) confirm(faction, army)
+    }
+    undo.hidden = !choices.length
+    const count = army.remaining.length
+    prompt.textContent = !army.ready ? 'Pick a faction for this run · Recruit Archers'
+      : army.complete ? 'All upgrades mastered'
+      : !count ? choices.length ? 'Ready · Battle confirms your upgrades' : 'No points left'
+      : count + (count === 1 ? ' point' : ' points') + ' · Spend now or save for later'
+    details.innerHTML = !army.ready ? '<b>Archers</b><span>' + describe(army.tree).effect + '</span>'
       : '<b>' + races[faction].name + ' · Upgrade tree</b><span>Inspect a skill to see its effect and requirements.</span>'
     for (const button of factions.querySelectorAll('button')) {
       button.ariaPressed = String(button.dataset.race === faction)
@@ -122,12 +152,11 @@ export function showVictory(
       button.onclick = () => {
         if (faction === id) return
         faction = id
+        choices.length = 0
         render()
       }
       factions.append(button)
     }
   } else factions.textContent = races[faction].name + ' · Upgrade tree'
   render()
-  victory.showModal()
-  victory.scrollTop = 0
 }

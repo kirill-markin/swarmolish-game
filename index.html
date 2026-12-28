@@ -135,21 +135,34 @@
       </div>
     </div>
     <dialog id="victory" aria-label="Victory">
-      <div class="tree-heading">
-        <h2 tabindex="-1" autofocus>Victory!</h2>
-        <div id="factions" role="group" aria-label="Choose your army for this run"></div>
-      </div>
-      <div id="reward-prompt"></div>
-      <div id="rewards" role="group" aria-label="Upgrade tree"></div>
-      <div id="details" aria-live="polite"></div>
-      <div class="victory-actions">
-        <button id="replay" class="panel">Replay</button>
-        <button id="next" class="panel">Next Level
-          <svg viewBox="0 0 12 14" aria-hidden="true">
-            <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
-          </svg>
-        </button>
-      </div>
+      <section id="campaign">
+        <div class="map-heading">
+          <div>
+            <h2 id="campaign-title" tabindex="-1" autofocus></h2>
+            <div id="destination"></div>
+          </div>
+          <button id="replay" class="panel">Replay</button>
+        </div>
+        <div id="regions" role="region" aria-label="World map" tabindex="0"></div>
+      </section>
+      <section id="preparation" hidden>
+        <div class="tree-heading">
+          <h2 id="battle-title" tabindex="-1"></h2>
+          <div id="factions" role="group" aria-label="Choose your army for this run"></div>
+        </div>
+        <div id="reward-prompt"></div>
+        <div id="rewards" role="group" aria-label="Upgrade tree"></div>
+        <div id="details" aria-live="polite"></div>
+        <div class="victory-actions">
+          <button id="back" class="panel">Map</button>
+          <button id="undo" class="panel" hidden>Undo</button>
+          <button id="next" class="panel">Battle
+            <svg viewBox="0 0 12 14" aria-hidden="true">
+              <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
+            </svg>
+          </button>
+        </div>
+      </section>
     </dialog>
     <div id="cursor"></div>
     <div id="error" hidden></div>

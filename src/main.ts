@@ -1,5 +1,5 @@
 import { lands, races, type Race } from './content/races.ts'
-import { armyFor, plans, type Reward } from './progression.ts'
+import { armyFor, plans, victoryPoints, type Reward } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
 import { showVictory, victory } from './victory.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
@@ -9,6 +9,7 @@ import { portrait } from './roster.ts'
 import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { bindDebug } from './debug.ts'
+import { locations, type Location } from './generation/campaign.ts'
 import { generateLevel } from './generation/level.ts'
 import { obstruction } from './terrain.ts'
 import { bindCamera } from './input/camera.ts'
@@ -60,7 +61,10 @@ document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }
   soldier.style.animationDelay = i / 4 + 's'
   return soldier
 }))
-const rewards = new Map<number, Reward>()
+let rewards = new Map<number, Reward>()
+let unspent: number[] = []
+let run: number
+let trail: Location[]
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
@@ -128,7 +132,7 @@ const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, send, ()
   rememberLine()
 })
 const updateDebug = import.meta.env.VITE_DEBUG !== 'false'
-  ? bindDebug(() => level, jump, reset, () => load(generateLevel(newSeed(), level.number)),
+  ? bindDebug(() => level, jump, reset, () => start(newSeed(), level.number),
     setting => load(generateLevel(level.seed, level.number, setting)))
   : undefined
 
@@ -179,7 +183,7 @@ function load(next: Level) {
   previous = current = undefined
   number.textContent = String(level.number)
   const spec = races[level.race]
-  document.querySelector('#battlefield')!.textContent = spec.name + ' · ' + lands[level.biome]
+  document.querySelector('#battlefield')!.textContent = trail.at(-1)!.name + ' · ' + spec.name + ' · ' + lands[level.biome]
   document.querySelector('#defenders')!.textContent = spec.defenders
     .filter((_, tier) => level.guards.some(g => g.creature.tier === tier)).map(d => d.name).join(' · ')
   count.textContent = casualties.textContent = hits.textContent = '0'
@@ -194,8 +198,14 @@ function reset() {
   load(level)
 }
 
+function start(seed: number, number: number) {
+  run = seed
+  trail = [locations(run, number)[0]]
+  load(generateLevel(seed, number))
+}
+
 function jump(number: number) {
-  load(generateLevel(level.seed, number))
+  start(level.seed, number)
 }
 
 function openMenu() {
@@ -252,10 +262,12 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
     canvas.inert = true
     hotbar.hide()
     spells.hide()
-    showVictory(level, race, rewards, scene.sheet, (choice, faction) => {
-      const next = generateLevel(level.seed, level.number + 1)
+    const points = victoryPoints(level.number, rewards, unspent)
+    showVictory(run, trail, race, rewards, points, scene.sheet, (site, next, faction, army) => {
+      trail.push(site)
       race = faction
-      if (choice) rewards.set(level.number, choice)
+      rewards = army.draft
+      unspent = army.remaining
       load(next)
     })
   }
@@ -271,5 +283,5 @@ function render(time: number) {
   requestAnimationFrame(render)
 }
 
-load(generateLevel(newSeed(), 1))
+start(newSeed(), 1)
 requestAnimationFrame(render)

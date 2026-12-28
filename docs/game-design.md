@@ -46,8 +46,8 @@ For future opponents and player builds, generate compatible combinations of spec
 ## Endless progression between sessions
 
 - Start with infantry at the capital. Victory opens the world map. Follow a single road through the fifth victory, then expand from any owned settlement along the roads. See [world generation](procedural-generation.md#world-map).
-- Open the [faction tree](../src/progression.ts) from the map or automatically before a new siege. Choose Humans or Demons and recruit Archers before the first expedition. Both factions use the same troop brushes and sprites. Later upgrades are optional. Save unspent points across battles. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
-- **Apply** commits upgrades on the map. **Battle** confirms upgrades and starts the siege. **Map** discards tentative picks. **Replay** restarts the most recent conquest with the current army. Each settlement pays once, independently of difficulty. Withdrawing leaves ownership unchanged. A completed tree stays visible and allows advancing without spending. Refreshing starts a new run.
+- Open the [faction tree](../src/progression.ts) from the map or automatically before a new siege. Choose Humans or Demons and buy Archers before the first expedition. Both factions use the same troop brushes and sprites. Learning a parent once opens its children. Allow switching branches freely and stacking compatible effects. Spell cooldowns run in simulation time and reset for each battle.
+- Each settlement awards upgrade points on first capture. Unspent points carry forward. Select any number of affordable upgrades and tap again to deselect. **Buy** spends points immediately and keeps the tree open. **Start battle** deploys the current army once the selection is clear. **Map** discards the selection. **Replay** restarts the most recent conquest with the current army. Refreshing starts a new run.
 
 ## Open design questions
 

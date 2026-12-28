@@ -38,13 +38,13 @@ You can't draw inside a defended courtyard. Send infantry across the bridge, or 
 
 ## Build your army between battles
 
-Each newly captured settlement gives you one point. After Archers, you can save points for later and spend several before a battle. Follow the lines to specialize, or mix branches. Tap any skill to see what it does and what you need to learn first. One rank opens the next skill. You can train up to five ranks.
+Each newly captured settlement gives you one upgrade point. After Archers, you can save points for later and spend several before a battle. Follow the lines to specialize, or mix branches. Tap any skill to see its cost, effect and requirements. One rank opens the next skill. You can train up to five ranks, one rank per skill in each purchase.
 
 - **Humans** can start with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire arrows**, train **Quick draw** and learn **Multishot** to ignite two buildings in one volley.
 - **Demons** can start with **Last blast** so fallen infantry explode, or go straight for **Multishot**. Pair **Forced march** with **Siegecraft** to reach buildings faster and hit them harder.
 - **Spells** affect the whole army for four seconds. Humans can learn **Haste** and then **Aegis** for protection. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
 
-**Apply** saves upgrades on the map. **Battle** confirms your upgrades and starts the chosen fight. **Undo** takes back the last pick. **Map** discards your unconfirmed picks so you can choose another destination. **Replay** on the map restarts the last captured battle with your current army. You can leave a siege through the gear menu without capturing the settlement. The game keeps generating new battles even after you've learned every skill.
+Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. **Start battle** starts the chosen fight with your current army. **Map** discards selections and keeps purchases. **Replay** on the map restarts the last captured battle with your current army. You can leave a siege through the gear menu. The game keeps generating new battles after you've learned every skill.
 
 **Refreshing the page starts a new run** with new maps and a fresh army.
 

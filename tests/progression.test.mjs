@@ -16,7 +16,7 @@ function available(node) {
 
 test('even a debug jump starts with infantry and requires recruiting archers in the tree', () => {
   for (const plan of Object.values(plans)) {
-    const rewards = new Map()
+    const rewards = []
     const spawn = () => {
       const horde = createHorde({ ...field, ...structuredClone(armyFor(plan, rewards)) }, 1)
       horde.select(troop.archer)
@@ -24,41 +24,39 @@ test('even a debug jump starts with infantry and requires recruiting archers in 
       return horde.snapshot().data[5]
     }
     assert.equal(spawn(), troop.infantry)
-    const choices = available(upgradeTree(plan, 9, rewards))
+    const choices = available(upgradeTree(plan, rewards, 1))
     assert.deepEqual(choices, [{ kind: 'unit', troop: troop.archer }])
-    rewards.set(9, choices[0])
+    rewards.push(choices[0])
     assert.equal(spawn(), troop.archer)
-    assert.deepEqual(available(upgradeTree(plan, 9, rewards)), [])
-    assert.deepEqual(available(upgradeTree(plan, undefined, rewards)), [])
+    assert.deepEqual(available(upgradeTree(plan, rewards, 0)), [])
   }
 })
 
 test('the same army opens different paths and a single rank unlocks the next skill', () => {
-  const rewards = new Map([[1, plans.humans.root.reward]])
-  const paths = plan => available(upgradeTree(plan, rewards.size + 1, rewards)).map(r => r.id)
+  const rewards = [plans.humans.root.reward]
+  const paths = plan => available(upgradeTree(plan, rewards, 1)).map(r => r.id)
   assert.deepEqual(paths(plans.humans), ['shieldWall', 'fireArrows', 'reserves', 'haste'])
   assert.deepEqual(paths(plans.demons), ['lastBlast', 'multishot', 'march', 'fury'])
-  rewards.set(2, { kind: 'ability', id: 'fireArrows' })
+  rewards.push({ kind: 'ability', id: 'fireArrows' })
   assert.ok(paths(plans.humans).includes('volley'))
   assert.ok(!paths(plans.humans).includes('multishot'))
-  rewards.set(3, { kind: 'training', id: 'volley' })
+  rewards.push({ kind: 'training', id: 'volley' })
   assert.deepEqual(paths(plans.humans), ['shieldWall', 'volley', 'multishot', 'longbows', 'reserves', 'haste'])
 })
 
-test('both trees can be completed without duplicate skills, excessive ranks or repeat rewards', () => {
+test('both trees can be completed without duplicate skills or excessive ranks', () => {
   for (const plan of Object.values(plans)) {
-    const rewards = new Map()
-    for (let level = 1; level <= 36; level++) {
-      const choices = available(upgradeTree(plan, level, rewards))
+    const rewards = []
+    for (let count = 0; count < 36; count++) {
+      const choices = available(upgradeTree(plan, rewards, 1))
       assert.ok(choices.length)
-      rewards.set(level, choices.at(-1))
-      assert.deepEqual(available(upgradeTree(plan, level, rewards)), [])
+      rewards.push(choices.at(-1))
     }
     const army = armyFor(plan, rewards)
     assert.equal(army.abilities.size, 8)
     assert.equal(army.spells.size, 2)
     assert.ok(Object.values(army.upgrades).every(rank => rank === maxRank))
-    assert.deepEqual(available(upgradeTree(plan, 37, rewards)), [])
+    assert.deepEqual(available(upgradeTree(plan, rewards, 1)), [])
   }
 })
 

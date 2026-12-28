@@ -1,5 +1,5 @@
 import { lands, races, type Race } from './content/races.ts'
-import { armyFor, plans, victoryPoints, type Reward } from './progression.ts'
+import { armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
 import { showTree } from './victory.ts'
 import { bindCampaign, campaign } from './campaign.ts'
@@ -64,9 +64,8 @@ document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }
   soldier.style.animationDelay = i / 4 + 's'
   return soldier
 }))
-let rewards = new Map<number, Reward>()
-let unspent: readonly number[] = []
-let mastered = false
+let rewards: Rewards = []
+let upgradePoints = 0
 const kingdom = createKingdom(newSeed())
 const owned = new Map<number, Location>()
 let site = kingdom.capital
@@ -144,7 +143,7 @@ const debug = bindDebug(import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'f
   change: setting => load(generateLevel(level.seed, level.number, setting)),
   win: winBattle, lose: withdrawBattle,
   adjustPoints: delta => {
-    unspent = adjustDebugPoints(rewards, unspent, delta)
+    upgradePoints = adjustDebugPoints(upgradePoints, delta)
     showPoints()
   },
 })
@@ -217,8 +216,9 @@ function jump(number: number) {
 }
 
 function showPoints() {
-  document.querySelector('#points')!.textContent = String(unspent.length)
-  debug.showPoints(unspent.length)
+  document.querySelector('#points')!.textContent = String(upgradePoints)
+  document.querySelector('#upgrades')!.ariaLabel = `Upgrades · ${upgradePoints} upgrade ${upgradePoints === 1 ? 'point' : 'points'}`
+  debug.showPoints(upgradePoints)
 }
 
 function train(destination: Location | undefined) {
@@ -227,16 +227,18 @@ function train(destination: Location | undefined) {
     load(battlefield(site))
     return
   }
-  showTree(destination, race, rewards, unspent, scene.sheet, (faction, prepared) => {
-    race = faction
-    rewards = prepared.draft
-    unspent = prepared.remaining
-    mastered = prepared.complete
-    showPoints()
-    if (destination) {
+  const expedition = destination && {
+    destination,
+    start: () => {
       site = destination
       load(battlefield(site))
-    }
+    },
+  }
+  showTree(expedition, race, rewards, upgradePoints, scene.sheet, (faction, purchased, balance) => {
+    race = faction
+    rewards = purchased
+    upgradePoints = balance
+    showPoints()
   })
 }
 
@@ -255,10 +257,8 @@ function returnToMap() {
 }
 
 function winBattle() {
-  if (!owned.has(site.id)) {
-    owned.set(site.id, site)
-    if (!mastered) unspent = victoryPoints(site.id, rewards, unspent)
-  }
+  upgradePoints += victoryPoints(site, owned)
+  owned.set(site.id, site)
   lastVictory = site
   campaign.classList.add('conquest')
   returnToMap()

@@ -153,7 +153,7 @@
         <div>My kingdom<small id="territory"></small></div>
       </div>
       <div id="mission" class="panel"></div>
-      <button id="upgrades" class="panel" aria-haspopup="dialog">
+      <button id="upgrades" class="panel" aria-haspopup="dialog" aria-controls="training">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path fill="#bb7841" d="M9 5h2v3h6v5h-2v-3h-4v3H9v-3H5v3H3V8h6z"/>
           <path fill="#ffda75" d="M7 0h6v6H7zM1 12h6v6H1zm12 0h6v6h-6z"/>
@@ -171,19 +171,25 @@
         <button id="closer" class="panel" aria-label="Zoom in">+</button>
       </div>
     </section>
-    <dialog id="training" aria-labelledby="battle-title">
+    <dialog id="training" aria-labelledby="upgrade-title">
       <section id="preparation">
         <div class="tree-heading">
-          <h2 id="battle-title" tabindex="-1" autofocus></h2>
+          <div>
+            <h2 id="upgrade-title" tabindex="-1" autofocus>Upgrades</h2>
+            <div id="battle-destination" hidden></div>
+          </div>
           <div id="factions" role="group" aria-label="Choose your army for this run"></div>
+          <div class="upgrade-balance" role="status">
+            <strong id="upgrade-points"></strong> Upgrade points
+          </div>
         </div>
-        <div id="reward-prompt"></div>
+        <div id="reward-prompt" aria-live="polite"></div>
         <div id="rewards" role="group" aria-label="Upgrade tree"></div>
         <div id="details" aria-live="polite"></div>
         <div class="victory-actions">
           <button id="back" class="panel">Map</button>
-          <button id="undo" class="panel" hidden>Undo</button>
-          <button id="next" class="panel"><span></span>
+          <button id="buy-upgrades" class="panel" disabled>Buy</button>
+          <button id="start-battle" class="panel" hidden>Start battle
             <svg viewBox="0 0 12 14" aria-hidden="true">
               <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
             </svg>

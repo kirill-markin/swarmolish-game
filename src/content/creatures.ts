@@ -45,23 +45,24 @@ export const archer = {
 export const troops = [infantry, archer] as const
 
 export function defender(race: Race, tier: Tier, maxHp: number, damage: number, areaRadius: number) {
-  const { appearance, body, powers: [strike] } = unitFor(race, greatswords[tier])
+  const { appearance, body, powers: [strike] } = unitFor(race, unit.greatsword)
   return {
     faction: faction.enemy,
     tier,
     appearance: { kind: appearance.kind, height: appearance.height },
-    body: { ...body, maxHp },
+    body: { ...body, speed: body.speed + tier * .1, maxHp },
     behavior: { kind: 'defend', aggro: 112, leash: 72 },
-    attacks: [{ ...strike, areaRadius, damage }],
+    attacks: [{ ...strike, ticks: legacyGuardTicks[race][tier], areaRadius, damage }],
   } as const satisfies Creature & { tier: Tier }
 }
+
+const legacyGuardTicks = { humans: [52, 45, 40], demons: [54, 47, 42] } as const
 
 export function resolveGuard(maxHp: number, damage: number, areaRadius: number) {
   return defender('humans', 1, maxHp, damage, areaRadius)
 }
 
-const knight = /* @__PURE__ */ unitFor('humans', unit.greatswordVeteran)
-export const guard = /* @__PURE__ */ resolveGuard(knight.body.maxHp, knight.powers[0].damage, knight.powers[0].areaRadius)
+export const guard = /* @__PURE__ */ resolveGuard(1120, 100, 29)
 export type Guard = ReturnType<typeof defender>
 
 export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'body' | 'appearance' | 'movement' | 'powers'> & {
@@ -88,5 +89,5 @@ export function defenderUnit(creature: Guard | SettlementUnit, race: Race): Sett
   if ('id' in creature) return creature
   const { tier, body, behavior, attacks: powers } = creature
   const id = greatswords[tier]
-  return { ...unitFor(race, id), id, race, faction: faction.enemy, body, behavior, powers }
+  return { ...unitFor(race, id), id, race, faction: faction.enemy, body, behavior, powers, movement: { kind: 'ground' } }
 }

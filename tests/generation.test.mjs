@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { outpostSpec, outposts, recruitAt } from '../src/content/buildings.ts'
-import { infantry } from '../src/content/creatures.ts'
-import { unitFor, unitOrder } from '../src/content/units.ts'
+import { defender, defenderUnit, infantry } from '../src/content/creatures.ts'
+import { greatswords, unitFor, unitOrder } from '../src/content/units.ts'
 import { enclose, moatGeometry, span } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -83,13 +83,25 @@ test('changing occupants keeps terrain and sites fixed, changing land keeps the 
   for (const level of [humans, demons]) {
     const [elite, veteran, recruit] = level.guards.map(g => g.creature)
     assert.deepEqual([elite.appearance.tier, veteran.appearance.tier, recruit.appearance.tier], [2, 1, 0])
-    for (const [strong, weak] of [[elite, veteran], [veteran, recruit]]) {
-      assert.ok(strong.body.speed > weak.body.speed)
-      assert.ok(strong.powers[0].ticks < weak.powers[0].ticks)
-      assert.ok(strong.powers[0].areaRadius > weak.powers[0].areaRadius)
+    for (const [tier, id] of greatswords.entries()) {
+      const current = level.guards[2 - tier].creature
+      const legacy = defender(level.race, tier, current.body.maxHp, current.powers[0].damage, 29)
+      assert.equal(current.id, id)
+      assert.equal(defenderUnit(legacy, level.race).id, id)
     }
   }
-  assert.ok(demons.guards[0].creature.body.speed > humans.guards[0].creature.body.speed)
+  const [angel, knight, squire] = humans.guards.map(g => g.creature)
+  assert.equal(angel.movement.kind, 'flight')
+  assert.equal(angel.powers[0].shape, 'single')
+  assert.equal(knight.movement.kind, 'mounted')
+  assert.ok(knight.powers[0].offset > knight.powers[0].areaRadius)
+  assert.equal(squire.movement.kind, 'ground')
+  const [sovereign, hellguard, hornSquire] = demons.guards.map(g => g.creature)
+  for (const [strong, weak] of [[sovereign, hellguard], [hellguard, hornSquire]]) {
+    assert.ok(strong.body.speed > weak.body.speed)
+    assert.ok(strong.powers[0].ticks < weak.powers[0].ticks)
+    assert.ok(strong.powers[0].areaRadius > weak.powers[0].areaRadius)
+  }
 })
 
 test('generated bridges and dry flanks accept infantry', () => {

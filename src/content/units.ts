@@ -13,14 +13,14 @@ export const greatswords = [unit.greatsword, unit.greatswordVeteran, unit.greats
 
 export const baseDamage = 4
 export type Body = Readonly<{ radius: number, speed: number, maxHp: number, armor?: BodyClass }>
-export type Movement = Readonly<{ kind: 'ground' | 'mounted' } | { kind: 'flight', altitude: number }>
+export type Movement = Readonly<{ kind: 'ground' | 'mounted' } | { kind: 'flight', altitude: number, airStrike?: true }>
 
 // Trigger measures the gap between body edges. The first windup frame is tick zero.
 type ActionTiming = Readonly<{ trigger: number, ticks: number, impactTick: number }>
 export type Attack = Readonly<ActionTiming & { damage: number, profile: DamageProfile } & (
   | { shape: 'single', wallDamage: number }
   | { shape: 'arrow', flightTicks: number, minRange: number, resumeRange: number, retreatSpeed: number }
-  | { shape: 'forwardCircle', areaRadius: number }
+  | { shape: 'forwardCircle', areaRadius: number, offset?: number, counter?: number }
 )>
 export type HealPower = Readonly<ActionTiming & { shape: 'heal', amount: number }>
 export type Power = Attack | HealPower
@@ -28,7 +28,7 @@ export type Power = Attack | HealPower
 type Line = 'worker' | 'infantry' | 'ranged' | 'medic' | 'engineer' | 'fast' | 'flier' | 'greatsword' | 'legendary'
 export type UnitAppearance = Readonly<{ height: number } & (
   | { kind: Exclude<Line, 'ranged' | 'greatsword'> | 'archer' }
-  | { kind: 'armoredGuard', tier: Tier }
+  | { kind: 'armoredGuard' | 'knight' | 'archangel' | 'hellguard' | 'sovereign', tier: Tier }
 )>
 type UnitProgression = Readonly<{
   line: Line
@@ -258,28 +258,28 @@ const units = {
   }),
   [unit.greatswordVeteran]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 2, unlockRank: 13, previousRank: unit.greatsword, spawnCooldownTicks: 450 }, {
     humans: {
-      name: 'Knight', job: 'Stay in the largest melee cluster and recover sooner between sweeps.',
-      appearance: { kind: 'armoredGuard', tier: 1, height: guardHeight },
-      body: { radius: guardRadius, speed: 1, armor: 'armored', maxHp: 1120 }, movement: ground,
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 29, damage: 100, ticks: 45, impactTick: 21 }],
+      name: 'Knight', job: 'Countercharge into an engaged line. The long slash hits harder against troops already attacking.',
+      appearance: { kind: 'knight', tier: 1, height: 56 },
+      body: { radius: guardRadius, speed: 2, armor: 'armored', maxHp: 1120 }, movement: { kind: 'mounted' },
+      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 23, areaRadius: 26, offset: 40, counter: 1.65, damage: 78, ticks: 43, impactTick: 16 }],
     },
     demons: {
       name: 'Hellguard', job: 'Pursue shifting formations and cut down their middle ranks.',
-      appearance: { kind: 'armoredGuard', tier: 1, height: guardHeight },
+      appearance: { kind: 'hellguard', tier: 1, height: 58 },
       body: { radius: guardRadius, speed: 1.15, armor: 'armored', maxHp: 1080 }, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 29, damage: 111, ticks: 47, impactTick: 21 }],
     },
   }),
   [unit.greatswordElite]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 3, unlockRank: 14, previousRank: unit.greatswordVeteran, spawnCooldownTicks: 600 }, {
     humans: {
-      name: 'Crown champion', job: 'Hold a breach against whole waves with the fastest and widest human greatsword strike.',
-      appearance: { kind: 'armoredGuard', tier: 2, height: guardHeight },
-      body: { radius: guardRadius, speed: 1.1, armor: 'armored', maxHp: 1440 }, movement: ground,
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 32, damage: 132, ticks: 40, impactTick: 21 }],
+      name: 'Archangel', job: 'Fly over the line to strike one target. Archers can hit its unarmored body in flight, and it lands to recover when there is room.',
+      appearance: { kind: 'archangel', tier: 2, height: 66 },
+      body: { radius: guardRadius, speed: 2.45, maxHp: 760 }, movement: { kind: 'flight', altitude: 46, airStrike: true },
+      powers: [{ shape: 'single', profile: 'breaker', trigger: 17, damage: 144, wallDamage: 0, ticks: 42, impactTick: 14 }],
     },
     demons: {
       name: 'Pit sovereign', job: 'Chase down the densest part of a horde and cleave across several ranks.',
-      appearance: { kind: 'armoredGuard', tier: 2, height: guardHeight },
+      appearance: { kind: 'sovereign', tier: 2, height: 48 },
       body: { radius: guardRadius, speed: 1.25, armor: 'armored', maxHp: 1380 }, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 32, damage: 147, ticks: 42, impactTick: 21 }],
     },

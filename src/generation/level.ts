@@ -95,10 +95,12 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
     const ranged = number >= 11 && i % 3 === 2 ? recruitAt('watchtower', number) : undefined
     const creature = settlementUnit(race, ranged ?? greatswords[tier])
     const [power] = creature.powers
-    const trained = power.shape === 'forwardCircle' ? {
+    const trained = ranged === undefined ? {
       ...creature,
       body: { ...creature.body, maxHp: Math.floor(guardHp) * baseDamage },
-      powers: [{ ...power, damage: Math.floor(damage) * baseDamage, areaRadius: Math.floor(strikeRadius) + tier - 2 }] as const,
+      powers: [power.shape === 'forwardCircle' && power.offset === undefined
+        ? { ...power, damage: Math.floor(damage) * baseDamage, areaRadius: Math.floor(strikeRadius) + tier - 2 }
+        : { ...power, damage: Math.floor(damage) * baseDamage }] as const,
     } : creature
     const index = (start + i) % buildings.length
     const { x, y } = buildings[index]

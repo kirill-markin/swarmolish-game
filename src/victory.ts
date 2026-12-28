@@ -11,7 +11,7 @@ import './victory.css'
 
 const training = document.querySelector<HTMLDialogElement>('#training')!
 const destination = training.querySelector<HTMLElement>('#battle-destination')!
-const back = training.querySelector<HTMLButtonElement>('#back')!
+const close = training.querySelector<HTMLButtonElement>('#close-training')!
 const buy = training.querySelector<HTMLButtonElement>('#buy-upgrades')!
 const start = training.querySelector<HTMLButtonElement>('#start-battle')!
 const balance = training.querySelector('#upgrade-points')!
@@ -19,7 +19,7 @@ const prompt = training.querySelector('#reward-prompt')!
 const tree = training.querySelector('#rewards')!
 const factions = training.querySelector('#factions')!
 const details = training.querySelector('#details')!
-back.onclick = () => training.close()
+close.onclick = () => training.close()
 
 function describe(race: Race, { reward, rank, limit }: TreeNode) {
   if (reward.kind === 'unit') return recruitDescription(race, reward.troop)
@@ -154,7 +154,7 @@ export function showTree(
       unspent = army.remaining
       choices = []
       render()
-      const afterPurchase = expedition && !start.disabled ? start : back
+      const afterPurchase = expedition && !start.disabled ? start : close
       afterPurchase.focus()
     }
     const melee = unitFor(faction, unit.infantry).name

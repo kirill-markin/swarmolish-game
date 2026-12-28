@@ -506,7 +506,7 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
   }
 })
 
-test('the worker delivers victory and reset with all three buffers in flight', { timeout: 5000 }, async t => {
+test('the worker delivers victory and a paused reset with all three buffers in flight', { timeout: 5000 }, async t => {
   const url = new URL('../src/simulation/worker.ts', import.meta.url)
   const bridge = `
     import { parentPort } from 'node:worker_threads'
@@ -552,7 +552,9 @@ test('the worker delivers victory and reset with all three buffers in flight', {
   assert.equal(win.guards[0].hp, 0)
   assert.deepEqual(Array.from(win.deaths), [win.guards[0].x, win.guards[0].y, faction.enemy, win.tick, 0])
 
-  worker.postMessage({ type: 'load', sessionId: 8, level })
+  worker.postMessage({ type: 'load', sessionId: 8, level, paused: true })
+  worker.postMessage({ type: 'down', x: 49, y: 0 })
+  worker.postMessage({ type: 'tick' })
   recycle(second)
   const reset = await next()
   assert.equal(reset.sessionId, 8)
@@ -563,9 +565,11 @@ test('the worker delivers victory and reset with all three buffers in flight', {
   recycle(third)
   recycle(win)
   worker.postMessage({ type: 'tick' })
+  worker.postMessage({ type: 'resume' })
+  worker.postMessage({ type: 'tick' })
   const resumed = await next()
   assert.equal(resumed.sessionId, 8)
-  assert.ok(resumed.tick > 0)
+  assert.equal(resumed.tick, 1)
   assert.equal(resumed.count, 0)
   assert.ok(new Float32Array(resumed.data.buffer).every(value => value === 0))
 })

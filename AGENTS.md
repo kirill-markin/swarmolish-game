@@ -6,6 +6,8 @@ Players draw unlimited infantry and archers to destroy every building and defeat
 
 Use TypeScript and Vite. Keep the simulation runnable without a canvas and the renderer testable with recorded world snapshots.
 
+When adding or changing a mechanic, decide what state must survive a reload, keep older saves loadable, and write compact saves only when durable progress changes. After a reload in the same browser profile, restore campaign progress and use the saved checkpoint to restart the same unfinished battle from the beginning. Keep the live battle in memory, pause it when the player switches away from the game tab or window, and automatically resume from the same moment when they return. Clear saved progress on a full reset.
+
 ## Subsystem guides
 
 Before editing, read the guides relevant to your change. Keep subsystem details in the corresponding guide and link new guides here.

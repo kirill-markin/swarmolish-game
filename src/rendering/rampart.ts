@@ -2,12 +2,14 @@ import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { basalt } from './hellworks.ts'
 import { shadowInk } from './lighting.ts'
-import { span } from '../fort.ts'
+import { fortProfiles, originalFortProfile } from '../fort.ts'
 import { projection } from '../world.ts'
 import { lookout } from './architecture.ts'
 import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
 import { random } from './pixels.ts'
 import { ring } from './effects.ts'
+
+const { span } = fortProfiles[originalFortProfile]
 
 const stone = ['#d3b99a', '#ad9185', '#edd2a6', '#c4aa92']
 export const wallTile = 64

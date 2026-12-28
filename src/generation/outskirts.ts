@@ -1,5 +1,5 @@
 import { recruitAt, type OutpostSpec } from '../content/buildings.ts'
-import { extent, protectedGround, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
+import { extent, protectedGround, fortGeometry, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
 import { guardReceivesSupport, inSupportRange } from '../simulation/support.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
@@ -37,7 +37,7 @@ function fits(level: Level, p: Point, { radius: size, height: roof }: { radius: 
   if (!fort) return true
   if (protectedGround(level, p.x, p.y, size + ranks)) return false
   const moat = moatGeometry(fort, buildings[fort.keep])
-  if (fort.walls.some(w => overlaps(w, p.x, p.y, size + ranks)) || (moat && overlapsWater(moat, p.x, p.y, size + ranks))) return false
+  if (fort.walls.some(w => overlaps(w, p.x, p.y, size + ranks, fortGeometry(fort))) || (moat && overlapsWater(moat, p.x, p.y, size + ranks))) return false
   // Leave the road to the gate open.
   return Math.abs(p.x - fort.gate.x) > size + 2 * ranks || p.y < fort.gate.y || p.y > fort.gate.y + 200
 }

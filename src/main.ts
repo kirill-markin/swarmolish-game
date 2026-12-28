@@ -80,7 +80,7 @@ function showSaveStatus(message: string, state: 'pending' | 'saved' | 'error') {
     notice.textContent = message
   }
   if (state === 'saved' && message) {
-    hideSaved = window.setTimeout(() => showSaveStatus('', 'saved'), 2500)
+    hideSaved = window.setTimeout(() => unavailableArena ? showUnavailableArena() : showSaveStatus('', 'saved'), 2500)
   }
 }
 
@@ -105,6 +105,14 @@ if (campaignStore?.status === 'invalid') {
 }
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const progress = storage?.progress ?? temporaryCampaign(seed)
+let unavailableArena = storage?.arenaUnavailable
+function showUnavailableArena() {
+  showSaveStatus('The saved battle needs a compatible defender. You can withdraw from it in the menu or start a new battle.', 'error')
+}
+if (unavailableArena) {
+  console.warn('Cannot resume the saved battlefield.', { error: unavailableArena })
+  showUnavailableArena()
+}
 
 let rewards: Rewards = progress.rewards
 let openingMilestone = progress.openingMilestone
@@ -131,7 +139,8 @@ function battleAt(world: Pick<typeof kingdom, 'roads'>, destination: Location) {
   battles.set(destination.id, level)
   return level
 }
-const restored = progress.battle ? battleAt(kingdom, site) : undefined
+const restored = progress.battle && !unavailableArena ? storage?.arena ?? battleAt(kingdom, site) : undefined
+let activeBattle = storage?.arena && { siteId: site.id, arena: storage.arena }
 
 let simulation: ReturnType<typeof bindSimulation>
 function startSimulation() {
@@ -346,7 +355,9 @@ async function loadPortraits(faction: Race): Promise<Portraits> {
 }
 
 async function battleArt(next: Level, faction: Race, calm: Calm) {
-  const starter = next === battles.get(kingdom.capital.id) && !rewards.length
+  const capital = kingdom.capital.id
+  const openingArena = next === battles.get(capital) || (activeBattle?.siteId === capital && next === activeBattle.arena)
+  const starter = openingArena && !rewards.length
   const scenery = loadSheet(starter ? 'first' : next.race)
   const attacker = loadUnits(faction, starter)
   const units = Promise.all([
@@ -463,12 +474,15 @@ async function load(next: Level) {
   return requestBattle(next, faction, battle => showBattle(next, battle))
 }
 
-async function restoreBattle(next: Level) {
+async function restoreBattle(next: Level, faction: Race) {
   try {
-    await load(next)
+    await requestBattle(next, faction, battle => {
+      if (activeBattle) showBattle(next, battle)
+      else enterBattle(next, battle)
+    })
   } catch (reason) {
     if (!(reason instanceof LoadError)) throw reason
-    report(new LoadError('Could not load your saved battle.', { cause: reason }), () => void restoreBattle(next))
+    report(new LoadError('Could not load your saved battle.', { cause: reason }), () => void restoreBattle(next, faction))
   }
 }
 
@@ -541,20 +555,23 @@ function saveProgress(battle: Location | null) {
   const saving = ++latestSave
   showSaveStatus('Saving campaign… Wait before reloading.', 'pending')
   const coordinates = ({ col, row }: Location) => ({ col, row })
-  void storage.save({
+  const arena = battle && activeBattle?.siteId === battle.id ? activeBattle.arena : undefined
+  const saved = storage.save({
     seed: kingdom.seed, layout: progress.layout, points: upgradePoints, rewards, race,
     playerColor: progress.playerColor, openingMilestone, lineDrawn,
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
-  }).then(() => {
+  }, !battle && unavailableArena ? 'retain' : arena).then(() => {
     if (saving === latestSave) showSaveStatus('Campaign saved.', 'saved')
+    return true
   }, error => {
     console.error('Cannot save campaign progress.', { error })
-    if (saving !== latestSave) return
+    if (saving !== latestSave) return false
     showSaveStatus(error instanceof CampaignConflict
       ? 'Campaign data changed in another tab or was cleared. Reload to continue saving.'
       : error instanceof UnsupportedCampaignSave ? error.message
         : 'Campaign progress could not be saved. Check your browser’s site data settings.', 'error')
+    return false
   })
   if (!requestedPersistence && navigator.userActivation?.isActive && navigator.storage?.persist) {
     requestedPersistence = true
@@ -562,6 +579,14 @@ function saveProgress(battle: Location | null) {
       console.warn('Cannot request persistent browser storage.', { error })
     })
   }
+  return saved
+}
+
+function enterBattle(next: Level, battle: PreparedBattle) {
+  showBattle(next, battle)
+  activeBattle = { siteId: site.id, arena: next }
+  unavailableArena = undefined
+  saveProgress(site)
 }
 
 function startBattle(destination: Location, faction: Race) {
@@ -569,8 +594,7 @@ function startBattle(destination: Location, faction: Race) {
   return requestBattle(next, faction, battle => {
     race = faction
     site = destination
-    showBattle(next, battle)
-    saveProgress(site)
+    enterBattle(next, battle)
   })
 }
 
@@ -668,6 +692,7 @@ async function showResult(result: BattleOutcome) {
     }
     outcome = undefined
     campaign.classList.toggle('conquest', won)
+    activeBattle = undefined
     saveProgress(null)
     returnToMap()
   })
@@ -678,6 +703,8 @@ function openMenu() {
   cancelRequest()
   const onMap = !campaign.hidden
   menu.classList.toggle('on-map', onMap)
+  menu.classList.toggle('unavailable-arena', onMap && !!unavailableArena)
+  withdraw.textContent = onMap ? 'Withdraw from saved battle' : 'Withdraw'
   battleTitle.textContent = onMap ? 'World map' : site.name
   menu.showModal()
   syncBattlePause()
@@ -688,7 +715,17 @@ menu.onclose = confirmation.onclose = training.onclose = picker.onclose = syncBa
 if (!('closedBy' in HTMLDialogElement.prototype)) void import('./dialog-dismiss.ts')
 document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
 document.querySelector('#reset')!.addEventListener('click', reset)
-withdraw.onclick = () => finishBattle('defeat')
+withdraw.onclick = async () => {
+  if (campaign.hidden) return finishBattle('defeat')
+  if (!unavailableArena) return
+  const checkpoint = unavailableArena
+  unavailableArena = undefined
+  withdraw.disabled = true
+  const saved = await saveProgress(null)
+  withdraw.disabled = false
+  if (saved) menu.close()
+  else if (!activeBattle) unavailableArena = checkpoint
+}
 document.querySelector('#upgrades')!.addEventListener('click', () => train(undefined))
 replay.onclick = () => {
   if (lastVictory && race) void startBattle(lastVictory, race)
@@ -859,7 +896,7 @@ if (!race) {
     campaign.hidden = true
     hint.hidden = lineDrawn
     hint.classList.toggle('lesson', !lineDrawn)
-    void restoreBattle(restored)
+    void restoreBattle(restored, race)
   } else returnToMap()
 }
 requestAnimationFrame(render)

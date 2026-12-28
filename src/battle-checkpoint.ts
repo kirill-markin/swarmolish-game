@@ -1,0 +1,77 @@
+import { arenaVersion, invalidSave, type BattleArena, type CampaignProgress } from './campaign-codec.ts'
+import type { Garrison } from './content/buildings.ts'
+import { faction } from './content/creatures.ts'
+import type { Ground } from './content/ground.ts'
+import { races, type Race } from './content/races.ts'
+import { unitCatalogs } from './content/units.ts'
+import { originalFortProfile } from './fort.ts'
+import type { Terrain } from './terrain.ts'
+import { fortMaterial, fortSpec, siteMaterial, siteSpec, towerSpec, type GuardHome, type Level, type Point } from './world.ts'
+
+type CheckpointCampaign = Pick<CampaignProgress, 'seed' | 'layout' | 'battle'>
+
+function writeGarrison(garrison: Garrison | undefined) {
+  return garrison ? [garrison.shots, garrison.reloadTicks, garrison.range] : null
+}
+
+function cellRuns(cells: readonly Ground[]): number[] {
+  const runs: number[] = []
+  for (const cell of cells) {
+    if (runs.at(-2) === cell) runs[runs.length - 1]++
+    else runs.push(cell, 1)
+  }
+  return runs
+}
+
+function writePoints(points: readonly Point[]): number[] {
+  const coordinates: number[] = []
+  for (const { x, y } of points) coordinates.push(x, y)
+  return coordinates
+}
+
+function writeTerrain(terrain: Terrain) {
+  const { cells, trail, paths, plots } = terrain
+  return [cellRuns(cells), writePoints(trail), paths ? writePoints(paths) : null,
+    plots?.map(({ x, y, width, height }) => [x, y, width, height]) ?? null]
+}
+
+function writeFort(race: Race, fort: NonNullable<Level['fort']>) {
+  const rampart = fortSpec(race, fort, 'rampart')
+  const garrison = fort.buildingIds !== undefined && !Object.hasOwn(fort, 'garrison') ? rampart.garrison : fort.garrison
+  return [
+    fort.keep, fort.moat ?? null, fort.gate.x, fort.gate.y, fort.maxHp,
+    rampart.contentId, fortSpec(race, fort, 'gate').contentId,
+    fortMaterial(race, fort, 'rampart'), fortMaterial(race, fort, 'gate'),
+    writeGarrison(garrison),
+    fort.walls.map(({ x, y, vertical }) => [x, y, vertical]), fort.profile ?? originalFortProfile,
+  ]
+}
+
+function writeGuard(level: Level, { x, y, creature, reserveFor, patrol, tuning }: GuardHome) {
+  const { race, towers, reserveTicks } = level
+  if (!('id' in creature) || creature.race !== race || creature.faction !== faction.enemy) invalidSave('Cannot record a creature from outside the defending faction.')
+  const spec = unitCatalogs[race].bySlot.get(creature.id)
+  if (!spec) invalidSave('Cannot record a defender without its faction catalog ID.')
+  const tower = reserveFor === undefined ? undefined : towers[reserveFor]
+  const ticks = reserveFor === undefined ? null
+    : reserveTicks?.[reserveFor] ?? (tower && towerSpec(race, tower).recruit?.ticks)
+  if (reserveFor !== undefined && !ticks) invalidSave('Cannot record a reserve without its training time.')
+  return [x, y, spec.contentId, reserveFor ?? null, patrol ? writePoints(patrol) : null,
+    tuning ? [tuning.maxHp, tuning.damage, tuning.areaRadius] : null, ticks, creature.body.radius]
+}
+
+export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, level: Level): BattleArena {
+  if (!battle || !level.terrain) invalidSave('Cannot record a battlefield without an active settlement and terrain.')
+  const { buildings, towers, fort, guards, race, terrain } = level
+  const sites = [...buildings, ...towers].map((site, i) => {
+    const { x, y, maxHp } = site
+    const spec = siteSpec(level, i)
+    const garrison = site.buildingId !== undefined && !Object.hasOwn(site, 'garrison') ? spec.garrison : site.garrison
+    return [x, y, spec.contentId, siteMaterial(level, i), maxHp, writeGarrison(garrison)]
+  })
+  return { version: arenaVersion, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: [
+    level.seed, level.version, level.number, races[race].contentId, level.biome, level.width, level.height,
+    sites.slice(0, buildings.length), sites.slice(buildings.length), fort ? writeFort(race, fort) : null,
+    guards.map(guard => writeGuard(level, guard)), writeTerrain(terrain),
+  ] }
+}

@@ -1,7 +1,7 @@
 import { biomeFor } from '../content/biomes.ts'
 import { ash, fissure } from './inferno.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
-import { extent, moatGeometry, type Moat } from '../fort.ts'
+import { fortGeometry, moatGeometry, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
 import { projection, type Level, type View } from '../world.ts'
 import { grain, paint, type Grain } from './contour.ts'
@@ -167,9 +167,10 @@ export function field(level: Level, approachRadius?: number) {
   const landscape = paintLandscape(brush, level, noise, columns, distance)
   if (fort) {
     const keep = level.buildings[fort.keep]
+    const { extent } = fortGeometry(fort)
     const halfHeight = Math.round(extent * projection)
     box(cx + keep.x - extent, cy + keep.y * projection - halfHeight, 2 * extent, 2 * halfHeight, '#7b412853')
-    const moat = moatGeometry(fort, level.buildings[fort.keep])
+    const moat = moatGeometry(fort, keep)
     if (moat) paintMoat(brush, view, moat, rand, noise, liquidPainters[battleArt.liquid])
   }
   return { canvas, columns, ...landscape }

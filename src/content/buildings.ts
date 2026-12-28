@@ -216,6 +216,10 @@ export function recruitAt(spec: OutpostSpec, difficulty: number, race: Race): Un
   }
 }
 
+export function reserveTrainingTicks(spec: OutpostSpec, recorded?: number): number | undefined {
+  return spec.recruit?.ticks ?? (recorded || undefined)
+}
+
 export function standingRecruitAt(spec: OutpostSpec, difficulty: number, race: Race): UnitSlot | undefined {
   return spec.recruit?.standingReserve ? recruitAt(spec, difficulty, race) : undefined
 }

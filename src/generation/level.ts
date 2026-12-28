@@ -3,10 +3,10 @@ import { buildingCatalogs, recruitAt, standingRecruitAt, type OutpostJob, type O
 import { materialAt, materialFor, type MaterialId } from '../content/materials.ts'
 import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
-import { unitCatalogs, type Power, type PowerList } from '../content/units.ts'
-import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
+import { tuneStrike, unitCatalogs } from '../content/units.ts'
+import { enclose, extent, fortGeometry, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
-import { keepOverhang, projection, radius, siteSpec, towerSpec, type Building, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { keepOverhang, projection, radius, siteSpec, towerSpec, type Building, type DefenderTuning, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { tile } from '../terrain.ts'
 import { hasSupportTarget, outskirts } from './outskirts.ts'
 import { recruitPost } from './recruits.ts'
@@ -90,12 +90,6 @@ function sites(rows: readonly number[], bombardCount: number, batteryChoices: re
   return [...battery, ...support]
 }
 
-function tuneStrike(powers: PowerList, strike: Extract<Power, { shape: 'forwardCircle' }>, damage: number, areaRadius: number): PowerList {
-  const tuned = { ...strike, damage, areaRadius }
-  const [first, ...others] = powers
-  return [first === strike ? tuned : first, ...others.map(power => power === strike ? tuned : power)]
-}
-
 function posts(race: Race, number: number, buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, rangedPosts: readonly OutpostSpec[], roll: Roll): GuardHome[] {
   const { guardCount, guardHp, damage, strikeRadius, guardVariation } = settings
   if (!guardCount) return []
@@ -116,19 +110,27 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
     const ranged = rangedPost && recruitAt(rangedPost, number, race)
     const creature = settlementUnit(race, ranged ?? unitCatalogs[race].guards[tier])
     const strike = ranged === undefined && creature.powers.find(power => power.shape === 'forwardCircle')
-    const trained = strike ? {
-      ...creature,
-      body: { ...creature.body, maxHp: Math.floor(guardHp) * baseDamage },
-      powers: tuneStrike(creature.powers, strike, Math.floor(damage) * baseDamage, Math.floor(strikeRadius) + tier - 2),
-    } : creature
+    const tuning: DefenderTuning | undefined = strike ? {
+      maxHp: Math.floor(guardHp) * baseDamage,
+      damage: Math.floor(damage) * baseDamage,
+      areaRadius: Math.floor(strikeRadius) + tier - 2,
+    } : undefined
+    const defender = strike && tuning ? {
+      creature: {
+        ...creature,
+        body: { ...creature.body, maxHp: tuning.maxHp },
+        powers: tuneStrike(creature.powers, strike, tuning.damage, tuning.areaRadius),
+      },
+      tuning,
+    } : { creature }
     const index = (start + i) % buildings.length
     const { x, y } = buildings[index]
     if (fort && index === fort.keep) {
       const flank = Math.sign(fort.gate.x - x) * (i === 0 ? 1 : -1)
-      return { x: x + flank * 64, y: fort.moat ? y + outerBank + 20 : fort.gate.y + 26, creature: trained }
+      return { x: x + flank * 64, y: fort.moat ? y + outerBank + 20 : fort.gate.y + 26, ...defender }
     }
     const side = i < buildings.length ? sides[index] : -sides[index]
-    return { x: x + side * between(46, 64), y: y + between(70, 90), creature: trained }
+    return { x: x + side * between(46, 64), y: y + between(70, 90), ...defender }
   })
 }
 
@@ -173,7 +175,7 @@ function validateCentralLayout(level: Level): number | CentralConflict | undefin
     if (width / 2 - Math.abs(t.x) < space || height / 2 - Math.abs(t.y) < 80
       || buildings.some(b => Math.hypot(b.x - t.x, b.y - t.y) < keepRadius + space)
       || guards.some(g => Math.hypot(g.x - t.x, g.y - t.y) < g.creature.body.radius + space)
-      || fort?.walls.some(w => overlaps(w, t.x, t.y, space))
+      || fort?.walls.some(w => overlaps(w, t.x, t.y, space, fortGeometry(fort)))
       || (moat && overlapsWater(moat, t.x, t.y, space))) {
       return i
     }
@@ -185,14 +187,14 @@ function validateCentralLayout(level: Level): number | CentralConflict | undefin
     const center = buildings[fort.keep]
     const margin = moat ? outerBank + 6 * radius : extent + span
     if (width / 2 - Math.abs(center.x) < margin || height / 2 - Math.abs(center.y) < margin
-      || fort.walls.some(w => overlaps(w, fort.gate.x, fort.gate.y, radius))
+      || fort.walls.some(w => overlaps(w, fort.gate.x, fort.gate.y, radius, fortGeometry(fort)))
       || (moat && overlapsWater(moat, fort.gate.x, moat.bridge.bottom, radius))) {
       throw new RangeError('Fort requires a clear gate and drawing space on every side')
     }
   }
   for (const [i, guard] of guards.entries()) {
     const { x, y, creature } = guard
-    if (fort?.walls.some(w => overlaps(w, x, y, creature.body.radius))
+    if (fort?.walls.some(w => overlaps(w, x, y, creature.body.radius, fortGeometry(fort)))
       || (moat && overlapsWater(moat, x, y, creature.body.radius))) {
       return invalidGuard(guard, `Guard ${i} overlaps a wall or water`)
     }
@@ -371,5 +373,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   }
   const terrain = landscape(level, roll, bearings)
   const settled = { ...level, terrain }
-  return { ...settled, guards: assignPatrols(settled), terrain: { ...terrain, plots: productionPlots(settled) } }
+  const reserveTicks = level.towers.map((tower, i) => placed.guards.some(guard => guard.reserveFor === i)
+    ? towerSpec(race, tower).recruit!.ticks : 0)
+  return { ...settled, reserveTicks, guards: assignPatrols(settled), terrain: { ...terrain, plots: productionPlots(settled) } }
 }

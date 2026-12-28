@@ -1,4 +1,4 @@
-import { standingRecruitAt, type Garrison, type OutpostSpec } from '../content/buildings.ts'
+import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpec } from '../content/buildings.ts'
 import { defenderUnit, faction, infantry, troop, type BattleUnit } from '../content/creatures.ts'
 import type { MaterialId } from '../content/materials.ts'
 import type { UnitCatalog, UnitSlot } from '../content/units.ts'
@@ -11,7 +11,7 @@ type TowerRules = Pick<OutpostSpec, 'radius' | 'name' | 'support' | 'bombard'> &
   standing: boolean
 }>
 
-export type BattleInput = Level & UnitCatalog['opening'] & Readonly<{
+export type BattleInput = Omit<Level, 'reserveTicks'> & UnitCatalog['opening'] & Readonly<{
   sites: readonly SiteRules[]
   towerRules: readonly TowerRules[]
   rampart?: Pick<SiteRules, 'height' | 'garrison'>
@@ -45,10 +45,14 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
       garrison: building.buildingId !== undefined && !('garrison' in building) ? spec.garrison : building.garrison,
     }
   })
-  const towerRules = level.towers.map(tower => {
+  const { reserveTicks, ...battle } = level
+  const towerRules = level.towers.map((tower, index) => {
     const spec = towerSpec(race, tower)
-    return { radius: spec.radius, name: spec.name, support: spec.support, recruitTicks: spec.recruit?.ticks,
-      bombard: spec.bombard, standing: standingRecruitAt(spec, level.number, race) !== undefined }
+    return {
+      radius: spec.radius, name: spec.name, support: spec.support, bombard: spec.bombard,
+      recruitTicks: reserveTrainingTicks(spec, reserveTicks?.[index]),
+      standing: !reserveTicks && standingRecruitAt(spec, level.number, race) !== undefined,
+    }
   })
   const { fort } = level
   let rampart: BattleInput['rampart']
@@ -58,7 +62,7 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
     rampart = { height: spec.height, garrison: fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison }
   }
   return {
-    ...level, ...catalog.opening, sites, towerRules, rampart, unitSpecs: { player, settlement },
+    ...battle, ...catalog.opening, sites, towerRules, rampart, unitSpecs: { player, settlement },
     infantryLine, block: blockPercent(ranks.shields), troop,
     legacyInfantry: { trigger: infantry.attacks[0].trigger, speed: infantry.body.speed },
   }

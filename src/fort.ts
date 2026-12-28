@@ -2,15 +2,25 @@ import type { Garrison } from './content/buildings.ts'
 import { radius } from './world-core.ts'
 import type { Level, Point } from './world.ts'
 
-export const span = 36
-export const extent = 2.5 * span
-export const thickness = 10
-const innerBank = extent + 6
-export const outerBank = innerBank + 24
+const wallSpan = 36
+const fortExtent = 2.5 * wallSpan
+// Keep each published profile immutable. New generation selects a new profile.
+export const fortProfiles = Object.freeze({
+  1: Object.freeze({ span: wallSpan, extent: fortExtent, thickness: 10, innerBank: fortExtent + 6, outerBank: fortExtent + 30 }),
+})
+export type FortProfile = keyof typeof fortProfiles
+export const originalFortProfile = 1
+export const currentFortProfile: FortProfile = 1
+export const { span, extent, thickness, outerBank } = fortProfiles[currentFortProfile]
+
+export function fortGeometry(fort: Fort | undefined) {
+  return fortProfiles[fort?.profile ?? originalFortProfile]
+}
 
 export type Wall = Readonly<Point & { vertical: boolean }>
 export type Fort = Readonly<{
   keep: number
+  profile?: FortProfile
   moat?: 'full' | 'left' | 'right'
   gate: Point
   walls: readonly Wall[]
@@ -23,6 +33,7 @@ export type Moat = Readonly<{ water: readonly Bounds[], bridge: Bounds }>
 
 export function moatGeometry(fort: Fort, center: Point): Moat | undefined {
   if (!fort.moat) return
+  const { span, innerBank, outerBank } = fortGeometry(fort)
   const left = center.x - outerBank, right = center.x + outerBank
   const top = center.y - innerBank, bottom = center.y + innerBank
   const bridge = {
@@ -75,15 +86,17 @@ export function enclose(center: Point, keep: number, gateOffset: number, maxHp: 
       walls.push({ x, y: center.y + along, vertical: true })
     }
   }
-  return { keep, gate, walls, maxHp }
+  return { keep, gate, walls, maxHp, profile: currentFortProfile }
 }
 
-export function overlaps(wall: Wall, x: number, y: number, size: number): boolean {
+export function overlaps(wall: Wall, x: number, y: number, size: number, geometry?: ReturnType<typeof fortGeometry>): boolean {
+  const { span, thickness } = geometry ?? fortGeometry(undefined)
   return Math.abs(x - wall.x) < (wall.vertical ? thickness : span) / 2 + size
     && Math.abs(y - wall.y) < (wall.vertical ? span : thickness) / 2 + size
 }
 
-export function crossesWall(wall: Wall, start: Point, end: Point, size: number): boolean {
+export function crossesWall(wall: Wall, start: Point, end: Point, size: number, geometry?: ReturnType<typeof fortGeometry>): boolean {
+  const { span, thickness } = geometry ?? fortGeometry(undefined)
   const acrossLimit = thickness / 2 + size, alongLimit = span / 2 + size
   const across = wall.vertical ? start.x - wall.x : start.y - wall.y
   const toAcross = wall.vertical ? end.x - wall.x : end.y - wall.y
@@ -100,5 +113,12 @@ export function crossesWall(wall: Wall, start: Point, end: Point, size: number):
 export function protectedGround(level: Level, x: number, y: number, footprint?: number): boolean {
   if (!level.fort) return false
   const center = level.buildings[level.fort.keep]
+  const { extent, thickness } = fortGeometry(level.fort)
   return Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) < extent + thickness / 2 + (footprint ?? radius)
+}
+
+export function initialFortOverlap(fort: Fort, moat: Moat | undefined, { x, y }: Point, size: number): boolean {
+  const geometry = fortGeometry(fort)
+  return !!(moat && overlapsWater(moat, x, y, size))
+    || fort.walls.some(wall => overlaps(wall, x, y, size, geometry))
 }

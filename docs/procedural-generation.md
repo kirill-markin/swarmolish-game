@@ -37,7 +37,11 @@ Use the [hill contour](../src/contour.ts) to separate walkable plateau from expo
 
 Place [production plots and patrols](../src/generation/settlement-ground.ts) on the finished terrain. Mills can have walkable field plots for Humans or cinder beds for Demons if a patch fits clear of roads, paths, posts and recruit exits. From difficulty 5, some guards get a short, clear patrol on the local road or footpath network. Keep the main gate guard and reserves at dedicated posts.
 
-The [battlefield generator](../src/generation/level.ts) emits version 14 layouts from the seed, difficulty, defender settings and road bearings. Screen size and orientation affect the camera. The [campaign save format](../src/campaign-save.ts) has its own version and stores the checkpoint as settlement coordinates.
+The [battlefield generator](../src/generation/level.ts) emits version 14 layouts from the seed, difficulty, defender settings and road bearings. Screen size and orientation affect the camera. When a battle starts, the [campaign save](../src/campaign-save.ts) stores the resolved arena alongside its settlement coordinates. Older saves generate the arena from their saved world layout on the first successful resume.
+
+The [arena format](../src/battle-checkpoint.ts) keeps exact road and path coordinates and compresses terrain cells into runs. It records placements, materials, garrisons, posts and reserve links. Keep published [fort geometry profiles](../src/fort.ts) immutable. A new profile with different wall dimensions needs matching wall art. Restored arenas use their recorded profile and generated combat overrides. A saved reserve can use the current training time for its producer, with the recorded time available when production is removed.
+
+Keep building definitions used by recorded arenas addressable by ID when removing them from placement. A unit tombstone can name a compatible active defender in the same faction through `arenaReplacement`. The saved arena keeps the original ID. If the defender is unavailable, the player can use the campaign map and keep the arena until they withdraw or enter another battle.
 
 ## Inspecting battles
 
@@ -67,7 +71,7 @@ On the battlefield or world map, hold **Ctrl + Alt + Shift** and press **D** for
 2. Select eligible dimensions using their curves, the player's available forces and recent level history. Introduce mechanics gradually. Give new unlocks a chance to shine before raising the challenge again. Keep the rules stable during play.
 3. Design the tactical puzzle first. Choose targets and their relationships, then place them on the terrain, define where the brush can spawn troops and add decoration last.
 4. Evaluate the resulting layout and interactions against separate difficulty, complexity and browser performance budgets. Reject layouts with insufficient spawning space, unreachable targets or defenses the available army cannot overcome.
-5. Keep generation deterministic for identical inputs so the campaign seed and checkpoint coordinates can regenerate a battle after reload. Record the generator version and resolved settings when debugging a layout.
+5. Keep generation deterministic for identical inputs so previews agree with new battles. Record the generator version and resolved settings when debugging a layout.
 6. After accepting the result, return to the world map. Choosing the next battle opens the [faction's upgrade tree](game-design.md#endless-progression-between-sessions).
 
 ## Later calibration

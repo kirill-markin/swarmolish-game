@@ -138,7 +138,8 @@ h2 { font-size: 56px; }
 #reset svg { width: .8em; }
 #battlefield { text-align: center; margin-top: 6px; color: #ffda75; }
 #defenders { text-align: center; margin-top: 5px; }
-#menu.on-map :is(#battlefield, #defenders, .stats, #reset, #withdraw) { display: none; }
+#menu.on-map :is(#battlefield, #defenders, .stats, #reset),
+#menu.on-map:not(.unavailable-arena) #withdraw { display: none; }
 #withdraw, #reset-progress { margin-top: 14px; width: 100%; }
 #reset-progress, #confirm-reset { color: #ffb1a4; }
 #reset-confirmation p { margin: 14px 0; }

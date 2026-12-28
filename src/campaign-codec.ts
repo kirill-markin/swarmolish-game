@@ -8,6 +8,13 @@ import {
 } from './progression.ts'
 
 type Settlement = Pick<Location, 'col' | 'row'>
+export const arenaVersion = 1
+export type BattleArena = Readonly<Settlement & {
+  version: typeof arenaVersion
+  campaignSeed: number
+  layout: CampaignLayout
+  level: readonly unknown[]
+}>
 export type CampaignProgress = Readonly<{
   seed: number
   layout: CampaignLayout
@@ -19,6 +26,7 @@ export type CampaignProgress = Readonly<{
   owned: readonly Settlement[]
   lastVictory: Settlement | null
   battle: Settlement | null
+  battleArena?: BattleArena
   lineDrawn: boolean
 }>
 
@@ -90,7 +98,8 @@ export function createCampaignCodec(
   function assertCompatible(value: unknown): void {
     if (!object(value)) return
     if (whole(value.version, campaignVersion + 1, Number.MAX_SAFE_INTEGER)
-      || whole(value.catalogVersion, supportedCatalog + 1, Number.MAX_SAFE_INTEGER)) {
+      || whole(value.catalogVersion, supportedCatalog + 1, Number.MAX_SAFE_INTEGER)
+      || (object(value.battleArena) && whole(value.battleArena.version, arenaVersion + 1, Number.MAX_SAFE_INTEGER))) {
       throw new UnsupportedCampaignSave()
     }
   }
@@ -168,6 +177,16 @@ export function createCampaignCodec(
       || (openingMilestone === openingMilestones.factionChoice && value.rewards.length)) {
       invalidSave('The saved campaign has inconsistent faction or territory progress.')
     }
+    let battleArena: BattleArena | undefined
+    if (Object.hasOwn(value, 'battleArena')) {
+      const arena = value.battleArena
+      if (!object(arena) || arena.version !== arenaVersion || !Array.isArray(arena.level)
+        || !battle || !race || arena.col !== battle.col || arena.row !== battle.row
+        || arena.campaignSeed !== seed || arena.layout !== layout) {
+        invalidSave('The saved battlefield does not match the campaign checkpoint.')
+      }
+      battleArena = { ...battle, version: arenaVersion, campaignSeed: seed, layout, level: arena.level }
+    }
 
     const rewards: Reward[] = []
     const counts = new Map<number, number>()
@@ -212,16 +231,17 @@ export function createCampaignCodec(
       campaign: {
         runId, revision, seed, layout, points: balance, race, playerColor: playerColor as PlayerColor,
         openingMilestone: openingMilestone as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
+        ...(battleArena && { battleArena }),
       },
       rewrite,
     }
   }
 
   function encode(campaign: CampaignRecord): EncodedCampaign {
-    const { race, rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, lineDrawn, runId, revision } = campaign
+    const { race, rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, battleArena, lineDrawn, runId, revision } = campaign
     const encoded: EncodedCampaign = {
       version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, layout, points, playerColor, openingMilestone,
-      owned, lastVictory, battle, lineDrawn,
+      owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
       race: race ? races[race].contentId : null,
       rewards: rewards.map(reward => {
         const id = reward.kind === 'unit' ? race && catalogs[race].bySlot.get(reward.troop)?.contentId

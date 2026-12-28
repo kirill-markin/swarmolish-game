@@ -27,12 +27,12 @@ export const abilities = {
   shieldWall: { name: 'Shield wall', effect: 'Each infantry soldier survives one lethal hit.' },
   fireArrows: {
     name: 'Fire arrows', effect: 'Arrows set keeps and towers on fire.',
-    damage: 2, interval: 10, pulses: 6,
+    damage: 8, interval: 10, pulses: 6,
   },
   multishot: { name: 'Multishot', effect: 'Archers shoot a second enemy in range.' },
   lastBlast: {
     name: 'Last blast', effect: 'Fallen infantry explode, damaging nearby enemies.',
-    damage: 3, radius: 26,
+    damage: 12, radius: 26,
   },
   sappers: { name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections.' },
   deadeye: { name: 'Deadeye', effect: 'Arrows deal double damage to guards.' },

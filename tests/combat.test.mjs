@@ -20,10 +20,10 @@ import {
   damageTicks, deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
-const flat = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 600 }] }
+const flat = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 2400 }] }
 const pair = {
   ...flat,
-  buildings: [{ x: -120, y: 20, maxHp: 2 }, { x: 120, y: 20, maxHp: 1 }],
+  buildings: [{ x: -120, y: 20, maxHp: 8 }, { x: 120, y: 20, maxHp: 1 }],
 }
 
 function sweep(stroke, from, to) {
@@ -32,12 +32,12 @@ function sweep(stroke, from, to) {
 }
 
 test('opposite sword hits stay separate through skipped ticks, camera motion and the victory reveal', () => {
-  const horde = createHorde({ ...flat, buildings: [{ x: 0, y: 0, maxHp: 3 }], abilities: new Set(['siegecraft']) }, 1)
+  const horde = createHorde({ ...flat, buildings: [{ x: 0, y: 0, maxHp: 12 }], abilities: new Set(['siegecraft']) }, 1)
   for (const x of [-49, 49]) horde.spawn({ x, y: 0 })
   for (let t = 0; t <= infantry.attacks[0].impactTick; t++) horde.advance()
   const frame = horde.snapshot()
   assert.ok(horde.cleared)
-  assert.deepEqual(frame.damage.map(hit => [hit.x, hit.y, hit.amount]), [[towerRadius, 0, 1.5], [-towerRadius, 0, 1.5]])
+  assert.deepEqual(frame.damage.map(hit => [hit.x, hit.y, hit.amount]), [[towerRadius, 0, 6], [-towerRadius, 0, 6]])
 
   const draw = createDamageNumbers()
   function digits(time, cx, reduced) {
@@ -46,8 +46,8 @@ test('opposite sword hits stay separate through skipped ticks, camera motion and
     return positions
   }
   const first = digits(0, 180, false)
-  assert.equal(first.length, 6)
-  assert.ok(first[0][0] > 180 && first[3][0] < 180)
+  assert.equal(first.length, 2)
+  assert.ok(first[0][0] > 180 && first[1][0] < 180)
   const raised = digits(10, 180, false)
   assert.ok(raised.every(([, y], i) => y < first[i][1]))
   assert.deepEqual(digits(10, 200, false), raised.map(([x, y]) => [x + 20, y]))
@@ -55,9 +55,9 @@ test('opposite sword hits stay separate through skipped ticks, camera motion and
   assert.deepEqual(digits(damageTicks, 180, false), [])
 })
 
-test('a burst of fractional hits has room for every digit from the first frame', () => {
+test('a burst of multi-digit hits has room for every digit from the first frame', () => {
   const view = { w: 360, h: 240, cx: 180, cy: 120 }
-  const damage = Array.from({ length: 12 }, () => ({ kind: 'melee', tick: 8, x: 0, y: 0, amount: 0.25 }))
+  const damage = Array.from({ length: 12 }, () => ({ kind: 'melee', tick: 8, x: 0, y: 0, amount: 1234 }))
   const draw = createDamageNumbers()
   for (const age of [0, 4]) {
     const boxes = []
@@ -88,10 +88,11 @@ test('a soldier hits the nearest keep on impact, crosses its ruins and starts a 
   assert.equal(before.hits, 0)
   horde.advance()
   const impact = horde.snapshot()
-  assert.deepEqual(before.hp, [2, 1])
-  assert.deepEqual(impact.hp, [2, 0])
+  assert.deepEqual(before.hp, [8, 1])
+  assert.deepEqual(impact.hp, [8, 0])
   assert.equal(impact.data[4], 7)
   assert.equal(impact.hits, 1)
+  assert.deepEqual(impact.damage.map(hit => hit.amount), [1])
   horde.advance()
   assert.equal(horde.snapshot().data[4], -1)
   for (let t = 0; t < 20; t++) horde.advance()
@@ -120,7 +121,7 @@ test('simultaneous swings never overkill, and the brush can immediately spawn on
   const hit = horde.snapshot()
   assert.equal(hit.count, 12)
   assert.equal(hit.hits, 1)
-  assert.deepEqual(hit.hp, [2, 0])
+  assert.deepEqual(hit.hp, [8, 0])
   horde.spawn(pair.buildings[1])
   horde.advance()
   const moving = horde.snapshot(hit.data.buffer)
@@ -143,7 +144,7 @@ test('erasing frees occupied ground without deaths, explosions or extra Reserves
   assert.equal(frame.count, 2)
   assert.equal(frame.rosterRevision, 4)
   assert.deepEqual([frame.casualties, frame.deaths.length, frame.hits], [0, 0, 0])
-  assert.deepEqual(frame.hp, [2, 1])
+  assert.deepEqual(frame.hp, [8, 1])
   stroke.sample({ type: 'up', x: -20, y: 20 })
   assert.equal(horde.snapshot().count, 0)
   stroke.setEraser(undefined)
@@ -201,12 +202,12 @@ test('a swept and held brush feeds a crowd without stacking or penetrating intac
   const end = horde.snapshot()
   assert.ok(end.count > start.count)
   assert.ok(horde.cleared)
-  assert.equal(end.hits, level.buildings.reduce((n, b) => n + b.maxHp, 0))
+  assert.equal(end.hits, level.buildings.reduce((n, b) => n + b.maxHp, 0) / infantry.attacks[0].damage)
 })
 
 const post = {
   ...flat,
-  buildings: [{ x: -160, y: 0, maxHp: 2 }],
+  buildings: [{ x: -160, y: 0, maxHp: 8 }],
   guards: [{ x: 0, y: 0, creature: guard }],
 }
 
@@ -349,7 +350,7 @@ test('a guard pursues, winds up, wipes out a pair and goes home wounded before r
   for (let t = 0; t < 30; t++) horde.advance()
   const back = horde.snapshot().guards[0]
   assert.deepEqual([back.x, back.y, back.runPhase, back.attackTick], [0, 0, -1, -1])
-  assert.equal(back.hp, guard.body.maxHp - 2)
+  assert.equal(back.hp, guard.body.maxHp - 8)
   assert.ok(!horde.cleared)
   for (const y of [-5, 5]) horde.spawn({ x: 80, y })
   assert.equal(horde.snapshot().count, 2)
@@ -380,7 +381,7 @@ test('a strike swaps a distant attacker into a freed slot without resetting its 
 })
 
 test('simultaneous area strikes count every death but only retain the latest effects', () => {
-  const creature = resolveGuard(280, 30, 32)
+  const creature = resolveGuard(1120, 120, 32)
   const guards = Array.from({ length: 7 }, (_, i) => ({ x: (i - 3) * 90, y: 0, creature }))
   const horde = createHorde({ ...flat, guards, buildings: [] }, 15)
   for (const g of guards) horde.spawn({ x: g.x, y: 20 })
@@ -464,12 +465,13 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
       const previous = frame
       frame = horde.snapshot(previous.data.buffer)
       assert.equal(horde.cleared, isVictory(frame))
+      assert.ok(frame.damage.every(hit => Number.isSafeInteger(hit.amount) && hit.amount >= 1))
       if (level.fort && frame.hp[level.fort.keep]) {
         wallHits = frame.wallHp.reduce((sum, hp) => sum + (level.fort.maxHp - hp) / infantry.attacks[0].wallDamage, 0)
       } else if (level.fort && previous.hp[level.fort.keep]) {
         // Collapse clears wall HP even if infantry hit a section earlier in this tick.
         const stoneHits = frame.impacts.bladeStone - previous.impacts.bladeStone
-        const buildingHits = previous.hp.reduce((sum, hp, i) => sum + hp - frame.hp[i], 0)
+        const buildingHits = previous.hp.reduce((sum, hp, i) => sum + hp - frame.hp[i], 0) / infantry.attacks[0].damage
         wallHits += stoneHits - buildingHits
       }
       assert.ok(frame.deaths.length <= maxDeaths * deathStride)
@@ -495,8 +497,9 @@ test('continuous sweeps overwhelm guards and destroy every keep on generated bat
     assert.ok(frame.casualties > 0 && frame.count > 0)
     assert.ok(horde.cleared, 'Stalled on level ' + n)
     if (n === 2) assert.ok(guardFellFirst)
-    assert.equal(frame.hits, wallHits + [...level.buildings, ...level.towers].reduce((n, b) => n + b.maxHp, 0)
-      + level.guards.reduce((n, g) => n + g.creature.body.maxHp, 0))
+    const totalHp = [...level.buildings, ...level.towers].reduce((n, b) => n + b.maxHp, 0)
+      + level.guards.reduce((n, g) => n + g.creature.body.maxHp, 0)
+    assert.equal(frame.hits, wallHits + totalHp / infantry.attacks[0].damage)
   }
 })
 
@@ -525,7 +528,7 @@ test('the worker delivers victory and reset with all three buffers in flight', {
 
   const level = {
     ...post, buildings: [{ x: 0, y: 0, maxHp: 1 }],
-    guards: [{ x: -160, y: 0, creature: resolveGuard(1, 25, 26) }],
+    guards: [{ x: -160, y: 0, creature: resolveGuard(1, 100, 26) }],
   }
   worker.postMessage({ type: 'down', x: 100, y: 0 })
   worker.postMessage({ type: 'load', sessionId: 7, level })

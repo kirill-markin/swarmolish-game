@@ -15,7 +15,7 @@ const screens = [[1440, 900], [1280, 720], [681, 481], [375, 812], [320, 568], [
 test('the opening isolates each new defense before combining them at the peaks', () => {
   for (const seed of seeds) {
     const first = generateLevel(seed, 1)
-    assert.deepEqual(first.buildings.map(({ x, y, kind, maxHp }) => ({ x, y, kind, maxHp })), [{ x: 0, y: 0, kind: 'hut', maxHp: 500 }])
+    assert.deepEqual(first.buildings.map(({ x, y, kind, maxHp }) => ({ x, y, kind, maxHp })), [{ x: 0, y: 0, kind: 'hut', maxHp: 2000 }])
     assert.deepEqual(first.towers, [])
     const levels = Array.from({ length: 10 }, (_, i) => generateLevel(seed, i + 1))
     assert.deepEqual(levels.slice(0, 6).map(l => [l.buildings.length, l.guards.length, !!l.fort]), [
@@ -107,7 +107,7 @@ test('replay depends only on run seed and level, including after resizing', () =
   const saved = JSON.parse(JSON.stringify(level))
   assert.equal(saved.seed, 42)
   assert.equal(saved.number, 25)
-  assert.equal(saved.version, 9)
+  assert.equal(saved.version, 10)
   for (const [w, h] of screens) levelViewport(w, h, level)
   assert.deepEqual(level, saved)
   assert.notDeepEqual(generateLevel(43, 25).buildings, saved.buildings)
@@ -125,7 +125,7 @@ function checkLayout(level) {
   assert.ok(buildings.length >= 1 && buildings.length <= 4)
   const clearance = towerRadius + 6 * radius
   for (const [i, b] of buildings.entries()) {
-    assert.ok(Number.isSafeInteger(b.maxHp) && b.maxHp >= 500 && b.maxHp <= 3000)
+    assert.ok(Number.isSafeInteger(b.maxHp) && b.maxHp >= 2000 && b.maxHp <= 12000)
     assert.ok(Math.abs(b.x) + clearance <= width / 2)
     assert.ok(Math.abs(b.y) + clearance <= height / 2)
     for (const other of buildings.slice(0, i)) {
@@ -144,8 +144,8 @@ function checkLayout(level) {
   assert.ok(guards.length <= 7 && guards.length <= 2 * buildings.length)
   for (const [i, { x, y, creature, reserveFor }] of guards.entries()) {
     const { body, behavior, attacks: [strike] } = creature
-    assert.ok(Number.isSafeInteger(body.maxHp) && body.maxHp >= 280 && body.maxHp <= 360)
-    assert.ok(strike.damage >= infantry.body.maxHp && strike.damage <= 30)
+    assert.ok(Number.isSafeInteger(body.maxHp) && body.maxHp >= 1120 && body.maxHp <= 1440)
+    assert.ok(Number.isSafeInteger(strike.damage) && strike.damage >= infantry.body.maxHp && strike.damage <= 120)
     assert.ok(2 * strike.areaRadius >= body.radius + radius + strike.trigger && strike.areaRadius <= 32)
     const distances = buildings.map(b => Math.hypot(b.x - x, b.y - y))
     const gate = level.fort?.gate
@@ -193,7 +193,7 @@ test('open attack and spawn space with every objective reachable by camera', () 
 })
 
 const { bombard, watchtower, arsenal, barracks, hospital, mill } = outposts
-const ceiling = 4 * 3000 + 7 * 360 + 2 * bombard.maxHp + arsenal.maxHp + barracks.maxHp + hospital.maxHp
+const ceiling = 4 * 12000 + 7 * 1440 + 2 * bombard.maxHp + arsenal.maxHp + barracks.maxHp + hospital.maxHp
   + 8 * watchtower.maxHp + 4 * mill.maxHp
 
 test('target HP including one deployment rises, dips and reaches higher peaks until capped', () => {

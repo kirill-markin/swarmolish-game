@@ -8,7 +8,7 @@ import { isVictory } from '../src/world.ts'
 
 const field = { seed: 1, version: 4, number: 8, width: 640, height: 440, buildings: [], towers: [], guards: [] }
 const barracks = { kind: 'barracks', x: 0, y: 0, maxHp: 1 }
-const reserve = { x: 90, y: 0, creature: resolveGuard(1, 25, 29), reserveFor: 0 }
+const reserve = { x: 90, y: 0, creature: resolveGuard(1, 100, 29), reserveFor: 0 }
 const camp = { ...field, towers: [barracks], guards: [reserve] }
 
 function advance(horde, ticks) {
@@ -18,8 +18,8 @@ function advance(horde, ticks) {
 
 test('only the bombard fires and it keeps its tower index among support sites', () => {
   const towers = [
-    { ...barracks, x: -160 }, { x: -70, y: 0, maxHp: 10, kind: 'workshop' },
-    { x: 70, y: 0, maxHp: 10 }, { x: 160, y: 0, maxHp: 10, kind: 'arsenal' },
+    { ...barracks, x: -160 }, { x: -70, y: 0, maxHp: 40, kind: 'workshop' },
+    { x: 70, y: 0, maxHp: 40 }, { x: 160, y: 0, maxHp: 40, kind: 'arsenal' },
   ]
   const horde = createHorde({ ...camp, towers, guards: [{ ...reserve, x: -230 }] }, 1)
   for (const t of towers) horde.spawn({ x: t.x + 25, y: 0 })
@@ -90,18 +90,18 @@ test('each barracks needs exactly one reserve slot', () => {
 })
 
 test('workshops repair other live structures within range and stop when destroyed', () => {
-  const buildings = [{ x: -supportRange - 1, y: 0, maxHp: 10 }, { x: 0, y: 130, maxHp: 3 }]
+  const buildings = [{ x: -supportRange - 1, y: 0, maxHp: 40 }, { x: 0, y: 130, maxHp: 12 }]
   const towers = [
-    { x: 0, y: 0, maxHp: 5, kind: 'workshop' },
-    { x: supportRange, y: 0, maxHp: 10, kind: 'arsenal' },
+    { x: 0, y: 0, maxHp: 20, kind: 'workshop' },
+    { x: supportRange, y: 0, maxHp: 40, kind: 'arsenal' },
   ]
   const horde = createHorde({ ...field, buildings, towers }, 6)
   for (const x of [36, supportRange + 36, buildings[0].x - 49]) horde.spawn({ x, y: 0 })
   horde.spawn({ x: 0, y: buildings[1].y + 49 })
   const before = advance(horde, repairInterval - 1)
-  assert.deepEqual(before.hp, [7, 0, 2, 7])
+  assert.deepEqual(before.hp, [28, 0, 8, 28])
   const pulse = advance(horde, 1)
-  assert.deepEqual(pulse.hp, [7, 0, 2, 8])
+  assert.deepEqual(pulse.hp, [28, 0, 8, 32])
   assert.deepEqual(pulse.repairs, [{ workshop: 0, target: 3, tick: repairInterval }])
   const ruins = advance(horde, repairInterval)
   assert.equal(ruins.hp[2], 0)
@@ -109,7 +109,7 @@ test('workshops repair other live structures within range and stop when destroye
 })
 
 test('workshops extend a sustained siege until the keep exhausts its repair allowance', () => {
-  const towers = [-1, 1].map(side => ({ kind: 'workshop', x: side * supportRange, y: 0, maxHp: 120 }))
+  const towers = [-1, 1].map(side => ({ kind: 'workshop', x: side * supportRange, y: 0, maxHp: 480 }))
   function siege(maxHp, workshops, firstRepair) {
     const buildings = [{ x: 0, y: 0, maxHp }]
     const horde = createHorde({ ...field, buildings, towers: workshops }, 9)
@@ -118,30 +118,30 @@ test('workshops extend a sustained siege until the keep exhausts its repair allo
       horde.spawn({ x: 49 * Math.cos(angle), y: 49 * Math.sin(angle) })
     }
     let frame = advance(horde, repairInterval)
-    assert.equal(frame.hp[0], maxHp - frame.hits + firstRepair)
+    assert.equal(frame.hp[0], maxHp - 4 * frame.hits + firstRepair)
     assert.equal(frame.repairs.length, workshops.length ? 1 : 0)
     while (frame.hp[0] && frame.tick < 3000) frame = advance(horde, 1)
     assert.equal(frame.hp[0], 0)
     assert.deepEqual(frame.repairs, [])
     return frame
   }
-  const exposed = siege(600, [], 0)
-  const defended = siege(600, towers, 18)
+  const exposed = siege(2400, [], 0)
+  const defended = siege(2400, towers, 72)
   assert.ok(defended.tick >= exposed.tick * 1.2)
   assert.equal(defended.hits, 750)
-  assert.equal(siege(1000, towers, 20).hits, 1250)
+  assert.equal(siege(4000, towers, 80).hits, 1250)
 })
 
 test('only restored HP counts toward the allowance and a lone archer can finish the siege', () => {
-  const buildings = [{ x: 0, y: 0, maxHp: 120 }]
-  const towers = [{ kind: 'workshop', x: supportRange, y: 0, maxHp: 2 }]
+  const buildings = [{ x: 0, y: 0, maxHp: 480 }]
+  const towers = [{ kind: 'workshop', x: supportRange, y: 0, maxHp: 8 }]
   const horde = createHorde({ ...field, buildings, towers }, 10)
   horde.select(troop.archer)
   horde.spawn({ x: 0, y: 80 })
   const first = advance(horde, repairInterval)
-  assert.equal(first.hp[0], 120)
+  assert.equal(first.hp[0], 480)
   const exhausted = advance(horde, 24 * repairInterval)
-  assert.equal(exhausted.hp[0], 150 - exhausted.hits)
+  assert.equal(exhausted.hp[0], 600 - 4 * exhausted.hits)
   assert.deepEqual(exhausted.repairs, [])
   const end = advance(horde, 5500)
   assert.ok(isVictory(end))
@@ -149,16 +149,16 @@ test('only restored HP counts toward the allowance and a lone archer can finish 
 })
 
 test('overlapping workshops cannot stall one archer or revive a keep', () => {
-  const buildings = [{ x: 0, y: 0, maxHp: 3 }]
-  const towers = [-1, 1].map(side => ({ kind: 'workshop', x: side * supportRange, y: 0, maxHp: 2 }))
+  const buildings = [{ x: 0, y: 0, maxHp: 12 }]
+  const towers = [-1, 1].map(side => ({ kind: 'workshop', x: side * supportRange, y: 0, maxHp: 8 }))
   const horde = createHorde({ ...field, buildings, towers }, 7)
   horde.select(troop.archer)
   horde.spawn({ x: 0, y: 80 })
   const pulse = advance(horde, repairInterval)
-  assert.equal(pulse.hp[0], 3)
+  assert.equal(pulse.hp[0], 12)
   assert.equal(pulse.repairs.length, 1)
   const ruins = advance(horde, 2 * repairInterval)
-  assert.deepEqual(ruins.hp, [0, 2, 2])
+  assert.deepEqual(ruins.hp, [0, 8, 8])
   assert.deepEqual(ruins.repairs, [])
   assert.ok(isVictory(advance(horde, 400)))
 })
@@ -181,7 +181,7 @@ test('an arsenal shortens only recovery and must still stand within range when t
 })
 
 test('a hospital heals wounded guards within range until it falls', () => {
-  const creature = resolveGuard(100, 25, 29)
+  const creature = resolveGuard(400, 100, 29)
   const heal = x => {
     const towers = [{ kind: 'hospital', x, y: 0, maxHp: 1 }]
     const horde = createHorde({ ...field, towers, guards: [{ x: 0, y: 0, creature }] }, 11)
@@ -189,13 +189,13 @@ test('a hospital heals wounded guards within range until it falls', () => {
     for (const y of [-80, 80]) horde.spawn({ x: 0, y })
     const before = advance(horde, repairInterval - 1)
     const after = advance(horde, 1)
-    assert.ok(before.guards[0].hp < 100)
+    assert.ok(before.guards[0].hp < 400)
     return [before.guards[0].hp, after.guards[0].hp, after.heals.length, after.hits - before.hits]
   }
   const [hurt, healed, pulses, hits] = heal(150)
   assert.equal(pulses, 1)
-  assert.equal(healed, Math.min(100, hurt - hits + healing))
+  assert.equal(healed, Math.min(400, hurt - 4 * hits + healing))
   const [wounded, untreated, none, more] = heal(300)
   assert.equal(none, 0)
-  assert.equal(untreated, wounded - more)
+  assert.equal(untreated, wounded - 4 * more)
 })

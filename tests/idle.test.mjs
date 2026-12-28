@@ -38,7 +38,7 @@ test('each waiting soldier gets short gestures on an independent schedule', () =
 test('queued troops settle and resume walking when a keep falls, while a resting guard reacts immediately', () => {
   const level = {
     seed: 1, version: 2, number: 1, width: 900, height: 900, towers: [],
-    buildings: [{ x: 0, y: 0, maxHp: 400 }, { x: 300, y: 0, maxHp: 10000 }],
+    buildings: [{ x: 0, y: 0, maxHp: 1600 }, { x: 300, y: 0, maxHp: 40000 }],
     guards: [{ x: 0, y: 300, creature: guard }],
   }
   const horde = createHorde(level, 1)

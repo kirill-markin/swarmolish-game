@@ -3,6 +3,7 @@ import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose } from '../src/fort.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { cellAt, tile, type Ground } from '../src/terrain.ts'
 import { deathTicks, effectTicks, projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
 
 const result = document.querySelector('#result')!
@@ -13,7 +14,7 @@ const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }
 const fort = enclose(keep, 0, 36, 20)
 const level: Level = {
-  seed: 42, version: 2, number: 1, width: 440, height: 360, fort,
+  seed: 42, version: 2, number: 1, width: 552, height: 360, fort,
   buildings: [keep], towers: [{ x: 180, y: 0, maxHp: 120 }], guards: [{ x: -160, y: 0, creature: guard }],
 }
 scene.resize(view, level)
@@ -44,7 +45,7 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
     const unit = kind === 'impact' ? [at - 9, y, 0, 0, infantry.attacks[0].impactTick, troop.infantry] : [at, y, 0, 0, -1, troop[kind]]
     return { ...background, count: 1, data: new Float32Array(unit) }
   }
-  // Compare the same opaque pixel over masonry and on clear ground, allowing for GPU rounding.
+  // Compare the same opaque pixel against clear ground, allowing for GPU rounding.
   const base = pixel(background, x, y, height)
   const exposed = pixel(actor(-155), -155, y, height)
   const actual = pixel(actor(x), x, y, height)
@@ -74,6 +75,23 @@ check('breach', -72, -101, null, 'infantry', 6, breached)
 const unit = [-150, 100, 0, 0, -1, troop.infantry]
 const single = { ...empty, count: 1, data: new Float32Array(unit) }
 const pair = { ...empty, count: 2, data: new Float32Array([...unit, ...unit]) }
+function checkOverlap(name: string, back: number[], front: number[], combined: number[]) {
+  if (front[3] !== 255 || back[3] !== 255 || front.every((value, i) => value === back[i])) {
+    failures.push(name + ' needs two distinct opaque samples')
+  } else if (combined.some((value, i) => value !== front[i])) {
+    failures.push(name + ' covered the nearer sprite')
+  }
+}
+
+for (const y of [98, 102]) {
+  const arrows = [{ x: -158, y, toX: -140, toY: y, impact: 6, target: 0, flaming: false }]
+  const helmet = pixel(single, -150, y, 13)
+  const arrow = pixel({ ...empty, arrows }, -150, y, 13)
+  const both = pixel({ ...single, arrows }, -150, y, 13)
+  if (y < 100) checkOverlap('arrow behind soldier', arrow, helmet, both)
+  else checkOverlap('soldier behind arrow', helmet, arrow, both)
+}
+
 function shadow(name: string, frame: GameSnapshot, x: number, y: number, below: number) {
   const alpha = pixel(frame, x, y, -below)[3]
   if (!alpha || alpha === 255) failures.push(`${name} expected translucent ground, got alpha ${alpha}`)
@@ -152,9 +170,60 @@ for (const kind of kinds) {
     if (center[3] !== 255) failures.push('Reserve interpolated from the previous deployment')
   }
 }
-scene.resize(view, level)
 
-samples.push(-153, 100, 0, 0, -1, troop.archer, -119, 124, 0, 0, -1, troop.infantry)
+const woodland = { ...level, width: 456, fort: undefined }
+const cells = new Array<Ground>(woodland.width * woodland.height / tile ** 2).fill('grass')
+cells[cellAt(woodland, -114, -30)] = 'tree'
+cells[cellAt(woodland, 102, -102)] = 'mountain'
+scene.resize(view, { ...woodland, terrain: { cells, trail: [] } })
+check('tree canopy', -114, -40, friendly, 'infantry', 6, empty)
+check('tree guard', -114, -40, enemy, 'guard', 12, empty)
+check('tree arrow', -114, -40, friendly, 'arrow', 13, empty)
+check('gap beside trunk', -108, -32, null, 'infantry', 0, empty)
+check('above canopy', -114, -52, null, 'infantry', 18, empty)
+check('in front of tree', -114, -20, null, 'archer', 12, empty)
+check('mountain peak', 102, -113, friendly, 'archer', 6, empty)
+check('in front of peak', 102, -89, null, 'infantry', 12, empty)
+if (pixel(empty, -4, 175, 6)[3] !== 255) failures.push('Missing canopy at the map edge')
+const centerY = view.cy
+view.cy = view.h + 31
+scene.pan(view)
+check('tree and feet below viewport', -114, -40, friendly, 'infantry', 6, empty)
+view.cy = centerY
+
+// Move the same tree under the northern forest, which is submitted last.
+function canopy(y: number) {
+  const pixels = new Uint8Array(12 * 10 * 4)
+  gl.readPixels(view.cx - 114 - 6, view.h - 1 - view.cy - Math.round(y * projection) + 10,
+    12, 10, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  return pixels
+}
+const isolated = cells.slice()
+isolated[cellAt(woodland, 102, -102)] = 'grass'
+scene.resize(view, { ...woodland, terrain: { cells: isolated, trail: [] } })
+scene.draw(view, empty, empty, 1, 0)
+const crown = canopy(-30)
+const forest = canopy(-174)
+const edgeCells = isolated.slice()
+edgeCells[cellAt(woodland, -114, -30)] = 'grass'
+edgeCells[cellAt(woodland, -114, -174)] = 'tree'
+scene.resize(view, { ...woodland, terrain: { cells: edgeCells, trail: [] } })
+scene.draw(view, empty, empty, 1, 0)
+const overlap = canopy(-174)
+let covered = 0
+for (let i = 0; i < crown.length; i += 4) {
+  if (crown[i + 3] !== 255 || forest[i + 3] !== 255 || crown[i + 1] === forest[i + 1]) continue
+  covered++
+  if (overlap[i + 1] !== crown[i + 1]) failures.push('Upper forest covered the lower tree')
+}
+if (!covered) failures.push('No distinct overlapping canopy pixels')
+
+const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill('grass')
+backdrop[cellAt(level, -126, -90)] = 'mountain'
+backdrop[cellAt(level, -150, 114)] = 'tree'
+scene.resize(view, { ...level, terrain: { cells: backdrop, trail: [] } })
+
+samples.push(-126, -102, 0, 0, -1, troop.infantry, -153, 100, 0, 0, -1, troop.archer, -119, 124, 0, 0, -1, troop.infantry)
 const demo: GameSnapshot = {
   ...start, ...shots, count: samples.length / stride, data: new Float32Array(samples),
   guards: [{ ...start.guards[0], x: 0, y: 78 }], arrows: [flaming],
@@ -164,5 +233,5 @@ const demo: GameSnapshot = {
 scene.draw(view, demo, demo, 1, 0)
 const error = gl.getError()
 if (error) failures.push(`WebGL error ${error}`)
-result.textContent = failures.length ? failures.join(' • ') : 'All structure visibility and shadow checks passed.'
+result.textContent = failures.length ? failures.join(' • ') : 'All scenery visibility and shadow checks passed.'
 if (failures.length) throw new Error(result.textContent)

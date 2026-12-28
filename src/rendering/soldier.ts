@@ -5,8 +5,9 @@ import { paintBombard } from './bombard.ts'
 import { paintArchers } from './archer.ts'
 import { paintGuards } from './guard.ts'
 import { paintVanish } from './vanish.ts'
-import { blast, paintAbilities } from './abilities.ts'
+import { paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
+import { landscapeHeight, landscapeY, paintLandmarks } from './landscape.ts'
 import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, paintKeep } from './keep.ts'
 import { paintOutposts } from './outposts.ts'
@@ -15,7 +16,7 @@ import { abilityY, atlasWidth, damageY } from './sheet.ts'
 import { castleY, directions, tile, troopFrames } from './troop.ts'
 
 export { directions }
-const atlasHeight = abilityY + blast.size
+const atlasHeight = landscapeY + landscapeHeight
 const collapseY = castleY + 152
 export const collapseTiles = Array.from({ length: collapseFrames }, (_, frame) => ({
   u: (frame % 3) * 144, v: collapseY + Math.floor(frame / 3) * 152,
@@ -41,6 +42,7 @@ export function atlas(): HTMLCanvasElement {
   paintEffects(brush)
   paintArchers(brush, directions)
   paintAbilities(brush, abilityY)
+  paintLandmarks(brush)
   paintRamparts(brush)
   paintBombard(brush, damageY)
   paintDamageEffects(brush, damageY)

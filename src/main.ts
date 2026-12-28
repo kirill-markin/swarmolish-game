@@ -16,7 +16,7 @@ import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
 import { bindHotbar } from './input/hotbar.ts'
-import { battleBearings, battlefield, createKingdom, type Location } from './generation/campaign.ts'
+import { battleBearings, battlefield, createOpening, type Location } from './generation/campaign-base.ts'
 import { generateLevel } from './generation/level.ts'
 import { obstruction } from './terrain.ts'
 import { bindCamera } from './input/camera.ts'
@@ -102,8 +102,15 @@ const progress = storage?.progress ?? temporaryCampaign(seed)
 let rewards: Rewards = progress.rewards
 let openingMilestone = progress.openingMilestone
 let upgradePoints = progress.points
-const kingdom = createKingdom(progress.seed)
-const restoreSite = ({ col, row }: Pick<Location, 'col' | 'row'>) => kingdom.at(col, row)
+const loadKingdom = lazy('campaign layout', async () =>
+  (await import('./generation/campaign.ts')).createKingdom(progress.seed, progress.layout))
+const existingKingdom = progress.owned.length ? await loadKingdom() : undefined
+let kingdom = existingKingdom ?? createOpening(progress.seed)
+function restoreSite({ col, row }: Pick<Location, 'col' | 'row'>): Location {
+  const restored = existingKingdom ? existingKingdom.at(col, row) : col === 0 && row === 0 ? kingdom.capital : undefined
+  if (!restored) throw new Error(`The saved settlement at ${col},${row} is missing from this campaign layout.`)
+  return restored
+}
 const owned = new Map(progress.owned.map(coordinates => {
   const site = restoreSite(coordinates)
   return [site.id, site]
@@ -112,12 +119,12 @@ let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle ? restoreSite(progress.battle) : kingdom.capital
 // Prepared battles and replays share the level so its painted ground is reused.
 const battles = new Map<number, Level>()
-function battleAt(destination: Location) {
-  const level = battles.get(destination.id) ?? battlefield(kingdom, destination)
+function battleAt(world: Pick<typeof kingdom, 'roads'>, destination: Location) {
+  const level = battles.get(destination.id) ?? battlefield(world, destination)
   battles.set(destination.id, level)
   return level
 }
-const restored = progress.battle ? battleAt(site) : undefined
+const restored = progress.battle ? battleAt(kingdom, site) : undefined
 
 let worker: Worker
 function startSimulation() {
@@ -135,8 +142,9 @@ const campaign = document.querySelector<HTMLElement>('#campaign')!
 const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 const worldMap = lazy('world map', async () => {
-  const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom, owned, progress.playerColor, train)
+  const [{ bindCampaign }, world] = await Promise.all([import('./campaign.ts'), loadKingdom()])
+  kingdom = world
+  map = bindCampaign(world, owned, progress.playerColor, train)
   return map
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
@@ -317,7 +325,8 @@ const warmUp = createWarmUp({
     if (campaign.hidden) await map.prepare(site, new Map(owned).set(site.id, site), calm)
   },
   nextBattle: async calm => {
-    const next = kingdom.trail.find(({ id }) => !owned.has(id) && (id !== site.id || !campaign.hidden))
+    const { trail } = await loadKingdom()
+    const next = trail.find(({ id }) => !owned.has(id) && (id !== site.id || !campaign.hidden))
     if (next && race) await prepareBattle(next, race, calm)
   },
   laterArt: () => loadSheet('demons'),
@@ -366,7 +375,8 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
 }
 
 async function prepareBattle(destination: Location, faction: Race, calm: Calm): Promise<void> {
-  const next = battleAt(destination)
+  const world = await loadKingdom()
+  const next = battleAt(world, destination)
   const ground = prepareGround(next).catch(warnInAdvance)
   await battleArt(next, faction, calm)
   await ground
@@ -506,7 +516,8 @@ function saveProgress(battle: Location | null) {
   showSaveStatus('Saving campaign… Wait before reloading.', 'pending')
   const coordinates = ({ col, row }: Location) => ({ col, row })
   void storage.save({
-    seed: kingdom.seed, points: upgradePoints, rewards, race, playerColor: progress.playerColor, openingMilestone, lineDrawn,
+    seed: kingdom.seed, layout: progress.layout, points: upgradePoints, rewards, race,
+    playerColor: progress.playerColor, openingMilestone, lineDrawn,
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
   }).then(() => {
@@ -528,7 +539,7 @@ function saveProgress(battle: Location | null) {
 }
 
 function startBattle(destination: Location, faction: Race) {
-  const next = battleAt(destination)
+  const next = battleAt(kingdom, destination)
   return requestBattle(next, faction, art => {
     race = faction
     site = destination

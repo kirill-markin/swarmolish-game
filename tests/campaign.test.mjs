@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { unit, unitFor } from '../src/content/units.ts'
-import { battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
+import { battleBearings, battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
+import { createOpening } from '../src/generation/campaign-base.ts'
 import { along, district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
 import { zoomAt } from '../src/input/atlas.ts'
 import { adjustDebugPoints, armyFor, plans, prepareArmy, victoryPoints } from '../src/progression.ts'
@@ -14,7 +15,7 @@ import { radius } from '../src/world.ts'
 
 test('a single route through five battles opens into a choice of roads', () => {
   for (const seed of [0, 42, 318, 0xffffffff]) {
-    const world = createKingdom(seed)
+    const world = createKingdom(seed, 1)
     const owned = new Map()
     assert.equal(world.trail[0], world.capital)
     assert.deepEqual(world.trail.map(s => s.difficulty), [1, 2, 3, 4, 5])
@@ -36,10 +37,10 @@ test('a single route through five battles opens into a choice of roads', () => {
 
 test('a kingdom of adjacent settlements has one dashed perimeter in the player color', () => {
   for (const seed of [0, 42, 318, 0xffffffff]) {
-    const world = createKingdom(seed)
+    const world = createKingdom(seed, 1)
     const owned = new Map(world.trail.map(site => [site.id, site]))
     const color = '#b7a3d8'
-    const map = routes(world, world.trail, owned, frontier(world, owned), color)
+    const map = routes(world, world.trail, world.trail.flatMap(site => world.roads(site).filter(road => road.a.id === site.id)), owned, frontier(world, owned), color)
     const dashes = map.match(/<g class="kingdom-dashes">\s*<path stroke="#342333" d="([^"]*)"\/>\s*<path stroke="([^"]*)" d="([^"]*)"\/>/)
     assert.ok(dashes)
     assert.equal(dashes[1], dashes[3])
@@ -50,7 +51,7 @@ test('a kingdom of adjacent settlements has one dashed perimeter in the player c
 })
 
 test('different settlements of equal difficulty pay separately and only once', () => {
-  const world = createKingdom(42)
+  const world = createKingdom(42, 1)
   const a = world.at(0, 1), b = world.at(-1, 1)
   assert.equal(a.difficulty, b.difficulty)
   const owned = new Map([[a.id, a]])
@@ -61,7 +62,7 @@ test('different settlements of equal difficulty pay separately and only once', (
 })
 
 test('settlement ranks rise with difficulty in both lands', () => {
-  const world = createKingdom(318)
+  const world = createKingdom(318, 1)
   const kindsByDifficulty = [
     'City', 'Castle', 'Castle', 'Castle', 'Stronghold', 'Stronghold', 'Stronghold', 'Stronghold', 'Fortress',
   ]
@@ -82,7 +83,7 @@ test('settlement ranks rise with difficulty in both lands', () => {
 
 test('debug points can fund upgrades alongside settlement points and be removed down to zero', () => {
   const plan = plans.humans
-  const capital = createKingdom(42).capital
+  const capital = createKingdom(42, 1).capital
   const points = adjustDebugPoints(victoryPoints(capital, new Map()), 1)
   const infantry = plan.root.children[0]
   const bow = infantry.children[0]
@@ -101,7 +102,7 @@ test('debug points can fund upgrades alongside settlement points and be removed 
 
 test('sparse roads connect entire districts and steer around ridges and lakes', () => {
   for (const seed of [318, 0, 0xffffffff]) {
-    const world = createKingdom(seed)
+    const world = createKingdom(seed, 1)
     const span = 3 * district
     const inside = site => Math.max(Math.abs(site.col), Math.abs(site.row)) < span / 2
     const seen = new Map([[0, world.capital]])
@@ -131,7 +132,7 @@ test('sparse roads connect entire districts and steer around ridges and lakes', 
 })
 
 test('roads and advertised battles stay fixed after exploring beyond the cache', () => {
-  const world = createKingdom(318)
+  const world = createKingdom(318, 1)
   const roads = world.trail.map(world.roads)
   for (let i = 1; i < 100; i++) world.roads(world.at(i * district, -i * district))
   assert.deepEqual(world.trail.map(world.roads), roads)
@@ -147,7 +148,7 @@ test('roads and advertised battles stay fixed after exploring beyond the cache',
 
 test('battle paths cross the forest edge in the directions of the settlement roads', () => {
   for (const seed of [0, 1, 42, 318, 0xffffffff]) {
-    const world = createKingdom(seed)
+    const world = createKingdom(seed, 1)
     for (const site of [...world.trail, world.at(-3, 5), world.at(9, -4)]) {
       const level = battlefield(world, site)
       const { width, height, terrain } = level
@@ -173,7 +174,7 @@ test('battle paths cross the forest edge in the directions of the settlement roa
 
 test('settlements stay on dry banks and roads bridge some channels while leaving gaps elsewhere', () => {
   for (const seed of [0, 42, 318, 0xffffffff]) {
-    const world = createKingdom(seed)
+    const world = createKingdom(seed, 1)
     let bridges = 0, gaps = 0
     for (let row = -5; row <= 5; row++) {
       for (let col = -5; col <= 5; col++) {
@@ -210,14 +211,16 @@ test('settlements stay on dry banks and roads bridge some channels while leaving
 })
 
 test('neighboring atlas tiles agree on terrain relief and materials across their seam', () => {
-  const world = createKingdom(318)
-  const noise = grain(world.seed)
-  const west = atlasGround(world, noise, { left: -256, top: -128, size: 256 })
-  const east = atlasGround(world, noise, { left: 0, top: -128, size: 256 })
-  for (let x = -16; x <= 16; x++) {
-    for (let y = -128; y < 128; y++) {
-      assert.equal(west.rise(x, y), east.rise(x, y))
-      assert.equal(west.color(x, y), east.color(x, y))
+  for (const layout of [1, 2]) {
+    const world = createKingdom(318, layout)
+    const noise = grain(world.seed)
+    const west = atlasGround(world, noise, { left: -256, top: -128, size: 256 })
+    const east = atlasGround(world, noise, { left: 0, top: -128, size: 256 })
+    for (let x = -16; x <= 16; x++) {
+      for (let y = -128; y < 128; y++) {
+        assert.equal(west.rise(x, y), east.rise(x, y))
+        assert.equal(west.color(x, y), east.color(x, y))
+      }
     }
   }
 })
@@ -236,7 +239,7 @@ test('wheel and pinch keep the world point under the moving gesture even at the 
 })
 
 test('the capital funds both first-expedition recruits for either faction', () => {
-  const world = createKingdom(42)
+  const world = createKingdom(42, 1)
   const points = victoryPoints(world.capital, new Map())
   assert.equal(points, 2)
   assert.equal(victoryPoints(world.capital, new Map([[world.capital.id, world.capital]])), 0)
@@ -284,4 +287,82 @@ test('the capital funds both first-expedition recruits for either faction', () =
     const short = prepareArmy(plan, recruited.draft, 1, [spell.reward, advanced])
     assert.deepEqual(short.selected, [spell.reward])
   }
+})
+
+test('the campaign generator rejects an unsupported layout', () => {
+  for (const layout of [undefined, '2', 3]) assert.throws(() => createKingdom(42, layout), /Unknown campaign layout/)
+})
+
+test('regional maps mix riverside towns, pass forts and farms and keep the opening approachable', () => {
+  for (const seed of [0, 42, 318, 0xffffffff]) {
+    const world = createKingdom(seed, 2)
+    const legacy = createKingdom(seed, 1)
+    const opening = createOpening(seed)
+    const battle = battlefield(opening, opening.capital)
+    for (const kingdom of [legacy, world]) {
+      assert.deepEqual(opening.capital, kingdom.capital)
+      assert.deepEqual(battleBearings(opening, opening.capital), battleBearings(kingdom, kingdom.capital))
+      assert.deepEqual(battle, battlefield(kingdom, kingdom.capital))
+    }
+    const owned = new Map()
+    for (const [i, site] of world.trail.entries()) {
+      assert.deepEqual(frontier(world, owned), new Set([site.id]))
+      assert.deepEqual(world.at(site.col, site.row), site)
+      assert.equal(site.difficulty, i + 1)
+      assert.equal(site.seed, legacy.trail[i].seed)
+      owned.set(site.id, site)
+    }
+    assert.ok(frontier(world, owned).size >= 3)
+    const limit = 1600
+    const sites = world.sitesIn(-limit, -limit, limit, limit)
+    const kinds = new Set(sites.map(site => site.kind))
+    const market = sites.filter(site => !owned.has(site.id) && site.kind === 'City')
+    const forts = sites.filter(site => !owned.has(site.id) && ['Castle', 'Stronghold', 'Fortress'].includes(site.kind))
+    assert.ok(sites.length < legacy.sitesIn(-limit, -limit, limit, limit).length * .5)
+    assert.ok(kinds.has('Village') && kinds.has('Farmstead'))
+    assert.ok(market.some(site => world.river(site.x, site.y) > -65))
+    assert.ok(forts.length >= 2 && forts.every(site => world.roads(site).length >= 2))
+    assert.ok(sites.some(site => site.kind === 'Village' && site.difficulty > 8))
+    const gaps = sites.map(a => Math.min(...sites.filter(b => a.id !== b.id).map(b => Math.hypot(a.x - b.x, a.y - b.y))))
+    assert.ok(Math.min(...gaps) < 100 && Math.max(...gaps) > 200)
+    assert.ok(sites.every(site => owned.has(site.id) || world.river(site.x, site.y) <= -12))
+    assert.notDeepEqual(sites.map(({ x, y }) => [x, y]), createKingdom(seed + 47, 2)
+      .sitesIn(-limit, -limit, limit, limit).map(({ x, y }) => [x, y]))
+  }
+})
+
+test('regional road and territory queries agree across view boundaries and cache eviction', () => {
+  const size = 1600
+  const world = createKingdom(42, 2)
+  const sites = world.sitesIn(-size, -size, size, size)
+  assert.deepEqual(sites, createKingdom(42, 2).sitesIn(-size, -size, size, size))
+  const expected = new Set(sites.map(site => site.id))
+  const visited = new Map([[world.capital.id, world.capital]])
+  for (const site of visited.values()) {
+    for (const road of world.roads(site)) {
+      const next = road.a.id === site.id ? road.b : road.a
+      if (expected.has(next.id)) {
+        assert.ok(world.roads(next).includes(road))
+        visited.set(next.id, next)
+      }
+    }
+  }
+  assert.deepEqual(new Set(visited.keys()), expected)
+
+  const roadsNear = world.roadsIn(-320, -320, 320, 320)
+  const across = roadsNear.find(({ a, b }) => Math.hypot(a.x - b.x, a.y - b.y) > 160)
+  const { x, y } = along(across, .5)
+  const visible = world.sitesIn(x - 10, y - 10, x + 10, y + 10)
+  assert.ok(!visible.some(site => site.id === across.a.id || site.id === across.b.id))
+  assert.ok(world.roadsIn(x - 10, y - 10, x + 10, y + 10).includes(across))
+  const halves = new Set([...world.roadsIn(-320, -320, 0, 320), ...world.roadsIn(0, -320, 320, 320)])
+  assert.deepEqual(halves, new Set(roadsNear))
+  const owned = new Map(world.trail.map(site => [site.id, site]))
+  const map = routes(world, world.trail, roadsNear, owned, frontier(world, owned), '#b7a3d8')
+  const border = map.match(/<g class="kingdom-dashes">\s*<path stroke="#342333" d="([^"]*)"\/>/)[1]
+  assert.equal(border.match(/M/g).length, 1)
+  assert.ok(border.endsWith('Z'))
+  for (let i = 1; i < 80; i++) world.roadsIn(i * 640, -i * 640, i * 640 + 160, -i * 640 + 160)
+  assert.deepEqual(world.sitesIn(-size, -size, size, size), sites)
+  assert.deepEqual(world.roadsIn(-320, -320, 320, 320), roadsNear)
 })

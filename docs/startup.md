@@ -11,7 +11,7 @@ A new player should be able to draw troops within these times.
 ## Loading order
 
 1. [The page](../index.html) paints the faction chooser or the predicted screen before the entry script runs. It starts downloading the font and the capital scenery. A capital save also predicts which starter sheet to prefetch.
-2. [The entry script](../src/main.ts) checks IndexedDB, starts the simulation worker, and loads the chosen Peasant or Imp sheet. Later battles download scenery and unit sheets for the races on the field. Restoring the world map does not start a battle.
+2. [The entry script](../src/main.ts) checks IndexedDB, starts the simulation worker, and loads the chosen Peasant or Imp sheet. Later battles download scenery and unit sheets for the races on the field. The capital battle needs only an opening road from the campaign generator. The rest of the map loads in the background or when a later campaign resumes. Restoring the world map does not start a battle.
 3. The first battle appears over a [plain ground](../src/rendering/sketch.ts). The first frame lets the ground painter and impact synthesis start. The painted ground fades in when it is ready.
 4. The [warm-up](../src/warm-up.ts) loads the other screens, sprite sheets and sounds in the background and prepares the likely next battle. The [battle results](../src/battle-result.ts) and [upgrade tree](../src/victory.ts) build their dialogs from these deferred modules. A cold transition uploads the same texture strips across frames and switches battles once the textures are ready. Warm-up waits whenever frames slow down.
 

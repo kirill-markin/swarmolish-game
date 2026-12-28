@@ -1,9 +1,10 @@
+import type { CampaignLayout } from '../generation/campaign-base.ts'
 import { LoadError } from '../lazy.ts'
 
 export type Tile = { left: number, top: number, size: number }
 const size = 256
 
-export function landscape(layer: Element, seed: number) {
+export function landscape(layer: Element, seed: number, layout: CampaignLayout) {
   let worker: Worker | undefined
   let paused = false
   const cache = new Map<string, HTMLCanvasElement>()
@@ -33,7 +34,7 @@ export function landscape(layer: Element, seed: number) {
         + (event.message || 'the painter failed to load. Check your connection and reload the page.')))
     }
     started.onmessage = receive
-    started.postMessage(seed)
+    started.postMessage({ seed, layout })
     return started
   }
   function receive({ data }: MessageEvent<ImageBitmap>) {

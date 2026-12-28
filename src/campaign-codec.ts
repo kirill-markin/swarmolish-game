@@ -1,7 +1,7 @@
 import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
 import { unitCatalogs, type UnitCatalog } from './content/units.ts'
-import type { Location } from './generation/campaign.ts'
+import { isCampaignLayout, type CampaignLayout, type Location } from './generation/campaign-base.ts'
 import {
   abilities, factionHasUpgrade, maxRank, openingMilestones, spells, upgradeCost, upgrades,
   type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell, type Upgrade,
@@ -10,6 +10,7 @@ import {
 type Settlement = Pick<Location, 'col' | 'row'>
 export type CampaignProgress = Readonly<{
   seed: number
+  layout: CampaignLayout
   points: number
   rewards: Rewards
   race: Race | null
@@ -23,7 +24,7 @@ export type CampaignProgress = Readonly<{
 
 export type CampaignRecord = CampaignProgress & Readonly<{ runId: string, revision: number }>
 export type DecodedCampaign = Readonly<{ campaign: CampaignRecord, rewrite: boolean }>
-export const campaignVersion = 3
+export const campaignVersion = 4
 export const firstCatalogVersion = 1
 // Bump when an older client cannot safely load or edit purchases, including additions, retirements and refund-only migrations.
 export const catalogVersion = firstCatalogVersion
@@ -140,7 +141,8 @@ export function createCampaignCodec(
     if (!object(value) || value.version !== campaignVersion || !whole(value.catalogVersion, firstCatalogVersion, supportedCatalog)) {
       invalidSave('The saved campaign has invalid version fields.')
     }
-    const { seed, points, lineDrawn, runId, revision, playerColor, openingMilestone } = value
+    const { seed, layout, points, lineDrawn, runId, revision, playerColor, openingMilestone } = value
+    if (!isCampaignLayout(layout)) invalidSave('The saved campaign has an invalid layout.')
     if (typeof playerColor !== 'string' || playerColor.length !== 7 || !/^#[0-9a-f]{6}$/i.test(playerColor)) {
       invalidSave('The saved campaign has an invalid player color.')
     }
@@ -208,7 +210,7 @@ export function createCampaignCodec(
     }
     return {
       campaign: {
-        runId, revision, seed, points: balance, race, playerColor: playerColor as PlayerColor,
+        runId, revision, seed, layout, points: balance, race, playerColor: playerColor as PlayerColor,
         openingMilestone: openingMilestone as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
       },
       rewrite,
@@ -216,9 +218,9 @@ export function createCampaignCodec(
   }
 
   function encode(campaign: CampaignRecord): EncodedCampaign {
-    const { race, rewards, seed, points, playerColor, openingMilestone, owned, lastVictory, battle, lineDrawn, runId, revision } = campaign
+    const { race, rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, lineDrawn, runId, revision } = campaign
     const encoded: EncodedCampaign = {
-      version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, points, playerColor, openingMilestone,
+      version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, layout, points, playerColor, openingMilestone,
       owned, lastVictory, battle, lineDrawn,
       race: race ? races[race].contentId : null,
       rewards: rewards.map(reward => {

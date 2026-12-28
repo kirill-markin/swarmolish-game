@@ -3,6 +3,7 @@ import {
   type CampaignProgress, type CampaignRecord, type DecodedCampaign,
 } from './campaign-codec.ts'
 import { defaultPlayerColor } from './content/player-color.ts'
+import { latestLayout } from './generation/campaign-base.ts'
 import { clearLegacyLesson, legacyLineDrawn } from './lesson.ts'
 import { openingMilestones } from './progression.ts'
 
@@ -37,7 +38,7 @@ export class CampaignConflict extends Error {}
 
 export function freshCampaign(seed: number, lineDrawn: boolean): CampaignProgress {
   return {
-    seed, points: 0, rewards: [], race: null, playerColor: defaultPlayerColor, openingMilestone: openingMilestones.factionChoice,
+    seed, layout: latestLayout, points: 0, rewards: [], race: null, playerColor: defaultPlayerColor, openingMilestone: openingMilestones.factionChoice,
     owned: [], lastVictory: null, battle: { col: 0, row: 0 }, lineDrawn,
   }
 }
@@ -55,7 +56,7 @@ function resetRun(seed: number): CampaignRecord {
 }
 
 function isLegacySave(value: unknown): boolean {
-  return object(value) && (value.version === 1 || value.version === 2)
+  return object(value) && (value.version === 1 || value.version === 2 || value.version === 3)
 }
 
 function readSave(value: unknown, normalizeLegacy: LegacyNormalizer | undefined): DecodedCampaign | InvalidCampaignSave {
@@ -247,6 +248,9 @@ export async function openCampaign(seed: number) {
     status: 'ready' as const,
     progress,
     save: (progress: CampaignProgress) => write(current => {
+      if (progress.seed !== current.seed || progress.layout !== current.layout) {
+        throw new InvalidCampaignSave('Cannot change the seed or layout of an existing campaign.')
+      }
       if (progress.openingMilestone < current.openingMilestone
         || (current.openingMilestone >= openingMilestones.factionLocked && progress.race !== current.race)) {
         throw new InvalidCampaignSave('Cannot undo an earned opening milestone or change a locked faction.')

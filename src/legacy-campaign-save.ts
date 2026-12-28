@@ -1,9 +1,10 @@
 import { campaignVersion, firstCatalogVersion, invalidSave, object, whole } from './campaign-codec.ts'
 import { legacyUnitContentId } from './content/legacy-units.ts'
 import { defaultPlayerColor } from './content/player-color.ts'
+import { legacyLayout } from './generation/campaign-base.ts'
 import { openingMilestones } from './progression.ts'
 
-// Published v1/v2 identities stay fixed even when current keys, slots or prices change.
+// Published v1–v3 identities stay fixed even when current keys, slots or prices change.
 const legacyFactions = { humans: 52749, demons: 14373 } as const
 const legacyPurchases = {
   ability: { shieldWall: 25986, fireArrows: 48135, multishot: 15739, lastBlast: 32671, sappers: 6360, deadeye: 46105, siegecraft: 55521, reserves: 36287 },
@@ -33,7 +34,7 @@ function purchaseId(value: unknown, race: LegacyRace): number {
 }
 
 export function normalizeLegacyCampaign(value: unknown): unknown {
-  if (!object(value) || (value.version !== 1 && value.version !== 2) || !Array.isArray(value.rewards)) {
+  if (!object(value) || (value.version !== 1 && value.version !== 2 && value.version !== 3) || !Array.isArray(value.rewards)) {
     invalidSave('The saved campaign has invalid legacy progress fields.')
   }
   const v1 = value.version === 1
@@ -71,6 +72,7 @@ export function normalizeLegacyCampaign(value: unknown): unknown {
     : rewards.length ? openingMilestones.factionLocked : openingMilestones.factionChoice
   return {
     ...value, version: campaignVersion, catalogVersion: firstCatalogVersion, openingMilestone,
+    layout: value.version === 3 ? value.layout : legacyLayout,
     race: race === null || untouched ? null : legacyFactions[race],
     playerColor: value.playerColor === undefined ? defaultPlayerColor : value.playerColor,
     points, rewards,

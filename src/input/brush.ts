@@ -3,7 +3,7 @@ import { eraserRadius, projection, type GameCommand, type Point, type View } fro
 
 export type BrushPreview = string | { action: string, reserve: number }
 
-export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
+export function bindBrush(canvas: HTMLCanvasElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
   let hovered: Point | undefined
@@ -53,7 +53,7 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
     send({ type: 'stop' })
   }
   canvas.onpointerdown = e => {
-    if (active !== null || e.button !== 0 || !inside(e)) return
+    if (paused() || active !== null || e.button !== 0 || !inside(e)) return
     track(e)
     canvas.setPointerCapture(e.pointerId)
     active = e.pointerId
@@ -62,7 +62,7 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
     measure(point(e))
   }
   canvas.onpointermove = e => {
-    if (active !== null && active !== e.pointerId) return
+    if (paused() || (active !== null && active !== e.pointerId)) return
     if (!inside(e)) return stop()
     track(e)
     if (active !== e.pointerId) return
@@ -82,7 +82,6 @@ export function bindBrush(canvas: HTMLCanvasElement, getView: () => View, previe
   canvas.onpointercancel = canvas.onlostpointercapture = e => {
     if (active === e.pointerId) stop()
   }
-  window.addEventListener('blur', stop)
   function moved() {
     if (!screen) return
     hovered = point({ clientX: screen.x, clientY: screen.y })

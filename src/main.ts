@@ -9,12 +9,14 @@ import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { bindDebug } from './debug.ts'
 import { generateLevel } from './generation/level.ts'
+import { obstruction } from './terrain.ts'
+import { bindCamera } from './input/camera.ts'
 import { bindBrush } from './input/brush.ts'
 import { bindBattleAudio } from './audio.ts'
 import { badge, outposts } from './rendering/outposts.ts'
 import { outpostY } from './rendering/soldier.ts'
 import { createScene } from './rendering/scene.ts'
-import { isVictory, levelViewport, radius, stepMs, towerRadius, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { isVictory, radius, stepMs, towerRadius, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 function report(message: string) {
   const error = document.querySelector<HTMLElement>('#error')!
@@ -69,7 +71,9 @@ const teaching = () => !lineDrawn && selected !== 'eraser'
 
 const hotbar = bindHotbar(scene.sheet, tool => {
   selected = tool
-  canvas.inert = tool === undefined
+  canvas.inert = false
+  canvas.classList.toggle('empty', tool === undefined)
+  if (canvas.classList.contains('panning')) camera.setPan(false)
   hint.hidden = tool === undefined
   if (tool === undefined) stop()
   else send({ type: 'select', tool })
@@ -86,6 +90,8 @@ let received = 0
 
 function preview({ x, y }: Point): string {
   if (selected === 'eraser') return 'Erase'
+  const blocked = obstruction(level, x, y, radius)
+  if (blocked) return blocked === 'water' ? 'Draw on land' : 'Draw on open ground'
   const { fort } = level
   if (fort) {
     const moat = moatGeometry(fort, level.buildings[fort.keep])
@@ -99,7 +105,12 @@ function preview({ x, y }: Point): string {
   return ''
 }
 
-const { stop, refresh } = bindBrush(canvas, () => view, preview, send, () => {
+const camera = bindCamera(canvas, () => menu.open || victory.open, next => {
+  view = next
+  scene.pan(view)
+  moved()
+}, () => stop())
+const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, send, () => {
   if (lineDrawn) return
   lineDrawn = true
   rememberLine()
@@ -115,7 +126,7 @@ function recycle(snapshot: GameSnapshot) {
 
 function resize() {
   stop()
-  view = levelViewport(innerWidth, innerHeight, level)
+  view = camera.resize(level)
   scene.resize(view, level)
 }
 
@@ -144,6 +155,7 @@ function showObjectives() {
 
 function load(next: Level) {
   audio.stop()
+  camera.center(next.buildings[0])
   level = next
   army = armyFor(campaign, rewards)
   resize()
@@ -229,6 +241,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
 }
 
 function render(time: number) {
+  camera.update(time)
   if (current) {
     const alpha = Math.min(1, Math.max(0, (time - received) / stepMs))
     scene.draw(view, previous ?? current, current, alpha, time)

@@ -4,7 +4,7 @@ body {
   --slot: min(60px, 9.5vw - 1.5px, 13vh);
   --bar-bottom: max(14px, 3vh, env(safe-area-inset-bottom));
   margin: 0;
-  background: #749d40;
+  background: #173938;
   color: #fff3ce;
   font-family: 'Jersey 10', monospace;
   user-select: none;
@@ -372,4 +372,15 @@ h2 { font-size: 56px; }
   body { --bar-bottom: max(10px, env(safe-area-inset-bottom)); }
   #debug { max-height: calc(100dvh - 144px); }
   #brushes { z-index: 1; }
+}
+
+#pan { margin-left: auto; width: auto; aspect-ratio: 1; }
+#pan[hidden] { display: none; }
+#pan:not([hidden]) + #gear { margin-left: 0; }
+#pan[aria-pressed="true"] { background: #684035; color: #ffcd55; border-color: #fff1ae; }
+#game:is(.panning, .empty) { cursor: grab; }
+#game.dragging { cursor: grabbing; }
+#game:is(.panning, .empty, .dragging) ~ #cursor { display: none; }
+@media (max-height: 480px) {
+  body:has(#pan:not([hidden])) #hint { max-width: calc(100vw - 130px); }
 }

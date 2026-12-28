@@ -16,11 +16,12 @@ import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
-  deathStride, deathTicks, guardStrike, isVictory, keepOverhang, levelViewport, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
+  deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
+const flat = { ...generateLevel(42, 1), terrain: undefined }
 const pair = {
-  ...generateLevel(42, 1),
+  ...flat,
   buildings: [{ x: -120, y: 20, maxHp: 2 }, { x: 120, y: 20, maxHp: 1 }],
 }
 
@@ -130,11 +131,11 @@ test('vanishing troops retain their appearance across snapshots until the spell 
 })
 
 test('a swept and held brush feeds a crowd without stacking or penetrating intact keeps', () => {
-  const level = generateLevel(123, 1)
+  const level = flat
   const horde = createHorde(level, 11)
   const stroke = createStroke(horde.spawn)
   sweep(stroke, { x: -300, y: 100 }, { x: 300, y: 100 })
-  stroke.sample({ type: 'down', x: 0, y: level.height / 2 + 30 })
+  stroke.sample({ type: 'down', x: 0, y: level.height / 2 - 30 })
   const start = horde.snapshot()
   assert.equal(start.count, 66)
   for (let t = 0; t < 800 && !horde.cleared; t++) {
@@ -161,7 +162,7 @@ test('a swept and held brush feeds a crowd without stacking or penetrating intac
 })
 
 const post = {
-  ...generateLevel(42, 1),
+  ...flat,
   buildings: [{ x: -160, y: 0, maxHp: 2 }],
   guards: [{ x: 0, y: 0, creature: guard }],
 }
@@ -332,7 +333,7 @@ test('a strike swaps a distant attacker into a freed slot without resetting its 
 test('simultaneous area strikes count every death but only retain the latest effects', () => {
   const creature = resolveGuard(280, 30, 32)
   const guards = Array.from({ length: 7 }, (_, i) => ({ x: (i - 3) * 90, y: 0, creature }))
-  const horde = createHorde({ ...generateLevel(42, 1), guards, buildings: [] }, 15)
+  const horde = createHorde({ ...flat, guards, buildings: [] }, 15)
   for (const g of guards) horde.spawn({ x: g.x, y: 20 })
   for (let t = 0; t < creature.attacks[0].impactTick; t++) horde.advance()
   // Fill the marked areas just before impact so the crowd cannot fan out first.
@@ -350,11 +351,11 @@ test('simultaneous area strikes count every death but only retain the latest eff
   assert.ok(new Float32Array(frame.data.buffer).every(value => value === 0))
 })
 
-test('the last guard stays visible on resize while pursuing a brush stroke outside the field', () => {
-  const home = { x: 0, y: 56 - post.height / 2, creature: guard }
+test('a guard pursuing a stroke at the edge remains visible when panned to the top', () => {
+  const home = { x: 0, y: 106 - post.height / 2, creature: guard }
   const level = { ...post, buildings: [], guards: [home] }
   const horde = createHorde(level, 14)
-  horde.spawn({ x: home.x, y: home.y - 102 })
+  horde.spawn({ x: home.x, y: -level.height / 2 + radius })
   assert.equal(horde.snapshot().count, 1)
   for (let t = 0; t < 65; t++) {
     horde.advance()
@@ -364,7 +365,7 @@ test('the last guard stays visible on resize while pursuing a brush stroke outsi
     assert.ok(g.y < home.y)
     assert.ok((g.y + level.height / 2) * projection + keepOverhang >= guard.appearance.height + 16)
     for (const [width, height] of [[320, 180], [360, 800], [1400, 900]]) {
-      const view = levelViewport(width, height, level)
+      const view = cameraFrame(width, height, level).viewAt(0, -level.height)
       assert.ok(view.cy + g.y * projection - guard.appearance.height - 16 >= 0)
       assert.ok(Math.abs(g.x) + guard.body.radius < view.w / 2)
     }
@@ -376,10 +377,10 @@ test('successive flank attacks leave room to surround a guard at the field edge'
   const home = { x: post.width / 2 - 56, y: 0, creature: guard }
   const level = { ...post, buildings: [], guards: [home] }
   const horde = createHorde(level, 15)
-  const portrait = levelViewport(360, 800, level)
+  const portrait = cameraFrame(360, 800, level).viewAt(level.width, 0)
   let frame = horde.snapshot()
   for (let wave = 0; wave < 4; wave++) {
-    horde.spawn({ x: home.x + 110, y: 0 })
+    horde.spawn({ x: level.width / 2 - radius, y: 0 })
     for (let t = 0; t < 100; t++) {
       horde.advance()
       frame = horde.snapshot(frame.data.buffer)
@@ -391,7 +392,7 @@ test('successive flank attacks leave room to surround a guard at the field edge'
     }
     assert.equal(frame.casualties, wave + 1)
   }
-  assert.ok(frame.guards[0].x > home.x + 30)
+  assert.ok(frame.guards[0].x > home.x)
 })
 
 test('continuous sweeps overwhelm guards and destroy every keep on generated battlefields', () => {

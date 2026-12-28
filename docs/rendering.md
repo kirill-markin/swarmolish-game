@@ -10,5 +10,5 @@
 - At 75%, 50% and 25% health, keeps, bombard towers and [outposts](../src/rendering/outposts.ts) show progressively broken masonry. Repairs restore the corresponding silhouette. Side flames mark critical damage. Only the bright central flame signals Fire arrows.
 - Stone chips and collapses follow simulation ticks, continuing through the victory reveal. Reduced motion skips debris and shows settled rubble and steady flames.
 - [Battle sounds](../src/audio.ts) start after user input and stop on pause or replay. The gear menu mutes them across levels. Compare impact counters across snapshots to group volleys and prioritize destruction. Fire damage stays quiet until collapse. Shuffle [synthesized variations](../src/impacts.ts) by weapon and material and reuse each buffer across levels.
-- Split terrain into chunks. Cull chunks and sprites outside the camera view while keeping off-screen battles active. At distant zoom levels, simplify shadows, animation and effects without changing combat.
+- Paint the ground once per level in world coordinates. Pan the cached bitmap and project sprites from the same camera origin. Keep off-screen battles active.
 - Profile before introducing WebGPU or WebAssembly.

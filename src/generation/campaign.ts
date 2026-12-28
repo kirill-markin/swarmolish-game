@@ -89,12 +89,16 @@ export function createKingdom(seed: number, layout: CampaignLayout) {
 export type Kingdom = ReturnType<typeof createKingdom>
 
 export function frontier(world: Kingdom, owned: ReadonlyMap<number, Location>) {
-  if (!owned.size) return new Set([world.capital.id])
-  const targets = new Set<number>()
+  return new Set(frontierSites(world, owned).keys())
+}
+
+export function frontierSites(world: Kingdom, owned: ReadonlyMap<number, Location>) {
+  if (!owned.size) return new Map([[world.capital.id, world.capital]])
+  const targets = new Map<number, Location>()
   for (const site of owned.values()) {
     for (const { a, b } of world.roads(site)) {
       const next = a.id === site.id ? b : a
-      if (!owned.has(next.id)) targets.add(next.id)
+      if (!owned.has(next.id)) targets.set(next.id, next)
     }
   }
   return targets

@@ -144,7 +144,7 @@ let map: WorldMap | undefined
 const worldMap = lazy('world map', async () => {
   const [{ bindCampaign }, world] = await Promise.all([import('./campaign.ts'), loadKingdom()])
   kingdom = world
-  map = bindCampaign(world, owned, progress.playerColor, train)
+  map = bindCampaign(world, owned, progress.playerColor, train, report)
   return map
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))

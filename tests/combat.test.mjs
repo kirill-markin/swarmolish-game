@@ -10,8 +10,8 @@ import { reach, towerY } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
 import { armor } from '../src/rendering/guard.ts'
 import { wallY } from '../src/rendering/rampart.ts'
-import { damageY, directions, outpostY } from '../src/rendering/soldier.ts'
-import { tile } from '../src/rendering/troop.ts'
+import { damageY } from '../src/rendering/sheet.ts'
+import { directions, tile } from '../src/rendering/troop.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -19,7 +19,7 @@ import {
   deathStride, deathTicks, guardStrike, isVictory, keepOverhang, cameraFrame, maxDeaths, projection, radius, stride, swingTicks, towerRadius, vanishTicks,
 } from '../src/world.ts'
 
-const flat = { ...generateLevel(42, 1), terrain: undefined }
+const flat = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 600 }] }
 const pair = {
   ...flat,
   buildings: [{ x: -120, y: 20, maxHp: 2 }, { x: 120, y: 20, maxHp: 1 }],
@@ -180,15 +180,14 @@ function largestAttackGap(data, target) {
 }
 
 test('a crowd from one corner attacks all sides of the keep and settles', () => {
-  const level = generateLevel(42, 1)
-  const horde = createHorde(level, 16)
+  const horde = createHorde(flat, 16)
   for (let x = 55; x <= 175; x += 10) {
     for (let y = 25; y <= 65; y += 10) horde.spawn({ x, y })
   }
   for (let t = 0; t < 180; t++) horde.advance()
   const ring = horde.snapshot()
   assert.equal(ring.count, 65)
-  assert.ok(largestAttackGap(ring.data, level.buildings[0]) < Math.PI / 4)
+  assert.ok(largestAttackGap(ring.data, flat.buildings[0]) < Math.PI / 4)
   for (let t = 0; t < swingTicks; t++) horde.advance()
   const next = horde.snapshot()
   assert.ok(next.hits > ring.hits)
@@ -237,7 +236,7 @@ test('a guard locks its aim and hits the forward circle, sparing the rear and fl
   }
 })
 
-test('wand frames fit below guards, beside the bombard ring and above damage and outpost art', () => {
+test('wand frames fit below guards, beside the bombard ring and above building art', () => {
   const width = armor.u + directions * armor.width
   assert.ok(reach.u + reach.size <= width - directions * tile)
   let end = armor.frames * armor.height
@@ -249,7 +248,7 @@ test('wand frames fit below guards, beside the bombard ring and above damage and
       end = top + tile
     }
   }
-  assert.ok(end <= Math.min(damageY, ...Object.values(outpostY)))
+  assert.ok(end <= damageY)
 })
 
 test('Last blast, guard strikes and bombard impacts fit between death sprites, guards and walls', () => {

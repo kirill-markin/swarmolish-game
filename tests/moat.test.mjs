@@ -195,25 +195,19 @@ test('guards need a dry post and cannot cut across water while pursuing troops',
   assert.ok(moved && horde.cleared)
 })
 
-test('barracks replace a guard killed around the bridge corner at its dry post', () => {
+test('a recruit marches around the moat to its post by the bridge', () => {
   const level = field('full', span)
-  level.buildings = [{ ...keep, maxHp: 1000 }]
-  level.towers.push({ x: 160, y: 170, maxHp: 100, kind: 'barracks' })
+  level.towers.push({ x: -160, y: 150, maxHp: 100, kind: 'barracks' })
   const post = { x: 64, y: 134, creature: resolveGuard(1, 1, 29), reserveFor: 0 }
   level.guards.push(post)
   const horde = createHorde(level, 1)
-  for (let t = 0; t < reserveTicks - 20; t++) horde.advance()
-  horde.spawn({ x: 30, y: 100 })
-  for (let t = 0; t < 20; t++) horde.advance()
-  const first = horde.snapshot().guards[0]
-  assert.equal(first.spawnedAt, reserveTicks)
-  for (let t = 0; t < 90 && horde.snapshot().guards[0].hp; t++) horde.advance()
-  const fallen = horde.snapshot().guards[0]
-  assert.equal(fallen.hp, 0)
-  assert.ok(crossesWater(moatGeometry(level.fort, keep), fallen.x, fallen.y, post.x, post.y, guard.body.radius))
-  for (let t = 0; t < reserveTicks; t++) horde.advance()
-  const next = horde.snapshot()
-  assert.deepEqual(next.guards[0], { ...first, spawnedAt: next.tick })
+  for (let t = 0; t < reserveTicks + 400; t++) {
+    horde.advance()
+    const { x, y } = horde.snapshot().guards[0]
+    assert.ok(!overlapsWater(moatGeometry(level.fort, keep), x, y, guard.body.radius))
+  }
+  const [posted] = horde.snapshot().guards
+  assert.deepEqual([posted.x, posted.y], [post.x, post.y])
 })
 
 test('swapping through packed archer ranks keeps both semicircles on the bridge', () => {

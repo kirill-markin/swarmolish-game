@@ -1,16 +1,17 @@
-import { bombard } from '../content/bombard.ts'
+import { outposts, rampart, strongholds, type Outpost, type Stronghold } from '../content/buildings.ts'
 import { resolveGuard } from '../content/creatures.ts'
 import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
 import { supportRange } from '../simulation/support.ts'
-import { keepOverhang, projection, radius, towerRadius, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { keepOverhang, projection, radius, siteSpec, towerRadius, type Building, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { tile } from '../terrain.ts'
+import { outskirts } from './outskirts.ts'
 import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 
 type Roll = ReturnType<typeof random>
 type Settings = ReturnType<typeof resolveSettings>
-type Support = NonNullable<Tower['kind']>
+type Support = Extract<Outpost, 'barracks' | 'workshop' | 'arsenal'>
 
 function offsets(variation: number, roll: Roll) {
   return (min: number, max: number) => {
@@ -60,14 +61,14 @@ function sites(rows: readonly number[], bombardCount: number, kinds: readonly Su
   const first = arsenal < 0 ? roll(rows.length) : Math.floor(start / 2)
   const slots = kinds.map((_, i) => rows[(first + i) % rows.length])
   if (arsenal === 1) slots.reverse()
-  const outposts = kinds.map((kind, i) => ({
-    kind, x: 0, y: slots[i] + 64 + roll(9), maxHp: bombard.maxHp,
+  const support = kinds.map((kind, i) => ({
+    kind, x: 0, y: slots[i] + 64 + roll(9), maxHp: outposts[kind].maxHp,
   }))
   const battery = rows.slice(0, bombardCount).map(row => {
     const offset = slots.includes(row) ? -96 + roll(13) : roll(49) - 24
-    return { x: 0, y: row + offset, maxHp: bombard.maxHp }
+    return { x: 0, y: row + offset, maxHp: outposts.bombard.maxHp }
   })
-  return [...battery, ...outposts]
+  return [...battery, ...support]
 }
 
 function posts(buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, roll: Roll): GuardHome[] {
@@ -116,11 +117,12 @@ function validate({ width, height, buildings, towers, guards, fort }: Level): vo
     }
   }
   for (const [i, t] of towers.entries()) {
-    const space = bombard.radius + 6 * radius
+    const space = siteSpec({ buildings, towers }, buildings.length + i).radius + 6 * radius
     if (width / 2 - Math.abs(t.x) < space || height / 2 - Math.abs(t.y) < 80
       || buildings.some(b => Math.hypot(b.x - t.x, b.y - t.y) < towerRadius + space)
       || guards.some(g => Math.hypot(g.x - t.x, g.y - t.y) < g.creature.body.radius + space)
-      || towers.slice(0, i).some(other => Math.hypot(other.x - t.x, other.y - t.y) < 2 * space)
+      || towers.slice(0, i).some((other, j) => Math.hypot(other.x - t.x, other.y - t.y)
+        < space + siteSpec({ buildings, towers }, buildings.length + j).radius + 6 * radius)
       || fort?.walls.some(w => overlaps(w, t.x, t.y, space))
       || (moat && overlapsWater(moat, t.x, t.y, space))) {
       throw new RangeError(`Tower ${i} lacks attack space`)
@@ -166,14 +168,27 @@ function validate({ width, height, buildings, towers, guards, fort }: Level): vo
   }
 }
 
+// Start with a lone hut, move up to manors, then lay siege to castles.
+function strongholdFor(number: number, main: boolean, roll: Roll): Stronghold {
+  if (number < 3) return 'hut'
+  if (number < 5) return 'manor'
+  return main ? 'keep' : (['manor', 'abbey', 'keep'] as const)[roll(3)]
+}
+
+function settle({ x, y, maxHp }: Building, kind: Stronghold): Building {
+  const { durability, garrison } = strongholds[kind]
+  return { x, y, maxHp: Math.round(maxHp * durability), kind, garrison }
+}
+
 export function generateLevel(seed: number, number: number): Level {
   if (seed !== (seed >>> 0)) throw new RangeError(`Expected an unsigned 32-bit run seed, got ${seed}`)
   if (!Number.isSafeInteger(number) || number < 1) throw new RangeError(`Expected a positive level number, got ${number}`)
   const roll = random(seed ^ Math.imul(number, 0x9e3779b9) ^ Math.floor(number / 2 ** 32))
   const settings = resolveSettings(number, roll)
   const { count, wallHp, bombardCount } = settings
-  const { width, height, rows, buildings } = layout(settings, roll)
+  const { width, height, rows, buildings: plots } = layout(settings, roll)
   const start = roll(count)
+  const buildings = plots.map((plot, i) => settle(plot, strongholdFor(number, i === start, roll)))
   const gate = roll(2) ? span : -span
   const full = number === 10 || (number > 10 && roll(2))
   const dryLeft = number === 7 ? gate > 0 : roll(2)
@@ -181,16 +196,27 @@ export function generateLevel(seed: number, number: number): Level {
   const fort: Fort | undefined = wallHp ? {
     ...enclose(buildings[start], start, gate, Math.floor(wallHp)),
     ...(settings.moat && { moat }),
+    garrison: rampart,
   } : undefined
   const towers = sites(rows, bombardCount, supports(number, settings, roll), start, roll)
   const guards = posts(buildings, towers, fort, start, settings, roll)
-  const layoutBounds = { seed, version: 6, number, width, height, buildings, towers, guards, ...(fort && { fort }) }
+  const layoutBounds = { seed, version: 7, number, width, height, buildings, towers, guards, ...(fort && { fort }) }
   validate(layoutBounds)
   const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
-  const level = {
+  const open = {
     ...layoutBounds,
     width: count === 1 ? 768 : align(width + 432),
     height: count === 1 ? 528 : align(height + 240),
+  }
+  const kinds: Outpost[] = [
+    ...Array<Outpost>(settings.watchCount).fill('watchtower'),
+    ...Array<Outpost>(settings.hospitalCount).fill('hospital'),
+    ...Array.from({ length: settings.houseCount }, () => roll(3) ? 'house' as const : 'mill' as const),
+  ]
+  const level = {
+    ...open,
+    towers: [...towers, ...outskirts(open, kinds, start, roll)]
+      .map(tower => ({ ...tower, garrison: outposts[tower.kind ?? 'bombard'].garrison })),
   }
   return { ...level, terrain: landscape(level, roll) }
 }

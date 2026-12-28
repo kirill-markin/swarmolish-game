@@ -1,6 +1,6 @@
 export const bombard = {
   radius: 21,
-  maxHp: 120,
+  maxHp: 360,
   minRange: 64,
   range: 196,
   blastRadius: 36,

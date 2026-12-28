@@ -4,6 +4,7 @@
 
 - Run fixed ticks in a Web Worker. Keep camera controls responsive on the main thread. Exchange compact snapshots through reusable buffers and interpolate movement between ticks. Show newly spawned units immediately on receipt.
 - Store positions, health, type IDs and other per-unit state in dense typed arrays. Reuse freed slots and scratch buffers. Store common stats once per type.
+- Share one [archery loop](../src/simulation/archery.ts) between every garrison. Stagger the volleys. An arrow flies to a predicted point and hits the nearest soldier there on landing.
 - Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit. Resolve simple ranged hits by impact time and draw arrows separately.
 
 ## Horde movement

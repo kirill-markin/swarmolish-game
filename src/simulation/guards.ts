@@ -1,5 +1,6 @@
-import { guardStrike, keepOverhang, projection, radius, type GuardHome, type GuardSnapshot, type Level } from '../world.ts'
+import { guardStrike, keepOverhang, projection, radius, type GuardHome, type GuardSnapshot, type Level, type Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
+import { outposts } from '../content/buildings.ts'
 import { supportingTower } from './support.ts'
 
 export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
@@ -11,6 +12,11 @@ type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot) 
 function guardState({ x, y, creature, reserveFor }: GuardHome, spawnedAt: number) {
   const hp = reserveFor === undefined || spawnedAt > 0 ? creature.body.maxHp : 0
   return { x, y, hp, spawnedAt, facing: Math.PI / 2, runPhase: -1, attackTick: -1, idleTicks: 0 }
+}
+
+// Recruits step out in front of the building, then march to their post.
+export function barracksDoor({ x, y }: Point, size: number): Point {
+  return { x, y: y + outposts.barracks.radius + size + 1 }
 }
 
 export function createGuards(level: Level, hp: readonly number[], grid: ReturnType<typeof createGrid>, clearOfEnemies: ClearOfEnemies) {
@@ -34,9 +40,10 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
       if (g.hp || tick < ready[index] || !hp[level.buildings.length + tower]) continue
       const home = level.guards[index]
       const size = home.creature.body.radius
-      if (!clearOfEnemies(home.x, home.y, size, g) || grid.within(units, home.x, home.y, size + radius).length) continue
+      const door = barracksDoor(level.towers[tower], size)
+      if (!clearOfEnemies(door.x, door.y, size, g) || grid.within(units, door.x, door.y, size + radius).length) continue
       // The horde holds a reference to this slot in its list of objectives.
-      Object.assign(g, guardState(home, tick))
+      Object.assign(g, guardState(home, tick), door)
     }
   }
 
@@ -46,7 +53,14 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
     ready[index] = tick + reserveTicks
   }
 
-  return { guards, deploy, fallen }
+  function training(tick: number): number[] {
+    return guards.map((g, i) => {
+      const { reserveFor } = level.guards[i]
+      return g.hp || reserveFor === undefined || !hp[level.buildings.length + reserveFor] ? 0 : Math.max(1, ready[i] - tick)
+    })
+  }
+
+  return { guards, deploy, fallen, training }
 }
 
 export function advanceGuards(
@@ -116,7 +130,9 @@ export function advanceGuards(
       const x = g.x + dx * cos - dy * sin
       const y = g.y + dy * cos + dx * sin
       if (Math.abs(x) > level.width / 2 - edge || y < top - level.height / 2 || y > level.height / 2 - edge) continue
-      if (Math.hypot(x - home.x, y - home.y) > behavior.leash) continue
+      // A recruit fresh from the barracks may start beyond its leash.
+      const stray = Math.hypot(x - home.x, y - home.y)
+      if (stray > behavior.leash && stray >= Math.hypot(g.x - home.x, g.y - home.y)) continue
       if (!clearOfEnemies(x, y, body.radius, g)) continue
       const contact = body.radius + radius
       if (grid.within(units, x, y, contact).length) continue

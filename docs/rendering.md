@@ -17,3 +17,12 @@
 - [Battle sounds](../src/audio.ts) start after user input and stop on pause or replay. The gear menu mutes them across levels. Compare impact counters across snapshots to group volleys and prioritize destruction. Fire damage stays quiet until collapse. Shuffle [synthesized variations](../src/impacts.ts) by weapon and material and reuse each buffer across levels.
 - Paint the ground once per level in world coordinates. Pan the cached bitmap and project sprites from the same camera origin. Keep off-screen battles active.
 - Profile before introducing WebGPU or WebAssembly.
+
+## Pseudo-3D terrain
+
+Use *Cossacks: European Wars* as a visual reference for [hills and gorges](https://www.gamewatcher.com/cossacks-european-wars/screens) and [coastlines](https://store.steampowered.com/app/4880/Cossacks_European_Wars/). Keep Swarmolish’s pixel scale, colors and upper-left light.
+
+- Read the land as a continuous surface. Carry grass over the lip of a plateau, expose rock on the near face and keep the road visible through the slope. A ravine reverses the light pattern, with a far wall that darkens toward the floor.
+- Shape [mountains](../src/rendering/ridge.ts) as connected ridges with sunlit crests, shaded folds and grassy feet. Sort each vertical slice at its own foothill.
+- Follow the [shore](../src/rendering/relief.ts) with a broken waterline, pale shallows and darker open water. Keep ripples horizontal and give straight moat banks the same depth cues.
+- Check silhouettes at play scale against the [terrain grid](../src/terrain.ts). The brush and troops use the original cells even where the art rounds a corner.

@@ -3,6 +3,7 @@ import { adjustDebugPoints, armyFor, plans, victoryPoints, type Rewards } from '
 import { bindSpells } from './input/spells.ts'
 import { lazy, LoadError } from './lazy.ts'
 import { createWarmUp, type Calm } from './warm-up.ts'
+import type { BattleOutcome } from './battle-result.ts'
 import type { WorldMap } from './campaign.ts'
 import type { DebugWindow } from './debug.ts'
 import { CampaignConflict, freshCampaign, openCampaign } from './campaign-save.ts'
@@ -135,6 +136,7 @@ const worldMap = lazy('world map', async () => {
   return map
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
+const resultsScreen = lazy('battle results', () => import('./battle-result.ts'))
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const groundCanvas = document.querySelector<HTMLCanvasElement>('#ground')!
@@ -209,6 +211,7 @@ let previous: GameSnapshot | undefined
 let current: GameSnapshot | undefined
 let received = 0
 let drawn = false
+let outcome: BattleOutcome | undefined
 
 function footprint(): number {
   return selected === undefined || selected === 'eraser' ? radius : unitFor(army.playerRace, selected).body.radius
@@ -252,7 +255,7 @@ function preview({ x, y }: Point): BrushPreview {
 }
 
 function battleBlocked() {
-  return !sessionId || pageAway || document.hidden || !document.hasFocus()
+  return !sessionId || Boolean(outcome) || pageAway || document.hidden || !document.hasFocus()
     || !campaign.hidden || opening.open || menu.open || confirmation.open || training.open || picker.open
 }
 
@@ -289,7 +292,7 @@ const debugWindow = lazy('debug window', async () => {
       const bearings = level.seed === site.seed && level.number === site.difficulty ? battleBearings(kingdom, site) : undefined
       load(generateLevel(level.seed, level.number, { ...setting, bearings }))
     },
-    win: winBattle, lose: withdrawBattle,
+    win: () => finishBattle('victory'), lose: () => finishBattle('defeat'),
     adjustPoints: delta => {
       upgradePoints = adjustDebugPoints(upgradePoints, delta)
       saveProgress(campaign.hidden ? site : null)
@@ -303,7 +306,7 @@ const debugWindow = lazy('debug window', async () => {
 
 const warmUp = createWarmUp({
   currentArt: async () => { if (race) await loadPortraits(race) },
-  laterScreens: [worldMap, upgradesScreen, ...development ? [debugWindow] : []],
+  laterScreens: [resultsScreen, worldMap, upgradesScreen, ...development ? [debugWindow] : []],
   victoryMap: async calm => {
     const map = await worldMap()
     if (campaign.hidden) await map.prepare(site, new Map(owned).set(site.id, site), calm)
@@ -426,7 +429,7 @@ async function requestBattle(next: Level, faction: Race, commit: (art: BattleArt
 async function load(next: Level) {
   const faction = race
   if (!faction) throw new Error('Choose a faction before starting a battle.')
-  await requestBattle(next, faction, art => showBattle(next, art, faction))
+  return requestBattle(next, faction, art => showBattle(next, art, faction))
 }
 
 function showBattle(next: Level, { scenery, units, portraits }: BattleArt, faction: Race) {
@@ -458,6 +461,7 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
   if (!campaign.hidden) scene.clear()
   menu.close()
   campaign.hidden = true
+  outcome = undefined
   sessionId++
   workerPaused = battleBlocked()
   send({ type: 'load', sessionId, level: { ...level, ...army }, paused: workerPaused })
@@ -465,7 +469,6 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
   if (current) recycle(current)
   previous = current = undefined
   battleTitle.textContent = site.name
-  withdraw.hidden = owned.size === 0
   const spec = races[level.race]
   document.querySelector('#battlefield')!.textContent = 'Difficulty ' + level.number + ' · ' + spec.name + ' · ' + lands[level.biome]
   document.querySelector('#defenders')!.textContent = [...new Set(level.guards.map(({ creature }) => defenderUnit(creature, level.race).name))].join(' · ')
@@ -476,7 +479,7 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
 }
 
 function reset() {
-  load(level)
+  return load(level)
 }
 
 function jump(number: number) {
@@ -587,22 +590,44 @@ function returnToMap() {
   debug?.showBattle(undefined)
 }
 
-function winBattle() {
-  upgradePoints += victoryPoints(site, owned)
-  owned.set(site.id, site)
-  lastVictory = site
-  campaign.classList.add('conquest')
-  saveProgress(null)
-  returnToMap()
+function finishBattle(result: BattleOutcome) {
+  if (outcome || !campaign.hidden) return
+  outcome = result
+  cancelRequest()
+  syncBattlePause()
+  hint.classList.add('playing')
+  debug?.showBattle(undefined)
+  return showResult(result)
 }
 
-function withdrawBattle() {
-  campaign.classList.remove('conquest')
-  saveProgress(null)
-  returnToMap()
+async function showResult(result: BattleOutcome) {
+  menu.close()
+  picker.close()
+  hideFailedLoad()
+  gear.disabled = true
+  const screen = await resultsScreen().catch(reason => {
+    gear.disabled = false
+    report(new LoadError('Cannot load the battle results. Open the game menu to try again.', { cause: reason }))
+  })
+  if (!screen) return
+  const won = result === 'victory'
+  const points = won ? victoryPoints(site, owned) : 0
+  const seconds = Math.floor((current?.tick ?? 0) * stepMs / 1000)
+  screen.showBattleResult(site.name, result, points, seconds, current, reset, () => {
+    if (won) {
+      owned.set(site.id, site)
+      upgradePoints += points
+      lastVictory = site
+    }
+    outcome = undefined
+    campaign.classList.toggle('conquest', won)
+    saveProgress(null)
+    returnToMap()
+  })
 }
 
 function openMenu() {
+  if (outcome) return showResult(outcome)
   cancelRequest()
   const onMap = !campaign.hidden
   menu.classList.toggle('on-map', onMap)
@@ -616,7 +641,7 @@ menu.onclose = confirmation.onclose = training.onclose = picker.onclose = syncBa
 if (!('closedBy' in HTMLDialogElement.prototype)) void import('./dialog-dismiss.ts')
 document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
 document.querySelector('#reset')!.addEventListener('click', reset)
-withdraw.onclick = withdrawBattle
+withdraw.onclick = () => finishBattle('defeat')
 document.querySelector('#upgrades')!.addEventListener('click', () => train(undefined))
 replay.onclick = () => {
   if (lastVictory && race) void startBattle(lastVictory, race)
@@ -667,7 +692,7 @@ window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
   if (gear.disabled || opening.open || confirmation.open || training.open || picker.open) return
-  if (sessionId && campaign.hidden && e.code === 'KeyR') reset()
+  if (sessionId && !outcome && campaign.hidden && e.code === 'KeyR') reset()
   if (menu.open || e.shiftKey) return
   if (e.code === 'Escape') {
     if (document.querySelector('dialog[open]')) return
@@ -681,7 +706,7 @@ window.addEventListener('keydown', e => {
   if (digit) hotbar.activate(digit[1])
 })
 window.addEventListener('keydown', e => {
-  if (!sessionId || e.repeat || e.metaKey || document.querySelector('dialog[open]')) return
+  if (!sessionId || outcome || e.repeat || e.metaKey || document.querySelector('dialog[open]')) return
   const secret = e.code === 'KeyD' && e.ctrlKey && e.altKey && e.shiftKey
   const backtick = development && e.code === 'Backquote' && !e.ctrlKey && !e.altKey
   if (!secret && !backtick) return
@@ -694,7 +719,7 @@ window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', syncBattlePause)
 
 function receive({ data }: MessageEvent<GameSnapshot>) {
-  if (data.sessionId !== sessionId || !campaign.hidden) return recycle(data)
+  if (data.sessionId !== sessionId || outcome || !campaign.hidden) return recycle(data)
   if (previous) recycle(previous)
   previous = current
   current = data
@@ -722,8 +747,8 @@ function receive({ data }: MessageEvent<GameSnapshot>) {
   if (data.count !== previous?.count) count.textContent = String(data.count)
   if (data.casualties !== previous?.casualties) casualties.textContent = String(data.casualties)
   if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
-  if (isVictory(data)) winBattle()
-  hint.classList.toggle('playing', !campaign.hidden || (data.count > 0 && !teaching()))
+  hint.classList.toggle('playing', data.count > 0 && !teaching())
+  if (isVictory(data)) void finishBattle('victory')
 }
 
 function render(time: number) {

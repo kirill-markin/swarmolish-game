@@ -1,15 +1,19 @@
 import { bombard } from './content/bombard.ts'
 import { outpostSpec } from './content/buildings.ts'
 import { defenderUnit, type BattleUnit } from './content/creatures.ts'
+import { bodyClass } from './content/matchups.ts'
 import { races } from './content/races.ts'
 import { unitFor, wallAttack, type UnitId } from './content/units.ts'
 import { emblem } from './emblems.ts'
+import { garrisonDamageRows, type Row } from './handbook-damage.ts'
 import type { FieldSubject } from './input/inspect-field.ts'
 import { abilities, blockPercent, cooldown, duration, trainUnit, type Ability, type Spell, type armyFor } from './progression.ts'
 import { spells } from './progression-labels.ts'
 import { portrait, secondsLeft, type Portraits } from './roster.ts'
 import { siteMaterial, stepMs, type GameSnapshot, type Level } from './world.ts'
 import './handbook.css'
+
+export { contextualDamageRows } from './handbook-damage.ts'
 
 export type HandbookSubject = FieldSubject | { kind: 'tool', tool: 'eraser' } | { kind: 'spell', spell: Spell }
 type HandbookContext = Readonly<{
@@ -18,7 +22,6 @@ type HandbookContext = Readonly<{
   snapshot: GameSnapshot
   portraits: Portraits
 }>
-type Row = readonly [label: string, value: string]
 type Card = Readonly<{
   name: string
   category: string
@@ -45,6 +48,7 @@ function unitRows(entry: UnitEntry): Row[] {
     : `${start} → ${actual} ${side === 'player' ? 'trained' : 'here'}`
   const rows: Row[] = [
     ['Max HP', compare(number(base.body.maxHp), number(stats.body.maxHp))],
+    ['Body class', bodyClass(stats.body) === 'armored' ? 'Armored' : 'Light'],
     ['Movement', `${stats.movement.kind} · ${compare(speed(base.body.speed), speed(stats.body.speed))}`],
     [power.shape === 'heal' ? 'Healing range' : 'Attack range', compare(distance(original.trigger), distance(power.trigger))],
     [power.shape === 'heal' ? 'Heal interval' : 'Attack interval', compare(interval(original.ticks), interval(power.ticks))],
@@ -88,7 +92,7 @@ function troopCard(tool: UnitId, context: HandbookContext, extraDamage: Contextu
   const relevant: Ability[] = ['reserves']
   const [power] = stats.powers
   if (power.shape !== 'heal') relevant.push('siegecraft')
-  if (power.shape === 'arrow') relevant.push('fireArrows', 'multishot', 'deadeye')
+  if (power.shape === 'arrow') relevant.push('multishot', 'deadeye')
   if (wallAttack(stats)) relevant.push('sappers')
   if (base.line === 'infantry') {
     relevant.push('shieldWall', 'lastBlast')
@@ -135,7 +139,7 @@ function siteCard(index: number, { level, snapshot }: HandbookContext): Card {
     ['Material', siteMaterial(level, index)],
   ]
   const { garrison } = site
-  if (garrison) rows.push(['Garrison', `${garrison.shots} per volley · ${distance(garrison.range)} range · every ${interval(garrison.reloadTicks)}`])
+  if (garrison) rows.push(['Garrison', `${garrison.shots} per volley · ${distance(garrison.range)} range · every ${interval(garrison.reloadTicks)}`], ...garrisonDamageRows())
   let description = garrison ? 'The garrison fires at nearby troops.' : 'Demolish this building to help capture the settlement.'
   if (level.fort?.keep === index) description = 'Destroying this stronghold collapses its remaining walls.'
   if (kind === 'bombard') {

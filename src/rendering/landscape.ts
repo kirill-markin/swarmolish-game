@@ -15,7 +15,7 @@ type Ink = ReturnType<typeof pixels>
 
 export const landscapeY = abilityY + blast.size
 export const forestFade = 110
-const treeTile = { width: 40, top: 44, height: 46 }
+export const treeTile = { width: 40, top: 44, height: 46 }
 export const landscapeHeight = ridgeHeight
 const variants = 3
 const trees = Array.from({ length: 10 * variants }, (_, i) => ({

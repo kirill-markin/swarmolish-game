@@ -13,7 +13,7 @@ import { archerY, arrowSize, arrowY, bowFrame } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type Guard } from '../content/creatures.ts'
 import { deathStride, deathTicks, effectTicks, guardStrike, isVictory, projection, siteSpec, stepMs, stride, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { castleY, directions, infantryAttackFrame, movementFrame, tile } from './troop.ts'
-import { atlas, bar, collapseTiles, flame, guardBar, passOffset, towerBar } from './soldier.ts'
+import { bar, collapseTiles, flame, guardBar, impact, passOffset, towerBar } from './soldier.ts'
 import { damageStage, debris, embers, towerDamageX, towerFrames } from './damage.ts'
 import { armor, guardFrame, headFrame } from './guard.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
@@ -116,7 +116,7 @@ function programFor(gl: WebGL2RenderingContext) {
   return program
 }
 
-export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
+export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, sheet: ImageBitmap) {
   const context = canvas.getContext('webgl2', { antialias: false, depth: true })
   const terrain = ground.getContext('2d')
   if (!context || !terrain) throw new Error('Swarmolish requires WebGL 2 and Canvas 2D')
@@ -126,8 +126,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   const terrainDepth = gl.getUniformLocation(program, 'terrainDepth')
   const obscured = gl.getUniformLocation(program, 'obscured')
   const mapBounds = gl.getUniformLocation(program, 'mapBounds')
-  const sheet = atlas('humans')
-  let infernal: HTMLCanvasElement | undefined
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
@@ -281,19 +279,27 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
   }
 
+  // Mountains belong to the level and overlay a blank corner of every sheet.
+  function uploadMountains(): void {
+    if (map?.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
+  }
+
+  function setSheet(next: ImageBitmap): void {
+    if (next === sheet) return
+    sheet = next
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sheet)
+    uploadMountains()
+  }
+
   function resize(view: View, level: Level): void {
     // Keep the last point of health visible when the map is scaled down.
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
     if (battlefield !== level) {
-      if ((battlefield?.race ?? 'humans') !== level.race) {
-        const sprites = level.race === 'humans' ? sheet : infernal ??= atlas('demons')
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sprites)
-      }
       map = field(level)
       ground.style.backgroundColor = map.edge
       const rgb = parseInt(map.edge.slice(1), 16)
       gl.uniform3f(gl.getUniformLocation(program, 'border'), (rgb >> 16) / 255, (rgb >> 8 & 255) / 255, (rgb & 255) / 255)
-      if (map.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
+      uploadMountains()
     }
     battlefield = level
     canvas.width = ground.width = view.w
@@ -526,10 +532,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       cast(x, y, shade.troop)
       actor(x - 16, y - 23, direction(angle) * tile, v, tile, tile, y)
       const age = swing - infantry.attacks[0].impactTick
-      if (victory || ranged || age < 0 || age > 4) continue
+      if (victory || ranged || age < 0 || age >= impact.frames) continue
       const hitX = Math.round(center + Math.cos(angle) * 9)
       const hitY = Math.round(feet + Math.sin(angle) * 9 * projection)
-      actor(hitX - 8, hitY - 21 - age, 144 + age * 16, castleY, 16, 16, hitY)
+      actor(hitX - impact.size / 2, hitY - 21 - age, impact.u + age * impact.size, impact.v, impact.size, impact.size, hitY)
     }
     for (const shot of now.arrows) {
       if (victory) break
@@ -677,5 +683,5 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.disable(gl.DEPTH_TEST)
     batch(overlays, used)
   }
-  return { resize, pan, draw, sheet }
+  return { setSheet, resize, pan, draw }
 }

@@ -2,6 +2,7 @@
 
 - Use a fixed-angle view with [pre-rendered directional sprites](https://www.ageofempires.com/news/age-empires-definitive-edition-3d-2d-game/). Export idle, run, attack and death animations from Blender in 16 directions. Vary stride phases and time attack frames to match hits.
 - Give each unit type two [idle gestures](../src/rendering/idle.ts). Keep the feet planted and vary the timing by ground position so a crowd can wait without moving in unison. Movement and combat interrupt the gesture immediately.
+- [`npm run sprites`](../scripts/sprites.ts) paints the sprite sheets, and `npm run dev` and `npm run build` start with it. The opening battle uses a copy of the human sheet cut down to its own sprites, so list any new ones there.
 - Pack frames into texture atlases. Draw visible units in batches with WebGL 2 instancing.
 - **Lower on the screen means closer to the camera.** At every overlap, draw the object with the lower ground contact in front, regardless of type or creation order. Compare feet, trunk roots and building bases, even off screen. A tree inside the northern edge must cover the forest behind it.
 - Use the projected ground position for flying objects and impacts. Height changes where the sprite appears. Attached parts and effects share their parent’s depth. Keep the same back-to-front order when blending translucent or obscured sprites.

@@ -64,7 +64,7 @@ Tap an upgrade again to clear its selection. **Buy** spends points and applies t
 
 ## Run locally
 
-Use Node.js 22.12+ and a browser with WebGL 2 and Canvas 2D.
+Use Node.js 22.18+ and a browser with WebGL 2 and Canvas 2D.
 
 ```sh
 git clone https://github.com/kirill-markin/swarmolish-game.git

@@ -168,7 +168,7 @@ function gatehouse() {
   return canvas
 }
 
-export function paintKeep(ctx: CanvasRenderingContext2D, castleY: number, damageY: number, race: Race) {
+export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, castleY: number, damageY: number, race: Race) {
   const hall = gatehouse()
   const center = race === 'demons' ? hellworks('keep', hall) : hall
   const left = turret(24, 75), right = turret(100, 87)
@@ -225,7 +225,7 @@ export function paintKeep(ctx: CanvasRenderingContext2D, castleY: number, damage
 
 export const collapseFrames = 9
 
-export function collapse(parts: ReturnType<typeof paintKeep>, frame: number): HTMLCanvasElement {
+export function collapse(parts: ReturnType<typeof paintKeep>, frame: number): OffscreenCanvas {
   const { canvas, ctx, box, oval, line } = pixels(144, 152)
   const rand = random(83)
   const ink = '#392d3e', stone = ['#89737a', '#b39886', '#d2b798', '#a28b86']

@@ -18,10 +18,11 @@ import { bindBrush } from './input/brush.ts'
 import { bindBattleAudio } from './audio.ts'
 import { badges, badgeSize, badgeTile } from './rendering/sheet.ts'
 import { createScene } from './rendering/scene.ts'
+import { loadSheet } from './rendering/sheets.ts'
 import { isVictory, radius, siteSpec, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
+const error = document.querySelector<HTMLElement>('#error')!
 function report(message: string) {
-  const error = document.querySelector<HTMLElement>('#error')!
   error.textContent = message
   error.hidden = false
 }
@@ -31,12 +32,14 @@ function newSeed() {
 }
 
 window.addEventListener('error', event => report(event.message))
+window.addEventListener('unhandledrejection', ({ reason }) => report(reason instanceof Error ? reason.message : String(reason)))
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+const sprites = await loadSheet('first')
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, sprites)
 const audio = bindBattleAudio()
 const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2d')!
-icon.drawImage(scene.sheet, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
+icon.drawImage(sprites, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
 const battleTitle = document.querySelector('#menu-title')!
 const withdraw = document.querySelector<HTMLButtonElement>('#withdraw')!
 const replay = document.querySelector<HTMLButtonElement>('#replay')!
@@ -48,7 +51,7 @@ const supports = badges.map(kind => {
   const row = output.parentElement!
   const emblem = row.querySelector('canvas')!
   const { u, v } = badgeTile(kind)
-  emblem.getContext('2d')!.drawImage(scene.sheet, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
+  emblem.getContext('2d')!.drawImage(sprites, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
   return { kind, output, row, emblem }
 })
 const menu = document.querySelector<HTMLDialogElement>('#menu')!
@@ -60,7 +63,7 @@ const action = document.querySelector<HTMLElement>('#action')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
 document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }, (_, i) => {
-  const soldier = portrait(scene.sheet, troop.infantry)
+  const soldier = portrait(sprites, troop.infantry)
   soldier.style.animationDelay = i / 4 + 's'
   return soldier
 }))
@@ -69,6 +72,7 @@ let upgradePoints = 0
 const kingdom = createKingdom(newSeed())
 const owned = new Map<number, Location>()
 let site = kingdom.capital
+const opening = battlefield(kingdom, site)
 let lastVictory = site
 const showMap = bindCampaign(kingdom, owned, train)
 const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
@@ -82,7 +86,7 @@ let selected: Tool | undefined
 let lineDrawn = recallLine()
 const teaching = () => !lineDrawn && selected !== 'eraser'
 
-const hotbar = bindHotbar(scene.sheet, tool => {
+const hotbar = bindHotbar(sprites, tool => {
   selected = tool
   canvas.inert = false
   canvas.classList.toggle('empty', tool === undefined)
@@ -95,6 +99,7 @@ const hotbar = bindHotbar(scene.sheet, tool => {
 })
 
 let level: Level
+let requested: Level | undefined
 let view: View
 let sessionId = 0
 let previous: GameSnapshot | undefined
@@ -185,10 +190,19 @@ function showObjectives() {
   objective.textContent = tip.detail
 }
 
-function load(next: Level) {
+async function load(next: Level) {
+  requested = next
+  const sheet = await loadSheet(next === opening ? 'first' : next.race).catch(reason => {
+    if (requested === next) throw reason
+    console.warn('Cannot load the sprites of an abandoned battle', reason)
+  })
+  if (!sheet || requested !== next) return
+  requested = undefined
+  error.hidden = true
   audio.stop()
   camera.center(next.buildings[0])
   level = next
+  scene.setSheet(sheet)
   army = armyFor(plans[race], rewards)
   spells.show(army.spells)
   resize()
@@ -225,6 +239,7 @@ function showPoints() {
 }
 
 function train(destination: Location | undefined) {
+  requested = undefined
   if (destination && !owned.size) {
     site = destination
     load(battlefield(kingdom, site))
@@ -237,7 +252,7 @@ function train(destination: Location | undefined) {
       load(battlefield(kingdom, site))
     },
   }
-  showTree(expedition, race, rewards, upgradePoints, scene.sheet, (faction, purchased, balance) => {
+  showTree(expedition, race, rewards, upgradePoints, sprites, (faction, purchased, balance) => {
     race = faction
     rewards = purchased
     upgradePoints = balance
@@ -246,6 +261,7 @@ function train(destination: Location | undefined) {
 }
 
 function returnToMap() {
+  requested = undefined
   stop()
   send({ type: 'pause' })
   menu.close()
@@ -330,14 +346,19 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   hint.classList.toggle('playing', !campaign.hidden || (data.count > 0 && !teaching()))
 }
 
+let drawn = false
 function render(time: number) {
   camera.update(time)
   if (current && (campaign.hidden || time - received < 850)) {
     const alpha = Math.min(1, Math.max(0, (time - received) / stepMs))
     scene.draw(view, previous ?? current, current, alpha, time)
+    if (!drawn) {
+      drawn = true
+      loadSheet('humans').catch(reason => console.warn('Cannot load the human sprites ahead of the next battle', reason))
+    }
   }
   requestAnimationFrame(render)
 }
 
-load(battlefield(kingdom, site))
+load(opening)
 requestAnimationFrame(render)

@@ -18,9 +18,9 @@ Your troops pick targets, move and fight on their own. **Destroy every building 
 
 ## Expand your kingdom
 
-The first hut becomes your capital. **Capture both gold outposts in either order** to open the surrounding roads. After that, attack any settlement connected by road to your territory. Turquoise borders mark your kingdom. Each badge shows the difficulty of that location. Look for easier targets close to home or press deeper into grassland and inferno.
+The first hut becomes your capital. **Follow the gold road to the castle.** Your fifth victory opens the surrounding roads. After that, attack any settlement connected by road to your territory. Turquoise borders mark your kingdom. Each badge shows the difficulty of that location. Look for easier targets close to home or press deeper into grassland and inferno.
 
-Drag to explore the map. Scroll or pinch to zoom. The crosshair takes you home.
+Drag or hold WASD to explore the map. Scroll or pinch to zoom. The crosshair takes you home.
 
 Open **Upgrades** on the map or pick a gold destination to prepare for battle. Choose **Humans** or **Demons** for the run and recruit **Archers** before your first expedition. Try drawing infantry close to the next guard, then sweep a line of archers behind them. Archers back away when enemies get too close, so leave them room.
 

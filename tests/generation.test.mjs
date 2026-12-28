@@ -4,7 +4,7 @@ import { biomeId } from '../src/content/biomes.ts'
 import { outpostSpec, outposts, recruitAt } from '../src/content/buildings.ts'
 import { infantry } from '../src/content/creatures.ts'
 import { grounds } from '../src/content/ground.ts'
-import { unitFor, unitOrder } from '../src/content/units.ts'
+import { unitCatalogs, unitFor } from '../src/content/units.ts'
 import { enclose, moatGeometry, span } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -119,7 +119,7 @@ test('generated bridges and dry flanks accept infantry', () => {
   }
 })
 
-test('generated sites field the entire shared roster for either faction', () => {
+test('generated sites deploy the troops assigned to defensive roles for either faction', () => {
   for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
     const seen = new Set()
     for (const n of [2, 5, 6, 7, 8, 9, 11, 13, 14, 16, 17, 21, 22, 24]) {
@@ -135,7 +135,7 @@ test('generated sites field the entire shared roster for either faction', () => 
         assert.ok(end.guards[i].hp > 0)
         if (home.reserveFor !== undefined) {
           const { kind } = level.towers[home.reserveFor]
-          assert.equal(id, recruitAt(kind, n))
+          assert.equal(id, recruitAt(kind, n, race))
           assert.deepEqual(home.creature.body, unitFor(race, id).body)
           assert.equal(start.guards[i].hp, 0)
           assert.equal(end.guards[i].spawnedAt, outpostSpec(kind).recruit.ticks)
@@ -144,7 +144,15 @@ test('generated sites field the entire shared roster for either faction', () => 
         seen.add(id)
       }
     }
-    assert.deepEqual(seen, new Set(unitOrder))
+    const { guards, posts } = unitCatalogs[race]
+    const assigned = new Set(guards)
+    for (const kind of Object.keys(outposts)) {
+      for (const { role } of outpostSpec(kind).recruit?.ranks ?? []) {
+        const unit = posts[role]
+        if (unit) assigned.add(unit.slot)
+      }
+    }
+    assert.deepEqual(seen, assigned)
   }
 })
 
@@ -192,7 +200,7 @@ function checkLayout(level) {
   }
   const hp = [...buildings, ...towers].map(b => b.maxHp)
   for (const [i, { kind }] of towers.entries()) {
-    assert.equal(guards.filter(g => g.reserveFor === i).length, Number(recruitAt(kind, level.number) !== undefined))
+    assert.equal(guards.filter(g => g.reserveFor === i).length, Number(recruitAt(kind, level.number, level.race) !== undefined))
     if (kind === 'workshop') assert.ok(buildings.some(b => supportingTower(level, hp, kind, b) === i))
     if (kind === 'arsenal') assert.ok(guards.some(g => g.reserveFor === undefined && supportingTower(level, hp, kind, g) === i))
   }

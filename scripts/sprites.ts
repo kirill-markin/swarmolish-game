@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { Canvas } from '@napi-rs/canvas'
 import sharp from 'sharp'
-import { unit } from '../src/content/units.ts'
+import { unitCatalogs, type UnitCatalog } from '../src/content/units.ts'
 import { debris, embers } from '../src/rendering/damage.ts'
 import { deathFrames } from '../src/rendering/effects.ts'
 import { ridgeX, treeTile } from '../src/rendering/landscape.ts'
@@ -11,7 +11,7 @@ import { shade } from '../src/rendering/shadows.ts'
 import { atlasWidth, boltTiles, damageY, landscapeY, siteDamageX, siteFrames, smoke } from '../src/rendering/sheet.ts'
 import { atlas, impact, towerBar } from '../src/rendering/soldier.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
-import { portraitSize, starterFrames, unitAtlas, unitPortraits } from '../src/rendering/unit-sheet.ts'
+import { portraitOffset, portraitSize, starterFrames, unitAtlas, unitPortraits } from '../src/rendering/unit-sheet.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 
 type Region = Readonly<{ u: number, v: number, width: number, height: number }>
@@ -39,14 +39,14 @@ function openingScenery(source: OffscreenCanvas): OffscreenCanvas {
   return canvas
 }
 
-function openingUnits(source: OffscreenCanvas, portraits: OffscreenCanvas): OffscreenCanvas {
-  const { body, fall, height, portraitX } = starterFrames
+function openingUnits(catalog: UnitCatalog, source: OffscreenCanvas, portraits: OffscreenCanvas): OffscreenCanvas {
+  const { body, fall, height, portraitX } = starterFrames(catalog)
   const width = directions * body.width
   const canvas = new OffscreenCanvas(width, height + fall.height)
   const ctx = canvas.getContext('2d')!
   ctx.drawImage(source, body.u, body.v, width, height, 0, 0, width, height)
   ctx.drawImage(source, fall.u, fall.v, deathFrames * fall.width, fall.height, 0, height, deathFrames * fall.width, fall.height)
-  ctx.drawImage(portraits, unit.worker * portraitSize, 0, portraitSize, portraitSize, portraitX, height, portraitSize, portraitSize)
+  ctx.drawImage(portraits, portraitOffset(catalog, catalog.opening.starter), 0, portraitSize, portraitSize, portraitX, height, portraitSize, portraitSize)
   return canvas
 }
 
@@ -63,14 +63,15 @@ async function save(name: string, canvas: OffscreenCanvas): Promise<void> {
 
 Object.assign(globalThis, { OffscreenCanvas: Canvas })
 await mkdir(output, { recursive: true })
-for (const race of ['humans', 'demons'] as const) {
+for (const catalog of Object.values(unitCatalogs)) {
+  const { race } = catalog
   const scenery = atlas(race)
-  const units = unitAtlas(race)
-  const portraits = unitPortraits(race, units)
+  const units = unitAtlas(catalog)
+  const portraits = unitPortraits(catalog, units)
   await Promise.all([
     save(race, scenery),
     ...(race === 'humans' ? [save('first', openingScenery(scenery))] : []),
-    save(`${race}-start`, openingUnits(units, portraits)),
+    save(`${race}-start`, openingUnits(catalog, units, portraits)),
     save(`${race}-units`, units),
     save(`${race}-portraits`, portraits),
   ])

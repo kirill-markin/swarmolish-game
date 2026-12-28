@@ -1,6 +1,6 @@
 import { biomeFor } from '../content/biomes.ts'
 import type { Race } from '../content/races.ts'
-import { unit, type Power, type UnitId } from '../content/units.ts'
+import { unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
 import { bolt, outpostSpec, type Material } from '../content/buildings.ts'
 import { blast, fireArrow, fireTile, pulse, pulseTile } from './abilities.ts'
@@ -29,8 +29,10 @@ import { drawDamageNumbers } from './numbers.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
-import { starterFrames, unitAttackFrame, unitDeath, unitParts, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
+import { isArmoredArt, starterFrames, unitAttackFrame, unitDeath, unitParts, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, unitTransforms } from './unit-effects.ts'
+
+const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
 type Site = Point & { tower: boolean, kind: SiteKind | undefined, material: Material, index: number, maxHp: number, barTop: number, radius: number, meter: typeof bar }
@@ -644,13 +646,13 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const [width, height, shear] = unitTransforms[pose]
       const left = Math.round(x - tile.left * width - tile.feet * shear)
       const top = Math.round(y - tile.feet * height - elevation)
-      const starter = unitTextures[page].starter
-      const u = starter ? tile.u - (fallen ? starterFrames.fall.u : starterFrames.body.u) : tile.u
-      const v = starter ? fallen ? starterFrames.height : tile.v - starterFrames.body.v : tile.v
+      const starter = unitTextures[page].starter && openingFrames[page]
+      const u = starter ? tile.u - (fallen ? starter.fall.u : starter.body.u) : tile.u
+      const v = starter ? fallen ? starter.height : tile.v - starter.body.v : tile.v
       actor(left, top, u + (page + 1) * unitPageWidth, v, tile.width, tile.height, y, team + teamCount * pose)
     }
-    function drawBody(id: UnitId, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number) {
-      const [body, head] = unitParts(id, d, frame)
+    function drawBody(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number) {
+      const [body, head] = unitParts(art, d, frame)
       drawUnit(body, x, y, elevation, race, team, pose, false)
       if (head) drawUnit(head, x, y, elevation, race, team, pose, false)
     }
@@ -678,9 +680,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const x = Math.round(view.cx + effect.x), y = Math.round(view.cy + effect.y * projection)
       const elevation = effect.elevation ?? 0
       if (frame < squash.length) {
-        const race = now.unitSpecs?.player[effect.kind].race ?? battlefield.playerRace ?? 'humans'
+        const spec = now.unitSpecs?.player[effect.kind]
+        const race = spec?.race ?? battlefield.playerRace ?? 'humans'
         cast(x + castX(elevation), y + castY(elevation), shade.vanish[frame], y)
-        drawBody(effect.kind, d, 0, x, y, elevation + squash[frame][2], race, faction.player, eraseTransform(frame))
+        drawBody(spec?.art ?? unitFor(race, effect.kind).art, d, 0, x, y, elevation + squash[frame][2], race, faction.player, eraseTransform(frame))
       }
       actor(x - 16, y - 23 - elevation, u, vanishRow(frame), tile, tile, y)
     }
@@ -692,17 +695,18 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const index = i / deathStride
       const unit = now.deathUnits?.[index]
       const spec = unit === undefined ? undefined
-        : enemy ? now.unitSpecs?.settlement[unit] : now.unitSpecs?.player[unit as UnitId]
-      const armored = spec ? spec.appearance.kind === 'armoredGuard' : enemy
+        : enemy ? now.unitSpecs?.settlement[unit] : now.unitSpecs?.player[unit as UnitSlot]
+      const art = spec && (spec.art ?? unitFor(spec.race, spec.id).art)
+      const armored = art ? isArmoredArt(art) : enemy
       const x = Math.round(view.cx + deaths[i]), y = Math.round(view.cy + deaths[i + 1] * projection)
       const facing = now.deathPoses?.[index * deathPoseStride]
       const elevation = fallingElevation(now.deathPoses?.[index * deathPoseStride + 1] ?? 0, age)
       cast(x + castX(elevation), y + castY(elevation), (armored ? shade.fallenGuard : shade.fallenTroop)[frame], y)
       const team = deaths[i + 2] as Faction
-      if (spec && facing !== undefined) {
-        drawBody(spec.id, direction(facing), 0, x, y, elevation, spec.race, team, deathTransform(frame, facing))
-      } else if (spec) {
-        drawUnit(unitDeath(spec.id, frame), x, y, 0, spec.race, team, 0, true)
+      if (spec && art && facing !== undefined) {
+        drawBody(art, direction(facing), 0, x, y, elevation, spec.race, team, deathTransform(frame, facing))
+      } else if (spec && art) {
+        drawUnit(unitDeath(art, frame), x, y, 0, spec.race, team, 0, true)
       } else {
         const { v, width, height, feet } = armored ? guardDeath : infantryDeath
         actor(x - width / 2, y - feet, frame * width, v, width, height, y, team)
@@ -722,17 +726,18 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       defender.x = Math.round(view.cx + prev.x + (current.x - prev.x) * alpha)
       defender.y = Math.round(view.cy + (prev.y + (current.y - prev.y) * alpha) * projection)
       const { x, y, creature } = defender
-      const { id, race, powers: [power], movement, appearance, faction: team } = creature
+      const { id, race, powers: [power], movement, faction: team } = creature
       const elevation = unitElevation(movement, current.airborne)
       if (power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, y, team)
       const d = direction(current.facing)
-      const armored = appearance.kind === 'armoredGuard'
+      const art = creature.art ?? unitFor(race, id).art
+      const armored = isArmoredArt(art)
       const frame = armored ? guardFrame(current, power, now.tick + i * 7)
         : current.attackTick >= 0 ? unitAttackFrame(power, current.attackTick)
           : current.runPhase < 0 ? idleFrame(current.x, current.y, current.idleTicks)
             : movementFrame(current.x, current.y, current.runPhase, now.tick)
-      cast(x + castX(elevation), y + castY(elevation), armored || id === unit.legendary ? shade.guard : shade.troop, y)
-      drawBody(id, d, frame, x, y, elevation, race, team, 0)
+      cast(x + castX(elevation), y + castY(elevation), armored || art === 'legendary' ? shade.guard : shade.troop, y)
+      drawBody(art, d, frame, x, y, elevation, race, team, 0)
     }
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
@@ -743,22 +748,23 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const x = Math.round(center)
       if (x < -depthMargin || x >= view.w + depthMargin) continue
       const angle = data[i + 2]
-      const id = data[i + 5] as UnitId
-      const race = now.unitSpecs?.player[id].race ?? battlefield.playerRace ?? 'humans'
+      const id = data[i + 5] as UnitSlot
       const spec = now.unitSpecs?.player[id]
+      const race = spec?.race ?? battlefield.playerRace ?? 'humans'
       const power = spec?.powers[0] ?? (id === troop.archer ? archer : infantry).attacks[0]
       const team = spec?.faction ?? faction.player
       const elevation = unitElevation(spec?.movement, airborne?.has(i))
       const swing = data[i + 4]
       if (power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, y, team)
       const d = direction(angle)
-      const armored = spec?.appearance.kind === 'armoredGuard'
+      const art = spec?.art ?? unitFor(race, id).art
+      const armored = isArmoredArt(art)
       const phase = data[i + 3]
       const frame = victory ? 0 : swing < -1 ? now.tick % 4 + (armored ? 2 : 0)
         : armored ? guardFrame({ x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power, now.tick)
           : swing < 0 ? movementFrame(data[i], data[i + 1], phase, now.tick) : unitAttackFrame(power, swing)
-      cast(x + castX(elevation), y + castY(elevation), armored || id === unit.legendary ? shade.guard : shade.troop, y)
-      drawBody(id, d, frame, x, y, elevation, race, team, 0)
+      cast(x + castX(elevation), y + castY(elevation), armored || art === 'legendary' ? shade.guard : shade.troop, y)
+      drawBody(art, d, frame, x, y, elevation, race, team, 0)
       const age = swing - power.impactTick
       if (victory || power.shape !== 'single' || age < 0 || age >= impact.frames) continue
       const reach = 6 + power.trigger

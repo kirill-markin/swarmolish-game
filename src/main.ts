@@ -14,7 +14,7 @@ import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
 import { LegacyLessonCleanupError, legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
-import { unit, unitFor } from './content/units.ts'
+import { unitCatalogs, unitFor } from './content/units.ts'
 import { bindHotbar } from './input/hotbar.ts'
 import { battleBearings, battlefield, createKingdom, type Location } from './generation/campaign.ts'
 import { generateLevel } from './generation/level.ts'
@@ -26,7 +26,7 @@ import { badges, badgeSize, badgeTile } from './rendering/sheet.ts'
 import { holdGround, prepareGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
-import { portraitSize, starterFrames } from './rendering/unit-sheet.ts'
+import { portraitSize } from './rendering/unit-sheet.ts'
 import { isVictory, radius, siteSpec, stepMs, type GameCommand, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
@@ -326,7 +326,7 @@ const warmUp = createWarmUp({
 }, warnInAdvance)
 
 async function loadPortraits(faction: Race): Promise<Portraits> {
-  return { bitmap: await loadSheet(`${faction}-portraits`), x: 0, y: 0 }
+  return { race: faction, bitmap: await loadSheet(`${faction}-portraits`), starter: false }
 }
 
 async function battleArt(next: Level, faction: Race, calm: Calm) {
@@ -338,7 +338,7 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
     next.guards.length && next.race !== faction ? loadUnits(next.race, false) : undefined,
   ]).then(([player, enemy]) => enemy ? [player, enemy] : [player])
   const portraits = starter ? attacker.then(({ bitmap }): Portraits => ({
-    bitmap, x: starterFrames.portraitX - unit.worker * portraitSize, y: starterFrames.height,
+    race: faction, bitmap, starter: true,
   })) : loadPortraits(faction)
 
   let preparing = true
@@ -441,13 +441,14 @@ function showBattle(next: Level, { scenery, units, portraits }: BattleArt, facti
   audio.stop()
   camera.center(next.buildings[0])
   if (army?.playerRace !== faction) {
+    const { starter } = unitCatalogs[faction].opening
     document.querySelector('#demo div')!.replaceChildren(...Array.from({ length: lineTroops }, (_, i) => {
-      const soldier = portrait(portraits, unit.worker)
+      const soldier = portrait(portraits, starter)
       soldier.style.animationDelay = i / 4 + 's'
       return soldier
     }))
     icon.clearRect(0, 0, portraitSize, portraitSize)
-    icon.drawImage(portrait(portraits, unit.worker), 0, 0)
+    icon.drawImage(portrait(portraits, starter), 0, 0)
   }
   for (const { badge, emblem } of supports) {
     const { u, v } = badgeTile(badge)

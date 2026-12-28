@@ -1,5 +1,5 @@
 import type { Race, Tier } from './races.ts'
-import { greatswords, unit, unitFor, type Attack, type Body, type UnitDefinition, type UnitId } from './units.ts'
+import { guardSpec, unitCatalogs, unitFor, type Attack, type Body, type UnitDefinition, type UnitSlot } from './units.ts'
 
 export { baseDamage, type Attack, type Body } from './units.ts'
 
@@ -20,32 +20,36 @@ export type Creature = Readonly<{
   attacks: readonly [Attack]
 }>
 
-export const troop = { infantry: unit.infantry, archer: unit.archer } as const
+const humanOpening = unitCatalogs.humans.opening
+export const troop = { infantry: humanOpening.frontline, archer: humanOpening.ranged } as const
 export type Troop = typeof troop[keyof typeof troop]
 
-const infantrySpec = /* @__PURE__ */ unitFor('humans', troop.infantry)
-const archerSpec = /* @__PURE__ */ unitFor('humans', troop.archer)
+function legacyTroop(kind: 'infantry' | 'archer') {
+  const spec = unitFor('humans', troop[kind])
+  const [attack] = spec.powers
+  if (attack.shape === 'heal') throw new RangeError(`Invalid legacy attack for ${kind}`)
+  return {
+    faction: faction.player,
+    appearance: { kind, height: spec.appearance.height },
+    body: spec.body,
+    behavior: { kind: 'assault', aggro: 96 },
+    attacks: [attack],
+  } as const satisfies Creature
+}
 
-export const infantry = {
-  faction: faction.player,
-  appearance: { kind: infantrySpec.appearance.kind, height: infantrySpec.appearance.height },
-  body: infantrySpec.body,
-  behavior: { kind: 'assault', aggro: 96 },
-  attacks: infantrySpec.powers,
-} as const satisfies Creature
-
-export const archer = {
-  faction: faction.player,
-  appearance: { kind: archerSpec.appearance.kind, height: archerSpec.appearance.height },
-  body: archerSpec.body,
-  behavior: { kind: 'assault', aggro: 96 },
-  attacks: archerSpec.powers,
-} as const satisfies Creature
+export const infantry = /* @__PURE__ */ legacyTroop('infantry')
+function legacyArcher() {
+  const spec = legacyTroop('archer')
+  const [bow] = spec.attacks
+  if (bow.shape !== 'arrow') throw new RangeError('The legacy Archer needs an arrow attack')
+  return { ...spec, attacks: [bow] } as const
+}
+export const archer = /* @__PURE__ */ legacyArcher()
 
 export const troops = [infantry, archer] as const
 
 export function defender(race: Race, tier: Tier, maxHp: number, damage: number, areaRadius: number) {
-  const { appearance, body, powers: [strike] } = unitFor(race, greatswords[tier])
+  const { appearance, body, strike } = guardSpec(race, tier)
   return {
     faction: faction.enemy,
     tier,
@@ -60,12 +64,12 @@ export function resolveGuard(maxHp: number, damage: number, areaRadius: number) 
   return defender('humans', 1, maxHp, damage, areaRadius)
 }
 
-const knight = /* @__PURE__ */ unitFor('humans', unit.greatswordVeteran)
-export const guard = /* @__PURE__ */ resolveGuard(knight.body.maxHp, knight.powers[0].damage, knight.powers[0].areaRadius)
+const knight = /* @__PURE__ */ guardSpec('humans', 1)
+export const guard = /* @__PURE__ */ resolveGuard(knight.body.maxHp, knight.strike.damage, knight.strike.areaRadius)
 export type Guard = ReturnType<typeof defender>
 
-export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'body' | 'appearance' | 'movement' | 'powers'> & {
-  id: UnitId
+export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'body' | 'appearance' | 'movement' | 'powers' | 'art' | 'post' | 'spawnCooldownTicks'> & {
+  id: UnitSlot
   race: Race
   faction: Faction
   structureRange?: number
@@ -76,7 +80,7 @@ export type SettlementUnit = BattleUnit & Readonly<{
   behavior: Extract<Behavior, { kind: 'defend' }>
 }>
 
-export function settlementUnit(race: Race, id: UnitId): SettlementUnit {
+export function settlementUnit(race: Race, id: UnitSlot): SettlementUnit {
   const spec = unitFor(race, id)
   return {
     ...spec, id, race, faction: faction.enemy,
@@ -87,6 +91,6 @@ export function settlementUnit(race: Race, id: UnitId): SettlementUnit {
 export function defenderUnit(creature: Guard | SettlementUnit, race: Race): SettlementUnit {
   if ('id' in creature) return creature
   const { tier, body, behavior, attacks: powers } = creature
-  const id = greatswords[tier]
+  const id = unitCatalogs[race].guards[tier]
   return { ...unitFor(race, id), id, race, faction: faction.enemy, body, behavior, powers }
 }

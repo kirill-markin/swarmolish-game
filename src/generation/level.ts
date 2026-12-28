@@ -2,7 +2,7 @@ import type { Biome } from '../content/biomes.ts'
 import { fortifications, materialAt, materials, outpostSpec, outposts, recruitAt, strongholds, type Material, type Outpost, type Stronghold } from '../content/buildings.ts'
 import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
-import { greatswords } from '../content/units.ts'
+import { unitCatalogs } from '../content/units.ts'
 import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
 import { supportRange } from '../simulation/support.ts'
@@ -88,13 +88,13 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
     const tier = ranks[i % ranks.length]
     if (reserve) {
       const barracks = towers[reserveFor]
+      const recruit = recruitAt(barracks.kind, number, race)
+      if (recruit === undefined) throw new RangeError(`No ${race} recruit for barracks at difficulty ${number}`)
       const side = fort ? -Math.sign(buildings[fort.keep].x) : (roll(2) ? 1 : -1)
-      const id = recruitAt(barracks.kind, number)
-      if (id === undefined) throw new RangeError(`No recruit for barracks at difficulty ${number}`)
-      return { x: barracks.x + side * 48, y: barracks.y + 100, creature: settlementUnit(race, id), reserveFor }
+      return { x: barracks.x + side * 48, y: barracks.y + 100, creature: settlementUnit(race, recruit), reserveFor }
     }
-    const ranged = number >= 11 && i % 3 === 2 ? recruitAt('watchtower', number) : undefined
-    const creature = settlementUnit(race, ranged ?? greatswords[tier])
+    const ranged = number >= 11 && i % 3 === 2 ? recruitAt('watchtower', number, race) : undefined
+    const creature = settlementUnit(race, ranged ?? unitCatalogs[race].guards[tier])
     const [power] = creature.powers
     const trained = power.shape === 'forwardCircle' ? {
       ...creature,
@@ -240,8 +240,9 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
     garrison: fortifications.rampart.garrison,
     materials: { rampart: rampartMaterial, gate: materialAt(fortifications.gate, number) },
   } : undefined
-  const towers = sites(rows, bombardCount, supports(number, settings, roll), start, roll)
   const { race, biome, bearings } = setting ?? settingFor(seed, number)
+  const supportSites = supports(number, settings, roll).filter(kind => kind !== 'barracks' || recruitAt(kind, number, race) !== undefined)
+  const towers = sites(rows, bombardCount, supportSites, start, roll)
   const guards = posts(race, number, buildings, towers, fort, start, settings, roll)
   const layoutBounds = { seed, version: 14, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
   validate(layoutBounds)
@@ -252,7 +253,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
     height: count === 1 ? 528 : align(height + 240),
   }
   for (const [i, tower] of towers.entries()) {
-    if (tower.kind === 'barracks' || recruitAt(tower.kind, number) === undefined) continue
+    if (tower.kind === 'barracks' || recruitAt(tower.kind, number, race) === undefined) continue
     const reserve = recruitPost(open, tower, i)
     if (!reserve) throw new RangeError(`Tower ${i} at (${tower.x}, ${tower.y}) lacks a reserve post`)
     guards.push(reserve)
@@ -260,7 +261,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   const housing = Array.from({ length: settings.houseCount }, (): Outpost => roll(3) ? 'house' : 'mill')
   const district = random(seed ^ Math.imul(number, 0x4a2d9d65))
   const specialist = (['menagerie', 'aviary', 'stables'] as const).find(kind =>
-    recruitAt(kind, number) !== undefined && district(outposts[kind].placementOdds) === 0)
+    recruitAt(kind, number, race) !== undefined && district(outposts[kind].placementOdds) === 0)
   const kinds: Outpost[] = [
     ...(specialist && housing.length ? [specialist] : []),
     ...Array<Outpost>(settings.watchCount).fill('watchtower'),

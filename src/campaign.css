@@ -27,8 +27,8 @@
   stroke-linecap: round;
 }
 .kingdom-dashes { stroke-dasharray: calc(14px * var(--pin)) calc(7.5px * var(--pin)); }
-.kingdom-dashes path:first-child { stroke-width: calc(5.6px * var(--pin)); }
-.kingdom-dashes path:last-child { stroke-width: calc(3px * var(--pin)); }
+.kingdom-dashes path:first-child { stroke-width: calc(6.3px * var(--pin)); }
+.kingdom-dashes path:last-child { stroke-width: calc(3.7px * var(--pin)); }
 #settlements .location {
   position: absolute;
   display: grid;

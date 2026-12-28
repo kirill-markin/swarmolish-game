@@ -1,19 +1,33 @@
-import { unit, unitFor, type UnitId } from './content/units.ts'
+import { fireArrowBurn, resolveDamage } from './content/matchups.ts'
+import { unit, unitFor, wallAttack } from './content/units.ts'
 import { races } from './content/races.ts'
+import type { armyFor } from './progression.ts'
 import { repairAllowance, supportingTower } from './simulation/support.ts'
 import type { Hint, objectives } from './battle-objectives.ts'
-import type { GameSnapshot, Level } from './world.ts'
+import { fortMaterial, siteMaterial, type GameSnapshot, type Level } from './world.ts'
 
-export function battleHint(level: Level, frame: GameSnapshot | undefined, roster: readonly UnitId[],
+export function battleHint(level: Level, frame: GameSnapshot | undefined, army: ReturnType<typeof armyFor>,
   left: ReturnType<typeof objectives>): Hint | undefined {
   const { keeps, guards, barracks, hospital, workshop, arsenal, towers, watchtower } = left
   const fort = level.fort && frame?.hp[level.fort.keep] !== 0 ? level.fort : undefined
-  const race = level.playerRace ?? 'humans'
+  const { playerRace: race, roster, abilities } = army
   const ranged = roster.find(id => unitFor(race, id).line === 'ranged')
   const bows = ranged !== undefined
   const archer = ranged === undefined ? '' : unitFor(race, ranged).name
   const melee = unitFor(race, roster.includes(unit.infantry) ? unit.infantry : unit.worker).name
+  const siege = unitFor(race, unit.engineer).name
   const hp = frame?.hp ?? [...level.buildings, ...level.towers].map(site => site.maxHp)
+
+  function towerAttacker(kind: 'bombard' | 'watchtower') {
+    const offset = level.buildings.length
+    const index = level.towers.findIndex((tower, i) => (tower.kind ?? 'bombard') === kind && hp[offset + i] > 0)
+    const material = siteMaterial(level, offset + index)
+    if (material === 'wood') return melee
+    if (roster.includes(unit.engineer)) return siege
+    const counter = roster.map(id => unitFor(race, id)).find(({ powers: [power] }) =>
+      power.shape !== 'heal' && resolveDamage(power, material, {}) > 0)
+    return counter?.name
+  }
   if (arsenal && level.guards.some((home, i) => {
     const guard = frame?.guards[i]
     if (guard?.hp) return supportingTower(level, hp, 'arsenal', guard) >= 0
@@ -38,9 +52,12 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
   if (arsenal) return { kind: 'arsenal', action: 'Destroy the arsenal', detail: 'Draw troops beside it' }
   if (workshop) return { kind: 'workshop', action: 'Destroy the workshop', detail: 'Draw troops beside it' }
   if (hospital) return { kind: 'hospital', action: 'Destroy the hospital', detail: 'Draw troops beside it' }
-  if (towers) return {
-    action: 'Draw melee troops inside the white ring',
-    detail: fort ? 'Silence the tower before the siege' : 'The tower can’t aim that close',
+  if (towers) {
+    const attacker = towerAttacker('bombard')
+    return {
+      action: attacker ? `Draw ${attacker} inside the white ring` : `Recruit ${siege} to break the tower`,
+      detail: 'The tower can’t aim inside the white ring',
+    }
   }
   const specialist = (['menagerie', 'aviary', 'stables'] as const).find(kind => left[kind])
   if (specialist) return {
@@ -48,14 +65,45 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, roster
     action: 'Destroy the ' + races[level.race].buildings[specialist].toLowerCase(),
     detail: 'Cut off its reinforcements',
   }
-  if (watchtower) return { kind: 'watchtower', action: 'Swarm the watchtower', detail: 'One arrow fells a soldier. Come from all sides' }
-  if (fort?.moat) return {
-    action: 'Cross the bridge',
-    detail: fort.moat !== 'full' ? `Melee troops can breach the ${fort.moat} flank`
-      : bows ? 'Fire through the gate from the bridge' : 'Draw melee troops by the gate',
+  if (watchtower) {
+    const attacker = towerAttacker('watchtower')
+    return {
+      kind: 'watchtower',
+      action: attacker ? `Draw ${attacker} against the watchtower` : `Recruit ${siege} to break the watchtower`,
+      detail: 'Come from all sides. One arrow can fell a soldier',
+    }
   }
-  if (fort) return { action: 'Try the gate or a flank', detail: 'Ordinary troops break through walls slowly' }
+  if (fort) {
+    const troops = roster.map(id => unitFor(race, id))
+    const wall = { wall: fortMaterial(fort, 'rampart') }
+    const breacher = troops.find(spec => {
+      const attack = wallAttack(spec)
+      return attack && resolveDamage(attack, wall, {}) > 0
+    })
+    if (fort.moat && fort.moat !== 'full' && breacher) return {
+      action: 'Cross the bridge', detail: `${breacher.name} can also breach the ${fort.moat} flank`,
+    }
+    if (!fort.moat && breacher) return {
+      action: 'Try the gate or a flank', detail: `${breacher.name} can damage the rampart`,
+    }
+    const material = siteMaterial(level, fort.keep)
+    const fire = abilities.has('fireArrows')
+    const marksman = troops.find(({ powers: [power] }) => power.shape === 'arrow' &&
+      (fireArrowBurn(power, material, fire) || resolveDamage(power, material, {}) > 0))
+    const detail = marksman
+      ? fireArrowBurn(marksman.powers[0], material, fire)
+        ? 'Use Fire Arrows through the gate to burn the wooden keep'
+        : `Shoot through the gate with ${marksman.name}`
+      : material === 'wood' ? 'Draw melee troops by the gate' : `Use siege troops against the ${material} keep`
+    return { action: fort.moat ? 'Cross the bridge' : 'Use the gate', detail }
+  }
   if (level.number === 2 && guards && bows) return { action: `Draw a line with ${archer}`, detail: 'Stay outside the sword’s reach' }
-  if (level.number === 6 && bows && keeps) return { action: `Lead with ${melee}`, detail: `Draw ${archer} behind them` }
+  if (level.number === 6 && keeps) {
+    const masonry = level.buildings.some((_, i) => hp[i] > 0 && siteMaterial(level, i) !== 'wood')
+    if (masonry && roster.includes(unit.engineer)) return {
+      action: `Draw ${siege}`, detail: 'Siege crews can break masonry',
+    }
+    if (!masonry && bows) return { action: `Lead with ${melee}`, detail: `Draw ${archer} behind them` }
+  }
   if (guards) return { action: 'Surround the guard' + (guards > 1 ? 's' : ''), detail: 'Draw from opposite sides' }
 }

@@ -24,6 +24,8 @@
 #battle-result #result-points { color: #79ffca; }
 #result-error { margin: 0 0 16px; color: #ffb1a4; }
 #result-error:empty { display: none; }
+#replay-readiness { margin: 0 0 12px; color: #ffcd80; font-size: .85em; }
+#replay-readiness:empty { margin: 0; }
 #battle-result .menu-actions { grid-template-columns: 2fr 3fr; }
 #battle-result button { gap: .25em; }
 #battle-result button svg { width: .8em; flex: none; }

@@ -1,6 +1,8 @@
 import { races, type Race } from './content/races.ts'
 import { unit, unitFor, unitOrder, type UnitId } from './content/units.ts'
 import type { Location } from './generation/campaign.ts'
+import { readinessWarning } from './battle-readiness.ts'
+import type { Level } from './world.ts'
 import { emblem } from './emblems.ts'
 import {
   abilities, armyFor, cooldown, duration, expeditionReady, hasPurchases, plans, prepareArmy, rewardKey, upgradeCost,
@@ -30,9 +32,10 @@ training.insertAdjacentHTML('afterbegin', `
     <div id="rewards" role="group" aria-label="Upgrade tree"></div>
     <div class="training-footer">
       <div id="details" aria-live="polite"></div>
+      <p id="battle-readiness" role="status"></p>
       <div class="victory-actions">
         <button id="buy-upgrades" class="panel" disabled>Buy</button>
-        <button id="start-battle" class="panel" hidden>Start battle
+        <button id="start-battle" class="panel" aria-describedby="battle-readiness" hidden>Start battle
           <svg viewBox="0 0 12 14" aria-hidden="true">
             <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
           </svg>
@@ -49,6 +52,7 @@ const prompt = training.querySelector('#reward-prompt')!
 const tree = training.querySelector('#rewards')!
 const factions = training.querySelector('#factions')!
 const details = training.querySelector('#details')!
+const readiness = training.querySelector<HTMLElement>('#battle-readiness')!
 close.onclick = () => training.close()
 
 function describe(race: Race, { reward, rank, limit }: TreeNode) {
@@ -64,22 +68,32 @@ function describe(race: Race, { reward, rank, limit }: TreeNode) {
 }
 
 export function showTree(
-  expedition: Readonly<{ destination: Location, start: (faction: Race) => void }> | undefined,
+  expedition: Readonly<{ destination: Location, level: Level | undefined, start: (faction: Race) => void }> | undefined,
   race: Race, rewards: Rewards, points: number, portraits: ReadonlyMap<Race, Portraits>,
   savePurchase: (faction: Race, purchased: Rewards, balance: number) => void,
 ) {
   destination.hidden = !expedition
   destination.textContent = expedition ? `${expedition.destination.name} · Difficulty ${expedition.destination.difficulty}` : ''
+  readiness.hidden = !expedition
   start.hidden = !expedition
-  start.onclick = () => {
+  function launch() {
     if (!training.open || start.disabled || !expedition) return
     training.close()
     expedition.start(faction)
   }
+  start.onclick = launch
   let faction = race
   let purchased = rewards
   let unspent = points
   let choices: Reward[] = []
+  let battlefield: Level | string | undefined = expedition?.level
+
+  function renderReadiness(owned: ReturnType<typeof armyFor>) {
+    const message = !expedition ? '' : typeof battlefield === 'string'
+      ? `Battlefield generation failed (${battlefield}). Select Start battle to retry.`
+      : battlefield ? readinessWarning(battlefield, owned) : 'Checking battle readiness…'
+    if (readiness.textContent !== message) readiness.textContent = message
+  }
 
   function drawNode(node: TreeNode, parent: TreeNode | undefined) {
     const { reward, rank, limit, available } = node
@@ -170,11 +184,13 @@ export function showTree(
   function render() {
     const army = prepareArmy(plans[faction], purchased, unspent, choices)
     choices = army.selected
-    const ready = expeditionReady(armyFor(plans[faction], purchased).roster)
+    const owned = armyFor(plans[faction], purchased)
+    const ready = expeditionReady(owned.roster)
     const canChooseFaction = !hasPurchases(purchased)
     const cost = unspent - army.remaining
     balance.textContent = String(unspent)
     drawTree(army.tree, ready)
+    renderReadiness(owned)
     start.disabled = !ready || cost > 0
     buy.disabled = cost === 0
     buy.textContent = cost ? `Buy · ${cost} ${cost === 1 ? 'pt' : 'pts'}` : 'Buy'
@@ -224,4 +240,12 @@ export function showTree(
   render()
   training.showModal()
   training.scrollTop = 0
+  return {
+    isOpen: () => training.open && start.onclick === launch,
+    updateReadiness(next: Level | string) {
+      if (next === battlefield) return
+      battlefield = next
+      renderReadiness(armyFor(plans[faction], purchased))
+    },
+  }
 }

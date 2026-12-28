@@ -1,0 +1,137 @@
+import { interpolate } from '../contour.ts'
+import { projection } from '../world.ts'
+import type { brushes, random } from './pixels.ts'
+
+type Ink = Pick<ReturnType<typeof brushes>, 'box'>
+type Profile = readonly (readonly [height: number, radius: number])[]
+type Bough = {
+  x: number, y: number, z: number, width: number, depth: number, height: number
+  profile: Profile, twist: number, tint: number
+}
+type Vertex = { x: number, y: number, depth: number, light: number }
+
+const lift = Math.sqrt(1 - projection ** 2)
+const angles = Array.from({ length: 13 }, (_, i) => {
+  const phase = i * Math.PI / 6
+  return { phase, cos: Math.cos(phase), sin: Math.sin(phase) }
+})
+const rounded: Profile = [[0, 0], [.12, .62], [.29, .91], [.49, 1], [.72, .88], [.90, .54], [1, 0]]
+const skirt: Profile = [[0, 0], [.06, .65], [.18, 1], [.35, .89], [.63, .54], [.84, .25], [1, 0]]
+const oakColors = [
+  ['#173d38', '#22513b', '#316642', '#437945', '#58903f', '#76a644', '#a0c456'],
+  ['#193c3f', '#245345', '#2d674a', '#397e4e', '#509451', '#69a956', '#94c468'],
+]
+const pineColors = ['#263e38', '#304d3d', '#3e5e43', '#507046', '#638448', '#7d9950', '#97ac58']
+
+// Project each horizontal ring at the map's tilt, carrying the light and camera depth across its faces.
+function mesh({ x, y, z, width, depth, height, profile, twist, tint }: Bough): Vertex[][] {
+  return profile.map(([rise, r], i) => {
+    const [low, wide] = profile[Math.max(0, i - 1)]
+    const [high, narrow] = profile[Math.min(profile.length - 1, i + 1)]
+    const normalZ = (wide - narrow) / ((high - low) * height)
+    const pz = z + rise * height
+    return angles.map(({ phase, cos, sin }) => {
+      const edge = r * (1 + .11 * Math.sin(phase * 3 + twist + rise * 2))
+      const px = x + edge * width * cos, py = y + edge * depth * sin
+      const nx = r ? cos / width : 0, ny = r ? sin / depth : 0
+      return {
+        x: px, y: py * projection - pz * lift, depth: py * lift + pz * projection,
+        light: (-.52 * nx - .39 * ny + .75 * normalZ) / Math.hypot(nx, ny, normalZ) + tint,
+      }
+    })
+  })
+}
+
+function canopy({ box }: Ink, x: number, y: number, width: number, top: number, boughs: Bough[], colors: string[], seed: number) {
+  const half = width / 2
+  const shade = new Float32Array(width * top)
+  const depth = new Float32Array(shade.length).fill(-Infinity)
+
+  function facet(a: Vertex, b: Vertex, c: Vertex) {
+    const abx = b.x - a.x, aby = b.y - a.y, acx = c.x - a.x, acy = c.y - a.y
+    const area = abx * acy - aby * acx
+    if (Math.abs(area) < .001) return
+    const left = Math.max(-half, Math.floor(Math.min(a.x, b.x, c.x)))
+    const right = Math.min(half, Math.ceil(Math.max(a.x, b.x, c.x)))
+    const from = Math.max(-top, Math.floor(Math.min(a.y, b.y, c.y)))
+    const to = Math.min(0, Math.ceil(Math.max(a.y, b.y, c.y)))
+    for (let py = from; py < to; py++) {
+      for (let px = left; px < right; px++) {
+        const dx = px + .5 - a.x, dy = py + .5 - a.y
+        const u = (dx * acy - dy * acx) / area, v = (abx * dy - aby * dx) / area
+        const w = 1 - u - v
+        if (u < 0 || v < 0 || w < 0) continue
+        const at = (py + top) * width + px + half
+        const near = w * a.depth + u * b.depth + v * c.depth
+        if (near <= depth[at]) continue
+        depth[at] = near
+        shade[at] = w * a.light + u * b.light + v * c.light
+      }
+    }
+  }
+
+  for (const bough of boughs) {
+    const rings = mesh(bough)
+    for (let i = 1; i < rings.length; i++) {
+      const lower = rings[i - 1], upper = rings[i]
+      for (let j = 1; j < angles.length; j++) {
+        facet(lower[j - 1], lower[j], upper[j])
+        facet(lower[j - 1], upper[j], upper[j - 1])
+      }
+    }
+  }
+
+  const leaves = (x: number, y: number) => {
+    const n = Math.imul(x + seed, 374761393) ^ Math.imul(y, 668265263)
+    return ((Math.imul(n ^ n >>> 13, 1274126177) >>> 24) / 128) - 1
+  }
+  for (let row = 0; row < top; row++) {
+    for (let col = 0; col < width; col++) {
+      const i = row * width + col
+      if (depth[i] === -Infinity) continue
+      const grain = 1.55 * interpolate((col + row * .25) / 2.7, row / 2.4, leaves)
+      const right = col + 1 < width ? depth[i + 1] : -Infinity
+      const bottom = row + 1 < top ? depth[i + width] : -Infinity
+      const edge = (right === -Infinity || bottom === -Infinity) && shade[i] < .28
+      const overlap = Math.max(right, bottom) > depth[i] + 2.2
+      const volume = 2.6 + shade[i] * 3.6 + grain - .85 * Number(edge || overlap)
+      const tone = Math.max(0, Math.min(colors.length - 1, Math.floor(volume)))
+      box(x + col - half, y + row - top, 1, 1, colors[tone])
+    }
+  }
+}
+
+export function paintOak(brush: Ink, x: number, y: number, r: number, roll: ReturnType<typeof random>, width: number, top: number) {
+  const taper = Math.max(2, Math.round(r / 5))
+  brush.box(x - taper, y - r, 2 * taper, r + 1, '#493831')
+  brush.box(x - taper + 1, y - r, taper - 1, r, '#9e693c')
+  brush.box(x - taper - 1, y, 2, 1, '#62422e')
+
+  const spin = roll(628) / 100
+  const boughs: Bough[] = [{
+    x: 0, y: 0, z: .72 * r, width: .84 * r, depth: .77 * r, height: 1.72 * r,
+    profile: rounded, twist: spin, tint: -.04,
+  }]
+  for (let i = 0; i < 4; i++) {
+    const angle = spin + i * Math.PI / 2 + roll(25) / 100
+    const reach = r * (.40 + roll(16) / 100)
+    const z = i === 0 ? 1.40 * r : (.72 + roll(60) / 100) * r
+    boughs.push({
+      x: Math.cos(angle) * reach, y: Math.sin(angle) * reach, z,
+      width: r * (.45 + roll(9) / 100), depth: .53 * r, height: r * (1.05 + roll(35) / 100),
+      profile: rounded, twist: angle, tint: (roll(25) - 12) / 100,
+    })
+  }
+  canopy(brush, x, y, width, top, boughs, oakColors[roll(oakColors.length)], roll(4096))
+}
+
+export function paintPine(brush: Ink, x: number, y: number, size: number, lean: number) {
+  brush.box(x - 1, y - size, 3, size + 1, '#4b3b34')
+  brush.box(x - 1, y - size, 1, size, '#997353')
+  const boughs = [.52, 1.36, 2.11].map((z, i) => ({
+    x: lean * (i + 1) * .65, y: (i - 1) * size * .09, z: z * size,
+    width: (1 - i * .235) * size, depth: (.95 - i * .22) * size,
+    height: (1.68 - i * .08) * size, profile: skirt, twist: lean + i * 2, tint: i * .04,
+  }))
+  canopy(brush, x, y, 24, 23, boughs, pineColors, size * 17 + lean)
+}

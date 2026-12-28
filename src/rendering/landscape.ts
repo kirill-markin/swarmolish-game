@@ -1,4 +1,5 @@
 import { needles } from './inferno.ts'
+import { paintOak } from './foliage.ts'
 import { center, tile, vergeDepth, vergeWidth } from '../terrain.ts'
 import { woodland } from '../generation/woodland.ts'
 import { projection, type Level } from '../world.ts'
@@ -11,27 +12,6 @@ import { castX, castY, shadowInk } from './lighting.ts'
 import { random, type pixels } from './pixels.ts'
 
 type Ink = ReturnType<typeof pixels>
-type Roll = ReturnType<typeof random>
-
-function tree({ box, oval }: Ink, x: number, y: number, r: number, roll: Roll) {
-  const greens = roll(3) ? ['#173d38', '#22513b', '#347039', '#528e39', '#81ad3c', '#afcf51']
-    : ['#173942', '#1d5147', '#266a4b', '#368357', '#5aa354', '#97c864']
-  box(x - 3, y - 10, 6, 12, '#432e2b')
-  box(x - 2, y - 8, 2, 9, '#93603a')
-  oval(x, y - r - 3, r, r, greens[0])
-  for (const [dx, dy] of [[4, 1], [-4, 1], [1, -3], [-2, -6]]) {
-    const cx = x + Math.round(dx * r / 10), cy = y - r - 4 + Math.round(dy * r / 10)
-    const s = Math.round(r * 0.62)
-    oval(cx, cy, s + 1, s + 1, greens[0])
-    oval(cx, cy, s, s, greens[1])
-    oval(cx - 1, cy - 2, s - 1, s - 2, greens[2])
-    for (let k = 0; k < r * 2; k++) {
-      const px = roll(s * 2) - s, py = roll(s * 2) - s
-      if (px * px + py * py >= (s - 1) ** 2) continue
-      box(cx + px - 2, cy + py - 2, 2 + roll(3), 2, greens[(py + px < 0 ? 3 : 1) + roll(3)])
-    }
-  }
-}
 
 export const landscapeY = abilityY + blast.size
 export const forestFade = 110
@@ -49,7 +29,7 @@ export function paintLandmarks(brush: Ink) {
   const lava = random(63)
   for (const { u, radius } of trees) {
     const x = u + treeTile.width / 2, y = landscapeY + treeTile.top
-    tree(brush, x, y, radius, roll)
+    paintOak(brush, x, y, radius, roll, treeTile.width, treeTile.top)
     needles(brush, x, y + treeTile.height, radius, lava)
   }
 }

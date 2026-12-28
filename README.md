@@ -18,9 +18,9 @@ Your troops pick targets, move and fight on their own. **Destroy every building 
 
 ## Expand your kingdom
 
-Accepting your first victory makes the hut your capital. **Follow the gold road to the castle.** Your fifth victory opens the surrounding roads. After that, attack any settlement connected by road to your territory. Turquoise borders mark your kingdom. Each badge shows the difficulty of that location. Look for easier targets close to home or press deeper into grassland and inferno.
+Accepting your first victory makes the hut your capital. Follow the gold road to the next village. After that, attack neighbors along roads or dashed crossings between islands. Pennants and colored routes mark your territory. Each badge shows the difficulty of that location.
 
-Drag or hold WASD to explore the map. Scroll or pinch out for a wide view of the world, then zoom in to inspect the buildings and roads of any settlement. The crosshair fits your kingdom on screen.
+During a battle, scroll out, press **−** or choose **Explore world** in the gear menu to pause and scout. Drag or hold WASD to pan. Scroll or pinch to zoom anywhere from the whole world down to individual buildings. The crosshair or **Home** resumes the paused battle. Between battles it fits your kingdom on screen, or returns to the first fight if you have yet to win.
 
 ![Briarfall seen up close, with towers, houses and roads beside a river.](docs/screenshots/settlement-preview.png)
 
@@ -62,7 +62,7 @@ Your campaign is saved in this browser. If a save is in progress, wait for **Cam
 | Cast a learned spell | Tap its icon below the gear or press `Q` or `E` according to the icon. |
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
 | Change shortcuts | Drag an icon to another slot. |
-| Explore the world | Drag, use WASD or the arrows. Zoom with the wheel, pinch or +/−. Press Home to fit your kingdom on screen. |
+| Explore the world | Drag, use WASD or the arrows. Zoom with the wheel, pinch or +/−. Press Home to resume a paused battle or fit your kingdom on screen. |
 | Move around a battlefield | Use WASD, arrow keys, the screen edges or a middle-button drag. On touch, tap the four arrows, drag the map, then select a tool. |
 | Open the game menu | Click the gear on the battlefield or world map, or press `Esc`. In battle, the menu pauses the fight and shows its stats. |
 | Restart the current battle | Choose **Restart** in the menu or press `R`. |

@@ -11,10 +11,9 @@ import { hasSupportTarget, outskirts } from './outskirts.ts'
 import { recruitPost } from './recruits.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
-import { battleSetting, type BattleWorld, type Location } from './campaign-base.ts'
 import { resolveSettings } from './dimensions.ts'
 import { choose, levelRoll, levelVersion, materialHp, settle, type LevelSetting } from './level-recipe.ts'
-import { openingLevel } from './opening-level.ts'
+import { openingKeep } from './opening-level.ts'
 
 type Roll = ReturnType<typeof random>
 type Settings = ReturnType<typeof resolveSettings>
@@ -285,7 +284,13 @@ export function generateLevel(seed: number, number: number, setting?: LevelSetti
   const resolved = setting ?? settingFor(seed, number)
   if (number === 1) return openingLevel(seed, resolved)
   const roll = levelRoll(seed, number)
-  const { race, biome, bearings } = resolved
+  const level = defenses(seed, number, resolved, roll)
+  const terrain = landscape(level, roll, resolved.bearings)
+  const settled = { ...level, terrain }
+  return { ...settled, guards: assignPatrols(settled), terrain: { ...terrain, plots: productionPlots(settled) } }
+}
+
+export function defenses(seed: number, number: number, { race, biome }: LevelSetting, roll = levelRoll(seed, number)): Level {
   const { strongholds, outposts, fortifications } = buildingCatalogs[race]
   const difficulty = resolveSettings(number, roll)
   const settings = fortifications ? difficulty : { ...difficulty, wallHp: 0, moat: 0 }
@@ -348,13 +353,24 @@ export function generateLevel(seed: number, number: number, setting?: LevelSetti
       return { ...tower, maxHp: materialHp(tower.maxHp / baseDamage, material), garrison: spec.garrison, material }
     }),
   }
-  const terrain = landscape(level, roll, bearings)
-  const settled = { ...level, terrain }
   const reserveTicks = level.towers.map((tower, i) => placed.guards.some(guard => guard.reserveFor === i)
     ? towerSpec(race, tower).recruit!.ticks : 0)
-  return { ...settled, reserveTicks, guards: assignPatrols(settled), terrain: { ...terrain, plots: productionPlots(settled) } }
+  return { ...level, reserveTicks }
 }
 
-export function battlefield(world: Pick<BattleWorld, 'roads'>, site: Location): Level {
-  return generateLevel(site.seed, site.difficulty, battleSetting(world, site))
+export function openingLevel(seed: number, { race, biome, bearings }: LevelSetting): Level {
+  const roll = levelRoll(seed, 1)
+  roll(1) // The starting keep slot still advances the stream.
+  const { strongholds } = buildingCatalogs[race]
+  const hut = choose(strongholds.hut, roll)
+  const building = openingKeep(race, hut)
+  // The published gate side, dry flank and support row draws precede terrain even without defenses.
+  roll(2)
+  roll(2)
+  roll(1)
+  const level: Level = {
+    seed, version: levelVersion, number: 1, race, biome, width: 768, height: 528,
+    buildings: [building], towers: [], guards: [], reserveTicks: [],
+  }
+  return { ...level, terrain: { ...landscape(level, roll, bearings), plots: [] } }
 }

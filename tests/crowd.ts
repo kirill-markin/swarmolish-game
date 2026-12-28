@@ -1,10 +1,11 @@
 import { guard } from '../src/content/creatures.ts'
 import { createScene } from '../src/rendering/scene.ts'
+import { loadSheet } from '../src/rendering/sheets.ts'
 import { levelViewport, projection, stepMs, stride, type GameCommand, type GameSnapshot, type Level } from '../src/world.ts'
 
 const controls = document.querySelector<HTMLFieldSetElement>('#runs')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, await loadSheet('humans'))
 let sessionId = 0
 
 function run(target: number) {

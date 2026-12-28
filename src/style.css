@@ -162,7 +162,7 @@ h2 { font-size: 56px; }
   from { transform: scale(.65); }
   to { transform: scale(1.35); opacity: 0; }
 }
-#error { position: fixed; inset: 30% 10% auto; padding: 24px; background: #302633; font-size: 24px; }
+#error { position: fixed; z-index: 4; inset: 30% 10% auto; pointer-events: none; padding: 24px; background: #302633; font-size: 24px; }
 @media (max-width: 1100px), (max-height: 480px) {
   header { gap: 11px; inset: 12px 14px auto; }
   h1 { font-size: clamp(24px, 5vw, 44px); }

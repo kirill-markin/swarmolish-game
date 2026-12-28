@@ -22,6 +22,7 @@ const palettes = [
 const { u, v, width, height } = digitTiles
 const strip = glyphs.length * width
 const fades = 6
+export const digitSheet = { u, v, width: strip * fades, height: palettes.length * 2 * height }
 
 export function paintNumbers({ ctx }: ReturnType<typeof pixels>) {
   const tile = pixels(7, 10)

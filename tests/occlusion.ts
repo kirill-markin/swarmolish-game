@@ -2,13 +2,15 @@ import { guard, infantry, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose } from '../src/fort.ts'
 import { createScene } from '../src/rendering/scene.ts'
+import { loadSheet } from '../src/rendering/sheets.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { cellAt, tile, type Ground } from '../src/terrain.ts'
 import { deathTicks, effectTicks, projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
 
 const result = document.querySelector('#result')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+const [humans, demons] = await Promise.all([loadSheet('humans'), loadSheet('demons')])
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, humans)
 const gl = canvas.getContext('webgl2')!
 const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }
@@ -224,11 +226,13 @@ scene.resize(view, inferno)
 check('behind basalt needles', -114, -40, friendly, 'infantry', 6, empty)
 check('in front of basalt needles', -114, -20, null, 'archer', 12, empty)
 const humanGate = pixel(empty, 0, 0, 18)
+scene.setSheet(demons)
 scene.resize(view, { ...inferno, race: 'demons' })
 const hellgate = pixel(empty, 0, 0, 18)
 if (hellgate[3] !== 255 || hellgate.join() === humanGate.join()) failures.push('Missing demon keep')
 check('behind Hellgate', 0, -30, friendly, 'infantry', 6, empty)
 check('in front of Hellgate', 0, 15, null, 'infantry', 6, empty)
+scene.setSheet(humans)
 scene.resize(view, { ...inferno, race: 'humans' })
 if (pixel(empty, 0, 0, 18).join() !== humanGate.join()) failures.push('Human keep did not return')
 

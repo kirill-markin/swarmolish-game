@@ -6,7 +6,7 @@ import type { Tool } from '../world.ts'
 const digits = '1234567890'
 const eraser = { id: 'eraser', name: 'Eraser', effect: 'Drag to remove your troops.' }
 
-export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undefined) => void) {
+export function bindHotbar(sheet: ImageBitmap, select: (tool: Tool | undefined) => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const eraserIcon = bar.querySelector('#eraser svg')!
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)

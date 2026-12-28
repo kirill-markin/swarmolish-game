@@ -4,7 +4,7 @@ import { horn } from './crests.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 
 // Replace sandstone and timber with basalt. Preserve lamps and the green hospital markings.
-export function basalt(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+export function basalt(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   const block = ctx.getImageData(x, y, w, h)
   const data = block.data
   for (let i = 0; i < data.length; i += 4) {
@@ -49,7 +49,7 @@ function furnace({ box, oval }: Brush, x: number, y: number, r: number) {
 }
 
 // Add the silhouette before cutting the damage frames so broken roofs lose their horns too.
-export function hellworks(kind: BuildingKind, source: HTMLCanvasElement) {
+export function hellworks(kind: BuildingKind, source: OffscreenCanvas) {
   const tile = siteTile()
   const { ctx, box, line, oval } = tile
   ctx.drawImage(source, -site.x, -site.y)

@@ -35,7 +35,7 @@ function describe({ reward, rank, limit }: TreeNode) {
 
 export function showTree(
   expedition: Readonly<{ destination: Location, start: () => void }> | undefined,
-  race: Race, rewards: Rewards, points: number, sheet: HTMLCanvasElement,
+  race: Race, rewards: Rewards, points: number, sheet: ImageBitmap,
   savePurchase: (faction: Race, purchased: Rewards, balance: number) => void,
 ) {
   destination.hidden = !expedition

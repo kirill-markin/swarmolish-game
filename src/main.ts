@@ -132,7 +132,7 @@ const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 const worldMap = lazy('world map', async () => {
   const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom, owned, progress.playerColor, train)
+  map = bindCampaign(kingdom, owned, progress.playerColor, train, report)
   return map
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))

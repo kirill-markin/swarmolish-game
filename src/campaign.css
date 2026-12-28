@@ -26,6 +26,9 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+.kingdom-dashes { stroke-dasharray: calc(14px * var(--pin)) calc(7.5px * var(--pin)); }
+.kingdom-dashes path:first-child { stroke-width: calc(5.6px * var(--pin)); }
+.kingdom-dashes path:last-child { stroke-width: calc(3px * var(--pin)); }
 #settlements .location {
   position: absolute;
   display: grid;
@@ -71,8 +74,8 @@
 }
 .location span span { padding: 0 4px; }
 .remote:not(:hover) span span, .overview .captured:not(:hover) span span { display: none; }
-.captured strong { background: #196e65; }
-.captured > span { color: #80ffe2; }
+.captured strong { background: #4a3544; color: var(--player-color); }
+.captured > span { color: var(--player-color); }
 #settlements .reachable { cursor: pointer; z-index: 1; }
 .reachable canvas { width: 48px; filter: drop-shadow(0 0 3px #fff3ae); }
 .reachable > span {

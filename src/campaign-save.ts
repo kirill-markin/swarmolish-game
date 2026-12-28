@@ -1,3 +1,4 @@
+import { defaultPlayerColor, type PlayerColor } from './content/player-color.ts'
 import type { Race } from './content/races.ts'
 import { unit } from './content/units.ts'
 import type { Location } from './generation/campaign.ts'
@@ -10,6 +11,7 @@ export type CampaignProgress = Readonly<{
   points: number
   rewards: Rewards
   race: Race | null
+  playerColor: PlayerColor
   owned: readonly Settlement[]
   lastVictory: Settlement | null
   battle: Settlement | null
@@ -47,7 +49,10 @@ export class CampaignConflict extends Error {}
 export class InvalidCampaignSave extends Error {}
 
 export function freshCampaign(seed: number, lineDrawn: boolean): CampaignProgress {
-  return { seed, points: 0, rewards: [], race: null, owned: [], lastVictory: null, battle: { col: 0, row: 0 }, lineDrawn }
+  return {
+    seed, points: 0, rewards: [], race: null, playerColor: defaultPlayerColor,
+    owned: [], lastVictory: null, battle: { col: 0, row: 0 }, lineDrawn,
+  }
 }
 
 function newRun(progress: CampaignProgress): Save {
@@ -79,6 +84,12 @@ function settlement(value: unknown): Settlement {
   const limit = 2 ** 24 - 1
   if (!object(value) || !whole(value.col, -limit, limit) || !whole(value.row, -limit, limit)) invalidSave()
   return { col: value.col, row: value.row }
+}
+
+function playerColor(value: unknown): PlayerColor {
+  if (value === undefined) return defaultPlayerColor
+  if (typeof value !== 'string' || value.length !== 7 || !/^#[0-9a-f]{6}$/i.test(value)) invalidSave()
+  return value as PlayerColor
 }
 
 function availableReward(node: TreeNode, value: Record<string, unknown>): Reward | undefined {
@@ -133,7 +144,7 @@ function decode(value: unknown): Save {
     points: legacy && captured.has('0,0') && !rewards.length ? Math.min(Number.MAX_SAFE_INTEGER, points + upgradeCost) : points,
     // V1 initialized Humans at the capital before the player took any action.
     race: legacy && race === 'humans' && revision === 0 && opening && !lineDrawn ? null : race,
-    owned, lastVictory, battle, lineDrawn, rewards,
+    playerColor: playerColor(value.playerColor), owned, lastVictory, battle, lineDrawn, rewards,
   }
 }
 

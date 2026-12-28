@@ -1,3 +1,4 @@
+import type { PlayerColor } from '../content/player-color.ts'
 import type { Location } from '../generation/campaign.ts'
 import { demonSettlement, embers } from './atlas-demon.ts'
 import { humanSettlement, humanStyles } from './atlas-human.ts'
@@ -10,9 +11,9 @@ const footprints: Record<Location['kind'], number> = {
 }
 const icons = new Map<string, OffscreenCanvas>()
 
-export function marker({ kind, race, seed }: Location, cleared: boolean) {
+export function marker({ kind, race, seed }: Location, color: PlayerColor | undefined) {
   const variant = seed & 1
-  const key = [kind, race, variant, cleared].join(':')
+  const key = [kind, race, variant, color].join(':')
   let icon = icons.get(key)
   if (!icon) {
     const tile = pixels(width, height)
@@ -24,13 +25,19 @@ export function marker({ kind, race, seed }: Location, cleared: boolean) {
     if (race === 'humans') humanSettlement(tile, kind, humanStyles[variant])
     else demonSettlement(tile, kind, embers[variant])
     tile.ctx.restore()
-    if (cleared) {
-      const x = Math.min(48, 28 + radius - 1)
-      tile.box(x - 1, 38, 3, 11, ink)
-      tile.box(x, 38, 1, 10, '#eacc9c')
-      tile.box(x + 1, 38, 6, 5, ink)
-      tile.box(x + 1, 39, 5, 3, '#39c896')
-      tile.box(x + 1, 39, 4, 1, '#aaf6c5')
+    if (color) {
+      const x = Math.round(28 + radius * .55)
+      const y = kind === 'Farmstead' ? 19 : Math.round(36 - radius * .55)
+      tile.box(x - 1, y - 2, 3, 48 - y, ink)
+      tile.box(x, y - 1, 1, 46 - y, '#eacc9c')
+      tile.box(x + 1, y, 13, 3, ink)
+      tile.box(x + 1, y + 3, 10, 3, ink)
+      tile.box(x + 1, y + 6, 13, 3, ink)
+      tile.box(x + 1, y + 1, 11, 2, color)
+      tile.box(x + 1, y + 3, 8, 3, color)
+      tile.box(x + 1, y + 6, 11, 2, color)
+      tile.box(x + 5, y + 4, 3, 1, ink)
+      tile.box(x + 6, y + 3, 1, 3, ink)
     }
     icon = tile.canvas
     icons.set(key, icon)

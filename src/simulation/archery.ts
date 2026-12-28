@@ -1,5 +1,5 @@
-import { bolt, rampartHeight, type Garrison } from '../content/buildings.ts'
-import { radius, siteSpec, type Bolt, type Level, type Point } from '../world.ts'
+import { bolt, type Garrison } from '../content/buildings.ts'
+import { fortSpec, radius, siteSpec, type Bolt, type Level, type Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 
 type Post = Point & { garrison: Garrison, height: number, alive: () => boolean, ready: number }
@@ -13,10 +13,16 @@ export function createArchery(level: Level, hp: readonly number[], wallHp: reado
     posts.push({ x: point.x, y: point.y, garrison, height, alive, ready: 1 + posts.length * 11 % garrison.reloadTicks })
   }
   for (const [i, building] of [...level.buildings, ...level.towers].entries()) {
-    man(building, building.garrison, siteSpec(level, i).height, () => hp[i] > 0)
+    const spec = siteSpec(level, i)
+    const garrison = building.buildingId !== undefined && !('garrison' in building) ? spec.garrison : building.garrison
+    man(building, garrison, spec.height, () => hp[i] > 0)
   }
-  for (const [i, wall] of (level.fort?.walls ?? []).entries()) {
-    man(wall, level.fort!.garrison, rampartHeight, () => wallHp[i] > 0)
+  if (level.fort) {
+    const { fort } = level
+    const rampart = fortSpec(level.race, fort, 'rampart')
+    fortSpec(level.race, fort, 'gate')
+    const garrison = fort.buildingIds !== undefined && !('garrison' in fort) ? rampart.garrison : fort.garrison
+    for (const [i, wall] of fort.walls.entries()) man(wall, garrison, rampart.height, () => wallHp[i] > 0)
   }
 
   function advance(tick: number, units: Float32Array, hurt: (i: number, damage: number) => void): void {

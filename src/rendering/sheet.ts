@@ -1,15 +1,12 @@
+import type { Race } from '../content/races.ts'
 import { blast } from './abilities.ts'
-import type { Outpost, Stronghold } from '../content/buildings.ts'
+import { siteRecipes, type SiteRecipe } from '../content/building-art.ts'
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import { reach, towerY } from './bombard.ts'
 import { towerFrames } from './damage.ts'
 import { vanishBottom, vanishTop } from './vanish.ts'
 
-export type SiteKind = Outpost | Exclude<Stronghold, 'keep'>
-export const siteKinds = [
-  'hut', 'manor', 'abbey', 'house', 'mill', 'watchtower', 'barracks', 'hospital', 'workshop', 'arsenal',
-  'stables', 'aviary', 'menagerie', 'bombard',
-] as const satisfies readonly (SiteKind | 'bombard')[]
+export type OutpostRecipe = Exclude<SiteRecipe, 'bombard'>
 
 // Each variant has an intact frame, five collapse frames and three damage stages.
 export const siteDamageX = towerFrames * 144
@@ -20,14 +17,14 @@ export const damageY = Math.max(vanishBottom, towerY + reach.size)
 const upperRows = Math.floor(damageY / siteHeight)
 const outerRows = Math.floor(vanishTop / siteHeight)
 
-export function siteFrames(kind: typeof siteKinds[number], recipe: MaterialRecipe) {
-  const index = siteKinds.indexOf(kind) * materialRecipes.length + materialRecipes.indexOf(recipe)
+export function siteFrames(kind: SiteRecipe, recipe: MaterialRecipe) {
+  const index = siteRecipes.indexOf(kind) * materialRecipes.length + materialRecipes.indexOf(recipe)
   if (index < upperRows) return { u: siteWidth, v: index * siteHeight }
   if (index < upperRows + outerRows) return { u: 2 * siteWidth, v: (index - upperRows) * siteHeight }
   const row = index - upperRows - outerRows
   return { u: row % 3 * siteWidth, v: damageY + siteHeight * (1 + Math.floor(row / 3)) }
 }
-const lowerRows = Math.ceil((siteKinds.length * materialRecipes.length - upperRows - outerRows) / 3)
+const lowerRows = Math.ceil((siteRecipes.length * materialRecipes.length - upperRows - outerRows) / 3)
 export const abilityY = damageY + siteHeight * (1 + lowerRows)
 export const landscapeY = abilityY + blast.size
 
@@ -35,6 +32,10 @@ export const landscapeY = abilityY + blast.size
 const extrasX = 1376
 export const arrival = { u: extrasX, v: damageY, size: 80, frames: 6 }
 export const sailTiles = { u: arrival.u + arrival.size * arrival.frames, v: damageY, size: 80, frames: 6 }
+export function siteSails(recipe: SiteRecipe | 'keep', race: Race): typeof sailTiles | undefined {
+  return recipe === 'mill' && race === 'humans' ? sailTiles : undefined
+}
+
 export const smoke = { u: sailTiles.u + sailTiles.size * sailTiles.frames, v: damageY, size: 24, height: 40, frames: 6 }
 export const boltTiles = { u: extrasX, v: damageY + 82, size: 16 }
 export const badges = ['barracks', 'hospital', 'workshop', 'arsenal', 'watchtower', 'house'] as const

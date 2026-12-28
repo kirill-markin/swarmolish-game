@@ -126,7 +126,7 @@ export function battleRoads(level: Level, bearings: readonly Point[] | undefined
       paths.push(...join(front(tower, buildings.length + i), [...trail, ...paths], pathWidth + 1))
       continue
     }
-    const door = recruitDoor(tower, postRadius(reserve.creature))
+    const door = recruitDoor(level.race, tower, postRadius(reserve.creature))
     paths.push(...join({ x: reserve.x, y: reserve.y }, [...trail, ...paths], pathWidth + 1), ...straight(door, reserve))
   }
 

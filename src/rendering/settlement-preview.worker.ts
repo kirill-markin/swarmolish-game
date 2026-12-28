@@ -9,8 +9,8 @@ import { ridgeX } from './landscape.ts'
 import { approachRadius, paintPreviewFrame } from './preview-frame.ts'
 import { previewCoverage, previewRoads, previewScale } from './preview-surroundings.ts'
 import { gateHeight, rampartFrames, sideBase, wallBase, wallTile } from './rampart.ts'
-import { landscapeY, sailTiles, siteFrames } from './sheet.ts'
-import { shade, type Shadow } from './shadows.ts'
+import { landscapeY, siteFrames, siteSails } from './sheet.ts'
+import { shade, siteShadow, type Shadow } from './shadows.ts'
 import { keepFrames } from './soldier.ts'
 
 let world: ReturnType<typeof createKingdom>
@@ -48,8 +48,8 @@ function paintLocal(site: Location, sheet: ImageBitmap) {
   }
   const { buildings, towers, fort } = level
   if (fort) {
-    const wall = rampartFrames(materialFor(fortMaterial(fort, 'rampart')).art)
-    const gate = rampartFrames(materialFor(fortMaterial(fort, 'gate')).art)
+    const wall = rampartFrames(materialFor(fortMaterial(level.race, fort, 'rampart')).art)
+    const gate = rampartFrames(materialFor(fortMaterial(level.race, fort, 'gate')).art)
     for (const { x, y, vertical } of fort.walls) {
       const at = row(y)
       shadow(x, at, vertical ? shade.side : shade.wall)
@@ -63,17 +63,15 @@ function paintLocal(site: Location, sheet: ImageBitmap) {
     add(sheet, gate.u, gate.gate, wallTile, gateHeight, x - 32, at - 40, at + wallBase)
   }
   for (const [index, { x, y }] of [...buildings, ...towers].entries()) {
-    const tower = index >= buildings.length
-    const kind = tower ? towers[index - buildings.length].kind ?? 'bombard' : buildings[index].kind ?? 'keep'
+    const { art: recipe, radius } = siteSpec(level, index)
     const { art } = materialFor(siteMaterial(level, index))
-    const { u, v } = kind === 'keep' ? keepFrames(art) : siteFrames(kind, art)
+    const { u, v } = recipe === 'keep' ? keepFrames(art) : siteFrames(recipe, art)
     const at = row(y)
-    const { radius } = siteSpec(level, index)
-    shadow(x, at, kind === 'keep' ? shade.keep : kind === 'bombard' ? shade.tower
-      : radius >= 30 ? shade.hall : radius >= 25 ? shade.outpost : shade.tower)
+    shadow(x, at, siteShadow(recipe, radius))
     add(sheet, u, v, 144, 152, x - 72, at - 115, at + 8)
-    if (kind === 'mill' && level.race === 'humans') {
-      const { u, v, size } = sailTiles
+    const sails = siteSails(recipe, level.race)
+    if (sails) {
+      const { u, v, size } = sails
       add(sheet, u, v, size, size, x - size / 2, at - 44 - size / 2, at + 8)
     }
   }

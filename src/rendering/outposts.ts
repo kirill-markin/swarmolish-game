@@ -1,3 +1,4 @@
+import { siteRecipes } from '../content/building-art.ts'
 import { materialRecipes, type MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { aviary, cauldron, menagerie, stables } from './producers.ts'
@@ -8,16 +9,16 @@ import { arsenal, barracks, hospital, workshop } from './garrison.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import { directions } from './troop.ts'
 import {
-  arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, sailTiles, siteDamageX, siteFrames, siteKinds, smoke,
-  type Badge, type SiteKind,
+  arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, sailTiles, siteDamageX, siteFrames, smoke,
+  type Badge, type OutpostRecipe,
 } from './sheet.ts'
 import { abbey, house, hut, manor, mill, paintSails, watchtower } from './village.ts'
 
-const painters: Record<SiteKind, (material: Material, race: Race) => OffscreenCanvas> = {
+const painters: Record<OutpostRecipe, (material: Material, race: Race) => OffscreenCanvas> = {
   hut, house, mill: (material, race) => race === 'demons' ? cauldron(material) : mill(material),
   manor, abbey, watchtower, barracks, hospital, workshop, arsenal, stables, aviary, menagerie,
 }
-const rubble: Record<SiteKind, readonly string[]> = {
+const rubble: Record<OutpostRecipe, readonly string[]> = {
   hut: ['#d6a066', '#efbd55', '#a8683f', '#8a5537'],
   house: ['#ffe9bd', '#e4483c', '#a8683f', '#b52e3a'],
   mill: ['#fff0ca', '#a8643c', '#e2bd92', '#a38283'],
@@ -33,7 +34,7 @@ const rubble: Record<SiteKind, readonly string[]> = {
   menagerie: ['#9e7d72', '#ac6a43', '#c99a60', '#543b4b'],
 }
 // Chimney tops, relative to the ground point.
-export const chimneys: Partial<Record<SiteKind, readonly (readonly [number, number])[]>> = {
+export const chimneys: Partial<Record<OutpostRecipe, readonly (readonly [number, number])[]>> = {
   hut: [[18, -49]], house: [[18, -50]], manor: [[-8, -75], [32, -70]],
   barracks: [[25, -55]], hospital: [[26, -57]], workshop: [[20, -59]],
 }
@@ -111,7 +112,7 @@ function cave(tile: Brush, from: number, to: number, depth: number) {
 
 export function paintOutposts(brush: Brush, race: Race) {
   const { ctx } = brush
-  for (const kind of siteKinds) {
+  for (const kind of siteRecipes) {
     if (kind === 'bombard') continue
     for (const material of materialRecipes) {
       const { u, v } = siteFrames(kind, material)

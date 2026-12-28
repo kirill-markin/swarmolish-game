@@ -1,15 +1,14 @@
 import type { Biome } from '../content/biomes.ts'
-import { fortifications, outpostSpec, outposts, recruitAt, strongholds, type Outpost, type Stronghold } from '../content/buildings.ts'
+import { buildingCatalogs, recruitAt, standingRecruitAt, type OutpostJob, type OutpostSpec, type StrongholdSpec } from '../content/buildings.ts'
 import { materialAt, materialFor, type MaterialId } from '../content/materials.ts'
 import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
 import { unitCatalogs, type Power, type PowerList } from '../content/units.ts'
 import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
-import { supportRange } from '../simulation/support.ts'
-import { keepOverhang, projection, radius, siteSpec, towerRadius, type Building, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { keepOverhang, projection, radius, siteSpec, towerSpec, type Building, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { tile } from '../terrain.ts'
-import { outskirts } from './outskirts.ts'
+import { hasSupportTarget, outskirts } from './outskirts.ts'
 import { recruitPost } from './recruits.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
@@ -17,7 +16,7 @@ import { resolveSettings } from './dimensions.ts'
 
 type Roll = ReturnType<typeof random>
 type Settings = ReturnType<typeof resolveSettings>
-type Support = Extract<Outpost, 'barracks' | 'workshop' | 'arsenal'>
+type SupportJob = Extract<OutpostJob, 'barracks' | 'workshop' | 'arsenal'>
 
 function offsets(variation: number, roll: Roll) {
   return (min: number, max: number) => {
@@ -50,30 +49,44 @@ function layout({ count, size, variation, wallHp, moat, health, supportCount, gu
   return { width, height, rows, buildings }
 }
 
-function supports(number: number, { count, guardCount, supportCount }: Settings, roll: Roll): Support[] {
+function supports(number: number, { count, guardCount, supportCount }: Settings, roll: Roll): SupportJob[] {
   if (!supportCount) return []
   if (number === 8) return ['barracks']
   if (number === 9) return ['workshop']
   if (number === 10) return ['arsenal', roll(2) ? 'barracks' : 'workshop']
-  const choices: Support[] = ['workshop']
+  const choices: SupportJob[] = ['workshop']
   if (guardCount > 1) choices.push('barracks')
   if (guardCount > count) choices.push('arsenal')
   return Array.from({ length: supportCount }, () => choices.splice(roll(choices.length), 1)[0])
 }
 
-function sites(rows: readonly number[], bombardCount: number, kinds: readonly Support[], start: number, roll: Roll): Tower[] {
-  // The first double-guarded keep always has an inward post in arsenal range.
-  const arsenal = kinds.indexOf('arsenal')
-  const first = arsenal < 0 ? roll(rows.length) : Math.floor(start / 2)
-  const slots = kinds.map((_, i) => rows[(first + i) % rows.length])
-  if (arsenal === 1) slots.reverse()
-  const support = kinds.map((kind, i) => ({
-    kind, x: 0, y: slots[i] + 64 + roll(9), maxHp: outposts[kind].maxHp,
-  }))
-  const battery = rows.slice(0, bombardCount).map(row => {
+function choose<T>(choices: readonly [T, ...T[]], roll: Roll): T
+function choose<T>(choices: readonly T[], roll: Roll): T | undefined
+function choose<T>(choices: readonly T[], roll: Roll): T | undefined {
+  return choices.length > 1 ? choices[roll(choices.length)] : choices[0]
+}
+
+function preferredFirst(specs: readonly OutpostSpec[], roll: Roll): readonly OutpostSpec[] {
+  if (specs.length < 2) return specs
+  const preferred = choose(specs, roll)!
+  return [preferred, ...specs.filter(spec => spec !== preferred)]
+}
+
+type CentralSite = Point & { choices: readonly OutpostSpec[] }
+
+function sites(rows: readonly number[], bombardCount: number, batteryChoices: readonly OutpostSpec[],
+  choices: readonly (readonly OutpostSpec[])[], start: number, roll: Roll): CentralSite[] {
+  // The first double-guarded keep always has an inward post in recovery range.
+  const recovery = choices.findIndex(([spec]) => spec.support?.kind === 'recovery')
+  const first = recovery < 0 ? roll(rows.length) : Math.floor(start / 2)
+  const slots = choices.map((_, i) => rows[(first + i) % rows.length])
+  if (recovery === 1) slots.reverse()
+  const support = choices.map((choices, i) => ({ choices, x: 0, y: slots[i] + 64 + roll(9) }))
+  const battery = batteryChoices.length ? rows.slice(0, bombardCount).map(row => {
+    const choices = preferredFirst(batteryChoices, roll)
     const offset = slots.includes(row) ? -96 + roll(13) : roll(49) - 24
-    return { x: 0, y: row + offset, maxHp: outposts.bombard.maxHp }
-  })
+    return { choices, x: 0, y: row + offset }
+  }) : []
   return [...battery, ...support]
 }
 
@@ -83,24 +96,24 @@ function tuneStrike(powers: PowerList, strike: Extract<Power, { shape: 'forwardC
   return [first === strike ? tuned : first, ...others.map(power => power === strike ? tuned : power)]
 }
 
-function posts(race: Race, number: number, buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, roll: Roll): GuardHome[] {
+function posts(race: Race, number: number, buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, rangedPosts: readonly OutpostSpec[], roll: Roll): GuardHome[] {
   const { guardCount, guardHp, damage, strikeRadius, guardVariation } = settings
   if (!guardCount) return []
   const ranks: Tier[] = number === 2 ? [0] : number < 5 ? [1] : [2, 1, 0]
   const between = offsets(guardVariation, roll)
   const sides = buildings.map(() => roll(2) ? 1 : -1)
-  const reserveFor = towers.findIndex(t => t.kind === 'barracks')
+  const standing = towers.map(t => standingRecruitAt(towerSpec(race, t), number, race))
+  const reserveFor = standing.findIndex(recruit => recruit !== undefined)
+  const recruit = standing[reserveFor]
   return Array.from({ length: guardCount }, (_, i) => {
-    const reserve = reserveFor >= 0 && i === guardCount - 1
     const tier = ranks[i % ranks.length]
-    if (reserve) {
-      const barracks = towers[reserveFor]
-      const recruit = recruitAt(barracks.kind, number, race)
-      if (recruit === undefined) throw new RangeError(`No ${race} recruit for barracks at difficulty ${number}`)
+    if (recruit !== undefined && i === guardCount - 1) {
+      const producer = towers[reserveFor]
       const side = fort ? -Math.sign(buildings[fort.keep].x) : (roll(2) ? 1 : -1)
-      return { x: barracks.x + side * 48, y: barracks.y + 100, creature: settlementUnit(race, recruit), reserveFor }
+      return { x: producer.x + side * 48, y: producer.y + 100, creature: settlementUnit(race, recruit), reserveFor }
     }
-    const ranged = number >= 11 && i % 3 === 2 ? recruitAt('watchtower', number, race) : undefined
+    const rangedPost = number >= 11 && i % 3 === 2 ? choose(rangedPosts, roll) : undefined
+    const ranged = rangedPost && recruitAt(rangedPost, number, race)
     const creature = settlementUnit(race, ranged ?? unitCatalogs[race].guards[tier])
     const strike = ranged === undefined && creature.powers.find(power => power.shape === 'forwardCircle')
     const trained = strike ? {
@@ -119,16 +132,31 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
   })
 }
 
-function validate({ width, height, buildings, towers, guards, fort }: Level): void {
+function invalidGuard(guard: GuardHome, message: string): number {
+  if (guard.reserveFor !== undefined) return guard.reserveFor
+  throw new RangeError(message)
+}
+
+type CentralConflict = [later: number, earlier: number]
+
+function towerClearance(radiusA: number, radiusB: number): number {
+  return radiusA + 6 * radius + radiusB + 6 * radius
+}
+
+function validateCentralLayout(level: Level): number | CentralConflict | undefined {
+  const { width, height, buildings, towers, guards, fort } = level
   if (!(width > 0 && width <= 680 && height > 0 && height <= 780 && buildings.length >= 1 && buildings.length <= 4)) {
     throw new RangeError(`Invalid defense layout: ${width} × ${height} with ${buildings.length} keeps`)
   }
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
-  const clearance = towerRadius + 6 * radius
+  const strongholds = Object.values(buildingCatalogs[level.race].strongholds).flat()
+  const keepRadius = Math.max(...strongholds.map(spec => spec.radius))
+  const keepRoof = Math.max(...strongholds.map(spec => spec.height))
+  const clearance = keepRadius + 6 * radius
   for (const [i, { x, y }] of buildings.entries()) {
     const edgeX = width / 2 - Math.abs(x)
     const edgeY = height / 2 - Math.abs(y)
-    if (!(edgeX >= Math.max(clearance, 72) && edgeY >= clearance && edgeY * projection + keepOverhang >= 115 + 16)) {
+    if (!(edgeX >= Math.max(clearance, 72) && edgeY >= clearance && edgeY * projection + keepOverhang >= keepRoof + 16)) {
       throw new RangeError(`Keep ${i} at (${x}, ${y}) lacks map clearance`)
     }
     for (let j = 0; j < i; j++) {
@@ -140,24 +168,18 @@ function validate({ width, height, buildings, towers, guards, fort }: Level): vo
     }
   }
   for (const [i, t] of towers.entries()) {
-    const space = siteSpec({ buildings, towers }, buildings.length + i).radius + 6 * radius
+    const spec = towerSpec(level.race, t)
+    const space = spec.radius + 6 * radius
     if (width / 2 - Math.abs(t.x) < space || height / 2 - Math.abs(t.y) < 80
-      || buildings.some(b => Math.hypot(b.x - t.x, b.y - t.y) < towerRadius + space)
+      || buildings.some(b => Math.hypot(b.x - t.x, b.y - t.y) < keepRadius + space)
       || guards.some(g => Math.hypot(g.x - t.x, g.y - t.y) < g.creature.body.radius + space)
-      || towers.slice(0, i).some((other, j) => Math.hypot(other.x - t.x, other.y - t.y)
-        < space + siteSpec({ buildings, towers }, buildings.length + j).radius + 6 * radius)
       || fort?.walls.some(w => overlaps(w, t.x, t.y, space))
       || (moat && overlapsWater(moat, t.x, t.y, space))) {
-      throw new RangeError(`Tower ${i} lacks attack space`)
+      return i
     }
-    const inRange = (p: Point) => Math.hypot(p.x - t.x, p.y - t.y) <= supportRange
-    if (t.kind === 'workshop' && !buildings.some(inRange)) throw new RangeError(`Workshop ${i} cannot repair a keep`)
-    if (t.kind === 'arsenal' && !guards.some(g => g.reserveFor === undefined && inRange(g))) {
-      throw new RangeError(`Arsenal ${i} has no active guard in range`)
-    }
-    if (t.kind === 'barracks' && guards.filter(g => g.reserveFor === i).length !== 1) {
-      throw new RangeError(`Barracks ${i} needs one reserve post`)
-    }
+    const earlier = towers.findIndex((other, j) => j < i && Math.hypot(other.x - t.x, other.y - t.y)
+      < towerClearance(spec.radius, siteSpec(level, buildings.length + j).radius))
+    if (earlier >= 0) return [i, earlier]
   }
   if (fort) {
     const center = buildings[fort.keep]
@@ -168,33 +190,89 @@ function validate({ width, height, buildings, towers, guards, fort }: Level): vo
       throw new RangeError('Fort requires a clear gate and drawing space on every side')
     }
   }
-  for (const [i, { x, y, creature }] of guards.entries()) {
+  for (const [i, guard] of guards.entries()) {
+    const { x, y, creature } = guard
     if (fort?.walls.some(w => overlaps(w, x, y, creature.body.radius))
       || (moat && overlapsWater(moat, x, y, creature.body.radius))) {
-      throw new RangeError(`Guard ${i} overlaps a wall or water`)
+      return invalidGuard(guard, `Guard ${i} overlaps a wall or water`)
     }
     const space = creature.body.radius + 6 * radius
     const edgeX = width / 2 - Math.abs(x)
     const edgeY = height / 2 - Math.abs(y)
     if (!(edgeX >= space && edgeY >= space && edgeY * projection + keepOverhang >= creature.appearance.height + 16)) {
-      throw new RangeError(`Guard ${i} at (${x}, ${y}) lacks map clearance`)
+      return invalidGuard(guard, `Guard ${i} at (${x}, ${y}) lacks map clearance`)
     }
     for (const b of buildings) {
-      if (Math.hypot(b.x - x, b.y - y) < towerRadius + space) throw new RangeError(`Guard ${i} crowds a keep`)
+      if (Math.hypot(b.x - x, b.y - y) < keepRadius + space) return invalidGuard(guard, `Guard ${i} crowds a keep`)
     }
     for (let j = 0; j < i; j++) {
       const other = guards[j]
       if (Math.hypot(other.x - x, other.y - y) < other.creature.body.radius + space) {
-        throw new RangeError(`Guards ${i} and ${j} lack surrounding space`)
+        return invalidGuard(guard, `Guards ${i} and ${j} lack surrounding space`)
       }
     }
   }
 }
 
-function strongholdFor(number: number, main: boolean, roll: Roll): Stronghold {
-  if (number < 3) return 'hut'
-  if (number < 5) return 'manor'
-  return main ? 'keep' : (['manor', 'abbey', 'keep'] as const)[roll(3)]
+function placeCentralReserves(level: Level): Level | number {
+  const guards = [...level.guards]
+  const placed = { ...level, guards }
+  for (const [i, tower] of level.towers.entries()) {
+    const spec = towerSpec(level.race, tower)
+    if (recruitAt(spec, level.number, level.race) === undefined || guards.some(guard => guard.reserveFor === i)) continue
+    const reserve = recruitPost(placed, tower, i)
+    if (!reserve) return i
+    guards.push(reserve)
+  }
+  for (const [i, tower] of level.towers.entries()) {
+    if (!hasSupportTarget(placed, tower, towerSpec(level.race, tower), undefined)) return i
+  }
+  return placed
+}
+
+function retryCentralPair(plots: CentralSite[], [later, earlier]: CentralConflict): void {
+  const site = plots[later], neighbor = plots[earlier]
+  const distance = Math.hypot(site.x - neighbor.x, site.y - neighbor.y)
+  // Keep the later site's preferred recipe when an earlier alternative clears the lane.
+  for (const [index, spec] of site.choices.entries()) {
+    const match = neighbor.choices.findIndex(other => distance >= towerClearance(spec.radius, other.radius))
+    if (match < 0) continue
+    plots[later] = { ...site, choices: site.choices.slice(index) }
+    plots[earlier] = { ...neighbor, choices: neighbor.choices.slice(match) }
+    return
+  }
+  plots.splice(later, 1)
+}
+
+function centralLayout(floor: Omit<Level, 'towers' | 'guards'>, sites: readonly CentralSite[], start: number, settings: Settings,
+  rangedPosts: readonly OutpostSpec[], roll: Roll): Level {
+  // A different producer can change the standing guard assignment. Reuse the post draws for that slot layout.
+  const plots = [...sites]
+  const draws: number[] = []
+  const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
+  const width = settings.count === 1 ? 768 : align(floor.width + 432)
+  const height = settings.count === 1 ? 528 : align(floor.height + 240)
+  for (;;) {
+    const towers = plots.map(({ x, y, choices: [spec] }) => ({ x, y, buildingId: spec.contentId, maxHp: spec.maxHp }))
+    let cursor = 0
+    const guards = posts(floor.race, floor.number, floor.buildings, towers, floor.fort, start, settings, rangedPosts, range => {
+      const draw = draws[cursor] ?? roll(2 ** 32)
+      draws[cursor++] = draw
+      return Math.floor(draw / 2 ** 32 * range)
+    })
+    const bounds = { ...floor, towers, guards }
+    const result = validateCentralLayout(bounds) ?? placeCentralReserves({ ...bounds, width, height })
+    if (Array.isArray(result)) {
+      retryCentralPair(plots, result)
+      continue
+    }
+    if (typeof result !== 'number') return result
+    const failed = result
+    const plot = plots[failed]
+    const remaining = plot.choices.slice(1)
+    if (remaining.length) plots[failed] = { ...plot, choices: remaining }
+    else plots.splice(failed, 1)
+  }
 }
 
 function materialHp(hits: number, material: MaterialId): number {
@@ -206,10 +284,9 @@ function materialHp(hits: number, material: MaterialId): number {
   return hp
 }
 
-function settle({ x, y, hits }: Point & { hits: number }, kind: Stronghold, number: number): Building {
-  const spec = strongholds[kind]
+function settle({ x, y, hits }: Point & { hits: number }, spec: StrongholdSpec, number: number): Building {
   const material = materialAt(spec.materialSchedule, number)
-  return { x, y, maxHp: materialHp(hits * spec.durability, material), kind, garrison: spec.garrison, material }
+  return { x, y, maxHp: materialHp(hits * spec.durability, material), buildingId: spec.contentId, garrison: spec.garrison, material }
 }
 
 type Setting = Readonly<{ race: Race, biome: Biome, bearings?: readonly Point[] }>
@@ -231,60 +308,63 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   if (seed !== (seed >>> 0)) throw new RangeError(`Expected an unsigned 32-bit run seed, got ${seed}`)
   if (!Number.isSafeInteger(number) || number < 1) throw new RangeError(`Expected a positive level number, got ${number}`)
   const roll = random(seed ^ Math.imul(number, 0x9e3779b9) ^ Math.floor(number / 2 ** 32))
-  const settings = resolveSettings(number, roll)
+  const { race, biome, bearings } = setting ?? settingFor(seed, number)
+  const { strongholds, outposts, fortifications } = buildingCatalogs[race]
+  const difficulty = resolveSettings(number, roll)
+  const settings = fortifications ? difficulty : { ...difficulty, wallHp: 0, moat: 0 }
   const { count, wallHp, bombardCount } = settings
   const { width, height, rows, buildings: plots } = layout(settings, roll)
   const start = roll(count)
+  const secondary = [strongholds.manor, ...(strongholds.abbey.length ? [strongholds.abbey] : []), strongholds.keep]
   const buildings = plots.map((plot, i) => {
-    const kind = strongholdFor(number, i === start, roll)
+    const choices = number < 3 ? strongholds.hut : number < 5 ? strongholds.manor
+      : i === start ? strongholds.keep : secondary[roll(secondary.length)]
     const village = number > 10 && number % 5 === 1 && i === (start + 1) % count
-    return settle(plot, village ? 'hut' : kind, number)
+    return settle(plot, choose(village ? strongholds.hut : choices, roll)!, number)
   })
   const gate = roll(2) ? span : -span
   const full = number === 10 || (number > 10 && roll(2))
   const dryLeft = number === 7 ? gate > 0 : roll(2)
   const moat = full ? 'full' : dryLeft ? 'left' : 'right'
-  const rampartMaterial = materialAt(fortifications.rampart.materialSchedule, number)
-  const fort: Level['fort'] = wallHp ? {
-    ...enclose(buildings[start], start, gate, materialHp(Math.floor(wallHp), rampartMaterial)),
-    ...(settings.moat && { moat }),
-    garrison: fortifications.rampart.garrison,
-    materials: { rampart: rampartMaterial, gate: materialAt(fortifications.gate.materialSchedule, number) },
-  } : undefined
-  const { race, biome, bearings } = setting ?? settingFor(seed, number)
-  const supportSites = supports(number, settings, roll).filter(kind => kind !== 'barracks' || recruitAt(kind, number, race) !== undefined)
-  const towers = sites(rows, bombardCount, supportSites, start, roll)
-  const guards = posts(race, number, buildings, towers, fort, start, settings, roll)
-  const layoutBounds = { seed, version: 14, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
-  validate(layoutBounds)
-  const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
-  const open = {
-    ...layoutBounds,
-    width: count === 1 ? 768 : align(width + 432),
-    height: count === 1 ? 528 : align(height + 240),
+  let fort: Level['fort']
+  if (wallHp && fortifications) {
+    const rampart = choose(fortifications.rampart, roll)
+    const gateSpec = choose(fortifications.gate, roll)
+    const rampartMaterial = materialAt(rampart.materialSchedule, number)
+    fort = {
+      ...enclose(buildings[start], start, gate, materialHp(Math.floor(wallHp), rampartMaterial)),
+      ...(settings.moat && { moat }),
+      garrison: rampart.garrison,
+      buildingIds: { rampart: rampart.contentId, gate: gateSpec.contentId },
+      materials: { rampart: rampartMaterial, gate: materialAt(gateSpec.materialSchedule, number) },
+    }
   }
-  for (const [i, tower] of towers.entries()) {
-    if (tower.kind === 'barracks' || recruitAt(tower.kind, number, race) === undefined) continue
-    const reserve = recruitPost(open, tower, i)
-    if (!reserve) throw new RangeError(`Tower ${i} at (${tower.x}, ${tower.y}) lacks a reserve post`)
-    guards.push(reserve)
-  }
-  const housing = Array.from({ length: settings.houseCount }, (): Outpost => roll(3) ? 'house' : 'mill')
+  const supportSites = supports(number, settings, roll)
+    .map(job => preferredFirst(outposts[job] ?? [], roll)).filter(choices => choices.length)
+  const central = sites(rows, bombardCount, outposts.bombard ?? [], supportSites, start, roll)
+  const floor = { seed, version: 14, number, race, biome, width, height, buildings, ...(fort && { fort }) }
+  const open = centralLayout(floor, central, start, settings, outposts.watchtower ?? [], roll)
+  const houses = outposts.house ?? []
+  const mills = outposts.mill ?? []
+  const housing = Array.from({ length: settings.houseCount }, () => {
+    const [preferred, alternate] = roll(3) ? [houses, mills] : [mills, houses]
+    return preferred.length ? [...preferredFirst(preferred, roll), ...alternate] : preferredFirst(alternate, roll)
+  })
   const district = random(seed ^ Math.imul(number, 0x4a2d9d65))
-  const specialist = (['menagerie', 'aviary', 'stables'] as const).find(kind =>
-    recruitAt(kind, number, race) !== undefined && district(outposts[kind].placementOdds) === 0)
-  const kinds: Outpost[] = [
-    ...(specialist && housing.length ? [specialist] : []),
-    ...Array<Outpost>(settings.watchCount).fill('watchtower'),
-    ...Array<Outpost>(settings.hospitalCount).fill('hospital'),
+  const specialist = Object.values(outposts).flat().find(spec =>
+    spec.placementOdds !== undefined && recruitAt(spec, number, race) !== undefined && district(spec.placementOdds) === 0)
+  const outskirtsSites = [
+    ...(specialist && housing.length ? [[specialist, ...housing[0]]] : []),
+    ...Array.from({ length: settings.watchCount }, () => preferredFirst(outposts.watchtower ?? [], roll)),
+    ...Array.from({ length: settings.hospitalCount }, () => preferredFirst(outposts.hospital ?? [], roll)),
     ...housing.slice(specialist ? 1 : 0),
-  ]
-  const placed = outskirts(open, kinds, start, roll)
+  ].filter(choices => choices.length)
+  const placed = outskirts(open, outskirtsSites, start, roll)
   const level = {
     ...open,
     guards: placed.guards,
     towers: placed.towers.map(tower => {
-      const spec = outpostSpec(tower.kind)
+      const spec = towerSpec(race, tower)
       const material = materialAt(spec.materialSchedule, number)
       return { ...tower, maxHp: materialHp(tower.maxHp / baseDamage, material), garrison: spec.garrison, material }
     }),

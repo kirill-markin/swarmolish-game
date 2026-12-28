@@ -1,7 +1,6 @@
 import { createArchery } from './archery.ts'
 import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, blockPercent, cooldown, duration, trainUnit, type Spell } from '../progression.ts'
-import { outposts } from '../content/buildings.ts'
 import { materialFor } from '../content/materials.ts'
 import { baseDamage, defenderUnit, faction, infantry, troop, type BattleUnit, type Faction } from '../content/creatures.ts'
 import { canAttack, unitCatalogs, type Power, type UnitCatalog, type UnitSlot } from '../content/units.ts'
@@ -717,8 +716,8 @@ export function createHorde(level: Level, sessionId: number, catalog?: UnitCatal
     apply: (index, power, target, goal) => {
       const { x, y, facing } = guards[index]
       const legacy = !('id' in level.guards[index].creature)
-      const boosted = power.shape !== 'heal' && supportingTower(level, hp, 'barracks', guards[index]) >= 0
-      const attack = boosted ? { ...power, damage: Math.round(power.damage * outposts.barracks.support.scale) } : power
+      const boost = power.shape !== 'heal' && supportingTower(level, hp, 'attack', guards[index])
+      const attack = boost ? { ...power, damage: Math.round(power.damage * boost.effect.scale) } : power
       powers.apply(faction.enemy, attack, x, y, facing, target, goal, tick, false, legacy ? undefined : 'body',
         settlementSpecs[index].powers.length > 1 ? recordImpact : undefined)
     },

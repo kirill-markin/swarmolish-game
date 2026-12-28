@@ -1,8 +1,7 @@
 import { biomeFor } from '../content/biomes.ts'
-import { outposts } from '../content/buildings.ts'
 import { crossesWall, crossesWater, moatGeometry, protectedGround } from '../fort.ts'
 import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, tile, trailWidth, type Plot, type Terrain } from '../terrain.ts'
-import { keepOverhang, projection, radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point } from '../world.ts'
+import { keepOverhang, projection, radius, recruitDoor, siteSpec, towerSpec, type GuardHome, type Level, type Point } from '../world.ts'
 import { roadBetween } from './battle-roads.ts'
 import { postRadius } from './recruits.ts'
 
@@ -11,14 +10,17 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 export function productionPlots(level: Lands): Plot[] {
   const { buildings, towers, guards, fort, terrain } = level
-  const mills = towers.flatMap((tower, i) => tower.kind === 'mill' ? [{ tower, i }] : [])
-  if (!mills.length) return []
+  const plotsBySite = towers.flatMap((tower, i) => {
+    const { plot, radius } = towerSpec(level.race, tower)
+    return plot ? [{ tower, i, radius }] : []
+  })
+  if (!plotsBySite.length) return []
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
   const road = roadDistances(terrain.trail, level.width, level.height, trailWidth + 3)
   const path = roadDistances(terrain.paths ?? [], level.width, level.height, pathWidth + 3)
   const sites = [...buildings, ...towers]
   const doors = guards.flatMap(home => home.reserveFor === undefined ? []
-    : [{ start: recruitDoor(towers[home.reserveFor], postRadius(home.creature)), end: home }])
+    : [{ start: recruitDoor(level.race, towers[home.reserveFor], postRadius(home.creature)), end: home }])
   const plots: Plot[] = []
   const { lowland } = biomeFor(level.biome).landscape
 
@@ -43,7 +45,7 @@ export function productionPlots(level: Lands): Plot[] {
     return true
   }
 
-  for (const { tower: mill, i } of mills) {
+  for (const { tower, i, radius } of plotsBySite) {
     const phase = ((level.seed ^ Math.imul(i + 1, 0x9e3779b9)) >>> 0) % 16
     let bed: Plot | undefined
     for (const [width, height] of [[42, 34], [32, 28], [24, 22]]) {
@@ -51,8 +53,8 @@ export function productionPlots(level: Lands): Plot[] {
         for (let j = 0; j < 16 && !bed; j++) {
           const angle = (phase + j) * Math.PI / 8
           const dx = Math.cos(angle), dy = Math.sin(angle)
-          const offset = outposts.mill.radius + gap + (Math.abs(dx) * width + Math.abs(dy) * height) / 2
-          const plot = { x: Math.round(mill.x + dx * offset), y: Math.round(mill.y + dy * offset), width, height }
+          const offset = radius + gap + (Math.abs(dx) * width + Math.abs(dy) * height) / 2
+          const plot = { x: Math.round(tower.x + dx * offset), y: Math.round(tower.y + dy * offset), width, height }
           if (fits(plot)) bed = plot
         }
         if (bed) break
@@ -74,7 +76,7 @@ export function assignPatrols(level: Lands): readonly GuardHome[] {
   const road = roadDistances([...terrain.trail, ...(terrain.paths ?? [])], level.width, level.height, trailWidth)
   const network = [...terrain.trail, ...(terrain.paths ?? [])].filter((_, i) => i % 3 === 0)
   const doors = guards.flatMap(home => home.reserveFor === undefined ? []
-    : roadBetween(recruitDoor(towers[home.reserveFor], postRadius(home.creature)), home, 0))
+    : roadBetween(recruitDoor(level.race, towers[home.reserveFor], postRadius(home.creature)), home, 0))
   const assigned: Point[] = []
   let count = 0
 

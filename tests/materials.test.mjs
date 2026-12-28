@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fortifications, outposts, strongholds } from '../src/content/buildings.ts'
+import { buildingCatalogs } from '../src/content/buildings.ts'
 import { archer, troop } from '../src/content/creatures.ts'
 import { materialAt, materialFor, materialId, materialSchedule, registerMaterial } from '../src/content/materials.ts'
 import { generateLevel } from '../src/generation/level.ts'
@@ -21,9 +21,9 @@ test('material registration and schedules reject unknown IDs, recipes and unorde
 
 test('generation rejects zero, infinite and unsafe HP after applying material scales', () => {
   const cases = [
-    { site: outposts.house, difficulty: 3, hpScale: 0.001, hp: '0' },
-    { site: strongholds.hut, difficulty: 1, hpScale: Number.MAX_VALUE, hp: 'Infinity' },
-    { site: fortifications.rampart, difficulty: 3, hpScale: Number.MAX_SAFE_INTEGER, hp: '[1-9]\\d{16,}' },
+    { site: buildingCatalogs.demons.outposts.house[0], difficulty: 3, hpScale: 0.001, hp: '0' },
+    { site: buildingCatalogs.humans.strongholds.hut[0], difficulty: 1, hpScale: Number.MAX_VALUE, hp: 'Infinity' },
+    { site: buildingCatalogs.demons.fortifications.rampart[0], difficulty: 3, hpScale: Number.MAX_SAFE_INTEGER, hp: '[1-9]\\d{16,}' },
   ]
   for (const [i, { site, difficulty, hpScale, hp }] of cases.entries()) {
     const id = registerMaterial({ ...alloy, id: alloy.id + i + 1, hpScale })

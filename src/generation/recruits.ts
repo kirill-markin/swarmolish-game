@@ -3,7 +3,7 @@ import { settlementUnit } from '../content/creatures.ts'
 import { unitCatalogs } from '../content/units.ts'
 import { crossesWall, crossesWater, moatGeometry, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, pathWidth } from '../terrain.ts'
-import { radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { radius, recruitDoor, siteSpec, towerSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 
 function otherPostRadius(creature: GuardHome['creature']): number | undefined {
   if (!('id' in creature) || !creature.post) return
@@ -16,16 +16,16 @@ export function postRadius(creature: GuardHome['creature']): number {
 }
 
 export function recruitPost(level: Level, tower: Tower, reserveFor: number): GuardHome | undefined {
-  const id = recruitAt(tower.kind, level.number, level.race)
+  const id = recruitAt(towerSpec(level.race, tower), level.number, level.race)
   if (id === undefined) return
   const creature = settlementUnit(level.race, id)
   const size = postRadius(creature)
-  const door = recruitDoor(tower, size)
+  const door = recruitDoor(level.race, tower, size)
   const apron = Math.max(size, pathWidth + 2)
   // Either faction can occupy a seed. Smaller recruits emerge closer to the tower.
   const other = otherPostRadius(creature)
   const radii = other === undefined ? [creature.body.radius] : [creature.body.radius, other]
-  const exits = radii.map(size => ({ point: recruitDoor(tower, size), size }))
+  const exits = radii.map(size => ({ point: recruitDoor(level.race, tower, size), size }))
   const { buildings, towers, fort, guards } = level
   const sites = [...buildings, ...towers]
   const moat = fort && moatGeometry(fort, buildings[fort.keep])

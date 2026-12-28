@@ -14,7 +14,7 @@ const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }
 const fort = enclose(keep, 0, 36, 20)
 const level: Level = {
-  seed: 42, version: 2, number: 1, width: 552, height: 360, fort,
+  seed: 42, version: 2, race: 'humans', biome: 'grassland', number: 1, width: 552, height: 360, fort,
   buildings: [keep], towers: [{ x: 180, y: 0, maxHp: 120 }], guards: [{ x: -160, y: 0, creature: guard }],
 }
 scene.resize(view, level)
@@ -217,6 +217,19 @@ for (let i = 0; i < crown.length; i += 4) {
   if (overlap[i + 1] !== crown[i + 1]) failures.push('Upper forest covered the lower tree')
 }
 if (!covered) failures.push('No distinct overlapping canopy pixels')
+
+const inferno = { ...woodland, biome: 'inferno' as const, terrain: { cells, trail: [] } }
+scene.resize(view, inferno)
+check('behind basalt needles', -114, -40, friendly, 'infantry', 6, empty)
+check('in front of basalt needles', -114, -20, null, 'archer', 12, empty)
+const humanGate = pixel(empty, 0, 0, 18)
+scene.resize(view, { ...inferno, race: 'demons' })
+const hellgate = pixel(empty, 0, 0, 18)
+if (hellgate[3] !== 255 || hellgate.join() === humanGate.join()) failures.push('Missing demon keep')
+check('behind Hellgate', 0, -30, friendly, 'infantry', 6, empty)
+check('in front of Hellgate', 0, 15, null, 'infantry', 6, empty)
+scene.resize(view, { ...inferno, race: 'humans' })
+if (pixel(empty, 0, 0, 18).join() !== humanGate.join()) failures.push('Human keep did not return')
 
 const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill('grass')
 backdrop[cellAt(level, -126, -90)] = 'mountain'

@@ -1,3 +1,4 @@
+import { lands, races } from './content/races.ts'
 import { armyFor, campaign, type Reward } from './progression.ts'
 import { showVictory, victory } from './victory.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
@@ -89,17 +90,27 @@ let received = 0
 
 function preview({ x, y }: Point): string {
   if (selected === 'eraser') return 'Erase'
+  const dryGround = level.biome === 'inferno' ? 'Avoid lava' : 'Draw on land'
   const blocked = obstruction(level, x, y, radius)
-  if (blocked) return blocked === 'water' ? 'Draw on land' : 'Draw on open ground'
+  if (blocked) return blocked === 'water' ? dryGround : 'Draw on open ground'
+  const spec = races[level.race]
+  const touches = (point: Point, size: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (size + radius) ** 2
+  const site = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteSpec(level, i).radius))
+  if (site >= 0) {
+    const kind = site < level.buildings.length ? level.buildings[site].kind ?? 'keep' : level.towers[site - level.buildings.length].kind ?? 'bombard'
+    const protectedSite = level.fort?.keep === site
+    return spec.buildings[kind] + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
+  }
+  if (current) {
+    const index = current.guards.findIndex((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))
+    if (index >= 0) return spec.defenders[level.guards[index].creature.tier].name + ' · Draw nearby'
+  }
   const { fort } = level
   if (fort) {
     const moat = moatGeometry(fort, level.buildings[fort.keep])
-    if (moat && overlapsWater(moat, x, y, radius)) return 'Draw on land'
+    if (moat && overlapsWater(moat, x, y, radius)) return dryGround
     if (current?.hp[fort.keep] !== 0 && protectedGround(level, x, y)) return 'Draw outside'
   }
-  const touches = (point: Point, size: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (size + radius) ** 2
-  if ([...level.buildings, ...level.towers].some((site, i) => current?.hp[i] !== 0 && touches(site, siteSpec(level, i).radius))
-    || current?.guards.some((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))) return 'Draw nearby'
   return ''
 }
 
@@ -114,7 +125,8 @@ const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, send, ()
   rememberLine()
 })
 const updateDebug = import.meta.env.VITE_DEBUG !== 'false'
-  ? bindDebug(() => level, jump, reset, () => load(generateLevel(newSeed(), level.number)))
+  ? bindDebug(() => level, jump, reset, () => load(generateLevel(newSeed(), level.number)),
+    setting => load(generateLevel(level.seed, level.number, setting)))
   : undefined
 
 function recycle(snapshot: GameSnapshot) {
@@ -162,6 +174,10 @@ function load(next: Level) {
   if (current) recycle(current)
   previous = current = undefined
   number.textContent = String(level.number)
+  const spec = races[level.race]
+  document.querySelector('#battlefield')!.textContent = spec.name + ' · ' + lands[level.biome]
+  document.querySelector('#defenders')!.textContent = spec.defenders
+    .filter((_, tier) => level.guards.some(g => g.creature.tier === tier)).map(d => d.name).join(' · ')
   count.textContent = casualties.textContent = hits.textContent = '0'
   hotbar.show(army.roster, level.number)
   hint.classList.remove('playing')

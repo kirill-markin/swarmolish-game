@@ -1,9 +1,11 @@
+import type { Race, Tier } from '../content/races.ts'
+import { head } from './crests.ts'
 import type { Guard } from '../content/creatures.ts'
 import { projection, type GuardSnapshot } from '../world.ts'
 import { cleave, glowing, greatsword, silver } from './greatsword.ts'
 import { idlePose } from './idle.ts'
 import { gold, ink, type Brush } from './masonry.ts'
-import { cuirass, greave, helm, mantle, pauldron } from './plate.ts'
+import { cuirass, greave, mantle, pauldron } from './plate.ts'
 
 // Stride, lift, lean, then grip and point in local (forward, side, height) coordinates.
 const poses = [
@@ -37,7 +39,20 @@ export function guardFrame(state: GuardSnapshot, attack: Guard['attacks'][0], ti
   return age < 3 ? 12 : age < 8 ? 13 : age < 14 ? 14 : 0
 }
 
-function pose(brush: Brush, angle: number, frame: number) {
+// All tiers share the same body poses. Pack their heads under the bodies, above the bombard.
+const heads = { u: armor.u, v: armor.height * armor.frames, size: 56 }
+export function headFrame(angle: number, frame: number, tier: Tier, directions: number) {
+  const [, lift, lean] = poses[frame]
+  const look = angle + (frame === 15 ? .35 : frame === 16 ? .75 : 0)
+  const d = (Math.round(look * directions / (2 * Math.PI)) + directions) % directions
+  return {
+    x: Math.round(Math.cos(angle) * lean) + Math.round(Math.cos(angle) * 2) - heads.size / 2,
+    y: Math.round(Math.sin(angle) * lean * projection) - 41 - lift - 30,
+    u: heads.u + d * heads.size, v: heads.v + tier * heads.size, size: heads.size,
+  }
+}
+
+function pose(brush: Brush, angle: number, frame: number, race: Race) {
   const { box, line, oval } = brush
   const dx = Math.cos(angle), dy = Math.sin(angle)
   const [step, lift, lean, grip, side, height] = poses[frame]
@@ -64,7 +79,7 @@ function pose(brush: Brush, angle: number, frame: number) {
   const tip = blade(frame)
   const near = dx < 0 ? -1 : 1
   const stride = step || (frame >= 6 && frame <= 14 ? 4 : 1)
-  const flutter = step / 3 + lift / 2
+  const demon = race === 'demons'
 
   function arm(s: number) {
     const shoulder = project(lean, s * 13, 28 + lift)
@@ -74,7 +89,7 @@ function pose(brush: Brush, angle: number, frame: number) {
     pauldron(brush, shoulder.x, shoulder.y)
     if (s === 1) {
       if (frame === 11 || frame === 12) cleave(brush, hand, tip, blade(frame - 1))
-      greatsword(brush, hand, tip, frame >= 9 && frame <= 12 ? glowing : silver)
+      greatsword(brush, hand, tip, frame >= 9 && frame <= 12 ? glowing : demon ? { edge: '#ffac37', face: '#e92733', shade: '#70203e' } : silver)
     }
     oval(fist.x, fist.y, 6, 6, ink)
     oval(fist.x, fist.y, 4, 4, '#545474')
@@ -83,7 +98,21 @@ function pose(brush: Brush, angle: number, frame: number) {
     box(fist.x - 3, fist.y + 2, 6, 1, gold)
   }
 
-  const cape = () => mantle(brush, x, y - 6, dx, dy, Math.abs(step) + lean)
+  function cape() {
+    if (!demon) return mantle(brush, x, y - 6, dx, dy, Math.abs(step) + lean)
+    for (const s of [-1, 1]) {
+      const root = x - dx * 8
+      for (let i = 0; i <= 30; i++) {
+        const top = y - Math.round(i * .9) + Math.max(0, i - 22) * 2
+        const hem = y + 11 - Math.round(i * .6 + 5 * Math.abs(Math.sin(i * Math.PI / 10)))
+        const u = root + s * i
+        box(u, top - 2, 1, hem - top + 5, ink)
+        box(u, top, 1, hem - top, i % 10 ? '#821637' : ink)
+        box(u, top, 1, 3, '#ef4136')
+        box(u, top, 1, 1, '#ff9d47')
+      }
+    }
+  }
   if (dy >= 0) cape()
   for (const s of [-near, near]) {
     const foot = project(s * stride, s * 7, 0)
@@ -94,26 +123,28 @@ function pose(brush: Brush, angle: number, frame: number) {
   cuirass(brush, x, y, dx, dy)
   if (dy < 0) cape()
   for (const s of [-near, near]) if (!behind(s)) arm(s)
-  const look = angle + (frame === 15 ? .35 : frame === 16 ? .75 : 0)
-  helm(brush, x + Math.round(dx * 2), y - 16, Math.cos(look), Math.sin(look), flutter)
 }
 
-export function paintGuards(brush: Brush, directions: number) {
+export function paintGuards(brush: Brush, directions: number, race: Race) {
   const { ctx } = brush
   for (let d = 0; d < directions; d++) {
+    const angle = d * 2 * Math.PI / directions
+    for (const tier of [0, 1, 2] as const) {
+      head(brush, race, tier, heads.u + d * heads.size + heads.size / 2, heads.v + tier * heads.size + 30, Math.cos(angle), Math.sin(angle))
+    }
     for (let frame = 0; frame < poses.length; frame++) {
       ctx.save()
       ctx.translate(armor.u + (d + 0.5) * armor.width, frame * armor.height + armor.feet)
-      pose(brush, d * 2 * Math.PI / directions, frame)
+      pose(brush, angle, frame, race)
       ctx.restore()
     }
   }
 }
 
-export function fallenGuard(brush: Brush, frame: number) {
+export function fallenGuard(brush: Brush, frame: number, race: Race) {
   const drop = [0, 9, 21, 28, 27, 30][frame]
   mantle(brush, -3, -34 + drop / 2, 0, -1, 0)
   pauldron(brush, 8, -20 + drop / 2)
   greatsword(brush, { x: 7, y: -11 + drop / 3 }, { x: 34, y: -32 + drop }, silver)
-  helm(brush, -frame * 4, -37 + drop, -.7, .7, frame)
+  head(brush, race, 1, -frame * 4, -37 + drop, -.7, .7)
 }

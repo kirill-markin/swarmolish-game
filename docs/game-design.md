@@ -1,8 +1,16 @@
 # Game design
 
+## Race references
+
+*Heroes of Might and Magic III* and *Heroes of Might and Magic V* inspire how a race feels like a coherent army. Give each race a recognizable town silhouette, a homeland and a short ladder of increasingly dangerous creatures. Keep Swarmolish’s brush combat and original pixel art.
+
+The [human and demon rosters](../src/content/races.ts) belong to the defenders. Both cover every building role. A demon Soul well heals like a human hospital, and the same green cross marks both. Hover over occupied ground to see the local name. The gear menu lists the defending race, land and creature types. The player draws infantry and archers against either army.
+
 ## Creatures
 
 All [creatures](../src/content/creatures.ts) share one definition. Infantry attack quickly in melee. Archers fire slower volleys at gaps of 25 to 72 units. Longbows extend the outer limit against structures. Below 25, archers stop firing and back away until the gap reaches 40. An archer just out of range can slip through up to three ranks to an open firing position. The archers ahead keep shooting. They give way to infantry pushing through the ranks. Neither soldier attacks while swapping places. Archers move to shoot through gates and gaps. Intact walls block arrows. Armored guards commit to a direction as they raise their greatsword. The marked circle in front takes one hit when the blade lands. Attack from behind during the windup. Losing every soldier leaves the brush available for reinforcements.
+
+Stronger defenders pursue faster, recover sooner and sweep a wider circle. At the same tier, demons close faster than humans but take longer between swings. All share the same warning time. Barracks send the lowest tier.
 
 For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across both factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
 
@@ -49,6 +57,6 @@ Each faction has a [plan](../src/progression.ts) with an ordered roster and its 
 
 ## Open design questions
 
-- Treat the medieval setting as provisional. Demons, insects or multiple playable races are possibilities. Leave race selection and switching undecided.
+- Leave player race selection and switching undecided.
 - Explore whether defenders can rebuild after an incomplete assault and whether the player can build too.
 - Leave procedurally generated bosses and ways to prevent repetitive late-game play open for later design.

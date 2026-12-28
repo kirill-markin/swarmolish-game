@@ -285,6 +285,10 @@ h2 { font-size: 56px; }
 }
 .debug-steps button { min-width: 0; }
 .debug-actions button { flex: 1; }
+.debug-setting { margin-bottom: 8px; }
+#debug .debug-setting button { height: 50px; }
+#battlefield { text-align: center; margin-top: 6px; color: #ffda75; }
+#defenders { text-align: center; margin-top: 5px; }
 .debug-seed { border-top: 2px solid #584243; margin-top: 10px; padding-top: 8px; }
 #debug-seed { margin-right: auto; font-size: 20px; user-select: all; }
 #debug #debug-copy { font-size: 18px; height: 30px; }

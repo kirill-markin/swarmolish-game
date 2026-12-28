@@ -12,7 +12,7 @@ function run(target: number) {
   const columns = target / 50
   const front = columns * 8 - 80
   const level: Level = {
-    seed: 42, version: 2, number: 2, width: 2 * (front + 240), height: 800,
+    seed: 42, version: 2, race: 'humans', biome: 'grassland', number: 2, width: 2 * (front + 240), height: 800,
     towers: [],
     buildings: [{ x: front + 135, y: 0, maxHp: 1000 }],
     guards: [{ x: front + 30, y: 0, creature: guard }],

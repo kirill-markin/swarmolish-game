@@ -1,3 +1,4 @@
+import type { Biome, Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Roster } from './progression.ts'
 import type { Fort } from './fort.ts'
@@ -43,6 +44,8 @@ export type GuardHome = Readonly<Point & {
 export type Level = Readonly<{
   seed: number
   version: number
+  race: Race
+  biome: Biome
   number: number
   width: number
   height: number

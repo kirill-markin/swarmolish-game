@@ -123,16 +123,17 @@ h2 { font-size: 56px; }
 .menu-actions button { gap: 8px; }
 .menu-actions svg { width: .8em; }
 #menu button:focus-visible, #gear:focus-visible { outline: 2px solid white; outline-offset: 4px; }
-#resume, #next {
-  gap: 12px;
+#resume, #buy-upgrades:enabled, #start-battle:enabled {
   color: #44242e;
   background: #ffcd55;
   border-color: #ffe797;
   box-shadow: inset 0 3px #fff3ae, inset 0 -5px #da842a, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
   text-shadow: 0 2px #fff3ae;
 }
-#resume:hover, #next:hover:enabled { background: #ffe47d; }
-#next svg { width: .55em; }
+#resume { gap: 12px; }
+#start-battle { gap: 8px; }
+#resume:hover, #buy-upgrades:enabled:hover, #start-battle:enabled:hover { background: #ffe47d; }
+#start-battle svg { width: .55em; }
 #cursor {
   display: none;
   border: 2px dashed #fff6cf;
@@ -172,7 +173,7 @@ h2 { font-size: 56px; }
 @media (max-width: 580px) {
   .victory-actions button { padding: 0 9px; }
   h2 { font-size: 28px; }
-  #next { gap: 6px; }
+  #start-battle { gap: 6px; }
 }
 @media (max-width: 460px) {
   header { inset: 12px 8px auto; gap: 10px; }

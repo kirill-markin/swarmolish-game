@@ -26,9 +26,14 @@
   justify-content: center;
   gap: 16px;
 }
-.tree-heading { justify-content: space-between; }
-#battle-title { font-size: clamp(26px, 5vw, 46px); overflow-wrap: anywhere; }
-#undo[hidden] { display: none; }
+.tree-heading { justify-content: space-between; text-align: left; }
+#upgrade-title { font-size: clamp(26px, 5vw, 46px); }
+#battle-destination { color: #e7bd82; font-size: .85em; }
+.upgrade-balance { color: #e7bd82; white-space: nowrap; }
+.upgrade-balance strong { color: #ffcd55; font-size: 1.15em; font-weight: normal; }
+#start-battle[hidden] { display: none; }
+.victory-actions { flex-wrap: wrap; gap: 12px; }
+#back { margin-right: auto; }
 #factions { color: #e7bd82; gap: 5px; }
 #factions button {
   height: 36px;
@@ -39,7 +44,8 @@
   color: #dfcbc0;
 }
 #factions button[aria-pressed="true"] { color: #ffda75; border-color: #ffcd55; background: #593e38; }
-#reward-prompt { margin: 4px 0 12px; }
+#reward-prompt { margin: 8px 0; }
+#rewards { margin-top: 8px; }
 #rewards {
   padding: 10px 0;
   background: radial-gradient(ellipse at top, #493442, #201d2b 82%);
@@ -102,18 +108,20 @@
 .ranks { display: flex; gap: 3px; }
 .ranks > * { width: 9px; height: 4px; background: #1b1824; }
 .ranks b { background: #79ffca; }
+.ranks .pending { background: #ffcd55; }
 .locked > .node { background: #302939; color: #c3b4b8; border-color: #594956; }
 .locked > .node > svg { opacity: .67; }
 .learned > .node { background: #214444; border-color: #60bea8; color: #a4ffda; }
 .node.available { border-color: #ffbf54; color: #ffe39a; }
+.node[aria-pressed="true"] { background: #694a36; border-color: #ffcd55; color: #fff1ce; outline: 1px solid #ffcd55; }
 .node:hover, #factions button:hover { border-color: #fff1ce; }
 #details { margin: 10px auto; min-height: 2.1em; }
 #details span { display: block; font-size: .9em; margin-top: 4px; }
 #training button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
-#next:disabled { filter: grayscale(1); opacity: .7; cursor: default; transform: none; }
+#training .victory-actions button:disabled { opacity: .55; cursor: default; transform: none; }
 @media (max-width: 740px), (max-height: 660px) {
   #training { --node: 64px; --gap: 16px; padding: 8px 6px 14px; font-size: 20px; }
-  #battle-title { font-size: 28px; }
+  #upgrade-title { font-size: 28px; }
   .twig > small { font-size: 14px; padding: 2px; }
   .node { font-size: 16px; gap: 2px; width: min(116px, 100% - 5px); }
   .node i svg { width: 10px; }
@@ -121,6 +129,9 @@
 }
 @media (max-width: 620px) {
   #training { --node: 60px; --gap: 21px; }
+  .tree-heading { flex-wrap: wrap; gap: 5px 12px; }
+  #factions { order: 1; }
+  #factions:has(button) { width: 100%; }
   .fork .node { width: min(76px, 100% - 4px); }
   .fork .node > span { display: none; }
   .fork .node > :is(canvas, svg) { width: min(30px, 74%); }
@@ -149,10 +160,11 @@
     font-size: 18px;
   }
   #rewards { grid-area: 1 / 1 / 5; }
-  .tree-heading { flex-direction: column; gap: 6px; }
+  .tree-heading { flex-direction: column; gap: 6px; text-align: center; }
   #reward-prompt { margin: 4px; }
   .victory-actions { gap: 10px; }
   .victory-actions button { padding: 0 7px; }
+  #back { margin-right: 0; }
   .fork .node > span { display: none; }
   .fork .node > svg { width: 25px; }
   .ranks > * { width: 5px; }

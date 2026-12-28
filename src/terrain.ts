@@ -7,8 +7,16 @@ export type Terrain = Readonly<{
   trail: readonly Point[]
 }>
 
+// A footprint must share one elevation across all touched cells. Ramps accept either.
+const low = 1, high = 2
+export const bothElevations = low | high
+
+export function elevations(cell: Ground): number {
+  return cell === 'grass' ? low : cell === 'high' ? high : cell === 'slope' ? bothElevations : 0
+}
+
 export function walkable(cell: Ground): boolean {
-  return cell === 'grass' || cell === 'high' || cell === 'slope'
+  return elevations(cell) !== 0
 }
 
 type Bounds = Pick<Level, 'width' | 'height'>
@@ -26,10 +34,14 @@ export function obstruction({ width, height, terrain }: Level, x: number, y: num
   if (!terrain) return
   const left = Math.floor((x + width / 2 - size) / tile), right = Math.ceil((x + width / 2 + size) / tile)
   const top = Math.floor((y + height / 2 - size) / tile), bottom = Math.ceil((y + height / 2 + size) / tile)
+  let allowed = bothElevations
   for (let row = top; row < bottom; row++) {
     for (let col = left; col < right; col++) {
       const cell = terrain.cells[row * (width / tile) + col]
-      if (!walkable(cell)) return cell
+      const layers = elevations(cell)
+      if (!layers) return cell
+      allowed &= layers
+      if (!allowed) return 'cliff'
     }
   }
 }
@@ -63,9 +75,10 @@ export function routes(cols: number, cells: readonly Ground[], destination: numb
     const i = queue[head]
     for (const step of steps) {
       const j = i + step
-      if (next[j] !== -1 || !walkable(cells[j]) || Math.abs(j % cols - i % cols) > 1) continue
+      if (next[j] !== -1 || Math.abs(j % cols - i % cols) > 1) continue
       const row = Math.round(step / cols) * cols
-      if (!walkable(cells[i + row]) || !walkable(cells[j - row])) continue
+      const shared = elevations(cells[i]) & elevations(cells[j])
+      if (!(shared & elevations(cells[i + row]) & elevations(cells[j - row]))) continue
       next[j] = i
       queue[end++] = j
     }

@@ -223,7 +223,7 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   const towers = sites(rows, bombardCount, supports(number, settings, roll), start, roll)
   const { race, biome } = setting ?? settingFor(seed, number)
   const guards = posts(race, number, buildings, towers, fort, start, settings, roll)
-  const layoutBounds = { seed, version: 8, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
+  const layoutBounds = { seed, version: 9, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
   validate(layoutBounds)
   const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
   const open = {

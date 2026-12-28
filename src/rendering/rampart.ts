@@ -1,4 +1,4 @@
-import type { Material } from '../content/buildings.ts'
+import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { basalt } from './hellworks.ts'
 import { shadowInk } from './lighting.ts'
@@ -82,9 +82,14 @@ function crumble({ box, oval, ctx }: Brush, vertical: boolean, frame: number, ma
   }
 }
 
+const rampartVariants = {
+  wood: { u: 520, wall: wallY - 3 * wallTile, gate: gateY - 3 * wallTile },
+  brick: { u: 520, wall: wallY, gate: gateY },
+  stone: { u: 0, wall: wallY, gate: gateY },
+} as const satisfies Record<Material, { u: number, wall: number, gate: number }>
+
 export function rampartFrames(material: Material) {
-  const shift = material === 'wood' ? -3 * wallTile : 0
-  return { u: material === 'stone' ? 0 : 520, wall: wallY + shift, gate: gateY + shift }
+  return rampartVariants[material]
 }
 
 export function paintRamparts(brush: Brush, race: Race, material: Material) {

@@ -1,4 +1,4 @@
-import type { Material } from '../content/buildings.ts'
+import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { BuildingKind } from '../content/races.ts'
 import { site, siteTile } from './architecture.ts'
 import { horn } from './crests.ts'

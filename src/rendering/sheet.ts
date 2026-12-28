@@ -1,5 +1,6 @@
 import { blast } from './abilities.ts'
-import { materials, type Material, type Outpost, type Stronghold } from '../content/buildings.ts'
+import type { Outpost, Stronghold } from '../content/buildings.ts'
+import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import { reach, towerY } from './bombard.ts'
 import { towerFrames } from './damage.ts'
 import { vanishBottom, vanishTop } from './vanish.ts'
@@ -9,7 +10,6 @@ export const siteKinds = [
   'hut', 'manor', 'abbey', 'house', 'mill', 'watchtower', 'barracks', 'hospital', 'workshop', 'arsenal',
   'stables', 'aviary', 'menagerie', 'bombard',
 ] as const satisfies readonly (SiteKind | 'bombard')[]
-export const materialOrder = Object.keys(materials) as Material[]
 
 // Each variant has an intact frame, five collapse frames and three damage stages.
 export const siteDamageX = towerFrames * 144
@@ -20,14 +20,14 @@ export const damageY = Math.max(vanishBottom, towerY + reach.size)
 const upperRows = Math.floor(damageY / siteHeight)
 const outerRows = Math.floor(vanishTop / siteHeight)
 
-export function siteFrames(kind: typeof siteKinds[number], material: Material) {
-  const index = siteKinds.indexOf(kind) * materialOrder.length + materialOrder.indexOf(material)
+export function siteFrames(kind: typeof siteKinds[number], recipe: MaterialRecipe) {
+  const index = siteKinds.indexOf(kind) * materialRecipes.length + materialRecipes.indexOf(recipe)
   if (index < upperRows) return { u: siteWidth, v: index * siteHeight }
   if (index < upperRows + outerRows) return { u: 2 * siteWidth, v: (index - upperRows) * siteHeight }
   const row = index - upperRows - outerRows
   return { u: row % 3 * siteWidth, v: damageY + siteHeight * (1 + Math.floor(row / 3)) }
 }
-const lowerRows = Math.ceil((siteKinds.length * materialOrder.length - upperRows - outerRows) / 3)
+const lowerRows = Math.ceil((siteKinds.length * materialRecipes.length - upperRows - outerRows) / 3)
 export const abilityY = damageY + siteHeight * (1 + lowerRows)
 export const landscapeY = abilityY + blast.size
 

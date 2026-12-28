@@ -1,4 +1,4 @@
-import type { Material } from '../content/buildings.ts'
+import type { MaterialRecipe as Material } from '../content/materials.ts'
 import { random, type pixels } from './pixels.ts'
 
 export type Brush = ReturnType<typeof pixels>

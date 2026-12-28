@@ -16,7 +16,7 @@ Draw a loop on open ground with your mouse or finger. Watch the infantry close i
 
 Your troops pick targets, move and fight on their own. **Destroy every building and defeat every guard** to win. If your whole army falls, keep drawing. Open the gear menu to see what's left.
 
-Your first victory unlocks **archers**. Try drawing infantry close to the next guard, then sweep a line of archers behind them. Archers back away when enemies get too close, so leave them room.
+After your first victory, choose **Humans** or **Demons** for the run and recruit **Archers** at the top of the upgrade tree. Try drawing infantry close to the next guard, then sweep a line of archers behind them. Archers back away when enemies get too close, so leave them room.
 
 ## How to crack a fortress
 
@@ -32,15 +32,13 @@ You can't draw inside a defended courtyard. Send infantry across the bridge, or 
 
 ## Build your army between battles
 
-After your second win, choose **Shield wall** to let each infantry soldier survive one lethal hit, or **Fire arrows** to set buildings ablaze.
+Each new victory gives you one point. Follow the lines to specialize, or mix branches. Tap any skill to see what it does and what you need to learn first. One rank opens the next skill. You can train up to five ranks.
 
-![The second victory screen with Fire arrows selected alongside Shield wall.](docs/screenshots/upgrade-choice.png)
+- **Humans** can start with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire arrows**, train **Quick draw** and learn **Multishot** to ignite two buildings in one volley.
+- **Demons** can start with **Last blast** so fallen infantry explode, or go straight for **Multishot**. Pair **Forced march** with **Siegecraft** to reach buildings faster and hit them harder.
+- **Spells** affect the whole army for four seconds. Humans can learn **Haste** and then **Aegis** for protection. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
 
-Later choices stack. Pair **Multishot** with **Fire arrows** to ignite two buildings in one volley, or take **Sappers** so one breach brings down neighboring wall sections. **Reserves** widens the stream of troops when you hold still. With **Last blast**, fallen infantry explode and damage nearby enemies.
-
-From your sixth win, you can also train your army. Each skill has five ranks, covering attack speed, movement, shields and bow range against buildings.
-
-**Next Level** locks in your pick for the rest of the run. **Replay** lets you try the same map again with your previous army and the same reward choices. The game keeps generating new battles even after you've earned every upgrade.
+**Next Level** confirms your build for the rest of the run. **Replay** lets you try the same map with your previous army. The game keeps generating new battles even after you've learned every skill.
 
 **Refreshing the page starts a new run** with new maps and a fresh army.
 
@@ -49,7 +47,8 @@ From your sixth win, you can also train your army. Each skill has five ranks, co
 | Action | Mouse, keyboard or touch |
 | --- | --- |
 | Summon troops | Drag to draw a line or hold to send a steady stream. |
-| Switch tools | Tap a slot or press its number. By default, `1` selects infantry, `2` archers once unlocked, and `0` the eraser. |
+| Switch tools | Tap a slot or press its number. By default, `1` selects the eraser, `2` infantry and `3` archers once unlocked. |
+| Cast a learned spell | Tap its icon below the gear or press `Q` or `E` according to the icon. |
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
 | Change shortcuts | Drag an icon to another slot. |
 | Move around a large map | Use WASD, arrow keys, the screen edges or a middle-button drag. On touch, tap the four arrows, drag the map, then select a tool. |

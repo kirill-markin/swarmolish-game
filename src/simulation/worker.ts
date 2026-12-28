@@ -35,6 +35,9 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       dirty = false
       flush()
       break
+    case 'cast':
+      if (!paused) horde?.cast(data.spell)
+      break
     case 'select':
       stroke?.setEraser(data.tool === 'eraser' ? horde?.erase : undefined)
       if (data.tool !== 'eraser') horde?.select(data.tool)

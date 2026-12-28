@@ -10,6 +10,12 @@ Test these together in a browser on a modern laptop. Treat them as prototype goa
 | Simulation | 30 fixed ticks per second |
 | Press on free ground to first visible unit | ≤ 33 ms |
 
+## World map zoom
+
+- Pan at the widest overview, then zoom into a settlement with the wheel or a pinch and back out. Aim between settlements on one pass and check that the camera eases to the nearest one. Check that Fit my kingdom brings the whole territory into view.
+- Repeat on a cold load with a riverside or island settlement. The camera should keep moving while the worker paints. Check that the close view settles at one pixel scale across the viewport and that water and main roads still line up with the atlas.
+- Keep terrain work bounded by the viewport as the visible world grows. Record the browser, viewport size and frame times during the transition when changing camera input, terrain generation or preview rendering. [Atlas tile levels](../src/rendering/atlas-tiles.ts) · [Camera controls](../src/input/atlas.ts)
+
 ## First playable test
 
 Start with an unlimited infantry brush, one animated soldier type, a durable castle, a wall with narrow gates and a camera that pans and zooms.

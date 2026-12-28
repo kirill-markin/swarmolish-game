@@ -65,8 +65,11 @@
       </div>
       <div id="spells" role="group" aria-label="Cast spells"></div>
     </header>
-    <dialog id="menu" class="panel" aria-labelledby="menu-title">
-      <h2 id="menu-title"></h2>
+    <dialog id="menu" class="panel" aria-labelledby="menu-title" closedby="any">
+      <div class="menu-heading">
+        <h2 id="menu-title" tabindex="-1" autofocus></h2>
+        <form method="dialog"><button class="panel dialog-close" aria-label="Close game menu">×</button></form>
+      </div>
       <div id="battlefield"></div>
       <small id="defenders"></small>
       <div class="stats">
@@ -165,20 +168,14 @@
       </div>
       <label class="sound"><input type="checkbox" id="mute"> Mute sounds</label>
       <p class="save-status" data-save-status role="status"></p>
-      <div class="menu-actions">
-        <button id="resume" class="panel" autofocus>
-          <svg viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d="M2 1h2v1h2v1h2v1h2v1h2v1h2v2h-2v1h-2v1H8v1H6v1H4v1H2z"/></svg>
-          <span id="resume-label">Resume</span>
-        </button>
-        <button id="reset" class="panel" title="Restart battle (R)" aria-keyshortcuts="R">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 2h7v2h3v3h2v7h-2v3h-3v2H6v-2H3v-3H1v-2h4v2h2v2h6v-2h2V8h-2V6H8v2h2v2H1V1h2v3h2V3h2z"/></svg>
-          Restart
-        </button>
-      </div>
+      <button id="reset" class="panel" title="Restart battle (R)" aria-keyshortcuts="R">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 2h7v2h3v3h2v7h-2v3h-3v2H6v-2H3v-3H1v-2h4v2h2v2h6v-2h2V8h-2V6H8v2h2v2H1V1h2v3h2V3h2z"/></svg>
+        Restart
+      </button>
       <button id="withdraw" class="panel" hidden>Return to world map</button>
       <button id="reset-progress" class="panel" aria-haspopup="dialog" aria-controls="reset-confirmation">Reset all progress</button>
     </dialog>
-    <dialog id="reset-confirmation" class="panel" aria-labelledby="reset-title" aria-describedby="reset-description">
+    <dialog id="reset-confirmation" class="panel" aria-labelledby="reset-title" aria-describedby="reset-description" closedby="any">
       <h2 id="reset-title">Reset all progress?</h2>
       <p id="reset-description">This erases your upgrade points, unlocks and captured territory. You’ll start a new campaign with the tutorial and first battle.</p>
       <p id="reset-error" role="status"></p>
@@ -187,7 +184,7 @@
         <button id="confirm-reset" class="panel">Erase and start over</button>
       </div>
     </dialog>
-    <dialog id="opening" aria-labelledby="opening-title">
+    <dialog id="opening" aria-labelledby="opening-title" closedby="none">
       <h2 id="opening-title">Choose a faction</h2>
       <div class="victory-actions">
         <button class="panel" data-race="humans" disabled autofocus>Humans</button>
@@ -214,10 +211,10 @@
         <button class="panel empty" data-slot="0" aria-label="Empty slot 0" aria-keyshortcuts="0" aria-pressed="false"><kbd aria-hidden="true">0</kbd></button>
       </div>
     </div>
-    <dialog id="army-picker" aria-labelledby="army-title">
+    <dialog id="army-picker" aria-labelledby="army-title" closedby="any">
       <div class="tree-heading">
         <h2 id="army-title">Army</h2>
-        <button id="close-army" class="panel" autofocus>Back to battle</button>
+        <button id="close-army" class="panel dialog-close" aria-label="Close army picker" autofocus>×</button>
       </div>
       <div id="army-list"></div>
     </dialog>
@@ -251,6 +248,8 @@
       </div>
     </section>
     <script>
+      const opening = document.querySelector('#opening')
+      opening.addEventListener('cancel', event => event.preventDefault())
       // IndexedDB confirms the screen once the entry script has loaded.
       if (nextScreen === 'map') {
         document.querySelector('#campaign').hidden = false
@@ -261,10 +260,10 @@
         hint.hidden = !lesson
         hint.classList.toggle('lesson', lesson)
       } else {
-        document.querySelector('#opening').showModal()
+        opening.showModal()
       }
     </script>
-    <dialog id="training" aria-labelledby="upgrade-title">
+    <dialog id="training" aria-labelledby="upgrade-title" closedby="any">
       <section id="preparation">
         <div class="tree-heading">
           <div>
@@ -272,8 +271,11 @@
             <div id="battle-destination" hidden></div>
           </div>
           <div id="factions" role="group" aria-label="Choose your army for this run"></div>
-          <div class="upgrade-balance" role="status">
-            <strong id="upgrade-points"></strong> Upgrade points
+          <div class="upgrade-meta">
+            <div class="upgrade-balance" role="status">
+              <strong id="upgrade-points"></strong> Upgrade points
+            </div>
+            <button id="close-training" class="panel dialog-close" aria-label="Close upgrades">×</button>
           </div>
         </div>
         <div id="reward-prompt" aria-live="polite"></div>
@@ -281,7 +283,6 @@
         <div class="training-footer">
           <div id="details" aria-live="polite"></div>
           <div class="victory-actions">
-            <button id="back" class="panel">Map</button>
             <button id="buy-upgrades" class="panel" disabled>Buy</button>
             <button id="start-battle" class="panel" hidden>Start battle
               <svg viewBox="0 0 12 14" aria-hidden="true">

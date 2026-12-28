@@ -99,7 +99,7 @@ export function paintBombard(brush: Brush, damageY: number) {
       crack(copy, 69, 86, 1)
     },
   ])
-  paintTowerCollapse(brush, damaged, towerY, stone, brokenMortar)
+  paintTowerCollapse(brush, damaged, towerY, stone, 1, brokenMortar)
 
   oval(shellX + 10, towerY + 10, 9, 9, '#ff6a2288')
   oval(shellX + 10, towerY + 10, 6, 6, ink)

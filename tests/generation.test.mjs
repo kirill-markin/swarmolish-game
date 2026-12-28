@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bombard } from '../src/content/bombard.ts'
+import { outposts } from '../src/content/buildings.ts'
 import { infantry } from '../src/content/creatures.ts'
 import { moatGeometry } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
@@ -15,12 +15,18 @@ const screens = [[1440, 900], [1280, 720], [681, 481], [375, 812], [320, 568], [
 test('the opening isolates each new defense before combining them at the peaks', () => {
   for (const seed of seeds) {
     const first = generateLevel(seed, 1)
-    assert.deepEqual(first.buildings, [{ x: 0, y: 0, maxHp: 600 }])
+    assert.deepEqual(first.buildings.map(({ x, y, kind, maxHp }) => ({ x, y, kind, maxHp })), [{ x: 0, y: 0, kind: 'hut', maxHp: 500 }])
+    assert.deepEqual(first.towers, [])
     const levels = Array.from({ length: 10 }, (_, i) => generateLevel(seed, i + 1))
     assert.deepEqual(levels.slice(0, 6).map(l => [l.buildings.length, l.guards.length, !!l.fort]), [
       [1, 0, false], [1, 1, false], [1, 1, true], [2, 0, false], [3, 5, true], [2, 1, false],
     ])
-    const kinds = levels.map(l => l.towers.map(t => t.kind ?? 'bombard'))
+    const opponents = levels.slice(0, 5).map(l => new Set(l.buildings.map(b => b.kind)))
+    assert.deepEqual(opponents.slice(0, 4), [new Set(['hut']), new Set(['hut']), new Set(['manor']), new Set(['manor'])])
+    assert.ok(opponents[4].has('keep'))
+    assert.ok(levels.every(l => [...l.buildings, ...l.towers].every(site => site.garrison)))
+    const outskirts = ['watchtower', 'hospital', 'house', 'mill']
+    const kinds = levels.map(l => l.towers.map(t => t.kind ?? 'bombard').filter(kind => !outskirts.includes(kind)))
     assert.deepEqual(kinds.slice(0, 9), [[], [], [], ['bombard'], ['bombard'], [], [], ['barracks'], ['bombard', 'workshop']])
     assert.ok(levels.slice(0, 6).every(l => !l.fort?.moat))
     assert.ok(['left', 'right'].includes(levels[6].fort.moat))
@@ -71,7 +77,7 @@ test('replay depends only on run seed and level, including after resizing', () =
   const saved = JSON.parse(JSON.stringify(level))
   assert.equal(saved.seed, 42)
   assert.equal(saved.number, 25)
-  assert.equal(saved.version, 6)
+  assert.equal(saved.version, 7)
   for (const [w, h] of screens) levelViewport(w, h, level)
   assert.deepEqual(level, saved)
   assert.notDeepEqual(generateLevel(43, 25).buildings, saved.buildings)
@@ -89,7 +95,7 @@ function checkLayout(level) {
   assert.ok(buildings.length >= 1 && buildings.length <= 4)
   const clearance = towerRadius + 6 * radius
   for (const [i, b] of buildings.entries()) {
-    assert.ok(Number.isSafeInteger(b.maxHp) && b.maxHp >= 600 && b.maxHp <= 1000)
+    assert.ok(Number.isSafeInteger(b.maxHp) && b.maxHp >= 500 && b.maxHp <= 3000)
     assert.ok(Math.abs(b.x) + clearance <= width / 2)
     assert.ok(Math.abs(b.y) + clearance <= height / 2)
     for (const other of buildings.slice(0, i)) {
@@ -156,6 +162,10 @@ test('open attack and spawn space with every objective reachable by camera', () 
   }
 })
 
+const { bombard, watchtower, arsenal, barracks, hospital, mill } = outposts
+const ceiling = 4 * 3000 + 7 * 360 + 2 * bombard.maxHp + arsenal.maxHp + barracks.maxHp + hospital.maxHp
+  + 8 * watchtower.maxHp + 4 * mill.maxHp
+
 test('target HP including one deployment rises, dips and reaches higher peaks until capped', () => {
   for (const seed of seeds) {
     let peak = 0
@@ -170,7 +180,7 @@ test('target HP including one deployment rises, dips and reaches higher peaks un
         const work = [...level.buildings, ...level.towers].reduce((sum, b) => sum + b.maxHp, 0)
           + level.guards.reduce((sum, g) => sum + g.creature.body.maxHp, 0)
         if (n === first && peak) assert.ok(work < 0.75 * peak)
-        assert.ok(work > previous && work <= 4 * 1000 + 7 * 360 + 4 * bombard.maxHp)
+        assert.ok(work > previous && work <= ceiling)
         previous = work
       }
       if (first <= 21) assert.ok(previous > peak)

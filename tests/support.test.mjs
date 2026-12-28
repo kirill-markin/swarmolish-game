@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
-import { reserveTicks } from '../src/simulation/guards.ts'
+import { barracksDoor, reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { repairInterval, supportRange } from '../src/simulation/support.ts'
-import { isVictory, radius } from '../src/world.ts'
+import { healing, repairInterval, supportRange } from '../src/simulation/support.ts'
+import { isVictory } from '../src/world.ts'
 
 const field = { seed: 1, version: 4, number: 8, width: 640, height: 440, buildings: [], towers: [], guards: [] }
 const barracks = { kind: 'barracks', x: 0, y: 0, maxHp: 1 }
@@ -32,7 +32,7 @@ test('only the bombard fires and it keeps its tower index among support sites', 
 test('demolishing barracks on deployment tick cancels the reserve, but a deployed guard must fall', () => {
   const horde = createHorde(camp, 1)
   advance(horde, reserveTicks - 8)
-  horde.spawn({ x: -27, y: 0 })
+  horde.spawn({ x: -36, y: 0 })
   const empty = advance(horde, 8)
   assert.equal(empty.tick, reserveTicks)
   assert.equal(empty.guards[0].spawnedAt, 0)
@@ -42,7 +42,7 @@ test('demolishing barracks on deployment tick cancels the reserve, but a deploye
   assert.equal(advance(replay, reserveTicks - 1).guards[0].hp, 0)
   const deployed = advance(replay, 1)
   assert.equal(deployed.guards[0].spawnedAt, reserveTicks)
-  replay.spawn({ x: -27, y: 0 })
+  replay.spawn({ x: -36, y: 0 })
   const ruins = advance(replay, 8)
   assert.deepEqual(ruins.hp, [0])
   assert.equal(ruins.guards[0].hp, 1)
@@ -53,28 +53,31 @@ test('demolishing barracks on deployment tick cancels the reserve, but a deploye
   assert.equal(deployed.guards[0].hp, 1)
 })
 
-test('an occupied post delays deployment and a fallen guard reuses the same slot after training', () => {
+test('a crowded door holds the recruit inside', () => {
   const horde = createHorde({ ...camp, towers: [{ ...barracks, maxHp: 100 }] }, 3)
   advance(horde, reserveTicks - 1)
-  horde.spawn(reserve)
-  const waiting = advance(horde, 1)
-  assert.equal(waiting.count, 1)
-  assert.equal(waiting.guards[0].hp, 0)
-  const first = advance(horde, 7)
-  const g = first.guards[0]
-  assert.equal(g.spawnedAt, first.tick)
-  assert.ok(Math.abs(g.x - first.data[0]) >= guard.body.radius + radius)
-  let killed = first
+  horde.spawn(barracksDoor(barracks, guard.body.radius))
+  assert.equal(advance(horde, 30).guards[0].hp, 0)
+})
+
+test('a recruit marches from the barracks to its post, and a fallen one is trained again in the same slot', () => {
+  const horde = createHorde({ ...camp, towers: [{ ...barracks, maxHp: 100 }] }, 3)
+  const [first] = advance(horde, reserveTicks).guards
+  const door = barracksDoor(barracks, guard.body.radius)
+  assert.deepEqual([first.x, first.y, first.spawnedAt], [door.x, door.y, reserveTicks])
+  const [posted] = advance(horde, 150).guards
+  assert.deepEqual([posted.x, posted.y], [reserve.x, reserve.y])
+  horde.spawn({ x: reserve.x + 19, y: reserve.y })
+  let killed = horde.snapshot()
   for (let t = 0; t < 20 && killed.guards[0].hp; t++) killed = advance(horde, 1)
   assert.equal(killed.guards[0].hp, 0)
   assert.equal(advance(horde, reserveTicks - 1).guards[0].hp, 0)
   const next = advance(horde, 1)
-  assert.deepEqual(next.guards, [{ ...g, spawnedAt: next.tick }])
-  assert.equal(advance(horde, reserveTicks * 2).guards.length, 1)
+  assert.deepEqual(next.guards, [{ ...first, spawnedAt: next.tick }])
 })
 
 test('simultaneous deployments respect guard footprints', () => {
-  const towers = [barracks, { ...barracks, x: 180 }]
+  const towers = [barracks, { ...barracks, x: 20 }]
   const guards = [reserve, { ...reserve, x: 110, reserveFor: 1 }]
   const horde = createHorde({ ...field, towers, guards }, 4)
   assert.deepEqual(advance(horde, reserveTicks).guards.map(g => g.hp), [1, 0])
@@ -93,7 +96,7 @@ test('workshops repair other live structures within range and stop when destroye
     { x: supportRange, y: 0, maxHp: 10, kind: 'arsenal' },
   ]
   const horde = createHorde({ ...field, buildings, towers }, 6)
-  for (const x of [27, supportRange + 27, buildings[0].x - 49]) horde.spawn({ x, y: 0 })
+  for (const x of [36, supportRange + 36, buildings[0].x - 49]) horde.spawn({ x, y: 0 })
   horde.spawn({ x: 0, y: buildings[1].y + 49 })
   const before = advance(horde, repairInterval - 1)
   assert.deepEqual(before.hp, [7, 0, 2, 7])
@@ -168,11 +171,31 @@ test('an arsenal shortens only recovery and must still stand within range when t
     const horde = createHorde({ ...field, towers, guards, abilities: new Set(['shieldWall']) }, 8)
     horde.spawn({ x: -19, y: 0 })
     assert.equal(advance(horde, attack.impactTick + 1).guards[0].attackTick, attack.impactTick)
-    if (demolish) horde.spawn({ x: x + 27, y: 0 })
+    if (demolish) horde.spawn({ x: x + 36, y: 0 })
     const next = advance(horde, attack.ticks - attack.impactTick - bonus)
     assert.equal(next.guards[0].attackTick, 0)
     assert.equal(next.hp[0], demolish ? 0 : 1)
     assert.equal(advance(horde, attack.impactTick - 1).casualties, 0)
     assert.equal(advance(horde, 1).casualties, 1)
   }
+})
+
+test('a hospital heals wounded guards within range until it falls', () => {
+  const creature = resolveGuard(100, 25, 29)
+  const heal = x => {
+    const towers = [{ kind: 'hospital', x, y: 0, maxHp: 1 }]
+    const horde = createHorde({ ...field, towers, guards: [{ x: 0, y: 0, creature }] }, 11)
+    horde.select(troop.archer)
+    for (const y of [-80, 80]) horde.spawn({ x: 0, y })
+    const before = advance(horde, repairInterval - 1)
+    const after = advance(horde, 1)
+    assert.ok(before.guards[0].hp < 100)
+    return [before.guards[0].hp, after.guards[0].hp, after.heals.length, after.hits - before.hits]
+  }
+  const [hurt, healed, pulses, hits] = heal(150)
+  assert.equal(pulses, 1)
+  assert.equal(healed, Math.min(100, hurt - hits + healing))
+  const [wounded, untreated, none, more] = heal(300)
+  assert.equal(none, 0)
+  assert.equal(untreated, wounded - more)
 })

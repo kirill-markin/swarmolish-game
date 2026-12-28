@@ -1,6 +1,6 @@
 import { guard, infantry, troop } from '../src/content/creatures.ts'
+import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose } from '../src/fort.ts'
-import { outposts } from '../src/rendering/outposts.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { deathTicks, effectTicks, projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
@@ -128,9 +128,12 @@ scene.draw(view, ruins, { ...ruins, tick: 30 }, 1, 1000)
 if (readPixel(102, 0, -4)[3] || readPixel(215, 0, -11)[3]) failures.push('Standing shadows remained after collapse')
 
 const reserve = { x: 125, y: 100, creature: guard, reserveFor: 0 }
-for (const kind of outposts) {
+const kinds = Object.keys(outposts).filter(kind => kind !== 'bombard') as Outpost[]
+for (const kind of kinds) {
   scene.resize(view, { ...level, towers: [{ ...level.towers[0], kind }], guards: kind === 'barracks' ? [reserve] : [] })
-  shadow(kind, empty, 215, 0, 14)
+  // Halls keep a yard in front, so sample the shadow beyond it.
+  if (outposts[kind].radius >= 30) shadow(kind, empty, 225, 0, 8)
+  else shadow(kind, empty, 215, 0, 14)
   check(kind, 180, -30, friendly, 'infantry', 6, empty)
   check(kind + ' shadow', 206, 14, null, 'infantry', 6, empty)
   check(kind + ' front', 180, 16, null, 'archer', 6, empty)

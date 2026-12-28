@@ -2,10 +2,11 @@
 
 ## Opening campaign
 
-- Levels 1–3 teach the brush on a lone keep, add a guard, then introduce a guarded gate and flank breaches.
-- Level 4 leaves the bombard between two keeps unguarded. Players can draw around it inside its minimum range. Level 5 combines artillery with a guarded fort. Level 6 drops both for a breather.
+- Level 1 teaches the brush on a lone hut. Level 2 adds a guard and a village house. Level 3 introduces a manor with a watchtower, a guarded gate and flank breaches. Castles arrive at level 5.
+- Level 4 leaves the bombard between two manors unguarded. Players can draw around it inside its minimum range. Level 5 combines artillery with a guarded fort. Level 6 drops both for a breather.
 - Level 7 introduces a bridge and a dry flank. Level 8 adds barracks, and level 9 pairs a workshop with artillery. Level 10 combines a fully moated fort, artillery, an arsenal and another outpost.
 - Later five-level waves vary the fort, moat and support mix. Budget one guard slot for each barracks, including its first deployment in the difficulty estimate. Place workshops within reach of a keep and arsenals within reach of an active guard.
+- Place [watchtowers, hospitals and village houses](../src/generation/outskirts.ts) last, around the strongholds. Leave two ranks of attack space around each, keep roads and recruit routes open, and never hide one building behind another.
 - Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
 
 ## Battlefield

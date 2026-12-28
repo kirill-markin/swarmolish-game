@@ -33,7 +33,8 @@ test('seeded landscapes keep objectives clear and reject obstructed and off-map 
 
 test('infantry leave the high ground through a slope and reach the keep', () => {
   for (let seed = 0; seed < 24; seed++) {
-    const level = generateLevel(seed, 1)
+    const generated = generateLevel(seed, 1)
+    const level = { ...generated, buildings: generated.buildings.map(b => ({ ...b, garrison: undefined })) }
     const { cells } = level.terrain
     const battle = createHorde(level, seed)
     const high = cells.indexOf('high')

@@ -25,7 +25,7 @@ test('the first siege has a guarded, passable gate with room to draw along all f
   assert.equal(layouts.size, 2)
 })
 
-const field = { ...generateLevel(42, 1), terrain: undefined }
+const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 600 }] }
 const fort = enclose(field.buildings[0], 0, span, 20)
 
 test('infantry swap through three packed archer ranks and help breach the flank', () => {

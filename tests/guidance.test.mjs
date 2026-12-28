@@ -20,7 +20,7 @@ const level = {
 
 test('objectives separate support sites and count only deployed guards, including replacements', () => {
   const horde = createHorde(level, 1)
-  const initial = { keeps: 1, guards: 0, towers: 1, workshop: 1, arsenal: 1, barracks: 1 }
+  const initial = { keeps: 1, guards: 0, towers: 1, watchtower: 0, house: 0, workshop: 1, arsenal: 1, barracks: 1, hospital: 0 }
   assert.deepEqual(objectives(level, undefined), initial)
   const before = horde.snapshot()
   assert.deepEqual(objectives(level, before), initial)
@@ -30,11 +30,12 @@ test('objectives separate support sites and count only deployed guards, includin
     return horde.snapshot()
   }
   assert.equal(objectives(level, advance(reserveTicks)).guards, 1)
+  advance(150)
   horde.spawn({ x: 149, y: 30 })
   const fallen = advance(8)
   assert.equal(objectives(level, fallen).guards, 0)
   assert.equal(objectives(level, advance(reserveTicks)).guards, 1)
-  horde.spawn({ x: -7, y: 30 })
+  horde.spawn({ x: -16, y: 30 })
   const next = advance(8)
   const left = objectives(level, next)
   assert.deepEqual(left, { ...initial, guards: 1, arsenal: 0 })

@@ -1,14 +1,19 @@
+import { baseDamage } from '../content/creatures.ts'
 import type { GuardSnapshot, Heal, Level, Point, Repair, Site } from '../world.ts'
 
 export const supportRange = 210
 export const repairInterval = 60
 const repairFraction = 0.03
-const maxRepair = 20
+const maxRepair = 80
 const allowanceFraction = 0.25
-export const healing = 16
+export const healing = 64
+
+function repairAmount(maxHp: number, fraction: number): number {
+  return Math.round(maxHp / baseDamage * fraction) * baseDamage
+}
 
 export function repairAllowance({ maxHp }: Site): number {
-  return Math.round(maxHp * allowanceFraction)
+  return repairAmount(maxHp, allowanceFraction)
 }
 
 export function supportingTower(level: Level, hp: readonly number[], kind: 'workshop' | 'arsenal' | 'hospital', target: Point): number {
@@ -23,7 +28,7 @@ export function repairBuildings(level: Level, buildings: readonly Site[], hp: nu
     if (!hp[target] || hp[target] >= maxHp || !remaining[target]) continue
     const workshop = supportingTower(level, hp, 'workshop', buildings[target])
     if (workshop < 0) continue
-    const pulse = Math.max(1, Math.round(maxHp * repairFraction))
+    const pulse = Math.max(baseDamage, repairAmount(maxHp, repairFraction))
     const amount = Math.min(pulse, maxRepair, maxHp - hp[target], remaining[target])
     hp[target] += amount
     remaining[target] -= amount

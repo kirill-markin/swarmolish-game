@@ -22,7 +22,7 @@ test('coalesced snapshots preserve weapon and target even when fire also deals d
   const after = horde.snapshot()
   assert.deepEqual(before.impacts, quiet)
   assert.deepEqual(after.impacts, { ...quiet, bladeStone: 2, bladeArmor: 1, arrowStone: 1, arrowArmor: 1, slam: 1 })
-  assert.equal(after.hp[0], 95)
+  assert.equal(after.hp[0], 80)
 })
 
 test('a volley makes one sound, heavy impacts interrupt, and collapse takes priority', () => {

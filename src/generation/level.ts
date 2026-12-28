@@ -1,6 +1,6 @@
 import { outposts, rampart, strongholds, type Outpost, type Stronghold } from '../content/buildings.ts'
 import { races, type Biome, type Race, type Tier } from '../content/races.ts'
-import { defender } from '../content/creatures.ts'
+import { baseDamage, defender } from '../content/creatures.ts'
 import { enclose, extent, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
 import { supportRange } from '../simulation/support.ts'
@@ -82,7 +82,7 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
   return Array.from({ length: guardCount }, (_, i) => {
     const reserve = reserveFor >= 0 && i === guardCount - 1
     const tier = reserve ? 0 : ranks[i % ranks.length]
-    const creature = defender(race, tier, Math.floor(guardHp), Math.floor(damage), Math.floor(strikeRadius) + tier - 2)
+    const creature = defender(race, tier, Math.floor(guardHp) * baseDamage, Math.floor(damage) * baseDamage, Math.floor(strikeRadius) + tier - 2)
     if (reserve) {
       const barracks = towers[reserveFor]
       const side = fort ? -Math.sign(buildings[fort.keep].x) : (roll(2) ? 1 : -1)
@@ -180,7 +180,7 @@ function strongholdFor(number: number, main: boolean, roll: Roll): Stronghold {
 
 function settle({ x, y, maxHp }: Building, kind: Stronghold): Building {
   const { durability, garrison } = strongholds[kind]
-  return { x, y, maxHp: Math.round(maxHp * durability), kind, garrison }
+  return { x, y, maxHp: Math.round(maxHp * durability) * baseDamage, kind, garrison }
 }
 
 type Setting = Readonly<{ race: Race, biome: Biome }>
@@ -216,14 +216,14 @@ export function generateLevel(seed: number, number: number, setting?: Setting): 
   const dryLeft = number === 7 ? gate > 0 : roll(2)
   const moat = full ? 'full' : dryLeft ? 'left' : 'right'
   const fort: Fort | undefined = wallHp ? {
-    ...enclose(buildings[start], start, gate, Math.floor(wallHp)),
+    ...enclose(buildings[start], start, gate, Math.floor(wallHp) * baseDamage),
     ...(settings.moat && { moat }),
     garrison: rampart,
   } : undefined
   const towers = sites(rows, bombardCount, supports(number, settings, roll), start, roll)
   const { race, biome } = setting ?? settingFor(seed, number)
   const guards = posts(race, number, buildings, towers, fort, start, settings, roll)
-  const layoutBounds = { seed, version: 9, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
+  const layoutBounds = { seed, version: 10, number, race, biome, width, height, buildings, towers, guards, ...(fort && { fort }) }
   validate(layoutBounds)
   const align = (n: number) => Math.ceil(n / (2 * tile)) * (2 * tile)
   const open = {

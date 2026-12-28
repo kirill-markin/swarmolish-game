@@ -26,22 +26,24 @@ export type Creature = Readonly<{
   attacks: readonly [Attack]
 }>
 
+export const baseDamage = 4
+
 export const infantry = {
   faction: faction.player,
   appearance: { kind: 'infantry', height: 21 },
-  body: { radius: 4.5, speed: 2.4, maxHp: 10 },
+  body: { radius: 4.5, speed: 2.4, maxHp: 40 },
   behavior: { kind: 'assault', aggro: 96 },
-  attacks: [{ shape: 'single', trigger: 3, damage: 1, wallDamage: 0.25, ticks: 23, impactTick: 7 }],
+  attacks: [{ shape: 'single', trigger: 3, damage: baseDamage, wallDamage: 1, ticks: 23, impactTick: 7 }],
 } as const satisfies Creature
 
 export const archer = {
   faction: faction.player,
   appearance: { kind: 'archer', height: 21 },
-  body: { radius: infantry.body.radius, speed: 2, maxHp: 6 },
+  body: { radius: infantry.body.radius, speed: 2, maxHp: 24 },
   behavior: { kind: 'assault', aggro: 96 },
   attacks: [{
     shape: 'arrow', minRange: 25, resumeRange: 40, trigger: 72, retreatSpeed: 0.6,
-    damage: 1, ticks: 42, impactTick: 21, flightTicks: 9,
+    damage: baseDamage, ticks: 42, impactTick: 21, flightTicks: 9,
   }],
 } as const satisfies Creature
 
@@ -65,5 +67,5 @@ export function resolveGuard(maxHp: number, damage: number, areaRadius: number) 
   return defender('humans', 1, maxHp, damage, areaRadius)
 }
 
-export const guard = resolveGuard(280, 25, 29)
+export const guard = resolveGuard(1120, 100, 29)
 export type Guard = ReturnType<typeof defender>

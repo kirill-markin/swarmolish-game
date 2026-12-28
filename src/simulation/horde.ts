@@ -1,7 +1,7 @@
 import { createArchery } from './archery.ts'
 import { createBattery } from './bombard.ts'
 import { abilities as skills, baseRanks, cooldown, duration, trainArmy, type Spell } from '../progression.ts'
-import { infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
+import { baseDamage, infantry, troop, type Faction, type Troop } from '../content/creatures.ts'
 import {
   crossingTicks, damageTicks, deathStride, deathTicks, effectTicks, eraserRadius, isVictory, maxDeaths, radius, siteSpec, stepMs, stride, troopSpacing, vanishTicks,
   type Arrow, type CombatEffect, type Damage, type Erasure, type GameSnapshot, type GuardSnapshot, type Heal, type Level, type Point, type Repair,
@@ -216,7 +216,7 @@ export function createHorde(level: Level, sessionId: number) {
     }
     const life = health[index]
     const saved = shields[index] && damage >= life
-    health[index] = saved ? 1 : Math.max(0, life - damage)
+    health[index] = saved ? baseDamage : Math.max(0, life - damage)
     const amount = life - health[index]
     if (amount > 0) damageEvents.push({ kind: 'incoming', x: units[i], y: units[i + 1], tick, amount })
     if (saved) {

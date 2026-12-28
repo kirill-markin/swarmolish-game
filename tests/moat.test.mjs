@@ -13,7 +13,7 @@ const keep = { x: 0, y: 0, maxHp: 1 }
 function field(moat, gate) {
   return {
     width: 640, height: 600, buildings: [keep], towers: [], guards: [],
-    fort: { ...enclose(keep, 0, gate, 1), moat },
+    fort: { ...enclose(keep, 0, gate, 4), moat },
   }
 }
 
@@ -89,7 +89,7 @@ test('infantry turn both bridge corners, enter and leave after collapse to reach
 test('infantry automatically breach a dry flank while the opposite bank stays flooded', () => {
   for (const side of [-1, 1]) {
     const level = field(side < 0 ? 'left' : 'right', -side * span)
-    level.buildings = [{ ...keep, maxHp: 5 }]
+    level.buildings = [{ ...keep, maxHp: 20 }]
     const horde = createHorde(level, 1)
     horde.spawn({ x: side * 180, y: 0 })
     for (let t = 0; t < 12; t++) horde.advance()
@@ -130,7 +130,7 @@ test('infantry approaching a flooded corner reach the keep without hitting wet w
 
 test('a longbow shoots across water through the gate, only dry ground unlocks when the keep falls', () => {
   const level = field('full', span)
-  level.buildings.push({ x: 245, y: 0, maxHp: 4 })
+  level.buildings.push({ x: 245, y: 0, maxHp: 16 })
   const horde = createHorde({ ...level, upgrades: { ...baseRanks, longbows: 3 } }, 1)
   horde.select(troop.archer)
   horde.spawn({ x: 60, y: 126 })

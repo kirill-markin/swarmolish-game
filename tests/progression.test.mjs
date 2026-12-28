@@ -73,12 +73,12 @@ test('casting requires a learned spell and respects duration, cooldown and battl
     return horde.snapshot()
   }
   const first = advanceTo(duration * 1000 / stepMs)
-  assert.equal(first.hp[0], 600 - 3 * first.hits)
+  assert.equal(first.hp[0], 600 - 12 * first.hits)
   horde.cast('fury')
   const second = advanceTo(180)
   assert.deepEqual(second.castAt, { fury: 0 })
   assert.ok(second.hits > first.hits)
-  assert.equal(second.hp[0], first.hp[0] - 1.5 * (second.hits - first.hits))
+  assert.equal(second.hp[0], first.hp[0] - 6 * (second.hits - first.hits))
   const ready = Math.round(cooldown * 1000 / stepMs)
   advanceTo(ready)
   horde.cast('fury')
@@ -152,7 +152,7 @@ test('longbows increase siege range but leave guard engagement unchanged', () =>
 })
 
 test('shield wall stops one lethal strike, then last blast can win after a wipe', () => {
-  const creature = resolveGuard(5, 25, 30)
+  const creature = resolveGuard(20, 100, 30)
   const horde = createHorde({
     ...field, buildings: [], guards: [{ x: 0, y: 0, creature }], abilities: new Set(['shieldWall', 'lastBlast']),
   }, 1)
@@ -162,13 +162,13 @@ test('shield wall stops one lethal strike, then last blast can win after a wipe'
   const saved = horde.snapshot()
   assert.deepEqual(saved.effects, [{ kind: 'shieldWall', x: 20, y: 0, tick: saved.tick }])
   assert.equal(saved.deaths.length, 0)
-  assert.equal(saved.damage.find(hit => hit.kind === 'incoming').amount, 9)
+  assert.equal(saved.damage.find(hit => hit.kind === 'incoming').amount, 36)
   for (let i = 0; i < guard.attacks[0].ticks; i++) horde.advance()
   const final = horde.snapshot()
   assert.equal(final.casualties, 1)
   assert.equal(final.deaths[4], 1)
   assert.deepEqual(final.damage.filter(hit => hit.tick === final.tick).map(hit => [hit.kind, hit.amount]),
-    [['incoming', 1], ['blast', 2]])
+    [['incoming', 4], ['blast', 8]])
   assert.deepEqual(final.effects, [])
   assert.ok(horde.cleared)
 })
@@ -177,7 +177,7 @@ const bow = archer.attacks[0]
 const launchTick = bow.impactTick - bow.flightTicks + 1
 
 test('multishot ignites two distinct targets, respects range and keeps burning between shots', () => {
-  const buildings = [-90, 90, 190].map(x => ({ x, y: 0, maxHp: 10 }))
+  const buildings = [-90, 90, 190].map(x => ({ x, y: 0, maxHp: 40 }))
   const horde = createHorde({ ...field, buildings, abilities: new Set(['fireArrows', 'multishot']) }, 1)
   horde.select(troop.archer)
   horde.spawn({ x: 0, y: 0 })
@@ -187,16 +187,16 @@ test('multishot ignites two distinct targets, respects range and keeps burning b
   assert.equal(arrows.length, 2)
   assert.ok(arrows.every(shot => shot.flaming))
   for (let i = 0; i < bow.flightTicks; i++) horde.advance()
-  assert.deepEqual(horde.snapshot().hp, [9, 9, 10])
-  assert.deepEqual(horde.snapshot().damage.map(hit => [hit.x, hit.y, hit.amount]), arrows.map(a => [a.toX, a.toY, 1]))
+  assert.deepEqual(horde.snapshot().hp, [36, 36, 40])
+  assert.deepEqual(horde.snapshot().damage.map(hit => [hit.x, hit.y, hit.amount]), arrows.map(a => [a.toX, a.toY, 4]))
   for (let i = 0; i < 20; i++) horde.advance()
-  assert.deepEqual(horde.snapshot().hp, [5, 5, 10])
+  assert.deepEqual(horde.snapshot().hp, [20, 20, 40])
   assert.deepEqual(horde.snapshot().damage.map(hit => [hit.kind, hit.x, hit.amount]),
-    [['fire', -90, 2], ['fire', 90, 2], ['fire', -90, 2], ['fire', 90, 2]])
+    [['fire', -90, 8], ['fire', 90, 8], ['fire', -90, 8], ['fire', 90, 8]])
 })
 
 test('a Fury volley applies Deadeye to guards and Siegecraft to buildings', () => {
-  const buildings = [{ x: 90, y: 0, maxHp: 10 }]
+  const buildings = [{ x: 90, y: 0, maxHp: 40 }]
   const guards = [{ x: -78, y: 0, creature: guard }]
   const abilities = new Set(['multishot', 'deadeye', 'siegecraft'])
   const horde = createHorde({ ...field, buildings, guards, abilities, spells: new Set(['fury']) }, 1)
@@ -205,14 +205,14 @@ test('a Fury volley applies Deadeye to guards and Siegecraft to buildings', () =
   horde.cast('fury')
   for (let i = 0; i <= bow.impactTick; i++) horde.advance()
   const frame = horde.snapshot()
-  assert.equal(frame.hp[0], 7)
-  assert.equal(frame.guards[0].hp, guard.body.maxHp - 4)
-  assert.deepEqual(frame.damage.map(hit => hit.amount).sort(), [3, 4])
+  assert.equal(frame.hp[0], 28)
+  assert.equal(frame.guards[0].hp, guard.body.maxHp - 16)
+  assert.deepEqual(frame.damage.map(hit => hit.amount).sort(), [12, 16])
 })
 
 test('a volley only lights arrows bound for buildings and skips targets inside minimum range', () => {
   function volley(x, abilities) {
-    const buildings = [{ x, y: 0, maxHp: 10 }]
+    const buildings = [{ x, y: 0, maxHp: 40 }]
     const guards = [{ x: -78, y: 0, creature: guard }]
     const horde = createHorde({ ...field, buildings, guards, abilities: new Set(abilities) }, 1)
     horde.select(troop.archer)
@@ -226,15 +226,15 @@ test('a volley only lights arrows bound for buildings and skips targets inside m
 })
 
 test('sappers collapse only the neighboring sections on the same face', () => {
-  const fort = enclose(field.buildings[0], 0, span, 1)
+  const fort = enclose(field.buildings[0], 0, span, 4)
   const horde = createHorde({ ...field, fort, abilities: new Set(['sappers']) }, 1)
   horde.spawn({ x: -extent - 11, y: 0 })
   const [sword] = infantry.attacks
   for (let i = 0; i < sword.impactTick + 3 * sword.ticks; i++) horde.advance()
-  assert.equal(Math.min(...horde.snapshot().wallHp), 0.25)
+  assert.equal(Math.min(...horde.snapshot().wallHp), 1)
   horde.advance()
   const { wallHp, effects, damage } = horde.snapshot()
-  assert.deepEqual(damage.map(hit => [hit.kind, hit.amount]), [['melee', 0.25], ['sappers', 1], ['sappers', 1]])
+  assert.deepEqual(damage.map(hit => [hit.kind, hit.amount]), [['melee', 1], ['sappers', 4], ['sappers', 4]])
   const breach = fort.walls.filter((_, i) => !wallHp[i])
   assert.deepEqual(breach.map(w => w.y), [-span, 0, span])
   assert.ok(breach.every(w => w.x === -extent))

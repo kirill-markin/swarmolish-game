@@ -1,60 +1,41 @@
 import { outerBank } from '../fort.ts'
-import type { random } from '../random.ts'
-import { cellAt, center, routes, tile, walkable, type Ground, type Terrain } from '../terrain.ts'
+import { random } from '../random.ts'
+import { cellAt, center, obstruction, roadVerges, routes, tile, walkable, type Ground, type Terrain } from '../terrain.ts'
 import { hillContour, lip } from '../contour.ts'
-import { projection, type Level, type Point } from '../world.ts'
+import { projection, radius, type Level, type Point } from '../world.ts'
+import { battleRoads, roadBetween } from './battle-roads.ts'
+import { woodland } from './woodland.ts'
 
 type Roll = ReturnType<typeof random>
 
-function roads(level: Level, roll: Roll): Point[] {
-  const { width, height, buildings, towers, fort } = level
-  const trail: Point[] = []
-  function connect(a: Point, b: Point) {
-    const dx = b.x - a.x, dy = b.y - a.y
-    const length = Math.hypot(dx, dy)
-    const phase = roll(628) / 100
-    for (let d = 0; d < length; d += 4) {
-      const t = d / length
-      const bend = 14 * Math.sin(d / 48 + phase) * Math.sin(t * Math.PI) / length
-      trail.push({ x: a.x + dx * t - dy * bend, y: a.y + dy * t + dx * bend })
-    }
-  }
-  const sites = [...buildings, ...towers]
-  const left = buildings.reduce((a, b) => a.x < b.x ? a : b)
-  const right = buildings.reduce((a, b) => a.x > b.x ? a : b)
-  for (const sign of [-1, 1]) {
-    const bend = { x: sign * (width / 2 - 180), y: roll(61) - 30 }
-    connect(sign < 0 ? left : right, bend)
-    connect(bend, { x: sign * width / 2, y: roll(81) - 40 })
-  }
-  for (let i = 1; i < sites.length; i++) {
-    const site = sites[i]
-    const distance = (p: Point) => Math.hypot(site.x - p.x, site.y - p.y)
-    connect(site, sites.slice(0, i).reduce((a, b) => distance(a) < distance(b) ? a : b))
-  }
-  const exit = fort?.gate ?? sites.reduce((a, b) => a.y > b.y ? a : b)
-  if (fort) connect(buildings[fort.keep], exit)
-  connect(exit, { x: exit.x + roll(81) - 40, y: height / 2 })
-  return trail
-}
-
-export function landscape(level: Level, roll: Roll): Terrain {
+export function landscape(level: Level, roll: Roll, bearings: readonly Point[] | undefined): Terrain {
   const { width, height, buildings, towers, guards, fort } = level
   const cols = width / tile, rows = height / tile
   const cells = new Array<Ground>(cols * rows).fill('grass')
-  const trail = roads(level, roll)
+  const roadRoll = random(level.seed ^ Math.imul(level.number, 0x7f4a7c15))
+  const trail = battleRoads(level, bearings, roadRoll)
+  const centers = cells.map((_, i) => center(level, i))
   const reserved = new Set<number>()
-  function reserve(x: number, y: number) {
-    const i = cellAt(level, x, y)
-    for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) reserved.add(i + k * cols + j)
+  const verges = new Set<number>()
+  function reserveRoad(points: readonly Point[]) {
+    for (const p of points) {
+      const col = Math.floor((p.x + width / 2) / tile), row = Math.floor((p.y + height / 2) / tile)
+      for (let j = Math.max(0, row - 2); j <= Math.min(rows - 1, row + 4); j++) {
+        for (let k = Math.max(0, col - 2); k <= Math.min(cols - 1, col + 2); k++) {
+          const i = j * cols + k
+          const { x, y } = centers[i]
+          if (Math.hypot(x - p.x, y - p.y) < 19) reserved.add(i)
+          if (roadVerges(x - p.x, y - p.y)) verges.add(i)
+        }
+      }
+    }
   }
-
-  for (const { x, y } of trail) reserve(x, y)
+  reserveRoad(trail)
 
   const keep = fort && buildings[fort.keep]
   const posts = [...buildings, ...towers, ...guards]
   const open = cells.map((_, i) => {
-    const { x, y } = center(level, i)
+    const { x, y } = centers[i]
     if (keep && Math.max(Math.abs(x - keep.x), Math.abs(y - keep.y)) <= outerBank + 38) return false
     return !posts.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < 100 ** 2)
   })
@@ -62,6 +43,7 @@ export function landscape(level: Level, roll: Roll): Terrain {
   // Each quarter has a distinct landmark, with a clear approach from the central lane.
   const landmarks = ['high', 'water', 'mountain', 'ravine'] as const
   const remaining = [...landmarks]
+  let hillX = 0
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
       const kind = remaining.splice(roll(remaining.length), 1)[0]
@@ -71,7 +53,7 @@ export function landscape(level: Level, roll: Roll): Terrain {
       const phase = roll(628) / 100
       for (let i = 0; i < cells.length; i++) {
         if (!open[i] || reserved.has(i)) continue
-        const p = center(level, i)
+        const p = centers[i]
         const x = p.x - cx, y = p.y - cy
         if (Math.abs(x) > 145 || Math.abs(y) > 116) continue
         const bend = Math.sin(x / 32 + phase) * 17 + Math.cos(x / 13) * 5
@@ -88,36 +70,43 @@ export function landscape(level: Level, roll: Roll): Terrain {
         } else if (distance < (kind === 'water' ? 1 : 0.72)) cells[i] = kind
       }
       if (kind === 'high') {
+        hillX = cx
         // Rim every drop, including where a road or protected site clipped the contour.
         for (let i = 0; i < cells.length; i++) {
           if (cells[i] !== 'high') continue
           if ([1, -1, cols, -cols].some(d => cells[i + d] === 'grass')) cells[i] = 'cliff'
         }
         for (let i = 0; i < cells.length; i++) {
-          const { x, y } = center(level, i)
+          const { x, y } = centers[i]
           if (Math.abs(x - cx) < 25 && (y - cy) * sy <= 0 && cells[i] === 'cliff') cells[i] = 'slope'
         }
-        const lane = trail.reduce((a, b) => Math.abs(b.x - cx) < Math.abs(a.x - cx) ? b : a)
-        for (let y = cy; (y - lane.y) * sy > 0; y -= 4 * sy) {
-          trail.push({ x: cx, y })
-          reserve(cx, y)
-        }
       }
-    }
-  }
-  for (let n = 0; n < cells.length / 125; n++) {
-    const col = 2 + roll(cols - 4), row = 2 + roll(rows - 4)
-    for (let k = 0; k < 13; k++) {
-      const i = (row + roll(5) - 2) * cols + col + roll(5) - 2
-      if (open[i] && !reserved.has(i) && cells[i] === 'grass') cells[i] = 'tree'
     }
   }
   const hill = hillContour({ ...level, terrain: { cells, trail } })
   for (let i = 0; i < cells.length; i++) {
     if (cells[i] !== 'cliff') continue
-    const { x, y } = center(level, i)
+    const { x, y } = centers[i]
     const row = y * projection
     if (hill.depth(x, row) > hill.faceWidth(x, row) - lip) cells[i] = 'high'
+  }
+  const shaped = { ...level, terrain: { cells, trail } }
+  const ramps = centers.filter((_, i) => cells[i] === 'slope')
+    .sort((a, b) => Math.abs(a.x - hillX) - Math.abs(b.x - hillX))
+  const lanes = trail.filter(p => Math.abs(p.x) < width / 2 && Math.abs(p.y) < height / 2)
+  for (const ramp of ramps) {
+    const lane = lanes.reduce((a, b) => Math.hypot(a.x - ramp.x, a.y - ramp.y) <
+      Math.hypot(b.x - ramp.x, b.y - ramp.y) ? a : b)
+    if (Math.hypot(lane.x - ramp.x, lane.y - ramp.y) > 160) continue
+    const spur = roadBetween(ramp, lane, .18 * Math.sign(hillX))
+    if (spur.some(p => obstruction(shaped, p.x, p.y, radius))) continue
+    trail.push(...spur)
+    reserveRoad(spur)
+    break
+  }
+  const wooded = woodland(level)
+  for (const [i, p] of centers.entries()) {
+    if (open[i] && !verges.has(i) && cells[i] === 'grass' && wooded(p)) cells[i] = 'tree'
   }
   const first = buildings[0]
   const next = routes(cols, cells, cellAt(level, first.x, first.y))

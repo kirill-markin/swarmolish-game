@@ -3,11 +3,13 @@ import test from 'node:test'
 import { troop } from '../src/content/creatures.ts'
 import { adjustDebugPoints } from '../src/debug.ts'
 import { battlefield, createKingdom, frontier } from '../src/generation/campaign.ts'
-import { district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
+import { along, district, ridge, roadSurface, shore } from '../src/generation/roads.ts'
 import { zoomAt } from '../src/input/atlas.ts'
 import { armyFor, plans, prepareArmy, victoryPoints } from '../src/progression.ts'
 import { atlasGround } from '../src/rendering/atlas-ground.ts'
 import { grain } from '../src/rendering/contour.ts'
+import { obstruction } from '../src/terrain.ts'
+import { radius } from '../src/world.ts'
 
 test('a single route through five battles opens into a choice of roads', () => {
   for (const seed of [0, 42, 318, 0xffffffff]) {
@@ -96,12 +98,38 @@ test('roads and advertised battles stay fixed after exploring beyond the cache',
   for (let i = 1; i < 100; i++) world.roads(world.at(i * district, -i * district))
   assert.deepEqual(world.trail.map(world.roads), roads)
   for (const site of [...world.trail, world.at(-3, 5), world.at(9, -4)]) {
-    const battle = battlefield(site)
+    const battle = battlefield(world, site)
     assert.deepEqual(world.at(site.col, site.row), site)
     assert.equal(battle.number, site.difficulty)
     assert.equal(battle.race, site.race)
     assert.equal(battle.biome, site.biome)
     assert.equal(battle.seed, site.seed)
+  }
+})
+
+test('battle paths cross the forest edge in the directions of the settlement roads', () => {
+  for (const seed of [0, 1, 42, 318, 0xffffffff]) {
+    const world = createKingdom(seed)
+    for (const site of [...world.trail, world.at(-3, 5), world.at(9, -4)]) {
+      const level = battlefield(world, site)
+      const { width, height, terrain } = level
+      const roads = world.roads(site)
+      const edge = terrain.trail.filter(({ x, y }) =>
+        Math.abs(Math.max(Math.abs(x) * 2 / width, Math.abs(y) * 2 / height) - 1) < 1e-9)
+      assert.equal(new Set(edge.map(({ x, y }) => JSON.stringify([x, y]))).size, roads.length)
+      for (const road of roads) {
+        const near = along(road, road.a.id === site.id ? .15 : .85)
+        const dx = near.x - site.x, dy = near.y - site.y
+        const reach = 1 / Math.max(Math.abs(2 * dx / width), Math.abs(2 * dy / height))
+        assert.ok(edge.some(p => Math.hypot(p.x - dx * reach, p.y - dy * reach) < 1e-9))
+        const beyond = reach + 100 / Math.hypot(dx, dy)
+        assert.ok(terrain.trail.some(p => Math.hypot(p.x - dx * beyond, p.y - dy * beyond) < 2.1))
+      }
+      for (const { x, y } of terrain.trail) {
+        if (Math.abs(x) + radius > width / 2 || Math.abs(y) + radius > height / 2) continue
+        assert.equal(obstruction(level, x, y, radius), undefined)
+      }
+    }
   }
 })
 

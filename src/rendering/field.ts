@@ -3,10 +3,10 @@ import { castX, castY, shadowInk } from './lighting.ts'
 import { extent, moatGeometry, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
 import { projection, type Level, type View } from '../world.ts'
-import { grain, paint, type Grain } from './contour.ts'
-import { waterColor } from './relief.ts'
+import { contour, grain, paint, type Grain } from './contour.ts'
+import { paintRelief, waterColor } from './relief.ts'
 import { paintLandscape } from './landscape.ts'
-import { cellAt, trailDistances, trailWidth } from '../terrain.ts'
+import { trailDistances, trailWidth } from '../terrain.ts'
 
 function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof waterColor) {
   const row = (y: number) => Math.round(cy + y * projection)
@@ -61,6 +61,7 @@ export function field(level: Level) {
   const { fort, seed } = level
   const rand = random(seed)
   const distance = level.terrain && trailDistances(level)
+  const hill = level.terrain && contour(level, ['high', 'cliff'])
   const trail = new Uint8Array(w * h).fill(255)
   const inferno = level.biome === 'inferno'
   const noise = grain(seed)
@@ -69,13 +70,14 @@ export function field(level: Level) {
   const earth = inferno ? [0x9a5344, 0xb5694c, 0xd38154, 0xe3985e, 0xeaa86d] : [0xb28249, 0xcea056, 0xdcae62, 0xe4bb70, 0xeaca7a]
   const turf = ctx.createImageData(w, h)
   for (let y = 0; y < h; y++) {
+    const hillRow = hill && y - cy >= hill.top && y - cy <= hill.bottom
     for (let x = 0; x < w; x++) {
       const i = y * w + x
       const patch = Math.sin(x / 30 + y / 16) + Math.cos(x / 19 - y / 12) + Math.cos(x / 9 + Math.cos(y / 8))
       const wx = x - cx, wy = (y - cy) / projection
       const inside = Math.abs(wx) < level.width / 2 && Math.abs(wy) < level.height / 2
       if (inside && distance) trail[i] = distance(wx, wy)
-      const raised = inside && level.terrain?.cells[cellAt(level, wx, wy)] === 'high'
+      const raised = hillRow && wx >= hill.left && wx <= hill.right && hill.depth(wx, y - cy) >= 0
       const edge = trail[i] + patch + rand(4) - 2
       const tone = Math.max(0, Math.min(4, Math.floor(2.4 + patch * 0.58 + rand(5) * 0.12)))
       const surface = (raised ? high : grass)[tone]
@@ -126,6 +128,7 @@ export function field(level: Level) {
       }
     }
   }
+  if (hill) paintRelief(brush, level, noise, hill)
   const landscape = paintLandscape(brush, level, rand, noise)
   if (fort) {
     const keep = level.buildings[fort.keep]

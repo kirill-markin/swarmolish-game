@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#77ab48">
     <title>Swarmolish</title>
+    <link rel="preload" href="/node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/src/style.css">
   </head>
   <body>
@@ -123,18 +124,53 @@
       </div>
       <button id="withdraw" class="panel" hidden>Return to world map</button>
     </dialog>
-    <div id="brushes" role="group" aria-label="Hotbar. Drag icons to change shortcuts."></div>
-    <div id="hint" class="panel">
+    <div id="brushes" role="group" aria-label="Hotbar. Drag icons to change shortcuts.">
+      <button id="eraser" class="panel" data-slot="1" aria-label="Eraser" aria-keyshortcuts="1" aria-pressed="false">
+        <kbd aria-hidden="true">1</kbd>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#201d2b" d="M2 14 14 2h3l6 6v3L12 22H8l-6-6z"/>
+          <path fill="#ff9288" d="M9 10 15 4h1l5 5v1l-6 6z"/>
+          <path fill="#de5262" d="m13 14 6-7 2 2v1l-6 6z"/>
+          <path fill="#ffe1b9" d="m10 11 6-6 1 1-6 6z"/>
+          <path fill="#fff1ce" d="m4 15 5-5 6 6-4 4H9z"/>
+          <path fill="#bba3a1" d="m9 20 5-5 1 1-4 4z"/>
+          <path fill="#674458" d="m8 11 2-2 6 6-2 2z"/>
+          <path fill="#fff1ce" d="M15 19h3v2h-3zm5-2h2v2h-2z"/>
+        </svg>
+      </button>
+      <button id="infantry" class="panel" data-slot="2" aria-label="Infantry" aria-keyshortcuts="2" aria-pressed="true"><kbd aria-hidden="true">2</kbd></button>
+      <button class="panel empty" data-slot="3" aria-label="Empty slot 3" aria-keyshortcuts="3" aria-pressed="false"><kbd aria-hidden="true">3</kbd></button>
+      <button class="panel empty" data-slot="4" aria-label="Empty slot 4" aria-keyshortcuts="4" aria-pressed="false"><kbd aria-hidden="true">4</kbd></button>
+      <button class="panel empty" data-slot="5" aria-label="Empty slot 5" aria-keyshortcuts="5" aria-pressed="false"><kbd aria-hidden="true">5</kbd></button>
+      <button class="panel empty" data-slot="6" aria-label="Empty slot 6" aria-keyshortcuts="6" aria-pressed="false"><kbd aria-hidden="true">6</kbd></button>
+      <button class="panel empty" data-slot="7" aria-label="Empty slot 7" aria-keyshortcuts="7" aria-pressed="false"><kbd aria-hidden="true">7</kbd></button>
+      <button class="panel empty" data-slot="8" aria-label="Empty slot 8" aria-keyshortcuts="8" aria-pressed="false"><kbd aria-hidden="true">8</kbd></button>
+      <button class="panel empty" data-slot="9" aria-label="Empty slot 9" aria-keyshortcuts="9" aria-pressed="false"><kbd aria-hidden="true">9</kbd></button>
+      <button class="panel empty" data-slot="0" aria-label="Empty slot 0" aria-keyshortcuts="0" aria-pressed="false"><kbd aria-hidden="true">0</kbd></button>
+    </div>
+    <div id="hint" class="panel lesson">
       <div id="demo" aria-hidden="true">
         <div></div>
         <img src="/src/input/wand.svg" alt="">
       </div>
       <canvas id="signal" width="20" height="20" aria-hidden="true" hidden></canvas>
       <div>
-        <span id="action"></span>
+        <span id="action">Draw a line of soldiers</span>
         <small id="objective"></small>
       </div>
     </div>
+    <script>
+      // Runs before the first paint. Match recallLine in src/lesson.ts and the first battle's hint in src/guidance.ts.
+      try {
+        if (localStorage.getItem('swarmolish.line-drawn') !== null) {
+          document.querySelector('#hint').classList.remove('lesson')
+          document.querySelector('#action').textContent = 'Draw your army'
+          document.querySelector('#objective').textContent = 'Destroy every building'
+        }
+      } catch (error) {
+        console.warn('Cannot read lesson progress. Showing the lesson.', error)
+      }
+    </script>
     <section id="campaign" aria-label="World map" hidden>
       <div id="atlas" tabindex="0" aria-label="Drag to explore, scroll or pinch to zoom. Home centers your capital.">
         <div id="plane">

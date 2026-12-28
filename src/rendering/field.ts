@@ -3,8 +3,8 @@ import { castX, castY, shadowInk } from './lighting.ts'
 import { extent, moatGeometry, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
 import { projection, type Level, type View } from '../world.ts'
-import { contour, grain, paint, type Grain } from './contour.ts'
-import { paintRelief, waterColor } from './relief.ts'
+import { grain, paint, type Grain } from './contour.ts'
+import { hillContour, paintRelief, waterColor } from './relief.ts'
 import { paintLandscape } from './landscape.ts'
 import { trailDistances, trailWidth } from '../terrain.ts'
 
@@ -61,7 +61,7 @@ export function field(level: Level) {
   const { fort, seed } = level
   const rand = random(seed)
   const distance = level.terrain && trailDistances(level)
-  const hill = level.terrain && contour(level, ['high', 'cliff'])
+  const hill = level.terrain && hillContour(level)
   const trail = new Uint8Array(w * h).fill(255)
   const inferno = level.biome === 'inferno'
   const noise = grain(seed)
@@ -128,8 +128,8 @@ export function field(level: Level) {
       }
     }
   }
-  if (hill) paintRelief(brush, level, noise, hill)
-  const landscape = paintLandscape(brush, level, rand, noise)
+  const columns = hill ? paintRelief(brush, level, noise, hill) : []
+  const landscape = paintLandscape(brush, level, rand, noise, columns)
   if (fort) {
     const keep = level.buildings[fort.keep]
     const halfHeight = Math.round(extent * projection)
@@ -137,5 +137,5 @@ export function field(level: Level) {
     const moat = moatGeometry(fort, level.buildings[fort.keep])
     if (moat) paintMoat(brush, view, moat, rand, noise, inferno ? lavaColor : waterColor)
   }
-  return { canvas, ...landscape }
+  return { canvas, columns, ...landscape }
 }

@@ -51,7 +51,8 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
   const actual = pixel(actor(x), x, y, height)
   const expected = exposed.slice(0, 3).map((value, i) =>
     tint ? .52 * (.58 * value + .42 * tint[i] * 255) + .48 * base[i] : value)
-  if (exposed[3] !== 255 || actual[3] !== 255 || expected.some((value, i) => Math.abs(actual[i] - value) > 2)) {
+  expected.push(tint ? .52 * 255 + .48 * base[3] : 255)
+  if (exposed[3] !== 255 || expected.some((value, i) => Math.abs(actual[i] - value) > 2)) {
     failures.push(`${name} got ${actual}, expected ${expected.map(Math.round)}`)
   }
   if (!frame) samples.push(...actor(x).data)
@@ -230,6 +231,40 @@ check('behind Hellgate', 0, -30, friendly, 'infantry', 6, empty)
 check('in front of Hellgate', 0, 15, null, 'infantry', 6, empty)
 scene.resize(view, { ...inferno, race: 'humans' })
 if (pixel(empty, 0, 0, 18).join() !== humanGate.join()) failures.push('Human keep did not return')
+
+const hill = new Array<Ground>(cells.length).fill('grass')
+for (let x = -138; x <= -78; x += tile) {
+  for (let y = 30; y <= 102; y += tile) {
+    hill[cellAt(woodland, x, y)] = y === 30 || y === 102 || x === -138 || x === -78 ? 'cliff' : 'high'
+  }
+}
+hill[cellAt(woodland, -90, 30)] = 'slope'
+const plateau = { ...woodland, terrain: { cells: hill, trail: [] } }
+scene.resize(view, plateau)
+check('behind crest', -114, 18, friendly, 'infantry', 6, empty)
+check('above crest', -114, 18, null, 'infantry', 18, empty)
+check('on plateau', -114, 66, null, 'archer', 6, empty)
+check('below cliff', -114, 114, null, 'infantry', 6, empty)
+check('ramp', -90, 30, null, 'infantry', 6, empty)
+check('leaving the ramp', -90, 42, null, 'infantry', 0, empty)
+const behind = { ...single, data: new Float32Array([-114, 18, 0, 0, -1, troop.infantry]) }
+if (pixel(behind, -105, 18, -3)[3]) failures.push('Troop shadow on the crest')
+const atop = { ...single, data: new Float32Array([-114, 66, 0, 0, -1, troop.infantry]) }
+shadow('troop on plateau', atop, -105, 66, 3)
+view.cy = view.h - 16
+scene.pan(view)
+check('crest with base off screen', -114, 18, friendly, 'infantry', 6, empty)
+view.cy = centerY
+scene.pan(view)
+const ground = document.querySelector<HTMLCanvasElement>('#ground')!.getContext('2d')!
+const surface = () => ground.getImageData(view.cx - 108, view.cy + 16, 1, 1).data.join()
+const clear = surface()
+const grove = hill.slice()
+grove[cellAt(woodland, -114, 18)] = 'tree'
+scene.resize(view, { ...woodland, terrain: { cells: grove, trail: [] } })
+if (surface() !== clear) failures.push('Tree shadow on the crest')
+if (pixel(empty, -114, 18, 1)[3]) failures.push('Tree trunk in front of the crest')
+if (!readPixel(-114, 18, 18)[3]) failures.push('Missing tree above the crest')
 
 const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill('grass')
 backdrop[cellAt(level, -126, -90)] = 'mountain'

@@ -28,4 +28,6 @@ Use *Cossacks: European Wars* as a visual reference for [hills and gorges](https
 - Read the land as a continuous surface. Carry grass over the lip of a plateau, expose rock on the near face and keep the road visible through the slope. A ravine reverses the light pattern, with a far wall that darkens toward the floor.
 - Shape [mountains](../src/rendering/ridge.ts) as connected ridges with sunlit crests, shaded folds and grassy feet. Sort each vertical slice at its own foothill.
 - Follow the [shore](../src/rendering/relief.ts) with a broken waterline, pale shallows and darker open water. Keep ripples horizontal and give straight moat banks the same depth cues.
+- Bake beveled roads and recessed water into the world tiles. Draw raised bridge decks and conquest highlights over the tiles, and keep settlement art centered on each road junction.
+- Blend grass into ash and granite into basalt across the same terrain. Keep rivers and lakes continuous across biomes and confine lava to separate basins.
 - Check silhouettes at play scale against the [terrain grid](../src/terrain.ts). The brush and troops use the original cells even where the art rounds a corner.

@@ -6,6 +6,7 @@ import { along, district, ridge, roadSurface, shore } from '../src/generation/ro
 import { zoomAt } from '../src/input/atlas.ts'
 import { adjustDebugPoints, armyFor, plans, prepareArmy, victoryPoints } from '../src/progression.ts'
 import { atlasGround } from '../src/rendering/atlas-ground.ts'
+import { routes } from '../src/rendering/campaign.ts'
 import { grain } from '../src/rendering/contour.ts'
 import { obstruction } from '../src/terrain.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -30,6 +31,21 @@ test('a single route through five battles opens into a choice of roads', () => {
     const expanded = frontier(world, owned)
     assert.ok(!expanded.has(next.id))
     for (const id of open) assert.ok(expanded.has(id))
+  }
+})
+
+test('a kingdom of adjacent settlements has one dashed perimeter in the player color', () => {
+  for (const seed of [0, 42, 318, 0xffffffff]) {
+    const world = createKingdom(seed)
+    const owned = new Map(world.trail.map(site => [site.id, site]))
+    const color = '#b7a3d8'
+    const map = routes(world, world.trail, owned, frontier(world, owned), color)
+    const dashes = map.match(/<g class="kingdom-dashes">\s*<path stroke="#342333" d="([^"]*)"\/>\s*<path stroke="([^"]*)" d="([^"]*)"\/>/)
+    assert.ok(dashes)
+    assert.equal(dashes[1], dashes[3])
+    assert.equal(dashes[2], color)
+    assert.equal(dashes[3].match(/M/g).length, 1)
+    assert.ok(dashes[3].endsWith('Z'))
   }
 })
 

@@ -33,19 +33,10 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.kingdom-regional, .kingdom-beacon, #expedition { display: none; }
-:is(.regional, .distant) .kingdom-detail { display: none; }
-:is(.regional, .distant) .kingdom-regional, .regional #expedition { display: inline; }
-.kingdom-small .kingdom-beacon {
-  display: inline;
-  r: calc(4px * var(--map-unit));
-  stroke-width: calc(2px * var(--map-unit));
-}
-.kingdom-regional path:nth-child(2), #expedition path:first-child { stroke-width: calc(4px * var(--map-unit)); }
-.kingdom-regional path:last-child, #expedition path:last-child { stroke-width: calc(2px * var(--map-unit)); }
-.kingdom-dashes { stroke-dasharray: calc(14px * var(--pin)) calc(7.5px * var(--pin)); }
-.kingdom-dashes path:first-child { stroke-width: calc(6.3px * var(--pin)); }
-.kingdom-dashes path:last-child { stroke-width: calc(3.7px * var(--pin)); }
+#roads[hidden] { display: none; }
+#roads path { vector-effect: non-scaling-stroke; stroke-width: 3px; }
+#roads .crossing { stroke-dasharray: 6 6; }
+.world-buildings { position: absolute; pointer-events: none; }
 #settlements .location {
   position: absolute;
   display: grid;
@@ -90,7 +81,7 @@
   background: #8c423e;
 }
 .location span span { padding: 0 4px; }
-.location.remote { opacity: var(--remote-opacity); }
+.location.remote { opacity: 1; }
 .remote:not(:hover) span span, .overview .captured:not(:hover) span span { display: none; }
 .captured strong { background: #4a3544; color: var(--player-color); }
 .captured > span { color: var(--player-color); }
@@ -123,24 +114,6 @@
 .regional .location > span, .regional .location::before { display: none; }
 .regional .location canvas { bottom: 3px; }
 #atlas.dragging, #atlas.dragging .location { cursor: grabbing; }
-#settlement-preview {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  overflow: clip;
-  opacity: 0;
-  pointer-events: none;
-}
-#settlement-preview canvas {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform-origin: center;
-  translate: -50% -50%;
-}
-@media (prefers-reduced-motion: no-preference) {
-  #settlement-preview { transition: opacity .11s ease-out; }
-}
 #preview-tools {
   position: absolute;
   left: var(--edge);

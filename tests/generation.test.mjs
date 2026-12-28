@@ -7,8 +7,9 @@ import { grounds } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { unitCatalogs, unitFor } from '../src/content/units.ts'
 import { enclose, moatGeometry, span } from '../src/fort.ts'
-import { battleBearings, createKingdom } from '../src/generation/campaign.ts'
-import { battlefield, generateLevel } from '../src/generation/level.ts'
+import { generateLevel } from '../src/generation/level.ts'
+import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
+import { worldDistrict } from '../src/generation/world-settlements.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { supportingTower } from '../src/simulation/support.ts'
 import { cameraFrame, fortMaterial, fortSpec, isVictory, levelViewport, projection, radius, siteMaterial, siteSpec, towerRadius, towerSpec } from '../src/world.ts'
@@ -45,12 +46,13 @@ test('the opening isolates each new defense before combining them at the peaks',
 test('a breather with a secondary abbey wards its lone starting guard even at campaign junctions', () => {
   const levels = [generateLevel(1, 6, { race: 'humans', biome: biomeId.grassland }),
     generateLevel(1, 6, { race: 'demons', biome: biomeId.inferno })]
-  for (const [worldSeed, layout, col, row, roads] of [[17, 1, 2, 2, 4], [17, 2, 10, 0, 3], [301, 2, 18, 0, 3]]) {
-    const world = createKingdom(worldSeed, layout)
-    const site = world.at(col, row)
+  const plan = planWorld(17)
+  const world = materializeWorld(plan)
+  for (const [col, row] of [[170, 118], [170, 114], [182, 134]]) {
+    const site = plan.sites.find(site => site.col === col && site.row === row)
     assert.equal(site.difficulty, 6)
-    assert.equal(battleBearings(world, site).length, roads)
-    levels.push(battlefield(world, site))
+    assert.equal(plan.roads.filter(({ a, b }) => a.id === site.id || b.id === site.id).length, 3)
+    levels.push(worldDistrict(world, site))
   }
   for (const level of levels) {
     const abbey = level.buildings.findIndex((_, i) => siteSpec(level, i).tactic === 'ward')

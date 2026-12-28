@@ -163,7 +163,7 @@ export type SiteEffect = Readonly<{ site: number, until: number } & (
   | { kind: 'ward' | 'charge', guard: number }
 )>
 export type PowerImpact = Readonly<Point & {
-  kind: 'forwardCircle', tick: number, faction: Faction, feetY: number, radius: number, upfield: boolean, elevation?: number
+  kind: 'forwardCircle', tick: number, faction: Faction, feetY: number, radius: number, upfield: boolean
 }>
 
 export type Shell = Readonly<Point & { tower: number, impact: number }>

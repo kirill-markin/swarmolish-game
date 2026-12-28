@@ -7,8 +7,8 @@ import { bombard } from '../src/content/bombard.ts'
 import { guard, resolveGuard, troop } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { enclose, span } from '../src/fort.ts'
-import { createKingdom } from '../src/generation/campaign.ts'
-import { battlefield, generateLevel } from '../src/generation/level.ts'
+import { generateLevel } from '../src/generation/level.ts'
+import { firstBattle } from '../src/generation/opening-level.ts'
 import { objectives } from '../src/battle-counts.ts'
 import { lineHint, needsBattleUi } from '../src/battle-objectives.ts'
 import { battleHint, supportAdviceChanged } from '../src/guidance.ts'
@@ -31,8 +31,7 @@ const level = {
 const infantry = armyFor(plans.humans, [{ kind: 'unit', troop: unit.infantry }])
 
 test('the capital requests deferred UI only after learning a spell', () => {
-  const kingdom = createKingdom(42, 2)
-  const capital = battlefield(kingdom, kingdom.capital)
+  const capital = firstBattle(42)
   const recruits = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
   for (const [faction, spell] of [['humans', 'haste'], ['demons', 'fury']]) {
     assert.equal(needsBattleUi(capital, faction, []), false)

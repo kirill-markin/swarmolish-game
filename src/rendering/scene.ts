@@ -712,9 +712,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     // A strike upfield belongs above its victims but behind the guard. Use the
     // nearest depth so structures cannot hide the warning in the actor pass.
-    function drawSweep(center: Point, frame: number, radius: number, feet: number, team: Faction, upfield: boolean, elevation: number) {
+    function drawSweep(center: Point, frame: number, radius: number, feet: number, team: Faction, upfield: boolean) {
       if (frame < 0) return
-      const x = Math.round(view.cx + center.x), y = Math.round(view.cy + center.y * projection - elevation)
+      const x = Math.round(view.cx + center.x), y = Math.round(view.cy + center.y * projection)
       const u = frame * ring.width, v = ringRow(radius)
       if (team === faction.player || upfield) {
         actor(x - ring.width / 2, y - ring.height / 2, u, v, ring.width, ring.height, feet, team, view.h + depthMargin)
@@ -723,18 +723,18 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       }
     }
     function drawStrike(state: Point & { facing: number }, swing: number, attack: Extract<Power, { shape: 'forwardCircle' }>,
-      feet: number, team: Faction, mixed: boolean, elevation: number) {
+      feet: number, team: Faction, mixed: boolean) {
       if (mixed && now.powerImpacts && swing >= attack.impactTick) return
       const frame = ringFrame(swing, attack)
       if (frame < 0) return
-      drawSweep(guardStrike(state, attack), frame, attack.areaRadius, feet, team, Math.sin(state.facing) < 0, elevation)
+      drawSweep(guardStrike(state, attack), frame, attack.areaRadius, feet, team, Math.sin(state.facing) < 0)
     }
     const actors = used
     const impactTick = now.tick + Math.floor(extraTicks)
     if (now.powerImpacts) for (const effect of now.powerImpacts) {
       if (effect.faction === faction.player || effect.upfield) {
         drawSweep(effect, ringFrame(impactTick - effect.tick, { impactTick: 0 }), effect.radius,
-          view.cy + effect.feetY * projection, effect.faction, effect.upfield, effect.elevation ?? 0)
+          view.cy + effect.feetY * projection, effect.faction, effect.upfield)
       }
     }
     for (const effect of erasures) {
@@ -796,7 +796,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const { id, race, powers, movement, faction: team } = creature
       const power = powers[current.powerIndex ?? 0]
       const elevation = unitElevation(movement, current.airborne)
-      if (power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, y, team, powers.length > 1, elevation)
+      if (power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, y, team, powers.length > 1)
       const d = direction(current.facing)
       const art = creature.art ?? unitFor(race, id).art
       const frame = unitAnimationFrame(art, current, power, now.tick + i * 7)
@@ -820,7 +820,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const elevation = unitElevation(spec?.movement, airborne?.has(i))
       const swing = data[i + 4]
       const mixed = !!spec && spec.powers.length > 1
-      if (power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, y, team, mixed, elevation)
+      if (power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, y, team, mixed)
       const d = direction(angle)
       const art = spec?.art ?? unitFor(race, id).art
       const armored = isArmoredArt(art)
@@ -978,14 +978,13 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const { powers } = defenders[i].creature
       const power = powers[state.powerIndex ?? 0]
       if (state.hp && power.shape === 'forwardCircle' && Math.sin(state.facing) >= 0) {
-        drawStrike(state, state.attackTick, power, defenders[i].y, faction.enemy, powers.length > 1,
-          unitElevation(defenders[i].creature.movement, state.airborne))
+        drawStrike(state, state.attackTick, power, defenders[i].y, faction.enemy, powers.length > 1)
       }
     }
     if (now.powerImpacts) for (const effect of now.powerImpacts) {
       if (effect.faction === faction.enemy && !effect.upfield) {
         drawSweep(effect, ringFrame(impactTick - effect.tick, { impactTick: 0 }), effect.radius,
-          view.cy + effect.feetY * projection, effect.faction, false, effect.elevation ?? 0)
+          view.cy + effect.feetY * projection, effect.faction, false)
       }
     }
     for (const shot of now.shells) {

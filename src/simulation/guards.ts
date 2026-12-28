@@ -2,7 +2,7 @@ import { keepOverhang, projection, radius, productionDoor } from '../world-core.
 import type { GuardHome, GuardSnapshot, Point } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { createGrid } from './grid.ts'
-import { actionFrame, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
+import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, turns, withinPost, type ActionRange, type ActionRoute, type Landing, type PostBounds, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
@@ -419,9 +419,10 @@ export function advanceGuards(
       continue
     }
     const speed = (retreat && power.shape === 'arrow' ? power.retreatSpeed : body.speed * (flying ? 1 : pace(g.x, g.y))) * speedFactor
-    const step = coincidentRetreat ? speed : Math.min(speed, distance)
+    let step = coincidentRetreat ? speed : Math.min(speed, distance)
     const routedRetreat = retreat && mixed && !flying
     const direction = retreat && !routedRetreat ? -1 : 1
+    if (attacksInAir && goal && power.shape === 'arrow') step = Math.abs(boundFlightBowStep(power, gap, power.trigger, step * direction))
     const dx = tx * (step / distance) * direction, dy = ty * (step / distance) * direction
     if (retreat) g.facing = Math.atan2(goal!.y - g.y, goal!.x - g.x)
     for (const [cos, sin] of coincidentRetreat ? coincidentRetreatTurns : turns) {

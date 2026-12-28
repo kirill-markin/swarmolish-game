@@ -125,7 +125,7 @@ export function paintOak(brush: Ink, x: number, y: number, r: number, roll: Retu
   canopy(brush, x, y, width, top, boughs, oakColors[roll(oakColors.length)], roll(4096))
 }
 
-export function paintPine(brush: Ink, x: number, y: number, size: number, lean: number) {
+export function paintPine(brush: Ink, x: number, y: number, size: number, lean: number, width = 24, top = 23) {
   brush.box(x - 1, y - size, 3, size + 1, '#4b3b34')
   brush.box(x - 1, y - size, 1, size, '#997353')
   const boughs = [.52, 1.36, 2.11].map((z, i) => ({
@@ -133,5 +133,5 @@ export function paintPine(brush: Ink, x: number, y: number, size: number, lean: 
     width: (1 - i * .235) * size, depth: (.95 - i * .22) * size,
     height: (1.68 - i * .08) * size, profile: skirt, twist: lean + i * 2, tint: i * .04,
   }))
-  canopy(brush, x, y, 24, 23, boughs, pineColors, size * 17 + lean)
+  canopy(brush, x, y, width, top, boughs, pineColors, size * 17 + lean)
 }

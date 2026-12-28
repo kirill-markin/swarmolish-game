@@ -375,7 +375,7 @@ body { --map-edge: clamp(12px, 2vw, 26px); }
   position: fixed;
   inset: 0;
   z-index: 2;
-  background: #527846;
+  background: #193d58;
   font-size: clamp(20px, 2vw, 28px);
   line-height: 1;
   isolation: isolate;
@@ -502,3 +502,6 @@ body:has(#campaign:not([hidden])) #save-status {
 #handbook-status:empty, #handbook-entry:empty { display: none; }
 #handbook-entry { overflow: auto; overflow-wrap: anywhere; scrollbar-gutter: stable; }
 #handbook-entry:focus-visible { outline: 2px solid #ffcd55; outline-offset: -2px; }
+
+body:has(#campaign:not([hidden])) :is(#brushes, #hint),
+body:has(#campaign.locked:not([hidden])) header #upgrades { display: none; }

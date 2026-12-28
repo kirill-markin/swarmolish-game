@@ -5,9 +5,10 @@ import { materialFor, materialId } from '../src/content/materials.ts'
 import { ground } from '../src/content/ground.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitCatalogs, unitFor } from '../src/content/units.ts'
-import { battleBearings, createKingdom } from '../src/generation/campaign.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
-import { battlefield, generateLevel } from '../src/generation/level.ts'
+import { generateLevel } from '../src/generation/level.ts'
+import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
+import { worldDistrict } from '../src/generation/world-settlements.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
@@ -17,36 +18,33 @@ import { radius, recruitDoor, siteMaterial, siteSpec, towerSpec } from '../src/w
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
-test('the first five campaign layouts have a mandatory-target counter for both starting factions', () => {
-  for (const layout of [1, 2]) {
-    for (const seed of [1, 2, 17, 100, 301]) {
-      const world = createKingdom(seed, layout)
-      assert.deepEqual(world.trail.map(site => site.difficulty), [1, 2, 3, 4, 5])
-      for (const site of world.trail) {
-        const level = battlefield(world, site)
-        if (site.difficulty >= 4) assert.ok(level.towers.some(tower => towerSpec(level.race, tower).bombard))
-        for (const race of ['humans', 'demons']) {
-          const starter = unitFor(race, unit.worker).powers[0]
-          for (let i = 0; i < level.buildings.length + level.towers.length; i++) {
-            const material = siteMaterial(level, i)
-            assert.equal(material, materialId.wood)
-            assert.ok(resolveDamage(starter, materialFor(material), {}) > 0)
-          }
-          for (const { creature } of level.guards) {
-            assert.ok(resolveDamage(starter, bodyClass(creature.body), {}) > 0)
-          }
+test('the first five world difficulties have a mandatory-target counter for both starting factions', () => {
+  for (const seed of [1, 2, 17, 100, 301]) {
+    const world = materializeWorld(planWorld(seed))
+    const opening = world.sites.filter(site => site.difficulty <= 5)
+    assert.deepEqual([...new Set(opening.map(site => site.difficulty))], [1, 2, 3, 4, 5])
+    for (const site of opening) {
+      const level = worldDistrict(world, site)
+      if (site.difficulty >= 4) assert.ok(level.towers.some(tower => towerSpec(level.race, tower).bombard))
+      for (const race of ['humans', 'demons']) {
+        const starter = unitFor(race, unit.worker).powers[0]
+        for (let i = 0; i < level.buildings.length + level.towers.length; i++) {
+          const material = siteMaterial(level, i)
+          assert.equal(material, materialId.wood)
+          assert.ok(resolveDamage(starter, materialFor(material), {}) > 0)
+        }
+        for (const { creature } of level.guards) {
+          assert.ok(resolveDamage(starter, bodyClass(creature.body), {}) > 0)
         }
       }
     }
   }
 })
 
-test('campaign entries connect to the gate and local paths reach clear recruit doors', () => {
-  const world = createKingdom(42, 1)
-  const outer = [world.trail[2], world.trail[4], world.at(-19, 15), world.at(25, 34)].map(site => {
-    const level = battlefield(world, site)
-    assert.deepEqual(level, battlefield(world, site))
-    return { level, bearings: battleBearings(world, site) }
+test('battle entries connect to the gate and local paths reach clear recruit doors', () => {
+  const outer = [3, 5, 19, 34].map(number => {
+    const bearings = [{ x: 1, y: .4 }, { x: -.6, y: -1 }]
+    return { level: generateLevel(42, number, { race: 'humans', biome: biomeId.grassland, bearings }), bearings }
   })
   const lateBearings = [{ x: 1, y: 1 }, { x: .001, y: -1 }, { x: -1, y: 1 }, { x: -1, y: -1 }, { x: .01, y: 1 }, { x: 1, y: -1 }]
   const late = generateLevel(16, 99999, { race: 'demons', biome: biomeId.inferno, bearings: lateBearings })

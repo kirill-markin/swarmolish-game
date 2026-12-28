@@ -87,6 +87,15 @@ export function reachesAir(power: Power, movement: Movement): boolean {
 }
 
 type Bow = Extract<Attack, { shape: 'arrow' }>
+
+export function boundFlightBowStep(bow: Bow, gap: number, reach: number, step: number): number {
+  const next = gap - step
+  // Aim inside the band so rounding the troop's position does not strand it on an edge.
+  if (step < 0 && next >= reach) return gap - (bow.resumeRange + reach) / 2
+  if (step > 0 && next <= bow.minRange) return gap - (bow.minRange + reach) / 2
+  return step
+}
+
 type Sweep = Extract<Attack, { shape: 'forwardCircle' }>
 export type Shot = Arrow & { faction: Faction, attack: Bow, boosted: number, role: number | undefined, targetBirth?: number }
 
@@ -117,7 +126,7 @@ export function createPowers(
     if (power.shape === 'forwardCircle') {
       const center = guardStrike({ x, y, facing }, power)
       recordImpact?.({ ...center, kind: power.shape, tick, faction: owner, feetY: y, radius: power.areaRadius,
-        upfield: Math.sin(facing) < 0, ...(sourceElevation ? { elevation: sourceElevation } : {}) })
+        upfield: Math.sin(facing) < 0 })
       sweep(owner, x, y, center, power, boosted, edge, role)
       return
     }

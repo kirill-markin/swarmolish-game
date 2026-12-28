@@ -10,7 +10,7 @@ function assets(text: string, pattern: RegExp): string[] {
   return Array.from(text.matchAll(pattern), ([, name]) => name)
 }
 
-// Vite lists the entry script, its static imports, the styles and the preloaded files in the page.
+// Vite lists the entry script, its static imports, the styles, the font and the first sprite sheet in the page.
 const page = (await read('index.html')).toString()
 const linked = assets(page, /<(?:script|link)\b[^>]*\b(?:src|href)="\/(assets\/[^"]+)"/g)
 const styled = (await Promise.all(linked.filter(name => name.endsWith('.css')).map(async name =>
@@ -23,7 +23,7 @@ const workers = (await Promise.all(linked.filter(name => name.endsWith('.js')).m
   if (found.length !== code.split('new Worker(').length - 1) throw new Error(`Cannot find the file of every worker in dist/${name}. Update scripts/budget.ts.`)
   return found
 }))).flat()
-// The first sprite sheet and the font are counted through their preloads.
+// The first sprite sheet and the font are counted through their links.
 for (const type of ['.js', '.css', '.webp', '.woff2']) {
   if (!linked.some(name => name.endsWith(type))) throw new Error(`dist/index.html links no ${type} file, so the startup size is incomplete. Restore the link or update scripts/budget.ts.`)
 }

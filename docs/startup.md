@@ -10,7 +10,7 @@ A new player should be able to draw troops within these times.
 
 ## Loading order
 
-1. [The page](../index.html) paints the interface before the entry script runs and preloads the font and the small first sprite sheet.
+1. [The page](../index.html) paints the interface before the entry script runs and starts downloading the font and the small first sprite sheet.
 2. [The entry script](../src/main.ts) reads the save, then starts the simulation and the ground painter side by side.
 3. The first battle appears over a [plain ground](../src/rendering/sketch.ts). The painted one fades in when it is ready.
 4. The [warm-up](../src/warm-up.ts) loads the other screens, sprite sheets and sounds in the background and prepares the likely next battle. It waits whenever frames slow down.

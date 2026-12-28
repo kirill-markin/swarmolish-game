@@ -6,7 +6,11 @@
     <meta name="theme-color" content="#77ab48">
     <title>Swarmolish</title>
     <link rel="preload" href="/node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/src/generated/first.webp" as="fetch" crossorigin>
+    <link id="first-sheet" rel="first-sheet" href="/src/generated/first.webp">
+    <script>
+      // Starts with the page, because Safari downloads a preloaded sheet twice. src/rendering/sheets.ts takes the response.
+      window.firstSheet = fetch(document.querySelector('#first-sheet').href)
+    </script>
     <link rel="stylesheet" href="/src/style.css">
   </head>
   <body>

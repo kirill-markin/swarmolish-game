@@ -10,28 +10,34 @@ Near the grassland–inferno boundary, riverbanks, lake shores, rock and forest 
 
 ## Battle difficulty
 
-- Difficulty 1 teaches the brush on a lone hut. Difficulty 2 adds a guard and a village house. Difficulty 3 introduces a manor with a watchtower, a guarded gate and flank breaches. Castles arrive at difficulty 5.
-- Difficulty 4 leaves the bombard between two manors unguarded. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. Difficulty 6 drops both for a breather.
-- Difficulty 7 introduces a bridge and a dry flank. Difficulty 8 adds barracks, and difficulty 9 pairs a workshop with artillery. Difficulty 10 combines a fully moated fort, artillery, an arsenal and another outpost.
-- Later five-level waves vary the fort, moat and production mix. Settlement difficulty controls recruit ranks. Some larger settlements trade a housing plot for a specialist producer. Place workshops within reach of a keep and arsenals within reach of an active guard.
-- Place [outskirts buildings](../src/generation/outskirts.ts) around the strongholds. Give each producer a clear exit and a nearby post. Leave attack space around the buildings and keep roads open.
+- Difficulty 1 teaches the brush on a lone hut. Difficulty 2 adds a guard and a housing site. Difficulty 3 introduces a manor with a watchtower, a guarded gate and breachable walls. At difficulty 5 the main stronghold becomes a castle and secondary strongholds can be manors, abbeys or castles.
+- Difficulty 4 puts a bombard tower between two manors with no standing guards. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. Difficulty 6 drops the fortifications and artillery for a breather.
+- Difficulty 7 introduces a hospital and a partial moat with a bridge and a dry flank. Difficulty 8 adds barracks, and difficulty 9 pairs a workshop with artillery. Difficulty 10 combines a fully moated fort, artillery, an arsenal and another support building.
+- Later five-level waves vary the fort, moat and production mix. Settlement difficulty sets [recruit ranks and structure materials](../src/content/buildings.ts). Some larger settlements trade a housing site for a specialist producer. Place workshops within reach of a keep and arsenals within reach of an active guard.
+- Place [outskirts buildings](../src/generation/outskirts.ts) around the strongholds. Give each producer a [clear exit and a nearby post](../src/generation/recruits.ts). Leave attack space around the buildings and keep roads open.
 - Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
 
 ## Defenders and land
 
-For standalone generator calls without a map location, humans defend grassland on difficulties 1–2 and 6–8. Demons defend the inferno on difficulties 3–5. From difficulty 9 the seed chooses the occupants, with a one-in-five chance of fighting on the other race’s land. Keep these rolls separate from placement so the same settlement can change hands without moving a single post. Later waves open with a small secondary hut.
+Campaign battles take the defending faction and biome from the settlement. For standalone generator calls, Humans defend grassland on difficulties 1–2 and 6–8. Demons defend the inferno on difficulties 3–5. From difficulty 9 the seed chooses the occupants, with a one-in-five chance of fighting on the other faction's land. Later waves can open with a small secondary hut.
 
 The [terrain generator](../src/generation/terrain.ts) bends lava into channels where grassland has lakes. Lava and basalt needles use the same movement and brush rules as water and trees. Thin glowing cracks in the ash are walkable. A moat follows the land, while walls and gateposts follow the occupants.
 
 ## Battlefield
 
-Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. Reserve room for attacks, guard patrols, bridge approaches and roads. Use the [hill contour](../src/contour.ts) to separate walkable plateau from exposed rock. A hidden drop blocks movement between high and low ground except through the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning. Each campaign road sets the bearing of one battle approach. A shared woodland field shapes the trees inside and outside the playable edge, with open verges along the approaches. The seed, difficulty and road bearings determine the battlefield layout. Screen size and orientation affect the camera.
+Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. [Main roads](../src/generation/battle-roads.ts) follow campaign road bearings from the map edge and connect the strongholds, including the gate and bridge where present. Narrow footpaths connect outposts and link recruit exits to their posts. Keep the network clear of terrain obstacles. A shared woodland field shapes the trees inside and outside the playable edge, with open verges along the approaches.
+
+Use the [hill contour](../src/contour.ts) to separate walkable plateau from exposed rock. A hidden drop blocks movement between high and low ground except through the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning.
+
+Place [production plots and patrols](../src/generation/settlement-ground.ts) on the finished terrain. Mills can have walkable field plots for Humans or cinder beds for Demons if a patch fits clear of roads, paths, posts and recruit exits. From difficulty 5, some guards get a short, clear patrol on the local road or footpath network. Keep the main gate guard and reserves at dedicated posts.
+
+The [battlefield generator](../src/generation/level.ts) emits version 14 layouts from the seed, difficulty, defender settings and road bearings. Screen size and orientation affect the camera. The [campaign save format](../src/campaign-save.ts) has its own version and stores the checkpoint as settlement coordinates.
 
 ## Inspecting battles
 
 Use Debug to change the difficulty by 1, 5 or 10, or enter a number and press Enter. **Regenerate** changes the battle seed. **Defenders** and **Land** override individual settings. **Replay** restarts that battlefield. Map selections use the original generated settings. Record the seed, difficulty, defenders and land when reporting a layout.
 
-**Force win** captures the current settlement and awards its usual first-win point. **Force loss** returns to the map with the same territory and points. Select the capital to retry an opening defeat. Adjust unspent upgrade points by one or five on the battlefield or world map.
+**Force win** captures the current settlement and awards its usual first-capture points. **Force loss** returns to the map with the same territory and points. Select the capital to retry an opening defeat. Adjust unspent upgrade points by one or five on the battlefield or world map.
 
 Drag the title to move the window. In development, press backtick to toggle it. Set `VITE_DEBUG=false` to start with the window hidden. Production always starts with it hidden.
 
@@ -55,8 +61,8 @@ On the battlefield or world map, hold **Ctrl + Alt + Shift** and press **D** for
 2. Select eligible dimensions using their curves, the player's available forces and recent level history. Introduce mechanics gradually. Give new unlocks a chance to shine before raising the challenge again. Keep the rules stable during play.
 3. Design the tactical puzzle first. Choose targets and their relationships, then place them on the terrain, define where the brush can spawn troops and add decoration last.
 4. Evaluate the resulting layout and interactions against separate difficulty, complexity and browser performance budgets. Reject layouts with insufficient spawning space, unreachable targets or defenses the available army cannot overcome.
-5. Save the seed, generator version and resolved session configuration. Make generation deterministic for identical inputs so a level can be replayed and debugged even after the player progresses.
-6. On victory, return to the world map. Choosing the next battle opens the [upgrade tree](game-design.md#endless-progression-between-sessions). The map seed and defending race do not change its paths.
+5. Keep generation deterministic for identical inputs so the campaign seed and checkpoint coordinates can regenerate a battle after reload. Record the generator version and resolved settings when debugging a layout.
+6. On victory, return to the world map. Choosing the next battle opens the [faction's upgrade tree](game-design.md#endless-progression-between-sessions).
 
 ## Later calibration
 

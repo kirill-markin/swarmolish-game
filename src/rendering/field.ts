@@ -54,7 +54,17 @@ function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, mo
   }
 }
 
-export function field(level: Level) {
+function previewRoadDistance(level: Level, w: number, h: number, radius: number) {
+  const points = (level.terrain?.trail ?? []).map(({ x, y }) => ({ x, y: y * projection }))
+  const distance = roadDistances(points, w, h, Math.ceil(radius + vergeWidth - trailWidth))
+  return (x: number, y: number) => {
+    const edge = Math.min(1, Math.max(Math.abs(x) * 2 / level.width, Math.abs(y) * 2 / level.height))
+    const width = radius * (.82 + .18 * edge)
+    return Math.max(0, distance(x, y * projection) - width + trailWidth)
+  }
+}
+
+export function field(level: Level, approachRadius?: number) {
   const { cx, cy } = groundCenter(level)
   const w = 2 * cx, h = 2 * cy
   const view = { cx, cy, w, h }
@@ -63,7 +73,9 @@ export function field(level: Level) {
   const { fort, seed } = level
   const rand = random(seed)
   const groundHeight = 2 * Math.ceil(cy / projection)
-  const distance = roadDistances(level.terrain?.trail ?? [], w, groundHeight, vergeWidth)
+  const distance = approachRadius === undefined
+    ? roadDistances(level.terrain?.trail ?? [], w, groundHeight, vergeWidth)
+    : previewRoadDistance(level, w, h, approachRadius)
   const pathDistance = level.terrain?.paths?.length && roadDistances(level.terrain.paths, w, groundHeight, pathWidth + 4)
   const hill = level.terrain && hillContour(level)
   const trail = new Uint8Array(w * h).fill(255)

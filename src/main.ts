@@ -1,8 +1,8 @@
 import { lands, races, type Race } from './content/races.ts'
-import { armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
+import { adjustDebugPoints, armyFor, plans, victoryPoints, type Rewards } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
-import { showTree } from './victory.ts'
-import { bindCampaign, campaign } from './campaign.ts'
+import { lazy } from './lazy.ts'
+import type { DebugWindow } from './debug.ts'
 import { CampaignConflict, freshCampaign, openCampaign } from './campaign-save.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
@@ -10,7 +10,6 @@ import { LegacyLessonCleanupError, legacyLineDrawn, lineTroops } from './lesson.
 import { portrait } from './roster.ts'
 import { troop } from './content/creatures.ts'
 import { bindHotbar } from './input/hotbar.ts'
-import { adjustDebugPoints, bindDebug } from './debug.ts'
 import { battleBearings, battlefield, createKingdom, type Location } from './generation/campaign.ts'
 import { generateLevel } from './generation/level.ts'
 import { obstruction } from './terrain.ts'
@@ -70,7 +69,7 @@ function temporaryCampaign(seed: number) {
 }
 
 const seed = newSeed()
-void loadSheet('first')
+const firstSheet = loadSheet('first')
 const campaignStore = await openCampaign(seed).catch(error => {
   console.error('Cannot open campaign progress.', { error })
   showSaveStatus('Campaign saves are unavailable. This session’s progress will be lost on reload.', 'error')
@@ -103,17 +102,30 @@ const restored = progress.battle ? battleAt(site) : undefined
 // The first sheet covers only the first battle with the starting army.
 const opening = owned.size || rewards.length ? undefined : restored
 
+let worker: Worker
+function startSimulation() {
+  if (worker) return
+  worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
+  worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
+  worker.onmessage = receive
+}
 // Paint and download side by side while the sprites arrive.
-const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
-worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 if (restored) {
+  startSimulation()
   prepareGround(restored)
   void loadSheet(sheetName(restored))
 }
-const sprites = await loadSheet('first')
 
+const campaign = document.querySelector<HTMLElement>('#campaign')!
+const worldMap = lazy('world map', async () => (await import('./campaign.ts')).bindCampaign(kingdom, owned, train))
+const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
+// A failed attempt here is repeated, and reported, when the player needs the screen.
+const inAdvance = (loading: Promise<unknown>) => loading.catch(reason => console.warn('Cannot load a screen in advance', reason))
+if (!progress.battle) inAdvance(worldMap().then(map => map.prepare(lastVictory ?? kingdom.capital, owned)))
+
+const sprites = await firstSheet
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, sprites)
+let scene: ReturnType<typeof createScene>
 const audio = bindBattleAudio()
 const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2d')!
 icon.drawImage(sprites, 4 * 32 + 7, 2, 18, 22, 0, 0, 18, 22)
@@ -148,7 +160,6 @@ document.querySelector('#demo div')!.append(...Array.from({ length: lineTroops }
   soldier.style.animationDelay = i / 4 + 's'
   return soldier
 }))
-const showMap = bindCampaign(kingdom, owned, train)
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
 const spells = bindSpells(spell => {
@@ -176,12 +187,13 @@ const hotbar = bindHotbar(sprites, tool => {
 })
 
 let level: Level
-let requested: Level | undefined
+let requested: Level | symbol | undefined
 let view: View
 let sessionId = 0
 let previous: GameSnapshot | undefined
 let current: GameSnapshot | undefined
 let received = 0
+let drawn = false
 
 function preview({ x, y }: Point): string {
   if (selected === 'eraser') return 'Erase'
@@ -236,19 +248,27 @@ const { stop, refresh, moved } = bindBrush(canvas, battleBlocked, () => view, pr
   lineDrawn = true
   saveProgress(site)
 })
-const debug = bindDebug(import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false', {
-  getLevel: () => level, jump, replay: reset,
-  regenerate: () => load(generateLevel(newSeed(), level.number)),
-  change: setting => {
-    const bearings = level.seed === site.seed && level.number === site.difficulty ? battleBearings(kingdom, site) : undefined
-    load(generateLevel(level.seed, level.number, { ...setting, bearings }))
-  },
-  win: winBattle, lose: withdrawBattle,
-  adjustPoints: delta => {
-    upgradePoints = adjustDebugPoints(upgradePoints, delta)
-    saveProgress(campaign.hidden ? site : null)
-    showPoints()
-  },
+const development = import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false'
+let debug: DebugWindow | undefined
+const debugWindow = lazy('debug window', async () => {
+  const { bindDebug } = await import('./debug.ts')
+  debug = bindDebug(development, {
+    getLevel: () => level, jump, replay: reset,
+    regenerate: () => load(generateLevel(newSeed(), level.number)),
+    change: setting => {
+      const bearings = level.seed === site.seed && level.number === site.difficulty ? battleBearings(kingdom, site) : undefined
+      load(generateLevel(level.seed, level.number, { ...setting, bearings }))
+    },
+    win: winBattle, lose: withdrawBattle,
+    adjustPoints: delta => {
+      upgradePoints = adjustDebugPoints(upgradePoints, delta)
+      saveProgress(campaign.hidden ? site : null)
+      showPoints()
+    },
+  })
+  debug.showPoints(upgradePoints)
+  debug.showBattle(campaign.hidden ? level : undefined)
+  return debug
 })
 
 function recycle(snapshot: GameSnapshot) {
@@ -308,10 +328,13 @@ async function load(next: Level) {
 }
 
 function showBattle(next: Level, sheet: ImageBitmap) {
+  startSimulation()
+  scene ??= createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, sheet)
+  scene.setSheet(sheet)
   audio.stop()
   camera.center(next.buildings[0])
   level = next
-  scene.setSheet(sheet)
+  drawn = false
   army = armyFor(plans[race], rewards)
   spells.show(army.spells)
   resize()
@@ -330,8 +353,8 @@ function showBattle(next: Level, sheet: ImageBitmap) {
     .filter((_, tier) => level.guards.some(g => g.creature.tier === tier)).map(d => d.name).join(' · ')
   count.textContent = casualties.textContent = hits.textContent = '0'
   hotbar.show(army.roster, site.id)
-  hint.classList.remove('playing')
-  debug.showBattle(level)
+  hint.classList.remove('playing', 'waiting')
+  debug?.showBattle(level)
 }
 
 function reset() {
@@ -345,7 +368,7 @@ function jump(number: number) {
 function showPoints() {
   document.querySelector('#points')!.textContent = String(upgradePoints)
   document.querySelector('#upgrades')!.ariaLabel = `Upgrades · ${upgradePoints} upgrade ${upgradePoints === 1 ? 'point' : 'points'}`
-  debug.showPoints(upgradePoints)
+  debug?.showPoints(upgradePoints)
 }
 
 let requestedPersistence = false
@@ -385,12 +408,17 @@ async function startBattle(destination: Location) {
   showBattle(next, sheet)
 }
 
-function train(destination: Location | undefined) {
+async function train(destination: Location | undefined) {
   requested = undefined
   if (destination && !owned.size) {
     startBattle(destination)
     return
   }
+  const request = requested = Symbol('upgrades')
+  const { showTree } = await upgradesScreen()
+  // The player chose something else during the wait.
+  if (requested !== request || menu.open) return
+  requested = undefined
   const expedition = destination && {
     destination,
     start: () => startBattle(destination),
@@ -411,12 +439,30 @@ function returnToMap() {
   canvas.inert = true
   hotbar.hide()
   spells.hide()
+  hint.classList.remove('waiting')
   hint.classList.add('playing')
+  campaign.hidden = false
   showPoints()
-  replay.hidden = !owned.size
-  showMap(lastVictory ?? kingdom.capital)
+  worldMap().then(map => {
+    if (campaign.hidden) return
+    map.show(lastVictory ?? kingdom.capital)
+    loadLaterScreens()
+  })
   syncBattlePause()
-  debug.showBattle(undefined)
+  debug?.showBattle(undefined)
+}
+
+function loadLaterScreens() {
+  startSimulation()
+  inAdvance(worldMap())
+  inAdvance(upgradesScreen())
+  if (development) inAdvance(debugWindow())
+}
+
+function prepareVictoryMap() {
+  inAdvance(worldMap().then(map => {
+    if (campaign.hidden) map.prepare(site, new Map(owned).set(site.id, site))
+  }))
 }
 
 function winBattle() {
@@ -504,12 +550,20 @@ window.addEventListener('keydown', e => {
   const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)
   if (digit) hotbar.activate(digit[1])
 })
+window.addEventListener('keydown', e => {
+  if (e.repeat || e.metaKey || document.querySelector('dialog[open]')) return
+  const secret = e.code === 'KeyD' && e.ctrlKey && e.altKey && e.shiftKey
+  const backtick = development && e.code === 'Backquote' && !e.ctrlKey && !e.altKey
+  if (!secret && !backtick) return
+  e.preventDefault()
+  debugWindow().then(({ toggleWindow, toggleExpanded }) => secret ? toggleExpanded() : toggleWindow())
+})
 window.addEventListener('resize', () => { if (level) resize() })
 document.addEventListener('visibilitychange', syncBattlePause)
 window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', syncBattlePause)
 
-worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
+function receive({ data }: MessageEvent<GameSnapshot>) {
   if (data.sessionId !== sessionId || !campaign.hidden) return recycle(data)
   if (previous) recycle(previous)
   previous = current
@@ -532,7 +586,6 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   hint.classList.toggle('playing', !campaign.hidden || (data.count > 0 && !teaching()))
 }
 
-let drawn = false
 function render(time: number) {
   camera.update(time)
   if (current && (campaign.hidden || time - received < 850)) {
@@ -541,6 +594,8 @@ function render(time: number) {
     if (!drawn) {
       drawn = true
       loadSheet('humans').catch(reason => console.warn('Cannot load the human sprites ahead of the next battle', reason))
+      loadLaterScreens()
+      prepareVictoryMap()
     }
   }
   requestAnimationFrame(render)

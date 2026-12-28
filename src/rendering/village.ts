@@ -1,7 +1,8 @@
 import type { Race } from '../content/races.ts'
+import { projection } from '../world.ts'
 import {
   barrel, chimney, corner, door, gabled, longhouse, lookout, masonry, outlined, pane, pennant, planks, roofs,
-  shingles, siteTile, thatch, timbered, log, face, arch,
+  shingles, siteTile, thatch, timbered, log, face, arch, drop,
 } from './architecture.ts'
 import { gold, ink, light, roundTower, type Brush } from './masonry.ts'
 import { sailTiles } from './sheet.ts'
@@ -126,10 +127,15 @@ export function mill() {
 
 // The sails turn a quarter over one loop.
 export function paintSails({ line, box, oval }: Brush, frame: number, race: Race) {
+  // Recover the horizontal foreshortening from the projected facade slope.
+  const acrossScale = projection / Math.hypot(projection, drop(1))
   for (let arm = 0; arm < 4; arm++) {
     const angle = (arm + frame / sailTiles.frames) * Math.PI / 2 + 0.3
     const dx = Math.cos(angle), dy = Math.sin(angle)
-    const at = (r: number, side: number): [number, number] => [r * dx - side * dy, r * dy + side * dx]
+    const at = (r: number, side: number): [number, number] => {
+      const x = (r * dx - side * dy) * acrossScale
+      return [x, r * dy + side * dx + drop(x)]
+    }
     for (let r = 10; r <= 35; r++) {
       for (let s = 1; s <= 9; s++) {
         const [x, y] = at(r, s)

@@ -100,16 +100,29 @@ function pose(brush: Brush, angle: number, frame: number, race: Race) {
 
   function cape() {
     if (!demon) return mantle(brush, x, y - 6, dx, dy, Math.abs(step) + lean)
-    for (const s of [-1, 1]) {
-      const root = x - dx * 8
+    const membrane = '#821637'
+    function wingColumn(u: number, top: number, hem: number, color: string) {
+      box(u, top - 2, 1, hem - top + 5, ink)
+      box(u, top, 1, hem - top, color)
+      box(u, top, 1, 3, '#ef4136')
+      box(u, top, 1, 1, '#ff9d47')
+    }
+
+    for (const s of [-near, near]) {
+      let previous: { u: number, top: number, hem: number } | undefined
       for (let i = 0; i <= 30; i++) {
-        const top = y - Math.round(i * .9) + Math.max(0, i - 22) * 2
-        const hem = y + 11 - Math.round(i * .6 + 5 * Math.abs(Math.sin(i * Math.PI / 10)))
-        const u = root + s * i
-        box(u, top - 2, 1, hem - top + 5, ink)
-        box(u, top, 1, hem - top, i % 10 ? '#821637' : ink)
-        box(u, top, 1, 3, '#ef4136')
-        box(u, top, 1, 1, '#ff9d47')
+        const { x: u, y: v } = project(lean - 8 - i * .28, s * i, 25 + lift)
+        const top = v - Math.round(i * .9) + Math.max(0, i - 22) * 2
+        const hem = v + 11 - Math.round(i * .6 + 5 * Math.abs(Math.sin(i * Math.PI / 10)))
+        if (previous) {
+          for (let column = Math.min(previous.u, u) + 1; column < Math.max(previous.u, u); column++) {
+            const t = (column - previous.u) / (u - previous.u)
+            wingColumn(column, Math.round(previous.top + (top - previous.top) * t),
+              Math.round(previous.hem + (hem - previous.hem) * t), membrane)
+          }
+        }
+        wingColumn(u, top, hem, i % 10 ? membrane : ink)
+        previous = { u, top, hem }
       }
     }
   }

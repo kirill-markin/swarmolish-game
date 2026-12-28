@@ -30,8 +30,7 @@ function masonry(brush: Brush, vertical: boolean, damage: number) {
   box(left, base - 17, w, 3, '#735164')
   box(left, base - 17, w - 2, 2, light)
   box(left, base - 2, w, 2, '#614959')
-  // One archer mans each section until it crumbles.
-  lookout(brush, vertical ? 1 : -1, -base - 19, vertical ? 1 : -1)
+  lookout(brush, vertical ? 1 : -1, vertical ? -sideBase / 2 - 19 : -base - 19, vertical ? 1 : -1)
   const count = vertical ? 2 : 3
   for (let i = 0; i < count; i++) {
     const x = vertical ? -6 : left + 1 + i * 12

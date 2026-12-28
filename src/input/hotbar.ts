@@ -21,7 +21,7 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
   slots[0] = 'eraser'
   let selected = 1
-  let recruit: { kind: Troop, level: number } | undefined
+  let recruit: { kind: Troop, site: number } | undefined
   let drag: { id: number, from: number, x: number, y: number, icon: Element } | undefined
   let target: HTMLButtonElement | undefined
   let moved = false
@@ -121,15 +121,15 @@ export function bindHotbar(sheet: HTMLCanvasElement, select: (tool: Tool | undef
   }
   window.addEventListener('blur', cancel)
 
-  function show(roster: Roster, level: number) {
+  function show(roster: Roster, site: number) {
     cancel()
-    if (recruit?.level !== level) recruit = undefined
+    if (recruit?.site !== site) recruit = undefined
     roster.forEach((kind, i) => {
       if (slots.includes(kind)) return
       const preferred = i + 1
       const index = slots[preferred] === undefined ? preferred : slots.indexOf(undefined)
       slots[index] = kind
-      if (i > 0) recruit = { kind, level }
+      if (i > 0) recruit = { kind, site }
     })
     bar.hidden = false
     render()

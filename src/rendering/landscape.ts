@@ -1,7 +1,9 @@
 import { cellAt, center, tile, type Ground } from '../terrain.ts'
 import { projection, type Level } from '../world.ts'
+import { abilityY } from './sheet.ts'
+import { blast } from './abilities.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
-import type { pixels, random } from './pixels.ts'
+import { random, type pixels } from './pixels.ts'
 
 type Ink = ReturnType<typeof pixels>
 type Roll = ReturnType<typeof random>
@@ -10,7 +12,6 @@ const stoneTones = [0x815044, 0x986047, 0xab714b, 0xbd8555]
 function tree({ box, oval }: Ink, x: number, y: number, r: number, roll: Roll) {
   const greens = roll(3) ? ['#173d38', '#22513b', '#347039', '#528e39', '#81ad3c', '#afcf51']
     : ['#173942', '#1d5147', '#266a4b', '#368357', '#5aa354', '#97c864']
-  oval(x + castX(r), y + castY(r), r + 2, Math.ceil(r / 2), shadowInk + '61')
   box(x - 3, y - 10, 6, 12, '#432e2b')
   box(x - 2, y - 8, 2, 9, '#93603a')
   oval(x, y - r - 3, r, r, greens[0])
@@ -28,8 +29,7 @@ function tree({ box, oval }: Ink, x: number, y: number, r: number, roll: Roll) {
   }
 }
 
-function peak({ box, oval }: Ink, x: number, y: number, size: number, roll: Roll) {
-  oval(x + castX(size), y + 1, size, Math.floor(size / 3), shadowInk + '61')
+function peak({ box }: Ink, x: number, y: number, size: number, roll: Roll) {
   const h = Math.round(size * 1.65)
   const snow = h * 0.38
   for (let j = 0; j <= h; j++) {
@@ -49,10 +49,43 @@ function peak({ box, oval }: Ink, x: number, y: number, size: number, roll: Roll
   }
 }
 
+export const landscapeY = abilityY + blast.size
+export const forestFade = 110
+const treeTile = { width: 40, top: 44, height: 46 }
+const peakTile = { width: 72, top: 56, height: 59 }
+export const landscapeHeight = peakTile.height
+const variants = 3
+const trees = Array.from({ length: 10 * variants }, (_, i) => ({
+  u: i * treeTile.width, radius: 8 + Math.floor(i / variants),
+}))
+const smallPeaks = 6
+const peaks = Array.from({ length: smallPeaks + 13 }, (_, i) => ({
+  u: trees.length * treeTile.width + i * peakTile.width,
+  radius: i < smallPeaks ? 8 + i : 21 + i - smallPeaks,
+}))
+type Landmark = { x: number, y: number, u: number, width: number, top: number, height: number }
+
+export function paintLandmarks(brush: Ink) {
+  const roll = random(87)
+  for (const { u, radius } of trees) tree(brush, u + treeTile.width / 2, landscapeY + treeTile.top, radius, roll)
+  for (const { u, radius } of peaks) peak(brush, u + peakTile.width / 2, landscapeY + peakTile.top, radius, roll)
+}
+
 export function paintLandscape(brush: Ink, level: Level, roll: Roll) {
   const { canvas, ctx, box, line } = brush
   const { width, height, terrain } = level
   const cx = canvas.width / 2, cy = canvas.height / 2
+  const landmarks: Landmark[] = []
+  function plant(x: number, y: number, radius: number) {
+    const { u } = trees[(radius - 8) * variants + roll(variants)]
+    brush.oval(x + castX(radius), y + castY(radius), radius + 2, Math.ceil(radius / 2), shadowInk + '61')
+    landmarks.push({ x: x - cx, y: y - cy, u, ...treeTile })
+  }
+  function mountain(x: number, y: number, index: number) {
+    const { u, radius } = peaks[index]
+    brush.oval(x + castX(radius), y + 1, radius, Math.floor(radius / 3), shadowInk + '61')
+    landmarks.push({ x: x - cx, y: y - cy, u, ...peakTile })
+  }
   if (terrain) {
     const ground = (x: number, y: number): Ground => {
       if (Math.abs(x) >= width / 2 || Math.abs(y) >= height / 2) return 'grass'
@@ -106,12 +139,12 @@ export function paintLandscape(brush: Ink, level: Level, roll: Roll) {
       if (kind === 'grass' || kind === 'high') return
       const p = center(level, i)
       const x = cx + p.x, y = cy + Math.round(p.y * projection)
-      if (kind === 'tree') tree(brush, x, y, 8 + roll(5), roll)
+      if (kind === 'tree') plant(x, y, 8 + roll(5))
       if (kind === 'mountain') {
         brush.oval(x, y, 10, 6, '#615353')
         if ((i % (width / tile)) % 3 === 0 && Math.floor(i / (width / tile)) % 3 === 0) {
-          peak(brush, x, y + 6, 21 + roll(13), roll)
-        } else if (roll(3) === 0) peak(brush, x, y + 3, 8 + roll(6), roll)
+          mountain(x, y + 6, smallPeaks + roll(13))
+        } else if (roll(3) === 0) mountain(x, y + 3, roll(smallPeaks))
       }
       if (kind === 'slope') {
         for (let j = -3; j < 4; j += 4) {
@@ -139,14 +172,15 @@ export function paintLandscape(brush: Ink, level: Level, roll: Roll) {
     for (let x = -cx; x < cx; x += 16) {
       const depth = Math.max(Math.abs(x) - width / 2, Math.abs(y) - height * projection / 2)
       if (depth < 8) continue
-      tree(brush, cx + x + roll(7) - 3, cy + y + roll(6), 11 + roll(7), roll)
+      plant(cx + x + roll(7) - 3, cy + y + roll(6), 11 + roll(7))
     }
   }
   for (const [dx, dy] of [[cx, 0], [-cx, 0], [0, cy], [0, -cy]]) {
     const fade = ctx.createLinearGradient(cx, cy, cx + dx, cy + dy)
-    fade.addColorStop(1 - 110 / Math.abs(dx || dy), '#17393800')
+    fade.addColorStop(1 - forestFade / Math.abs(dx || dy), '#17393800')
     fade.addColorStop(1, '#173938')
     ctx.fillStyle = fade
     ctx.fillRect(0, 0, canvas.width, canvas.height)
   }
+  return landmarks
 }

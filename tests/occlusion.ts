@@ -3,6 +3,7 @@ import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose } from '../src/fort.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { cellAt, tile, type Ground } from '../src/terrain.ts'
 import { deathTicks, effectTicks, projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
 
 const result = document.querySelector('#result')!
@@ -13,7 +14,7 @@ const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }
 const fort = enclose(keep, 0, 36, 20)
 const level: Level = {
-  seed: 42, version: 2, number: 1, width: 440, height: 360, fort,
+  seed: 42, version: 2, number: 1, width: 552, height: 360, fort,
   buildings: [keep], towers: [{ x: 180, y: 0, maxHp: 120 }], guards: [{ x: -160, y: 0, creature: guard }],
 }
 scene.resize(view, level)
@@ -44,7 +45,7 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
     const unit = kind === 'impact' ? [at - 9, y, 0, 0, infantry.attacks[0].impactTick, troop.infantry] : [at, y, 0, 0, -1, troop[kind]]
     return { ...background, count: 1, data: new Float32Array(unit) }
   }
-  // Compare the same opaque pixel over masonry and on clear ground, allowing for GPU rounding.
+  // Compare the same opaque pixel against clear ground, allowing for GPU rounding.
   const base = pixel(background, x, y, height)
   const exposed = pixel(actor(-155), -155, y, height)
   const actual = pixel(actor(x), x, y, height)
@@ -152,9 +153,33 @@ for (const kind of kinds) {
     if (center[3] !== 255) failures.push('Reserve interpolated from the previous deployment')
   }
 }
-scene.resize(view, level)
 
-samples.push(-153, 100, 0, 0, -1, troop.archer, -119, 124, 0, 0, -1, troop.infantry)
+const woodland = { ...level, width: 456, fort: undefined }
+const cells = new Array<Ground>(woodland.width * woodland.height / tile ** 2).fill('grass')
+cells[cellAt(woodland, -114, -30)] = 'tree'
+cells[cellAt(woodland, 102, -102)] = 'mountain'
+scene.resize(view, { ...woodland, terrain: { cells, trail: [] } })
+check('tree canopy', -114, -40, friendly, 'infantry', 6, empty)
+check('tree guard', -114, -40, enemy, 'guard', 12, empty)
+check('tree arrow', -114, -40, friendly, 'arrow', 13, empty)
+check('gap beside trunk', -108, -32, null, 'infantry', 0, empty)
+check('above canopy', -114, -52, null, 'infantry', 18, empty)
+check('in front of tree', -114, -20, null, 'archer', 12, empty)
+check('mountain peak', 102, -113, friendly, 'archer', 6, empty)
+check('in front of peak', 102, -89, null, 'infantry', 12, empty)
+if (pixel(empty, -4, 175, 6)[3] !== 255) failures.push('Missing canopy at the map edge')
+const centerY = view.cy
+view.cy = view.h + 31
+scene.pan(view)
+check('tree and feet below viewport', -114, -40, friendly, 'infantry', 6, empty)
+view.cy = centerY
+
+const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill('grass')
+backdrop[cellAt(level, -126, -90)] = 'mountain'
+backdrop[cellAt(level, -150, 114)] = 'tree'
+scene.resize(view, { ...level, terrain: { cells: backdrop, trail: [] } })
+
+samples.push(-126, -102, 0, 0, -1, troop.infantry, -153, 100, 0, 0, -1, troop.archer, -119, 124, 0, 0, -1, troop.infantry)
 const demo: GameSnapshot = {
   ...start, ...shots, count: samples.length / stride, data: new Float32Array(samples),
   guards: [{ ...start.guards[0], x: 0, y: 78 }], arrows: [flaming],
@@ -164,5 +189,5 @@ const demo: GameSnapshot = {
 scene.draw(view, demo, demo, 1, 0)
 const error = gl.getError()
 if (error) failures.push(`WebGL error ${error}`)
-result.textContent = failures.length ? failures.join(' • ') : 'All structure visibility and shadow checks passed.'
+result.textContent = failures.length ? failures.join(' • ') : 'All scenery visibility and shadow checks passed.'
 if (failures.length) throw new Error(result.textContent)

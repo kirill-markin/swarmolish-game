@@ -21,6 +21,7 @@ import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from '
 import { castX, castY } from './lighting.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { vanishFrames, vanishRow } from './vanish.ts'
+import { forestFade, landscapeHeight, landscapeY } from './landscape.ts'
 import { field } from './field.ts'
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
@@ -43,6 +44,8 @@ function direction(angle: number) {
   return (Math.round(angle * directions / (2 * Math.PI)) + directions) % directions
 }
 
+// A visible sprite can have its feet outside the viewport. Keep those rows distinct.
+const depthMargin = 128
 const vertex = `#version 300 es
 layout(location=0) in vec2 position;
 layout(location=1) in vec2 source;
@@ -50,6 +53,8 @@ layout(location=2) in vec2 size;
 layout(location=3) in vec2 depthAndTeam;
 uniform vec2 viewport;
 uniform vec2 sheet;
+uniform vec4 mapBounds;
+out vec2 forestLight;
 out vec2 uv;
 flat out float team;
 void main(){
@@ -57,7 +62,10 @@ void main(){
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   uv = (source + corner * size) / sheet;
   vec2 pixel = position + corner * size;
-  float depth = clamp(1. - 2. * depthAndTeam.x / viewport.y, -1., 1.);
+  forestLight = source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.
+    ? (mapBounds.zw - abs(pixel - mapBounds.xy)) / ${forestFade}. : vec2(1.);
+  float row = (depthAndTeam.x + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
+  float depth = clamp(1. - 2. * row, -1., 1.);
   vec2 p = pixel / viewport;
   gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., depth, 1.);
 }`
@@ -65,6 +73,7 @@ void main(){
 const fragment = `#version 300 es
 precision highp float;
 in vec2 uv;
+in vec2 forestLight;
 flat in highp float team;
 uniform sampler2D sprites;
 uniform bool obscured;
@@ -72,6 +81,8 @@ out vec4 color;
 void main(){
   color = texture(sprites, uv);
   if (color.a == 0.) discard;
+  vec2 light = clamp(forestLight, 0., 1.);
+  color.rgb = mix(vec3(23., 57., 56.) / 255. * color.a, color.rgb, light.x * light.y);
   if (obscured) {
     vec3 tint = team == 0. ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
     color.rgb = mix(color.rgb, tint * color.a, .42);
@@ -103,6 +114,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   const program = programFor(gl)
   gl.useProgram(program)
   const obscured = gl.getUniformLocation(program, 'obscured')
+  const mapBounds = gl.getUniformLocation(program, 'mapBounds')
   const sheet = atlas()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
@@ -120,7 +132,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   }
 
   let battlefield: Level
-  let map: HTMLCanvasElement
+  let map: ReturnType<typeof field>
+  let landmarks: typeof map.landmarks = []
   let fort: Level['fort']
   let sections: Point[] = []
   let gate: Point | undefined
@@ -160,7 +173,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   }
 
   function sprite(x: number, y: number, u: number, v: number, w: number, h: number, feet?: number, team?: Faction) {
-    used = write(used, x, y, u, v, w, h, feet ?? 0, team ?? faction.player)
+    used = write(used, x, y, u, v, w, h, feet ?? -depthMargin, team ?? faction.player)
   }
 
   function cast(x: number, y: number, { u, v, width, height, left, top }: Shadow) {
@@ -272,7 +285,12 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   function pan(view: View): void {
     const level = battlefield
     background.clearRect(0, 0, view.w, view.h)
-    background.drawImage(map, view.cx - map.width / 2, view.cy - map.height / 2)
+    const { width, height } = map.canvas
+    background.drawImage(map.canvas, view.cx - width / 2, view.cy - height / 2)
+    gl.uniform4f(mapBounds, view.cx, view.cy, width / 2, height / 2)
+    landmarks = map.landmarks.filter(({ x, y, width, top, height }) =>
+      view.cx + x + width / 2 > 0 && view.cx + x - width / 2 < view.w &&
+      view.cy + y - top + height > 0 && view.cy + y - top < view.h)
     sites = [...level.buildings, ...level.towers].map(({ x, y, maxHp }, index) => {
       const row = Math.round(view.cy + y * projection)
       const tower = index >= level.buildings.length
@@ -314,7 +332,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (links.length < total) links = new Int32Array(2 * total)
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const scenery = (total + sites.length + sections.length + 1 + now.arrows.length + now.bolts.length + now.shells.length) * 8
-    const capacity = scenery + (2 * count + erasures.length + now.effects.length + now.arrows.length + now.bolts.length + 2 * now.shells.length + 2 * deaths.length / deathStride
+    const capacity = scenery + (landmarks.length + 2 * count + erasures.length + now.effects.length + now.arrows.length + now.bolts.length + 2 * now.shells.length + 2 * deaths.length / deathStride
       + 9 * sites.length + 15 * guards.length + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     const sameSession = old.sessionId === now.sessionId
@@ -358,6 +376,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     shadowStart = scenery
     used = scenery
+    for (const { x, y, u, width, top, height } of landmarks) {
+      const feet = view.cy + y
+      sprite(view.cx + x - width / 2, feet - top, u, landscapeY, width, height, feet)
+    }
     if (!count) {
       for (const { x, y, index, kind } of towers) {
         if (!kind && hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
@@ -394,7 +416,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         const vertical = fort.walls[i].vertical
         if (life) cast(x, y, vertical ? shade.side : shade.wall)
         const v = wallY + Number(vertical) * wallTile
-        sprite(x - 32, y - 40, wallTile * frame, v, wallTile, wallTile, life ? y + (vertical ? sideBase : wallBase) : 0)
+        sprite(x - 32, y - 40, wallTile * frame, v, wallTile, wallTile, life ? y + (vertical ? sideBase : wallBase) : undefined)
       }
       if (hp[fort.keep]) {
         cast(gate.x, gate.y, shade.gate)
@@ -426,7 +448,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (frame < 0) return
       const center = guardStrike(state, attack)
       const x = Math.round(view.cx + center.x), y = Math.round(view.cy + center.y * projection)
-      sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(attack.areaRadius), ring.width, ring.height, view.h)
+      sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(attack.areaRadius), ring.width, ring.height, view.h + depthMargin)
     }
     const actors = used
     for (let row = 0; row < rows.length; row++) {

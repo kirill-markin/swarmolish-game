@@ -21,7 +21,7 @@ import { gateHeight, gateY, rubble, sideBase, wallBase, wallTile, wallY } from '
 import { castX, castY } from './lighting.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { vanishFrames, vanishRow } from './vanish.ts'
-import { forestFade, landscapeHeight, landscapeY } from './landscape.ts'
+import { forestFade, landscapeHeight, landscapeY, ridgeX } from './landscape.ts'
 import { field } from './field.ts'
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
@@ -274,7 +274,10 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   function resize(view: View, level: Level): void {
     // Keep the last point of health visible when the map is scaled down.
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
-    if (battlefield !== level) map = field(level)
+    if (battlefield !== level) {
+      map = field(level)
+      if (map.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
+    }
     battlefield = level
     canvas.width = ground.width = view.w
     canvas.height = ground.height = view.h

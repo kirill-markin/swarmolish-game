@@ -1,6 +1,7 @@
 @import '@fontsource/jersey-10/latin-400.css';
 
 body {
+  --gear-size: 54px;
   --slot: min(60px, 9.5vw - 1.5px, 13vh);
   --bar-bottom: max(14px, 3vh, env(safe-area-inset-bottom));
   margin: 0;
@@ -47,7 +48,8 @@ h1 span, b, h2 { color: #ffcd55; font-weight: normal; }
 small { display: block; text-transform: uppercase; letter-spacing: 1px; color: #e7bd82; font-size: 15px; line-height: 1; }
 svg { shape-rendering: crispEdges; width: 29px; }
 button { pointer-events: auto; cursor: pointer; justify-content: center; font: inherit; height: 54px; padding: 0; }
-#gear { width: 54px; margin-left: auto; flex-shrink: 0; }
+.game-actions { display: flex; gap: 10px; margin-left: auto; }
+#gear { width: var(--gear-size); flex-shrink: 0; }
 button:hover { background: #553b40; color: #ffcf5f; }
 button:active { transform: translateY(3px); }
 #hint {
@@ -91,8 +93,8 @@ button:active { transform: translateY(3px); }
 #hint[hidden], #hint.playing { opacity: 0; visibility: hidden; }
 h2 { font-size: 56px; }
 .victory-actions button { padding: 0 22px; }
-#menu:not([open]) { display: none; }
-#menu {
+:is(#menu, #reset-confirmation):not([open]) { display: none; }
+:is(#menu, #reset-confirmation) {
   display: block;
   width: min(460px, 100vw - 28px);
   max-width: none;
@@ -101,8 +103,8 @@ h2 { font-size: 56px; }
   font-size: 26px;
   line-height: 1;
 }
-#menu::backdrop { background: #171326a8; }
-#menu h2 { text-align: center; overflow-wrap: anywhere; }
+:is(#menu, #reset-confirmation)::backdrop { background: #171326a8; }
+:is(#menu, #reset-confirmation) h2 { text-align: center; overflow-wrap: anywhere; }
 .stats, .menu-actions {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -122,7 +124,30 @@ h2 { font-size: 56px; }
 #mute { width: .8em; height: .8em; font: inherit; margin: 0; accent-color: #ffcd55; cursor: pointer; }
 .menu-actions button { gap: 8px; }
 .menu-actions svg { width: .8em; }
-#menu button:focus-visible, #gear:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+:is(#menu, #reset-confirmation) button:focus-visible, #gear:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+#menu.on-map :is(#battlefield, #defenders, .stats, #reset, #withdraw, #resume svg) { display: none; }
+#menu.on-map .menu-actions { grid-template-columns: 1fr; }
+#withdraw, #reset-progress { margin-top: 14px; width: 100%; }
+#reset-progress, #confirm-reset { color: #ffb1a4; }
+#reset-confirmation p { margin: 14px 0; }
+#reset-confirmation .menu-actions { grid-template-columns: 1fr 2fr; }
+#reset-confirmation button { padding: 0 6px; }
+#reset-confirmation button:disabled { opacity: .6; cursor: default; }
+#reset-error, .save-status[data-state="error"] { color: #ffb1a4; }
+.save-status[data-state="saved"] { color: #79ffca; }
+#reset-error:empty, body:has(dialog[open]) > #save-status { display: none; }
+#save-status {
+  position: fixed;
+  z-index: 4;
+  inset: clamp(68px, 12vh, 105px) 14px auto;
+  width: fit-content;
+  max-width: min(460px, 100vw - 28px);
+  margin: 0 auto;
+  padding: 8px 14px;
+  font-size: clamp(18px, 3vw, 23px);
+  pointer-events: none;
+}
+.save-status:empty { position: absolute; margin: 0; clip-path: inset(50%); }
 #resume, #buy-upgrades:enabled, #start-battle:enabled {
   color: #44242e;
   background: #ffcd55;
@@ -157,12 +182,12 @@ h2 { font-size: 56px; }
 }
 #error { position: fixed; inset: 30% 10% auto; padding: 24px; background: #302633; font-size: 24px; }
 @media (max-width: 1100px), (max-height: 480px) {
+  body { --gear-size: 44px; }
   header { gap: 11px; inset: 12px 14px auto; }
   h1 { font-size: clamp(24px, 5vw, 44px); }
   #gear svg { width: 24px; }
   small { font-size: 12px; letter-spacing: 0; }
   button { height: 44px; }
-  #gear { width: 44px; }
   h2 { font-size: 36px; }
   .victory-actions button { padding: 0 14px; }
   #hint { padding: 4px 14px; font-size: 21px; }
@@ -179,7 +204,7 @@ h2 { font-size: 56px; }
   header { inset: 12px 8px auto; gap: 10px; }
 }
 @media (max-width: 460px), (max-height: 400px) {
-  #menu { padding: 12px 14px 16px; font-size: clamp(18px, 5.5vw, 22px); }
+  :is(#menu, #reset-confirmation) { padding: 12px 14px 16px; font-size: clamp(18px, 5.5vw, 22px); }
   .stats, .menu-actions { gap: 10px; }
   .stats { grid-template-columns: auto 1fr; margin: 10px 0 0; padding: 10px 0; }
   .sound { padding: 8px 0 12px; }
@@ -426,7 +451,7 @@ h2 { font-size: 56px; }
 
 #pan { margin-left: auto; width: auto; aspect-ratio: 1; }
 #pan[hidden] { display: none; }
-#pan:not([hidden]) + #gear { margin-left: 0; }
+#pan:not([hidden]) + .game-actions { margin-left: 0; }
 #pan[aria-pressed="true"] { background: #684035; color: #ffcd55; border-color: #fff1ae; }
 #game:is(.panning, .empty) { cursor: grab; }
 #game.dragging { cursor: grabbing; }

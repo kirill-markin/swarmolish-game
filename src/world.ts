@@ -114,7 +114,7 @@ export type ImpactCounts = {
 }
 
 export type Tool = Troop | 'eraser'
-export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level }
+export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'pause' | 'resume' } | Recycle | { type: 'load', sessionId: number, level: Level, paused?: boolean }
 export type GameSnapshot = Snapshot & {
   sessionId: number
   impacts: Readonly<ImpactCounts>

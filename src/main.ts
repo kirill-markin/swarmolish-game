@@ -33,6 +33,17 @@ function newSeed() {
 
 window.addEventListener('error', event => report(event.message))
 
+let pageAway = false
+let workerPaused: boolean | undefined
+window.addEventListener('pagehide', () => {
+  pageAway = true
+  syncBattlePause()
+})
+window.addEventListener('pageshow', () => {
+  pageAway = false
+  syncBattlePause()
+})
+
 const saveNotices = document.querySelectorAll<HTMLElement>('[data-save-status]')
 let hideSaved: number | undefined
 function showSaveStatus(message: string, state: 'pending' | 'saved' | 'error') {
@@ -89,6 +100,8 @@ const supports = badges.map(kind => {
   return { kind, output, row, emblem }
 })
 const menu = document.querySelector<HTMLDialogElement>('#menu')!
+const confirmation = document.querySelector<HTMLDialogElement>('#reset-confirmation')!
+const training = document.querySelector<HTMLDialogElement>('#training')!
 const count = document.querySelector('#count')!
 const casualties = document.querySelector('#casualties')!
 const hits = document.querySelector('#hits')!
@@ -116,7 +129,9 @@ const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { 
 worker.onerror = event => report(event.message || 'The simulation worker failed to start.')
 const send = (cmd: GameCommand) => worker.postMessage(cmd)
 
-const spells = bindSpells(spell => send({ type: 'cast', spell }))
+const spells = bindSpells(spell => {
+  if (!battleBlocked()) send({ type: 'cast', spell })
+})
 let race: Race = progress.race
 let army = armyFor(plans[race], rewards)
 let selected: Tool | undefined
@@ -168,12 +183,29 @@ function preview({ x, y }: Point): string {
   return ''
 }
 
-const camera = bindCamera(canvas, () => menu.open || !campaign.hidden, next => {
+function battleBlocked() {
+  return pageAway || document.hidden || !document.hasFocus()
+    || !campaign.hidden || menu.open || confirmation.open || training.open
+}
+
+function syncBattlePause() {
+  if (workerPaused === undefined) return
+  const paused = battleBlocked()
+  if (paused === workerPaused) return
+  workerPaused = paused
+  if (paused) {
+    stop()
+    audio.stop()
+  }
+  send({ type: paused ? 'pause' : 'resume' })
+}
+
+const camera = bindCamera(canvas, battleBlocked, next => {
   view = next
   scene.pan(view)
   moved()
 }, () => stop())
-const { stop, refresh, moved } = bindBrush(canvas, () => view, preview, send, () => {
+const { stop, refresh, moved } = bindBrush(canvas, battleBlocked, () => view, preview, send, () => {
   if (lineDrawn) return
   lineDrawn = true
   saveProgress(site)
@@ -234,7 +266,10 @@ function load(next: Level) {
   army = armyFor(plans[race], rewards)
   spells.show(army.spells)
   resize()
-  send({ type: 'load', sessionId: ++sessionId, level: { ...level, ...army } })
+  menu.close()
+  campaign.hidden = true
+  workerPaused = battleBlocked()
+  send({ type: 'load', sessionId: ++sessionId, level: { ...level, ...army }, paused: workerPaused })
   if (previous) recycle(previous)
   if (current) recycle(current)
   previous = current = undefined
@@ -247,8 +282,6 @@ function load(next: Level) {
   count.textContent = casualties.textContent = hits.textContent = '0'
   hotbar.show(army.roster, site.id)
   hint.classList.remove('playing')
-  menu.close()
-  campaign.hidden = true
   debug.showBattle(level)
 }
 
@@ -316,11 +349,10 @@ function train(destination: Location | undefined) {
     saveProgress(null)
     showPoints()
   })
+  syncBattlePause()
 }
 
 function returnToMap() {
-  stop()
-  send({ type: 'pause' })
   menu.close()
   canvas.inert = true
   hotbar.hide()
@@ -329,6 +361,7 @@ function returnToMap() {
   showPoints()
   replay.hidden = !owned.size
   showMap(lastVictory ?? kingdom.capital)
+  syncBattlePause()
   debug.showBattle(undefined)
 }
 
@@ -352,19 +385,13 @@ function openMenu() {
   menu.classList.toggle('on-map', onMap)
   battleTitle.textContent = onMap ? 'World map' : site.name
   resumeLabel.textContent = onMap ? 'Close' : 'Resume'
-  if (!onMap) {
-    stop()
-    audio.stop()
-    send({ type: 'pause' })
-  }
   menu.showModal()
+  syncBattlePause()
 }
 
 document.querySelector('#gear')!.addEventListener('click', openMenu)
 resume.onclick = () => menu.close()
-menu.onclose = () => {
-  if (!menu.open && campaign.hidden) send({ type: 'resume' })
-}
+menu.onclose = confirmation.onclose = training.onclose = syncBattlePause
 document.querySelector('#reset')!.addEventListener('click', reset)
 withdraw.onclick = withdrawBattle
 document.querySelector('#upgrades')!.addEventListener('click', () => train(undefined))
@@ -372,13 +399,13 @@ replay.onclick = () => {
   if (lastVictory) startBattle(lastVictory)
 }
 
-const confirmation = document.querySelector<HTMLDialogElement>('#reset-confirmation')!
 const cancelReset = document.querySelector<HTMLButtonElement>('#cancel-reset')!
 const confirmReset = document.querySelector<HTMLButtonElement>('#confirm-reset')!
 const resetError = document.querySelector<HTMLElement>('#reset-error')!
 document.querySelector('#reset-progress')!.addEventListener('click', () => {
   resetError.textContent = ''
   confirmation.showModal()
+  syncBattlePause()
 })
 cancelReset.onclick = () => confirmation.close()
 confirmation.oncancel = event => {
@@ -424,6 +451,9 @@ window.addEventListener('keydown', e => {
   if (digit) hotbar.activate(digit[1])
 })
 window.addEventListener('resize', () => { if (level) resize() })
+document.addEventListener('visibilitychange', syncBattlePause)
+window.addEventListener('blur', syncBattlePause)
+window.addEventListener('focus', syncBattlePause)
 
 worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   if (data.sessionId !== sessionId || !campaign.hidden) return recycle(data)
@@ -431,7 +461,7 @@ worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
   previous = current
   current = data
   spells.update(data)
-  if (previous && !menu.open) audio.damage(previous.impacts, data.impacts)
+  if (previous && !battleBlocked()) audio.damage(previous.impacts, data.impacts)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i].hp))
   const guardsMoved = data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i].x || g.y !== previous?.guards[i].y))

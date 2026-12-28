@@ -476,7 +476,7 @@ body:has(#campaign:not([hidden])) #save-status {
 #opening h2 { font-size: clamp(26px, 5vw, 46px); }
 #opening { width: min(380px, 100vw - 20px); }
 #opening .victory-actions { margin-top: 16px; }
-#opening-reset[hidden] { display: none; }
+#opening-reset[hidden], #reset-progress[hidden] { display: none; }
 #opening-reset { margin-top: 12px; width: 100%; color: #ffb1a4; }
 #opening #error { position: static; margin-top: 16px; padding: 0; background: none; overflow-wrap: anywhere; }
 #opening .victory-actions, #army-picker .tree-heading { display: flex; align-items: center; gap: 16px; }

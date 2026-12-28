@@ -7,6 +7,7 @@ export type Tier = 0 | 1 | 2
 export type BuildingKind = Stronghold | keyof typeof outposts
 type Defender = Readonly<{ name: string, speed: number, ticks: number }>
 type RaceSpec = Readonly<{
+  contentId: number // Keep this ID when renaming the faction.
   name: string
   homeland: Biome
   buildings: Record<BuildingKind | Fortification, string>
@@ -20,6 +21,7 @@ function defenderRank(race: Race, tier: Tier): Defender {
 
 export const races = {
   humans: {
+    contentId: 52749,
     name: 'Humans', homeland: biomeId.grassland,
     buildings: {
       hut: 'Hut', manor: 'Manor', abbey: 'Abbey', keep: 'Castle',
@@ -31,6 +33,7 @@ export const races = {
     defenders: [defenderRank('humans', 0), defenderRank('humans', 1), defenderRank('humans', 2)],
   },
   demons: {
+    contentId: 14373,
     name: 'Demons', homeland: biomeId.inferno,
     buildings: {
       hut: 'Cinder den', manor: 'Horn hall', abbey: 'Ash shrine', keep: 'Hellgate',

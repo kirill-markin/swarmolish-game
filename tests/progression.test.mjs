@@ -29,7 +29,7 @@ test('even a debug jump starts with infantry and requires recruiting archers in 
     rewards.set(9, choices[0])
     assert.equal(spawn(), troop.archer)
     assert.deepEqual(available(upgradeTree(plan, 9, rewards)), [])
-    assert.deepEqual(available(upgradeTree(plan, Number.MAX_SAFE_INTEGER, rewards)), [])
+    assert.deepEqual(available(upgradeTree(plan, undefined, rewards)), [])
   }
 })
 

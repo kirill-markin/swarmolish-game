@@ -16,9 +16,13 @@ Draw a loop on open ground with your mouse or finger. Watch the infantry close i
 
 Your troops pick targets, move and fight on their own. **Destroy every building and defeat every guard** to win. If your whole army falls, keep drawing. Open the gear menu to see what's left.
 
-After each victory, follow one of two roads on the **world map**. Pick a gold settlement to open the upgrade tree for that battle. The first pair lets you choose which side the guard defends.
+## Expand your kingdom
 
-Before level 2, choose **Humans** or **Demons** for the run and recruit **Archers** at the top of the tree. Try drawing infantry close to the next guard, then sweep a line of archers behind them. Archers back away when enemies get too close, so leave them room.
+The first hut becomes your capital. **Capture both gold outposts in either order** to open the surrounding roads. After that, attack any settlement connected by road to your territory. Turquoise borders mark your kingdom. Each badge shows the difficulty of that location. Look for easier targets close to home or press deeper into grassland and inferno.
+
+Drag to explore the map. Scroll or pinch to zoom. The crosshair takes you home.
+
+Open **Upgrades** on the map or pick a gold destination to prepare for battle. Choose **Humans** or **Demons** for the run and recruit **Archers** before your first expedition. Try drawing infantry close to the next guard, then sweep a line of archers behind them. Archers back away when enemies get too close, so leave them room.
 
 ## How to crack a fortress
 
@@ -34,13 +38,13 @@ You can't draw inside a defended courtyard. Send infantry across the bridge, or 
 
 ## Build your army between battles
 
-Each new victory gives you one point. After Archers, you can save points for later and spend several before a battle. Follow the lines to specialize, or mix branches. Tap any skill to see what it does and what you need to learn first. One rank opens the next skill. You can train up to five ranks.
+Each newly captured settlement gives you one point. After Archers, you can save points for later and spend several before a battle. Follow the lines to specialize, or mix branches. Tap any skill to see what it does and what you need to learn first. One rank opens the next skill. You can train up to five ranks.
 
 - **Humans** can start with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire arrows**, train **Quick draw** and learn **Multishot** to ignite two buildings in one volley.
 - **Demons** can start with **Last blast** so fallen infantry explode, or go straight for **Multishot**. Pair **Forced march** with **Siegecraft** to reach buildings faster and hit them harder.
 - **Spells** affect the whole army for four seconds. Humans can learn **Haste** and then **Aegis** for protection. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
 
-**Battle** confirms your upgrades and starts the chosen fight. **Undo** takes back the last pick. **Map** discards your unconfirmed picks so you can choose another destination. **Replay** on the map restarts the battle you just won with your previous army. The game keeps generating new battles even after you've learned every skill.
+**Apply** saves upgrades on the map. **Battle** confirms your upgrades and starts the chosen fight. **Undo** takes back the last pick. **Map** discards your unconfirmed picks so you can choose another destination. **Replay** on the map restarts the last captured battle with your current army. You can leave a siege through the gear menu without capturing the settlement. The game keeps generating new battles even after you've learned every skill.
 
 **Refreshing the page starts a new run** with new maps and a fresh army.
 
@@ -53,7 +57,8 @@ Each new victory gives you one point. After Archers, you can save points for lat
 | Cast a learned spell | Tap its icon below the gear or press `Q` or `E` according to the icon. |
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
 | Change shortcuts | Drag an icon to another slot. |
-| Move around a large map | Use WASD, arrow keys, the screen edges or a middle-button drag. On touch, tap the four arrows, drag the map, then select a tool. |
+| Explore the world | Drag, use WASD or the arrows. Zoom with the wheel, pinch or +/−. Press Home to find your capital. |
+| Move around a battlefield | Use WASD, arrow keys, the screen edges or a middle-button drag. On touch, tap the four arrows, drag the map, then select a tool. |
 | Pause, check battle stats or mute sounds | Open the gear menu or press `Esc`. |
 | Restart the current battle | Choose **Restart** in the menu or press `R`. |
 
@@ -68,6 +73,6 @@ npm ci
 npm run dev
 ```
 
-Open the local URL Vite prints. Press the backtick key to hide or show the [debug panel](docs/procedural-generation.md#inspecting-levels). To type-check and build the game without the panel, run `VITE_DEBUG=false npm run build`. Vite writes the result to `dist/`.
+Open the local URL Vite prints. Press the backtick key to hide or show the [debug panel](docs/procedural-generation.md#inspecting-battles). To type-check and build the game without the panel, run `VITE_DEBUG=false npm run build`. Vite writes the result to `dist/`.
 
 The [simulation](docs/simulation.md) runs in a Web Worker. The [renderer](docs/rendering.md) draws snapshots of the battle. See [game design](docs/game-design.md) and [brush controls](docs/brush.md) for the rules behind each stroke.

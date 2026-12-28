@@ -2,30 +2,32 @@
 
 ## World map
 
-The [campaign generator](../src/generation/campaign.ts) uses the run seed and level number to place and name settlements. Roads split and rejoin at each level. The western road uses the run seed and the eastern road uses a different battle seed. Both follow the same difficulty curve. The map previews the generated defenses and marks the chosen road after victory. Scroll down to see earlier battles.
+The [campaign generator](../src/generation/campaign.ts) places settlements on a staggered grid with seeded offsets. Every site has a road toward the capital. Extra links form loops. Generate only the area in view and keep ownership by coordinate. Shared corners between neighboring sites form the kingdom border.
 
-## Opening campaign
+A continuous field determines grassland and inferno for both the map and its battles. The capital sits on grassland near the volcanic border. The two outposts teach guards and fortified gates. Farther settlements draw their difficulty from distance and local variation. Use this rating as the battlefield generator input, independent of the order of conquest.
 
-- Level 1 teaches the brush on a lone hut. Level 2 adds a guard and a village house. Level 3 introduces a manor with a watchtower, a guarded gate and flank breaches. Castles arrive at level 5.
-- Level 4 leaves the bombard between two manors unguarded. Players can draw around it inside its minimum range. Level 5 combines artillery with a guarded fort. Level 6 drops both for a breather.
-- Level 7 introduces a bridge and a dry flank. Level 8 adds barracks, and level 9 pairs a workshop with artillery. Level 10 combines a fully moated fort, artillery, an arsenal and another outpost.
+## Battle difficulty
+
+- Difficulty 1 teaches the brush on a lone hut. Difficulty 2 adds a guard and a village house. Difficulty 3 introduces a manor with a watchtower, a guarded gate and flank breaches. Castles arrive at difficulty 5.
+- Difficulty 4 leaves the bombard between two manors unguarded. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. Difficulty 6 drops both for a breather.
+- Difficulty 7 introduces a bridge and a dry flank. Difficulty 8 adds barracks, and difficulty 9 pairs a workshop with artillery. Difficulty 10 combines a fully moated fort, artillery, an arsenal and another outpost.
 - Later five-level waves vary the fort, moat and support mix. Budget one guard slot for each barracks, including its first deployment in the difficulty estimate. Place workshops within reach of a keep and arsenals within reach of an active guard.
 - Place [watchtowers, hospitals and village houses](../src/generation/outskirts.ts) last, around the strongholds. Leave two ranks of attack space around each, keep roads and recruit routes open, and never hide one building behind another.
 - Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
 
 ## Defenders and land
 
-Humans defend grassland on levels 1–2 and 6–8. Demons defend the inferno on levels 3–5. From level 9 the seed chooses the occupants, with a one-in-five chance of fighting on the other race’s land. Keep these rolls separate from placement so the same settlement can change hands without moving a single post. Later waves open with a small secondary hut.
+For standalone generator calls without a map location, humans defend grassland on difficulties 1–2 and 6–8. Demons defend the inferno on difficulties 3–5. From difficulty 9 the seed chooses the occupants, with a one-in-five chance of fighting on the other race’s land. Keep these rolls separate from placement so the same settlement can change hands without moving a single post. Later waves open with a small secondary hut.
 
 The [terrain generator](../src/generation/terrain.ts) bends lava into channels where grassland has lakes. Lava and basalt needles use the same movement and brush rules as water and trees. Thin glowing cracks in the ash are walkable. A moat follows the land, while walls and gateposts follow the occupants.
 
 ## Battlefield
 
-Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. Reserve room for attacks, guard patrols, bridge approaches and roads. Use the [hill contour](../src/contour.ts) to separate walkable plateau from exposed rock. A hidden drop blocks movement between high and low ground except through the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning. The seed and level determine the campaign layout. Screen size and orientation affect the camera.
+Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. Reserve room for attacks, guard patrols, bridge approaches and roads. Use the [hill contour](../src/contour.ts) to separate walkable plateau from exposed rock. A hidden drop blocks movement between high and low ground except through the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning. The seed and difficulty determine the battlefield layout. Screen size and orientation affect the camera.
 
-## Inspecting levels
+## Inspecting battles
 
-Use the Debug window to jump by 1, 5 or 10 levels or enter a level number and press Enter. Replay keeps the battlefield. Jumps begin a new route with the displayed battle seed. Regenerate begins a new route with a fresh seed. Both keep the army and earned points. The **Defenders** and **Land** buttons each switch one setting and restart the battle. Replay preserves both choices. Jumps, Regenerate and choosing a destination return to the generated settings. Record the seed, level, defenders and land when reporting a layout.
+Use Debug to change the difficulty by 1, 5 or 10, or enter a number and press Enter. Regenerate changes the battle seed. **Defenders** and **Land** override individual settings. Restart repeats that battlefield. These controls affect only the current encounter. They keep its settlement identity and cannot award extra points. Map selections use the original generated settings. Record the seed, difficulty, defenders and land when reporting a layout.
 
 Drag the title to move the window, use the minus button to collapse it, or press backtick to hide or show it. Set `VITE_DEBUG=false` before starting Vite or building for players to remove the window and its shortcut.
 

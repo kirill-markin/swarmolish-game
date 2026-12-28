@@ -26,7 +26,11 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void)
   }
   function tick(time: number) {
     frame = 0
-    if (paused()) return clearMotion()
+    if (paused()) {
+      clear()
+      if (!panel.hidden) draw(view)
+      return
+    }
     const dt = last ? Math.min((time - last) / 1000, .04) : 1 / 60
     const down = (arrow: string, key: string) => Number(keys.has(arrow) || keys.has(key))
     const dx = down('ArrowRight', 'KeyD') - down('ArrowLeft', 'KeyA')
@@ -50,6 +54,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void)
     target = view.zoom
   }
   function zoom(factor: number, point: Point) {
+    if (paused()) return
     target = Math.min(5, Math.max(1, target * factor))
     anchor = point
     schedule()
@@ -61,38 +66,44 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void)
     zoom(Math.exp(-delta * (e.ctrlKey ? .009 : .0016)), pointer(e))
   }, { passive: false })
 
-  const touches = new Map<number, Point>()
+  const touches = new Map<number, { point: Point, capture: Element }>()
   let dragged = false
   function gesture() {
-    const [a, b] = touches.values()
+    const [first, second] = touches.values()
+    const a = first.point, b = second?.point
     return b ? {
       anchor: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
       span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
     } : { anchor: a, span: 1 }
   }
   surface.onpointerdown = e => {
-    if (e.button !== 0 && e.button !== 1) return
+    if (paused() || (e.button !== 0 && e.button !== 1)) return
     clearMotion()
     dragged = touches.size > 0
-    touches.set(e.pointerId, pointer(e))
     // Capture on the pressed button so a stationary tap still activates it.
-    const button = (e.target as Element).closest('button')
+    const capture = dragged ? surface : (e.target as Element).closest('button') ?? surface
+    touches.set(e.pointerId, { point: pointer(e), capture })
     if (dragged) {
-      for (const id of touches.keys()) surface.setPointerCapture(id)
+      for (const [id, touch] of touches) {
+        surface.setPointerCapture(id)
+        touch.capture = surface
+      }
     } else {
-      (button ?? surface).setPointerCapture(e.pointerId)
+      capture.setPointerCapture(e.pointerId)
     }
   }
   surface.onpointermove = e => {
-    const start = touches.get(e.pointerId)
-    if (!start) return
+    if (paused()) return clear()
+    const touch = touches.get(e.pointerId)
+    if (!touch) return
     const p = pointer(e)
-    if (!dragged && Math.hypot(start.x - p.x, start.y - p.y) < 5) return
+    if (!dragged && Math.hypot(touch.point.x - p.x, touch.point.y - p.y) < 5) return
     dragged = true
     if (!surface.hasPointerCapture(e.pointerId)) surface.setPointerCapture(e.pointerId)
+    touch.capture = surface
     surface.classList.add('dragging')
     const before = gesture()
-    touches.set(e.pointerId, p)
+    touch.point = p
     const after = gesture()
     view = zoomAt(view, before.anchor, after.anchor, after.span / before.span)
     target = view.zoom
@@ -103,15 +114,22 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void)
     if (!touches.size) surface.classList.remove('dragging')
   }
   surface.addEventListener('click', e => {
-    if (dragged && e.detail) e.stopPropagation()
+    if (paused() || (dragged && e.detail)) e.stopPropagation()
   }, true)
 
   function clear() {
     clearMotion()
+    if (touches.size) dragged = true
+    for (const [id, { capture }] of touches) {
+      if (capture.hasPointerCapture(id)) capture.releasePointerCapture(id)
+    }
     touches.clear()
     surface.classList.remove('dragging')
   }
   window.addEventListener('blur', clear)
+  new MutationObserver(() => {
+    if (paused()) clear()
+  }).observe(document.body, { subtree: true, attributeFilter: ['open'] })
   function focus(point: Point) {
     clear()
     target = Math.min(target, Math.max(1, innerWidth / 205), Math.max(1, innerHeight / 220))
@@ -119,6 +137,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void)
     schedule()
   }
   function home() {
+    if (paused()) return
     focus(center)
     target = view.zoom = homeZoom()
   }

@@ -1,5 +1,6 @@
+body { --map-edge: clamp(12px, 2vw, 26px); }
 #campaign {
-  --edge: clamp(12px, 2vw, 26px);
+  --edge: var(--map-edge);
   position: fixed;
   inset: 0;
   z-index: 2;
@@ -21,7 +22,23 @@
 }
 @keyframes unfurl { from { opacity: 0; pointer-events: none; } }
 #campaign button { pointer-events: inherit; }
-body:has(#campaign:not([hidden])) header { visibility: hidden; }
+header > :is(.kingdom, #mission), #upgrades { display: none; }
+body:has(#campaign:not([hidden])) header {
+  z-index: 3;
+  inset: var(--map-edge) var(--map-edge) auto;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: clamp(20px, 2vw, 28px);
+  line-height: 1;
+}
+body:has(#campaign:not([hidden])) header > :is(h1, #pan, #spells) { display: none; }
+body:has(#campaign:not([hidden])) header :is(.kingdom, #mission, #upgrades) { display: flex; }
+body:has(#campaign:not([hidden])) .game-actions { margin-left: auto; }
+body:has(#campaign:not([hidden])) #save-status {
+  top: auto;
+  bottom: calc(var(--map-edge) + 100px);
+}
 #atlas {
   position: absolute;
   inset: 0;
@@ -124,14 +141,11 @@ body:has(#campaign:not([hidden])) header { visibility: hidden; }
 .overview .location strong { min-width: 15px; }
 #atlas.dragging, #atlas.dragging .location { cursor: grabbing; }
 #campaign > :is(.panel, .map-tools) { position: absolute; }
-.kingdom, #mission, #upgrades { top: var(--edge); }
-.kingdom, #replay { left: var(--edge); }
-.kingdom { gap: 12px; padding: 8px 16px; }
+#replay { left: var(--edge); }
+.kingdom { gap: 12px; padding: 8px 16px; margin-right: auto; }
 .kingdom svg { width: 1.4em; }
 #territory { color: #79ffca; margin-top: 3px; }
 #mission, #scout {
-  left: 50%;
-  translate: -50% 0;
   padding: 10px 18px;
   width: max-content;
   max-width: calc(100vw - 28px);
@@ -140,7 +154,8 @@ body:has(#campaign:not([hidden])) header { visibility: hidden; }
   font-size: .9em;
   pointer-events: none;
 }
-#upgrades, .map-tools { right: var(--edge); }
+#scout { left: 50%; translate: -50% 0; }
+.map-tools { right: var(--edge); }
 #upgrades, #replay { padding: 0 14px; gap: 9px; }
 #upgrades svg { width: 1em; }
 #points {
@@ -155,15 +170,16 @@ body:has(#campaign:not([hidden])) header { visibility: hidden; }
 .map-tools button { width: 48px; height: 48px; font-size: 34px; }
 #home svg { width: 24px; }
 #scout[hidden], #withdraw[hidden], #replay[hidden] { display: none; }
-#withdraw { margin-top: 14px; width: 100%; }
 @media (max-width: 850px) {
   .kingdom { gap: 6px; padding: 6px 9px; }
-  #mission { top: calc(var(--edge) + 60px); }
   #scout { bottom: calc(var(--edge) + 58px); }
   .map-tools button { width: 44px; height: 44px; }
   #upgrades { gap: 6px; padding: 0 8px; }
 }
+@media (max-width: 639px), (max-width: 850px) and (min-height: 441px) {
+  #mission { position: absolute; top: calc(100% + 10px); left: 50%; translate: -50% 0; }
+}
 @media (max-height: 440px) {
-  #mission { top: var(--edge); font-size: 16px; padding: 8px; max-width: 32vw; }
+  #mission { font-size: 16px; padding: 8px; }
   #scout { bottom: var(--edge); max-width: 36vw; padding: 6px; font-size: 16px; }
 }

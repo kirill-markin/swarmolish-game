@@ -12,8 +12,8 @@ const plane = campaign.querySelector<HTMLElement>('#plane')!
 const terrain = campaign.querySelector('#lands')!
 const roads = campaign.querySelector('#roads')!
 const settlements = campaign.querySelector('#settlements')!
-const status = campaign.querySelector('#territory')!
-const prompt = campaign.querySelector('#mission')!
+const status = document.querySelector('#territory')!
+const prompt = document.querySelector('#mission')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
 
 export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, choose: (site: Location) => void) {

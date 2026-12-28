@@ -132,6 +132,7 @@ export function createKingdom(seed: number) {
 export type Kingdom = ReturnType<typeof createKingdom>
 
 export function frontier(world: Kingdom, owned: ReadonlyMap<number, Location>) {
+  if (!owned.size) return new Set([world.capital.id])
   const targets = new Set<number>()
   for (const site of owned.values()) {
     for (const { a, b } of world.roads(site)) {

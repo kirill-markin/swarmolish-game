@@ -3,7 +3,7 @@ import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } fro
 import { unitInterval } from '../generation/world-relief.ts'
 import { cacheDistricts, worldTrees, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
-import { worldTileApron } from './atlas-tiles.ts'
+import { districtStep, worldTileApron } from './atlas-tiles.ts'
 import { grain, paint, tone } from './contour.ts'
 import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
 import { basaltRow, paintLandmarks, pineRow, ridgeX, treeTile } from './landscape.ts'
@@ -114,7 +114,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           const blend = fine ? Math.round((heat + heat * (1 - heat) * soil * .65) * 14) / 14 : heat
           color = tint(meadow, fine && heat > .74 ? fissure(x, py, noise, cinder) : cinder, blend)
           if (rain > .61 && wet > -29 && z < 470) color = tint(color, tone(moor, light), unitInterval((wet + 29) / 60))
-          const footpath = step <= 4 && districts.length ? segmentDepth(x, y, paths(x, y)) : -Infinity
+          const footpath = districts.length ? segmentDepth(x, y, paths(x, y)) : -Infinity
           if (fire > 0) {
             if (fine) color = lavaColor(x, py, fire, 1, noise)
             else {
@@ -195,9 +195,9 @@ export function paintWorldAtlas(plan: AtlasPlan) {
   const masks = new Map<number, OffscreenCanvas>()
   return (left: number, top: number, resolution: number, step: number) => {
     const size = resolution * step
-    const levels = step > 4 ? [] : plan.sites.filter(site =>
+    const sites = step > districtStep ? [] : plan.sites.filter(site =>
       site.x > left - 900 && site.x < left + size + 900 && site.y * projection > top - 800 && site.y * projection < top + size + 800)
-      .map(district)
+    const levels = sites.map(district)
     const districts = levels.map(level => level.terrain!.world!)
     const pad = worldTileApron * step
     const width = resolution + 2 * worldTileApron
@@ -222,7 +222,16 @@ export function paintWorldAtlas(plan: AtlasPlan) {
     }
     ctx.globalCompositeOperation = 'destination-in'
     ctx.drawImage(mask, 0, 0)
-    return painted
+    // Send only the structures from the district that supplied this tile's paths and moat.
+    const settlements = levels.flatMap((level, i) => {
+      const { id, x, y } = sites[i]
+      const { cx, cy } = groundCenter(level)
+      const row = Math.round(y * projection)
+      if (x + cx < left - pad || x - cx > left + size + pad || row + cy < top - pad || row - cy > top + size + pad) return []
+      const { race, buildings, towers, fort } = level
+      return [{ id, x, y, race, buildings, towers, fort }]
+    })
+    return { canvas: painted, settlements }
   }
 }
 

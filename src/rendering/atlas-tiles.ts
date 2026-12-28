@@ -3,9 +3,12 @@ import type { AtlasBounds, AtlasView } from '../input/atlas.ts'
 export type Tile = { left: number, top: number, size: number }
 export const atlasTileSize = 256
 export const worldTileApron = 10
+export const districtStep = 4
 
 export function atlasTileLevel(zoom: number) {
-  return Math.max(0, Math.round(Math.log2(1 / zoom)))
+  // Keep near-native tiles for buildings, spend fewer pixels on wide views.
+  const scale = zoom >= .09 && zoom < .7 ? Math.max(.09, zoom * .79) : zoom
+  return Math.max(0, Math.round(Math.log2(1 / scale)))
 }
 
 export function tileRange(view: AtlasView, width: number, height: number, level: number) {

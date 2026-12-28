@@ -2,15 +2,24 @@
 
 ## World map
 
-The capital, village, town, city and castle form one winding road. The castle opens multiple routes. Beyond it, [seeded regions](../src/generation/settlement-regions.ts) put market towns and villages near riverbanks, forts at mountain passes, and small farms in quieter districts. The terrain and regional profile set settlement density and scale. Distance and local variation set battle difficulty independently. A site keeps its difficulty, biome and defenders regardless of conquest order.
-
-The [regional road network](../src/generation/regional-roads.ts) connects each district with a minimum spanning tree and occasional loops. One crossing links each pair of neighboring districts. Routes prefer dry passes and bridge rivers. Site and road queries take world bounds, so the detailed view and terrain tiles generate only nearby regions. Distant views can sample terrain directly.
-
-Near the grassland–inferno boundary, riverbanks, lake shores, rock and forest influence where the biome changes. [Kingdom borders](../src/rendering/atlas-borders.ts) follow terrain features between the shared edges of neighboring settlements' territories.
-
 ### Zoom across scales
 
-Use the campaign seed and saved layout version for both the atlas and the settlement preview. Carry the main terrain features and road crossings across the sides and corners of the close view. Let the battlefield generator fill in buildings and local detail. Preview owned, reachable and distant settlements from the same inputs that describe their battles. [Atlas terrain](../src/rendering/atlas-ground.ts) · [Settlement surroundings](../src/rendering/preview-surroundings.ts) · [Preview worker](../src/rendering/settlement-preview.worker.ts) · [Rendering guide](rendering.md#pseudo-3d-terrain)
+Layout 3 uses one seed for the entire campaign. The [opening farm](../src/generation/opening-level.ts) can start before the planner finishes. Reserve its clearing and western approach in the world. The farm is the only playable site until captured. A village follows, then the player can expand along any connected road or island crossing. Difficulty counts the shortest number of links from the farm plus one.
+
+During a battle, zooming out opens the map in scouting mode. Pause simulation, keep the checkpoint and disable attacks until Home resumes play. Between battles show the nearest easy target and fit the kingdom on Home.
+
+The [world plan](../src/generation/world-network.ts) links a coast and drainage network to biomes, ridge footprints and settlements. Roads route around lake shores, lava and ridge bases. The [atlas painter](../src/rendering/world-ground.ts) and [settlement district](../src/generation/world-settlements.ts) use the same seeded scenery. Mountain silhouettes rise above the movement plane, and their foothills supply the depth order in battle.
+
+The planner builds the drainage graph and roads once, then prepares battle grids for visible settlements on demand. Atlas workers receive the path vertices and rebuild their local road indexes. Districts take a cropped copy of the same lake samples and river segments into battle. Keep visual sampling on the [world-aligned grid](../src/rendering/world-samples.ts) so palette changes, brush marks and peaks stay in place when a tile or battle uses a different origin. Reserve impassable terrain in the generator before placing roads and buildings. Screen-space details such as blades of grass need no simulation cells.
+
+| Landscape | Conditions that can produce it |
+|---|---|
+| Archipelagos and open sea | Broken shallow shelves next to deeper ocean, with enough variation in local relief to leave smaller islands in some areas. [Factorio terrain postmortem](https://www.factorio.com/blog/post/fff-401) |
+| Forested river valleys and coastal plains | Runoff from higher land converges in valleys. Moist low ground near outlets supports floodplains, estuaries and marshes. [NOAA estuaries](https://oceanservice.noaa.gov/education/tutorial_estuaries/est04_geology.html) |
+| Lake districts and wet meadows | Low relief, a wet climate and closely spaced depressions. These can occur inland as well as near a coast. [EPA prairie potholes](https://www.epa.gov/wetlands/prairie-potholes) |
+| Dry basins and rocky ranges | Dry climate in enclosed lowlands separated by ranges. Closed basins can also hold lakes. [USGS Basin and Range](https://pubs.usgs.gov/ha/ha730/ch_b/B-text2.html) |
+| Alpine slopes, snowfields and cold coasts | Elevation lowers temperature and separates forest from exposed high ground. Steep valleys meeting the sea are also a reference for future fjord terrain. [NPS glacial valleys and fjords](https://www.nps.gov/articles/ushapedvalleysfjordshangingvalleys.htm) |
+| Karst plateaus and springs | A future geology layer can put sinkholes, disappearing streams and springs in the same limestone country. [USGS karst landscapes](https://pubs.usgs.gov/publication/sir20205030) |
 
 ## Battle difficulty
 
@@ -31,19 +40,19 @@ Run the sprite build and check generation at the difficulty where the building f
 
 Campaign battles take the defending faction and biome from the settlement. For standalone generator calls, Humans defend grassland on difficulties 1–2 and 6–8. Demons defend the inferno on difficulties 3–5. From difficulty 9 the seed chooses the occupants, with a one-in-five chance of fighting on the other faction's land. Later waves can open with a small secondary hut.
 
-[Biome profiles](../src/content/biomes.ts) supply the world climate bands, settlement names and default occupants. The world map uses the same climate classifier as settlements. A biome selects battlefield landmarks, ground types and art recipes. Grassland uses lakes and the Inferno uses channels. A moat follows the land, while walls and gateposts follow the occupants.
+[Biome profiles](../src/content/biomes.ts) supply the world climate bands, settlement names and default occupants. A biome selects battlefield landmarks, ground types and art recipes. A moat follows the land, while walls and gateposts follow the occupants.
 
-Register a new biome with a [permanent ID](game-design.md#adding-a-unit), climate cutoff, settlement names, default occupant and both atlas and battlefield art choices. Reuse [ground profiles](../src/content/ground.ts) with the intended movement and sketch traits or register new ones with their own permanent IDs. Ground definitions assign movement independently of art. Water and lava share the same obstruction rule, as do trees and basalt needles. Keep saved IDs resolvable and check both campaign layouts in the distant and close previews.
+Register a new biome with a [permanent ID](game-design.md#adding-a-unit), climate cutoff, settlement names, default occupant and both atlas and battlefield art choices. Reuse [ground profiles](../src/content/ground.ts) with the intended movement and sketch traits or register new ones with their own permanent IDs. Ground definitions assign movement independently of art. Water and lava share the same obstruction rule, as do trees and basalt needles. Keep saved IDs resolvable and check the distant map, close view and playable district.
 
 ## Battlefield
 
-Generate the [landscape](../src/generation/terrain.ts) after placing the defenses. [Main roads](../src/generation/battle-roads.ts) follow campaign road bearings from the map edge and connect the strongholds, including the gate and bridge where present. Narrow footpaths connect outposts and link recruit exits to their posts. Keep the network clear of terrain obstacles. A shared woodland field shapes the trees inside and outside the playable edge, with open verges along the approaches.
+Build the [settlement district](../src/generation/world-settlements.ts) around its defenses. Sample world water, lava, ridge bases and bridges in world coordinates. [Local paths](../src/generation/battle-roads.ts) connect gates and outposts to nearby road samples. Reserve building footprints, guard posts and paths when placing trees and basalt needles.
 
-Use the [hill contour](../src/contour.ts) to separate walkable plateau from exposed rock. A hidden drop blocks movement between high and low ground except through the slope. Flood from a keep to check access to the other sites and close isolated pockets to spawning.
+The standalone difficulty sandbox uses its own [terrain](../src/generation/terrain.ts) including [hill contours](../src/contour.ts). Retain support for these features when drawing previously recorded arenas.
 
 Place [production plots and patrols](../src/generation/settlement-ground.ts) on the finished terrain. Mills can have walkable field plots for Humans or cinder beds for Demons if a patch fits clear of roads, paths, posts and recruit exits. From difficulty 5, some guards get a short, clear patrol on the local road or footpath network. Keep the main gate guard and reserves at dedicated posts.
 
-The [battlefield generator](../src/generation/level.ts) emits version 14 layouts from the seed, difficulty, defender settings and road bearings. Screen size and orientation affect the camera. When a battle starts, the [campaign save](../src/campaign-save.ts) stores the resolved arena alongside its settlement coordinates. Older saves generate the arena from their saved world layout on the first successful resume.
+Campaign districts use arena version 16. The [standalone generator](../src/generation/level.ts) emits version 14. Screen size and orientation affect the camera. The [campaign save](../src/campaign-save.ts) records the resolved arena alongside its settlement coordinates. Restore the recorded combat layout and reconstruct the decorative world samples for version 16. Older checkpoints without an arena start on the migrated site.
 
 The [arena format](../src/battle-checkpoint.ts) keeps exact road and path coordinates and compresses terrain cells into runs. It records placements, structure footprints, materials, garrisons, posts and reserve links. Keep published [fort geometry profiles](../src/fort.ts) immutable. A new profile with different wall dimensions needs matching wall art. Restored arenas use their recorded profile and generated combat overrides. A saved reserve can use the current training time for its producer, with the recorded time available when production is removed.
 

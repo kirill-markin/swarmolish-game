@@ -1,5 +1,5 @@
-import { needles } from './inferno.ts'
-import { paintOak } from './foliage.ts'
+import { basaltGrove, needles } from './inferno.ts'
+import { paintOak, paintPine } from './foliage.ts'
 import { center, tile, vergeDepth, vergeWidth } from '../terrain.ts'
 import { woodland } from '../generation/woodland.ts'
 import { biomeFor } from '../content/biomes.ts'
@@ -13,6 +13,9 @@ import { random, type pixels } from './pixels.ts'
 
 export { landscapeHeight, ridgeX, treeTile } from './landscape-layout.ts'
 
+export const pineRow = 2 * treeTile.height + 6
+export const basaltRow = pineRow + treeTile.height
+
 type Ink = ReturnType<typeof pixels>
 
 const trees = Array.from({ length: ridgeX / treeTile.width }, (_, i) => ({
@@ -24,10 +27,13 @@ type Landmark = { x: number, y: number, u: number, v: number, width: number, top
 export function paintLandmarks(brush: Ink, row: number) {
   const roll = random(87)
   const lava = random(63)
+  const basalt = random(329)
   for (const { u, radius } of trees) {
     const x = u + treeTile.width / 2, y = row + treeTile.top
     paintOak(brush, x, y, radius, roll, treeTile.width, treeTile.top)
     needles(brush, x, y + treeTile.height, radius, lava)
+    basaltGrove(brush, x, y + basaltRow, radius, basalt)
+    paintPine(brush, x, y + pineRow, Math.min(15, radius + 1), u / treeTile.width % 3 - 1, treeTile.width, treeTile.top)
   }
 }
 

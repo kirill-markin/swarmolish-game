@@ -20,7 +20,7 @@ const shores = {
   lava: { palette: cinders, reeds: false },
 }
 
-function waterColor(x: number, y: number, d: number, north: number, noise: Grain) {
+export function waterColor(x: number, y: number, d: number, north: number, noise: Grain) {
   const grit = noise(x, y)
   const wave = noise(x / 6, y) + noise(x / 13, y / 3) * .5
   if (d < 1.6 + wave) return north < 0 ? 0x806044 : 0xe2f3cb

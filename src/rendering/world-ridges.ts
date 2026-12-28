@@ -1,0 +1,89 @@
+import { biomeFor } from '../content/biomes.ts'
+import { footDepth, type Ridge } from '../generation/world-scenery.ts'
+import { projection } from '../world.ts'
+import { paint, tone, type Grain } from './contour.ts'
+import type { HillColumn } from './relief.ts'
+import { basalt, granite } from './rock.ts'
+
+const frost = [0x655b73, 0x82778b, 0x9c95a6, 0xbeb9be, 0xe2d6c6, 0xffe6bc, 0xfff1d5]
+
+// The foot is the only solid part. A column's projected crest can reach into
+// several other tiles, so all samples (including the grain) use world coordinates.
+export function paintMountains(image: ImageData, ridges: readonly Ridge[], left: number, top: number,
+  step: number, noise: Grain, battle: boolean) {
+  const { width, height, data } = image
+  const columns: HillColumn[] = []
+  const depth = new Float32Array(width * height).fill(-Infinity)
+  const right = left + width * step, bottom = top + height * step
+  for (const ridge of ridges) {
+    const { x, y, radius, seed, rise, lean, biome } = ridge
+    const base = y * projection
+    if (x + radius < left || x - radius >= right || base - rise * 1.25 - Math.abs(lean) >= bottom
+      || base + ridge.depth * 1.7 + 40 < top) continue
+    const stone = biomeFor(biome).battleArt.relief === 'basalt' ? basalt : granite
+    const phase = seed % 229
+    const apex = (seed % 63 - 31) / 100
+    const tilt = ((seed >>> 9) % 70 - 35) / 100
+    const snow = stone === granite && rise > 435 && seed % 4 === 0
+    const first = Math.max(0, Math.ceil((x - radius - left) / step))
+    const last = Math.min(width, Math.ceil((x + radius - left) / step))
+    for (let i = first; i < last; i++) {
+      const px = left + i * step
+      const u = (px - x) / radius
+      const mid = base + u * lean * projection
+      const foot = Math.round(mid + footDepth(ridge, u) * projection)
+      const span = 1 - Math.abs((u - apex) / (1 + (u < apex ? apex : -apex)))
+      const crags = .146 * noise(phase + u * 4.1, phase) + .051 * noise(u * 11, phase)
+        + .021 * noise(u * 28, phase) + .009 * noise(px / 5, phase)
+      const shoulder = 1 - Math.abs(u - (apex > 0 ? -.44 : .44)) * 1.65
+      const mass = Math.max(span ** (.6 + (seed % 33) / 100), shoulder * (.52 + (phase % 31) / 100))
+      const profile = Math.max(0, mass + crags * Math.min(1, span * 5))
+      const crest = Math.round(mid - rise * profile)
+      const start = Math.max(0, Math.ceil((crest - top) / step))
+      const end = Math.min(height, Math.ceil((foot - top) / step))
+      const skirt = Math.min(56, (foot - crest) * .31, 16 + ridge.depth * .19)
+        * (1 + .34 * noise(px / 41, phase) + .2 * noise(px / 13, phase))
+      if (end <= start) continue
+      if (battle) columns.push({ x: i - width / 2, top: start - height / 2, bottom: end - height / 2, base: foot - top - height / 2 })
+      for (let j = start; j < end; j++) {
+        const k = j * width + i
+        if (depth[k] > foot) continue
+        depth[k] = foot
+        const py = top + j * step
+        const t = (py - crest) / (foot - crest)
+        const h = (mid - py) / rise
+        // Fan ribs out from the summit. The wide planes define the lighting,
+        // finer broken edges and scree keep their shapes when zoomed in.
+        const rough = noise(px / 23, py / 33) * .32 + noise(px / 7, py / 9) * .12
+        const cut = (u - apex - tilt * (1 - h)) / (1.32 - h * .62) + .046 * noise(px / 71, py / 111)
+        const face = noise(cut * 5 + phase, phase + h * 1.4)
+        const flute = noise(cut * 14 + phase, h * 2)
+        const sun = Math.max(-1, Math.min(1, .4 - cut * 4 + face))
+        const rim = Math.max(0, 1 - t * 5)
+        const light = 2.74 + sun * 1.12 + face * 1.26 + flute * .83 + rough * 1.4
+          + rim * (2.1 + sun * .8) - t * 1.04 + Math.max(0, t - .8) * (4 + 3 * rough)
+        const cap = snow && h + face * .17 + flute * .08 + rough * .16 > .72
+        const palette = cap ? frost : stone
+        const ink = light < 1 ? .56 + .48 * light + .37 * flute + rough : light
+        const rock = tone(palette, ink + (cap ? 1 : 0))
+        const distance = foot - py
+        if (distance >= skirt || step > 16) {
+          paint(image, i, j, rock)
+          continue
+        }
+        // Break the foot into ledges that pick up the local soil. Leave the
+        // projected depth and the collision boundary independent of the pigment.
+        const patch = noise(px / 24 + phase, py / 13) * .27 + noise(px / 6, py / 4) * .2
+        const riseAtFoot = distance / skirt
+        const cover = riseAtFoot + (patch + face * .13) * 4 * riseAtFoot * (1 - riseAtFoot)
+        const weight = Math.max(0, Math.min(1, .6 * cover + .4 * Math.round(cover * 3) / 3))
+        for (let c = 0; c < 3; c++) {
+          const pixel = 4 * k + c
+          const channel = rock >> (16 - 8 * c) & 255
+          data[pixel] += weight * (channel - data[pixel])
+        }
+      }
+    }
+  }
+  return { columns, depth }
+}

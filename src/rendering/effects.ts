@@ -1,7 +1,6 @@
 import type { Race } from '../content/races.ts'
 import { bombard } from '../content/bombard.ts'
 import type { Attack } from '../content/creatures.ts'
-import { abilities } from '../progression.ts'
 import { powerImpactTicks, projection } from '../world.ts'
 import { castleY } from './troop.ts'
 import { fallenGuard } from './guard.ts'
@@ -12,7 +11,7 @@ type Brush = ReturnType<typeof pixels>
 export const deathFrames = 6
 export const guardDeath = { v: castleY + 4 * 152, width: 80, height: 80, feet: 64 }
 export const infantryDeath = { v: guardDeath.v + guardDeath.height, width: 32, height: 32, feet: 25 }
-const firstRadius = abilities.lastBlast.radius
+const firstRadius = 24
 const lastRadius = bombard.blastRadius
 export const ring = { v: infantryDeath.v + infantryDeath.height, width: 80, height: 60, rows: lastRadius - firstRadius + 1 }
 

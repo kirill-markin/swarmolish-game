@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readinessWarning, restoredSiegeRecruit } from '../src/battle-readiness.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { campaignCodec, catalogVersion, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
 import { assertCampaignReset, CampaignConflict, freshCampaign } from '../src/campaign-save.ts'
 import { buildingCatalogs, recruitAt, reserveTrainingTicks } from '../src/content/buildings.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { ground } from '../src/content/ground.ts'
+import { materialId } from '../src/content/materials.ts'
 import { races } from '../src/content/races.ts'
-import { unitCatalogs } from '../src/content/units.ts'
+import { unit, unitCatalogs } from '../src/content/units.ts'
 import { fortGeometry, initialFortOverlap, moatGeometry } from '../src/fort.ts'
-import { generateLevel } from '../src/generation/level.ts'
-import { openingLevel } from '../src/generation/level.ts'
+import { generateLevel, openingLevel } from '../src/generation/level.ts'
 import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
+import { armyFor, openingMilestones, plans, siegeRecruit } from '../src/progression.ts'
 import { restoreBattleArena, UnavailableBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { cellAt } from '../src/terrain.ts'
@@ -68,7 +70,7 @@ test('both fortified battlefields keep their exact layout and occupants across g
   }
 })
 
-test('published v1–v3 and earlier v4 records attach an arena using their saved campaign layout', () => {
+test('published v1–v3 and earlier v4 records can attach an arena after decoding', () => {
   for (const [version, layout, race] of [[1, 1, 'humans'], [2, 1, 'demons'], [3, 1, 'demons'], [3, 2, 'humans'], [4, 2, 'demons']]) {
     const { col, row } = destination
     const current = { ...record(race), layout, battle: { col, row } }
@@ -313,7 +315,7 @@ test('recorded defenders resolve through a faction-local retirement without rewr
   const arena = structuredClone(saved.battleArena)
   const content = unitCatalogs[race].content
   const replacements = [
-    [original.guards.find(({ patrol, tuning }) => patrol && tuning).creature, 'Crown champion'],
+    [original.guards.find(({ patrol, tuning }) => patrol && tuning).creature, 'Archangel'],
     [original.guards.find(({ reserveFor }) => reserveFor !== undefined).creature, 'Bridge Warden'],
   ]
   const changed = []
@@ -336,8 +338,9 @@ test('recorded defenders resolve through a faction-local retirement without rewr
       const { creature, tuning } = restored.guards[index]
       assert.equal(creature.name, name)
       if (tuning) {
-        const strike = creature.powers.find(power => power.shape === 'forwardCircle')
-        assert.deepEqual([creature.body.maxHp, strike.damage, strike.areaRadius], [tuning.maxHp, tuning.damage, tuning.areaRadius])
+        const strike = creature.powers.find(power => power.shape !== 'heal')
+        assert.deepEqual([creature.body.maxHp, strike.damage], [tuning.maxHp, tuning.damage])
+        assert.equal(strike.shape, 'single')
       }
     }
     assert.equal(createHorde(restored, 1).snapshot().tick, 0)
@@ -376,24 +379,85 @@ test('the generated Knight keeps its radius when it matches the catalog at recor
   const race = 'humans'
   const grassland = { race, biome: races[race].homeland }
   const { bySlot } = unitCatalogs[race]
-  for (const [difficulty, radius] of [[7, 28], [8, 29]]) {
+  for (const difficulty of [7, 8]) {
     const original = generateLevel(seed, difficulty, grassland)
     const post = original.guards.findIndex(({ creature }) => creature.name === 'Knight')
     const { creature } = original.guards[post]
     const spec = bySlot.get(creature.id)
     const strike = spec.powers.find(power => power.shape === 'forwardCircle')
-    assert.equal(strike.areaRadius, 29)
-    assert.equal(creature.powers.find(power => power.shape === 'forwardCircle').areaRadius, radius)
+    assert.equal(strike.areaRadius, 26)
+    assert.equal(creature.powers.find(power => power.shape === 'forwardCircle').areaRadius, strike.areaRadius)
     const { battleArena } = reopened(record(race), original)
     bySlot.set(creature.id, { ...spec, powers: spec.powers.map(power => power !== strike ? power
       : { ...power, areaRadius: 41, trigger: strike.trigger + 1 }) })
     try {
       const restored = restoreBattleArena(battleArena)
       const newStrike = restored.guards[post].creature.powers.find(power => power.shape === 'forwardCircle')
-      assert.equal(newStrike.areaRadius, radius)
+      assert.equal(newStrike.areaRadius, strike.areaRadius)
       assert.equal(newStrike.trigger, strike.trigger + 1)
     } finally {
       bySlot.set(creature.id, spec)
+    }
+  }
+})
+
+test('single-strike defenders keep tuned health and damage in both current and older v4 arenas', () => {
+  for (const [race, id] of [['humans', 54907], ['demons', 62685]]) {
+    const original = fortified(race)
+    const post = original.guards.findIndex(({ creature }) => creature.contentId === id)
+    const { creature, tuning } = original.guards[post]
+    const recorded = reopened(record(race), original).battleArena
+    assert.equal(recorded.version, 2)
+    assert.deepEqual(tuning, { maxHp: creature.body.maxHp, damage: creature.powers[0].damage, areaRadius: null })
+    assert.deepEqual(recorded.level[10][post][5], [tuning.maxHp, tuning.damage, null])
+    assert.deepEqual(restoreBattleArena(recorded).guards[post], original.guards[post])
+
+    const older = { ...structuredClone(recorded), version: 1 }
+    assert.throws(() => restoreBattleArena(older), /invalid strike radius/)
+    for (const guard of older.level[10]) {
+      if (guard[5]?.[2] === null) guard[5][2] = 30
+    }
+    older.level[10][post][5] = [tuning.maxHp + 4, tuning.damage + 4, 30]
+    const guard = restoreBattleArena(older).guards[post]
+    assert.equal(guard.creature.powers[0].shape, 'single')
+    assert.deepEqual([guard.creature.body.maxHp, guard.creature.powers[0].damage], [tuning.maxHp + 4, tuning.damage + 4])
+    assert.equal(guard.creature.body.radius, creature.body.radius)
+    assert.deepEqual(guard.tuning, { maxHp: tuning.maxHp + 4, damage: tuning.damage + 4, areaRadius: 30 })
+    assert.equal(recordBattleArena(record(race), restoreBattleArena(older)).version, 1)
+  }
+})
+
+test('an early recorded masonry objective lends the faction siege crew without awarding the purchase', () => {
+  for (const plan of Object.values(plans)) {
+    const { frontline, ranged } = plan.catalog.opening
+    const rewards = [frontline, ranged].map(troop => ({ kind: 'unit', troop }))
+    for (const difficulty of [4, 5]) {
+      const owned = [{ col: 0, row: 0 }, { col: 1, row: 1 }, { col: -6, row: 5 }, { col: -4, row: 7 }]
+        .slice(0, difficulty - 1)
+      const { col, row } = destination
+      const fresh = generateLevel(seed, difficulty)
+      const legacy = { ...fresh, guards: fresh.guards.map(home => home.tuning?.areaRadius === null
+        ? { ...home, tuning: { ...home.tuning, areaRadius: 30 } } : home) }
+      const field = difficulty === 4
+        ? { ...legacy, towers: legacy.towers.map(site => ({ ...site, material: materialId.brick })) }
+        : { ...legacy, buildings: legacy.buildings.map(site => ({ ...site, material: materialId.stone })) }
+      const campaign = reopened({ ...record(plan.race), layout: 1, points: 0, owned, lastVictory: owned.at(-1),
+        battle: { col, row }, openingMilestone: openingMilestones.expeditionAvailable, rewards }, field)
+      assert.equal(campaign.battleArena.version, 1)
+      const restored = restoreBattleArena(campaign.battleArena)
+      const ownedArmy = armyFor(plan, campaign.rewards)
+      assert.match(readinessWarning(restored, ownedArmy), /can’t damage/)
+      assert.equal(restoredSiegeRecruit(fresh, campaign), undefined)
+      const loan = restoredSiegeRecruit(restored, campaign)
+      assert.deepEqual(loan, { kind: 'unit', troop: unit.engineer })
+      const army = armyFor(plan, [...campaign.rewards, loan])
+      assert.equal(readinessWarning(restored, army), '')
+      const battle = createHorde({ ...restored, ...army }, 1)
+      battle.select(loan.troop)
+      assert.equal(battle.snapshot().tick, 0)
+      assert.deepEqual(recordBattleArena(campaign, restored), campaign.battleArena)
+      assert.deepEqual(campaign.rewards, rewards)
+      assert.equal(siegeRecruit(plan.catalog, owned.length, campaign.rewards), undefined)
     }
   }
 })

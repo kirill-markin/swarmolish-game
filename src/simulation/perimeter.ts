@@ -15,11 +15,14 @@ export function createPerimeter(reach: number) {
   function update(grid: ReturnType<typeof createGrid>, units: Float32Array, x: number, y: number): void {
     flow.fill(0)
     const attackers = grid.within(units, x, y, reach)
-    if (!attackers.length) return
+    let occupied = false
     for (const i of attackers) {
+      if (grid.inAir(i)) continue
+      occupied = true
       const k = sector(x - units[i], y - units[i + 1])
       flow[(k + size - 1) % size] = flow[k] = flow[(k + 1) % size] = 1
     }
+    if (!occupied) return
     const start = flow.indexOf(0)
     if (start < 0) {
       flow.fill(0)

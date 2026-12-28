@@ -26,7 +26,8 @@ export function passingPosition(data: Float32Array, i: number, axis: 0 | 1, tick
 }
 
 export function guardStrike({ x, y, facing }: Point & { facing: number }, attack: Extract<Attack, { shape: 'forwardCircle' }>): Point {
-  return { x: x + Math.cos(facing) * attack.areaRadius, y: y + Math.sin(facing) * attack.areaRadius }
+  const offset = attack.offset ?? attack.areaRadius
+  return { x: x + Math.cos(facing) * offset, y: y + Math.sin(facing) * offset }
 }
 
 export const deathStride = 5
@@ -36,6 +37,7 @@ export const deathTicks = 18
 export const vanishTicks = 18
 export const effectTicks = 12
 export const damageTicks = 20
+export const deflectionTicks = 12
 export const powerImpactTicks = { single: 5, forwardCircle: 6 } as const
 
 export function unitElevation(movement: Movement | undefined, airborne: boolean | undefined): number {

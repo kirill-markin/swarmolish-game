@@ -3,33 +3,33 @@ import { buildingCatalogs } from './content/buildings.ts'
 import { grounds } from './content/ground.ts'
 import { materialAt } from './content/materials.ts'
 import { races, type Race } from './content/races.ts'
-import { adjustDebugPoints, armyFor, openingMilestones, plans, victoryPoints, type Rewards } from './progression.ts'
-import { bindSpells } from './input/spells.ts'
+import { adjustDebugPoints, armyFor, openingMilestones, plans, siegeRecruit, victoryPoints, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
-import { createWarmUp, type Calm } from './warm-up.ts'
+import type { createWarmUp, Calm, Step } from './warm-up.ts'
 import type { BattleOutcome } from './battle-result.ts'
 import type { WorldMap } from './campaign.ts'
 import type { DebugWindow } from './debug.ts'
+import type { bindGameMenu } from './game-menu.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
-import { battleHint, eraserHint, lineHint, objectives } from './guidance.ts'
-import { LegacyLessonCleanupError, legacyLineDrawn, lineTroops } from './lesson.ts'
+import { drawHint, eraserHint, lineHint, needsBattleUi } from './battle-objectives.ts'
+import type { HandbookSubject } from './handbook.ts'
+import type { bindSpells } from './later-battle-ui.ts'
+import { legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
-import { bindHotbar } from './input/hotbar.ts'
+import { armyPicker, bindHotbar } from './input/hotbar.ts'
 import { capitalSite, latestLayout, type Location } from './generation/campaign-base.ts'
 import { firstBattle, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
 import { bindCamera } from './input/camera.ts'
 import { bindBrush, type BrushPreview } from './input/brush.ts'
 import { bindBattleAudio } from './battle-audio.ts'
-import { badges, badgeSize, badgeTile } from './rendering/sheet.ts'
 import { obstacleRow } from './rendering/landscape-layout.ts'
 import { holdGround, prepareGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
-import { portraitSize } from './rendering/unit-sheet.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
 import { bindSimulation } from './simulation/worker-client.ts'
 import { needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
@@ -74,11 +74,10 @@ window.addEventListener('pageshow', () => {
   syncBattlePause()
 })
 
-const saveNotices = document.querySelectorAll<HTMLElement>('[data-save-status]')
 let hideSaved: number | undefined
 function showSaveStatus(message: string, state: 'pending' | 'saved' | 'error') {
   clearTimeout(hideSaved)
-  for (const notice of saveNotices) {
+  for (const notice of document.querySelectorAll<HTMLElement>('[data-save-status]')) {
     notice.dataset.state = state
     notice.textContent = message
   }
@@ -151,16 +150,19 @@ const loadLevels = lazy('battlefield generator', () => {
 
 // Prepared battles and replays share the level so its painted ground is reused.
 const battles = new Map<number, Level>()
-async function battleAt(destination: Location): Promise<Level> {
+async function battleAt(destination: Location, beforeDispatch?: () => void): Promise<Level> {
   const { id } = destination
   const cached = battles.get(id)
   if (cached) return cached
-  const next = id === 0 ? firstBattle(progress.seed) : await (await loadKingdom()).district(destination)
+  const world = id === 0 ? undefined : await loadKingdom()
+  beforeDispatch?.()
+  const next = world ? await world.district(destination) : firstBattle(progress.seed)
   if (battles.size >= 8) battles.delete(battles.keys().next().value!)
   battles.set(id, next)
   return next
 }
-let activeBattle = storage?.arena && { siteId: site.id, arena: storage.arena }
+let activeBattle: { siteId: number, arena: Level, recorded?: Level, siegeLoan?: ReturnType<typeof siegeRecruit> } | undefined =
+  storage?.arena && { siteId: site.id, arena: storage.arena, siegeLoan: storage.siegeLoan }
 
 let simulation: ReturnType<typeof bindSimulation>
 function startSimulation() {
@@ -179,11 +181,16 @@ let map: WorldMap | undefined
 const worldMap = lazy('world map', async () => {
   const [{ bindCampaign }, world] = await Promise.all([import('./campaign.ts'), loadKingdom()])
   kingdom = world
-  map = bindCampaign(world, owned, progress.playerColor, train, report)
+  map = bindCampaign(world, owned, progress.playerColor, train, async () => {
+    if (lastVictory && race) await startBattle(lastVictory, race)
+  }, report)
   return map
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
 const resultsScreen = lazy('battle results', () => import('./battle-result.ts'))
+const handbookScreen = lazy('field handbook', () => import('./handbook.ts'))
+const laterBattleUi = lazy('battle controls and guidance', () => import('./later-battle-ui.ts'))
+const recruitJobs = lazy('recruit descriptions', () => import('./content/unit-jobs.ts'))
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const groundCanvas = document.querySelector<HTMLCanvasElement>('#ground')!
@@ -191,27 +198,32 @@ let scene: ReturnType<typeof createScene>
 const audio = bindBattleAudio()
 const startGround = holdGround()
 let preloadAudio = true
-const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2d')!
 const battleTitle = document.querySelector('#menu-title')!
-const withdraw = document.querySelector<HTMLButtonElement>('#withdraw')!
-const replay = document.querySelector<HTMLButtonElement>('#replay')!
-const keeps = document.querySelector('#keeps')!
-const guards = document.querySelector('#guards')!
-const towers = document.querySelector('#towers')!
-const supports = ([...badges, 'stables', 'aviary', 'menagerie'] as const).map(kind => {
-  const output = document.querySelector<HTMLOutputElement>('#' + kind)!
-  const row = output.parentElement!
-  const emblem = row.querySelector('canvas')!
-  const badge = kind === 'stables' || kind === 'aviary' || kind === 'menagerie' ? 'barracks' : kind
-  return { kind, badge, output, row, emblem }
-})
 const menu = document.querySelector<HTMLDialogElement>('#menu')!
+const menuBody = document.querySelector<HTMLElement>('#menu-body')!
+const menuStatus = document.querySelector<HTMLElement>('#menu-load')!
 const confirmation = document.querySelector<HTMLDialogElement>('#reset-confirmation')!
+const resetStatus = document.querySelector<HTMLElement>('#reset-error')!
+let gameMenu: ReturnType<typeof bindGameMenu> | undefined
+const menuScreen = lazy('game menu', async () => {
+  const { bindGameMenu } = await import('./game-menu.ts')
+  const eraseProgress = campaignStore ? async () => {
+    // A battle still waiting for its art could save over the reset.
+    cancelRequest()
+    const seed = newSeed()
+    await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
+    location.reload()
+  } : undefined
+  return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, reset, () => {
+    menu.close()
+    void explore()
+  }, withdrawBattle, eraseProgress)
+})
 const training = document.querySelector<HTMLDialogElement>('#training')!
 const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
-const count = document.querySelector('#count')!
-const casualties = document.querySelector('#casualties')!
-const hits = document.querySelector('#hits')!
+const handbook = document.querySelector<HTMLDialogElement>('#handbook')!
+const handbookStatus = document.querySelector<HTMLElement>('#handbook-status')!
+const handbookEntry = document.querySelector<HTMLElement>('#handbook-entry')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const action = document.querySelector<HTMLElement>('#action')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
@@ -220,11 +232,11 @@ const opening = document.querySelector<HTMLDialogElement>('#opening')!
 const factionButtons = [...opening.querySelectorAll<HTMLButtonElement>('[data-race]')]
 const send = (cmd: GameCommand) => simulation.send(cmd)
 
-const spells = bindSpells(spell => {
-  if (!battleBlocked()) send({ type: 'cast', spell })
-})
+let spells: ReturnType<typeof bindSpells> | undefined
 let race = progress.race
 let army: ReturnType<typeof armyFor>
+let battlePortraits: Portraits
+let battleScenery: ImageBitmap
 let selected: Tool | undefined
 let lineDrawn = progress.lineDrawn
 const teaching = () => !lineDrawn && selected !== 'eraser'
@@ -238,7 +250,7 @@ const hotbar = bindHotbar(tool => {
   else send({ type: 'select', tool })
   showObjectives()
   refresh()
-}, () => stop())
+}, () => stop(), tool => openHandbook({ kind: 'tool', tool }))
 
 let level: Level
 let requested: AbortController | undefined
@@ -256,8 +268,11 @@ let view: View
 let sessionId = 0
 let previous: GameSnapshot | undefined
 let current: GameSnapshot | undefined
+let battleUi: Awaited<ReturnType<typeof laterBattleUi>> | undefined
 let received = 0
 let drawn = false
+let handbookRequest = 0
+let answerHandbook: ((snapshot: GameSnapshot) => void) | undefined
 let outcome: BattleOutcome | undefined
 
 function footprint(): number {
@@ -287,7 +302,7 @@ function preview({ x, y }: Point): BrushPreview {
     return { action: `${building} · ${name} · ${state}`, reserve }
   }
   if (current) {
-    const index = current.guards.findIndex((guard, i) => guard.hp && touches(guard, level.guards[i].creature.body.radius))
+    const index = current.guards.findIndex((guard, i) => guard.hp && !guard.airborne && touches(guard, level.guards[i].creature.body.radius))
     if (index >= 0) return defenderUnit(level.guards[index].creature, level.race).name + ' · Draw nearby'
   }
   const { fort } = level
@@ -302,21 +317,66 @@ function preview({ x, y }: Point): BrushPreview {
 }
 
 let openingMap = false
-function battleBlocked() {
+function battleUnavailable() {
   return openingMap || !sessionId || Boolean(outcome) || pageAway || document.hidden || !document.hasFocus()
-    || !campaign.hidden || opening.open || menu.open || confirmation.open || training.open || picker.open
+    || !campaign.hidden || opening.open || menu.open || confirmation.open || training.open || handbook.open
+}
+
+function battleBlocked() {
+  return battleUnavailable() || picker.open
+}
+
+function pauseBattle(request: number | undefined, troop?: number) {
+  if (!workerPaused) {
+    workerPaused = true
+    stop()
+    audio.stop()
+  }
+  send({ type: 'pause', request, troop })
 }
 
 function syncBattlePause() {
   if (workerPaused === undefined) return
   const paused = battleBlocked()
   if (paused === workerPaused) return
-  workerPaused = paused
-  if (paused) {
-    stop()
-    audio.stop()
+  if (paused) pauseBattle(undefined)
+  else {
+    workerPaused = false
+    send({ type: 'resume' })
   }
-  send({ type: paused ? 'pause' : 'resume' })
+}
+
+function openHandbook(subject: HandbookSubject) {
+  if (!current || battleUnavailable()) return
+  const battle = sessionId
+  const context = { level, army, portraits: battlePortraits }
+  cancelRequest()
+  const request = ++handbookRequest
+  handbookEntry.replaceChildren()
+  handbookStatus.textContent = 'Loading entry…'
+  const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
+  handbook.showModal()
+  pauseBattle(request, subject.kind === 'troop' ? subject.id : undefined)
+
+  const stillOpen = () => handbook.open && sessionId === battle && handbookRequest === request
+  void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook, contextualDamageRows }, snapshot]) => {
+    if (!stillOpen()) return
+    renderHandbook(handbookEntry, subject, { ...context, snapshot }, contextualDamageRows)
+    handbookStatus.textContent = ''
+  }, reason => {
+    if (!stillOpen()) return
+    console.error('Cannot load the handbook entry.', { reason })
+    handbookStatus.textContent = 'Could not load the entry. Close the handbook and try again.'
+  })
+}
+
+canvas.oncontextmenu = event => {
+  if (!current || !drawn || battleBlocked() || (event instanceof PointerEvent && event.pointerType === 'touch')) return
+  const { left, top, width, height } = canvas.getBoundingClientRect()
+  const subject = scene.inspect((event.clientX - left) * canvas.width / width, (event.clientY - top) * canvas.height / height)
+  if (!subject) return
+  event.preventDefault()
+  openHandbook(subject)
 }
 
 const camera = bindCamera(canvas, battleBlocked, next => {
@@ -349,33 +409,45 @@ const debugWindow = lazy('debug window', async () => {
   return debug
 })
 
-const warmUp = createWarmUp({
-  currentArt: async () => { if (race) await loadPortraits(race) },
-  laterScreens: [resultsScreen, worldMap, upgradesScreen, ...development ? [debugWindow] : []],
-  victoryMap: async calm => {
-    const map = await worldMap()
-    if (campaign.hidden) await map.prepare(site, new Map(owned).set(site.id, site), calm)
-  },
-  nextBattle: async calm => {
-    const world = await loadKingdom()
-    const next = world.frontier(campaign.hidden ? new Map(owned).set(site.id, site) : owned).values().next().value
-    if (next && race) await prepareBattle(next, race, calm)
-  },
-  laterArt: () => loadSheet('demons'),
-  sounds: audio.prepare,
-}, paused => {
-  if (paused && campaign.hidden) map?.pausePainting()
-  else map?.resumePainting()
-}, warnInAdvance)
+let warmUp: ReturnType<typeof createWarmUp> | undefined
+const background = lazy('background preparation', async () => {
+  const { createWarmUp } = await import('./warm-up.ts')
+  return warmUp = createWarmUp({
+    currentArt: async () => { if (race) await loadPortraits(race) },
+    laterScreens: [armyPicker, resultsScreen, worldMap, upgradesScreen, handbookScreen, ...development ? [debugWindow] : []],
+    victoryMap: async calm => {
+      const map = await worldMap()
+      if (campaign.hidden) await map.prepare(site, new Map(owned).set(site.id, site), calm)
+    },
+    nextBattle: async calm => {
+      const world = await loadKingdom()
+      const next = world.frontier(campaign.hidden ? new Map(owned).set(site.id, site) : owned).values().next().value
+      if (next && race) {
+        await calm()
+        await prepareBattle(await battleAt(next), race, calm)
+      }
+    },
+    laterArt: () => loadSheet('demons'),
+    extras: [audio.prepare, menuScreen],
+  }, paused => {
+    if (paused && campaign.hidden) map?.pausePainting()
+    else map?.resumePainting()
+  }, warnInAdvance)
+})
+
+function restartWarmUp(chosenBattle: Step | undefined) {
+  if (warmUp) warmUp.restart(chosenBattle)
+  else void background().then(queue => queue.restart(chosenBattle), warnInAdvance)
+}
 
 async function loadPortraits(faction: Race): Promise<Portraits> {
   return { race: faction, bitmap: await loadSheet(`${faction}-portraits`), starter: false }
 }
 
-async function battleArt(next: Level, faction: Race, calm: Calm) {
+async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Calm) {
   const { id, race: defender, biome } = kingdom.capital
   const openingArena = next === battles.get(id) || (activeBattle?.siteId === id && next === activeBattle.arena)
-  const starter = openingArena && !rewards.length
+  const starter = openingArena && !equipped.length
   const openingScenery = starter && next.race === defender && !needsDefenses(next)
     && obstacleRow(next.biome) === obstacleRow(biome)
     && next.buildings.every(({ buildingId, material }) => buildingCatalogs[defender].strongholds.hut
@@ -389,6 +461,8 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
   const portraits = starter ? attacker.then(({ bitmap }): Portraits => ({
     race: faction, bitmap, starter: true,
   })) : loadPortraits(faction)
+  const laterUi = needsBattleUi(next, faction, equipped) ? laterBattleUi() : undefined
+  const jobs = equipped.some(reward => reward.kind === 'unit') ? recruitJobs() : undefined
 
   let preparing = true
   const prepareScenery = scenery.then(async sheet => {
@@ -400,23 +474,26 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
     }
     return sheet
   })
-  try {
-    const [prepared, pages, icons] = await Promise.all([prepareScenery, units, portraits])
+  const prepareUnits = Promise.all([prepareScenery, units]).then(async ([, pages]) => {
     for (const page of pages) {
-      await calm()
-      while (!scene.prepareUnits(page)) await calm()
+      while (preparing) {
+        await calm()
+        if (!preparing || scene.prepareUnits(page)) break
+      }
     }
-    return { scenery: prepared, units: pages, portraits: icons }
+    return pages
+  })
+  try {
+    const [prepared, pages, icons, ui, descriptions] = await Promise.all([prepareScenery, prepareUnits, portraits, laterUi, jobs])
+    return { scenery: prepared, units: pages, portraits: icons, ui, descriptions }
   } finally {
     preparing = false
   }
 }
 
-async function prepareBattle(destination: Location, faction: Race, calm: Calm): Promise<void> {
-  await calm()
-  const next = await battleAt(destination)
+async function prepareBattle(next: Level, faction: Race, calm: Calm): Promise<void> {
   const ground = prepareGround(next).catch(warnInAdvance)
-  const art = battleArt(next, faction, calm)
+  const art = battleArt(next, faction, rewards, calm)
   try {
     await Promise.all([art, needsDefenses(next) && startSimulation().prepareDefenses(), ground])
   } catch (reason) {
@@ -433,23 +510,9 @@ function resize() {
 }
 
 function showObjectives() {
-  const left = objectives(level, current)
-  const initial = objectives(level, undefined)
-  keeps.textContent = String(left.keeps)
-  guards.textContent = String(left.guards)
-  towers.textContent = String(left.towers)
   const tip = teaching() ? lineHint
     : selected === 'eraser' ? eraserHint
-      : battleHint(level, current, army.roster, left)
-  for (const { kind, row, output, emblem } of supports) {
-    row.hidden = !initial[kind]
-    output.textContent = String(left[kind])
-    if (tip.kind === kind) {
-      const ctx = signal.getContext('2d')!
-      ctx.clearRect(0, 0, badgeSize, badgeSize)
-      ctx.drawImage(emblem, 0, 0)
-    }
-  }
+      : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
   signal.hidden = !tip.kind
   hint.classList.toggle('lesson', teaching())
   action.textContent = tip.action
@@ -472,16 +535,18 @@ async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Le
     const next = await Promise.race([cancelled, source(signal)])
     if (!next || signal.aborted) return false
     const worker = startSimulation()
-    const art = battleArt(next, faction, async () => {
+    const plan = plans[faction]
+    const loan = next === activeBattle?.arena ? activeBattle.siegeLoan : undefined
+    const equipped = loan ? [...rewards, loan] : rewards
+    const currentArmy = armyFor(plan, equipped)
+    const input = resolveBattleInput({ ...next, ...currentArmy }, plan.catalog, currentArmy.roster)
+    const art = battleArt(next, faction, equipped, async () => {
       await new Promise(requestAnimationFrame)
       signal.throwIfAborted()
     })
-    const prepared = needsDefenses(next) ? Promise.all([art, worker.prepareDefenses()]).then(([art]) => art) : art
+    const prepared = needsDefenses(input) ? Promise.all([art, worker.prepareDefenses()]).then(([art]) => art) : art
     const ready = await Promise.race([cancelled, prepared])
     if (!ready || signal.aborted) return false
-    const plan = plans[faction]
-    const currentArmy = armyFor(plan, rewards)
-    const input = resolveBattleInput({ ...next, ...currentArmy }, plan.catalog, currentArmy.roster)
     commit(next, { art: ready, army: currentArmy, input })
     return true
   } catch (reason) {
@@ -498,23 +563,30 @@ async function load(next: Level) {
   return requestBattle(() => next, faction, showBattle)
 }
 
-const settlementSource = (destination: Location) => () => battleAt(destination)
+const settlementSource = (destination: Location) => (signal: AbortSignal) =>
+  battleAt(destination, () => signal.throwIfAborted())
 
 async function restoreBattle(destination: Location, arena: Level | undefined, faction: Race) {
   try {
-    if ((arena?.version === 16 || arena?.version === worldVersion) && arena.terrain) {
-      const planned = await battleAt(destination)
-      arena = { ...arena, terrain: { ...arena.terrain, world: planned.terrain!.world } }
-      activeBattle = { siteId: destination.id, arena }
-    }
-    await requestBattle(arena ? () => arena! : settlementSource(destination), faction, arena ? showBattle : enterBattle)
+    const source = settlementSource(destination)
+    await requestBattle(async signal => {
+      if (!arena) return source(signal)
+      if ((arena.version === 16 || arena.version === worldVersion) && arena.terrain && !arena.terrain.world) {
+        const planned = await source(signal)
+        signal.throwIfAborted()
+        const restored = { ...arena, terrain: { ...arena.terrain, world: planned.terrain!.world } }
+        if (activeBattle?.arena === arena) activeBattle = { ...activeBattle, arena: restored, recorded: arena }
+        arena = restored
+      }
+      return arena
+    }, faction, arena ? showBattle : enterBattle)
   } catch (reason) {
     if (!(reason instanceof LoadError)) throw reason
     report(new LoadError('Could not load your saved battle.', { cause: reason }), () => void restoreBattle(destination, arena, faction))
   }
 }
 
-function showBattle(next: Level, { art: { scenery, units, portraits }, army: currentArmy, input }: PreparedBattle) {
+function showBattle(next: Level, { art: { scenery, units, portraits, ui, descriptions }, army: currentArmy, input }: PreparedBattle) {
   const faction = currentArmy.playerRace
   scene.setSheet(scenery)
   for (const page of units) scene.setUnits(page)
@@ -527,23 +599,23 @@ function showBattle(next: Level, { art: { scenery, units, portraits }, army: cur
       soldier.style.animationDelay = i / 4 + 's'
       return soldier
     }))
-    icon.clearRect(0, 0, portraitSize, portraitSize)
-    icon.drawImage(portrait(portraits, starter), 0, 0)
-  }
-  for (const { badge, emblem } of supports) {
-    const { u, v } = badgeTile(badge)
-    const ctx = emblem.getContext('2d')!
-    ctx.clearRect(0, 0, badgeSize, badgeSize)
-    ctx.drawImage(scenery, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
   }
   army = currentArmy
+  battlePortraits = portraits
+  battleScenery = scenery
   level = next
+  battleUi = ui
   drawn = false
   canvas.inert = true
-  spells.show(army.spells)
+  if (ui) spells ??= ui.bindSpells(spell => {
+    if (!battleBlocked()) send({ type: 'cast', spell })
+  }, spell => openHandbook({ kind: 'spell', spell }))
+  spells?.show(army.spells)
   resize()
+  handbook.close()
   if (!campaign.hidden) scene.clear()
   menu.close()
+  picker.close()
   campaign.hidden = true
   outcome = undefined
   sessionId++
@@ -552,12 +624,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits }, army: cur
   if (previous) simulation.recycle(previous)
   if (current) simulation.recycle(current)
   previous = current = undefined
-  battleTitle.textContent = site.name
-  const spec = races[level.race]
-  document.querySelector('#battlefield')!.textContent = 'Difficulty ' + level.number + ' · ' + spec.name + ' · ' + biomeFor(level.biome).name
-  document.querySelector('#defenders')!.textContent = [...new Set(level.guards.map(({ creature }) => defenderUnit(creature, level.race).name))].join(' · ')
-  count.textContent = casualties.textContent = hits.textContent = '0'
-  hotbar.show(faction, army.roster, site.id, portraits)
+  hotbar.show(faction, army.roster, site.id, portraits, descriptions?.unitJob)
   hint.classList.remove('playing')
   debug?.showBattle(level)
 }
@@ -579,7 +646,8 @@ function saveProgress(battle: Location | null) {
   const saving = ++latestSave
   showSaveStatus('Saving campaign… Wait before reloading.', 'pending')
   const coordinates = ({ col, row }: Location) => ({ col, row })
-  const arena = battle && activeBattle?.siteId === battle.id ? activeBattle.arena : undefined
+  const checkpoint = battle && activeBattle?.siteId === battle.id ? activeBattle : undefined
+  const arena = checkpoint?.recorded ?? checkpoint?.arena
   const saved = storage.save({
     seed: kingdom.seed, layout: latestLayout, points: upgradePoints, rewards, race,
     playerColor: progress.playerColor, openingMilestone, lineDrawn,
@@ -613,9 +681,9 @@ function enterBattle(next: Level, battle: PreparedBattle) {
   saveProgress(site)
 }
 
-function startBattle(destination: Location, faction: Race) {
+function startBattle(destination: Location, faction: Race, prepared?: Level) {
   if (!owned.size && destination.id !== kingdom.capital.id) return Promise.resolve(false)
-  return requestBattle(settlementSource(destination), faction, (next, battle) => {
+  return requestBattle(prepared ? () => prepared : settlementSource(destination), faction, (next, battle) => {
     race = faction
     site = destination
     enterBattle(next, battle)
@@ -631,7 +699,6 @@ async function train(destination: Location | undefined) {
     return
   }
   hideFailedLoad()
-  if (destination) warmUp.restart(calm => prepareBattle(destination, faction, calm))
   const request = beginRequest()
   const factions = openingMilestone === openingMilestones.factionChoice ? Object.keys(races) as Race[] : [faction]
   const art = await Promise.all([
@@ -649,20 +716,52 @@ async function train(destination: Location | undefined) {
   cancelRequest()
   const expedition = destination && {
     destination,
-    start: () => {
-      if (race && openingMilestone === openingMilestones.expeditionAvailable) void startBattle(destination, race)
-    },
+    level: battles.get(destination.id),
+    start: (chosen: Race, prepared: Level | undefined) => { void startBattle(destination, chosen, prepared) },
   }
-  showTree(expedition, faction, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
+  const preparation = showTree(expedition, faction, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
     race = faction
     rewards = purchased
     openingMilestone = milestone
     upgradePoints = balance
-    if (destination) warmUp.restart(calm => prepareBattle(destination, faction, calm))
+    warmExpedition(faction)
     saveProgress(null)
     showPoints()
   })
+  const checking = expedition && !expedition.level ? checkExpedition(expedition.destination) : undefined
+  warmExpedition(faction)
   syncBattlePause()
+
+  async function checkExpedition(destination: Location) {
+    // Let the dialog paint before generating a cold battlefield.
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
+    if (!preparation.isOpen()) return
+    let next: Level
+    try {
+      next = await battleAt(destination, () => {
+        if (!preparation.isOpen()) throw new Error('The expedition dialog closed.')
+      })
+    } catch (reason) {
+      if (!preparation.isOpen()) return
+      preparation.updateReadiness(reason instanceof Error ? reason.message : String(reason))
+      warnInAdvance(reason)
+      return
+    }
+    preparation.updateReadiness(next)
+    return next
+  }
+
+  function warmExpedition(chosen: Race) {
+    if (!expedition) return
+    restartWarmUp(async calm => {
+      if (!preparation.isOpen()) return
+      const next = expedition.level ?? await checking
+      if (!next) return
+      if (checking) await calm()
+      if (preparation.isOpen()) await prepareBattle(next, chosen, calm)
+    })
+  }
 }
 
 async function explore() {
@@ -696,18 +795,13 @@ canvas.addEventListener('wheel', event => {
 window.addEventListener('keydown', event => {
   if (!event.repeat && !event.ctrlKey && !event.metaKey && ['Minus', 'NumpadSubtract'].includes(event.code)) void explore()
 })
-document.querySelector('#explore')!.addEventListener('click', () => {
-  menu.close()
-  void explore()
-})
-
 function returnToMap() {
   cancelRequest()
   hideFailedLoad()
   menu.close()
   canvas.inert = true
   hotbar.hide()
-  spells.hide()
+  spells?.hide()
   hint.classList.add('playing')
   campaign.hidden = false
   gear.disabled = false
@@ -716,7 +810,7 @@ function returnToMap() {
     if (campaign.hidden) return
     map.show(lastVictory ?? kingdom.capital)
     if (!sessionId) startGround()
-    warmUp.restart(undefined)
+    restartWarmUp(undefined)
   }).catch(report)
   syncBattlePause()
   debug?.showBattle(undefined)
@@ -734,6 +828,7 @@ function finishBattle(result: BattleOutcome) {
 
 async function showResult(result: BattleOutcome) {
   menu.close()
+  handbook.close()
   picker.close()
   hideFailedLoad()
   gear.disabled = true
@@ -744,11 +839,14 @@ async function showResult(result: BattleOutcome) {
   if (!screen) return
   const won = result === 'victory'
   const points = won ? victoryPoints(site, owned) : 0
+  const recruit = points ? siegeRecruit(plans[army.playerRace].catalog, owned.size + 1, rewards) : undefined
+  const recruitName = recruit && unitFor(army.playerRace, recruit.troop).name
   const seconds = Math.floor((current?.tick ?? 0) * stepMs / 1000)
-  screen.showBattleResult(site.name, result, points, seconds, current, reset, () => {
+  screen.showBattleResult(site.name, result, points, recruitName, seconds, current, { level, army }, reset, () => {
     if (won) {
       owned.set(site.id, site)
       upgradePoints += points
+      if (recruit) rewards = [...rewards, recruit]
       lastVictory = site
     }
     outcome = undefined
@@ -759,87 +857,69 @@ async function showResult(result: BattleOutcome) {
   })
 }
 
+async function withdrawBattle(): Promise<void> {
+  if (campaign.hidden) {
+    await finishBattle('defeat')
+    return
+  }
+  if (!unavailableArena) return
+  const checkpoint = unavailableArena
+  unavailableArena = undefined
+  if (await saveProgress(null)) menu.close()
+  else if (!activeBattle) unavailableArena = checkpoint
+}
+
 function openMenu() {
   if (outcome) return showResult(outcome)
   cancelRequest()
   const onMap = !campaign.hidden
-  menu.classList.toggle('on-map', onMap)
-  menu.classList.toggle('unavailable-arena', onMap && !!unavailableArena)
-  withdraw.textContent = onMap ? 'Withdraw from saved battle' : 'Withdraw'
   battleTitle.textContent = onMap ? 'World map' : site.name
+  menu.classList.toggle('on-map', onMap)
+  menuStatus.textContent = gameMenu ? '' : 'Loading game menu…'
   menu.showModal()
+  menuBody.scrollTop = 0
   syncBattlePause()
+  void menuScreen().then(view => {
+    if (!menu.open) return
+    view.show(campaign.hidden ? { level, scenery: battleScenery, portraits: battlePortraits, frame: current } : undefined, !!unavailableArena)
+    menuStatus.textContent = ''
+  }, reason => {
+    if (menu.open) menuStatus.textContent = reason.message
+  })
 }
 
 gear.onclick = openMenu
+handbook.querySelector<HTMLButtonElement>('#close-handbook')!.onclick = () => handbook.close()
+handbook.onclose = () => {
+  if (!handbook.open) answerHandbook = undefined
+  syncBattlePause()
+}
 menu.onclose = confirmation.onclose = training.onclose = picker.onclose = syncBattlePause
 if (!('closedBy' in HTMLDialogElement.prototype)) void import('./dialog-dismiss.ts')
 document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
-document.querySelector('#reset')!.addEventListener('click', reset)
-withdraw.onclick = async () => {
-  if (campaign.hidden) return finishBattle('defeat')
-  if (!unavailableArena) return
-  const checkpoint = unavailableArena
-  unavailableArena = undefined
-  withdraw.disabled = true
-  const saved = await saveProgress(null)
-  withdraw.disabled = false
-  if (saved) menu.close()
-  else if (!activeBattle) unavailableArena = checkpoint
-}
 document.querySelector('#upgrades')!.addEventListener('click', () => train(undefined))
-replay.onclick = () => {
-  if (lastVictory && race) void startBattle(lastVictory, race)
-}
-
-const cancelReset = document.querySelector<HTMLButtonElement>('#cancel-reset')!
-const confirmReset = document.querySelector<HTMLButtonElement>('#confirm-reset')!
-const resetError = document.querySelector<HTMLElement>('#reset-error')!
-function showResetConfirmation() {
-  resetError.textContent = ''
-  confirmation.showModal()
-  syncBattlePause()
-}
-const resetProgress = document.querySelector<HTMLButtonElement>('#reset-progress')!
-resetProgress.hidden = !campaignStore
-resetProgress.onclick = showResetConfirmation
 const openingReset = document.querySelector<HTMLButtonElement>('#opening-reset')!
 openingReset.hidden = campaignStore?.status !== 'invalid'
-openingReset.onclick = showResetConfirmation
-cancelReset.onclick = () => confirmation.close()
-confirmation.addEventListener('cancel', event => {
-  if (confirmReset.disabled) event.preventDefault()
-})
-confirmReset.onclick = async () => {
-  if (!campaignStore) {
-    resetError.textContent = 'Campaign storage is unavailable. Reload to try again.'
+openingReset.onclick = () => {
+  if (!opening.open || sessionId || confirmation.open) return
+  cancelRequest()
+  if (gameMenu) {
+    gameMenu.showResetConfirmation()
     return
   }
-  // A battle still waiting for its downloads would save over the reset.
-  cancelRequest()
-  confirmReset.disabled = cancelReset.disabled = true
-  resetError.textContent = 'Resetting progress…'
-  try {
-    const seed = newSeed()
-    await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
-    location.reload()
-  } catch (error) {
-    console.error('Cannot reset campaign progress.', { error })
-    resetError.textContent = error instanceof CampaignConflict
-      ? 'Campaign data changed in another tab or was cleared. Reload before resetting.'
-      : error instanceof UnsupportedCampaignSave ? error.message
-        : error instanceof LegacyLessonCleanupError
-          ? 'Tutorial progress could not be cleared. Check your browser’s site data settings and try again.'
-          : 'Campaign progress could not be erased. Try again.'
-    confirmReset.disabled = cancelReset.disabled = false
-    cancelReset.focus()
-  }
+  resetStatus.textContent = 'Loading reset confirmation…'
+  confirmation.showModal()
+  void menuScreen().then(() => {
+    resetStatus.textContent = ''
+  }, reason => {
+    if (confirmation.open) resetStatus.textContent = reason.message
+  })
 }
 
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
-  if (gear.disabled || opening.open || confirmation.open || training.open || picker.open) return
+  if (gear.disabled || opening.open || confirmation.open || training.open || picker.open || handbook.open) return
   if (sessionId && !outcome && campaign.hidden && e.code === 'KeyR') reset()
   if (menu.open || e.shiftKey) return
   if (e.code === 'Escape') {
@@ -849,7 +929,7 @@ window.addEventListener('keydown', e => {
   }
   if (battleBlocked()) return
   if (e.code === 'KeyB') hotbar.openPicker()
-  spells.activate(e.code)
+  spells?.activate(e.code)
   const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)
   if (digit) hotbar.activate(digit[1])
 })
@@ -871,13 +951,17 @@ function receive(data: GameSnapshot) {
   if (previous) simulation.recycle(previous)
   previous = current
   current = data
+  if (data.pauseRequest === handbookRequest && handbook.open) {
+    answerHandbook?.(data)
+    answerHandbook = undefined
+  }
   // The simulation has answered, so a stroke now summons troops. scripts/startup.html reads both marks.
   if (!previous) {
     canvas.inert = false
     gear.disabled = false
     performance.mark('battle-playable')
   }
-  spells.update(data)
+  spells?.update(data)
   hotbar.update(data)
   if (previous && !battleBlocked()) audio.damage(previous.impacts, data.impacts)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
@@ -885,18 +969,20 @@ function receive(data: GameSnapshot) {
   const guardsMoved = data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i].x || g.y !== previous?.guards[i].y))
   // Advice is hidden during combat. Recheck support when the field clears and guards return home.
   const updateAdvice = !data.count && (previous?.count || guardsMoved
-    || data.repairBudget.some((budget, i) => !budget && previous?.repairBudget[i]))
+    || (selected !== undefined && selected !== 'eraser' && !teaching() && battleUi?.supportAdviceChanged(previous, data)))
   if (enemiesChanged || updateAdvice || (data.casualties && !previous?.casualties)) showObjectives()
   const reserve = hoveredReserve()
   const trainingChanged = reserve !== undefined
     && trainingBucket(data.training[reserve]) !== trainingBucket(previous?.training[reserve])
   if (enemiesChanged || guardsMoved || trainingChanged) refresh()
   received = performance.now()
-  if (data.count !== previous?.count) count.textContent = String(data.count)
-  if (data.casualties !== previous?.casualties) casualties.textContent = String(data.casualties)
-  if (data.hits !== previous?.hits) hits.textContent = String(data.hits)
+  if (menu.open) gameMenu?.update(level, data)
   hint.classList.toggle('playing', data.count > 0 && !teaching())
   if (isVictory(data)) void finishBattle('victory')
+}
+
+function frameAlpha(time: number): number {
+  return Math.min(1, Math.max(0, (time - received) / stepMs))
 }
 
 function render(time: number) {
@@ -907,17 +993,16 @@ function render(time: number) {
   }
   camera.update(time)
   if (current && (campaign.hidden || time - received < 850)) {
-    const alpha = Math.min(1, Math.max(0, (time - received) / stepMs))
-    scene.draw(view, previous ?? current, current, alpha, time)
+    scene.draw(view, previous ?? current, current, frameAlpha(time), time)
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')
       requestAnimationFrame(startGround)
-      warmUp.restart(undefined)
+      restartWarmUp(undefined)
     }
   }
   // A battle that is still opening comes first.
-  warmUp.frame(time, !requested && (drawn || !campaign.hidden) && focused)
+  warmUp?.frame(time, !requested && (drawn || !campaign.hidden) && focused)
   requestAnimationFrame(render)
 }
 

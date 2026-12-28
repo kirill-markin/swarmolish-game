@@ -4,6 +4,11 @@ import { buildingCatalogs } from '../src/content/buildings.ts'
 import { archer, troop } from '../src/content/creatures.ts'
 import { materialAt, materialFor, materialId, materialSchedule, registerMaterial } from '../src/content/materials.ts'
 import { generateLevel } from '../src/generation/level.ts'
+import { objectives } from '../src/battle-counts.ts'
+import { enclose } from '../src/fort.ts'
+import { battleHint } from '../src/guidance.ts'
+import { buildingEffectivenessRow } from '../src/handbook-damage.ts'
+import { armyFor, plans } from '../src/progression.ts'
 import { rampartFrames } from '../src/rendering/rampart.ts'
 import { siteFrames } from '../src/rendering/sheet.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -50,6 +55,20 @@ test('a scheduled material can reuse stone art and take direct arrow damage with
   assert.equal(spec.hpScale, 1.25)
   assert.deepEqual(siteFrames('hut', spec.art), siteFrames('hut', 'stone'))
   assert.deepEqual(rampartFrames(spec.art), rampartFrames('stone'))
+  const [, attacks] = buildingEffectivenessRow(spec, 'humans')
+  assert.match(attacks, /Direct damage from .*arrows/)
+  assert.doesNotMatch(attacks, /ignite/)
+  const [, woodAttacks] = buildingEffectivenessRow(materialFor(wood), 'humans')
+  assert.match(woodAttacks, /Fire Arrows can ignite/)
+  assert.doesNotMatch(woodAttacks, /Direct damage from .*arrows/)
+
+  const army = armyFor(plans.humans, [{ kind: 'unit', troop: troop.archer }, { kind: 'ability', id: 'fireArrows' }])
+  const keep = { x: 0, y: 0, material, maxHp: 200 }
+  const level = { ...generateLevel(42, 1), number: 6, buildings: [keep] }
+  const fortified = { ...level, fort: enclose(keep, 0, 0, 10) }
+  assert.equal(battleHint(fortified, undefined, army, objectives(fortified, undefined)).detail, 'Shoot through the gate with Archer')
+  assert.match(battleHint(level, undefined, army, objectives(level, undefined)).action, /Lead with/)
+
 
   const field = generateLevel(42, 1)
   const horde = createHorde({
@@ -59,7 +78,7 @@ test('a scheduled material can reuse stone art and take direct arrow damage with
   horde.select(troop.archer)
   horde.spawn({ x: 0, y: 0 })
   for (let t = 0; t <= bow.impactTick - bow.flightTicks; t++) horde.advance()
-  assert.equal(horde.snapshot().arrows[0].flaming, true)
+  assert.equal(horde.snapshot().arrows[0].flaming, false)
   horde.erase({ x: 0, y: 0 })
   for (let t = 0; t < bow.flightTicks; t++) horde.advance()
   assert.deepEqual(horde.snapshot().burning, [0])

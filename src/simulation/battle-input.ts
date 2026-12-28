@@ -1,11 +1,11 @@
-import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpec } from '../content/buildings.ts'
+import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpec, type SiteTactic } from '../content/buildings.ts'
 import { defenderUnit, faction, infantry, troop, type BattleUnit } from '../content/creatures.ts'
-import type { MaterialId } from '../content/materials.ts'
+import { materialFor, type MaterialCombat } from '../content/materials.ts'
 import type { UnitCatalog, UnitSlot } from '../content/units.ts'
 import { baseRanks, blockPercent, trainUnit } from '../progression.ts'
-import { fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GameSnapshot, type Level } from '../world.ts'
+import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GameSnapshot, type Level } from '../world.ts'
 
-type SiteRules = Readonly<{ radius: number, height: number, material: MaterialId, garrison?: Garrison }>
+type SiteRules = Readonly<{ radius: number, height: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
 type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
   recruitTicks?: number
   standing: boolean
@@ -14,7 +14,7 @@ type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
 export type BattleInput = Omit<Level, 'reserveTicks'> & UnitCatalog['opening'] & Readonly<{
   sites: readonly SiteRules[]
   towerRules: readonly TowerRules[]
-  rampart?: Pick<SiteRules, 'height' | 'garrison'>
+  rampart?: Pick<SiteRules, 'height' | 'garrison' | 'material'>
   unitSpecs: NonNullable<GameSnapshot['unitSpecs']>
   infantryLine: ReadonlySet<UnitSlot>
   block: number
@@ -23,6 +23,11 @@ export type BattleInput = Omit<Level, 'reserveTicks'> & UnitCatalog['opening'] &
 }>
 
 export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: readonly UnitSlot[]): BattleInput {
+  function combatMaterial(id: number): MaterialCombat {
+    const { ignition, resistance } = materialFor(id)
+    return { ignition, resistance }
+  }
+
   const ranks = level.upgrades ?? baseRanks
   const playerRace = level.playerRace ?? 'humans'
   if (catalog.race !== playerRace) throw new RangeError(`Cannot deploy ${catalog.race} units for ${playerRace}`)
@@ -42,7 +47,7 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
     const spec = siteSpec(level, index)
     const { radius, height } = siteFootprint(building, spec)
     return {
-      radius, height, material: siteMaterial(level, index),
+      radius, height, material: combatMaterial(siteMaterial(level, index)), tactic: spec.tactic,
       garrison: building.buildingId !== undefined && !('garrison' in building) ? spec.garrison : building.garrison,
     }
   })
@@ -60,7 +65,7 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
   if (fort) {
     const spec = fortSpec(race, fort, 'rampart')
     fortSpec(race, fort, 'gate')
-    rampart = { height: spec.height, garrison: fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison }
+    rampart = { height: spec.height, material: combatMaterial(fortMaterial(race, fort, 'rampart')), garrison: fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison }
   }
   return {
     ...battle, ...catalog.opening, sites, towerRules, rampart, unitSpecs: { player, settlement },

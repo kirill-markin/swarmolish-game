@@ -13,9 +13,9 @@ export const buildingDefinitions = {
   humans: [
     { contentId: 1723, name: 'Hut', art: 'hut', radius: 28, height: 50, durability: 0.347, legacyMaterial: wood,
       materialSchedule: [[1, wood]], garrison: { shots: 1, reloadTicks: 45, range: 120 } },
-    { contentId: 3251, name: 'Manor', art: 'manor', radius: 40, height: 80, durability: 0.8, legacyMaterial: wood,
+    { contentId: 3251, tactic: 'volley', name: 'Manor', art: 'manor', radius: 40, height: 80, durability: 0.8, legacyMaterial: wood,
       materialSchedule: [[1, wood], [5, brick], [13, stone]], garrison: { shots: 3, reloadTicks: 36, range: 150 } },
-    { contentId: 1021, name: 'Abbey', art: 'abbey', radius: 42, height: 100, durability: 0.9, legacyMaterial: stone,
+    { contentId: 1021, tactic: 'ward', name: 'Abbey', art: 'abbey', radius: 42, height: 100, durability: 0.9, legacyMaterial: stone,
       materialSchedule: [[1, wood], [5, brick], [10, stone]], garrison: { shots: 3, reloadTicks: 32, range: 155 } },
     { contentId: 5189, name: 'Castle', art: 'keep', radius: 43, height: 115, durability: 1, legacyMaterial: stone,
       materialSchedule: [[1, wood], [5, stone]], garrison: { shots: 6, reloadTicks: 30, range: 175 } },
@@ -45,7 +45,7 @@ export const buildingDefinitions = {
       support: { kind: 'repair', range: supportRange, fraction: 0.03, maxPerPulse: 80 },
     },
     {
-      contentId: 2909, name: 'Arsenal', art: 'arsenal', radius: 30, height: 68, maxHp: 1680, legacyMaterial: stone,
+      contentId: 2909, tactic: 'charge', name: 'Arsenal', art: 'arsenal', radius: 30, height: 68, maxHp: 1680, legacyMaterial: stone,
       materialSchedule: [[1, wood], [10, brick], [15, stone]], garrison: { shots: 2, reloadTicks: 28, range: 140 },
       support: { kind: 'recovery', range: supportRange, ticks: 10 },
     },
@@ -55,7 +55,7 @@ export const buildingDefinitions = {
       recruit: { ticks: 270, ranks: [{ from: 6, unitId: 44593 }] },
     },
     {
-      contentId: 1327, name: 'Windmill', art: 'mill', countsAs: 'house', plot: true, radius: 22, height: 66, maxHp: 800, legacyMaterial: wood,
+      contentId: 1327, tactic: 'gust', name: 'Windmill', art: 'mill', countsAs: 'house', plot: true, radius: 22, height: 66, maxHp: 800, legacyMaterial: wood,
       materialSchedule: [[1, wood], [15, brick]], garrison: { shots: 1, reloadTicks: 50, range: 105 },
       recruit: { ticks: 210, ranks: [{ from: 6, unitId: 44593 }] },
     },
@@ -80,9 +80,9 @@ export const buildingDefinitions = {
   demons: [
     { contentId: 2273, name: 'Cinder den', art: 'hut', radius: 28, height: 50, durability: 0.347, legacyMaterial: wood,
       materialSchedule: [[1, wood]], garrison: { shots: 1, reloadTicks: 45, range: 120 } },
-    { contentId: 4253, name: 'Horn hall', art: 'manor', radius: 40, height: 80, durability: 0.8, legacyMaterial: wood,
+    { contentId: 4253, tactic: 'volley', name: 'Horn hall', art: 'manor', radius: 40, height: 80, durability: 0.8, legacyMaterial: wood,
       materialSchedule: [[1, wood], [5, brick], [13, stone]], garrison: { shots: 3, reloadTicks: 36, range: 150 } },
-    { contentId: 2791, name: 'Ash shrine', art: 'abbey', radius: 42, height: 100, durability: 0.9, legacyMaterial: stone,
+    { contentId: 2791, tactic: 'ward', name: 'Ash shrine', art: 'abbey', radius: 42, height: 100, durability: 0.9, legacyMaterial: stone,
       materialSchedule: [[1, wood], [5, brick], [10, stone]], garrison: { shots: 3, reloadTicks: 32, range: 155 } },
     { contentId: 8231, name: 'Hellgate', art: 'keep', radius: 43, height: 115, durability: 1, legacyMaterial: stone,
       materialSchedule: [[1, wood], [5, stone]], garrison: { shots: 6, reloadTicks: 30, range: 175 } },
@@ -112,7 +112,7 @@ export const buildingDefinitions = {
       support: { kind: 'repair', range: supportRange, fraction: 0.03, maxPerPulse: 80 },
     },
     {
-      contentId: 2309, name: 'Wrath vault', art: 'arsenal', radius: 30, height: 68, maxHp: 1680, legacyMaterial: stone,
+      contentId: 2309, tactic: 'charge', name: 'Wrath vault', art: 'arsenal', radius: 30, height: 68, maxHp: 1680, legacyMaterial: stone,
       materialSchedule: [[1, wood], [10, brick], [15, stone]], garrison: { shots: 2, reloadTicks: 28, range: 140 },
       support: { kind: 'recovery', range: supportRange, ticks: 10 },
     },
@@ -122,7 +122,7 @@ export const buildingDefinitions = {
       recruit: { ticks: 270, ranks: [{ from: 6, unitId: 18792 }] },
     },
     {
-      contentId: 4799, name: 'Field cauldron', art: 'mill', countsAs: 'house', plot: true, radius: 22, height: 66, maxHp: 800, legacyMaterial: wood,
+      contentId: 4799, tactic: 'cinders', name: 'Field cauldron', art: 'mill', countsAs: 'house', plot: true, radius: 22, height: 66, maxHp: 800, legacyMaterial: wood,
       materialSchedule: [[1, wood], [15, brick]], garrison: { shots: 1, reloadTicks: 50, range: 105 },
       recruit: { ticks: 210, ranks: [{ from: 6, unitId: 18792 }] },
     },

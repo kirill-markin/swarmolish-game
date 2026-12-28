@@ -9,16 +9,20 @@ type MaterialDefinition = Readonly<{
   hpScale: number
   ignition: Readonly<{ pulseScale: number, damageScale: number }> | null
   art: MaterialRecipe
+  resistance?: MaterialRecipe
 }>
+export type MaterialCombat = Pick<MaterialDefinition, 'resistance' | 'ignition'>
+
 type Material = MaterialDefinition & { readonly id: MaterialId }
 const materials = new Map<number, Material>()
 
 export function registerMaterial(definition: MaterialDefinition): MaterialId {
-  const { id, hpScale, ignition, art } = definition
+  const { id, hpScale, ignition, art, resistance } = definition
   if (!Number.isInteger(id) || id <= 0 || id > 0xffffffff || materials.has(id)) {
     throw new RangeError(`Invalid or duplicate material ID ${id}`)
   }
   if (!materialRecipes.includes(art)) throw new RangeError(`Unknown art recipe ${art} for material ${id}`)
+  if (resistance && !materialRecipes.includes(resistance)) throw new RangeError(`Unknown resistance recipe ${resistance} for material ${id}`)
   if (!positiveScale(hpScale)) throw new RangeError(`Invalid HP scale for material ${id}`)
   if (ignition !== null && (!positiveScale(ignition?.pulseScale) || !positiveScale(ignition?.damageScale))) {
     throw new RangeError(`Invalid ignition scales for material ${id}`)
@@ -40,9 +44,9 @@ export function materialFor(id: number): Material {
 
 // Keep these IDs permanent across edits to aliases, stats and art recipes.
 export const materialId = {
-  wood: registerMaterial({ id: 307, hpScale: 0.8, ignition: { pulseScale: 1, damageScale: 1 }, art: 'wood' }),
-  brick: registerMaterial({ id: 311, hpScale: 0.9, ignition: { pulseScale: 1 / 3, damageScale: 1 / 4 }, art: 'brick' }),
-  stone: registerMaterial({ id: 313, hpScale: 1, ignition: { pulseScale: 1 / 6, damageScale: 1 / 8 }, art: 'stone' }),
+  wood: registerMaterial({ id: 307, hpScale: 0.8, ignition: { pulseScale: 1, damageScale: 1 }, art: 'wood', resistance: 'wood' }),
+  brick: registerMaterial({ id: 311, hpScale: 0.9, ignition: null, art: 'brick', resistance: 'brick' }),
+  stone: registerMaterial({ id: 313, hpScale: 1, ignition: null, art: 'stone', resistance: 'stone' }),
 } as const
 
 type MaterialStep = readonly [from: number, id: MaterialId]

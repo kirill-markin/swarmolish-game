@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { biomeId } from '../src/content/biomes.ts'
 import { outposts, strongholds } from '../src/content/buildings.ts'
+import { role } from '../src/content/combat-roles.ts'
 import { faction, settlementUnit } from '../src/content/creatures.ts'
 import { ground } from '../src/content/ground.ts'
 import { actionFrame, defineUnitCatalogs, unit, unitCatalogs, unitFor } from '../src/content/units.ts'
@@ -26,6 +27,7 @@ const wound = { ...strike, trigger: 27, damage: 24, ticks: 50, impactTick: 3 }
 const mixed = unit.engineer
 const inert = unit.worker
 const harasser = unit.fast
+const airBlocker = unit.flier
 const flat = {
   seed: 1, version: 1, number: 12, width: 648, height: 480, race: 'humans', playerRace: 'humans',
   biome: biomeId.grassland, buildings: [{ x: 290, y: 170, kind: 'hut', maxHp: 120 }], towers: [],
@@ -33,14 +35,17 @@ const flat = {
 }
 
 function guard(id, x, y, powers) {
-  return { x, y, creature: { ...settlementUnit('humans', id), body, powers } }
+  return { x, y, creature: { ...settlementUnit('humans', id), combatRole: undefined, body, powers } }
 }
 
 function battle(guards, powers, changes, mixedOverrides) {
   const { humans, demons } = unitCatalogs
   const fixtures = new Map([[mixed, powers], [inert, [passive]], [harasser, [wound]]])
-  const entries = humans.order.map(entry => fixtures.has(entry.slot)
-    ? { ...entry, body, powers: fixtures.get(entry.slot), ...(entry.slot === mixed && mixedOverrides) } : entry)
+  const entries = humans.order.map(entry => entry.slot === airBlocker ? {
+    ...entry, body, movement: { kind: 'flight', airStrike: true, altitude: 34 },
+    powers: [{ ...strike, trigger: 300, damage: 0, ticks: 600, impactTick: 500 }],
+  } : fixtures.has(entry.slot)
+    ? { ...entry, combatRole: undefined, body, powers: fixtures.get(entry.slot), ...(entry.slot === mixed && mixedOverrides) } : entry)
   const { humans: catalog } = defineUnitCatalogs({
     humans: { ...humans, entries, retired: [] },
     demons: { ...demons, entries: demons.order, retired: [] },
@@ -76,6 +81,15 @@ function action(frame, owner) {
     }
   }
   assert.fail('Missing mixed player unit')
+}
+
+function addAirCrowd(horde, crowd) {
+  const count = horde.snapshot().count
+  for (const { x, y } of crowd) spawn(horde, airBlocker, x, y)
+  horde.advance()
+  const frame = horde.snapshot()
+  assert.equal(frame.count, count + crowd.length)
+  assert.ok(crowd.every((_, i) => frame.airborne.includes((count + i) * stride)))
 }
 
 function expectAction(frame, owner, index, age) {
@@ -154,6 +168,42 @@ for (const [label, owner] of Object.entries(faction)) {
     assert.ok(at(horde, 11).damage.some(hit => hit.tick === 11 && hit.amount === strike.damage && hit.kind === (player ? 'melee' : 'incoming')))
   })
 }
+
+test('Infantry intercepts an attacking defender over a closer defender using a heal', () => {
+  const powers = [mend, strike]
+  const horde = battle([
+    guard(mixed, 18, 0, powers), guard(inert, 18, 24, [passive]),
+    guard(harasser, -28, 0, [{ ...wound, ticks: 70, impactTick: 30 }]),
+  ], powers, { roster: [...flat.roster, unit.infantry] })
+  spawn(horde, inert, -52, 0)
+  spawn(horde, harasser, 18, 49)
+  const before = at(horde, 5)
+  expectAction(before, faction.enemy, 0, 0)
+  assert.equal(before.guards[2].attackTick, 4)
+  spawn(horde, unit.infantry, 0, 0)
+  assert.ok(at(horde, 6).data[2 * stride] < 0)
+})
+
+test('defending Infantry and Flint Jackals cue their chosen target within the shared cap', () => {
+  const guards = []
+  const lanes = [-120, -40, 40, 120]
+  const defenders = lanes.map((y, i) => {
+    const jackal = i % 2 === 0
+    if (jackal) guards.push(guard(harasser, 54, y, [{ ...wound, damage: 55, trigger: 30, impactTick: 0 }]))
+    const index = guards.length
+    const post = guard(jackal ? unit.fast : unit.infantry, 0, y, jackal ? [mend, strike] : [strike])
+    post.creature.body = { ...body, speed: 4 }
+    post.creature.combatRole = jackal ? role.jackal : role.infantry
+    guards.push(post)
+    return index
+  })
+  const horde = battle(guards, [{ ...strike, trigger: 28, impactTick: 20, ticks: 50 }])
+  for (const y of lanes) spawn(horde, mixed, 24, y)
+  const starting = at(horde, 3)
+  assert.ok(defenders.every(i => starting.guards[i].attackTick === 0))
+  assert.deepEqual(starting.effects.filter(effect => effect.kind === 'rush').map(({ y, tick }) => [y, tick]),
+    lanes.slice(0, 3).map(y => [y, starting.tick]))
+})
 
 test('erasing a committed defender’s bow target cancels the windup before choosing a new one', () => {
   const powers = [bow, strike]
@@ -427,32 +477,119 @@ for (const [label, owner] of Object.entries(faction)) {
     })
   }
 
+  test(`${label}: a bow that can shoot in flight backs out to its resume range`, () => {
+    const flight = { movement: { kind: 'flight', airStrike: true, altitude: 34 } }
+    const arrow = { ...bow, retreatSpeed: 3 }
+    for (const powers of [[arrow], [arrow, mend]]) {
+      const horde = battle(player ? [guard(inert, 20, 0, [passive])] : [scout(0, 0, powers, flight)], powers, {}, flight)
+      spawn(horde, player ? mixed : inert, player ? 0 : 20, 0)
+      const first = at(horde, 1)
+      assert.ok(player ? first.airborne.includes(0) : first.guards[0].airborne)
+      assert.equal(action(first, owner).age, -1)
+
+      let fired = first
+      while (!fired.arrows.length && fired.tick < 30) fired = at(horde, fired.tick + 1)
+      assert.equal(fired.arrows.length, 1)
+      const [shot] = fired.arrows
+      assert.equal(shot.faction, owner)
+      assert.equal(shot.sourceElevation, flight.movement.altitude)
+      assert.ok(20 - shot.x - 2 * body.radius >= arrow.resumeRange)
+      assert.ok(at(horde, shot.impact).damage.some(hit => hit.tick === shot.impact && hit.amount === arrow.damage))
+    }
+  })
+
+  for (const [motion, target] of [['approach', 37], ['retreat', 33]]) {
+    test(`${label}: an airborne bow can ${motion} into a firing band narrower than one step`, () => {
+      const flight = {
+        body: { ...body, speed: 4 },
+        movement: { kind: 'flight', airStrike: true, altitude: 34 },
+      }
+      const arrow = { ...bow, minRange: 25, resumeRange: 26, trigger: 27, retreatSpeed: 4 }
+      for (const powers of [[arrow], [mend, arrow]]) {
+        const horde = battle(player ? [guard(inert, target, 0, [passive])] : [scout(0, 0, powers, flight)], powers, {}, flight)
+        spawn(horde, player ? mixed : inert, player ? 0 : target, 0)
+        const start = at(horde, 2)
+        const power = powers.indexOf(arrow)
+        expectAction(start, owner, power, 0)
+        const launched = at(horde, start.tick + actionFrame(arrow))
+        const [shot] = launched.arrows
+        assert.equal(launched.arrows.length, 1)
+        assert.equal(shot.faction, owner)
+        assert.equal(shot.sourceElevation, flight.movement.altitude)
+        const gap = Math.hypot(target - shot.x, shot.y) - 2 * body.radius
+        assert.ok(gap >= (motion === 'retreat' ? arrow.resumeRange : arrow.minRange) && gap <= arrow.trigger)
+        assert.ok(at(horde, shot.impact).damage.some(hit => hit.tick === shot.impact && hit.amount === arrow.damage))
+      }
+    })
+  }
+
+  test(`${label}: an interrupt uses the victim’s current power release frame`, () => {
+    const bell = settlementUnit('humans', unit.legendary)
+    for (const beforeRelease of [true, false]) {
+      const cutoff = player ? 10 : bell.powers[0].impactTick
+      const primary = { ...mend, impactTick: cutoff + (beforeRelease ? -5 : 5), ticks: 50 }
+      const secondary = { ...strike, trigger: 20, impactTick: cutoff + (beforeRelease ? 5 : -5), ticks: 50 }
+      const powers = [primary, secondary]
+      const mauler = guard(harasser, 18, 0, [{ ...wound, impactTick: cutoff }])
+      mauler.creature.combatRole = role.mauler
+      const horde = battle(player ? [mauler] : [guard(mixed, 0, 0, powers)], powers,
+        player ? {} : { roster: [unit.legendary] })
+      spawn(horde, player ? mixed : unit.legendary, player ? 0 : 30, 0)
+      expectAction(at(horde, 1), owner, 1, 0)
+      const contact = at(horde, cutoff + 1)
+      assert.equal(action(contact, owner).age, beforeRelease ? -1 : cutoff)
+      assert.equal(contact.effects.some(effect => effect.kind === 'disrupt' && effect.tick === contact.tick), beforeRelease)
+      assert.equal(contact.damage.some(hit => hit.amount === secondary.damage), !beforeRelease)
+    }
+  })
+
+  test(`${label}: an immune mixed single strike only shows a deflection`, () => {
+    const powers = [mend, { ...strike, trigger: 20, profile: 'siege' }]
+    const armored = guard(inert, 18, 0, [passive])
+    armored.creature.body = { ...body, armor: 'armored' }
+    const horde = battle(player ? [armored] : [guard(mixed, 0, 0, powers)], powers,
+      player ? {} : { roster: [unit.infantryVeteran] })
+    spawn(horde, player ? mixed : unit.infantryVeteran, player ? 0 : 22, 0)
+    const impact = at(horde, 6)
+    assert.equal(impact.deflections.length, 1)
+    assert.ok(impact.damage.every(hit => hit.flash !== owner))
+    assert.equal(impact.powerImpacts, undefined)
+  })
+
   for (const attack of [strike, { ...strike, shape: 'forwardCircle', areaRadius: 26 }]) {
     test(`${label}: released ${attack.shape} survives a power switch and skipped snapshots`, () => {
       const powers = [mend, attack]
+      const attacker = guard(mixed, 0, 0, powers)
+      const sweep = attack.shape === 'forwardCircle'
+      const flight = sweep ? { movement: { kind: 'flight', airStrike: true, altitude: 34 } } : undefined
+      Object.assign(attacker.creature, flight)
       const horde = battle(player
         ? [guard(inert, 18, 0, [passive]), guard(harasser, 0, -55, [wound])]
-        : [guard(mixed, 0, 0, powers), guard(inert, 0, -23, [passive])], powers)
+        : [attacker, guard(inert, 0, -23, [passive])], powers, {}, flight)
       spawn(horde, player ? inert : harasser, 0, player ? -23 : -55)
       spawn(horde, player ? mixed : inert, player ? 0 : 18, 0)
 
       const before = at(horde, 5)
       assert.equal(before.powerImpacts, undefined)
       expectAction(before, owner, 1, 4)
+      if (sweep) assert.ok(player ? before.airborne.includes(stride) : before.guards[0].airborne)
       for (let elapsed = 0; elapsed < 3; elapsed++) horde.advance()
       const coalesced = structuredClone(horde.snapshot())
-      expectAction(coalesced, owner, 0, 1)
+      expectAction(coalesced, owner, 0, sweep ? -1 : 1)
+      if (!sweep) {
+        assert.equal(coalesced.powerImpacts, undefined)
+        const contacts = coalesced.damage.filter(hit => hit.flash === owner)
+        assert.deepEqual(contacts, [{ kind: player ? 'melee' : 'incoming', x: 13.5, y: 0, tick: 6, amount: strike.damage, flash: owner }])
+        return
+      }
       assert.equal(coalesced.powerImpacts.length, 1)
       const [effect] = coalesced.powerImpacts
-      assert.equal(effect.tick, 6)
-      assert.equal(effect.faction, owner)
-      assert.equal(effect.kind, attack.shape)
-      assert.equal(effect.y, 0)
-      assert.equal(effect.x, attack.shape === 'single' ? 13.5 : 26)
-      if (effect.kind === 'forwardCircle') {
-        assert.equal(ringRow(effect.radius), ring.v)
-        assert.equal(ringFrame(coalesced.tick - effect.tick, { impactTick: 0 }), 4)
-      }
+      assert.deepEqual(effect, {
+        kind: attack.shape, tick: 6, faction: owner, x: 26, y: 0, feetY: 0, radius: attack.areaRadius, upfield: false,
+      })
+      assert.ok(coalesced.damage.some(hit => hit.tick === effect.tick && hit.amount === attack.damage && hit.y === effect.y))
+      assert.ok(ringRow(effect.radius) >= ring.v)
+      assert.equal(ringFrame(coalesced.tick - effect.tick, { impactTick: 0 }), 4)
       const expiry = effect.tick + powerImpactTicks[effect.kind]
       assert.deepEqual(at(horde, expiry - 1).powerImpacts, [effect])
       assert.equal(at(horde, expiry).powerImpacts, undefined)
@@ -502,12 +639,13 @@ for (const [label, owner] of Object.entries(faction)) {
       return pads.some(pad => pad.x === x && pad.y === y) ? ground.grass : ground.water
     }) }
     const horde = battle(player ? [guard(harasser, north.x, north.y, [{ ...wound, ticks: 200 }])]
-      : [scout(home.x, home.y, powers, flight), guard(inert, patient.x, patient.y, [passive])], powers, { terrain }, flight)
+      : [scout(home.x, home.y, powers, flight), guard(inert, patient.x, patient.y, [passive])], powers, { terrain, roster: [...flat.roster, airBlocker] }, flight)
     spawn(horde, player ? inert : harasser, patient.x, player ? patient.y : north.y)
     assert.ok(at(horde, 4).damage.some(hit => hit.amount === wound.damage))
     if (player) spawn(horde, mixed, home.x, home.y)
     const airborne = frame => player ? frame.airborne.includes(stride) : frame.guards[0].airborne
     assert.ok(airborne(at(horde, 8)))
+    addAirCrowd(horde, crowd)
     const beforeCrowd = horde.snapshot().count
     for (const { x, y } of crowd) spawn(horde, inert, x, y)
     assert.equal(horde.snapshot().count, beforeCrowd + crowd.length)
@@ -544,19 +682,20 @@ for (const [label, owner] of Object.entries(faction)) {
       const injured = guard(inert, patient.x, patient.y, [passive])
       injured.creature.body = { ...body, maxHp: 25 }
       const horde = battle(player ? [guard(harasser, north.x, north.y, [{ ...wound, ticks: 200 }])]
-        : [scout(home.x, home.y, powers, flight), injured], powers, { terrain }, flight)
+        : [scout(home.x, home.y, powers, flight), injured], powers, { terrain, roster: [...flat.roster, airBlocker] }, flight)
       spawn(horde, player ? inert : harasser, 66, player ? 6 : -30)
       assert.ok(at(horde, 4).damage.some(hit => hit.amount === wound.damage))
       if (player) spawn(horde, mixed, home.x, home.y)
-      const airborne = frame => player ? frame.airborne.length > 0 : frame.guards[0].airborne
+      const airborne = frame => player ? frame.airborne.some(i => frame.data[i + 5] === mixed) : frame.guards[0].airborne
       assert.ok(airborne(at(horde, 12)))
+      if (transit) addAirCrowd(horde, crowd)
       const beforeCrowd = horde.snapshot().count
       for (const { x, y } of crowd) spawn(horde, inert, x, y)
       assert.equal(horde.snapshot().count, beforeCrowd + crowd.length)
       if (blocked) spawn(horde, inert, alternate.x, alternate.y)
       if (player) horde.erase(patient)
       else spawn(horde, harasser, south.x, south.y)
-      const lost = at(horde, 16)
+      const lost = at(horde, transit ? 17 : 16)
       if (!player) assert.equal(lost.guards[1].hp, 0)
       assert.ok(airborne(lost))
       const count = lost.count
@@ -664,7 +803,7 @@ test('a radius-13.5 medic walks around a standing hut to heal through the gate',
 
 test('a mixed defender finds its previously unreachable patient after a live breach', () => {
   const keep = { x: 0, y: 0, maxHp: 120 }
-  const fort = enclose(keep, 0, 0, 1)
+  const fort = { ...enclose(keep, 0, 0, 1), materials: { rampart: 'wood', gate: 'wood' } }
   const terrain = { trail: [], cells: Array.from({ length: flat.width * flat.height / tile ** 2 }, (_, index) =>
     Math.abs(center(flat, index).y) < 12 ? ground.grass : ground.water) }
   const powers = [mend, { ...mend, trigger: 12, amount: 4 }]

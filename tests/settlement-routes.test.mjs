@@ -1,17 +1,45 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { biomeId } from '../src/content/biomes.ts'
+import { materialFor, materialId } from '../src/content/materials.ts'
 import { ground } from '../src/content/ground.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { unit } from '../src/content/units.ts'
+import { unit, unitCatalogs, unitFor } from '../src/content/units.ts'
+import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { generateLevel } from '../src/generation/level.ts'
+import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
+import { worldDistrict } from '../src/generation/world-settlements.ts'
+import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
 import { createSiege } from '../src/simulation/siege.ts'
 import { distanceToSegmentSquared, obstruction, roadDistances, pathWidth, trailWidth } from '../src/terrain.ts'
-import { radius, recruitDoor, siteSpec, towerSpec } from '../src/world.ts'
+import { radius, recruitDoor, siteMaterial, siteSpec, towerSpec } from '../src/world.ts'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+
+test('the first five world difficulties have a mandatory-target counter for both starting factions', () => {
+  for (const seed of [1, 2, 17, 100, 301]) {
+    const world = materializeWorld(planWorld(seed))
+    const opening = world.sites.filter(site => site.difficulty <= 5)
+    assert.deepEqual([...new Set(opening.map(site => site.difficulty))], [1, 2, 3, 4, 5])
+    for (const site of opening) {
+      const level = worldDistrict(world, site)
+      if (site.difficulty >= 4) assert.ok(level.towers.some(tower => towerSpec(level.race, tower).bombard))
+      for (const race of ['humans', 'demons']) {
+        const starter = unitFor(race, unit.worker).powers[0]
+        for (let i = 0; i < level.buildings.length + level.towers.length; i++) {
+          const material = siteMaterial(level, i)
+          assert.equal(material, materialId.wood)
+          assert.ok(resolveDamage(starter, materialFor(material), {}) > 0)
+        }
+        for (const { creature } of level.guards) {
+          assert.ok(resolveDamage(starter, bodyClass(creature.body), {}) > 0)
+        }
+      }
+    }
+  }
+})
 
 test('battle entries connect to the gate and local paths reach clear recruit doors', () => {
   const outer = [3, 5, 19, 34].map(number => {
@@ -25,7 +53,7 @@ test('battle entries connect to the gate and local paths reach clear recruit doo
     const { buildings, towers, guards, terrain, width, height, fort } = level
     const sites = [...buildings, ...towers]
     const nav = navigation(level, (x, y, size) => !obstruction(level, x, y, size), () => true)
-    const siege = fort && createSiege(fort, buildings[fort.keep], level, nav, () => {})
+    const siege = fort && createSiege(fort, buildings[fort.keep], resolveBattleInput(level, unitCatalogs.humans, [unit.infantry]), nav, () => {})
     const roads = [...terrain.trail, ...terrain.paths]
     for (const { x, y } of roads) {
       if (Math.abs(x) + radius > width / 2 || Math.abs(y) + radius > height / 2) continue
@@ -104,8 +132,11 @@ test('each faction patrol leaves the road in pursuit and resumes its route outsi
     visit(near)
     visit(far)
     const dx = far.x - near.x, dy = far.y - near.y, length = distance(near, far)
+    const { body, powers: [attack] } = level.guards[index].creature
+    const workerRadius = unitFor(race, unit.worker).body.radius
+    const lureDistance = Math.max(35, body.radius + workerRadius + attack.trigger + 7)
     battle.select(unit.worker)
-    battle.spawn({ x: far.x - dy / length * 35, y: far.y + dx / length * 35 })
+    battle.spawn({ x: far.x - dy / length * lureDistance, y: far.y + dx / length * lureDistance })
     assert.equal(battle.snapshot(frame.data.buffer).count, 1)
     const offRoute = () => {
       const guard = frame.guards[index]

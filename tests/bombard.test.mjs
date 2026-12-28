@@ -6,7 +6,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { isVictory, towerSpec } from '../src/world.ts'
 
-const tower = { x: 0, y: 0, maxHp: bombard.maxHp }
+const tower = { x: 0, y: 0, material: 'wood', maxHp: bombard.maxHp }
 const field = { ...generateLevel(42, 1), buildings: [], towers: [tower] }
 
 function advance(horde, ticks) {
@@ -59,7 +59,7 @@ test('a marked shot misses a runner and hits the troops in its blast at impact',
 })
 
 test('the tower cannot fire into its blind spot or beyond its range, and must fall for victory', () => {
-  const horde = createHorde({ ...field, towers: [{ ...tower, maxHp: 1 }] }, 2)
+  const horde = createHorde({ ...field, towers: [{ ...tower, maxHp: 1 }], abilities: new Set(['fireArrows']) }, 2)
   horde.spawn(tower)
   assert.equal(horde.snapshot().count, 0)
   assert.equal(isVictory(horde.snapshot()), false)
@@ -67,7 +67,7 @@ test('the tower cannot fire into its blind spot or beyond its range, and must fa
   horde.select(troop.archer)
   horde.spawn({ x: 55, y: 0 })
   assert.equal(horde.snapshot().count, 2)
-  const end = advance(horde, 30)
+  const end = advance(horde, 35)
   assert.ok(horde.cleared)
   assert.equal(end.hits, 1)
   assert.equal(end.casualties, 0)
@@ -77,7 +77,7 @@ test('the tower cannot fire into its blind spot or beyond its range, and must fa
 
 test('destroying a tower opens its footprint and stops new shots while a shell is airborne', () => {
   const horde = createHorde({
-    ...field, buildings: [{ x: 180, y: 0, maxHp: 600 }], towers: [{ ...tower, maxHp: 1 }],
+    ...field, buildings: [{ x: 180, y: 0, material: 'wood', maxHp: 600 }], towers: [{ ...tower, maxHp: 1 }],
   }, 3)
   horde.spawn({ x: 27, y: 0 })
   horde.select(troop.archer)

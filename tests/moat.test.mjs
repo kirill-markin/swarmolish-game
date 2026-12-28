@@ -11,12 +11,12 @@ import { navigation } from '../src/simulation/navigation.ts'
 import { center, obstruction, tile } from '../src/terrain.ts'
 import { passOffset, crossingTicks, radius, stride } from '../src/world.ts'
 
-const keep = { x: 0, y: 0, maxHp: 1 }
+const keep = { x: 0, y: 0, material: 'wood', maxHp: 1 }
 
 function field(moat, gate) {
   return {
     width: 640, height: 600, buildings: [keep], towers: [], guards: [],
-    fort: { ...enclose(keep, 0, gate, 4), moat },
+    fort: { ...enclose(keep, 0, gate, 4), moat, materials: { rampart: 'wood', gate: 'wood' } },
   }
 }
 
@@ -68,7 +68,7 @@ test('a diagonal step between dry endpoints must clear the bridge corner', () =>
 test('infantry turn both bridge corners, enter and leave after collapse to reach the next keep', () => {
   for (const gate of [-span, span]) {
     const level = field('full', gate)
-    level.buildings.push({ x: 0, y: -235, maxHp: 1 })
+    level.buildings.push({ x: 0, y: -235, material: 'wood', maxHp: 1 })
     const horde = createHorde({ ...level, upgrades: { ...baseRanks, march: 5 } }, 1)
     horde.spawn({ x: -Math.sign(gate) * 125, y: 0 })
     let entered = false, exited = false
@@ -91,7 +91,7 @@ test('infantry turn both bridge corners, enter and leave after collapse to reach
 
 test('a peasant exits a captured fort to attack a keep beyond the fort flow field', () => {
   const level = { ...field('full', span), height: 720, playerRace: 'humans' }
-  level.buildings.push({ x: 0, y: -300, maxHp: 1 })
+  level.buildings.push({ x: 0, y: -300, material: 'wood', maxHp: 1 })
   const horde = createHorde(level, 1)
   horde.select(unit.worker)
   horde.spawn({ x: span, y: 160 })
@@ -119,8 +119,8 @@ function placeUnitAfterCapture(horde, point) {
 }
 
 for (const [scenario, stripY, target, afterCapture] of [
-  ['water separates the local attack seeds', -90, { x: 0, y: -192, maxHp: 1 }],
-  ['the terrain shortcut leads back under the moat', -114, { x: 0, y: -192, maxHp: 1 }],
+  ['water separates the local attack seeds', -90, { x: 0, y: -192, material: 'wood', maxHp: 1 }],
+  ['the terrain shortcut leads back under the moat', -114, { x: 0, y: -192, material: 'wood', maxHp: 1 }],
   ['the target is inside the fort grid but separated from the source', -114,
     { x: 0, y: -156, kind: 'hut', maxHp: 1 }, { x: 0, y: -90 }],
 ]) {
@@ -193,7 +193,7 @@ test('a peasant reaches a hut by a connected local path inside the fort grid', (
 })
 
 test('an Imp pursues a hut through an exterior ramp when the elevation seam splits the fort field', () => {
-  const keep = { x: 0, y: 3, maxHp: 1 }
+  const keep = { x: 0, y: 3, material: 'wood', maxHp: 1 }
   const target = { x: 0, y: -141, kind: 'hut', maxHp: 1 }
   const start = { x: -126, y: 3 }
   const acrossSeam = { x: -126, y: -3 }
@@ -282,8 +282,8 @@ test('infantry approaching a flooded corner reach the keep without hitting wet w
 
 test('a longbow shoots across water through the gate, only dry ground unlocks when the keep falls', () => {
   const level = field('full', span)
-  level.buildings.push({ x: 245, y: 0, maxHp: 16 })
-  const horde = createHorde({ ...level, upgrades: { ...baseRanks, longbows: 3 } }, 1)
+  level.buildings.push({ x: 245, y: 0, material: 'wood', maxHp: 16 })
+  const horde = createHorde({ ...level, abilities: new Set(['fireArrows']), upgrades: { ...baseRanks, longbows: 3 } }, 1)
   horde.select(troop.archer)
   horde.spawn({ x: 60, y: 126 })
   let fired = false
@@ -319,8 +319,8 @@ test('a longbow shoots across water through the gate, only dry ground unlocks wh
 
 test('an archer backed against the moat retreats along the bank to regain bow range', () => {
   const level = field('full', span)
-  level.buildings.push({ x: 195, y: 91, maxHp: 1 })
-  const horde = createHorde(level, 1)
+  level.buildings.push({ x: 195, y: 91, material: 'wood', maxHp: 1 })
+  const horde = createHorde({ ...level, abilities: new Set(['fireArrows']) }, 1)
   horde.select(troop.archer)
   horde.spawn({ x: outerBank + radius, y: 91 })
   for (let t = 0; t < 180 && horde.snapshot().hp[1]; t++) {

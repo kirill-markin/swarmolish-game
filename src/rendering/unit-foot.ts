@@ -10,7 +10,7 @@ const violet = ['#3d325e', '#79649a', '#d2afdf'] as const
 const skin = ['#774b40', '#bf7f58', '#f7c68b'] as const
 const bone = ['#7d514d', '#cc9d76', '#fff0bd'] as const
 
-export type FootArt = Exclude<UnitArt, 'fast' | 'flier' | 'legendary' | 'guard0' | 'guard1' | 'guard2'>
+export type FootArt = Exclude<UnitArt, 'fast' | 'flier' | 'legendary' | 'guard0' | 'guard1' | 'guard2' | 'veteranGuard' | 'eliteGuard'>
 const uniforms = {
   worker: [linen, ember], infantry: [teal, ember], archer: [green, violet],
   infantryVeteran: [steel, ash], archerVeteran: [green, ash],

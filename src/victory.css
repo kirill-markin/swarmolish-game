@@ -82,6 +82,15 @@
   background: #28212f;
   padding: 6px 0 4px;
 }
+#battle-readiness {
+  margin: 0 0 6px;
+  min-height: 2lh;
+  color: #ffcd80;
+  font-size: .85em;
+}
+@media (max-width: 600px) {
+  #battle-readiness { min-height: 3lh; }
+}
 .fork {
   width: 100%;
   display: flex;

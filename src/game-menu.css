@@ -1,0 +1,32 @@
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin: 16px 0 0;
+  padding: 16px 0;
+  border-block: 2px solid #584243;
+}
+.stats > div + div { border-left: 2px solid #584243; padding-left: 16px; }
+.stats small { font-size: 18px; letter-spacing: 1px; }
+.stats div div:not([hidden]) { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.stats svg, .stats canvas { width: 1.1em; height: 1.1em; object-fit: contain; }
+.stats output { margin-left: auto; color: #ffda75; }
+.sound { display: flex; align-items: center; gap: 8px; padding: 14px 0 18px; cursor: pointer; }
+#mute { width: .8em; height: .8em; font: inherit; margin: 0; accent-color: #ffcd55; cursor: pointer; }
+#reset { gap: 8px; width: 100%; }
+#reset svg { width: .8em; }
+#battlefield { text-align: center; margin-top: 6px; color: #ffda75; }
+#defenders { text-align: center; margin-top: 5px; }
+#menu.on-map :is(#battlefield, #defenders, .stats, #reset, #explore) { display: none; }
+#withdraw[hidden] { display: none; }
+#explore, #withdraw, #reset-progress { margin-top: 14px; width: 100%; }
+#reset-progress { color: #ffb1a4; }
+
+@media (max-width: 460px), (max-height: 400px) {
+  .stats { grid-template-columns: auto 1fr; gap: 10px; margin: 10px 0 0; padding: 10px 0; }
+  .sound { padding: 8px 0 12px; }
+  .stats small { font-size: 15px; }
+  .stats > div + div { padding-left: 10px; }
+  .stats div div:not([hidden]) { gap: 4px; margin-top: 4px; }
+  .stats svg, .stats canvas { width: 1em; height: 1em; }
+}

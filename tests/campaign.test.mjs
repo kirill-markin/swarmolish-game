@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { campaignCodec } from '../src/campaign-codec.ts'
+import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
+import { readinessWarning } from '../src/battle-readiness.ts'
+import { freshCampaign, InvalidCampaignSave } from '../src/campaign-save.ts'
 import { unit, unitFor } from '../src/content/units.ts'
-import { adjustDebugPoints, armyFor, plans, prepareArmy, victoryPoints } from '../src/progression.ts'
+import { adjustDebugPoints, armyFor, openingMilestones, openingRecruited, plans, prepareArmy, siegeRecruit, upgradeTree, victoryPoints } from '../src/progression.ts'
 import { atlasTileLevel, tileRange } from '../src/rendering/atlas-tiles.ts'
 import { obstruction } from '../src/terrain.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -13,6 +17,7 @@ import { worldDistrict } from '../src/generation/world-settlements.ts'
 
 const world = planWorld(42)
 const generated = materializeWorld(world)
+const oldCaptures = [{ col: 0, row: 0 }, { col: 1, row: 1 }, { col: -6, row: 5 }, { col: -4, row: 7 }, { col: 2, row: 9 }]
 
 test('only the live farm is playable before victory and every island is reachable afterwards', () => {
   const { frontier, at } = campaignSites(world, { layout: 3, owned: [], battle: null })
@@ -46,6 +51,86 @@ test('old campaigns migrate captures, a pending battle and replays onto a connec
     assert.ok(frontier(taken).has(at(5, 1)))
     const replay = campaignSites(world, { layout, owned, battle: owned[2] })
     assert.equal(replay.at(-6, 5), at(-6, 5))
+  }
+})
+
+test('the fifth capture earns a siege recruit for free and keeps earlier purchases available', () => {
+  const opening = [unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop }))
+  const engineer = { kind: 'unit', troop: unit.engineer }
+  for (const plan of Object.values(plans)) {
+    const { catalog } = plan
+    assert.equal(siegeRecruit(catalog, 4, opening), undefined)
+    assert.deepEqual(siegeRecruit(catalog, 5, opening), engineer)
+    assert.equal(siegeRecruit(catalog, 5, [...opening, engineer]), undefined)
+    assert.equal(siegeRecruit(catalog, 6, [...opening, engineer]), undefined)
+    assert.equal(openingRecruited(plan, armyFor(plan, opening.slice(0, 1)).roster), false)
+    assert.equal(openingRecruited(plan, armyFor(plan, opening).roster), true)
+    const bought = prepareArmy(plan, opening, 1, [engineer])
+    assert.deepEqual(bought.selected, [engineer])
+    assert.equal(bought.remaining, 0)
+    assert.equal(siegeRecruit(catalog, 5, bought.draft), undefined)
+  }
+})
+
+test('old saves earn the same siege recruit with zero points and retain the unfinished battle', () => {
+  const { seed } = world
+  const engineer = { kind: 'unit', troop: unit.engineer }
+  for (const [version, layout, race] of [[2, 1, 'humans'], [3, 1, 'demons'], [3, 2, 'humans'], [3, 2, 'demons']]) {
+    const owned = oldCaptures
+    const battle = { col: 3, row: 9 }
+    const ranged = race === 'humans' ? ['fireArrows'] : ['multishot', 'fireArrows']
+    const purchases = [
+      ...[unit.infantry, unit.archer].map(troop => ({ kind: 'unit', troop })),
+      ...ranged.map(id => ({ kind: 'ability', id })),
+      ...Array.from({ length: 4 - ranged.length }, () => ({ kind: 'training', id: 'volley' })),
+    ]
+    const save = {
+      ...freshCampaign(seed, true), version, layout, runId: 'old-campaign', revision: 14,
+      race, owned, lastVictory: owned.at(-1), battle, rewards: purchases,
+    }
+    const restored = campaignCodec.decode(normalizeLegacyCampaign(save)).campaign
+    assert.equal(restored.points, 0)
+    assert.deepEqual(restored.rewards, [...purchases, engineer])
+    assert.deepEqual(restored.battle, battle)
+    assert.deepEqual(campaignCodec.decode(campaignCodec.encode(restored)), { campaign: restored, rewrite: false })
+
+    const plan = plans[race]
+    const army = armyFor(plan, restored.rewards)
+    assert.ok(army.roster.includes(unit.engineer))
+    const { at, frontier } = campaignSites(world, restored)
+    const checkpoint = at(restored.battle.col, restored.battle.row)
+    const mapped = new Map(owned.map(({ col, row }) => {
+      const site = at(col, row)
+      return [site.id, site]
+    }))
+    assert.ok(frontier(mapped).has(checkpoint))
+    const level = worldDistrict(generated, checkpoint)
+    assert.equal(readinessWarning(level, army), '')
+    const bow = upgradeTree(plan, restored.rewards, restored.points).children[0].children[0]
+    const node = bow.children.find(node => node.reward.troop === unit.engineer)
+    assert.equal(node.rank, 1)
+    assert.equal(node.available, false)
+  }
+})
+
+test('restoring an earned siege recruit works before its purchase prerequisite is learned', () => {
+  const saved = freshCampaign(42, true)
+  const owned = oldCaptures
+  const progress = { ...saved, runId: 'legacy-campaign', revision: 10, battle: null }
+  for (const [race, id] of [['humans', 12834], ['demons', 32273]]) {
+    const before = campaignCodec.encode({ ...progress, race, owned: owned.slice(0, 4), lastVictory: owned[3] })
+    const after = { ...before, owned, lastVictory: owned.at(-1) }
+    assert.deepEqual(campaignCodec.decode(before).campaign.rewards, [])
+    assert.equal(campaignCodec.decode(before).campaign.openingMilestone, openingMilestones.factionChoice)
+    const { campaign: restored, rewrite } = campaignCodec.decode(after)
+    assert.equal(rewrite, true)
+    assert.equal(restored.points, 0)
+    assert.deepEqual(restored.rewards, [{ kind: 'unit', troop: unit.engineer }])
+    assert.equal(restored.openingMilestone, openingMilestones.expeditionAvailable)
+    const encoded = campaignCodec.encode(restored)
+    assert.deepEqual(encoded.rewards, [id])
+    assert.deepEqual(campaignCodec.decode(encoded), { campaign: restored, rewrite: false })
+    assert.throws(() => campaignCodec.decode({ ...encoded, rewards: [id, id] }), InvalidCampaignSave)
   }
 })
 

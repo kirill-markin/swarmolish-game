@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { biomeId } from '../src/content/biomes.ts'
-import { buildingCatalogs, recruitAt } from '../src/content/buildings.ts'
-import { infantry } from '../src/content/creatures.ts'
+import { buildingCatalogs, recruitAt, supportRange } from '../src/content/buildings.ts'
+import { defender, defenderUnit, infantry } from '../src/content/creatures.ts'
 import { grounds } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { unitCatalogs, unitFor } from '../src/content/units.ts'
 import { enclose, moatGeometry, span } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
+import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
+import { worldDistrict } from '../src/generation/world-settlements.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { supportingTower } from '../src/simulation/support.ts'
 import { cameraFrame, fortMaterial, fortSpec, isVictory, levelViewport, projection, radius, siteMaterial, siteSpec, towerRadius, towerSpec } from '../src/world.ts'
@@ -41,15 +43,39 @@ test('the opening isolates each new defense before combining them at the peaks',
   }
 })
 
+test('a breather with a secondary abbey wards its lone starting guard even at campaign junctions', () => {
+  const levels = [generateLevel(1, 6, { race: 'humans', biome: biomeId.grassland }),
+    generateLevel(1, 6, { race: 'demons', biome: biomeId.inferno })]
+  const plan = planWorld(17)
+  const world = materializeWorld(plan)
+  for (const [col, row] of [[170, 118], [170, 114], [182, 134]]) {
+    const site = plan.sites.find(site => site.col === col && site.row === row)
+    assert.equal(site.difficulty, 6)
+    assert.equal(plan.roads.filter(({ a, b }) => a.id === site.id || b.id === site.id).length, 3)
+    levels.push(worldDistrict(world, site))
+  }
+  for (const level of levels) {
+    const abbey = level.buildings.findIndex((_, i) => siteSpec(level, i).tactic === 'ward')
+    assert.ok(abbey >= 0)
+    assert.equal(level.guards.filter(g => g.reserveFor === undefined).length, 1)
+    const [guard] = level.guards
+    const site = level.buildings[abbey]
+    const distance = Math.hypot(guard.x - site.x, guard.y - site.y)
+    assert.ok(distance <= supportRange)
+    assert.ok(distance >= towerRadius + guard.creature.body.radius + 6 * radius)
+    assert.deepEqual(createHorde(level, 1).snapshot().siteEffects, [{ kind: 'ward', site: abbey, guard: 0, until: Infinity }])
+  }
+})
+
 test('both factions upgrade watchtowers and ramparts without closing the gate', () => {
   const { wood, brick, stone } = materialId
   for (const [race, biome] of [['humans', biomeId.grassland], ['demons', biomeId.inferno]]) {
-    const levels = [3, 5, 15].map(n => generateLevel(42, n, { race, biome }))
+    const levels = [3, 5, 7, 15].map(n => generateLevel(42, n, { race, biome }))
     const watchtowers = levels.map(level => level.towers.find(t => towerSpec(race, t).art === 'watchtower'))
-    assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [[wood, 1024], [brick, 1152], [stone, 1280]])
-    assert.deepEqual(levels.map(({ buildings, fort }) => buildings[fort.keep].material), [wood, stone, stone])
-    assert.deepEqual(levels.map(({ fort }) => fortMaterial(race, fort, 'rampart')), [wood, brick, stone])
-    assert.deepEqual(levels.map(({ fort }) => fortMaterial(race, fort, 'gate')), [wood, wood, stone])
+    assert.deepEqual(watchtowers.map(t => [t.material, t.maxHp]), [[wood, 1024], [wood, 1024], [brick, 1152], [stone, 1280]])
+    assert.deepEqual(levels.map(({ buildings, fort }) => buildings[fort.keep].material), [wood, wood, stone, stone])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(race, fort, 'rampart')), [wood, brick, brick, stone])
+    assert.deepEqual(levels.map(({ fort }) => fortMaterial(race, fort, 'gate')), [wood, wood, brick, stone])
     for (const { buildings, fort } of levels) {
       const keep = buildings[fort.keep]
       for (const kind of ['rampart', 'gate']) {
@@ -107,13 +133,35 @@ test('changing occupants keeps terrain and sites fixed, changing land keeps the 
   for (const level of [humans, demons]) {
     const [elite, veteran, recruit] = level.guards.map(g => g.creature)
     assert.deepEqual([elite.appearance.tier, veteran.appearance.tier, recruit.appearance.tier], [2, 1, 0])
-    for (const [strong, weak] of [[elite, veteran], [veteran, recruit]]) {
-      assert.ok(strong.body.speed > weak.body.speed)
-      assert.ok(strong.powers[0].ticks < weak.powers[0].ticks)
-      assert.ok(strong.powers[0].areaRadius > weak.powers[0].areaRadius)
+    for (const [tier, id] of unitCatalogs[level.race].guards.entries()) {
+      const current = level.guards[2 - tier].creature
+      const legacy = defender(level.race, tier, current.body.maxHp, current.powers[0].damage, 29)
+      assert.equal(current.id, id)
+      assert.equal(defenderUnit(legacy, level.race).id, id)
     }
   }
-  assert.ok(demons.guards[0].creature.body.speed > humans.guards[0].creature.body.speed)
+  const [angel, knight, squire] = humans.guards.map(g => g.creature)
+  assert.equal(angel.movement.kind, 'flight')
+  assert.equal(angel.powers[0].shape, 'single')
+  assert.equal(knight.movement.kind, 'mounted')
+  assert.deepEqual([knight.powers[0].areaRadius, knight.powers[0].offset], [26, 40])
+  assert.equal(squire.movement.kind, 'ground')
+  const [sovereign, hellguard, hornSquire] = demons.guards.map(g => g.creature)
+  const [duel, counter, sweep] = [sovereign, hellguard, hornSquire].map(unit => unit.powers[0])
+  assert.equal(sweep.shape, 'forwardCircle')
+  assert.equal(sweep.counter, undefined)
+  assert.equal(counter.shape, 'forwardCircle')
+  assert.equal(counter.counter, 2)
+  assert.ok(counter.offset > sweep.areaRadius)
+  assert.ok(counter.areaRadius < sweep.areaRadius)
+  const late = [12, 19, 40].map(n => generateLevel(42, n, { race: 'demons', biome: biomeId.inferno }))
+  const lateCounters = late.map(level => level.guards.find(({ creature }) => creature.id === hellguard.id))
+  assert.ok(lateCounters.every(home => home && home.creature.powers[0].offset === counter.offset))
+  assert.ok(new Set(lateCounters.map(home => home.tuning.areaRadius)).size > 1)
+  assert.equal(duel.shape, 'single')
+  assert.equal(duel.profile, 'duel')
+  assert.ok(duel.impactTick > sweep.impactTick)
+  assert.equal(duel.wallDamage, 0)
 })
 
 test('generated bridges and dry flanks accept infantry', () => {

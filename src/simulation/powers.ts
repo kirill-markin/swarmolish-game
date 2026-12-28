@@ -1,6 +1,6 @@
 import type { Faction } from '../content/creatures.ts'
 import { actionFrame } from '../content/battle-rules.ts'
-import type { Power, PowerList } from '../content/units.ts'
+import type { Attack, Movement, Power, PowerList } from '../content/units.ts'
 import { landingSearch, type ActionRange } from './navigation.ts'
 import { guardStrike } from '../world-core.ts'
 import type { Arrow, Point, PowerImpact } from '../world.ts'
@@ -78,46 +78,73 @@ export function pursuitRange(power: Power, contact: number, reach: number, dista
   return { min: contact + minimum, max: contact + reach }
 }
 
-type HitKind = 'melee' | 'arrow'
-type Shot = Arrow & { faction: Faction, damage: number, targetBirth?: number }
+export function strikesInFlight(movement: Movement): boolean {
+  return movement.kind === 'flight' && !!movement.airStrike
+}
+
+export function reachesAir(power: Power, movement: Movement): boolean {
+  return power.shape === 'arrow' || (power.shape === 'single' && strikesInFlight(movement))
+}
+
+type Bow = Extract<Attack, { shape: 'arrow' }>
+
+export function boundFlightBowStep(bow: Bow, gap: number, reach: number, step: number): number {
+  const next = gap - step
+  // Aim inside the band so rounding the troop's position does not strand it on an edge.
+  if (step < 0 && next >= reach) return gap - (bow.resumeRange + reach) / 2
+  if (step > 0 && next <= bow.minRange) return gap - (bow.minRange + reach) / 2
+  return step
+}
+
+type Sweep = Extract<Attack, { shape: 'forwardCircle' }>
+export type Shot = Arrow & { faction: Faction, attack: Bow, boosted: number, role: number | undefined, targetBirth?: number }
 
 export function createPowers(
-  alive: (target: number) => boolean,
+  point: (target: number) => Point | undefined,
   sizeOf: (target: number) => number,
+  elevationOf: (target: number) => number,
+  hit: (target: number, attack: Attack, x: number, y: number, boosted: number, role: number | undefined, sourceX: number, sourceY: number) => void,
+  impactArrow: (shot: Shot, contact: Point | undefined) => void,
   reserveBirth: (target: number) => number | undefined,
-  hit: (target: number, damage: number, kind: HitKind, x: number, y: number, flaming: boolean) => void,
   heal: (target: number, amount: number) => void,
-  sweep: (owner: Faction, x: number, y: number, center: Point, range: number, damage: number, edge?: 'body') => void,
+  sweep: (owner: Faction, x: number, y: number, center: Point, attack: Sweep, boosted: number, edge: 'body' | undefined, role: number | undefined) => void,
 ) {
   const flights = new Map<number, Shot[]>()
 
+  function contact(x: number, y: number, target: number, goal: Point) {
+    const dx = goal.x - x, dy = goal.y - y
+    const distance = Math.hypot(dx, dy)
+    const edgeRatio = distance ? Math.max(0, 1 - sizeOf(target) / distance) : 0
+    return { x: x + dx * edgeRatio, y: y + dy * edgeRatio }
+  }
+
   function apply(
     owner: Faction, power: Power, x: number, y: number, facing: number, target: number,
-    goal: Point | undefined, tick: number, flaming: boolean, edge?: 'body', recordImpact?: (impact: PowerImpact) => void,
+    goal: Point | undefined, tick: number, flaming: boolean, boosted: number, sourceElevation: number,
+    edge?: 'body', role?: number, recordImpact?: (impact: PowerImpact) => void,
   ): void {
     if (power.shape === 'forwardCircle') {
       const center = guardStrike({ x, y, facing }, power)
-      recordImpact?.({ ...center, kind: power.shape, tick, faction: owner, feetY: y, radius: power.areaRadius, upfield: Math.sin(facing) < 0 })
-      sweep(owner, x, y, center, power.areaRadius, power.damage, edge)
+      recordImpact?.({ ...center, kind: power.shape, tick, faction: owner, feetY: y, radius: power.areaRadius,
+        upfield: Math.sin(facing) < 0 })
+      sweep(owner, x, y, center, power, boosted, edge, role)
       return
     }
-    if (!goal || !alive(target)) return
+    if (!goal || !point(target)) return
     if (power.shape === 'heal') {
       heal(target, power.amount)
       return
     }
-    const dx = goal.x - x, dy = goal.y - y
-    const distance = Math.hypot(dx, dy)
-    const edgeRatio = distance ? Math.max(0, 1 - sizeOf(target) / distance) : 0
-    const toX = x + dx * edgeRatio, toY = y + dy * edgeRatio
+    const { x: toX, y: toY } = contact(x, y, target, goal)
     if (power.shape === 'single') {
-      recordImpact?.({ x: toX, y: toY, kind: power.shape, tick, faction: owner })
-      hit(target, power.damage, 'melee', toX, toY, false)
+      hit(target, power, toX, toY, boosted, role, x, y)
       return
     }
 
     const impact = tick + power.flightTicks
-    const shot: Shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, damage: power.damage }
+    const elevation = elevationOf(target)
+    const shot: Shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, attack: power, boosted, role,
+      ...(sourceElevation ? { sourceElevation } : {}), ...(elevation ? { elevation } : {}) }
     const birth = reserveBirth(target)
     if (birth !== undefined) shot.targetBirth = birth
     const batch = flights.get(impact)
@@ -129,15 +156,20 @@ export function createPowers(
     const batch = flights.get(tick)
     if (!batch) return
     for (const shot of batch) {
-      if (alive(shot.target) && (shot.targetBirth === undefined || shot.targetBirth === reserveBirth(shot.target))) {
-        hit(shot.target, shot.damage, 'arrow', shot.toX, shot.toY, shot.flaming)
-      }
+      const goal = shot.targetBirth === undefined || reserveBirth(shot.target) === shot.targetBirth ? point(shot.target) : undefined
+      impactArrow(shot, goal && contact(shot.x, shot.y, shot.target, goal))
     }
     flights.delete(tick)
   }
 
   function snapshot(): Arrow[] {
-    return [...flights.values()].sort((a, b) => a[0].impact - b[0].impact).flat()
+    return [...flights.values()].sort((a, b) => a[0].impact - b[0].impact).flatMap(batch => batch.map(shot => {
+      const { attack, boosted, role, targetBirth, ...arrow } = shot
+      const goal = targetBirth === undefined || reserveBirth(arrow.target) === targetBirth ? point(arrow.target) : undefined
+      if (!goal) return arrow
+      const { x: toX, y: toY } = contact(arrow.x, arrow.y, arrow.target, goal)
+      return { ...arrow, toX, toY, elevation: elevationOf(arrow.target) || undefined }
+    }))
   }
 
   return { apply, land, snapshot }

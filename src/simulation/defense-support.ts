@@ -4,8 +4,8 @@ import type { GuardSnapshot, Heal, Point, Repair, Site } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import { repairAmount, supportAt } from './support-rules.ts'
 
-export function battleSupportingTower<K extends Support['kind']>(level: BattleInput, hp: readonly number[], kind: K, target: Point) {
-  return supportAt(level, hp, kind, target, i => level.towerRules[i].support)
+export function battleSupportingTower<K extends Support['kind']>(level: BattleInput, hp: readonly number[], kind: K, target: Point, eligible?: (index: number) => boolean) {
+  return supportAt(level, hp, kind, target, i => !eligible || eligible(i) ? level.towerRules[i].support : undefined)
 }
 
 export function repairBuildings(level: BattleInput, buildings: readonly Site[], hp: number[], remaining: number[], tick: number): Repair[] {

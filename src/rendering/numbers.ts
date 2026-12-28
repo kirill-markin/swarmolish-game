@@ -73,7 +73,7 @@ export function drawDamageNumbers(view: View, damage: readonly Damage[], time: n
     const text = String(hit.amount)
     const size = text.length * step
     let left = Math.round(view.cx + hit.x + drift - size / 2)
-    const above = Math.round(view.cy + hit.y * projection - lift[hit.kind] - rise - (pop ? 6 : 5))
+    const above = Math.round(view.cy + hit.y * projection - (hit.elevation ?? 0) - lift[hit.kind] - rise - (pop ? 6 : 5))
     if (left + size < 0 || left >= view.w || above + height <= 0 || above >= view.h) continue
     for (const char of text) {
       sprite(left, above, u + Number(char) * width + fade * strip, top, step + 1, pop ? height : 10)

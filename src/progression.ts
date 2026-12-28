@@ -1,5 +1,3 @@
-import { fireArrows, lastBlast } from './content/battle-rules.ts'
-import { archer, infantry } from './content/creatures.ts'
 import { actionFrame, unitCatalogs, type Power, type PowerList, type UnitCatalog, type UnitDefinition, type UnitSlot } from './content/units.ts'
 import type { Race } from './content/races.ts'
 import type { Location } from './generation/campaign.ts'
@@ -7,50 +5,42 @@ import type { Location } from './generation/campaign.ts'
 export const maxRank = 5
 export const upgradeCost = 1
 const capturePoints = 1
-const [sword] = infantry.attacks
-const [bow] = archer.attacks
-const swingTicks = (ticks: number, rank: number) => ticks - 2 * rank
-const shotTicks = (ticks: number, rank: number) => ticks - 4 * rank
-const rangeBonus = (rank: number) => 8 * rank
-const marchBonus = (rank: number) => 8 * rank
+export const swingTicks = (ticks: number, rank: number) => ticks - 2 * rank
+export const shotTicks = (ticks: number, rank: number) => ticks - 4 * rank
+export const rangeBonus = (rank: number) => 8 * rank
+export const marchBonus = (rank: number) => 8 * rank
 export const blockPercent = (rank: number) => 10 * rank
 
 // Content IDs stay with the purchase across renames and prerequisite changes.
-export const upgrades = {
-  swords: { contentId: 52603, name: 'Sword drill', effect: 'Infantry attack speed', value: (r: number) => `+${Math.round(100 * sword.ticks / swingTicks(sword.ticks, r) - 100)}%` },
-  shields: { contentId: 40183, name: 'Iron shields', effect: 'Hits blocked by infantry', value: (r: number) => `${blockPercent(r)}%` },
-  volley: { contentId: 24718, name: 'Quick draw', effect: 'Archer fire rate', value: (r: number) => `+${Math.round(100 * bow.ticks / shotTicks(bow.ticks, r) - 100)}%` },
-  longbows: { contentId: 57092, name: 'Longbows', effect: 'Archer siege range', value: (r: number) => `+${rangeBonus(r)}` },
-  march: { contentId: 7816, name: 'Forced march', effect: 'Army movement speed', value: (r: number) => `+${marchBonus(r)}%` },
+export const upgradeIds = {
+  swords: 52603,
+  shields: 40183,
+  volley: 24718,
+  longbows: 57092,
+  march: 7816,
 }
 
-export type Upgrade = keyof typeof upgrades
+export type Upgrade = keyof typeof upgradeIds
 export type Ranks = Readonly<Record<Upgrade, number>>
 export const baseRanks: Ranks = { swords: 0, shields: 0, volley: 0, longbows: 0, march: 0 }
 
-export const abilities = {
-  shieldWall: { contentId: 25986, name: 'Shield wall', effect: 'Each infantry soldier survives one lethal hit.' },
-  fireArrows: {
-    contentId: 48135, name: 'Fire arrows', effect: 'Arrows set keeps and towers on fire.',
-    ...fireArrows,
-  },
-  multishot: { contentId: 15739, name: 'Multishot', effect: 'Archers shoot a second enemy in range.' },
-  lastBlast: {
-    contentId: 32671, name: 'Last blast', effect: 'Fallen infantry explode, damaging nearby enemies.',
-    ...lastBlast,
-  },
-  sappers: { contentId: 6360, name: 'Sappers', effect: 'Breaking a wall brings down adjacent sections.' },
-  deadeye: { contentId: 46105, name: 'Deadeye', effect: 'Arrows deal double damage to guards.' },
-  siegecraft: { contentId: 55521, name: 'Siegecraft', effect: 'Troop attacks deal 50% more damage to buildings.' },
-  reserves: { contentId: 36287, name: 'Reserves', effect: 'Hold still to summon a wider line of troops.' },
+export const abilityIds = {
+  shieldWall: 25986,
+  fireArrows: 48135,
+  multishot: 15739,
+  lastBlast: 32671,
+  sappers: 6360,
+  deadeye: 46105,
+  siegecraft: 55521,
+  reserves: 36287,
 } as const
-export type Ability = keyof typeof abilities
-export const spells = {
-  haste: { contentId: 39246, name: 'Haste', effect: 'Troops run 50% faster.' },
-  aegis: { contentId: 13289, name: 'Aegis', effect: 'Your army takes no damage.' },
-  fury: { contentId: 31964, name: 'Fury', effect: 'Troop attacks deal double damage.' },
+export type Ability = keyof typeof abilityIds
+export const spellIds = {
+  haste: 39246,
+  aegis: 13289,
+  fury: 31964,
 } as const
-export type Spell = keyof typeof spells
+export type Spell = keyof typeof spellIds
 export { cooldown, duration } from './content/battle-rules.ts'
 
 export type Reward =
@@ -180,6 +170,22 @@ export function trainUnit(spec: UnitDefinition, ranks: Ranks) {
 
 function mastered(node: TreeNode): boolean {
   return node.rank === node.limit && node.children.every(mastered)
+}
+
+const siegeRecruitId = { humans: 12834, demons: 32273 } as const
+
+export const siegeUnlockCaptures = 5
+
+export function siegeSpecialist(catalog: UnitCatalog): UnitDefinition | undefined {
+  const entry = catalog.content.get(siegeRecruitId[catalog.race])
+  return entry?.status === 'active' ? entry.unit : undefined
+}
+
+export function siegeRecruit(catalog: UnitCatalog, captures: number, rewards: Rewards): Extract<Reward, { kind: 'unit' }> | undefined {
+  if (captures < siegeUnlockCaptures) return
+  const spec = siegeSpecialist(catalog)
+  if (!spec || rewards.some(reward => reward.kind === 'unit' && reward.troop === spec.slot)) return
+  return { kind: 'unit', troop: spec.slot }
 }
 
 export function victoryPoints(site: Location, owned: ReadonlyMap<number, Location>): number {

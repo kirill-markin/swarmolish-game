@@ -17,3 +17,7 @@ export function canAttack(powers: PowerList): boolean {
 export function actionFrame(power: Power): number {
   return power.impactTick - (power.shape === 'arrow' ? power.flightTicks : 0)
 }
+
+export const siteTactics = {
+  gustTicks: 90, cinderTicks: 120, cinderPace: .4, volleyTicks: 24, chargeTicks: 120,
+} as const

@@ -28,22 +28,22 @@ Capturing the hut gives you two upgrade points. Open **Upgrades** on the map or 
 
 ## How to crack a fortress
 
-Draw outside the defended courtyard. Send infantry across the bridge, or look for a dry flank where they can break through the wall. Engineers open breaches faster, and ranged troops can fire across water through a gate or breach. When the keep falls, the remaining walls come down with it.
+Draw outside the defended courtyard. Send infantry across the bridge, or find a dry flank where they can break through a wooden wall. Bring siege troops for brick and stone. The fifth capture grants your faction’s siege specialist. Ranged troops can fire across water at guards through a gate or breach. When the keep falls, the remaining walls come down with it.
 
 | What you see | What to try |
 | --- | --- |
-| A guard raising his sword | The circle marks where the blow will land. Draw troops on his other side. |
+| A marked sweep in front of a guard | The circle marks where the blow will land. Draw troops on the other side. |
 | A watchtower picking off the front line | Surround it first to clear a safer route to the gate. |
 | A bombard tower shelling the crowd | Draw infantry inside the white ring, too close for the cannon to aim. |
 | Guards coming back or recovering health | Destroy the sites that train replacements. Take out hospitals and any medics to cut off healing. |
 | Guards dealing heavier hits | Destroy the barracks to remove its nearby attack boost. |
-| Guards striking faster or buildings recovering | Take out the arsenal to slow the guards or the workshop to stop repairs. |
+| Double chevrons over a guard or a hammer over a building | Take out the arsenal to end its recovery boost or the workshop to stop repairs. |
 
 ## Build your army between battles
 
 After the capital, each new capture gives you one upgrade point. Bank points for later or spend several before a battle. Each recruit, ability, spell or training rank costs one point. Tap a node to see its effect and prerequisite. One rank opens the next skill. Training skills have up to five ranks, one rank per skill in each purchase.
 
-- **Humans** can start with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire arrows**, train **Quick draw** and learn **Multishot** to set two buildings alight in one volley. Wood burns longest and takes the most fire damage, followed by brick and stone.
+- **Humans** can start with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire Arrows**, train **Quick draw** and learn **Multishot** to set two wooden buildings alight in one volley. Hitting a burning building refreshes its burn on the same cadence.
 - **Demons** can start with **Last blast** so fallen infantry explode, or go straight for **Multishot**. Pair **Forced march** with **Siegecraft** to reach buildings faster and hit them harder.
 - **Spells** affect the whole army for four seconds. Humans can learn **Haste** and then **Aegis** for protection. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
 - **Advanced recruits** include veteran and elite infantry and ranged troops, medics, engineers, fast troops and fliers. Follow the infantry ranks through the greatsword line to unlock **Bridge Bell** or **Gorge Maw**. That recruit path costs eight points from the starter. Greatswords take 10, 15 or 20 seconds to recharge after a summon, depending on rank. Legendary units take 35 seconds. The **Army** picker shows which troops are ready.
@@ -60,6 +60,7 @@ Your campaign is saved in this browser. If a save is in progress, wait for **Cam
 | Switch tools | Tap a slot or press `1`–`9` or `0`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |
 | Open the Army picker | Tap **Army** or press `B` to select any unlocked troop, including those without a numbered slot. |
 | Cast a learned spell | Tap its icon below the gear or press `Q` or `E` according to the icon. |
+| Inspect a matchup | Use **i** on the selected tool, an Army entry or a learned spell. On desktop, right-click a troop icon, visible soldier or building. The handbook pauses the battle and shows stats and tactics. |
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
 | Change shortcuts | Drag an icon to another slot. |
 | Explore the world | Drag, use WASD or the arrows. Zoom with the wheel, pinch or +/−. Press Home to resume a paused battle or fit your kingdom on screen. |

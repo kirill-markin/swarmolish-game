@@ -144,8 +144,6 @@ const startGround = holdGround()
 let preloadAudio = true
 const icon = document.querySelector<HTMLCanvasElement>('#knight')!.getContext('2d')!
 const battleTitle = document.querySelector('#menu-title')!
-const resume = document.querySelector<HTMLButtonElement>('#resume')!
-const resumeLabel = document.querySelector('#resume-label')!
 const withdraw = document.querySelector<HTMLButtonElement>('#withdraw')!
 const replay = document.querySelector<HTMLButtonElement>('#replay')!
 const keeps = document.querySelector('#keeps')!
@@ -609,14 +607,13 @@ function openMenu() {
   const onMap = !campaign.hidden
   menu.classList.toggle('on-map', onMap)
   battleTitle.textContent = onMap ? 'World map' : site.name
-  resumeLabel.textContent = onMap ? 'Close' : 'Resume'
   menu.showModal()
   syncBattlePause()
 }
 
 gear.onclick = openMenu
-resume.onclick = () => menu.close()
 menu.onclose = confirmation.onclose = training.onclose = picker.onclose = syncBattlePause
+if (!('closedBy' in HTMLDialogElement.prototype)) void import('./dialog-dismiss.ts')
 document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
 document.querySelector('#reset')!.addEventListener('click', reset)
 withdraw.onclick = withdrawBattle
@@ -638,9 +635,9 @@ const openingReset = document.querySelector<HTMLButtonElement>('#opening-reset')
 openingReset.hidden = campaignStore?.status !== 'invalid'
 openingReset.onclick = showResetConfirmation
 cancelReset.onclick = () => confirmation.close()
-confirmation.oncancel = event => {
+confirmation.addEventListener('cancel', event => {
   if (confirmReset.disabled) event.preventDefault()
-}
+})
 confirmReset.onclick = async () => {
   if (!campaignStore) {
     resetError.textContent = 'Campaign storage is unavailable. Reload to try again.'
@@ -751,7 +748,6 @@ function render(time: number) {
   requestAnimationFrame(render)
 }
 
-opening.oncancel = event => event.preventDefault()
 opening.onclose = () => {
   if (error.parentElement === opening) document.body.append(error)
 }

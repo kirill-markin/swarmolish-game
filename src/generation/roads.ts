@@ -14,27 +14,27 @@ export function along({ a, b, via }: Road, t: number) {
 export const ridge = .48
 export const shore = -.46
 
-export function bridgeSpans(road: Road, river: (x: number, y: number) => number) {
-  const spans: Point[][] = []
-  let span: Point[] = []
+export function roadSurface(road: Road, river: (x: number, y: number) => number) {
+  const points = Array.from({ length: 65 }, (_, i) => along(road, i / 64))
+  const bridges: Point[][] = [], ground: Point[][] = []
+  let start = 0, bank = 0
   let wet = false
-  for (let i = 0; i <= 64; i++) {
-    const point = along(road, i / 64)
-    const depth = river(point.x, point.y)
-    if (depth >= -3) {
-      if (!span.length) span.push(along(road, (i - 1) / 64))
-      span.push(point)
-      wet ||= depth > 0
-    } else if (span.length) {
+  for (let i = 1; i < points.length; i++) {
+    const { x, y } = points[i]
+    const depth = river(x, y)
+    if (depth >= -5) wet ||= depth > 0
+    else {
       if (wet) {
-        span.push(point)
-        spans.push(span)
+        ground.push(points.slice(start, bank + 1))
+        bridges.push(points.slice(bank, i + 1))
+        start = i
       }
-      span = []
+      bank = i
       wet = false
     }
   }
-  return spans
+  ground.push(points.slice(start))
+  return { bridges, ground }
 }
 
 function survey(a: Location, b: Location, height: (x: number, y: number) => number, river: (x: number, y: number) => number) {

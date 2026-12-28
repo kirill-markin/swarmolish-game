@@ -31,6 +31,6 @@ export const races = {
 
 export function workerJob(race: Race): string {
   return race === 'humans'
-    ? 'Draw on opposite sides of a target. A Peasant doubles its damage when an ally is in reach on the far side.'
+    ? 'With an ally in reach on the far side, a Peasant doubles damage to troops and deals 50% more damage to wooden buildings.'
     : 'Slip into narrow gaps and chip away with quick claws.'
 }

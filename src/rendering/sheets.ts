@@ -6,16 +6,27 @@ import { LoadError } from '../lazy.ts'
 // The first sheet is the human one with only the sprites for the opening battle and the interface.
 const urls = { first, humans, demons }
 export type SheetName = keyof typeof urls
+
+declare global {
+  // The first sheet, which index.html requests before this script arrives.
+  interface Window { firstSheet?: Promise<Response> }
+}
+
 const sheets = new Map<SheetName, Promise<ImageBitmap>>()
+
+function download(name: SheetName): Promise<Response> {
+  const started = name === 'first' ? window.firstSheet : undefined
+  // Another attempt needs a new request.
+  if (started) window.firstSheet = undefined
+  return started ?? fetch(urls[name])
+}
 
 async function decode(name: SheetName): Promise<ImageBitmap> {
   const url = urls[name]
   try {
-    const response = await fetch(url)
+    const response = await download(name)
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    // On a slow connection Chrome fails response.blob() when the preload in index.html is still downloading.
-    const image = new Blob([await response.arrayBuffer()], { type: 'image/webp' })
-    return await createImageBitmap(image, { premultiplyAlpha: 'premultiply' })
+    return await createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' })
   } catch (cause) {
     const reason = cause instanceof Error ? cause.message : String(cause)
     throw new LoadError(`Cannot load the ${name} sprites from ${url}: ${reason}. Check your connection and try again.`, { cause })

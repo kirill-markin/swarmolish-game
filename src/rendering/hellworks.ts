@@ -55,7 +55,7 @@ export function hellworks(kind: BuildingKind, source: HTMLCanvasElement) {
   ctx.drawImage(source, -site.x, -site.y)
   basalt(ctx, 0, 0, site.width, site.height)
   function horns(x: number, y: number, spread: number, height: number) {
-    for (const side of [-1, 1]) horn(tile, x + spread * side, y, side, height)
+    for (const side of [-1, 1]) horn(tile, x + spread * side, y, side, 0, height)
   }
   switch (kind) {
     case 'hut':
@@ -115,7 +115,7 @@ export function hellworks(kind: BuildingKind, source: HTMLCanvasElement) {
       furnace(tile, -24, 9, 8)
       break
     case 'arsenal':
-      for (const x of [-32, -21, 1, 12]) horn(tile, x, -31, Math.sign(x + 10), 18)
+      for (const x of [-32, -21, 1, 12]) horn(tile, x, -31, Math.sign(x + 10), 0, 18)
       for (const s of [-1, 1]) {
         line(-13, -7, -13 + s * 6, -2, gold, 2)
         box(-13 + s * 6, -2, 2, 4, '#ff5125')

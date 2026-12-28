@@ -122,7 +122,7 @@ export type Hall = {
   roof: readonly [lit: Material, shaded: Material]
   trim: string
 }
-const drop = (width: number) => width / 6
+export const drop = (width: number) => width / 6
 
 // Center the footprint on the site.
 export function corner(width: number, depth: number) {

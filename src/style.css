@@ -367,20 +367,6 @@ h2 { font-size: 56px; }
   display: grid;
   gap: 10px;
 }
-#spells button { width: 48px; height: 48px; position: relative; }
-#spells span {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  background: #201d2b;
-  padding: 0 4px;
-  color: #ffda75;
-  font-size: 19px;
-}
-#spells button:disabled { cursor: default; transform: none; }
-#spells button:disabled:not(.active) svg { opacity: .4; }
-#spells .active { background: #195451; border-color: #79ffca; box-shadow: 0 0 12px #61ffdd; }
-
 body { --map-edge: clamp(12px, 2vw, 26px); }
 #campaign {
   --edge: var(--map-edge);

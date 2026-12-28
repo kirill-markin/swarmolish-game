@@ -1,6 +1,8 @@
 import { emblem } from '../emblems.ts'
-import { cooldown, duration, spells, type Spell } from '../progression.ts'
+import { cooldown, duration, type Spell } from '../progression.ts'
+import { spells } from '../progression-labels.ts'
 import { stepMs, type GameSnapshot } from '../world.ts'
+import './spells.css'
 
 const keys = ['Q', 'E']
 

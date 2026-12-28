@@ -3,9 +3,10 @@ import { unit, unitFor, unitOrder, type UnitId } from './content/units.ts'
 import type { Location } from './generation/campaign.ts'
 import { emblem } from './emblems.ts'
 import {
-  abilities, armyFor, cooldown, duration, plans, prepareArmy, rewardKey, spells, upgradeCost, upgrades,
+  abilities, armyFor, cooldown, duration, plans, prepareArmy, rewardKey, upgradeCost,
   type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
+import { spells, upgrades } from './progression-labels.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
 import './victory.css'
 

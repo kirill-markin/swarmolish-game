@@ -48,7 +48,7 @@ export type UnitDefinition = UnitProgression & UnitVariant
 
 export function wallAttack(spec: Pick<UnitDefinition, 'movement' | 'powers'>) {
   const power = spec.powers[0]
-  return power.shape === 'single' && spec.movement.kind !== 'flight' ? power : undefined
+  return power.shape === 'single' && power.wallDamage > 0 && spec.movement.kind !== 'flight' ? power : undefined
 }
 
 function defineUnit<const Human extends UnitVariant, const Demon extends UnitVariant>(
@@ -252,7 +252,7 @@ const units = {
       name: 'Horn Squire',
       appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight },
       body: { radius: guardRadius, speed: 1.05, armor: 'armored', maxHp: 760 }, movement: ground,
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 26, damage: 80, ticks: 54, impactTick: 21 }],
+      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 29, damage: 80, ticks: 54, impactTick: 21 }],
     },
   }),
   [unit.greatswordVeteran]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 2, unlockRank: 13, previousRank: unit.greatsword, spawnCooldownTicks: 450 }, {
@@ -266,7 +266,7 @@ const units = {
       name: 'Hellguard',
       appearance: { kind: 'hellguard', tier: 1, height: 58 },
       body: { radius: guardRadius, speed: 1.15, armor: 'armored', maxHp: 1080 }, movement: ground,
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 29, damage: 111, ticks: 47, impactTick: 21 }],
+      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 17, areaRadius: 26, offset: 38, counter: 2, damage: 62, ticks: 47, impactTick: 16 }],
     },
   }),
   [unit.greatswordElite]: /* @__PURE__ */ defineUnit({ line: 'greatsword', rank: 3, unlockRank: 14, previousRank: unit.greatswordVeteran, spawnCooldownTicks: 600 }, {
@@ -277,10 +277,10 @@ const units = {
       powers: [{ shape: 'single', profile: 'breaker', trigger: 17, damage: 144, wallDamage: 0, ticks: 42, impactTick: 14 }],
     },
     demons: {
-      name: 'Pit sovereign',
+      name: 'Pit Sovereign',
       appearance: { kind: 'sovereign', tier: 2, height: 48 },
       body: { radius: guardRadius, speed: 1.25, armor: 'armored', maxHp: 1380 }, movement: ground,
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 32, damage: 147, ticks: 42, impactTick: 21 }],
+      powers: [{ shape: 'single', profile: 'duel', trigger: 13, damage: 120, wallDamage: 0, ticks: 64, impactTick: 30 }],
     },
   }),
   [unit.legendary]: /* @__PURE__ */ defineUnit({ line: 'legendary', rank: 1, unlockRank: 15, previousRank: null, spawnCooldownTicks: 1050 }, {

@@ -162,10 +162,14 @@ export type ImpactCounts = {
 }
 
 export type Tool = UnitId | 'eraser'
-export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'resume' } | { type: 'pause', request?: number } | Recycle | { type: 'load', sessionId: number, level: Level, paused?: boolean }
+export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool } | { type: 'stop' | 'resume' } | { type: 'pause', request?: number, troop?: number } | Recycle | { type: 'load', sessionId: number, level: Level, paused?: boolean }
+export type InspectedTroop = Readonly<{ tool: UnitId, hp: number, airborne: boolean }>
+
 export type GameSnapshot = Snapshot & {
   sessionId: number
   pauseRequest?: number
+  inspectedTroop?: InspectedTroop
+  troopIds?: Int32Array // Battle-local identities in packed troop order.
   impacts: Readonly<ImpactCounts>
   castAt: Readonly<Partial<Record<Spell, number>>>
   spawnReadyAt?: Readonly<Partial<Record<UnitId, number>>>

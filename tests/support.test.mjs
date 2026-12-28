@@ -4,7 +4,7 @@ import { bombard } from '../src/content/bombard.ts'
 import { bolt, outposts, siteTactics, strongholds } from '../src/content/buildings.ts'
 import { faction, guard, resolveGuard, settlementUnit, troop } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
-import { duration } from '../src/progression.ts'
+import { abilities, duration } from '../src/progression.ts'
 import { barracksDoor, reserveTicks } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createSiteTactics } from '../src/simulation/site-tactics.ts'
@@ -134,6 +134,33 @@ test('a field cauldron slows ground troops only on the marked entry flank, while
   assert.deepEqual(marked, [{ kind: 'cinders', site: 0, point: { x: -22, y: 0 }, until: 26 + siteTactics.cinderTicks }])
   assert.ok(Math.abs(cauldronNear - nestNear * siteTactics.cinderPace) < 0.001)
   assert.equal(cauldronFar, nestFar)
+})
+
+test('the first burn pulse marks the ignition flank even after a refresh from the opposite side', () => {
+  const { interval, damage } = abilities.fireArrows
+  const cauldron = { kind: 'mill', x: 0, y: 0, maxHp: 640, material: 'wood' }
+  for (const side of [-1, 1]) {
+    const horde = createHorde({ ...field, race: 'demons', playerRace: 'humans', towers: [cauldron],
+      abilities: new Set(['fireArrows']), roster: [unit.archer],
+    }, 1)
+    horde.spawn({ x: side * 65, y: 0 })
+    advance(horde, 5)
+    horde.spawn({ x: -side * 65, y: 0 })
+    let ignition = horde.snapshot()
+    while (!ignition.burning[0] && ignition.tick < 30) ignition = advance(horde, 1)
+    assert.ok(ignition.burning[0])
+    assert.equal(ignition.hp[0], cauldron.maxHp)
+    assert.deepEqual(ignition.siteEffects, [])
+    const refreshed = advance(horde, 7)
+    assert.ok(refreshed.burning[0] > ignition.burning[0] - 7)
+    assert.equal(refreshed.hp[0], cauldron.maxHp)
+    const pulse = advance(horde, interval - 7)
+    assert.deepEqual(pulse.damage.map(({ kind, amount }) => [kind, amount]), [['fire', damage]])
+    assert.deepEqual(pulse.siteEffects, [{
+      kind: 'cinders', site: 0, until: ignition.tick + interval + siteTactics.cinderTicks,
+      point: { x: side * outposts.mill.radius, y: 0 },
+    }])
+  }
 })
 
 test('a sweep marks the near flank of a field cauldron and leaves its opposite flank open', () => {

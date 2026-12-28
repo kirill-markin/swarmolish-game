@@ -47,10 +47,10 @@ test('field picking uses the renderer’s actor order and samples through a near
       19, 20, 4, 0, 3, 3, 30, 1,
     ]),
     rows, links: Int32Array.of(-1, 0),
-    actorTargets: Int32Array.of(-1, unit.worker + 1), siteTargets: new Int32Array(),
+    actorTargets: Int32Array.of(-1, 287), siteTargets: new Int32Array(),
   }
   assert.deepEqual(inspectField(19, 21, frame, margin, opaque), { kind: 'defender', index: 0 })
-  assert.deepEqual(inspectField(20, 21, frame, margin, opaque), { kind: 'tool', tool: unit.worker })
+  assert.deepEqual(inspectField(20, 21, frame, margin, opaque), { kind: 'troop', id: 287 })
   rows[margin + 31] = 0
   frame.links[1] = -1
   frame.staged[6] = 31

@@ -48,11 +48,11 @@ const jobs = {
   ],
   [unit.greatswordVeteran]: [
     'A mounted sweep reaches farther ahead. It hits harder against troops already attacking when the blow lands.',
-    'A wide forward sweep and shorter recovery than the Horn Squire keep pressure on a packed line.',
+    'Send a Hellguard into an active fight. Its narrow, longer-reaching sweep deals double damage to troops already attacking when it lands.',
   ],
   [unit.greatswordElite]: [
     'Flies over the line to strike one target, then lands during recovery if there is room. Ordinary bows hit its light body at full strength.',
-    'A low, armored brute with a broad ground sweep that can catch several ranks inside the marked circle.',
+    'Commit a Pit Sovereign against a grounded armored target. Its slow strike hits one enemy, dealing triple the damage it deals to light troops. It cannot breach walls.',
   ],
   [unit.legendary]: [
     'Rams through masonry and briefly suppresses new garrison shots. It can interrupt a grounded enemy’s windup even when armor blocks all damage.',

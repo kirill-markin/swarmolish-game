@@ -282,13 +282,13 @@ function battleBlocked() {
   return battleUnavailable() || picker.open
 }
 
-function pauseBattle(request: number | undefined) {
+function pauseBattle(request: number | undefined, troop?: number) {
   if (!workerPaused) {
     workerPaused = true
     stop()
     audio.stop()
   }
-  send({ type: 'pause', request })
+  send({ type: 'pause', request, troop })
 }
 
 function syncBattlePause() {
@@ -312,7 +312,7 @@ function openHandbook(subject: HandbookSubject) {
   handbookStatus.textContent = 'Loading entry…'
   const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
   handbook.showModal()
-  pauseBattle(request)
+  pauseBattle(request, subject.kind === 'troop' ? subject.id : undefined)
 
   const stillOpen = () => handbook.open && sessionId === battle && handbookRequest === request
   void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook, contextualDamageRows }, snapshot]) => {

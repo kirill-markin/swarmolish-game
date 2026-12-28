@@ -5,7 +5,9 @@ import { faction, settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { enclose, span } from '../src/fort.ts'
 import { abilities } from '../src/progression.ts'
+import { ringFrame, ringRow } from '../src/rendering/effects.ts'
 import { drawDamageNumbers } from '../src/rendering/numbers.ts'
+import { unitAnimationFrame } from '../src/rendering/unit-sheet.ts'
 import { createGrid } from '../src/simulation/grid.ts'
 import { advanceGuards, createGuards } from '../src/simulation/guards.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -97,6 +99,7 @@ test('boosted melee, plain bows and sweeps retain exact structural immunities', 
     const troops = [[unit.worker, race === 'humans' ? 6 : 3], [unit.infantry, 12], [unit.archer, 0],
       [unit.greatsword, race === 'humans' ? 54 : 60]]
     if (race === 'humans') troops.push([unit.greatswordElite, 120])
+    else troops.push([unit.greatswordVeteran, 47], [unit.greatswordElite, 36])
     for (const material of ['wood', 'brick', 'stone']) {
       const structure = { x: 0, y: 0, kind: 'hut', material, maxHp: 120 }
       for (const [id, woodDamage] of troops) {
@@ -318,6 +321,66 @@ test('a Knight sweeps farther ahead and counters troops already attacking on eit
   spawn(horde, unit.greatsword, 28)
   const hit = until(horde, slash.ticks, frame => frame.damage.some(hit => hit.kind === 'incoming'))
   assert.equal(hit.damage[0].amount, Math.round(slash.damage * slash.counter / 2))
+})
+
+test('Horn Squires sweep packed troops while Hellguards reward catching an attack in progress', () => {
+  const bell = settlementUnit('humans', unit.legendary)
+  const medic = settlementUnit('humans', unit.medic)
+  for (const [id, engaged, loss] of [[unit.greatsword, true, 80], [unit.greatswordVeteran, false, 62], [unit.greatswordVeteran, true, 124]]) {
+    const guards = [
+      { x: 35, y: 0, creature: { ...bell, body: { ...bell.body, maxHp: 200 },
+        behavior: engaged ? bell.behavior : { ...bell.behavior, aggro: 0, leash: 0 } } },
+      { x: 14, y: 25, creature: { ...medic, behavior: { ...medic.behavior, aggro: 0, leash: 0 } } },
+    ]
+    const horde = createHorde({ ...flat, playerRace: 'demons', guards }, 1)
+    spawn(horde, id, 0)
+    const hit = until(horde, 30, frame => frame.hits > 0)
+    const [attack] = hit.unitSpecs.player[id].powers
+    assert.equal(hit.guards[0].hp, 200 - loss)
+    assert.equal(hit.guards[1].hp, id === unit.greatsword ? 0 : medic.body.maxHp)
+    assert.equal(hit.data[4], attack.impactTick)
+    assert.equal(ringFrame(hit.data[4], attack), 3)
+    assert.ok(ringRow(attack.areaRadius) > 0)
+  }
+
+  const id = unit.greatswordVeteran
+  const hellguard = settlementUnit('demons', id)
+  const horde = createHorde({ ...flat, race: 'demons', guards: [{ x: 0, y: 0, creature: hellguard }] }, 1)
+  spawn(horde, unit.greatsword, 36)
+  const hit = until(horde, 20, frame => frame.damage.some(hit => hit.kind === 'incoming'))
+  assert.deepEqual(hit.damage.map(hit => hit.amount), [62])
+  assert.equal(ringFrame(hit.guards[0].attackTick, hellguard.powers[0]), 3)
+  assert.equal(unitAnimationFrame(id, hit.guards[0], hellguard.powers[0], hit.tick), 6)
+})
+
+test('Pit Sovereigns time a single armor-breaking contact for both armies', () => {
+  const id = unit.greatswordElite
+  const sovereign = settlementUnit('demons', id)
+  for (const [target, loss] of [[unit.fast, 60], [unit.greatsword, 180]]) {
+    const foe = settlementUnit('humans', target)
+    const neighbor = settlementUnit('humans', unit.medic)
+    const guards = [
+      { x: 35, y: 0, creature: { ...foe, behavior: { ...foe.behavior, aggro: 0, leash: 0 } } },
+      { x: 20, y: 25, creature: { ...neighbor, behavior: { ...neighbor.behavior, aggro: 0, leash: 0 } } },
+    ]
+    const horde = createHorde({ ...flat, playerRace: 'demons', guards }, 1)
+    spawn(horde, id, 0)
+    const before = advance(horde, 30)
+    assert.equal(before.hits, 0)
+    const hit = advance(horde, 1)
+    assert.deepEqual(hit.damage.map(h => [h.amount, h.flash]), [[loss, faction.player]])
+    assert.equal(hit.guards[1].hp, neighbor.body.maxHp)
+    assert.equal(hit.effects.some(effect => effect.kind === 'expose'), false)
+    const state = { x: hit.data[0], y: hit.data[1], attackTick: hit.data[4], runPhase: hit.data[3], idleTicks: 0 }
+    assert.equal(unitAnimationFrame(id, state, sovereign.powers[0], hit.tick), 6)
+
+    const defense = createHorde({ ...flat, race: 'demons', guards: [{ x: 0, y: 0, creature: sovereign }] }, 1)
+    spawn(defense, target, 35)
+    spawn(defense, unit.medic, 20, 25)
+    const counter = until(defense, 33, frame => frame.damage.some(hit => hit.kind === 'incoming'))
+    assert.deepEqual(counter.damage.filter(h => h.kind === 'incoming').map(h => [h.amount, h.flash]), [[loss, faction.enemy]])
+    assert.equal(unitAnimationFrame(id, counter.guards[0], sovereign.powers[0], counter.tick), 6)
+  }
 })
 
 test('Archangels on both sides strike above ground units and only land with an open footprint', () => {

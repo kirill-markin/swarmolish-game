@@ -632,35 +632,62 @@ test('the worker delivers victory and a paused reset with all three buffers in f
   assert.ok(new Float32Array(resumed.data.buffer).every(value => value === 0))
 })
 
-test('a live Archangel resumes the same airborne windup after pausing the worker', { timeout: 5000 }, async t => {
+test('a handbook pause finds the same wounded airborne troop after its packed slot moves', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
+  const medic = settlementUnit('humans', unit.medic)
   const level = {
-    ...flat, playerRace: 'humans', buildings: [], roster: [unit.greatswordElite],
-    guards: [{ x: 29, y: 0, creature: settlementUnit('humans', unit.medic) }],
+    ...flat, playerRace: 'humans', roster: [unit.worker, unit.greatswordElite],
+    buildings: [{ x: 100, y: 70, kind: 'hut', maxHp: 1000, garrison: { range: 200, reloadTicks: 3, shots: 1 } }],
+    guards: [{ x: 40, y: 0, creature: { ...medic, body: { ...medic.body, maxHp: 350 },
+      behavior: { ...medic.behavior, aggro: 0, leash: 0 },
+    } }],
+  }
+  async function brush(tool, x, y) {
+    worker.postMessage({ type: 'select', tool })
+    worker.postMessage({ type: 'down', x, y })
+    worker.postMessage({ type: 'stop' })
+    return next()
   }
   worker.postMessage({ type: 'load', sessionId: 9, level })
   recycle(await next())
-  worker.postMessage({ type: 'down', x: 0, y: 0 })
-  worker.postMessage({ type: 'stop' })
-  recycle(await next())
+  recycle(await brush(unit.worker, -210, 110))
+  const visible = await brush(unit.greatswordElite, 0, 0)
+  const [removed, angel] = visible.troopIds
+  assert.equal(visible.troopIds.buffer, visible.data.buffer)
+  recycle(visible)
+
+  recycle(await brush('eraser', -210, 110))
+  const replacement = await brush(unit.worker, -210, 110)
+  assert.equal(replacement.troopIds[0], angel)
+  assert.notEqual(replacement.troopIds[1], removed)
+  recycle(replacement)
+
+  for (let t = 0; t < 16; t++) worker.postMessage({ type: 'tick' })
+  worker.postMessage({ type: 'pause', request: 1, troop: angel })
   worker.postMessage({ type: 'tick' })
-  const airborne = await next()
-  assert.deepEqual(airborne.airborne, [0])
-  const swing = airborne.data[4]
-  recycle(airborne)
-  worker.postMessage({ type: 'pause', request: 1 })
-  worker.postMessage({ type: 'tick' })
+  for (let t = 0; t < 3; t++) recycle(await next())
   const paused = await next()
-  assert.equal(paused.tick, airborne.tick)
-  assert.equal(paused.data[4], swing)
+  assert.equal(paused.pauseRequest, 1)
+  assert.equal(paused.tick, 16)
   assert.deepEqual(paused.airborne, [0])
+  assert.deepEqual(paused.inspectedTroop, { tool: unit.greatswordElite, hp: 712, airborne: true })
+  const swing = paused.data[4]
   recycle(paused)
+
+  worker.postMessage({ type: 'pause', request: 2, troop: removed })
+  const missing = await next()
+  assert.equal(missing.pauseRequest, 2)
+  assert.equal(missing.tick, 16)
+  assert.equal(missing.inspectedTroop, undefined)
+  recycle(missing)
+
   worker.postMessage({ type: 'resume' })
   worker.postMessage({ type: 'tick' })
   const resumed = await next()
-  assert.equal(resumed.tick, airborne.tick + 1)
+  assert.equal(resumed.tick, 17)
   assert.equal(resumed.data[4], swing + 1)
   assert.deepEqual(resumed.airborne, [0])
+  assert.equal(resumed.inspectedTroop, undefined)
 })
 
 test('handbook pauses confirm the latest requested frame with queued ticks and a preceding cast', { timeout: 5000 }, async t => {

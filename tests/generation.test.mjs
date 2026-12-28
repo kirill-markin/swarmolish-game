@@ -121,11 +121,16 @@ test('changing occupants keeps terrain and sites fixed, changing land keeps the 
   assert.ok(knight.powers[0].offset > knight.powers[0].areaRadius)
   assert.equal(squire.movement.kind, 'ground')
   const [sovereign, hellguard, hornSquire] = demons.guards.map(g => g.creature)
-  for (const [strong, weak] of [[sovereign, hellguard], [hellguard, hornSquire]]) {
-    assert.ok(strong.body.speed > weak.body.speed)
-    assert.ok(strong.powers[0].ticks < weak.powers[0].ticks)
-    assert.ok(strong.powers[0].areaRadius > weak.powers[0].areaRadius)
-  }
+  const [duel, counter, sweep] = [sovereign, hellguard, hornSquire].map(unit => unit.powers[0])
+  assert.equal(sweep.shape, 'forwardCircle')
+  assert.equal(sweep.counter, undefined)
+  assert.equal(counter.shape, 'forwardCircle')
+  assert.equal(counter.counter, 2)
+  assert.ok(counter.offset > sweep.areaRadius)
+  assert.equal(duel.shape, 'single')
+  assert.equal(duel.profile, 'duel')
+  assert.ok(duel.impactTick > sweep.impactTick)
+  assert.equal(duel.wallDamage, 0)
 })
 
 test('generated bridges and dry flanks accept infantry', () => {

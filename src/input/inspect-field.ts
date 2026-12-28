@@ -1,7 +1,5 @@
-import type { UnitId } from '../content/units.ts'
-
 export type FieldSubject =
-  | { kind: 'tool', tool: UnitId }
+  | { kind: 'troop', id: number }
   | { kind: 'defender', index: number }
   | { kind: 'site', index: number }
 
@@ -35,7 +33,7 @@ export function inspectField(x: number, y: number, frame: FieldFrame, depthMargi
     for (let i = rows[row]; i !== -1; i = links[i]) {
       const target = actorTargets[i]
       if (target && covers(staged, i * 8, opaque)) {
-        return target > 0 ? { kind: 'tool', tool: (target - 1) as UnitId } : { kind: 'defender', index: -target - 1 }
+        return target > 0 ? { kind: 'troop', id: target } : { kind: 'defender', index: -target - 1 }
       }
     }
   }

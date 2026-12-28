@@ -4,8 +4,6 @@ import { biomeId } from '../src/content/biomes.ts'
 import { ground } from '../src/content/ground.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit } from '../src/content/units.ts'
-import { battleBearings, createKingdom } from '../src/generation/campaign.ts'
-import { battlefield } from '../src/generation/level.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
@@ -15,12 +13,10 @@ import { radius, recruitDoor, siteSpec, towerSpec } from '../src/world.ts'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
-test('campaign entries connect to the gate and local paths reach clear recruit doors', () => {
-  const world = createKingdom(42, 1)
-  const outer = [world.trail[2], world.trail[4], world.at(-19, 15), world.at(25, 34)].map(site => {
-    const level = battlefield(world, site)
-    assert.deepEqual(level, battlefield(world, site))
-    return { level, bearings: battleBearings(world, site) }
+test('battle entries connect to the gate and local paths reach clear recruit doors', () => {
+  const outer = [3, 5, 19, 34].map(number => {
+    const bearings = [{ x: 1, y: .4 }, { x: -.6, y: -1 }]
+    return { level: generateLevel(42, number, { race: 'humans', biome: biomeId.grassland, bearings }), bearings }
   })
   const lateBearings = [{ x: 1, y: 1 }, { x: .001, y: -1 }, { x: -1, y: 1 }, { x: -1, y: -1 }, { x: .01, y: 1 }, { x: 1, y: -1 }]
   const late = generateLevel(16, 99999, { race: 'demons', biome: biomeId.inferno, bearings: lateBearings })

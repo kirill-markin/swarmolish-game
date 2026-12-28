@@ -27,7 +27,7 @@ const fieldPalettes = {
   },
 }
 
-function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof liquidPainters.water) {
+export function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof liquidPainters.water) {
   const row = (y: number) => Math.round(cy + y * projection)
   const channels = moat.water.map(({ left, right, top, bottom }) => ({
     x: cx + left, y: row(top), width: right - left, height: row(bottom) - row(top),

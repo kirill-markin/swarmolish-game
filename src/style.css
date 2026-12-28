@@ -138,9 +138,9 @@ h2 { font-size: 56px; }
 #reset svg { width: .8em; }
 #battlefield { text-align: center; margin-top: 6px; color: #ffda75; }
 #defenders { text-align: center; margin-top: 5px; }
-#menu.on-map :is(#battlefield, #defenders, .stats, #reset),
+#menu.on-map :is(#explore, #battlefield, #defenders, .stats, #reset),
 #menu.on-map:not(.unavailable-arena) #withdraw { display: none; }
-#withdraw, #reset-progress { margin-top: 14px; width: 100%; }
+#explore, #withdraw, #reset-progress { margin-top: 14px; width: 100%; }
 #reset-progress, #confirm-reset { color: #ffb1a4; }
 #reset-confirmation p { margin: 14px 0; }
 #reset-confirmation .menu-actions { grid-template-columns: 1fr 2fr; }
@@ -390,7 +390,7 @@ body { --map-edge: clamp(12px, 2vw, 26px); }
   position: fixed;
   inset: 0;
   z-index: 2;
-  background: #527846;
+  background: #193d58;
   font-size: clamp(20px, 2vw, 28px);
   line-height: 1;
   isolation: isolate;
@@ -494,3 +494,6 @@ body:has(#campaign:not([hidden])) #save-status {
 #army-list small { margin-left: auto; text-align: right; letter-spacing: 0; }
 #army-list [aria-pressed="true"] { border-color: #ffda75; background: #684035; }
 :is(#brush-slots, #army-list) .cooling canvas { opacity: .48; }
+
+body:has(#campaign:not([hidden])) :is(#brushes, #hint),
+body:has(#campaign.locked:not([hidden])) header #upgrades { display: none; }

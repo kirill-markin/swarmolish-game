@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { campaignCodec, catalogVersion, createCampaignCodec, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
 import { assertCampaignReset, CampaignConflict, freshCampaign } from '../src/campaign-save.ts'
-import { createKingdom } from '../src/generation/campaign.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
 import { defineUnitCatalogs, unit, unitCatalogs } from '../src/content/units.ts'
 import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
@@ -111,8 +110,7 @@ test('published v3 grids and regions migrate to v4 with the same campaign identi
       ...midgame, layout, owned: raw.owned, lastVictory: village, battle: town,
       playerColor: raw.playerColor, rewards: [10863, 15602, 25633],
     })
-    const world = createKingdom(campaign.seed, campaign.layout)
-    assert.deepEqual(world.at(campaign.battle.col, campaign.battle.row), world.trail[2])
+    assert.deepEqual(campaign.battle, town)
     assert.equal(campaign.openingMilestone, openingMilestones.expeditionAvailable)
   }
 
@@ -124,7 +122,7 @@ test('published v3 grids and regions migrate to v4 with the same campaign identi
 
 test('v3 and v4 require a supported layout while v1 and v2 retain the legacy grid', () => {
   const raw = { ...publishedV3, owned: [capital, village], lastVictory: village, battle: nextSite }
-  for (const layout of [undefined, null, 0, '2', 3, NaN]) {
+  for (const layout of [undefined, null, 0, '2', 4, NaN]) {
     assert.throws(() => campaignCodec.decode(normalizeLegacyCampaign({ ...raw, layout })), /invalid layout/)
     assert.throws(() => campaignCodec.decode({ ...midgame, layout }), /invalid layout/)
   }
@@ -134,7 +132,7 @@ test('v3 and v4 require a supported layout while v1 and v2 retain the legacy gri
   }
   const { canonical } = reopen(campaignCodec.encode({ ...freshCampaign(midgame.seed, false), runId: midgame.runId, revision: 0 }), campaignCodec)
   assert.equal(canonical.version, 4)
-  assert.equal(canonical.layout, 2)
+  assert.equal(canonical.layout, 3)
   assert.equal(canonical.race, null)
 })
 

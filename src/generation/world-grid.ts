@@ -1,0 +1,91 @@
+import { distanceToSegmentSquared } from '../terrain.ts'
+import type { Point } from '../world.ts'
+
+export const worldStep = 384
+export const worldCols = 384
+export const worldRows = 240
+export const worldWidth = worldCols * worldStep
+export const worldHeight = worldRows * worldStep
+
+export const gridPoint = (i: number): Point => ({
+  x: (i % worldCols + .5) * worldStep - worldWidth / 2,
+  y: (Math.floor(i / worldCols) + .5) * worldStep - worldHeight / 2,
+})
+
+export function gridIndex(x: number, y: number) {
+  const col = Math.floor((x + worldWidth / 2) / worldStep)
+  const row = Math.floor((y + worldHeight / 2) / worldStep)
+  return col < 0 || col >= worldCols || row < 0 || row >= worldRows ? -1 : row * worldCols + col
+}
+
+const directions = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
+
+export function gridNeighbors(i: number, visit: (next: number, distance: number) => void) {
+  const x = i % worldCols, y = Math.floor(i / worldCols)
+  for (const [dx, dy] of directions) {
+    const col = x + dx, row = y + dy
+    if (col >= 0 && col < worldCols && row >= 0 && row < worldRows) visit(row * worldCols + col, dx && dy ? Math.SQRT2 : 1)
+  }
+}
+
+export function minQueue() {
+  const heap: { index: number, score: number }[] = []
+  function push(index: number, score: number) {
+    let i = heap.length
+    const node = { index, score }
+    heap.push(node)
+    while (i > 0) {
+      const parent = Math.floor((i - 1) / 2)
+      if (heap[parent].score <= score) break
+      heap[i] = heap[parent]
+      i = parent
+    }
+    heap[i] = node
+  }
+  function pop() {
+    const result = heap[0]
+    const last = heap.pop()!
+    if (!heap.length) return result
+    let i = 0
+    while (2 * i + 1 < heap.length) {
+      const left = 2 * i + 1, right = left + 1
+      const child = right < heap.length && heap[right].score < heap[left].score ? right : left
+      if (heap[child].score >= last.score) break
+      heap[i] = heap[child]
+      i = child
+    }
+    heap[i] = last
+    return result
+  }
+  return { push, pop, get size() { return heap.length } }
+}
+
+export type Segment = { a: Point, b: Point, radius: number }
+const stride = 16384
+const key = (x: number, y: number) => x + y * stride
+
+export function segmentIndex<T extends Segment>(pieces: readonly T[], apron: number, bucketSize = worldStep) {
+  const bucket = (n: number) => Math.floor(n / bucketSize)
+  const buckets = new Map<number, T[]>()
+  const empty: T[] = []
+  for (const piece of pieces) {
+    const pad = piece.radius + apron
+    const { a, b } = piece
+    for (let y = bucket(Math.min(a.y, b.y) - pad); y <= bucket(Math.max(a.y, b.y) + pad); y++) {
+      for (let x = bucket(Math.min(a.x, b.x) - pad); x <= bucket(Math.max(a.x, b.x) + pad); x++) {
+        const id = key(x, y)
+        const list = buckets.get(id)
+        if (list) list.push(piece)
+        else buckets.set(id, [piece])
+      }
+    }
+  }
+  return (x: number, y: number): readonly T[] => buckets.get(key(bucket(x), bucket(y))) ?? empty
+}
+
+export function segmentDepth(x: number, y: number, segments: readonly Segment[]) {
+  let nearest = -Infinity
+  const p = { x, y }
+  for (const { a, b, radius } of segments) nearest = Math.max(nearest, radius - Math.sqrt(distanceToSegmentSquared(p, a, b)))
+  return nearest
+}

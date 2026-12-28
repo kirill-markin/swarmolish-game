@@ -1,9 +1,10 @@
+import type { Material } from '../content/buildings.ts'
 import type { Race } from '../content/races.ts'
 import { hellworks } from './hellworks.ts'
 import { bombard } from '../content/bombard.ts'
 import { projection } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
-import { breakTop, crack, paintDamage, paintTowerCollapse, stones, towerDamageX, towerFrames } from './damage.ts'
+import { breakTop, crack, paintDamage, paintTowerCollapse, stones, towerFrames } from './damage.ts'
 import { battlement, gold, ink, light, roundTower, type Brush } from './masonry.ts'
 import { pixels } from './pixels.ts'
 
@@ -34,11 +35,11 @@ function mortar({ box, oval }: Brush) {
   oval(-1, -57, 4, 1, '#ff9226')
 }
 
-function bombardTower() {
+function bombardTower(material: Material) {
   const tile = pixels(144, 152)
   const { ctx, oval, box } = tile
   ctx.translate(72, 115)
-  roundTower(tile, 0, -41, 18, 40)
+  roundTower(tile, 0, -41, 18, 40, material)
   for (let x = -7; x <= 7; x++) {
     const top = -29 + Math.round(x / 6)
     box(x, top, 1, 31 - Math.abs(x), ink)
@@ -74,13 +75,14 @@ function brokenMortar({ oval, box }: Brush) {
   box(-6, 2, 5, 1, light)
 }
 
-export function paintBombard(brush: Brush, damageY: number, race: Race) {
-  const { ctx, oval } = brush
-  const building = bombardTower()
-  const tower = race === 'demons' ? hellworks('bombard', building) : building
-  const stone = ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
-  ctx.drawImage(tower, 0, towerY)
-  const damaged = paintDamage(ctx, tower, towerDamageX, damageY, [
+export function paintBombard(brush: Brush, u: number, v: number, damageX: number, race: Race, material: Material) {
+  const { ctx } = brush
+  const building = bombardTower(material)
+  const tower = race === 'demons' ? hellworks('bombard', building, material) : building
+  const stone = material === 'wood' ? ['#936041', '#c68b51', '#ad7047']
+    : material === 'brick' ? ['#b75951', '#c36649', '#a65359'] : ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
+  ctx.drawImage(tower, u, v)
+  const damaged = paintDamage(ctx, tower, u + damageX, v, [
     copy => {
       crack(copy, 58, 83, 1)
       stones(copy, 62, 124)
@@ -93,7 +95,7 @@ export function paintBombard(brush: Brush, damageY: number, race: Race) {
     },
     copy => {
       // The mortar still fires. Lower it into the shattered parapet as a whole.
-      copy.ctx.clearRect(45, 0, 57, 78)
+      copy.ctx.clearRect(28, 0, 88, 78)
       breakTop(copy, 51, [89, 84, 80, 83, 86, 82, 85, 89])
       copy.ctx.save()
       copy.ctx.translate(72, 124)
@@ -102,7 +104,13 @@ export function paintBombard(brush: Brush, damageY: number, race: Race) {
       crack(copy, 69, 86, 1)
     },
   ])
-  paintTowerCollapse(brush, damaged, towerY, stone, 1, brokenMortar)
+  ctx.save()
+  ctx.translate(u, 0)
+  paintTowerCollapse(brush, damaged, v, stone, 1, brokenMortar)
+  ctx.restore()
+}
+
+export function paintBombardEffects({ ctx, oval }: Brush) {
 
   oval(shellX + 10, towerY + 10, 9, 9, '#ff6a2288')
   oval(shellX + 10, towerY + 10, 6, 6, ink)

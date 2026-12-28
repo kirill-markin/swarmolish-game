@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { archer, guard, troop } from '../src/content/creatures.ts'
-import { passOffset } from '../src/rendering/soldier.ts'
 import { enclose, extent } from '../src/fort.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { crossingTicks, passTicks, radius, stride, towerRadius } from '../src/world.ts'
+import { crossingTicks, deathStride, eraserRadius, passOffset, passTicks, radius, stride, towerRadius } from '../src/world.ts'
 
 const field = { ...generateLevel(42, 1), terrain: undefined, buildings: [{ x: 0, y: 0, maxHp: 2400 }] }
 const bow = archer.attacks[0]
@@ -126,14 +125,19 @@ test('a closing guard repeatedly interrupts shooting until the archer recovers a
   assert.ok(previous.hits >= 2)
 })
 
+const front = [119, 109.75, 100.5]
+const rear = front.length * stride
+const rearY = 128.25
+
+function spawnRanks(horde) {
+  horde.select(troop.archer)
+  for (const y of [...front, rearY]) horde.spawn({ x: 0, y })
+}
+
 test('a rear archer runs through three firing ranks without interrupting their volley', () => {
   const horde = createHorde(field, 8)
-  horde.select(troop.archer)
-  const front = [119, 109.75, 100.5]
-  for (const y of front) horde.spawn({ x: 0, y })
-  horde.spawn({ x: 0, y: 128.25 })
+  spawnRanks(horde)
   horde.advance()
-  const rear = front.length * stride
   const { data } = horde.snapshot()
   const angle = data[rear + 2], distance = data[rear + 3]
   const duration = crossingTicks(distance)
@@ -157,6 +161,54 @@ test('a rear archer runs through three firing ranks without interrupting their v
   assert.equal(horde.snapshot().hits, 4)
 })
 
+test('erasing a lone passing archer uses its visible position and selects it by its reserved rank', () => {
+  for (const atEnd of [false, true]) {
+    const horde = createHorde(field, 8)
+    spawnRanks(horde)
+    horde.advance()
+    const { data } = horde.snapshot()
+    const reservedY = data[rear + 1]
+    assert.ok(data[rear + 3] < 0 && data[rear + 4] < -1)
+    if (atEnd) {
+      for (let age = 0; age < crossingTicks(data[rear + 3]); age++) horde.advance()
+      assert.ok(horde.snapshot().data[rear + 4] >= 0)
+    }
+    horde.erase({ x: 0, y: front[2] - eraserRadius - 1 })
+    const { count, erasures } = horde.snapshot()
+    assert.equal(count, front.length)
+    assert.equal(erasures.length, 1)
+    assert.ok(Math.abs(erasures[0].y - (atEnd ? reservedY : rearY)) < 0.001)
+  }
+})
+
+test('a bombard hit kills a passing archer at its visible position and damages its reserved position', () => {
+  const bait = { x: 0, y: 70 }
+  const towers = [{ x: 150, y: bait.y, maxHp: 1000 }]
+  const horde = createHorde({ ...field, towers }, 8)
+  horde.select(troop.archer)
+  horde.spawn(bait)
+  horde.advance()
+  const [{ impact }] = horde.snapshot().shells
+  horde.erase(bait)
+  while (horde.snapshot().tick < impact - 3) horde.advance()
+  spawnRanks(horde)
+  horde.advance()
+  horde.advance()
+  const { data, tick } = horde.snapshot()
+  const reservedY = data[rear + 1], distance = data[rear + 3]
+  assert.equal(tick, impact - 1)
+  assert.ok(distance < 0 && data[rear + 4] < -1)
+  const age = impact + data[rear + 4] + 1
+  const visibleY = rearY + (reservedY - rearY) * age / crossingTicks(distance)
+
+  horde.advance()
+  const after = horde.snapshot()
+  assert.equal(after.casualties, 2)
+  assert.deepEqual(after.damage.map(({ y }) => y), [reservedY, front[2]])
+  assert.ok(Math.abs(after.deaths[1] - visibleY) < 0.001)
+  assert.equal(after.deaths[deathStride + 1], front[2])
+})
+
 test('an archer waits for infantry in the middle of the ranks to clear the way', () => {
   const horde = createHorde(field, 9)
   horde.select(troop.archer)
@@ -176,7 +228,7 @@ test('an archer waits for infantry in the middle of the ranks to clear the way',
   assert.ok(end.data[stride + 4] >= 0)
 })
 
-test('infantry pass two ranks of archers at a narrow gate without fighting during the exchange', () => {
+function spawnGateRush() {
   const fort = enclose(field.buildings[0], 0, 36, 100)
   const horde = createHorde({ ...field, fort }, 6)
   horde.select(troop.archer)
@@ -187,6 +239,38 @@ test('infantry pass two ranks of archers at a narrow gate without fighting durin
   const stroke = createStroke(horde.spawn)
   stroke.sample({ type: 'down', x: -1, y: 150 })
   stroke.sample({ type: 'up', x: 73, y: 150 })
+  return horde
+}
+
+test('erasing a passing pair starts both effects on their semicircles', () => {
+  const horde = spawnGateRush()
+  let started
+  for (let t = 0; t < 300 && !started; t++) {
+    horde.advance()
+    const { data, tick } = horde.snapshot()
+    if (data.some((value, i) => i % stride === 4 && value < -1)) started = tick
+  }
+  assert.ok(started !== undefined)
+  horde.advance()
+  horde.advance()
+  const { data } = horde.snapshot()
+  const pair = []
+  for (let i = 0; i < data.length; i += stride) {
+    if (data[i + 4] === -1 - started) pair.push(i)
+  }
+  assert.equal(pair.length, 2)
+  horde.erase({ x: data[pair[0]], y: data[pair[0] + 1] })
+  const { erasures } = horde.snapshot()
+  for (const i of pair) {
+    const { x, y } = erasures.find(({ facing }) => facing === data[i + 2])
+    const expectedX = data[i] + passOffset(data[i + 2], data[i + 3], 2, 0)
+    const expectedY = data[i + 1] + passOffset(data[i + 2], data[i + 3], 2, 1)
+    assert.ok(Math.hypot(x - expectedX, y - expectedY) < 0.001)
+  }
+})
+
+test('infantry pass two ranks of archers at a narrow gate without fighting during the exchange', () => {
+  const horde = spawnGateRush()
   let firstPass, melee = false
   for (let t = 0; t < 300; t++) {
     horde.advance()

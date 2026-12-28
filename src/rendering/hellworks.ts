@@ -1,10 +1,11 @@
+import type { Material } from '../content/buildings.ts'
 import type { BuildingKind } from '../content/races.ts'
 import { site, siteTile } from './architecture.ts'
 import { horn } from './crests.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 
 // Replace sandstone and timber with basalt. Preserve lamps and the green hospital markings.
-export function basalt(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+export function basalt(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, material: Material) {
   const block = ctx.getImageData(x, y, w, h)
   const data = block.data
   for (let i = 0; i < data.length; i += 4) {
@@ -17,6 +18,18 @@ export function basalt(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
       data[i + 2] = 33 + b * .15
     } else {
       const value = (r + 2 * g + b) / 4
+      if (material === 'wood') {
+        data[i] = value * .64
+        data[i + 1] = value * .40
+        data[i + 2] = value * .38 + 18
+        continue
+      }
+      if (material === 'brick') {
+        data[i] = value * .78
+        data[i + 1] = value * .33
+        data[i + 2] = value * .40 + 16
+        continue
+      }
       data[i] = value * .56 + Math.max(0, value - 200) * 1.6
       data[i + 1] = value * .39 + Math.max(0, value - 200) * .75
       data[i + 2] = value * .52 + 13
@@ -49,13 +62,13 @@ function furnace({ box, oval }: Brush, x: number, y: number, r: number) {
 }
 
 // Add the silhouette before cutting the damage frames so broken roofs lose their horns too.
-export function hellworks(kind: BuildingKind, source: HTMLCanvasElement) {
+export function hellworks(kind: BuildingKind, source: HTMLCanvasElement, material: Material) {
   const tile = siteTile()
   const { ctx, box, line, oval } = tile
   ctx.drawImage(source, -site.x, -site.y)
-  basalt(ctx, 0, 0, site.width, site.height)
+  basalt(ctx, 0, 0, site.width, site.height, material)
   function horns(x: number, y: number, spread: number, height: number) {
-    for (const side of [-1, 1]) horn(tile, x + spread * side, y, side, 0, height)
+    for (const side of [1, -1]) horn(tile, x + spread * side, y - side * 4, side, side * .14, height + (side < 0 ? 0 : -4))
   }
   switch (kind) {
     case 'hut':
@@ -93,10 +106,6 @@ export function hellworks(kind: BuildingKind, source: HTMLCanvasElement) {
       oval(0, -59, 10, 5, '#ff4326')
       oval(-1, -58, 7, 3, gold)
       oval(-1, -58, 4, 2, light)
-      break
-    case 'mill':
-      horns(0, -45, 12, 21)
-      furnace(tile, 0, 3, 7)
       break
     case 'barracks':
       horns(-11, -16, 14, 26)

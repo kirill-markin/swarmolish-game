@@ -16,7 +16,7 @@
 - At 75%, 50% and 25% health, keeps, bombard towers and [other buildings](../src/rendering/outposts.ts) show progressively broken masonry. Repairs restore the corresponding silhouette. Side flames mark critical damage. Only the bright central flame signals Fire arrows.
 - Stone chips and collapses follow simulation ticks, continuing through the victory reveal. Reduced motion skips debris and shows settled rubble and steady flames.
 - [Battle sounds](../src/audio.ts) start after user input and stop on pause or replay. The gear menu mutes them across levels. Compare impact counters across snapshots to group volleys and prioritize destruction. Fire damage stays quiet until collapse. Shuffle [synthesized variations](../src/impacts.ts) by weapon and material and reuse each buffer across levels.
-- Select the sprite sheet by defending race. Apply [infernal architecture](../src/rendering/hellworks.ts) before cutting damage frames. Draw tier-specific heads at their body’s depth. Both sheets carry trees and basalt needles so [the land](../src/rendering/inferno.ts) can change independently.
+- Choose [unit frames](../src/rendering/unit-sheet.ts) by each unit’s race and settlement art by the defender’s race and each structure’s material. Apply [infernal architecture](../src/rendering/hellworks.ts) before cutting damage frames. Draw tier-specific heads at their body’s depth. Both scenery sheets carry trees and basalt needles so [the land](../src/rendering/inferno.ts) can change independently.
 - Paint the ground once per level in world coordinates. Pan the cached bitmap and project sprites from the same camera origin. Keep off-screen battles active.
 - Profile before introducing WebGPU or WebAssembly.
 

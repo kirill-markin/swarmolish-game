@@ -1,4 +1,6 @@
+import type { Material } from '../content/buildings.ts'
 import type { Race } from '../content/races.ts'
+import { aviary, cauldron, menagerie, stables } from './producers.ts'
 import { hellworks } from './hellworks.ts'
 import { site } from './architecture.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones } from './damage.ts'
@@ -6,15 +8,16 @@ import { arsenal, barracks, hospital, workshop } from './garrison.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import { directions } from './troop.ts'
 import {
-  arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, sailTiles, siteDamageX, siteFrames, siteKinds, smoke,
-  type Badge, type PaintedSite, type SiteKind,
+  arrival, badges, badgeSize, badgeTile, boltTiles, materialOrder, meterTile, sailTiles, siteDamageX, siteFrames, siteKinds, smoke,
+  type Badge, type SiteKind,
 } from './sheet.ts'
 import { abbey, house, hut, manor, mill, paintSails, watchtower } from './village.ts'
 
-const painters: Record<PaintedSite, () => HTMLCanvasElement> = {
-  hut, house, mill, manor, abbey, watchtower, barracks, hospital, workshop, arsenal,
+const painters: Record<SiteKind, (material: Material, race: Race) => HTMLCanvasElement> = {
+  hut, house, mill: (material, race) => race === 'demons' ? cauldron(material) : mill(material),
+  manor, abbey, watchtower, barracks, hospital, workshop, arsenal, stables, aviary, menagerie,
 }
-const rubble: Record<PaintedSite, readonly string[]> = {
+const rubble: Record<SiteKind, readonly string[]> = {
   hut: ['#d6a066', '#efbd55', '#a8683f', '#8a5537'],
   house: ['#ffe9bd', '#e4483c', '#a8683f', '#b52e3a'],
   mill: ['#fff0ca', '#a8643c', '#e2bd92', '#a38283'],
@@ -25,6 +28,9 @@ const rubble: Record<PaintedSite, readonly string[]> = {
   hospital: ['#fffaf0', '#2fae83', '#a8683f', '#bcb0b6'],
   workshop: ['#a8643c', '#c98445', '#8a4d30', '#e8a662'],
   arsenal: ['#efd09c', '#8560cf', '#a08180', '#dcb58c'],
+  stables: ['#b88d5a', '#7da99d', '#a8683f', '#865b47'],
+  aviary: ['#c5a176', '#6fa09e', '#e4cb93', '#547097'],
+  menagerie: ['#9e7d72', '#ac6a43', '#c99a60', '#543b4b'],
 }
 // Chimney tops, relative to the ground point.
 export const chimneys: Partial<Record<SiteKind, readonly (readonly [number, number])[]>> = {
@@ -106,31 +112,37 @@ function cave(tile: Brush, from: number, to: number, depth: number) {
 export function paintOutposts(brush: Brush, race: Race) {
   const { ctx } = brush
   for (const kind of siteKinds) {
-    const { u, v } = siteFrames(kind)
-    const building = painters[kind]()
-    const intact = race === 'demons' ? hellworks(kind, building) : building
-    const wide = kind === 'manor' || kind === 'abbey' ? 1.5 : kind === 'watchtower' || kind === 'mill' ? 1 : 1.25
-    ctx.drawImage(intact, u, v)
-    const damaged = paintDamage(ctx, intact, u + siteDamageX, v, [
-      tile => {
-        crack(tile, 60, 92, 1)
-        stones(tile, 61, 126)
-      },
-      tile => {
-        cave(tile, 76, 104, 7)
-        crack(tile, 84, 96, -1)
-        stones(tile, 90, 124)
-      },
-      tile => {
-        cave(tile, 34, 72, 13)
-        cave(tile, 82, 94, 6)
-        crack(tile, 70, 98, 1)
-      },
-    ])
-    ctx.save()
-    ctx.translate(u, 0)
-    paintTowerCollapse(brush, damaged, v, race === 'demons' ? ['#442640', '#d23727', '#93546a', '#56384c'] : rubble[kind], wide)
-    ctx.restore()
+    if (kind === 'bombard') continue
+    for (const material of materialOrder) {
+      const { u, v } = siteFrames(kind, material)
+      const building = painters[kind](material, race)
+      const intact = race === 'demons' ? hellworks(kind, building, material) : building
+      const wide = kind === 'manor' || kind === 'abbey' || kind === 'menagerie' ? 1.5 : kind === 'watchtower' || kind === 'mill' ? 1 : 1.25
+      ctx.drawImage(intact, u, v)
+      const damaged = paintDamage(ctx, intact, u + siteDamageX, v, [
+        tile => {
+          crack(tile, 60, 92, 1)
+          stones(tile, 61, 126)
+        },
+        tile => {
+          cave(tile, 76, 104, 7)
+          crack(tile, 84, 96, -1)
+          stones(tile, 90, 124)
+        },
+        tile => {
+          cave(tile, 34, 72, 13)
+          cave(tile, 82, 94, 6)
+          crack(tile, 70, 98, 1)
+        },
+      ])
+      const scraps = material === 'brick' ? ['#d77951', '#93546a', '#bf614c', '#663747']
+        : material === 'wood' ? ['#a76847', '#d3a264', '#834944', '#734035']
+          : race === 'demons' ? ['#442640', '#d23727', '#93546a', '#56384c'] : rubble[kind]
+      ctx.save()
+      ctx.translate(u, 0)
+      paintTowerCollapse(brush, damaged, v, scraps, wide)
+      ctx.restore()
+    }
   }
 
   for (const kind of badges) {
@@ -157,10 +169,10 @@ export function paintOutposts(brush: Brush, race: Race) {
     ctx.restore()
   }
 
-  for (let frame = 0; frame < sailTiles.frames; frame++) {
+  for (let frame = 0; race === 'humans' && frame < sailTiles.frames; frame++) {
     ctx.save()
     ctx.translate(sailTiles.u + (frame + .5) * sailTiles.size, sailTiles.v + sailTiles.size / 2)
-    paintSails(brush, frame, race)
+    paintSails(brush, frame)
     ctx.restore()
   }
 

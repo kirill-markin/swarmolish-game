@@ -1,4 +1,5 @@
 import { biomeFor } from './content/biomes.ts'
+import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import { frontier, rowHeight, spacing, type Kingdom, type Location } from './generation/campaign.ts'
 import { bindAtlas, type AtlasView } from './input/atlas.ts'
@@ -14,7 +15,7 @@ const plane = campaign.querySelector<HTMLElement>('#plane')!
 const terrain = campaign.querySelector('#lands')!
 const roads = campaign.querySelector('#roads')!
 const settlements = campaign.querySelector('#settlements')!
-const status = document.querySelector('#territory')!
+const status = document.querySelector<HTMLElement>('#territory')!
 const prompt = document.querySelector('#mission')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
 const tools = campaign.querySelector<HTMLElement>('.map-tools')!
@@ -30,11 +31,13 @@ export type WorldMap = Readonly<{
   resumePainting: () => void
 }>
 
-export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, choose: (site: Location) => void): WorldMap {
+export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, color: PlayerColor, choose: (site: Location) => void): WorldMap {
   const tiles = landscape(terrain, world.seed)
   const buttons = new Map<number, HTMLButtonElement>()
   let bounds = ''
   let targets = frontier(world, owned)
+  surface.style.setProperty('--player-color', color)
+  status.style.color = color
 
   function spot(site: Location) {
     const taken = owned.has(site.id)
@@ -54,7 +57,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     }
     const label = document.createElement('span')
     label.innerHTML = `<strong>${site.difficulty}</strong><span>${site.name}</span>`
-    button.append(marker(site, taken), label)
+    button.append(marker(site, taken ? color : undefined), label)
     const inspect = () => {
       summary.textContent = detail + ' · ' + state
       summary.hidden = false
@@ -127,7 +130,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
         buttons.delete(id)
       }
     }
-    roads.innerHTML = routes(world, sites, owned, targets)
+    roads.innerHTML = routes(world, sites, owned, targets, color)
   }
 
   surface.addEventListener('pointerdown', () => { summary.hidden = true })
@@ -150,7 +153,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
         await calm()
         const site = world.at(col, row)
         world.roads(site)
-        marker(site, territory.has(site.id))
+        marker(site, territory.has(site.id) ? color : undefined)
       }
     }
   }

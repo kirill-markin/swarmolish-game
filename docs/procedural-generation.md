@@ -37,7 +37,7 @@ The [battlefield generator](../src/generation/level.ts) emits version 14 layouts
 
 Use Debug to change the difficulty by 1, 5 or 10, or enter a number and press Enter. **Regenerate** changes the battle seed. **Defenders** and **Land** override individual settings. **Replay** restarts that battlefield. Map selections use the original generated settings. Record the seed, difficulty, defenders and land when reporting a layout.
 
-**Force win** captures the current settlement and awards its usual first-capture points. **Force loss** returns to the map with the same territory and points. Select the capital to retry an opening defeat. Adjust unspent upgrade points by one or five on the battlefield or world map.
+**Force win** and **Force loss** open the corresponding results screen. Adjust unspent upgrade points by one or five on the battlefield or world map.
 
 Drag the title to move the window. In development, press backtick to toggle it. Set `VITE_DEBUG=false` to start with the window hidden. Production always starts with it hidden.
 
@@ -62,7 +62,7 @@ On the battlefield or world map, hold **Ctrl + Alt + Shift** and press **D** for
 3. Design the tactical puzzle first. Choose targets and their relationships, then place them on the terrain, define where the brush can spawn troops and add decoration last.
 4. Evaluate the resulting layout and interactions against separate difficulty, complexity and browser performance budgets. Reject layouts with insufficient spawning space, unreachable targets or defenses the available army cannot overcome.
 5. Keep generation deterministic for identical inputs so the campaign seed and checkpoint coordinates can regenerate a battle after reload. Record the generator version and resolved settings when debugging a layout.
-6. On victory, return to the world map. Choosing the next battle opens the [faction's upgrade tree](game-design.md#endless-progression-between-sessions).
+6. After accepting the result, return to the world map. Choosing the next battle opens the [faction's upgrade tree](game-design.md#endless-progression-between-sessions).
 
 ## Later calibration
 

@@ -14,11 +14,11 @@ Choose **Humans** to draw **Peasants** or **Demons** to draw **Imps**. With your
 
 ![Two rings of freshly drawn infantry converge on the first hut.](docs/screenshots/first-attack.png)
 
-Your troops pick targets, move and fight on their own. **Destroy every building and defeat every guard** to win. If your whole army falls, keep drawing. Open the gear menu to see what's left.
+Your troops pick targets, move and fight on their own. **Destroy every building and defeat every guard** to win. If your whole army falls, keep drawing. Open the gear menu to see what's left or choose **Withdraw**. At the results screen, accept the outcome to return to the map, or choose **Replay** to try the same battle again.
 
 ## Expand your kingdom
 
-The first hut becomes your capital. **Follow the gold road to the castle.** Your fifth victory opens the surrounding roads. After that, attack any settlement connected by road to your territory. Turquoise borders mark your kingdom. Each badge shows the difficulty of that location. Look for easier targets close to home or press deeper into grassland and inferno.
+Accepting your first victory makes the hut your capital. **Follow the gold road to the castle.** Your fifth victory opens the surrounding roads. After that, attack any settlement connected by road to your territory. Turquoise borders mark your kingdom. Each badge shows the difficulty of that location. Look for easier targets close to home or press deeper into grassland and inferno.
 
 Drag or hold WASD to explore the map. Scroll or pinch to zoom. The crosshair takes you home.
 
@@ -46,7 +46,7 @@ After the capital, each new capture gives you one upgrade point. Bank points for
 - **Spells** affect the whole army for four seconds. Humans can learn **Haste** and then **Aegis** for protection. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
 - **Advanced recruits** include veteran and elite infantry and ranged troops, medics, engineers, fast troops and fliers. Follow the infantry ranks through the greatsword line to unlock **Bridge Bell** or **Gorge Maw**. That recruit path costs eight points from the starter. Greatswords take 10, 15 or 20 seconds to recharge after a summon, depending on rank. Legendary units take 35 seconds. The **Army** picker shows which troops are ready.
 
-Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. **Start battle** starts the chosen fight with your current army once you've bought or cleared the selection. **Map** discards selections and keeps purchases. **Replay** on the map restarts your most recent victory with your current army. After capturing the capital, you can leave a siege with **Return to world map** in the gear menu. The game keeps generating new battles after you've learned every skill.
+Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. **Start battle** starts the chosen fight with your current army once you've bought or cleared the selection. Closing Upgrades discards unpurchased selections. **Replay** on the map restarts your most recent victory with your current army. The game keeps generating new battles after you've learned every skill.
 
 Your campaign is saved in this browser. If a save is in progress, wait for **Campaign saved** before reloading. Reloading returns you to the world map or restarts your selected battle from the beginning with your faction and upgrades. Switching tabs or windows pauses the live fight and resumes it from the same moment when you return. Clearing this site’s data removes the save. A private window has its own temporary campaign.
 

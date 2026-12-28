@@ -172,7 +172,7 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 2h7v2h3v3h2v7h-2v3h-3v2H6v-2H3v-3H1v-2h4v2h2v2h6v-2h2V8h-2V6H8v2h2v2H1V1h2v3h2V3h2z"/></svg>
         Restart
       </button>
-      <button id="withdraw" class="panel" hidden>Return to world map</button>
+      <button id="withdraw" class="panel">Withdraw</button>
       <button id="reset-progress" class="panel" aria-haspopup="dialog" aria-controls="reset-confirmation">Reset all progress</button>
     </dialog>
     <dialog id="reset-confirmation" class="panel" aria-labelledby="reset-title" aria-describedby="reset-description" closedby="any">
@@ -264,34 +264,6 @@
       }
     </script>
     <dialog id="training" aria-labelledby="upgrade-title" closedby="any">
-      <section id="preparation">
-        <div class="tree-heading">
-          <div>
-            <h2 id="upgrade-title" tabindex="-1" autofocus>Upgrades</h2>
-            <div id="battle-destination" hidden></div>
-          </div>
-          <div id="factions" role="group" aria-label="Choose your army for this run"></div>
-          <div class="upgrade-meta">
-            <div class="upgrade-balance" role="status">
-              <strong id="upgrade-points"></strong> Upgrade points
-            </div>
-            <button id="close-training" class="panel dialog-close" aria-label="Close upgrades">×</button>
-          </div>
-        </div>
-        <div id="reward-prompt" aria-live="polite"></div>
-        <div id="rewards" role="group" aria-label="Upgrade tree"></div>
-        <div class="training-footer">
-          <div id="details" aria-live="polite"></div>
-          <div class="victory-actions">
-            <button id="buy-upgrades" class="panel" disabled>Buy</button>
-            <button id="start-battle" class="panel" hidden>Start battle
-              <svg viewBox="0 0 12 14" aria-hidden="true">
-                <path fill="currentColor" d="M4 0h2v2h2v2h2v2h2v2h-2v2H8v2H6v2H4v-4H0V4h4z"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-      </section>
       <p class="save-status" data-save-status role="status"></p>
     </dialog>
     <div id="cursor"></div>

@@ -85,7 +85,13 @@ export const maxDeaths = 128
 export const deathTicks = 18
 export const vanishTicks = 18
 export const effectTicks = 12
+export const damageTicks = 20
 
+export type Damage = Readonly<Point & {
+  tick: number
+  amount: number
+  kind: 'melee' | 'arrow' | 'fire' | 'blast' | 'sappers' | 'incoming'
+}>
 export type Erasure = Readonly<Point & { facing: number, kind: Troop, tick: number }>
 export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers', tick: number }>
 
@@ -95,7 +101,7 @@ export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, 
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 export type Heal = Readonly<{ hospital: number, guard: number, tick: number }>
 
-// Cumulative so coalesced worker ticks need no per-hit event queue.
+// Cumulative audio counters survive coalesced worker ticks.
 export type ImpactCounts = {
   bladeStone: number
   bladeArmor: number
@@ -125,6 +131,7 @@ export type GameSnapshot = Snapshot & {
   arrows: readonly Arrow[]
   bolts: readonly Bolt[] // Enemy arrows, earliest impact first.
   effects: readonly CombatEffect[]
+  damage: readonly Damage[]
   shells: readonly Shell[]
   casualties: number // Troops lost since load.
   rosterRevision: number // Advance on troop removal, even if a spawn restores count.

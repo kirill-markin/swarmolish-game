@@ -50,7 +50,7 @@ function paintMoat({ box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: M
   }
 }
 
-export function field(level: Level): HTMLCanvasElement {
+export function field(level: Level) {
   const cx = Math.ceil(level.width / 2) + 128, cy = Math.ceil(level.height * projection / 2) + 128
   const w = 2 * cx, h = 2 * cy
   const view = { cx, cy, w, h }
@@ -115,7 +115,7 @@ export function field(level: Level): HTMLCanvasElement {
       }
     }
   }
-  paintLandscape(brush, level, rand)
+  const landmarks = paintLandscape(brush, level, rand)
   if (fort) {
     const keep = level.buildings[fort.keep]
     const halfHeight = Math.round(extent * projection)
@@ -123,5 +123,5 @@ export function field(level: Level): HTMLCanvasElement {
     const moat = moatGeometry(fort, level.buildings[fort.keep])
     if (moat) paintMoat(brush, view, moat, rand)
   }
-  return canvas
+  return { canvas, landmarks }
 }

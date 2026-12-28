@@ -2,22 +2,18 @@ import { troopSpacing } from './world.ts'
 
 export const lineTroops = 5
 export const lineLength = lineTroops * troopSpacing
-const key = 'swarmolish.line-drawn'
+const legacyKey = 'swarmolish.line-drawn'
 
-// Browsers that block site data throw on any localStorage access. The game stays playable and repeats the lesson.
-export function recallLine(): boolean {
-  try {
-    return localStorage.getItem(key) !== null
-  } catch (error) {
-    console.warn('Cannot read lesson progress.', { key, error })
-    return false
-  }
+export class LegacyLessonCleanupError extends Error {}
+
+export function legacyLineDrawn(): boolean {
+  return localStorage.getItem(legacyKey) !== null
 }
 
-export function rememberLine(): void {
+export function clearLegacyLesson(): void {
   try {
-    localStorage.setItem(key, 'true')
+    if (legacyLineDrawn()) localStorage.removeItem(legacyKey)
   } catch (error) {
-    console.warn('Cannot save lesson progress.', { key, error })
+    throw new LegacyLessonCleanupError('Cannot clear legacy lesson progress.', { cause: error })
   }
 }

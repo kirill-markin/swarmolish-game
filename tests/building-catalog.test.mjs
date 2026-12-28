@@ -248,7 +248,7 @@ test('the opening scenery includes every eligible Human recipe, its sails and it
     } },
   )
   const source = atlas('humans')
-  const opening = openingScenery(source, humans.strongholds.hut)
+  const opening = openingScenery(source, humans.strongholds.hut, 'humans', biomeId.grassland)
   const sails = siteSails(mill.art, 'humans')
   const meter = siteMeter(mill.radius)
   const { u: keepU, damage, collapse } = keepFrames('wood')

@@ -21,13 +21,19 @@ Use the campaign seed and saved layout version for both the atlas and the settle
 - Place [outskirts buildings](../src/generation/outskirts.ts) around the strongholds. Give each producer a [clear exit and a nearby post](../src/generation/recruits.ts). Leave attack space around the buildings and keep roads open.
 - Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
 
+### Adding a building
+
+Add a [faction definition](../src/content/building-definitions.ts) with a [permanent ID](game-design.md#adding-a-unit), footprint, art and material schedule. Set any garrison, support, production plots and faction-local recruit IDs. Add it to the faction’s [placement choices](../src/content/building-placement.ts) where it should spawn. Keep its definition and historical aliases when removing it from placement so saved arenas can still draw it.
+
+Run the sprite build and check generation at the difficulty where the building first appears. For producers and support buildings, inspect the recruit exit, standing post and support radius. The sprite build checks clearance and positive health for difficulty-one layouts and includes every active hut choice for the capital’s defending faction in its opening sheet.
+
 ## Defenders and land
 
 Campaign battles take the defending faction and biome from the settlement. For standalone generator calls, Humans defend grassland on difficulties 1–2 and 6–8. Demons defend the inferno on difficulties 3–5. From difficulty 9 the seed chooses the occupants, with a one-in-five chance of fighting on the other faction's land. Later waves can open with a small secondary hut.
 
 [Biome profiles](../src/content/biomes.ts) supply the world climate bands, settlement names and default occupants. The world map uses the same climate classifier as settlements. A biome selects battlefield landmarks, ground types and art recipes. Grassland uses lakes and the Inferno uses channels. A moat follows the land, while walls and gateposts follow the occupants.
 
-Keep biome IDs and [ground IDs](../src/content/ground.ts) permanent. Ground definitions assign movement independently of art. Water and lava share the same obstruction rule, as do trees and basalt needles.
+Register a new biome with a [permanent ID](game-design.md#adding-a-unit), climate cutoff, settlement names, default occupant and both atlas and battlefield art choices. Reuse [ground profiles](../src/content/ground.ts) with the intended movement and sketch traits or register new ones with their own permanent IDs. Ground definitions assign movement independently of art. Water and lava share the same obstruction rule, as do trees and basalt needles. Keep saved IDs resolvable and check both campaign layouts in the distant and close previews.
 
 ## Battlefield
 
@@ -39,7 +45,7 @@ Place [production plots and patrols](../src/generation/settlement-ground.ts) on 
 
 The [battlefield generator](../src/generation/level.ts) emits version 14 layouts from the seed, difficulty, defender settings and road bearings. Screen size and orientation affect the camera. When a battle starts, the [campaign save](../src/campaign-save.ts) stores the resolved arena alongside its settlement coordinates. Older saves generate the arena from their saved world layout on the first successful resume.
 
-The [arena format](../src/battle-checkpoint.ts) keeps exact road and path coordinates and compresses terrain cells into runs. It records placements, materials, garrisons, posts and reserve links. Keep published [fort geometry profiles](../src/fort.ts) immutable. A new profile with different wall dimensions needs matching wall art. Restored arenas use their recorded profile and generated combat overrides. A saved reserve can use the current training time for its producer, with the recorded time available when production is removed.
+The [arena format](../src/battle-checkpoint.ts) keeps exact road and path coordinates and compresses terrain cells into runs. It records placements, structure footprints, materials, garrisons, posts and reserve links. Keep published [fort geometry profiles](../src/fort.ts) immutable. A new profile with different wall dimensions needs matching wall art. Restored arenas use their recorded profile and generated combat overrides. A saved reserve can use the current training time for its producer, with the recorded time available when production is removed.
 
 Keep building definitions used by recorded arenas addressable by ID when removing them from placement. A unit tombstone can name a compatible active defender in the same faction through `arenaReplacement`. The saved arena keeps the original ID. If the defender is unavailable, the player can use the campaign map and keep the arena until they withdraw or enter another battle.
 

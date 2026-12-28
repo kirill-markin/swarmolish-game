@@ -1,5 +1,6 @@
 import { materialFor } from '../content/materials.ts'
-import { battlefield, createKingdom, type Location } from '../generation/campaign.ts'
+import { createKingdom, type Location } from '../generation/campaign.ts'
+import { battlefield } from '../generation/level.ts'
 import humans from '../generated/humans.webp'
 import demons from '../generated/demons.webp'
 import type { PreviewFrame, PreviewImage, PreviewReply, PreviewRequest } from '../settlement-preview.ts'

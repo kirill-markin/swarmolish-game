@@ -1,5 +1,7 @@
 import { biomeFor } from './content/biomes.ts'
+import { buildingCatalogs } from './content/buildings.ts'
 import { grounds } from './content/ground.ts'
+import { materialAt } from './content/materials.ts'
 import { races, type Race } from './content/races.ts'
 import { adjustDebugPoints, armyFor, openingMilestones, plans, victoryPoints, type Rewards } from './progression.ts'
 import { bindSpells } from './input/spells.ts'
@@ -16,13 +18,14 @@ import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
 import { bindHotbar } from './input/hotbar.ts'
-import { battleBearings, battlefield, createOpening, type Location } from './generation/campaign-base.ts'
-import { generateLevel } from './generation/level.ts'
+import { battleBearings, battleSetting, createOpening, type BattleWorld, type Location } from './generation/campaign-base.ts'
+import { openingLevel } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
 import { bindCamera } from './input/camera.ts'
 import { bindBrush, type BrushPreview } from './input/brush.ts'
 import { bindBattleAudio } from './battle-audio.ts'
 import { badges, badgeSize, badgeTile } from './rendering/sheet.ts'
+import { obstacleRow } from './rendering/landscape-layout.ts'
 import { holdGround, prepareGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
@@ -30,7 +33,7 @@ import { portraitSize } from './rendering/unit-sheet.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
 import { bindSimulation } from './simulation/worker-client.ts'
 import { needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
-import { isVictory, radius, siteSpec, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { isVictory, radius, siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
 // Another attempt can clear a failed load. Any other error stays until the page reloads.
@@ -132,14 +135,37 @@ const owned = new Map(progress.owned.map(coordinates => {
 }))
 let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle ? restoreSite(progress.battle) : kingdom.capital
+// The build supplies the hashed module path for retries after a failed import.
+declare const __SWARMOLISH_LEVEL_CHUNK__: string
+let levelImportFailures = 0
+const loadLevels = lazy('battlefield generator', () => {
+  const path = typeof __SWARMOLISH_LEVEL_CHUNK__ === 'string' ? __SWARMOLISH_LEVEL_CHUNK__ : './generation/level.ts'
+  const loading: Promise<typeof import('./generation/level.ts')> = levelImportFailures
+    ? import(/* @vite-ignore */ path + '?retry=' + levelImportFailures)
+    : import('./generation/level.ts')
+  return loading.catch(reason => {
+    levelImportFailures++
+    throw reason
+  })
+})
+
 // Prepared battles and replays share the level so its painted ground is reused.
 const battles = new Map<number, Level>()
-function battleAt(world: Pick<typeof kingdom, 'roads'>, destination: Location) {
-  const level = battles.get(destination.id) ?? battlefield(world, destination)
-  battles.set(destination.id, level)
-  return level
+async function battleAt(world: BattleWorld, destination: Location, ready: () => void | Promise<void>): Promise<Level> {
+  const { id, seed } = destination
+  const cached = battles.get(id)
+  if (cached) return cached
+  let next: Level
+  if (id === world.capital.id) {
+    next = openingLevel(seed, battleSetting(world, destination))
+  } else {
+    const { battlefield } = await loadLevels()
+    await ready()
+    next = battles.get(id) ?? battlefield(world, destination)
+  }
+  battles.set(id, next)
+  return next
 }
-const restored = progress.battle && !unavailableArena ? storage?.arena ?? battleAt(kingdom, site) : undefined
 let activeBattle = storage?.arena && { siteId: site.id, arena: storage.arena }
 
 let simulation: ReturnType<typeof bindSimulation>
@@ -254,7 +280,7 @@ function preview({ x, y }: Point): BrushPreview {
   const blocked = obstruction(level, x, y, size)
   if (blocked) return (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? 'Draw on open ground'
   const touches = (point: Point, targetRadius: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (targetRadius + size) ** 2
-  const site = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteSpec(level, i).radius))
+  const site = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteFootprint(p, siteSpec(level, i)).radius))
   if (site >= 0) {
     const building = siteSpec(level, site).name
     const protectedSite = level.fort?.keep === site
@@ -311,9 +337,9 @@ const { stop, refresh, moved, hoveredReserve } = bindBrush(canvas, battleBlocked
 const development = import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false'
 let debug: DebugWindow | undefined
 const debugWindow = lazy('debug window', async () => {
-  const { bindDebug } = await import('./debug.ts')
+  const [{ bindDebug }, { generateLevel }] = await Promise.all([import('./debug.ts'), loadLevels()])
   debug = bindDebug(development, {
-    getLevel: () => level, jump, replay: reset,
+    getLevel: () => level, jump: number => load(generateLevel(level.seed, number)), replay: reset,
     regenerate: () => load(generateLevel(newSeed(), level.number)),
     change: setting => {
       const bearings = level.seed === site.seed && level.number === site.difficulty ? battleBearings(kingdom, site) : undefined
@@ -355,10 +381,14 @@ async function loadPortraits(faction: Race): Promise<Portraits> {
 }
 
 async function battleArt(next: Level, faction: Race, calm: Calm) {
-  const capital = kingdom.capital.id
-  const openingArena = next === battles.get(capital) || (activeBattle?.siteId === capital && next === activeBattle.arena)
+  const { id, race: defender, biome } = kingdom.capital
+  const openingArena = next === battles.get(id) || (activeBattle?.siteId === id && next === activeBattle.arena)
   const starter = openingArena && !rewards.length
-  const scenery = loadSheet(starter ? 'first' : next.race)
+  const openingScenery = starter && next.race === defender && !needsDefenses(next)
+    && obstacleRow(next.biome) === obstacleRow(biome)
+    && next.buildings.every(({ buildingId, material }) => buildingCatalogs[defender].strongholds.hut
+      .some(spec => spec.contentId === buildingId && materialAt(spec.materialSchedule, 1) === material))
+  const scenery = loadSheet(openingScenery ? 'first' : next.race)
   const attacker = loadUnits(faction, starter)
   const units = Promise.all([
     attacker,
@@ -393,7 +423,7 @@ async function battleArt(next: Level, faction: Race, calm: Calm) {
 async function prepareBattle(destination: Location, faction: Race, calm: Calm): Promise<void> {
   const world = await loadKingdom()
   await calm()
-  const next = battleAt(world, destination)
+  const next = await battleAt(world, destination, calm)
   const ground = prepareGround(next).catch(warnInAdvance)
   const art = battleArt(next, faction, calm)
   try {
@@ -441,12 +471,15 @@ type PreparedBattle = Readonly<{
   input: BattleInput
 }>
 
-async function requestBattle(next: Level, faction: Race, commit: (battle: PreparedBattle) => void): Promise<boolean> {
+async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Level>, faction: Race,
+  commit: (next: Level, battle: PreparedBattle) => void): Promise<boolean> {
   hideFailedLoad()
   const request = beginRequest()
   const { signal } = request
   const cancelled = new Promise<undefined>(resolve => signal.addEventListener('abort', () => resolve(undefined), { once: true }))
   try {
+    const next = await Promise.race([cancelled, source(signal)])
+    if (!next || signal.aborted) return false
     const worker = startSimulation()
     const art = battleArt(next, faction, async () => {
       await new Promise(requestAnimationFrame)
@@ -458,7 +491,7 @@ async function requestBattle(next: Level, faction: Race, commit: (battle: Prepar
     const plan = plans[faction]
     const currentArmy = armyFor(plan, rewards)
     const input = resolveBattleInput({ ...next, ...currentArmy }, plan.catalog, currentArmy.roster)
-    commit({ art: ready, army: currentArmy, input })
+    commit(next, { art: ready, army: currentArmy, input })
     return true
   } catch (reason) {
     if (!signal.aborted) throw reason
@@ -471,18 +504,18 @@ async function requestBattle(next: Level, faction: Race, commit: (battle: Prepar
 async function load(next: Level) {
   const faction = race
   if (!faction) throw new Error('Choose a faction before starting a battle.')
-  return requestBattle(next, faction, battle => showBattle(next, battle))
+  return requestBattle(() => next, faction, showBattle)
 }
 
-async function restoreBattle(next: Level, faction: Race) {
+const settlementSource = (destination: Location) => (signal: AbortSignal) =>
+  battleAt(kingdom, destination, () => signal.throwIfAborted())
+
+async function restoreBattle(destination: Location, arena: Level | undefined, faction: Race) {
   try {
-    await requestBattle(next, faction, battle => {
-      if (activeBattle) showBattle(next, battle)
-      else enterBattle(next, battle)
-    })
+    await requestBattle(arena ? () => arena : settlementSource(destination), faction, arena ? showBattle : enterBattle)
   } catch (reason) {
     if (!(reason instanceof LoadError)) throw reason
-    report(new LoadError('Could not load your saved battle.', { cause: reason }), () => void restoreBattle(next, faction))
+    report(new LoadError('Could not load your saved battle.', { cause: reason }), () => void restoreBattle(destination, arena, faction))
   }
 }
 
@@ -538,10 +571,6 @@ function reset() {
   return load(level)
 }
 
-function jump(number: number) {
-  load(generateLevel(level.seed, number))
-}
-
 function showPoints() {
   document.querySelector('#points')!.textContent = String(upgradePoints)
   document.querySelector('#upgrades')!.ariaLabel = `Upgrades · ${upgradePoints} upgrade ${upgradePoints === 1 ? 'point' : 'points'}`
@@ -590,8 +619,7 @@ function enterBattle(next: Level, battle: PreparedBattle) {
 }
 
 function startBattle(destination: Location, faction: Race) {
-  const next = battleAt(kingdom, destination)
-  return requestBattle(next, faction, battle => {
+  return requestBattle(settlementSource(destination), faction, (next, battle) => {
     race = faction
     site = destination
     enterBattle(next, battle)
@@ -892,11 +920,11 @@ if (!race) {
   startSimulation()
 } else {
   opening.close()
-  if (restored) {
+  if (progress.battle && !unavailableArena) {
     campaign.hidden = true
     hint.hidden = lineDrawn
     hint.classList.toggle('lesson', !lineDrawn)
-    void restoreBattle(restored, race)
+    void restoreBattle(site, storage?.arena, race)
   } else returnToMap()
 }
 requestAnimationFrame(render)

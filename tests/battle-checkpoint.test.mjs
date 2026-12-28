@@ -3,18 +3,20 @@ import test from 'node:test'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { campaignCodec, catalogVersion, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
 import { assertCampaignReset, CampaignConflict, freshCampaign } from '../src/campaign-save.ts'
-import { buildingCatalogs, reserveTrainingTicks } from '../src/content/buildings.ts'
+import { buildingCatalogs, recruitAt, reserveTrainingTicks } from '../src/content/buildings.ts'
+import { settlementUnit } from '../src/content/creatures.ts'
 import { ground } from '../src/content/ground.ts'
 import { races } from '../src/content/races.ts'
 import { unitCatalogs } from '../src/content/units.ts'
 import { fortGeometry, initialFortOverlap, moatGeometry } from '../src/fort.ts'
-import { battlefield, createKingdom } from '../src/generation/campaign.ts'
-import { generateLevel } from '../src/generation/level.ts'
+import { createKingdom } from '../src/generation/campaign.ts'
+import { battlefield, generateLevel } from '../src/generation/level.ts'
+import { openingLevel } from '../src/generation/opening-level.ts'
 import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
 import { restoreBattleArena, UnavailableBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { cellAt } from '../src/terrain.ts'
-import { recruitDoor } from '../src/world.ts'
+import { recruitDoor, siteFootprint, siteSpec } from '../src/world.ts'
 
 const capital = { col: 0, row: 0 }
 const destination = { col: 4, row: 0 }
@@ -36,6 +38,15 @@ function reopened(campaign, level) {
   return campaignCodec.decode(structuredClone(campaignCodec.encode({ ...campaign, battleArena }))).campaign
 }
 
+function withFootprints(level) {
+  const withFootprint = (site, index) => {
+    const { radius, height } = siteFootprint(site, siteSpec(level, index))
+    return { ...site, footprint: { radius, height } }
+  }
+  return { ...level, buildings: level.buildings.map(withFootprint),
+    towers: level.towers.map((site, i) => withFootprint(site, i + level.buildings.length)) }
+}
+
 test('both fortified battlefields keep their exact layout and occupants across generator changes and restart at tick zero', () => {
   for (const race of ['humans', 'demons']) {
     const original = fortified(race)
@@ -47,7 +58,7 @@ test('both fortified battlefields keep their exact layout and occupants across g
     const changedGenerator = generateLevel(seed, 40, { race, biome: races[race].homeland, bearings: [{ x: 1, y: 1 }] })
     assert.notDeepEqual(changedGenerator.terrain.trail, original.terrain.trail)
     const restarted = restoreBattleArena(saved.battleArena)
-    assert.deepEqual(restarted, original)
+    assert.deepEqual(restarted, withFootprints(original))
     assert.equal(saved.playerColor, '#1234A9')
     assert.ok(original.fort.moat)
     assert.ok(original.guards.some(({ reserveFor }) => reserveFor !== undefined))
@@ -73,9 +84,72 @@ test('published v1–v3 and earlier v4 records attach an arena using their saved
     const original = battlefield(world, world.at(campaign.battle.col, campaign.battle.row))
     const { battleArena, ...progress } = reopened(campaign, original)
     assert.deepEqual(progress, campaign)
-    assert.deepEqual(restoreBattleArena(battleArena), original)
+    assert.deepEqual(restoreBattleArena(battleArena), withFootprints(original))
     assert.equal(campaignCodec.encode(campaign).catalogVersion, catalogVersion)
     assert.equal(campaignCodec.encode(campaign).race, races[race].contentId)
+  }
+})
+
+test('six-field arena structures still resolve their dimensions from the catalog', () => {
+  const original = fortified('humans')
+  const arena = recordBattleArena(record('humans'), original)
+  for (const site of [...arena.level[7], ...arena.level[8]]) site.length = 6
+  assert.deepEqual(restoreBattleArena(arena), original)
+})
+
+test('saved structure sizes control spawn clearance, recruit exits and garrison bolt height after a catalog edit', () => {
+  const race = 'humans'
+  const { byId, legacy } = buildingCatalogs[race]
+  const hut = legacy.strongholds.hut
+  const barracks = legacy.outposts.barracks
+  const opening = openingLevel(seed, { race, biome: races[race].homeland })
+  const { battleArena: first } = reopened({ ...record(race), battle: capital }, opening)
+  const { contentId: buildingId, maxHp, recruit } = barracks
+  const tower = { x: 340, y: 0, buildingId, maxHp }
+  const creature = settlementUnit(race, recruitAt(barracks, 8, race))
+  const layout = { ...opening, number: 8, towers: [tower], reserveTicks: [recruit.ticks],
+    guards: [{ x: 260, y: 80, creature, reserveFor: 0 }],
+    terrain: { ...opening.terrain, cells: opening.terrain.cells.map(() => ground.grass) } }
+  const { battleArena } = reopened(record(race), layout)
+  const door = recruitDoor(race, tower, creature.body.radius)
+
+  function summon(level, point) {
+    const horde = createHorde(level, 1)
+    horde.spawn(point)
+    return horde
+  }
+  const openingDraw = { x: 35, y: 0 }
+  const towerDraw = { x: 300, y: 0 }
+  assert.equal(hut.radius, 28)
+  assert.equal(summon(opening, openingDraw).snapshot().count, 1)
+  assert.equal(summon(layout, towerDraw).snapshot().count, 1)
+
+  byId.set(hut.contentId, { ...hut, radius: 35, height: hut.height + 10 })
+  const laterBarracks = { ...barracks, radius: 50, height: barracks.height + 10 }
+  byId.set(buildingId, laterBarracks)
+  try {
+    assert.equal(summon(opening, openingDraw).snapshot().count, 0)
+    const capitalHorde = summon(restoreBattleArena(first), openingDraw)
+    assert.equal(capitalHorde.snapshot().count, 1)
+    capitalHorde.advance()
+    assert.deepEqual(capitalHorde.snapshot().bolts.map(bolt => bolt.height), [hut.height])
+
+    assert.equal(summon(layout, towerDraw).snapshot().count, 0)
+    const restored = restoreBattleArena(battleArena)
+    assert.deepEqual(recruitDoor(race, restored.towers[0], creature.body.radius), door)
+    assert.deepEqual(recordBattleArena(record(race), restored), battleArena)
+    const shooting = summon(restored, towerDraw)
+    assert.equal(shooting.snapshot().count, 1)
+    for (let tick = 0; tick < 12; tick++) shooting.advance()
+    assert.deepEqual(shooting.snapshot().bolts.map(bolt => bolt.height), [barracks.height])
+
+    const recruiting = createHorde(restored, 1)
+    for (let tick = 0; tick < recruit.ticks; tick++) recruiting.advance()
+    const { x, y, spawnedAt } = recruiting.snapshot().guards[0]
+    assert.deepEqual({ x, y, spawnedAt }, { ...door, spawnedAt: recruit.ticks })
+  } finally {
+    byId.set(hut.contentId, hut)
+    byId.set(buildingId, barracks)
   }
 })
 
@@ -119,6 +193,10 @@ test('malformed terrain, bounds, catalog references and links cannot reach the s
     [a => { a.level[7][0][3] = 1 }, /material ID/],
     [a => { a.level[7][0][5] = [1, 0, 100] }, /garrison/],
     [a => { a.level[7][0][5] = [1, 100, 1e15] }, /garrison/],
+    [a => { a.level[7][0].pop() }, /structure/],
+    [a => { a.level[7][0][6] = 0 }, /structure radius/],
+    [a => { a.level[7][0][6] = 769 }, /structure coordinates/],
+    [a => { a.level[8][0][7] = Infinity }, /structure height/],
     [a => { a.level[9][0] = original.buildings.length }, /fort host/],
     [a => { a.level[9][3]-- }, /gate position/],
     [a => { a.level[9][5] = original.fort.buildingIds.gate }, /fortification IDs/],

@@ -3,10 +3,10 @@ import { defenderUnit, faction, infantry, troop, type BattleUnit } from '../cont
 import type { MaterialId } from '../content/materials.ts'
 import type { UnitCatalog, UnitSlot } from '../content/units.ts'
 import { baseRanks, blockPercent, trainUnit } from '../progression.ts'
-import { fortSpec, siteMaterial, siteSpec, towerSpec, type GameSnapshot, type Level } from '../world.ts'
+import { fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GameSnapshot, type Level } from '../world.ts'
 
 type SiteRules = Readonly<{ radius: number, height: number, material: MaterialId, garrison?: Garrison }>
-type TowerRules = Pick<OutpostSpec, 'radius' | 'name' | 'support' | 'bombard'> & Readonly<{
+type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
   recruitTicks?: number
   standing: boolean
 }>
@@ -40,8 +40,9 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
   const settlement = level.guards.map(({ creature }) => defenderUnit(creature, race))
   const sites = [...level.buildings, ...level.towers].map((building, index) => {
     const spec = siteSpec(level, index)
+    const { radius, height } = siteFootprint(building, spec)
     return {
-      radius: spec.radius, height: spec.height, material: siteMaterial(level, index),
+      radius, height, material: siteMaterial(level, index),
       garrison: building.buildingId !== undefined && !('garrison' in building) ? spec.garrison : building.garrison,
     }
   })
@@ -49,7 +50,7 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
   const towerRules = level.towers.map((tower, index) => {
     const spec = towerSpec(race, tower)
     return {
-      radius: spec.radius, name: spec.name, support: spec.support, bombard: spec.bombard,
+      name: spec.name, support: spec.support, bombard: spec.bombard,
       recruitTicks: reserveTrainingTicks(spec, reserveTicks?.[index]),
       standing: !reserveTicks && standingRecruitAt(spec, level.number, race) !== undefined,
     }

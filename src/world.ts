@@ -34,7 +34,8 @@ export type View = { w: number, h: number, cx: number, cy: number }
 // World coordinates are relative to the center of the map, before projection.
 const legacyMaterials = { wood: materialId.wood, brick: materialId.brick, stone: materialId.stone } as const
 type RecordedMaterial = MaterialId | keyof typeof legacyMaterials
-export type Site = Readonly<Point & { maxHp: number, garrison?: Garrison, material?: RecordedMaterial }>
+type SiteFootprint = Readonly<{ radius: number, height: number }>
+export type Site = Readonly<Point & { maxHp: number, footprint?: SiteFootprint, garrison?: Garrison, material?: RecordedMaterial }>
 type SiteIdentity<Legacy> = Readonly<{ buildingId: BuildingId, kind?: never } | { buildingId?: never, kind?: Legacy }>
 export type Building = Site & SiteIdentity<Stronghold>
 export type Tower = Site & SiteIdentity<Outpost>
@@ -94,8 +95,12 @@ export function siteSpec({ buildings, towers, race }: Sites, index: number) {
     : towerSpec(race, towers[index - buildings.length])
 }
 
+export function siteFootprint(site: Site, spec: SiteFootprint): SiteFootprint {
+  return site.footprint ?? spec
+}
+
 export function recruitDoor(race: Race, tower: Tower, size: number): Point {
-  return productionDoor(tower, towerSpec(race, tower).radius, size)
+  return productionDoor(tower, siteFootprint(tower, towerSpec(race, tower)).radius, size)
 }
 
 export function fortSpec<K extends Fortification>(recordedRace: Race | undefined, fort: LevelFort, kind: K):

@@ -20,6 +20,18 @@ Higher greatsword ranks pursue faster, recover sooner and sweep a wider circle. 
 
 For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across both factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
 
+### Adding a unit
+
+Give each unit, building, biome and ground type an unused opaque numeric ID within its catalog. Treat it like a UUID. Assign it once, keep it through renames and reordering, and reserve it after retirement.
+
+Units, abilities, spells and training upgrades share a purchase ID namespace across factions. Check active IDs, retained unit IDs and retired purchase keys in the [save codec](../src/campaign-codec.ts) before assigning a new ID. The sprite build validates the registry.
+
+Add a unit to its faction’s [catalog](../src/content/units.ts) with a free faction-local runtime slot, an art recipe, ordered powers and a summon cooldown. For a player recruit, set its prerequisite and unlock rank in the catalog and check its place in the [progression tree](../src/progression.ts).
+
+Select starting defenders by tier in the faction’s `guards` list. Set each [producer’s recruit schedule](../src/content/building-definitions.ts) by unit content ID and difficulty. A unit’s `post` pairs equivalent recruit roles across factions so a [producer exit and post](../src/generation/recruits.ts) leave room for both body sizes.
+
+To retire a unit, retain its ID in the faction’s retired list, update recruit schedules and prerequisites, and check the [replacement or refund](../src/campaign-codec.ts) for paid unlocks. See [battlefield restore rules](procedural-generation.md#battlefield) for recorded defenders.
+
 ## Sessions
 
 - Treat each session as a tactical puzzle on one generated map. Win by demolishing every building and defeating every deployed defender.

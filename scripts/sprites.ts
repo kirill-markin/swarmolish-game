@@ -2,8 +2,11 @@ import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { Canvas } from '@napi-rs/canvas'
 import sharp from 'sharp'
+import '../src/campaign-codec.ts'
 import { buildingCatalogs } from '../src/content/buildings.ts'
 import { unitCatalogs, type UnitCatalog } from '../src/content/units.ts'
+import { capitalSite } from '../src/generation/campaign-base.ts'
+import { validateOpening } from '../src/generation/opening-level.ts'
 import { deathFrames } from '../src/rendering/effects.ts'
 import { openingScenery } from './opening-scenery.ts'
 import { atlas } from '../src/rendering/soldier.ts'
@@ -32,6 +35,9 @@ async function save(name: string, canvas: OffscreenCanvas): Promise<void> {
   console.log(`${name}.webp ${(size / 1000).toFixed(1)} kB`)
 }
 
+const capital = capitalSite(0)
+for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
+
 Object.assign(globalThis, { OffscreenCanvas: Canvas })
 await mkdir(output, { recursive: true })
 for (const catalog of Object.values(unitCatalogs)) {
@@ -41,7 +47,7 @@ for (const catalog of Object.values(unitCatalogs)) {
   const portraits = unitPortraits(catalog, units)
   await Promise.all([
     save(race, scenery),
-    ...(race === 'humans' ? [save('first', openingScenery(scenery, buildingCatalogs.humans.strongholds.hut))] : []),
+    ...(race === capital.race ? [save('first', openingScenery(scenery, buildingCatalogs[race].strongholds.hut, race, capital.biome))] : []),
     save(`${race}-start`, openingUnits(catalog, units, portraits)),
     save(`${race}-units`, units),
     save(`${race}-portraits`, portraits),

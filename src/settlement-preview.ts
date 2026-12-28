@@ -1,28 +1,28 @@
-import { rowHeight, spacing, type Kingdom, type Location } from './generation/campaign.ts'
+import type { CampaignLayout } from './generation/campaign-base.ts'
+import { spacing, type Kingdom, type Location } from './generation/campaign.ts'
 import { atlasWindow, previewFullZoom, previewRevealZoom, previewSwitchZoom, zoomAt, type AtlasBounds, type AtlasView } from './input/atlas.ts'
 import { LoadError } from './lazy.ts'
 import { projection, type Point } from './world.ts'
 
 export type PreviewFrame = { site: Location, area: AtlasBounds }
-export type PreviewRequest = number | PreviewFrame
+export type PreviewRequest = { seed: number, layout: CampaignLayout } | PreviewFrame
 export type PreviewImage = { image: ImageBitmap, area: AtlasBounds, scale: number }
 export type PreviewReply = PreviewImage | { error: string }
 
 export function nearestSettlement(world: Kingdom, point: Point): Location {
-  const row = Math.round(point.y / (rowHeight * projection))
-  let nearest: Location | undefined
-  let distance = Infinity
-  for (let r = row - 2; r <= row + 2; r++) {
-    const col = Math.round(point.x / spacing - (r & 1) / 2)
-    for (let c = col - 1; c <= col + 1; c++) {
-      const site = world.at(c, r)
+  // Once a site is inside the inscribed circle, nothing outside the query can be closer.
+  for (let radius = spacing / 2; ; radius *= 2) {
+    let nearest: Location | undefined
+    let distance = radius ** 2
+    for (const site of world.sitesIn(point.x - radius, (point.y - radius) / projection,
+      point.x + radius, (point.y + radius) / projection)) {
       const gap = (point.x - site.x) ** 2 + (point.y - site.y * projection) ** 2
       if (gap >= distance) continue
       nearest = site
       distance = gap
     }
+    if (nearest) return nearest
   }
-  return nearest!
 }
 
 export function previewSite(view: AtlasView, aim: Point, sites: readonly Location[], previous: Location | undefined) {
@@ -62,7 +62,7 @@ function pad({ left, top, right, bottom }: AtlasBounds, margin: number): AtlasBo
   return { left: left - margin, top: top - margin, right: right + margin, bottom: bottom + margin }
 }
 
-export function bindSettlementPreview(campaign: HTMLElement, surface: HTMLElement, settlements: HTMLElement, seed: number,
+export function bindSettlementPreview(campaign: HTMLElement, surface: HTMLElement, settlements: HTMLElement, world: Kingdom,
   state: (site: Location) => string, canAttack: (site: Location) => boolean, choose: (site: Location) => void,
   report: (error: Error) => void) {
   const layer = document.createElement('div')
@@ -155,7 +155,7 @@ export function bindSettlementPreview(campaign: HTMLElement, surface: HTMLElemen
       fail(site, event.message || 'the preview painter could not start.')
       paintNext()
     }
-    started.postMessage(seed satisfies PreviewRequest)
+    started.postMessage({ seed: world.seed, layout: world.layout } satisfies PreviewRequest)
     return started
   }
 

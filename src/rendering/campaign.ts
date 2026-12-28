@@ -1,9 +1,9 @@
 import type { PlayerColor } from '../content/player-color.ts'
 import type { Kingdom, Location } from '../generation/campaign.ts'
-import { roadSurface } from '../generation/roads.ts'
+import { roadSurface, type Road } from '../generation/roads.ts'
 import type { AtlasBounds } from '../input/atlas.ts'
 import type { Point } from '../world.ts'
-import { boundary, boundaryCorner } from './atlas-borders.ts'
+import { boundary, territoryEdges } from './atlas-borders.ts'
 import { bridge, plot, project } from './atlas-bridges.ts'
 
 export { marker } from './atlas-settlements.ts'
@@ -43,33 +43,21 @@ export function kingdomOutline(world: Kingdom, owned: ReadonlyMap<number, Locati
   const perimeter: string[][] = []
   const regionalPerimeter: string[][] = []
   const patches = []
-  const cornersByVertex = new Map<string, Point>()
   for (const site of owned.values()) {
-    const neighbors = world.neighbors(site)
-    const corners = neighbors.map((a, i) => {
-      const b = neighbors[(i + 1) % 6]
-      const key = [a.id, b.id, site.id].sort((a, b) => a - b).join(',')
-      let corner = cornersByVertex.get(key)
-      if (!corner) {
-        corner = boundaryCorner(world, { x: (site.x + a.x + b.x) / 3, y: (site.y + a.y + b.y) / 3 })
-        cornersByVertex.set(key, corner)
-      }
-      return corner
-    })
+    const edges = territoryEdges(world, site)
     const polygon: Point[] = []
-    neighbors.forEach((neighbor, i) => {
-      const from = corners[(i + 5) % 6], to = corners[i]
+    for (const { from, to, neighbor } of edges) {
       const shared = owned.has(neighbor.id)
-      const edge = shared ? [project(from), project(to)] : boundary(world, from, to).map(project)
+      const edge = (shared ? [from, to] : boundary(world, from, to)).map(project)
       polygon.push(...edge.slice(0, -1))
       if (!shared) {
         perimeter.push(edge.map(plot))
         regionalPerimeter.push([plot(project(from)), plot(project(to))])
       }
-    })
+    }
     patches.push(extent(polygon))
     territory += 'M' + polygon.map(plot).join('L') + 'Z'
-    regional += 'M' + corners.map(point => plot(project(point))).join('L') + 'Z'
+    regional += 'M' + edges.map(({ from }) => plot(project(from))).join('L') + 'Z'
   }
   const capital = project(world.capital)
   const bounds = patches.length ? extent(patches.flatMap(({ left, top, right, bottom }) =>
@@ -106,23 +94,20 @@ export function expeditionRoutes(world: Kingdom, owned: ReadonlyMap<number, Loca
     <path stroke="#ffda76" stroke-width="2" d="${path}"/>`
 }
 
-export function routes(world: Kingdom, sites: Location[], owned: ReadonlyMap<number, Location>, targets: ReadonlyMap<number, Location>, color: PlayerColor) {
+export function routes(world: Kingdom, roads: readonly Road[], owned: ReadonlyMap<number, Location>,
+  targets: ReadonlyMap<number, Location>, color: PlayerColor) {
   let open = '', taken = '', bridges = ''
-  for (const site of sites) {
-    const { id } = site
-    for (const road of world.roads(site)) {
-      if (id !== road.a.id) continue
-      const other = road.b.id
-      const { ground, bridges: spans } = roadSurface(road, world.river)
-      const captured = owned.has(id) && owned.has(other)
-      const reachable = (owned.has(id) && targets.has(other)) || (owned.has(other) && targets.has(id))
-      if (captured || reachable) {
-        const path = ground.map(segment => 'M' + segment.map(p => plot(project(p))).join('L')).join('')
-        if (captured) taken += path
-        else open += path
-      }
-      for (const span of spans) bridges += bridge(span, captured ? color : reachable ? '#ffeb97' : '')
+  for (const road of roads) {
+    const { a, b } = road
+    const { ground, bridges: spans } = roadSurface(road, world.river)
+    const captured = owned.has(a.id) && owned.has(b.id)
+    const reachable = (owned.has(a.id) && targets.has(b.id)) || (owned.has(b.id) && targets.has(a.id))
+    if (captured || reachable) {
+      const path = ground.map(segment => 'M' + segment.map(p => plot(project(p))).join('L')).join('')
+      if (captured) taken += path
+      else open += path
     }
+    for (const span of spans) bridges += bridge(span, captured ? color : reachable ? '#ffeb97' : '')
   }
   return `<path stroke="#816244" stroke-width="2.7" d="${open}${taken}"/>
     <path stroke="#ffe081" stroke-width="1.75" d="${open}"/>

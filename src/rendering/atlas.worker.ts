@@ -1,3 +1,4 @@
+import type { CampaignLayout } from '../generation/campaign-base.ts'
 import { createKingdom } from '../generation/campaign.ts'
 import { atlasTileSize, type Tile } from './atlas-tiles.ts'
 import { atlasGround, fringe, maxRise, regionalGround } from './atlas-ground.ts'
@@ -44,8 +45,8 @@ function drawScenery(image: ImageData, depth: Int16Array, sprite: ImageData, x: 
   }
 }
 
-function painter(seed: number) {
-  const world = createKingdom(seed)
+function painter(seed: number, layout: CampaignLayout) {
+  const world = createKingdom(seed, layout)
   const noise = grain(seed)
   let plants: { pines: ImageData[], spires: ImageData[] } | undefined
   return (tile: Tile) => {
@@ -112,9 +113,9 @@ function painter(seed: number) {
 }
 
 let paintTile: ReturnType<typeof painter>
-self.onmessage = ({ data }: MessageEvent<number | Tile>) => {
-  if (typeof data === 'number') {
-    paintTile = painter(data)
+self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: CampaignLayout } | Tile>) => {
+  if ('seed' in data) {
+    paintTile = painter(data.seed, data.layout)
     return
   }
   const bitmap = paintTile(data)

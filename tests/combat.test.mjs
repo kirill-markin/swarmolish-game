@@ -8,7 +8,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
 import { reach, towerY } from '../src/rendering/bombard.ts'
 import { infantryDeath, ring, ringRow } from '../src/rendering/effects.ts'
-import { createDamageNumbers } from '../src/rendering/numbers.ts'
+import { drawDamageNumbers } from '../src/rendering/numbers.ts'
 import { armor, headFrame } from '../src/rendering/guard.ts'
 import { wallY } from '../src/rendering/rampart.ts'
 import { atlasWidth, damageY } from '../src/rendering/sheet.ts'
@@ -39,10 +39,9 @@ test('opposite sword hits stay separate through skipped ticks, camera motion and
   assert.ok(horde.cleared)
   assert.deepEqual(frame.damage.map(hit => [hit.x, hit.y, hit.amount]), [[towerRadius, 0, 6], [-towerRadius, 0, 6]])
 
-  const draw = createDamageNumbers()
   function digits(time, cx, reduced) {
     const positions = []
-    draw({ w: 360, h: 240, cx, cy: 120 }, frame, frame.tick + time, reduced, (x, y) => positions.push([x, y]))
+    drawDamageNumbers({ w: 360, h: 240, cx, cy: 120 }, frame.damage, frame.tick + time, reduced, (x, y) => positions.push([x, y]))
     return positions
   }
   const first = digits(0, 180, false)
@@ -55,22 +54,26 @@ test('opposite sword hits stay separate through skipped ticks, camera motion and
   assert.deepEqual(digits(damageTicks, 180, false), [])
 })
 
-test('a burst of multi-digit hits has room for every digit from the first frame', () => {
+test('simultaneous hits overlap at contact and fan out on stable arcs as earlier hits expire', () => {
   const view = { w: 360, h: 240, cx: 180, cy: 120 }
-  const damage = Array.from({ length: 12 }, () => ({ kind: 'melee', tick: 8, x: 0, y: 0, amount: 1234 }))
-  const draw = createDamageNumbers()
-  for (const age of [0, 4]) {
-    const boxes = []
-    draw(view, { sessionId: 1, tick: 8 + age, damage }, 8 + age, false, (x, y, u, v, w, h) => {
-      boxes.push({ x, y, right: x + w, bottom: y + h })
+  const burst = Array.from({ length: 12 }, () => ({ kind: 'melee', tick: 20, x: 7, y: 0, amount: 40 }))
+  function centers(hits, age) {
+    const digits = []
+    drawDamageNumbers(view, hits, 20 + age, false, (x, y, u, v, w, h) => {
+      digits.push([x + w - 1, y + h / 2])
     })
-    assert.equal(boxes.length, damage.length * 4)
-    for (const [i, a] of boxes.entries()) {
-      for (const b of boxes.slice(4 * (1 + Math.floor(i / 4)))) {
-        assert.ok(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y)
-      }
-    }
+    assert.equal(digits.length, hits.length * 2)
+    return digits.filter((_, i) => i % 2 === 0)
   }
+  const start = centers(burst, 0)
+  assert.ok(start.every(([x, y]) => x === view.cx + 7 && y === view.cy - 13))
+  const middle = centers(burst, 8)
+  const end = centers(burst, 16)
+  assert.ok(middle.some(([x]) => x < start[0][0]) && middle.some(([x]) => x > start[0][0]))
+  assert.ok(new Set(middle.map(([, y]) => y)).size > 1)
+  assert.ok(middle.every(([, y], i) => start[i][1] - y > y - end[i][1] && y > end[i][1]))
+  const earlier = { ...burst[0], tick: 9 }
+  assert.deepEqual(centers([earlier, ...burst], 8).slice(1), middle)
 })
 
 test('a soldier hits the nearest keep on impact, crosses its ruins and starts a fresh swing', () => {

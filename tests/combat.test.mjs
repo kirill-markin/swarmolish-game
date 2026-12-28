@@ -4,7 +4,7 @@ import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { bombard } from '../src/content/bombard.ts'
 import { faction, guard, infantry, resolveGuard, settlementUnit, troop } from '../src/content/creatures.ts'
-import { unit } from '../src/content/units.ts'
+import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { abilities } from '../src/progression.ts'
 import { reach } from '../src/rendering/bombard.ts'
@@ -18,6 +18,7 @@ import { atlasWidth, damageY } from '../src/rendering/sheet.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { unitPageHeight, unitPageWidth } from '../src/rendering/unit-sheet.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
+import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import {
@@ -534,7 +535,7 @@ test('the worker delivers victory, a paused reset and a mixed impact with all th
   const bridge = `
     import { parentPort } from 'node:worker_threads'
     globalThis.self = globalThis
-    globalThis.postMessage = (snapshot, options) => parentPort.postMessage(snapshot, options.transfer)
+    globalThis.postMessage = (message, options) => parentPort.postMessage(message, options?.transfer)
     let tick
     globalThis.setInterval = callback => { tick = callback }
     await import('${url}')
@@ -556,8 +557,13 @@ test('the worker delivers victory, a paused reset and a mixed impact with all th
     ...post, buildings: [{ x: 0, y: 0, maxHp: 1 }],
     guards: [{ x: -160, y: 0, creature: resolveGuard(1, 100, 26) }],
   }
+  const catalog = unitCatalogs.humans
+  const slots = [catalog.opening.frontline]
+  const input = resolveBattleInput(level, catalog, slots)
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.deepEqual(await next(), { type: 'defenses-ready' })
   worker.postMessage({ type: 'down', x: 100, y: 0 })
-  worker.postMessage({ type: 'load', sessionId: 7, level })
+  worker.postMessage({ type: 'load', sessionId: 7, level: input, paused: false })
   worker.postMessage({ type: 'down', x: 49, y: 0 })
   worker.postMessage({ type: 'stop' })
   worker.postMessage({ type: 'tick' })
@@ -576,7 +582,7 @@ test('the worker delivers victory, a paused reset and a mixed impact with all th
   assert.deepEqual(Array.from(win.deaths), [win.guards[0].x, win.guards[0].y, faction.enemy, win.tick, 0])
   assert.deepEqual([...win.deathPoses], [Math.fround(win.guards[0].facing), 0])
 
-  worker.postMessage({ type: 'load', sessionId: 8, level, paused: true })
+  worker.postMessage({ type: 'load', sessionId: 8, level: input, paused: true })
   worker.postMessage({ type: 'down', x: 49, y: 0 })
   worker.postMessage({ type: 'tick' })
   recycle(second)
@@ -607,9 +613,10 @@ test('the worker delivers victory, a paused reset and a mixed impact with all th
       { ...infantry.attacks[0], trigger: 24 },
     ],
   }
-  worker.postMessage({ type: 'load', sessionId: 9, level: {
+  const mixedInput = resolveBattleInput({
     ...level, buildings: [{ x: -220, y: 0, maxHp: 120 }], guards: [{ x: 0, y: 0, creature: mixed }],
-  } })
+  }, catalog, slots)
+  worker.postMessage({ type: 'load', sessionId: 9, level: mixedInput, paused: false })
   worker.postMessage({ type: 'down', x: 19, y: 0 })
   worker.postMessage({ type: 'stop' })
   worker.postMessage({ type: 'tick' })

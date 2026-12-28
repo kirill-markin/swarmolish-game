@@ -1,6 +1,9 @@
 import { ground } from '../content/ground.ts'
 import { bothElevations, cellAt, center, distanceToSegmentSquared, elevations, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, obstruction } from '../terrain.ts'
-import { radius, type Level, type Point } from '../world.ts'
+import { radius } from '../world-core.ts'
+import type { Level, Point } from '../world.ts'
+
+export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
 
 export type ActionRange = Readonly<{ min: number, max: number }>
 export type PostBounds = Readonly<{ home: Point, leash: number, right: number, top: number, bottom: number }>

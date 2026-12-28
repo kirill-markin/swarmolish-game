@@ -191,7 +191,7 @@ export function defineBuildingCatalogs(
 }
 
 export { reserveTicks, supportRange } from './building-definitions.ts'
-export const bolt = { damage: 48, flightTicks: 12, hitRadius: 8 } as const
+export { bolt } from './battle-rules.ts'
 
 export const buildingCatalogs = /* @__PURE__ */ defineBuildingCatalogs(buildingDefinitions, buildingPlacement)
 

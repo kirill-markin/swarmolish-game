@@ -1,15 +1,14 @@
-import { keepOverhang, projection, radius, recruitDoor, towerSpec, type GuardHome, type GuardSnapshot, type Level, type Point } from '../world.ts'
+import { keepOverhang, projection, radius, productionDoor } from '../world-core.ts'
+import type { GuardHome, GuardSnapshot, Point } from '../world.ts'
+import type { BattleInput } from './battle-input.ts'
 import type { createGrid } from './grid.ts'
 import { actionFrame, choosePower, noTarget, powerCycle, pursuitRange, recordRelease, retreating, searchPowers, windingUp, type PowerCycle } from './powers.ts'
-import { blockedLanding, landingSearch, retreatAxis, withinPost, type ActionRange, type ActionRoute, type Landing, type PostBounds, type navigation } from './navigation.ts'
+import { blockedLanding, landingSearch, retreatAxis, turns, withinPost, type ActionRange, type ActionRoute, type Landing, type PostBounds, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
-import { standingRecruitAt } from '../content/buildings.ts'
-import { supportingTower } from './support.ts'
+import { battleSupportingTower } from './defense-support.ts'
 
-export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
-
-export { reserveTicks } from '../content/buildings.ts'
+export { reserveTicks } from '../content/battle-rules.ts'
 
 type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot) => boolean
 
@@ -20,8 +19,7 @@ function guardState({ x, y, creature, reserveFor }: GuardHome, spawnedAt: number
   return { x, y, hp, spawnedAt, facing: Math.PI / 2, runPhase: -1, attackTick: -1, idleTicks: 0 }
 }
 
-export function createGuards(level: Level, hp: readonly number[], grid: ReturnType<typeof createGrid>, clearOfEnemies: ClearOfEnemies) {
-  const race = level.race ?? 'humans'
+export function createGuards(level: BattleInput, hp: readonly number[], grid: ReturnType<typeof createGrid>, clearOfEnemies: ClearOfEnemies) {
   const guards = level.guards.map(home => guardState(home, 0))
   const locked = new Int32Array(guards.length).fill(noTarget)
   const backing = new Uint8Array(guards.length)
@@ -35,18 +33,18 @@ export function createGuards(level: Level, hp: readonly number[], grid: ReturnTy
     if ('id' in creature && creature.powers.length > 1) mixedPowers.set(index, powerCycle(creature.powers))
     if (reserveFor === undefined) continue
     const tower = level.towers[reserveFor]
-    const production = tower && towerSpec(race, tower).recruit
-    if (!tower || !production || reserves.has(reserveFor)) {
+    const spec = level.towerRules[reserveFor]
+    const production = spec?.recruitTicks
+    if (!tower || production === undefined || reserves.has(reserveFor)) {
       throw new RangeError(`Guard ${index} needs a dedicated production site at tower ${reserveFor}`)
     }
-    duration[index] = ready[index] = production.ticks
-    reserves.set(reserveFor, { index, door: recruitDoor(race, tower, creature.body.radius) })
+    duration[index] = ready[index] = production
+    reserves.set(reserveFor, { index, door: productionDoor(tower, spec.radius, creature.body.radius) })
   }
   let maxRecoveryBonus = 0
-  for (const [index, tower] of level.towers.entries()) {
-    const spec = towerSpec(race, tower)
+  for (const [index, spec] of level.towerRules.entries()) {
     if (spec.support?.kind === 'recovery') maxRecoveryBonus = Math.max(maxRecoveryBonus, spec.support.ticks)
-    if (standingRecruitAt(spec, level.number, race) !== undefined && !reserves.has(index)) {
+    if (spec.standing && !reserves.has(index)) {
       throw new RangeError(`${spec.name} ${index} lacks a reserve guard`)
     }
   }
@@ -116,7 +114,7 @@ export type GuardActions = {
 }
 
 export function advanceGuards(
-  level: Level, hp: readonly number[], state: ReturnType<typeof createGuards>, specs: readonly SettlementUnit[],
+  level: BattleInput, hp: readonly number[], state: ReturnType<typeof createGuards>, specs: readonly SettlementUnit[],
   units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number,
 ): void {
   const { guards, locked, backing, landings, mixedPowers, patrolEnds, maxRecoveryBonus } = state
@@ -171,7 +169,7 @@ export function advanceGuards(
       g.attackTick = -1
     }
 
-    const bonus = supportingTower(level, hp, 'recovery', g)?.effect.ticks ?? 0
+    const bonus = battleSupportingTower(level, hp, 'recovery', g)?.effect.ticks ?? 0
     const search = searchPowers(cycle, k + tick - 1, current, frame)
     let enemies: readonly number[] | undefined
     const nearbyEnemies = () => {
@@ -264,7 +262,7 @@ export function advanceGuards(
       }
       if (g.attackTick < power.ticks - maxRecoveryBonus) continue
       if (g.attackTick < power.ticks) {
-        const boost = power.shape === 'heal' ? undefined : supportingTower(level, hp, 'recovery', g)
+        const boost = power.shape === 'heal' ? undefined : battleSupportingTower(level, hp, 'recovery', g)
         if (!boost || g.attackTick < Math.max(actionFrame(power) + 1, power.ticks - boost.effect.ticks)) continue
       }
       g.attackTick = -1

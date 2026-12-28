@@ -1,9 +1,10 @@
+import { faction } from './battle-rules.ts'
 import type { Race, Tier } from './races.ts'
 import { canAttack, guardSpec, unitCatalogs, unitFor, type Attack, type Body, type UnitDefinition, type UnitSlot } from './units.ts'
 
 export { baseDamage, type Attack, type Body } from './units.ts'
 
-export const faction = { player: 0, enemy: 1 } as const
+export { faction }
 export type Faction = typeof faction[keyof typeof faction]
 export type Appearance = Readonly<{ kind: 'infantry' | 'archer' | 'armoredGuard', height: number }>
 // Defenders measure aggro and leash from home. Attackers measure aggro from their current position.

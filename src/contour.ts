@@ -1,6 +1,7 @@
 import { ground } from './content/ground.ts'
 import { center, tile, type Ground } from './terrain.ts'
-import { projection, type Level } from './world.ts'
+import { projection } from './world-core.ts'
+import type { Level } from './world.ts'
 
 function mix(a: number, b: number, fraction: number) {
   return a + (b - a) * fraction

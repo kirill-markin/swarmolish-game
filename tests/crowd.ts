@@ -1,9 +1,12 @@
 import { biomeId } from '../src/content/biomes.ts'
 import { guard } from '../src/content/creatures.ts'
+import { unitCatalogs } from '../src/content/units.ts'
+import { resolveBattleInput } from '../src/simulation/battle-input.ts'
+import { bindSimulation } from '../src/simulation/worker-client.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
-import { levelViewport, projection, stepMs, stride, type GameCommand, type GameSnapshot, type Level } from '../src/world.ts'
+import { levelViewport, projection, stepMs, stride, type GameSnapshot, type Level } from '../src/world.ts'
 
 const controls = document.querySelector<HTMLFieldSetElement>('#runs')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -36,17 +39,18 @@ async function run(target: number) {
   })
 
   const worker = new Worker(new URL('../src/simulation/worker.ts', import.meta.url), { type: 'module' })
-  const send = (command: GameCommand) => worker.postMessage(command)
   let frame = 0
+  let finished = false
   const timeout = setTimeout(() => finish('Timed out waiting for the crowd check.'), 15000)
   const cancel = () => finish('Interrupted. Keep the tab visible and the window size fixed.')
   const fail = (event: ErrorEvent) => finish(event.message || 'Crowd check failed. See the console.')
   window.addEventListener('error', fail)
   window.addEventListener('resize', cancel)
   document.addEventListener('visibilitychange', cancel)
-  worker.onerror = fail
 
   function finish(message: string) {
+    if (finished) return
+    finished = true
     clearTimeout(timeout)
     cancelAnimationFrame(frame)
     worker.terminate()
@@ -60,17 +64,23 @@ async function run(target: number) {
   let previous: GameSnapshot | undefined
   let current: GameSnapshot | undefined
   let received = 0
-  worker.onmessage = ({ data }: MessageEvent<GameSnapshot>) => {
-    if (previous) {
-      const buffer = previous.data.buffer
-      worker.postMessage({ type: 'recycle', buffer }, [buffer])
-    }
+  const { send, recycle, prepareDefenses } = bindSimulation(worker, data => {
+    if (previous) recycle(previous)
     previous = current
     current = data
     received = performance.now()
-  }
+  }, fail)
 
-  send({ type: 'load', sessionId: ++sessionId, level })
+  try {
+    await prepareDefenses()
+  } catch (reason) {
+    finish(reason instanceof Error ? reason.message : String(reason))
+    return
+  }
+  if (finished) return
+  const catalog = unitCatalogs.humans
+  const input = resolveBattleInput(level, catalog, [catalog.opening.frontline])
+  send({ type: 'load', sessionId: ++sessionId, level: input, paused: false })
   // Each vertical sweep places 50 soldiers. Leave the lower strip empty for the probe.
   for (let column = 0; column <= columns; column++) {
     const x = front - column * 16

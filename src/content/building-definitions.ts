@@ -1,3 +1,4 @@
+import { reserveTicks } from './battle-rules.ts'
 import type { BuildingDefinition } from './buildings.ts'
 import { bombard } from './bombard.ts'
 import { materialId } from './materials.ts'
@@ -5,7 +6,7 @@ import type { Race } from './races.ts'
 
 const { wood, brick, stone } = materialId
 export const supportRange = 210
-export const reserveTicks = 150
+export { reserveTicks }
 
 // Keep definitions and IDs here after removing them from placement. Recorded battles still use them.
 export const buildingDefinitions = {

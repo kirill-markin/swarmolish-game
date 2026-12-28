@@ -10,6 +10,7 @@ self.onmessage = ({ data }: MessageEvent<AtlasSource | Tile>) => {
   }
   const { left, top, size } = data
   const resolution = size <= 8 * atlasTileSize ? 256 : 128
-  const bitmap = paint(left, top, resolution, size / resolution).transferToImageBitmap()
-  self.postMessage(bitmap, { transfer: [bitmap] })
+  const { canvas, settlements } = paint(left, top, resolution, size / resolution)
+  const bitmap = canvas.transferToImageBitmap()
+  self.postMessage({ bitmap, settlements }, { transfer: [bitmap] })
 }

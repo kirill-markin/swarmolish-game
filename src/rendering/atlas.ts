@@ -2,16 +2,21 @@ import type { AtlasPlan } from '../generation/world-network.ts'
 import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
 import { LoadError } from '../lazy.ts'
 
-import { atlasTileLevel, atlasTileSize, tileBounds, tileKey, tileRange, tilesFor, worldTileApron, type Tile } from './atlas-tiles.ts'
+import { atlasTileLevel, atlasTileSize, districtStep, tileBounds, tileKey, tileRange, tilesFor, worldTileApron, type Tile } from './atlas-tiles.ts'
+import type { Settlement } from './settlement-art.ts'
+import { loadSheet } from './sheets.ts'
 
 const cacheMargin = 48
 
 export type AtlasSource = AtlasPlan
+type TileResult = { bitmap: ImageBitmap, settlements: Settlement[] }
+export type DistrictArt = { layout: Settlement, sheet: ImageBitmap }
 
-export function landscape(layer: Element, source: AtlasSource) {
+export function landscape(layer: Element, source: AtlasSource, onDistrict: (art: DistrictArt) => void) {
   const workers = new Map<Worker, Tile | undefined>()
   let paused = false
-  const cache = new Map<string, { tile: Tile, canvas: HTMLCanvasElement }>()
+  const cache = new Map<string, { tile: Tile, canvas: HTMLCanvasElement, ids: number[] }>()
+  const districts = new Map<number, DistrictArt>()
   let wanted: Tile[] = []
   let key = ''
   let visible: AtlasBounds
@@ -40,23 +45,36 @@ export function landscape(layer: Element, source: AtlasSource) {
     if (!pending) latest.resolve()
   }
 
+  function fail(error: Error) {
+    for (const worker of workers.keys()) worker.terminate()
+    workers.clear()
+    latest?.reject(error)
+    key = ''
+    latest = undefined
+  }
+
   function startWorker() {
     const started = new Worker(new URL('./atlas.worker.ts', import.meta.url), { type: 'module' })
     started.onerror = event => {
       event.preventDefault()
-      for (const worker of workers.keys()) worker.terminate()
-      workers.clear()
-      latest?.reject(new LoadError('Cannot paint the world map: '
+      fail(new LoadError('Cannot paint the world map: '
         + (event.message || 'the painter failed to load. Check your connection and reload the page.')))
-      key = ''
-      latest = undefined
     }
-    started.onmessage = event => receive(started, event.data)
+    started.onmessage = ({ data }: MessageEvent<TileResult>) => {
+      void receive(started, data).catch(error => {
+        data.bitmap.close()
+        if (workers.has(started)) fail(error)
+      })
+    }
     started.postMessage(source)
     return started
   }
 
   function present(tile: Tile, canvas: HTMLCanvasElement) {
+    if (primarySize > atlasTileSize * districtStep && tile.size <= atlasTileSize * districtStep) {
+      canvas.remove()
+      return
+    }
     if (!overview.has(tileKey(tile)) && !atlasOverlaps(tileBounds(tile), visible)) {
       canvas.remove()
       return
@@ -76,10 +94,18 @@ export function landscape(layer: Element, source: AtlasSource) {
       cache.delete(id)
       if (cache.size <= wanted.length + cacheMargin) break
     }
+    const retained = new Set([...cache.values()].flatMap(entry => entry.ids))
+    for (const id of districts.keys()) if (!retained.has(id)) districts.delete(id)
   }
 
-  function receive(worker: Worker, data: ImageBitmap) {
-    const tile = workers.get(worker)!
+  async function receive(worker: Worker, { bitmap: data, settlements }: TileResult) {
+    // Hold the tile until its buildings can be shown in the same frame.
+    const art = await Promise.all(settlements.map(async layout => ({ layout, sheet: await loadSheet(layout.race) })))
+    const tile = workers.get(worker)
+    if (!tile) {
+      data.close()
+      return
+    }
     workers.set(worker, undefined)
     const canvas = document.createElement('canvas')
     canvas.width = data.width
@@ -90,7 +116,12 @@ export function landscape(layer: Element, source: AtlasSource) {
     canvas.style.width = canvas.style.height = tile.size + 2 * apron + 'px'
     if (tile.size > atlasTileSize) canvas.classList.add('atlas-regional')
     canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)
-    cache.set(tileKey(tile), { tile, canvas })
+    cache.set(tileKey(tile), { tile, canvas, ids: settlements.map(s => s.id) })
+    for (const item of art) {
+      if (districts.has(item.layout.id)) continue
+      districts.set(item.layout.id, item)
+      onDistrict(item)
+    }
     present(tile, canvas)
     trim()
     paintNext()
@@ -98,8 +129,7 @@ export function landscape(layer: Element, source: AtlasSource) {
 
   // Resolves when the requested view is painted or replaced by another view.
   function request(view: AtlasView, width: number, height: number): Promise<void> {
-    // Keep near-native tiles for buildings, spend fewer pixels on wide views.
-    const level = atlasTileLevel(view.zoom >= .09 && view.zoom < .7 ? Math.max(.09, view.zoom * .79) : view.zoom)
+    const level = atlasTileLevel(view.zoom)
     const primary = tileRange(view, width, height, level)
     const backup = tileRange(view, width, height, level + 2)
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
@@ -134,6 +164,7 @@ export function landscape(layer: Element, source: AtlasSource) {
 
   return {
     request,
+    districts,
     pause() { paused = true },
     resume() {
       paused = false

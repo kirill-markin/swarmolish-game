@@ -4,6 +4,7 @@ import { biomeId } from '../src/content/biomes.ts'
 import { ground } from '../src/content/ground.ts'
 import { bolt } from '../src/content/buildings.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
+import { materialId } from '../src/content/materials.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { center, tile } from '../src/terrain.ts'
@@ -48,6 +49,22 @@ test('Peasants of both armies use an ally on the opposite side to double damage'
     spawn(defense, unit.engineer, 0)
     const counter = until(defense, 12, frame => frame.damage.some(hit => hit.kind === 'incoming'))
     assert.deepEqual(counter.damage.map(hit => hit.amount), flank ? [4, 4] : [2])
+  }
+})
+
+test('Peasants deal two damage to wood, three from opposite sides, and none to masonry', () => {
+  for (const [material, flank, damage] of [
+    [materialId.wood, false, [2]],
+    [materialId.wood, true, [3, 3]],
+    [materialId.brick, true, []],
+    [materialId.stone, true, []],
+  ]) {
+    const horde = createHorde({ ...flat, buildings: [{ x: 0, y: 0, kind: 'hut', material, maxHp: 100 }] }, 1)
+    spawn(horde, unit.worker, -33)
+    if (flank) spawn(horde, unit.worker, 33)
+    const frame = until(horde, 12, snapshot => snapshot.tick === 12)
+    assert.deepEqual(frame.damage.map(hit => hit.amount), damage)
+    assert.equal(frame.effects.some(effect => effect.kind === 'rush'), flank && damage.length > 0)
   }
 })
 

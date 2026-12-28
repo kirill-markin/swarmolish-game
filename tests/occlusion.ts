@@ -75,6 +75,23 @@ check('breach', -72, -101, null, 'infantry', 6, breached)
 const unit = [-150, 100, 0, 0, -1, troop.infantry]
 const single = { ...empty, count: 1, data: new Float32Array(unit) }
 const pair = { ...empty, count: 2, data: new Float32Array([...unit, ...unit]) }
+function checkOverlap(name: string, back: number[], front: number[], combined: number[]) {
+  if (front[3] !== 255 || back[3] !== 255 || front.every((value, i) => value === back[i])) {
+    failures.push(name + ' needs two distinct opaque samples')
+  } else if (combined.some((value, i) => value !== front[i])) {
+    failures.push(name + ' covered the nearer sprite')
+  }
+}
+
+for (const y of [98, 102]) {
+  const arrows = [{ x: -158, y, toX: -140, toY: y, impact: 6, target: 0, flaming: false }]
+  const helmet = pixel(single, -150, y, 13)
+  const arrow = pixel({ ...empty, arrows }, -150, y, 13)
+  const both = pixel({ ...single, arrows }, -150, y, 13)
+  if (y < 100) checkOverlap('arrow behind soldier', arrow, helmet, both)
+  else checkOverlap('soldier behind arrow', helmet, arrow, both)
+}
+
 function shadow(name: string, frame: GameSnapshot, x: number, y: number, below: number) {
   const alpha = pixel(frame, x, y, -below)[3]
   if (!alpha || alpha === 255) failures.push(`${name} expected translucent ground, got alpha ${alpha}`)
@@ -173,6 +190,33 @@ view.cy = view.h + 31
 scene.pan(view)
 check('tree and feet below viewport', -114, -40, friendly, 'infantry', 6, empty)
 view.cy = centerY
+
+// Move the same tree under the northern forest, which is submitted last.
+function canopy(y: number) {
+  const pixels = new Uint8Array(12 * 10 * 4)
+  gl.readPixels(view.cx - 114 - 6, view.h - 1 - view.cy - Math.round(y * projection) + 10,
+    12, 10, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  return pixels
+}
+const isolated = cells.slice()
+isolated[cellAt(woodland, 102, -102)] = 'grass'
+scene.resize(view, { ...woodland, terrain: { cells: isolated, trail: [] } })
+scene.draw(view, empty, empty, 1, 0)
+const crown = canopy(-30)
+const forest = canopy(-174)
+const edgeCells = isolated.slice()
+edgeCells[cellAt(woodland, -114, -30)] = 'grass'
+edgeCells[cellAt(woodland, -114, -174)] = 'tree'
+scene.resize(view, { ...woodland, terrain: { cells: edgeCells, trail: [] } })
+scene.draw(view, empty, empty, 1, 0)
+const overlap = canopy(-174)
+let covered = 0
+for (let i = 0; i < crown.length; i += 4) {
+  if (crown[i + 3] !== 255 || forest[i + 3] !== 255 || crown[i + 1] === forest[i + 1]) continue
+  covered++
+  if (overlap[i + 1] !== crown[i + 1]) failures.push('Upper forest covered the lower tree')
+}
+if (!covered) failures.push('No distinct overlapping canopy pixels')
 
 const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill('grass')
 backdrop[cellAt(level, -126, -90)] = 'mountain'

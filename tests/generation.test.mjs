@@ -4,9 +4,10 @@ import { outpostSpec, outposts, recruitAt } from '../src/content/buildings.ts'
 import { defender, defenderUnit, infantry } from '../src/content/creatures.ts'
 import { greatswords, unitFor, unitOrder } from '../src/content/units.ts'
 import { enclose, moatGeometry, span } from '../src/fort.ts'
+import { battleBearings, battlefield, createKingdom } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { supportingTower } from '../src/simulation/support.ts'
+import { supportRange, supportingTower } from '../src/simulation/support.ts'
 import { cameraFrame, fortMaterial, isVictory, levelViewport, projection, radius, siteMaterial, siteSpec, towerRadius } from '../src/world.ts'
 
 const seeds = [0, 1, 42, 0x12345678, 0xffffffff]
@@ -34,6 +35,29 @@ test('the opening isolates each new defense before combining them at the peaks',
     assert.equal(levels[9].fort.moat, 'full')
     assert.ok(kinds[9].includes('bombard') && kinds[9].includes('arsenal'))
     assert.ok(kinds[9].includes('barracks') || kinds[9].includes('workshop'))
+  }
+})
+
+test('a breather with a secondary abbey wards its lone starting guard even at campaign junctions', () => {
+  const levels = [generateLevel(1, 6, { race: 'humans', biome: 'grassland' }),
+    generateLevel(1, 6, { race: 'demons', biome: 'inferno' })]
+  for (const [worldSeed, layout, col, row, roads] of [[17, 1, 2, 2, 4], [17, 2, 10, 0, 3], [301, 2, 18, 0, 3]]) {
+    const world = createKingdom(worldSeed, layout)
+    const site = world.at(col, row)
+    assert.equal(site.difficulty, 6)
+    assert.equal(battleBearings(world, site).length, roads)
+    levels.push(battlefield(world, site))
+  }
+  for (const level of levels) {
+    const abbey = level.buildings.findIndex(building => building.kind === 'abbey')
+    assert.ok(abbey >= 0)
+    assert.equal(level.guards.filter(g => g.reserveFor === undefined).length, 1)
+    const [guard] = level.guards
+    const site = level.buildings[abbey]
+    const distance = Math.hypot(guard.x - site.x, guard.y - site.y)
+    assert.ok(distance <= supportRange)
+    assert.ok(distance >= towerRadius + guard.creature.body.radius + 6 * radius)
+    assert.deepEqual(createHorde(level, 1).snapshot().siteEffects, [{ kind: 'ward', site: abbey, guard: 0, until: Infinity }])
   }
 })
 

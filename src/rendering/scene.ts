@@ -3,7 +3,7 @@ import type { Race } from '../content/races.ts'
 import { unit, type Power, type UnitId } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
 import { bolt, outpostSpec, type Material } from '../content/buildings.ts'
-import { blast, fireArrow, fireTile, pulse, pulseTile } from './abilities.ts'
+import { blast, cinderTile, fireArrow, fireTile, gustTile, pulse, pulseTile } from './abilities.ts'
 import { repairInterval, supportingTower } from '../simulation/support.ts'
 import { chimneys } from './outposts.ts'
 import {
@@ -17,7 +17,7 @@ import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks,
 import { directions, tile } from './troop.ts'
 import { bar, impact, flame, guardBar, keepFrames, towerBar } from './soldier.ts'
 import { damageStage, debris, embers, towerFrames } from './damage.ts'
-import { guardBarOffset } from './guard-health.ts'
+import { chargeBadgeOverhang, chargeSourceBadgeOffset, clearChargeSourceBadge, clearGuardBar, guardBarOffset, type HealthOverlay } from './guard-health.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile } from './rampart.ts'
 import { castX, castY } from './lighting.ts'
@@ -33,7 +33,7 @@ import { deathTransform, eraseTransform, fallingElevation, unitTransforms } from
 
 // Keeps and bombard towers have no kind and use their own sprite rows.
 type Site = Point & { tower: boolean, kind: SiteKind | undefined, material: Material, index: number, maxHp: number, barTop: number, radius: number, meter: typeof bar }
-type Defender = Point & { creature: SettlementUnit, barTop: number, buffed?: 'arsenal' | 'barracks' }
+type Defender = HealthOverlay & { y: number, creature: SettlementUnit }
 type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
 
 const siteBase = 8
@@ -42,16 +42,6 @@ const revealMs = 200
 const stripRows = 256
 const buildingBarTicks = Math.round(2500 / stepMs)
 
-function clearBar(guard: Defender, top: number, other: Site | Defender, meter: typeof bar) {
-  const offset = other.x - guard.x
-  const gap = (meter.width + guardBar.width) / 2 + 6
-  const otherBuffed = 'buffed' in other && other.buffed
-  if (offset >= gap + (guard.buffed ? badgeSize : 0) || -offset >= gap + (otherBuffed ? badgeSize : 0)) return top
-  const height = guardBar.height + 7 + 3 * (Number(!!guard.buffed) + Number(!!otherBuffed))
-  if (Math.abs(top - other.barTop) >= height) return top
-  return other.barTop - height
-}
-
 function direction(angle: number) {
   return (Math.round(angle * directions / (2 * Math.PI)) + directions) % directions
 }
@@ -59,9 +49,10 @@ function direction(angle: number) {
 // A visible sprite can have its feet outside the viewport. Keep those rows distinct.
 const depthMargin = 144
 const untinted = -1
-// Store the team in the remainder of the instance style so poses reuse the existing instance layout.
 const exposed = 2
-const teamCount = 4
+const neutral = 3
+// Store the team in the remainder of the instance style so poses reuse the existing instance layout.
+const teamCount = 5
 const transforms = unitTransforms.map(components => `vec4(${components.map(value => value.toFixed(5)).join(',')})`).join(',')
 const vertex = `#version 300 es
 layout(location=0) in vec2 position;
@@ -129,8 +120,12 @@ void main(){
   if (team == ${exposed}.) color.rgb = mix(color.rgb, vec3(1., .22, .58) * color.a, .75);
   if (obscured) {
     if (team == ${untinted}.) discard;
-    vec3 tint = team == 0. ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
-    color.rgb = mix(color.rgb, tint * color.a, .42);
+    if (team == ${neutral}.) {
+      color.rgb = vec3(dot(color.rgb, vec3(.299, .587, .114)));
+    } else {
+      vec3 tint = team == 0. ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
+      color.rgb = mix(color.rgb, tint * color.a, .42);
+    }
     color *= .52;
   }
   color *= opacity;
@@ -223,6 +218,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let staged = new Float32Array(0)
   let instances = new Float32Array(0)
   let used = 0, shadowStart = 0
+  const chargeSources: Site[] = []
   function inspect(x: number, y: number) {
     if (!fieldFrame) return
     return inspectField(x, y, fieldFrame, depthMargin, (u, v) => {
@@ -327,10 +323,8 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     for (let i = 0; i < guards.length; i++) {
       if (!guards[i].hp || tick < repairInterval || defenders[i].creature.powers[0].shape === 'heal') continue
-      const arsenal = supportingTower(battlefield, hp, 'arsenal', guards[i])
       const barracks = supportingTower(battlefield, hp, 'barracks', guards[i])
-      if (arsenal >= 0) flight(towers[arsenal], defenders[i], 'arsenal', tick % repairInterval)
-      else if (barracks >= 0) flight(towers[barracks], defenders[i], 'barracks', tick % repairInterval)
+      if (barracks >= 0) flight(towers[barracks], defenders[i], 'barracks', tick % repairInterval)
     }
     for (const { workshop, target, tick: start } of repairs) {
       if (hp[towers[workshop].index] && hp[target]) flight(towers[workshop], sites[target], 'workshop', tick - start)
@@ -345,19 +339,19 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (guards[i].hp === 0) continue
       const defender = defenders[i]
       const { x, y, creature } = defender
-      defender.buffed = creature.powers[0].shape === 'heal' ? undefined
-        : supportingTower(battlefield, hp, 'arsenal', guards[i]) >= 0 ? 'arsenal'
-          : supportingTower(battlefield, hp, 'barracks', guards[i]) >= 0 ? 'barracks' : undefined
+      defender.buffed = creature.powers[0].shape !== 'heal' && supportingTower(battlefield, hp, 'barracks', guards[i]) >= 0
+        ? 'barracks' : undefined
       let top = y - guardBarOffset(creature, guards[i].airborne)
       // Lift each bar above any already placed bars, including stacked neighbors.
       let previous: number
       do {
         previous = top
         for (const site of sites) {
-          if (tick < barUntil[site.index]) top = clearBar(defender, top, site, site.meter)
+          if (tick < barUntil[site.index]) top = clearGuardBar(defender, top, site, site.meter)
         }
+        for (const source of chargeSources) top = clearChargeSourceBadge(defender, top, source)
         for (let j = 0; j < i; j++) {
-          if (guards[j].hp > 0) top = clearBar(defender, top, defenders[j], guardBar)
+          if (guards[j].hp > 0) top = clearGuardBar(defender, top, defenders[j], guardBar)
         }
       } while (top < previous)
       defender.barTop = top
@@ -570,14 +564,15 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
     const deflections = now.deflections ?? []
+    const siteEffects = now.siteEffects ?? []
     let digits = 0, flashes = 0
     for (const hit of now.damage) {
       digits += String(hit.amount).length
       if (hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
-    const actorLimit = 2 * deflections.length + bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + 5 * sites.length + flashes
+    const actorLimit = 2 * deflections.length + siteEffects.length + bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + 5 * sites.length + flashes
     const capacity = scenery + (columns.length + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
-      + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + digits + 2) * 8
+      + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + digits + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     if (links.length < actorLimit) {
       links = new Int32Array(2 * actorLimit)
@@ -674,7 +669,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       style?: number, depth?: number, target?: number) {
       const base = Math.round(feet)
       const row = base + depthMargin
-      const transformed = style !== undefined && style > exposed
+      const transformed = style !== undefined && style >= teamCount
       if (row < 0 || row >= rows.length || (!transformed && (x >= view.w || x + w <= 0))) return
       links[queued] = rows[row]
       rows[row] = queued
@@ -760,6 +755,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const prev = sameSession && current.attackTick < 0 && current.spawnedAt === old.guards[i].spawnedAt
         ? old.guards[i] : current
       const defender = defenders[i]
+      defender.charged = false
       defender.creature = now.unitSpecs?.settlement[i] ?? defender.creature
       defender.x = Math.round(view.cx + prev.x + (current.x - prev.x) * alpha)
       defender.y = Math.round(view.cy + (prev.y + (current.y - prev.y) * alpha) * projection)
@@ -890,13 +886,19 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       actor(x - pulse.size / 2, y - pulse.feet - (mark ? 12 : 0), u, abilityY + v, pulse.size, pulse.size, y, mark ? exposed : untinted,
         mark || effect.kind === 'rush' || effect.kind === 'cover' || effect.kind === 'disrupt' ? view.h + depthMargin : undefined)
     }
+    for (const effect of siteEffects) {
+      if (effect.kind !== 'cinders') continue
+      const x = Math.round(view.cx + effect.point.x), y = Math.round(view.cy + effect.point.y * projection)
+      const { u, v, width, height } = cinderTile
+      actor(x - width / 2, y - height / 2, u, abilityY + v, width, height, y, untinted)
+    }
     const blocked = pulseTile('shields', 1)
     for (const hit of deflections) {
       const elapsed = now.tick + extraTicks - hit.tick
       if (elapsed >= deflectionTicks) continue
       const x = view.cx + hit.x, y = view.cy + hit.y * projection
       const elevation = hit.elevation ?? 0
-      actor(Math.round(x) - pulse.size / 2, Math.round(y) - elevation - pulse.feet, blocked.u, abilityY + blocked.v, pulse.size, pulse.size, y, untinted)
+      actor(Math.round(x) - pulse.size / 2, Math.round(y) - elevation - pulse.feet, blocked.u, abilityY + blocked.v, pulse.size, pulse.size, y, neutral)
       const age = elapsed + alpha
       if (reducedMotion.matches || hit.ricochet === undefined || age >= deflectionTicks) continue
       const dx = Math.cos(hit.ricochet), dy = Math.sin(hit.ricochet) * projection
@@ -946,7 +948,34 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const frame = ringFrame(age + bombard.flightTicks, { impactTick: bombard.flightTicks })
       if (frame >= 0) sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(bombard.blastRadius), ring.width, ring.height)
     }
+    chargeSources.length = 0
+    for (const effect of siteEffects) {
+      if (effect.kind !== 'charge') continue
+      defenders[effect.guard].charged = true
+      chargeSources.push(sites[effect.site])
+    }
     drawHealth(now)
+    for (const effect of siteEffects) {
+      if (effect.kind === 'cinders' || effect.kind === 'spentCharge') continue
+      const site = sites[effect.site]
+      if (effect.kind === 'gust') {
+        const { u, v, width, height } = gustTile
+        sprite(site.x - width / 2, site.barTop - height - 4, u, abilityY + v, width, height)
+        continue
+      }
+      if (effect.kind === 'charge') {
+        const guard = defenders[effect.guard]
+        emblem(site.x, site.barTop - chargeSourceBadgeOffset, 'arsenal')
+        emblem(guard.x, guard.barTop - chargeBadgeOverhang + badgeSize / 2, 'arsenal')
+        continue
+      }
+      const { u, v } = effect.kind === 'ward' ? blocked : pulseTile('sappers', reducedMotion.matches ? 2 : Math.floor(now.tick / 3) % 4)
+      sprite(site.x - pulse.size / 2, site.barTop - pulse.size, u, abilityY + v, pulse.size, pulse.size)
+      if (effect.kind === 'ward') {
+        const guard = defenders[effect.guard]
+        sprite(guard.x - guardBar.width / 2 - 13 - pulse.size / 2, guard.barTop - 9, u, abilityY + v, pulse.size, pulse.size)
+      }
+    }
     drawDamageNumbers(view, now.damage, now.tick + (victory ? extraTicks : alpha), reducedMotion.matches, sprite)
 
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)

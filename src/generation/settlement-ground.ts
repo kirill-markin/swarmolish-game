@@ -1,7 +1,7 @@
-import { outposts } from '../content/buildings.ts'
+import { outposts, supportRange } from '../content/buildings.ts'
 import { crossesWall, crossesWater, moatGeometry, protectedGround } from '../fort.ts'
 import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, tile, trailWidth, type Plot, type Terrain } from '../terrain.ts'
-import { keepOverhang, projection, radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point } from '../world.ts'
+import { keepOverhang, projection, radius, recruitDoor, siteSpec, towerRadius, type GuardHome, type Level, type Point } from '../world.ts'
 import { roadBetween } from './battle-roads.ts'
 import { postRadius } from './recruits.ts'
 
@@ -62,8 +62,39 @@ export function productionPlots(level: Lands): Plot[] {
   return plots
 }
 
+function placeLoneAbbeyGuard(level: Lands): readonly GuardHome[] {
+  const { buildings, towers, guards, terrain } = level
+  const abbey = buildings.find(b => b.kind === 'abbey')
+  if (!abbey || level.fort) return guards
+  const [guard, ...reserves] = guards
+  if (!guard || guard.reserveFor !== undefined || distance(guard, abbey) <= supportRange
+    || reserves.some(g => g.reserveFor === undefined)) return guards
+
+  // Use the finished road so moving the existing guard does not change the seeded terrain.
+  const sites = [...buildings, ...towers]
+  const size = postRadius(guard.creature)
+  const exits = reserves.map(home => recruitDoor(towers[home.reserveFor!], postRadius(home.creature)))
+  const clearance = sites.map((_, i) => {
+    const { radius: siteRadius } = siteSpec(level, i)
+    return (i < buildings.length ? Math.max(towerRadius, siteRadius) : siteRadius) + size + 6 * radius
+  })
+  let nearest = supportRange
+  let post: Point | undefined
+  for (const point of terrain.trail) {
+    const gap = distance(point, abbey)
+    if (gap > nearest || obstruction(level, point.x, point.y, size + 2)
+      || sites.some((site, i) => distance(site, point) < clearance[i])
+      || reserves.some((home, i) => distanceToSegmentSquared(point, exits[i], home) < (size + postRadius(home.creature) + 8) ** 2)) continue
+    nearest = gap
+    post = point
+  }
+  if (!post) throw new RangeError(`Abbey at (${abbey.x}, ${abbey.y}) lacks a guard post on seed ${level.seed}`)
+  return [{ ...guard, ...post }, ...reserves]
+}
+
 export function assignPatrols(level: Lands): readonly GuardHome[] {
-  const { buildings, towers, guards, fort, terrain } = level
+  const { buildings, towers, fort, terrain } = level
+  const guards = placeLoneAbbeyGuard(level)
   const active = guards.filter(g => g.reserveFor === undefined)
   const limit = level.number < 5 ? 0 : Math.floor(active.length / 2)
   if (!limit) return guards

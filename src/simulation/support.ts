@@ -15,10 +15,10 @@ export function repairAllowance({ maxHp }: Site): number {
   return repairAmount(maxHp, repair.allowance)
 }
 
-export function supportingTower(level: Level, hp: readonly number[], kind: 'workshop' | 'arsenal' | 'hospital' | 'barracks', target: Point): number {
+export function supportingTower(level: Level, hp: readonly number[], kind: 'workshop' | 'arsenal' | 'hospital' | 'barracks', target: Point, eligible?: (index: number) => boolean): number {
   const { range } = outposts[kind].support
   return level.towers.findIndex((tower, i) => tower.kind === kind && tower !== target && hp[level.buildings.length + i]
-    && (tower.x - target.x) ** 2 + (tower.y - target.y) ** 2 <= range ** 2)
+    && (tower.x - target.x) ** 2 + (tower.y - target.y) ** 2 <= range ** 2 && (!eligible || eligible(i)))
 }
 
 export function repairBuildings(level: Level, buildings: readonly Site[], hp: number[], remaining: number[], tick: number): Repair[] {

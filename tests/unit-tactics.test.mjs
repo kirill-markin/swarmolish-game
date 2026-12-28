@@ -332,8 +332,8 @@ test('garrison bolts lead a hasted Archangel at flight pace and hit only their f
   assert.deepEqual(hit.damage.map(({ amount, elevation }) => [amount, elevation]), [[bolt.damage, air.elevation]])
 })
 
-test('the Bridge Bell delays a surviving post without cancelling arrows already in flight', () => {
-  const building = { x: 0, y: 0, kind: 'hut', material: 'wood', maxHp: 1800, garrison: { range: 120, reloadTicks: 20, shots: 1 } }
+test('the Bridge Bell suppresses a Manor reprisal while released arrows stay in flight', () => {
+  const building = { x: 0, y: 0, kind: 'manor', material: 'wood', maxHp: 1800, garrison: { range: 120, reloadTicks: 20, shots: 1 } }
   const level = { ...flat, buildings: [building] }
   const horde = createHorde(level, 1)
   spawn(horde, unit.legendary, siteSpec(level, 0).radius + 30)
@@ -343,7 +343,12 @@ test('the Bridge Bell delays a surviving post without cancelling arrows already 
   assert.ok(ram.effects.some(effect => effect.kind === 'disrupt'))
   assert.equal(ram.hp[0], 1648)
   assert.ok(ram.bolts.length > 0)
-  const resumed = until(horde, 50, frame => frame.bolts.some(bolt => bolt.impact > ram.bolts[0].impact))
+  const [reprisal] = ram.siteEffects
+  assert.equal(reprisal.kind, 'volley')
+  const due = until(horde, reprisal.until - ram.tick, frame => frame.tick === reprisal.until)
+  assert.equal(due.bolts.length, 0)
+  assert.deepEqual(due.siteEffects, [])
+  const resumed = until(horde, 50, frame => frame.bolts.length > 0)
   assert.equal(resumed.tick, ram.tick + 48)
 })
 

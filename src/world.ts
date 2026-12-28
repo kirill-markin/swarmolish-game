@@ -138,6 +138,11 @@ export function unitElevation(movement: Movement | undefined, airborne: boolean 
 export type CombatEffect = Readonly<Point & { kind: 'shieldWall' | 'shields' | 'reserves' | 'sappers' | 'rush' | 'cover' | 'disrupt' | 'expose', tick: number }>
 
 export type Deflection = Readonly<Point & { tick: number, ricochet?: number, elevation?: number }>
+export type SiteEffect = Readonly<{ site: number, until: number } & (
+  | { kind: 'gust' | 'volley' | 'spentCharge' }
+  | { kind: 'cinders', point: Point }
+  | { kind: 'ward' | 'charge', guard: number }
+)>
 export type Shell = Readonly<Point & { tower: number, impact: number }>
 export type Arrow = Readonly<Point & { toX: number, toY: number, target: number, impact: number, flaming: boolean, flightTicks?: number, faction?: Faction, elevation?: number }>
 export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, impact: number, elevation?: number }>
@@ -185,6 +190,7 @@ export type GameSnapshot = Snapshot & {
   effects: readonly CombatEffect[]
   damage: readonly Damage[]
   deflections?: readonly Deflection[]
+  siteEffects?: readonly SiteEffect[]
   shells: readonly Shell[]
   casualties: number // Troops lost since load.
   rosterRevision: number // Advance on troop removal, even if a spawn restores count.

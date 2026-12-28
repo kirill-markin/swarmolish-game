@@ -38,6 +38,13 @@ type Support = Readonly<{ range: number } & (
 type OutpostSpec = Spec & Readonly<{ maxHp: number, recruit?: Recruit, support?: Support, placementOdds?: number }>
 export const supportRange = 210
 export const reserveTicks = 150
+export const siteTactics = {
+  gustTicks: 90,
+  cinderTicks: 120,
+  cinderPace: 0.4,
+  volleyTicks: 24,
+  chargeTicks: 120,
+} as const
 
 // One arrow drops an unshielded infantry soldier or archer.
 export const bolt = { damage: 48, flightTicks: 12, hitRadius: 8 } as const

@@ -91,6 +91,18 @@ check('melee impact', 72, -101, friendly, 'impact', 13)
 check('arrow in flight', -72, -101, friendly, 'arrow', 13)
 check('breach', -72, -101, null, 'infantry', 6, breached)
 
+const farContact = -43
+const deflectionAt = (x: number) => ({ ...empty, deflections: [{ x, y: farContact, tick: empty.tick }] })
+const exposedShield = pixel(deflectionAt(-155), -155, farContact, 10)
+const keepPaint = pixel(empty, 0, farContact, 10)
+const coveredShield = pixel(deflectionAt(0), 0, farContact, 10)
+const shieldGray = .299 * exposedShield[0] + .587 * exposedShield[1] + .114 * exposedShield[2]
+if (exposedShield[3] !== 255 || keepPaint[3] !== 255
+  || coveredShield.slice(0, 3).some((value, i) => Math.abs(value - (.52 * shieldGray + .48 * keepPaint[i])) > 2)
+  || coveredShield.every((value, i) => value === keepPaint[i])) {
+  failures.push('Covered deflection should blend a neutral stationary badge at the north contact')
+}
+
 const unit = [-150, 100, 0, 0, -1, troop.infantry]
 const single = { ...empty, count: 1, data: new Float32Array(unit) }
 const pair = { ...empty, count: 2, data: new Float32Array([...unit, ...unit]) }

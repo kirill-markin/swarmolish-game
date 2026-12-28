@@ -401,11 +401,13 @@ test('ground archers on both sides back out from directly under a flier without 
   grid.insert(units, 0, x, y)
   const state = createGuards(level, [], grid, () => true)
   const ground = (x, y, size) => !obstruction(level, x, y, size)
-  advanceGuards(level, [], state, [bow], units, grid, {
+  advanceGuards(level, state, [bow], units, grid, {
     ground, clear: ground, track: () => -2, troopRadius: () => angel.body.radius,
     point: () => ({ x, y }), size: () => angel.body.radius, airborne: () => true,
     land: ground, paceFor: () => 1,
     visible: () => true, apply: () => assert.fail('Archer fired inside minimum range'),
+    charge: () => assert.fail('Archer began a windup inside minimum range'),
+    recoveringFaster: () => false,
   }, 1)
   assert.equal(state.guards[0].attackTick, -1)
 

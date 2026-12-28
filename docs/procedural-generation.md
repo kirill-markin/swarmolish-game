@@ -1,5 +1,9 @@
 # Procedural generation
 
+## World map
+
+The [campaign generator](../src/generation/campaign.ts) uses the run seed and level number to place and name settlements. Roads split and rejoin at each level. The western road uses the run seed and the eastern road uses a different battle seed. Both follow the same difficulty curve. The map previews the generated defenses and marks the chosen road after victory. Scroll down to see earlier battles.
+
 ## Opening campaign
 
 - Level 1 teaches the brush on a lone hut. Level 2 adds a guard and a village house. Level 3 introduces a manor with a watchtower, a guarded gate and flank breaches. Castles arrive at level 5.
@@ -21,7 +25,7 @@ Generate the [landscape](../src/generation/terrain.ts) after placing the defense
 
 ## Inspecting levels
 
-Use the Debug window to jump by 1, 5 or 10 levels or enter a level number and press Enter. Jumps and Replay keep the run seed. Regenerate changes the seed for the current level and subsequent jumps. The **Defenders** and **Land** buttons each switch one setting and restart the battle. Replay preserves both choices. Jumps, Regenerate and Next Level return to the generated settings. Record the seed, level, defenders and land when reporting a layout.
+Use the Debug window to jump by 1, 5 or 10 levels or enter a level number and press Enter. Replay keeps the battlefield. Jumps begin a new route with the displayed battle seed. Regenerate begins a new route with a fresh seed. Both keep the army and earned points. The **Defenders** and **Land** buttons each switch one setting and restart the battle. Replay preserves both choices. Jumps, Regenerate and choosing a destination return to the generated settings. Record the seed, level, defenders and land when reporting a layout.
 
 Drag the title to move the window, use the minus button to collapse it, or press backtick to hide or show it. Set `VITE_DEBUG=false` before starting Vite or building for players to remove the window and its shortcut.
 
@@ -39,7 +43,7 @@ Drag the title to move the window, use the minus button to collapse it, or press
 3. Design the tactical puzzle first. Choose targets and their relationships, then place them on the terrain, define where the brush can spawn troops and add decoration last.
 4. Evaluate the resulting layout and interactions against separate difficulty, complexity and browser performance budgets. Reject layouts with insufficient spawning space, unreachable targets or defenses the available army cannot overcome.
 5. Save the seed, generator version and resolved session configuration. Make generation deterministic for identical inputs so a level can be replayed and debugged even after the player progresses.
-6. On victory, return to the player’s [upgrade tree](game-design.md#endless-progression-between-sessions). The map seed and defending race do not change its paths.
+6. On victory, return to the world map. Choosing the next battle opens the [upgrade tree](game-design.md#endless-progression-between-sessions). The map seed and defending race do not change its paths.
 
 ## Later calibration
 

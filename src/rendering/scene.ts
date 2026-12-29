@@ -36,7 +36,8 @@ import { drawDamageNumbers } from './numbers.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
-import { fallenFrame, poseHeight, starterFrames, unitAnimationFrame, unitFrame, unitTop, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
+import { postTicks } from '../simulation/idle.ts'
+import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitTop, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, shadowTransform, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
@@ -637,7 +638,8 @@ function layer(shared: ReturnType<typeof renderer>) {
     const { density, inspecting } = shared
     const snap = (value: number) => Math.round(value * density) / density
     const { data, count, hp, guards, deaths, erasures } = now
-    const combat = idleSince === undefined && !isVictory(now)
+    const victory = isVictory(now)
+    const combat = idleSince === undefined && !victory
     if (sessionId !== now.sessionId) {
       sessionId = now.sessionId
       fallen.length = breaches.length = 0
@@ -783,6 +785,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       write(staged, queued++ * 8, x, y, u, v, w, h, depth ?? feet, style ?? faction.player)
     }
     function drawBody(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, target: number | undefined) {
+      if (elevation > 0 && pose === 0 && frame >= 8) frame = 0
       const tile = unitFrame(art, d, frame)
       if (inspecting) shared.inspectPose(race, art, time, x, y - elevation, tile)
       const page = Number(race === 'demons')
@@ -793,11 +796,16 @@ function layer(shared: ReturnType<typeof renderer>) {
       const u = starter ? tile.u - starter.body.u : tile.u
       const v = starter ? tile.v - starter.body.v : tile.v
       const source = u + (page + 1) * unitPageWidth
-      if (pose === 0) {
+      if (pose === 0 && elevation > 0) {
         const [wide, rise, slant] = unitTransforms[shadowTransform]
         shadowStart -= 8
         write(instances, shadowStart, x + castX(elevation) - tile.left * wide - tile.feet * slant,
           y + castY(elevation) - tile.feet * rise, source, v, tile.width, tile.height, y, teamCount * shadowTransform)
+      } else if (pose === 0 || frame === fallenFrame) {
+        const row = starter ? tile.shadowV - starter.body.v : tile.shadowV
+        shadowStart -= 8
+        write(instances, shadowStart, left + castX(elevation), top + tile.shadowOffset + elevation + castY(elevation),
+          source, row, tile.width, tile.shadowRows, y, teamCount * pose)
       }
       actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)
     }
@@ -858,7 +866,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       const x = snap(view.cx + deaths[i]), y = view.cy + deaths[i + 1] * projection
       const facing = now.deathPoses?.[index * deathPoseStride] ?? Math.PI / 4
       const elevation = fallingElevation(now.deathPoses?.[index * deathPoseStride + 1] ?? 0, age)
-      cast(x + castX(elevation), y + castY(elevation), (armored ? shade.fallenGuard : shade.fallenTroop)[frame], y)
+      if (!art || frame < 3) cast(x + castX(elevation), y + castY(elevation), (armored ? shade.fallenGuard : shade.fallenTroop)[frame], y)
       const team = deaths[i + 2] as Faction
       if (spec && art) {
         drawBody(art, direction(facing), frame < 3 ? 0 : fallenFrame, x, y, elevation, spec.race, team, deathTransform(frame, facing), undefined)
@@ -888,8 +896,11 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (combat && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, feet, team, powers.length > 1)
       const d = direction(current.facing)
       const art = creature.art ?? unitFor(race, id).art
-      const frame = unitAnimationFrame(idleSince === undefined ? current
+      let frame = unitAnimationFrame(idleSince === undefined ? current
         : { ...current, attackTick: -1, runPhase: -1, idleTicks }, power)
+      if (!count && !elevation && !battlefield.guards[i].patrol && current.runPhase < 0 && current.attackTick < 0) {
+        frame = relaxedFrame(i + 1, now.tick + idleTicks, current.idleTicks + idleTicks, frame, postTicks)
+      }
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, -i - 1)
     }
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
@@ -913,11 +924,15 @@ function layer(shared: ReturnType<typeof renderer>) {
       const d = direction(angle)
       const art = spec?.art ?? unitFor(race, id).art
       const phase = data[i + 3]
-      const frame = idleSince !== undefined
+      let frame = idleSince !== undefined
         ? unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: -1, runPhase: -1, idleTicks }, power)
         : swing < -1 ? Math.floor((now.tick + swing + 1) / 3) % 4
         : unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power)
-      drawBody(art, d, frame, x, feet, elevation, race, team, 0, now.troopIds?.[i / stride])
+      const troopId = now.troopIds?.[i / stride]
+      if ((victory || now.awaitingRaid) && !elevation && phase < 0 && swing === -1 && troopId !== undefined) {
+        frame = relaxedFrame(troopId, now.tick + idleTicks, now.tick + phase + idleTicks, frame)
+      }
+      drawBody(art, d, frame, x, feet, elevation, race, team, 0, troopId)
     }
     if (effects) for (const hit of now.damage) {
       const age = Math.floor(now.tick + extraTicks - hit.tick)
@@ -1049,7 +1064,8 @@ function layer(shared: ReturnType<typeof renderer>) {
         }
         const age = Math.floor((time - unit.born) / stepMs)
         const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: age }, powers[0])
-        drawBody(art, unit.facing, frame, x, y, 0, race, faction.player, 0, unit.slot + 1)
+        const pose = relaxedFrame(unit.id, age, Math.floor((time - unit.stopped) / stepMs), frame)
+        drawBody(art, unit.facing, pose, x, y, 0, race, faction.player, 0, unit.slot + 1)
       }
     }
     lastHp = hp

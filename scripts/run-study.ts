@@ -8,7 +8,7 @@ async function capture(root: URL) {
   const local = (file: string) => new URL(file, root)
   await import(local('src/campaign-codec.ts').href)
   const { unitCatalogs }: typeof import('../src/content/units.ts') = await import(local('src/content/units.ts').href)
-  const { unitViews, unitFrame, unitFrames }: typeof import('../src/rendering/unit-sheet.ts') =
+  const { unitViews, unitFrame, unitFrames, sheetHeight, shadowHeight, shadowTop }: typeof import('../src/rendering/unit-sheet.ts') =
     await import(local('src/rendering/unit-sheet.ts').href)
   const { stepMs }: typeof import('../src/world-core.ts') = await import(local('src/world-core.ts').href)
   const result = []
@@ -19,14 +19,19 @@ async function capture(root: URL) {
       const { width, height } = await sheet.metadata()
       const { width: w, height: h, feet } = unitFrame(art, 0, 0)
       const scale = width / (w * unitViews)
-      if (unitViews !== 8 || !Number.isInteger(scale) || height !== h * scale * unitFrames) {
+      if (unitViews !== 8 || !Number.isInteger(scale) || height !== (sheetHeight ? sheetHeight(art) : h * unitFrames) * scale) {
         throw new Error(`Rebuild sprites or check the sheet layout for ${file}`)
       }
+      const mask = sheetHeight && movement.kind !== 'flight' ? {
+        rows: shadowHeight(art), top: shadowTop(art),
+        src: (await sheet.clone().extract({ left: 0, top: unitFrames * h * scale, width, height: 4 * shadowHeight(art) * scale })
+          .webp({ lossless: true }).toBuffer()).toString('base64'),
+      } : undefined
       const strip = await sheet.extract({ left: 0, top: 0, width, height: 4 * h * scale }).webp({ lossless: true }).toBuffer()
       // The first directional build advanced one phase unit per world unit, without a cap.
       const legacy = runPhasePerUnit === undefined
       result.push({
-        race, art, name, w, h, feet, scale, stepMs, speed: body.speed,
+        race, art, name, w, h, feet, scale, stepMs, mask, speed: body.speed,
         altitude: movement.kind === 'flight' ? movement.altitude : 0,
         phasePerUnit: legacy ? 1 : runPhasePerUnit, limit: legacy ? null : 1,
         src: strip.toString('base64'),

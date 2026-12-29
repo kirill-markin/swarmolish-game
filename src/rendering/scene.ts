@@ -36,7 +36,7 @@ import { drawDamageNumbers } from './numbers.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
-import { isArmoredArt, starterFrames, unitAnimationFrame, unitDeath, unitParts, unitTop, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
+import { fallenFrame, poseHeight, starterFrames, unitAnimationFrame, unitFrame, unitTop, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, shadowTransform, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
@@ -656,7 +656,7 @@ function layer(shared: ReturnType<typeof renderer>) {
     const fatalities = deaths.length / deathStride
     const bodies = count + guards.length + fatalities + erasures.length + (country?.troops.length ?? 0)
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
-    const scenery = (2 * bodies + sites.length + sections.length + 1 + shots) * 8
+    const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
     const deflections = now.deflections ?? []
     const siteEffects = now.siteEffects ?? []
     const { numbers, effects } = preferences
@@ -782,28 +782,24 @@ function layer(shared: ReturnType<typeof renderer>) {
       actorTargets[queued] = target ?? 0
       write(staged, queued++ * 8, x, y, u, v, w, h, depth ?? feet, style ?? faction.player)
     }
-    function drawUnit(tile: UnitFrame, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, fallen: boolean, target: number | undefined) {
+    function drawBody(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, target: number | undefined) {
+      const tile = unitFrame(art, d, frame)
+      if (inspecting) shared.inspectPose(race, art, time, x, y - elevation, tile)
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
       const left = snap(x - tile.left * width - tile.feet * shear)
       const top = snap(y - tile.feet * height - elevation)
       const starter = unitTextures[page].starter && openingFrames[page]
-      const u = starter ? tile.u - (fallen ? starter.fall.u : starter.body.u) : tile.u
-      const v = starter ? fallen ? starter.height : tile.v - starter.body.v : tile.v
+      const u = starter ? tile.u - starter.body.u : tile.u
+      const v = starter ? tile.v - starter.body.v : tile.v
       const source = u + (page + 1) * unitPageWidth
-      if (pose === 0 && !fallen) {
+      if (pose === 0) {
         const [wide, rise, slant] = unitTransforms[shadowTransform]
         shadowStart -= 8
         write(instances, shadowStart, x + castX(elevation) - tile.left * wide - tile.feet * slant,
           y + castY(elevation) - tile.feet * rise, source, v, tile.width, tile.height, y, teamCount * shadowTransform)
       }
       actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)
-    }
-    function drawBody(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, target: number | undefined) {
-      const [body, head] = unitParts(art, d, frame)
-      if (inspecting) shared.inspectPose(race, art, time, x, y - elevation, body)
-      drawUnit(body, x, y, elevation, race, team, pose, false, target)
-      if (head) drawUnit(head, x, y, elevation, race, team, pose, false, target)
     }
     // A strike upfield belongs above its victims but behind the guard. Use the
     // nearest depth so structures cannot hide the warning in the actor pass.
@@ -858,16 +854,14 @@ function layer(shared: ReturnType<typeof renderer>) {
       const spec = unit === undefined ? undefined
         : enemy ? now.unitSpecs?.settlement[unit] : now.unitSpecs?.player[unit as UnitSlot]
       const art = spec && (spec.art ?? unitFor(spec.race, spec.id).art)
-      const armored = art ? isArmoredArt(art) : enemy
+      const armored = art ? poseHeight[art] >= poseHeight.guard0 : enemy
       const x = snap(view.cx + deaths[i]), y = view.cy + deaths[i + 1] * projection
-      const facing = now.deathPoses?.[index * deathPoseStride]
+      const facing = now.deathPoses?.[index * deathPoseStride] ?? Math.PI / 4
       const elevation = fallingElevation(now.deathPoses?.[index * deathPoseStride + 1] ?? 0, age)
       cast(x + castX(elevation), y + castY(elevation), (armored ? shade.fallenGuard : shade.fallenTroop)[frame], y)
       const team = deaths[i + 2] as Faction
-      if (spec && art && facing !== undefined) {
-        drawBody(art, direction(facing), 0, x, y, elevation, spec.race, team, deathTransform(frame, facing), undefined)
-      } else if (spec && art) {
-        drawUnit(unitDeath(art, frame), x, y, 0, spec.race, team, 0, true, undefined)
+      if (spec && art) {
+        drawBody(art, direction(facing), frame < 3 ? 0 : fallenFrame, x, y, elevation, spec.race, team, deathTransform(frame, facing), undefined)
       } else {
         const { v, width, height, feet } = armored ? guardDeath : infantryDeath
         actor(x - width / 2, y - feet, frame * width, v, width, height, y, team)
@@ -894,8 +888,8 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (combat && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, feet, team, powers.length > 1)
       const d = direction(current.facing)
       const art = creature.art ?? unitFor(race, id).art
-      const frame = unitAnimationFrame(art, idleSince === undefined ? current
-        : { ...current, attackTick: -1, runPhase: -1, idleTicks }, power, now.tick + idleTicks + i * 7)
+      const frame = unitAnimationFrame(idleSince === undefined ? current
+        : { ...current, attackTick: -1, runPhase: -1, idleTicks }, power)
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, -i - 1)
     }
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
@@ -918,12 +912,11 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (combat && power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, feet, team, mixed)
       const d = direction(angle)
       const art = spec?.art ?? unitFor(race, id).art
-      const armored = isArmoredArt(art)
       const phase = data[i + 3]
       const frame = idleSince !== undefined
-        ? unitAnimationFrame(art, { x: data[i], y: data[i + 1], attackTick: -1, runPhase: -1, idleTicks }, power, now.tick + idleTicks)
-        : swing < -1 ? now.tick % 4 + (armored ? 2 : 0)
-        : unitAnimationFrame(art, { x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power, now.tick)
+        ? unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: -1, runPhase: -1, idleTicks }, power)
+        : swing < -1 ? now.tick % 4
+        : unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power)
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, now.troopIds?.[i / stride])
     }
     if (effects) for (const hit of now.damage) {
@@ -1055,7 +1048,7 @@ function layer(shared: ReturnType<typeof renderer>) {
           continue
         }
         const age = Math.floor((time - unit.born) / stepMs)
-        const frame = unitAnimationFrame(art, { x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: age }, powers[0], age)
+        const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: age }, powers[0])
         drawBody(art, unit.facing, frame, x, y, 0, race, faction.player, 0, unit.slot + 1)
       }
     }

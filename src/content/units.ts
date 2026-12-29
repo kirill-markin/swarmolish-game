@@ -47,7 +47,7 @@ export type UnitAppearance = Readonly<{ height: number, silhouette: string } & (
 
 export const unitArt = [
   'worker', 'infantry', 'archer', 'infantryVeteran', 'archerVeteran', 'medic',
-  'infantryElite', 'archerElite', 'engineer', 'fast', 'flier', 'guard0', 'guard1', 'guard2', 'legendary', 'veteranGuard', 'eliteGuard',
+  'infantryElite', 'archerElite', 'engineer', 'fast', 'flier', 'guard0', 'legendary', 'veteranGuard', 'eliteGuard',
 ] as const
 export type UnitArt = typeof unitArt[number]
 export type PostRole = keyof typeof unit

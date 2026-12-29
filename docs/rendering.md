@@ -1,6 +1,6 @@
 # Rendering
 
-- Follow the [visual style guide](visual-style.md). Bake the directional run, idle and attack poses in 16 directions, with a separate death sequence. Vary stride phases and time attack frames to match hits.
+- Follow the [visual style guide](visual-style.md). Use the [2D unit drawings](unit-art.md) for running, idling, attacks and falls. The 16 facing sectors share eight drawn views. Project the strike along the sector heading. Vary stride phases and time attack frames to match hits.
 - During a march, both armies face the route before collision avoidance. [Overlapping direction sectors](../src/facing.ts) keep small course corrections from mirroring a sprite. Only the snapshot uses this angle. Attacks, retreats and passing maneuvers show their exact facing immediately.
 - Give each unit type two [idle gestures](../src/rendering/idle.ts). Between [short walks](simulation.md#horde-movement), keep the feet planted and vary gesture timing by ground position. Movement and combat interrupt the gesture immediately.
 - [`npm run sprites`](../scripts/sprites.ts) paints the sprite sheets, and `npm run dev` and `npm run build` start with it. The capital uses a cut-down scenery sheet and a starter sheet with the chosen Peasant or Imp. Later battles load scenery and unit sheets independently.
@@ -30,7 +30,7 @@
 
 - At [inspection scales](../src/rendering/atlas-tiles.ts) the terrain workers add fine surface marks on a shared world grid. Use the original world-pixel depth grid for occlusion. Keep the district ground visible until the fine atlas covers the screen, then fade it away under the live actors.
 - Increase the WebGL drawing buffer independently of the logical viewport. Keep picking, depth and the brush in world coordinates. [Surface detail](../src/rendering/close-art.ts) follows each sprite through pans and animation.
-- [Bake directional poses](../scripts/unit-atlas.ts) at both resolutions from one model. Stream [close-up sheets](../src/rendering/close-units.ts) by visible race and role, upload one strip per frame, then blend matching poses. Four types can use these sheets at once. Additional types and the separately animated armored guards keep their native pixel grid. Zooming out releases idle textures.
+- [Bake directional poses](../scripts/unit-atlas.ts) at both resolutions from the same transparent drawings. Stream [close-up sheets](../src/rendering/close-units.ts) by visible race and role, upload one strip per frame, then blend matching poses. Four types can use these sheets at once. Additional types keep their native pixel grid. Zooming out releases idle textures.
 
 ## Pseudo-3D terrain
 

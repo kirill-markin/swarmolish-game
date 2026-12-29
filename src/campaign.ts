@@ -19,7 +19,7 @@ const battleReach = pursuitRadius + 640
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 campaign.innerHTML = `
-  <div id="atlas" hidden aria-label="Drag to pan. Scroll or pinch to zoom. Home returns to the starting location or latest capture.">
+  <div id="atlas" hidden aria-label="Use WASD, arrow keys, a middle mouse drag or two fingers to pan. Scroll or pinch to zoom. Home returns to the starting location or latest capture.">
     <div id="plane">
       <div id="lands" aria-hidden="true"></div>
       <svg id="roads" aria-hidden="true" fill="none"></svg>

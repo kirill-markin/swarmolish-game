@@ -103,6 +103,7 @@ export function demonSettlement(tile: Brush, kind: Location['kind'], ember: type
       lair(-22, -1, 11, 17, -2)
       lair(9, -1, 9, 17, 1)
       break
+    case 'Citadel':
     case 'Fortress':
       spire(-18, -11, 10, 7, 25, -3)
       spire(6, -12, 11, 7, 26, 3)
@@ -113,6 +114,10 @@ export function demonSettlement(tile: Brush, kind: Location['kind'], ember: type
       spire(-24, -1, 12, 6, 22, -3)
       spire(10, 0, 10, 5, 25, 3)
       eye(1, -25)
+      if (kind === 'Citadel') {
+        eye(-12, -28)
+        eye(15, -28)
+      }
       box(-16, -11, 2, 4, ember.glow)
       box(15, -12, 2, 4, ember.glow)
       break

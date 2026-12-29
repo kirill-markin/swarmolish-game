@@ -9,7 +9,9 @@ import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-groun
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
-import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
+import { atlasPlan, materializeWorld, neighbors, planWorld } from '../src/generation/world-network.ts'
+import { rankSettlements } from '../src/generation/settlement-rank.ts'
+import { waterways } from '../src/generation/world-relief.ts'
 import { ground } from '../src/content/ground.ts'
 import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
@@ -71,7 +73,6 @@ test('distant Imps cross the farm boundary and damage the hut without walking th
 test('the world seed reproduces the road network and every settlement stays reachable from the capital', () => {
   const packed = atlasPlan(plan)
   assert.deepEqual(atlasPlan(planWorld(plan.seed)), packed)
-  assert.notDeepEqual(planWorld(72).sites, plan.sites)
   const atlas = materializeWorld(structuredClone(packed))
   assert.deepEqual(atlas.roads, world.roads)
   assert.deepEqual(worldDistrict(atlas, plan.sites[4]), worldDistrict(world, plan.sites[4]))
@@ -98,6 +99,70 @@ test('the world seed reproduces the road network and every settlement stays reac
     }
   }
   assert.ok(crossings > 0)
+})
+
+test('layout 3 keeps seeded road shoulders, bridge ends and roadside trees after atlas reconstruction', () => {
+  const atlas = materializeWorld(structuredClone(atlasPlan(plan)))
+  const road = (from, to) => atlas.roads.find(r => r.a.id === from && r.b.id === to).pieces
+  const narrow = road(226252, 226260), wide = road(271628, 277568)
+  assert.equal(narrow[22].radius, 11)
+  assert.equal(narrow[22].bridge, false)
+  assert.equal(wide[0].radius, 15)
+  assert.equal(wide[71].bridge, true)
+  const cells = id => worldDistrict(atlas, atlas.sites.find(s => s.id === id)).terrain.cells
+  assert.equal(cells(185372)[4638], ground.grass)
+  assert.equal(cells(180528)[3579], ground.tree)
+})
+
+test('changing battle difficulty fits the crop without changing settlement ranks', () => {
+  const sites = plan.sites.slice(2)
+  const degree = new Map([...neighbors(plan.sites, plan.roads)].map(([id, links]) => [id, links.size]))
+  const spacing = new Map(sites.map(s => [s.id, Math.min(...plan.sites.map(other =>
+    other === s ? Infinity : Math.hypot(s.x - other.x, s.y - other.y)))]))
+  const water = waterways(world.relief, plan.drainage, 0)
+  for (const [difficulty, limit] of [[3, 216], [4, 296]]) {
+    const changed = sites.map(site => ({ ...site, difficulty }))
+    for (const { site, kind, footprint } of rankSettlements(changed, degree, spacing, world.relief, water)) {
+      assert.equal(kind, site.kind)
+      assert.equal(footprint.scale, site.footprint.scale)
+      assert.ok(footprint.radius <= limit)
+      if (kind === 'Citadel') assert.equal(footprint.radius, limit)
+    }
+  }
+})
+
+test('large districts cluster around connected citadels and leave open ground between neighbors', () => {
+  const other = materializeWorld(planWorld(72))
+  assert.notDeepEqual(other.sites, plan.sites)
+  for (const { sites, roads, relief, water, fire, rockAt } of [world, other]) {
+    const centers = sites.filter(s => s.kind === 'Citadel')
+    assert.ok(centers.length >= 8 && centers.length <= 12)
+    assert.deepEqual(sites.slice(0, 2).map(s => s.kind), ['Farmstead', 'Village'])
+    for (const center of centers) {
+      assert.equal(center.footprint.scale, 'citadel')
+      assert.ok(roads.filter(r => r.a === center || r.b === center).length >= 2)
+    }
+    const rural = s => s.kind === 'Farmstead' || s.kind === 'Village'
+    assert.ok(sites.filter(rural).length > .8 * sites.length)
+    const near = [], far = []
+    for (const site of sites) {
+      const { radius } = site.footprint
+      const distance = s => Math.hypot(s.x - site.x, s.y - site.y)
+      const nearest = Math.min(...centers.map(distance))
+      if (nearest > 0 && nearest < 5000) near.push(site)
+      if (nearest > 12000) far.push(site)
+      for (const neighbor of sites) {
+        if (site !== neighbor) assert.ok(distance(neighbor) >= radius + neighbor.footprint.radius + 288)
+      }
+      for (let i = 0; i < 8; i++) {
+        const x = site.x + radius * Math.cos(i * Math.PI / 4), y = site.y + radius * Math.sin(i * Math.PI / 4)
+        const wet = water.wetness(x, y, relief.elevation(x, y))
+        assert.ok(wet < -5 && fire(x, y, relief.inferno(x, y), wet) < 0 && !rockAt(x, y, 0))
+      }
+    }
+    const urbanShare = group => group.filter(s => !rural(s)).length / group.length
+    assert.ok(urbanShare(far) > 0 && urbanShare(near) > 2 * urbanShare(far))
+  }
 })
 
 test('cobbles follow the road heading and keep their spacing when a route is split', () => {
@@ -163,6 +228,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
       const level = worldDistrict(candidate, site)
       const { fort, buildings, towers, guards } = level
       const label = `seed ${candidate.seed}, ${site.name}`
+      assert.ok(site.footprint.radius + 48 <= Math.min(level.width, level.height) / 2, label)
       assert.deepEqual(level.terrain.world.origin, { x: site.x, y: site.y })
       for (const [i, building] of [...buildings, ...towers].entries()) {
         assert.equal(obstruction(level, building.x, building.y, siteSpec(level, i).radius), undefined, label)

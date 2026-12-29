@@ -7,6 +7,7 @@ flat in vec2 extent;
 flat in float material;
 flat in vec2 selection;
 flat in vec4 region;
+flat in vec4 crop;
 vec4 sampleArt(sampler2D page) {
   vec4 base = texture(page, uv);
   if (detail == 0. || material < 2. || base.a < .99) return base;
@@ -37,6 +38,7 @@ vec4 closeColor() {
   vec4 base = vec4(0.);
   if (selection.y < 1.) base = unitPage == 0. ? sampleArt(humanUnits) : sampleArt(demonUnits);
   if (selection.y <= 0.) return base;
+  if (any(lessThan(local, crop.xy)) || any(greaterThanEqual(local, crop.zw))) return base * (1. - selection.y);
   vec2 p = (region.xy + local) / region.zw;
   vec4 fine = selection.x == 0. ? texture(detail0,p) : selection.x == 1. ? texture(detail1,p)
     : selection.x == 2. ? texture(detail2,p) : texture(detail3,p);

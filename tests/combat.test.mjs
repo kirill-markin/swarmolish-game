@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
+import { createMix, listener } from '../src/audio.ts'
+import { districtView } from '../src/input/atlas.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
@@ -137,12 +139,41 @@ test('a lone Imp attacks straight ahead and reinforcements spread around the hut
   const first = battle.snapshot()
   assert.ok(first.hp[0] < hut.maxHp)
   assert.equal(first.data[1], 0)
+  assert.deepEqual(first.impacts.bladeStone, [first.damage[0].x, first.damage[0].y])
+  assert.equal(battle.snapshot().impacts, undefined)
 
   for (let i = 0; i < 24; i++) battle.spawn({ x: 60 + i * 8, y: 0 })
   for (let tick = 0; tick < 150; tick++) battle.advance()
   const crowd = battle.snapshot()
   assert.deepEqual(crowd.data.slice(0, 2), first.data.slice(0, 2))
   assert.ok(crowd.data.some((x, i) => i % stride === 0 && x < 0 && crowd.data[i + 4] >= 0))
+})
+
+test('battle sounds follow the projected camera and only audible impacts compete across towns', () => {
+  const site = { x: -2200, y: 1200 }, east = { x: -1100, y: 1500 }
+  const center = { x: east.x + 30, y: (east.y + 25) * projection }
+  const camera = (zoom, origin) => listener({
+    site, width: 1000, view: districtView(site, { ...origin, zoom }, 1000, 600),
+  })
+  const close = camera(2, center)
+  assert.equal(close(-1070, 1525), 1)
+  const edge = close(-820, 1525)
+  assert.ok(edge > 0 && edge < 1)
+  assert.equal(close(-670, 1525), 0)
+  assert.equal(close(-1070, 1900), 0)
+  assert.equal(camera(2, { x: site.x, y: site.y * projection })(-1070, 1525), 0)
+  const far = camera(.224, center)
+  assert.ok(far(-1070, 1525) > 0 && far(-1070, 1525) < .02)
+  assert.ok(far(-670, 1525) < far(-1070, 1525))
+
+  const mix = createMix()
+  const west = { origin: site, impacts: { collapse: [0, 0] } }
+  assert.equal(mix([west], close, 0), undefined)
+  const fight = { origin: east, impacts: { bladeArmor: [30, 25, 800, 0], blast: [395, 25] } }
+  const cue = mix([west, fight], close, 0)
+  assert.equal(cue.kind, 'bladeArmor')
+  assert.deepEqual([cue.x, cue.y], [-1070, 1525])
+  assert.equal(mix([{ origin: east, impacts: { bladeArmor: [30, 25] } }], close, .01), undefined)
 })
 
 test('drawing a horde wins generated battles only after the structures and defenders fall', () => {
@@ -611,6 +642,8 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   let both = await tick()
   while (!both.captures && both.tick < 80) both = await tick()
   assert.deepEqual(both.captures, [a.id, b.id])
+  assert.deepEqual(both.impacts.collapse, [0, 0])
+  assert.deepEqual(both.neighbors[0].frame.impacts.collapse, [0, 0])
   assert.equal((await tick()).captures, undefined)
 })
 

@@ -1,7 +1,6 @@
 import { random } from './random.ts'
-import type { ImpactCounts } from './world.ts'
+import type { Impact } from './world.ts'
 
-export type Impact = keyof ImpactCounts
 export const sampleRate = 24000
 export const variants = 5
 

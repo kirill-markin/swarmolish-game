@@ -155,7 +155,36 @@ h2 { font-size: 56px; }
 @media (min-width: 701px) {
   body > #notification { max-width: min(460px, 100vw - 510px); }
 }
-.save-status[data-state="error"] { color: #ffb1a4; }
+#saving {
+  position: fixed;
+  right: max(var(--map-edge), env(safe-area-inset-right));
+  bottom: var(--bar-bottom);
+  z-index: 5;
+  pointer-events: none;
+}
+#saving svg { display: block; width: 24px; opacity: .45; }
+@media (max-width: 460px) {
+  body:has(#brushes:not([hidden])) #saving { bottom: calc(var(--bar-bottom) + var(--rows) + 48px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #saving g { animation: write 1.5s linear infinite; }
+  #saving svg > path { animation: ink 1.5s linear infinite; }
+}
+@keyframes write {
+  0%, 12%, 100% { transform: none; }
+  24% { transform: translate(2px, -2px); }
+  34% { transform: translate(3px, 0); }
+  46% { transform: translate(5px, -2px); }
+  56% { transform: translate(6px, 0); }
+  68%, 76% { transform: translate(8px, -1px); }
+  87% { transform: translate(5px, -2px); }
+}
+@keyframes ink {
+  0%, 12% { clip-path: inset(0 100% 0 0) fill-box; }
+  68%, 76% { clip-path: inset(0) fill-box; opacity: 1; }
+  92%, 100% { clip-path: inset(0) fill-box; opacity: 0; }
+}
+.save-status { color: #ffb1a4; }
 body:has(dialog[open]) > #save-status { display: none; }
 #save-status {
   position: fixed;

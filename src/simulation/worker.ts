@@ -1,3 +1,4 @@
+import { addCount } from '../kingdom-stats.ts'
 import { stepMs } from '../world-core.ts'
 import type { GameSnapshot } from '../world.ts'
 import { createBattleHorde, type Summons } from './battle-horde.ts'
@@ -97,16 +98,18 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       flush()
       break
     }
+    case 'restart':
     case 'load': {
       stroke?.stop()
       region = undefined
       horde?.clearErasures()
       site = data.site
       const saved = site === undefined ? undefined : encounters.get(site)
-      if (saved) {
+      if (saved && data.type !== 'restart') {
         saved.equip(data.level, data.sessionId)
         horde = saved
       } else {
+        if (saved?.count) addCount(summons.changes, 'army', -saved.count)
         horde = createBattleHorde(data.level, data.sessionId, needsDefenses(data.level) ? defenses : undefined, site === undefined ? undefined : summons)
         if (data.captured) horde.settle()
       }
@@ -123,7 +126,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       horde?.expand(data.field)
       break
     case 'settle':
-      horde?.settle()
+      encounters.get(data.site)?.settle()
       dirty = true
       flush()
       break

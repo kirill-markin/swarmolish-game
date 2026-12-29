@@ -1,8 +1,7 @@
-import { unit, unitFor } from './content/units.ts'
+import { stepMs } from './world-core.ts'
 import { blockPercent, marchBonus, rangeBonus, shotTicks, swingTicks, type Ability, type Spell, type Upgrade } from './progression.ts'
 
-const [sword] = unitFor('humans', unit.infantry).powers
-const [bow] = unitFor('humans', unit.archer).powers
+const timeSaved = (ticks: number) => `${Math.round(ticks * stepMs)} ms`
 
 export const abilityLabels = {
   shieldWall: { name: 'Shield wall', effect: 'Each infantry soldier survives one lethal hit.' },
@@ -16,10 +15,10 @@ export const abilityLabels = {
 } satisfies Record<Ability, { name: string, effect: string }>
 
 export const upgrades = {
-  swords: { name: 'Sword drill', effect: 'Infantry attack speed', value: (r: number) => `+${Math.round(100 * sword.ticks / swingTicks(sword.ticks, r) - 100)}%` },
+  swords: { name: 'Sword drill', effect: 'Time saved per infantry attack', value: (r: number) => timeSaved(-swingTicks(0, r)) },
   shields: { name: 'Iron shields', effect: 'Hits blocked by infantry', value: (r: number) => `${blockPercent(r)}%` },
-  volley: { name: 'Quick draw', effect: 'Archer fire rate', value: (r: number) => `+${Math.round(100 * bow.ticks / shotTicks(bow.ticks, r) - 100)}%` },
-  longbows: { name: 'Longbows', effect: 'Archer siege range', value: (r: number) => `+${rangeBonus(r)}` },
+  volley: { name: 'Quick draw', effect: 'Time saved per archer shot', value: (r: number) => timeSaved(-shotTicks(0, r)) },
+  longbows: { name: 'Longbows', effect: 'Archer siege range', value: (r: number) => `+${rangeBonus(r)} px` },
   march: { name: 'Forced march', effect: 'Army movement speed', value: (r: number) => `+${marchBonus(r)}%` },
 } satisfies Record<Upgrade, { name: string, effect: string, value: (rank: number) => string }>
 

@@ -3,7 +3,7 @@ import { reserveTrainingTicks, type SiteTactic } from './content/buildings.ts'
 import { materialFor, materialNames } from './content/materials.ts'
 import { defenderUnit, type BattleUnit } from './content/creatures.ts'
 import { bodyClass } from './content/matchups.ts'
-import { races } from './content/races.ts'
+import { races, type Race } from './content/races.ts'
 import { unitFor, wallAttack, type UnitSlot } from './content/units.ts'
 import { emblem } from './emblems.ts'
 import { buildingEffectivenessRow, garrisonDamageRows, type Row } from './handbook-damage.ts'
@@ -36,7 +36,7 @@ type Card = Readonly<{
 }>
 type UnitStats = Pick<BattleUnit, 'body' | 'movement' | 'powers' | 'structureRangeBonus'>
 type UnitEntry = Readonly<{ id: UnitSlot, race: Level['race'], side: 'player' | 'settlement', stats: UnitStats }>
-export type ContextualDamageRows = (entry: UnitEntry, context: HandbookContext) => readonly Row[]
+export type ContextualDamageRows = (entry: UnitEntry, context: Pick<HandbookContext, 'army'>) => readonly Row[]
 
 const number = (value: number) => String(Math.round(value * 100) / 100)
 const distance = (value: number) => number(value) + ' px'
@@ -44,7 +44,7 @@ const seconds = (value: number) => number(value) + ' s'
 const interval = (ticks: number) => seconds(ticks * stepMs / 1000)
 const speed = (perTick: number) => distance(perTick * 1000 / stepMs) + '/s'
 
-function unitRows(entry: UnitEntry): Row[] {
+export function unitRows(entry: UnitEntry): Row[] {
   const { id, race, side, stats } = entry
   const base = unitFor(race, id)
   const compare = (start: string, actual: string) => start === actual ? actual
@@ -257,20 +257,24 @@ function cardFor(subject: HandbookSubject, context: HandbookContext, extraDamage
 }
 
 export function renderHandbook(container: HTMLElement, subject: HandbookSubject, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): void {
-  const card = cardFor(subject, context, extraDamage)
+  renderCard(container, cardFor(subject, context, extraDamage))
+}
+
+export function unitFigure(race: Race, id: UnitSlot): HTMLElement {
+  const figure = document.createElement('span')
+  figure.className = 'unit-figure'
+  figure.style.backgroundImage = `url("${{ humans, demons }[race]}")`
+  figure.style.backgroundPositionX = -112 * figureColumn[unitFor(race, id).art] + 'px'
+  return figure
+}
+
+export function renderCard(container: HTMLElement, card: Card): void {
   const category = document.createElement('small')
   category.textContent = card.category
   const title = document.createElement('h3')
   title.textContent = card.name
   if (card.icon) title.insertAdjacentHTML('afterbegin', card.icon)
-  if (card.figure) {
-    const { race, id } = card.figure
-    const figure = document.createElement('span')
-    figure.className = 'unit-figure'
-    figure.style.backgroundImage = `url("${{ humans, demons }[race]}")`
-    figure.style.backgroundPositionX = -112 * figureColumn[unitFor(race, id).art] + 'px'
-    title.prepend(figure)
-  }
+  if (card.figure) title.prepend(unitFigure(card.figure.race, card.figure.id))
   const description = document.createElement('p')
   description.textContent = card.description
   const details = document.createElement('dl')

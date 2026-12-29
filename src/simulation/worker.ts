@@ -1,6 +1,6 @@
 import { stepMs } from '../world-core.ts'
 import type { GameSnapshot } from '../world.ts'
-import { createBattleHorde } from './battle-horde.ts'
+import { createBattleHorde, type Summons } from './battle-horde.ts'
 import { needsDefenses, type GameCommand, type WorkerReply } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
 
@@ -13,6 +13,8 @@ let defenseFailures = 0
 
 let horde: ReturnType<typeof createBattleHorde> | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
+const summons: Summons = { tick: 0, ready: {} }
+let region: ReturnType<Defenses['battleRegion']> | undefined
 let site: number | undefined
 let stroke: ReturnType<typeof createStroke> | undefined
 const buffers: ArrayBuffer[] = []
@@ -31,12 +33,15 @@ function flush(): void {
     dirty = false
     if (pause) {
       snapshot.pauseRequest = pause.request
-      if (pause.troop !== undefined) snapshot.inspectedTroop = horde.inspect(pause.troop)
+      const inspected = region?.active.find(d => d.id === pause!.district)?.battle ?? horde
+      if (pause.troop !== undefined) snapshot.inspectedTroop = inspected.inspect(pause.troop)
       pause = undefined
     }
   }
   const transfer = [snapshot.data.buffer]
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
+  if (region || site !== undefined) snapshot.summonTick = summons.tick
+  region?.frame(snapshot, buffers, transfer)
   postMessage(snapshot, { transfer })
   pending++
 }
@@ -68,14 +73,28 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
   switch (data.type) {
     case 'recycle':
       pending--
-      if (!initial) buffers.push(data.buffer)
+      // Pop the primary buffer first, then each neighbor in snapshot order.
+      if (!initial) buffers.push(...data.others?.reverse() ?? [], data.buffer)
       flush()
       break
     case 'prepare-defenses':
       prepareDefenses()
       break
+    case 'region': {
+      if (!defenses) throw new Error('Prepare defenses before entering the world.')
+      const { sessionId } = data
+      region ??= defenses.battleRegion(encounters, ({ level, field }) =>
+        createBattleHorde({ ...level, ...field }, sessionId, defenses, summons), summons)
+      horde = region.update(data) ?? horde
+      stroke = region.stroke
+      initial = undefined
+      dirty = true
+      flush()
+      break
+    }
     case 'load': {
       stroke?.stop()
+      region = undefined
       horde?.clearErasures()
       site = data.site
       const saved = site === undefined ? undefined : encounters.get(site)
@@ -83,9 +102,10 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         saved.equip(data.level, data.sessionId)
         horde = saved
       } else {
-        horde = createBattleHorde(data.level, data.sessionId, needsDefenses(data.level) ? defenses : undefined)
+        horde = createBattleHorde(data.level, data.sessionId, needsDefenses(data.level) ? defenses : undefined, site === undefined ? undefined : summons)
         if (data.captured) horde.settle()
       }
+      if (site !== undefined) encounters.set(site, horde)
       paused = data.paused
       pause = undefined
       stroke = createStroke(horde.spawn, data.level)
@@ -105,21 +125,31 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'zoom-out':
       for (const [id, battle] of encounters) {
         battle.zoomOut()
-        if (battle !== horde) battle.clearErasures()
-        if (battle.cleared) encounters.delete(id)
+        if (battle !== horde && !region?.active.some(d => d.id === id)) battle.clearErasures()
+        if (!region && battle.cleared) encounters.delete(id)
       }
       dirty = true
       flush()
       break
-    case 'raid':
+    case 'raid': {
       if (!defenses) throw new Error('Prepare defenses before starting the raid.')
-      horde?.raid(defenses, data.view)
-      if (site !== undefined && horde) encounters.set(site, horde)
+      const clearing = region ? encounters.get(0) : horde
+      clearing?.raid(defenses, data.view)
       break
+    }
+    case 'summon': {
+      const ready = !paused && summons.tick >= (summons.ready[data.slot] ?? 0)
+      if (ready) summons.ready[data.slot] = summons.tick + data.ticks
+      data.reply.postMessage(ready)
+      data.reply.close()
+      break
+    }
     case 'cast':
-      if (!paused) horde?.cast(data.spell)
+      if (!paused && region) for (const d of region.active) d.battle.cast(data.spell)
+      else if (!paused) horde?.cast(data.spell)
       break
     case 'select':
+      if (region) return region.select(data.tool)
       stroke?.setEraser(data.tool === 'eraser' ? horde?.erase : undefined)
       if (data.tool !== 'eraser') horde?.select(data.tool)
       break
@@ -136,12 +166,12 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       break
     case 'resume':
       horde?.clearErasures()
+      if (region) for (const d of region.active) d.battle.clearErasures()
       paused = false
       pause = undefined
       break
     default:
       if (paused || !horde) return
-      if (site !== undefined && data.type === 'down') encounters.set(site, horde)
       stroke?.sample(data)
       if (data.type === 'down' || horde.cleared) {
         dirty = true
@@ -151,9 +181,14 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
 }
 
 setInterval(() => {
-  if (paused || !horde || horde.cleared) return
-  stroke?.hold()
-  horde.advance()
+  if (paused || !horde) return
+  summons.tick++
+  if (!region && horde.cleared) return
+  if (region) region.advance()
+  else {
+    stroke?.hold()
+    horde.advance()
+  }
   dirty = true
   flush()
 }, stepMs)

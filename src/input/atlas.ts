@@ -1,4 +1,4 @@
-import { levelViewport, projection, type Level, type Point, type View } from '../world.ts'
+import { levelViewport, projection, pursuitRadius, type Level, type Point, type View } from '../world.ts'
 
 export type AtlasView = Point & { zoom: number }
 export type AtlasBounds = { left: number, top: number, right: number, bottom: number }
@@ -52,8 +52,21 @@ export function districtView(site: Point, view: AtlasView, width: number, height
   return { w, h, cx: w / 2 - view.x + site.x, cy: h / 2 - view.y + Math.round(site.y * projection) }
 }
 
+export function inBattleReach(site: Point, bounds: AtlasBounds) {
+  const x = Math.max(bounds.left - site.x, site.x - bounds.right, 0)
+  const row = site.y * projection
+  const y = Math.max(bounds.top - row, row - bounds.bottom, 0) / projection
+  // Include targets near the edge of a settlement and their approaching troops.
+  return x * x + y * y <= (pursuitRadius + 640) ** 2
+}
+
+export function focusScale(width: number, height: number) {
+  const fit = Math.min(width / 792, (height - 156) / 426)
+  return Math.max(1.25, Math.min(2.4, fit * .78) * 1.15)
+}
+
 export function playScale(width: number, height: number): number {
-  return Math.min(2.4, Math.max(.8, Math.min(width / 792, (height - 156) / 426) * .78))
+  return Math.max(.5, Math.min(1, Math.max(width / 2880, height / 1800)))
 }
 
 export type CameraLimits = { min: number, max: number, bounds: AtlasBounds, start?: AtlasView }

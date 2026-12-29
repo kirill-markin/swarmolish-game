@@ -1,6 +1,6 @@
 import { unitJob } from './content/unit-jobs.ts'
 import { reserveTrainingTicks, type SiteTactic } from './content/buildings.ts'
-import { materialFor } from './content/materials.ts'
+import { materialFor, materialNames } from './content/materials.ts'
 import { defenderUnit, type BattleUnit } from './content/creatures.ts'
 import { bodyClass } from './content/matchups.ts'
 import { races } from './content/races.ts'
@@ -10,7 +10,10 @@ import { buildingEffectivenessRow, garrisonDamageRows, type Row } from './handbo
 import type { FieldSubject } from './input/inspect-field.ts'
 import { blockPercent, cooldown, duration, trainUnit, type Ability, type Spell, type armyFor } from './progression.ts'
 import { abilityLabels, spells } from './progression-labels.ts'
-import { portrait, secondsLeft, type Portraits } from './roster.ts'
+import { secondsLeft } from './roster.ts'
+import { figureColumn } from './rendering/portrait-size.ts'
+import humans from '../art/humans-figures.png'
+import demons from '../art/demons-figures.png'
 import { reachesAir } from './simulation/powers.ts'
 import { siteMaterial, siteSpec, stepMs, towerSpec, type GameSnapshot, type InspectedTroop, type Level, type SiteEffect } from './world.ts'
 import './handbook.css'
@@ -22,13 +25,13 @@ type HandbookContext = Readonly<{
   level: Level
   army: ReturnType<typeof armyFor>
   snapshot: GameSnapshot
-  portraits: Portraits
 }>
 type Card = Readonly<{
   name: string
   category: string
   description: string
-  icon?: string | HTMLCanvasElement
+  icon?: string
+  figure?: UnitEntry
   rows: readonly Row[]
 }>
 type UnitStats = Pick<BattleUnit, 'body' | 'movement' | 'powers' | 'structureRangeBonus'>
@@ -84,7 +87,7 @@ function unitRows(entry: UnitEntry): Row[] {
 }
 
 function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: ContextualDamageRows | undefined, live?: InspectedTroop): Card {
-  const { army, snapshot, portraits } = context
+  const { army, snapshot } = context
   const race = army.playerRace
   const base = unitFor(race, tool)
   const stats = snapshot.unitSpecs?.player[tool] ?? trainUnit(base, army.upgrades)
@@ -112,7 +115,7 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
     if (army.abilities.has(id)) rows.push([abilityLabels[id].name, abilityLabels[id].effect])
   }
 
-  return { name: base.name, category: `${races[race].name} · Your army`, description: unitJob(race, tool), icon: portrait(portraits, tool), rows }
+  return { name: base.name, category: `${races[race].name} · Your army`, description: unitJob(race, tool), figure: entry, rows }
 }
 
 function defenderCard(index: number, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
@@ -131,7 +134,7 @@ function defenderCard(index: number, context: HandbookContext, extraDamage: Cont
     if (effect.kind === 'charge' && effect.guard === index) rows.push(['Charge', 'Double chevrons mark faster attack recovery.'])
   }
   if (extraDamage) rows.push(...extraDamage(entry, context))
-  return { name, category: `${races[race].name} · Settlement defender`, description: unitJob(race, id), rows }
+  return { name, category: `${races[race].name} · Settlement defender`, description: unitJob(race, id), figure: entry, rows }
 }
 
 function spellCard(spell: Spell, snapshot: GameSnapshot): Card {
@@ -197,7 +200,7 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
             : 'durability' in spec && spec.art === 'keep' ? siteJobs.keep : siteJobs.hut
   const rows: Row[] = [
     ['HP', `${number(snapshot.hp[index])} / ${number(site.maxHp)}`],
-    ['Material', material.art],
+    ['Material', materialNames[material.art]],
     buildingEffectivenessRow(material, army.playerRace),
   ]
   if (level.fort?.keep === index) rows.push(['Fortifications', 'The remaining walls collapse when this stronghold falls.'])
@@ -259,8 +262,15 @@ export function renderHandbook(container: HTMLElement, subject: HandbookSubject,
   category.textContent = card.category
   const title = document.createElement('h3')
   title.textContent = card.name
-  if (typeof card.icon === 'string') title.insertAdjacentHTML('afterbegin', card.icon)
-  else if (card.icon) title.prepend(card.icon)
+  if (card.icon) title.insertAdjacentHTML('afterbegin', card.icon)
+  if (card.figure) {
+    const { race, id } = card.figure
+    const figure = document.createElement('span')
+    figure.className = 'unit-figure'
+    figure.style.backgroundImage = `url("${{ humans, demons }[race]}")`
+    figure.style.backgroundPositionX = -112 * figureColumn[unitFor(race, id).art] + 'px'
+    title.prepend(figure)
+  }
   const description = document.createElement('p')
   description.textContent = card.description
   const details = document.createElement('dl')

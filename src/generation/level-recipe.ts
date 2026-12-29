@@ -10,7 +10,7 @@ import { keepOverhang, projection, radius } from '../world-core.ts'
 export type LevelSetting = Readonly<{ race: Race, biome: Biome, bearings?: readonly Point[] }>
 type Roll = ReturnType<typeof random>
 
-export const levelVersion = 14
+export const levelVersion = 15
 
 export function levelRoll(seed: number, number: number): Roll {
   if (seed !== (seed >>> 0)) throw new RangeError(`Expected an unsigned 32-bit run seed, got ${seed}`)

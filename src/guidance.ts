@@ -1,7 +1,7 @@
 import { fireArrowBurn, resolveDamage } from './content/matchups.ts'
 import { unitCatalogs, unitFor, type UnitDefinition } from './content/units.ts'
 import type { Support } from './content/buildings.ts'
-import { materialFor, type MaterialCombat } from './content/materials.ts'
+import { materialFor, materialNames, type MaterialCombat } from './content/materials.ts'
 import type { armyFor } from './progression.ts'
 import { guardReceivesSupport, repairAllowance, supportingTower } from './simulation/support.ts'
 import { supportBadge, type objectives } from './battle-counts.ts'
@@ -133,10 +133,10 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, army: 
     const ignites = troops.some(({ powers }) => powers.some(power => fireArrowBurn(power, material, fire)))
     const attacker = roster.includes(front.slot) && canDamage(front, material) ? front
       : troops.find(spec => canDamage(spec, material))
-    const appearance = material.art === 'wood' ? 'wooden' : material.art
+    const appearance = material.art === 'wood' ? 'wooden' : materialNames[material.art].toLowerCase()
     const detail = marksman ? `Shoot through the gate with ${marksman.name}`
       : ignites ? `Use Fire Arrows through the gate to burn the ${appearance} keep`
-        : attacker?.line === 'engineer' || !attacker ? `Use siege troops against the ${material.art} keep`
+        : attacker?.line === 'engineer' || !attacker ? `Use siege troops against the ${appearance} keep`
           : attacker === front ? 'Draw melee troops by the gate' : `Draw ${attacker.name} by the gate`
     return { action: fort.moat ? 'Cross the bridge' : 'Use the gate', detail }
   }

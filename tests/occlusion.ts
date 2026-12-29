@@ -2,7 +2,7 @@ import { biomeId } from '../src/content/biomes.ts'
 import { ground } from '../src/content/ground.ts'
 import { faction, guard, infantry, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
-import { enclose } from '../src/fort.ts'
+import { enclose, originalFortProfile } from '../src/fort.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
@@ -28,7 +28,7 @@ for (const units of [humanUnits, demonUnits]) {
 const gl = canvas.getContext('webgl2')!
 const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }
-const fort = enclose(keep, 0, 36, 20)
+const fort = enclose(keep, 0, 36, 20, originalFortProfile)
 const level: Level = {
   seed: 42, version: 2, race: 'humans', biome: biomeId.grassland, number: 1, width: 552, height: 360, fort,
   buildings: [keep], towers: [{ x: 180, y: 0, maxHp: 120 }], guards: [{ x: -160, y: 0, creature: guard }],

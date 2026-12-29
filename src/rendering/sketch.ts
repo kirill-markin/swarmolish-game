@@ -1,6 +1,6 @@
 import { biomeFor, type Biome } from '../content/biomes.ts'
 import { grounds } from '../content/ground.ts'
-import { moatGeometry } from '../fort.ts'
+import { moatGeometry, worldPoint } from '../fort.ts'
 import { woodland } from '../generation/woodland.ts'
 import { cellAt, tile, trailWidth, walkable, type Ground } from '../terrain.ts'
 import { projection, type Level } from '../world.ts'
@@ -16,7 +16,7 @@ export function sketch(level: Level): OffscreenCanvas {
   const { width, height, terrain, fort } = level
   const { sketch: colors, landscape: { lowland, wooded: obstacle } } = biomeFor(level.biome)
   const { cx, cy } = groundCenter(level)
-  const { canvas, ctx, box } = pixels(2 * cx, 2 * cy)
+  const { canvas, ctx } = pixels(2 * cx, 2 * cy)
   const left = -width / 2 - Math.ceil((cx - width / 2) / tile) * tile
   const top = -height / 2 - Math.ceil((cy / projection - height / 2) / tile) * tile
   const cells = pixels(Math.ceil(-2 * left / tile), Math.ceil(-2 * top / tile))
@@ -49,9 +49,15 @@ export function sketch(level: Level): OffscreenCanvas {
   ctx.drawImage(cells.canvas, cx + left, cy + top * projection, cols * tile, rows * tile * projection)
   const moat = fort && moatGeometry(fort, level.buildings[fort.keep])
   if (moat) {
-    const banks = [...moat.water.map(bank => ({ ...bank, color: hex(colors.liquid) })), { ...moat.bridge, color: '#bc7039' }]
+    const banks = [...moat.water.map(bank => ({ ...bank, color: hex(colors.liquid) })), { ...moat.deck, color: '#bc7039' }]
     for (const { left, right, top, bottom, color } of banks) {
-      box(cx + left, cy + top * projection, right - left, (bottom - top) * projection, color)
+      ctx.fillStyle = color
+      ctx.beginPath()
+      for (const [u, v] of [[left, top], [right, top], [right, bottom], [left, bottom]]) {
+        const point = worldPoint(moat.center, u, v, moat.geometry)
+        ctx.lineTo(cx + point.x, cy + point.y * projection)
+      }
+      ctx.fill()
     }
   }
   fadeEdges(ctx, level.biome)

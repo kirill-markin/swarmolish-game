@@ -1,23 +1,16 @@
-import { siteRecipes } from '../content/building-art.ts'
+import { siteRecipes, type SiteRecipe } from '../content/building-art.ts'
 import { materialRecipes, type MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
-import { aviary, cauldron, menagerie, stables } from './producers.ts'
-import { hellworks } from './hellworks.ts'
-import { site } from './architecture.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones } from './damage.ts'
-import { arsenal, barracks, hospital, workshop } from './garrison.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import { directions } from './troop.ts'
 import {
   arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, sailTiles, siteDamageX, siteFrames, smoke,
   type Badge, type OutpostRecipe,
 } from './sheet.ts'
-import { abbey, house, hut, manor, mill, paintSails, watchtower } from './village.ts'
+import { paintSails } from './village.ts'
 
-const painters: Record<OutpostRecipe, (material: Material, race: Race) => OffscreenCanvas> = {
-  hut, house, mill: (material, race) => race === 'demons' ? cauldron(material) : mill(material),
-  manor, abbey, watchtower, barracks, hospital, workshop, arsenal, stables, aviary, menagerie,
-}
+export type SitePainter = (recipe: SiteRecipe | 'keep', material: Material) => OffscreenCanvas
 const rubble: Record<OutpostRecipe, readonly string[]> = {
   hut: ['#d6a066', '#efbd55', '#a8683f', '#8a5537'],
   house: ['#ffe9bd', '#e4483c', '#a8683f', '#b52e3a'],
@@ -34,9 +27,9 @@ const rubble: Record<OutpostRecipe, readonly string[]> = {
   menagerie: ['#9e7d72', '#ac6a43', '#c99a60', '#543b4b'],
 }
 // Chimney tops, relative to the ground point.
-export const chimneys: Partial<Record<OutpostRecipe, readonly (readonly [number, number])[]>> = {
-  hut: [[18, -49]], house: [[18, -50]], manor: [[-8, -75], [32, -70]],
-  barracks: [[25, -55]], hospital: [[26, -57]], workshop: [[20, -59]],
+export const chimneys: Record<Race, Partial<Record<OutpostRecipe, readonly (readonly [number, number])[]>>> = {
+  humans: { hut: [[-5, -51]], house: [[13, -51]], manor: [[21, -81]] },
+  demons: { hut: [[6, -50]], house: [[23, -47]] },
 }
 
 const palette: Record<Badge, readonly [string, string, string]> = {
@@ -106,18 +99,17 @@ function cave(tile: Brush, from: number, to: number, depth: number) {
     let top = 0
     while (top < height && !data[(top * width + x + 2) * 4 + 3]) top++
     const bite = depth + (x * 7) % 9
-    if (top + bite < site.y - 12) breakTop(tile, x, [top + bite])
+    if (top + bite < 103) breakTop(tile, x, [top + bite])
   }
 }
 
-export function paintOutposts(brush: Brush, race: Race) {
+export function paintOutposts(brush: Brush, race: Race, site: SitePainter) {
   const { ctx } = brush
   for (const kind of siteRecipes) {
     if (kind === 'bombard') continue
     for (const material of materialRecipes) {
       const { u, v } = siteFrames(kind, material)
-      const building = painters[kind](material, race)
-      const intact = race === 'demons' ? hellworks(kind, building, material) : building
+      const intact = site(kind, material)
       const wide = kind === 'manor' || kind === 'abbey' || kind === 'menagerie' ? 1.5 : kind === 'watchtower' || kind === 'mill' ? 1 : 1.25
       ctx.drawImage(intact, u, v)
       const damaged = paintDamage(ctx, intact, u + siteDamageX, v, [
@@ -136,7 +128,7 @@ export function paintOutposts(brush: Brush, race: Race) {
           crack(tile, 70, 98, 1)
         },
       ])
-      const scraps = material === 'brick' ? ['#d77951', '#93546a', '#bf614c', '#663747']
+      const scraps = material === 'stone' ? ['#6c7898', '#bcc5d5', '#53586d', '#42425b']
         : material === 'wood' ? ['#a76847', '#d3a264', '#834944', '#734035']
           : race === 'demons' ? ['#442640', '#d23727', '#93546a', '#56384c'] : rubble[kind]
       ctx.save()

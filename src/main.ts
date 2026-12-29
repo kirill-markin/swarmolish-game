@@ -6,7 +6,6 @@ import { adjustDebugPoints, armyFor, openingMilestones, plans, siegeRecruit, vic
 import { lazy, LoadError } from './lazy.ts'
 import type { createWarmUp, Calm } from './warm-up.ts'
 import type { WorldMap } from './campaign.ts'
-import type { DebugWindow } from './debug.ts'
 import type { bindGameMenu } from './game-menu.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { bindNotifications, bindSaveIndicator } from './notifications.ts'
@@ -135,19 +134,6 @@ const owned = new Map(progress.owned.map(coordinates => {
 let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle && !unavailableArena ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
 let checkpointSite = progress.battle && !unavailableArena ? site : null
-// The build supplies the hashed module path for retries after a failed import.
-declare const __SWARMOLISH_LEVEL_CHUNK__: string
-let levelImportFailures = 0
-const loadLevels = lazy('battlefield generator', () => {
-  const path = typeof __SWARMOLISH_LEVEL_CHUNK__ === 'string' ? __SWARMOLISH_LEVEL_CHUNK__ : './generation/level.ts'
-  const loading: Promise<typeof import('./generation/level.ts')> = levelImportFailures
-    ? import(/* @vite-ignore */ path + '?retry=' + levelImportFailures)
-    : import('./generation/level.ts')
-  return loading.catch(reason => {
-    levelImportFailures++
-    throw reason
-  })
-})
 
 // Keep the painted ground for recently visited settlements.
 const battles = new Map<number, Level>()
@@ -184,6 +170,7 @@ const mapScreen = lazy('map controls', async () => {
   const { bindCampaign } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause)
   map.setControls(controls)
+  refreshDebug = setupDebug(map)
   return map
 })
 const worldMap = lazy('world map', async () => {
@@ -192,7 +179,7 @@ const worldMap = lazy('world map', async () => {
     tool: () => selected, report, changed: syncBattlePause, checkpoint, capture,
     damage: (old, next) => { if (!battleBlocked()) audio.damage(old, next) } })
   atlas.connect(world)
-  if (roaming && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)
+  if (level && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)
   return atlas
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
@@ -243,11 +230,10 @@ const action = document.querySelector<HTMLElement>('#action')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
 const approaches = new Map<number, Level>()
-let roaming = false
 let queuedStroke: GameCommand[] | undefined
 function send(cmd: GameCommand) {
   if (queuedStroke) {
-    if (cmd.type === 'load' || cmd.type === 'pause' || cmd.type === 'zoom-out') {
+    if (cmd.type === 'load' || cmd.type === 'restart' || cmd.type === 'pause' || cmd.type === 'zoom-out') {
       queuedStroke = undefined
       if (selected !== undefined) simulation.send({ type: 'select', tool: selected })
     } else if (cmd.type === 'down' || cmd.type === 'move' || cmd.type === 'up' || cmd.type === 'stop' || cmd.type === 'select') {
@@ -269,8 +255,10 @@ let erasedTroops = 0
 let eraserReady = false
 let returnToDrawing = false
 
+let debugTravel = false
 function lessonControls() {
-  return onboardingControls(pending, owned.size, upgradePoints, eraserReady)
+  const next = onboardingControls(pending, owned.size, upgradePoints, eraserReady)
+  return debugTravel ? { ...next, confined: false, attack: true, zoom: true, pan: true } : next
 }
 
 let controls = lessonControls()
@@ -445,8 +433,7 @@ function completeLesson(key: Lesson) {
 }
 
 function local(point: Point) {
-  const margin = roaming ? pursuitRadius : 0
-  return Math.abs(point.x) <= level.width / 2 + margin && Math.abs(point.y) <= level.height / 2 + margin
+  return Math.abs(point.x) <= level.width / 2 + pursuitRadius && Math.abs(point.y) <= level.height / 2 + pursuitRadius
 }
 
 // Preserve the order and spacing of a stroke while the planner samples the surrounding land.
@@ -482,14 +469,14 @@ function preview(point: Point): BrushPreview {
     if (district) return previewAt({ x: world.x - district.site.x, y: world.y - district.site.y },
       district.level, district.ground, field.frame(current, district.site.id))
   }
-  return previewAt(point, level, roaming ? approaches.get(site.id) ?? level : level, current)
+  return previewAt(point, level, approaches.get(site.id) ?? level, current)
 }
 
 function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSnapshot | undefined): BrushPreview {
   if (selected === 'eraser') return 'Erase'
   const size = footprint()
   const blocked = obstruction(field, x, y, size)
-  if (roaming && blocked === 'edge' && field === level) return ''
+  if (blocked === 'edge' && field === level) return ''
   if (blocked) return (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? 'Draw on open ground'
   return battleUi?.previewDefenses(level, current, x, y, size) ?? ''
 }
@@ -586,7 +573,7 @@ function brushCommand(cmd: GameCommand) {
     if (!field?.connected && point.type === 'down' && inside && selected !== 'eraser') {
       if (checkpointSite?.id !== site.id) checkpoint(site, level)
     }
-    if (!field?.connected && roaming && inside && selected !== 'eraser' && !queuedStroke && !approaches.has(site.id) &&
+    if (!field?.connected && inside && selected !== 'eraser' && !queuedStroke && !approaches.has(site.id) &&
       (Math.abs(point.x) + footprint() > level.width / 2 || Math.abs(point.y) + footprint() > level.height / 2)) {
       extendBattle()
     }
@@ -609,15 +596,40 @@ canvas.addEventListener('wheel', event => {
   if (controls.zoom) earlyWheels.push(event)
 }, { passive: false })
 
-const development = import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false'
-let debug: DebugWindow | undefined
-const debugWindow = lazy('debug window', async () => {
-  const [{ bindDebug }, { generateLevel }] = await Promise.all([import('./debug.ts'), loadLevels()])
-  debug = bindDebug(development, {
-    getLevel: () => level, jump: number => load(generateLevel(level.seed, number)), replay: reset,
-    regenerate: () => load(generateLevel(newSeed(), level.number)),
-    change: setting => load(generateLevel(level.seed, level.number, setting)),
-    win: () => send({ type: 'settle' }), lose: reset,
+let refreshDebug: (() => void) | undefined
+function setupDebug(atlas: WorldMap) {
+  return atlas.bindDebug({
+    owned,
+    points: () => upgradePoints,
+    jump: destination => {
+      stop()
+      if (controls.confined || !controls.attack) {
+        debugTravel = true
+        controls = lessonControls()
+        atlas.setControls(controls)
+      }
+      atlas.jump(destination)
+    },
+    close: () => {
+      if (!debugTravel) return
+      debugTravel = false
+      updateOnboarding()
+    },
+    restart: destination => {
+      if (changing) return notices.add('Wait for the army to finish loading before restarting.')
+      void requestBattle(settlementSource(destination), race, (next, prepared) => {
+        if (owned.has(destination.id)) return
+        site = destination
+        approaches.delete(site.id)
+        showBattle(next, prepared, 'restart')
+        if (checkpointSite?.id !== site.id) checkpoint(site, next)
+        atlas.refresh()
+      }).catch(reason => report(reason))
+    },
+    win: destination => {
+      send({ type: 'settle', site: destination.id })
+      capture(destination)
+    },
     adjustPoints: delta => {
       upgradePoints = adjustDebugPoints(upgradePoints, delta)
       saveProgress(checkpointSite)
@@ -625,17 +637,14 @@ const debugWindow = lazy('debug window', async () => {
       updateOnboarding()
     },
   })
-  debug.showPoints(upgradePoints)
-  debug.showBattle(level)
-  return debug
-})
+}
 
 let warmUp: ReturnType<typeof createWarmUp> | undefined
 const background = lazy('background preparation', async () => {
   const { createWarmUp } = await import('./warm-up.ts')
   return warmUp = createWarmUp({
     currentArt: async () => { if (race) await loadPortraits(race) },
-    laterScreens: [armyPicker, upgradesScreen, handbookScreen, ...development ? [debugWindow] : []],
+    laterScreens: [armyPicker, upgradesScreen, handbookScreen],
     victoryMap: worldMap,
     nextBattle: async calm => {
       if (current?.awaitingRaid) await raidAssets()
@@ -717,7 +726,7 @@ let showingCountry = false
 let sized: Level | undefined
 function sizeField() {
   const { cx, cy } = groundCenter(level)
-  const frame = roaming && map && !campaign.hidden && (field?.connected || approaches.has(site.id) || showingCountry) ? map.battleWindow(site) : { cx, cy, w: 2 * cx, h: 2 * cy }
+  const frame = map && !campaign.hidden && (field?.connected || approaches.has(site.id) || showingCountry) ? map.battleWindow(site) : { cx, cy, w: 2 * cx, h: 2 * cy }
   if (drawn && level === sized && frame.cx === view.cx && frame.cy === view.cy && frame.w === view.w && frame.h === view.h && !campaign.hidden) return
   sized = level
   view = frame
@@ -794,10 +803,6 @@ async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Le
   }
 }
 
-async function load(next: Level) {
-  return requestBattle(() => next, race, (next, prepared) => showBattle(next, prepared, undefined))
-}
-
 const settlementSource = (destination: Location) => (signal: AbortSignal) =>
   battleAt(destination, () => signal.throwIfAborted())
 
@@ -816,7 +821,7 @@ async function restoreBattle(destination: Location, arena: Level | undefined, fa
       return arena
     }, faction, (next, prepared) => {
       if (arena) restoredLayouts.set(site.id, next)
-      showBattle(next, prepared, site.id)
+      showBattle(next, prepared, 'load')
       if (!arena && !owned.has(site.id) && !unavailableArena) checkpoint(site, level)
     })
   } catch (reason) {
@@ -825,7 +830,7 @@ async function restoreBattle(destination: Location, arena: Level | undefined, fa
   }
 }
 
-function showBattle(next: Level, { art: { scenery, units, portraits, ui, descriptions }, army: currentArmy, input }: PreparedBattle, district: number | undefined) {
+function showBattle(next: Level, { art: { scenery, units, portraits, ui, descriptions }, army: currentArmy, input }: PreparedBattle, type: 'load' | 'restart') {
   field?.disconnect()
   const faction = currentArmy.playerRace
   scene.setSheet(scenery)
@@ -847,8 +852,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   army = currentArmy
   battleScenery = scenery
   level = next
-  roaming = district !== undefined
-  if (roaming && !campaign.hidden && !owned.has(site.id) && !approaches.has(site.id)) {
+  if (!campaign.hidden && !owned.has(site.id) && !approaches.has(site.id)) {
     const destination = site
     void loadKingdom().then(world => world.approach(destination, next)).catch(warnInAdvance)
   }
@@ -870,24 +874,19 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   }
   sessionId++
   workerPaused = battleBlocked() || nearby?.id !== site.id
-  send({ type: 'load', sessionId, level: { ...input, roaming }, paused: workerPaused,
-    site: district, captured: district !== undefined && owned.has(district) })
+  send({ type, sessionId, level: { ...input, roaming: true }, paused: workerPaused,
+    site: site.id, captured: owned.has(site.id) })
   if (previous) simulation.recycle(previous)
   if (current) simulation.recycle(current)
   previous = current = undefined
   raidSent = false
   hotbar.show(army, site.id, portraits, descriptions?.unitJob, ui)
-  debug?.showBattle(level)
-}
-
-function reset() {
-  return load(level)
 }
 
 function showPoints() {
   document.querySelector('#points')!.textContent = String(upgradePoints)
   upgrades.ariaLabel = `Upgrades · ${upgradePoints} upgrade ${upgradePoints === 1 ? 'point' : 'points'}`
-  debug?.showPoints(upgradePoints)
+  refreshDebug?.()
 }
 
 let requestedPersistence = false
@@ -938,13 +937,14 @@ function checkpoint(destination: Location, arena: Level) {
 }
 
 function moveCamera(near: Location | undefined, active: boolean, sites: Location[]) {
+  refreshDebug?.()
   screenView = map!.relative(site)
   if (controls.step === 'zoom' && !transition) zoomProgress.value = map!.zoomProgress
-  if (roaming && field && active && !changing && !queuedStroke && (field.connected || !controls.confined && controls.attack)) {
+  if (field && active && !changing && !queuedStroke && (field.connected || !controls.confined && controls.attack)) {
     field.move(controls.attack ? sites : [], sessionId, army)
     if (!battleUi) void laterBattleUi().then(ui => { battleUi = ui }, warnInAdvance)
   }
-  if (roaming && (field?.connected || approaches.has(site.id) || showingCountry) && map!.visible) resizePending = true
+  if ((field?.connected || approaches.has(site.id) || showingCountry) && map!.visible) resizePending = true
   const scaleChanged = playing !== active
   const leaving = playing && !active
   playing = active
@@ -970,7 +970,7 @@ function changeArmy(faction: Race) {
   changing++
   syncBattlePause()
   void requestBattle(() => level, faction, (next, battle) => {
-    showBattle(next, battle, site.id)
+    showBattle(next, battle, 'load')
   }).catch(reason => report(reason, () => changeArmy(faction))).finally(() => {
     changing--
     syncBattlePause()
@@ -1081,14 +1081,6 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyB') hotbar.openPicker()
   const key = shortcutForCode(e.code)
   if (key) hotbar.activate(key)
-})
-window.addEventListener('keydown', e => {
-  if (!sessionId || e.repeat || e.metaKey || document.querySelector('dialog[open]')) return
-  const secret = e.code === 'KeyD' && e.ctrlKey && e.altKey && e.shiftKey
-  const backtick = development && e.code === 'Backquote' && !e.ctrlKey && !e.altKey
-  if (!secret && !backtick) return
-  e.preventDefault()
-  debugWindow().then(({ toggleWindow, toggleExpanded }) => secret ? toggleExpanded() : toggleWindow())
 })
 document.addEventListener('visibilitychange', syncBattlePause)
 window.addEventListener('blur', syncBattlePause)

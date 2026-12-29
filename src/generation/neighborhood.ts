@@ -1,0 +1,139 @@
+import { cityClearance, cityGeometry, citySectionAt } from '../city-wall.ts'
+import { moatGeometry, overlapsWater, protectedGround } from '../fort.ts'
+import { distanceToSegmentSquared, obstruction, pathWidth, type Plot, type Street, type Terrain } from '../terrain.ts'
+import { projection, recruitDoor, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
+import { mix } from './campaign-base.ts'
+import { postRadius } from './recruits.ts'
+import { segmentDepth, segmentIndex } from './world-grid.ts'
+import type { WorldBattle } from './world-settlements.ts'
+
+export const propRadius = { lamp: 5, sign: 8, well: 10, stall: 14, fence: 12, cart: 13, yard: 8 }
+export type Prop = Point & { kind: keyof typeof propRadius }
+export type PropBlock = { left: number, top: number, right: number, bottom: number, props: Prop[] }
+
+const directions = Array.from({ length: 64 }, (_, i) => ({
+  x: Math.cos(i * Math.PI / 32), y: Math.sin(i * Math.PI / 32),
+}))
+
+function junctions(streets: readonly Street[]) {
+  const ends = new Map<string, { point: Point, count: number }>()
+  const points: Point[] = []
+  for (const [i, { a, b }] of streets.entries()) {
+    for (const point of [a, b]) {
+      const key = point.x + ',' + point.y
+      const end = ends.get(key)
+      if (end) end.count++
+      else ends.set(key, { point, count: 1 })
+    }
+    // A crossing need not split either lane in the recorded layout.
+    const dx = b.x - a.x, dy = b.y - a.y
+    for (let j = 0; j < i; j++) {
+      const { a: c, b: d } = streets[j]
+      const u = d.x - c.x, v = d.y - c.y
+      const cross = dx * v - dy * u
+      if (!cross) continue
+      const t = ((c.x - a.x) * v - (c.y - a.y) * u) / cross
+      const s = ((c.x - a.x) * dy - (c.y - a.y) * dx) / cross
+      if (t > 0 && t < 1 && s > 0 && s < 1) points.push({ x: a.x + t * dx, y: a.y + t * dy })
+    }
+  }
+  for (const { point, count } of ends.values()) if (count >= 3) points.push(point)
+  return points
+}
+
+type District = Level & { terrain: Terrain & { world: WorldBattle } }
+
+export function neighborhood(level: District, streets: readonly Street[], plots: readonly Plot[]): PropBlock[] {
+  const { seed, buildings, towers, guards, fort, cityWall, terrain } = level
+  const { world } = terrain
+  const sites = [...buildings, ...towers].map((p, index) => {
+    const spec = siteSpec(level, index)
+    return { ...p, ...siteFootprint(p, spec), art: spec.art }
+  })
+  const moat = fort && moatGeometry(fort, buildings[fort.keep])
+  const exits = guards.map(home => {
+    const size = postRadius(home.creature)
+    const door = home.reserveFor === undefined ? home : recruitDoor(level.race, towers[home.reserveFor], size)
+    return { home, size, door }
+  })
+  const roads = segmentIndex(world.roads, 24, 48)
+  // Use the finished local samples for setbacks, including frontage paths on reload.
+  const paths = segmentIndex([...streets, ...(terrain.paths ?? []).map(a => ({ a, b: a, radius: pathWidth }))], 24, 48)
+  const props: Prop[] = []
+  function fits(p: Point, kind: Prop['kind']) {
+    const size = propRadius[kind]
+    const { x, y } = p
+    if (obstruction(level, x, y, size + 2) || protectedGround(level, x, y, size + 8)
+      || (moat && overlapsWater(moat, x, y, size + 6))) return false
+    const px = x + world.origin.x, py = y + world.origin.y
+    if (segmentDepth(px, py, roads(px, py)) > -size - 5 || segmentDepth(x, y, paths(x, y)) > -size - 5.25) return false
+    if (cityWall) {
+      const gap = cityClearance(cityWall, x, y)
+      if (gap < size + 8 && gap > -size - 8 - cityGeometry.thickness) return false
+    }
+    if (plots.some(plot => Math.abs(x - plot.x) < plot.width / 2 + size + 3
+      && Math.abs(y - plot.y) < plot.height / 2 + size + 3)) return false
+    if (sites.some(site => (x - site.x) ** 2 + (y - site.y) ** 2 < (site.radius + size + 11) ** 2
+      || kind !== 'lamp' && y < site.y && (site.y - y) * projection < site.height && Math.abs(x - site.x) < site.radius + size
+      || Math.abs(x - site.x) < size + 9 && y >= site.y && y < site.y + site.radius + size + 25)) return false
+    if (exits.some(g => distanceToSegmentSquared(p, g.door, g.home) < (size + g.size + 8) ** 2)) return false
+    return !props.some(other => (x - other.x) ** 2 + (y - other.y) ** 2 < (size + propRadius[other.kind] + 10) ** 2)
+  }
+
+  function place(kind: Prop['kind'], at: Point, start: number, end: number) {
+    // Narrow spaces beside the gates need a finer search than open yards.
+    const stride = kind === 'lamp' ? 1 : 2
+    const phase = mix(seed ^ Math.imul(at.x, 511) ^ Math.imul(at.y, 371)) % directions.length
+    for (let r = start; r <= end; r += 4 * stride) {
+      for (let i = 0; i < directions.length; i += stride) {
+        const direction = directions[(phase + i * 11) % directions.length]
+        const x = Math.round(at.x + r * direction.x), y = Math.round(at.y + r * direction.y)
+        if (fits({ x, y }, kind)) {
+          props.push({ x, y, kind })
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  if (cityWall) for (const index of cityWall.gates) place('lamp', citySectionAt(cityWall, index), 28, 64)
+  if (fort) place('lamp', fort.gate, 28, 64)
+  const corners = junctions(streets)
+  for (const p of corners) {
+    if (!props.some(q => q.kind === 'lamp' && Math.hypot(p.x - q.x, p.y - q.y) < 70)) place('lamp', p, 20, 44)
+  }
+  const main = streets.filter(s => s.kind === 'main').map(s => s.a)
+    .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
+  main.some(p => place('well', p, 30, 62))
+  if (sites.length >= 5) {
+    main.some(p => place('stall', p, 34, 66))
+    if (sites.length >= 30) main.some(p => place('stall', p, 34, 66))
+  }
+  const forks = corners.length ? corners : main
+  forks.some(p => place('sign', p, 26, 50))
+  for (const site of sites) {
+    if (site.art === 'mill' || site.art === 'workshop' || site.art === 'stables') {
+      place('cart', site, site.radius + 25, site.radius + 58)
+    }
+  }
+  for (const plot of plots) {
+    const edge = Math.ceil(Math.min(plot.width, plot.height) / 2)
+    place('fence', plot, edge + 16, edge + 32)
+  }
+  for (const [i, site] of sites.entries()) {
+    if ((site.art === 'house' || site.art === 'hut') && mix(seed ^ i) % 3 === 0) {
+      place('yard', site, site.radius + 20, site.radius + 42)
+    }
+  }
+
+  const blocks = new Map<string, PropBlock>()
+  for (const prop of props) {
+    const left = Math.floor(prop.x / 128) * 128
+    const top = Math.floor(prop.y * projection / 128) * 128
+    const key = left + ',' + top
+    if (!blocks.has(key)) blocks.set(key, { left, top, right: left + 128, bottom: top + 128, props: [] })
+    blocks.get(key)!.props.push(prop)
+  }
+  return [...blocks.values()]
+}

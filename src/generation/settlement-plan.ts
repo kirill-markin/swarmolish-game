@@ -8,7 +8,7 @@ import type { Level, Point } from '../world.ts'
 import { resolveSettings } from './dimensions.ts'
 import { levelRoll, materialHp } from './level-recipe.ts'
 import { approachMargin, districtBounds, settlement } from './settlement-size.ts'
-import { clipSettlementRoads, type Approach } from './settlement-roads.ts'
+import { clipSettlementRoads, settlementEdge, type Approach } from './settlement-roads.ts'
 import { settlementLots } from './settlement-lots.ts'
 import type { WorldSite, WorldSurface } from './world-network.ts'
 
@@ -227,8 +227,9 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
 
 // Water and lava are excluded from the 610-unit reserve. Only the largest
 // districts can reach a ridge, so check the actual outer streets and walls.
+const dryReserve = 432
 function clearGround(land: Land, streets: Street[], city: CityWall | undefined) {
-  if (land.edge <= 432) return true
+  if (land.edge <= dryReserve) return true
   if (city && citySections(city).some(section => !land.dry(section, 24))) return false
   return streets.every(({ a, b, radius }) => {
     const steps = Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / tile)
@@ -240,12 +241,15 @@ function clearGround(land: Land, streets: Street[], city: CityWall | undefined) 
   })
 }
 
-// For recorded streets the clipping circle is recoverable from the saved crop.
-export function settlementEdge({ width }: Pick<Level, 'width'>) {
-  return width / 2 - approachMargin
+export { settlementEdge }
+
+export function regionalEdge(world: WorldSurface, site: WorldSite) {
+  if (!site.id) return 0
+  const edge = settlementEdge(districtBounds(site))
+  return edge <= dryReserve ? edge : settlementRoutes(world, site).edge
 }
 
-export function settlementPlan(world: WorldSurface, site: WorldSite) {
+export function settlementRoutes(world: WorldSurface, site: WorldSite) {
   if (!site.id) throw new RangeError('The opening raid has its own clearing')
   const land = survey(world, site)
   const { columns, rows } = land.block
@@ -262,9 +266,15 @@ export function settlementPlan(world: WorldSurface, site: WorldSite) {
     const { streets, plaza, connections } = streetPlan(site, candidate, entries, cityWall, fort, roll)
     if (!clearGround(candidate, streets, cityWall)) continue
     if (streets.length > 2048) throw new RangeError(`Too many streets in ${site.name} on seed ${site.seed}`)
-    const lots = settlementLots(site, streets, edge, plaza, cityWall, fort, roll, land.dry)
     const width = 2 * (edge + approachMargin)
-    return { width, height: width, edge, roads, connections, streets, plaza, keep: center, lots, cityWall, fort }
+    return { width, height: width, edge, roads, connections, streets, plaza, keep: center, cityWall, fort, roll, dry: land.dry }
   }
   throw new RangeError(`Insufficient dry ground for ${site.name} on seed ${site.seed}`)
+}
+
+export function settlementPlan(world: WorldSurface, site: WorldSite) {
+  const { roll, dry, ...routes } = settlementRoutes(world, site)
+  const { streets, edge, plaza, cityWall, fort } = routes
+  const lots = settlementLots(site, streets, edge, plaza, cityWall, fort, roll, dry)
+  return { ...routes, lots }
 }

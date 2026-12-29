@@ -4,7 +4,8 @@ import { registerHooks } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
 import { armyFor, plans } from '../src/progression.ts'
 import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/landscape.ts'
-import { roadColor } from '../src/rendering/road-surface.ts'
+import { propRadius } from '../src/generation/neighborhood.ts'
+import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
 import { grain } from '../src/rendering/contour.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { Canvas, Path2D } from '@napi-rs/canvas'
@@ -12,10 +13,10 @@ import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-groun
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
-import { atlasPlan, materializeWorld, neighbors, planWorld } from '../src/generation/world-network.ts'
+import { atlasPlan, materializeWorld, neighbors, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { districtBounds } from '../src/generation/settlement-size.ts'
 import { settlementEdge, settlementPlan } from '../src/generation/settlement-plan.ts'
-import { clipSettlementRoads } from '../src/generation/settlement-roads.ts'
+import { clipSettlementRoads, regionalLines } from '../src/generation/settlement-roads.ts'
 import { rankSettlements, settlement } from '../src/generation/settlement-rank.ts'
 import { waterways } from '../src/generation/world-relief.ts'
 import { ground } from '../src/content/ground.ts'
@@ -26,15 +27,16 @@ import { unit, unitFor } from '../src/content/units.ts'
 import { cityClearance, citySections, crossesCityWall } from '../src/city-wall.ts'
 import { fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
-import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
+import { roadSamples, segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
+import { firstBattle } from '../src/generation/opening-level.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { approachGround, atlasDistricts, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { cellAt, center, distanceToSegmentSquared, obstruction, tile } from '../src/terrain.ts'
+import { cellAt, center, distanceToSegmentSquared, obstruction, tile, trailDistances } from '../src/terrain.ts'
 import { isVictory, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
@@ -480,6 +482,97 @@ test('district streets reach the plaza through gates and leave dry, accessible b
   assert.equal(materials.size, 3)
 })
 
+test('street furniture leaves gates, plots, frontages, crossing lanes and recruit aisles clear after reload', () => {
+  const district = cacheDistricts(world)
+  for (const id of [175876, 185372, 157340]) {
+    const site = world.sites.find(s => s.id === id)
+    const level = worldDistrict(world, site)
+    const { terrain, cityWall, guards, towers } = level
+    const saved = recordBattleArena({ seed: world.seed, layout: 3, battle: site }, level)
+    const restored = worldDistrict(world, site, false, { id, ...restoreBattleArena(saved) })
+    assert.deepEqual(district(site).terrain.world.props, terrain.world.props)
+    assert.deepEqual(restored.terrain.world.props, terrain.world.props)
+    const props = terrain.world.props.flatMap(b => b.props)
+    assert.ok(terrain.plots.length && props.some(p => p.kind === 'fence'))
+    if (cityWall) {
+      assert.deepEqual(new Set(props.map(p => p.kind)), new Set(Object.keys(propRadius)))
+      for (const gate of citySections(cityWall).filter(w => w.gate)) {
+        assert.ok(props.some(p => p.kind === 'lamp' && Math.hypot(p.x - gate.x, p.y - gate.y) <= 65))
+      }
+    }
+    for (const p of props) {
+      const r = propRadius[p.kind]
+      assert.equal(obstruction(level, p.x, p.y, r), undefined)
+      const { paths, roads } = terrain.world
+      assert.ok(segmentDepth(site.x + p.x, site.y + p.y, [...paths, ...roads]) <= -r - 5)
+      for (const plot of terrain.plots) {
+        assert.ok(Math.abs(plot.x - p.x) >= plot.width / 2 + r || Math.abs(plot.y - p.y) >= plot.height / 2 + r)
+      }
+      for (const guard of guards) {
+        if (guard.reserveFor === undefined) continue
+        const size = guard.creature.body.radius
+        const door = recruitDoor(level.race, towers[guard.reserveFor], size)
+        assert.ok(distanceToSegmentSquared(p, door, guard) >= (r + size) ** 2)
+      }
+    }
+  }
+})
+
+test('atlas and battle replace regional centers with the recorded street network at the saved cut', () => {
+  const site = world.sites.find(s => s.id === 175876)
+  const level = worldDistrict(world, site)
+  const saved = recordBattleArena({ seed: world.seed, layout: 3, battle: site }, level)
+  const original = restoreBattleArena(saved)
+  const street = { a: { x: -120, y: 40 }, b: { x: 120, y: 40 }, kind: 'main', surface: 'paving', radius: 13 }
+  const recorded = { ...original, id: site.id, terrain: { ...original.terrain, streets: [street], paths: [] } }
+  const atlas = materializeWorld(structuredClone({ ...atlasPlan(plan), recorded }))
+  const district = cacheDistricts(atlas)(site).terrain.world
+  const battle = worldDistrict(world, site, true, recorded).terrain.world
+  const x = site.x, y = site.y + 40
+  for (const [source, crop, roads] of [[atlas, district, undefined], [world, battle, battle.roads]]) {
+    const network = districtRoads(source, [crop], x - 100, y * projection - 100, 200, 200, roads)
+    assert.equal(network.roadAt(x, y), street.radius)
+    assert.ok(network.roadAt(x, site.y) < -20)
+    const pieces = network.findRoad(x, y).filter(p => p.street)
+    assert.equal(pieces.length, 1)
+    assert.equal(pieces[0].surface, 'paving')
+    assert.deepEqual(pieces[0].a, { x: x - 120, y })
+    for (const { a, b } of crop.roads) {
+      assert.ok(distanceToSegmentSquared(site, a, b) >= (settlementEdge(recorded) - 1e-6) ** 2)
+    }
+  }
+})
+
+test('a clipped paved approach keeps the regional strip in either direction through a local bend point', () => {
+  const x = 1200, y = 50
+  const origin = { x, y }, edge = 50
+  const point = dx => ({ x: x + dx, y })
+  const lane = (a, b) => ({ a: { x: a, y: 0 }, b: { x: b, y: 0 }, radius: 13, surface: 'paving', kind: 'main' })
+  const local = { id: 1, origin, edge, streets: [lane(0, 25), lane(25, edge)], footpaths: { doors: [] } }
+  for (const [a, b] of [[point(0), point(90)], [point(90), point(0)]]) {
+    const road = { a, b, offset: 77, radius: 13, surface: 'paving', bridge: false }
+    const source = worldSurface(plan.seed, [road], [], plan.drainage, [])
+    const network = districtRoads(source, [], x, 0, 128, 128, undefined, [local])
+    const paint = (x, y, pieces) => roadColor(x, y, y * projection, 1, pieces, -Infinity, 0, 0, () => 0)
+    for (let i = x + 1; i < x + 70; i++) {
+      for (let j = y - 10; j <= y + 10; j++) {
+        assert.equal(paint(i, j, network.findRoad(i, j)), paint(i, j, [road]))
+      }
+    }
+  }
+})
+
+test('westbound bridge crops keep the entire deck in plank order', () => {
+  const span = Array.from({ length: 60 }, (_, i) => ({ x: 1100 - 36 * i, y: 24 }))
+  const pieces = span.slice(1).map((b, i) => ({ a: span[i], b, radius: 19, surface: 'gravel', bridge: true }))
+  const source = worldSurface(plan.seed, pieces, [], plan.drainage, [])
+  const local = { id: 1, origin: { x: 0, y: 256 }, edge: 80, streets: [], footpaths: { doors: [] } }
+  for (const left of [-600, 0, 400]) {
+    const network = districtRoads(source, [], left, 0, 128, 128, undefined, [local])
+    assert.deepEqual(network.bridges, [span])
+  }
+})
+
 test('cobbles follow the road heading and keep their spacing when a route is split', () => {
   const noise = grain(plan.seed)
   const paving = { surface: 'paving', radius: 15, offset: 0, bridge: false }
@@ -711,6 +804,124 @@ test('a restored pre-street fort owns its original terrain in adjacent arenas, a
   checkOverlap(atlas(neighbor), recorded, dx, dy)
 })
 
+test('a pre-street checkpoint keeps the paved approach and complete bridge crossing its corner', () => {
+  const road = world.roads.find(r => r.a.id === 231664 && r.b.id === 231672)
+  const site = road.a
+  const level = generateLevel(site.seed, site.difficulty, site)
+  const trail = roadSamples(site, level, road.pieces)
+  const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: site },
+    { ...level, version: 18, terrain: { ...level.terrain, trail, paths: [{ x: 0, y: 90 }] } })
+  const recorded = { id: site.id, ...restoreBattleArena(checkpoint) }
+  const crop = worldDistrict(world, site, true, recorded).terrain.world
+  const approach = road.pieces[22]
+  const deck = road.pieces.filter(p => p.bridge)
+  assert.equal(approach.surface, 'paving')
+  assert.ok(deck[0].a.y < site.y + level.height / 2 && deck.at(-1).b.y > site.y + level.height / 2)
+  for (const roads of [undefined, crop.roads]) {
+    const surface = districtRoads(world, [crop], site.x - 640, site.y * projection, 640, 320, roads)
+    assert.deepEqual(surface.findRoad(approach.a.x, approach.a.y).find(p => p.a === approach.a), approach)
+    assert.deepEqual(surface.bridges.find(span => span[0] === deck[0].a), [deck[0].a, ...deck.map(p => p.b)])
+    assert.ok(surface.footpath(site.x, site.y + 90) > 0)
+  }
+})
+
+function westernCheckpoint(site, version) {
+  const level = site.id ? generateLevel(site.seed, site.difficulty, site) : firstBattle(plan.seed)
+  const trail = roadSamples(site, level, [{ a: { x: 0, y: 48 }, b: { x: site.id ? -1152 : -576, y: 48 } }])
+  const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: site },
+    { ...level, version, terrain: { ...level.terrain, trail } })
+  return { id: site.id, ...restoreBattleArena(checkpoint) }
+}
+
+for (const site of [plan.capital, plan.roads[0].b]) {
+  test('versions 16 and 17 keep the western approach through the ' + site.kind + ' crop', () => {
+    const neighbor = site.id ? plan.capital : plan.roads[0].b
+    const edge = site.id ? -768 : -384
+    const previous = globalThis.OffscreenCanvas
+    globalThis.OffscreenCanvas = Canvas
+    try {
+      for (const version of [16, 17]) {
+        const recorded = westernCheckpoint(site, version)
+        const planned = worldDistrict(world, site, true, recorded)
+        const crop = planned.terrain.world
+        // restoreBattle attaches the lightweight opening world before the planner starts.
+        const battle = site.id ? planned : { ...recorded, terrain: { ...recorded.terrain, world: firstBattle(plan.seed).terrain.world } }
+        const { cx, cy } = groundCenter(battle)
+        const ctx = worldBattleGround(battle).canvas.getContext('2d')
+        const { tile } = atlasPainter(recorded)
+        const y = Math.round(48 * projection)
+        const atlas = tile(edge - 48, y - 48, 96, 1).canvas.getContext('2d')
+        const strip = (ctx, x, y) => ctx.getImageData(x - 36, y, 72, 1).data
+        const painted = strip(ctx, cx + edge - site.x, cy + y - Math.round(site.y * projection))
+        assert.deepEqual(painted, strip(atlas, 48 + worldTileApron, 48 + worldTileApron))
+        const route = atlasNetworks({ ...world, recorded })(site)
+        const lines = regionalLines(plan.roads[0].points, [route.footpaths.bounds])
+        assert.equal(lines.length, 1)
+        const line = site.id ? lines[0].toReversed() : lines[0]
+        assert.deepEqual(line[0], { x: edge, y: 48 })
+        if (!site.id) assert.deepEqual(line[1], { x: -576, y: 48 })
+        const adjacent = worldDistrict(world, neighbor, true, recorded)
+        const networks = [
+          districtRoads(world, [crop], -1152, -128, 1152, 256, crop.roads),
+          districtRoads(world, [crop, adjacent.terrain.world], -1152, -128, 1152, 256, undefined),
+          districtRoads(world, [], -1152, -128, 1152, 256, undefined, [route]),
+        ]
+        if (neighbor.id) {
+          const other = adjacent.terrain.world
+          networks.push(districtRoads(world, [other], -1152, -128, 1152, 256, other.roads))
+        }
+        const points = [{ x: site.x, y: 48 }, ...line.slice(0, 5)]
+        const samples = roadSamples(plan.capital, { width: 2304, height: 528 },
+          points.slice(1).map((b, i) => ({ a: points[i], b })))
+        const stale = plan.roads[0].points.find(p => p.x === (site.id ? -756 : -396))
+        for (const network of networks) {
+          for (const { x, y } of samples) assert.ok(network.roadAt(x, y) > 10)
+          assert.ok(network.roadAt(stale.x, stale.y) < -20)
+        }
+        for (const [origin, level] of [[site, battle], [neighbor, adjacent]]) {
+          const field = approachGround(world, origin, level, recorded)
+          const distance = trailDistances(field)
+          for (const { x, y } of samples) {
+            assert.ok(distance(x - origin.x, y - origin.y) < 4)
+            if (Math.abs(x - site.x) >= recorded.width / 2) {
+              assert.equal(obstruction(field, x - origin.x, y - origin.y, 4), undefined)
+            }
+          }
+          assert.ok(distance(stale.x - origin.x, stale.y - origin.y) > 12)
+        }
+      }
+    } finally {
+      globalThis.OffscreenCanvas = previous
+    }
+  })
+}
+
+test('pre-street samples own the recorded rectangle across regional, neighboring and frontage routes', () => {
+  const site = world.sites.find(s => s.id === 161824)
+  const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: site }, generateLevel(site.seed, site.difficulty, site))
+  const recorded = { id: site.id, ...restoreBattleArena(checkpoint) }
+  recorded.terrain = { ...recorded.terrain, trail: [{ x: 0, y: 90 }], paths: [] }
+  const crop = worldDistrict(world, site, true, recorded).terrain.world
+  const half = recorded.width / 2
+  const at = (dx, dy) => ({ x: site.x + dx, y: site.y + dy })
+  const a = at(-half - 80, 0), b = at(half + 80, 0)
+  const road = { a, b, radius: 11, surface: 'paving', offset: 50, bridge: false }
+  const source = worldSurface(plan.seed, [road], [], plan.drainage, [])
+  const other = { origin: at(0, 500), id: -1, edge: 10,
+    streets: [{ a: { x: -half - 80, y: -560 }, b: { x: half + 80, y: -560 }, radius: 8, surface: 'dirt' }],
+    footpaths: { doors: [{ a: at(-32, -130), b: at(32, -130), radius: 6 }] } }
+  const networks = [other, crop.networks.find(n => n.id === site.id)]
+  const lines = regionalLines([a, b], [{ origin: site, width: recorded.width, height: recorded.height }])
+  assert.deepEqual(lines, [[a, at(-half, 0)], [at(half, 0), b]])
+  for (const roads of [undefined, [road]]) {
+    const surface = districtRoads(source, [{ networks }], a.x, site.y * projection - 200, b.x - a.x, 400, roads)
+    for (const y of [0, -60, -130]) assert.ok(surface.roadAt(site.x, site.y + y) < -20)
+    assert.ok(surface.roadAt(site.x, site.y + 90) > 0)
+    assert.ok(surface.roadAt(site.x + half + 40, site.y) > 0)
+    assert.ok(surface.roadAt(site.x - half - 40, site.y - 60) > 0)
+  }
+})
+
 test('overlapping cities share street and lane samples and discard stale regional road aprons', () => {
   const city = world.sites.find(s => s.id === 380984)
   const neighbor = { ...world.sites.find(s => s.id === 380992), ...settlement('City') }
@@ -726,6 +937,12 @@ test('overlapping cities share street and lane samples and discard stale regiona
   const recorded = { id: neighbor.id, ...restoreBattleArena(saved) }
   const adjacent = worldDistrict(world, city, true, recorded)
   checkOverlap(adjacent, other, dx, dy)
+  const crop = adjacent.terrain.world
+  const surface = districtRoads(world, [crop], city.x - 640, city.y * projection - 640, 1280, 1280, crop.roads)
+  for (const p of other.terrain.trail) {
+    if (Math.abs(p.x) > other.width / 2 || Math.abs(p.y) > other.height / 2) continue
+    assert.ok(surface.roadAt(neighbor.x + p.x, neighbor.y + p.y) >= 0)
+  }
   for (const { a, b } of adjacent.terrain.world.roads) {
     assert.ok(distanceToSegmentSquared(neighbor, a, b) >= (settlementEdge(other) - 1e-6) ** 2)
   }
@@ -1046,6 +1263,53 @@ test('a zoom layer waits for the last visible tile, including across the world o
   assert.equal(coversScreen(screen, size, cache), false)
   cache.set(tileKey({ left: 0, top: 0, size }), true)
   assert.equal(coversScreen(screen, size, cache), true)
+})
+
+test('the same gate approach replaces the regional center on both sides of drawing zoom', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { tile } = atlasPainter()
+    const site = plan.sites.find(s => s.id === 175876)
+    const y = Math.round(site.y * projection)
+    const paving = [0x766658, 0x8e7c6a, 0xa59580, 0xb8a791, 0xd2c0a3]
+    for (const zoom of [.223, .224]) {
+      const step = 2 ** atlasTileLevel(zoom)
+      const { canvas, settlements } = tile(site.x - 256, y - 432, 128, step)
+      assert.equal(settlements.some(s => s.id === site.id), atDrawingScale(zoom))
+      const color = (dx, dy) => {
+        const [r, g, b] = canvas.getContext('2d').getImageData(worldTileApron + Math.round((256 + dx) / step),
+          worldTileApron + Math.round((432 + dy) / step), 1, 1).data
+        return r << 16 | g << 8 | b
+      }
+      for (const [x, y] of [[108, -216], [136, -248], [160, -304], [192, -360]]) assert.ok(paving.includes(color(x, y)))
+      assert.ok(!paving.includes(color(0, 0)))
+    }
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
+test('gate lamp marks use the inspection grid and match across shifted crops', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { tile } = atlasPainter()
+    const site = plan.sites.find(s => s.id === 175876)
+    const x = site.x + 100, y = Math.round(site.y * projection) - 233
+    for (const scale of [2, 4]) {
+      const sample = offset => tile(x - offset, y - 24, 64 * scale, 1 / scale).canvas.getContext('2d')
+        .getImageData(worldTileApron + (offset - 8) * scale, worldTileApron + 24 * scale, 32 * scale, 16 * scale).data
+      const pixels = sample(16)
+      assert.deepEqual(pixels, sample(32))
+      const chip = i => [...pixels.slice(i, i + 3)]
+      const start = 4 * 8 * scale
+      assert.notDeepEqual(chip(start), [214, 172, 104])
+      assert.deepEqual(chip(start + 4 * 32 * scale), [214, 172, 104])
+    }
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
 })
 
 test('inspection tiles add detail without moving the world grid or occluders', () => {

@@ -1,3 +1,5 @@
+import type { PropBlock } from '../generation/neighborhood.ts'
+import { propFrame, propHeight, propWidth, sceneryScale } from './prop-layout.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
 import { createDefenses, type DefenseState } from './defenses.ts'
 import { materialFor } from '../content/materials.ts'
@@ -6,7 +8,9 @@ import { siteFrames, siteSails } from './sheet.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
 import { keepFrames } from './soldier.ts'
 
-export type Settlement = Pick<Level, 'race' | 'buildings' | 'towers' | 'fort' | 'cityWall'> & { id: number, x: number, y: number }
+export type Settlement = Pick<Level, 'race' | 'buildings' | 'towers' | 'fort' | 'cityWall'> & {
+  id: number, x: number, y: number, props?: readonly PropBlock[]
+}
 
 export function settlementArt(level: Settlement, sheet: ImageBitmap, state: DefenseState | 'captured' | undefined) {
   const row = (y: number) => Math.round(y * projection)
@@ -16,6 +20,12 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Defe
   }
   function shadow(x: number, y: number, { u, v, width, height, left, top }: Shadow) {
     add(u, v, width, height, x - left, y - top, -Infinity)
+  }
+  for (const block of level.props ?? []) {
+    for (const prop of block.props) {
+      const { x, y, u, v, feet } = propFrame(prop)
+      add(u, v, propWidth, propHeight, x, y, feet)
+    }
   }
   const { buildings, towers } = level
   if (level.fort || level.cityWall) {
@@ -46,6 +56,7 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Defe
   canvas.style.top = row(level.y) + top + 'px'
   const ctx = canvas.getContext('2d')!
   const origin = row(level.y)
+  ctx.imageSmoothingEnabled = false
   ctx.translate(-level.x - left, -origin - top)
   sprites.sort((a, b) => a.depth - b.depth)
   function draw(terrain: TerrainDepth) {
@@ -57,7 +68,8 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Defe
         ctx.save()
         ctx.clip(clip, 'evenodd')
       }
-      ctx.drawImage(sheet, u, v, w, h, px, py, w, h)
+      const scale = sceneryScale(u, v)
+      ctx.drawImage(sheet, u, v, w * scale, h * scale, px, py, w, h)
       if (clip) ctx.restore()
     }
   }

@@ -194,7 +194,9 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
   }
   const support = 'support' in spec ? spec.support : undefined
   const battery = 'bombard' in spec ? spec.bombard : undefined
-  const description = spec.tactic ? tacticJobs[spec.tactic]
+  const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
+  const description = !garrison && (spec.art === 'house' || spec.art === 'hut') ? 'Unarmed worker housing.'
+    : spec.tactic ? tacticJobs[spec.tactic]
     : battery ? siteJobs.bombard : support?.kind === 'attack' ? siteJobs.barracks
       : support?.kind === 'heal' ? siteJobs.hospital : support?.kind === 'repair' ? siteJobs.workshop
         : support?.kind === 'recovery' ? 'Nearby defenders recover faster between attacks.'
@@ -208,7 +210,6 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
   if (level.fort?.keep === index) rows.push(['Fortifications', 'The remaining walls collapse when this stronghold falls.'])
   const effect = snapshot.siteEffects?.find(effect => effect.site === index)
   if (effect) rows.push(['Field effect', siteEffectLabels[effect.kind]])
-  const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
   if (garrison) {
     rows.push(['Garrison', `${garrison.shots} per volley · ${distance(garrison.range)} range · every ${interval(garrison.reloadTicks)}`],
       ['Garrison targets', 'Ground and airborne'], ...garrisonDamageRows())

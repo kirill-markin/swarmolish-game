@@ -80,6 +80,14 @@ export function openingLimits(site: Point, level: Level, width: number, height: 
   } }
 }
 
+const atOverview = (zoom: number, min: number) => zoom <= min * (1 + Number.EPSILON)
+
+// Wheel and button steps multiply the scale. Equal steps should fill equal lengths.
+export function zoomOutProgress(zoom: number, { min, max }: CameraLimits) {
+  if (atOverview(zoom, min)) return 1
+  return Math.max(0, Math.log(max / zoom) / Math.log(max / min))
+}
+
 function boundZoom(value: number, { min, max }: CameraLimits) {
   return Math.max(min, Math.min(max, value))
 }
@@ -183,7 +191,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     applyLimits(limits)
     reportGesture()
     draw(view)
-    if (zoomingOut && !limits.start && view.zoom <= limits.min * (1 + Number.EPSILON)) {
+    if (zoomingOut && !limits.start && atOverview(view.zoom, limits.min)) {
       zoomingOut = false
       onInput('zoom')
     }

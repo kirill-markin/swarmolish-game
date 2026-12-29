@@ -3,7 +3,7 @@ import { battleDensity, inspectionDensity, inspectionFade, prepareZoom } from '.
 import { closeArt } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
-import { fortArt, slopeShadows } from './fort-art.ts'
+import { fortArt, fortTile, slopeShadows } from './fort-art.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { composeFrame, type DistrictFrame, type SceneFrame } from './frame.ts'
 import type { OpenCountry } from './strays.ts'
@@ -17,7 +17,7 @@ import { blast, cinderTile, fireArrow, fireTile, gustTile, pulse, pulseTile } fr
 import { repairInterval, supportingTower } from '../simulation/support.ts'
 import { chimneys } from './outposts.ts'
 import {
-  abilityY, arrival, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, landscapeY, meterTile, siteDamageX, siteFrames, siteSails, smoke,
+  abilityY, arrival, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, landscapeY, meterTile, siteDamageX, siteFrames, siteFrameWidth, siteHeight, siteSails, smoke,
   type Badge,
 } from './sheet.ts'
 import { reach, shellX, towerY } from './bombard.ts'
@@ -122,7 +122,7 @@ void main(){
   vec2 offset = corner * size;
   vec2 pixel = position + vec2(offset.x * transform.x + offset.y * transform.z, offset.y * transform.y);
   bool landscape = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
-  material = page > 0. ? 1. : landscape ? 3. : (size.x == 144. && size.y == 152. || size.x == 64. && size.y == 64.) ? 2. : 0.;
+  material = page > 0. ? 1. : landscape ? 3. : (size.x == ${siteFrameWidth}. && size.y == ${siteHeight}. || size.x == ${fortTile}. && size.y == ${fortTile}.) ? 2. : 0.;
   opacity *= landscape ? landscapeOpacity : 1.;
   float row = (depthAndTeam.x + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
   float depth = clamp(1. - 2. * row, -1., 1.);
@@ -724,11 +724,11 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (recipe !== 'keep') {
         const frame = Math.min(towerFrames - 1, 1 + Math.floor(elapsed / 90))
         const { u, v } = siteFrames(recipe, art)
-        sprite(x - 72, y - 115, u + frame * 144, v, 144, 152)
+        sprite(x - 72, y - 115, u + frame * siteFrameWidth, v, siteFrameWidth, siteHeight)
       } else {
         const { collapse } = keepFrames(art)
         const { u, v } = collapse[Math.min(collapse.length - 1, Math.floor(elapsed / 75))]
-        sprite(x - 72, y - 115, u, v, 144, 152)
+        sprite(x - 72, y - 115, u, v, siteFrameWidth, siteHeight)
       }
     }
     if (fort && gate) {
@@ -744,7 +744,7 @@ function layer(shared: ReturnType<typeof renderer>) {
         if (index < 0 && !hp[fort.keep]) continue
         if (kind < 8 && frame < 3) cast(x, y, slopeShadows[kind % 2])
         const { u, v } = frames[frame]
-        sprite(x - 32, y - 48, u, v, 64, 64, frame < 3 ? y + (kind >= 8 ? 12 : 4) : undefined)
+        sprite(x - 32, y - 48, u, v, fortTile, fortTile, frame < 3 ? y + (kind >= 8 ? 12 : 4) : undefined)
       }
       if (!pieces.length) {
         if (hp[fort.keep]) sprite(gate.x - 32, gate.y + wallBase, gateArt.u, gateArt.gate + gateHeight, wallTile, wallTile - gateHeight)
@@ -772,7 +772,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       const stage = damageStage(hp[index], maxHp)
       if (recipe !== 'keep') {
         const { u, v } = siteFrames(recipe, art)
-        siteSprite(index, x - 72, y - 115, u + (stage ? siteDamageX + (stage - 1) * 144 : 0), v, 144, 152, y + siteBase)
+        siteSprite(index, x - 72, y - 115, u + (stage ? siteDamageX + (stage - 1) * siteFrameWidth : 0), v, siteFrameWidth, siteHeight, y + siteBase)
         const sails = siteSails(recipe, battlefield.race)
         if (sails && stage < 3) {
           const frame = reducedMotion.matches ? 0 : Math.floor(now.tick / 4) % sails.frames
@@ -781,8 +781,8 @@ function layer(shared: ReturnType<typeof renderer>) {
         }
       } else {
         const keep = keepFrames(art)
-        const u = keep.u + (stage ? (stage - 1) * 144 : 0)
-        siteSprite(index, x - 72, y - 115, u, stage ? keep.damage : keep.v, 144, 152, y + siteBase)
+        const u = keep.u + (stage ? (stage - 1) * siteFrameWidth : 0)
+        siteSprite(index, x - 72, y - 115, u, stage ? keep.damage : keep.v, siteFrameWidth, siteHeight, y + siteBase)
       }
     }
     let queued = 0

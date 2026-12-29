@@ -45,7 +45,7 @@
 }
 #debug button:hover:enabled { color: #ffdf79; background: #714c4b; }
 #debug button:disabled { opacity: .42; cursor: default; transform: none; }
-#debug :focus-visible { outline: 2px solid #fff1ce; outline-offset: 1px; }
+#debug input:focus-visible { outline: 2px solid #fff1ce; outline-offset: 1px; }
 #debug :is(#debug-toggle, #debug-close) {
   width: 36px;
   border: 0;

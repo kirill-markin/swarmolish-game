@@ -396,9 +396,7 @@ canvas.oncontextmenu = event => {
   if (!current || !drawn || battleBlocked() || (event instanceof PointerEvent && event.pointerType === 'touch')) return
   const { left, top, width, height } = actors.getBoundingClientRect()
   const subject = scene.inspect((event.clientX - left) * actors.width / width, (event.clientY - top) * actors.height / height)
-  if (!subject) return
-  event.preventDefault()
-  openHandbook(subject)
+  if (subject) openHandbook(subject)
 }
 
 let lastLocal: boolean | undefined

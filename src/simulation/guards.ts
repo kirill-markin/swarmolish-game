@@ -50,7 +50,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     if (!tower || production === undefined || reserves.has(reserveFor)) {
       throw new RangeError(`Guard ${index} needs a dedicated production site at tower ${reserveFor}`)
     }
-    duration[index] = ready[index] = production
+    duration[index] = production
     const size = level.sites[level.buildings.length + reserveFor].radius
     reserves.set(reserveFor, { index, door: productionDoor(tower, size, creature.body.radius) })
   }
@@ -84,6 +84,22 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
         break
       }
       if (!g.hp) throw new RangeError('No free ground for the Peasant raid')
+    }
+  }
+
+  function mobilize(tick: number) {
+    for (const { index } of reserves.values()) ready[index] = tick + duration[index]
+  }
+
+  function dismiss(retire: (index: number) => void) {
+    for (const { index } of reserves.values()) {
+      const g = guards[index]
+      if (g.hp) {
+        g.hp = 0
+        delete g.hurtUntil
+        retire(index)
+      }
+      ready[index] = 0
     }
   }
 
@@ -127,7 +143,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   function training(tick: number): number[] {
     return guards.map((g, i) => {
       const { reserveFor } = level.guards[i]
-      return g.hp || reserveFor === undefined || !hp[level.buildings.length + reserveFor] ? 0
+      return !ready[i] || g.hp || reserveFor === undefined || !hp[level.buildings.length + reserveFor] ? 0
         : tick >= ready[i] ? -1 : ready[i] - tick
     })
   }
@@ -157,7 +173,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     })
   }
 
-  return { guards, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, restUntil, marchFacing, maxRecoveryBonus, enterClearing, deploy, fallen, training, screenGuard, snapshot }
+  return { guards, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, restUntil, marchFacing, maxRecoveryBonus, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot }
 }
 
 export type AllyFilter = (x: number, y: number, size: number, hurt: boolean) => boolean

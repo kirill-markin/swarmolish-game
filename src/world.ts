@@ -193,6 +193,8 @@ export type GameSnapshot = Snapshot & {
   pauseRequest?: number
   erasedByBrush: number
   awaitingRaid?: boolean
+  wartime: boolean
+  warChangedAt?: number // Local tick of the last transition, including one between delivered frames.
   inspectedTroop?: InspectedTroop
   wounded?: readonly { offset: number, fraction: number }[]
   rests?: Uint8Array

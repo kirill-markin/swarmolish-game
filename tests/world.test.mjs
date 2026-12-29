@@ -315,6 +315,10 @@ test('a moated campaign keep is within attack reach from the bridge approach, an
   assert.ok(recruit >= 0, 'The district must have a recruit')
   const home = guards[recruit]
   const exit = recruitDoor(level.race, towers[home.reserveFor], home.creature.body.radius)
+  assert.equal(frame.training[recruit], 0)
+  assert.ok(battle.spawn(exit))
+  battle.erase(exit)
+  frame = battle.snapshot(frame.data.buffer)
   const training = frame.training[recruit]
   assert.ok(training > 0)
   for (let tick = 0; tick < training; tick++) step()

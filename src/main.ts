@@ -465,8 +465,14 @@ function preview(point: Point): BrushPreview {
     const world = { x: point.x + site.x, y: point.y + site.y }
     const near = field.nearest(world)
     const district = near && field.districts.get(near.id)
-    if (district) return previewAt({ x: world.x - district.site.x, y: world.y - district.site.y },
-      district.level, district.ground, field.frame(current, district.site.id))
+    if (near && !district) return { action: selected === 'eraser' ? 'Erase' : '', district: near.id }
+    if (district) {
+      const id = district.site.id
+      const hint = previewAt({ x: world.x - district.site.x, y: world.y - district.site.y },
+        district.level, district.ground, field.frame(current, id))
+      if (id === current?.district) return hint
+      return typeof hint === 'string' ? { action: hint, district: id } : { ...hint, district: id }
+    }
   }
   return previewAt(point, level, approaches.get(site.id) ?? level, current)
 }
@@ -586,7 +592,7 @@ function brushCommand(cmd: GameCommand) {
   }
 }
 
-const { stop, setTool, refresh, moved, hoveredReserve } = bindBrush(canvas,
+const { stop, setTool, refresh, moved, hoveredDefense } = bindBrush(canvas,
   () => battleBlocked() || !current,
   () => screenView, preview, footprint, brushCommand, () => { lineDrawn = true })
 canvas.addEventListener('wheel', event => {
@@ -1128,15 +1134,16 @@ function receive(data: GameSnapshot) {
   hotbar.update(data)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i]?.hp))
-  const guardsMoved = data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i]?.x || g.y !== previous?.guards[i]?.y))
+  const guardsMoved = data.guards.some((g, i) => {
+    const before = previous?.guards[i]
+    return g.hp && (g.x !== before?.x || g.y !== before?.y || !!g.airborne !== !!before?.airborne)
+  })
   // Advice is hidden during combat. Recheck support when the field clears and guards return home.
   const updateAdvice = !data.count && (previous?.count || guardsMoved
     || (selected !== undefined && selected !== 'eraser' && !controls.step && battleUi?.supportAdviceChanged(previous, data)))
   if (enemiesChanged || updateAdvice || (data.casualties && !previous?.casualties)) showObjectives()
-  const reserve = hoveredReserve()
-  const trainingChanged = reserve !== undefined
-    && battleUi?.trainingBucket(data.training[reserve]) !== battleUi?.trainingBucket(previous?.training[reserve])
-  if (enemiesChanged || guardsMoved || trainingChanged) refresh()
+  const hint = hoveredDefense()
+  if (enemiesChanged || guardsMoved || (hint && battleUi?.hoverChanged(data, previous, hint))) refresh()
   received = performance.now()
   if (previous) countErased(data.erasedByBrush - previous.erasedByBrush)
   if (!previous || data.neighbors) startRaid()

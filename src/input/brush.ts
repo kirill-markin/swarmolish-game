@@ -2,7 +2,8 @@ import { lineLength } from '../lesson.ts'
 import { eraserRadius, projection, type Point, type Tool, type View } from '../world.ts'
 import type { GameCommand } from '../simulation/worker-protocol.ts'
 
-export type BrushPreview = string | { action: string, reserve: number }
+export type DefensePreview = { action: string, reserve?: number, district?: number }
+export type BrushPreview = string | DefensePreview
 
 export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
@@ -10,7 +11,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   let tool: Tool | undefined
   let pending: { origin: Point, screen: Point, timer: number } | undefined
   let hovered: Point | undefined
-  let reserve: number | undefined
+  let defense: DefensePreview | undefined
   let screen: Point | undefined
   let start: Point | undefined
 
@@ -25,7 +26,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     if (tool === undefined || !hovered) return
     const next = preview(hovered)
     const action = typeof next === 'string' ? next : next.action
-    reserve = typeof next === 'string' ? undefined : next.reserve
+    defense = typeof next === 'string' ? undefined : next
     if (cursor.dataset.action !== action) cursor.dataset.action = action
     const size = 2 * (action === 'Erase' ? eraserRadius : footprint()) * innerWidth / getView().w
     cursor.style.width = size + 'px'
@@ -42,13 +43,14 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   }
   // Measure from the first open ground so blocked strokes and small shakes do not count as a line.
   function measure(p: Point) {
-    if (preview(p)) return
+    const hint = preview(p)
+    if (typeof hint === 'string' ? hint : hint.action) return
     start ??= p
     if (Math.hypot(p.x - start.x, p.y - start.y) >= lineLength) onLine()
   }
   function stop() {
     screen = hovered = undefined
-    reserve = undefined
+    defense = undefined
     cursor.classList.remove('tracking')
     if (active === null) return
     if (canvas.hasPointerCapture(active)) canvas.releasePointerCapture(active)
@@ -71,7 +73,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     canvas.classList.toggle('empty', tool === undefined)
     if (tool === undefined) {
       if (active === null || pending) return stop()
-      reserve = undefined
+      defense = undefined
       if (previous !== undefined) send({ type: 'stop' })
       return
     }
@@ -137,5 +139,5 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
       measure(hovered)
     }
   }
-  return { stop, setTool, refresh, moved, hoveredReserve: () => reserve }
+  return { stop, setTool, refresh, moved, hoveredDefense: () => defense }
 }

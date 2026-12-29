@@ -2,6 +2,7 @@ import type { CampaignProgress } from '../campaign-codec.ts'
 import { LoadError } from '../lazy.ts'
 import type { Level, Point } from '../world.ts'
 import { identity, latestLayout, type Location } from './campaign-base.ts'
+import type { BattleGround } from './world-settlements.ts'
 import type { AtlasPlan, WorldPlan, WorldSite } from './world-network.ts'
 
 export type { Location }
@@ -54,6 +55,7 @@ export async function createKingdom(seed: number, progress: Progress) {
   const cache = new Map<number, Level>()
   const ready = deferred<Plan>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
+  const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
   let sequence = 0
   let failure: LoadError | undefined
   worker.onerror = event => {
@@ -65,11 +67,19 @@ export async function createKingdom(seed: number, progress: Progress) {
     pending.clear()
     for (const probe of probes.values()) probe.reject(failure)
     probes.clear()
+    for (const request of approaches.values()) request.reject(failure)
+    approaches.clear()
   }
   worker.onmessage = event => ready.resolve(event.data)
   worker.postMessage(seed)
   const plan = await ready.promise
-  worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }>) => {
+  worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }
+    | { approach: number, ground: BattleGround }>) => {
+    if ('approach' in data) {
+      approaches.get(data.approach)!.resolve(data.ground)
+      approaches.delete(data.approach)
+      return
+    }
     if ('probe' in data) {
       probes.get(data.probe)!.resolve(data.open)
       probes.delete(data.probe)
@@ -80,6 +90,18 @@ export async function createKingdom(seed: number, progress: Progress) {
     cache.set(id, level)
     pending.get(id)!.resolve(level)
     pending.delete(id)
+  }
+  let prepared: { arena: BattleGround, response: Promise<BattleGround> } | undefined
+  async function approach(site: Location, arena: BattleGround) {
+    if (failure) throw failure
+    if (prepared?.arena === arena) return prepared.response
+    const { width, height, terrain } = arena
+    const approach = ++sequence
+    const response = deferred<BattleGround>()
+    approaches.set(approach, response)
+    prepared = { arena, response: response.promise }
+    worker.postMessage({ approach, id: site.id, arena: { width, height, terrain } })
+    return response.promise
   }
   async function openGround(point: Point, radius: number) {
     if (failure) throw failure
@@ -108,7 +130,7 @@ export async function createKingdom(seed: number, progress: Progress) {
     worker.postMessage(port1, [port1])
     painter.postMessage(port2, [port2])
   }
-  return { seed, plan, capital: plan.capital, district, openGround, connectPainter, ...campaignSites(plan, progress) }
+  return { seed, plan, capital: plan.capital, district, approach, openGround, connectPainter, ...campaignSites(plan, progress) }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

@@ -103,6 +103,9 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       flush()
       break
     }
+    case 'expand':
+      horde?.expand(data.field)
+      break
     case 'settle':
       horde?.settle()
       dirty = true

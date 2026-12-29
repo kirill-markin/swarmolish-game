@@ -32,7 +32,7 @@ import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
 import { bindSimulation } from './simulation/worker-client.ts'
 import { needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
-import { isVictory, levelViewport, radius, siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { isVictory, levelViewport, pursuitRadius, radius, siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
 // Another attempt can clear a failed load. Any other error stays until the page reloads.
@@ -187,6 +187,7 @@ const mapScreen = lazy('map controls', async () => {
 const worldMap = lazy('world map', async () => {
   const [atlas, world] = await Promise.all([mapScreen(), loadKingdom()])
   atlas.connect(world)
+  if (roaming && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)
   return atlas
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
@@ -233,7 +234,21 @@ const hint = document.querySelector<HTMLElement>('#hint')!
 const action = document.querySelector<HTMLElement>('#action')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
-const send = (cmd: GameCommand) => simulation.send(cmd)
+const approaches = new Map<number, Level>()
+let roaming = false
+let queuedStroke: GameCommand[] | undefined
+function send(cmd: GameCommand) {
+  if (queuedStroke) {
+    if (cmd.type === 'load' || cmd.type === 'pause' || cmd.type === 'zoom-out') {
+      queuedStroke = undefined
+      if (selected !== undefined) simulation.send({ type: 'select', tool: selected })
+    } else if (cmd.type === 'down' || cmd.type === 'move' || cmd.type === 'up' || cmd.type === 'stop' || cmd.type === 'select') {
+      queuedStroke.push(cmd)
+      return
+    }
+  }
+  simulation.send(cmd)
+}
 
 let spells: ReturnType<typeof bindSpells> | undefined
 let race: Race = progress.race ?? 'demons'
@@ -322,7 +337,7 @@ const header = document.querySelector('header')!
 const brushes = document.querySelector<HTMLElement>('#brushes')!
 
 function checkEraserTargets(frame: GameSnapshot) {
-  if (pending.draw || battleBlocked() || entering || nearby?.id !== site.id) return
+  if (pending.draw || queuedStroke || battleBlocked() || entering || nearby?.id !== site.id) return
   if (eraserReady && !frame.eraserLesson) return
   const strays = map?.strays.troops ?? []
   let ready = false
@@ -360,7 +375,27 @@ function completeLesson(key: Lesson) {
 }
 
 function local(point: Point) {
-  return Math.abs(point.x) <= level.width / 2 && Math.abs(point.y) <= level.height / 2
+  const margin = roaming ? pursuitRadius : 0
+  return Math.abs(point.x) <= level.width / 2 + margin && Math.abs(point.y) <= level.height / 2 + margin
+}
+
+// Preserve the order and spacing of a stroke while the planner samples the surrounding land.
+function extendBattle() {
+  const queue: GameCommand[] = []
+  queuedStroke = queue
+  const destination = site, arena = level
+  void loadKingdom().then(world => world.approach(destination, arena)).then(field => {
+    if (queuedStroke !== queue) return
+    queuedStroke = undefined
+    approaches.set(destination.id, { ...arena, ...field })
+    send({ type: 'expand', field })
+    for (const command of queue) send(command)
+    if (!campaign.hidden) sizeField()
+    refresh()
+  }).catch(reason => {
+    if (queuedStroke === queue) queuedStroke = undefined
+    report(reason)
+  })
 }
 
 function footprint(): number {
@@ -375,7 +410,9 @@ function preview({ x, y }: Point): BrushPreview {
   if (selected === 'eraser') return 'Erase'
   if (!local({ x, y })) return ''
   const size = footprint()
-  const blocked = obstruction(level, x, y, size)
+  const field = roaming ? approaches.get(site.id) ?? level : level
+  const blocked = obstruction(field, x, y, size)
+  if (roaming && blocked === 'edge' && field === level) return ''
   if (blocked) return (blocked === 'edge' ? undefined : grounds[blocked].brushHint) ?? 'Draw on open ground'
   const touches = (point: Point, targetRadius: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (targetRadius + size) ** 2
   const siteIndex = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteFootprint(p, siteSpec(level, i)).radius))
@@ -490,6 +527,10 @@ function brushCommand(cmd: GameCommand) {
     if (point.type === 'down' && inside && selected !== 'eraser') {
       touched.add(site.id)
       if (checkpointSite?.id !== site.id) checkpoint()
+    }
+    if (roaming && inside && selected !== 'eraser' && !queuedStroke && !approaches.has(site.id) &&
+      (Math.abs(point.x) + footprint() > level.width / 2 || Math.abs(point.y) + footprint() > level.height / 2)) {
+      extendBattle()
     }
     send(point)
   }
@@ -615,9 +656,11 @@ async function prepareBattle(next: Level, faction: Race, calm: Calm): Promise<vo
 
 function sizeField() {
   const { cx, cy } = groundCenter(level)
-  view = { cx, cy, w: 2 * cx, h: 2 * cy }
+  const frame = roaming && map && !campaign.hidden && approaches.has(site.id) ? map.battleWindow(site) : { cx, cy, w: 2 * cx, h: 2 * cy }
+  if (drawn && frame.cx === view.cx && frame.cy === view.cy && frame.w === view.w && frame.h === view.h && !campaign.hidden) return
+  view = frame
   scene.resize(view, level)
-  map?.projectBattle(site, view)
+  map?.projectBattle(site, view, { cx, cy })
 }
 
 function updateHintVisibility() {
@@ -733,6 +776,11 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   battlePortraits = portraits
   battleScenery = scenery
   level = next
+  roaming = district !== undefined
+  if (roaming && !campaign.hidden && !owned.has(site.id) && !approaches.has(site.id)) {
+    const destination = site
+    void loadKingdom().then(world => world.approach(destination, next)).catch(warnInAdvance)
+  }
   battleUi = ui
   drawn = false
   canvas.inert = true
@@ -753,7 +801,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   }
   sessionId++
   workerPaused = battleBlocked() || nearby?.id !== site.id
-  send({ type: 'load', sessionId, level: { ...input, roaming: district !== undefined }, paused: workerPaused,
+  send({ type: 'load', sessionId, level: { ...input, roaming }, paused: workerPaused,
     site: district, captured: district !== undefined && owned.has(district) })
   if (previous) simulation.recycle(previous)
   if (current) simulation.recycle(current)
@@ -816,6 +864,7 @@ function checkpoint() {
 
 function moveCamera(near: Location | undefined, active: boolean) {
   screenView = map!.relative(site)
+  if (roaming && approaches.has(site.id) && map!.visible) sizeField()
   const scaleChanged = playing !== active
   const leaving = playing && !active
   playing = active
@@ -828,6 +877,8 @@ function moveCamera(near: Location | undefined, active: boolean) {
     idleSince = performance.now()
     stop()
     send({ type: 'zoom-out' })
+    for (const id of approaches.keys()) if (owned.has(id)) approaches.delete(id)
+    if (owned.has(site.id)) sizeField()
   }
   syncBattlePause()
   const showDistrict = near && (active || touched.has(near.id) || owned.has(near.id))
@@ -1027,7 +1078,7 @@ function render(time: number) {
   if (current && pending.erase) checkEraserTargets(current)
   map?.strays.draw(time)
   if (current && (campaign.hidden || map?.visible || scene.needsGroundFrame())) {
-    scene.draw(view, previous ?? current, current, frameAlpha(time), time, idleSince)
+    scene.draw(view, previous ?? current, current, frameAlpha(time), time, idleSince, map?.approachColumns)
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')

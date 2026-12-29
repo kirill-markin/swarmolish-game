@@ -19,7 +19,7 @@ type Routing = {
 }
 
 export function createSiege(
-  fort: Fort, center: Point, level: Level,
+  fort: Fort, center: Point, level: Level, hp: number[],
   terrain: Pick<ReturnType<typeof navigation>, 'clear' | 'routesAround'>, onGeometryChange: () => void,
 ) {
   const geometry = fortGeometry(fort)
@@ -39,7 +39,6 @@ export function createSiege(
   const directions = [1, -1, width, -width, width + 1, width - 1, -width + 1, -width - 1]
   const { clear: clearTerrain } = terrain
   const exterior = terrain.routesAround({ blocked, clear: clearPath, visible })
-  const hp = fort.walls.map(() => fort.maxHp)
   const moat = moatGeometry(fort, center)
   const queue = new Int32Array(width * width)
   const walls: Routing = { fields: new Map(), blocked, clearPath, exterior }
@@ -390,5 +389,5 @@ export function createSiege(
     invalidate()
   }
 
-  return { hp, moat, blocked, clearPath, sectionAhead, approach, reachableApproach, routesAround, damage, collapse, visible }
+  return { moat, blocked, clearPath, sectionAhead, approach, reachableApproach, routesAround, damage, collapse, visible }
 }

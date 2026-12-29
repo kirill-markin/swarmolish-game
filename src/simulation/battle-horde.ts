@@ -1,13 +1,14 @@
 import { createArchery } from './archery.ts'
 import type { Spell } from '../progression.ts'
 import { baseDamage, canAttack, cooldown, duration, faction, siteTactics, lastBlast as blastSpec, soldierRadius } from '../content/battle-rules.ts'
+import type { BattleGround } from '../generation/world-settlements.ts'
 import type { BattleInput } from './battle-input.ts'
 import { bodyClass, fireArrowBurn, resolveDamage, resolveGarrisonDamage, type DamageModifiers, type DamageTarget } from '../content/matchups.ts'
 import type { BattleUnit, Faction } from '../content/creatures.ts'
 import type { Attack, Power, UnitSlot } from '../content/units.ts'
 import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle, type Shot } from './powers.ts'
 import {
-  crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
+  crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, pursuitRadius, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
 import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, InspectedTroop, Point, PowerImpact, Repair } from '../world.ts'
 import { wallTargetPoint, crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
@@ -48,13 +49,30 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let bonuses = modifiers(level)
   const castAt: Partial<Record<Spell, number>> = {}
   const buildings = [...level.buildings, ...level.towers]
-  const nav = navigation(level, ground, visible)
-  const { approach, reachableApproach, pace, flightLanding, dryLanding, clearLandings, clear: clearTerrain } = nav
   if (!defenses && needsDefenses(level)) throw new Error('Prepare battle defenses before loading a fortified or defended level.')
-  const siege = fort && defenses!.createSiege(fort, buildings[fort.keep], level, nav, () => {
-    clearLandings()
-    invalidateSiteRoutes()
-  })
+  const wallHp = fort?.walls.map(() => fort.maxHp) ?? []
+  function routing() {
+    const nav = navigation(level, ground, visible)
+    const siege = fort && defenses!.createSiege(fort, buildings[fort.keep], level, wallHp, nav, () => {
+      nav.clearLandings()
+      invalidateSiteRoutes()
+    })
+    const siteRoutes = nav.routesAround({
+      blocked: (x, y, size) => !!siege?.blocked(x, y, size) || !clearSites(x, y, { x, y }, size),
+      clear: (x, y, goal, size) => (!siege || siege.clearPath(x, y, goal, size)) && clearSites(x, y, goal, size),
+      visible,
+    })
+    const siegeSiteRoutes = siege?.routesAround(clearSites, siteRoutes)
+    const mixedApproach = (siegeSiteRoutes ?? siteRoutes).reachableApproach
+    return { nav, siege, siteRoutes, siegeSiteRoutes, mixedApproach }
+  }
+  let { nav, siege, siteRoutes, siegeSiteRoutes, mixedApproach } = routing()
+
+  function expand(field: BattleGround) {
+    level = { ...level, ...field }
+    ;({ nav, siege, siteRoutes, siegeSiteRoutes, mixedApproach } = routing())
+  }
+
   if (fort && siege?.moat) {
     for (const [i, home] of level.guards.entries()) {
       if (initialFortOverlap(fort, siege.moat, home, home.creature.body.radius)) {
@@ -62,7 +80,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
     }
   }
-  const wallHp = siege?.hp ?? []
   const hp = buildings.map(b => b.maxHp)
   const tactics = defenses?.createSiteTactics(level, buildings, hp)
   const repairBudget = buildings.map(repairAllowance)
@@ -94,14 +111,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     ...level.sites.map(({ radius }) => radius),
     ...level.guards.map(g => g.creature.body.radius),
   ]
-  const siteRoutes = nav.routesAround({
-    blocked: (x, y, size) => !!siege?.blocked(x, y, size) || !clearSites(x, y, { x, y }, size),
-    clear: (x, y, goal, size) => (!siege || siege.clearPath(x, y, goal, size)) && clearSites(x, y, goal, size),
-    visible,
-  })
-  const siegeSiteRoutes = siege?.routesAround(clearSites, siteRoutes)
-  const mixedApproach = (siegeSiteRoutes ?? siteRoutes).reachableApproach
-
   function invalidateSiteRoutes(): void {
     siteRoutes.invalidate()
     siegeSiteRoutes?.invalidate()
@@ -165,7 +174,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       erasures.length = deathLength = 0
     }
-    level = next
+    level = { ...next, width: level.width, height: level.height, terrain: level.terrain }
     sessionId = session
     selected = next.starter
     bonuses = modifiers(next)
@@ -202,7 +211,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     // Count movement from the launch tick up to the tick before impact.
     const cinderTicks = airborne.has(i) ? 0 : Math.min(flightTicks, tactics?.cinderTicks(tick, x, y) ?? 0)
     if (cinderTicks) moving -= (1 - siteTactics.cinderPace) * garrisonMovement(handle, cinderTicks, Math.min(hasteTicks, cinderTicks))
-    const terrainPace = spec.movement.kind === 'flight' ? 1 : pace(x, y)
+    const terrainPace = spec.movement.kind === 'flight' ? 1 : nav.pace(x, y)
     return speed * terrainPace * moving
   }
 
@@ -273,6 +282,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return power.trigger + (power.shape === 'arrow' && target >= 0 && target < buildings.length ? spec.structureRangeBonus ?? 0 : 0)
   }
 
+  function inPursuitRange(k: number, squared: number) {
+    return !level.roaming || squared <= (pursuitRadius + sizes[k]) ** 2
+  }
+
   function nearestObjective(x: number, y: number, spec: BattleUnit, power: Power, accept?: (target: number) => boolean): number {
     let building = noTarget, guard = noTarget
     let buildingDistance = Infinity, guardDistance = Infinity, guardGap = Infinity, guardScore = Infinity
@@ -284,6 +297,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const dx = objectives[k].x - x
       const dy = objectives[k].y - y
       const squared = dx * dx + dy * dy
+      if (!inPursuitRange(k, squared)) continue
       if (k < buildings.length) {
         if (squared < buildingDistance && (airStrike || k === fort?.keep || visible(buildings[k], x, y)) && (!accept || accept(k))) {
           buildingDistance = squared
@@ -383,7 +397,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function attackApproach(x: number, y: number, goal: Point, size: number, range: ActionRange | undefined): Point {
-    const waypoint = approach(x, y, goal, size, range)
+    const waypoint = nav.approach(x, y, goal, size, range)
     return siege?.approach(x, y, goal, size, range, waypoint) ?? waypoint
   }
 
@@ -570,7 +584,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     for (let k = 0; k < objectives.length; k++) {
       if (!enemyHp(k)) continue
       const target = objectives[k]
-      if ((target.x - x) ** 2 + (target.y - y) ** 2 <= (340 + sizes[k]) ** 2) return false
+      if (inPursuitRange(k, (target.x - x) ** 2 + (target.y - y) ** 2)) return false
     }
     return true
   }
@@ -1103,7 +1117,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     ground,
     clear: (x, y, size, self, layer) => layer === 'air'
       ? flightStep(x, y, size) && clearObjectives(x, y, size, self, 'air')
-      : clearTerrain(self.x, self.y, { x, y }, size) && (!siege || siege.clearPath(self.x, self.y, { x, y }, size))
+      : nav.clear(self.x, self.y, { x, y }, size) && (!siege || siege.clearPath(self.x, self.y, { x, y }, size))
         && clearObjectives(x, y, size, self),
     land: (x, y, size, self) => ground(x, y, size) && clearObjectives(x, y, size, self),
     troopOffset: target => tracked.get(target)!,
@@ -1113,7 +1127,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     },
     paceFor: index => suppressed(buildings.length + index),
     cue: (x, y) => cue('rush', x, y),
-    visible, track, handle: i => handles[i / stride], troopRadius: i => specAt(i).body.radius, ally: guardAlly, point, size: sizeOf, wounded, pace, flightLanding, dryLanding,
+    visible, track, handle: i => handles[i / stride], troopRadius: i => specAt(i).body.radius, ally: guardAlly, point, size: sizeOf, wounded,
+    get pace() { return nav.pace },
+    get flightLanding() { return nav.flightLanding },
+    get dryLanding() { return nav.dryLanding },
     airborne: targetAirborne,
     charge: (i, point, tick) => tactics?.charge(i, point, tick),
     recoveryBonus: (i, point, tick) => tactics?.recoveryBonus(i, point, tick) ?? 0,
@@ -1122,7 +1139,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (!level.terrain || clearSites(x, y, waypoint, size)) return waypoint
       return siteRoutes.reachableApproach(x, y, goal, size, range)
     },
-    reachable: mixedApproach,
+    get reachable() { return mixedApproach },
     apply: (index, power, target, goal) => {
       const { x, y, facing, airborne } = guards[index]
       const spec = settlementSpecs[index]
@@ -1202,7 +1219,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const objective = nearestObjective(x, y, spec, power, k => {
         const candidate = k === keep ? wall : k
         if (spec.movement.kind === 'flight') return true
-        const route = candidate >= objectives.length ? reachableApproach : mixedApproach
+        const route = candidate >= objectives.length ? nav.reachableApproach : mixedApproach
         const goal = aimAt(candidate, x, y)!
         const backing = cycle.index === index && movement[slot] === retreat && target === candidate
         const range = pursuitRange(power, sizeOf(candidate) + radius, reach(spec, power, candidate), Math.hypot(goal.x - x, goal.y - y), backing)
@@ -1382,7 +1399,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const previousLanding = inFlight ? landings.get(i) : undefined
       let landing: Point | undefined
       if (!goal && inFlight && mixed?.takeoff) {
-        const choice = dryLanding(x, y, mixed.takeoff, radius, tick, mixed.landingSearch, previousLanding,
+        const choice = nav.dryLanding(x, y, mixed.takeoff, radius, tick, mixed.landingSearch, previousLanding,
           (nx, ny) => clearObjectives(nx, ny, radius, null) && grid.blocker(units, nx, ny, i, radius) < 0)
         if (choice) {
           landings.set(i, choice)
@@ -1446,7 +1463,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (attack.shape === 'arrow') movement[index] = backing ? retreat : 0
       const band: ActionRange = { min: contact + (attack.shape === 'arrow' ? attack.minRange : 0), max: contact + range }
       if (inFlight && goal && !attacksInAir) {
-        const choice = flightLanding(x, y, goal, band, radius, tick, previousLanding,
+        const choice = nav.flightLanding(x, y, goal, band, radius, tick, previousLanding,
           (nx, ny) => clearObjectives(nx, ny, radius, null) && grid.blocker(units, nx, ny, i, radius) < 0, mixed?.landingSearch)
         if (choice) {
           landings.set(i, choice)
@@ -1457,13 +1474,13 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (goal && !flying && (!backing || mixed)) {
         const targetPoint = wall ? { x: x + tx, y: y + ty } : goal
         if (mixed) {
-          const route = wall ? reachableApproach : mixedApproach
+          const route = wall ? nav.reachableApproach : mixedApproach
           const actionRange = pursuitRange(attack, contact, range, distance, backing)
           aim = route(x, y, targetPoint, radius, { range: actionRange })
           if (!aim) continue
         } else {
           const attackRange = legacyMelee ? undefined : band
-          aim = wall ? approach(x, y, targetPoint, radius, attackRange) : attackApproach(x, y, goal, radius, attackRange)
+          aim = wall ? nav.approach(x, y, targetPoint, radius, attackRange) : attackApproach(x, y, goal, radius, attackRange)
           if (aim === targetPoint) aim = undefined
         }
       }
@@ -1497,10 +1514,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const routedRetreat = backing && mixed && !flying
       let speed: number
       if (backing && attack.shape === 'arrow') {
-        const step = attack.retreatSpeed * (inFlight ? 1 : pace(x, y)) * movementFactor
+        const step = attack.retreatSpeed * (inFlight ? 1 : nav.pace(x, y)) * movementFactor
         speed = routedRetreat ? Math.min(distance, step) : -step
       } else {
-        speed = Math.min(aim && aim !== goal ? distance : Infinity, body.speed * haste * (flying ? 1 : pace(x, y)) * movementFactor)
+        speed = Math.min(aim && aim !== goal ? distance : Infinity, body.speed * haste * (flying ? 1 : nav.pace(x, y)) * movementFactor)
       }
       if (attacksInAir && goal && attack.shape === 'arrow') speed = boundFlightBowStep(attack, gap, range, speed)
       const dx = (turn ? ty * turn : tx) * speed / distance
@@ -1613,7 +1630,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (level.unitSpecs.player[kind] && (!level.roster || level.roster.includes(kind))) selected = kind
   }
 
-  return { spawn, erase, select, cast, advance, inspect, snapshot, equip, settle, zoomOut,
+  return { spawn, erase, select, cast, advance, inspect, snapshot, equip, expand, settle, zoomOut,
     clearErasures() { erasures.length = 0 },
     get cleared() { return cleared },
   }

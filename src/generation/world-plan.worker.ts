@@ -4,7 +4,7 @@ import { worldVersion } from './opening-level.ts'
 import { gridIndex } from './world-grid.ts'
 import { groveSpacing, worldTrees } from './world-trees.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
-import { worldDistrict } from './world-settlements.ts'
+import { approachGround, worldDistrict, type BattleGround } from './world-settlements.ts'
 
 self.onmessage = ({ data: seed }: MessageEvent<number>) => {
   const plan = planWorld(seed)
@@ -12,13 +12,14 @@ self.onmessage = ({ data: seed }: MessageEvent<number>) => {
   self.postMessage({ sites: atlas.sites, roads: atlas.roads, capital: plan.capital, crossings: plan.crossings })
   const world = materializeWorld(plan)
   const sites = new Map(plan.sites.map(site => [site.id, site]))
-  self.onmessage = ({ data }: MessageEvent<number | MessagePort | { probe: number, point: Point, radius: number }>) => {
+  self.onmessage = ({ data }: MessageEvent<number | MessagePort
+    | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
       data.postMessage(atlas)
       data.close()
       return
     }
-    if (typeof data !== 'number') {
+    if (typeof data !== 'number' && 'probe' in data) {
       const { probe, point: { x, y }, radius } = data
       const wet = world.water.wetness(x, y, world.relief.elevation(x, y))
       const dry = world.bridgeAt(x, y) >= radius || (wet <= -radius &&
@@ -32,9 +33,13 @@ self.onmessage = ({ data: seed }: MessageEvent<number>) => {
       self.postMessage({ probe, open })
       return
     }
-    const id = data
+    const id = typeof data === 'number' ? data : data.id
     const site = sites.get(id)
     if (!site) throw new RangeError('Settlement outside the generated world.')
+    if (typeof data !== 'number') {
+      self.postMessage({ approach: data.approach, ground: approachGround(world, site, data.arena) })
+      return
+    }
     self.postMessage({ id, level: worldDistrict(world, site) })
   }
 }

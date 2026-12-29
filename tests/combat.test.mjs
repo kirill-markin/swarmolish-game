@@ -216,6 +216,11 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   const opening = await frame(load)
   const far = await frame({ type: 'down', x: -370, y: 145 })
   assert.equal(far.count, 1)
+  worker.postMessage({ type: 'expand', field: { width: 3000, height: 3000, terrain: undefined } })
+  const limit = 1200 + level.sites[0].radius
+  const outside = await frame({ type: 'down', x: limit + 1, y: 0 })
+  assert.equal(outside.count, 2)
+  await frame({ type: 'down', x: -limit, y: 0 })
   for (let x = 45; x <= 95; x += 10) await frame({ type: 'down', x, y: 0 })
   worker.postMessage({ type: 'stop' })
   let damaged
@@ -224,13 +229,16 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
     if (damaged.hp[0] < opening.hp[0]) break
   }
   assert.ok(damaged.hp[0] < opening.hp[0])
-  assert.deepEqual([...damaged.data.slice(0, 2)], [-370, 145])
+  assert.ok(Math.hypot(...damaged.data.slice(0, 2)) < Math.hypot(-370, 145))
+  assert.deepEqual([...damaged.data.slice(stride, stride + 2)], [limit + 1, 0])
+  assert.ok(damaged.data[2 * stride] > -limit)
   worker.postMessage({ type: 'pause' })
   worker.postMessage({ type: 'tick' })
   const zoomed = await frame({ type: 'zoom-out' })
   assert.equal(zoomed.tick, damaged.tick)
   assert.equal(zoomed.count, damaged.count - 1)
   assert.equal(zoomed.erasures.length, 1)
+  assert.equal(zoomed.erasures[0].x, limit + 1)
   assert.equal(zoomed.casualties, damaged.casualties)
   const other = await frame({ ...load, site: 34, sessionId: 2 })
   assert.deepEqual(other.hp, opening.hp)
@@ -246,7 +254,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   assert.equal(switched.count, restored.count)
   assert.deepEqual(switched.hp, restored.hp)
   worker.postMessage({ type: 'select', tool: humans.opening.frontline })
-  const reinforced = await frame({ type: 'down', x: -110, y: 0 })
+  const reinforced = await frame({ type: 'down', x: -1100, y: 0 })
   assert.equal(reinforced.count, switched.count + 1)
 })
 

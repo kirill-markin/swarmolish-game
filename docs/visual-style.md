@@ -13,6 +13,14 @@ A player should recognize a building’s job, a unit’s role and a wall opening
 - Project walls, gates, bridges and furrows onto the same ground. Round the banks at bends. Put the walkway and guards on the courtyard side of the crenellations. Check both gate directions and a broken section against [the collision geometry](../src/fort.ts).
 - Keep approach roads clear and let them bend with the land. Group small fields around a windmill, with space for its sails and entrance. Vary row direction and ripeness.
 
+### Choose the source resolution before drawing
+
+Use the Imp, Peasant and ordinary Archers as the reference for pixel size. A figure twice as tall needs twice as many drawn pixels in each dimension to keep the same detail. Compare the visible silhouettes at the same camera setting. Extra padding or enlarging an existing PNG adds no detail.
+
+For each world object, find its largest drawing in each supported atlas or terrain pass, including pose adjustments. Aim for at least one original pixel per output pixel on both axes at the most detailed pass. Camera magnification shared by the whole scene is already accounted for when choosing that pass. Keep the highest quality originals and derive each smaller version directly from them.
+
+The [sprite build](../scripts/sprites.ts) checks [unit scaling](unit-art.md#sizing-a-pose) and requires [site and wall cells](../scripts/art.ts) to match their rendered frames exactly. Apply the same rule to new bitmap props. Draw procedural terrain and details on the grid of the pass that uses them. Compare contours, facial features and material highlights beside a small unit at battle and closest zoom. Dimensions alone cannot catch coarse pixels baked into a large file. UI portraits and icons have their own sizes.
+
 ## Make the settlement feel inhabited
 
 Give each model a distinctive outline, one readable trade sign and a few props that belong there. Hang signs from visible brackets, set sacks by the mill door and place a target beside the barracks. Carry the same idea into the other faction with its own architecture, such as a cauldron over embers or a shrine fed by souls.

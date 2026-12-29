@@ -1,3 +1,4 @@
+import type { BattleGround } from '../generation/world-settlements.ts'
 import type { Spell } from '../progression.ts'
 import type { Brush, GameSnapshot, Level, Tool } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -6,6 +7,7 @@ export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'sele
   | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' | 'settle' }
   | { type: 'pause', request?: number, troop?: number }
   | { type: 'recycle', buffer: ArrayBuffer }
+  | { type: 'expand', field: BattleGround }
   | { type: 'load', sessionId: number, level: BattleInput, paused: boolean, site?: number, captured?: boolean }
 
 export type DefenseReply = { type: 'defenses-ready' } | { type: 'defenses-failed', message: string }

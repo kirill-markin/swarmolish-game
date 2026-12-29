@@ -566,7 +566,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     background.globalAlpha = 1
   }
 
-  function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number) {
+  function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, outer?: Ground['columns']) {
     drawGround(view, time)
     const { data, count, hp, guards, deaths, erasures } = now
     const victory = isVictory(now)
@@ -600,7 +600,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       if (hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
     const actorLimit = 2 * deflections.length + siteEffects.length + bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
-    const capacity = scenery + (columns.length + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
+    const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
       + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + pieces.length + digits + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     if (links.length < actorLimit) {
@@ -619,6 +619,9 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     shadowStart = scenery
     used = scenery
     for (const { x, top, bottom, base } of columns) {
+      sprite(view.cx + x, view.cy + top, 0, 0, 1, bottom - top, view.cy + base)
+    }
+    if (outer) for (const { x, top, bottom, base } of outer) {
       sprite(view.cx + x, view.cy + top, 0, 0, 1, bottom - top, view.cy + base)
     }
     const sceneryStart = used
@@ -1054,7 +1057,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
     // The hill color is on the ground canvas. Only its depth belongs in this pass.
-    if (columns.length) {
+    if (sceneryStart > scenery) {
       gl.uniform1i(terrainDepth, 1)
       batch(scenery, sceneryStart)
       gl.uniform1i(terrainDepth, 0)

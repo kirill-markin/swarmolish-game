@@ -4,6 +4,7 @@ import type { GameSnapshot, Point } from './world.ts'
 
 export const stepMs = 1000 / 30
 export const radius = soldierRadius
+export const pursuitRadius = 1200
 export const eraserRadius = 7.5 * radius
 export const troopSpacing = 2 * radius + 0.25
 export const projection = 0.72

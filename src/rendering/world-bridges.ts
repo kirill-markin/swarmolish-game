@@ -19,11 +19,12 @@ export function bridgeRuns(pieces: readonly RoadPiece[]) {
   return spans
 }
 
-export function paintWorldBridges(ctx: OffscreenCanvasRenderingContext2D, spans: readonly Point[][],
+export function paintWorldBridges(groundLayer: () => OffscreenCanvasRenderingContext2D, spans: readonly Point[][],
   left: number, top: number, width: number, height: number, step: number) {
   if (step > 16) return
   const project = ({ x, y }: Point) => ({ x: (x - left) / step, y: (y * projection - top) / step })
   const stroke = (points: readonly Point[], color: string, thickness: number) => {
+    const ctx = groundLayer()
     ctx.beginPath()
     ctx.moveTo(points[0].x, points[0].y)
     for (const point of points.slice(1)) ctx.lineTo(point.x, point.y)

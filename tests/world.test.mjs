@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/landscape.ts'
 import { pixels } from '../src/rendering/pixels.ts'
-import { Canvas } from '@napi-rs/canvas'
+import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
-import { atlasTileLevel, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { terrainDepth } from '../src/rendering/atlas-depth.ts'
+import { atlasTileLevel, atlasTileSize, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { ground } from '../src/content/ground.ts'
@@ -273,6 +274,40 @@ test('the first district tiles carry the same moated forts and outposts as the c
     }
   } finally {
     globalThis.OffscreenCanvas = previous
+  }
+})
+
+test('a foreground crown hides part of a field and clips only sprites behind it', () => {
+  const { OffscreenCanvas: previous, Path2D: path } = globalThis
+  globalThis.OffscreenCanvas = Canvas
+  globalThis.Path2D = Path2D
+  try {
+    const { tile } = atlasPainter()
+    const site = plan.sites.find(s => s.id === 166412)
+    const field = worldDistrict(world, site).terrain.plots.find(p => p.x === 203 && p.y === -22)
+    const x = site.x + field.x, y = Math.round(site.y * projection) + Math.round(field.y * projection)
+    const size = atlasTileSize
+    const left = Math.floor(x / size) * size, top = Math.floor(y / size) * size
+    const painted = tile(left, top, size, 1)
+    const depth = terrainDepth(new Map([[tileKey({ left, top, size }), painted]]), size)
+    const brush = pixels(32, 12)
+    brush.ctx.translate(16 - x, 6 - y)
+    brush.ctx.clip(depth(x - 16, y - 6, 32, 12, y), 'evenodd')
+    brush.box(x - 16, y - 6, 32, 12, '#ffffff')
+    const visible = brush.ctx.getImageData(0, 0, 32, 12).data
+    const land = painted.canvas.getContext('2d').getImageData(x - left + worldTileApron - 16, y - top + worldTileApron - 6, 32, 12).data
+    let leaves = 0, grain = 0
+    for (let i = 0; i < land.length; i += 4) {
+      if (!visible[i + 3]) {
+        assert.ok(land[i + 1] > land[i], 'Field painted over the canopy')
+        leaves++
+      } else if (land[i] > land[i + 1]) grain++
+    }
+    assert.ok(leaves && grain)
+    assert.equal(depth(x - 16, y - 6, 32, 12, y + 120), undefined)
+  } finally {
+    globalThis.OffscreenCanvas = previous
+    globalThis.Path2D = path
   }
 })
 

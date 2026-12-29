@@ -3,11 +3,15 @@ import test from 'node:test'
 import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/landscape.ts'
 import { roadColor } from '../src/rendering/road-surface.ts'
 import { grain } from '../src/rendering/contour.ts'
+import { microGround, nativePatch } from '../src/rendering/micro-ground.ts'
+import { waterColor } from '../src/rendering/relief.ts'
+import { paintWorldBridges } from '../src/rendering/world-bridges.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
+import { microCoverage, nearestDetail, scaleFades } from '../src/rendering/atlas-visibility.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
-import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, inspectionDensity, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { ground } from '../src/content/ground.ts'
@@ -326,6 +330,45 @@ test('a zoom layer waits for the last visible tile, including across the world o
   assert.equal(coversScreen(screen, size, cache), true)
 })
 
+test('micro terrain waits for native coverage and keeps the outgoing layer through zoom reversals', async () => {
+  const size = 16, screen = { left: -1, right: 1, top: 0, bottom: 1 }
+  const cache = new Map()
+  function add(left, size) {
+    const tile = { left, top: 0, size }
+    cache.set(tileKey(tile), { tile, points: new Float64Array([left + .25, .25]) })
+  }
+  add(-size, size)
+  add(0, size)
+  add(-256, 256)
+  const coverage = () => microCoverage(screen, size, cache, 1024)
+  assert.equal(coverage().depth, 1024)
+  assert.ok(!coverage().ready)
+  add(0, 256)
+  assert.equal(coverage().depth, 256)
+  assert.ok(coverage().ready)
+  cache.delete(tileKey({ left: 0, top: 0, size }))
+  assert.ok(!coverage().ready)
+  assert.equal(nearestDetail(cache.values(), size, 0, 0, 32, screen), undefined)
+
+  let releases = 0
+  const fades = scaleFades(() => releases++)
+  const outgoing = Promise.withResolvers()
+  const first = fades.track(size, [outgoing.promise])
+  assert.ok(fades.retains(size))
+  assert.ok(!fades.canFocus(size * 2))
+  const reversal = Promise.withResolvers()
+  const second = fades.track(size, [reversal.promise])
+  outgoing.reject(new DOMException('Reversed', 'AbortError'))
+  await first
+  assert.ok(fades.retains(size))
+  assert.equal(releases, 0)
+  reversal.resolve()
+  await second
+  assert.ok(!fades.retains(size))
+  assert.ok(fades.canFocus(size))
+  assert.equal(releases, 1)
+})
+
 test('inspection tiles add detail without moving the world grid or occluders', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
@@ -352,6 +395,95 @@ test('inspection tiles add detail without moving the world grid or occluders', (
       assert.deepEqual(crop(shifted, 0), right)
       assert.ok(right.some((value, i) => i % 4 === 0 && (i / 4) % scale && value !== right[i - 4]))
     }
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
+test('shallow water keeps its ripple targets under a bridge shadow and stops at the deck', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { ctx } = pixels(64, 64)
+    const surface = pixels(64, 64).ctx
+    const depth = new Float32Array(64 * 64).fill(-Infinity)
+    const bridge = [[-200, -64, 128, 256].map(x => ({ x, y: 12 / projection }))]
+    const image = ctx => ctx.getImageData(0, 0, 64, 64)
+    const targets = patch => microGround(patch, plan.seed, 0, 0, 256, 1 / 32).points
+    function fill(color) {
+      ctx.fillStyle = '#' + color.toString(16)
+      ctx.fillRect(0, 0, 64, 64)
+      surface.putImageData(image(ctx), 0, 0)
+      return nativePatch(image(ctx), depth, -28, -28)
+    }
+    const deep = targets(fill(waterColor(0, 0, 50, 1, () => 0)))
+    assert.ok(deep.length)
+    for (const [d, north, noise] of [[3, 1, .8], [1, 1, 0], [1, -1, 0], [50, 1, 0]]) {
+      const bare = fill(waterColor(0, 0, d, north, () => noise))
+      assert.deepEqual(targets(bare), deep)
+      paintWorldBridges(() => ctx, bridge, 0, 0, 64, 64, 1, surface)
+      const shaded = nativePatch(image(ctx), depth, -28, -28, image(surface).data)
+      const shadow = 32 * 64 + 32
+      assert.notEqual(shaded.data[shadow * 4], bare.data[shadow * 4])
+      assert.notEqual(shaded.materials[2 * 64 + 32], bare.materials[shadow])
+      assert.deepEqual(targets(shaded), deep)
+    }
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
+test('microscopic terrain joins across native and fractional boundaries and keeps its magnetic targets', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { tile } = atlasPainter()
+    const n = atlasTileSize
+    const pad = worldTileApron
+    for (const zoom of [12, 31.7, 256, 1024, 2048]) {
+      const step = 2 ** atlasTileLevel(zoom)
+      const size = n * step
+      assert.equal(inspectionDensity(zoom), 4)
+      assert.ok(step * zoom >= 1.5 && step * zoom < 3)
+      const paint = (left, top) => {
+        const { canvas, points, depth, settlements } = tile(left, top, n, step)
+        assert.equal(canvas.width, n + 2 * pad)
+        assert.equal(canvas.height, canvas.width)
+        assert.equal(depth, undefined)
+        assert.deepEqual(settlements, [])
+        const ctx = canvas.getContext('2d')
+        const crop = (x, y) => ctx.getImageData(pad + x, pad + y, n / 2, n / 2).data
+        return { tile: { left, top, size }, points, crop }
+      }
+      const center = paint(64 - size / 2, -size / 2)
+      const tiles = []
+      for (const i of [0, 1]) {
+        for (const j of [0, 1]) {
+          const neighbor = paint(64 + (i - 1) * size, (j - 1) * size)
+          const rendered = neighbor.crop((1 - i) * n / 2, (1 - j) * n / 2)
+          assert.deepEqual(rendered, center.crop(i * n / 2, j * n / 2))
+          assert.ok(rendered.every((value, k) => k % 4 !== 3 || value === 255))
+          tiles.push(neighbor)
+        }
+      }
+      const point = nearestDetail([center], size, 64, 0, size / 2)
+      if (point) {
+        const adjacent = nearestDetail(tiles, size, point.x, point.y, 1e-8)
+        assert.ok(adjacent)
+      }
+      assert.equal(nearestDetail(tiles, size, 70 + size, size, .01), undefined)
+    }
+    const focus = (x, y, zoom) => {
+      const step = 2 ** atlasTileLevel(zoom)
+      const size = n * step
+      const left = Math.floor(x / size) * size, top = Math.floor(y / size) * size
+      const { points } = tile(left, top, n, step)
+      return nearestDetail([{ tile: { left, top, size }, points }], size, x, y, 1)
+    }
+    const blade = focus(71.9, -.68, 32)
+    assert.ok(blade)
+    const close = focus(blade.x, blade.y, 2048)
+    assert.ok(Math.hypot(close.x - blade.x, close.y - blade.y) < 1e-8)
   } finally {
     globalThis.OffscreenCanvas = previous
   }

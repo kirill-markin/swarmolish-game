@@ -5,9 +5,16 @@ export const eyeWidth = 224, eyeHeight = 168
 export const irises = ['ember', 'coals', 'jade', 'furnace', 'amber', 'moss', 'marine', 'hazel', 'horse', 'visor', 'lens', 'bell'] as const
 export type Iris = typeof irises[number]
 export type Mark = [x: number, y: number]
-export type Ornament = [x: number, y: number, kind: number]
+export const reliefSize = 192, reliefColumns = 8, reliefTop = (irises.length + 1) * eyeHeight
+export const surfaceSize = 256, surfaceTop = reliefTop + 4 * reliefSize
+export type Ornament = [x: number, y: number, rx: number, ry: number, tilt: number, panel: number]
+export type BodyGuide = [x: number, y: number, visible: boolean]
+export type BodyGuides = Record<'shoulder' | 'back' | 'leg' | 'haunch' | 'tail' | 'wing', BodyGuide>
 export type Study = {
   ornaments: Ornament[]
+  body: BodyGuides
+  mirroredBody?: BodyGuides & { paw: BodyGuide }
+  surface: string[]
   u: number, v: number, width: number, height: number, left: number, top: number
   eye: Mark, other?: Mark, crown: Mark, chest: Mark, paw: Mark
   horse?: Mark, otherHorse?: Mark, horseVisible: boolean
@@ -58,10 +65,6 @@ export function eyeTarget(race: Race, art: UnitArt, s: Study, column: number): M
 
 export function unitParts(race: Race, art: UnitArt, s: Study, column: number, lid: number,
   paint: (point: Mark, row: number, frame: number, width: number, height: number) => void) {
-  for (const [x, y, kind] of s.ornaments) {
-    const size = kind === 0 || kind === 4 ? 4 : 7
-    paint([x, y], irises.length + 1, kind, size, size * .75)
-  }
   const front = frontal(column)
   if (s.horns) {
     const sign = Math.sign(s.horns[1][0] - s.horns[0][0])

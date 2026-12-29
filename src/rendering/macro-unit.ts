@@ -3,7 +3,10 @@ import type { UnitArt } from '../content/units.ts'
 import type { Point } from '../world.ts'
 import { directions } from '../facing.ts'
 import { closeScale, fallenFrame, lyingFrame, unitFrame, unitViews } from './unit-sheet.ts'
-import { eyeHeight, eyeTarget, eyeWidth, frontal, lidFrame, unitParts, type MacroLayout, type Mark } from './macro-unit-layout.ts'
+import {
+  eyeHeight, eyeTarget, eyeWidth, frontal, lidFrame, reliefColumns, reliefSize, reliefTop, surfaceSize, surfaceTop,
+  unitParts, type BodyGuide, type MacroLayout, type Mark,
+} from './macro-unit-layout.ts'
 
 export type MacroPage = { race: Race, art: UnitArt, layout: MacroLayout, image: ImageBitmap }
 export type MacroCamera = Point & { zoom: number }
@@ -52,10 +55,17 @@ export function macroPose(page: MacroPage, direction: number, currentFrame: numb
   const eye = eyeTarget(race, art, study, column)
   const farEye = other ?? study.hiddenOther
   const farHorse = otherHorse ?? study.hiddenOtherHorse
+  function body([px,py,shown]: BodyGuide) {
+    return point([px,py],shown)
+  }
+  const mirrored = swap && study.mirroredBody
+  const guides = mirrored || study.body
   const landmarks = {
+    shoulder: body(guides.shoulder), back: body(guides.back), leg: body(guides.leg),
+    haunch: body(guides.haunch), tail: body(guides.tail), wing: body(guides.wing),
     eye: point(swap && farEye ? farEye : eye, visible),
     otherEye: point(swap ? eye : farEye ?? eye, visible && !!other),
-    head: point(crown, true), chest: point(chest, true), paw: point(paw, true),
+    head: point(crown, true), chest: point(chest, true), paw: mirrored ? body(mirrored.paw) : point(paw, true),
     mount: point(swap && farHorse ? farHorse : horse ?? chest, horseVisible),
     otherMount: point((swap ? horse : farHorse) ?? horse ?? chest, !!otherHorse),
     horn: point(horns?.[swap ? 1 : 0] ?? crown, !!horns),
@@ -67,6 +77,58 @@ export function macroPose(page: MacroPage, direction: number, currentFrame: numb
 }
 
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+
+function drawBodyDetail(ctx: Context, pose: MacroPose, gaze: ImageBitmap, left: number, top: number, z: number) {
+  const { study: s, a, c, d, lift, page } = pose
+  const { width, height } = ctx.canvas
+  const k = page.layout.side / 160
+  const unit = Math.abs(a*z)
+  if (unit > 40) {
+    const opacity = ctx.globalAlpha
+    ctx.globalAlpha *= Math.min(1,(unit-40)/85)
+    // Only decode scanlines in the viewport. The same source coordinates
+    // continue through material boundaries and across breathing seams.
+    const period = Math.abs(a) < .24 ? 8 : Math.abs(a) < .48 ? 4 : 2
+    const step = surfaceSize/period
+    const start = Math.max(0,Math.floor(-top/(d*z)))
+    const end = Math.min(160,Math.ceil((height-top)/(d*z)+lift/k))
+    for (let j=start;j<end;j++) {
+      const line = s.surface[j]
+      const y0 = pose.lifted(j), y1 = pose.lifted(j+1)
+      const origin = left+c*y0*z
+      const x0 = Math.floor(((a>0 ? 0 : width)-origin)/(a*z)-Math.abs(c/a))
+      const x1 = Math.ceil(((a>0 ? width : 0)-origin)/(a*z)+Math.abs(c/a))
+      for (let p=0;p<line.length;p+=2) {
+        const begin = line.charCodeAt(p)-48, code = line.charCodeAt(p+1)-48
+        if (begin>=x1) break
+        const endX = Math.min(begin+Math.floor(code/6),x1)
+        for (let i=Math.max(x0,begin);i<endX;) {
+          const w = Math.min(period-i%period,endX-i)
+          ctx.drawImage(gaze,code%6*surfaceSize+i%period*step,surfaceTop+j%period*step,w*step,step,i,y0,w,y1-y0)
+          i+=w
+        }
+      }
+    }
+    ctx.globalAlpha = opacity
+  }
+  if (unit > 4) {
+    const blend = ctx.globalAlpha * Math.min(1, (unit - 4) / 36)
+    for (const [px,py,rx,ry,tilt,panel] of s.ornaments) {
+      const row = pose.lifted(py)
+      const sx = left + (a*px + c*row)*z, sy = top + d*row*z
+      const reach = Math.max(rx,ry)*unit*1.15
+      if (sx+reach<0 || sx-reach>=width || sy+reach<0 || sy-reach>=height) continue
+      ctx.save()
+      ctx.globalAlpha = blend*Math.min(.92,.20+rx*ry/160+unit/650)
+      ctx.translate(px,row)
+      ctx.scale(1,(pose.lifted(py+ry)-pose.lifted(py-ry))/(ry*2))
+      ctx.rotate(tilt*Math.PI/8)
+      ctx.drawImage(gaze, panel%reliefColumns*reliefSize, reliefTop+Math.floor(panel/reliefColumns)*reliefSize, reliefSize, reliefSize,
+        -rx, -ry, rx*2, ry*2)
+      ctx.restore()
+    }
+  }
+}
 
 // The caller owns clearing, global opacity and ground depth. Omit gaze for the
 // intermediate figure. Every draw samples an atlas, never a camera-sized sprite.
@@ -88,6 +150,7 @@ export function drawMacroUnit(ctx: Context, pose: MacroPose, feet: Point, camera
       s.left / k, (seam - lift) / k, s.width / k, (s.height - upper + lift) / k)
   } else ctx.drawImage(image, s.u, s.v, s.width, s.height, s.left / k, s.top / k, s.width / k, s.height / k)
   if (gaze) {
+    drawBodyDetail(ctx, pose, gaze, left, top, z)
     unitParts(race, art, s, column, lid, (mark, index, frame, w, h) => {
       const px = mark[0], py = pose.lifted(mark[1])
       const sx = left + (a * px + c * py) * z, sy = top + d * py * z

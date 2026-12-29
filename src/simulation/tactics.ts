@@ -3,6 +3,8 @@ import type { BattleUnit } from '../content/creatures.ts'
 
 export { role }
 
+export const allyNotice = 150
+
 export function combatRole(spec: BattleUnit): number {
   return spec.combatRole ?? 0
 }

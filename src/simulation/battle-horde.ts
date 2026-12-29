@@ -9,7 +9,7 @@ import type { BattleUnit, Faction } from '../content/creatures.ts'
 import type { Attack, Power, UnitSlot } from '../content/units.ts'
 import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle, type Shot } from './powers.ts'
 import {
-  crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, pursuitRadius, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
+  crossingTicks, damageTicks, healthBarTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, pursuitRadius, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
 import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
 import { wallTargetPoint, crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
@@ -33,7 +33,7 @@ const normalHit: DamageModifiers = {}
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
 export type Summons = { changes: Counts, tick: number, ready: Partial<Record<UnitSlot, number>> }
-type Traveller = { slot: UnitSlot, hp: number, shield: number, flying: boolean, facing: number, recovery?: Float64Array }
+type Traveller = { slot: UnitSlot, hp: number, hurtTicks: number, shield: number, flying: boolean, facing: number, recovery?: Float64Array }
 
 export function createBattleHorde(level: BattleInput, sessionId: number, defenses: typeof Defenses | undefined, summons?: Summons) {
   function record(stat: Stat, name: string) {
@@ -145,6 +145,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let marchFacing = new Float32Array(targets.length)
   const mixedPowers = new Map<number, PowerCycle>()
   let health = new Float32Array(targets.length)
+  const hurtUntil = new Map<number, number>()
   let shields = new Uint8Array(targets.length)
   // Only troops targeted by a creature need a handle across dense slot swaps.
   let handles = new Int32Array(targets.length)
@@ -514,6 +515,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const i = enlist(soldier.slot, x, y)
     if (!('hp' in soldier)) return true
     health[i / stride] = soldier.hp
+    if (soldier.hurtTicks > 0) hurtUntil.set(i, tick + soldier.hurtTicks)
     shields[i / stride] = soldier.shield
     units[i + 2] = soldier.facing
     if (soldier.flying) airborne.add(i)
@@ -538,7 +540,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (!cleared && ((index + phase) % 8 || units[i + 4] !== -1)) continue
       const x = units[i], y = units[i + 1]
       const transfer = destination(x, y, cleared ? Infinity : targetGap(x, y))
-      if (transfer?.({ slot: specAt(i).id, hp: health[index], shield: shields[index], flying: airborne.has(i),
+      if (transfer?.({ slot: specAt(i).id, hp: health[index], hurtTicks: (hurtUntil.get(i) ?? 0) - tick, shield: shields[index], flying: airborne.has(i),
         facing: units[i + 2], recovery: mixedPowers.get(i)?.readyAt.map(end => end - tick) })) remove(i)
     }
   }
@@ -595,6 +597,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     health[index] = saved ? baseDamage : Math.max(0, life - damage)
     const amount = life - health[index]
     const elevation = unitElevation(spec.movement, airborne.has(i))
+    if (amount > 0 && health[index] > 0) hurtUntil.set(i, tick + healthBarTicks)
     if (amount > 0) damageEvents.push({
       kind: 'incoming', x: contact?.x ?? units[i], y: contact?.y ?? units[i + 1], tick, amount,
       ...(elevation ? { elevation } : {}), ...(contact ? { flash: faction.enemy } : {}),
@@ -677,6 +680,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     idlePosts.delete(troopIds[index])
     const last = --count * stride
     grid.compact(units, i, last)
+    hurtUntil.delete(i)
+    const until = hurtUntil.get(last)
+    if (until !== undefined) {
+      hurtUntil.set(i, until)
+      hurtUntil.delete(last)
+    }
     const spec = specAt(i)
     if (combatRole(spec) === role.pavise) playerPavises--
     const size = spec.body.radius
@@ -757,6 +766,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const index = k - buildings.length
       const g = guards[index]
       g.hp -= loss
+      g.hurtUntil = g.hp ? tick + healthBarTicks : undefined
       if (!g.hp) {
         const spec = settlementSpecs[index]
         record('killed', spec.name)
@@ -1706,11 +1716,18 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (data[i + 4] === -1 && !Number.isNaN(marchFacing[k])) data[i + 2] = marchFacing[k]
     }
     identities.set(troopIds)
+    const wounded = []
+    for (const [offset, until] of hurtUntil) {
+      const fraction = health[offset / stride] / specAt(offset).body.maxHp
+      if (tick >= until || fraction >= 1) hurtUntil.delete(offset)
+      else wounded.push({ offset, fraction })
+    }
     let playerPowerIndices: Partial<Record<number, number>> | undefined
     for (const [i, cycle] of mixedPowers) {
       if (cycle.index && units[i + 4] >= 0) (playerPowerIndices ??= {})[i] = cycle.index
     }
     return {
+      ...(wounded.length && { wounded }),
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
       castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },

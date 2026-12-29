@@ -6,7 +6,7 @@
 
 body {
   --gear-size: 54px;
-  --slot: min(50px, 9.5vw - 1.5px, 11vh);
+  --slot: min(50px, 13vw, 11vh);
   --slot-gap: min(.5vw, 5px);
   --rows: calc(2 * var(--slot) + 6px);
   --bar-bottom: max(14px, 3vh, env(safe-area-inset-bottom));
@@ -325,29 +325,56 @@ body:has(#game:active) #cursor.tracking::before {
   pointer-events: none;
   touch-action: none;
 }
-#brush-controls, #brush-slots {
-  display: flex;
-  align-items: center;
-  gap: var(--slot-gap);
-}
 #brush-slots {
   display: grid;
-  grid-template-columns: repeat(10, var(--slot));
-  row-gap: 6px;
+  grid-template-columns: repeat(7, var(--slot));
+  gap: 6px var(--slot-gap);
 }
-#brush-slots :is([data-slot="Q"], [data-slot="E"]) {
-  grid-row: 2;
-  translate: calc(50% + var(--slot-gap) / 2) 0;
+#brush-slots > div { display: contents; }
+[data-pan] { display: none; }
+@media (min-width: 701px) and (min-height: 481px) and (pointer: fine) {
+  #army-picker, #save-status { --rows: calc(4 * var(--slot) + 18px); }
+  body:has(#campaign[hidden], #campaign.drawing) #hint {
+    inset: auto clamp(82px, 100vw - 940px, 330px) var(--bar-bottom) 330px;
+    width: fit-content;
+    margin-inline: auto;
+    transform: none;
+  }
+  #brushes:not([hidden]) {
+    left: max(var(--map-edge), env(safe-area-inset-left));
+    transform: none;
+  }
+  #brush-slots {
+    --step: calc(var(--slot) + var(--slot-gap));
+    grid-template-columns: auto;
+  }
+  #brush-slots > div { display: flex; gap: var(--slot-gap); }
+  #brush-slots > div:nth-child(2) { margin-left: calc(.5 * var(--step)); }
+  #brush-slots > div:nth-child(3) { margin-left: calc(.75 * var(--step)); }
+  #brush-slots > div:nth-child(4) { margin-left: calc(1.25 * var(--step)); }
+  [data-pan] {
+    display: flex;
+    pointer-events: auto;
+    justify-content: center;
+    color: #b6a99e;
+    background: #231e29cc;
+    border-color: #51424a;
+    font: bold 24px sans-serif;
+  }
+  [data-pan].held { color: #ffda75; border-color: currentColor; background: #49353c; }
 }
-#brush-slots [data-slot="Q"] { grid-column: 1; }
-#brush-slots [data-slot="E"] { grid-column: 3; }
 #brush-controls {
+  display: flex;
+  align-items: center;
+  contain: inline-size;
+  gap: 6px;
   pointer-events: auto;
   justify-content: space-between;
   min-height: 34px;
 }
-.brush-selection { display: flex; align-items: center; gap: 4px; }
+.brush-selection { display: flex; align-items: center; gap: 4px; min-width: 0; }
 #brush-selection {
+  overflow-wrap: anywhere;
   padding: 2px 6px;
   border-radius: 3px;
   background: #302734;
@@ -361,11 +388,13 @@ body:has(#game:active) #cursor.tracking::before {
   padding: 0 8px;
 }
 #open-army kbd { color: #e7bd82; font: inherit; }
-#brush-slots button {
+#brush-slots :is(button, [data-pan]) {
   position: relative;
   width: var(--slot);
   height: var(--slot);
   border-radius: 2px;
+}
+#brush-slots button {
   cursor: grab;
   transform: none;
 }
@@ -389,7 +418,7 @@ body:has(#game:active) #cursor.tracking::before {
   border-color: #775451;
   box-shadow: inset 0 3px #201d2b, inset 0 -2px #49353c, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
 }
-#brush-slots button > * { pointer-events: none; }
+#brush-slots :is(button, [data-pan]) > * { pointer-events: none; }
 #brush-slots canvas, #brush-slots svg {
   width: 82%;
   margin: 6% 0 0 6%;
@@ -399,8 +428,7 @@ body:has(#game:active) #cursor.tracking::before {
   position: absolute;
   left: 5%;
   top: 0;
-  font: inherit;
-  font-size: max(13px, var(--slot) * .36);
+  font: max(13px, var(--slot) * .36) 'Jersey 10', monospace;
   line-height: 1;
   z-index: 1;
 }

@@ -12,7 +12,7 @@ import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave 
 import { bindNotifications } from './notifications.ts'
 import { drawHint, eraserHint, onboardingHint } from './battle-objectives.ts'
 import type { HandbookSubject } from './handbook.ts'
-import { isSpell } from './input/hotbar-layout.ts'
+import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
 import { lessonPhase, onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
 import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
@@ -1073,7 +1073,8 @@ window.addEventListener('keydown', e => {
   }
   if (battleUnavailable()) return
   if (e.code === 'KeyB') hotbar.openPicker()
-  if (/^(?:(?:Digit|Numpad)[0-9]|Key[QE])$/.test(e.code)) hotbar.activate(e.code.slice(-1))
+  const key = shortcutForCode(e.code)
+  if (key) hotbar.activate(key)
 })
 window.addEventListener('keydown', e => {
   if (!sessionId || e.repeat || e.metaKey || document.querySelector('dialog[open]')) return

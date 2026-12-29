@@ -15,7 +15,7 @@ import { drawHint, eraserHint, onboardingHint, needsBattleUi } from './battle-ob
 import type { HandbookSubject } from './handbook.ts'
 import type { bindSpells } from './later-battle-ui.ts'
 import { onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
-import { legacyLineDrawn, lineTroops } from './lesson.ts'
+import { enoughEraserTargets, eraserTroops, legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
@@ -257,11 +257,15 @@ let battlePortraits: Portraits
 let battleScenery: ImageBitmap
 let selected: Tool | undefined
 let pending = restoreOnboardings(progress)
-let controls = onboardingControls(pending, owned.size, upgradePoints)
+let eraserReady = false
+let returnToDrawing = false
+let controls = onboardingControls(pending, owned.size, upgradePoints, eraserReady)
 const upgrades = document.querySelector<HTMLButtonElement>('#upgrades')!
+const spellBar = document.querySelector<HTMLElement>('#spells')!
 
 const hotbar = bindHotbar(tool => {
   selected = tool
+  if (tool !== 'eraser') returnToDrawing = false
   canvas.classList.toggle('empty', tool === undefined)
   if (canvas.classList.contains('panning')) setPan(false)
   if (tool === undefined || !controls.spawn) stop()
@@ -310,18 +314,53 @@ hand.onclick = () => setPan(hand.ariaPressed !== 'true')
 
 function updateOnboarding() {
   const previous = controls
-  controls = onboardingControls(pending, owned.size, upgradePoints)
-  if (previous.spawn && !controls.spawn) {
-    stop()
-    map?.strays.cancelSpawns()
+  if (!pending.erase || pending.draw) eraserReady = false
+  controls = onboardingControls(pending, owned.size, upgradePoints, eraserReady)
+  const freezeChanged = (previous.step === 'erase') !== eraserReady
+  if (freezeChanged || (previous.spawn && !controls.spawn)) stop()
+  if (freezeChanged) {
+    spellBar.inert = eraserReady
+    if (eraserReady) audio.stop()
+    send({ type: 'eraser-lesson', active: eraserReady })
   }
+  if (previous.spawn && !controls.spawn) map?.strays.cancelSpawns()
   hand.disabled = !controls.pan
   if (hand.disabled && hand.ariaPressed === 'true') setPan(false)
   upgrades.disabled = !controls.upgrade
   if (upgrades.disabled && training.open) training.close()
   map?.setControls(controls)
-  hotbar.allowSwitch(controls.switch)
+  hotbar.allowTools({ switch: controls.switch, erase: !pending.erase || eraserReady })
   if (level) showObjectives()
+}
+
+const header = document.querySelector('header')!
+const brushes = document.querySelector<HTMLElement>('#brushes')!
+
+function checkEraserTargets(frame: GameSnapshot) {
+  if (pending.draw || queuedStroke || battleBlocked() || entering || nearby?.id !== site.id) return
+  if (eraserReady && !frame.eraserLesson) return
+  const strays = map?.strays.troops ?? []
+  let ready = false
+  if (frame.count + strays.length >= eraserTroops) {
+    const sx = screenView.w / innerWidth, sy = screenView.h / innerHeight
+    // Keep the targets clear of the tool strip, lesson hint and right-hand camera controls.
+    const bottom = brushes.getBoundingClientRect().top
+    const right = spellBar.childElementCount ? spellBar.getBoundingClientRect().left : innerWidth
+    ready = enoughEraserTargets(frame, screenView, site, strays, {
+      left: 10 * sx, right: Math.min(right, innerWidth - 80) * sx,
+      top: header.getBoundingClientRect().bottom * sy + 24,
+      bottom: (bottom - 80) * sy,
+    })
+  }
+  if (eraserReady === ready) return
+  eraserReady = ready
+  updateOnboarding()
+}
+
+function finishErasing() {
+  if (!eraserReady) return
+  returnToDrawing = selected === 'eraser'
+  completeLesson('erase')
 }
 
 function setLesson(key: Lesson, enabled: boolean) {
@@ -497,7 +536,8 @@ function brushCommand(cmd: GameCommand) {
   }
   if (!inside || selected === 'eraser') {
     if (selected !== 'eraser' && local(point) && preview(point)) return
-    map?.strays.sample({ type: point.type, x: point.x + site.x, y: point.y + site.y }, selected)
+    const erased = map?.strays.sample({ type: point.type, x: point.x + site.x, y: point.y + site.y }, selected)
+    if (erased) finishErasing()
   }
 }
 
@@ -624,17 +664,22 @@ function sizeField() {
 }
 
 function updateHintVisibility() {
-  hint.classList.toggle('playing', !controls.step && (nearby?.id !== site.id || owned.has(site.id) || !!current?.count))
+  hint.classList.toggle('playing', !controls.step && !returnToDrawing && (nearby?.id !== site.id || owned.has(site.id) || !!current?.count))
 }
 
 function showObjectives() {
   const step = controls.step
   const drawing = step === 'draw' && selected !== undefined && selected !== 'eraser'
-  const tip = step ? onboardingHint(step, { playing, drawing, spawn: controls.spawn, points: upgradePoints, units: army.roster.length })
+  const guideBack = returnToDrawing && controls.spawn && playing && !eraserReady
+  const tip = guideBack ? { action: 'Select a unit to draw again', detail: 'Choose a soldier on the bar or in Army' }
+    : step === 'capture' && pending.erase && !owned.size ? { action: 'Draw more soldiers', detail: 'Build up a group on open ground' }
+    : step ? onboardingHint(step, { playing, drawing, erasing: selected === 'eraser', spawn: controls.spawn,
+      points: upgradePoints, units: army.roster.length })
     : selected === 'eraser' ? eraserHint
-      : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
+    : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
   hint.hidden = !step && selected === undefined
-  hint.classList.toggle('onboarding', !!step)
+  brushes.classList.toggle('teach-eraser', eraserReady)
+  hint.classList.toggle('onboarding', !!step || guideBack)
   hint.classList.toggle('lesson', drawing)
   updateHintVisibility()
   signal.hidden = !tip.kind
@@ -740,7 +785,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   drawn = false
   canvas.inert = true
   if (ui) spells ??= ui.bindSpells(spell => {
-    if (!battleBlocked()) send({ type: 'cast', spell })
+    if (!battleBlocked() && !eraserReady) send({ type: 'cast', spell })
   }, spell => openHandbook({ kind: 'spell', spell }))
   spells?.show(army.spells)
   if (campaign.hidden) {
@@ -749,6 +794,10 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   } else {
     sizeField()
     screenView = map!.relative(site)
+  }
+  if (eraserReady) {
+    eraserReady = false
+    updateOnboarding()
   }
   sessionId++
   workerPaused = battleBlocked() || nearby?.id !== site.id
@@ -820,7 +869,7 @@ function moveCamera(near: Location | undefined, active: boolean) {
   const leaving = playing && !active
   playing = active
   nearby = near
-  if (scaleChanged && controls.step) showObjectives()
+  if (scaleChanged && (controls.step || returnToDrawing)) showObjectives()
   else updateHintVisibility()
   if (active && near?.id === site.id) idleSince = undefined
   else idleSince ??= performance.now()
@@ -1011,6 +1060,7 @@ function receive(data: GameSnapshot) {
   if (enemiesChanged || guardsMoved || trainingChanged) refresh()
   received = performance.now()
   if (menu.open) gameMenu?.update(level, data)
+  if (data.eraserLesson === 'erased') finishErasing()
   if (isVictory(data)) capture()
   updateHintVisibility()
 }
@@ -1025,6 +1075,7 @@ function render(time: number) {
     preloadAudio = false
     void audio.preload().catch(warnInAdvance)
   }
+  if (current && pending.erase) checkEraserTargets(current)
   map?.strays.draw(time)
   if (current && (campaign.hidden || map?.visible || scene.needsGroundFrame())) {
     scene.draw(view, previous ?? current, current, frameAlpha(time), time, idleSince, map?.approachColumns)

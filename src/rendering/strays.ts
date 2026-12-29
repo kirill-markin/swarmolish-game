@@ -57,9 +57,12 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
     stroke.stop()
   }
 
+  let erasedByBrush = false
   function erase(point: Point) {
     for (const troop of troops) {
-      if (Math.hypot(point.x - troop.x, point.y - troop.y) <= eraserRadius) troop.erased ??= performance.now()
+      if (troop.erased !== undefined || Math.hypot(point.x - troop.x, point.y - troop.y) > eraserRadius) continue
+      troop.erased = performance.now()
+      erasedByBrush = true
     }
   }
 
@@ -148,10 +151,13 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
       }
       playing = active
     },
+    get troops(): readonly Stray[] { return troops },
     sample(point: Brush, selected: Tool | undefined) {
+      erasedByBrush = false
       tool = selected
       stroke.setEraser(tool === 'eraser' ? erase : undefined)
       stroke.sample(point)
+      return erasedByBrush
     },
     stop: stroke.stop, cancelSpawns, draw,
   }

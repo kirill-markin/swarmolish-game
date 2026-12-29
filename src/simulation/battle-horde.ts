@@ -16,7 +16,7 @@ import { moatObstruction, obstruction } from '../terrain.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
 import type { SpawnPoint } from './stroke.ts'
-import { idleStep, nextActivity, restPose, type Activity } from './idle.ts'
+import { crowdGap, firstIdleTick, idleStep, nextActivity, restPose, type Activity } from './idle.ts'
 import { createGrid } from './grid.ts'
 import type { AllyFilter, GuardActions } from './guards.ts'
 import { isClearing, needsDefenses } from './worker-protocol.ts'
@@ -145,7 +145,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let shields = new Uint8Array(targets.length)
   // Only troops targeted by a creature need a handle across dense slot swaps.
   let handles = new Int32Array(targets.length)
-  const idlePosts = new Map<number, Point & { activity: Activity }>()
+  const idlePosts = new Map<number, Point & { first: number, activity?: Activity }>()
+  const idleAngles: number[] = []
   let troopIds = new Int32Array(targets.length)
   const tracked = new Map<number, number>()
   let nextHandle = noTarget
@@ -1359,11 +1360,17 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const id = troopIds[i / stride]
     let home = idlePosts.get(id)
     if (!home) {
-      const position = { x, y }
-      home = { x, y, activity: nextActivity(position, position, id, tick, undefined, cleared ? 'survivor' : 'troop') }
+      const crowded = !cleared && grid.blocker(units, x, y, i, size + crowdGap) >= 0
+      home = { x, y, first: crowded ? firstIdleTick(id, tick) : tick }
       idlePosts.set(id, home)
-    } else if (tick >= home.activity.until) {
-      home.activity = nextActivity(home, { x, y }, id, tick, home.activity, 'troop')
+    }
+    if (tick < home.first) return
+    if (!home.activity || tick >= home.activity.until) {
+      idleAngles.length = 0
+      for (const j of grid.within(units, x, y, size + crowdGap, 'body')) {
+        if (j !== i && !airborne.has(j)) idleAngles.push(Math.atan2(units[j + 1] - y, units[j] - x))
+      }
+      home.activity = nextActivity(home, { x, y }, id, tick, home.activity, cleared ? 'survivor' : 'troop', idleAngles)
     }
     const { walk: goal, start } = home.activity
     if (!goal || tick < start || (tick > start && phase < 0)) return
@@ -1373,7 +1380,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (crossesBarrier(x, y, nx, ny, size) || !clearOfEnemies(nx, ny, size, null) || grid.blocker(units, nx, ny, i, size) >= 0) return
     const dx = goal.x - x, dy = goal.y - y
     const neighbor = grid.blocker(units, nx, ny, i, size + 4)
-    if (neighbor >= 0 && dx * (units[neighbor] - x) + dy * (units[neighbor + 1] - y) > 0) return
+    if (neighbor >= 0) {
+      // Allow nearly tangential steps along a neighbor's footprint.
+      const rx = units[neighbor] - x, ry = units[neighbor + 1] - y
+      if ((nx - x) * rx + (ny - y) * ry > .25 * step.length * Math.hypot(rx, ry)) return
+    }
     grid.move(units, i, nx, ny)
     marchFacing[i / stride] = NaN
     units[i + 2] = Math.atan2(dy, dx)
@@ -1731,7 +1742,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const i = k * stride
       if (rests) {
         const post = idlePosts.get(troopIds[k])
-        rests[k] = post ? restPose(post.activity, tick) : 0
+        rests[k] = post?.activity ? restPose(post.activity, tick) : 0
       }
       if (data[i + 4] === -1 && !Number.isNaN(marchFacing[k])) data[i + 2] = marchFacing[k]
     }

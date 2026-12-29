@@ -8,7 +8,7 @@ import { materialId, type MaterialId } from './content/materials.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
 import type { UnitSlot } from './content/units.ts'
 
-import { keepOverhang, projection, productionDoor } from './world-core.ts'
+import { keepOverhang, projection, productionDoor, type Rest } from './world-core.ts'
 
 export * from './world-core.ts'
 
@@ -140,7 +140,7 @@ export type GuardSnapshot = Readonly<Point & {
   template?: number // Extra recruits refer to the original reserve in Level.guards.
   spawnedAt: number // Zero for initial guards and reserves before their first deployment.
   facing: number // Radians, as for infantry.
-  rest?: import('./simulation/idle.ts').Rest
+  rest?: Rest
   idleTicks: number
   runPhase: number // -1 at rest, otherwise a phase in [0, 12) along the walk cycle.
   // -1 outside a strike, otherwise 0 through ticks - 1 including recovery.

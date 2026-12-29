@@ -16,7 +16,7 @@ import { campaignSites } from '../src/generation/campaign.ts'
 import { segmentDepth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { worldDistrict } from '../src/generation/world-settlements.ts'
-import { zoomAt } from '../src/input/atlas.ts'
+import { battleView, reachesBattle, zoomAt } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
@@ -198,6 +198,19 @@ test('wheel zoom and a moving pinch keep the same settlement under the gesture',
     assert.equal(view.zoom, zoom)
     assert.deepEqual({ x: view.x + to.x / zoom, y: view.y + to.y / zoom }, settlement)
   }
+})
+
+test('scouting returns at play scale over the panned field and stays paused elsewhere', () => {
+  const site = plan.sites[4]
+  const frame = { w: 360, h: 620, cx: 43, cy: 386 }
+  const start = battleView(site, frame, 540)
+  assert.equal((site.x - start.x) * start.zoom + 270, frame.cx * start.zoom)
+  assert.equal((Math.round(site.y * projection) - start.y) * start.zoom + 465, frame.cy * start.zoom)
+  const cursor = { x: 113, y: -84 }
+  const away = zoomAt(start, cursor, cursor, .2)
+  assert.equal(reachesBattle(start, away, start, frame), false)
+  assert.equal(reachesBattle(away, zoomAt(away, cursor, cursor, 5), start, frame), true)
+  assert.equal(reachesBattle(away, { ...start, x: start.x + 1152 }, start, frame), false)
 })
 
 test('the first district tiles carry the same moated forts and outposts as the close view', () => {

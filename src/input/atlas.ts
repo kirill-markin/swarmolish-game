@@ -1,4 +1,4 @@
-import type { Point } from '../world.ts'
+import { projection, type Point, type View } from '../world.ts'
 
 export type AtlasView = Point & { zoom: number }
 export type AtlasBounds = { left: number, top: number, right: number, bottom: number }
@@ -43,6 +43,16 @@ export function zoomAt(view: AtlasView, from: Point, to: Point, factor: number):
   }
 }
 
+export function battleView(site: Point, { cx, cy, w, h }: View, width: number): AtlasView {
+  return { x: site.x + w / 2 - cx, y: Math.round(site.y * projection) + h / 2 - cy, zoom: width / w }
+}
+
+export function reachesBattle(previous: AtlasView, next: AtlasView, battle: AtlasView, frame: View): boolean {
+  // Opposite wheel deltas can leave the zoom one rounding error short of play scale.
+  return next.zoom > previous.zoom && next.zoom >= battle.zoom - 1e-8
+    && Math.abs(next.x - battle.x) < frame.w / 2 && Math.abs(next.y - battle.y) < frame.h / 2
+}
+
 export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   onHome: () => void, zoomLimits: () => { min: number, max: number, bounds: AtlasBounds }) {
   const center = { x: 0, y: 0 }
@@ -56,7 +66,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   let view: AtlasView = { ...center, zoom: preferredZoom() }
   let target = view.zoom, anchor = center
-  let flight: { from: AtlasView, to: AtlasView, start: number, pullback: number } | undefined
+  let flight: { from: AtlasView, to: AtlasView, start: number, pullback: number, arrived?: () => void } | undefined
   let vx = 0, vy = 0
   let frame = 0, last = 0
   function schedule() {
@@ -80,14 +90,15 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (Math.abs(vx) < .5) vx = 0
     if (Math.abs(vy) < .5) vy = 0
     if (flight) {
-      const { from, to, start, pullback } = flight
-      const progress = Math.min(1, Math.max(0, (time - start) / 530))
+      const { from, to, start, pullback, arrived } = flight
+      const progress = Math.min(1, Math.max(0, (time - start) / (arrived ? 180 : 530)))
       const t = progress * progress * (3 - 2 * progress)
       const zoom = limitZoom(Math.exp(mix(Math.log(from.zoom), Math.log(to.zoom), t) - 4 * t * (1 - t) * pullback))
       view = { x: mix(from.x, to.x, t), y: mix(from.y, to.y, t), zoom }
       if (progress === 1) {
         view = to
         flight = undefined
+        if (arrived) return arrived()
       }
     } else {
       const gap = Math.log(target / view.zoom)
@@ -110,17 +121,20 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     flight = undefined
   }
   function zoom(factor: number, point: Point) {
-    if (paused()) return
+    if (paused() || (flight?.arrived && factor >= 1)) return
     if (flight) clearMotion()
     target = limitZoom(target * factor)
     anchor = point
     schedule()
   }
   const pointer = (e: MouseEvent) => ({ x: e.clientX - innerWidth / 2, y: e.clientY - innerHeight / 2 })
-  surface.addEventListener('wheel', e => {
-    e.preventDefault()
+  function wheel(e: WheelEvent) {
     const delta = e.deltaY * (e.deltaMode === 0 ? 1 : 16)
     zoom(Math.exp(-delta * (e.ctrlKey ? .009 : .0016)), pointer(e))
+  }
+  surface.addEventListener('wheel', e => {
+    e.preventDefault()
+    wheel(e)
   }, { passive: false })
 
   const touches = new Map<number, { point: Point, capture: Element }>()
@@ -206,13 +220,13 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (paused()) return
     onHome()
   }
-  function fly(to: AtlasView) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return jump(to)
+  function fly(to: AtlasView, arrived?: () => void) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return arrived ? arrived() : jump(to)
     clear()
     const distance = Math.hypot(view.x - to.x, view.y - to.y)
     const visibleZoom = Math.min(innerWidth, innerHeight) / Math.max(1, distance)
     const pullback = Math.max(0, Math.log(Math.min(view.zoom, to.zoom) / visibleZoom))
-    flight = { from: view, to, start: performance.now(), pullback }
+    flight = { from: view, to, start: performance.now(), pullback, arrived }
     target = to.zoom
     schedule()
   }
@@ -237,5 +251,5 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   })
   window.addEventListener('keyup', e => keys.delete(e.code))
   window.addEventListener('resize', schedule)
-  return { focus, jump, fly, flying: () => flight !== undefined }
+  return { focus, jump, fly, wheel, zoom, flying: () => flight !== undefined }
 }

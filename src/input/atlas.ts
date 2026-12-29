@@ -1,4 +1,4 @@
-import { projection, type Point, type View } from '../world.ts'
+import { levelViewport, projection, type Level, type Point, type View } from '../world.ts'
 
 export type AtlasView = Point & { zoom: number }
 export type AtlasBounds = { left: number, top: number, right: number, bottom: number }
@@ -56,9 +56,41 @@ export function playScale(width: number, height: number): number {
   return Math.min(2.4, Math.max(.8, Math.min(width / 792, (height - 156) / 426) * .78))
 }
 
-export type CameraControls = Readonly<{ zoom: boolean, pan: boolean }>
+export type CameraLimits = { min: number, max: number, bounds: AtlasBounds, start?: AtlasView }
+
+export function openingLimits(site: Point, level: Level, width: number, height: number, max: number) {
+  const start = battleView(site, levelViewport(width, height, level), width)
+  const y = Math.round(site.y * projection)
+  return { min: start.zoom, max, start, bounds: {
+    left: site.x - level.width / 2, right: site.x + level.width / 2,
+    top: y - level.height * projection / 2, bottom: y + level.height * projection / 2,
+  } }
+}
+
+function boundZoom(value: number, { min, max }: CameraLimits) {
+  return Math.max(min, Math.min(max, value))
+}
+
+export function constrainView(view: AtlasView, limits: CameraLimits, width: number, height: number): AtlasView {
+  const { bounds, start } = limits
+  let { x, y, zoom } = view
+  if (start) {
+    zoom = boundZoom(zoom, limits)
+    // At the opening scale there is no room to pan. Zooming in frees space on each side.
+    const inset = (1 / start.zoom - 1 / zoom) / 2
+    x = Math.max(start.x - width * inset, Math.min(start.x + width * inset, x))
+    y = Math.max(start.y - height * inset, Math.min(start.y + height * inset, y))
+  }
+  return {
+    x: Math.max(bounds.left, Math.min(bounds.right, x)),
+    y: Math.max(bounds.top, Math.min(bounds.bottom, y)),
+    zoom,
+  }
+}
+
+export type CameraControls = Readonly<{ zoom: boolean, pan: boolean, confined: boolean }>
 export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
-  onHome: () => void, stopBrush: () => void, zoomLimits: () => { min: number, max: number, bounds: AtlasBounds },
+  onHome: () => void, stopBrush: () => void, zoomLimits: () => CameraLimits,
   onInput: (action: 'zoom' | 'pan') => void) {
   const center = { x: 0, y: 0 }
   const keys = new Set<string>()
@@ -67,17 +99,17 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   const farther = document.querySelector<HTMLButtonElement>('#farther')!
   let controls: CameraControls
   function setControls(next: CameraControls) {
-    if (!next.pan && !next.zoom) clearMotion()
+    if (controls && controls.confined !== next.confined) {
+      clear()
+      schedule()
+    } else if (!next.pan && !next.zoom) clearMotion()
     controls = next
-    homeButton.disabled = closer.disabled = farther.disabled = !next.zoom
+    homeButton.disabled = closer.disabled = !next.zoom
+    if (!next.confined || panel.hidden) farther.disabled = !next.zoom || next.confined
   }
   const panel = surface.parentElement!
   const paused = () => panel.hidden || document.querySelector('dialog[open]') !== null
   const preferredZoom = () => Math.min(2.15, Math.max(1, innerWidth / 356))
-  const limitZoom = (value: number) => {
-    const limits = zoomLimits()
-    return limits ? Math.max(limits.min, Math.min(limits.max, value)) : clampZoom(value)
-  }
   let view: AtlasView = { ...center, zoom: preferredZoom() }
   let target = view.zoom, anchor = center
   let zoomingOut = false
@@ -88,11 +120,21 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   function schedule() {
     if (!frame) frame = requestAnimationFrame(tick)
   }
+  function applyLimits(limits: CameraLimits) {
+    view = constrainView(view, limits, innerWidth, innerHeight)
+    if (limits.start) {
+      target = boundZoom(target, limits)
+      farther.disabled = target <= limits.min
+    }
+  }
   function tick(time: number) {
     frame = 0
+    if (panel.hidden) return clear()
+    const limits = zoomLimits()
     if (paused()) {
       clear()
-      if (!panel.hidden) draw(view)
+      applyLimits(limits)
+      draw(view)
       return
     }
     if (!controls.zoom && view.zoom < playScale(innerWidth, innerHeight)) {
@@ -113,7 +155,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       const { from, to, start, pullback } = flight
       const progress = Math.min(1, Math.max(0, (time - start) / 530))
       const t = progress * progress * (3 - 2 * progress)
-      const zoom = limitZoom(Math.exp(mix(Math.log(from.zoom), Math.log(to.zoom), t) - 4 * t * (1 - t) * pullback))
+      const zoom = boundZoom(Math.exp(mix(Math.log(from.zoom), Math.log(to.zoom), t) - 4 * t * (1 - t) * pullback), limits)
       view = { x: mix(from.x, to.x, t), y: mix(from.y, to.y, t), zoom }
       if (progress === 1) {
         view = to
@@ -125,13 +167,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       if (zoom !== view.zoom) view = zoomAt(view, anchor, anchor, zoom / view.zoom)
       view = { x: clampPosition(view.x + vx * dt / zoom), y: clampPosition(view.y + vy * dt / zoom), zoom }
     }
-    const { bounds: area, min } = zoomLimits()
-    if (area) {
-      view = { x: Math.max(area.left, Math.min(area.right, view.x)), y: Math.max(area.top, Math.min(area.bottom, view.y)), zoom: view.zoom }
-    }
+    applyLimits(limits)
     reportGesture()
     draw(view)
-    if (zoomingOut && view.zoom <= min * (1 + Number.EPSILON)) {
+    if (zoomingOut && !limits.start && view.zoom <= limits.min * (1 + Number.EPSILON)) {
       zoomingOut = false
       onInput('zoom')
     }
@@ -148,7 +187,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   function zoom(factor: number, point: Point) {
     if (paused() || !controls.zoom) return
     if (flight) clearMotion()
-    const next = limitZoom(target * factor)
+    const next = boundZoom(target * factor, zoomLimits())
     if (next === target) return
     zoomingOut = next < target
     target = next
@@ -252,7 +291,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     touch.point = p
     const after = gesture()
     const factor = after.span / before.span
-    const zoom = controls.zoom ? limitZoom(from.zoom * factor) : from.zoom
+    const zoom = controls.zoom ? boundZoom(from.zoom * factor, zoomLimits()) : from.zoom
     const pan = controls.pan && (!pairStart || pairStart.pan)
     if (pairStart) zoomingOut = zoom < from.zoom
     view = zoomAt(from, before.anchor, pan ? after.anchor : before.anchor, zoom / from.zoom)

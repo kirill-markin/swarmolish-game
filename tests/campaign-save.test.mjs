@@ -159,10 +159,11 @@ test('retiring a first recruit preserves the expedition path and never pays twic
 
 test('onboarding unlocks controls in order and capture limits attacks until the first purchase', () => {
   const start = restoreOnboardings(freshCampaign(42, false))
-  const locked = { zoom: false, pan: false, upgrade: false, switch: false }
-  assert.deepEqual(onboardingControls(start, 0, 0, true), { step: 'draw', ...locked, attack: true })
-  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, false), { step: 'capture', ...locked, attack: true })
-  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, true), { step: 'erase', ...locked, attack: true })
+  const locked = { confined: false, zoom: false, pan: false, upgrade: false, switch: false }
+  const openingCamera = { ...locked, confined: true, zoom: true, pan: true }
+  assert.deepEqual(onboardingControls(start, 0, 0, true), { step: 'draw', ...openingCamera, attack: true })
+  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, false), { step: 'capture', ...openingCamera, attack: true })
+  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, true), { step: 'erase', ...openingCamera, attack: true })
   const held = { ...opening, owned: [capital], lastVictory: capital, battle: null, points: 2,
     ...saveOnboardings({ ...start, capture: false }) }
   const afterHold = restoreOnboardings(reopen(held, campaignCodec).campaign)
@@ -181,11 +182,11 @@ test('onboarding unlocks controls in order and capture limits attacks until the 
   assert.deepEqual(onboardingControls(pan, 1, 2, false), { step: 'pan', ...locked, zoom: true, pan: true, attack: false })
   const upgrade = { ...pan, pan: false }
   assert.deepEqual(onboardingControls(upgrade, 1, 2, false),
-    { step: 'upgrade', zoom: true, pan: true, upgrade: true, switch: false, attack: false })
+    { step: 'upgrade', confined: false, zoom: true, pan: true, upgrade: true, switch: false, attack: false })
   const replay = onboardingControls({ ...upgrade, capture: true }, 1, 2, false)
   assert.equal(replay.step, 'upgrade')
   assert.equal(replay.attack, false)
-  const unlocked = { zoom: true, pan: true, upgrade: true, switch: true, attack: true }
+  const unlocked = { confined: false, zoom: true, pan: true, upgrade: true, switch: true, attack: true }
   assert.deepEqual(onboardingControls({ ...upgrade, upgrade: false }, 1, 1, false), { step: 'switch', ...unlocked })
   assert.deepEqual(onboardingControls({ ...upgrade, upgrade: false, switch: false }, 1, 1, false), { step: undefined, ...unlocked })
 })

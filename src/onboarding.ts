@@ -24,19 +24,19 @@ export function saveOnboardings({ draw, ...onboardings }: Onboardings) {
 }
 
 export function onboardingControls(pending: Onboardings, captures: number, points: number, eraserReady: boolean) {
+  const confined = !captures && pending.capture
   const attack = !captures || !pending.upgrade || !points
   if (attack && !pending.draw && pending.erase && eraserReady) {
-    return { step: 'erase' as const, zoom: false, pan: false, upgrade: false, switch: false, attack: true }
+    return { step: 'erase' as const, confined, zoom: confined, pan: confined, upgrade: false, switch: false, attack: true }
   }
   // A replayed capture needs troops. Finish the purchase first if attacks are locked.
   const step = lessons.find(key => key !== 'erase' && pending[key] && (key !== 'capture' || attack))
   const available = (key: Lesson) => !pending[key] || step === key
-  // Replaying capture in an existing kingdom requires travelling to a new settlement.
-  const travelling = step === 'capture' && captures > 0
+  const camera = confined || step === 'capture'
   return {
-    step,
-    zoom: travelling || available('zoom'),
-    pan: travelling || available('pan'),
+    step, confined,
+    zoom: camera || available('zoom'),
+    pan: camera || available('pan'),
     upgrade: available('upgrade'),
     switch: available('switch'),
     attack,

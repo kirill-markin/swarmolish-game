@@ -11,9 +11,10 @@ import type { DebugWindow } from './debug.ts'
 import type { bindGameMenu } from './game-menu.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
-import { drawHint, eraserHint, lineHint, needsBattleUi } from './battle-objectives.ts'
+import { drawHint, eraserHint, onboardingHint, needsBattleUi } from './battle-objectives.ts'
 import type { HandbookSubject } from './handbook.ts'
 import type { bindSpells } from './later-battle-ui.ts'
+import { onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
 import { legacyLineDrawn, lineTroops } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
@@ -179,7 +180,8 @@ const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, owned, progress.playerColor, moveCamera, () => stop(), report)
+  map = bindCampaign(kingdom.capital, owned, progress.playerColor, moveCamera, () => stop(), report, completeLesson)
+  map.setControls(controls)
   return map
 })
 const worldMap = lazy('world map', async () => {
@@ -220,7 +222,7 @@ const menuScreen = lazy('game menu', async () => {
     picker.close()
     training.close()
     changeArmy(race === 'demons' ? 'humans' : 'demons')
-  }, eraseProgress)
+  }, eraseProgress, () => pending, setLesson)
 })
 const training = document.querySelector<HTMLDialogElement>('#training')!
 const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
@@ -239,19 +241,19 @@ let army: ReturnType<typeof armyFor>
 let battlePortraits: Portraits
 let battleScenery: ImageBitmap
 let selected: Tool | undefined
-let lineDrawn = progress.lineDrawn
-const teaching = () => !lineDrawn && selected !== 'eraser'
+let pending = restoreOnboardings(progress)
+let controls = onboardingControls(pending, owned.size, upgradePoints)
+const upgrades = document.querySelector<HTMLButtonElement>('#upgrades')!
 
 const hotbar = bindHotbar(tool => {
   selected = tool
   canvas.classList.toggle('empty', tool === undefined)
   if (canvas.classList.contains('panning')) setPan(false)
-  hint.hidden = tool === undefined
-  if (tool === undefined) stop()
-  else send({ type: 'select', tool })
+  if (tool === undefined || !controls.spawn) stop()
+  if (tool !== undefined) send({ type: 'select', tool })
   showObjectives()
   refresh()
-}, () => stop(), tool => openHandbook({ kind: 'tool', tool }))
+}, () => stop(), tool => openHandbook({ kind: 'tool', tool }), () => completeLesson('switch'))
 
 let level: Level
 let requested: AbortController | undefined
@@ -290,6 +292,34 @@ function setPan(enabled: boolean) {
   canvas.classList.toggle('panning', enabled)
 }
 hand.onclick = () => setPan(hand.ariaPressed !== 'true')
+
+function updateOnboarding() {
+  const previous = controls
+  controls = onboardingControls(pending, owned.size, upgradePoints)
+  if (previous.spawn && !controls.spawn) {
+    stop()
+    map?.strays.cancelSpawns()
+  }
+  hand.disabled = !controls.pan
+  if (hand.disabled && hand.ariaPressed === 'true') setPan(false)
+  upgrades.disabled = !controls.upgrade
+  if (upgrades.disabled && training.open) training.close()
+  map?.setControls(controls)
+  hotbar.allowSwitch(controls.switch)
+  if (level) showObjectives()
+}
+
+function setLesson(key: Lesson, enabled: boolean) {
+  if (pending[key] === enabled) return
+  pending = { ...pending, [key]: enabled }
+  updateOnboarding()
+  saveProgress(checkpointSite)
+}
+
+function completeLesson(key: Lesson) {
+  if (controls.step === key) setLesson(key, false)
+}
+
 function local(point: Point) {
   return Math.abs(point.x) <= level.width / 2 && Math.abs(point.y) <= level.height / 2
 }
@@ -408,6 +438,7 @@ function brushCommand(cmd: GameCommand) {
     return
   }
   if (cmd.type !== 'down' && cmd.type !== 'move' && cmd.type !== 'up') return
+  if (!controls.spawn && selected !== 'eraser') return
   const inside = local(cmd) && nearby?.id === site.id && !owned.has(site.id)
   if (cmd.type !== 'down' && lastLocal === undefined) return
   const point = lastLocal !== inside && cmd.type === 'move' ? { ...cmd, type: 'down' as const } : cmd
@@ -431,15 +462,11 @@ function brushCommand(cmd: GameCommand) {
 
 const { stop, refresh, moved, hoveredReserve } = bindBrush(canvas,
   () => battleBlocked() || !current || !!entering || selected === undefined || canvas.classList.contains('panning'),
-  () => screenView, preview, footprint, brushCommand, () => {
-    if (lineDrawn) return
-    lineDrawn = true
-    saveProgress(checkpointSite)
-  })
+  () => screenView, preview, footprint, brushCommand, () => completeLesson('draw'))
 canvas.addEventListener('wheel', event => {
   if (!campaign.hidden) return
   event.preventDefault()
-  earlyWheels.push(event)
+  if (controls.zoom) earlyWheels.push(event)
 }, { passive: false })
 
 const development = import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false'
@@ -455,6 +482,7 @@ const debugWindow = lazy('debug window', async () => {
       upgradePoints = adjustDebugPoints(upgradePoints, delta)
       saveProgress(checkpointSite)
       showPoints()
+      updateOnboarding()
     },
   })
   debug.showPoints(upgradePoints)
@@ -552,12 +580,21 @@ function sizeField() {
   map?.projectBattle(site, view)
 }
 
+function updateHintVisibility() {
+  hint.classList.toggle('playing', !controls.step && (nearby?.id !== site.id || owned.has(site.id) || !!current?.count))
+}
+
 function showObjectives() {
-  const tip = teaching() ? lineHint
+  const step = controls.step
+  const drawing = step === 'draw' && selected !== undefined && selected !== 'eraser'
+  const tip = step ? onboardingHint(step, { playing, drawing, spawn: controls.spawn, points: upgradePoints, units: army.roster.length })
     : selected === 'eraser' ? eraserHint
       : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
+  hint.hidden = !step && selected === undefined
+  hint.classList.toggle('onboarding', !!step)
+  hint.classList.toggle('lesson', drawing)
+  updateHintVisibility()
   signal.hidden = !tip.kind
-  hint.classList.toggle('lesson', teaching())
   action.textContent = tip.action
   objective.textContent = tip.detail
 }
@@ -673,7 +710,6 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   if (current) simulation.recycle(current)
   previous = current = undefined
   hotbar.show(faction, army.roster, site.id, portraits, descriptions?.unitJob)
-  hint.classList.toggle('playing', owned.has(site.id))
   debug?.showBattle(level)
 }
 
@@ -683,7 +719,7 @@ function reset() {
 
 function showPoints() {
   document.querySelector('#points')!.textContent = String(upgradePoints)
-  document.querySelector('#upgrades')!.ariaLabel = `Upgrades · ${upgradePoints} upgrade ${upgradePoints === 1 ? 'point' : 'points'}`
+  upgrades.ariaLabel = `Upgrades · ${upgradePoints} upgrade ${upgradePoints === 1 ? 'point' : 'points'}`
   debug?.showPoints(upgradePoints)
 }
 
@@ -698,7 +734,7 @@ function saveProgress(battle: Location | null) {
   const arena = checkpoint?.recorded ?? checkpoint?.arena
   const saved = storage.save({
     seed: kingdom.seed, layout: latestLayout, points: upgradePoints, rewards, race,
-    playerColor: progress.playerColor, openingMilestone, lineDrawn,
+    playerColor: progress.playerColor, openingMilestone, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
   }, !battle && unavailableArena ? 'retain' : arena).then(() => {
@@ -731,10 +767,12 @@ function checkpoint() {
 
 function moveCamera(near: Location | undefined, active: boolean) {
   screenView = map!.relative(site)
+  const scaleChanged = playing !== active
   const leaving = playing && !active
   playing = active
   nearby = near
-  hint.classList.toggle('playing', near?.id !== site.id || owned.has(site.id) || (!!current?.count && !teaching()))
+  if (scaleChanged && controls.step) showObjectives()
+  else updateHintVisibility()
   if (active && near?.id === site.id) idleSince = undefined
   else idleSince ??= performance.now()
   if (leaving) {
@@ -786,11 +824,13 @@ async function train() {
     upgradesScreen(),
     Promise.all(factions.map(async id => [id, await loadPortraits(id)] as const)),
   ])
-  if (menu.open || training.open || picker.open || handbook.open) return
+  if (!controls.upgrade || menu.open || training.open || picker.open || handbook.open) return
   showTree(race, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
     rewards = purchased
     openingMilestone = milestone
     upgradePoints = balance
+    pending = { ...pending, upgrade: false }
+    updateOnboarding()
     showPoints()
     changeArmy(faction)
   })
@@ -803,6 +843,8 @@ function capture() {
   const recruit = siegeRecruit(plans[race].catalog, owned.size + 1, rewards)
   owned.set(site.id, site)
   upgradePoints += points
+  pending = { ...pending, capture: false }
+  updateOnboarding()
   if (recruit) {
     rewards = [...rewards, recruit]
     if (openingMilestone === openingMilestones.factionLocked) openingMilestone = openingMilestones.expeditionAvailable
@@ -828,7 +870,8 @@ function openMenu() {
   syncBattlePause()
   void menuScreen().then(view => {
     if (!menu.open) return
-    view.show(!onMap ? { level, scenery: battleScenery, portraits: battlePortraits, frame: current } : undefined, race, !level || openingMilestone !== openingMilestones.factionChoice)
+    view.show(!onMap ? { level, scenery: battleScenery, portraits: battlePortraits, frame: current } : undefined,
+      race, !level || openingMilestone !== openingMilestones.factionChoice, !!level)
     menuStatus.textContent = ''
   }, reason => {
     if (menu.open) menuStatus.textContent = reason.message
@@ -856,7 +899,7 @@ const settingsHost = new MutationObserver(() => {
 for (const panel of [handbook, picker, training]) settingsHost.observe(panel, { attributeFilter: ['open'] })
 if (!('closedBy' in HTMLDialogElement.prototype)) void import('./dialog-dismiss.ts')
 document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
-document.querySelector('#upgrades')!.addEventListener('click', () => void train().catch(report))
+upgrades.addEventListener('click', () => void train().catch(report))
 
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
@@ -909,7 +952,7 @@ function receive(data: GameSnapshot) {
   const guardsMoved = data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i].x || g.y !== previous?.guards[i].y))
   // Advice is hidden during combat. Recheck support when the field clears and guards return home.
   const updateAdvice = !data.count && (previous?.count || guardsMoved
-    || (selected !== undefined && selected !== 'eraser' && !teaching() && battleUi?.supportAdviceChanged(previous, data)))
+    || (selected !== undefined && selected !== 'eraser' && !controls.step && battleUi?.supportAdviceChanged(previous, data)))
   if (enemiesChanged || updateAdvice || (data.casualties && !previous?.casualties)) showObjectives()
   const reserve = hoveredReserve()
   const trainingChanged = reserve !== undefined
@@ -918,7 +961,7 @@ function receive(data: GameSnapshot) {
   received = performance.now()
   if (menu.open) gameMenu?.update(level, data)
   if (isVictory(data)) capture()
-  hint.classList.toggle('playing', nearby?.id !== site.id || owned.has(site.id) || (data.count > 0 && !teaching()))
+  updateHintVisibility()
 }
 
 function frameAlpha(time: number): number {
@@ -968,8 +1011,9 @@ function openWorld() {
 }
 
 showPoints()
-hint.hidden = lineDrawn
-hint.classList.toggle('lesson', !lineDrawn)
+updateOnboarding()
+hint.hidden = !pending.draw
+hint.classList.toggle('lesson', pending.draw)
 startSimulation()
 void restoreBattle(site, storage?.arena, race)
 requestAnimationFrame(render)

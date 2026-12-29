@@ -30,7 +30,6 @@ export function isClearing(level: Level): boolean {
   return level.number === 1 && !level.buildings.length && !level.towers.length && level.guards.length > 0
 }
 
-export function needsDefenses(level: Level & Partial<Pick<BattleInput, 'sites'>>): boolean {
-  const { fort, guards, towers, sites } = level
-  return !!fort || (guards.length > 0 && !isClearing(level)) || towers.length > 0 || sites?.some(site => site.tactic !== undefined || !!site.garrison) === true
+export function needsDefenses(level: Level): boolean {
+  return !!level.fort || level.buildings.length > 0 || level.towers.length > 0 || (level.guards.length > 0 && !isClearing(level))
 }

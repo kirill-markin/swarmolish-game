@@ -5,6 +5,8 @@ import { Worker } from 'node:worker_threads'
 import { createMix, listener } from '../src/audio.ts'
 import { districtView } from '../src/input/atlas.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
+import { settlementUnit } from '../src/content/creatures.ts'
+import { hoverChanged, previewDefenses } from '../src/later-battle-ui.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
@@ -13,6 +15,7 @@ import { firstBattle } from '../src/generation/opening-level.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
+import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -21,7 +24,7 @@ import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame } from '../sr
 import { direction, directions } from '../src/rendering/troop.ts'
 import { nextActivity } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { healthBarTicks, isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
+import { healthBarTicks, isVictory, levelViewport, projection, stepMs, stride, troopSpacing } from '../src/world.ts'
 
 function hutBattle() {
   return { ...firstBattle(42), buildings: generateLevel(42, 1).buildings, guards: [] }
@@ -212,6 +215,153 @@ test('drawing a horde wins generated battles only after the structures and defen
   }
 })
 
+const quietTicks = Math.round(120_000 / stepMs)
+
+function barracks() {
+  const creature = settlementUnit('humans', unit.infantry)
+  return { ...hutBattle(), number: 8, terrain: undefined, buildings: [],
+    towers: [{ kind: 'barracks', x: 0, y: 0, maxHp: 1 }],
+    guards: [{ creature, x: 0, y: 90, reserveFor: 0 }] }
+}
+
+test('only local hostilities mobilize a settlement, and peace dismisses recruits without kills', () => {
+  const level = barracks()
+  level.guards.push({ creature: settlementUnit('humans', unit.worker), x: 250, y: 0 })
+  const input = resolveBattleInput(level, unitCatalogs.humans, [unit.worker, unit.infantry])
+  const summons = { tick: 0, changes: new Map(), ready: {} }
+  const encounters = new Map()
+  const region = defenses.battleRegion(encounters, () => createBattleHorde(input, 1, defenses, summons), summons)
+  const site = { id: 1, x: 0, y: 0 }
+  const area = { sites: [site], add: [{ id: 1, level: input, captured: false }], sessionId: 1 }
+  const battle = region.update(area)
+  const advance = ticks => {
+    for (let i = 0; i < ticks; i++) region.advance()
+  }
+  const training = input.towerRules[0].recruitTicks
+  advance(training + 1)
+  assert.equal(battle.spawn(site), undefined)
+  assert.equal(battle.arrive(0, 0, { slot: unit.infantry, flying: false }), false)
+  const quiet = battle.snapshot()
+  assert.equal(quiet.wartime, false)
+  assert.equal(quiet.training[0], 0)
+  assert.equal(quiet.guards[0].hp, 0)
+  assert.equal(battle.touched, false)
+
+  const point = { x: -75, y: 0 }
+  assert.deepEqual(region.join([{ ...point, slot: unit.infantry, id: 42 }]), [42])
+  battle.erase(point)
+  const alarm = battle.snapshot()
+  assert.equal(alarm.wartime, true)
+  assert.equal(alarm.warChangedAt, alarm.tick)
+  assert.equal(alarm.training[0], training)
+  region.update({ ...area, sites: [], add: [] })
+  advance(quietTicks)
+  assert.equal(region.update(area), battle)
+  assert.equal(battle.snapshot().tick, alarm.tick)
+  advance(quietTicks - 1)
+  const deployed = battle.snapshot()
+  assert.equal(deployed.guards[0].spawnedAt, alarm.tick + training)
+  assert.ok(deployed.guards[0].hp)
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  advance(quietTicks - 1)
+  assert.equal(battle.wartime, true)
+  assert.equal(battle.warChangedAt, alarm.tick)
+  assert.equal(battle.snapshot().guards[0].spawnedAt, deployed.guards[0].spawnedAt)
+  advance(1)
+  const peace = battle.snapshot()
+  assert.equal(peace.wartime, false)
+  assert.equal(peace.warChangedAt, peace.tick)
+  assert.equal(peace.guards[0].hp, 0)
+  assert.equal(peace.guards[1].hp, quiet.guards[1].hp)
+  assert.equal(peace.training[0], 0)
+  assert.equal(peace.deaths.length, 0)
+  assert.ok(![...summons.changes.keys()].some(key => key.startsWith('killed:')))
+  assert.ok(hoverChanged(peace, deployed, { reserve: 0 }))
+  const neighbor = frame => ({ ...quiet, neighbors: [{ id: 2, frame }] })
+  assert.ok(hoverChanged(neighbor(peace), neighbor(deployed), { district: 2 }))
+  assert.ok(hoverChanged(neighbor({ ...deployed, hp: [0] }), neighbor(deployed), { district: 2, reserve: 0 }))
+  assert.match(previewDefenses(level, peace, 0, 0, 4).action, /idle/)
+  assert.ok(battle.spawn(point))
+  assert.equal(battle.snapshot().training[0], training)
+  battle.settle()
+  advance(quietTicks)
+  assert.equal(battle.wartime, false)
+  assert.ok(isVictory(battle.snapshot()))
+})
+
+test('a guard raises the alarm when the edge of a Squire enters its watch radius', () => {
+  const creature = settlementUnit('humans', unit.infantry)
+  const level = { ...hutBattle(), terrain: undefined, playerRace: 'humans', width: 1200, height: 800,
+    guards: [{ creature, x: 220, y: 0 }] }
+  const battle = createHorde(level, 1)
+  battle.select(unit.greatsword)
+  assert.ok(battle.spawn({ x: 344, y: 0 }))
+  assert.equal(battle.wartime, true)
+})
+
+test('a distant approach triggers the alarm only on reaching the local defense range', () => {
+  const level = hutBattle()
+  const battle = createHorde({ ...level, terrain: undefined, roaming: true }, 1)
+  const { range } = level.buildings[0].garrison
+  assert.ok(battle.spawn({ x: range + 40, y: 0 }))
+  assert.equal(battle.wartime, false)
+  for (let i = 0; i < 80 && !battle.wartime; i++) {
+    assert.ok(battle.snapshot().data[0] > range)
+    battle.advance()
+  }
+  assert.equal(battle.wartime, true)
+  assert.ok(battle.snapshot().data[0] <= range)
+})
+
+test('the last surviving recruit prevents capture until peace even if the producer falls', () => {
+  const battle = createHorde(barracks(), 1)
+  const point = { x: -36, y: 0 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  const training = battle.snapshot().training[0]
+  for (let i = 0; i < training; i++) battle.advance()
+  assert.ok(battle.spawn(point))
+  for (let i = 0; i < 15; i++) battle.advance()
+  battle.erase(point)
+  assert.deepEqual(battle.snapshot().hp, [0])
+  assert.ok(battle.snapshot().guards[0].hp)
+  assert.equal(battle.cleared, false)
+  for (let i = 0; i < quietTicks; i++) battle.advance()
+  assert.equal(battle.cleared, true)
+  assert.ok(isVictory(battle.snapshot()))
+})
+
+test('fire after a retreat delays peace and only surviving buildings recover gradually', () => {
+  const level = hutBattle()
+  const hut = { ...level.buildings[0], maxHp: 1000, garrison: undefined }
+  const battle = createHorde({ ...level, terrain: undefined, playerRace: 'humans', abilities: new Set(['fireArrows']),
+    buildings: [hut, { ...hut, x: -240, maxHp: 1 }] }, 1)
+  battle.select(unit.archer)
+  const positions = [{ x: 100, y: 0 }, { x: -140, y: 0 }]
+  for (const point of positions) assert.ok(battle.spawn(point))
+  for (let i = 0; i < 20 && battle.snapshot().arrows.length < 2; i++) battle.advance()
+  for (const point of positions) battle.erase(point)
+  assert.equal(battle.count, 0)
+  for (let i = 0; i < 20; i++) battle.advance()
+  const burning = battle.snapshot().burning[0]
+  assert.ok(burning > 0)
+  for (let i = 0; i < burning; i++) battle.advance()
+  const damaged = battle.snapshot()
+  assert.ok(damaged.hp[0] < hut.maxHp)
+  assert.equal(damaged.hp[1], 0)
+  for (let i = 0; i < quietTicks - 1; i++) battle.advance()
+  assert.equal(battle.wartime, true)
+  battle.advance()
+  assert.equal(battle.wartime, false)
+  assert.deepEqual(battle.snapshot().hp, damaged.hp)
+  for (let i = 0; i < 60; i++) battle.advance()
+  const repaired = battle.snapshot()
+  assert.ok(repaired.hp[0] > damaged.hp[0] && repaired.hp[0] < hut.maxHp)
+  assert.equal(repaired.hp[1], 0)
+  assert.deepEqual(repaired.repairBudget, damaged.repairBudget)
+})
+
 function simulationWorker(t) {
   const url = new URL('../src/simulation/worker.ts', import.meta.url)
   const bridge = `
@@ -333,6 +483,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   const limit = 1200 + level.sites[0].radius
   const outside = await frame({ type: 'down', x: limit + 20, y: 0 })
   assert.equal(outside.count, 2)
+  assert.equal(outside.wartime, false)
   await frame({ type: 'down', x: -limit, y: 0 })
   for (let x = 45; x <= 95; x += 10) await frame({ type: 'down', x, y: 0 })
   worker.postMessage({ type: 'stop' })
@@ -539,6 +690,7 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   send({ type: 'raid', view })
   const attack = await tick()
   assert.equal(attack.guards.length, 50)
+  assert.equal(attack.wartime, false)
   assert.ok(attack.guards.every(g => g.hp && g.y * projection + view.cy < 0))
   let fight = attack
   for (let i = 0; i < 75; i++) fight = await tick()
@@ -595,6 +747,8 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(first.count, 1)
   const cooling = await frame({ type: 'down', x: east.x - 95, y: east.y })
   assert.equal(cooling.neighbors[0].frame.count, 0)
+  assert.equal(cooling.wartime, true)
+  assert.equal(cooling.neighbors[0].frame.wartime, false)
   send({ type: 'select', tool: roster[0] })
   await frame({ type: 'down', x: west.x + 50, y: west.y + 45 })
   send({ type: 'up', x: east.x - 50, y: east.y + 45 })
@@ -615,6 +769,8 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   send({ type: 'tick' })
   const paused = await frame({ type: 'pause', request: 1 })
   assert.equal(paused.tick, back.tick)
+  assert.equal(paused.wartime, true)
+  assert.equal(paused.warChangedAt, other.warChangedAt)
   assert.equal(paused.neighbors[0].frame.tick, back.neighbors[0].frame.tick)
   send({ type: 'resume' })
   let fight = back
@@ -622,6 +778,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.deepEqual(fight.captures, [west.id])
   assert.ok(fight.hp[0] < 5000)
   assert.equal(fight.neighbors[0].frame.hp[0], 0)
+  assert.equal(fight.neighbors[0].frame.wartime, false)
   assert.equal(fight.neighbors[0].frame.count, 0)
   assert.equal(fight.count, line.count + other.count)
   assert.equal(fight.checkpoint, east.id)
@@ -691,6 +848,7 @@ test('idle survivors and open-country troops join a newly loaded battle only wit
   assert.equal(transfer.count, 0)
   const before = transfer.neighbors[0].frame
   assert.equal(before.count, 4)
+  assert.equal(before.wartime, false)
   assert.equal(transfer.joined, undefined)
   const after = (await tick()).neighbors[0].frame
   for (let i = 0; i < after.count; i++) assert.ok(after.data[i * stride] > before.data[i * stride])

@@ -113,6 +113,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let awaitingRaid = isClearing(level)
   let rallyUntil = 0
   let guardState = awaitingRaid ? undefined : defenses?.createGuards(level, hp, grid, clearOfEnemies)
+  const alarm = guardState && defenses!.createAlarm(level, buildings, hp, wallHp, guardState, grid, retireGuard)
   let guards = guardState?.guards ?? []
   const healingBudget = settlementSpecs.map(spec => spec.body.maxHp)
   const objectives = [...buildings, ...guards]
@@ -518,6 +519,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     units[i + 3] = level.playerRace && combatRole(spec) === role.archer ? -tick - 1 : (count * 5) % 12
     units[i + 4] = -1
     count++
+    alarm?.arrive(tick, x, y, spec.body.radius)
     return i
   }
 
@@ -588,6 +590,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       : { x: units[i], y: units[i + 1], facing }
   }
 
+  function engage() {
+    // Impacts already in flight can resolve in the same tick as capture.
+    if (!cleared) alarm?.alert(tick)
+  }
+
   function hurtByGarrison(target: number, x: number, y: number): void {
     const i = screenTroop(target, x, y, noTarget, undefined)
     if (i !== target) cue('cover', units[i], units[i + 1])
@@ -597,6 +604,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function hurt(i: number, damage: number, contact?: Point): void {
+    engage()
     if (active('aegis')) return
     const index = i / stride
     const spec = specAt(i)
@@ -685,6 +693,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   function settle() {
     awaitingRaid = false
+    alarm?.peace(tick)
     hp.fill(0)
     wallHp.fill(0)
     for (const guard of guards) guard.hp = 0
@@ -748,12 +757,20 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     units.fill(0, last, last + stride)
   }
 
+  function retireGuard(index: number) {
+    conditions.clear(buildings.length + index)
+    tactics?.fallen(index)
+    guardState!.fallen(index, tick)
+    healingBudget[index] = settlementSpecs[index].body.maxHp
+  }
+
   function strike(k: number, damage: number, kind: Exclude<Damage['kind'], 'incoming' | 'sappers'>,
     x: number, y: number, sourceX: number, sourceY: number, flash?: Faction,
   ): void {
     const life = enemyHp(k)
     const loss = Math.min(life, damage)
     if (!loss) return
+    engage()
     if (loss === life && k >= buildings.length && k < objectives.length && tactics?.ward(k - buildings.length)) {
       deflect(x, y, undefined, elevationOf(k))
       return
@@ -788,13 +805,13 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         const spec = settlementSpecs[index]
         record('killed', spec.name)
         recordDeath(g, faction.enemy, index, unitElevation(spec.movement, g.airborne), false)
-        conditions.clear(k)
-        tactics?.fallen(index)
-        guardState!.fallen(index, tick)
-        healingBudget[index] = spec.body.maxHp
+        retireGuard(index)
       }
     }
-    if (!enemyHp(k)) cleared = isVictory({ hp, guards })
+    if (!enemyHp(k) && isVictory({ hp, guards })) {
+      cleared = true
+      alarm?.peace(tick)
+    }
   }
 
   function movingPower(i: number, spec: BattleUnit): Power {
@@ -1020,6 +1037,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   function hit(target: number, attack: Attack, x: number, y: number, boosted: number,
     kind: number | undefined, sourceX: number, sourceY: number, shot?: Arrow,
   ): void {
+    engage()
     const arrow = attack.shape === 'arrow'
     if (target < 0) {
       impact(arrow ? 'arrowArmor' : 'bladeArmor', x, y)
@@ -1219,7 +1237,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     get flightLanding() { return nav.flightLanding },
     get dryLanding() { return nav.dryLanding },
     airborne: targetAirborne,
-    charge: (i, point, tick) => tactics?.charge(i, point, tick),
+    charge: (i, point, tick) => {
+      engage()
+      tactics?.charge(i, point, tick)
+    },
     recoveryBonus: (i, point, tick) => tactics?.recoveryBonus(i, point, tick) ?? 0,
     approach: (x, y, goal, size, range) => {
       const waypoint = attackApproach(x, y, goal, size, range)
@@ -1327,6 +1348,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     const power = spec.powers[choice.index]
     if (choice.start) {
+      if (power.shape !== 'heal') engage()
       const goal = aimAt(choice.target, x, y)!
       units[i + 2] = Math.atan2(goal.y - y, goal.x - x)
       const running = frame === -1 && units[i + 3] >= 0
@@ -1559,6 +1581,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         const opening = units[i + 4] < 0
         let start = spec.id === level.frontline || spec.id === level.ranged ? index % 6 : 0
         if (opening) {
+          if (attack.shape !== 'heal') engage()
           // A retarget can clear the attack frame while the troop is still planted.
           const quick = quickWindup(kind, gap, previousSwing === -1 && units[i + 3] >= 0)
           if (quick || (target >= buildings.length && target < objectives.length
@@ -1710,7 +1733,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
     }
     // Resolve support after damage so demolition on a deployment or repair tick wins.
-    guardState?.deploy(tick, units)
+    if (alarm?.advance(tick, units, count) === 'peace') cleared = isVictory({ hp, guards })
     if (defenses && tick % repairInterval === 0) {
       repairs = defenses.repairBuildings(level, buildings, hp, repairBudget, tick)
       heals = defenses.healGuards(level, hp, guards, restoreDefender, tick)
@@ -1757,6 +1780,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
       castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
+      wartime: alarm?.wartime ?? false, warChangedAt: alarm?.changedAt,
       erasedByBrush, awaitingRaid, sessionId, rests, hp: hp.slice(), wallHp: wallHp.slice(), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: sounds,
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: guardState?.training(tick) ?? [],
       bolts: cleared ? [] : archery?.bolts.slice() ?? [], shells: cleared ? [] : battery?.shells.slice() ?? [], arrows: cleared ? [] : powers.snapshot(),
@@ -1774,7 +1798,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   return { spawn, erase, raid, select, cast, advance, inspect, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap,
     get count() { return count },
-    get touched() { return count > 0 || casualties > 0 || hits > 0 || (!awaitingRaid && isClearing(level)) },
+    get wartime() { return alarm?.wartime ?? false },
+    get warChangedAt() { return alarm?.changedAt },
+    get touched() { return alarm?.wartime || count > 0 || casualties > 0 || hits > 0 || (!awaitingRaid && isClearing(level)) },
     clearErasures() { erasures.length = 0 },
     get cleared() { return cleared },
   }

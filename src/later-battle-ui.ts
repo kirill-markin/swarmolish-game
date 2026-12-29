@@ -1,3 +1,4 @@
+import type { DefensePreview } from './input/brush.ts'
 import { biomeFor } from './content/biomes.ts'
 import { grounds } from './content/ground.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
@@ -23,8 +24,25 @@ export function showTacticalHint(level: Level, frame: GameSnapshot | undefined, 
   return tip
 }
 
-export function trainingBucket(ticks: number | undefined): number | undefined {
-  return ticks !== undefined && ticks > 0 ? Math.ceil(ticks * (stepMs / 1000)) : ticks
+function trainingBucket(frame: GameSnapshot | undefined, reserve: number): number | undefined {
+  const ticks = frame?.training[reserve]
+  if (ticks === undefined || (ticks === 0 && !frame?.guards[reserve]?.hp)) return
+  return ticks > 0 ? Math.ceil(ticks * (stepMs / 1000)) : ticks
+}
+
+export function hoverChanged(current: GameSnapshot, previous: GameSnapshot | undefined, { district, reserve }: DefensePreview) {
+  if (district !== undefined) {
+    const next = current.neighbors?.find(d => d.id === district)?.frame
+    const prior = previous?.neighbors?.find(d => d.id === district)?.frame
+    if (!next || !prior) return next !== prior || current.district === district
+    if (next.hp.some((life, i) => !life && prior.hp[i]) || next.guards.some((g, i) => {
+      const before = prior.guards[i]
+      return Boolean(g.hp) !== Boolean(before?.hp) || (g.hp && (g.x !== before?.x || g.y !== before?.y || !!g.airborne !== !!before?.airborne))
+    })) return true
+    current = next
+    previous = prior
+  }
+  return reserve !== undefined && trainingBucket(current, reserve) !== trainingBucket(previous, reserve)
 }
 
 export function previewDefenses(level: Level, current: GameSnapshot | undefined, x: number, y: number, size: number) {
@@ -36,8 +54,8 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
     const reserve = siteIndex < level.buildings.length ? -1 : level.guards.findIndex(home => home.reserveFor === siteIndex - level.buildings.length)
     if (reserve < 0) return building + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
     const name = defenderUnit(level.guards[reserve].creature, level.race).name
-    const bucket = trainingBucket(current?.training[reserve])
-    const state = bucket === undefined ? 'training' : bucket === -1 ? 'exit blocked'
+    const bucket = trainingBucket(current, reserve)
+    const state = bucket === undefined ? 'idle' : bucket === -1 ? 'exit blocked'
       : bucket === 0 ? 'deployed' : `${bucket}s left`
     return { action: `${building} · ${name} · ${state}`, reserve }
   }

@@ -222,7 +222,8 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
     if (training && reserve >= 0) {
       const defender = defenderUnit(level.guards[reserve].creature, level.race)
       const ticks = snapshot.training[reserve]
-      const status = ticks === 0 ? 'Deployed' : ticks === -1 ? 'Waiting for a clear exit' : `Training · ${secondsLeft(ticks)} s left`
+      const status = ticks === 0 ? (snapshot.guards[reserve].hp ? 'Deployed' : 'Idle')
+        : ticks === -1 ? 'Waiting for a clear exit' : `Training · ${secondsLeft(ticks)} s left`
       rows.push(['Recruit', defender.name], ['Training time', interval(training)], ['Production', status],
         ['Replacement', 'Trains one replacement after a loss. A deployed defender fights on if this site falls.'])
     }

@@ -148,7 +148,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let shields = new Uint8Array(targets.length)
   // Only troops targeted by a creature need a handle across dense slot swaps.
   let handles = new Int32Array(targets.length)
-  const idlePosts = new Map<number, Point>()
+  const idlePosts = new Map<number, Point & { walk: ReturnType<typeof idleWalk> }>()
   let troopIds = new Int32Array(targets.length)
   const tracked = new Map<number, number>()
   let nextHandle = noTarget
@@ -388,6 +388,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function clearObjectives(x: number, y: number, size: number, self: GuardSnapshot | null, layer?: 'air'): boolean {
+    if (cleared) return true
     for (let k = 0; k < objectives.length; k++) {
       const enemy = objectives[k]
       if (self === enemy || !enemyHp(k)) continue
@@ -1326,31 +1327,41 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return false
   }
 
-  function wander(i: number, id: number, x: number, y: number, size: number) {
+  function idle(i: number, x: number, y: number, size: number) {
+    units[i + 4] = -1
+    const phase = units[i + 3]
+    if (phase >= 0) units[i + 3] = -tick
+    if (airborne.has(i)) {
+      if (!canLand(x, y, size, i)) return
+      airborne.delete(i)
+      landings.delete(i)
+    }
+    const id = troopIds[i / stride]
     let home = idlePosts.get(id)
     if (!home) {
-      home = { x, y }
+      home = { x, y, walk: idleWalk({ x, y }, id, tick) }
       idlePosts.set(id, home)
+    } else {
+      // Stagger retries for resting or blocked troops without slowing an ongoing walk.
+      if (phase < 0 && (tick + id) % 4) return
+      if (tick >= home.walk.until) home.walk = idleWalk(home, id, tick)
     }
-    const goal = idleWalk(home, id, tick)
+    const goal = home.walk
     const step = idleStep(x, y, goal, 1)
-    if (!step) return false
+    if (!step) return
     const nx = Math.fround(step.x), ny = Math.fround(step.y)
-    if (!clearOfEnemies(nx, ny, size, null) || grid.blocker(units, nx, ny, i, size) >= 0) return false
+    if (!clearOfEnemies(nx, ny, size, null) || grid.blocker(units, nx, ny, i, size) >= 0) return
     const dx = goal.x - x, dy = goal.y - y
     const neighbor = grid.blocker(units, nx, ny, i, size + 4)
-    if (neighbor >= 0 && dx * (units[neighbor] - x) + dy * (units[neighbor + 1] - y) > 0) return false
+    if (neighbor >= 0 && dx * (units[neighbor] - x) + dy * (units[neighbor + 1] - y) > 0) return
     grid.move(units, i, nx, ny)
     marchFacing[i / stride] = NaN
     units[i + 2] = Math.atan2(dy, dx)
-    units[i + 3] = (Math.max(0, units[i + 3]) + step.length) % 12
-    return true
+    units[i + 3] = (Math.max(0, phase) + step.length) % 12
   }
 
   function advance(): void {
-    if (cleared) return
     tick++
-    const haste = active('haste') ? 1.5 : 1
     let faded = 0
     while (faded < erasures.length && tick - erasures[faded].tick >= vanishTicks) faded++
     if (faded) erasures.splice(0, faded)
@@ -1381,6 +1392,13 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     let fadedHeals = 0
     while (fadedHeals < unitHeals.length && tick - unitHeals[fadedHeals].tick >= effectTicks) fadedHeals++
     if (fadedHeals) unitHeals.splice(0, fadedHeals)
+    if (cleared) {
+      for (let i = 0; i < count * stride; i += stride) {
+        idle(i, units[i], units[i + 1], specAt(i).body.radius)
+      }
+      return
+    }
+    const haste = active('haste') ? 1.5 : 1
     if (guardState) defenses!.advanceGuards(level, hp, guardState, settlementSpecs, units, grid, guardActions, tick)
     const shells = battery?.advance(tick, hp, units, hurt) ?? 0
     impacts.blast += shells
@@ -1413,10 +1431,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         if (tick + units[i + 4] + 1 < crossingTicks(units[i + 3])) continue
         units[i + 4] = -1
         units[i + 3] = 0
-      }
-      if (previousSwing === -1 && !awaitingRaid && isolated(x, y)) {
-        if (units[i + 3] >= 0) units[i + 3] = -tick
-        continue
       }
       const speedFactor = handles[index] ? suppressed(handles[index]) : 1
       if (!speedFactor) continue
@@ -1489,14 +1503,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       const destination = goal ?? landing
       if (!destination) {
-        if (airborne.has(i) && canLand(x, y, radius, i)) {
-          airborne.delete(i)
-          landings.delete(i)
-        }
-
-        units[i + 4] = -1
-        if (!airborne.has(i) && wander(i, troopIds[index], x, y, radius)) continue
-        if (units[i + 3] >= 0) units[i + 3] = -tick
+        idle(i, x, y, radius)
         continue
       }
       if (idlePosts.size) idlePosts.delete(troopIds[index])
@@ -1708,7 +1715,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
       castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
       erasedByBrush, awaitingRaid, sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: { ...impacts },
-      burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: guardState?.training(tick) ?? [], bolts: archery?.bolts.slice() ?? [], shells: battery?.shells.slice() ?? [], arrows: powers.snapshot(),
+      burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: guardState?.training(tick) ?? [],
+      bolts: cleared ? [] : archery?.bolts.slice() ?? [], shells: cleared ? [] : battery?.shells.slice() ?? [], arrows: cleared ? [] : powers.snapshot(),
       unitSpecs: level.unitSpecs, airborne: [...airborne], unitHeals: unitHeals.slice(),
       siteEffects: tactics?.snapshot(tick, guards),
       damage: damageEvents.slice(), deflections: deflections.slice(), effects: effects.slice(), erasures: erasures.slice(), guards: guardState?.snapshot() ?? [],

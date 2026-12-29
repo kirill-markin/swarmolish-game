@@ -131,9 +131,9 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     const refresh = expanded
     expanded = false
     for (const { id, battle } of active) {
-      if (battle.cleared) continue
+      const wasCleared = battle.cleared
       battle.advance()
-      if (battle.cleared) won.add(id)
+      if (!wasCleared && battle.cleared) won.add(id)
     }
     if (active.length < 2 || active.every(d => d.battle.cleared)) return
     const idle = idleTargets()

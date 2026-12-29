@@ -193,7 +193,6 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
 setInterval(() => {
   if (paused || !horde) return
   summons.tick++
-  if (!region && horde.cleared) return
   if (region) region.advance()
   else {
     stroke?.hold()

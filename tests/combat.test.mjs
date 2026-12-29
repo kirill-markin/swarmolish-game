@@ -17,7 +17,7 @@ import { createHorde } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame } from '../src/rendering/unit-sheet.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
-import { idleWalk, postTicks } from '../src/simulation/idle.ts'
+import { nextActivity } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { healthBarTicks, isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
 
@@ -68,31 +68,42 @@ test('a large summon removes only overlapping allies and a blocked summon remove
   assert.equal(battle.inspect(after.troopIds.at(-1)).tool, unit.greatsword)
 })
 
-test('resting units sit before lying down, stand before walking and react immediately', () => {
+test('resting units finish their poses, sit on the way down and up, and react immediately', () => {
   const power = unitCatalogs.demons.order[0].powers[0]
   const idle = { x: 0, y: 0, attackTick: -1, runPhase: -1, idleTicks: 0 }
-  assert.equal(unitAnimationFrame(idle, power), 8)
-  for (const duration of [postTicks, undefined]) {
-    const seen = new Set()
-    for (let id = 1; id <= 24; id++) {
-      let last = 8
-      for (let tick = 0; tick < 500; tick++) {
-        const pose = relaxedFrame(id, tick, tick, 8, duration)
-        seen.add(pose)
-        if (pose === lyingFrame && last !== pose) {
-          assert.equal(last, seatedFrame)
-          for (const changed of [{ runPhase: 3 }, { attackTick: 0 }]) {
-            const action = unitAnimationFrame({ ...idle, ...changed }, power)
-            assert.ok(action < 8)
-            assert.equal(relaxedFrame(id, tick, tick, action, duration), action)
-          }
-        }
-        if (idleWalk(idle, id, tick, duration).until === tick + 1) assert.equal(pose, 8)
-        last = pose
+  const battle = createHorde({ ...firstBattle(42), playerRace: 'demons' }, 1)
+  for (let i = 0; i < 12; i++) battle.spawn({ x: (i - 6) * 9, y: 0 })
+  let frame = battle.snapshot()
+  const histories = Array.from(frame.troopIds, () => [])
+  const seen = new Set()
+  for (let tick = 1; tick <= 1800; tick++) {
+    battle.advance()
+    frame = battle.snapshot(frame.data.buffer)
+    for (const [k, history] of histories.entries()) {
+      const phase = frame.data[k * stride + 3]
+      const pose = relaxedFrame(phase < 0 ? 8 : 0, frame.rests[k])
+      const last = history.at(-1)
+      if (last?.pose === pose) continue
+      if (pose === lyingFrame) assert.equal(last.pose, seatedFrame)
+      if (pose === 0 && last) assert.equal(last.pose, 8)
+      if (last?.pose === lyingFrame) {
+        assert.equal(pose, seatedFrame)
+        assert.ok(tick - last.tick >= 210 && tick - last.tick <= 360)
+      }
+      if (last?.pose === seatedFrame) {
+        const transition = pose === lyingFrame || history.at(-2)?.pose === lyingFrame
+        assert.ok(tick - last.tick >= (transition ? 45 : 120))
+      }
+      history.push({ pose, tick })
+      seen.add(pose)
+      for (const changed of [{ runPhase: 3 }, { attackTick: 0 }]) {
+        const action = unitAnimationFrame({ ...idle, ...changed }, power)
+        assert.ok(action < 8)
+        assert.equal(relaxedFrame(action, frame.rests[k]), action)
       }
     }
-    assert.deepEqual(seen, new Set([8, seatedFrame, lyingFrame]))
   }
+  assert.deepEqual(seen, new Set([0, 8, seatedFrame, lyingFrame]))
 })
 
 test('the fastest ground runner on a road shows every stride in order for at least three ticks', () => {
@@ -398,14 +409,23 @@ test('crowded Peasants hold their facing when an idle walk is blocked', () => {
   const level = { ...firstBattle(42), number: 2 }
   const battle = createHorde(level, 1)
   let previous = battle.snapshot()
+  const activities = []
   const blockedUntil = level.guards.map(() => 0)
   let resumed = false
-  for (let tick = 1; tick <= 180; tick++) {
+  for (let tick = 1; tick <= 600; tick++) {
     battle.advance()
     const current = battle.snapshot()
     for (const [k, g] of current.guards.entries()) {
       const last = previous.guards[k]
-      const goal = idleWalk(level.guards[k], k + 1, tick, postTicks)
+      if (!activities[k] || tick >= activities[k].until) {
+        activities[k] = nextActivity(level.guards[k], last, k + 1, tick, activities[k], 'guard')
+      }
+      const { walk: goal, start } = activities[k]
+      if (!goal || tick < start) {
+        assert.equal(g.runPhase, -1)
+        assert.equal(g.facing, last.facing)
+        continue
+      }
       const dx = goal.x - last.x, dy = goal.y - last.y
       if (g.runPhase < 0) {
         assert.equal(g.facing, last.facing)

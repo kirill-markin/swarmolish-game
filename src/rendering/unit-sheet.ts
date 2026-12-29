@@ -1,5 +1,5 @@
 import type { GuardSnapshot } from '../world.ts'
-import { restPose } from '../simulation/idle.ts'
+import { rest } from '../simulation/idle.ts'
 import { projection } from '../world-core.ts'
 import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { portraitSize } from './portrait-size.ts'
@@ -76,10 +76,9 @@ export function unitAttackFrame(power: Power, tick: number) {
   return age < 3 ? 6 : age < 7 ? 7 : 0
 }
 
-export function relaxedFrame(id: number, tick: number, still: number, frame: number, duration?: number): number {
+export function relaxedFrame(frame: number, pose: number | undefined): number {
   if (frame < 8) return frame
-  const rest = restPose(id, tick, still, duration)
-  return rest === 'lie' ? lyingFrame : rest === 'sit' ? seatedFrame : frame
+  return pose === rest.lie ? lyingFrame : pose === rest.sit ? seatedFrame : frame
 }
 
 export function unitAnimationFrame(

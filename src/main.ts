@@ -14,8 +14,8 @@ import { drawHint, eraserHint, onboardingHint, type Hint } from './battle-object
 import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import type { HandbookSubject } from './handbook.ts'
 import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
-import { lessonPhase, onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
-import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
+import { battleLessons, lessonPhase, onboardingControls, saveOnboardings, type Lesson } from './onboarding.ts'
+import { demoTroops, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
 import { armyPicker, bindHotbar, eraserIcon } from './input/hotbar.ts'
@@ -170,7 +170,7 @@ let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, freezeBattle)
+  map = bindCampaign(kingdom.capital, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, lesson.completeActive, send, stats, syncBattlePause, freezeBattle)
   map.setControls(controls)
   refreshDebug = setupDebug(map)
   return map
@@ -221,7 +221,7 @@ const menuScreen = lazy('game menu', async () => {
     picker.close()
     training.close()
     changeArmy(race === 'demons' ? 'humans' : 'demons')
-  }, eraseProgress, () => pending, setLesson)
+  }, eraseProgress, () => lesson.pending, setLesson)
 })
 const training = document.querySelector<HTMLDialogElement>('#training')!
 const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
@@ -253,16 +253,25 @@ let race: Race = progress.race ?? 'demons'
 let army: ReturnType<typeof armyFor>
 let battleScenery: ImageBitmap
 let selected: Tool | undefined
-let pending = restoreOnboardings(progress)
-let lineDrawn = false
-let drawnTroops = 0
-let erasedTroops = 0
-let eraserReady = false
 let returnToDrawing = false
+const snapshots = battleSnapshots(stats, {
+  session: () => sessionId, hold: data => simulation.hold(data), present,
+  lessons: (frame, erased) => lesson.receive(frame, erased),
+  record: data => field!.record(data, checkpointSite?.id), victory: () => capture(site),
+})
+const lesson = battleLessons(progress, snapshots, {
+  controls: () => transition ? undefined : controls,
+  strays: () => queuedStroke || battleBlocked() ? undefined : map?.strays.troops ?? [],
+  nearby: frame => nearby?.id === (frame.district ?? site.id),
+  owned: frame => owned.has(frame.district ?? site.id),
+  onEraseGoal: () => { returnToDrawing = selected === 'eraser' },
+  showObjectives, showCompletion, updateOnboarding,
+  save: () => saveProgress(checkpointSite),
+})
 
 let debugTravel = false
 function lessonControls() {
-  const next = onboardingControls(pending, owned.size, upgradePoints, eraserReady)
+  const next = onboardingControls(lesson.pending, owned.size, upgradePoints, lesson.eraserReady)
   return debugTravel ? { ...next, confined: false, attack: true, zoom: true, pan: true } : next
 }
 
@@ -278,7 +287,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
 }, () => stop(), tool => openHandbook(isSpell(tool) ? { kind: 'spell', spell: tool } : { kind: 'tool', tool }), spell => {
   syncBattlePause()
   if (!battleBlocked()) send({ type: 'cast', spell })
-}, () => completeLesson('switch'))
+}, () => lesson.completeActive('switch'))
 
 let level: Level
 let requested: AbortController | undefined
@@ -309,11 +318,6 @@ let screenView: View
 const earlyWheels: WheelEvent[] = []
 
 let transition: { elapsed: number, last: number } | undefined
-
-function finishStep(key: Lesson) {
-  pending = { ...pending, [key]: false }
-  snapshots.afterInspection(() => showCompletion(key))
-}
 
 function showCompletion(key: Lesson) {
   if (controls.step !== key || transition) return updateOnboarding()
@@ -350,14 +354,14 @@ function advanceLesson(time: number) {
 
 function updateOnboarding() {
   if (transition) return
-  if (!pending.erase || pending.draw) eraserReady = false
+  if (!lesson.pending.erase || lesson.pending.draw) lesson.eraserReady = false
   const next = lessonControls()
   if (controls.attack !== next.attack) stop()
   controls = next
   upgrades.disabled = !controls.upgrade
   if (upgrades.disabled && training.open) training.close()
   map?.setControls(controls)
-  hotbar.allowTools({ switch: controls.switch, erase: !pending.erase || eraserReady })
+  hotbar.allowTools({ switch: controls.switch, erase: !lesson.pending.erase || lesson.eraserReady })
   if (level) showObjectives()
   startRaid()
 }
@@ -373,7 +377,7 @@ let raidReady = false
 let raidSent = false
 
 function startRaid() {
-  if (raidSent || workerPaused || pending.draw || pending.erase || transition || campaign.hidden) return
+  if (raidSent || workerPaused || lesson.pending.draw || lesson.pending.erase || transition || campaign.hidden) return
   if (field?.connected) {
     if (!field.frame(current, 0)?.awaitingRaid) return
   } else if (!raidReady || !current?.awaitingRaid) return
@@ -393,62 +397,14 @@ function prepareRaid() {
   }).catch(reason => report(reason, prepareRaid))
 }
 
-function countErased(count: number) {
-  if (transition || !pending.erase || controls.step !== 'erase' || !eraserReady || !count) return
-  erasedTroops = Math.min(eraseGoal, erasedTroops + count)
-  snapshots.afterInspection(showObjectives)
-  if (erasedTroops < eraseGoal) return
-  returnToDrawing = selected === 'eraser'
-  completeLesson('erase')
-}
-
-// Transfers can reach the worker before the frozen open-country pose is removed.
-let inspectionStrays: Set<number> | undefined
-
-function checkLessons(frame: GameSnapshot) {
-  if (transition) return
-  const id = frame.district ?? site.id
-  let count = frame.count
-  if (inspectionStrays) {
-    for (const joined of frame.joined ?? []) inspectionStrays.delete(joined)
-    count += inspectionStrays.size
-  } else {
-    if (queuedStroke || battleBlocked()) return
-    for (const troop of map?.strays.troops ?? []) if (troop.erased === undefined) count++
-  }
-  if (nearby?.id !== id) return
-  if (pending.draw) {
-    if (count !== drawnTroops) {
-      drawnTroops = count
-      snapshots.afterInspection(showObjectives)
-    }
-    if (lineDrawn && count >= drawGoal) {
-      eraserReady = pending.erase && controls.attack && !owned.has(id)
-      return completeLesson('draw')
-    }
-  }
-  if (snapshots.frozen) return
-  const ready = !pending.draw && pending.erase && controls.attack && count > 0 && !owned.has(id)
-  if (ready !== eraserReady) {
-    eraserReady = ready
-    updateOnboarding()
-  }
-}
-
 function setLesson(key: Lesson, enabled: boolean) {
-  if (pending[key] === enabled) return
+  if (lesson.pending[key] === enabled) return
   transition = undefined
   hint.classList.remove('exiting', 'checked')
-  if (key === 'erase') erasedTroops = 0
-  if (key === 'draw') lineDrawn = false
-  pending = { ...pending, [key]: enabled }
+  if (key === 'erase') lesson.erased = 0
+  if (key === 'draw') lesson.lineDrawn = false
+  lesson.pending = { ...lesson.pending, [key]: enabled }
   updateOnboarding()
-  saveProgress(checkpointSite)
-}
-
-function completeLesson(key: Lesson) {
-  if (transition || controls.step !== key) return
-  finishStep(key)
   saveProgress(checkpointSite)
 }
 
@@ -507,23 +463,9 @@ function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSna
   return battleUi?.previewDefenses(level, current, x, y, size) ?? ''
 }
 
-const snapshots = battleSnapshots(stats, {
-  session: () => sessionId, hold: data => simulation.hold(data), present,
-  lessons(data, erased) {
-    countErased(erased)
-    if (pending.draw) checkLessons(data)
-  },
-  record: data => field!.record(data, checkpointSite?.id), victory: () => capture(site),
-})
 let preserveErasures = false
 function freezeBattle() {
-  inspectionStrays = pending.draw && !queuedStroke && !battleBlocked()
-    ? new Set(map?.strays.troops.filter(t => t.erased === undefined).map(t => t.id)) : undefined
-  const resume = snapshots.freeze()
-  if (inspectionStrays) {
-    snapshots.afterInspection(() => { inspectionStrays = undefined })
-    if (current) checkLessons(current)
-  }
+  const resume = lesson.freeze(current)
   preserveErasures = true
   if (transition) transition.last = 0
   hotbar.cancelDrag()
@@ -644,13 +586,13 @@ function brushCommand(cmd: BrushCommand) {
   }
   if (!inside || selected === 'eraser') {
     const erased = map?.strays.sample({ type: point.type, ...world }, selected)
-    if (erased) countErased(erased)
+    if (erased) lesson.countErased(erased)
   }
 }
 
 const { stop, setTool, refresh, moved, hoveredDefense } = bindBrush(canvas,
   () => battleBlocked() || !current,
-  () => screenView, preview, footprint, brushCommand, () => { lineDrawn = true })
+  () => screenView, preview, footprint, brushCommand, () => { lesson.lineDrawn = true })
 canvas.addEventListener('wheel', event => {
   if (!campaign.hidden) return
   event.preventDefault()
@@ -803,13 +745,14 @@ function showObjectives() {
   if (transition && lessonPhase(transition.elapsed) !== 'reveal') return
   const step = (transition ? lessonControls() : controls).step
   const drawing = step === 'draw' && selected !== undefined && selected !== 'eraser'
+  const { pending } = lesson
   const guideBack = returnToDrawing && controls.attack && playing && !pending.erase
   const raid = isClearing(level) && !owned.has(site.id)
   const tip: Hint = guideBack ? { action: 'Defeat the Peasants', detail: 'Select a soldier and draw reinforcements' }
     : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: 'Draw soldiers to erase', detail: 'Drag across open ground' }
     : raid && !pending.draw && !pending.erase && playing && (!step || step === 'capture') ? { action: 'Defeat the Peasants', detail: 'Draw reinforcements to help your troops' }
     : step ? onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',
-      points: upgradePoints, units: army.roster.length, drawn: drawnTroops, erased: erasedTroops })
+      points: upgradePoints, units: army.roster.length, drawn: lesson.drawn, erased: lesson.erased })
     : selected === 'eraser' ? eraserHint
     : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
   hint.hidden = !step && selected === undefined
@@ -928,10 +871,10 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
     sizeField()
     screenView = map!.relative(site)
   }
-  lineDrawn = false
-  drawnTroops = 0
-  if (eraserReady) {
-    eraserReady = false
+  lesson.lineDrawn = false
+  lesson.drawn = 0
+  if (lesson.eraserReady) {
+    lesson.eraserReady = false
     updateOnboarding()
   }
   sessionId++
@@ -963,7 +906,7 @@ function saveProgress(battle: Location | null) {
   const arena = checkpoint?.recorded ?? checkpoint?.arena
   const saved = storage.save({
     seed: kingdom.seed, layout: latestLayout, points: upgradePoints, rewards, race,
-    playerColor: progress.playerColor, openingMilestone, hotbar: hotbar.bindings, ...saveOnboardings(pending),
+    playerColor: progress.playerColor, openingMilestone, hotbar: hotbar.bindings, ...saveOnboardings(lesson.pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
   }, !battle && unavailableArena ? 'retain' : arena).then(() => {
@@ -1061,7 +1004,7 @@ async function train() {
     openingMilestone = milestone
     upgradePoints = balance
     training.classList.remove('teaching')
-    finishStep('upgrade')
+    lesson.finishStep('upgrade')
     showPoints()
     changeArmy(faction)
   })
@@ -1074,8 +1017,8 @@ function capture(site: Location) {
   const recruit = siegeRecruit(plans[race].catalog, owned.size + 1, rewards)
   owned.set(site.id, site)
   upgradePoints += points
-  eraserReady = returnToDrawing = false
-  finishStep('capture')
+  lesson.eraserReady = returnToDrawing = false
+  lesson.finishStep('capture')
   if (recruit) {
     rewards = [...rewards, recruit]
     if (openingMilestone === openingMilestones.factionLocked) openingMilestone = openingMilestones.expeditionAvailable
@@ -1254,7 +1197,7 @@ function render(time: number) {
     void audio.preload().catch(warnInAdvance)
   }
   advanceLesson(time)
-  if (current && (pending.draw || pending.erase)) checkLessons(current)
+  if (current && (lesson.pending.draw || lesson.pending.erase)) lesson.check(current)
   map?.strays.advance(time, battleBlocked())
   const troops = map?.strays.troops
   if (showingCountry !== !!troops?.length) {
@@ -1310,7 +1253,7 @@ function openWorld() {
 
 showPoints()
 updateOnboarding()
-hint.hidden = !pending.draw
+hint.hidden = !lesson.pending.draw
 startSimulation()
 void restoreBattle(site, storage?.arena, race)
 requestAnimationFrame(render)

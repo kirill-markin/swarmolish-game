@@ -1,9 +1,15 @@
-import { recruitAt, type OutpostSpec } from '../content/buildings.ts'
+import { citySections, crossesCityWall } from '../city-wall.ts'
+import { baseDamage } from '../content/creatures.ts'
+import { materialAt } from '../content/materials.ts'
+import { buildingCatalogs, recruitAt, supportRange, type OutpostSpec } from '../content/buildings.ts'
 import { extent, protectedGround, fortGeometry, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
 import { guardReceivesSupport, inSupportRange } from '../simulation/support.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { projection, radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { materialHp, settle } from './level-recipe.ts'
+import type { SettlementLot } from './settlement-lots.ts'
+import type { settlementPlan } from './settlement-plan.ts'
 import { postRadius, recruitPost } from './recruits.ts'
 
 const grid = 16
@@ -101,4 +107,95 @@ export function outskirts(level: Level, sites: readonly (readonly OutpostSpec[])
     }
   }
   return { towers, guards }
+}
+
+export function streetPosts(plan: ReturnType<typeof settlementPlan>,
+  defenders: readonly Pick<GuardHome, 'creature' | 'tuning'>[]): GuardHome[] {
+  const { streets, plaza, fort, cityWall, keep } = plan
+  const homes: GuardHome[] = []
+  const walls = cityWall ? citySections(cityWall) : []
+  const moat = fort && moatGeometry(fort, keep)
+  const candidates = [plaza, ...streets.flatMap(({ a, b }) => {
+    const steps = Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 16)
+    return Array.from({ length: steps }, (_, i) => ({ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }))
+  })]
+  for (const defender of defenders) {
+    const size = postRadius(defender.creature)
+    const p = candidates.find(p => Math.hypot(p.x, p.y) >= 43 + size + 4
+      && (!fort || Math.hypot(p.x - fort.gate.x, p.y - fort.gate.y) > 85)
+      && !homes.some(home => Math.hypot(p.x - home.x, p.y - home.y) < 36)
+      && !plan.lots.some(lot => Math.hypot(p.x - lot.x, p.y - lot.y) < lot.radius + size + 2)
+      && !crossesCityWall(walls, p, p, size + 6)
+      && !fort?.walls.some(w => overlaps(w, p.x, p.y, size + 6, fortGeometry(fort)))
+      && !(moat && overlapsWater(moat, p.x, p.y, size + 6)))
+    if (!p) throw new RangeError('No clear defender post on a settlement street')
+    homes.push({ ...p, ...defender })
+  }
+  return homes
+}
+
+export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number): Level {
+  const { race, number, cityWall } = level
+  const { strongholds, outposts } = buildingCatalogs[race]
+  const walls = cityWall ? citySections(cityWall) : []
+  const buildings = [...level.buildings]
+  const guards = [...level.guards]
+  const towers: Tower[] = []
+  const reserveTicks: number[] = []
+  const map = { ...level, buildings, towers, guards, reserveTicks }
+  const available = new Set(lots)
+  for (const spec of choices) {
+    const material = materialAt(spec.materialSchedule, tier)
+    const producing = recruitAt(spec, number, race) !== undefined
+    const candidates = [...available].filter(lot => lot.radius >= spec.radius)
+    if (spec.plot) candidates.sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))
+    else candidates.sort((a, b) => Number(a.suburb) - Number(b.suburb) || a.radius - b.radius)
+    for (const lot of candidates) {
+      const { x, y } = lot
+      const tower = { x, y, buildingId: spec.contentId, material, garrison: spec.garrison,
+        maxHp: materialHp(spec.maxHp / baseDamage, material) }
+      if (!hasSupportTarget(map, tower, spec, undefined)) continue
+      // Check future neighbors too. A vacant parcel can still become a house after this placement.
+      const reserve = producing ? recruitPost(map, tower, towers.length, (exit, home, size) =>
+        !crossesCityWall(walls, exit, home, size + 2)
+        && !lots.some(other => other !== lot && distanceToSegmentSquared(other, exit, home) < (other.radius + size + 4) ** 2)
+        && !guards.some(g => g.reserveFor !== undefined && distanceToSegmentSquared(
+          recruitDoor(race, towers[g.reserveFor], postRadius(g.creature)), exit, home) < (postRadius(g.creature) + size + 4) ** 2)
+      ) : undefined
+      if (producing && !reserve) continue
+      if (reserve) guards.push(reserve)
+      towers.push(tower)
+      reserveTicks.push(reserve ? spec.recruit!.ticks : 0)
+      available.delete(lot)
+      break
+    }
+  }
+
+  const landmark = [...available].find(lot => !lot.suburb && lot.radius >= strongholds.manor[0].radius)
+  if (landmark && number >= 5) {
+    const abbey = strongholds.abbey[0]
+    const shrine = abbey && landmark.radius >= abbey.radius && guards.some(g => g.reserveFor === undefined
+      && Math.hypot(landmark.x - g.x, landmark.y - g.y) <= supportRange)
+    const spec = shrine ? abbey : strongholds.manor[0]
+    buildings.push(settle({ ...landmark, hits: 240 }, spec, tier, level, [spec]))
+    available.delete(landmark)
+  }
+
+  // Only the difficulty budget buys garrisons and recruits. Every other home is still an objective.
+  const house = outposts.house?.[0]
+  if (!house) throw new RangeError(`Missing residential building for ${race}`)
+  const hut = strongholds.hut[0]
+  for (const lot of available) {
+    const { x, y } = lot
+    if (lot.radius >= hut.radius) {
+      const building = settle({ x, y, hits: 100 }, hut, tier, level, [hut])
+      buildings.push({ ...building, garrison: undefined })
+    } else {
+      if (house.radius > lot.radius) throw new RangeError(`House exceeds lot radius in district ${level.seed}`)
+      const material = materialAt(house.materialSchedule, tier)
+      towers.push({ x, y, buildingId: house.contentId, material, maxHp: materialHp(30, material), garrison: undefined })
+      reserveTicks.push(0)
+    }
+  }
+  return map
 }

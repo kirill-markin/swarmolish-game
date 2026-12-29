@@ -1,13 +1,14 @@
 import { ground as terrainId } from '../content/ground.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { moatGeometry, overlapsWater } from '../fort.ts'
-import { defenses } from './level.ts'
+import { citySections } from '../city-wall.ts'
+import { campaignDefenses } from './level.ts'
+import { settlementEdge, settlementPlan } from './settlement-plan.ts'
+import { clipSettlementRoads } from './settlement-roads.ts'
 import { firstBattle, worldVersion } from './opening-level.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
-import { random } from '../random.ts'
-import { cellAt, center, tile, walkable, type DistrictMoat, type Ground } from '../terrain.ts'
-import { projection, pursuitRadius, siteSpec, type Level, type Point } from '../world.ts'
-import { battleRoads } from './battle-roads.ts'
+import { cellAt, center, obstruction, pathWidth, tile, walkable, type DistrictMoat, type Ground, type Terrain } from '../terrain.ts'
+import { projection, pursuitRadius, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroundLot } from './world-trees.ts'
 import { gridIndex, roadSamples, segmentDepth, segmentIndex, type Segment } from './world-grid.ts'
 import { districtWater } from './world-relief.ts'
@@ -62,105 +63,217 @@ function districtCells(world: GeneratedWorld, site: WorldSite, bounds: Bounds, l
   return cells
 }
 
-type DistrictLayout = Pick<Level, 'fort' | 'buildings' | 'biome'>
-export type RecordedDistrict = DistrictLayout & { id: number }
+export type RecordedDistrict = Level & { id: number, terrain: Terrain }
 
-function districtMoat({ fort, buildings }: DistrictLayout) {
+function districtMoat({ fort, buildings }: Level) {
   return fort && moatGeometry(fort, buildings[fort.keep])
 }
 
-const fortClearing = 194
+function inside({ width, height }: Bounds, p: Point) {
+  return Math.abs(p.x) <= width / 2 && Math.abs(p.y) <= height / 2
+}
+
+function districtLots(site: WorldSite, level: Level) {
+  const { buildings, towers, guards, fort, cityWall } = level
+  const lot = (p: Point, radius: number) => ({ x: p.x + site.x, y: p.y + site.y, radius })
+  const lots = [...buildings, ...towers].map((p, i) => lot(p, siteFootprint(p, siteSpec(level, i)).radius + 18))
+  for (const guard of guards) lots.push(lot(guard, 36))
+  if (fort) lots.push(lot(buildings[fort.keep], 194))
+  if (cityWall) {
+    for (const section of citySections(cityWall)) lots.push(lot(section, 24))
+  }
+  return lots
+}
+
+function districtSource(world: GeneratedWorld, site: WorldSite, recorded: RecordedDistrict | undefined) {
+  if (recorded?.id === site.id) return { level: recorded, streets: recorded.terrain.streets, occupied: [] }
+  const plan = settlementPlan(world, site)
+  return { ...campaignDefenses(site, plan), streets: plan.streets }
+}
+
+function districtLayout(world: GeneratedWorld, site: WorldSite, recorded: RecordedDistrict | undefined) {
+  const toWorld = (p: Point) => ({ x: p.x + site.x, y: p.y + site.y })
+  const { level, occupied, streets } = districtSource(world, site, recorded)
+  const avenues: Segment[] = [], lanes: Segment[] = []
+  for (const { a, b, radius, kind } of streets ?? []) {
+    const route = kind === 'lane' ? lanes : avenues
+    route.push({ a: toWorld(a), b: toWorld(b), radius })
+  }
+  // The keep faces the plaza. Connect only occupied parcels, stopping at their setbacks.
+  for (const lot of occupied) {
+    const dx = lot.frontage.x - lot.x, dy = lot.frontage.y - lot.y
+    const t = (lot.radius + pathWidth) / Math.hypot(dx, dy)
+    const door = { x: lot.x + dx * t, y: lot.y + dy * t }
+    lanes.push({ a: toWorld(lot.frontage), b: toWorld(door), radius: pathWidth })
+  }
+  // Older checkpoints have only samples. Door paths also have no street segment.
+  const paths = [...avenues, ...lanes]
+  if (level.terrain) {
+    const { trail, paths: local } = level.terrain
+    for (const point of [...(streets ? [] : trail), ...(local ?? [])]) {
+      if (!inside(level, point)) continue
+      const a = toWorld(point)
+      paths.push({ a, b: a, radius: pathWidth })
+    }
+  }
+  return { level, avenues, lanes, paths, lots: districtLots(site, level), site, streets }
+}
+
+type District = ReturnType<typeof districtLayout>
+
+function districtReach(site: WorldSite, recorded: RecordedDistrict | undefined) {
+  return site.id === recorded?.id ? Math.max(recorded.width, recorded.height) / 2 + 256 : 900
+}
 
 export function openCountryGround(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {
-  const nearby = segmentIndex(world.sites.map(a => ({ a, b: a, radius: 640 })), 0)
-  const cache = new Map<number, ReturnType<typeof moatGeometry>>()
+  const nearby = segmentIndex(world.sites.map(a => ({ a, b: a, radius: districtReach(a, recorded) })), 0)
+  const cache = new Map<number, District>()
+  function nearbyDistrict(site: WorldSite) {
+    const cached = cache.get(site.id)
+    if (cached) return cached
+    const district = districtLayout(world, site, recorded)
+    if (cache.size >= 24) cache.delete(cache.keys().next().value!)
+    cache.set(site.id, district)
+    return district
+  }
   return (x: number, y: number, radius: number) => {
     if (gridIndex(x, y) < 0) return false
+    const districts: District[] = []
+    let boundary: WorldSite | undefined
+    for (const { a: site } of nearby(x, y)) {
+      if (!site.id && site.id !== recorded?.id) continue
+      const district = nearbyDistrict(site)
+      const moat = districtMoat(district.level)
+      if (moat && overlapsWater(moat, x - site.x, y - site.y, radius)) return false
+      if (recorded?.id === site.id) {
+        const dx = Math.abs(x - site.x) - recorded.width / 2, dy = Math.abs(y - site.y) - recorded.height / 2
+        if (dx <= -radius && dy <= -radius) return obstruction(recorded, x - site.x, y - site.y, radius) === undefined
+        if (dx < radius && dy < radius) boundary = site
+      }
+      districts.push(district)
+    }
+    const lots = districts.flatMap(d => d.lots)
+    const paths = districts.flatMap(d => d.paths)
+    if (boundary && recorded) {
+      // A footprint straddling the old edge must check cells from both grids.
+      const cx = Math.round(x / tile) * tile, cy = Math.round(y / tile) * tile
+      const side = 2 * tile * Math.ceil(radius / tile + .5)
+      const bounds = { width: side, height: side }
+      const cells = districtCells(world, { ...boundary, x: cx, y: cy }, bounds, lots, paths)
+      overlayCells(bounds, cells, recorded, recorded.terrain, boundary.x - cx, boundary.y - cy)
+      const probe = { ...recorded, ...bounds, terrain: { cells, trail: [] } }
+      return obstruction(probe, x - cx, y - cy, radius) === undefined
+    }
     const wet = world.water.wetness(x, y, world.relief.elevation(x, y))
     if (world.bridgeAt(x, y) < radius && (wet > -radius ||
       world.fire(x, y, world.relief.inferno(x, y), wet) >= -radius || world.rockAt(x, y, radius))) return false
-    const lots: GroundLot[] = []
-    for (const { a: site } of nearby(x, y)) {
-      if (!site.id && recorded?.id !== site.id) continue
-      if (!cache.has(site.id)) {
-        const level = recorded?.id === site.id ? recorded : defenses(site.seed, site.difficulty, site)
-        cache.set(site.id, districtMoat(level))
-      }
-      const moat = cache.get(site.id)
-      if (!moat) continue
-      if (overlapsWater(moat, x - site.x, y - site.y, radius)) return false
-      lots.push({ x: site.x + moat.center.x, y: site.y + moat.center.y, radius: fortClearing })
-    }
     const margin = groveSpacing + radius
     return !worldTrees(world, x - margin, y - margin, x + margin, y + margin,
-      lots, () => -Infinity, groveSpacing, worldVersion).some(({ base }) => {
+      lots, (x, y) => segmentDepth(x, y, paths), groveSpacing, worldVersion).some(({ base }) => {
         const left = base.x - tile / 2, top = base.y - tile / 2
         return x + radius > left && x - radius < left + base.size && y + radius > top && y - radius < top + base.size
       })
   }
 }
 
-// Extend only the live movement grid. Keep the recorded district intact, including older layouts.
-export function approachGround(world: GeneratedWorld, site: WorldSite, arena: BattleGround, recorded?: RecordedDistrict): BattleGround {
-  const width = arena.width + 2 * pursuitRadius, height = arena.height + 2 * pursuitRadius
-  const bounds = { width, height }
+function overlayCells(bounds: Bounds, cells: Ground[], arena: Bounds, original: Terrain, dx: number, dy: number) {
+  const left = Math.max(-bounds.width / 2, dx - arena.width / 2)
+  const right = Math.min(bounds.width / 2, dx + arena.width / 2)
+  const top = Math.max(-bounds.height / 2, dy - arena.height / 2)
+  const bottom = Math.min(bounds.height / 2, dy + arena.height / 2)
+  for (let y = top + tile / 2; y < bottom; y += tile) {
+    for (let x = left + tile / 2; x < right; x += tile) {
+      cells[cellAt(bounds, x, y)] = original.cells[cellAt(arena, x - dx, y - dy)]
+    }
+  }
+}
+
+function districtGeometry(world: GeneratedWorld, site: WorldSite, bounds: Bounds, recorded: RecordedDistrict | undefined,
+  home?: District) {
+  const { width, height } = bounds
   const moats: DistrictMoat[] = []
-  const districts: WorldBattle[] = []
+  const districts: District[] = []
+  let roads = world.nearbyRoads(site.x, site.y, width, height)
+  let saved: { site: WorldSite, level: RecordedDistrict } | undefined
   for (const other of world.sites) {
+    if (!other.id && other.id !== recorded?.id) continue
     const x = other.x - site.x, y = other.y - site.y
-    if (Math.abs(x) >= width / 2 + 900 || Math.abs(y) >= height / 2 + 900) continue
-    const district = worldDistrict(world, other, false)
-    districts.push(district.terrain!.world!)
+    const margin = districtReach(other, recorded)
+    if (Math.abs(x) >= width / 2 + margin || Math.abs(y) >= height / 2 + margin) continue
+    const district = home && other.id === site.id ? home : districtLayout(world, other, recorded)
+    districts.push(district)
+    const { level } = district
+    if (district.streets) roads = clipSettlementRoads(other, settlementEdge(level), roads).roads
     if (other.id === site.id) continue
-    const layout = recorded?.id === other.id ? recorded : district
-    const moat = districtMoat(layout)
+    if (other.id === recorded?.id) saved = { site: other, level: recorded }
+    const moat = districtMoat(level)
     if (!moat) continue
     const { center, geometry } = moat
     const reach = 2 * geometry.outerBank
     if (Math.abs(x + center.x) < width / 2 + reach && Math.abs(y + center.y) < height / 2 + reach) {
-      moats.push({ x, y, moat, liquid: biomeFor(layout.biome).landscape.liquid })
+      moats.push({ x, y, moat, liquid: biomeFor(level.biome).landscape.liquid })
     }
   }
-  const cells = districtCells(world, site, bounds, districts.flatMap(d => d.lots), districts.flatMap(d => d.paths))
-  const original = arena.terrain
-  if (original) {
-    for (let i = 0; i < original.cells.length; i++) {
-      const { x, y } = center(arena, i)
-      cells[cellAt(bounds, x, y)] = original.cells[i]
-    }
-  }
-  const roads = roadSamples(site, bounds, world.nearbyRoads(site.x, site.y, width, height))
-  const trail = [...(original?.trail ?? []), ...roads.filter(p => Math.abs(p.x) > arena.width / 2 || Math.abs(p.y) > arena.height / 2)]
-  return { width, height, terrain: { cells, trail, paths: original?.paths, moats: moats.length ? moats : undefined } }
+  const lots = districts.flatMap(d => d.lots)
+  const paths = districts.flatMap(d => d.paths)
+  return { roads, lots, paths, districts, saved, moats: moats.length ? moats : undefined }
 }
 
-export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true): Level {
-  if (!site.id) return firstBattle(world.seed)
-  const level = defenses(site.seed, site.difficulty, site)
-  const { width, height, buildings, towers, fort, guards } = level
-  const bounds = { width, height }
+function movementTerrain(world: GeneratedWorld, site: WorldSite, bounds: Bounds,
+  geometry: ReturnType<typeof districtGeometry>, arena?: BattleGround) {
+  const { roads, lots, paths, districts, saved, moats } = geometry
+  const cells = districtCells(world, site, bounds, lots, paths)
+  const generated = districts.filter(d => !d.level.terrain)
+  const avenues = generated.flatMap(d => d.avenues)
+  const lanes = generated.flatMap(d => d.lanes)
+  let trail = roadSamples(site, bounds, [...roads, ...avenues])
+  let local = roadSamples(site, bounds, lanes).filter(p => inside(bounds, p))
+
+  // Road aprons can reach another settlement. Only the interior belongs to the source arena.
+  function overlay(source: BattleGround, dx: number, dy: number) {
+    if (!source.terrain) return
+    overlayCells(bounds, cells, source, source.terrain, dx, dy)
+    function samples(network: Point[], original: readonly Point[]) {
+      const result = network.filter(p => Math.abs(p.x - dx) > source.width / 2 || Math.abs(p.y - dy) > source.height / 2)
+      for (const p of original) {
+        if (!inside(source, p)) continue
+        const point = { x: p.x + dx, y: p.y + dy }
+        if (inside(bounds, point)) result.push(point)
+      }
+      return result
+    }
+    trail = samples(trail, source.terrain.trail)
+    local = samples(local, source.terrain.paths ?? [])
+  }
+  if (arena) overlay(arena, 0, 0)
+  if (saved) overlay(saved.level, saved.site.x - site.x, saved.site.y - site.y)
+  return { cells, trail, paths: local, moats }
+}
+
+// Extend only the live movement grid. Keep the recorded district intact, including older layouts.
+export function approachGround(world: GeneratedWorld, site: WorldSite, arena: BattleGround, recorded?: RecordedDistrict): BattleGround {
+  const bounds = { width: arena.width + 2 * pursuitRadius, height: arena.height + 2 * pursuitRadius }
+  const geometry = districtGeometry(world, site, bounds, recorded)
+  return { ...bounds, terrain: movementTerrain(world, site, bounds, geometry, arena) }
+}
+
+export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true, recorded?: RecordedDistrict): Level {
+  if (!site.id && site.id !== recorded?.id) return firstBattle(world.seed)
+  const home = districtLayout(world, site, recorded)
+  const { level, streets } = home
+  const { width, height } = level
   const worldCenter = { x: site.x, y: site.y }
-  const toWorld = (p: Point) => ({ x: p.x + site.x, y: p.y + site.y })
-  const roads = world.nearbyRoads(site.x, site.y, width, height)
   const ridges = world.ridges.filter(ridge => Math.abs(ridge.x - site.x) < width / 2 + ridge.radius + 192
     && Math.abs(ridge.y - site.y) < height / 2 + 320 + ridge.rise / projection + ridge.depth)
-  const lots = [...buildings, ...towers].map((p, i) => ({ ...toWorld(p), radius: siteSpec(level, i).radius + 18 }))
-  for (const guard of guards) lots.push({ ...toWorld(guard), radius: 36 })
-  if (fort) lots.push({ ...toWorld(buildings[fort.keep]), radius: fortClearing })
-  const mainRoads = roadSamples(site, bounds, roads)
-  const junctions = mainRoads.filter(p => Math.hypot(p.x, p.y) < 330)
-  const localRoads = battleRoads(level, [], random(site.seed), junctions)
-  const paths = [...localRoads.trail, ...localRoads.paths].map(p => {
-    const a = toWorld(p)
-    return { a, b: a, radius: 6 }
-  })
-  const cells = districtCells(world, site, bounds, lots, paths)
+  const geometry = districtGeometry(world, site, level, recorded, home)
+  const { roads, lots, paths } = geometry
   const margin = townReach + 256
   const towns = world.sites.filter(s => Math.abs(s.x - site.x) < width / 2 + margin && Math.abs(s.y - site.y) < height / 2 + margin)
   const water = districtWater(world.drainage, site.x, site.y, width, height)
   const shared: WorldBattle = { water, towns, seed: world.seed, origin: worldCenter, environment: site.environment, roads, ridges, lots, paths }
-  const terrain = { cells, trail: [...mainRoads, ...localRoads.trail], paths: localRoads.paths, world: shared }
-  const settled = { ...level, version: worldVersion, terrain }
+  if (level.terrain) return { ...level, terrain: { ...level.terrain, world: shared } }
+  const terrain = { ...movementTerrain(world, site, level, geometry), streets, world: shared }
+  const settled = { ...level, terrain }
   return { ...settled, guards: patrols ? assignPatrols(settled) : level.guards, terrain: { ...terrain, plots: productionPlots(settled) } }
 }
 
@@ -169,7 +282,7 @@ export function cacheDistricts(world: GeneratedWorld) {
   return (site: WorldSite) => {
     let level = cache.get(site.id)
     if (!level) {
-      level = worldDistrict(world, site, false)
+      level = worldDistrict(world, site, false, world.recorded)
       if (cache.size >= 24) cache.delete(cache.keys().next().value!)
       cache.set(site.id, level)
     }

@@ -22,7 +22,7 @@ With the tutorial off, you can capture any settlement first. Each badge shows th
 
 ![Roads lead from West Silverridge in the grasslands to the demon settlements of Emberridge and Fangfall.](docs/screenshots/settlements.png)
 
-Zoom all the way out to see the whole world. When the brushes disappear, damage and movement pause. Troops keep animating. Soldiers without nearby targets wander close to their positions and vanish in sparks when you zoom out. Zoom back in to resume the fight.
+While you can see individual buildings, troops keep moving and fighting, and you can draw reinforcements. When buildings turn into settlement icons, troops and brushes disappear and combat pauses. Isolated troops without nearby targets leave the map. Zoom back in to resume the fight.
 
 ![The full world map shows mountain ranges, grasslands and volcanic regions across a continent and its islands.](docs/screenshots/world-map.png)
 

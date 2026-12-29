@@ -726,7 +726,7 @@ let showingCountry = false
 let sized: Level | undefined
 function sizeField() {
   const { cx, cy } = groundCenter(level)
-  const frame = map && !campaign.hidden && (field?.connected || approaches.has(site.id) || showingCountry) ? map.battleWindow(site) : { cx, cy, w: 2 * cx, h: 2 * cy }
+  const frame = playing && map && !campaign.hidden && (field?.connected || approaches.has(site.id) || showingCountry) ? map.battleWindow(site) : { cx, cy, w: 2 * cx, h: 2 * cy }
   if (drawn && level === sized && frame.cx === view.cx && frame.cy === view.cy && frame.w === view.w && frame.h === view.h && !campaign.hidden) return
   sized = level
   view = frame

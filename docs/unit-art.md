@@ -32,6 +32,8 @@ For the [Human](../art/humans-idle.png) and [Demon](../art/demons-idle.png) shee
 
 Each row uses the same figure index and cell geometry as the action sheet. Columns 1–5 face south, southeast, east, northeast and north. Columns 6–7 sit facing southeast and northeast. Columns 8–9 recline in the same two views. The builder reflects these to cover eight standing and four resting directions. The fallen pose remains separate.
 
+To check proportions, line up the four running frames, standing, sitting and reclining at the same zoom and ground line. Repeat facing southeast and northeast, then compare the other standing views with their runs. Look for changes in head size, shoulder width, gear and mount size. Counting opaque pixels without the shadow helps spot jumps. A folded wing or a tucked leg naturally changes the silhouette. Adjust the [scale for that source drawing](../scripts/idle-scales.ts) as a percentage of its original size. The builder resizes around the sole line before producing the contact shadow at each resolution.
+
 An optional contact check is to lay out one row per unit on grass. Use the southeast passing, stride and impact frames, south and northeast standing, southeast seated, southwest reclining and south fallen. For each [frame](../src/rendering/unit-sheet.ts), draw its shadow strip at the same left edge and `shadowOffset` below the top, then the body. Scale both source rectangles by the sheet resolution. Check the near and far boots, paws, hooves and low body edge at normal and close sizes. A weapon tip can extend lower than the feet. Check that the shadow still joins the body and stays flat where silhouettes overlap.
 
 ## Checking the result

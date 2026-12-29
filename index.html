@@ -95,18 +95,31 @@
         <button id="open-army" class="panel" aria-haspopup="dialog" aria-controls="army-picker" aria-keyshortcuts="B">Army &amp; Skills <kbd>B</kbd></button>
       </div>
       <div id="brush-slots" role="group" aria-label="Hotbar. Drag icons to change shortcuts.">
-        <button class="panel empty" data-slot="1" aria-label="Empty slot 1" aria-keyshortcuts="1" aria-pressed="false"><kbd aria-hidden="true">1</kbd></button>
-        <button class="panel empty" data-slot="2" aria-label="Empty slot 2" aria-keyshortcuts="2" aria-pressed="false"><kbd aria-hidden="true">2</kbd></button>
-        <button class="panel empty" data-slot="3" aria-label="Empty slot 3" aria-keyshortcuts="3" aria-pressed="false"><kbd aria-hidden="true">3</kbd></button>
-        <button class="panel empty" data-slot="4" aria-label="Empty slot 4" aria-keyshortcuts="4" aria-pressed="false"><kbd aria-hidden="true">4</kbd></button>
-        <button class="panel empty" data-slot="5" aria-label="Empty slot 5" aria-keyshortcuts="5" aria-pressed="false"><kbd aria-hidden="true">5</kbd></button>
-        <button class="panel empty" data-slot="6" aria-label="Empty slot 6" aria-keyshortcuts="6" aria-pressed="false"><kbd aria-hidden="true">6</kbd></button>
-        <button class="panel empty" data-slot="7" aria-label="Empty slot 7" aria-keyshortcuts="7" aria-pressed="false"><kbd aria-hidden="true">7</kbd></button>
-        <button class="panel empty" data-slot="8" aria-label="Empty slot 8" aria-keyshortcuts="8" aria-pressed="false"><kbd aria-hidden="true">8</kbd></button>
-        <button class="panel empty" data-slot="9" aria-label="Empty slot 9" aria-keyshortcuts="9" aria-pressed="false"><kbd aria-hidden="true">9</kbd></button>
-        <button class="panel empty" data-slot="0" aria-label="Empty slot 0" aria-keyshortcuts="0" aria-pressed="false"><kbd aria-hidden="true">0</kbd></button>
-        <button class="panel empty" data-slot="Q" aria-label="Empty slot Q" aria-keyshortcuts="Q" aria-pressed="false"><kbd aria-hidden="true">Q</kbd></button>
-        <button class="panel empty" data-slot="E" aria-label="Empty slot E" aria-keyshortcuts="E" aria-pressed="false"><kbd aria-hidden="true">E</kbd></button>
+        <div>
+          <button class="panel" data-slot="1"></button>
+          <button class="panel" data-slot="2"></button>
+          <button class="panel" data-slot="3"></button>
+          <button class="panel" data-slot="4"></button>
+          <button class="panel" data-slot="5"></button>
+        </div>
+        <div>
+          <button class="panel" data-slot="Q"></button>
+          <span class="panel" data-pan="KeyW" aria-hidden="true"><kbd>W</kbd>↑</span>
+          <button class="panel" data-slot="E"></button>
+          <button class="panel" data-slot="R"></button>
+        </div>
+        <div>
+          <span class="panel" data-pan="KeyA" aria-hidden="true"><kbd>A</kbd>←</span>
+          <span class="panel" data-pan="KeyS" aria-hidden="true"><kbd>S</kbd>↓</span>
+          <span class="panel" data-pan="KeyD" aria-hidden="true"><kbd>D</kbd>→</span>
+          <button class="panel" data-slot="F"></button>
+        </div>
+        <div>
+          <button class="panel" data-slot="Z"></button>
+          <button class="panel" data-slot="X"></button>
+          <button class="panel" data-slot="C"></button>
+          <button class="panel" data-slot="V"></button>
+        </div>
       </div>
     </div>
     <dialog id="army-picker" aria-labelledby="army-title" closedby="any">

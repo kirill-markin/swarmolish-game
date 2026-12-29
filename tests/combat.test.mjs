@@ -10,6 +10,23 @@ import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { isVictory, stride } from '../src/world.ts'
 
+test('a lone Imp attacks straight ahead and reinforcements spread around the hut', () => {
+  const level = firstBattle(42)
+  const hut = { ...level.buildings[0], garrison: undefined }
+  const battle = createHorde({ ...level, playerRace: 'demons', buildings: [hut] }, 1)
+  battle.spawn({ x: 60, y: 0 })
+  for (let tick = 0; tick < 30; tick++) battle.advance()
+  const first = battle.snapshot()
+  assert.ok(first.hp[0] < hut.maxHp)
+  assert.equal(first.data[1], 0)
+
+  for (let i = 0; i < 24; i++) battle.spawn({ x: 60 + i * 8, y: 0 })
+  for (let tick = 0; tick < 150; tick++) battle.advance()
+  const crowd = battle.snapshot()
+  assert.deepEqual(crowd.data.slice(0, 2), first.data.slice(0, 2))
+  assert.ok(crowd.data.some((x, i) => i % stride === 0 && x < 0 && crowd.data[i + 4] >= 0))
+})
+
 test('drawing a horde wins generated battles only after the structures and defenders fall', () => {
   for (const number of [2, 5]) {
     const level = generateLevel(42, number)

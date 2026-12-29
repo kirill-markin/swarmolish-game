@@ -21,7 +21,7 @@ export function portrait({ race, bitmap, starter }: Portraits, slot: UnitSlot) {
   const catalog = unitCatalogs[race]
   if (starter && slot !== catalog.opening.starter) throw new RangeError(`The ${race} starter sheet has no portrait for slot ${slot}`)
   const opening = starter ? starterFrames(catalog) : undefined
-  const x = opening ? opening.portraitX : portraitOffset(catalog, slot)
+  const x = opening ? 0 : portraitOffset(catalog, slot)
   const y = opening?.height ?? 0
   const icon = document.createElement('canvas')
   icon.width = icon.height = portraitSize

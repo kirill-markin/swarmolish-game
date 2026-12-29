@@ -15,9 +15,9 @@ export function openingScenery(source: OffscreenCanvas, biome: Biome): Offscreen
   const regions: readonly Region[] = [
     strip(impact.u, impact.v, impact.size, impact.frames),
     { u: atlasWidth - directions * tile, v: vanishRow(0), width: directions * tile, height: vanishFrames * tile },
-    { u: guardBar.u, v: guardBar.v, width: guardBar.width + 2 * guardBar.border, height: 2 * (guardBar.height + guardBar.border) },
+    { ...guardBar, height: 2 * guardBar.height },
     digitSheet,
-    shade.troop, ...shade.vanish, ...shade.fallenTroop,
+    ...shade.vanish, ...shade.fallenTroop,
     { u: 0, v: landscapeY + obstacleRow(biome), width: ridgeX, height: treeTile.height },
   ]
   const canvas = new OffscreenCanvas(source.width, source.height)

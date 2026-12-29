@@ -1,6 +1,6 @@
 # Rendering
 
-- Follow the [visual style guide](visual-style.md). Bake the directional run, idle and attack poses in 16 directions, with a separate death sequence. Vary stride phases and time attack frames to match hits.
+- Follow the [visual style guide](visual-style.md). Use the [2D unit drawings](unit-art.md) for running, idling, attacks and falls. The 16 facing sectors share eight drawn views. Project the strike along the sector heading. Vary stride phases and time attack frames to match hits.
 - During a march, both armies face the route before collision avoidance. [Overlapping direction sectors](../src/facing.ts) keep small course corrections from mirroring a sprite. Only the snapshot uses this angle. Attacks, retreats and passing maneuvers show their exact facing immediately.
 - Give each unit type two [idle gestures](../src/rendering/idle.ts). Between [short walks](simulation.md#horde-movement), keep the feet planted and vary gesture timing by ground position. Movement and combat interrupt the gesture immediately.
 - [`npm run sprites`](../scripts/sprites.ts) paints the sprite sheets, and `npm run dev` and `npm run build` start with it. The capital uses a cut-down scenery sheet and a starter sheet with the chosen Peasant or Imp. Later battles load scenery and unit sheets independently.
@@ -8,7 +8,7 @@
 - **Lower on the screen means closer to the camera.** At every overlap, draw the object with the lower ground contact in front, regardless of type or creation order. Compare feet, trunk roots and building bases, even off screen. A tree inside the northern edge must cover the forest behind it.
 - Use the projected ground position for flying objects and impacts. Height changes where the sprite appears. Attached parts and effects share their parent’s depth. Keep the same back-to-front order when blending translucent or obscured sprites.
 - Animate a passing pair on opposite semicircles for five ticks. A lone archer runs straight through the ranks with duration based on distance. Use the same animated position for the sprite and its depth. Recover the path from the destination, facing, distance and start tick in one snapshot.
-- Light the field from the upper left. Bake small scenery shadows into the terrain and draw [pixel shadows](../src/rendering/shadows.ts) for moving and destructible objects beneath the sprites. Keep the darkest overlapping shadow, leave gate openings clear and use the projectile height to place its shadow. Check the result in [the visibility scene](../tests/occlusion.html).
+- Light the field from the upper left. Bake small scenery shadows into the terrain and draw [pixel shadows](../src/rendering/shadows.ts) beneath destructible objects. Project each living unit’s animated silhouette down and right from its feet using the same atlas frame and detail level. Keep the darkest overlapping shadow, leave gate openings clear and use the projectile height to place its shadow. Check the result in [the visibility scene](../tests/occlusion.html).
 - Give every upright obstacle a sprite in the scenery depth pass, including [trees, the border forest and mountain peaks](../src/rendering/landscape.ts), buildings, walls and gateposts. Bake only ground details and static shadows into the terrain.
 - Dim and tint only the pixels of units, projectiles and impacts behind solid scenery. Use the same team colors everywhere. Leave gaps, openings, rubble and shadows clear. Draw health bars and attack warnings above the scenery.
 - A shield marks a blocked hit and a small ricochet follows a deflected arrow. Keep the shield at the hit depth and elevation, with a dimmed neutral badge where scenery covers it. Reduced motion keeps the shield still and skips the ricochet.
@@ -16,7 +16,7 @@
 - For each new obstacle, check a unit behind it, in front of it and partly exposed in the [visibility scene](../tests/occlusion.ts). Also overlap two obstacles in reverse draw order and pan until their bases leave the screen.
 - Settings toggles damage numbers and decorative effects independently. Keep projectiles, hazards and tactical warnings visible even with effects off.
 - Show [damage numbers](../src/rendering/numbers.ts) at contacts that remove HP, gold for damage dealt and coral for damage taken. Show whole HP lost after protection and overkill. Start melee contact flashes at the resolved point and elevation. Let numbers overlap as they fan upward from the impact and slow down. Draw newer hits on top. With reduced motion, fade in place.
-- Show a building's health bar for 2.5 seconds of game time after each hit or repair. Hidden bars leave room for nearby guard bars.
+- Show a thin, screen-size-capped bar above each wounded unit for 2.5 seconds of game time after its last HP loss. Keep it anchored above the head and allow bars to overlap. A building's bar also appears after repairs.
 - Give each building an identifiable silhouette and props. Align animated mill sails and chimney smoke with the intact sprite and register frames in the [sheet layout](../src/rendering/sheet.ts).
 - At 75%, 50% and 25% health, keeps, bombard towers and [other buildings](../src/rendering/outposts.ts) show progressively broken masonry. Repairs restore the corresponding silhouette. Side flames mark critical damage. Only the bright central flame signals Fire arrows.
 - Stone chips and collapses follow simulation ticks, continuing through the victory reveal. Reduced motion skips debris and shows settled rubble and steady flames.
@@ -30,7 +30,7 @@
 
 - At [inspection scales](../src/rendering/atlas-tiles.ts) the terrain workers add fine surface marks on a shared world grid. Use the original world-pixel depth grid for occlusion. Keep the district ground visible until the fine atlas covers the screen, then fade it away under the live actors.
 - Increase the WebGL drawing buffer independently of the logical viewport. Keep picking, depth and the brush in world coordinates. [Surface detail](../src/rendering/close-art.ts) follows each sprite through pans and animation.
-- [Bake directional poses](../scripts/unit-atlas.ts) at both resolutions from one model. Stream [close-up sheets](../src/rendering/close-units.ts) by visible race and role, upload one strip per frame, then blend matching poses. Four types can use these sheets at once. Additional types and the separately animated armored guards keep the shader detail. Zooming out releases idle textures.
+- [Bake directional poses](../scripts/unit-atlas.ts) at both resolutions from the same transparent drawings. Stream [close-up sheets](../src/rendering/close-units.ts) by visible race and role, upload one strip per frame, then blend matching poses. Four types can use these sheets at once. Additional types keep their native pixel grid. Zooming out releases idle textures.
 
 ## Pseudo-3D terrain
 

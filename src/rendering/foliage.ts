@@ -19,10 +19,10 @@ const rounded: Profile = [[0, 0], [.12, .62], [.29, .91], [.49, 1], [.72, .88], 
 const skirt: Profile = [[0, 0], [.06, .65], [.18, 1], [.35, .89], [.63, .54], [.84, .25], [1, 0]]
 const branches: Profile = [[0, 0], [.05, .6], [.13, 1], [.28, .74], [.53, .42], [.85, .17], [1, 0]]
 const oakColors = [
-  ['#173d38', '#22513b', '#316642', '#437945', '#58903f', '#76a644', '#a0c456'],
-  ['#193c3f', '#245345', '#2d674a', '#397e4e', '#509451', '#69a956', '#94c468'],
+  ['#173d38', '#22513b', '#437945', '#58903f', '#76a644'],
+  ['#193c3f', '#245345', '#397e4e', '#509451', '#69a956'],
 ]
-const pineColors = ['#263e38', '#304d3d', '#3e5e43', '#507046', '#638448', '#7d9950', '#97ac58']
+const pineColors = ['#263e38', '#304d3d', '#507046', '#638448', '#7d9950']
 
 // Project each horizontal ring at the map's tilt, carrying the light and camera depth across its faces.
 function mesh({ x, y, z, width, depth, height, profile, twist, tint }: Bough): Vertex[][] {
@@ -90,13 +90,13 @@ function canopy({ box }: Ink, x: number, y: number, width: number, top: number, 
     for (let col = 0; col < width; col++) {
       const i = row * width + col
       if (depth[i] === -Infinity) continue
-      const grain = 1.55 * interpolate((col + row * .25) / 2.7, row / 2.4, leaves)
+      const grain = 1.2 * interpolate((col + row * .25) / 3.4, row / 3, leaves)
       const right = col + 1 < width ? depth[i + 1] : -Infinity
       const bottom = row + 1 < top ? depth[i + width] : -Infinity
       const edge = (right === -Infinity || bottom === -Infinity) && shade[i] < .28
       const overlap = Math.max(right, bottom) > depth[i] + 2.2
       const volume = 2.6 + shade[i] * 3.6 + grain - .85 * Number(edge || overlap)
-      const tone = Math.max(0, Math.min(colors.length - 1, Math.floor(volume)))
+      const tone = volume < 1 ? 0 : volume < 2.6 ? 1 : volume < 4.3 ? 2 : volume < 5.8 ? 3 : 4
       box(x + col - half, y + row - top, 1, 1, colors[tone])
     }
   }

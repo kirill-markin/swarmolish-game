@@ -333,12 +333,11 @@ body:has(#game:active) #cursor.tracking::before {
     display: flex;
     pointer-events: auto;
     justify-content: center;
-    color: #b6a99e;
-    background: #231e29cc;
-    border-color: #51424a;
+    color: #929398;
+    background: #23232aeb;
+    border-color: #46464e;
     font: bold 24px sans-serif;
   }
-  [data-pan].held { color: #ffda75; border-color: currentColor; background: #49353c; }
 }
 #brush-controls {
   display: flex;

@@ -4,9 +4,9 @@
 
 ### Zoom across scales
 
-Layout 3 uses one seed for the entire campaign. The [opening farm](../src/generation/opening-level.ts) can start before the planner finishes. Reserve its clearing and western approach in the world. All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the farm plus one.
+Layout 3 uses one seed for the entire campaign. The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Reserve its clearing and western approach in the world. All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the capital plus one.
 
-Zoom and pan continuously across the world. The [drawing threshold](../src/input/atlas.ts) controls both the brush bar and simulation. Home centers the opening location or most recent capture.
+Zoom and pan continuously across the world. The [drawing threshold](../src/input/atlas.ts) controls both the brush bar and simulation. Home centers the opening location or most recent capture. It pulses below drawing scale or when no owned site is in the central 80% of the view. Before the first capture, use the capital.
 
 The [world plan](../src/generation/world-network.ts) links a coast and drainage network to biomes, ridge footprints and settlements. Roads route around lake shores, lava and ridge bases. The [atlas painter](../src/rendering/world-ground.ts) and [settlement district](../src/generation/world-settlements.ts) use the same seeded scenery. Mountain silhouettes rise above the movement plane, and their foothills supply the depth order in battle.
 
@@ -23,7 +23,7 @@ The planner builds the drainage graph and roads once, then prepares battle grids
 
 ## Battle difficulty
 
-- Difficulty 1 teaches the brush on a lone hut. Difficulty 2 adds a guard and a housing site. Difficulty 3 introduces a manor with a watchtower, a guarded gate and breachable walls. At difficulty 5 the main stronghold becomes a castle and secondary strongholds can be manors, abbeys or castles.
+- The campaign starts with the [clearing raid](game-design.md#battle-guidance). The standalone difficulty-one sandbox has a lone hut. Difficulty 2 adds a guard and a housing site. Difficulty 3 introduces a manor with a watchtower, a guarded gate and breachable walls. At difficulty 5 the main stronghold becomes a castle and secondary strongholds can be manors, abbeys or castles.
 - Difficulty 4 puts a bombard tower between two manors with no standing guards. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. Difficulties 1–5 keep every required structure wooden, including artillery. The gate gives access even when the rampart needs siege damage. Difficulty 6 drops the fortifications and artillery for a breather.
 - Difficulty 7 introduces a hospital and a partial moat with a bridge and a dry flank. Difficulty 8 adds barracks, and difficulty 9 pairs a workshop with artillery. Difficulty 10 combines a fully moated fort, artillery, an arsenal and another support building.
 - Later five-level waves vary the fort, moat and production mix. Settlement difficulty sets [recruit ranks and structure materials](../src/content/buildings.ts). Some larger settlements trade a housing site for a specialist producer. Each [placement role](../src/content/building-placement.ts) can offer several buildings or be omitted where optional. Keep retired buildings in the [definition catalog](../src/content/building-definitions.ts) for recorded layouts. Specialist producers are tried in placement order. Place support buildings within reach of a target they can help.

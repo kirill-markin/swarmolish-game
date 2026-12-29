@@ -189,7 +189,8 @@ export type InspectedTroop = Readonly<{ tool: UnitSlot, hp: number, airborne: bo
 export type GameSnapshot = Snapshot & {
   sessionId: number
   pauseRequest?: number
-  eraserLesson?: 'ready' | 'erased'
+  erasedByBrush: number
+  awaitingRaid?: boolean
   inspectedTroop?: InspectedTroop
   troopIds?: Int32Array // Battle-local identities in packed troop order.
   impacts: Readonly<ImpactCounts>

@@ -69,8 +69,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   function setControls(next: CameraControls) {
     if (!next.pan && !next.zoom) clearMotion()
     controls = next
-    homeButton.disabled = !next.pan || !next.zoom
-    closer.disabled = farther.disabled = !next.zoom
+    homeButton.disabled = closer.disabled = farther.disabled = !next.zoom
   }
   const panel = surface.parentElement!
   const paused = () => panel.hidden || document.querySelector('dialog[open]') !== null
@@ -81,6 +80,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   let view: AtlasView = { ...center, zoom: preferredZoom() }
   let target = view.zoom, anchor = center
+  let zoomingOut = false
   let flight: { from: AtlasView, to: AtlasView, start: number, pullback: number } | undefined
   let edgeX = 0, edgeY = 0
   let vx = 0, vy = 0
@@ -125,12 +125,16 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       if (zoom !== view.zoom) view = zoomAt(view, anchor, anchor, zoom / view.zoom)
       view = { x: clampPosition(view.x + vx * dt / zoom), y: clampPosition(view.y + vy * dt / zoom), zoom }
     }
-    const area = zoomLimits().bounds
+    const { bounds: area, min } = zoomLimits()
     if (area) {
       view = { x: Math.max(area.left, Math.min(area.right, view.x)), y: Math.max(area.top, Math.min(area.bottom, view.y)), zoom: view.zoom }
     }
     reportGesture()
     draw(view)
+    if (zoomingOut && view.zoom <= min * (1 + Number.EPSILON)) {
+      zoomingOut = false
+      onInput('zoom')
+    }
     last = flight || vx || vy || view.zoom !== target ? time : 0
     if (last) schedule()
   }
@@ -139,14 +143,15 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     edgeX = edgeY = vx = vy = last = 0
     target = view.zoom
     flight = undefined
+    zoomingOut = false
   }
   function zoom(factor: number, point: Point) {
     if (paused() || !controls.zoom) return
     if (flight) clearMotion()
     const next = limitZoom(target * factor)
     if (next === target) return
+    zoomingOut = next < target
     target = next
-    onInput('zoom')
     anchor = point
     schedule()
   }
@@ -185,8 +190,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     const shift = Math.hypot(anchor.x - pairStart.anchor.x, anchor.y - pairStart.anchor.y)
     const spread = Math.abs(span - pairStart.span)
     if (shift > 8 && shift > spread / 2 && pairStart.pan && controls.pan) onInput('pan')
-    else if (spread > 8 && view.zoom !== pairStart.view.zoom && controls.zoom) onInput('zoom')
-    else return
+    else if (spread <= 8 || view.zoom === pairStart.view.zoom || !controls.zoom) return
     pairStart.reported = true
   }
   surface.addEventListener('pointerdown', e => {
@@ -250,6 +254,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     const factor = after.span / before.span
     const zoom = controls.zoom ? limitZoom(from.zoom * factor) : from.zoom
     const pan = controls.pan && (!pairStart || pairStart.pan)
+    if (pairStart) zoomingOut = zoom < from.zoom
     view = zoomAt(from, before.anchor, pan ? after.anchor : before.anchor, zoom / from.zoom)
     if (!pairStart) onInput('pan')
     anchor = touches.size > 1 ? after.anchor : center
@@ -296,7 +301,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     onHome()
   }
   function fly(to: AtlasView) {
-    if (!controls.pan || !controls.zoom) return
+    if (!controls.zoom) return
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return jump(to)
     clear()
     const distance = Math.hypot(view.x - to.x, view.y - to.y)

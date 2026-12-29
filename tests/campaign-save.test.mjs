@@ -162,14 +162,14 @@ test('onboarding unlocks controls in order and a stationary capture leaves drawi
   const locked = { zoom: false, pan: false, upgrade: false, switch: false }
   assert.deepEqual(onboardingControls(start, 0, 0, true), { step: 'draw', ...locked, spawn: true })
   assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, false), { step: 'capture', ...locked, spawn: true })
-  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, true), { step: 'erase', ...locked, spawn: false })
+  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, true), { step: 'erase', ...locked, spawn: true })
   const held = { ...opening, owned: [capital], lastVictory: capital, battle: null, points: 2,
     ...saveOnboardings({ ...start, capture: false }) }
   const afterHold = restoreOnboardings(reopen(held, campaignCodec).campaign)
   assert.deepEqual(onboardingControls(afterHold, 1, 2, false), { step: 'draw', ...locked, spawn: false })
   const zoom = { ...afterHold, draw: false }
   assert.deepEqual(onboardingControls(zoom, 1, 2, false), { step: 'zoom', ...locked, zoom: true, spawn: false })
-  assert.deepEqual(onboardingControls(zoom, 1, 2, true), { step: 'erase', ...locked, spawn: false })
+  assert.deepEqual(onboardingControls(zoom, 1, 2, true), { step: 'zoom', ...locked, zoom: true, spawn: false })
   const pan = { ...zoom, zoom: false }
   assert.deepEqual(onboardingControls(pan, 1, 2, false), { step: 'pan', ...locked, zoom: true, pan: true, spawn: false })
   const upgrade = { ...pan, pan: false }

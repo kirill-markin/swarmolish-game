@@ -4,8 +4,7 @@ import type { Brush, GameSnapshot, Level, Tool } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 
 export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
-  | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' | 'settle' }
-  | { type: 'eraser-lesson', active: boolean }
+  | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' | 'settle' | 'raid' }
   | { type: 'pause', request?: number, troop?: number }
   | { type: 'recycle', buffer: ArrayBuffer }
   | { type: 'expand', field: BattleGround }
@@ -14,6 +13,11 @@ export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'sele
 export type DefenseReply = { type: 'defenses-ready' } | { type: 'defenses-failed', message: string }
 export type WorkerReply = GameSnapshot | DefenseReply
 
-export function needsDefenses({ fort, guards, towers, sites }: Level & Partial<Pick<BattleInput, 'sites'>>): boolean {
-  return !!fort || guards.length > 0 || towers.length > 0 || sites?.some(site => site.tactic !== undefined) === true
+export function isClearing(level: Level): boolean {
+  return level.number === 1 && !level.buildings.length && !level.towers.length && level.guards.length > 0
+}
+
+export function needsDefenses(level: Level & Partial<Pick<BattleInput, 'sites'>>): boolean {
+  const { fort, guards, towers, sites } = level
+  return !!fort || (guards.length > 0 && !isClearing(level)) || towers.length > 0 || sites?.some(site => site.tactic !== undefined) === true
 }

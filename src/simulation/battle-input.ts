@@ -2,6 +2,7 @@ import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpe
 import { defenderUnit, faction, infantry, troop, type BattleUnit } from '../content/creatures.ts'
 import { materialFor, type MaterialCombat } from '../content/materials.ts'
 import type { UnitCatalog, UnitSlot } from '../content/units.ts'
+import { isClearing } from './worker-protocol.ts'
 import { baseRanks, blockPercent, trainUnit } from '../progression.ts'
 import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GameSnapshot, type Level } from '../world.ts'
 
@@ -43,7 +44,10 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
   }
   if (level.roster?.some(id => !player[id])) throw new RangeError(`The battle roster has an unresolved ${playerRace} unit slot`)
   const race = level.race ?? 'humans'
-  const settlement = level.guards.map(({ creature }) => defenderUnit(creature, race))
+  const settlement = level.guards.map(({ creature }) => {
+    const spec = defenderUnit(creature, race)
+    return isClearing(level) ? { ...spec, behavior: { ...spec.behavior, aggro: 280, leash: 320 } } : spec
+  })
   const sites = [...level.buildings, ...level.towers].map((building, index) => {
     const spec = siteSpec(level, index)
     const { radius, height } = siteFootprint(building, spec)

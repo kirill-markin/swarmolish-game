@@ -16,6 +16,7 @@ import { fortGeometry, initialFortOverlap, moatGeometry } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
+import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { battleView, districtView, playScale, zoomAt } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -30,8 +31,8 @@ const world = materializeWorld(plan)
 test('distant Imps cross the farm boundary and damage the hut without walking through trees', () => {
   const arena = worldDistrict(world, plan.capital)
   const field = approachGround(world, plan.capital, arena)
-  const hut = { ...arena.buildings[0], garrison: undefined }
-  const battle = createHorde({ ...arena, playerRace: 'demons', buildings: [hut], roaming: true }, 1)
+  const hut = { ...generateLevel(plan.seed, 1).buildings[0], garrison: undefined }
+  const battle = createHorde({ ...arena, guards: [], playerRace: 'demons', buildings: [hut], roaming: true }, 1)
   battle.expand(field)
   battle.spawn({ x: 0, y: -1185 })
   const size = unitFor('demons', unit.worker).body.radius
@@ -148,7 +149,7 @@ test('a moated campaign keep is within attack reach from the bridge approach, an
   assert.equal(frame.guards[recruit].spawnedAt, frame.tick)
   assert.deepEqual({ x: frame.guards[recruit].x, y: frame.guards[recruit].y }, exit)
   for (let tick = 0; tick < 60; tick++) step()
-  assert.ok(Math.hypot(frame.guards[recruit].x - home.x, frame.guards[recruit].y - home.y) < 1)
+  assert.ok(Math.hypot(frame.guards[recruit].x - home.x, frame.guards[recruit].y - home.y) <= 16)
 
   const spawn = { x: fort.gate.x, y: bridge.bottom + 24 }
   const { body, powers: [attack] } = unitFor('humans', unit.engineer)

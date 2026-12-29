@@ -1,7 +1,9 @@
 import { races, type Race } from './content/races.ts'
-import { unitCatalogs, unitFor, type UnitSlot } from './content/units.ts'
+import { unitCatalogs, type UnitSlot } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
+import { infoButton } from './input/info-button.ts'
+import { openUpgrade } from './upgrade-handbook.ts'
 import {
   cooldown, duration, openingMilestones, plans, prepareArmy, rewardKey, upgradeCost,
   type OpeningMilestone, type Reward, type Rewards, type TreeNode,
@@ -69,13 +71,15 @@ export function showTree(
     const key = rewardKey(reward)
     const selected = choices.some(choice => rewardKey(choice) === key)
     const owned = rank - Number(selected)
-    const { name, effect } = describe(faction, { ...node, rank: owned })
+    const current = { ...node, rank: owned }
+    const { name, effect } = describe(faction, current)
     const button = document.createElement('button')
     button.className = 'node'
     button.dataset.node = key
     const locked = parent && !parent.rank && owned < limit
     const cost = `${upgradeCost} ${upgradeCost === 1 ? 'point' : 'points'}`
-    const status = selected ? cost : locked ? 'Requires ' + describe(faction, parent).name
+    const starter = reward.kind === 'unit' && reward.troop === unitCatalogs[faction].opening.starter
+    const status = starter ? 'Starter' : selected ? 'Selected · ' + cost : locked ? 'Requires ' + describe(faction, parent).name
       : owned === limit ? 'Learned' : available ? cost : `Needs ${cost}`
     button.ariaLabel = [name, status, effect].join(' · ')
     if (selected || available) button.ariaPressed = String(selected)
@@ -88,7 +92,7 @@ export function showTree(
     if (reward.kind === 'unit') {
       button.classList.add('recruit')
       const caption = document.createElement('small')
-      caption.textContent = reward.troop === unitCatalogs[faction].opening.starter ? 'Starter' : status
+      caption.textContent = status
       button.append(caption)
     } else if (locked || owned === limit) {
       button.insertAdjacentHTML('beforeend', '<i>' + emblem(locked ? 'locked' : 'owned') + '</i>')
@@ -98,10 +102,15 @@ export function showTree(
       button.insertAdjacentHTML('beforeend', '<div class="ranks">' + '<b></b>'.repeat(owned) + pending + '<i></i>'.repeat(limit - rank) + '</div>')
     }
     function inspect() {
-      details.innerHTML = `<b>${name} · ${selected ? 'Selected · ' : ''}${status}</b><span>${effect}</span>`
+      details.innerHTML = `<b>${name} · ${status}</b><span>${effect}</span>`
+      details.scrollTop = 0
     }
-    button.onfocus = inspect
-    button.onpointerenter = inspect
+    const tile = document.createElement('div')
+    tile.className = 'upgrade-tile'
+    tile.onpointerenter = inspect
+    tile.addEventListener('focusin', inspect)
+    const info = infoButton(name, () => openUpgrade(faction, purchased, current, status))
+    tile.append(button, info)
     button.onclick = () => {
       if (selected) choices = choices.filter(choice => rewardKey(choice) !== key)
       else if (available) choices.push(reward)
@@ -109,7 +118,7 @@ export function showTree(
       render()
       tree.querySelector<HTMLButtonElement>(`[data-node="${key}"]`)!.focus({ preventScroll: true })
     }
-    return button
+    return tile
   }
 
   function drawTraining(node: TreeNode, parent: TreeNode) {
@@ -129,7 +138,7 @@ export function showTree(
   }
 
   function drawTree(root: TreeNode) {
-    const recruits = new Map<UnitSlot, HTMLButtonElement>()
+    const recruits = new Map<UnitSlot, HTMLElement>()
     const training = document.createElement('div')
     training.className = 'training-branches'
     function visit(node: TreeNode, parent: TreeNode | undefined) {

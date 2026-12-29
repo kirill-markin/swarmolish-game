@@ -11,6 +11,7 @@ import { campaignRoutes } from './rendering/campaign.ts'
 import { settlementArt } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
 import { projection, pursuitRadius, type View } from './world.ts'
+import { nearEnemy } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
 import './campaign.css'
 
@@ -26,6 +27,9 @@ campaign.innerHTML = `
       <div id="battle-layer"></div>
       <div id="settlements"></div>
     </div>
+  </div>
+  <div id="upgrade-notice" class="panel" role="status" hidden>
+    Buy an upgrade before drawing soldiers near enemy settlements.
   </div>
   <div id="scout" class="panel" hidden></div>
   <div class="map-tools" hidden>
@@ -58,7 +62,17 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   stop: () => void, report: (error: Error) => void, onInput: (action: 'zoom' | 'pan') => void) {
   let world: Kingdom | undefined
   const tiles = landscape(terrain, capital.seed, detail)
-  const strays = createStrays(surface, tiles, report)
+  const notice = campaign.querySelector<HTMLElement>('#upgrade-notice')!
+  let attack = true
+  let hideNotice = 0
+  const strays = createStrays(surface, tiles, report, point => {
+    if (attack || !world || !nearEnemy(point, world.plan.sites, owned)) return false
+    if (notice.hidden) {
+      notice.hidden = false
+      hideNotice = window.setTimeout(() => { notice.hidden = true }, 3200)
+    }
+    return true
+  })
   home.setAttribute('aria-keyshortcuts', 'Home')
   const frame = () => ({ left: -innerWidth / 2, right: innerWidth / 2, top: -innerHeight / 2, bottom: innerHeight / 2 })
   const bounds = {
@@ -266,7 +280,12 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
 
   return {
     strays, projectBattle, battleWindow,
-    setControls(next: CameraControls) {
+    setControls(next: CameraControls & { attack: boolean }) {
+      attack = next.attack
+      if (attack) {
+        clearTimeout(hideNotice)
+        notice.hidden = true
+      }
       camera.setControls(next)
       settlements.inert = !next.pan || !next.zoom
       if (!next.zoom && active && view.zoom < playScale(innerWidth, innerHeight)) camera.jump(focus(active))

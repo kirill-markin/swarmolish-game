@@ -113,7 +113,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       break
     case 'raid':
       if (!defenses) throw new Error('Prepare defenses before starting the raid.')
-      horde?.raid(defenses)
+      horde?.raid(defenses, data.view)
       if (site !== undefined && horde) encounters.set(site, horde)
       break
     case 'cast':

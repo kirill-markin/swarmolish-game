@@ -200,3 +200,32 @@
 #strays, #atlas #game { position: absolute; inset: 0; }
 #strays { pointer-events: none; }
 #atlas.dragging #game { cursor: grabbing; }
+
+#upgrade-notice:not([hidden]) {
+  position: fixed;
+  inset: max(25vh, calc(var(--map-edge) + var(--gear-size) + 58px)) auto auto 50%;
+  translate: -50% 0;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+  font-size: clamp(19px, 2vw, 25px);
+  padding: 10px 16px;
+  color: #ffda75;
+  z-index: 4;
+}
+#upgrade-notice[hidden] { display: none; }
+#upgrades.teaching, #training.teaching :is(#rewards:not(:has([aria-pressed="true"])) .node.available, #buy-upgrades:enabled) {
+  outline: 2px solid #ffda75;
+  outline-offset: 3px;
+  filter: drop-shadow(0 0 5px #ffb738aa);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #upgrades.teaching, #training.teaching :is(#rewards:not(:has([aria-pressed="true"])) .node.available, #buy-upgrades:enabled) {
+    animation: upgrade-pulse .75s ease-in-out infinite alternate;
+  }
+  #upgrade-notice { animation: unfurl .2s backwards; }
+}
+@keyframes upgrade-pulse {
+  to { outline-offset: 6px; outline-color: #fff4bc; filter: drop-shadow(0 0 9px #ffb738); }
+}

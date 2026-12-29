@@ -14,7 +14,7 @@ import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { drawHint, eraserHint, onboardingHint, needsBattleUi } from './battle-objectives.ts'
 import type { HandbookSubject } from './handbook.ts'
 import type { bindSpells } from './later-battle-ui.ts'
-import { onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
+import { lessonPhase, onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
 import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { defenderUnit } from './content/creatures.ts'
@@ -262,14 +262,19 @@ let drawnTroops = 0
 let erasedTroops = 0
 let eraserReady = false
 let returnToDrawing = false
-let controls = onboardingControls(pending, owned.size, upgradePoints, eraserReady)
+
+function lessonControls() {
+  return onboardingControls(pending, owned.size, upgradePoints, eraserReady)
+}
+
+let controls = lessonControls()
 const upgrades = document.querySelector<HTMLButtonElement>('#upgrades')!
 
 const hotbar = bindHotbar(tool => {
   selected = tool
   if (tool !== undefined && tool !== 'eraser') returnToDrawing = false
   canvas.classList.toggle('empty', tool === undefined)
-  if (tool === undefined || !controls.spawn) stop()
+  if (tool === undefined || !controls.attack) stop()
   if (tool !== undefined) send({ type: 'select', tool })
   showObjectives()
   refresh()
@@ -306,14 +311,47 @@ let screenView: View
 let playerSheet: Awaited<ReturnType<typeof loadUnits>>
 const earlyWheels: WheelEvent[] = []
 
-function updateOnboarding() {
-  const previous = controls
-  if (!pending.erase || pending.draw) eraserReady = false
-  controls = onboardingControls(pending, owned.size, upgradePoints, eraserReady)
-  if (previous.spawn && !controls.spawn) {
+let transition: { elapsed: number, last: number } | undefined
+
+function finishStep(key: Lesson) {
+  pending = { ...pending, [key]: false }
+  if (controls.step !== key || transition) return updateOnboarding()
+  const { attack } = lessonControls()
+  if (controls.attack !== attack) {
     stop()
-    map?.strays.cancelSpawns()
+    controls = { ...controls, attack }
+    map?.setControls(controls)
   }
+  transition = { elapsed: 0, last: 0 }
+  brushes.classList.remove('teach-eraser', 'teach-soldier')
+  upgrades.classList.remove('teaching')
+}
+
+function advanceLesson(time: number) {
+  if (!transition) return
+  const active = !worldPaused() && !picker.open
+  const previous = lessonPhase(transition.elapsed)
+  if (active && transition.last) transition.elapsed += Math.min(64, time - transition.last)
+  transition.last = active ? time : 0
+  const phase = lessonPhase(transition.elapsed)
+  if (phase === previous) return
+  if (phase === 'fold') hint.classList.add('folded')
+  if (phase === 'reveal') {
+    showObjectives()
+    hint.classList.remove('folded')
+  }
+  if (phase === 'active') {
+    transition = undefined
+    updateOnboarding()
+  }
+}
+
+function updateOnboarding() {
+  if (transition) return
+  if (!pending.erase || pending.draw) eraserReady = false
+  const next = lessonControls()
+  if (controls.attack !== next.attack) stop()
+  controls = next
   upgrades.disabled = !controls.upgrade
   if (upgrades.disabled && training.open) training.close()
   map?.setControls(controls)
@@ -332,9 +370,13 @@ let raidReady = false
 let raidSent = false
 
 function startRaid() {
-  if (!raidReady || raidSent || !current?.awaitingRaid || pending.draw || pending.erase) return
+  if (!raidReady || raidSent || workerPaused || !current?.awaitingRaid || pending.draw || pending.erase || transition || campaign.hidden) return
+  if (!approaches.has(site.id)) {
+    if (!queuedStroke) extendBattle()
+    return
+  }
   raidSent = true
-  send({ type: 'raid' })
+  send({ type: 'raid', view: screenView })
 }
 
 function prepareRaid() {
@@ -346,15 +388,17 @@ function prepareRaid() {
 }
 
 function countErased(count: number) {
-  if (!eraserReady || !count) return
+  if (transition || !eraserReady || !count) return
   erasedTroops += count
   if (erasedTroops < eraseGoal) return showObjectives()
+  erasedTroops = eraseGoal
+  showObjectives()
   returnToDrawing = selected === 'eraser'
   completeLesson('erase')
 }
 
 function checkLessons(frame: GameSnapshot) {
-  if (queuedStroke || battleBlocked() || entering || nearby?.id !== site.id) return
+  if (transition || queuedStroke || battleBlocked() || entering || nearby?.id !== site.id) return
   const strays = map?.strays.troops ?? []
   const count = frame.count + strays.reduce((n, troop) => n + Number(troop.erased === undefined), 0)
   if (pending.draw) {
@@ -362,9 +406,12 @@ function checkLessons(frame: GameSnapshot) {
       drawnTroops = count
       showObjectives()
     }
-    if (lineDrawn && (count >= drawGoal || !controls.spawn)) completeLesson('draw')
+    if (lineDrawn && count >= drawGoal) {
+      eraserReady = pending.erase && controls.attack && !owned.has(site.id)
+      return completeLesson('draw')
+    }
   }
-  const ready = !pending.draw && pending.erase && controls.spawn && count > 0 && !owned.has(site.id)
+  const ready = !pending.draw && pending.erase && controls.attack && count > 0 && !owned.has(site.id)
   if (ready !== eraserReady) {
     eraserReady = ready
     updateOnboarding()
@@ -373,6 +420,8 @@ function checkLessons(frame: GameSnapshot) {
 
 function setLesson(key: Lesson, enabled: boolean) {
   if (pending[key] === enabled) return
+  transition = undefined
+  hint.classList.remove('folded')
   if (key === 'erase') erasedTroops = 0
   if (key === 'draw') lineDrawn = false
   pending = { ...pending, [key]: enabled }
@@ -381,7 +430,9 @@ function setLesson(key: Lesson, enabled: boolean) {
 }
 
 function completeLesson(key: Lesson) {
-  if (controls.step === key) setLesson(key, false)
+  if (transition || controls.step !== key) return
+  finishStep(key)
+  saveProgress(checkpointSite)
 }
 
 function local(point: Point) {
@@ -401,10 +452,11 @@ function extendBattle() {
     send({ type: 'expand', field })
     for (const command of queue) send(command)
     if (!campaign.hidden) sizeField()
+    startRaid()
     refresh()
   }).catch(reason => {
     if (queuedStroke === queue) queuedStroke = undefined
-    report(reason)
+    report(reason, current?.awaitingRaid ? prepareRaid : undefined)
   })
 }
 
@@ -482,6 +534,7 @@ function syncBattlePause() {
   else {
     workerPaused = false
     send({ type: 'resume' })
+    startRaid()
   }
 }
 
@@ -524,8 +577,7 @@ function brushCommand(cmd: GameCommand) {
     return
   }
   if (cmd.type !== 'down' && cmd.type !== 'move' && cmd.type !== 'up') return
-  if (!controls.spawn && selected !== 'eraser') return
-  const inside = local(cmd) && nearby?.id === site.id && !owned.has(site.id)
+  const inside = controls.attack && local(cmd) && nearby?.id === site.id && !owned.has(site.id)
   if (cmd.type !== 'down' && lastLocal === undefined) return
   const point = lastLocal !== inside && cmd.type === 'move' ? { ...cmd, type: 'down' as const } : cmd
   if (lastLocal !== inside) {
@@ -545,7 +597,7 @@ function brushCommand(cmd: GameCommand) {
     send(point)
   }
   if (!inside || selected === 'eraser') {
-    if (selected !== 'eraser' && local(point) && preview(point)) return
+    if (controls.attack && selected !== 'eraser' && local(point) && preview(point)) return
     const erased = map?.strays.sample({ type: point.type, x: point.x + site.x, y: point.y + site.y }, selected)
     if (erased) countErased(erased)
   }
@@ -675,24 +727,26 @@ function sizeField() {
 }
 
 function updateHintVisibility() {
-  hint.classList.toggle('playing', !controls.step && !returnToDrawing && (nearby?.id !== site.id || owned.has(site.id) || !!current?.count))
+  hint.classList.toggle('playing', !hint.classList.contains('onboarding') && (nearby?.id !== site.id || owned.has(site.id) || !!current?.count))
 }
 
 function showObjectives() {
-  const step = controls.step
+  if (transition && lessonPhase(transition.elapsed) !== 'reveal') return
+  const step = (transition ? lessonControls() : controls).step
   const drawing = step === 'draw' && selected !== undefined && selected !== 'eraser'
-  const guideBack = returnToDrawing && controls.spawn && playing && !eraserReady
+  const guideBack = returnToDrawing && controls.attack && playing && !pending.erase
   const raid = isClearing(level) && !owned.has(site.id)
-  const tip = guideBack ? { action: 'Select a soldier', detail: 'Draw reinforcements to fight back' }
+  const tip = guideBack ? { action: 'Defeat the Peasants', detail: 'Select a soldier and draw reinforcements' }
     : step === 'capture' && pending.erase && !owned.size ? { action: 'Draw soldiers to erase', detail: 'Drag across open ground' }
     : raid && !pending.draw && !pending.erase && playing && (!step || step === 'capture') ? { action: 'Defeat the Peasants', detail: 'Draw reinforcements to help your troops' }
-    : step ? onboardingHint(step, { playing, drawing, erasing: selected === 'eraser', spawn: controls.spawn,
+    : step ? onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',
       points: upgradePoints, units: army.roster.length, drawn: drawnTroops, erased: erasedTroops })
     : selected === 'eraser' ? eraserHint
     : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
   hint.hidden = !step && selected === undefined
-  brushes.classList.toggle('teach-eraser', eraserReady)
-  brushes.classList.toggle('teach-soldier', guideBack)
+  brushes.classList.toggle('teach-eraser', !transition && step === 'erase')
+  brushes.classList.toggle('teach-soldier', !transition && guideBack)
+  upgrades.classList.toggle('teaching', !transition && step === 'upgrade' && upgradePoints > 0)
   hint.classList.toggle('onboarding', !!step || guideBack)
   hint.classList.toggle('lesson', drawing)
   updateHintVisibility()
@@ -905,7 +959,7 @@ function moveCamera(near: Location | undefined, active: boolean) {
   }
   if (near && near.id !== site.id && !entering && showDistrict && !worldPaused() && !picker.open) {
     stop()
-    const transition = entering = { destination: near }
+    const entry = entering = { destination: near }
     const saved = activeBattle
     const source = saved?.siteId === near.id ? () => saved.arena : settlementSource(near)
     void requestBattle(source, race, (next, prepared) => {
@@ -913,7 +967,7 @@ function moveCamera(near: Location | undefined, active: boolean) {
       idleSince = playing ? undefined : performance.now()
       showBattle(next, prepared, site.id)
     }).catch(reason => report(reason, () => map?.refresh())).finally(() => {
-      if (entering === transition) entering = undefined
+      if (entering === entry) entering = undefined
     })
   }
   moved()
@@ -942,12 +996,13 @@ async function train() {
     Promise.all(factions.map(async id => [id, await loadPortraits(id)] as const)),
   ])
   if (!controls.upgrade || menu.open || training.open || picker.open || handbook.open) return
+  training.classList.toggle('teaching', upgrades.classList.contains('teaching'))
   showTree(race, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
     rewards = purchased
     openingMilestone = milestone
     upgradePoints = balance
-    pending = { ...pending, upgrade: false }
-    updateOnboarding()
+    training.classList.remove('teaching')
+    finishStep('upgrade')
     showPoints()
     changeArmy(faction)
   })
@@ -961,8 +1016,7 @@ function capture() {
   owned.set(site.id, site)
   upgradePoints += points
   eraserReady = returnToDrawing = false
-  pending = { ...pending, capture: false }
-  updateOnboarding()
+  finishStep('capture')
   if (recruit) {
     rewards = [...rewards, recruit]
     if (openingMilestone === openingMilestones.factionLocked) openingMilestone = openingMilestones.expeditionAvailable
@@ -1094,6 +1148,7 @@ function render(time: number) {
     preloadAudio = false
     void audio.preload().catch(warnInAdvance)
   }
+  advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
   map?.strays.draw(time, battleBlocked())
   if (current && (campaign.hidden || map?.visible || scene.needsGroundFrame())) {
@@ -1126,6 +1181,7 @@ function openWorld() {
     sizeField()
     atlas.strays.equip(playerSheet, battleScenery)
     atlas.show(site, initial, view, earlyWheels.splice(0))
+    startRaid()
     connectWorld()
     void background().then(queue => queue.restart(), warnInAdvance)
   }).catch(reason => report(reason, openWorld))

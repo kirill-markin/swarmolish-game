@@ -17,6 +17,7 @@ import { waterways } from '../src/generation/world-relief.ts'
 import { ground } from '../src/content/ground.ts'
 import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
+import { settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { cityClearance, citySections, crossesCityWall } from '../src/city-wall.ts'
 import { fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
@@ -339,11 +340,43 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
         }
       }
 
-      for (const { x, y, creature, reserveFor } of guards) {
+      const sections = level.cityWall ? citySections(level.cityWall) : []
+      if (site.id && site.difficulty <= 6) {
+        const original = worldDistrict(candidate, site, false)
+        assert.deepEqual(guards.map(g => g.creature), original.guards.map(g => g.creature), label)
+      }
+      for (const [index, home] of guards.entries()) {
+        const { x, y, creature, reserveFor, patrol } = home
+        const size = creature.body.radius
+        assert.ok(!crossesCityWall(sections, home, home, size), label)
+        assert.ok(!fort || !initialFortOverlap(fort, moat, home, size), label)
+        for (const other of guards.slice(0, index)) {
+          assert.ok(Math.hypot(x - other.x, y - other.y) >= size + other.creature.body.radius, label)
+        }
+        if (patrol) {
+          assert.equal(reserveFor, undefined, label)
+          const [near, far] = patrol
+          for (const [a, b] of [[home, near], [near, far]]) {
+            assert.ok(Math.hypot(b.x - x, b.y - y) <= creature.behavior.leash, label)
+            assert.ok(level.terrain.streets.some(s => distanceToSegmentSquared(a, s.a, s.b) < 1e-8
+              && distanceToSegmentSquared(b, s.a, s.b) < 1e-8
+              && [s.a, s.b].some(p => p.x === near.x && p.y === near.y)), label)
+            assert.ok(!crossesCityWall(sections, a, b, size), label)
+            assert.ok(!moat || !crossesWater(moat, a.x, a.y, b.x, b.y, size), label)
+          }
+        }
         assert.equal(obstruction(level, x, y, creature.body.radius), undefined, label)
         if (reserveFor !== undefined) {
-          const size = creature.body.radius
           const door = recruitDoor(level.race, towers[reserveFor], size)
+          for (const g of guards) {
+            if (g.reserveFor !== undefined) continue
+            const gap = size + g.creature.body.radius
+            assert.ok(distanceToSegmentSquared(g, door, home) >= gap ** 2, label)
+            if (g.patrol) {
+              assert.ok(distanceToSegmentSquared(door, g, g.patrol[0]) >= gap ** 2, label)
+              assert.ok(distanceToSegmentSquared(door, ...g.patrol) >= gap ** 2, label)
+            }
+          }
           assert.equal(obstruction(level, door.x, door.y, size), undefined, label)
           assert.ok(!fort || !initialFortOverlap(fort, moat, door, size), label)
         }
@@ -500,6 +533,64 @@ test('a neighboring battle and open country respect a captured moat and its brid
   assert.ok(x > keep.x + 160, 'The soldier must leave the courtyard via the bridge')
 })
 
+test('mixed garrisons hold both gate flanks and patrol the same streets through an alarm after reload', () => {
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+  for (const [id, race] of [[175876, 'humans'], [104312, 'demons']]) {
+    const site = world.sites.find(s => s.id === id)
+    const campaign = { seed: world.seed, layout: 3, battle: site }
+    const original = worldDistrict(world, site)
+    const arena = recordBattleArena(campaign, original)
+    const level = restoreBattleArena(arena)
+    assert.deepEqual(recordBattleArena(campaign, level), arena)
+    assert.equal(level.race, race)
+    const { guards, cityWall, fort, buildings, towers } = level
+    const walls = citySections(cityWall)
+    const standing = guards.filter(g => g.reserveFor === undefined)
+    const sentries = standing.filter(g => g.creature.id === unit.infantry && !g.patrol)
+    for (const index of cityWall.gates.slice(0, 2)) {
+      const gate = walls[index]
+      const entry = level.terrain.streets.find(s => distance(s.b, gate) < .01)
+      const sides = sentries.filter(g => distance(gate, g) < 80).map(g =>
+        Math.sign((g.x - gate.x) * (entry.a.y - gate.y) - (g.y - gate.y) * (entry.a.x - gate.x)))
+      assert.deepEqual(new Set(sides), new Set([-1, 1]))
+    }
+    assert.ok(standing.some(g => g.creature.id === unit.greatswordElite && distance(g, fort.gate) < 80))
+    assert.ok(standing.some(g => g.creature.appearance.kind === 'archer' && !g.patrol
+      && walls.some(w => w.post && distance(w, g) < 80)))
+    assert.ok(standing.some(g => g.creature.id === unit.greatswordVeteran
+      && towers.some((t, i) => level.reserveTicks[i] && distance(g, t) < g.creature.behavior.aggro)))
+    const patrols = guards.flatMap((g, i) => g.patrol ? [i] : [])
+    assert.ok(patrols.length)
+    const battle = createHorde(level, 1)
+    let frame = battle.snapshot()
+    for (const alarm of [false, true]) {
+      if (alarm) {
+        const approach = level.terrain.trail.find(p => cityClearance(cityWall, p.x, p.y) < -25
+          && [...buildings, ...towers].some(t => distance(p, t) < 90))
+        assert.ok(battle.spawn(approach))
+        battle.erase(approach)
+      }
+      const visited = new Set()
+      for (let tick = 0; tick < 110; tick++) {
+        battle.advance()
+        frame = battle.snapshot(frame.data.buffer)
+        for (const i of patrols) {
+          const g = frame.guards[i], home = guards[i]
+          assert.ok(distance(g, home) <= home.creature.behavior.leash)
+          const [a, b] = home.patrol
+          assert.ok(Math.min(distanceToSegmentSquared(g, home, a), distanceToSegmentSquared(g, a, b)) < .01)
+          if (distance(g, a) < .01) visited.add(a)
+          if (distance(g, b) < .01) visited.add(b)
+        }
+      }
+      assert.equal(visited.size, 2 * patrols.length)
+      assert.equal(frame.keepGate.open, !alarm)
+      assert.ok(cityWall.gates.every(i => frame.cityWall.open[i] === !alarm))
+      for (const home of sentries) assert.equal(distance(frame.guards[guards.indexOf(home)], home), 0)
+    }
+  }
+})
+
 test('an alarm outside the city mobilizes a recruit who walks from exit to post', () => {
   const site = world.sites.find(s => s.id === 175876)
   const level = worldDistrict(world, site)
@@ -530,6 +621,62 @@ test('an alarm outside the city mobilizes a recruit who walks from exit to post'
   assert.deepEqual({ x: frame.guards[recruit].x, y: frame.guards[recruit].y }, exit)
   for (let tick = 0; tick < 60; tick++) step()
   assert.ok(Math.hypot(frame.guards[recruit].x - home.x, frame.guards[recruit].y - home.y) <= 16)
+})
+
+function checkRecruitWaves(level, point, waves) {
+  const battle = createHorde(level, 1)
+  const alert = () => {
+    assert.ok(battle.spawn(point))
+    battle.erase(point)
+  }
+  alert()
+  let frame = battle.snapshot()
+  const producers = frame.training.flatMap((ticks, index) => ticks ? [{ ticks, index }] : [])
+  assert.ok(producers.length)
+  const end = waves * Math.max(...producers.map(p => p.ticks)) + 90
+  for (let tick = 1; tick <= end; tick++) {
+    if (tick % 3000 === 0) alert()
+    battle.advance()
+    for (const { ticks, index } of producers) {
+      const wave = Math.floor(tick / ticks), elapsed = tick % ticks
+      if (!wave || wave > waves || (elapsed !== 0 && elapsed !== 90)) continue
+      if (frame.tick !== tick) frame = battle.snapshot(frame.data.buffer)
+      const home = level.guards[index]
+      const { name, body } = home.creature
+      const door = recruitDoor(level.race, level.towers[home.reserveFor], body.radius)
+      const group = frame.guards.filter((g, i) => g.hp && (i === index || g.template === index))
+      const label = `${name} at tower ${home.reserveFor}, wave ${wave}`
+      assert.equal(group.length, wave, label)
+      const recruit = group.at(-1)
+      assert.equal(recruit.spawnedAt, tick - elapsed, label)
+      if (!elapsed) assert.deepEqual({ x: recruit.x, y: recruit.y }, door, label)
+      else {
+        for (const g of group) assert.ok(Math.hypot(g.x - door.x, g.y - door.y) >= 2 * body.radius, label)
+      }
+    }
+  }
+}
+
+test('medics and large recruits clear every producer exit through the third wave', () => {
+  const level = worldDistrict(world, world.sites.find(s => s.id === 367152))
+  const sites = [...level.buildings, ...level.towers]
+  const point = level.terrain.trail.find(p => cityClearance(level.cityWall, p.x, p.y) < -25
+    && sites.some(t => Math.hypot(p.x - t.x, p.y - t.y) < 90))
+  for (const slot of [unit.medic, unit.legendary]) {
+    assert.ok(level.guards.some(g => g.reserveFor !== undefined && g.creature.id === slot))
+  }
+  checkRecruitWaves(level, point, 3)
+})
+
+test('Bridge Bells clear short and standard posts through the live cap', () => {
+  const tower = { kind: 'menagerie', x: 0, y: 0, maxHp: 2160 }
+  const creature = settlementUnit('humans', unit.legendary)
+  const door = recruitDoor('humans', tower, creature.body.radius)
+  for (const distance of [18, 30]) {
+    const guards = [{ x: door.x, y: door.y + distance, creature, reserveFor: 0 }]
+    const level = { ...generateLevel(417, 1), number: 40, terrain: undefined, buildings: [], towers: [tower], guards }
+    checkRecruitWaves(level, { x: -90, y: 0 }, 6)
+  }
 })
 
 test('the last moated keep is within attack reach from the bridge approach', () => {

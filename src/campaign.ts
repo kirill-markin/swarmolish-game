@@ -233,7 +233,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     plane.classList.toggle('regional', zoom < .075)
     const previous = detailed
     detailed = atDrawingScale(zoom)
-    if (previous && !detailed) renderer?.release()
+    if ((previous || leaving) && !detailed) renderer?.release()
     campaign.classList.toggle('drawing', detailed)
     field.hidden = !detailed
     strays.move(detailed)

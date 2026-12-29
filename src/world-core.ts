@@ -9,6 +9,13 @@ export const eraserRadius = 7.5 * radius
 export const troopSpacing = 2 * radius + 0.25
 export const projection = 0.72
 export const stride = 6
+// Four poses occupy three phase units each. Keep a pose for at least three
+// ticks even when roads, march upgrades and haste stack. Retreat runs in reverse.
+export function advanceRun(phase: number, distance: number, phasePerUnit: number): number {
+  const change = Math.max(-1, Math.min(1, distance * phasePerUnit))
+  return Math.fround(Math.max(0, phase) + change + 12) % 12
+}
+
 export const passTicks = 5
 // A negative crossing distance marks a single archer running through the ranks.
 export const crossingTicks = (distance: number) => distance < 0 ? Math.ceil(-distance / 3.5) : passTicks

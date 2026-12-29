@@ -15,6 +15,7 @@ import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
+import { unitAnimationFrame } from '../src/rendering/unit-sheet.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
 import { idleWalk } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -65,6 +66,28 @@ test('a large summon removes only overlapping allies and a blocked summon remove
   assert.equal(after.deaths.length, 0)
   for (const id of before.troopIds.slice(3)) assert.ok(after.troopIds.includes(id))
   assert.equal(battle.inspect(after.troopIds.at(-1)).tool, unit.greatsword)
+})
+
+test('the fastest ground runner on a road shows every stride in order for at least three ticks', () => {
+  const level = hutBattle()
+  const catalog = unitCatalogs.demons
+  const jackal = catalog.order.find(spec => spec.art === 'fast')
+  const trail = Array.from({ length: 330 }, (_, x) => ({ x, y: 0 }))
+  const battle = createHorde({
+    ...level, playerRace: catalog.race, buildings: [{ ...level.buildings[0], garrison: undefined }],
+    terrain: { ...level.terrain, trail },
+  }, 1)
+  battle.select(jackal.slot)
+  battle.spawn({ x: 320, y: 0 })
+  const frames = []
+  for (let tick = 0; tick < 36; tick++) {
+    const { data } = battle.snapshot()
+    const [x, y, , runPhase, attackTick] = data
+    frames.push(unitAnimationFrame({ x, y, runPhase, attackTick, idleTicks: 0 }, jackal.powers[0]))
+    battle.advance()
+  }
+  assert.deepEqual(frames, Array.from({ length: 36 }, (_, tick) => Math.floor(tick / 3) % 4))
+  assert.ok(Math.abs(battle.snapshot().data[0] - (320 - 36 * jackal.body.speed * 1.4)) < .01)
 })
 
 test('a lone Imp attacks straight ahead and reinforcements spread around the hut', () => {

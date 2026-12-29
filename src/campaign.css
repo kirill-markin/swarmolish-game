@@ -316,6 +316,10 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 }
 #battle-layer :is(#ground, #actors) { position: absolute; }
 #battle-layer #ground { background: transparent !important; }
+#lands.fine ~ #battle-layer #ground { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  #battle-layer #ground { transition: opacity .22s ease-in-out; }
+}
 #settlements .location[hidden] { display: none; }
 
 #strays, #atlas #game { position: absolute; inset: 0; }

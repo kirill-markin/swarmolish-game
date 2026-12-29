@@ -1,3 +1,4 @@
+import { fragment } from './damage.ts'
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import { fortGeometry, fortPoint, worldPoint, type Fort } from '../fort.ts'
 import type { Point } from '../world.ts'
@@ -69,9 +70,7 @@ export function paintFortArt(brush: Brush, source: OffscreenCanvas) {
           for (let j = 0; j < 20; j++) {
             const x = roll(25) - 12
             const y = (kind ? -x : x) / 2 + roll(7) - 4 - roll(20) * (1 - t)
-            box(x - 2, y, 5, 4, '#433041')
-            box(x - 1, y, 4, 3, ['#ab6938', '#bd9076', '#69708a'][row])
-            box(x - 1, y, 3, 1, '#efc588')
+            fragment(brush, x - 2, y, 5, 3, ['#ab6938', '#bd9076', '#69708a'][row])
           }
         }
         ctx.restore()

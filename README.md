@@ -44,7 +44,7 @@ Watch for patrols on the streets. Residents can repair damage during a siege. Ke
 | A helmet and a filling bar over a roof | Destroy the site to stop reinforcements. Troops already outside keep fighting. |
 | Wounded guards recovering health | Take out hospitals and medics. |
 | Guards dealing heavier hits | Destroy the barracks to remove its nearby attack boost. |
-| Double chevrons over a guard or a hammer over a building | Take out the arsenal to end its recovery boost or the workshop to stop repairs. |
+| Double chevrons over a guard or a hammer over a building | Destroy the arsenal to end its recovery boost or the workshop to stop its repair pulses. Residents can still use a building’s remaining repair allowance unless your troops get close. |
 
 ## Build your army
 

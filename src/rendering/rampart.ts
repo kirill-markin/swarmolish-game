@@ -17,6 +17,7 @@ export const wallY = ring.v + ring.rows * ring.height
 export const gateY = wallY + 2 * wallTile
 export const rubble = 7
 export const wallBase = 4
+export const wallSlope = .75 * projection
 export const sideBase = Math.round(span * projection) / 2
 export const gateHeight = 40 + wallBase
 

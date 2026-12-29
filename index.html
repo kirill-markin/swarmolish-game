@@ -43,7 +43,6 @@
         </svg>
         <div>My kingdom<small id="territory"></small></div>
       </div>
-      <div id="mission" class="panel"></div>
       <div class="game-actions">
         <button id="upgrades" class="panel" aria-haspopup="dialog" aria-controls="training">
           <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -159,6 +158,10 @@
       <p class="save-status" data-save-status role="status"></p>
     </dialog>
     <div id="cursor"></div>
+    <div id="notification" class="panel" hidden>
+      <span role="status"></span>
+      <button type="button" aria-label="Dismiss notification">×</button>
+    </div>
     <p id="save-status" class="save-status panel" data-save-status role="status"></p>
     <div id="error" hidden>
       <div id="error-message" role="alert"></div>

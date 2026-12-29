@@ -13,7 +13,7 @@ import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave 
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { drawHint, eraserHint, onboardingHint, needsBattleUi } from './battle-objectives.ts'
 import type { HandbookSubject } from './handbook.ts'
-import type { bindSpells } from './later-battle-ui.ts'
+import { isSpell } from './input/hotbar-layout.ts'
 import { lessonPhase, onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
 import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
@@ -250,7 +250,6 @@ function send(cmd: GameCommand) {
   simulation.send(cmd)
 }
 
-let spells: ReturnType<typeof bindSpells> | undefined
 let race: Race = progress.race ?? 'demons'
 let army: ReturnType<typeof armyFor>
 let battlePortraits: Portraits
@@ -270,7 +269,7 @@ function lessonControls() {
 let controls = lessonControls()
 const upgrades = document.querySelector<HTMLButtonElement>('#upgrades')!
 
-const hotbar = bindHotbar(tool => {
+const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), tool => {
   selected = tool
   if (tool !== undefined && tool !== 'eraser') returnToDrawing = false
   canvas.classList.toggle('empty', tool === undefined)
@@ -278,7 +277,10 @@ const hotbar = bindHotbar(tool => {
   if (tool !== undefined) send({ type: 'select', tool })
   showObjectives()
   refresh()
-}, () => stop(), tool => openHandbook({ kind: 'tool', tool }), () => completeLesson('switch'))
+}, () => stop(), tool => openHandbook(isSpell(tool) ? { kind: 'spell', spell: tool } : { kind: 'tool', tool }), spell => {
+  syncBattlePause()
+  if (!battleBlocked()) send({ type: 'cast', spell })
+}, () => completeLesson('switch'))
 
 let level: Level
 let requested: AbortController | undefined
@@ -852,10 +854,6 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   battleUi = ui
   drawn = false
   canvas.inert = true
-  if (ui) spells ??= ui.bindSpells(spell => {
-    if (!battleBlocked()) send({ type: 'cast', spell })
-  }, spell => openHandbook({ kind: 'spell', spell }))
-  spells?.show(army.spells)
   if (campaign.hidden) {
     screenView = view = levelViewport(innerWidth, innerHeight, level)
     scene.resize(view, level)
@@ -877,7 +875,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   if (current) simulation.recycle(current)
   previous = current = undefined
   raidSent = false
-  hotbar.show(faction, army.roster, site.id, portraits, descriptions?.unitJob)
+  hotbar.show(army, site.id, portraits, descriptions?.unitJob, ui)
   debug?.showBattle(level)
 }
 
@@ -902,7 +900,7 @@ function saveProgress(battle: Location | null) {
   const arena = checkpoint?.recorded ?? checkpoint?.arena
   const saved = storage.save({
     seed: kingdom.seed, layout: latestLayout, points: upgradePoints, rewards, race,
-    playerColor: progress.playerColor, openingMilestone, ...saveOnboardings(pending),
+    playerColor: progress.playerColor, openingMilestone, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
   }, !battle && unavailableArena ? 'retain' : arena).then(() => {
@@ -1076,18 +1074,17 @@ upgrades.addEventListener('click', () => void train().catch(report))
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
-  if (confirmation.open || training.open || picker.open || handbook.open) return
+  if (confirmation.open || training.open || handbook.open) return
   if (menu.open || e.shiftKey) return
+  if (picker.open && e.code === 'KeyB') return picker.close()
   if (e.code === 'Escape') {
     if (document.querySelector('dialog[open]')) return
     e.preventDefault()
     openMenu()
   }
-  if (battleBlocked()) return
+  if (battleUnavailable()) return
   if (e.code === 'KeyB') hotbar.openPicker()
-  spells?.activate(e.code)
-  const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code)
-  if (digit) hotbar.activate(digit[1])
+  if (/^(?:(?:Digit|Numpad)[0-9]|Key[QE])$/.test(e.code)) hotbar.activate(e.code.slice(-1))
 })
 window.addEventListener('keydown', e => {
   if (!sessionId || e.repeat || e.metaKey || document.querySelector('dialog[open]')) return
@@ -1116,7 +1113,6 @@ function receive(data: GameSnapshot) {
     if (menu.open) openMenu()
     performance.mark('battle-playable')
   }
-  spells?.update(data)
   hotbar.update(data)
   if (previous && !battleBlocked()) audio.damage(previous.impacts, data.impacts)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])

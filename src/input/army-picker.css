@@ -1,17 +1,37 @@
 #army-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px 8px 8px;
+  margin: -5px;
+  text-align: left;
+}
+#army-list p { color: #e7bd82; margin: 0 0 10px; font-size: 19px; }
+#army-list h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 10px;
+  color: #ffda75;
+  font: inherit;
+  text-transform: uppercase;
+}
+#army-list h3::after { content: ''; height: 2px; background: #68484b; flex: 1; }
+.army-grid {
   display: grid;
   gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr));
-  overflow: auto;
-  padding: 5px;
-  margin: -5px;
+  grid-template-columns: repeat(auto-fill, minmax(min(224px, 100%), 1fr));
 }
-.army-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px; }
+.army-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 #army-list button { height: auto; min-height: 44px; padding: 4px 8px; }
-#army-list .panel { gap: 6px; justify-content: flex-start; text-align: left; }
-#army-list button canvas { width: 28px; flex-shrink: 0; }
+#army-list .panel { gap: 7px; justify-content: flex-start; text-align: left; cursor: grab; touch-action: none; }
+#army-list :is(canvas, svg) { width: 28px; flex-shrink: 0; }
 #army-list .panel span { overflow-wrap: anywhere; }
 #army-list small { margin-left: auto; text-align: right; letter-spacing: 0; }
 #army-list [aria-pressed="true"] { border-color: #ffda75; background: #684035; }
-#army-list .cooling canvas { opacity: .48; }
 #army-list .info-button { width: 32px; }
+.passive { display: flex; align-items: center; gap: 10px; font-size: 18px; color: #e3c9b0; line-height: 1.1; }
+.passive b { display: block; font-size: 21px; color: #fff1ce; }
+@media (pointer: coarse) {
+  #army-list .panel { touch-action: pan-y; }
+  #army-list .panel :is(canvas, svg) { touch-action: none; }
+}

@@ -24,7 +24,7 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
   switch (step) {
     case 'draw':
       if (!playing) return { action: 'Zoom in to draw a line', detail: '' }
-      if (!drawing) return { action: 'Select a unit to draw', detail: 'Choose a unit on the bar or in Army' }
+      if (!drawing) return { action: 'Select a unit to draw', detail: 'Choose a unit on the bar or in Army & Skills' }
       return { action: 'Draw a line of soldiers',
         detail: `Drag on open ground · ${Math.min(drawn, drawGoal)}/${drawGoal}` }
     case 'erase': return { action: 'Erase your soldiers',
@@ -39,7 +39,7 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
       : { action: 'Capture a settlement to earn points', detail: '' }
     case 'switch': return units < 2
       ? { action: 'Unlock a second unit', detail: points ? 'Choose a unit in Upgrades and press Buy' : 'Capture a settlement to earn points' }
-      : { action: 'Switch between units', detail: playing ? 'Choose a different unit on the bar or in Army' : 'Zoom in to see the unit bar' }
+      : { action: 'Switch between units', detail: playing ? 'Choose a different unit on the bar or in Army & Skills' : 'Zoom in to see the unit bar' }
   }
 }
 

@@ -180,7 +180,7 @@ const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, owned, progress.playerColor, moveCamera, () => stop(), report, completeLesson)
+  map = bindCampaign(kingdom.capital, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson)
   map.setControls(controls)
   return map
 })

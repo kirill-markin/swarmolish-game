@@ -8,7 +8,7 @@ import { cellAt, center, tile, walkable, type Ground } from '../terrain.ts'
 import { projection, pursuitRadius, siteSpec, type Level, type Point } from '../world.ts'
 import { battleRoads } from './battle-roads.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroundLot } from './world-trees.ts'
-import { segmentDepth, segmentIndex, type Segment } from './world-grid.ts'
+import { roadSamples, segmentDepth, segmentIndex, type Segment } from './world-grid.ts'
 import { districtWater } from './world-relief.ts'
 import type { Ridge } from './world-scenery.ts'
 import { townReach, type GeneratedWorld, type WorldSite, type WorldSurface } from './world-network.ts'
@@ -27,15 +27,6 @@ export type WorldBattle = {
 
 type Bounds = Pick<Level, 'width' | 'height'>
 export type BattleGround = Bounds & Pick<Level, 'terrain'>
-
-function roadSamples(site: Point, { width, height }: Bounds, pieces: readonly Segment[]) {
-  return pieces.flatMap(({ a, b }) => {
-    const steps = Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 4))
-    return Array.from({ length: steps + 1 }, (_, i) => ({
-      x: a.x + (b.x - a.x) * i / steps - site.x, y: a.y + (b.y - a.y) * i / steps - site.y,
-    }))
-  }).filter(p => Math.abs(p.x) <= width / 2 + 256 && Math.abs(p.y) <= height / 2 + 256)
-}
 
 function districtCells(world: GeneratedWorld, site: WorldSite, bounds: Bounds, lots: readonly GroundLot[], paths: readonly Segment[]) {
   const { width, height } = bounds

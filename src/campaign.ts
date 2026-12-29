@@ -89,7 +89,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     button.dataset.site = String(site.id)
     button.dataset.difficulty = String(site.difficulty)
     const state = taken ? 'In your kingdom' : 'Zoom in to draw troops'
-    const detail = site.name + ' · ' + site.kind + ' · Difficulty ' + site.difficulty + ' · ' + races[site.race].name + ' · ' + biomeFor(site.biome).name
+    const detail = site.name + ' · ' + (site.id === capital.id ? 'Clearing' : site.kind) + ' · Difficulty ' + site.difficulty + ' · ' + races[site.race].name + ' · ' + biomeFor(site.biome).name
     button.ariaLabel = detail + ' · ' + state
 
     const label = document.createElement('span')
@@ -119,7 +119,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
 
   function detail({ layout, sheet }: DistrictArt) {
     const { id } = layout
-    if (campaign.hidden || !detailed || !visible.has(id)) return
+    if (campaign.hidden || !detailed || !visible.has(id) || (!layout.buildings.length && !layout.towers.length)) return
     const existing = buildings.get(id)
     if (existing) return existing.draw(tiles.depth)
     const art = settlementArt(layout, sheet)
@@ -197,6 +197,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     visible = new Set()
     let selected: Location | undefined
     let nearest = Infinity
+    let territoryInFocus = false
     for (const site of world?.plan.sites ?? [last]) {
       const row = site.y * projection
       if (close) {
@@ -208,6 +209,8 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       }
       if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
       if (zoom < .035 && !owned.has(site.id) && !targets.has(site.id) && site.id !== last.id) continue
+      if ((owned.size ? owned.has(site.id) : site.id === capital.id) &&
+        Math.abs(site.x - x) * zoom <= innerWidth * .4 && Math.abs(row - y) * zoom <= innerHeight * .4) territoryInFocus = true
       visible.add(site.id)
       if (!buttons.has(site.id)) {
         const pin = spot(site)
@@ -236,7 +239,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       art.canvas.remove()
       buildings.delete(id)
     }
-    home.classList.toggle('kingdom-away', !visible.has(last.id))
+    home.classList.toggle('kingdom-away', !playing || !territoryInFocus)
     inReach = !!selected
     move(selected, playing)
     clearTimeout(refine)

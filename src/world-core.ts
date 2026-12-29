@@ -45,8 +45,8 @@ export function unitElevation(movement: Movement | undefined, airborne: boolean 
   return airborne && movement?.kind === 'flight' ? movement.altitude : 0
 }
 
-export function isVictory({ hp, guards }: Pick<GameSnapshot, 'hp' | 'guards'>): boolean {
-  return hp.every(value => value === 0) && guards.every(g => g.hp === 0)
+export function isVictory({ hp, guards, awaitingRaid }: Pick<GameSnapshot, 'hp' | 'guards' | 'awaitingRaid'>): boolean {
+  return !awaitingRaid && hp.every(value => value === 0) && guards.every(g => g.hp === 0)
 }
 
 // Logical pixels above the playable ground for the roof and health bar.

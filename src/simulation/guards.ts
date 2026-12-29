@@ -7,6 +7,7 @@ import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, tur
 import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
 import { battleSupportingTower } from './defense-support.ts'
+import { idlePace, idleWalk } from './idle.ts'
 import { combatRole, quickWindup, role } from './tactics.ts'
 
 export { reserveTicks } from '../content/battle-rules.ts'
@@ -51,6 +52,23 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
   }
 
+  function enterClearing(tick: number, units: Float32Array) {
+    for (const g of guards) g.hp = 0
+    for (const [k, g] of guards.entries()) {
+      const { body } = level.guards[k].creature
+      // Search across the tree line first, then inward if the player painted over it.
+      for (let n = 0; n < 60 * 40; n++) {
+        const offset = (n % 60) * (n % 2 ? 1 : -1)
+        const x = level.guards[k].x + offset * 8
+        const y = level.guards[k].y - 192 + Math.floor(n / 60) * 9
+        if (!clearOfEnemies(x, y, body.radius, g) || grid.blocker(units, x, y, -1, body.radius) >= 0) continue
+        Object.assign(g, { x, y, hp: body.maxHp, spawnedAt: tick })
+        break
+      }
+      if (!g.hp) throw new RangeError('No free ground for the Peasant raid')
+    }
+  }
+
   function deploy(tick: number, units: Float32Array) {
     for (const [tower, { index, door }] of reserves) {
       const g = guards[index]
@@ -92,7 +110,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     })
   }
 
-  return { guards, locked, backing, landings, mixedPowers, patrolEnds, maxRecoveryBonus, deploy, fallen, training }
+  return { guards, locked, backing, landings, mixedPowers, patrolEnds, maxRecoveryBonus, enterClearing, deploy, fallen, training }
 }
 
 export type AllyFilter = (x: number, y: number, size: number, hurt: boolean) => boolean
@@ -338,6 +356,9 @@ export function advanceGuards(
       const current = home.patrol[patrolEnds[k]]
       if (Math.hypot(current.x - g.x, current.y - g.y) < .01 && g.idleTicks >= 18) patrolEnds[k] ^= 1
       destination = home.patrol[patrolEnds[k]]
+    } else if (!goal && !g.airborne) {
+      const walk = idleWalk(home, k + 1, tick)
+      if (ground(walk.x, walk.y, body.radius)) destination = walk
     }
     const canLand = (x: number, y: number) => withinPost(post, g, x, y)
       && freeGround(x, y)
@@ -419,7 +440,7 @@ export function advanceGuards(
       continue
     }
     const speed = (retreat && power.shape === 'arrow' ? power.retreatSpeed : body.speed * (flying ? 1 : pace(g.x, g.y))) * speedFactor
-    let step = coincidentRetreat ? speed : Math.min(speed, distance)
+    let step = coincidentRetreat ? speed : Math.min(!goal && !home.patrol && distance < 32 ? idlePace : speed, distance)
     const routedRetreat = retreat && mixed && !flying
     const direction = retreat && !routedRetreat ? -1 : 1
     if (attacksInAir && goal && power.shape === 'arrow') step = Math.abs(boundFlightBowStep(power, gap, power.trigger, step * direction))

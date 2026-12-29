@@ -189,9 +189,11 @@ export type Impacts = Partial<Record<Impact, number[]>>
 
 export type Tool = UnitSlot | 'eraser'
 export type InspectedTroop = Readonly<{ tool: UnitSlot, hp: number, airborne: boolean }>
+export type BuildingCondition = Pick<GameSnapshot, 'sessionId' | 'hp' | 'wallHp' | 'keepGate' | 'cityWall'>
 export type GameSnapshot = Snapshot & {
   district?: number
   regionRevision?: number
+  departed?: Map<number, BuildingCondition>
   changes?: import('./kingdom-stats.ts').Counts
   neighbors?: { id: number, frame: GameSnapshot }[]
   captures?: number[]

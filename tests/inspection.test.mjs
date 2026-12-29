@@ -10,6 +10,13 @@ import { backgroundDepth, composeFrame } from '../src/rendering/frame.ts'
 import { captureBodies, captureBuildings, drawSprite, frozenBodies, military, spriteBlend } from '../src/rendering/inspection-sprites.ts'
 import { inspectionFocus, anatomicalPoint, projectedAnchor } from '../src/rendering/inspection-focus.ts'
 import { macroPose } from '../src/rendering/macro-unit.ts'
+import { enclose, originalFortProfile } from '../src/fort.ts'
+import { createHorde } from '../src/simulation/horde.ts'
+import { battleSnapshots } from '../src/battle-snapshots.ts'
+import { createKingdomStats } from '../src/kingdom-stats.ts'
+import { previewState, settlementPreviews, settlementSprites } from '../src/rendering/settlement-art.ts'
+import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rendering/sheet.ts'
+import { keepFrames } from '../src/rendering/soldier.ts'
 import { zoomAt } from '../src/input/atlas.ts'
 
 test.before(() => {
@@ -239,6 +246,71 @@ test('prop cutouts cover only their own quarter pixels over native terrain', () 
   assert.deepEqual(sample(36, 12), [0, 0, 0, 0])
   assert.equal(covered([prop], { x: view.x + .125, y: view.y + .375 }), true)
   assert.equal(covered([prop], { x: view.x + .375, y: view.y + .375 }), false)
+})
+
+test('district previews keep siege damage and show only rubble after capture, with or without walls', () => {
+  const keep = { x: 0, y: 0, maxHp: 32, material: 'stone' }
+  const mill = { x: 200, y: 0, maxHp: 32, kind: 'mill', material: 'wood' }
+  const tower = siteFrames('mill', 'wood')
+  const castle = keepFrames('stone')
+  for (const fort of [undefined, enclose(keep, 0, 36, 20, originalFortProfile)]) {
+    const level = { seed: 42, version: 2, number: 2, race: 'humans', width: 720, height: 400, fort,
+      buildings: [keep], towers: [mill], guards: [] }
+    const battle = createHorde(level, 1)
+    const start = battle.snapshot()
+    assert.equal(previewState(start), undefined)
+    const preview = hp => settlementSprites(level, previewState({ ...start, hits: 1, hp }))
+    const sails = sprites => sprites.some(s => s.u === sailTiles.u && s.v === sailTiles.v)
+    const intact = settlementSprites(level, undefined)
+    assert.ok(sails(intact))
+    const damaged = preview([24, 16])
+    assert.ok(damaged.some(s => s.u === castle.u && s.v === castle.damage))
+    assert.ok(damaged.some(s => s.u === tower.u + siteDamageX + siteFrameWidth && s.v === tower.v))
+    assert.ok(sails(damaged))
+    assert.ok(!sails(preview([24, 8])))
+    const ruined = preview([24, 0])
+    assert.equal(ruined.length, damaged.length - 2)
+    assert.ok(ruined.some(s => s.u === tower.u + siteDamageX - siteFrameWidth && s.v === tower.v && s.depth === -Infinity))
+    battle.settle()
+    const captured = settlementSprites(level, 'captured')
+    assert.deepEqual(captured, settlementSprites(level, battle.snapshot()))
+    assert.ok(captured.every(s => s.depth === -Infinity))
+    const { u, v } = castle.collapse.at(-1)
+    assert.ok(captured.some(s => s.u === u && s.v === v))
+    assert.equal(captured.length, 2 + (fort ? fort.walls.length + 1 : 0))
+  }
+})
+
+test('a late victory preserves rebuilt district previews during a frozen pan until thaw', () => {
+  const level = { race: 'humans', buildings: [{ x: 0, y: 0, maxHp: 32, material: 'stone' }], towers: [] }
+  const owned = new Set([1])
+  const invalidated = []
+  const previews = settlementPreviews(owned, id => invalidated.push(id))
+  const frames = battleSnapshots(createKingdomStats(undefined), {
+    session: () => 7, hold() {}, lessons() {}, victory: assert.fail,
+    present: frame => previews.present(1, frame),
+    record(frame) {
+      for (const id of frame.captures ?? []) {
+        owned.add(id)
+        frames.afterInspection(() => previews.capture(id))
+      }
+    },
+  })
+  const panTo = id => settlementSprites(level, previews.get(id))
+  const region = { sessionId: 7, neighbors: [], erasedByBrush: 0 }
+  frames.receive({ ...region, district: 2, hp: [16], hits: 1, wallHp: [] })
+  frames.receive({ ...region, district: 1, hp: [0] })
+  const before = panTo(2)
+  const resume = frames.freeze()
+  frames.receive({ ...region, district: 1, hp: [0], captures: [2] })
+  assert.ok(owned.has(2))
+  const rubble = panTo(1)
+  assert.notDeepEqual(before, rubble)
+  assert.deepEqual(panTo(2), before)
+  assert.deepEqual(invalidated, [2])
+  resume()
+  assert.deepEqual(invalidated, [2, 2])
+  assert.deepEqual(panTo(2), rubble)
 })
 
 test('north of the crop, an intact tower at -144 tints troops while rubble stays beneath terrain', () => {

@@ -1135,7 +1135,7 @@ function present(data: GameSnapshot) {
       moved()
     }
   }
-  map?.rememberDefenses(site.id, data)
+  map?.rememberBuildings(site.id, data)
   if (!battleBlocked()) audio.damage(data, site)
   if (previous && previous.district !== data.district) {
     simulation.recycle(previous)
@@ -1175,7 +1175,7 @@ function frameAlpha(time: number): number {
 function drawSnapshot(time: number) {
   const snapshot = current
   if (!snapshot) return
-  if (snapshot.district !== undefined) map!.showBattles(site.id, snapshot.neighbors)
+  if (snapshot.neighbors) map!.showBattles(site.id, snapshot.neighbors)
   const troops = map?.strays.troops
   const alpha = frameAlpha(time)
   const country = troops?.length ? { origin: site, race: army.playerRace, troops } : undefined

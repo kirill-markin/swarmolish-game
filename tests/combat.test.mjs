@@ -31,6 +31,7 @@ import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame } from '../src/rendering/unit-sheet.ts'
+import { settlementPreviews } from '../src/rendering/settlement-art.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
 import { nextActivity } from '../src/simulation/idle.ts'
@@ -607,6 +608,9 @@ test('a neighboring army can leave an occupied gate before it shuts and use it a
   assert.equal(city.snapshot().cityWall.open[main], false)
   assert.equal(other.count, 1)
   region.update({ sites: [sites[1]], sessionId: 1, add: [] })
+  const alone = other.snapshot()
+  region.frame(alone, [], [])
+  assert.deepEqual(alone.departed.get(1).cityWall, city.snapshot().cityWall)
   assert.equal(region.update({ sites, sessionId: 1, add: [] }), city)
   other.erase({ x: other.snapshot().data[0], y: other.snapshot().data[1] })
   assert.equal(other.arrive(x, y, troop), false)
@@ -1106,6 +1110,168 @@ test('replacing or erasing a pending legendary summon releases only its reservat
   assert.equal(await tryDistrict(), 1 + cooldown)
   assert.deepEqual(live(), [])
   assert.equal(strays.troops.length, 3)
+})
+
+async function handoffWorker(t, health) {
+  const { worker, next, recycle } = simulationWorker(t)
+  const send = command => worker.postMessage(command)
+  const catalog = unitCatalogs.humans
+  const roster = [catalog.opening.starter]
+  const arena = hutBattle()
+  const sites = health.map((_, i) => ({ id: i + 1, x: i * 4000, y: 0 }))
+  const entries = sites.map(({ id }) => {
+    const buildings = arena.buildings.map(b => ({ ...b, maxHp: health[id - 1], garrison: undefined }))
+    const level = resolveBattleInput({ ...arena, buildings, terrain: undefined, playerRace: catalog.race, roster }, catalog, roster)
+    return { id, level: { ...level, roaming: true }, captured: false }
+  })
+  const visit = ids => send({ type: 'region', sites: ids.map(id => sites[id - 1]),
+    add: ids.map(id => entries[id - 1]), sessionId: 7 })
+  function attack(id) {
+    send({ type: 'down', x: sites[id - 1].x + 55, y: 0 })
+    send({ type: 'stop' })
+  }
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  async function blockPublication() {
+    send({ type: 'tick' })
+    send({ type: 'tick' })
+    const first = await next()
+    await next()
+    await next()
+    return first
+  }
+  function fight() {
+    attack(1)
+    for (let i = 0; i < 80; i++) send({ type: 'tick' })
+  }
+  return { send, next, recycle, visit, attack, level: entries[0].level, blockPublication, fight }
+}
+
+test('coalesced departures keep final district damage through a skipped focus and empty region', { timeout: 5000 }, async t => {
+  const { send, next, recycle, visit, attack } = await handoffWorker(t, [500, 1000, 1500])
+  visit([1, 2])
+  attack(1)
+  attack(2)
+  const previews = settlementPreviews([], () => {})
+  const outstanding = [await next(), await next(), await next()]
+  for (const frame of outstanding) previews.present(1, frame)
+  for (let i = 0; i < 80; i++) send({ type: 'tick' })
+  visit([3])
+  attack(3)
+  for (let i = 0; i < 80; i++) send({ type: 'tick' })
+  visit([])
+  recycle(outstanding[0])
+  const empty = await next()
+  assert.equal(empty.district, undefined)
+  assert.deepEqual(empty.neighbors, [])
+  previews.present(1, empty)
+  assert.deepEqual(empty.hp, previews.get(1).hp)
+  recycle(empty)
+  visit([1, 2, 3])
+  const back = await next()
+  assert.equal(back.departed, undefined)
+  for (const { id, frame } of [{ id: back.district, frame: back }, ...back.neighbors]) {
+    assert.ok(frame.hp[0] < id * 500)
+    assert.deepEqual(previews.get(id).hp, frame.hp)
+    assert.ok(!('data' in empty.departed.get(id)))
+  }
+})
+
+for (const hp of [500, 1]) {
+  test(`an empty region draws the recreated primary after ${hp === 1 ? 'capture and cleanup' : 'damage'}`, { timeout: 5000 }, async t => {
+    const { send, next, recycle, visit, blockPublication, fight } = await handoffWorker(t, [hp, 1000])
+    visit([1])
+    const blocked = await blockPublication()
+    visit([])
+    visit([1])
+    fight()
+    if (hp === 1) send({ type: 'zoom-out' })
+    visit([])
+    recycle(blocked)
+    const empty = await next()
+    assert.equal(empty.district, undefined)
+    assert.equal(empty.tick, 80)
+    assert.ok(empty.hp[0] < hp)
+    if (hp === 1) {
+      assert.deepEqual(empty.captures, [1])
+      assert.equal(empty.count, 0)
+    } else assert.deepEqual(empty.hp, empty.departed.get(1).hp)
+    recycle(empty)
+    visit([2])
+    const second = await next()
+    assert.equal(second.district, 2)
+    assert.equal(second.captures, undefined)
+    recycle(second)
+    visit([])
+    const away = await next()
+    assert.deepEqual(away.hp, second.hp)
+    if (hp === 1) {
+      visit([1])
+      recycle(away)
+      const back = await next()
+      assert.equal(back.captures, undefined)
+      assert.ok(isVictory(back))
+    }
+  })
+
+  for (const id of [1, 2]) {
+    test(`standalone ${hp === 1 ? 'victory' : 'damage'} survives a blocked handoff to district ${id}`, { timeout: 5000 }, async t => {
+      const { send, next, recycle, visit, blockPublication, fight, level } = await handoffWorker(t, [hp, 1000])
+      send({ type: 'load', sessionId: 7, site: 1, level, paused: false })
+      const blocked = await blockPublication()
+      fight()
+      if (hp === 1) send({ type: 'zoom-out' })
+      visit([id])
+      recycle(blocked)
+      // Queue a stale view before the main thread has received the capture.
+      if (id === 2) visit([1])
+      const first = await next()
+      assert.equal(first.sessionId, 7)
+      assert.equal(first.district, id)
+      assert.deepEqual(first.captures, hp === 1 ? [1] : undefined)
+      if (id === 1) assert.equal(isVictory(first), hp === 1)
+      if (id === 1 || hp === 1) assert.equal(first.departed, undefined)
+      else assert.ok(first.departed.get(1).hp[0] < hp)
+      recycle(first)
+      if (id === 1) send({ type: 'tick' })
+      const back = await next()
+      assert.equal(back.captures, undefined)
+      assert.equal(back.departed, undefined)
+      assert.ok(back.hp[0] < hp)
+      assert.equal(isVictory(back), hp === 1)
+      if (id === 2 && hp > 1) assert.deepEqual(back.hp, first.departed.get(1).hp)
+    })
+  }
+}
+
+test('published and superseded standalone victories do not grant regional rewards', { timeout: 5000 }, async t => {
+  const { send, next, recycle, visit, fight, level } = await handoffWorker(t, [1, 1000])
+  const load = { type: 'restart', sessionId: 7, site: 1, level, paused: false }
+  send(load)
+  fight()
+  const outstanding = [await next(), await next(), await next()]
+  recycle(outstanding[0])
+  const victory = await next()
+  assert.ok(isVictory(victory))
+  send({ type: 'zoom-out' })
+  visit([2])
+  recycle(victory)
+  const region = await next()
+  assert.equal(region.captures, undefined)
+  visit([1])
+  recycle(region)
+  const back = await next()
+  assert.equal(back.captures, undefined)
+  assert.ok(isVictory(back))
+  send({ ...load, sessionId: 8 })
+  fight()
+  send({ ...load, sessionId: 9 })
+  send({ type: 'region', sessionId: 9, sites: [], add: [] })
+  recycle(back)
+  const fresh = await next()
+  assert.equal(fresh.sessionId, 9)
+  assert.equal(fresh.captures, undefined)
+  assert.equal(isVictory(fresh), false)
 })
 
 test('inspection saves the last regional tick with all three frame buffers outstanding', { timeout: 5000 }, async t => {

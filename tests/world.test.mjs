@@ -10,12 +10,15 @@ import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, neighbors, planWorld } from '../src/generation/world-network.ts'
+import { settlementEdge, settlementPlan } from '../src/generation/settlement-plan.ts'
+import { clipSettlementRoads } from '../src/generation/settlement-roads.ts'
 import { rankSettlements } from '../src/generation/settlement-rank.ts'
 import { waterways } from '../src/generation/world-relief.ts'
 import { ground } from '../src/content/ground.ts'
 import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { unit, unitFor } from '../src/content/units.ts'
+import { citySections, crossesCityWall } from '../src/city-wall.ts'
 import { fortGeometry, initialFortOverlap, moatGeometry, crossesWater } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
@@ -24,7 +27,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
-import { obstruction, tile } from '../src/terrain.ts'
+import { distanceToSegmentSquared, obstruction, tile } from '../src/terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
@@ -163,6 +166,81 @@ test('large districts cluster around connected citadels and leave open ground be
     const urbanShare = group => group.filter(s => !rural(s)).length / group.length
     assert.ok(urbanShare(far) > 0 && urbanShare(near) > 2 * urbanShare(far))
   }
+})
+
+test('street cuts retain both ends and paving phase of a passing road', () => {
+  const piece = { a: { x: 80, y: 58 }, b: { x: 120, y: 58 }, radius: 11, bridge: false, surface: 'paving', offset: 75 }
+  const { roads, approaches } = clipSettlementRoads({ x: 100, y: 50 }, 10, [piece])
+  assert.deepEqual(roads, [
+    { ...piece, b: { x: 94, y: 58 } },
+    { ...piece, a: { x: 106, y: 58 }, offset: 101 },
+  ])
+  assert.deepEqual(approaches.map(({ x, y }) => [x, y]), [[-6, 8], [6, 8]])
+})
+
+test('district streets reach the plaza through gates and leave dry, accessible building rows', () => {
+  const atlas = materializeWorld(structuredClone(atlasPlan(plan)))
+  const key = p => p.x + ',' + p.y
+  const scales = new Set(), materials = new Set()
+  for (const site of world.sites.slice(1)) {
+    const scale = site.footprint.scale
+    if (scales.has(scale) && materials.size === 3 && !['citadel', 'city'].includes(scale)) continue
+    const district = settlementPlan(world, site)
+    const { keep, streets, edge, plaza, cityWall, fort, connections, lots } = district
+    if (!scales.has(scale)) assert.deepEqual(district, settlementPlan(atlas, atlas.sites.find(s => s.id === site.id)))
+    scales.add(scale)
+    assert.equal(settlementEdge(district), edge)
+    assert.ok(streets.length <= 2048)
+    const sections = cityWall ? citySections(cityWall) : []
+    const walls = sections.filter(w => !w.gate)
+    const moat = fort && moatGeometry(fort, keep)
+    const reached = new Set([key(plaza)])
+    for (const point of reached) {
+      for (const { a, b } of streets) {
+        if (key(a) === point) reached.add(key(b))
+        if (key(b) === point) reached.add(key(a))
+      }
+    }
+    for (const { a, b, radius } of streets) {
+      assert.ok(reached.has(key(a)) && reached.has(key(b)))
+      assert.ok(Math.hypot(a.x, a.y) <= edge + 1e-6 && Math.hypot(b.x, b.y) <= edge + 1e-6)
+      assert.ok(distanceToSegmentSquared(keep, a, b) >= (43 + radius) ** 2)
+      assert.ok(!crossesCityWall(walls, a, b, radius))
+      assert.ok(!fort || !crossesCityWall(fort.walls, a, b, radius))
+      assert.ok(!moat || !crossesWater(moat, a.x, a.y, b.x, b.y, radius))
+    }
+    if (cityWall) {
+      materials.add(cityWall.material)
+      assert.deepEqual(connections.map(c => c.gate), cityWall.gates)
+      for (const gate of cityWall.gates) assert.ok(reached.has(key(sections[gate])))
+    }
+    for (const { approaches } of connections) {
+      for (const p of approaches) {
+        assert.ok(reached.has(key(p)))
+        assert.ok(district.roads.some(({ a, b }) => [a, b].some(q => q.x - site.x === p.x && q.y - site.y === p.y)))
+      }
+    }
+    for (const [i, lot] of lots.entries()) {
+      const { x, y, radius, frontage, street } = lot
+      assert.ok(!world.rockAt(x + site.x, y + site.y, radius))
+      assert.ok(world.water.wetness(x + site.x, y + site.y, world.relief.elevation(x + site.x, y + site.y)) < -5)
+      assert.ok(distanceToSegmentSquared(frontage, streets[street].a, streets[street].b) < 1e-8)
+      assert.ok(!crossesCityWall(sections, lot, frontage, 8))
+      assert.ok(!fort || !initialFortOverlap(fort, moat, lot, radius))
+      for (const s of streets) assert.ok(distanceToSegmentSquared(lot, s.a, s.b) >= (radius + s.radius) ** 2)
+      for (const [j, other] of lots.entries()) {
+        if (i === j) continue
+        assert.ok(Math.hypot(x - other.x, y - other.y) >= radius + other.radius + 14)
+        assert.ok(distanceToSegmentSquared(other, lot, frontage) >= (other.radius + 8) ** 2)
+      }
+    }
+    if (scale === 'citadel') {
+      assert.ok(lots.length >= 79 && lots.filter(lot => lot.radius >= 30).length >= 10)
+      assert.ok(lots.some(lot => lot.suburb) && lots.some(lot => !lot.suburb))
+    }
+  }
+  assert.equal(scales.size, 5)
+  assert.equal(materials.size, 3)
 })
 
 test('cobbles follow the road heading and keep their spacing when a route is split', () => {

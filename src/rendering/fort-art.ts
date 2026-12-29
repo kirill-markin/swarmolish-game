@@ -8,8 +8,9 @@ import { random } from './pixels.ts'
 
 // Five columns between the keep frames and the outposts. Each material has
 // 27 standing poses (including damage), two gates, and eight debris poses.
+export const fortTile = 64
 const stride = 37
-const tile = (i: number) => ({ u: 960 + i % 5 * 64, v: Math.floor(i / 5) * 64 })
+const tile = (i: number) => ({ u: 960 + i % 5 * fortTile, v: Math.floor(i / 5) * fortTile })
 const poses = (material: MaterialRecipe, kind: number) => {
   const offset = materialRecipes.indexOf(material) * stride
   return Array.from({ length: 8 }, (_, frame) => {
@@ -43,7 +44,7 @@ export function fortArt(fort: Fort, center: Point, wall: MaterialRecipe, gate: M
 }
 
 export const slopeShadows = [0, 1].map(n => ({
-  ...tile(3 * stride + n), width: 64, height: 64, left: 32, top: 32,
+  ...tile(3 * stride + n), width: fortTile, height: fortTile, left: 32, top: 32,
 }))
 
 export function paintFortArt(brush: Brush, source: OffscreenCanvas) {
@@ -57,7 +58,7 @@ export function paintFortArt(brush: Brush, source: OffscreenCanvas) {
         ctx.save()
         ctx.translate(u + 32, v + 48)
         if (frame < 3) {
-          ctx.drawImage(source, kind * 64, row * 64, 64, 64, -32, -48, 64, 64)
+          ctx.drawImage(source, kind * fortTile, row * fortTile, fortTile, fortTile, -32, -48, fortTile, fortTile)
           ctx.globalCompositeOperation = 'source-atop'
           for (let j = 0; j < frame; j++) {
             const x = j ? -6 : 5, y = (kind % 2 ? -x : x) / 2 - 18

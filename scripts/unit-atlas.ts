@@ -5,6 +5,7 @@ import { packClose } from './pack-close.ts'
 import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
 import { idleScales } from './idle-scales.ts'
+import { checkUnitDensity } from './art-density.ts'
 import { runSteps } from './run-steps.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
@@ -17,6 +18,12 @@ const referenceHeight = 104
 const largeCells: Partial<Record<UnitArt, number>> = {
   infantryElite: 224, fast: 224, flier: 224, guard0: 288, veteranGuard: 384, eliteGuard: 384, legendary: 448,
 }
+const restCell = 512
+// Row order in rest.png, using one-based columns from the idle sheets.
+const restStudy: readonly [UnitCatalog['race'], UnitArt, number][] = [
+  ['demons', 'archerElite', 6], ['demons', 'archerElite', 8], ['demons', 'archerElite', 9],
+  ['demons', 'engineer', 9], ['humans', 'archerElite', 8], ['humans', 'archerElite', 9],
+]
 
 // Columns in the authored strips. Only the horizontal component is reflected.
 const east = { stand: 2, ready: 14, windup: 22, contact: 11 }
@@ -95,6 +102,11 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
 export async function unitAtlas({ race, order }: UnitCatalog, save: (name: string, page: OffscreenCanvas) => Promise<void>) {
   const sheet = sharp(fileURLToPath(new URL(`../art/${race}-poses.png`, import.meta.url)))
   const idle = sharp(fileURLToPath(new URL(`../art/${race}-idle.png`, import.meta.url)))
+  const study = sharp(fileURLToPath(new URL('../art/units/rest.png', import.meta.url)))
+  const studyMeta = await study.metadata()
+  if (studyMeta.width !== 3 * restCell || studyMeta.height !== 2 * restCell || !studyMeta.hasAlpha) {
+    throw new RangeError('Invalid rest study. Expected 3 × 2 transparent cells of 512px.')
+  }
   const rest = await idle.metadata()
   if (rest.width !== 9 * cell || rest.height !== order.length * cell || !rest.hasAlpha) {
     throw new RangeError(`Invalid ${race} idle sheet`)
@@ -125,11 +137,17 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
     const data = await (unit ?? idle).clone().extract({ left: unit ? columns * side : 0, top, ...region }).ensureAlpha().raw().toBuffer()
     const idleRow = sharp(data, { raw: { ...region, channels: 4 } })
     async function bake(resolution: number) {
+      checkUnitDensity(race, art, null, side, size * resolution)
       const page = pixels(width * unitViews * resolution, sheetHeight(art) * resolution)
       // Resize each drawing once from its source. Even cell widths keep the pivot on a pixel.
       const poses = await Promise.all(scales.map((percent, column) => {
-        const crop = idleRow.clone().extract({ left: column * side, top: 0, width: side, height: side })
-        return strip(crop, 2 * Math.round(size * resolution * percent / 200), 1)
+        const index = restStudy.findIndex(([faction, role, pose]) => faction === race && role === art && pose === column + 1)
+        const target = 2 * Math.round(size * resolution * percent / 200)
+        checkUnitDensity(race, art, column + 1, index < 0 ? side : restCell, target)
+        const crop = index < 0
+          ? idleRow.clone().extract({ left: column * side, top: 0, width: side, height: side })
+          : study.clone().extract({ left: index % 3 * restCell, top: Math.floor(index / 3) * restCell, width: restCell, height: restCell })
+        return strip(crop, target, 1)
       }))
       paint(page.ctx, race, art, await strip(actions.clone(), size * resolution, columns), poses, resolution)
       paintUnitShadows(page.canvas, art, resolution)

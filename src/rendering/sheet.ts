@@ -9,9 +9,10 @@ import { vanishBottom, vanishTop } from './vanish.ts'
 export type OutpostRecipe = Exclude<SiteRecipe, 'bombard'>
 
 // Each variant has an intact frame, five collapse frames and three damage stages.
-export const siteDamageX = towerFrames * 144
-const siteWidth = siteDamageX + 3 * 144
-const siteHeight = 152
+export const siteFrameWidth = 144
+export const siteDamageX = towerFrames * siteFrameWidth
+const siteWidth = siteDamageX + 3 * siteFrameWidth
+export const siteHeight = 152
 export const atlasWidth = 3 * siteWidth
 export const damageY = Math.max(vanishBottom, towerY + reach.size)
 const upperRows = Math.floor(damageY / siteHeight)

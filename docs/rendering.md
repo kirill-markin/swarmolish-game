@@ -30,7 +30,8 @@
 
 - At [inspection scales](../src/rendering/atlas-tiles.ts) the terrain workers add fine surface marks on a shared world grid. Use the original world-pixel depth grid for occlusion. Keep the district ground visible until the fine atlas covers the screen, then fade it away under the live actors.
 - Increase the WebGL drawing buffer independently of the logical viewport. Keep picking, depth and the brush in world coordinates. [Surface detail](../src/rendering/close-art.ts) follows each sprite through pans and animation.
-- [Bake directional poses](../scripts/unit-atlas.ts) at both resolutions from the same transparent drawings. Stream [close-up sheets](../src/rendering/close-units.ts) by visible race and role, upload one strip per frame, then blend matching poses. Four types can use these sheets at once. Additional types keep their native pixel grid. Zooming out releases idle textures.
+- [Bake directional poses](../scripts/unit-atlas.ts) at 1× and 4× from the same transparent drawings for every unit. The [close packer](../scripts/pack-close.ts) trims transparent margins and shares identical crops to fit a 4096 px texture. Each WebP has a JSON table of atlas coordinates and local crop bounds in close pixels, in frame and view order, bodies first and shadows second. The vertex shader looks up the matching crop and the fragment shader keeps its margins transparent.
+- Stream [close-up sheets](../src/rendering/close-units.ts) by visible race and role, upload one strip per frame, then blend matching poses. Four types can use these sheets at once. Additional types keep their native pixel grid. Zooming out releases idle textures.
 
 ## Pseudo-3D terrain
 

@@ -38,7 +38,7 @@ import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
 import { postTicks } from '../simulation/idle.ts'
-import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitTop, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
+import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type UnitFrame } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, shadowTransform, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
@@ -78,6 +78,8 @@ flat out vec2 extent;
 flat out float material;
 flat out vec2 selection;
 flat out vec4 region;
+flat out vec4 crop;
+uniform highp sampler2D detailFrames;
 uniform vec4 detailRect[4];
 uniform vec4 weights;
 flat out float team;
@@ -102,13 +104,19 @@ void main(){
   uv = (origin + local) * pitch;
   selection = vec2(0.);
   region = vec4(0.);
+  crop = vec4(0.);
   if (page > 0.) {
     for (int i = 0; i < 4; i++) {
       vec4 r = detailRect[i];
       vec2 at = source - r.xy;
       if (weights[i] > 0. && all(greaterThanEqual(at,vec2(0.))) && all(lessThan(at,r.zw))) {
         selection = vec2(float(i),weights[i]);
-        region = vec4(at,r.zw);
+        // Shadow strips follow the bodies and have a different row height.
+        int row = int(round(at.y / size.y));
+        if (row >= ${unitFrames}) row = ${2 * unitFrames} - int(round((r.w - at.y) / size.y));
+        int index = (row * ${unitViews} + int(round(at.x / size.x))) * 2;
+        region = texelFetch(detailFrames, ivec2(index, i), 0);
+        crop = texelFetch(detailFrames, ivec2(index + 1, i), 0);
       }
     }
   }

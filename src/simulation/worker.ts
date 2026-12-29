@@ -14,7 +14,7 @@ let defenseFailures = 0
 
 let horde: ReturnType<typeof createBattleHorde> | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
-const summons: Summons = { tick: 0, ready: {}, changes: new Map() }
+const summons: Summons = { tick: 0, ready: {}, reserved: {}, changes: new Map() }
 let region: ReturnType<Defenses['battleRegion']> | undefined
 let site: number | undefined
 let stroke: ReturnType<typeof createStroke> | undefined
@@ -152,10 +152,18 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       break
     }
     case 'summon': {
-      const ready = !paused && summons.tick >= (summons.ready[data.slot] ?? 0)
-      if (ready) summons.ready[data.slot] = summons.tick + data.ticks
-      data.reply.postMessage(ready)
-      data.reply.close()
+      const { slot, request, reply } = data
+      const ready = !paused && summons.reserved[slot] === undefined && summons.tick >= (summons.ready[slot] ?? 0)
+      if (ready) summons.reserved[slot] = request
+      reply.postMessage(ready)
+      reply.close()
+      break
+    }
+    case 'finish-summon': {
+      const { slot, request, ticks } = data
+      if (summons.reserved[slot] !== request) break
+      delete summons.reserved[slot]
+      if (ticks) summons.ready[slot] = summons.tick + ticks
       break
     }
     case 'cast':

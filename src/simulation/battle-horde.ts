@@ -31,7 +31,8 @@ const spellTicks = Math.round(duration * 1000 / stepMs) + 1
 const normalHit: DamageModifiers = {}
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
-export type Summons = { changes: Counts, tick: number, ready: Partial<Record<UnitSlot, number>> }
+type Slots = Partial<Record<UnitSlot, number>>
+export type Summons = { changes: Counts, tick: number, ready: Slots, reserved: Slots }
 type Traveller = { slot: UnitSlot, hp: number, hurtTicks: number, shield: number, flying: boolean, facing: number, recovery?: Float64Array }
 
 export function extendField(level: BattleInput, field: BattleGround): BattleInput {
@@ -433,7 +434,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (cleared || selected === undefined) return
     const spec = level.unitSpecs.player[selected]!
     const cooldown = spec.spawnCooldownTicks
-    if (cooldown && (summons?.tick ?? tick) < (spawnReadyAt[selected] ?? 0)) return
+    if (cooldown && (summons?.reserved[selected] !== undefined || (summons?.tick ?? tick) < (spawnReadyAt[selected] ?? 0))) return
     const x = Math.fround(sample.x)
     const y = Math.fround(sample.y)
     const size = spec.body.radius
@@ -789,7 +790,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         record('destroyed', level.sites[k].name)
         impact('collapse', buildings[k].x, buildings[k].y)
         if (k === fort?.keep) barriers!.collapse('keep')
-        else routes?.invalidate()
+        else routes?.invalidate(k)
       } else tactics?.damaged(k, tick, x, y, { x: sourceX, y: sourceY })
     } else {
       const index = k - buildings.length
@@ -1407,7 +1408,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     units[i + 3] = advanceRun(phase, step.length, specAt(i).runPhasePerUnit)
   }
 
-  function advance(): void {
+  function advanceMilitary(): void {
     tick++
     // Bound the backlog if the main thread stops returning snapshot buffers.
     if (impacts && tick - impactStart >= effectTicks) impacts = undefined
@@ -1736,7 +1737,15 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       repairs = defenses.repairBuildings(level, buildings, hp, repairBudget, tick)
       heals = defenses.healGuards(level, hp, guards, restoreDefender, tick)
     }
+  }
+
+  function advanceCivilians(): void {
     if (!cleared) civilians?.advance(tick, alarm!.wartime, repairs)
+  }
+
+  function advance(): void {
+    advanceMilitary()
+    advanceCivilians()
   }
 
   function inspect(id: number): InspectedTroop | undefined {
@@ -1796,7 +1805,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (level.unitSpecs.player[kind] && (!level.roster || level.roster.includes(kind))) selected = kind
   }
 
-  return { military, connectCivilians: civilians?.connect, get barriers() { return barriers },
+  return { military, advanceMilitary, advanceCivilians, connectCivilians: civilians?.connect, get barriers() { return barriers },
     spawn, erase, raid, select, cast, advance, inspect, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },

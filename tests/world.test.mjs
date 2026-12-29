@@ -35,6 +35,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { createStrays } from '../src/rendering/strays.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { cellAt, center, distanceToSegmentSquared, obstruction, tile, trailDistances } from '../src/terrain.ts'
 import { isVictory, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
@@ -291,6 +292,29 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   draw('up', { x: east.x - 17, y: east.y + 22 })
   match()
   checkReleased([])
+})
+
+test('open-country erasure cancels only nearby pending summons, including across a zoom out and back', async () => {
+  const ground = Promise.withResolvers()
+  const strays = createStrays(assert.fail, () => false, assert.fail, () => {})
+  strays.equip('demons')
+  strays.connect({ openGround: () => ground.promise })
+  const tap = (x, tool) => {
+    for (const type of ['down', 'up']) strays.sample({ type, x, y: 0 }, tool)
+  }
+  tap(-100, unit.worker)
+  strays.move(false)
+  strays.move(true)
+  tap(0, unit.worker)
+  tap(100, unit.worker)
+  tap(5, 'eraser')
+  tap(0, unit.infantry)
+  ground.resolve(true)
+  await setImmediate()
+  assert.deepEqual(strays.troops.map(t => [t.x, t.slot]), [[100, unit.worker], [0, unit.infantry]])
+  tap(100, 'eraser')
+  assert.ok(strays.troops[0].erased !== undefined)
+  assert.equal(strays.troops[1].erased, undefined)
 })
 
 test('distant Imps cross the farm boundary and damage the hut without walking through trees', () => {
@@ -802,6 +826,27 @@ test('a restored pre-street fort owns its original terrain in adjacent arenas, a
   const atlas = cacheDistricts(materializeWorld(structuredClone({ ...atlasPlan(plan), recorded })))
   assert.deepEqual(recordBattleArena(campaign, atlas(site)), checkpoint)
   checkOverlap(atlas(neighbor), recorded, dx, dy)
+})
+
+test('a legacy village overlapping a city leaves its new buildings, guard posts and producer exits clear', () => {
+  const village = world.sites.find(s => s.id === 380992)
+  const city = world.sites.find(s => s.id === 380984)
+  const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: village },
+    generateLevel(village.seed, village.difficulty, village))
+  const recorded = { id: village.id, ...restoreBattleArena(checkpoint) }
+  const level = worldDistrict(world, city, true, recorded)
+  checkOverlap(level, recorded, village.x - city.x, village.y - city.y)
+  for (const [i, p] of [...level.buildings, ...level.towers].entries()) {
+    assert.equal(obstruction(level, p.x, p.y, siteSpec(level, i).radius), undefined)
+  }
+  assert.ok(level.guards.some(g => g.reserveFor !== undefined))
+  for (const g of level.guards) {
+    const size = g.creature.body.radius
+    assert.equal(obstruction(level, g.x, g.y, size), undefined)
+    if (g.reserveFor === undefined) continue
+    const door = recruitDoor(level.race, level.towers[g.reserveFor], size)
+    assert.equal(obstruction(level, door.x, door.y, size), undefined)
+  }
 })
 
 test('a pre-street checkpoint keeps the paved approach and complete bridge crossing its corner', () => {

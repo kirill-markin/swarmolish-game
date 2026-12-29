@@ -19,7 +19,8 @@ export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell }
   | { type: 'settle', site: number }
   | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }
-  | { type: 'summon', slot: Exclude<Tool, 'eraser'>, ticks: number, reply: MessagePort }
+  | { type: 'summon', slot: Exclude<Tool, 'eraser'>, request: number, reply: MessagePort }
+  | { type: 'finish-summon', slot: Exclude<Tool, 'eraser'>, request: number, ticks?: number }
   | { type: 'pause', request?: number, troop?: number, district?: number }
   | { type: 'recycle', buffer: ArrayBuffer, others?: ArrayBuffer[] }
   | { type: 'expand', field: BattleGround }

@@ -13,7 +13,7 @@ import { projection, pursuitRadius, siteFootprint, siteSpec, type Level, type Po
 import { groveClearance, groveSpacing, worldTrees, type GroundLot } from './world-trees.ts'
 import { gridIndex, roadSamples, segmentDepth, segmentIndex, worldStep, type Segment } from './world-grid.ts'
 import { worldCells } from './world-cells.ts'
-import { districtBounds } from './settlement-size.ts'
+import { approachMargin, districtBounds } from './settlement-size.ts'
 import { districtWater } from './world-relief.ts'
 import type { Ridge } from './world-scenery.ts'
 import { townReach, type GeneratedWorld, type WorldSite, type WorldSurface } from './world-network.ts'
@@ -96,6 +96,16 @@ function districtLots(site: WorldSite, level: Level) {
 function districtSource(world: GeneratedWorld, site: WorldSite, recorded: RecordedDistrict | undefined) {
   if (recorded?.id === site.id) return { level: recorded, streets: recorded.terrain.streets, occupied: [] }
   const plan = settlementPlan(world, site)
+  if (recorded && !recorded.terrain.streets) {
+    // Pre-street crops can contain obstacles where a neighboring suburb now extends.
+    // Keep the entire parcel approach, including the recruit aisle, outside the saved grid.
+    const origin = world.sites.find(s => s.id === recorded.id)!
+    const dx = site.x - origin.x, dy = site.y - origin.y
+    if (Math.abs(dx) < (plan.width + recorded.width) / 2 && Math.abs(dy) < (plan.height + recorded.height) / 2) {
+      plan.lots = plan.lots.filter(p => Math.abs(dx + p.x) >= recorded.width / 2 + approachMargin
+        || Math.abs(dy + p.y) >= recorded.height / 2 + approachMargin)
+    }
+  }
   return { ...campaignDefenses(site, plan), streets: plan.streets }
 }
 

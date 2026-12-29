@@ -1,30 +1,69 @@
-import type { UnitSlot } from '../content/units.ts'
-import type { Roster } from '../progression.ts'
+import { emblem } from '../emblems.ts'
+import type { Ability, Upgrade } from '../progression.ts'
+import { abilityLabels, upgrades } from '../progression-labels.ts'
+import type { Action, Army } from './hotbar-layout.ts'
 import { infoButton } from './info-button.ts'
 import './army-picker.css'
 
-export function renderArmy(list: HTMLElement, roster: Roster,
-  display: (tool: UnitSlot) => { name: string, icon: HTMLCanvasElement },
-  select: (tool: UnitSlot) => void, inspect: (tool: UnitSlot) => void): ReadonlyMap<UnitSlot, HTMLButtonElement> {
-  const buttons = new Map<UnitSlot, HTMLButtonElement>()
-  list.replaceChildren(...roster.map(tool => {
-    const button = document.createElement('button')
-    button.className = 'panel'
-    button.dataset.unit = String(tool)
-    const { name, icon } = display(tool)
-    const label = document.createElement('span')
-    label.textContent = name
-    const inspectTool = () => inspect(tool)
-    button.append(icon, label, document.createElement('small'))
-    button.onclick = event => {
-      if (!event.detail || !event.ctrlKey) select(tool)
+export function renderArmy(list: HTMLElement, army: Army, display: (action: Action) => { name: string, icon: Element },
+  bind: (button: HTMLButtonElement, action: Action) => void, inspect: (action: Action) => void) {
+  const buttons = new Map<Action, HTMLButtonElement>()
+  list.innerHTML = '<p>Drag an icon to a shortcut. Drag it off the bar to clear it.</p>'
+
+  function section(title: string, note?: string) {
+    const heading = document.createElement('h3')
+    heading.textContent = title
+    list.append(heading)
+    if (note) {
+      const text = document.createElement('p')
+      text.textContent = note
+      list.append(text)
     }
-    button.oncontextmenu = inspectTool
-    buttons.set(tool, button)
-    const entry = document.createElement('div')
-    entry.className = 'army-entry'
-    entry.append(button, infoButton(name, inspectTool))
-    return entry
-  }))
+    const grid = document.createElement('div')
+    grid.className = 'army-grid'
+    list.append(grid)
+    return grid
+  }
+
+  function group(title: string, actions: readonly Action[]) {
+    const grid = section(title)
+    for (const action of actions) {
+      const button = document.createElement('button')
+      button.className = 'panel'
+      if (typeof action === 'number') button.dataset.unit = String(action)
+      else button.dataset.skill = action
+      const { name, icon } = display(action)
+      const label = document.createElement('span')
+      label.textContent = name
+      button.append(icon, label, document.createElement('small'))
+      bind(button, action)
+      buttons.set(action, button)
+      const entry = document.createElement('div')
+      entry.className = 'army-entry'
+      entry.append(button, infoButton(name, () => inspect(action)))
+      grid.append(entry)
+    }
+  }
+  group('Army', army.roster)
+  group('Active skills', ['eraser', ...army.spells])
+
+  const training = (Object.keys(upgrades) as Upgrade[]).filter(id => army.upgrades[id] > 0)
+  if (army.abilities.size || training.length) {
+    const grid = section('Passive skills', 'Always active. No shortcut needed.')
+    function passive(id: Ability | Upgrade, name: string, effect: string) {
+      const entry = document.createElement('div')
+      entry.className = 'passive'
+      entry.innerHTML = emblem(id) + `<div><b>${name}</b>${effect}</div>`
+      grid.append(entry)
+    }
+    for (const id of army.abilities) {
+      const { name, effect } = abilityLabels[id]
+      passive(id, name, effect)
+    }
+    for (const id of training) {
+      const { name, effect, value } = upgrades[id]
+      passive(id, name, effect + ' · ' + value(army.upgrades[id]))
+    }
+  }
   return buttons
 }

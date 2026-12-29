@@ -142,7 +142,7 @@
 }
 .map-tools {
   right: var(--edge);
-  bottom: calc(var(--bar-bottom) + var(--slot) + 60px);
+  bottom: calc(var(--bar-bottom) + var(--rows) + 60px);
   display: flex;
   flex-direction: column-reverse;
   gap: 10px;

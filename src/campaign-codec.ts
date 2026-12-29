@@ -1,3 +1,4 @@
+import { shortcuts, type Bindings } from './input/hotbar-layout.ts'
 import { lessons, type Lesson } from './onboarding.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
@@ -31,6 +32,7 @@ export type CampaignProgress = Readonly<{
   battleArena?: BattleArena
   lineDrawn: boolean
   onboardings?: SavedOnboardings
+  hotbar?: Bindings
 }>
 
 export type CampaignRecord = CampaignProgress & Readonly<{ runId: string, revision: number }>
@@ -167,6 +169,17 @@ export function createCampaignCodec(
       || race === undefined || !Array.isArray(value.owned) || !Array.isArray(value.rewards)) {
       invalidSave('The saved campaign has invalid progress fields.')
     }
+    const hotbar = value.hotbar
+    if (hotbar !== undefined) {
+      if (!object(hotbar)) invalidSave('The saved hotbar is invalid.')
+      const occupied = new Set<number>()
+      for (const [id, index] of Object.entries(hotbar)) {
+        if (!whole(Number(id), -1, Number.MAX_SAFE_INTEGER) || !whole(index, -1, shortcuts.length - 1) || occupied.has(index)) {
+          invalidSave('The saved hotbar has an invalid shortcut.')
+        }
+        if (index >= 0) occupied.add(index)
+      }
+    }
     const flags = value.onboardings
     let onboardings: SavedOnboardings | undefined
     if (flags !== undefined) {
@@ -256,6 +269,7 @@ export function createCampaignCodec(
         runId, revision, seed, layout, points: balance, race, playerColor: playerColor as PlayerColor,
         openingMilestone: unlocked as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
         ...(onboardings && { onboardings }),
+        ...(hotbar && { hotbar: hotbar as Bindings }),
         ...(battleArena && { battleArena }),
       },
       rewrite: rewrite || !!earned || unlocked !== openingMilestone,
@@ -266,6 +280,7 @@ export function createCampaignCodec(
     const { race, rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, battleArena, lineDrawn, runId, revision } = campaign
     const encoded: EncodedCampaign = {
       version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, layout, points, playerColor, openingMilestone,
+      ...(campaign.hotbar && { hotbar: campaign.hotbar }),
       ...(campaign.onboardings && { onboardings: campaign.onboardings }),
       owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
       race: race ? races[race].contentId : null,

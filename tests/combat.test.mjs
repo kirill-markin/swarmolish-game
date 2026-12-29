@@ -251,6 +251,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   }
   assert.ok(damaged.hp[0] < opening.hp[0])
   assert.ok(Math.hypot(...damaged.data.slice(0, 2)) < Math.hypot(-370, 145))
+  assert.notDeepEqual(damaged.data.slice(stride, stride + 2), outside.data.slice(stride, stride + 2))
   assert.ok(Math.hypot(damaged.data[stride] - limit - 20, damaged.data[stride + 1]) <= 16)
   assert.ok(damaged.data[2 * stride] > -limit)
   worker.postMessage({ type: 'pause' })
@@ -532,6 +533,11 @@ test('idle survivors and open-country troops join a newly loaded battle only wit
   while (!idle.captures && idle.tick < 80) idle = await tick()
   assert.deepEqual(idle.captures, [home.id])
   assert.equal(idle.count, 1)
+  const walking = await tick()
+  assert.equal(walking.captures, undefined)
+  assert.notDeepEqual(walking.data.slice(0, 2), idle.data.slice(0, 2))
+  assert.equal(walking.data[4], -1)
+  assert.ok(walking.data[3] >= 0)
   const edge = town.x - input.sites[0].radius - 1200
   const group = { type: 'join', troops: [edge - 1, edge + 1, 120, 140, 140].map((x, id) => ({ x, y: 0, slot, id })) }
   assert.deepEqual((await frame(group)).joined, [])

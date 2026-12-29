@@ -5,7 +5,8 @@ import { LoadError } from '../lazy.ts'
 import {
   atlasTileLevel, atlasTileSize, coversScreen, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
 } from './atlas-tiles.ts'
-import { terrainDepth } from './atlas-depth.ts'
+import type { View } from '../world.ts'
+import { approachDepth, terrainDepth } from './atlas-depth.ts'
 import type { Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
 
@@ -248,6 +249,9 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     request,
     districts,
     get depth() { return depth },
+    approachDepth(x: number, y: number, frame: View, district: Pick<View, 'cx' | 'cy'>) {
+      return approachDepth(cache, depthSize, x, y, frame, district)
+    },
     pause() { paused = true },
     resume() {
       paused = false

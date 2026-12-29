@@ -1,3 +1,5 @@
+import type { View } from '../world.ts'
+import type { HillColumn } from './relief.ts'
 import { atlasTileSize, tileKey, tileStep, worldTileApron } from './atlas-tiles.ts'
 
 // Only retain solid interiors. A local offset fits in 16 bits even near the poles.
@@ -55,4 +57,43 @@ export function terrainDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>,
     }
     return path
   }
+}
+
+const strips = new WeakMap<Int16Array, HillColumn[]>()
+function tileColumns(depth: Int16Array, step: number) {
+  const cached = strips.get(depth)
+  if (cached) return cached
+  const result: HillColumn[] = []
+  for (let col = 0; col < atlasTileSize; col++) {
+    for (let row = 0; row < atlasTileSize;) {
+      const base = depth[row * atlasTileSize + col]
+      const top = row++ * step
+      if (base === empty) continue
+      while (row < atlasTileSize && depth[row * atlasTileSize + col] === base) row++
+      result.push({ x: col * step, top, bottom: row * step, base })
+    }
+  }
+  strips.set(depth, result)
+  return result
+}
+
+// Turn the atlas depth outside the painted district into the same depth strips as the battle hills.
+export function approachDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>, size: number,
+  x: number, y: number, frame: View, district: Pick<View, 'cx' | 'cy'>) {
+  const columns: HillColumn[] = []
+  const step = tileStep(size)
+  const west = x - frame.cx, north = y - frame.cy
+  for (let top = Math.floor(north / size) * size; top < north + frame.h; top += size) {
+    for (let left = Math.floor(west / size) * size; left < west + frame.w; left += size) {
+      const depth = cache.get(tileKey({ left, top, size }))?.depth
+      if (!depth) continue
+      for (const strip of tileColumns(depth, step)) {
+        const dx = left + strip.x - x, dy = top - y
+        const start = dy + strip.top, bottom = dy + strip.bottom
+        if (Math.abs(dx) < district.cx - 64 && start > 64 - district.cy && bottom < district.cy - 64) continue
+        for (let i = 0; i < step; i++) columns.push({ x: dx + i, top: start, bottom, base: dy + strip.base })
+      }
+    }
+  }
+  return columns
 }

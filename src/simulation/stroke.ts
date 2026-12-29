@@ -1,4 +1,4 @@
-import { radius, troopSpacing } from '../world-core.ts'
+import { troopSpacing } from '../world-core.ts'
 import type { Brush, Level, Point } from '../world.ts'
 
 export type SpawnPoint = Point & { reserve?: true }
@@ -48,7 +48,7 @@ export function createStroke(spawn: (point: SpawnPoint) => void, level?: Level) 
       for (let lane = 1; lane <= 2 && held >= lane * 15; lane++) {
         for (const sign of [-1, 1]) {
           const x = last.x + sign * lane * troopSpacing
-          if (Math.abs(x) <= level.width / 2 - radius) spawn({ x, y: last.y, reserve: true })
+          spawn({ x, y: last.y, reserve: true })
         }
       }
     },

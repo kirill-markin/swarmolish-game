@@ -4,7 +4,7 @@ import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/l
 import { pixels } from '../src/rendering/pixels.ts'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
-import { terrainDepth } from '../src/rendering/atlas-depth.ts'
+import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { atlasTileLevel, atlasTileSize, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
@@ -16,7 +16,7 @@ import { fortGeometry, initialFortOverlap, moatGeometry } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
-import { worldDistrict } from '../src/generation/world-settlements.ts'
+import { approachGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { battleView, districtView, playScale, zoomAt } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
@@ -26,6 +26,25 @@ import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 
 const plan = planWorld(417)
 const world = materializeWorld(plan)
+
+test('distant Imps cross the farm boundary and damage the hut without walking through trees', () => {
+  const arena = worldDistrict(world, plan.capital)
+  const field = approachGround(world, plan.capital, arena)
+  const hut = { ...arena.buildings[0], garrison: undefined }
+  const battle = createHorde({ ...arena, playerRace: 'demons', buildings: [hut], roaming: true }, 1)
+  battle.expand(field)
+  battle.spawn({ x: 0, y: -1185 })
+  const size = unitFor('demons', unit.worker).body.radius
+  let frame = battle.snapshot()
+  assert.equal(frame.count, 1)
+  for (let tick = 0; tick < 800 && frame.hp[0] === hut.maxHp; tick++) {
+    battle.advance()
+    frame = battle.snapshot(frame.data.buffer)
+    assert.equal(obstruction(field, frame.data[0], frame.data[1], size), undefined)
+  }
+  assert.ok(frame.hp[0] < hut.maxHp)
+  assert.ok(Math.hypot(frame.data[0], frame.data[1]) < 60)
+})
 
 test('the world seed reproduces the road network and every settlement stays reachable from the capital', () => {
   const packed = atlasPlan(plan)
@@ -289,7 +308,10 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
     const size = atlasTileSize
     const left = Math.floor(x / size) * size, top = Math.floor(y / size) * size
     const painted = tile(left, top, size, 1)
-    const depth = terrainDepth(new Map([[tileKey({ left, top, size }), painted]]), size)
+    const cache = new Map([[tileKey({ left, top, size }), painted]])
+    const depth = terrainDepth(cache, size)
+    const strips = approachDepth(cache, size, x - 1000, y, { cx: -984, cy: 6, w: 32, h: 12 }, { cx: 512, cy: 320 })
+    assert.ok(strips.some(s => s.x >= 984 && s.x < 1016 && s.base > 0 && s.top < 6 && s.bottom > -6))
     const brush = pixels(32, 12)
     brush.ctx.translate(16 - x, 6 - y)
     brush.ctx.clip(depth(x - 16, y - 6, 32, 12, y), 'evenodd')

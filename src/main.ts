@@ -9,7 +9,7 @@ import type { WorldMap } from './campaign.ts'
 import type { DebugWindow } from './debug.ts'
 import type { bindGameMenu } from './game-menu.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
-import { bindNotifications } from './notifications.ts'
+import { bindNotifications, bindSaveIndicator } from './notifications.ts'
 import { drawHint, eraserHint, onboardingHint } from './battle-objectives.ts'
 import type { HandbookSubject } from './handbook.ts'
 import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
@@ -72,11 +72,11 @@ window.addEventListener('pageshow', () => {
 
 const notification = document.querySelector<HTMLElement>('#notification')!
 const notices = bindNotifications(notification)
-const savedMessage = 'Campaign saved.'
+const quill = document.querySelector<HTMLElement>('#saving')!
+const saveIndicator = bindSaveIndicator(quill)
 
-function showSaveStatus(message: string, state: 'pending' | 'saved' | 'error') {
+function showSaveError(message: string) {
   for (const notice of document.querySelectorAll<HTMLElement>('[data-save-status]')) {
-    notice.dataset.state = state
     notice.textContent = message
   }
 }
@@ -93,12 +93,12 @@ function temporaryCampaign(seed: number) {
 const seed = newSeed()
 const campaignStore = await openCampaign(seed).catch(error => {
   console.error('Cannot open campaign progress.', { error })
-  showSaveStatus(error instanceof UnsupportedCampaignSave
-    ? error.message : 'Campaign saves are unavailable. This session’s progress will be lost on reload.', 'error')
+  showSaveError(error instanceof UnsupportedCampaignSave
+    ? error.message : 'Campaign saves are unavailable. This session’s progress will be lost on reload.')
 })
 if (campaignStore?.status === 'invalid') {
   console.error('Cannot read campaign progress.', { error: campaignStore.error })
-  showSaveStatus('The saved campaign is unreadable. This session is temporary. Use Reset all progress to start over.', 'error')
+  showSaveError('The saved campaign is unreadable. This session is temporary. Use Reset all progress to start over.')
 }
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const stats = createKingdomStats(storage?.runId)
@@ -108,7 +108,7 @@ restorePreferences()
 const progress = storage?.progress ?? temporaryCampaign(seed)
 let unavailableArena = storage?.arenaUnavailable
 function showUnavailableArena() {
-  showSaveStatus('The saved defender is unavailable. Drawing at a settlement will replace this checkpoint.', 'error')
+  showSaveError('The saved defender is unavailable. Drawing at a settlement will replace this checkpoint.')
 }
 if (unavailableArena) {
   console.warn('Cannot resume the saved battlefield.', { error: unavailableArena })
@@ -888,8 +888,8 @@ let latestSave = 0
 function saveProgress(battle: Location | null) {
   if (!storage) return
   const saving = ++latestSave
-  notices.remove(savedMessage)
-  showSaveStatus('Saving campaign… Wait before reloading.', 'pending')
+  showSaveError('')
+  saveIndicator.start()
   const coordinates = ({ col, row }: Location) => ({ col, row })
   const checkpoint = battle && activeBattle?.siteId === battle.id ? activeBattle : undefined
   const arena = checkpoint?.recorded ?? checkpoint?.arena
@@ -901,17 +901,17 @@ function saveProgress(battle: Location | null) {
   }, !battle && unavailableArena ? 'retain' : arena).then(() => {
     if (saving === latestSave) {
       if (unavailableArena) showUnavailableArena()
-      else showSaveStatus('', 'saved')
-      notices.add(savedMessage)
+      saveIndicator.finish()
     }
     return true
   }, error => {
     console.error('Cannot save campaign progress.', { error })
     if (saving !== latestSave) return false
-    showSaveStatus(error instanceof CampaignConflict
+    saveIndicator.fail()
+    showSaveError(error instanceof CampaignConflict
       ? 'Campaign data changed in another tab or was cleared. Reload to continue saving.'
       : error instanceof UnsupportedCampaignSave ? error.message
-        : 'Campaign progress could not be saved. Check your browser’s site data settings.', 'error')
+        : 'Campaign progress could not be saved. Check your browser’s site data settings.')
     return false
   })
   if (!requestedPersistence && navigator.userActivation?.isActive && navigator.storage?.persist) {
@@ -1049,6 +1049,7 @@ function placeOverlays() {
   if (gear.parentElement !== host) host.append(gear)
   const top = [confirmation, advanced, menu, kingdomDialog].find(dialog => dialog.open) ?? panel ?? document.body
   if (notification.parentElement !== top) top.append(notification)
+  if (quill.parentElement !== top) top.append(quill)
 }
 const overlays = new MutationObserver(placeOverlays)
 for (const dialog of document.querySelectorAll('dialog')) overlays.observe(dialog, { attributeFilter: ['open'] })

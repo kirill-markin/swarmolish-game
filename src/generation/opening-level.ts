@@ -36,8 +36,8 @@ export function farmTrees(seed: number) {
 export function firstBattle(seed: number): Level {
   const { race, biome } = capitalSite(seed)
   const creature = settlementUnit(race, unit.worker)
-  const guards = Array.from({ length: 30 }, (_, i) => ({
-    x: (i % 10 - 4.5) * 12, y: (Math.floor(i / 10) - 1) * 12, creature,
+  const guards = Array.from({ length: 50 }, (_, i) => ({
+    x: (i % 10 - 4.5) * 12, y: (Math.floor(i / 10) - 2) * 12, creature,
   }))
   const width = 768, height = 528
   const cells = new Array(width * height / tile ** 2).fill(ground.grass)

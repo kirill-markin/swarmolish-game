@@ -6,6 +6,7 @@ import { faction, guard, infantry, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
+import { drawSupport } from '../src/rendering/support.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -17,7 +18,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const [humans, demons, humanUnits, demonUnits] = await Promise.all([
   loadSheet('humans'), loadSheet('demons'), loadUnits('humans', false), loadUnits('demons', false),
 ])
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, drawSupport)
 async function setSheet(sheet: ImageBitmap) {
   while (!scene.prepareSheet(sheet)) await new Promise(requestAnimationFrame)
   scene.setSheet(sheet)

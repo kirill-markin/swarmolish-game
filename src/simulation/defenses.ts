@@ -6,7 +6,7 @@ import type { createGuards } from './guards.ts'
 import { repairInterval } from './support-rules.ts'
 
 export { createSiege } from './siege.ts'
-export { advanceGuards, createGuards } from './guards.ts'
+export { advanceGuards, createGuards, withRecruitSlots } from './guards.ts'
 export { createBattery } from './bombard.ts'
 export { battleSupportingTower, repairBuildings, healGuards } from './defense-support.ts'
 export { createSiteTactics } from './site-tactics.ts'
@@ -48,7 +48,7 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
     for (let i = 0; i < wallHp.length; i++) {
       if (wallHp[i] && near(fort!.walls[i], level.rampart?.garrison?.range ?? unguardedRange)) return true
     }
-    for (let i = 0; i < state.guards.length; i++) {
+    for (const i of state.active) {
       const guard = state.guards[i]
       const range = level.unitSpecs.settlement[i].behavior.aggro
       const home = level.guards[i]

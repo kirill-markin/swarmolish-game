@@ -175,7 +175,11 @@ const mapScreen = lazy('map controls', async () => {
 })
 const worldMap = lazy('world map', async () => {
   const [atlas, world] = await Promise.all([mapScreen(), loadKingdom()])
-  field = atlas.createBattlefield({ world, scene, strays: atlas.strays, owned, send, source: battleAt, prepare: simulation.prepareDefenses,
+  async function prepare() {
+    const [ui] = await Promise.all([laterBattleUi(), simulation.prepareDefenses()])
+    battleUi = ui
+  }
+  field = atlas.createBattlefield({ world, scene, strays: atlas.strays, owned, send, source: battleAt, prepare,
     tool: () => selected, report, changed: syncBattlePause, checkpoint, capture })
   atlas.connect(world)
   if (level && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)
@@ -692,7 +696,7 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
     while (preparing) {
       await calm()
       if (!preparing) break
-      scene ??= createScene(actors, groundCanvas)
+      scene ??= createScene(actors, groundCanvas, (...args) => battleUi!.drawSupport(...args))
       if (scene.prepareSheet(sheet)) break
     }
     return sheet
@@ -861,7 +865,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
     const destination = site
     void loadKingdom().then(world => world.approach(destination, next)).catch(warnInAdvance)
   }
-  battleUi = ui
+  battleUi = ui ?? battleUi
   drawn = false
   canvas.inert = true
   if (campaign.hidden) {
@@ -1132,7 +1136,7 @@ function receive(data: GameSnapshot) {
     performance.mark('battle-playable')
   }
   hotbar.update(data)
-  const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
+  const enemiesChanged = !previous || data.guards.length !== previous.guards.length || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i]?.hp))
   const guardsMoved = data.guards.some((g, i) => {
     const before = previous?.guards[i]

@@ -3,9 +3,9 @@ import { closeGround } from './close-ground.ts'
 import { segmentDepth, segmentIndex, worldHeight, worldWidth } from '../generation/world-grid.ts'
 import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } from '../generation/world-network.ts'
 import { unitInterval } from '../generation/world-relief.ts'
-import { groveClearance, groveSpacing, worldTrees } from '../generation/world-trees.ts'
+import { groveClearance, groveSpacing, worldTrees, type GroveCrop } from '../generation/world-trees.ts'
 import { firstBattle, worldVersion } from '../generation/opening-level.ts'
-import { atlasDistricts, atlasNetworks, cacheDistricts, type StreetNetwork, type WorldBattle } from '../generation/world-settlements.ts'
+import { atlasDistricts, atlasNetworks, cacheDistricts, districtGrove, type StreetNetwork, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
 import { packDepth } from './atlas-depth.ts'
 import { atlasTileSize, districtStep, lastDepthSize, overviewStep, worldTileApron } from './atlas-tiles.ts'
@@ -24,7 +24,7 @@ import { liquidPainters } from './relief.ts'
 import { pixels, random } from './pixels.ts'
 import { waterColor } from './relief.ts'
 import { bridgeRuns, paintWorldBridges } from './world-bridges.ts'
-import { legacyOpening, openingRoads, outsideRoadBounds, regionalLines, type RoadCut } from '../generation/settlement-roads.ts'
+import { legacyOpening, openingRoads, outsideRoadBounds, regionalLines, savedRoadBounds, type RoadCut } from '../generation/settlement-roads.ts'
 import { districtRoads, recordedBounds, roadColor } from './road-surface.ts'
 import { paintMountains } from './world-ridges.ts'
 
@@ -64,16 +64,16 @@ const vergeColor = (detail: number, light: number) => detail === 2 ? sootShade(l
 type Features = Pick<WorldBattle, 'lots' | 'paths'>
 
 function treeFrames(world: WorldSurface, west: number, north: number, east: number, south: number,
-  districts: readonly Features[], step: number, version: number, routes: WorldSurface['roadAt'] | undefined) {
+  districts: readonly Features[], step: number, crop: GroveCrop | undefined, routes: WorldSurface['roadAt'] | undefined) {
   const paths = segmentIndex(districts.flatMap(district => district.paths), groveClearance, groveSpacing)
   const lots = districts.flatMap(district => district.lots)
   const distance = routes ?? ((x: number, y: number) => segmentDepth(x, y, paths(x, y)))
   const spacing = step <= 8 ? groveSpacing : groveSpacing * 4
-  return worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing, version)
+  return worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing, worldVersion, crop)
     .filter(({ x, y, growth, variant, clearing }) => {
-      if (step <= 2) return true
+      if (step <= districtStep) return true
       if (clearing && step >= 8) return variant >= 22
-      if (!growth && (step >= 8 || variant < 12)) return false
+      if (!growth) return false
       return spacing === groveSpacing || world.roadAt(x, y) < -spacing * .87 && world.water.riverAt(x, y) < -spacing * .62
     })
     .map(({ x, y, inferno, pine, variant, growth }) => ({
@@ -82,7 +82,7 @@ function treeFrames(world: WorldSurface, west: number, north: number, east: numb
 }
 
 function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
-  bridges: ReturnType<typeof bridgeRuns>, version: number, battleRoads?: WorldBattle['roads']) {
+  bridges: ReturnType<typeof bridgeRuns>, crop: GroveCrop | undefined, battleRoads?: WorldBattle['roads']) {
   const noise = grain(world.seed ^ 0x85e2a5)
   const details = new Map<Level, OffscreenCanvas | null>()
   return (left: number, top: number, width: number, height: number, spacing: number,
@@ -236,7 +236,8 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     const scale = step <= 8 ? 1 : 3.5
     const pad = canopyTile.height * scale
     const sprites = step > 32 ? [] : treeFrames(world, left - pad / 2, top - pad / 4,
-      left + width * step + pad / 2, top + height * step + pad, nearby ?? districts, step, version, routes && network?.roadAt)
+      left + width * step + pad / 2, top + height * step + pad, nearby ?? districts, step,
+      nearby?.length ? districtGrove(nearby) : crop, routes && network?.roadAt)
     paintTrees(image, sprites, vegetation, depth, left, top, step, scale)
     if (refine) {
       const roadAt = (x: number, py: number, k: number) => {
@@ -294,7 +295,7 @@ export function* paintAtlasSketch(seed: number) {
   const level = firstBattle(seed)
   const opening = level.terrain!.world!
   const world = worldSurface(seed, opening.roads, [], opening.water, [])
-  const paint = worldPainter(world, undefined, [], worldVersion)
+  const paint = worldPainter(world, undefined, [], undefined)
   for (const step of [16, 1024]) {
     const { canvas } = paint(-96 * step, -56 * step, 192, 112, step, [level])
     yield { bitmap: canvas.transferToImageBitmap(), step }
@@ -329,7 +330,13 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     return lines
   }
   let lines: ReturnType<typeof distantLines> | undefined
-  const paintTile = worldPainter(world, sheet, bridgeRuns(world.roads.flatMap(road => road.pieces)), worldVersion)
+  const { recorded } = plan
+  const origin = recorded && connected.find(site => site.id === recorded.id)
+  const crop = recorded && origin && recorded.version >= 16 ? {
+    ...savedRoadBounds(plan.seed, origin, recorded),
+    version: recorded.version, cells: recorded.terrain.cells,
+  } : undefined
+  const paintTile = worldPainter(world, sheet, bridgeRuns(world.roads.flatMap(road => road.pieces)), crop)
 
   // At these scales a sample can skip an entire river or road. Trace their centerlines instead.
   function distant(left: number, top: number, width: number, height: number, step: number) {
@@ -456,7 +463,10 @@ export function worldBattleGround(level: Level) {
   const { x, y } = district.origin
   const { cx, cy } = groundCenter(level)
   const groundY = Math.round(y * projection)
-  const paintBattle = worldPainter(world, undefined, bridgeRuns(roads), level.version, roads)
+  const crop = district.networks ? district.grove : {
+    origin: district.origin, width: level.width, height: level.height, version: level.version, cells: level.terrain!.cells,
+  }
+  const paintBattle = worldPainter(world, undefined, bridgeRuns(roads), crop, roads)
   const { canvas, columns, sprites } = paintBattle(x - cx, groundY - cy, 2 * cx, 2 * cy, 1, [level])
   const landmarks = sprites.map(tree => ({ ...tree, x: tree.x - x, y: tree.y - groundY }))
   return { canvas, columns, landmarks, mountains: undefined }

@@ -14,7 +14,10 @@ import { enclose, originalFortProfile } from '../src/fort.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { battleSnapshots } from '../src/battle-snapshots.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
-import { previewState, settlementPreviews, settlementSprites } from '../src/rendering/settlement-art.ts'
+import { materialId } from '../src/content/materials.ts'
+import { terrainDepth } from '../src/rendering/atlas-depth.ts'
+import { tileKey } from '../src/rendering/atlas-tiles.ts'
+import { previewState, settlementArt, settlementPreviews, settlementSprites } from '../src/rendering/settlement-art.ts'
 import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rendering/sheet.ts'
 import { keepFrames } from '../src/rendering/soldier.ts'
 import { zoomAt } from '../src/input/atlas.ts'
@@ -279,6 +282,38 @@ test('district previews keep siege damage and show only rubble after capture, wi
     assert.ok(captured.some(s => s.u === u && s.v === v))
     assert.equal(captured.length, 2 + (fort ? fort.walls.length + 1 : 0))
   }
+})
+
+test('preview gates cross a keep, street stall and coarse terrain at their projected columns', async t => {
+  const sheet = await loadImage(await readFile(new URL('../src/generated/humans.webp', import.meta.url)))
+  globalThis.document = { createElement: () => Object.assign(new Canvas(1, 1), { style: {} }) }
+  globalThis.Path2D = Path2D
+  t.after(() => { delete globalThis.document; delete globalThis.Path2D })
+  const cityWall = { center: { x: 68, y: 145 }, columns: 5, rows: 5, gates: [2, 7], posts: [],
+    material: materialId.stone, maxHp: 6, gateMaxHp: 6 }
+  const level = { race: 'humans', x: 17, y: 50, cityWall, towers: [],
+    buildings: [{ x: 128, y: 94, maxHp: 32, material: 'stone' }],
+    props: [{ props: [{ kind: 'stall', x: 128, y: 196 }] }] }
+  const state = { hp: [32], cityWall: { hp: Array(20).fill(6), open: [] } }
+  function preview(layout) {
+    const art = settlementArt(layout, sheet, state)
+    art.draw(() => undefined)
+    return art
+  }
+  const together = preview(level)
+  const walls = preview({ ...level, buildings: [], props: [] })
+  const town = preview({ ...level, cityWall: undefined })
+  for (const [x, y, front] of [[138, 98, town], [152, 98, walls], [138, 163, walls], [152, 163, town]]) {
+    const pixel = ({ canvas }) => canvas.getContext('2d').getImageData(
+      x - parseInt(canvas.style.left), y - parseInt(canvas.style.top), 1, 1).data
+    assert.notDeepEqual(pixel(town), pixel(walls))
+    assert.deepEqual(pixel(together), pixel(front))
+  }
+  // Both pixels fall inside one 4×4 terrain sample, just above the keep's base.
+  const key = tileKey({ left: 0, top: 0, size: 1024 })
+  together.draw(terrainDepth(new Map([[key, { depth: new Int16Array(256 * 256).fill(113) }]]), 1024))
+  assert.equal(together.covers({ x: 146, y: 98 }), false)
+  assert.equal(together.covers({ x: 147, y: 98 }), true)
 })
 
 test('a late victory preserves rebuilt district previews during a frozen pan until thaw', () => {

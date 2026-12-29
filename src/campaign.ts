@@ -3,12 +3,13 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import { worldHeight, worldWidth } from './generation/world-grid.ts'
-import { atlasWindow, bindAtlas, fitAtlas, type AtlasView } from './input/atlas.ts'
+import { atlasWindow, battleView, bindAtlas, fitAtlas, reachesBattle, type AtlasView } from './input/atlas.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { atlasTileLevel, districtStep } from './rendering/atlas-tiles.ts'
 import { marker } from './rendering/atlas-settlements.ts'
 import { campaignRoutes } from './rendering/campaign.ts'
 import { settlementArt } from './rendering/settlement-art.ts'
+import { grassColor } from './rendering/sketch.ts'
 import { projection, type View } from './world.ts'
 import type { Calm } from './warm-up.ts'
 import './campaign.css'
@@ -19,6 +20,7 @@ campaign.innerHTML = `
     <div id="plane">
       <div id="lands" aria-hidden="true"></div>
       <svg id="roads" aria-hidden="true" fill="none"></svg>
+      <div id="battle-layer"></div>
       <div id="settlements"></div>
     </div>
   </div>
@@ -48,22 +50,27 @@ const tools = campaign.querySelector<HTMLElement>('.map-tools')!
 const replay = campaign.querySelector<HTMLElement>('#replay')!
 const home = campaign.querySelector<HTMLButtonElement>('#home')!
 
-type Scouting = { view: View, resume: () => void }
+const field = campaign.querySelector<HTMLElement>('#battle-layer')!
+const ground = document.querySelector<HTMLCanvasElement>('#ground')!
+const actors = document.querySelector<HTMLCanvasElement>('#game')!
+
+type Scouting = { view: () => View, wheels: readonly WheelEvent[], resume: () => void }
 
 export type WorldMap = Readonly<{
+  connect: (world: Kingdom) => void
   show: (last: Location, scouting?: Scouting) => void
   // Gets the terrain tiles ready that show(last) will need once this territory is owned.
   // Call it while the map is out of view. The land is done when it is painted or another view replaces it.
-  prepare: (last: Location, territory: ReadonlyMap<number, Location>, calm: Calm) => Promise<void>
+  prepare: (last: Location, battle: View, territory: ReadonlyMap<number, Location>, calm: Calm) => Promise<void>
   // Takes effect after the tile in progress. Showing the map resumes painting.
   pausePainting: () => void
   resumePainting: () => void
 }>
 
-export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location>, color: PlayerColor, choose: (site: Location) => Promise<void>,
+export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Location>, color: PlayerColor, choose: (site: Location) => Promise<void>,
   replayBattle: () => Promise<void>, report: (error: Error) => void): WorldMap {
-  const { plan } = world
-  const tiles = landscape(terrain, plan, detail)
+  let world: Kingdom | undefined
+  const tiles = landscape(terrain, capital.seed, detail)
   replay.onclick = () => { void replayBattle().catch(report) }
   home.setAttribute('aria-keyshortcuts', 'Home')
   const preview = campaign.querySelector<HTMLElement>('#preview-tools')!
@@ -86,7 +93,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
   let refine: number | undefined
   let requestedAt = -Infinity
   let painting: Promise<void> | undefined
-  let last: Location = plan.capital
+  let last: Location = capital
   let selected: Location | undefined
   surface.style.setProperty('--player-color', color)
   status.style.color = color
@@ -155,7 +162,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     if (campaign.hidden || !detailed || !visible.has(id) || buildings.has(id)) return
     const art = settlementArt(layout, sheet)
     buildings.set(id, art)
-    settlements.before(art.canvas)
+    field.before(art.canvas)
     const pin = buttons.get(id)
     if (pin) updatePin(pin, art)
   }
@@ -168,8 +175,26 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     pin.style.setProperty('--height', canvas.height + 'px')
   }
 
+  function projectBattle(frame: View, next: AtlasView) {
+    field.style.left = last.x - frame.cx + 'px'
+    field.style.top = Math.round(last.y * projection) - frame.cy + 'px'
+    field.style.width = frame.w + 'px'
+    field.style.height = frame.h + 'px'
+    field.style.opacity = String(Math.max(0, Math.min(1, (next.zoom - .23) / .22)))
+  }
+
   function draw(next: AtlasView) {
     if (campaign.hidden) return
+    if (scouting) {
+      const frame = scouting.view()
+      const start = battleView(last, frame, innerWidth)
+      if (!camera.flying() && reachesBattle(view, next, start, frame)) {
+        if (Math.hypot(next.x - start.x, next.y - start.y) < 3) return goHome()
+        camera.fly(start, goHome)
+        if (campaign.hidden) return
+      }
+      projectBattle(frame, next)
+    }
     view = next
     const { x, y, zoom } = view
     plane.style.transform = 'scale(' + zoom + ') translate(' + -x + 'px,' + -y + 'px)'
@@ -186,7 +211,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
     visible = new Set()
     selected = undefined
     let nearest = Infinity
-    for (const site of plan.sites) {
+    for (const site of world?.plan.sites ?? [last]) {
       const row = site.y * projection
       if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
       if (zoom < .035 && !owned.has(site.id) && !targets.has(site.id) && site.id !== last.id) continue
@@ -205,6 +230,7 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
         if (art) updatePin(pin, art)
         settlements.append(pin)
       }
+      if (scouting && site.id === last.id) buttons.get(site.id)!.hidden = close
       if (detailed && !buildings.has(site.id)) {
         const district = tiles.districts.get(site.id)
         if (district) detail(district)
@@ -239,25 +265,37 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
       top: Math.min(...ys) - 500, bottom: Math.max(...ys) + 500 }
     return fitAtlas(area, frame(), .26)
   }
-  function destination(site: Location, territory: ReadonlyMap<number, Location>) {
+  function destination(world: Kingdom, site: Location, territory: ReadonlyMap<number, Location>) {
     const next = [...world.frontier(territory)].sort((a, b) => a.difficulty - b.difficulty ||
       Math.hypot(a.x - site.x, a.y - site.y) - Math.hypot(b.x - site.x, b.y - site.y))[0]
     return { next, view: fit(next ? [site, next] : [site]) }
   }
   function goHome() {
     if (scouting) {
+      document.body.prepend(ground, actors)
+      campaign.style.removeProperty('background-color')
       scouting.resume()
       scouting = undefined
-    } else if (!owned.size) launch(plan.capital)
+    } else if (!owned.size) launch(capital)
     else camera.fly(fit([...owned.values()]))
   }
-  const camera = bindAtlas(surface, draw, goHome, () => ({ min: overview().zoom, max: 3.5, bounds }))
+  const camera = bindAtlas(surface, draw, goHome, () => ({
+    min: overview().zoom, max: scouting ? Math.max(3.5, innerWidth / scouting.view().w) : 3.5, bounds,
+  }))
   return {
+    connect(kingdom) {
+      world = kingdom
+      tiles.connect(world.connectPainter)
+      if (scouting) {
+        campaignRoutes(roads, world.plan, owned, color)
+        draw(view)
+      }
+    },
     show(site, scout) {
       scouting = scout
       last = site
-      const { next, view: initial } = destination(site, owned)
-      targets = new Set([...world.frontier(owned)].map(s => s.id))
+      const initial = world && !scout ? destination(world, site, owned) : undefined
+      targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
       settlements.replaceChildren()
       buttons.clear()
       summary.hidden = true
@@ -266,23 +304,30 @@ export function bindCampaign(world: Kingdom, owned: ReadonlyMap<number, Location
       home.title = home.ariaLabel = scout ? 'Resume battle' : owned.size ? 'Fit my kingdom' : 'Return to first battle'
       surface.ariaLabel = 'Drag to pan. Scroll or pinch to zoom. Home · ' + home.title
       status.textContent = owned.size + (owned.size === 1 ? ' settlement' : ' settlements')
-      prompt.textContent = scout ? 'Battle paused · Home to resume' : next
-        ? 'Capture ' + next.name + ' · Difficulty ' + next.difficulty : 'World conquered'
-      campaignRoutes(roads, plan, owned, color)
+      prompt.textContent = scout ? 'Battle paused · Zoom in or Home to resume' : initial?.next
+        ? 'Capture ' + initial.next.name + ' · Difficulty ' + initial.next.difficulty : 'World conquered'
+      if (world) campaignRoutes(roads, world.plan, owned, color)
       surface.hidden = tools.hidden = false
       tiles.resume()
-      camera.jump(initial)
       if (scout) {
-        const { cx, cy, w, h } = scout.view
-        const start = { x: site.x + w / 2 - cx, y: site.y * projection + h / 2 - cy, zoom: innerWidth / w }
-        camera.jump(start)
-        camera.fly({ ...start, zoom: start.zoom * .65 })
-      }
+        campaign.style.backgroundColor = grassColor(site.biome)
+        field.append(ground, actors)
+        view = battleView(site, scout.view(), innerWidth)
+        camera.jump(view)
+        draw(view)
+        if (scout.wheels.length) {
+          for (const wheel of scout.wheels) camera.wheel(wheel)
+        } else camera.zoom(.65, { x: 0, y: 0 })
+      } else if (initial) camera.jump(initial.view)
       surface.focus({ preventScroll: true })
     },
-    async prepare(site, territory, calm) {
+    async prepare(site, battle, territory, calm) {
       await calm()
-      if (campaign.hidden) await tiles.request(destination(site, territory).view, innerWidth, innerHeight)
+      if (!campaign.hidden || !world) return
+      await tiles.request(destination(world, site, territory).view, innerWidth, innerHeight)
+      await calm()
+      const start = battleView(site, battle, innerWidth)
+      if (campaign.hidden) await tiles.request({ ...start, zoom: start.zoom * .75 }, innerWidth, innerHeight)
     },
     pausePainting: tiles.pause,
     resumePainting: tiles.resume,

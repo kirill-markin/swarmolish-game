@@ -2,7 +2,7 @@ import { segmentDepth, segmentIndex } from '../generation/world-grid.ts'
 import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } from '../generation/world-network.ts'
 import { unitInterval } from '../generation/world-relief.ts'
 import { groveClearance, groveSpacing, worldTrees } from '../generation/world-trees.ts'
-import { worldVersion } from '../generation/opening-level.ts'
+import { firstBattle, worldVersion } from '../generation/opening-level.ts'
 import { cacheDistricts, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
 import { districtStep, worldTileApron } from './atlas-tiles.ts'
@@ -188,6 +188,17 @@ function decoration(level: Level) {
   paintPlots(brush, view, plots, race, random(seed ^ 0x16b92d51))
   if (moat) paintMoat(brush, view, moat, random(seed), grain(seed), liquidPainters[biomeFor(biome).battleArt.liquid])
   return brush.canvas
+}
+
+// The capital and the large landforms are known before drainage and roads finish.
+export function* paintAtlasSketch(seed: number) {
+  const opening = firstBattle(seed).terrain!.world!
+  const world = worldSurface(seed, opening.roads, [], opening.water, [])
+  const paint = worldPainter(world, undefined, [], worldVersion)
+  for (const step of [16, 1024]) {
+    const { canvas } = paint(-96 * step, -56 * step, 192, 112, step, [opening])
+    yield { bitmap: canvas.transferToImageBitmap(), step }
+  }
 }
 
 export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {

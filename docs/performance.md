@@ -12,7 +12,7 @@ Test these together in a browser on a modern laptop. Treat them as prototype goa
 
 ## World map zoom
 
-- Scout from the first battle and return with Home. Check that simulation time stays paused and other battles remain locked. Zoom into open ground between settlements, then back out to the world. Check the point under the cursor or pinch stays fixed except at the map bounds.
+- Scroll out as soon as the first battle appears. Check that the field and troops shrink together without a blank frame. Zoom back in to resume. Repeat after warm-up, then scout another settlement and return with Home. Check that simulation time stays paused and other battles remain locked. Zoom into open ground between settlements, then back out to the world. Check the point under the cursor or pinch stays fixed except at the map bounds.
 - Repeat on a cold load with a riverside or island settlement. The camera should keep moving while the worker paints. Check that the close view settles at one pixel scale across the viewport and that water and main roads still line up with the atlas.
 - Keep terrain work bounded by the viewport as the visible world grows. Record the browser, viewport size and frame times during the transition when changing camera input, terrain generation or preview rendering. [Atlas tile levels](../src/rendering/atlas-tiles.ts) · [Camera controls](../src/input/atlas.ts)
 

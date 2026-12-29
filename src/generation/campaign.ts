@@ -5,7 +5,7 @@ import { identity, latestLayout, type Location } from './campaign-base.ts'
 import type { AtlasPlan, WorldPlan, WorldSite } from './world-network.ts'
 
 export type { Location }
-type Plan = AtlasPlan & Pick<WorldPlan, 'capital' | 'crossings'>
+type Plan = Pick<AtlasPlan, 'sites' | 'roads'> & Pick<WorldPlan, 'capital' | 'crossings'>
 type Progress = Pick<CampaignProgress, 'layout' | 'owned' | 'battle'>
 
 // Older layouts had unrelated coordinates. Keep conquest order and replays
@@ -83,7 +83,14 @@ export async function createKingdom(seed: number, progress: Progress) {
     }
     return request.promise
   }
-  return { seed, plan, capital: plan.capital, district, ...campaignSites(plan, progress) }
+  // Keep the large terrain graph off the input thread, including when several painters start together.
+  function connectPainter(painter: Worker) {
+    if (failure) throw failure
+    const { port1, port2 } = new MessageChannel()
+    worker.postMessage(port1, [port1])
+    painter.postMessage(port2, [port2])
+  }
+  return { seed, plan, capital: plan.capital, district, connectPainter, ...campaignSites(plan, progress) }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

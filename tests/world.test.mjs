@@ -102,17 +102,19 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   const restoredLayouts = new Map([[neighbor.id, worldDistrict(world, original)]])
   const layout = Promise.withResolvers()
   const commands = []
-  const army = armyFor(plans.demons, [])
+  const army = armyFor(plans.demons, [{ kind: 'unit', troop: unit.infantry }])
+  assert.deepEqual(army.roster, [unit.worker, unit.infantry])
   let selected = army.roster[0]
+  let workerTool = selected
   let tickOnReplay = false
-  const record = actions => {
-    const stroke = createStroke(({ x, y, automatic }) => actions.push([automatic ?? 'summon', x, y]))
+  const record = (actions, tool) => {
+    const stroke = createStroke(({ x, y, automatic }) => actions.push([automatic ?? 'summon', x, y, tool()]))
     const erase = ({ x, y }) => actions.push(['erase', x, y])
     return { stroke, erase }
   }
   const actions = [], expected = []
-  const { stroke, erase } = record(actions)
-  const control = record(expected)
+  const { stroke, erase } = record(actions, () => workerTool)
+  const control = record(expected, () => selected)
   const field = createBattlefield({
     world: { plan, bounds: districtBounds, approach: async (s, level) => approachGround(world, s, level) },
     restoredLayouts,
@@ -129,7 +131,10 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
     send(cmd) {
       if (tickOnReplay) stroke.hold()
       commands.push(structuredClone(cmd))
-      if (cmd.type === 'select') stroke.setEraser(cmd.tool === 'eraser' ? erase : undefined)
+      if (cmd.type === 'select') {
+        workerTool = cmd.tool
+        stroke.setEraser(workerTool === 'eraser' ? erase : undefined)
+      }
       if (cmd.type === 'stop') stroke.stop()
       if (cmd.type === 'suppress-hold') stroke.suppressHold()
       if (cmd.type === 'down' || cmd.type === 'move' || cmd.type === 'up') stroke.sample(cmd)
@@ -348,8 +353,11 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   assert.equal(commands.findLast(cmd => cmd.type === 'select').tool, unit.infantry)
   assert.ok(!field.districts.has(city.id) && field.districts.has(east.id))
   assert.deepEqual(regions().at(-1).sites.map(s => s.id), [west.id, east.id])
+  assert.ok(actions.length && actions.every(action => action[3] === unit.worker))
+  match()
   stroke.hold()
   control.stroke.hold()
+  assert.deepEqual(actions, [['hold', east.x, east.y, unit.infantry]])
   draw('up', { x: east.x - 17, y: east.y + 22 })
   match()
   checkReleased([])
@@ -459,10 +467,17 @@ test('changing battle difficulty fits the crop without changing settlement ranks
   }
 })
 
-test('large districts cluster around connected citadels and leave open ground between neighbors', () => {
+test('large districts cluster around connected citadels and smaller settlements have room for building lots', () => {
   const other = materializeWorld(planWorld(72))
   assert.notDeepEqual(other.sites, plan.sites)
-  for (const { sites, roads, relief, water, fire, rockAt } of [world, other]) {
+  for (const candidate of [world, other]) {
+    const { sites, roads, relief, water, fire, rockAt } = candidate
+    for (const [scale, minimum] of [['farm', 2], ['village', 5], ['town', 15], ['city', 35]]) {
+      const site = sites.find(s => s.id > 1 && s.footprint.scale === scale)
+      assert.ok(site, `seed ${candidate.seed} has no ${scale} outside the opening`)
+      const capacity = settlementPlan(candidate, site).lots.length + 1
+      assert.ok(capacity >= minimum, `seed ${candidate.seed}, ${scale} ${site.id} fits ${capacity} of ${minimum} buildings`)
+    }
     const centers = sites.filter(s => s.kind === 'Citadel')
     assert.ok(centers.length >= 8 && centers.length <= 12)
     assert.deepEqual(sites.slice(0, 2).map(s => s.kind), ['Farmstead', 'Village'])

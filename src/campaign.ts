@@ -75,9 +75,9 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     return true
   }, send, name => {
     stats.summon(name)
-    summaryDialog.update()
+    updateKingdom()
   })
-  const summaryDialog = bindKingdomDialog(stats, () => owned.size,
+  const updateKingdom = bindKingdomDialog(stats, () => owned.size,
     () => strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0), pause)
   home.setAttribute('aria-keyshortcuts', 'Home')
   const frame = () => ({ left: -innerWidth / 2, right: innerWidth / 2, top: -innerHeight / 2, bottom: innerHeight / 2 })
@@ -99,7 +99,6 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   let painting: Promise<void> | undefined
   let last: Location = capital
   surface.style.setProperty('--player-color', color)
-  summaryDialog.territory.style.color = color
   function spot(site: Location) {
     const taken = owned.has(site.id)
     const open = targets.has(site.id)
@@ -288,13 +287,12 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     settlements.replaceChildren()
     buttons.clear()
     home.title = home.ariaLabel = 'Return to ' + site.name
-    summaryDialog.territory.textContent = owned.size + (owned.size === 1 ? ' settlement' : ' settlements')
     if (world) campaignRoutes(roads, world.plan, owned, color)
     if (!campaign.hidden) draw(view)
   }
 
   return {
-    updateKingdom: summaryDialog.update, strays, projectBattle, battleWindow, createBattlefield, inspectLayers,
+    updateKingdom, strays, projectBattle, battleWindow, createBattlefield, inspectLayers,
     showBattles(id: number, neighbors: readonly { id: number }[] | undefined) {
       if (live.size === 1 + (neighbors?.length ?? 0) && live.has(id) && neighbors?.every(d => live.has(d.id))) return
       live.clear()

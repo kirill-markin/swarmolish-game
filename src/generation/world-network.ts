@@ -9,6 +9,7 @@ import { gridIndex, gridNeighbors, gridPoint, minQueue, segmentDepth, segmentInd
 import { drainage, unitInterval, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
 import { lavaDepth, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
 import type { Point } from '../world.ts'
+import type { RecordedDistrict } from './world-settlements.ts'
 
 type Waters = ReturnType<typeof waterways>
 export type WorldSite = Location & { cell: number, environment: string, roadRadius: 11 | 15, footprint: SettlementFootprint }
@@ -458,7 +459,7 @@ export function atlasPlan({ seed, sites, ridges, drainage, roads }: WorldPlan) {
   return { seed, sites, ridges, drainage: { lake: drainage.lake, rivers: drainage.rivers }, roads: roads.map(({ a, b, points }) => ({ a, b, points })) }
 }
 
-export type AtlasPlan = ReturnType<typeof atlasPlan>
+export type AtlasPlan = ReturnType<typeof atlasPlan> & { recorded?: RecordedDistrict }
 
 export function materializeWorld(plan: AtlasPlan) {
   let water: Waters | undefined

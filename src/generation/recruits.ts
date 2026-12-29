@@ -15,7 +15,8 @@ export function postRadius(creature: GuardHome['creature']): number {
   return Math.max(creature.body.radius, otherPostRadius(creature) ?? 0)
 }
 
-export function recruitPost(level: Level, tower: Tower, reserveFor: number): GuardHome | undefined {
+export function recruitPost(level: Level, tower: Tower, reserveFor: number,
+  clearApproach?: (exit: Point, home: Point, size: number) => boolean): GuardHome | undefined {
   const id = recruitAt(towerSpec(level.race, tower), level.number, level.race)
   if (id === undefined) return
   const creature = settlementUnit(level.race, id)
@@ -37,7 +38,8 @@ export function recruitPost(level: Level, tower: Tower, reserveFor: number): Gua
   if (!exits.every(({ point }) => clear(point))) return
   for (const [dx, dy] of [[0, 30], [-26, 22], [26, 22], [0, 18]]) {
     const home = { x: door.x + dx, y: door.y + dy }
-    if (clear(home) && !protectedGround(level, home.x, home.y, apron)
+    if (clear(home) && (!clearApproach || exits.every(({ point }) => clearApproach(point, home, size)))
+      && !protectedGround(level, home.x, home.y, apron)
       && !(moat && overlapsWater(moat, home.x, home.y, apron))
       && exits.every(({ point, size }) => !fort?.walls.some(w => crossesWall(w, point, home, size, fortGeometry(fort)))
         && !(moat && crossesWater(moat, point.x, point.y, home.x, home.y, size)))

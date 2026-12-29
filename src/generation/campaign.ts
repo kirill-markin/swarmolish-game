@@ -2,7 +2,7 @@ import type { CampaignProgress } from '../campaign-codec.ts'
 import { LoadError } from '../lazy.ts'
 import type { Level, Point } from '../world.ts'
 import { identity, latestLayout, type Location } from './campaign-base.ts'
-import type { BattleGround } from './world-settlements.ts'
+import type { BattleGround, RecordedDistrict } from './world-settlements.ts'
 import type { AtlasPlan, WorldPlan, WorldSite } from './world-network.ts'
 
 export type { Location }
@@ -74,10 +74,10 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   worker.postMessage(seed)
   const plan = await ready.promise
   const campaign = campaignSites(plan, progress)
-  if (arena && progress.battle) {
+  if (arena?.terrain && progress.battle) {
     const { col, row } = progress.battle
     const site = campaign.at(col, row)
-    if (site) worker.postMessage({ recorded: { id: site.id, buildings: arena.buildings, fort: arena.fort, biome: arena.biome } })
+    if (site) worker.postMessage({ recorded: { ...arena, id: site.id, terrain: arena.terrain } satisfies RecordedDistrict })
   }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }
     | { approach: number, ground: BattleGround }>) => {

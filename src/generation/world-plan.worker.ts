@@ -13,7 +13,7 @@ self.onmessage = ({ data: seed }: MessageEvent<number>) => {
   self.onmessage = ({ data }: MessageEvent<number | MessagePort | { recorded: RecordedDistrict }
     | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
-      data.postMessage(atlas)
+      data.postMessage({ ...atlas, recorded })
       data.close()
       return
     }
@@ -34,6 +34,6 @@ self.onmessage = ({ data: seed }: MessageEvent<number>) => {
       self.postMessage({ approach: data.approach, ground: approachGround(world, site, data.arena, recorded) })
       return
     }
-    self.postMessage({ id, level: worldDistrict(world, site) })
+    self.postMessage({ id, level: worldDistrict(world, site, true, recorded) })
   }
 }

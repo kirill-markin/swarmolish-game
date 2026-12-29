@@ -1,7 +1,7 @@
 import { inspectionFade, prepareZoom } from './atlas-tiles.ts'
 import type { Race } from '../content/races.ts'
 import type { UnitArt } from '../content/units.ts'
-import { unitFrame, unitFrames, unitPageWidth, unitViews } from './unit-sheet.ts'
+import { unitFrame, sheetHeight, unitPageWidth, unitViews } from './unit-sheet.ts'
 
 const urls = import.meta.glob<string>('../generated/*-close.webp', { eager: true, import: 'default' })
 type Entry = { art: UnitArt, race: Race, last: number, image?: ImageBitmap, ready?: number, failed?: number }
@@ -92,7 +92,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
       bounds[offset] = (page + 1) * unitPageWidth + (starter[page] ? 0 : tile.u)
       bounds[offset + 1] = starter[page] ? 0 : tile.v
       bounds[offset + 2] = tile.width * unitViews
-      bounds[offset + 3] = tile.height * unitFrames
+      bounds[offset + 3] = sheetHeight(entry.art)
       fade[i] = Math.max(0, Math.min(1, (time - slot.ready) / 160, inspectionFade(zoom)))
     }
     if (!uploaded && zoom > prepareZoom) {

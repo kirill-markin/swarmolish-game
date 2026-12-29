@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import sharp, { type Sharp } from 'sharp'
 import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
+import { paintUnitShadows } from './unit-shadows.ts'
 import { runSteps } from './run-steps.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
-import { poseHeight, unitFrame, unitFrames, unitPageWidth, unitPageHeight, unitViews } from '../src/rendering/unit-sheet.ts'
+import { poseHeight, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews } from '../src/rendering/unit-sheet.ts'
 
 const cell = 160
 const columns = 24
@@ -12,11 +13,11 @@ const baseline = 128
 const referenceHeight = 104
 
 // Columns in the authored strips. Only the horizontal component is reflected.
-const east = { ready: 14, windup: 22, contact: 11 }
-const southeast = { ready: 0, windup: 18, contact: 2 }
-const south = { ready: 6, windup: 20, contact: 7 }
-const north = { ready: 8, windup: 21, contact: 9 }
-const northeast = { ready: 4, windup: 19, contact: 5 }
+const east = { stand: 2, ready: 14, windup: 22, contact: 11 }
+const southeast = { stand: 1, ready: 0, windup: 18, contact: 2 }
+const south = { stand: 0, ready: 6, windup: 20, contact: 7 }
+const north = { stand: 4, ready: 8, windup: 21, contact: 9 }
+const northeast = { stand: 3, ready: 4, windup: 19, contact: 5 }
 const views = [east, southeast, south, north, northeast]
 const facing = [0, 1, 2, 1, 0, 4, 3, 4] as const
 
@@ -24,11 +25,11 @@ const facing = [0, 1, 2, 1, 0, 4, 3, 4] as const
 const sequence = [
   ['ready', 0, 0], ['stride', 0, 0], ['ready', 0, 0], ['stride', 0, 0],
   ['ready', 1, -1], ['windup', 0, 0], ['contact', 0, 0], ['contact', 1, 0],
-  ['ready', 1, 1], ['ready', 2, 2], ['ready', -1, 0], ['ready', -2, -1],
-  ['fallen', 0, 0],
+  ['stand', 0, 0], ['stand', 1, 1], ['stand', -1, -1], ['sit', 0, 0],
+  ['fallen', 0, 0], ['lie', 0, 0],
 ] as const
 
-async function strip(sheet: Sharp, row: number, size: number) {
+async function strip(sheet: Sharp, row: number, size: number, columns: number) {
   const width = columns * size
   const small = size < 96
   const rowImage = sheet.clone().extract({ left: 0, top: row * cell, width: columns * cell, height: cell })
@@ -58,26 +59,28 @@ async function strip(sheet: Sharp, row: number, size: number) {
   return canvas
 }
 
-function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, scale: number) {
+function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: OffscreenCanvas, scale: number) {
   const { width, height, feet } = unitFrame(art, 0, 0)
   const size = source.height
   const base = Math.round(size * baseline / cell)
   const step = Math.max(1, Math.round(poseHeight[art] / 24)) * scale
   for (const [view, index] of facing.entries()) {
-    const keys = views[index]
+    const rear = Number(view >= 5)
+    const poses = { ...views[index], sit: 5 + rear, lie: 7 + rear, fallen: 23 }
     for (const [frame, [key, crouch, lean]] of sequence.entries()) {
+      const resting = key === 'stand' || key === 'sit' || key === 'lie'
       const [column, dx, dy] = key === 'stride'
         ? runSteps[race][art][index][frame === 1 ? 0 : 1]
-        : [key === 'fallen' ? 23 : keys[key], 0, frame < 4 && art === 'legendary' ? -2 : 0]
+        : [poses[key], 0, frame < 4 && art === 'legendary' ? -2 : 0]
       const reverse = view >= 3 && view <= 5
-      const flip = reverse !== (column < 0 || column === southeast.contact)
+      const flip = reverse !== (!resting && (column < 0 || column === southeast.contact))
       const x = (view + .5) * width * scale
       const y = (frame * height + feet) * scale
       ctx.save()
       ctx.translate(x + (reverse ? -1 : 1) * Math.round(dx * scale / 4), y + Math.round(dy * scale / 4))
       ctx.scale(flip ? -1 : 1, 1)
       ctx.transform(1, 0, -lean * step / base, 1 - crouch * step / base, 0, 0)
-      ctx.drawImage(source, Math.abs(column) * size, 0, size, size, -size / 2, -base, size, size)
+      ctx.drawImage(resting ? idle : source, Math.abs(column) * size, 0, size, size, -size / 2, -base, size, size)
       ctx.restore()
     }
   }
@@ -85,6 +88,11 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
 
 export async function unitAtlas({ race, order }: UnitCatalog, save: (name: string, page: OffscreenCanvas) => Promise<void>) {
   const sheet = sharp(fileURLToPath(new URL(`../art/${race}-poses.png`, import.meta.url)))
+  const idle = sharp(fileURLToPath(new URL(`../art/${race}-idle.png`, import.meta.url)))
+  const rest = await idle.metadata()
+  if (rest.width !== 9 * cell || rest.height !== order.length * cell || !rest.hasAlpha) {
+    throw new RangeError(`Invalid ${race} idle sheet`)
+  }
   const meta = await sheet.metadata()
   if (meta.width !== columns * cell || meta.height !== order.length * cell || !meta.hasAlpha) {
     throw new RangeError(`Invalid ${race} pose sheet. Expected ${columns} × ${order.length} transparent cells of ${cell}px.`)
@@ -92,19 +100,21 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
   const { canvas, ctx } = pixels(unitPageWidth, unitPageHeight)
   const figures = pixels(order.length * 112, 112)
   for (const { art } of order) {
-    const { u, v, width, height } = unitFrame(art, 0, 0)
+    const { u, v, width } = unitFrame(art, 0, 0)
     const row = figureColumn[art]
     const scale = width <= 56 ? 4 : 2
     const size = Math.round(poseHeight[art] * cell / referenceHeight / 2) * 2
-    const normal = await strip(sheet, row, size)
-    ctx.save()
-    ctx.translate(u, v)
-    paint(ctx, race, art, normal, 1)
-    ctx.restore()
-    const detail = pixels(width * unitViews * scale, height * unitFrames * scale)
-    paint(detail.ctx, race, art, await strip(sheet, row, size * scale), scale)
-    await save(race + '-' + art + '-close', detail.canvas)
-    const figure = await strip(sheet, row, 112)
+    async function bake(resolution: number) {
+      const page = pixels(width * unitViews * resolution, sheetHeight(art) * resolution)
+      const actions = await strip(sheet, row, size * resolution, columns)
+      const poses = await strip(idle, row, size * resolution, 9)
+      paint(page.ctx, race, art, actions, poses, resolution)
+      paintUnitShadows(page.canvas, art, resolution)
+      return page.canvas
+    }
+    ctx.drawImage(await bake(1), u, v)
+    await save(race + '-' + art + '-close', await bake(scale))
+    const figure = await strip(sheet, row, 112, columns)
     figures.ctx.drawImage(figure, 0, 0, 112, 112, row * 112, 6, 112, 112)
   }
   await save(race + '-figures', figures.canvas)

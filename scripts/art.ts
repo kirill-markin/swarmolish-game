@@ -4,6 +4,8 @@ import { siteRecipes } from '../src/content/building-art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import type { UnitCatalog } from '../src/content/units.ts'
 import { portraitSize, figureColumn } from '../src/rendering/portrait-size.ts'
+import { fortTile } from '../src/rendering/fort-art.ts'
+import { siteFrameWidth, siteHeight } from '../src/rendering/sheet.ts'
 import type { SitePainter } from '../src/rendering/outposts.ts'
 
 // Read authored strips only in the build. The browser receives the packed atlas.
@@ -15,10 +17,10 @@ export async function artwork({ race, order }: UnitCatalog) {
     return image as unknown as CanvasImageSource
   }
   const rows = ['keep', ...siteRecipes]
-  const buildings = await strip('sites', 144 * materialRecipes.length, 152 * rows.length)
+  const buildings = await strip('sites', siteFrameWidth * materialRecipes.length, siteHeight * rows.length)
   const site: SitePainter = (recipe, material) => {
-    const canvas = new OffscreenCanvas(144, 152)
-    canvas.getContext('2d')!.drawImage(buildings, -144 * materialRecipes.indexOf(material), -152 * rows.indexOf(recipe))
+    const canvas = new OffscreenCanvas(siteFrameWidth, siteHeight)
+    canvas.getContext('2d')!.drawImage(buildings, -siteFrameWidth * materialRecipes.indexOf(material), -siteHeight * rows.indexOf(recipe))
     return canvas
   }
   const faces = await strip('faces', portraitSize * 15, portraitSize)
@@ -28,7 +30,7 @@ export async function artwork({ race, order }: UnitCatalog) {
     ctx.drawImage(faces, figureColumn[art] * portraitSize, 0, portraitSize, portraitSize,
       i * portraitSize, 0, portraitSize, portraitSize)
   }
-  const walls = new OffscreenCanvas(11 * 64, 3 * 64)
+  const walls = new OffscreenCanvas(11 * fortTile, materialRecipes.length * fortTile)
   walls.getContext('2d')!.drawImage(await strip('walls', walls.width, walls.height), 0, 0)
   return { site, walls, portraits }
 }

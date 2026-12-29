@@ -28,6 +28,14 @@ For elite infantry, fast units, fliers, all three greatsword ranks and legendari
 | 13–18 | South and north steps, east passing and opposite step, southeast and northeast opposite steps |
 | 19–24 | Windup facing southeast, northeast, south, north and east, then fallen |
 
+## Sizing a pose
+
+Start with the [standing height in game pixels](../src/rendering/unit-sheet.ts). The [atlas builder](../scripts/unit-atlas.ts) converts it to a square cell using the standard 160/104 framing and rounds to an even width. Multiply by the detail scale, then apply the [idle percentage](../scripts/idle-scales.ts) for each resting pose and round to an even width again. For example, a 23 px Archer uses a 36 px action cell, 144 px at 4× and up to 188 px reclining. A 46 px guard needs 288 px at 4× before idle adjustments.
+
+Run `npm run sprites` to check both resolutions. New drawings may enlarge by at most 20% per axis, allowing the Archer's 17.5% variation. The [existing exceptions](../scripts/art-density.ts) list the output and source widths for individual idle columns. Remove the corresponding limit when redrawing one. Prefer splitting a study into fewer poses per generation over shrinking a character or changing its foot anchor to pass the check.
+
+For isolated poses, the [rest study](../art/units/rest.png) supplies larger cells at the same proportions. Its [lookup](../scripts/unit-atlas.ts) uses the one-based idle columns below. Keep the original sheets as references.
+
 ## Standing and resting
 
 For the [Human](../art/humans-idle.png) and [Demon](../art/demons-idle.png) sheets we used the approved action drawings as ImageGen references, three characters per batch. We asked for one five-column turnaround with both feet planted, then a separate four-column rest study. Keep the same raised camera, palette and equipment. Let horses graze or kneel with their riders, animals curl up and machines fold down. Resting characters should still look alive. Remove the green matte and align the lowest supporting edge to the same line as the action drawings.

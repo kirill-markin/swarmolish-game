@@ -1,3 +1,5 @@
+import { citySections } from '../src/city-wall.ts'
+import { materialId } from '../src/content/materials.ts'
 import { biomeId } from '../src/content/biomes.ts'
 import { ground } from '../src/content/ground.ts'
 import { unitCatalogs } from '../src/content/units.ts'
@@ -6,6 +8,7 @@ import { faction, guard, infantry, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
+import { createDefenses } from '../src/rendering/defenses.ts'
 import { drawSupport } from '../src/rendering/support.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
@@ -18,7 +21,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const [humans, demons, humanUnits, demonUnits] = await Promise.all([
   loadSheet('humans'), loadSheet('demons'), loadUnits('humans', false), loadUnits('demons', false),
 ])
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, drawSupport)
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, drawSupport, createDefenses)
 async function setSheet(sheet: ImageBitmap) {
   while (!scene.prepareSheet(sheet)) await new Promise(requestAnimationFrame)
   scene.setSheet(sheet)
@@ -78,7 +81,8 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
   }
   // Compare the same opaque pixel against clear ground, allowing for GPU rounding.
   const base = pixel(background, x, y, height)
-  const exposed = pixel(actor(-155), -155, y, height)
+  const control = background.cityWall ? -179 : -155
+  const exposed = pixel(actor(control), control, y, height)
   const actual = pixel(actor(x), x, y, height)
   const expected = exposed.slice(0, 3).map((value, i) =>
     tint ? .52 * (.58 * value + .42 * tint[i] * 255) + .48 * base[i] : value)
@@ -132,7 +136,7 @@ const veteran = { ...single, troopIds: new Int32Array([17]) }
 const neighbor = scene.district()
 await setSheet(demons)
 await setSheet(humans)
-const imp = { x: -150, y: 99.5, born: 0, facing: 3, phase: -1, slot: unitCatalogs.demons.opening.starter }
+const imp = { id: 1, x: -150, y: 99.5, born: 0, facing: 3, phase: -1, slot: unitCatalogs.demons.opening.starter }
 const country = { origin: { x: 0, y: 0 }, race: 'demons' as const, troops: [imp] }
 const sampleCrowd = () => [11, 10, 9].map(height => readPixel(-150, 100, height))
 const pickCrowd = () => inspectLayers(view.cx - 150, view.cy + Math.round(100 * projection) - 11, scene)
@@ -353,6 +357,34 @@ await show({ ...woodland, terrain: { cells: grove, trail: [] } })
 if (surface() !== clear) failures.push('Tree shadow on the crest')
 if (pixel(empty, -114, 18, 1)[3]) failures.push('Tree trunk in front of the crest')
 if (!readPixel(-114, 18, 18)[3]) failures.push('Missing tree above the crest')
+
+const cityWall = {
+  center: keep, columns: 7, rows: 7, gates: [3, 10, 17, 24], posts: [0, 7, 14, 21],
+  material: materialId.stone, maxHp: 40, gateMaxHp: 20,
+}
+await show({ ...level, fort: undefined, cityWall })
+const slots = citySections(cityWall)
+const closed = { hp: slots.map(w => w.maxHp), open: slots.map(() => false), breached: false }
+const alarm = { ...empty, district: 17, cityWall: closed }
+for (const index of cityWall.gates) {
+  const { x, y } = slots[index]
+  const pick = () => inspectLayers(view.cx + x, view.cy + Math.round(y * projection) - 9, scene)
+  const occupied = { ...empty, cityWall: { ...closed, open: slots.map(w => w.index === index) } }
+  pixel(occupied, x, y, 9)
+  if (pick()) failures.push('Open passage picked at ' + index)
+  pixel(alarm, x, y, 9)
+  const door = pick()
+  if (door?.id !== alarm.district || door.subject.kind !== 'defense' || door.subject.index !== index) {
+    failures.push('Wrong district or closed gate at ' + index)
+  }
+  check('closed gate ' + index, x, y - 8, friendly, 'infantry', 6, alarm)
+  check('gate front ' + index, x, y + 9, null, 'infantry', 6, alarm)
+  check('occupied gate ' + index, x, y - 8, null, 'infantry', 6, occupied)
+  const breach = { ...empty, cityWall: { ...closed, breached: true, hp: closed.hp.map((n, i) => i === index ? 0 : n) } }
+  check('arrow through breach ' + index, x, y - 8, null, 'arrow', 13, breach)
+  pixel(breach, x, y, 9)
+  if (pick()) failures.push('Rubble picked at ' + index)
+}
 
 const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill(ground.grass)
 backdrop[cellAt(level, -126, -90)] = ground.mountain

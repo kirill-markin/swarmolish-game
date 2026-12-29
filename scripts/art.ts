@@ -4,7 +4,9 @@ import { siteRecipes } from '../src/content/building-art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import type { UnitCatalog } from '../src/content/units.ts'
 import { portraitSize, figureColumn } from '../src/rendering/portrait-size.ts'
-import { fortTile } from '../src/rendering/fort-art.ts'
+import type { Brush } from '../src/rendering/masonry.ts'
+import { paintCityArt } from '../src/rendering/city-art.ts'
+import { fortTile, paintFortArt } from '../src/rendering/fort-art.ts'
 import { siteFrameWidth, siteHeight } from '../src/rendering/sheet.ts'
 import type { SitePainter } from '../src/rendering/outposts.ts'
 
@@ -30,7 +32,11 @@ export async function artwork({ race, order }: UnitCatalog) {
     ctx.drawImage(faces, figureColumn[art] * portraitSize, 0, portraitSize, portraitSize,
       i * portraitSize, 0, portraitSize, portraitSize)
   }
-  const walls = new OffscreenCanvas(11 * fortTile, materialRecipes.length * fortTile)
-  walls.getContext('2d')!.drawImage(await strip('walls', walls.width, walls.height), 0, 0)
+  const source = new OffscreenCanvas(11 * fortTile, materialRecipes.length * fortTile)
+  source.getContext('2d')!.drawImage(await strip('walls', source.width, source.height), 0, 0)
+  function walls(brush: Brush) {
+    paintFortArt(brush, source)
+    paintCityArt(brush, race)
+  }
   return { site, walls, portraits }
 }

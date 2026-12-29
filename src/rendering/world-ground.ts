@@ -326,8 +326,8 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       const { cx, cy } = groundCenter(level)
       const row = Math.round(y * projection)
       if (x + cx < left - pad || x - cx > left + size + pad || row + cy < top - pad || row - cy > top + size + pad) return []
-      const { race, buildings, towers, fort } = level
-      return [{ id, x, y, race, buildings, towers, fort }]
+      const { race, buildings, towers, fort, cityWall } = level
+      return [{ id, x, y, race, buildings, towers, fort, cityWall }]
     })
     return { canvas, settlements, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
   }

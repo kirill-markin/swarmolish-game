@@ -3,7 +3,8 @@ import { battleDensity, inspectionDensity, inspectionFade, prepareZoom } from '.
 import { closeArt } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
-import { fortArt, fortTile, slopeShadows } from './fort-art.ts'
+import { wallTile } from './rampart.ts'
+import type { createDefenses } from './defenses.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { composeFrame, type DistrictFrame, type SceneFrame } from './frame.ts'
 import type { OpenCountry } from './strays.ts'
@@ -23,12 +24,11 @@ import {
 import { reach, shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { archer, defenderUnit, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
-import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, fortMaterial, guardStrike, healthBarTicks, isVictory, passingPosition, projection, siteFootprint, siteMaterial, siteSpec, stepMs, stride, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, siteFootprint, siteMaterial, siteSpec, stepMs, stride, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { direction, directions, tile } from './troop.ts'
 import { bar, impact, flame, guardBar, keepFrames, siteMeter } from './soldier.ts'
 import { damageStage, debris, embers, towerFrames } from './damage.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
-import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile } from './rampart.ts'
 import { castX, castY } from './lighting.ts'
 import { shade, siteShadow, type Shadow } from './shadows.ts'
 import { squash, vanishFrames, vanishRow } from './vanish.ts'
@@ -87,7 +87,7 @@ flat out float opacity;
 flat out float silhouette;
 const vec4 poses[${unitTransforms.length}] = vec4[](${transforms});
 void main(){
-  int style = int(depthAndTeam.y + 1.);
+  int style = int(round(depthAndTeam.y)) + 1;
   int pose = style / ${teamCount};
   team = float(style % ${teamCount}) - 1.;
   vec4 transform = poses[pose];
@@ -122,9 +122,10 @@ void main(){
   vec2 offset = corner * size;
   vec2 pixel = position + vec2(offset.x * transform.x + offset.y * transform.z, offset.y * transform.y);
   bool landscape = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
-  material = page > 0. ? 1. : landscape ? 3. : (size.x == ${siteFrameWidth}. && size.y == ${siteHeight}. || size.x == ${fortTile}. && size.y == ${fortTile}.) ? 2. : 0.;
+  material = page > 0. ? 1. : landscape ? 3. : (size.x == ${siteFrameWidth}. && size.y == ${siteHeight}. || size.x == ${wallTile}. && size.y == ${wallTile}.) ? 2. : 0.;
   opacity *= landscape ? landscapeOpacity : 1.;
-  float row = (depthAndTeam.x + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
+  float slope = 2. * (depthAndTeam.y - round(depthAndTeam.y));
+  float row = (depthAndTeam.x + slope * (local.x - size.x * .5) + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
   float depth = clamp(1. - 2. * row, -1., 1.);
   vec2 p = pixel / viewport;
   gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., depth, 1.);
@@ -337,13 +338,13 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
-export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, support: typeof drawSupport) {
+export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, support: typeof drawSupport, fortify: typeof createDefenses) {
   const shared = renderer(canvas, ground)
-  return { ...layer(shared, support), prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
-    prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared, support) }
+  return { ...layer(shared, support, fortify), prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
+    prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared, support, fortify) }
 }
 
-function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport) {
+function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport, fortify: typeof createDefenses) {
   const { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity,
     reducedMotion, unitTextures } = shared
   let battlefield: Level
@@ -355,12 +356,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
   let groundChanged = false
   let landmarks: Ground['landmarks'] = []
   let columns: Ground['columns'] = []
-  let fort: Level['fort']
-  let pieces: ReturnType<typeof fortArt> = []
-  let sections: Point[] = []
-  let gate: Point | undefined
-  let wallArt: ReturnType<typeof rampartFrames>, gateArt: ReturnType<typeof rampartFrames>
-  const breaches: number[] = []
+  let defenses: ReturnType<typeof createDefenses> | undefined
   let sites: Site[] = []
   let towers: Site[] = []
   let defenders: Defender[] = []
@@ -475,7 +471,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
     const replaced = battlefield !== level
     if (replaced) {
-      sessionId = map = plain = revealedAt = undefined
+      sessionId = map = plain = revealedAt = defenses = undefined
       ground.style.backgroundColor = grassColor(level.biome)
     }
     battlefield = level
@@ -524,18 +520,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
     })
     towers = sites.slice(level.buildings.length)
     defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature: defenderUnit(creature, level.race), barTop: 0 }))
-    fort = level.fort
-    const project = ({ x, y }: Point) => ({ x: Math.round(view.cx + x), y: Math.round(view.cy + y * projection) })
-    sections = fort?.walls.map(project) ?? []
-    gate = fort && project(fort.gate)
-    pieces = []
-    if (fort) {
-      const wall = materialFor(fortMaterial(level.race, fort, 'rampart')).art
-      const entry = materialFor(fortMaterial(level.race, fort, 'gate')).art
-      wallArt = rampartFrames(wall)
-      gateArt = rampartFrames(entry)
-      pieces = fortArt(fort, level.buildings[fort.keep], wall, entry).map(p => ({ ...p, ...project(p) }))
-    }
+    if (level.fort || level.cityWall) defenses ??= fortify(level)
   }
 
   // Called with the sprites so the ground never appears without its buildings.
@@ -562,13 +547,13 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, world?: {
-    idleSince?: number, outer?: DepthStrip[], screen?: View, country?: OpenCountry, neighbors?: () => void
+    district?: number, idleSince?: number, outer?: DepthStrip[], screen?: View, country?: OpenCountry, neighbors?: () => void
   }) {
     shared.magnify(view, time, world?.screen)
     drawGround(view, time, world?.outer)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     shared.layers.length = 0
-    stage(view, old, now, alpha, time, shared.sheet, undefined, world?.idleSince, world?.outer, world?.country)
+    stage(view, old, now, alpha, time, shared.sheet, now.district ?? world?.district, world?.idleSince, world?.outer, world?.country)
     world?.neighbors?.()
     fieldFrame = shared.compose(shared.layers)
     paint(fieldFrame)
@@ -576,6 +561,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
 
   function overlay(id: number, level: Level, view: View, page: ImageBitmap, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number) {
     if (battlefield !== level || view.cx !== shownView.cx || view.cy !== shownView.cy || view.h !== shownView.h || view.w !== shownView.w) {
+      if (battlefield !== level) defenses = undefined
       battlefield = level
       pan(view)
     }
@@ -591,9 +577,8 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
     const combat = idleSince === undefined && !victory
     if (sessionId !== now.sessionId) {
       sessionId = now.sessionId
-      fallen.length = breaches.length = 0
+      fallen.length = 0
       hp.forEach((value, i) => { if (!value) fallen[i] = -Infinity })
-      now.wallHp.forEach((value, i) => { if (!value) breaches[i] = -Infinity })
       lastHp = hp
       for (const { index } of sites) {
         chippedAt[index] = -Infinity
@@ -607,7 +592,8 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
     const fatalities = deaths.length / deathStride
     const bodies = count + guards.length + fatalities + erasures.length + (country?.troops.length ?? 0)
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
-    const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
+    const walls = defenses?.count ?? 0, wallSprites = defenses?.sprites ?? 0
+    const scenery = (bodies + sites.length + walls + 1 + shots) * 8
     const deflections = now.deflections ?? []
     const siteEffects = now.siteEffects ?? []
     const { numbers, effects } = preferences
@@ -619,14 +605,15 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
     const actorLimit = 2 * deflections.length + siteEffects.length + 3 * bodies + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
     const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + (now.powerImpacts?.length ?? 0) + now.shells.length
       + 6 * sites.length + 16 * guards.length + 2 * (now.wounded?.length ?? 0) + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length
-      + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + pieces.length + digits + 2) * 8
+      + 3 * now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites + digits) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     if (feetBuffer.length < actorLimit) {
       feetBuffer = new Float32Array(2 * actorLimit)
       actorTargets = new Int32Array(feetBuffer.length)
       staged = new Float32Array(feetBuffer.length * 8)
     }
-    if (siteTargets.length < 2 * sites.length) siteTargets = new Int32Array(2 * sites.length)
+    const targetCount = 2 * sites.length + wallSprites
+    if (siteTargets.length < targetCount) siteTargets = new Int32Array(targetCount)
     const sameSession = old.sessionId === now.sessionId
     const sharedLength = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
     const position = (i: number, axis: 0 | 1) => {
@@ -670,42 +657,15 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
         sprite(x - 72, y - 115, u, v, siteFrameWidth, siteHeight)
       }
     }
-    if (fort && gate) {
-      const wallFrame = (i: number) => {
-        const life = now.wallHp[i]
-        if (!life) breaches[i] ??= demolitionTime
-        return life ? Math.floor(3 * (1 - life / fort!.maxHp))
-          : reducedMotion.matches ? rubble
-          : Math.min(rubble, 3 + Math.floor((demolitionTime - breaches[i]) / 90))
-      }
-      for (const { x, y, kind, index, frames } of pieces) {
-        const frame = index < 0 ? 0 : wallFrame(index)
-        if (index < 0 && !hp[fort.keep]) continue
-        if (kind < 8 && frame < 3) cast(x, y, slopeShadows[kind % 2])
-        const { u, v } = frames[frame]
-        sprite(x - 32, y - 48, u, v, fortTile, fortTile, frame < 3 ? y + (kind >= 8 ? 12 : 4) : undefined)
-      }
-      if (!pieces.length) {
-        if (hp[fort.keep]) sprite(gate.x - 32, gate.y + wallBase, gateArt.u, gateArt.gate + gateHeight, wallTile, wallTile - gateHeight)
-        for (let i = 0; i < sections.length; i++) {
-          const { x, y } = sections[i]
-          const life = now.wallHp[i], frame = wallFrame(i)
-          const vertical = fort.walls[i].vertical
-          if (life) cast(x, y, vertical ? shade.side : shade.wall)
-          const v = wallArt.wall + Number(vertical) * wallTile
-          sprite(x - 32, y - 40, wallArt.u + wallTile * frame, v, wallTile, wallTile, life ? y + (vertical ? sideBase : wallBase) : undefined)
-        }
-        if (hp[fort.keep]) {
-          cast(gate.x, gate.y, shade.gate)
-          sprite(gate.x - 32, gate.y - 40, gateArt.u, gateArt.gate, wallTile, gateHeight, gate.y + wallBase)
-        }
-      }
-    }
     const siteStart = used
-    function siteSprite(index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth: number) {
+    function siteSprite(index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number) {
       siteTargets[(used - siteStart) / 8] = index
-      sprite(x, y, u, v, w, h, depth)
+      // A sloping base varies in depth across its width. Pack half its gradient in
+      // the fractional part of the style, shared by the vertex shader and picking.
+      used = write(instances, used, x, y, u, v, w, h, depth ?? -depthMargin, (slope ?? 0) * .75 * projection / 2)
     }
+    defenses?.draw(view, now, demolitionTime, reducedMotion.matches, cast,
+      (i, x, y, u, v, w, h, depth, slope) => siteSprite(-1 - i, x, y, u, v, w, h, depth, slope))
     for (const { x, y, index, recipe, maxHp, art } of sites) {
       if (!hp[index]) continue
       const stage = damageStage(hp[index], maxHp)
@@ -1024,16 +984,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport)
         emblem(Math.round(view.cx + heal.x), Math.round(view.cy + heal.y * projection) - 25, 'hospital')
       }
     }
-    if (fort && hp[fort.keep]) {
-      for (let i = 0; i < sections.length; i++) {
-        const life = now.wallHp[i]
-        if (!life || life === fort.maxHp) continue
-        const { x, y } = sections[i]
-        const top = y - (fort.walls[i].vertical ? 42 : 33)
-        sprite(x - 13, top, 72, gateY, 26, 5)
-        sprite(x - 12, top + 1, 72, gateY + 6, Math.ceil(24 * life / fort.maxHp), 3)
-      }
-    }
+    defenses?.health(sprite)
     for (let i = 0; i < guards.length; i++) {
       const state = guards[i]
       if (!state.hp) continue

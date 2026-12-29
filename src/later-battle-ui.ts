@@ -11,6 +11,7 @@ import { badgeSize, badgeTile } from './rendering/sheet.ts'
 import { siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point } from './world.ts'
 
 export { spellDetails, spellStatus } from './input/spells.ts'
+export { createDefenses } from './rendering/defenses.ts'
 export { drawSupport } from './rendering/support.ts'
 export { supportAdviceChanged } from './guidance.ts'
 

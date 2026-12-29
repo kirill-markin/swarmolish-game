@@ -1,7 +1,6 @@
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { powerImpactTicks } from '../world.ts'
-import { paintFortArt } from './fort-art.ts'
 import { paintNumbers } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
 import { paintRamparts } from './rampart.ts'
@@ -49,7 +48,7 @@ export function siteMeter(radius: number): typeof bar {
 export const impact = { u: 144, v: castleY, size: 16, frames: powerImpactTicks.single }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
-export function atlas(race: Race, site: SitePainter, walls: OffscreenCanvas): OffscreenCanvas {
+export function atlas(race: Race, site: SitePainter, walls: (brush: ReturnType<typeof pixels>) => void): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
   const { ctx, canvas, box, line, oval } = brush
   paintEffects(brush, race)
@@ -72,7 +71,7 @@ export function atlas(race: Race, site: SitePainter, walls: OffscreenCanvas): Of
   paintOutposts(brush, race, site)
   paintShadows(brush)
   paintNumbers(brush)
-  paintFortArt(brush, walls)
+  walls(brush)
 
   box(guardBar.u, guardBar.v, guardBar.width, guardBar.height, '#381f35')
   box(guardBar.u, guardBar.v + guardBar.height, guardBar.width, guardBar.height, '#ff5449')

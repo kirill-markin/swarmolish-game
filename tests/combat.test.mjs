@@ -15,9 +15,9 @@ import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
-import { unitAnimationFrame } from '../src/rendering/unit-sheet.ts'
+import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame } from '../src/rendering/unit-sheet.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
-import { idleWalk } from '../src/simulation/idle.ts'
+import { idleWalk, postTicks } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { healthBarTicks, isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
 
@@ -66,6 +66,33 @@ test('a large summon removes only overlapping allies and a blocked summon remove
   assert.equal(after.deaths.length, 0)
   for (const id of before.troopIds.slice(3)) assert.ok(after.troopIds.includes(id))
   assert.equal(battle.inspect(after.troopIds.at(-1)).tool, unit.greatsword)
+})
+
+test('resting units sit before lying down, stand before walking and react immediately', () => {
+  const power = unitCatalogs.demons.order[0].powers[0]
+  const idle = { x: 0, y: 0, attackTick: -1, runPhase: -1, idleTicks: 0 }
+  assert.equal(unitAnimationFrame(idle, power), 8)
+  for (const duration of [postTicks, undefined]) {
+    const seen = new Set()
+    for (let id = 1; id <= 24; id++) {
+      let last = 8
+      for (let tick = 0; tick < 500; tick++) {
+        const pose = relaxedFrame(id, tick, tick, 8, duration)
+        seen.add(pose)
+        if (pose === lyingFrame && last !== pose) {
+          assert.equal(last, seatedFrame)
+          for (const changed of [{ runPhase: 3 }, { attackTick: 0 }]) {
+            const action = unitAnimationFrame({ ...idle, ...changed }, power)
+            assert.ok(action < 8)
+            assert.equal(relaxedFrame(id, tick, tick, action, duration), action)
+          }
+        }
+        if (idleWalk(idle, id, tick, duration).until === tick + 1) assert.equal(pose, 8)
+        last = pose
+      }
+    }
+    assert.deepEqual(seen, new Set([8, seatedFrame, lyingFrame]))
+  }
 })
 
 test('the fastest ground runner on a road shows every stride in order for at least three ticks', () => {
@@ -370,7 +397,7 @@ test('crowded Peasants hold their facing when an idle walk is blocked', () => {
     const current = battle.snapshot()
     for (const [k, g] of current.guards.entries()) {
       const last = previous.guards[k]
-      const goal = idleWalk(level.guards[k], k + 1, tick)
+      const goal = idleWalk(level.guards[k], k + 1, tick, postTicks)
       const dx = goal.x - last.x, dy = goal.y - last.y
       if (g.runPhase < 0) {
         assert.equal(g.facing, last.facing)

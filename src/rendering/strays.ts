@@ -12,12 +12,12 @@ import { direction } from './troop.ts'
 export type OpenCountry = {
   origin: Point
   race: Race
-  troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'erased' | 'slot' | 'facing' | 'phase'>[]
+  troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'id' | 'stopped' | 'erased' | 'slot' | 'facing' | 'phase'>[]
 }
 
 type Stray = Point & {
   slot: UnitSlot, radius: number, born: number, erased?: number
-  id: number, home: Point, neighbors: Set<Stray>, room: boolean, facing: number, phase: number
+  id: number, stopped: number, home: Point, neighbors: Set<Stray>, room: boolean, facing: number, phase: number
 }
 
 // Open country has no combat grid. Store only accepted placements in absolute world coordinates.
@@ -55,7 +55,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         const born = performance.now()
         for (const troop of overlaps) troop.erased = born
         const troop: Stray = { ...point, born, radius, slot, id: ++nextId, home: point, neighbors: new Set(),
-          room: false, facing: 3, phase: -1 }
+          room: false, stopped: born, facing: 3, phase: -1 }
         // Only neighbors whose walking circles overlap can ever meet.
         for (const other of troops) {
           if (other.erased !== undefined || Math.hypot(point.x - other.home.x, point.y - other.home.y) >
@@ -92,6 +92,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     for (const troop of troops) {
       if (!troop.room || troop.erased !== undefined) continue
       const phase = troop.phase
+      if (phase >= 0) troop.stopped = time
       troop.phase = -1
       const goal = idleWalk(troop.home, troop.id, Math.floor((time - troop.born) / stepMs))
       const dx = goal.x - troop.x, dy = goal.y - troop.y

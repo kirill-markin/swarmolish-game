@@ -8,7 +8,7 @@ import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, tur
 import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
 import { battleSupportingTower } from './defense-support.ts'
-import { idleStep, idleWalk } from './idle.ts'
+import { idleStep, idleWalk, postTicks } from './idle.ts'
 import { canAttack } from '../content/battle-rules.ts'
 import { allyNotice, combatRole, front, quickWindup, role, screens } from './tactics.ts'
 
@@ -430,7 +430,7 @@ export function advanceGuards(
     g.idleTicks++
     const wandering = !goal && !home.patrol && !g.airborne
     if (wandering && tick < state.restUntil[k]) continue
-    const walk = wandering ? idleWalk(home, k + 1, tick) : undefined
+    const walk = wandering ? idleWalk(home, k + 1, tick, postTicks) : undefined
     if (walk && Math.hypot(home.x - g.x, home.y - g.y) < 32 && visible(g, home.x, home.y)) {
       const next = idleStep(g.x, g.y, walk, 0)
       if (!next || !withinPost(post, g, next.x, next.y)

@@ -6,8 +6,7 @@ export const troopFrames = 12
 export const castleY = troopFrames * tile
 
 export function idleFrame(x: number, y: number, ticks: number): number {
-  const pose = idlePose(x, y, ticks)
-  return pose ? 7 + pose : 0
+  return 8 + idlePose(x, y, ticks)
 }
 
 export function movementFrame(x: number, y: number, phase: number, tick: number): number {

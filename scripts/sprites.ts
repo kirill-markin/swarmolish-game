@@ -31,8 +31,9 @@ async function save(name: string, canvas: OffscreenCanvas): Promise<void> {
   const { width, height } = canvas
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height)
   const source = sharp(data, { raw: { width, height, channels: 4 } })
-  // Share one palette across the opening scenery, preserving hard edges and transparency.
-  const sheet = name === 'first' ? sharp(await source.png({ palette: true, quality: 78, dither: 0 }).toBuffer()) : source
+  // Quantize only opening sheets, preserving hard edges and transparency.
+  const opening = name === 'first' || name.endsWith('-start')
+  const sheet = opening ? sharp(await source.png({ palette: true, quality: 78, dither: 0 }).toBuffer()) : source
   const { size } = await sheet
     .webp({ lossless: true, effort: name.endsWith('-close') ? 1 : 6 })
     .toFile(fileURLToPath(new URL(name + '.webp', output)))

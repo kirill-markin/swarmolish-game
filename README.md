@@ -18,7 +18,7 @@ Your troops pick nearby targets, move and fight on their own. **Destroy every bu
 
 Select the glowing **Eraser** and erase 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital, then zoom all the way out and move the map. Buy an upgrade to resume drawing and switch to another unit. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
 
-With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw.
+With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
 ![Roads lead from West Silverridge in the grasslands to the demon settlements of Emberridge and Fangfall.](docs/screenshots/settlements.png)
 

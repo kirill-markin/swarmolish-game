@@ -1,6 +1,6 @@
 import { fortArt, slopeShadows } from './fort-art.ts'
 import { biomeFor } from '../content/biomes.ts'
-import { inspectField, type FieldFrame } from '../input/inspect-field.ts'
+import type { FieldFrame } from '../input/inspect-field.ts'
 import type { Race } from '../content/races.ts'
 import { canAttack, unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
@@ -151,7 +151,7 @@ function programFor(gl: WebGL2RenderingContext) {
   return program
 }
 
-export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
+function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const context = canvas.getContext('webgl2', { antialias: false, depth: true })
   const terrain = ground.getContext('2d')
   if (!context || !terrain) throw new Error('Swarmolish requires WebGL 2 and Canvas 2D')
@@ -182,12 +182,98 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
     gl.uniform2f(unitSizes[page], 1, 1)
     gl.uniform1i(gl.getUniformLocation(program, page ? 'demonUnits' : 'humanUnits'), page + 1)
-    return { handle, starter: false, shown: undefined as Texture | undefined, spare: undefined as Texture | undefined }
+    return { handle, starter: false, shown: undefined as Texture | undefined }
   })
   gl.activeTexture(gl.TEXTURE0)
   let shown: Texture | undefined
-  // Holds the previous sheet or receives the next one while the battle goes on.
-  let spare: Texture | undefined
+  const textures = new Map<ImageBitmap, Texture>()
+  function allocate({ width, height }: ImageBitmap): WebGLTexture {
+    if (Math.max(width, height) > textureLimit) {
+      throw new RangeError(`Swarmolish requires a ${width}×${height} texture. WebGL reports a ${textureLimit}px limit.`)
+    }
+    const handle = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, handle)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    return handle
+  }
+
+  function uploadStrip(next: ImageBitmap, pending: Texture | undefined, displayed: WebGLTexture | null): Texture {
+    pending ??= { handle: allocate(next), sheet: next, rows: 0 }
+    const { handle, rows } = pending
+    const height = Math.min(stripRows, next.height - rows)
+    if (height) {
+      gl.bindTexture(gl.TEXTURE_2D, handle)
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, rows)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, rows, next.width, height, gl.RGBA, gl.UNSIGNED_BYTE, next)
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+      gl.bindTexture(gl.TEXTURE_2D, displayed)
+      pending.rows += height
+    }
+    return pending
+  }
+
+  function prepareSheet(next: ImageBitmap): boolean {
+    const pending = textures.get(next)
+    if (pending?.rows === next.height) return true
+    textures.set(next, uploadStrip(next, pending, shown?.handle ?? null))
+    return false
+  }
+
+  function setSheet(next: ImageBitmap): void {
+    if (shown?.sheet === next) return
+    const ready = textures.get(next)
+    if (ready?.rows !== next.height) throw new Error('Scenery texture is not ready.')
+    shown = ready
+    gl.bindTexture(gl.TEXTURE_2D, ready.handle)
+    gl.uniform2f(gl.getUniformLocation(program, 'sheet'), next.width, next.height)
+  }
+
+  function prepareUnits({ race, bitmap, starter }: UnitSheet): boolean {
+    const page = Number(race === 'demons')
+    const texture = unitTextures[page]
+    if (texture.shown && (texture.shown.sheet === bitmap || starter && !texture.starter)) return true
+    const pending = textures.get(bitmap)
+    if (pending?.rows === bitmap.height) return true
+    gl.activeTexture(gl.TEXTURE1 + page)
+    textures.set(bitmap, uploadStrip(bitmap, pending, texture.handle))
+    gl.activeTexture(gl.TEXTURE0)
+    return false
+  }
+
+  function setUnits(next: UnitSheet): void {
+    const page = Number(next.race === 'demons')
+    const texture = unitTextures[page]
+    if (texture.shown && (texture.shown.sheet === next.bitmap || next.starter && !texture.starter)) return
+    const ready = textures.get(next.bitmap)
+    if (ready?.rows !== next.bitmap.height) {
+      throw new Error(`The ${next.race} unit texture is not ready.`)
+    }
+    gl.activeTexture(gl.TEXTURE1 + page)
+    if (!texture.shown) gl.deleteTexture(texture.handle)
+    texture.shown = ready
+    texture.handle = texture.shown.handle
+    texture.starter = next.starter
+    gl.bindTexture(gl.TEXTURE_2D, texture.handle)
+    gl.uniform2f(unitSizes[page], next.bitmap.width, next.bitmap.height)
+    gl.activeTexture(gl.TEXTURE0)
+  }
+
+  return { canvas, ground, gl, program, background, terrainDepth, obscured, mapBounds, landscapeOpacity, reducedMotion,
+    unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
+}
+
+export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
+  const shared = renderer(canvas, ground)
+  return { ...layer(shared), prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
+    prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared) }
+}
+
+function layer(shared: ReturnType<typeof renderer>) {
+  const { canvas, ground, gl, program, background, terrainDepth, obscured, mapBounds, landscapeOpacity,
+    reducedMotion, unitTextures } = shared
+  let sheet: ImageBitmap
   let battlefield: Level
   let shownView: View
   let map: Ground | undefined
@@ -220,29 +306,13 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let fieldFrame: FieldFrame | undefined
   let fieldMountains: ImageBitmap | undefined
   let fieldGuards: GameSnapshot['guards'] | undefined
-  let pixelReader: OffscreenCanvasRenderingContext2D | undefined
   let staged = new Float32Array(0)
   let instances = new Float32Array(0)
   let used = 0, shadowStart = 0
   const chargeSources: Site[] = []
-  function inspect(x: number, y: number) {
-    if (!fieldFrame) return
-    const subject = inspectField(x, y, fieldFrame, depthMargin, (u, v) => {
-      const page = Math.floor(u / unitPageWidth)
-      let image = page ? unitTextures[page - 1].shown!.sheet : shown!.sheet
-      u -= page * unitPageWidth
-      if (!page && fieldMountains && u >= ridgeX && u < ridgeX + fieldMountains.width
-        && v >= landscapeY && v < landscapeY + fieldMountains.height) {
-        image = fieldMountains
-        u -= ridgeX
-        v -= landscapeY
-      }
-      pixelReader ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
-      pixelReader.clearRect(0, 0, 1, 1)
-      pixelReader.drawImage(image, u, v, 1, 1, 0, 0, 1, 1)
-      return pixelReader.getImageData(0, 0, 1, 1).data[3] !== 0
-    })
-    return subject?.kind === 'defender' ? { ...subject, spawnedAt: fieldGuards?.[subject.index].spawnedAt } : subject
+  function pick() {
+    if (fieldFrame) return { frame: fieldFrame, depthMargin, sheet, mountains: fieldMountains, guards: fieldGuards,
+      units: unitTextures.map(page => page.shown?.sheet) }
   }
 
   function batch(start: number, end: number) {
@@ -380,83 +450,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (map?.mountains) gl.texSubImage2D(gl.TEXTURE_2D, 0, ridgeX, landscapeY, gl.RGBA, gl.UNSIGNED_BYTE, map.mountains)
   }
 
-  function allocate({ width, height }: ImageBitmap): WebGLTexture {
-    if (Math.max(width, height) > textureLimit) {
-      throw new RangeError(`Swarmolish requires a ${width}×${height} texture. WebGL reports a ${textureLimit}px limit.`)
-    }
-    const handle = gl.createTexture()
-    gl.bindTexture(gl.TEXTURE_2D, handle)
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-    return handle
-  }
-
-  function uploadStrip(next: ImageBitmap, pending: Texture | undefined, displayed: WebGLTexture | null): Texture {
-    if (pending?.sheet !== next) {
-      const sameSize = pending && pending.sheet.width === next.width && pending.sheet.height === next.height
-      if (pending && !sameSize) gl.deleteTexture(pending.handle)
-      pending = { handle: pending && sameSize ? pending.handle : allocate(next), sheet: next, rows: 0 }
-    }
-    const { handle, rows } = pending
-    const height = Math.min(stripRows, next.height - rows)
-    if (height) {
-      gl.bindTexture(gl.TEXTURE_2D, handle)
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, rows)
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, rows, next.width, height, gl.RGBA, gl.UNSIGNED_BYTE, next)
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
-      gl.bindTexture(gl.TEXTURE_2D, displayed)
-      pending.rows += height
-    }
-    return pending
-  }
-
-  function prepareSheet(next: ImageBitmap): boolean {
-    if (shown?.sheet === next || spare?.sheet === next && spare.rows === next.height) return true
-    spare = uploadStrip(next, spare, shown?.handle ?? null)
-    return false
-  }
-
-  function setSheet(next: ImageBitmap): void {
-    if (shown?.sheet === next) return
-    if (spare?.sheet !== next || spare.rows !== next.height) throw new Error('Scenery texture is not ready.')
-    const ready = spare
-    spare = shown
-    shown = ready
-    gl.bindTexture(gl.TEXTURE_2D, ready.handle)
-    gl.uniform2f(gl.getUniformLocation(program, 'sheet'), next.width, next.height)
-  }
-
-  function prepareUnits({ race, bitmap, starter }: UnitSheet): boolean {
-    const page = Number(race === 'demons')
-    const texture = unitTextures[page]
-    if (texture.shown && (texture.shown.sheet === bitmap || starter && !texture.starter)) return true
-    if (texture.spare?.sheet === bitmap && texture.spare.rows === bitmap.height) return true
-    gl.activeTexture(gl.TEXTURE1 + page)
-    texture.spare = uploadStrip(bitmap, texture.spare, texture.handle)
-    gl.activeTexture(gl.TEXTURE0)
-    return false
-  }
-
-  function setUnits(next: UnitSheet): void {
-    const page = Number(next.race === 'demons')
-    const texture = unitTextures[page]
-    if (texture.shown && (texture.shown.sheet === next.bitmap || next.starter && !texture.starter)) return
-    if (texture.spare?.sheet !== next.bitmap || texture.spare.rows !== next.bitmap.height) {
-      throw new Error(`The ${next.race} unit texture is not ready.`)
-    }
-    gl.activeTexture(gl.TEXTURE1 + page)
-    if (!texture.shown) gl.deleteTexture(texture.handle)
-    const ready = texture.spare
-    texture.spare = texture.shown
-    texture.shown = ready
-    texture.handle = texture.shown.handle
-    texture.starter = next.starter
-    gl.bindTexture(gl.TEXTURE_2D, texture.handle)
-    gl.uniform2f(unitSizes[page], next.bitmap.width, next.bitmap.height)
-    gl.activeTexture(gl.TEXTURE0)
-  }
-
   // Removes the last frame, so a battle entered again does not open on its old ruins.
   function clear(): void {
     fieldFrame = undefined
@@ -471,7 +464,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     minimumFill = Math.min(bar.width, Math.ceil(view.w / Math.max(1, canvas.clientWidth)))
     const replaced = battlefield !== level
     if (replaced) {
-      map = plain = revealedAt = undefined
+      sessionId = map = plain = revealedAt = undefined
       ground.style.backgroundColor = grassColor(level.biome)
       const rgb = parseInt(biomeFor(level.biome).sketch.edge.slice(1), 16)
       gl.uniform3f(gl.getUniformLocation(program, 'border'), (rgb >> 16) / 255, (rgb >> 8 & 255) / 255, (rgb & 255) / 255)
@@ -503,8 +496,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const level = battlefield
     shownView = view
     groundChanged = true
-    const { cx, cy } = groundCenter(level)
-    gl.uniform4f(mapBounds, view.cx, view.cy, cx, cy)
     columns = (map?.columns ?? []).filter(({ x, top, bottom }) =>
       view.cx + x >= 0 && view.cx + x < view.w && view.cy + bottom > 0 && view.cy + top < view.h)
     landmarks = (map?.landmarks ?? []).filter(({ x, y, width, top, height }) =>
@@ -564,6 +555,26 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, outer?: Ground['columns']) {
     drawGround(view, time)
+    const { cx, cy } = groundCenter(battlefield)
+    gl.uniform4f(mapBounds, view.cx, view.cy, cx, cy)
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    stage(view, old, now, alpha, time, idleSince, outer)
+  }
+
+  function overlay(level: Level, view: View, page: ImageBitmap, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number) {
+    if (view.h + 2 * depthMargin !== rows.length) rows = new Int32Array(view.h + 2 * depthMargin)
+    if (battlefield !== level || view.cx !== shownView.cx || view.cy !== shownView.cy || view.h !== shownView.h || view.w !== shownView.w) {
+      battlefield = level
+      pan(view)
+    }
+    const original = shared.sheet
+    shared.setSheet(page)
+    stage(view, old, now, alpha, time, idleSince)
+    shared.setSheet(original)
+  }
+
+  function stage(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, outer?: Ground['columns']) {
+    sheet = shared.sheet
     const { data, count, hp, guards, deaths, erasures } = now
     const victory = isVictory(now)
     if (sessionId !== now.sessionId) {
@@ -606,11 +617,11 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     if (siteTargets.length < 2 * sites.length) siteTargets = new Int32Array(2 * sites.length)
     if (staged.length < actorLimit * 8) staged = new Float32Array(2 * actorLimit * 8)
     const sameSession = old.sessionId === now.sessionId
-    const shared = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
+    const sharedLength = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
     const position = (i: number, axis: 0 | 1) => {
       const current = data[i + axis]
       if (data[i + 4] < -1) return passingPosition(data, i, axis, now.tick + alpha)
-      return i >= shared ? current : old.data[i + axis] + (current - old.data[i + axis]) * alpha
+      return i >= sharedLength ? current : old.data[i + axis] + (current - old.data[i + axis]) * alpha
     }
     shadowStart = scenery
     used = scenery
@@ -1048,7 +1059,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     if (idleSince === undefined) drawDamageNumbers(view, now.damage, now.tick + (victory ? extraTicks : alpha), reducedMotion.matches, sprite)
 
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(shadowStart, used), gl.STREAM_DRAW)
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
@@ -1080,5 +1090,5 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     fieldFrame = { instances, terrainStart: scenery, sceneryStart, siteStart, actorStart: actors, staged, rows, links, actorTargets, siteTargets }
   }
   const needsGroundFrame = () => groundChanged || !!(map && plain)
-  return { prepareSheet, prepareUnits, setSheet, setUnits, clear, resize, pan, draw, inspect, needsGroundFrame }
+  return { clear, resize, pan, draw, overlay, pick, needsGroundFrame }
 }

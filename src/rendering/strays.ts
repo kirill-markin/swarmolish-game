@@ -1,4 +1,5 @@
 import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
+import type { GameCommand } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import type { AtlasView } from '../input/atlas.ts'
 import { idlePace, idleRadius, idleWalk } from '../simulation/idle.ts'
@@ -17,7 +18,7 @@ type Stray = Point & {
 }
 
 // Open country has no combat grid. Store only accepted placements in absolute world coordinates.
-export function createStrays(surface: HTMLElement, terrain: { readonly depth: TerrainDepth }, report: (error: Error) => void, blocked: (point: Point) => boolean) {
+export function createStrays(surface: HTMLElement, terrain: { readonly depth: TerrainDepth }, report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void) {
   const canvas = document.createElement('canvas')
   canvas.id = 'strays'
   surface.append(canvas)
@@ -34,7 +35,16 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
   const masks = new Map<Stray, Path2D | undefined>()
   let generation = 0
   let pending: (() => void)[] = []
-  const cooldowns = new Map<UnitSlot, number>()
+  function summon(slot: UnitSlot, ticks: number) {
+    return new Promise<boolean>(resolve => {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = ({ data }) => {
+        port1.close()
+        resolve(data)
+      }
+      send({ type: 'summon', slot, ticks, reply: port2 })
+    })
+  }
   const stroke = createStroke(point => {
     if (tool === undefined || tool === 'eraser') return
     const slot = tool
@@ -42,12 +52,12 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
     const request = generation
     const probe = () => {
       if (blocked(point)) return
-      void world!.openGround(point, radius).then(open => {
+      void world!.openGround(point, radius).then(async open => {
         if (!open || generation !== request) return
-        const born = performance.now()
-        if (born < (cooldowns.get(slot) ?? 0)) return
         const overlaps = troops.filter(t => t.erased === undefined && (point.x - t.x) ** 2 + (point.y - t.y) ** 2 < (radius + t.radius) ** 2)
         if (overlaps.some(t => t.slot === slot)) return
+        if (spawnCooldownTicks && (!await summon(slot, spawnCooldownTicks) || request !== generation)) return
+        const born = performance.now()
         for (const troop of overlaps) troop.erased = born
         const before = troops.findIndex(t => t.y < point.y)
         const troop: Stray = { ...point, born, radius, slot, id: ++nextId, home: point, neighbors: new Set(),
@@ -61,7 +71,6 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
         }
         troops.splice(before < 0 ? troops.length : before, 0, troop)
         void world!.openGround(point, radius + idleRadius + 1).then(room => { troop.room = room }).catch(report)
-        if (spawnCooldownTicks) cooldowns.set(slot, born + spawnCooldownTicks * stepMs)
       }).catch(report)
     }
     if (world) probe()

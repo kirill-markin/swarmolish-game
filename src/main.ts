@@ -340,10 +340,10 @@ function advanceLesson(time: number) {
   transition.last = active ? time : 0
   const phase = lessonPhase(transition.elapsed)
   if (phase === previous) return
-  if (phase === 'fold') hint.classList.add('folded')
+  if (phase === 'exit') hint.classList.add('exiting')
   if (phase === 'reveal') {
     showObjectives()
-    hint.classList.remove('folded', 'checked')
+    hint.classList.remove('exiting', 'checked')
   }
   if (phase === 'active') {
     transition = undefined
@@ -430,7 +430,7 @@ function checkLessons(frame: GameSnapshot) {
 function setLesson(key: Lesson, enabled: boolean) {
   if (pending[key] === enabled) return
   transition = undefined
-  hint.classList.remove('folded', 'checked')
+  hint.classList.remove('exiting', 'checked')
   if (key === 'erase') erasedTroops = 0
   if (key === 'draw') lineDrawn = false
   pending = { ...pending, [key]: enabled }

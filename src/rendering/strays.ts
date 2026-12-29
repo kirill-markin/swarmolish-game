@@ -13,6 +13,7 @@ import { atlasWidth } from './sheet.ts'
 import type { UnitSheet } from './sheets.ts'
 import { direction, directions, tile, troopFrames } from './troop.ts'
 import { starterFrames, unitAnimationFrame, unitParts } from './unit-sheet.ts'
+import { shadowTransform, unitTransforms } from './unit-effects.ts'
 import { squash, vanishFrames, vanishRow } from './vanish.ts'
 
 type Stray = Point & {
@@ -208,11 +209,20 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
         const [w, h, lift] = phase < 0 ? [32, 32, 0] : squash[phase]
         const sx = w * zoom / 32, sy = h * zoom / 32
         const frame = unitAnimationFrame(art, { ...t, attackTick: -1, runPhase: t.phase, idleTicks: age }, powers[0], age)
-        ctx.fillStyle = '#21142d55'
-        ctx.fillRect(x - 6 * sx, y - sy, 12 * sx, 3 * sy)
+        const parts = unitParts(art, d, frame)
+        const [wide, rise, slant, opacity] = unitTransforms[shadowTransform]
+        ctx.save()
+        ctx.transform(wide * sx, 0, slant * sy, rise * sy, x, y)
+        ctx.globalAlpha = opacity
+        ctx.filter = 'brightness(0)'
+        for (const part of parts) {
+          if (part) ctx.drawImage(sheet.bitmap, part.u - (starter ? starter.u : 0), part.v - (starter ? starter.v : 0),
+            part.width, part.height, -part.left, -part.feet, part.width, part.height)
+        }
+        ctx.restore()
         const page = zoom > prepareZoom ? closeUnit(sheet.race, art, time) : undefined
         const fade = page?.ready ? Math.max(0, Math.min(1, (time - page.ready) / 160, inspectionFade(zoom))) : 0
-        for (const part of unitParts(art, d, frame)) {
+        for (const part of parts) {
           if (!part) continue
           const left = x - part.left * sx, top = y - part.feet * sy - lift * zoom
           if (fade < 1) {

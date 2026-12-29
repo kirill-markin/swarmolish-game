@@ -1,18 +1,13 @@
-import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
+import type { UnitCatalog } from '../src/content/units.ts'
 import { deathFrames } from '../src/rendering/effects.ts'
 import { fallenGuard, paintGuards } from '../src/rendering/guard.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { directions, troopFrames } from '../src/rendering/troop.ts'
-import { isArmoredArt, unitPageWidth, unitPageHeight, unitDeath, unitParts } from '../src/rendering/unit-sheet.ts'
+import { isArmoredArt, poseHeight, unitPageWidth, unitPageHeight, unitDeath, unitParts } from '../src/rendering/unit-sheet.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
 import { model } from './model.ts'
 import { paintPose } from './troops.ts'
 
-const height: Record<Exclude<UnitArt, 'guard0' | 'guard1' | 'guard2'>, number> = {
-  worker: 19, infantry: 23, archer: 23, infantryVeteran: 29, infantryElite: 34,
-  archerVeteran: 29, archerElite: 31, medic: 28, engineer: 29, fast: 38, flier: 29,
-  veteranGuard: 58, eliteGuard: 63, legendary: 73,
-}
 const tiers = { guard0: 0, guard1: 1, guard2: 2 } as const
 
 export async function unitAtlas({ race, order }: UnitCatalog, save: (name: string, page: OffscreenCanvas) => Promise<void>) {
@@ -41,7 +36,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
         paintPose(rig, race, art, frame)
       }
     }
-    const ratio = Math.min(height[art] / body, rig.fitScale() / scale)
+    const ratio = Math.min(poseHeight[art] / body, rig.fitScale() / scale)
     for (let d = 0; d < directions; d++) {
       for (let frame = 0; frame < troopFrames; frame++) {
         rig.start(d * Math.PI * 2 / directions, feet, ratio)
@@ -52,7 +47,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
     }
     ctx.putImageData(normal, u, v)
     detail.ctx.putImageData(high, 0, 0)
-    const factor = Math.min(110 / width, 96 / feet, 88 / height[art])
+    const factor = Math.min(110 / width, 96 / feet, 88 / poseHeight[art])
     const crop = Math.min(h, feet + Math.floor(13 / factor))
     figures.ctx.drawImage(detail.canvas, 3 * width * scale, 0, width * scale, crop * scale,
       x + 56 - width * factor / 2, 98 - feet * factor, width * factor, crop * factor)

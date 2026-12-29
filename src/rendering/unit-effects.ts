@@ -14,8 +14,11 @@ export const unitTransforms: readonly Transform[] = [
   ...squash.map(([width, height], frame): Transform => [width / 32, height / 32, 0, 1 - frame / squash.length]),
   ...Array.from({ length: deathFrames }, (_, frame) => fall(frame, 1)),
   ...Array.from({ length: deathFrames }, (_, frame) => fall(frame, -1)),
+  // Project the same pose from the feet onto the ground, including headgear and weapons.
+  [.82, -.28, -.48, .32],
 ]
 
+export const shadowTransform = unitTransforms.length - 1
 export const eraseTransform = (frame: number) => frame + 1
 export const deathTransform = (frame: number, facing: number) =>
   1 + squash.length + frame + (Math.cos(facing) < 0 ? deathFrames : 0)

@@ -13,6 +13,12 @@ type Rect = Pick<UnitFrame, 'u' | 'v' | 'width' | 'height'>
 type GuardArt = 'guard0' | 'guard1' | 'guard2'
 type AnimatedArt = Exclude<UnitArt, GuardArt>
 
+export const poseHeight: Record<AnimatedArt, number> = {
+  worker: 19, infantry: 23, archer: 23, infantryVeteran: 29, infantryElite: 34,
+  archerVeteran: 29, archerElite: 31, medic: 28, engineer: 29, fast: 38, flier: 29,
+  veteranGuard: 58, eliteGuard: 63, legendary: 73,
+}
+
 const sizes = {
   worker: { width: 40, height: 40, feet: 30 },
   infantry: { width: 40, height: 42, feet: 32 },
@@ -55,10 +61,6 @@ function packFrames(size: UnitSize, columns: number, rows: number): UnitFrame {
 
 export function isArmoredArt(art: UnitArt): art is GuardArt {
   return art === 'guard0' || art === 'guard1' || art === 'guard2'
-}
-
-export function largeUnitArt(art: UnitArt): boolean {
-  return isArmoredArt(art) || art === 'legendary' || art === 'veteranGuard' || art === 'eliteGuard'
 }
 
 const tiers = { guard0: 0, guard1: 1, guard2: 2 } as const
@@ -108,7 +110,7 @@ const unitTops = new Map([...frames].map(([art, poses]) =>
   [art, Math.max(...poses.map(([body, head]) => Math.max(body.feet, head?.feet ?? 0)))]))
 
 export function unitTop(art: UnitArt): number {
-  return unitTops.get(art)!
+  return isArmoredArt(art) ? unitTops.get(art)! : Math.min(unitTops.get(art)!, poseHeight[art] + 3)
 }
 
 export function unitParts(art: UnitArt, direction: number, frame: number): readonly [UnitFrame, UnitFrame?] {

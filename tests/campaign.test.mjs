@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { campaignCodec, InvalidCampaignSave } from '../src/campaign-codec.ts'
+import { battleSnapshots } from '../src/battle-snapshots.ts'
+import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
@@ -120,4 +122,61 @@ test('the first checkpoint and first capture can both be away from the capital w
   for (const progress of [fresh, { ...fresh, owned: [outpost], lastVictory: outpost, points: 1, battle: null }]) {
     assert.deepEqual(campaignCodec.decode(campaignCodec.encode(progress)).campaign, progress)
   }
+})
+
+test('a victory received during inspection survives reload before the frozen frame is presented', () => {
+  const capital = coordinates(world.capital)
+  const progress = { ...freshCampaign(world.seed, true), race: 'demons', runId: 'inspect', revision: 1 }
+  const stats = createKingdomStats(undefined)
+  let saved = campaignCodec.encode(progress)
+  let captures = 0
+  const shown = []
+  const snapshots = battleSnapshots(stats, {
+    session: () => 7, record: assert.fail, hold() {}, lessons() {},
+    present: data => shown.push([data.tick, snapshots.frozen]),
+    victory() {
+      captures++
+      saved = campaignCodec.encode({ ...progress, owned: [capital], lastVictory: capital, battle: null,
+        points: victoryPoints(world.capital, new Map()) })
+      snapshots.afterInspection(() => shown.push(['capture', snapshots.frozen]))
+    },
+  })
+
+  const resume = snapshots.freeze()
+  snapshots.receive({ sessionId: 7, tick: 23, hp: [0], guards: [], changes: new Map([['destroyed:Hut', 1]]) })
+  const { campaign } = campaignCodec.decode(structuredClone(saved))
+  assert.deepEqual(campaign.owned, [capital])
+  assert.deepEqual(campaign.lastVictory, capital)
+  assert.equal(campaign.points, 2)
+  assert.equal(campaign.battle, null)
+  assert.equal(stats.totals().get('destroyed:Hut'), 1)
+  assert.deepEqual(shown, [])
+  resume()
+  assert.deepEqual(shown, [[23, true], ['capture', true]])
+  assert.equal(snapshots.frozen, false)
+  assert.equal(captures, 1)
+  assert.equal(stats.totals().get('destroyed:Hut'), 1)
+})
+
+test('held frames report troop totals and brush deltas once, within the same battle', () => {
+  const progress = [], shown = []
+  const frames = battleSnapshots(createKingdomStats(undefined), {
+    session: () => 7, record: assert.fail, victory: assert.fail, hold() {},
+    present: data => shown.push(data.count),
+    lessons: (data, erased) => progress.push([data.count, erased]),
+  })
+  const frame = { sessionId: 7, district: 1, count: 39, erasedByBrush: 5, awaitingRaid: true }
+  frames.receive(frame)
+  const resume = frames.freeze()
+  frames.receive({ ...frame, count: 40 })
+  frames.receive({ ...frame, sessionId: 6, erasedByBrush: 60 })
+  frames.receive({ ...frame, count: 21, erasedByBrush: 24 })
+  frames.receive({ ...frame, count: 20, erasedByBrush: 25 })
+  frames.receive({ ...frame, district: 2, count: 1, erasedByBrush: 50 })
+  assert.deepEqual(shown, [39])
+  const expected = [[39, 0], [40, 0], [21, 19], [20, 1], [1, 0]]
+  assert.deepEqual(progress, expected)
+  resume()
+  assert.deepEqual(progress, expected)
+  assert.equal(shown.at(-1), 1)
 })

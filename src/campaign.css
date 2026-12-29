@@ -78,6 +78,10 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
   }
 }
 
+body:has(#campaign.inspecting) :is(header, #debug, #game, #brushes, #cursor, #hint, #upgrade-notice, #scout) {
+  display: none;
+}
+
 body:has(#campaign.drawing) header .game-actions { margin-left: 0; }
 body:has(#campaign.drawing) :is(#hint, #brushes, #cursor) { z-index: 3; }
 body:has(#campaign.drawing) #hint { pointer-events: none; }

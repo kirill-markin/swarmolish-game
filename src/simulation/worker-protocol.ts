@@ -13,13 +13,14 @@ export type Region = {
 export type IdleTroop = Point & { id: number, slot: Exclude<Tool, 'eraser'> }
 
 export type GameCommand = Region | Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
-  | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' }
+  | { type: 'stop' | 'prepare-defenses' | 'zoom-out' }
+  | { type: 'resume', preserveErasures?: boolean }
   | { type: 'settle', site: number }
   | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }
   | { type: 'summon', slot: Exclude<Tool, 'eraser'>, ticks: number, reply: MessagePort }
   | { type: 'pause', request?: number, troop?: number, district?: number }
-  | { type: 'recycle', buffer: ArrayBuffer, others?: ArrayBuffer[] }
+  | { type: 'recycle', buffer?: ArrayBuffer, others?: ArrayBuffer[] }
   | { type: 'expand', field: BattleGround }
   | { type: 'load' | 'restart', sessionId: number, level: BattleInput, paused: boolean, site?: number, captured?: boolean }
 

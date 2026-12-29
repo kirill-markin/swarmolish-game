@@ -1,3 +1,4 @@
+import { battleSnapshots } from './battle-snapshots.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
 import { restorePreferences } from './preferences.ts'
 import { grounds } from './content/ground.ts'
@@ -29,7 +30,7 @@ import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
 import { bindSimulation } from './simulation/worker-client.ts'
 import { isClearing, needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
-import { isVictory, levelViewport, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { levelViewport, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
 // Another attempt can clear a failed load. Any other error stays until the page reloads.
@@ -168,7 +169,7 @@ let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause)
+  map = bindCampaign(kingdom.capital, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, freezeBattle)
   map.setControls(controls)
   refreshDebug = setupDebug(map)
   return map
@@ -306,6 +307,10 @@ let transition: { elapsed: number, last: number } | undefined
 
 function finishStep(key: Lesson) {
   pending = { ...pending, [key]: false }
+  snapshots.afterInspection(() => showCompletion(key))
+}
+
+function showCompletion(key: Lesson) {
   if (controls.step !== key || transition) return updateOnboarding()
   const { attack } = lessonControls()
   if (controls.attack !== attack) {
@@ -384,30 +389,41 @@ function prepareRaid() {
 }
 
 function countErased(count: number) {
-  if (transition || !eraserReady || !count) return
-  erasedTroops += count
-  if (erasedTroops < eraseGoal) return showObjectives()
-  erasedTroops = eraseGoal
-  showObjectives()
+  if (transition || !pending.erase || controls.step !== 'erase' || !eraserReady || !count) return
+  erasedTroops = Math.min(eraseGoal, erasedTroops + count)
+  snapshots.afterInspection(showObjectives)
+  if (erasedTroops < eraseGoal) return
   returnToDrawing = selected === 'eraser'
   completeLesson('erase')
 }
 
+// Transfers can reach the worker before the frozen open-country pose is removed.
+let inspectionStrays: Set<number> | undefined
+
 function checkLessons(frame: GameSnapshot) {
-  if (transition || queuedStroke || battleBlocked() || nearby?.id !== site.id) return
-  const strays = map?.strays.troops ?? []
-  const count = frame.count + strays.reduce((n, troop) => n + Number(troop.erased === undefined), 0)
+  if (transition) return
+  const id = frame.district ?? site.id
+  let count = frame.count
+  if (inspectionStrays) {
+    for (const joined of frame.joined ?? []) inspectionStrays.delete(joined)
+    count += inspectionStrays.size
+  } else {
+    if (queuedStroke || battleBlocked()) return
+    for (const troop of map?.strays.troops ?? []) if (troop.erased === undefined) count++
+  }
+  if (nearby?.id !== id) return
   if (pending.draw) {
     if (count !== drawnTroops) {
       drawnTroops = count
-      showObjectives()
+      snapshots.afterInspection(showObjectives)
     }
     if (lineDrawn && count >= drawGoal) {
-      eraserReady = pending.erase && controls.attack && !owned.has(site.id)
+      eraserReady = pending.erase && controls.attack && !owned.has(id)
       return completeLesson('draw')
     }
   }
-  const ready = !pending.draw && pending.erase && controls.attack && count > 0 && !owned.has(site.id)
+  if (snapshots.frozen) return
+  const ready = !pending.draw && pending.erase && controls.attack && count > 0 && !owned.has(id)
   if (ready !== eraserReady) {
     eraserReady = ready
     updateOnboarding()
@@ -480,8 +496,34 @@ function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSna
   return battleUi?.previewDefenses(level, current, x, y, size) ?? ''
 }
 
+const snapshots = battleSnapshots(stats, {
+  session: () => sessionId, hold: data => simulation.hold(data), present,
+  lessons(data, erased) {
+    countErased(erased)
+    if (pending.draw) checkLessons(data)
+  },
+  record: data => field!.record(data, checkpointSite?.id), victory: () => capture(site),
+})
+let preserveErasures = false
+function freezeBattle() {
+  inspectionStrays = pending.draw && !queuedStroke && !battleBlocked()
+    ? new Set(map?.strays.troops.filter(t => t.erased === undefined).map(t => t.id)) : undefined
+  const resume = snapshots.freeze()
+  if (inspectionStrays) {
+    snapshots.afterInspection(() => { inspectionStrays = undefined })
+    if (current) checkLessons(current)
+  }
+  preserveErasures = true
+  if (transition) transition.last = 0
+  hotbar.cancelDrag()
+  field?.suspend()
+  stop()
+  syncBattlePause()
+  return resume
+}
+
 function worldPaused() {
-  return !sessionId || pageAway || document.hidden || !document.hasFocus()
+  return snapshots.frozen || !sessionId || pageAway || document.hidden || !document.hasFocus()
     || !!changing || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
 }
 
@@ -510,7 +552,8 @@ function syncBattlePause() {
   if (paused) pauseBattle(undefined)
   else {
     workerPaused = false
-    send({ type: 'resume' })
+    send({ type: 'resume', preserveErasures })
+    preserveErasures = false
     startRaid()
   }
 }
@@ -791,6 +834,7 @@ async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Le
     })
     const prepared = needsDefenses(input) ? Promise.all([art, worker.prepareDefenses()]).then(([art]) => art) : art
     const ready = await Promise.race([cancelled, prepared])
+    if (snapshots.frozen) await new Promise<void>(snapshots.afterInspection)
     if (!ready || signal.aborted) return false
     commit(next, { art: ready, army: currentArmy, input })
     return true
@@ -954,6 +998,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
   if (active && (field?.connected || near?.id === site.id)) idleSince = undefined
   else idleSince ??= performance.now()
   if (leaving) {
+    preserveErasures = false
     idleSince = performance.now()
     stop()
     send({ type: 'zoom-out' })
@@ -967,6 +1012,10 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
 function changeArmy(faction: Race) {
   race = faction
   saveProgress(checkpointSite)
+  equipArmy(faction)
+}
+
+function equipArmy(faction: Race) {
   changing++
   syncBattlePause()
   void requestBattle(() => level, faction, (next, battle) => {
@@ -985,7 +1034,7 @@ async function train() {
     upgradesScreen(),
     Promise.all(factions.map(async id => [id, await loadPortraits(id)] as const)),
   ])
-  if (!controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
+  if (snapshots.frozen || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
   training.classList.toggle('teaching', upgrades.classList.contains('teaching'))
   showTree(race, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
     rewards = purchased
@@ -1016,11 +1065,13 @@ function capture(site: Location) {
     activeBattle = undefined
     checkpointSite = null
   }
-  showPoints()
-  if (recruit) changeArmy(race)
-  else saveProgress(checkpointSite)
-  map?.capture(site)
-  notices.add(site.name + ' captured · +' + points + (points === 1 ? ' point' : ' points'))
+  saveProgress(checkpointSite)
+  snapshots.afterInspection(() => {
+    showPoints()
+    if (recruit) equipArmy(race)
+    map?.capture(site)
+    notices.add(site.name + ' captured · +' + points + (points === 1 ? ' point' : ' points'))
+  })
 }
 
 function openMenu() {
@@ -1070,7 +1121,7 @@ window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
   if (confirmation.open || training.open || handbook.open) return
-  if (menu.open || e.shiftKey) return
+  if (snapshots.frozen || menu.open || e.shiftKey) return
   if (picker.open && e.code === 'KeyB') return picker.close()
   if (e.code === 'Escape') {
     if (document.querySelector('dialog[open]')) return
@@ -1087,11 +1138,18 @@ window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', resumeView)
 
 function receive(data: GameSnapshot) {
+  snapshots.receive(data)
+  if (data.changes && (document.hidden || pageAway)) stats.flush()
+  if (data.sessionId !== sessionId) return
+  snapshots.afterInspection(() => {
+    if (data.neighbors) field!.present(data)
+    if (data.changes || data.captures) map?.updateKingdom()
+    updateHintVisibility()
+  })
+}
+
+function present(data: GameSnapshot) {
   if (data.joined) map!.strays.joined(data.joined)
-  if (data.changes) {
-    stats.receive(data.changes)
-    if (document.hidden) stats.flush()
-  }
   if (data.sessionId !== sessionId) return simulation.recycle(data)
   if (previous) simulation.recycle(previous)
   previous = current
@@ -1110,7 +1168,6 @@ function receive(data: GameSnapshot) {
     }
   }
   if (!battleBlocked()) audio.damage(data, site)
-  if (data.neighbors) field?.receive(data, checkpointSite?.id)
   if (previous && previous.district !== data.district) {
     simulation.recycle(previous)
     previous = undefined
@@ -1138,11 +1195,7 @@ function receive(data: GameSnapshot) {
     && battleUi?.trainingBucket(data.training[reserve]) !== battleUi?.trainingBucket(previous?.training[reserve])
   if (enemiesChanged || guardsMoved || trainingChanged) refresh()
   received = performance.now()
-  if (previous) countErased(data.erasedByBrush - previous.erasedByBrush)
   if (!previous || data.neighbors) startRaid()
-  if ((!data.neighbors || data.district !== undefined) && isVictory(data)) capture(site)
-  if (data.changes || data.captures) map?.updateKingdom()
-  updateHintVisibility()
 }
 
 function frameAlpha(time: number): number {
@@ -1150,6 +1203,11 @@ function frameAlpha(time: number): number {
 }
 
 function render(time: number) {
+  if (map?.inspection) {
+    map.inspection.frame(time)
+    requestAnimationFrame(render)
+    return
+  }
   const focused = !document.hidden && document.hasFocus()
   if (drawn && focused && preloadAudio) {
     preloadAudio = false

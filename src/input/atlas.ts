@@ -67,6 +67,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   const farther = document.querySelector<HTMLButtonElement>('#farther')!
   let controls: CameraControls
   function setControls(next: CameraControls) {
+    if (!next.pan && !next.zoom) clearMotion()
     controls = next
     homeButton.disabled = !next.pan || !next.zoom
     closer.disabled = farther.disabled = !next.zoom

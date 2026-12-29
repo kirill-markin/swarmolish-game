@@ -52,8 +52,9 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 
 ## Battle guidance
 
-- **Settings → Advanced → Onboardings** lists [six ordered lessons](../src/onboarding.ts). Show the first enabled hint and unlock its controls. Finishing a lesson or switching it off skips it on subsequent loads. Full reset turns all lessons on. Older campaigns get credit for a recorded line, capture and purchase.
+- **Settings → Advanced → Onboardings** lists [seven ordered lessons](../src/onboarding.ts). Show the first enabled hint and unlock its controls. Finishing a lesson or switching it off skips it on subsequent loads. Full reset turns all lessons on. Older campaigns get credit for a recorded line, capture and purchase.
 - Loop the drawing demonstration until a [long enough stroke](../src/lesson.ts) on open ground. Holding still can win the first settlement. In that case, record the capture and let the player draw a practice line without summoning more troops.
+- After drawing, freeze combat when ten friendly soldiers are visible and within reach of the Eraser. Highlight its current slot until selected. Erasing at least one soldier resumes combat. If the settlement falls without enough targets, leave the lesson enabled and let the player continue to the next battle.
 - After drawing and capturing, teach zoom, then movement. Pause new summons after the first capture until the player buys an upgrade or skips that lesson. Only a deliberate change to another troop finishes unit switching.
 - After onboarding, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
 - Match the symbols on outposts to hints and the gear menu. A helmet marks training, deployment and the barracks attack boost. A green cross marks healing, a hammer marks a repair and double chevrons mark an active arsenal charge. Bombard towers show minimum and maximum range rings.

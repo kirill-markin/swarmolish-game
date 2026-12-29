@@ -16,7 +16,7 @@ Your troops pick nearby targets, move and fight on their own. **Destroy every bu
 
 ## Expand your kingdom
 
-The tutorial starts at the capital. Draw a line, capture the hut, zoom, then move the map. Buy an upgrade to resume drawing and switch to another unit. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
+The tutorial starts at the capital. Draw a line and keep adding troops. When combat pauses, select the glowing **Eraser** and drag over a soldier. Pick a unit again to finish capturing the hut, then zoom and move the map. Buy an upgrade to resume drawing and switch to another unit. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw.
 

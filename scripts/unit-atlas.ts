@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import sharp, { type Sharp } from 'sharp'
 import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
+import { idleScales } from './idle-scales.ts'
 import { runSteps } from './run-steps.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
@@ -29,11 +30,10 @@ const sequence = [
   ['fallen', 0, 0], ['lie', 0, 0],
 ] as const
 
-async function strip(sheet: Sharp, row: number, size: number, columns: number) {
+async function strip(crop: Sharp, size: number, columns: number) {
   const width = columns * size
   const small = size < 96
-  const rowImage = sheet.clone().extract({ left: 0, top: row * cell, width: columns * cell, height: cell })
-    .resize(width, size, { fit: 'fill', kernel: small ? 'lanczos3' : 'nearest' })
+  const rowImage = crop.resize(width, size, { fit: 'fill', kernel: small ? 'lanczos3' : 'nearest' })
   const data = await rowImage.ensureAlpha().raw().toBuffer()
   // Keep the outline opaque on both biomes, including the smallest sprites.
   for (let a = 3; a < data.length; a += 4) {
@@ -59,10 +59,8 @@ async function strip(sheet: Sharp, row: number, size: number, columns: number) {
   return canvas
 }
 
-function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: OffscreenCanvas, scale: number) {
+function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number) {
   const { width, height, feet } = unitFrame(art, 0, 0)
-  const size = source.height
-  const base = Math.round(size * baseline / cell)
   const step = Math.max(1, Math.round(poseHeight[art] / 24)) * scale
   for (const [view, index] of facing.entries()) {
     const rear = Number(view >= 5)
@@ -72,6 +70,9 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
       const [column, dx, dy] = key === 'stride'
         ? runSteps[race][art][index][frame === 1 ? 0 : 1]
         : [poses[key], 0, frame < 4 && art === 'legendary' ? -2 : 0]
+      const image = resting ? idle[column] : source
+      const size = image.height
+      const base = Math.round(size * baseline / cell)
       const reverse = view >= 3 && view <= 5
       const flip = reverse !== (!resting && (column < 0 || column === southeast.contact))
       const x = (view + .5) * width * scale
@@ -80,7 +81,7 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
       ctx.translate(x + (reverse ? -1 : 1) * Math.round(dx * scale / 4), y + Math.round(dy * scale / 4))
       ctx.scale(flip ? -1 : 1, 1)
       ctx.transform(1, 0, -lean * step / base, 1 - crouch * step / base, 0, 0)
-      ctx.drawImage(resting ? idle : source, Math.abs(column) * size, 0, size, size, -size / 2, -base, size, size)
+      ctx.drawImage(image, resting ? 0 : Math.abs(column) * size, 0, size, size, -size / 2, -base, size, size)
       ctx.restore()
     }
   }
@@ -104,17 +105,25 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
     const row = figureColumn[art]
     const scale = width <= 56 ? 4 : 2
     const size = Math.round(poseHeight[art] * cell / referenceHeight / 2) * 2
+    const actions = sheet.clone().extract({ left: 0, top: row * cell, width: columns * cell, height: cell })
+    const scales = idleScales[race][art]
+    const region = { width: scales.length * cell, height: cell }
+    const data = await idle.clone().extract({ left: 0, top: row * cell, ...region }).ensureAlpha().raw().toBuffer()
+    const idleRow = sharp(data, { raw: { ...region, channels: 4 } })
     async function bake(resolution: number) {
       const page = pixels(width * unitViews * resolution, sheetHeight(art) * resolution)
-      const actions = await strip(sheet, row, size * resolution, columns)
-      const poses = await strip(idle, row, size * resolution, 9)
-      paint(page.ctx, race, art, actions, poses, resolution)
+      // Resize each drawing once from its source. Even cell widths keep the pivot on a pixel.
+      const poses = await Promise.all(scales.map((percent, column) => {
+        const crop = idleRow.clone().extract({ left: column * cell, top: 0, width: cell, height: cell })
+        return strip(crop, 2 * Math.round(size * resolution * percent / 200), 1)
+      }))
+      paint(page.ctx, race, art, await strip(actions.clone(), size * resolution, columns), poses, resolution)
       paintUnitShadows(page.canvas, art, resolution)
       return page.canvas
     }
     ctx.drawImage(await bake(1), u, v)
     await save(race + '-' + art + '-close', await bake(scale))
-    const figure = await strip(sheet, row, 112, columns)
+    const figure = await strip(actions, 112, columns)
     figures.ctx.drawImage(figure, 0, 0, 112, 112, row * 112, 6, 112, 112)
   }
   await save(race + '-figures', figures.canvas)

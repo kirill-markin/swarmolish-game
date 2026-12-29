@@ -26,9 +26,17 @@ The useful reference was the original 2D silhouette together with the hotbar por
 | 13–18 | South and north steps, east passing and opposite step, southeast and northeast opposite steps |
 | 19–24 | Windup facing southeast, northeast, south, north and east, then fallen |
 
+## Standing and resting
+
+For the [Human](../art/humans-idle.png) and [Demon](../art/demons-idle.png) sheets we used the approved action drawings as ImageGen references, three characters per batch. We asked for one five-column turnaround with both feet planted, then a separate four-column rest study. Keep the same raised camera, palette and equipment. Let horses graze or kneel with their riders, animals curl up and machines fold down. Resting characters should still look alive. Remove the green matte and align the lowest supporting edge to the same line as the action drawings.
+
+Each row uses the same figure index and cell geometry as the action sheet. Columns 1–5 face south, southeast, east, northeast and north. Columns 6–7 sit facing southeast and northeast. Columns 8–9 recline in the same two views. The builder reflects these to cover eight standing and four resting directions. The fallen pose remains separate.
+
+An optional contact check is to lay out one row per unit on grass. Use the southeast passing, stride and impact frames, south and northeast standing, southeast seated, southwest reclining and south fallen. For each [frame](../src/rendering/unit-sheet.ts), draw its shadow strip at the same left edge and `shadowOffset` below the top, then the body. Scale both source rectangles by the sheet resolution. Check the near and far boots, paws, hooves and low body edge at normal and close sizes. A weapon tip can extend lower than the feet. Check that the shadow still joins the body and stays flat where silhouettes overlap.
+
 ## Checking the result
 
-Run `npm run build`. Compare the starter, normal, close and handbook images in `src/generated/`. Inspect the full stride, the windup, the exact [action tick](../src/content/battle-rules.ts), recovery, both idle gestures, erasure and fall. Check the mirrored views too. Zoom through the [detail transition](rendering.md#close-zoom) during a crowded fight. Feet and shadows should stay attached, and the first frame should fit the [startup budget](startup.md#size-budget).
+Run `npm run build`. Compare the starter, normal, close and handbook images in `src/generated/`. Inspect the full stride, the windup, the exact [action tick](../src/content/battle-rules.ts), recovery, standing, sitting, reclining, erasure and fall. Check the mirrored views too. Zoom through the [detail transition](rendering.md#close-zoom) during a crowded fight. Feet and shadows should stay attached, and the first frame should fit the [startup budget](startup.md#size-budget).
 
 ## Optional comparison of two runs
 

@@ -1,4 +1,5 @@
 import type { GuardSnapshot } from '../world.ts'
+import { restPose } from '../simulation/idle.ts'
 import { projection } from '../world-core.ts'
 import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { portraitSize } from './portrait-size.ts'
@@ -7,7 +8,9 @@ import { directions, idleFrame, troopFrames } from './troop.ts'
 export const unitPageWidth = 4096
 export const unitViews = 8
 export const fallenFrame = troopFrames
-export const unitFrames = troopFrames + 1
+export const seatedFrame = 11
+export const lyingFrame = fallenFrame + 1
+export const unitFrames = lyingFrame + 1
 export type UnitFrame = Readonly<{ u: number, v: number, width: number, height: number, left: number, feet: number }>
 type UnitSize = Pick<UnitFrame, 'width' | 'height' | 'feet'>
 type Rect = Pick<UnitFrame, 'u' | 'v' | 'width' | 'height'>
@@ -51,12 +54,17 @@ function pack(width: number, height: number): Rect {
 }
 
 const animated = new Map<UnitArt, UnitFrame>()
-function packFrames(size: UnitSize, columns: number, rows: number): UnitFrame {
-  const { u, v } = pack(size.width * columns, size.height * rows)
+export const shadowHeight = (art: UnitArt) => Math.floor(poseHeight[art] * .45) + 1
+export const shadowTop = (art: UnitArt) => Math.round(shadowHeight(art) * .6)
+export const sheetHeight = (art: UnitArt) => (sizes[art].height + shadowHeight(art)) * unitFrames
+
+function packFrames(art: UnitArt): UnitFrame {
+  const size = sizes[art]
+  const { u, v } = pack(size.width * unitViews, sheetHeight(art))
   return { ...size, u, v, left: size.width / 2 }
 }
 
-for (const art of unitArt) animated.set(art, packFrames(sizes[art], unitViews, unitFrames))
+for (const art of unitArt) animated.set(art, packFrames(art))
 export const unitPageHeight = Math.max(...blocks.map(({ v, height }) => v + height))
 
 export function unitAttackFrame(power: Power, tick: number) {
@@ -65,6 +73,12 @@ export function unitAttackFrame(power: Power, tick: number) {
   const age = tick - contact
   if (age < 0) return tick < contact / 2 ? 4 : 5
   return age < 3 ? 6 : age < 7 ? 7 : 0
+}
+
+export function relaxedFrame(id: number, tick: number, still: number, frame: number, duration?: number): number {
+  if (frame < 8) return frame
+  const rest = restPose(id, tick, still, duration)
+  return rest === 'lie' ? lyingFrame : rest === 'sit' ? seatedFrame : frame
 }
 
 export function unitAnimationFrame(
@@ -77,7 +91,8 @@ export function unitAnimationFrame(
 
 // Keep combat and route angles in sixteen sectors. Neighboring sectors share
 // a drawing while attacks travel along the actual heading.
-const frames = new Map<UnitArt, readonly UnitFrame[]>()
+type Pose = UnitFrame & { shadowV: number, shadowOffset: number, shadowRows: number }
+const frames = new Map<UnitArt, readonly Pose[]>()
 for (const [art, tile] of animated) {
   frames.set(art, Array.from({ length: unitFrames * directions }, (_, index) => {
     const d = index % directions, frame = Math.floor(index / directions)
@@ -85,6 +100,8 @@ for (const [art, tile] of animated) {
     const angle = d * 2 * Math.PI / directions
     const reach = poseHeight[art] * (frame === 6 ? .11 : frame === 7 ? .055 : 0)
     return { ...tile, u: tile.u + view * tile.width, v: tile.v + frame * tile.height,
+      shadowV: tile.v + unitFrames * tile.height + frame * shadowHeight(art),
+      shadowOffset: tile.feet - shadowTop(art), shadowRows: shadowHeight(art),
       left: tile.left - Math.round(Math.cos(angle) * reach), feet: tile.feet - Math.round(Math.sin(angle) * reach * projection) }
   }))
 }
@@ -93,14 +110,14 @@ export function unitTop(art: UnitArt): number {
   return Math.ceil(poseHeight[art] * 1.16) + 2
 }
 
-export function unitFrame(art: UnitArt, direction: number, frame: number): UnitFrame {
+export function unitFrame(art: UnitArt, direction: number, frame: number): Pose {
   return frames.get(art)![frame * directions + direction]
 }
 
 export function starterFrames(catalog: UnitCatalog) {
   const { art } = catalog.bySlot.get(catalog.opening.starter)!
   const body = animated.get(art)!
-  return { body, height: body.height * unitFrames }
+  return { body, height: sheetHeight(art) }
 }
 
 export function portraitOffset(catalog: UnitCatalog, slot: UnitSlot): number {

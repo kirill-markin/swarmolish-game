@@ -13,7 +13,7 @@ import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
 import { canopyTile, groundCenter } from './landscape-layout.ts'
 import { sampleTerrain } from './world-samples.ts'
-import { paintDetails, paintTrees } from './world-understory.ts'
+import { paintDetails, paintTrees, verge } from './world-understory.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { moatGeometry } from '../fort.ts'
 import { paintMoat } from './field.ts'
@@ -151,7 +151,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           }
           const footpath = districts.length ? segmentDepth(x, y, paths(x, y)) : -Infinity
           const road = regional && (footpath > -6 || read(roadMap) > -36)
-            ? roadColor(x, y, py, step, world.findRoad(x, y), footpath, soil, noise) : undefined
+            ? roadColor(x, y, py, step, world.findRoad(x, y), footpath, soil, broad, noise) : undefined
           if (fire > 0) {
             if (fine) color = lavaColor(x, py, fire, 1, noise)
             else {
@@ -160,6 +160,9 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
             }
           } else if (fire > -Math.min(14, 5 + step)) {
             color = tone(basaltRim, 2.4 + roughness)
+          } else if (road === 'verge') {
+            if (soil + brush * .4 > .18) color = detail === 2 ? sootShade(light - 1.8) : loamShade(light + .4)
+            if (cover && detail) cover[j * width + i] = detail | verge
           } else if (road !== undefined) {
             color = road
           } else if (wet > -10 - (regional ? Math.min(step, 5) : 0)) {

@@ -109,12 +109,30 @@ test('cobbles follow the road heading and keep their spacing when a route is spl
   const sample = roads => {
     const colors = []
     for (let py = -5; py <= 5; py++) {
-      for (let x = -7; x <= 7; x++) colors.push(roadColor(x, py / projection, py, 1, roads, -Infinity, 0, noise))
+      for (let x = -7; x <= 7; x++) colors.push(roadColor(x, py / projection, py, 1, roads, -Infinity, 0, 0, noise))
     }
     return colors
   }
   assert.notDeepEqual(sample([east]), sample([south]))
   assert.deepEqual(sample([east]), sample([{ ...east, b: joint }, { ...east, a: joint, offset: 23 }]))
+})
+
+test('road widths vary in ground space and the outer cobbles break the nominal edge', () => {
+  const piece = { a: { x: 0, y: 120 }, b: { x: 320, y: 120 }, radius: 15, offset: 0, bridge: false }
+  const painted = (surface, x, across, broad) => {
+    const y = piece.a.y + across
+    return typeof roadColor(x, y, y * projection, 1, [{ ...piece, surface }], -Infinity, 0, broad, () => 0) === 'number'
+  }
+  for (const [surface, radius] of [['trail', 7.5], ['dirt', 11.4], ['gravel', 13.8]]) {
+    assert.ok(painted(surface, 80, radius + 1, 1))
+    assert.ok(!painted(surface, 80, radius - 1, -1))
+  }
+  for (const side of [-1, 1]) {
+    const samples = Array.from({ length: 160 }, (_, x) => x)
+    assert.ok(samples.some(x => painted('paving', x, side * 16, 0)))
+    assert.ok(samples.some(x => !painted('paving', x, side * 14, 0)))
+    assert.ok(samples.every(x => painted('paving', x, side * 10, 0)))
+  }
 })
 
 test('the opening trail and wooded clearing match the planned world and leave raid entrances open', () => {

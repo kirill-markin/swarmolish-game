@@ -35,6 +35,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   let pickerButtons: ReadonlyMap<Action, HTMLButtonElement> | undefined
   let slots: Slots = []
   let selected: Tool | undefined
+  let emptySlot: number | undefined
   let lastUnit: UnitSlot | undefined
   let switching = false
   let eraserUnlocked = false
@@ -52,13 +53,14 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     bindings = saveBindings(army, slots)
     if (to === undefined && activeTool() === action) {
       selected = undefined
+      emptySlot = undefined
       recruit = undefined
     }
     render()
     save()
   })
   buttons.forEach((button, index) => {
-    drag.bind(button, () => slots[index], () => activate(slots[index]), inspect)
+    drag.bind(button, () => slots[index], () => activateSlot(index), inspect)
   })
   info.onclick = () => {
     const tool = activeTool()
@@ -87,7 +89,11 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     pickerButtons?.forEach((button, action) => button.ariaDisabled = String(locked(action)))
   }
 
-  function activate(action: Action | undefined) {
+  function activateSlot(index: number) {
+    activate(slots[index], index)
+  }
+
+  function activate(action: Action | undefined, index?: number) {
     if (bar.inert || locked(action)) return
     if (action !== undefined && isSpell(action)) {
       if (spells!.spellStatus(action, frame).seconds) return
@@ -97,6 +103,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     }
     recruit = undefined
     selected = action
+    emptySlot = action === undefined ? index : undefined
     if (typeof action === 'number' && lastUnit !== undefined && action !== lastUnit) onSwitch()
     applySelection()
     picker.close()
@@ -170,13 +177,14 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     updateLocks()
     info.hidden = tool === undefined
     if (tool !== undefined) info.ariaLabel = `Inspect ${describe(tool).name}`
-    const index = tool === undefined ? -1 : slots.indexOf(tool)
+    const index = tool === undefined ? emptySlot : slots.indexOf(tool)
     buttons.forEach((button, i) => button.ariaPressed = String(i === index))
     update(frame)
     select(tool)
   }
 
   function render() {
+    if (emptySlot !== undefined && slots[emptySlot] !== undefined) emptySlot = undefined
     buttons.forEach((button, i) => {
       const tool = slots[i]
       const key = shortcuts[i]
@@ -260,7 +268,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
         applySelection()
       } else updateLocks()
     },
-    activate(key: string) { activate(slots[shortcuts.indexOf(key)]) },
+    activate(key: string) { activateSlot(shortcuts.indexOf(key)) },
     openPicker() { toggle.click() },
   }
 }

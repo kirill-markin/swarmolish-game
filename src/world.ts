@@ -135,6 +135,7 @@ export function fortMaterial(race: Race, fort: LevelFort, kind: Fortification): 
 
 export type GuardSnapshot = Readonly<Point & {
   hp: number
+  hurtUntil?: number
   spawnedAt: number // Zero for initial guards and reserves before their first deployment.
   facing: number // Radians, as for infantry.
   idleTicks: number
@@ -199,6 +200,7 @@ export type GameSnapshot = Snapshot & {
   erasedByBrush: number
   awaitingRaid?: boolean
   inspectedTroop?: InspectedTroop
+  wounded?: readonly { offset: number, fraction: number }[]
   troopIds?: Int32Array // Battle-local identities in packed troop order.
   impacts: Readonly<ImpactCounts>
   castAt: Readonly<Partial<Record<Spell, number>>>

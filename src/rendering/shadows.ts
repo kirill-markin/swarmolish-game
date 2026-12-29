@@ -20,8 +20,6 @@ const row = castleY + 30
 export const shade = {
   keep: tile(144, row, 160, 76, 68, 30),
   tower: tile(304, row, 76, 48, 24, 16),
-  guard: tile(380, row, 64, 36, 19, 10),
-  troop: tile(444, row, 20, 12, 6, 3),
   shell: tile(464, row, 14, 8, 7, 4),
   wall: tile(104, gateY, 50, 20, 19, 6),
   side: tile(154, gateY, 30, 36, 9, 15),
@@ -110,13 +108,6 @@ export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
   stamp(shade.gate, .35, brush => {
     for (const side of [-1, 1]) column(brush, side * (span / 2 + 5), 0, 7, 25)
   })
-  stamp(shade.guard, .35, brush => {
-    column(brush, 0, 0, 15, 34)
-    brush.oval(castX(44), castY(44), 13, 7, shadowInk)
-  })
-  stamp(shade.guard, .27, ({ oval }) => oval(0, 0, 17, 8, shadowInk))
-  stamp(shade.troop, .35, brush => column(brush, 0, 0, 5, 14))
-  stamp(shade.troop, .28, ({ oval }) => oval(0, 0, 5, 2, shadowInk))
   for (const [i, [width, height, lift]] of squash.entries()) {
     stamp(shade.vanish[i], .4 * height / 32, brush => {
       column(brush, castX(lift), castY(lift), Math.round(5 * width / 32), Math.round(14 * height / 32))

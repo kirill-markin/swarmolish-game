@@ -40,8 +40,8 @@ export function keepFrames(recipe: MaterialRecipe) {
 }
 
 export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
-export const guardBar = { u: 352, v: castleY, width: 34, height: 8, border: 3 }
-export const towerBar = { ...bar, u: 400, width: guardBar.width }
+export const guardBar = { u: 352, v: castleY, width: 24, height: 4 }
+export const towerBar = { ...bar, u: 400, width: 34 }
 export function siteMeter(radius: number): typeof bar {
   return radius < 40 ? towerBar : bar
 }
@@ -74,13 +74,11 @@ export function atlas(race: Race, site: SitePainter, walls: OffscreenCanvas): Of
   paintNumbers(brush)
   paintFortArt(brush, walls)
 
-  for (const { u, v, width, height, border } of [bar, towerBar, guardBar]) {
+  box(guardBar.u, guardBar.v, guardBar.width, guardBar.height, '#381f35')
+  box(guardBar.u, guardBar.v + guardBar.height, guardBar.width, guardBar.height, '#ff5449')
+  for (const { u, v, width, height, border } of [bar, towerBar]) {
     const fillY = v + height + 2 * border
     box(u, v, width + 2 * border, height + 2 * border, '#282235')
-    if (border === 3) {
-      box(u + 2, v + 1, width + 2, 1, '#e3b571')
-      box(u + 2, fillY - 2, width + 2, 1, '#9d6349')
-    }
     box(u + border, v + border, width, height, '#593444')
     box(u, fillY, width, height, '#bd263c')
     box(u, fillY, width, height * .75, '#f44939')

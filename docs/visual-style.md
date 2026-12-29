@@ -2,7 +2,9 @@
 
 **All Swarmolish art uses one elevated isometric camera.** This applies to every faction, unit, mount, building, tree, terrain tile, prop, ruin, animation frame and handbook figure at every zoom. Only symbolic UI icons and portraits may use a flat view. Prefer an isometric view there too when it reads clearly.
 
-Use hand-directed pixel art. A player should recognize a building’s job, a unit’s role and a wall opening at normal battle zoom, even in a crowd.
+Use hand-directed pixel art. Give each material a broad base color, one shadow and a small lit plane. Reserve bright glints for polished edges and eyes. Keep roof courses, leaves and ground marks in quiet clusters. At close zoom add character through shapes, expressions and equipment. Avoid bands of highlights around every rounded surface.
+
+A player should recognize a building’s job, a unit’s role and a wall opening at normal battle zoom, even in a crowd.
 
 ## One camera and one pixel grid
 
@@ -27,7 +29,7 @@ Avoid the generic AI-generated look. Remove stray pixels, floating props, imposs
 
 Even when a unit walks directly left or right, show the top of the head, shoulders, saddle and weapon. Stagger the near and far feet on the ground. Turn the whole figure with the facing direction, including the horse, wings, cloak and equipment. A mirrored side profile cannot represent a turn toward or away from the camera.
 
-Carry the same face, headgear, signature weapon and colors through the field sprite, selection portrait and full-body handbook figure. Keep the face large in the selection slot. Check the moving silhouette from the front and back, through a full stride and at weapon contact.
+Use the portraits as character references. Check the silhouette against the [original Demon](../art/demons-figures.png) and [Human](../art/humans-figures.png) designs before drawing the turns. Keep the Imp crouched, the Peasant’s face visible under the brim and the Flint Jackal low on four clawed paws. Keep tools clear of the eyes in the resting pose. Carry the same face, headgear, signature weapon and colors through the field sprite, selection portrait and full-body handbook figure. Keep the face large in the selection slot. Check the moving silhouette from the front and back, through a full stride and at weapon contact.
 
 The [directional models](../scripts/troops.ts) and [guard poses](../src/rendering/guard.ts) supply the battlefield and handbook. Keep the same foot anchor, framing and pose timing at every resolution. Check the nearest zoom for clipped wing tips, blades, hooves and shadows. Add detail within the existing color ramps and silhouettes.
 

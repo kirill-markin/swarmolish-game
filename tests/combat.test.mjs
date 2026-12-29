@@ -18,7 +18,7 @@ import * as defenses from '../src/simulation/defenses.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
 import { idleWalk } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
+import { healthBarTicks, isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
 
 function hutBattle() {
   return { ...firstBattle(42), buildings: generateLevel(42, 1).buildings, guards: [] }
@@ -280,13 +280,43 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   assert.equal(reinforced.count, switched.count + 1)
 })
 
-test('Peasants and Imps keep their sprites facing down the route during the opening march', () => {
+function openingRaid() {
   const arena = firstBattle(42)
   const plan = planWorld(42)
   const battle = createHorde({ ...arena, roaming: true, playerRace: 'demons' }, 1)
   for (let i = 0; i < 20; i++) battle.spawn({ x: -90 + i * 10, y: 50 })
   battle.expand(approachGround(materializeWorld(atlasPlan(plan)), plan.capital, arena))
   battle.raid(defenses, levelViewport(1728, 997, arena))
+  return battle
+}
+
+test('the opening raid tracks recent HP loss through troop removals and lets wounded survivors hide their bars', () => {
+  const battle = openingRaid()
+  const initial = battle.snapshot()
+  assert.equal(initial.wounded, undefined)
+  assert.ok(initial.guards.every(guard => guard.hurtUntil === undefined))
+  let sawBoth = false
+  let frame = initial
+  for (let i = 0; i < 500 && frame.count; i++) {
+    battle.advance()
+    frame = battle.snapshot()
+    for (const { offset, fraction } of frame.wounded ?? []) {
+      const troop = battle.inspect(frame.troopIds[offset / stride])
+      assert.equal(fraction, troop.hp / frame.unitSpecs.player[troop.tool].body.maxHp)
+    }
+    if (frame.wounded?.length && frame.guards.some(g => g.hp && g.hurtUntil === frame.tick + healthBarTicks)) sawBoth = true
+  }
+  assert.ok(sawBoth)
+  assert.equal(frame.count, 0)
+  assert.equal(frame.wounded, undefined)
+  assert.ok(frame.guards.some(g => g.hp && g.hurtUntil > frame.tick))
+  for (let i = 0; i < healthBarTicks; i++) battle.advance()
+  const quiet = battle.snapshot()
+  assert.ok(quiet.guards.every(g => !g.hurtUntil || g.hurtUntil <= quiet.tick))
+})
+
+test('Peasants and Imps keep their sprites facing down the route during the opening march', () => {
+  const battle = openingRaid()
   const flips = new Map()
   const mirrored = new Map()
   function observe(id, angle) {

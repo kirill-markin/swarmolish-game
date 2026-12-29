@@ -3,6 +3,7 @@ import { sceneryScale } from './prop-layout.ts'
 import type { Point } from '../world.ts'
 import { backgroundDepth, type DistrictFrame, type SceneFrame } from './frame.ts'
 import type { MacroCamera, MacroType } from './macro-unit-cache.ts'
+import { teamCount, unitTransforms } from './unit-effects.ts'
 import { fieldArt, unitFrame, unitPageWidth, type FieldArt } from './unit-sheet.ts'
 import { reach, towerY } from './bombard.ts'
 import { landscapeY } from './sheet.ts'
@@ -10,10 +11,12 @@ import { landscapeY } from './sheet.ts'
 export type Paint = (ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, view: MacroCamera) => void
 export type PresentedBody = { body: Body, paint: Paint }
 export type Sprite = Point & { image: ImageBitmap, u: number, v: number, width: number, height: number, scale: number }
+export type CloseSprite = Sprite & { weight: number }
 export type Body = {
   race: Race, art: FieldArt
   district?: number, target: number, countryId?: number, spawnedAt?: number
-  feet: Point, depth: number, team: number, frame: number, direction: number, running: boolean, sprite: Sprite, elapsed: number
+  feet: Point, depth: number, team: number, opacity: number
+  frame: number, direction: number, running: boolean, sprite: Sprite, elapsed: number
 }
 
 export function military(body: Body): body is Body & MacroType {
@@ -35,7 +38,7 @@ export function drawSprite(ctx: CanvasRenderingContext2D | OffscreenCanvasRender
 // Reuse one sprite-sized surface for both the screen and one-pixel picks.
 export function spriteBlend() {
   let mix: OffscreenCanvasRenderingContext2D | undefined
-  return (ctx: Parameters<Paint>[0], base: Sprite, fine: Sprite & { weight: number }, view: MacroCamera) => {
+  return (ctx: Parameters<Paint>[0], base: Sprite, fine: CloseSprite, view: MacroCamera) => {
     const { x, y, width, height } = base
     const w = width * fine.scale, h = height * fine.scale
     mix ??= new OffscreenCanvas(w, h).getContext('2d')!
@@ -79,8 +82,9 @@ function captureBody(origin: Point, units: Units, upload: Float32Array, offset: 
   const page = Math.floor(upload[offset + 2] / unitPageWidth)
   const u = upload[offset + 2] - page * unitPageWidth, v = upload[offset + 3]
   const target = layer.targets[index]
+  const style = upload[offset + 7] + 1
   return { district: district(layer, index), target, countryId: countryId(layer, index), spawnedAt: spawnedAt(layer, target),
-    depth: origin.y + upload[offset + 6], team: upload[offset + 7],
+    depth: origin.y + upload[offset + 6], team: style % teamCount - 1, opacity: unitTransforms[Math.floor(style / teamCount)][3],
     race: page === 1 ? 'humans' : 'demons', art, direction, frame, running, elapsed: 0,
     feet: { x: x + left, y: y + feet }, sprite: { image: units[page - 1]!, x, y, u, v, width, height, scale: 1 } }
 }

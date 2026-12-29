@@ -2,6 +2,9 @@ import { deathTicks } from '../world.ts'
 import { deathFrames } from './effects.ts'
 import { squash } from './vanish.ts'
 
+// The instance style packs the team (-1 through 3) below the transform index.
+export const teamCount = 5
+
 // Width, height, horizontal shear and opacity, relative to the feet.
 type Transform = readonly [number, number, number, number]
 function fall(frame: number, side: number): Transform {

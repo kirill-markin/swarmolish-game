@@ -8,7 +8,7 @@ import type { createScene } from './scene.ts'
 import type { DistrictFrame } from './frame.ts'
 import type * as Close from './close-units.ts'
 import type * as Macro from './macro-unit-cache.ts'
-import { captureBodies, captureBuildings, drawSprite, frozenBodies, military, spriteBlend, visible, type Body, type Building, type Paint, type PresentedBody } from './inspection-sprites.ts'
+import { captureBodies, captureBuildings, drawSprite, frozenBodies, military, spriteBlend, visible, type Body, type Building, type CloseSprite, type Paint, type PresentedBody } from './inspection-sprites.ts'
 import { inspectionFocus, projectedAnchor } from './inspection-focus.ts'
 
 export type Magnifier = {
@@ -111,7 +111,7 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
         const previous = scale
         scale = screen ? innerWidth / screen.w : 1
         if (scale > prepareZoom) loadClose()
-        else if (previous > prepareZoom) close?.releaseClose()
+        else if (previous > prepareZoom || returning) close?.releaseClose()
         if (scale >= 12) loadMacro()
         else if (previous >= 12) cache?.dispose()
         if (close) upload ??= close.closeTextures(gl, program)
@@ -172,13 +172,12 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
 
   // Keep the submitted pose and weights until the next pick, even if a
   // download finishes between the camera and rendering callbacks.
-  function presentation(body: Body, pose: Macro.MacroPose | undefined, time: number, gaze?: ImageBitmap): Paint {
-    const fine = close?.closeSprite(body)
+  function presentation(body: Body, fine: CloseSprite | undefined, time: number, pose?: Macro.MacroPose, gaze?: ImageBitmap): Paint {
     const blend = pose ? fade(pose.page.image, time) : 0
     const parts = gaze ? Math.min(1, fade(gaze, time), Math.max(0, (camera.view.zoom - 34) / 34)) : 0
     return (ctx, view) => {
       if (blend < 1) {
-        ctx.globalAlpha = Math.min(1, 2 * (1 - blend))
+        ctx.globalAlpha = body.opacity * Math.min(1, 2 * (1 - blend))
         if (fine && fine.weight < 1) mix(ctx, body.sprite, fine, view)
         else drawSprite(ctx, fine ?? body.sprite, view)
       }
@@ -216,6 +215,8 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
     if (!inspectionAt(camera.view.zoom, true)) return
     loadMacro()
     const selected = focus!.update(time, poseFor)
+    // Finish picking before either cache can evict images from the submitted frame.
+    displayed.length = 0
     // Camera input and the animation loop have separate RAF callbacks. Move the
     // terrain and the screen-sized surface together on the same display frame.
     project(camera.view)
@@ -228,6 +229,11 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
     }
     if (selected) featured = selected
     const priority = prioritize(shown, projectedAnchor(camera.view, camera.anchor))
+    for (const { race, art } of priority) {
+      if (art !== 'civilian') continue
+      loadClose()
+      close?.closeUnit(race, art, time)
+    }
     cache?.sync(priority.filter(military), featured && military(featured) ? featured : undefined)
     isolated = !!selected
     canvas.classList.toggle('isolated', isolated)
@@ -239,9 +245,10 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     const render = selected ? undefined : depth.browse(view, buildings.filter(inView), tiles.depth)
     submitted = view
-    displayed.length = 0
+    const refine = (image: ImageBitmap) => fade(image, time)
     for (const body of shown) {
-      const paint = presentation(body, poseFor(body), time, body === featured ? cache?.gaze() : undefined)
+      const fine = close?.closeSprite(body, military(body) ? undefined : refine)
+      const paint = presentation(body, fine, time, poseFor(body), body === featured ? cache?.gaze() : undefined)
       displayed.push({ body, paint })
       if (render) render(body, paint)
       else paint(ctx, view)
@@ -265,7 +272,7 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
       submitted = view
       bodies = units ? browse(view) : []
     }
-    for (const body of bodies) displayed.push({ body, paint: presentation(body, undefined, now) })
+    for (const body of bodies) displayed.push({ body, paint: presentation(body, close?.closeSprite(body), now) })
     focus = inspectionFocus(camera, nearby, point => hit(point, military))
     surface.append(canvas)
   }

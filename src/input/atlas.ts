@@ -231,7 +231,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   function zoom(factor: number, point: Point) {
     if (paused() || !controls.zoom) return
     if (flight) clearMotion()
-    const next = boundZoom(target * factor, zoomLimits())
+    // A long wheel burst can queue several orders of magnitude beyond this frame.
+    // Reversing near inspection should immediately move away from the displayed scale.
+    const reverse = (inspecting || inspectionAt(target, false)) && (target - view.zoom) * (factor - 1) < 0
+    const next = boundZoom((reverse ? view.zoom : target) * factor, zoomLimits())
     if (next === target) return
     zoomingOut = next < target
     target = next
@@ -342,7 +345,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (pairStart) zoomingOut = zoom < (inspecting ? view.zoom : from.zoom)
     view = zoomAt(from, before.anchor, translate ? after.anchor : before.anchor, zoom / from.zoom)
     if (!pairStart) pan()
-    anchor = touches.size > 1 ? after.anchor : center
+    anchor = pairStart ? (translate ? after.anchor : before.anchor) : center
     target = view.zoom
     schedule()
   }, true)

@@ -1,5 +1,5 @@
 #campaign button { pointer-events: inherit; }
-#scout[hidden], #replay[hidden], .map-tools[hidden] { display: none; }
+#scout[hidden], .map-tools[hidden] { display: none; }
 #atlas {
   position: absolute;
   inset: 0;
@@ -44,7 +44,7 @@
   translate: -50% -50%;
   scale: var(--pin);
   color: #ffedc5;
-  cursor: help;
+  cursor: pointer;
   font-size: 12px;
 }
 .location canvas {
@@ -88,11 +88,10 @@
   background: #8c423e;
 }
 .location span span { padding: 0 4px; }
-.location.remote { opacity: 1; }
 .remote:not(:hover) span span, .overview .captured:not(:hover) span span { display: none; }
 .captured strong { background: #4a3544; color: var(--player-color); }
 .captured > span { color: var(--player-color); }
-#settlements .reachable { cursor: pointer; z-index: 1; }
+#settlements .reachable { z-index: 1; }
 .reachable canvas { width: 48px; filter: drop-shadow(0 0 3px #fff3ae); }
 .reachable > span {
   background: #ffce53;
@@ -121,24 +120,6 @@
 .regional .location > span, .regional .location::before { display: none; }
 .regional .location canvas { bottom: 3px; }
 #atlas.dragging, #atlas.dragging .location { cursor: grabbing; }
-#preview-tools {
-  position: absolute;
-  left: var(--edge);
-  bottom: var(--edge);
-  max-width: calc(100vw - 210px);
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-#preview-tools[hidden], #preview-start[hidden] { display: none; }
-#preview-site { display: block; padding: 8px 12px; }
-#preview-site small { margin-top: 4px; font-size: .54em; }
-#preview-start { height: 48px; padding: 0 12px; }
-#campaign:has(#preview-tools:not([hidden])) > :is(#scout, #replay) { display: none; }
-@media (max-width: 639px) and (min-height: 441px) {
-  #preview-tools { bottom: calc(var(--edge) + 60px); max-width: calc(100vw - 2 * var(--edge)); }
-}
 #campaign > :is(.panel, .map-tools) { position: absolute; }
 #scout {
   padding: 10px 18px;
@@ -152,8 +133,7 @@
   translate: -50% 0;
 }
 .map-tools { right: var(--edge); }
-#replay { left: var(--edge); padding: 0 14px; gap: 9px; }
-.map-tools, #scout, #replay { bottom: var(--edge); }
+.map-tools, #scout { bottom: var(--edge); }
 .map-tools { display: flex; gap: 10px; }
 .map-tools button { width: 48px; height: 48px; font-size: 34px; }
 #home { position: relative; }
@@ -195,6 +175,15 @@
     linear-gradient(to bottom, transparent, black 8%, black 92%, transparent);
   mask-composite: intersect;
 }
-#battle-layer :is(#ground, #game) { position: absolute; }
+#battle-layer :is(#ground, #actors) { position: absolute; }
 #battle-layer #ground { background: transparent !important; }
 #settlements .location[hidden] { display: none; }
+
+#strays, #atlas #game { position: absolute; inset: 0; }
+#strays { pointer-events: none; }
+#atlas.dragging #game { cursor: grabbing; }
+.drawing .map-tools { flex-direction: column-reverse; bottom: calc(var(--bar-bottom) + var(--slot) + 60px); }
+@media (max-height: 480px) {
+  .drawing .map-tools { bottom: 30%; gap: 4px; }
+  .drawing .map-tools button { width: 34px; height: 34px; }
+}

@@ -12,6 +12,8 @@ let preparing = false
 let defenseFailures = 0
 
 let horde: ReturnType<typeof createBattleHorde> | undefined
+const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
+let site: number | undefined
 let stroke: ReturnType<typeof createStroke> | undefined
 const buffers: ArrayBuffer[] = []
 let pending = 0
@@ -72,13 +74,38 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'prepare-defenses':
       prepareDefenses()
       break
-    case 'load':
-      horde = createBattleHorde(data.level, data.sessionId, needsDefenses(data.level) ? defenses : undefined)
+    case 'load': {
+      stroke?.stop()
+      horde?.clearErasures()
+      site = data.site
+      const saved = site === undefined ? undefined : encounters.get(site)
+      if (saved) {
+        saved.equip(data.level, data.sessionId)
+        horde = saved
+      } else {
+        horde = createBattleHorde(data.level, data.sessionId, needsDefenses(data.level) ? defenses : undefined)
+        if (data.captured) horde.settle()
+      }
       paused = data.paused
       pause = undefined
       stroke = createStroke(horde.spawn, data.level)
       initial = horde.snapshot(buffers.pop())
       dirty = false
+      flush()
+      break
+    }
+    case 'settle':
+      horde?.settle()
+      dirty = true
+      flush()
+      break
+    case 'zoom-out':
+      for (const [id, battle] of encounters) {
+        battle.zoomOut()
+        if (battle !== horde) battle.clearErasures()
+        if (battle.cleared) encounters.delete(id)
+      }
+      dirty = true
       flush()
       break
     case 'cast':
@@ -100,13 +127,15 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       }
       break
     case 'resume':
+      horde?.clearErasures()
       paused = false
       pause = undefined
       break
     default:
-      if (paused || !horde || horde.cleared) return
+      if (paused || !horde) return
+      if (site !== undefined && data.type === 'down') encounters.set(site, horde)
       stroke?.sample(data)
-      if (data.type === 'down') {
+      if (data.type === 'down' || horde.cleared) {
         dirty = true
         flush()
       }

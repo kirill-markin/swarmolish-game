@@ -138,3 +138,53 @@ test('the worker pauses a live stroke, resumes the same army, delivers victory a
   recycle(buffered[1])
   assert.deepEqual(await next(), { ...startingFrame, sessionId: 8 })
 })
+
+test('roaming retains a damaged settlement, pauses movement and erases only distant summons', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const catalog = unitCatalogs.demons
+  const roster = [catalog.opening.starter]
+  const level = { ...resolveBattleInput({ ...firstBattle(42), playerRace: catalog.race, roster }, catalog, roster), roaming: true }
+  async function frame(command) {
+    worker.postMessage(command)
+    const snapshot = await next()
+    const result = structuredClone(snapshot)
+    recycle(snapshot)
+    return result
+  }
+  const load = { type: 'load', site: 0, sessionId: 1, level, paused: false }
+  const opening = await frame(load)
+  const far = await frame({ type: 'down', x: -370, y: 145 })
+  assert.equal(far.count, 1)
+  for (let x = 45; x <= 95; x += 10) await frame({ type: 'down', x, y: 0 })
+  worker.postMessage({ type: 'stop' })
+  let damaged
+  for (let i = 0; i < 80; i++) {
+    damaged = await frame({ type: 'tick' })
+    if (damaged.hp[0] < opening.hp[0]) break
+  }
+  assert.ok(damaged.hp[0] < opening.hp[0])
+  assert.deepEqual([...damaged.data.slice(0, 2)], [-370, 145])
+  worker.postMessage({ type: 'pause' })
+  worker.postMessage({ type: 'tick' })
+  const zoomed = await frame({ type: 'zoom-out' })
+  assert.equal(zoomed.tick, damaged.tick)
+  assert.equal(zoomed.count, damaged.count - 1)
+  assert.equal(zoomed.erasures.length, 1)
+  assert.equal(zoomed.casualties, damaged.casualties)
+  const other = await frame({ ...load, site: 34, sessionId: 2 })
+  assert.deepEqual(other.hp, opening.hp)
+  const restored = await frame({ ...load, sessionId: 3 })
+  assert.deepEqual(restored.hp, damaged.hp)
+  assert.equal(restored.tick, damaged.tick)
+  assert.deepEqual(restored.data, zoomed.data)
+  assert.equal(restored.sessionId, 3)
+  const humans = unitCatalogs.humans
+  const recruits = [humans.opening.starter, humans.opening.frontline]
+  const equipped = resolveBattleInput({ ...firstBattle(42), playerRace: humans.race, roster: recruits }, humans, recruits)
+  const switched = await frame({ ...load, sessionId: 4, level: { ...equipped, roaming: true } })
+  assert.equal(switched.count, restored.count)
+  assert.deepEqual(switched.hp, restored.hp)
+  worker.postMessage({ type: 'select', tool: humans.opening.frontline })
+  const reinforced = await frame({ type: 'down', x: -110, y: 0 })
+  assert.equal(reinforced.count, switched.count + 1)
+})

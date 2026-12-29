@@ -4,7 +4,7 @@ import type { GameCommand } from '../simulation/worker-protocol.ts'
 
 export type BrushPreview = string | { action: string, reserve: number }
 
-export function bindBrush(canvas: HTMLCanvasElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
+export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
   let hovered: Point | undefined

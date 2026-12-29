@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { campaignCodec, catalogVersion, createCampaignCodec, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
-import { assign, restoreSlots, saveBindings } from '../src/input/hotbar-layout.ts'
+import { assign, restoreSlots, saveBindings, shortcutForCode, shortcuts } from '../src/input/hotbar-layout.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings } from '../src/onboarding.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
@@ -202,35 +202,61 @@ test('old campaigns skip only recorded lessons and manual choices survive reopen
   assert.throws(() => campaignCodec.decode({ ...saved, onboardings: { zoom: 'false' } }), InvalidCampaignSave)
 })
 
+test('only left-hand shortcuts select tools, leaving movement and Army & Skills alone', () => {
+  for (const prefix of ['Digit', 'Numpad']) {
+    for (const key of '12345') assert.equal(shortcutForCode(prefix + key), key)
+    for (const key of '67890') assert.equal(shortcutForCode(prefix + key), undefined)
+  }
+  for (const key of 'QERFZXCV') assert.equal(shortcutForCode('Key' + key), key)
+  for (const key of 'WASDB') assert.equal(shortcutForCode('Key' + key), undefined)
+  assert.equal(shortcutForCode('F1'), undefined)
+})
+
+test('old number shortcuts move to nearby letters while Q and E keep their assignments', () => {
+  const { campaign } = campaignCodec.decode({ ...midgame, hotbar: { 0: 5, '-1': 9, 39246: 10, 13289: 11 } })
+  const army = armyFor(plans.humans, campaign.rewards)
+  const slots = restoreSlots(army, campaign.hotbar)
+  const at = key => slots[shortcuts.indexOf(key)]
+  assert.equal(at('R'), 'eraser')
+  assert.equal(at('C'), unit.worker)
+  assert.equal(at('Q'), 'haste')
+  assert.equal(at('E'), 'aegis')
+  assert.equal(at('V'), undefined)
+})
+
 test('hotbar keeps swaps and cleared slots across reload, including the Eraser and spells', () => {
   const { campaign } = campaignCodec.decode(midgame)
   const army = armyFor(plans.humans, campaign.rewards)
   const original = restoreSlots(army, campaign.hotbar)
   assert.deepEqual(original.slice(0, 4), ['eraser', unit.worker, unit.infantry, unit.archer])
-  assert.deepEqual(original.slice(10), ['haste', 'aegis'])
-  const swapped = assign(original, unit.infantry, 10)
+  const q = shortcuts.indexOf('Q'), e = shortcuts.indexOf('E'), v = shortcuts.indexOf('V')
+  assert.deepEqual([original[q], original[e]], ['haste', 'aegis'])
+  const swapped = assign(original, unit.infantry, q)
   assert.equal(swapped[2], 'haste')
-  assert.equal(swapped[10], unit.infantry)
+  assert.equal(swapped[q], unit.infantry)
   const cleared = assign(assign(swapped, 'eraser', undefined), 'aegis', undefined)
-  const saved = campaignCodec.encode({ ...campaign, hotbar: saveBindings(army, cleared) })
+  const moved = assign(cleared, unit.worker, v)
+  const saved = campaignCodec.encode({ ...campaign, hotbar: saveBindings(army, moved) })
   const { campaign: loaded } = reopen(saved, campaignCodec)
   const restored = restoreSlots(army, loaded.hotbar)
-  assert.deepEqual(restored, cleared)
+  assert.deepEqual(restored, moved)
   assert.equal(restored[0], undefined)
-  assert.equal(restored[11], undefined)
-  const replaced = assign(restored, 'eraser', 10)
-  assert.equal(replaced[10], 'eraser')
+  assert.equal(restored[e], undefined)
+  assert.equal(restored[v], unit.worker)
+  const replaced = assign(restored, 'eraser', q)
+  assert.equal(replaced[q], 'eraser')
   assert.ok(!replaced.includes(unit.infantry))
-  assert.equal(assign(replaced, 'eraser', 11)[10], undefined)
+  assert.equal(assign(replaced, 'eraser', e)[q], undefined)
 })
 
 test('new spells prefer free letter keys, honor earlier assignments and never overwrite a full bar', () => {
   const initial = armyFor(plans.demons, [])
-  const slots = assign(restoreSlots(initial, undefined), unit.worker, 10)
+  const q = shortcuts.indexOf('Q')
+  const slots = assign(restoreSlots(initial, undefined), unit.worker, q)
   const learned = armyFor(plans.demons, [spell('fury'), spell('haste'), learn('sappers'), train('march')])
   const added = restoreSlots(learned, saveBindings(initial, slots))
-  assert.deepEqual(added.slice(10), [unit.worker, 'fury'])
-  assert.deepEqual(added.slice(0, 2), ['eraser', 'haste'])
+  assert.deepEqual(added.slice(q, q + 3), [unit.worker, 'fury', 'haste'])
+  assert.deepEqual(added.slice(0, 2), ['eraser', undefined])
   assert.equal(added.filter(action => action !== undefined).length, 4)
   const full = armyFor(plans.demons, plans.demons.catalog.order.slice(1).map(spec => recruit(spec.slot)))
   const filled = restoreSlots(full, undefined)

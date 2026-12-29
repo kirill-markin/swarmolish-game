@@ -16,7 +16,7 @@ export function obstacleRow(biome: number): number {
 }
 
 // The painted ground reaches past the battlefield on every side, with the battlefield in the middle.
-export function groundCenter({ width, height }: Level) {
+export function groundCenter({ width, height }: Pick<Level, 'width' | 'height'>) {
   return { cx: Math.ceil(width / 2) + 128, cy: Math.ceil(height * projection / 2) + 128 }
 }
 

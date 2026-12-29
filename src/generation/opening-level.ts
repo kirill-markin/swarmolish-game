@@ -64,13 +64,15 @@ export function farmTrees(seed: number, version: number) {
   return trees
 }
 
+export const openingSize = { width: 768, height: 528 }
+
 export function firstBattle(seed: number): Level {
   const { race, biome } = capitalSite(seed)
   const creature = settlementUnit(race, unit.worker)
   const guards = Array.from({ length: 50 }, (_, i) => ({
     x: (i % 10 - 4.5) * 12, y: (Math.floor(i / 10) - 2) * 12, creature,
   }))
-  const width = 768, height = 528
+  const { width, height } = openingSize
   const cells = new Array(width * height / tile ** 2).fill(ground.grass)
   for (const { x, y } of farmTrees(seed, worldVersion)) {
     if (Math.abs(x) < width / 2 && Math.abs(y) < height / 2) cells[cellAt({ width, height }, x, y)] = ground.tree

@@ -1,3 +1,4 @@
+import { radii, settlement } from './settlement-size.ts'
 import { mix, type Location } from './campaign-base.ts'
 import { resolveSettings } from './dimensions.ts'
 import { levelRoll } from './level-recipe.ts'
@@ -6,19 +7,8 @@ import { unitInterval, type waterways, type WorldRelief } from './world-relief.t
 import { lavaDepth } from './world-scenery.ts'
 
 type Kind = Location['kind']
-const scales = {
-  Farmstead: 'farm', Village: 'village', Town: 'town', Castle: 'town', Stronghold: 'town',
-  City: 'city', Fortress: 'city', Citadel: 'citadel',
-} as const satisfies Record<Kind, string>
-
-// Urban radius in ground units. The outer dry reserve and troop pursuit margin stay fixed.
-const radii = { farm: 96, village: 156, town: 228, city: 300, citadel: 408 }
+export { settlement }
 export type SettlementFootprint = Readonly<{ scale: keyof typeof radii, radius: number }>
-
-export function settlement(kind: Kind) {
-  const scale = scales[kind]
-  return { kind, footprint: { scale, radius: radii[scale] } }
-}
 
 type Waters = ReturnType<typeof waterways>
 

@@ -4,7 +4,7 @@ import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } fro
 import { unitInterval } from '../generation/world-relief.ts'
 import { groveClearance, groveSpacing, worldTrees } from '../generation/world-trees.ts'
 import { firstBattle, worldVersion } from '../generation/opening-level.ts'
-import { cacheDistricts, type WorldBattle } from '../generation/world-settlements.ts'
+import { atlasDistricts, cacheDistricts, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
 import { packDepth } from './atlas-depth.ts'
 import { districtStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
@@ -57,10 +57,12 @@ const grassShade = shades(grass), forestShade = shades(forest)
 const ashShade = shades(ash), sootShade = shades(soot), desertShade = shades(desert)
 const strawShade = shades(straw), loamShade = shades(loam)
 
+type Features = Pick<WorldBattle, 'lots' | 'paths'>
+
 function treeFrames(world: WorldSurface, west: number, north: number, east: number, south: number,
-  districts: readonly WorldBattle[], step: number, version: number) {
-  const paths = segmentIndex(districts.flatMap(district => [...district.paths]), groveClearance, groveSpacing)
-  const lots = districts.flatMap(district => [...district.lots])
+  districts: readonly Features[], step: number, version: number) {
+  const paths = segmentIndex(districts.flatMap(district => district.paths), groveClearance, groveSpacing)
+  const lots = districts.flatMap(district => district.lots)
   const distance = (x: number, y: number) => segmentDepth(x, y, paths(x, y))
   const spacing = step <= 8 ? groveSpacing : groveSpacing * 4
   return worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing, version)
@@ -79,8 +81,9 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
   bridges: ReturnType<typeof bridgeRuns>, version: number) {
   const noise = grain(world.seed ^ 0x85e2a5)
   const details = new Map<Level, OffscreenCanvas | null>()
-  return (left: number, top: number, width: number, height: number, step: number, levels: readonly Level[]) => {
-    const districts = levels.map(level => level.terrain!.world!)
+  return (left: number, top: number, width: number, height: number, step: number, levels: readonly Level[],
+    features?: readonly Features[]) => {
+    const districts = features ?? levels.map(level => level.terrain!.world!)
     const { canvas, ctx } = pixels(width, height)
     let image = ctx.createImageData(width, height)
     const fine = step <= 2
@@ -88,7 +91,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     const cover = fine ? new Uint8Array(width * height) : undefined
     const terrain = sampleTerrain(world, left, top, width, height, step)
     const { read, water, elevation, moisture, temperature, heatMap, fireMap, forest: coverMap, fold, roadMap } = terrain
-    const paths = segmentIndex(districts.flatMap(district => [...district.paths]), 14, 32)
+    const paths = segmentIndex(districts.flatMap(district => district.paths), 14, 32)
     for (let j = 0; j < height; j++) {
       const py = top + j * step, y = py / projection
       for (let i = 0; i < width; i++) {
@@ -185,16 +188,16 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     }
     paintWorldBridges(groundLayer, bridges, left, top, width, height, step)
     for (const level of levels) {
+      const { x, y } = level.terrain!.world!.origin
+      const { cx, cy } = groundCenter(level)
+      const dx = x - cx - left, dy = Math.round(y * projection) - cy - top
+      if (dx >= width * step || dy >= height * step || dx <= -2 * cx || dy <= -2 * cy) continue
       if (!details.has(level)) {
-        // Each layer covers a whole battlefield. Keep only the nearest few per worker.
         if (details.size >= 3) details.delete(details.keys().next().value!)
         details.set(level, decoration(level) ?? null)
       }
       const layer = details.get(level)
       if (!layer) continue
-      const { x, y } = level.terrain!.world!.origin
-      const dx = x - layer.width / 2 - left, dy = Math.round(y * projection) - layer.height / 2 - top
-      if (dx >= width * step || dy >= height * step || dx <= -layer.width || dy <= -layer.height) continue
       groundLayer().drawImage(layer, dx / step, dy / step, layer.width / step, layer.height / step)
     }
     if (composite) image = ctx.getImageData(0, 0, width, height)
@@ -301,16 +304,22 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   const masks = new Map<number, OffscreenCanvas>()
   function tile(left: number, top: number, resolution: number, step: number) {
     const size = resolution * step
-    const sites = step > districtStep ? [] : plan.sites.filter(site =>
-      site.x > left - 900 && site.x < left + size + 900 && site.y * projection > top - 800 && site.y * projection < top + size + 800)
-    const levels = sites.map(district)
     const sample = Math.max(1, step)
     const native = size / sample
     const pad = worldTileApron * sample
     const width = native + 2 * worldTileApron
+    const half = size / 2 + pad
+    const x = left + size / 2, y = top + size / 2
+    const nearby = step > districtStep ? [] : atlasDistricts(world, x, y / projection,
+      half + canopyTile.width / 2, (half + canopyTile.height) / projection)
+    const sites = nearby.filter(({ site, level }) => {
+      const { cx, cy } = groundCenter(level)
+      return Math.abs(x - site.x) <= half + cx && Math.abs(y - Math.round(site.y * projection)) <= half + cy
+    }).map(d => d.site)
+    const levels = sites.map(district)
     const { canvas: painted, depth } = step > 64
       ? { canvas: distant(left - pad, top - pad, width, width, step), depth: undefined }
-      : paintTile(left - pad, top - pad, width, width, sample, levels)
+      : paintTile(left - pad, top - pad, width, width, sample, levels, nearby)
     const canvas = step < 1 ? closeGround(painted, left, top, 1 / step) : painted
     let mask = masks.get(canvas.width)
     if (!mask) {
@@ -321,13 +330,10 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     ctx.globalCompositeOperation = 'destination-in'
     ctx.drawImage(mask, 0, 0)
     // Send only the structures from the district that supplied this tile's paths and moat.
-    const settlements = levels.flatMap((level, i) => {
+    const settlements = levels.map((level, i) => {
       const { id, x, y } = sites[i]
-      const { cx, cy } = groundCenter(level)
-      const row = Math.round(y * projection)
-      if (x + cx < left - pad || x - cx > left + size + pad || row + cy < top - pad || row - cy > top + size + pad) return []
       const { race, buildings, towers, fort, cityWall } = level
-      return [{ id, x, y, race, buildings, towers, fort, cityWall }]
+      return { id, x, y, race, buildings, towers, fort, cityWall }
     })
     return { canvas, settlements, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
   }

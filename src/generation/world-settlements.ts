@@ -7,10 +7,12 @@ import { settlementEdge, settlementPlan } from './settlement-plan.ts'
 import { clipSettlementRoads } from './settlement-roads.ts'
 import { firstBattle, worldVersion } from './opening-level.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
-import { cellAt, center, obstruction, pathWidth, tile, walkable, type DistrictMoat, type Ground, type Terrain } from '../terrain.ts'
+import { cellAt, obstruction, pathWidth, tile, walkable, type DistrictMoat, type Ground, type Terrain } from '../terrain.ts'
 import { projection, pursuitRadius, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroundLot } from './world-trees.ts'
-import { gridIndex, roadSamples, segmentDepth, segmentIndex, type Segment } from './world-grid.ts'
+import { gridIndex, roadSamples, segmentDepth, segmentIndex, worldStep, type Segment } from './world-grid.ts'
+import { worldCells } from './world-cells.ts'
+import { districtBounds } from './settlement-size.ts'
 import { districtWater } from './world-relief.ts'
 import type { Ridge } from './world-scenery.ts'
 import { townReach, type GeneratedWorld, type WorldSite, type WorldSurface } from './world-network.ts'
@@ -30,18 +32,11 @@ export type WorldBattle = {
 type Bounds = Pick<Level, 'width' | 'height'>
 export type BattleGround = Bounds & Pick<Level, 'terrain'>
 
-function districtCells(world: GeneratedWorld, site: WorldSite, bounds: Bounds, lots: readonly GroundLot[], paths: readonly Segment[]) {
+function districtCells(world: GeneratedWorld, site: WorldSite, bounds: Bounds, lots: readonly GroundLot[],
+  paths: readonly Segment[], sample: ReturnType<typeof worldCells>) {
   const { width, height } = bounds
   const { lowland } = biomeFor(site.biome).landscape
-  const cells: Ground[] = Array.from({ length: width * height / tile ** 2 }, (_, i) => {
-    const point = center(bounds, i)
-    const x = point.x + site.x, y = point.y + site.y
-    if (world.bridgeAt(x, y) > 4) return lowland
-    const wet = world.water.wetness(x, y, world.relief.elevation(x, y))
-    if (wet > -5) return terrainId.water
-    if (world.fire(x, y, world.relief.inferno(x, y), wet) > 0) return terrainId.lava
-    return world.rockAt(x, y, 0) ? terrainId.mountain : lowland
-  })
+  const cells = sample(site.x - width / 2, site.y - height / 2, width, height, lowland)
   const nearPath = segmentIndex(paths, groveClearance, groveSpacing)
   const footpath = (x: number, y: number) => segmentDepth(x, y, nearPath(x, y))
   // Include clusters whose bases cross the edge of the playable crop.
@@ -116,50 +111,88 @@ function districtLayout(world: GeneratedWorld, site: WorldSite, recorded: Record
       paths.push({ a, b: a, radius: pathWidth })
     }
   }
-  return { level, avenues, lanes, paths, lots: districtLots(site, level), site, streets }
+  return { level, avenues, lanes, paths, lots: districtLots(site, level), site, streets, moat: districtMoat(level) }
 }
 
 type District = ReturnType<typeof districtLayout>
 
-function districtReach(site: WorldSite, recorded: RecordedDistrict | undefined) {
-  return site.id === recorded?.id ? Math.max(recorded.width, recorded.height) / 2 + 256 : 900
+function groundFeatures(districts: readonly District[]) {
+  if (districts.length === 1) return districts[0]
+  return { lots: districts.flatMap(d => d.lots), paths: districts.flatMap(d => d.paths) }
+}
+
+function districtCache(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {
+  const layouts = new Map<number, District>()
+  const crops = world.sites.filter(site => site.id || site.id === recorded?.id).map(site => {
+    const { width, height } = site.id === recorded?.id ? recorded : districtBounds(site)
+    return { site, width, height }
+  })
+  const byPoint = segmentIndex(crops.map(crop => ({
+    ...crop, a: crop.site, b: crop.site, radius: Math.max(crop.width, crop.height) / 2 + 256,
+  })), worldStep)
+  function layout(site: WorldSite) {
+    let district = layouts.get(site.id)
+    if (district) layouts.delete(site.id)
+    else {
+      district = districtLayout(world, site, recorded)
+      if (layouts.size >= 48) layouts.delete(layouts.keys().next().value!)
+    }
+    layouts.set(site.id, district)
+    return district
+  }
+  // Include the road sample apron and the grove fringe around occupied parcels.
+  function nearby(x: number, y: number, halfWidth: number, halfHeight: number) {
+    const result: District[] = []
+    const candidates = halfWidth <= worldStep && halfHeight <= worldStep ? byPoint(x, y) : crops
+    for (const crop of candidates) {
+      const { site, width, height } = crop
+      if (Math.abs(site.x - x) > halfWidth + width / 2 + 256 ||
+        Math.abs(site.y - y) > halfHeight + height / 2 + 256) continue
+      const district = layout(site)
+      if (Math.abs(site.x - x) <= halfWidth + district.level.width / 2 + 256 &&
+        Math.abs(site.y - y) <= halfHeight + district.level.height / 2 + 256) result.push(district)
+    }
+    return result
+  }
+  return { recorded, layout, nearby, sample: worldCells(world) }
+}
+
+const caches = new WeakMap<GeneratedWorld, ReturnType<typeof districtCache>>()
+
+function districtsFor(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {
+  const cache = caches.get(world)
+  if (cache && cache.recorded === recorded) return cache
+  const next = districtCache(world, recorded)
+  caches.set(world, next)
+  return next
+}
+
+// A tile may need an outlying grove clearance without needing the settlement's movement grid.
+export function atlasDistricts(world: GeneratedWorld, x: number, y: number, halfWidth: number, halfHeight: number) {
+  return districtsFor(world, world.recorded).nearby(x, y, halfWidth, halfHeight)
 }
 
 export function openCountryGround(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {
-  const nearby = segmentIndex(world.sites.map(a => ({ a, b: a, radius: districtReach(a, recorded) })), 0)
-  const cache = new Map<number, District>()
-  function nearbyDistrict(site: WorldSite) {
-    const cached = cache.get(site.id)
-    if (cached) return cached
-    const district = districtLayout(world, site, recorded)
-    if (cache.size >= 24) cache.delete(cache.keys().next().value!)
-    cache.set(site.id, district)
-    return district
-  }
+  const { nearby, sample } = districtsFor(world, recorded)
   return (x: number, y: number, radius: number) => {
     if (gridIndex(x, y) < 0) return false
-    const districts: District[] = []
+    const districts = nearby(x, y, radius, radius)
     let boundary: WorldSite | undefined
-    for (const { a: site } of nearby(x, y)) {
-      if (!site.id && site.id !== recorded?.id) continue
-      const district = nearbyDistrict(site)
-      const moat = districtMoat(district.level)
+    for (const { site, moat } of districts) {
       if (moat && overlapsWater(moat, x - site.x, y - site.y, radius)) return false
       if (recorded?.id === site.id) {
         const dx = Math.abs(x - site.x) - recorded.width / 2, dy = Math.abs(y - site.y) - recorded.height / 2
         if (dx <= -radius && dy <= -radius) return obstruction(recorded, x - site.x, y - site.y, radius) === undefined
         if (dx < radius && dy < radius) boundary = site
       }
-      districts.push(district)
     }
-    const lots = districts.flatMap(d => d.lots)
-    const paths = districts.flatMap(d => d.paths)
+    const { lots, paths } = groundFeatures(districts)
     if (boundary && recorded) {
       // A footprint straddling the old edge must check cells from both grids.
       const cx = Math.round(x / tile) * tile, cy = Math.round(y / tile) * tile
       const side = 2 * tile * Math.ceil(radius / tile + .5)
       const bounds = { width: side, height: side }
-      const cells = districtCells(world, { ...boundary, x: cx, y: cy }, bounds, lots, paths)
+      const cells = districtCells(world, { ...boundary, x: cx, y: cy }, bounds, lots, paths, sample)
       overlayCells(bounds, cells, recorded, recorded.terrain, boundary.x - cx, boundary.y - cy)
       const probe = { ...recorded, ...bounds, terrain: { cells, trail: [] } }
       return obstruction(probe, x - cx, y - cy, radius) === undefined
@@ -188,25 +221,19 @@ function overlayCells(bounds: Bounds, cells: Ground[], arena: Bounds, original: 
   }
 }
 
-function districtGeometry(world: GeneratedWorld, site: WorldSite, bounds: Bounds, recorded: RecordedDistrict | undefined,
-  home?: District) {
+function districtGeometry(world: GeneratedWorld, site: WorldSite, bounds: Bounds, recorded: RecordedDistrict | undefined) {
   const { width, height } = bounds
   const moats: DistrictMoat[] = []
-  const districts: District[] = []
+  const { nearby, sample } = districtsFor(world, recorded)
+  const districts = nearby(site.x, site.y, width / 2, height / 2)
   let roads = world.nearbyRoads(site.x, site.y, width, height)
   let saved: { site: WorldSite, level: RecordedDistrict } | undefined
-  for (const other of world.sites) {
-    if (!other.id && other.id !== recorded?.id) continue
+  for (const district of districts) {
+    const { site: other, level, moat } = district
     const x = other.x - site.x, y = other.y - site.y
-    const margin = districtReach(other, recorded)
-    if (Math.abs(x) >= width / 2 + margin || Math.abs(y) >= height / 2 + margin) continue
-    const district = home && other.id === site.id ? home : districtLayout(world, other, recorded)
-    districts.push(district)
-    const { level } = district
     if (district.streets) roads = clipSettlementRoads(other, settlementEdge(level), roads).roads
     if (other.id === site.id) continue
     if (other.id === recorded?.id) saved = { site: other, level: recorded }
-    const moat = districtMoat(level)
     if (!moat) continue
     const { center, geometry } = moat
     const reach = 2 * geometry.outerBank
@@ -214,15 +241,14 @@ function districtGeometry(world: GeneratedWorld, site: WorldSite, bounds: Bounds
       moats.push({ x, y, moat, liquid: biomeFor(level.biome).landscape.liquid })
     }
   }
-  const lots = districts.flatMap(d => d.lots)
-  const paths = districts.flatMap(d => d.paths)
-  return { roads, lots, paths, districts, saved, moats: moats.length ? moats : undefined }
+  const { lots, paths } = groundFeatures(districts)
+  return { roads, lots, paths, districts, saved, sample, moats: moats.length ? moats : undefined }
 }
 
 function movementTerrain(world: GeneratedWorld, site: WorldSite, bounds: Bounds,
   geometry: ReturnType<typeof districtGeometry>, arena?: BattleGround) {
   const { roads, lots, paths, districts, saved, moats } = geometry
-  const cells = districtCells(world, site, bounds, lots, paths)
+  const cells = districtCells(world, site, bounds, lots, paths, geometry.sample)
   const generated = districts.filter(d => !d.level.terrain)
   const avenues = generated.flatMap(d => d.avenues)
   const lanes = generated.flatMap(d => d.lanes)
@@ -259,13 +285,13 @@ export function approachGround(world: GeneratedWorld, site: WorldSite, arena: Ba
 
 export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true, recorded?: RecordedDistrict): Level {
   if (!site.id && site.id !== recorded?.id) return firstBattle(world.seed)
-  const home = districtLayout(world, site, recorded)
+  const home = districtsFor(world, recorded).layout(site)
   const { level, streets } = home
   const { width, height } = level
   const worldCenter = { x: site.x, y: site.y }
   const ridges = world.ridges.filter(ridge => Math.abs(ridge.x - site.x) < width / 2 + ridge.radius + 192
     && Math.abs(ridge.y - site.y) < height / 2 + 320 + ridge.rise / projection + ridge.depth)
-  const geometry = districtGeometry(world, site, level, recorded, home)
+  const geometry = districtGeometry(world, site, level, recorded)
   const { roads, lots, paths } = geometry
   const margin = townReach + 256
   const towns = world.sites.filter(s => Math.abs(s.x - site.x) < width / 2 + margin && Math.abs(s.y - site.y) < height / 2 + margin)
@@ -281,11 +307,12 @@ export function cacheDistricts(world: GeneratedWorld) {
   const cache = new Map<number, Level>()
   return (site: WorldSite) => {
     let level = cache.get(site.id)
-    if (!level) {
+    if (level) cache.delete(site.id)
+    else {
       level = worldDistrict(world, site, false, world.recorded)
       if (cache.size >= 24) cache.delete(cache.keys().next().value!)
-      cache.set(site.id, level)
     }
+    cache.set(site.id, level)
     return level
   }
 }

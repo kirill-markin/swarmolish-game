@@ -1,7 +1,7 @@
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { createStrays } from './rendering/strays.ts'
 import type { createScene } from './rendering/scene.ts'
-import { loadSheet, loadUnits } from './rendering/sheets.ts'
+import { loadSheet, loadUnits, type UnitSheet } from './rendering/sheets.ts'
 import { resolveBattleInput } from './simulation/battle-input.ts'
 import type { GameCommand, Region } from './simulation/worker-protocol.ts'
 import { unitCatalogs } from './content/units.ts'
@@ -10,6 +10,7 @@ import { projection, pursuitRadius, type Brush, type GameSnapshot, type Level, t
 
 type Scene = ReturnType<typeof createScene>
 type District = { site: Location, level: Level, ground: Level, scenery: ImageBitmap }
+type Sample = { point: Brush, tool: Tool, id: number | undefined }
 type Options = {
   world: Kingdom
   scene: Scene
@@ -32,42 +33,96 @@ export function districtFrame(snapshot: GameSnapshot | undefined, id: number) {
 export function createBattlefield({ world, scene, strays, owned, source, prepare, send, tool, report, changed, capture, checkpoint }: Options) {
   const districts = new Map<number, District>()
   const pending = new Set<number>()
+  const staged = new Map<number, Level>()
+  const sheets = new Map<Level['race'], { scenery: ImageBitmap, units: UnitSheet } | undefined>()
+  const inFlight = new Map<number, District[]>()
+  let deferred = false
+  const failed = new Set<number>()
   const layers = new Map<number, ReturnType<Scene['district']>>()
   let wanted: Location[] = []
   let active: District[] = []
   let session = 0
+  let revision = 0
   let equipped: ReturnType<typeof armyFor>
   let connected = false
   let checkIdleAt = 0
-  let queue: { point: Brush, tool: Tool, id: number }[] = []
+  let queue: Sample[] = []
+  let held: Sample | undefined
+  let workerTool: Tool | undefined
   const byId = new Map(world.plan.sites.map(s => [s.id, s]))
+  const order = new Map(world.plan.sites.map((s, i) => [s.id, i]))
+
+  function stopWorker() {
+    if (held) send({ type: 'stop' })
+    held = undefined
+  }
 
   function cancel() {
     queue = []
+    stopWorker()
+  }
+
+  function cancelStroke() {
+    while (queue.length && queue.at(-1)!.point.type !== 'up') queue.pop()
+    if (!queue.length) stopWorker()
   }
 
   function endStroke() {
-    // A stroke entering open country may still be waiting for its last district.
+    // A stroke entering open country or switching tools can still be waiting for its last district.
     const last = queue.at(-1)
-    if (last && last.point.type !== 'up') queue.push({ ...last, point: { ...last.point, type: 'up' } })
-    send({ type: 'stop' })
+    if (!last) return stopWorker()
+    if (last.point.type !== 'up') queue.push({ ...last, point: { ...last.point, type: 'up' } })
+  }
+
+  function reconcileStroke(ids: ReadonlySet<number>) {
+    if (held?.id !== undefined && !ids.has(held.id)) stopWorker()
+    if (queue.every(sample => sample.id === undefined || ids.has(sample.id))) return
+    const samples = queue
+    queue = []
+    for (const sample of samples) {
+      if (sample.id !== undefined && !ids.has(sample.id)) endStroke()
+      else queue.push(sample)
+    }
+  }
+
+  function useTool(next: Tool) {
+    if (workerTool === next) return
+    send({ type: 'select', tool: next })
+    workerTool = next
+  }
+
+  function select(next: Tool) {
+    const last = queue.at(-1)
+    if (!last) {
+      if (connected) useTool(next)
+    } else if (last.point.type !== 'up' && last.tool !== next) {
+      // A stationary move preserves spacing and resumes holds only after the tool switch.
+      queue.push({ ...last, tool: next, point: { ...last.point, type: 'move' } })
+    }
+  }
+
+  function dispatch(sample: Sample, pending: number) {
+    const { point, tool } = sample
+    useTool(tool)
+    const action: Brush = !held && point.type === 'move' ? { ...point, type: 'down' } : point
+    // A worker tick can land between any two messages in the replay.
+    send(pending ? { ...action, suppressHold: true } : action)
+    held = point.type === 'up' ? undefined : sample
   }
 
   function flush() {
-    while (queue.length) {
-      const sample = queue[0]
-      if (!wanted.some(s => s.id === sample.id)) {
-        cancel()
-        send({ type: 'stop' })
-        break
+    let count = 0
+    for (const sample of queue) {
+      if (held || sample.point.type !== 'up') {
+        if (sample.id !== undefined && !districts.has(sample.id)) break
+        dispatch(sample, queue.length - count - 1)
       }
-      if (!districts.has(sample.id)) return
-      send({ type: 'select', tool: sample.tool })
-      send(sample.point)
-      queue.shift()
+      count++
     }
+    queue.splice(0, count)
+    if (queue.length) return
     const selected = tool()
-    if (selected !== undefined) send({ type: 'select', tool: selected })
+    if (selected !== undefined) select(selected)
   }
 
   function nearest(point: Point) {
@@ -75,9 +130,8 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
     for (const site of wanted) {
       if (owned.has(site.id)) continue
       const x = point.x - site.x, y = point.y - site.y
-      const level = districts.get(site.id)?.level
-      if (Math.abs(x) > (level ? level.width / 2 : 640) + pursuitRadius ||
-        Math.abs(y) > (level ? level.height / 2 : 640) + pursuitRadius) continue
+      const { width, height } = districts.get(site.id)?.level ?? world.bounds(site)
+      if (Math.abs(x) > width / 2 + pursuitRadius || Math.abs(y) > height / 2 + pursuitRadius) continue
       const distance = x * x + y * y
       if (distance < best) {
         best = distance
@@ -88,45 +142,98 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
   }
 
   function sample(point: Brush) {
-    const destination = nearest(point)
+    const id = nearest(point)?.id
     const selected = tool()
-    if (!destination || selected === undefined || selected === 'eraser') {
-      if (connected) send(point)
-      return
+    // Before the first region, the worker still interprets points in opening-battle coordinates.
+    if (selected === undefined || (id === undefined && (!connected || selected !== 'eraser'))) return endStroke()
+    const sample = { point, tool: selected, id }
+    if (!queue.length) {
+      if (!held && point.type === 'up') return
+      if (!deferred && (id === undefined || districts.has(id))) return dispatch(sample, 0)
+      if (held) send({ type: 'suppress-hold' })
     }
-    if (!queue.length && districts.has(destination.id)) return send(point)
-    if (!queue.length) send({ type: 'stop' })
-    queue.push({ point: queue.length ? point : { ...point, type: 'down' }, tool: selected, id: destination.id })
+    queue.push(sample)
+  }
+
+  function trim() {
+    if (districts.size <= 16) return
+    const retained = new Set([...active, ...[...inFlight.values()].flat()])
+    for (const [id, district] of districts) {
+      if (!retained.has(district) && !wanted.includes(district.site)) districts.delete(id)
+    }
   }
 
   function sync() {
     const ready = wanted.flatMap(site => districts.get(site.id) ?? [])
-    if (ready.length === active.length && ready.every((d, i) => d === active[i])) return
+    // Camera priority can change every frame. Only the focus changes simulation order.
+    const focus = ready[0]
+    ready.sort((a, b) => Number(b === focus) - Number(a === focus) || order.get(a.site.id)! - order.get(b.site.id)!)
+    deferred = false
+    if (ready.length === active.length && ready.every((d, i) => d === active[i])) {
+      if (queue.length) flush()
+      return
+    }
+    // The worker can have three snapshots outstanding. Coalesce newer views until one returns.
+    if (inFlight.size >= 3) {
+      deferred = true
+      trim()
+      return
+    }
     const add: Region['add'] = []
     for (const { site, level, ground } of ready) {
       if (active.some(d => d.site.id === site.id)) continue
       const input = resolveBattleInput({ ...level, ...equipped }, unitCatalogs[equipped.playerRace], equipped.roster)
       const { width, height, terrain } = ground
-      add.push({ id: site.id, captured: owned.has(site.id), level: { ...input, roaming: true },
-        field: ground !== level ? { width, height, terrain } : undefined })
+      const movement = terrain && { ...terrain, streets: level.terrain?.streets, world: undefined }
+      add.push({ id: site.id, captured: owned.has(site.id),
+        level: { ...input, roaming: true, terrain: ground === level ? movement : undefined },
+        field: ground !== level ? { width, height, terrain: movement } : undefined })
     }
+    inFlight.set(++revision, active)
     active = ready
     const sites = ready.map(({ site: { id, x, y } }) => ({ id, x, y }))
     if (add.length) checkIdleAt = 0
-    send({ type: 'region', sites, add, sessionId: session })
+    send({ type: 'region', sites, add, sessionId: session, revision })
     connected = true
     changed()
     flush()
+  }
+
+  // One continuation per faction, even if a download outlives many different views.
+  async function loadArt(race: Level['race']) {
+    sheets.set(race, undefined)
+    try {
+      const [scenery, units] = await Promise.all([loadSheet(race), loadUnits(race, false)])
+      sheets.set(race, { scenery, units })
+    } catch (error) {
+      sheets.delete(race)
+      let needed = false
+      for (const [id, level] of staged) if (level.race === race) {
+        staged.delete(id)
+        failed.add(id)
+        needed = true
+      }
+      if (needed) throw error
+    } finally {
+      schedule()
+    }
   }
 
   async function load(site: Location) {
     const { id } = site
     pending.add(id)
     try {
-      const [level] = await Promise.all([source(site), prepare()])
+      const level = staged.get(id) ?? (await Promise.all([source(site), prepare()]))[0]
       if (!wanted.includes(site)) return
-      const [scenery, units, field] = await Promise.all([loadSheet(level.race), loadUnits(level.race, false),
-        owned.has(id) ? undefined : world.approach(site, level)])
+      const art = sheets.get(level.race)
+      if (!art) {
+        staged.set(id, level)
+        if (!sheets.has(level.race)) void loadArt(level.race).catch(report)
+        return
+      }
+      staged.delete(id)
+      const field = owned.has(id) ? undefined : await world.approach(site, level)
+      const { scenery, units } = art
       while (wanted.includes(site)) {
         await new Promise(requestAnimationFrame)
         if (!wanted.includes(site)) return
@@ -136,16 +243,45 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
         sync()
         break
       }
+    } catch (error) {
+      failed.add(id)
+      throw error
     } finally {
       pending.delete(id)
+      schedule()
     }
   }
 
-  function disconnect() {
+  function schedule() {
+    const next = queue[0]?.id
+    const loadNext = (site: Location) => {
+      const level = staged.get(site.id)
+      if (level && !sheets.get(level.race)) return
+      if (!districts.has(site.id) && !pending.has(site.id) && !failed.has(site.id)) void load(site).catch(report)
+    }
+    if (pending.size < 2 && next !== undefined) {
+      const target = wanted.find(site => site.id === next)
+      if (target) loadNext(target)
+    }
+    for (const site of wanted) {
+      if (pending.size >= 2) break
+      loadNext(site)
+    }
+  }
+
+  function suspend() {
     cancel()
     wanted = []
+    staged.clear()
+    deferred = false
+  }
+
+  function disconnect() {
+    suspend()
     active = []
+    inFlight.clear()
     connected = false
+    workerTool = undefined
     layers.clear()
   }
 
@@ -155,11 +291,16 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
       session = sessionId
       equipped = army
     }
+    if (!connected && !wanted.length && sites.length) send({ type: 'stop' })
     wanted = sites
-    sync()
-    for (const site of sites) {
-      if (!districts.has(site.id) && !pending.has(site.id)) void load(site).catch(report)
+    if (staged.size || queue.length || held) {
+      const ids = new Set(sites.map(site => site.id))
+      for (const id of staged.keys()) if (!ids.has(id)) staged.delete(id)
+      reconcileStroke(ids)
     }
+    failed.clear()
+    sync()
+    schedule()
   }
 
   function receive(data: GameSnapshot, saved: number | undefined) {
@@ -179,10 +320,12 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
       checkpoint(target.site, target.level)
     }
     for (const captured of data.captures ?? []) capture(byId.get(captured)!)
-    // A snapshot can still be in flight after a pan. Evict only after the worker has caught up.
-    if (districts.size > 16 && data.district === active[0]?.site.id &&
-      data.neighbors?.length === active.length - 1 && active.every(d => districtFrame(data, d.site.id))) {
-      for (const [id, district] of districts) if (!wanted.includes(district.site)) districts.delete(id)
+    // Keep each previous view through the snapshot that supersedes it, including a pan out and back.
+    const acknowledged = data.regionRevision
+    if (acknowledged !== undefined) {
+      for (const key of inFlight.keys()) if (key <= acknowledged) inFlight.delete(key)
+      if (deferred) sync()
+      trim()
     }
   }
 
@@ -200,6 +343,6 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
     }
   }
 
-  return { move, disconnect, draw, nearest, sample, endStroke, cancel, receive, districts, frame: districtFrame,
+  return { move, suspend, disconnect, draw, nearest, sample, select, endStroke, cancelStroke, cancel, receive, districts, frame: districtFrame,
     get connected() { return connected || wanted.length > 0 } }
 }

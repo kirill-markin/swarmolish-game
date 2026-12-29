@@ -19,6 +19,7 @@ self.onmessage = ({ data: seed }: MessageEvent<number>) => {
     }
     if (typeof data !== 'number' && 'recorded' in data) {
       recorded = data.recorded
+      openGround = undefined
       return
     }
     if (typeof data !== 'number' && 'probe' in data) {

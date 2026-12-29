@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { registerHooks } from 'node:module'
+import { setImmediate } from 'node:timers/promises'
+import { armyFor, plans } from '../src/progression.ts'
 import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/landscape.ts'
 import { roadColor } from '../src/rendering/road-surface.ts'
 import { grain } from '../src/rendering/contour.ts'
@@ -10,6 +13,7 @@ import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, neighbors, planWorld } from '../src/generation/world-network.ts'
+import { districtBounds } from '../src/generation/settlement-size.ts'
 import { settlementEdge, settlementPlan } from '../src/generation/settlement-plan.ts'
 import { clipSettlementRoads } from '../src/generation/settlement-roads.ts'
 import { rankSettlements, settlement } from '../src/generation/settlement-rank.ts'
@@ -26,9 +30,10 @@ import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-g
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { approachGround, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { approachGround, atlasDistricts, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { createStroke } from '../src/simulation/stroke.ts'
 import { cellAt, center, distanceToSegmentSquared, obstruction, tile } from '../src/terrain.ts'
 import { isVictory, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
@@ -54,6 +59,236 @@ test('drawing scale fits neighboring towns and keeps battles active just beyond 
   assert.ok(inBattleReach({ x: 1152, y: 0 }, bounds))
   assert.ok(inBattleReach({ x: bounds.left - 1200, y: 0 }, bounds))
   assert.ok(!inBattleReach({ x: 0, y: bounds.bottom / projection + 2000 }, bounds))
+})
+
+test('panning past stalled sheets keeps later strokes and sends one expanded grid with local streets', async t => {
+  // Node has no Vite asset loader. Exercise the sheet cache and defer the actual preload response.
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (!specifier.includes('.webp')) return next(specifier, context)
+      return { shortCircuit: true, url: 'data:text/javascript,export default "' + specifier.split('/').at(-1) + '"' }
+    },
+  })
+  t.after(() => hooks.deregister())
+  const { createBattlefield } = await import('../src/world-battles.ts')
+  const delayed = Promise.withResolvers()
+  const preloadedSheets = {
+    demons: delayed.promise, 'demons-units': Promise.resolve(new Response()),
+    humans: Promise.resolve(new Response()), 'humans-units': Promise.resolve(new Response()),
+  }
+  globalThis.window = { preloadedSheets }
+  globalThis.createImageBitmap = async blob => blob
+  globalThis.requestAnimationFrame = queueMicrotask
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.createImageBitmap
+    delete globalThis.requestAnimationFrame
+  })
+
+  const [city, farm, west, east, neighbor] = [175876, 166412, 380984, 380992, 161824].map(id => plan.sites.find(s => s.id === id))
+  const commands = []
+  const army = armyFor(plans.demons, [])
+  let selected = army.roster[0]
+  let tickOnReplay = false
+  const record = actions => {
+    const stroke = createStroke(({ x, y, automatic }) => actions.push([automatic ?? 'summon', x, y]))
+    const erase = ({ x, y }) => actions.push(['erase', x, y])
+    return { stroke, erase }
+  }
+  const actions = [], expected = []
+  const { stroke, erase } = record(actions)
+  const control = record(expected)
+  const field = createBattlefield({
+    world: { plan, bounds: districtBounds, approach: async (s, level) => approachGround(world, s, level) },
+    source: async s => worldDistrict(world, s), prepare: async () => {},
+    scene: { prepareSheet: () => true, prepareUnits: () => true, setUnits() {} },
+    send(cmd) {
+      if (tickOnReplay) stroke.hold()
+      commands.push(structuredClone(cmd))
+      if (cmd.type === 'select') stroke.setEraser(cmd.tool === 'eraser' ? erase : undefined)
+      if (cmd.type === 'stop') stroke.stop()
+      if (cmd.type === 'suppress-hold') stroke.suppressHold()
+      if (cmd.type === 'down' || cmd.type === 'move' || cmd.type === 'up') stroke.sample(cmd)
+    },
+    tool: () => selected, owned: new Map(),
+    changed() {}, report: assert.fail,
+  })
+  const select = tool => {
+    selected = tool
+    field.select(tool)
+  }
+  const sample = (type, { x, y }) => field.sample({ type, x, y })
+  const tap = site => {
+    sample('down', site)
+    sample('up', site)
+  }
+  const regions = () => commands.filter(cmd => cmd.type === 'region')
+  const checkReleased = expected => {
+    assert.deepEqual(actions.splice(0).map(([action, x]) => [action, x]), expected)
+    stroke.hold()
+    assert.deepEqual(actions, [])
+  }
+  field.move([west], 1, army)
+  await setImmediate()
+  tap(west)
+  select('eraser')
+  tap(farm)
+  select(army.roster[0])
+  field.move([farm], 1, army)
+  checkReleased([])
+  await setImmediate()
+  field.move([farm, west, neighbor], 1, army)
+  await setImmediate()
+  assert.equal('demons' in preloadedSheets, false)
+  field.sample({ type: 'up', x: west.x, y: west.y })
+  tap(west)
+  tap(farm)
+  field.move([farm], 1, army)
+  tap(farm)
+  const brush = commands.filter(cmd => cmd.type === 'down' || cmd.type === 'up')
+  assert.deepEqual(brush.map(cmd => [cmd.type, cmd.x]), [['down', farm.x], ['up', farm.x], ['down', farm.x], ['up', farm.x]])
+
+  checkReleased([['summon', farm.x], ['summon', farm.x]])
+
+  field.move([farm, west, neighbor], 1, army)
+  tap(west)
+  sample('down', farm)
+  sample('move', neighbor)
+  field.move([farm, neighbor], 1, army)
+  checkReleased([['summon', farm.x]])
+  field.move([farm], 1, army)
+  checkReleased([])
+  const restart = { x: farm.x + 82, y: farm.y }
+  sample('move', restart)
+  sample('up', restart)
+  checkReleased([['summon', restart.x]])
+
+  field.move([farm, west], 1, army)
+  tap(west)
+  tap(farm)
+  select('eraser')
+  sample('down', farm)
+  field.endStroke()
+  select(army.roster[0])
+  sample('down', farm)
+  field.cancelStroke()
+  checkReleased([])
+  field.move([farm], 1, army)
+  checkReleased([['summon', farm.x], ['erase', farm.x], ['erase', farm.x]])
+
+  field.move([city], 1, army)
+  await setImmediate()
+  const entry = commands.findLast(cmd => cmd.type === 'region').add[0]
+  assert.equal(entry.id, city.id)
+  const { level, ground } = field.districts.get(city.id)
+  assert.ok(level.terrain.streets.length && ground.width > level.width)
+  assert.equal(entry.level.terrain, undefined)
+  assert.equal(entry.field.terrain.world, undefined)
+  assert.deepEqual(entry.field.terrain.cells, ground.terrain.cells)
+  assert.deepEqual(entry.field.terrain.streets, level.terrain.streets)
+  field.move([farm], 1, army)
+  tap(farm)
+  select('eraser')
+  tap(farm)
+  field.move([city, farm], 1, army)
+  assert.equal(regions().length, 3)
+  checkReleased([])
+  field.receive({ regionRevision: 2 })
+  assert.deepEqual(regions().map(r => r.revision), [1, 2, 3, 4])
+  assert.deepEqual(regions().at(-1).sites.map(s => s.id), [city.id, farm.id])
+  checkReleased([['summon', farm.x], ['erase', farm.x], ['erase', farm.x]])
+  field.receive({ regionRevision: 2 })
+  assert.equal(regions().length, 4)
+
+  select(army.roster[0])
+  field.move([farm], 1, army)
+  const draw = (type, point) => {
+    sample(type, point)
+    control.stroke.sample({ type, x: point.x, y: point.y })
+  }
+  const match = () => assert.deepEqual(actions.splice(0), expected.splice(0))
+  const bend = { x: farm.x - 13, y: farm.y + 7 }
+  draw('down', farm)
+  draw('move', bend)
+  match()
+  field.move([farm, city], 1, army)
+  draw('up', { x: farm.x - 63, y: farm.y + 29 })
+  checkReleased([])
+  field.move([farm], 1, army)
+  match()
+  checkReleased([])
+
+  const others = plan.sites.filter(s => s.race === farm.race && s !== city && s !== farm).slice(0, 17)
+  field.move(others, 1, army)
+  tap(others[0])
+  await setImmediate()
+  assert.equal(regions().length, 5)
+  assert.ok(field.districts.size > 16 && field.districts.has(city.id) && field.districts.has(farm.id))
+  field.suspend()
+  field.receive({ regionRevision: 5 })
+  assert.equal(regions().length, 5)
+  assert.deepEqual([...field.districts.keys()], [farm.id])
+  field.move([farm, west, neighbor], 1, army)
+  await setImmediate()
+  checkReleased([])
+
+  sample('down', farm)
+  sample('move', neighbor)
+  field.cancelStroke()
+  checkReleased([['summon', farm.x]])
+
+  // An up can be the first event in a district that has not loaded yet.
+  draw('down', farm)
+  draw('move', bend)
+  match()
+  draw('up', neighbor)
+  checkReleased([])
+  select('eraser')
+  control.stroke.setEraser(control.erase)
+  draw('down', neighbor)
+  draw('move', bend)
+  field.endStroke()
+  control.stroke.sample({ type: 'up', ...bend })
+  select(army.roster[0])
+  control.stroke.setEraser(undefined)
+  sample('down', farm)
+  field.cancelStroke()
+  draw('down', farm)
+  draw('move', bend)
+  draw('move', neighbor)
+  draw('up', { x: neighbor.x + 31, y: neighbor.y - 17 })
+  checkReleased([])
+  delayed.resolve(new Response())
+  await setImmediate()
+  assert.ok(field.districts.has(neighbor.id))
+  assert.ok(expected.length > 300)
+  match()
+  checkReleased([])
+
+  // Removing the stalled tap should immediately replay the ready part of the held drag.
+  field.receive({ regionRevision: regions().at(-1).revision })
+  field.move([west, city, east], 1, army)
+  tap(city)
+  draw('down', west)
+  draw('move', { x: west.x - 12, y: west.y + 5 })
+  const prefix = expected.splice(0)
+  draw('move', east)
+  select(unit.infantry)
+  tickOnReplay = true
+  checkReleased([])
+  field.move([west, east], 1, army)
+  assert.deepEqual(actions.splice(0), prefix)
+  checkReleased([])
+  await setImmediate()
+  tickOnReplay = false
+  assert.equal(commands.findLast(cmd => cmd.type === 'select').tool, unit.infantry)
+  assert.ok(!field.districts.has(city.id) && field.districts.has(east.id))
+  assert.deepEqual(regions().at(-1).sites.map(s => s.id), [west.id, east.id])
+  stroke.hold()
+  control.stroke.hold()
+  draw('up', { x: east.x - 17, y: east.y + 22 })
+  match()
+  checkReleased([])
 })
 
 test('distant Imps cross the farm boundary and damage the hut without walking through trees', () => {
@@ -757,11 +992,50 @@ test('groves retain their roots across zooms and block dense interiors while lea
   assert.ok(gaps > 0)
 })
 
-function atlasPainter() {
+function atlasPainter(recorded) {
   const groves = pixels(canopyWidth, landscapeHeight)
   paintLandmarks(groves, 0)
-  return paintWorldAtlas(atlasPlan(plan), groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight))
+  return paintWorldAtlas({ ...atlasPlan(plan), recorded }, groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight))
 }
+
+test('a wide saved district stays visible and playable beyond the generated crop', () => {
+  const site = world.sites.find(s => s.id === 166412)
+  const original = worldDistrict(world, site)
+  const width = 2400
+  const cells = new Array(width * original.height / tile ** 2).fill(ground.grass)
+  const x = 1098, y = 6
+  cells[cellAt({ width, height: original.height }, x, y)] = ground.water
+  const arena = { ...original, width, terrain: { ...original.terrain, cells } }
+  const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: site }, arena)
+  const recorded = { id: site.id, ...restoreBattleArena(checkpoint) }
+  const bounds = { left: site.x + 2300, right: site.x + 2320, top: site.y * projection, bottom: site.y * projection + 20 }
+  assert.ok(inBattleReach(site, bounds, recorded))
+  assert.ok(!inBattleReach(site, bounds, original))
+  const probe = openCountryGround(world, recorded)
+  assert.equal(probe(site.x + x, site.y + y, 4), false)
+  assert.equal(probe(site.x + x - tile, site.y + y, 4), true)
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { tile } = atlasPainter(recorded)
+    const result = tile(site.x + x, Math.round(site.y * projection), 64, 1)
+    assert.deepEqual(result.settlements.filter(s => s.id === site.id).map(s => s.buildings), [recorded.buildings])
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
+test('districts reuse nearby layouts and rebuild the same geometry after a long pan', () => {
+  const site = world.sites.find(s => s.id === 175876)
+  const at = s => atlasDistricts(world, s.x, s.y, 0, 0).find(d => d.site.id === s.id)
+  const initial = at(site)
+  const level = worldDistrict(world, site)
+  assert.equal(level.buildings, initial.level.buildings)
+  for (const other of world.sites.slice(1, 60)) at(other)
+  const rebuilt = at(site)
+  assert.notEqual(rebuilt, initial)
+  assert.deepEqual(rebuilt, initial)
+})
 
 test('a zoom layer waits for the last visible tile, including across the world origin', () => {
   const size = 256

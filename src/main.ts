@@ -20,7 +20,7 @@ import { armyPicker, bindHotbar, eraserIcon } from './input/hotbar.ts'
 import { capitalSite, latestLayout, type Location } from './generation/campaign-base.ts'
 import { firstBattle, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
-import { bindBrush, brushAction, type BrushPreview } from './input/brush.ts'
+import { bindBrush, brushAction, type BrushCommand, type BrushPreview } from './input/brush.ts'
 import { bindBattleAudio } from './battle-audio.ts'
 import { groundCenter, obstacleRow } from './rendering/landscape-layout.ts'
 import { holdGround, prepareGround } from './rendering/grounds.ts'
@@ -564,16 +564,16 @@ canvas.oncontextmenu = async event => {
 }
 
 let strokeArea: 'battle' | 'country' | 'blocked' | undefined
-function brushCommand(cmd: GameCommand) {
-  if (cmd.type === 'select') return send(cmd)
-  if (cmd.type === 'stop') {
+function brushCommand(cmd: BrushCommand) {
+  if (cmd.type === 'select') return field?.connected ? field.select(cmd.tool) : send(cmd)
+  if (cmd.type === 'stop' || cmd.type === 'end') {
     strokeArea = undefined
-    field?.cancel()
     map?.strays.stop()
-    send(cmd)
+    if (!field?.connected) send({ type: 'stop' })
+    else if (cmd.type === 'end') field.endStroke()
+    else field.cancelStroke()
     return
   }
-  if (cmd.type !== 'down' && cmd.type !== 'move' && cmd.type !== 'up') return
   const world = { x: cmd.x + site.x, y: cmd.y + site.y }
   const inside = controls.attack && (field?.connected ? !!field.nearest(world) : local(cmd) && nearby?.id === site.id && !owned.has(site.id))
   if (cmd.type !== 'down' && strokeArea === undefined) return
@@ -974,6 +974,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
   if (leaving) {
     idleSince = performance.now()
     stop()
+    field?.suspend()
     send({ type: 'zoom-out' })
     for (const id of approaches.keys()) if (owned.has(id)) approaches.delete(id)
     if (owned.has(site.id)) resizePending = true

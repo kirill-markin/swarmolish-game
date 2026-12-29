@@ -66,7 +66,7 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
 @media (max-width: 500px) {
   body:has(#campaign:not([hidden])) #hint.onboarding {
     max-width: calc(100vw - 86px);
-    translate: -26px 0;
+    margin-left: -26px;
     gap: 8px;
     padding-inline: 8px;
   }

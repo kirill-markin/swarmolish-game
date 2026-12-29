@@ -90,10 +90,18 @@ dialog::backdrop { background: #171326a8; }
   line-height: 1;
   transition: opacity .25s;
 }
-#hint.folded { opacity: 0; }
+#hint.exiting { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  #hint { transition: opacity .24s, scale .28s cubic-bezier(.22, .9, .3, 1); }
-  #hint.folded { scale: 1 .05; }
+  #hint[data-demo] {
+    transition: opacity .28s ease-out, translate .28s ease-out;
+  }
+  #hint[data-demo]:is([hidden], .exiting) {
+    translate: 0 28px;
+    transition-timing-function: ease-in;
+  }
+  @starting-style {
+    #hint[data-demo] { opacity: 0; translate: 0 28px; }
+  }
 }
 #signal { width: 1.4em; flex: none; }
 #objective { margin-top: 2px; }

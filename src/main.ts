@@ -10,6 +10,7 @@ import type { WorldMap } from './campaign.ts'
 import type { DebugWindow } from './debug.ts'
 import type { bindGameMenu } from './game-menu.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
+import { bindNotifications } from './notifications.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { drawHint, eraserHint, onboardingHint, needsBattleUi } from './battle-objectives.ts'
 import type { HandbookSubject } from './handbook.ts'
@@ -72,15 +73,14 @@ window.addEventListener('pageshow', () => {
   syncBattlePause()
 })
 
-let hideSaved: number | undefined
+const notification = document.querySelector<HTMLElement>('#notification')!
+const notices = bindNotifications(notification)
+const savedMessage = 'Campaign saved.'
+
 function showSaveStatus(message: string, state: 'pending' | 'saved' | 'error') {
-  clearTimeout(hideSaved)
   for (const notice of document.querySelectorAll<HTMLElement>('[data-save-status]')) {
     notice.dataset.state = state
     notice.textContent = message
-  }
-  if (state === 'saved' && message) {
-    hideSaved = window.setTimeout(() => unavailableArena ? showUnavailableArena() : showSaveStatus('', 'saved'), 2500)
   }
 }
 
@@ -896,6 +896,7 @@ let latestSave = 0
 function saveProgress(battle: Location | null) {
   if (!storage) return
   const saving = ++latestSave
+  notices.remove(savedMessage)
   showSaveStatus('Saving campaign… Wait before reloading.', 'pending')
   const coordinates = ({ col, row }: Location) => ({ col, row })
   const checkpoint = battle && activeBattle?.siteId === battle.id ? activeBattle : undefined
@@ -906,7 +907,11 @@ function saveProgress(battle: Location | null) {
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
   }, !battle && unavailableArena ? 'retain' : arena).then(() => {
-    if (saving === latestSave) showSaveStatus('Campaign saved.', 'saved')
+    if (saving === latestSave) {
+      if (unavailableArena) showUnavailableArena()
+      else showSaveStatus('', 'saved')
+      notices.add(savedMessage)
+    }
     return true
   }, error => {
     console.error('Cannot save campaign progress.', { error })
@@ -1029,7 +1034,8 @@ function capture() {
   showPoints()
   if (recruit) changeArmy(race)
   else saveProgress(checkpointSite)
-  map?.capture(site, points)
+  map?.capture(site)
+  notices.add(site.name + ' captured · +' + points + (points === 1 ? ' point' : ' points'))
 }
 
 function openMenu() {
@@ -1063,12 +1069,17 @@ function resumeView() {
 }
 menu.onclose = confirmation.onclose = training.onclose = picker.onclose = resumeView
 const actions = gear.parentElement!
-const settingsHost = new MutationObserver(() => {
+const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
+function placeOverlays() {
   const panel = [handbook, picker, training].find(dialog => dialog.open)
   const host = panel ?? actions
   if (gear.parentElement !== host) host.append(gear)
-})
-for (const panel of [handbook, picker, training]) settingsHost.observe(panel, { attributeFilter: ['open'] })
+  const top = [confirmation, advanced, menu].find(dialog => dialog.open) ?? panel ?? document.body
+  if (notification.parentElement !== top) top.append(notification)
+}
+const overlays = new MutationObserver(placeOverlays)
+for (const dialog of document.querySelectorAll('dialog')) overlays.observe(dialog, { attributeFilter: ['open'] })
+placeOverlays()
 if (!('closedBy' in HTMLDialogElement.prototype)) void import('./dialog-dismiss.ts')
 document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
 upgrades.addEventListener('click', () => void train().catch(report))

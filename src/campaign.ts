@@ -46,7 +46,6 @@ const terrain = campaign.querySelector('#lands')!
 const roads = campaign.querySelector('#roads')!
 const settlements = campaign.querySelector<HTMLElement>('#settlements')!
 const status = document.querySelector<HTMLElement>('#territory')!
-const prompt = document.querySelector<HTMLElement>('#mission')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
 const tools = campaign.querySelector<HTMLElement>('.map-tools')!
 const home = campaign.querySelector<HTMLButtonElement>('#home')!
@@ -312,11 +311,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       strays.connect(world)
       territory(last)
     },
-    capture(site: Location, points: number) {
-      territory(site)
-      prompt.textContent = site.name + ' captured · +' + points + (points === 1 ? ' point' : ' points')
-      window.setTimeout(() => { if (last === site) prompt.textContent = '' }, 3800)
-    },
+    capture: territory,
     show(site: Location, initial: View, district: View, wheels: WheelEvent[]) {
       territory(site)
       surface.hidden = tools.hidden = false

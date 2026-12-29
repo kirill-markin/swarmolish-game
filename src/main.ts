@@ -277,9 +277,7 @@ const upgrades = document.querySelector<HTMLButtonElement>('#upgrades')!
 const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), tool => {
   selected = tool
   if (tool !== undefined && tool !== 'eraser') returnToDrawing = false
-  if (!controls.attack) stop()
-  if (tool !== undefined) send({ type: 'select', tool })
-  setEmpty(tool === undefined)
+  setTool(tool)
   showObjectives()
   refresh()
 }, () => stop(), tool => openHandbook(isSpell(tool) ? { kind: 'spell', spell: tool } : { kind: 'tool', tool }), spell => {
@@ -562,6 +560,7 @@ canvas.oncontextmenu = async event => {
 
 let lastLocal: boolean | undefined
 function brushCommand(cmd: GameCommand) {
+  if (cmd.type === 'select') return send(cmd)
   if (cmd.type === 'stop') {
     lastLocal = undefined
     field?.cancel()
@@ -598,7 +597,7 @@ function brushCommand(cmd: GameCommand) {
   }
 }
 
-const { stop, setEmpty, refresh, moved, hoveredReserve } = bindBrush(canvas,
+const { stop, setTool, refresh, moved, hoveredReserve } = bindBrush(canvas,
   () => battleBlocked() || !current,
   () => screenView, preview, footprint, brushCommand, () => { lineDrawn = true })
 canvas.addEventListener('wheel', event => {

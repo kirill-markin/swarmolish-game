@@ -7,11 +7,15 @@ import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/l
 import { propRadius } from '../src/generation/neighborhood.ts'
 import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
 import { grain } from '../src/rendering/contour.ts'
+import { microGround, nativePatch } from '../src/rendering/micro-ground.ts'
+import { waterColor } from '../src/rendering/relief.ts'
+import { paintWorldBridges } from '../src/rendering/world-bridges.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
+import { microCoverage, nearestDetail, scaleFades } from '../src/rendering/atlas-visibility.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
-import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, inspectionDensity, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, neighbors, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { districtBounds } from '../src/generation/settlement-size.ts'
@@ -33,7 +37,8 @@ import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, bindAtlas, constrainView, districtView, inBattleReach, inspectionAt, maxAtlasZoom, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { inspectionFocus } from '../src/rendering/inspection-focus.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -196,11 +201,11 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   field.move([city, farm], 1, army)
   assert.equal(regions().length, 3)
   checkReleased([])
-  field.receive({ regionRevision: 2 })
+  field.present({ regionRevision: 2 })
   assert.deepEqual(regions().map(r => r.revision), [1, 2, 3, 4])
   assert.deepEqual(regions().at(-1).sites.map(s => s.id), [city.id, farm.id])
   checkReleased([['summon', farm.x], ['erase', farm.x], ['erase', farm.x]])
-  field.receive({ regionRevision: 2 })
+  field.present({ regionRevision: 2 })
   assert.equal(regions().length, 4)
 
   select(army.roster[0])
@@ -228,7 +233,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   assert.equal(regions().length, 5)
   assert.ok(field.districts.size > 16 && field.districts.has(city.id) && field.districts.has(farm.id))
   field.suspend()
-  field.receive({ regionRevision: 5 })
+  field.present({ regionRevision: 5 })
   assert.equal(regions().length, 5)
   assert.deepEqual([...field.districts.keys()], [farm.id])
   field.move([farm, west, neighbor], 1, army)
@@ -269,7 +274,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   checkReleased([])
 
   // Removing the stalled tap should immediately replay the ready part of the held drag.
-  field.receive({ regionRevision: regions().at(-1).revision })
+  field.present({ regionRevision: regions().at(-1).revision })
   field.move([west, city, east], 1, army)
   tap(city)
   draw('down', west)
@@ -1375,6 +1380,45 @@ test('gate lamp marks use the inspection grid and match across shifted crops', (
   }
 })
 
+test('micro terrain waits for native coverage and keeps the outgoing layer through zoom reversals', async () => {
+  const size = 16, screen = { left: -1, right: 1, top: 0, bottom: 1 }
+  const cache = new Map()
+  function add(left, size) {
+    const tile = { left, top: 0, size }
+    cache.set(tileKey(tile), { tile, points: new Float64Array([left + .25, .25]) })
+  }
+  add(-size, size)
+  add(0, size)
+  add(-256, 256)
+  const coverage = () => microCoverage(screen, size, cache, 1024)
+  assert.equal(coverage().depth, 1024)
+  assert.ok(!coverage().ready)
+  add(0, 256)
+  assert.equal(coverage().depth, 256)
+  assert.ok(coverage().ready)
+  cache.delete(tileKey({ left: 0, top: 0, size }))
+  assert.ok(!coverage().ready)
+  assert.equal(nearestDetail(cache.values(), size, 0, 0, 32, screen), undefined)
+
+  let releases = 0
+  const fades = scaleFades(() => releases++)
+  const outgoing = Promise.withResolvers()
+  const first = fades.track(size, [outgoing.promise])
+  assert.ok(fades.retains(size))
+  assert.ok(!fades.canFocus(size * 2))
+  const reversal = Promise.withResolvers()
+  const second = fades.track(size, [reversal.promise])
+  outgoing.reject(new DOMException('Reversed', 'AbortError'))
+  await first
+  assert.ok(fades.retains(size))
+  assert.equal(releases, 0)
+  reversal.resolve()
+  await second
+  assert.ok(!fades.retains(size))
+  assert.ok(fades.canFocus(size))
+  assert.equal(releases, 1)
+})
+
 test('inspection tiles add detail without moving the world grid or occluders', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
@@ -1401,6 +1445,95 @@ test('inspection tiles add detail without moving the world grid or occluders', (
       assert.deepEqual(crop(shifted, 0), right)
       assert.ok(right.some((value, i) => i % 4 === 0 && (i / 4) % scale && value !== right[i - 4]))
     }
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
+test('shallow water keeps its ripple targets under a bridge shadow and stops at the deck', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { ctx } = pixels(64, 64)
+    const surface = pixels(64, 64).ctx
+    const depth = new Float32Array(64 * 64).fill(-Infinity)
+    const bridge = [[-200, -64, 128, 256].map(x => ({ x, y: 12 / projection }))]
+    const image = ctx => ctx.getImageData(0, 0, 64, 64)
+    const targets = patch => microGround(patch, plan.seed, 0, 0, 256, 1 / 32).points
+    function fill(color) {
+      ctx.fillStyle = '#' + color.toString(16)
+      ctx.fillRect(0, 0, 64, 64)
+      surface.putImageData(image(ctx), 0, 0)
+      return nativePatch(image(ctx), depth, -28, -28)
+    }
+    const deep = targets(fill(waterColor(0, 0, 50, 1, () => 0)))
+    assert.ok(deep.length)
+    for (const [d, north, noise] of [[3, 1, .8], [1, 1, 0], [1, -1, 0], [50, 1, 0]]) {
+      const bare = fill(waterColor(0, 0, d, north, () => noise))
+      assert.deepEqual(targets(bare), deep)
+      paintWorldBridges(() => ctx, bridge, 0, 0, 64, 64, 1, surface)
+      const shaded = nativePatch(image(ctx), depth, -28, -28, image(surface).data)
+      const shadow = 32 * 64 + 32
+      assert.notEqual(shaded.data[shadow * 4], bare.data[shadow * 4])
+      assert.notEqual(shaded.materials[2 * 64 + 32], bare.materials[shadow])
+      assert.deepEqual(targets(shaded), deep)
+    }
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
+test('microscopic terrain joins across native and fractional boundaries and keeps its magnetic targets', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { tile } = atlasPainter()
+    const n = atlasTileSize
+    const pad = worldTileApron
+    for (const zoom of [12, 31.7, 256, 1024, 2048]) {
+      const step = 2 ** atlasTileLevel(zoom)
+      const size = n * step
+      assert.equal(inspectionDensity(zoom), 4)
+      assert.ok(step * zoom >= 1.5 && step * zoom < 3)
+      const paint = (left, top) => {
+        const { canvas, points, depth, settlements } = tile(left, top, n, step)
+        assert.equal(canvas.width, n + 2 * pad)
+        assert.equal(canvas.height, canvas.width)
+        assert.equal(depth, undefined)
+        assert.deepEqual(settlements, [])
+        const ctx = canvas.getContext('2d')
+        const crop = (x, y) => ctx.getImageData(pad + x, pad + y, n / 2, n / 2).data
+        return { tile: { left, top, size }, points, crop }
+      }
+      const center = paint(64 - size / 2, -size / 2)
+      const tiles = []
+      for (const i of [0, 1]) {
+        for (const j of [0, 1]) {
+          const neighbor = paint(64 + (i - 1) * size, (j - 1) * size)
+          const rendered = neighbor.crop((1 - i) * n / 2, (1 - j) * n / 2)
+          assert.deepEqual(rendered, center.crop(i * n / 2, j * n / 2))
+          assert.ok(rendered.every((value, k) => k % 4 !== 3 || value === 255))
+          tiles.push(neighbor)
+        }
+      }
+      const point = nearestDetail([center], size, 64, 0, size / 2)
+      if (point) {
+        const adjacent = nearestDetail(tiles, size, point.x, point.y, 1e-8)
+        assert.ok(adjacent)
+      }
+      assert.equal(nearestDetail(tiles, size, 70 + size, size, .01), undefined)
+    }
+    const focus = (x, y, zoom) => {
+      const step = 2 ** atlasTileLevel(zoom)
+      const size = n * step
+      const left = Math.floor(x / size) * size, top = Math.floor(y / size) * size
+      const { points } = tile(left, top, n, step)
+      return nearestDetail([{ tile: { left, top, size }, points }], size, x, y, 1)
+    }
+    const blade = focus(71.9, -.68, 32)
+    assert.ok(blade)
+    const close = focus(blade.x, blade.y, 2048)
+    assert.ok(Math.hypot(close.x - blade.x, close.y - blade.y) < 1e-8)
   } finally {
     globalThis.OffscreenCanvas = previous
   }
@@ -1435,6 +1568,121 @@ test('wheel zoom and a moving pinch keep the same settlement under the gesture',
     assert.equal(view.zoom, zoom)
     assert.deepEqual({ x: view.x + to.x / zoom, y: view.y + to.y / zoom }, settlement)
   }
+})
+
+test('extreme zoom keeps a subpixel target under a moving pinch and tolerates small reversals', () => {
+  const view = { x: worldWidth / 2 - 100, y: -worldHeight / 4, zoom: 16 }
+  const cursor = { x: 373.5, y: -142.75 }
+  const pinch = { x: 87.5, y: -12.25 }
+  const near = zoomAt(view, cursor, pinch, 1e4)
+  assert.equal(near.zoom, 2048)
+  assert.equal(near.zoom, maxAtlasZoom)
+  for (const axis of ['x', 'y']) {
+    assert.equal(view[axis] + cursor[axis] / view.zoom, near[axis] + pinch[axis] / near.zoom)
+  }
+  assert.deepEqual(zoomAt(near, pinch, cursor, view.zoom / near.zoom), view)
+  let active = false
+  assert.deepEqual([16, 31, 32, 30, near.zoom, 27, 26, 31, 32].map(zoom => active = inspectionAt(zoom, active)),
+    [false, false, true, true, true, true, false, false, true])
+})
+
+test('a staggered pinch release keeps off-center focus until the remaining finger drags', t => {
+  let frame
+  const surface = Object.assign(new EventTarget(), {
+    parentElement: { hidden: false }, closest: () => null, classList: { add() {}, remove() {} },
+    setPointerCapture() {}, hasPointerCapture: () => true,
+  })
+  const globals = {
+    window: new EventTarget(), innerWidth: 1000, innerHeight: 600,
+    document: { querySelector: selector => selector === 'dialog[open]' ? null : selector === '#game' ? surface : {} },
+    MutationObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1 },
+  }
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    t.after(() => original ? Object.defineProperty(globalThis, key, original) : delete globalThis[key])
+    globalThis[key] = value
+  }
+  const limits = { min: 1, max: maxAtlasZoom, bounds: { left: -100, top: -100, right: 100, bottom: 100 } }
+  const body = { feet: { x: 7.5, y: 0 }, elapsed: 0 }
+  let focus, stops = 0
+  const camera = bindAtlas(surface, view => {
+    const active = inspectionAt(view.zoom, false)
+    if (active && !focus) focus = inspectionFocus(camera.inspectionCamera, assert.fail, point => {
+      assert.deepEqual(point, body.feet)
+      return body
+    })
+    camera.setInspection(active)
+  }, assert.fail, () => stops++, () => limits, assert.fail)
+  camera.setControls({ zoom: true, pan: false, confined: false })
+  function touch(type, id, x) {
+    const event = Object.assign(new Event(type), { pointerType: 'touch', button: 0, pointerId: id, clientX: x, clientY: 300 })
+    if (type === 'pointerup') surface.onpointerup(event)
+    else surface.dispatchEvent(event)
+  }
+  const input = camera.inspectionCamera
+  for (const early of [false, true]) {
+    focus = undefined
+    camera.jump({ x: 0, y: 0, zoom: 16 })
+    frame(1)
+    stops = 0
+    touch('pointerdown', 1, 570)
+    touch('pointerdown', 2, 670)
+    assert.equal(stops, 1)
+    touch('pointermove', 1, 520)
+    touch('pointermove', 2, 720)
+    if (early) touch('pointerup', 2, 720)
+    frame(17)
+    assert.equal(focus.update(17, () => undefined), body)
+    if (!early) touch('pointerup', 2, 720)
+    const start = input.view
+    assert.equal(start.zoom, 32)
+    assert.equal(focus.update(33, () => undefined), body)
+    touch('pointermove', 1, 524)
+    assert.equal(input.panning, false)
+    assert.equal(input.panRevision, 0)
+    if (early) {
+      touch('pointermove', 1, 552)
+      frame(49)
+      assert.deepEqual(input.view, { ...start, x: start.x - 1 })
+      assert.equal(input.panRevision, 1)
+    }
+    touch('pointerup', 1, early ? 552 : 524)
+    if (!early) assert.equal(focus.update(49, () => undefined), body)
+    const click = Object.assign(new Event('click'), { detail: 1 })
+    surface.dispatchEvent(click)
+    assert.equal(click.cancelBubble, true)
+  }
+})
+
+test('inspection freezes open-country steps, cancels pending strokes and preserves fading troops', async () => {
+  const open = openCountryGround(world, undefined)
+  const strays = createStrays(assert.fail, () => false, assert.fail, () => {})
+  strays.equip('demons')
+  strays.connect({ openGround: async ({ x, y }, radius) => open(x, y, radius) })
+  const down = x => ({ type: 'down', x, y: 0 })
+  strays.sample(down(700), unit.worker)
+  strays.sample(down(800), unit.worker)
+  await setImmediate()
+  assert.equal(strays.troops.length, 2)
+  let time = 0
+  const walker = strays.troops[0]
+  while (walker.phase < 0 && time < 60000) strays.advance(time += 34, false)
+  assert.ok(walker.phase >= 0)
+  assert.equal(strays.sample(down(800), 'eraser'), 1)
+  strays.sample(down(900), unit.worker)
+  const snapshot = structuredClone(strays.troops)
+  const resume = strays.freeze(time)
+  await setImmediate()
+  strays.advance(time + 60000, false)
+  assert.deepEqual(strays.troops, snapshot)
+  resume(time + 60000)
+  assert.equal(walker.born, snapshot[0].born + 60000)
+  assert.equal(strays.troops[1].erased, snapshot[1].erased + 60000)
+  strays.advance(time + 60000, false)
+  assert.equal(walker.x, snapshot[0].x)
+  strays.advance(time + 60034, false)
+  assert.notEqual(walker.x, snapshot[0].x)
 })
 
 test('zoom lesson tracks the current scale in both directions up to the world overview', () => {

@@ -1,10 +1,12 @@
 import { inspectionFade, prepareZoom } from './atlas-tiles.ts'
+import type { Body, Sprite } from './inspection-sprites.ts'
+import { directions } from '../facing.ts'
 import type { Race } from '../content/races.ts'
 import { closeScale, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
 
 const urls = import.meta.glob<string>('../generated/*-close.webp', { eager: true, import: 'default' })
 const layouts = import.meta.glob<number[]>('../generated/*-close.json', { eager: true, import: 'default' })
-type Entry = { art: FieldArt, race: Race, last: number, image?: ImageBitmap, ready?: number, failed?: number }
+type Entry = { controller: AbortController, art: FieldArt, race: Race, last: number, image?: ImageBitmap, weight: number, failed?: number }
 const pages: Entry[] = []
 const capacity = 4
 
@@ -12,13 +14,11 @@ async function load(entry: Entry) {
   const name = entry.race + '-' + entry.art + '-close.webp'
   const url = urls['../generated/' + name]
   if (!url) throw new Error('Missing close-up art for ' + name)
-  const response = await fetch(url)
+  const response = await fetch(url, { signal: entry.controller.signal })
   if (!response.ok) throw new Error('Cannot load ' + name + ': HTTP ' + response.status)
   const bitmap = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' })
-  if (pages.includes(entry)) {
-    entry.image = bitmap
-    entry.ready = performance.now()
-  } else bitmap.close()
+  if (pages.includes(entry)) entry.image = bitmap
+  else bitmap.close()
 }
 
 // Keep a working set of complete poses. Never evict a page used in the previous
@@ -35,16 +35,42 @@ export function closeUnit(race: Race, art: FieldArt, time: number) {
   if (pages.length === capacity) {
     const oldest = pages.reduce((a, b) => a.last < b.last ? a : b)
     if (time - oldest.last < 500) return
+    oldest.controller.abort()
     oldest.image?.close()
     pages.splice(pages.indexOf(oldest), 1)
   }
-  const entry: Entry = { race, art, last: time }
+  const entry: Entry = { controller: new AbortController(), race, art, last: time, weight: 0 }
   pages.push(entry)
   void load(entry).catch(error => {
+    if (entry.controller.signal.aborted) return
     entry.failed = performance.now()
     console.warn('Close-up sprite unavailable', { race, art, error })
   })
   return entry
+}
+
+export function closeSprite({ race, art, frame, direction, sprite }: Body): (Sprite & { weight: number }) | undefined {
+  const entry = pages.find(item => item.race === race && item.art === art)
+  if (!entry?.image || !entry.weight) return
+  const { image, weight } = entry
+  const frames = layouts['../generated/' + race + '-' + art + '-close.json']
+  const view = Math.round(direction * unitViews / directions) % unitViews
+  const index = (frame * unitViews + view) * 6
+  const [u, v, left, top, right, bottom] = frames.slice(index, index + 6)
+  return { image, weight, u, v, width: right - left, height: bottom - top, scale: closeScale,
+    x: sprite.x + left / closeScale, y: sprite.y + top / closeScale }
+}
+
+export function releaseClose(keep?: { visible: readonly Body[], time: number }) {
+  for (const entry of [...pages]) {
+    if (keep?.visible.some(body => body.race === entry.race && body.art === entry.art)) {
+      entry.last = keep.time
+      continue
+    }
+    pages.splice(pages.indexOf(entry), 1)
+    entry.controller.abort()
+    entry.image?.close()
+  }
 }
 
 type Slot = { entry: Entry, texture: WebGLTexture, rows: number, ready?: number }
@@ -86,6 +112,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
       const slot = slots.get(i)
       if (!slot) continue
       const { entry, texture } = slot
+      entry.weight = 0
       if (!pages.includes(entry) || time - entry.last > 2500) {
         gl.uniform1i(gl.getUniformLocation(program, 'detail' + i), 0)
         gl.deleteTexture(texture)
@@ -116,7 +143,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
       bounds[offset + 1] = starter[page] ? 0 : tile.v
       bounds[offset + 2] = tile.width * unitViews
       bounds[offset + 3] = sheetHeight(entry.art)
-      fade[i] = Math.max(0, Math.min(1, (time - slot.ready) / 160, inspectionFade(zoom)))
+      entry.weight = fade[i] = Math.max(0, Math.min(1, (time - slot.ready) / 160, inspectionFade(zoom)))
     }
     if (!uploaded && zoom > prepareZoom) {
       const entry = pages.find(p => p.image && time - p.last < 500 && ![...slots.values()].some(slot => slot.entry === p))

@@ -1,5 +1,6 @@
+import type { StagingView } from './frame.ts'
 import type { Prop, PropBlock } from '../generation/neighborhood.ts'
-import { projection, type View } from '../world.ts'
+import { projection } from '../world.ts'
 import { atlasWidth, damageY } from './sheet.ts'
 import { closeScale } from './unit-sheet.ts'
 
@@ -18,11 +19,11 @@ export function propFrame({ x, y, kind }: Prop) {
   return { x: x - propWidth / 2, y: feet - propTop, u, v: damageY, feet }
 }
 
-export function visibleProps(blocks: readonly PropBlock[], { cx, cy, w, h }: View) {
+export function visibleProps(blocks: readonly PropBlock[], { cx, cy, w, h, uncropped }: StagingView) {
   const frames = []
   for (const block of blocks) {
-    if (cx + block.left >= w + propWidth / 2 || cx + block.right <= -propWidth / 2
-      || cy + block.top >= h + propTop || cy + block.bottom <= propTop - propHeight) continue
+    if (!uncropped && (cx + block.left >= w + propWidth / 2 || cx + block.right <= -propWidth / 2
+      || cy + block.top >= h + propTop || cy + block.bottom <= propTop - propHeight)) continue
     for (const prop of block.props) frames.push(propFrame(prop))
   }
   return frames

@@ -6,6 +6,10 @@ import { createMix, listener } from '../src/audio.ts'
 import { brushAction } from '../src/input/brush.ts'
 import { districtView } from '../src/input/atlas.ts'
 import { objectives } from '../src/battle-counts.ts'
+import { battleSnapshots } from '../src/battle-snapshots.ts'
+import { campaignCodec } from '../src/campaign-codec.ts'
+import { freshCampaign } from '../src/campaign-save.ts'
+import { bindSimulation } from '../src/simulation/worker-client.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { citySections, insideCity, crossesCityWall } from '../src/city-wall.ts'
 import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeometry } from '../src/fort.ts'
@@ -1037,6 +1041,11 @@ test('erasing a pending legendary summon releases only its reservation before th
     }
   }
 
+  const interrupted = await reserve(2000, true)
+  const resume = strays.freeze(0)
+  await interrupted()
+  assert.equal(strays.troops.length, 0)
+  resume(1000)
   const original = await reserve(2000, true)
   const competing = await reserve(2100, false)
   tap(2100, 'eraser')
@@ -1054,6 +1063,67 @@ test('erasing a pending legendary summon releases only its reservation before th
   assert.equal(await tryDistrict(), 1 + cooldown)
   assert.equal(strays.troops.length, 1)
   assert.ok(strays.troops[0].erased !== undefined)
+})
+
+test('inspection saves the last regional tick with all three frame buffers outstanding', { timeout: 5000 }, async t => {
+  const { worker, next } = simulationWorker(t)
+  const client = bindSimulation(worker, assert.fail, assert.fail)
+  const { send } = client
+  const catalog = unitCatalogs.humans
+  const roster = [catalog.opening.starter]
+  const arena = hutBattle()
+  const sites = [{ id: 0, x: 0, y: 0 }, { id: 1, x: 1100, y: 0 }]
+  const add = sites.map(({ id }) => {
+    const buildings = arena.buildings.map(b => ({ ...b, maxHp: id ? 5000 : 1, garrison: undefined }))
+    const level = resolveBattleInput({ ...arena, buildings, width: 3600, height: 3600, terrain: undefined,
+      playerRace: catalog.race, roster }, catalog, roster)
+    return { id, level: { ...level, roaming: true }, captured: false }
+  })
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  send({ type: 'region', sites, add, sessionId: 7 })
+  send({ type: 'down', x: 55, y: 0 })
+  send({ type: 'tick' })
+  send({ type: 'down', x: 1155, y: 0 })
+  send({ type: 'stop' })
+  for (let i = 0; i < 80; i++) send({ type: 'tick' })
+  send({ type: 'pause' })
+  for (let i = 0; i < 300; i++) send({ type: 'tick' })
+
+  const stats = createKingdomStats(undefined)
+  const shown = []
+  const progress = { ...freshCampaign(42, true), race: 'humans', runId: 'inspect', revision: 1 }
+  const locations = [{ col: 0, row: 0 }, { col: 1, row: -1 }]
+  let saved
+  const frames = battleSnapshots(stats, {
+    session: () => 7, hold: client.hold, present: data => shown.push(data), victory: assert.fail, lessons() {},
+    record(data) {
+      if (data.captures) saved = campaignCodec.encode({ ...progress, owned: data.captures.map(id => locations[id]),
+        lastVictory: locations[data.captures.at(-1)], points: 2, battle: locations[data.checkpoint] })
+    },
+  })
+  frames.receive(await next())
+  frames.receive(await next())
+  const pose = structuredClone(shown)
+  const resume = frames.freeze()
+  frames.receive(await next())
+  frames.receive(await next())
+  assert.deepEqual(shown, pose)
+  const { campaign } = campaignCodec.decode(structuredClone(saved))
+  assert.deepEqual(campaign.owned, [locations[0]])
+  assert.deepEqual(campaign.battle, locations[1])
+  const destroyed = 'destroyed:' + add[0].level.sites[0].name
+  assert.equal(stats.totals().get(destroyed), 1)
+  resume()
+  assert.equal(shown.at(-1).tick, 81)
+  assert.equal(stats.totals().get(destroyed), 1)
+  for (const data of shown) client.recycle(data)
+  send({ type: 'resume', preserveErasures: true })
+  for (let i = 0; i < 5; i++) send({ type: 'tick' })
+  const resumed = [await next(), await next(), await next()]
+  assert.deepEqual(resumed.map(data => data.tick), [82, 83, 84])
+  client.recycle(resumed[0])
+  assert.equal((await next()).tick, 86)
 })
 
 test('the worker pauses a live stroke, resumes the same army, delivers victory and resets on replay', { timeout: 5000 }, async t => {
@@ -1339,6 +1409,10 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   send({ type: 'up', x: -30, y: -50 })
   const partial = await tick()
   assert.ok(partial.erasedByBrush > 0 && partial.erasedByBrush < eraseGoal)
+  assert.ok(partial.erasures.length)
+  send({ type: 'pause' })
+  send({ type: 'resume', preserveErasures: true })
+  assert.deepEqual((await tick()).erasures, partial.erasures)
   send({ type: 'select', tool: roster[0] })
   const extra = await frame({ type: 'down', x: 140, y: -50 })
   assert.equal(extra.count, partial.count + 1)
@@ -1435,14 +1509,25 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.deepEqual(back.data, other.data)
   assert.equal(back.neighbors[0].frame.tick, line.tick + 1)
   send({ type: 'pause' })
-  send({ type: 'tick' })
+  send({ type: 'down', x: east.x + 120, y: east.y })
+  for (let i = 0; i < 300; i++) send({ type: 'tick' })
   const paused = await frame({ type: 'pause', request: 1 })
-  assert.equal(paused.tick, back.tick)
   assert.equal(paused.wartime, true)
   assert.equal(paused.warChangedAt, other.warChangedAt)
-  assert.equal(paused.neighbors[0].frame.tick, back.neighbors[0].frame.tick)
-  send({ type: 'resume' })
-  let fight = back
+  assert.equal(paused.summonTick, back.summonTick)
+  assert.ok(paused.spawnReadyAt[unit.greatsword] > paused.summonTick)
+  assert.deepEqual(paused.spawnReadyAt, back.spawnReadyAt)
+  for (const [before, after] of [[back, paused], [back.neighbors[0].frame, paused.neighbors[0].frame]]) {
+    assert.equal(after.tick, before.tick)
+    assert.deepEqual(after.data, before.data)
+    assert.deepEqual(after.hp, before.hp)
+    assert.deepEqual(after.guards, before.guards)
+  }
+  send({ type: 'resume', preserveErasures: true })
+  let fight = await tick()
+  assert.equal(fight.summonTick, paused.summonTick + 1)
+  assert.equal(fight.tick, paused.tick + 1)
+  assert.equal(fight.neighbors[0].frame.tick, paused.neighbors[0].frame.tick + 1)
   while (!fight.captures && fight.tick < 150) fight = await tick()
   assert.deepEqual(fight.captures, [west.id])
   assert.ok(fight.hp[0] < 5000)

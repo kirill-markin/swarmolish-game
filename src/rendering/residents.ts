@@ -1,6 +1,7 @@
+import type { StagingView } from './frame.ts'
 import { direction } from '../facing.ts'
 import { repairInterval } from '../simulation/support-rules.ts'
-import { deathTicks, projection, type CivilianSnapshot, type GameSnapshot, type View } from '../world.ts'
+import { deathTicks, projection, type CivilianSnapshot, type GameSnapshot } from '../world.ts'
 import { deathFrames } from './effects.ts'
 import { deathTransform } from './unit-effects.ts'
 import { fallenFrame, unitFrame } from './unit-sheet.ts'
@@ -32,7 +33,7 @@ function activityFrame({ activity, runPhase }: CivilianSnapshot, tick: number, s
 
 export type DrawResident = (d: number, frame: number, x: number, feet: number, transform: number) => void
 
-export function drawResidents(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, reduced: boolean, draw: DrawResident) {
+export function drawResidents(view: StagingView, old: GameSnapshot, now: GameSnapshot, alpha: number, reduced: boolean, draw: DrawResident) {
   if (!now.civilians) return
   const previous = old.sessionId === now.sessionId && old.district === now.district ? old.civilians : undefined
   const tile = unitFrame('civilian', 0, 0)
@@ -45,7 +46,7 @@ export function drawResidents(view: View, old: GameSnapshot, now: GameSnapshot, 
     const from = last && last.activity !== 'dead' ? last : person
     const x = view.cx + from.x + (person.x - from.x) * alpha
     const feet = view.cy + (from.y + (person.y - from.y) * alpha) * projection
-    if (x + tile.left < 0 || x - tile.left >= view.w || feet + tile.height - tile.feet < 0 || feet - tile.feet >= view.h) continue
+    if (!view.uncropped && (x + tile.left < 0 || x - tile.left >= view.w || feet + tile.height - tile.feet < 0 || feet - tile.feet >= view.h)) continue
     const fall = Math.floor(age * deathFrames / deathTicks)
     if (activity === 'dead' && (reduced || fall >= 2)) {
       draw(direction(facing), fallenFrame, x, feet, deathTransform(Math.max(3, fall), facing))

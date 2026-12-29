@@ -1,5 +1,7 @@
 import type { UnitSlot } from '../content/units.ts'
-import type { DistrictFrame } from '../rendering/frame.ts'
+import type { Point } from '../world.ts'
+import { visible, type Body, type PresentedBody, type Building } from '../rendering/inspection-sprites.ts'
+import { backgroundDepth, type DistrictFrame } from '../rendering/frame.ts'
 import type { createScene } from '../rendering/scene.ts'
 import { ridgeX } from '../rendering/landscape-layout.ts'
 import { sceneryScale } from '../rendering/prop-layout.ts'
@@ -14,6 +16,37 @@ export type FieldSubject =
   | { kind: 'tool', tool: UnitSlot }
 
 let pixelReader: OffscreenCanvasRenderingContext2D | undefined
+function reader() {
+  pixelReader ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+  pixelReader.imageSmoothingEnabled = false
+  pixelReader.clearRect(0, 0, 1, 1)
+  return pixelReader
+}
+
+// Sample the same crop and registration that will be displayed. Unlike a
+// handbook subject, this distinguishes two open-country troops of one type.
+export function inspectBody(bodies: readonly PresentedBody[], point: Point, zoom: number, eligible?: (body: Body) => boolean) {
+  const sample = { x: point.x - .5 / zoom, y: point.y - .5 / zoom, zoom }
+  for (let i = bodies.length - 1; i >= 0; i--) {
+    const { body, paint } = bodies[i]
+    if (eligible && !eligible(body)) continue
+    if (!visible(body.sprite, sample, 1, 1)) continue
+    const pixel = reader()
+    paint(pixel, sample)
+    if (pixel.getImageData(0, 0, 1, 1).data[3]) return body
+  }
+}
+
+export function covered(buildings: readonly Building[], point: Point) {
+  const pixel = reader()
+  for (const b of buildings) {
+    const x = Math.floor((point.x - b.x) * b.scale), y = Math.floor((point.y - b.y) * b.scale)
+    if (x < 0 || y < 0 || x >= b.width || y >= b.height) continue
+    pixel.drawImage(b.image, b.u + x, b.v + y, 1, 1, 0, 0, 1, 1)
+  }
+  return !!pixel.getImageData(0, 0, 1, 1).data[3]
+}
+
 type Scene = Pick<ReturnType<typeof createScene>, 'pick'>
 export function inspectLayers(x: number, y: number, scene: Scene): { subject: FieldSubject, id?: number } | undefined {
   const view = scene.pick()
@@ -40,10 +73,9 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
       u -= ridgeX
       v -= landscapeY
     }
-    pixelReader ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
-    pixelReader.clearRect(0, 0, 1, 1)
-    pixelReader.drawImage(image, u, v, 1, 1, 0, 0, 1, 1)
-    return pixelReader.getImageData(0, 0, 1, 1).data[3] !== 0
+    const pixel = reader()
+    pixel.drawImage(image, u, v, 1, 1, 0, 0, 1, 1)
+    return pixel.getImageData(0, 0, 1, 1).data[3] !== 0
   }
 
   // Covered troops remain selectable through their tint. Read the actual upload front to back.
@@ -66,7 +98,7 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
     const { instances, terrainStart, sceneryStart, siteStart, overlayStart, siteTargets } = layer
     for (let i = overlayStart - 8; i >= sceneryStart; i -= 8) {
       const feet = instances[i + 6]
-      if (feet === -depthMargin) continue
+      if (feet === backgroundDepth) continue
       const style = instances[i + 7]
       const slope = 2 * (style - Math.round(style))
       const row = depth(feet + slope * (x - instances[i] - instances[i + 4] / 2))

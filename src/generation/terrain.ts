@@ -40,7 +40,7 @@ export function landscape(level: Level, roll: Roll, bearings: readonly Point[] |
   const posts = [...buildings, ...towers, ...guards]
   const open = cells.map((_, i) => {
     const { x, y } = centers[i]
-    if (keep && Math.max(Math.abs(x - keep.x), Math.abs(y - keep.y)) <= outerBank + 38) return false
+    if (keep && Math.abs(x - keep.x) * .75 + Math.abs(y - keep.y) <= outerBank + 48) return false
     return !posts.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < 100 ** 2)
   })
 

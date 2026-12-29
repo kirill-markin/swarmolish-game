@@ -1,6 +1,8 @@
 export const materialRecipes = ['wood', 'brick', 'stone'] as const
 export type MaterialRecipe = typeof materialRecipes[number]
 
+export const materialNames = { wood: 'Wood', brick: 'Stone', stone: 'Armored' } as const
+
 declare const materialBrand: unique symbol
 export type MaterialId = number & { readonly [materialBrand]: true }
 

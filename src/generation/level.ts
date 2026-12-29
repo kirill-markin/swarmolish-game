@@ -124,7 +124,8 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
     const { x, y } = buildings[index]
     if (fort && index === fort.keep) {
       const flank = Math.sign(fort.gate.x - x) * (i === 0 ? 1 : -1)
-      return { x: x + flank * 64, y: fort.moat ? y + outerBank + 20 : fort.gate.y + 26, ...defender }
+      // Leave the bridge landing clear and post the sentries on the flanks.
+      return { x: x + flank * (fort.moat ? 92 : 64), y: fort.moat ? y + outerBank - 10 : fort.gate.y + 26, ...defender }
     }
     const side = i < buildings.length ? sides[index] : -sides[index]
     return { x: x + side * between(46, 64), y: y + between(70, 90), ...defender }

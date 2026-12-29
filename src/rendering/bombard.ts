@@ -1,12 +1,9 @@
 import type { MaterialRecipe as Material } from '../content/materials.ts'
-import type { Race } from '../content/races.ts'
-import { hellworks } from './hellworks.ts'
 import { bombard } from '../content/bombard.ts'
 import { projection } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones, towerFrames } from './damage.ts'
-import { battlement, gold, ink, light, roundTower, type Brush } from './masonry.ts'
-import { pixels } from './pixels.ts'
+import { gold, ink, light, type Brush } from './masonry.ts'
 
 export const towerY = arrowY + arrowSize
 export const shellX = towerFrames * 144
@@ -35,37 +32,6 @@ function mortar({ box, oval }: Brush) {
   oval(-1, -57, 4, 1, '#ff9226')
 }
 
-function bombardTower(material: Material) {
-  const tile = pixels(144, 152)
-  const { ctx, oval, box } = tile
-  ctx.translate(72, 115)
-  roundTower(tile, 0, -41, 18, 40, material)
-  for (let x = -7; x <= 7; x++) {
-    const top = -29 + Math.round(x / 6)
-    box(x, top, 1, 31 - Math.abs(x), ink)
-    if (Math.abs(x) < 7) box(x, top, 1, 29 - Math.abs(x), x < 3 ? '#e33539' : '#952436')
-    box(x, top + 2, 1, 2, gold)
-  }
-  oval(0, -14, 4, 4, gold)
-  oval(0, -14, 2, 2, ink)
-  for (const x of [-13, 13]) {
-    box(x - 2, -26, 5, 12, ink)
-    box(x - 1, -25, 2, 9, '#6d4650')
-    box(x - 2, -15, 5, 1, '#fed998')
-  }
-  oval(0, -38, 25, 14, ink)
-  oval(0, -40, 24, 13, '#97717a')
-  oval(0, -42, 25, 14, ink)
-  oval(0, -42, 23, 12, light)
-  oval(0, -42, 19, 10, '#634659')
-  oval(0, -41, 17, 8, '#392c46')
-  for (const x of [-20, 20]) battlement(tile, x - 4, -54, 9, 6, 8)
-  mortar(tile)
-  for (const x of [-21, -13, 13, 21]) battlement(tile, x - 4, Math.abs(x) === 21 ? -45 : -39, 9, 5, 7)
-  battlement(tile, -5, -36, 11, 5, 7)
-  return tile.canvas
-}
-
 function brokenMortar({ oval, box }: Brush) {
   oval(3, 0, 10, 6, ink)
   oval(3, -1, 9, 4, '#af5a32')
@@ -75,12 +41,10 @@ function brokenMortar({ oval, box }: Brush) {
   box(-6, 2, 5, 1, light)
 }
 
-export function paintBombard(brush: Brush, u: number, v: number, damageX: number, race: Race, material: Material) {
+export function paintBombard(brush: Brush, u: number, v: number, damageX: number, tower: OffscreenCanvas, material: Material) {
   const { ctx } = brush
-  const building = bombardTower(material)
-  const tower = race === 'demons' ? hellworks('bombard', building, material) : building
   const stone = material === 'wood' ? ['#936041', '#c68b51', '#ad7047']
-    : material === 'brick' ? ['#b75951', '#c36649', '#a65359'] : ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
+    : material === 'stone' ? ['#757e95', '#bec6d0', '#4b536b'] : ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
   ctx.drawImage(tower, u, v)
   const damaged = paintDamage(ctx, tower, u + damageX, v, [
     copy => {

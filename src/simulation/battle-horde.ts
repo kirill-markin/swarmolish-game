@@ -10,7 +10,7 @@ import {
   crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
 import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, InspectedTroop, Point, PowerImpact, Repair } from '../world.ts'
-import { crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
+import { wallTargetPoint, crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, obstruction } from '../terrain.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
@@ -37,7 +37,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let playerPavises = 0
   let shieldCharge = 0
   const { fort, roster, abilities } = level
-  const { span, thickness } = fortGeometry(fort)
+  const geometry = fortGeometry(fort)
+  const { thickness } = geometry
   const shieldWall = abilities?.has('shieldWall')
   const lastBlast = abilities?.has('lastBlast')
   const fire = !!abilities?.has('fireArrows')
@@ -333,9 +334,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const goal = point(target)
     const wall = fort?.walls[target - objectives.length]
     if (!goal || !wall) return goal
-    return wall.vertical
-      ? { x: wall.x, y: Math.max(wall.y - span / 2, Math.min(wall.y + span / 2, y)) }
-      : { x: Math.max(wall.x - span / 2, Math.min(wall.x + span / 2, x)), y: wall.y }
+    return wallTargetPoint(wall, x, y, geometry)
   }
 
   function ground(x: number, y: number, size: number): boolean {
@@ -1339,8 +1338,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       let tx = destination.x - x, ty = destination.y - y
       if (wall) {
-        if (wall.vertical) ty -= Math.max(-span / 2, Math.min(span / 2, ty))
-        else tx -= Math.max(-span / 2, Math.min(span / 2, tx))
+        const target = wallTargetPoint(wall, x, y, geometry)
+        tx = target.x - x
+        ty = target.y - y
       }
       let distance = Math.sqrt(tx * tx + ty * ty)
       const perimeter = perimeters[target]

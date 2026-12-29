@@ -7,15 +7,17 @@ import { assertCampaignReset, CampaignConflict, freshCampaign } from '../src/cam
 import { materialId } from '../src/content/materials.ts'
 import { races } from '../src/content/races.ts'
 import { unit, unitFor } from '../src/content/units.ts'
+import { crossesWall, enclose, fortGeometry, initialFortOverlap, moatGeometry, originalFortProfile } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
+import { productionPlots } from '../src/generation/settlement-ground.ts'
 import { planWorld } from '../src/generation/world-network.ts'
 import { armyFor, openingMilestones, plans, siegeRecruit } from '../src/progression.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import * as defenses from '../src/simulation/defenses.ts'
-import { siteFootprint, siteSpec } from '../src/world.ts'
+import { siteFootprint, siteSpec, towerSpec } from '../src/world.ts'
 
 const seed = 42
 const world = planWorld(seed)
@@ -52,6 +54,46 @@ function startBattle(level, { catalog }, army) {
   const input = resolveBattleInput({ ...level, ...army }, catalog, army.roster)
   return createBattleHorde(input, 1, defenses)
 }
+
+test('both diagonal bridges admit troops at the gate and stop them on the adjacent bank', () => {
+  const center = { x: 67, y: -21 }
+  for (const offset of [-36, 36]) {
+    const fort = { ...enclose(center, 0, offset, 100), moat: 'full' }
+    const moat = moatGeometry(fort, center)
+    assert.deepEqual(fort.gate, { x: center.x + offset, y: center.y + 63 })
+    assert.equal(initialFortOverlap(fort, moat, { x: fort.gate.x, y: center.y + 81 }, 5), false)
+    assert.equal(initialFortOverlap(fort, moat, { x: center.x + 2 * offset, y: center.y + 54 }, 5), true)
+    assert.equal(fort.walls.length, 19)
+    for (const wall of fort.walls) {
+      const end = { x: 2 * wall.x - center.x, y: 2 * wall.y - center.y }
+      assert.ok(crossesWall(wall, center, end, 1, fortGeometry(fort)))
+    }
+  }
+})
+
+test('a saved rectangular moat retains its walls and bridge after the isometric update', () => {
+  const level = fortified('humans')
+  const { keep, maxHp } = level.fort
+  const fort = { ...level.fort, ...enclose(level.buildings[keep], keep, 36, maxHp, originalFortProfile) }
+  const saved = reopened(record('humans'), { ...level, fort, guards: [], reserveTicks: level.towers.map(() => 0) })
+  assert.deepEqual(restoreBattleArena(saved.battleArena).fort, fort)
+})
+
+test('a mill with open ground gets four distinct, reproducible plots', () => {
+  const level = generateLevel(seed, 9, { race: 'humans', biome: races.humans.homeland })
+  const mills = level.towers.filter(tower => towerSpec(level.race, tower).plot)
+  assert.equal(mills.length, 1)
+  const { plots } = level.terrain
+  assert.equal(plots.length, 4)
+  assert.deepEqual(productionPlots(level), plots)
+  for (const [i, plot] of plots.entries()) {
+    assert.ok(Math.hypot(plot.x - mills[0].x, plot.y - mills[0].y) < 110)
+    for (const other of plots.slice(0, i)) {
+      assert.ok(Math.abs(plot.x - other.x) >= (plot.width + other.width) / 2
+        || Math.abs(plot.y - other.y) >= (plot.height + other.height) / 2)
+    }
+  }
+})
 
 test('both fortified battlefields keep their exact layout and occupants across generator changes and restart at tick zero', () => {
   for (const race of ['humans', 'demons']) {

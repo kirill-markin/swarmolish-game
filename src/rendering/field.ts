@@ -1,7 +1,7 @@
 import { biomeFor } from '../content/biomes.ts'
 import { ash, fissure } from './inferno.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
-import { fortGeometry, moatGeometry, type Moat } from '../fort.ts'
+import { fortGeometry, fortPoint, worldPoint, moatGeometry, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
 import { projection, type Level, type View } from '../world.ts'
 import { grain, paint, type Grain } from './contour.ts'
@@ -27,47 +27,62 @@ const fieldPalettes = {
   },
 }
 
-export function paintMoat({ box, ctx }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof liquidPainters.water) {
-  const row = (y: number) => Math.round(cy + y * projection)
-  const channels = moat.water.map(({ left, right, top, bottom }) => ({
-    x: cx + left, y: row(top), width: right - left, height: row(bottom) - row(top),
-  }))
-  for (const { x, y, width, height } of channels) {
-    box(x - 2, y - 2, width + 4, height + 5, '#634634')
-    box(x - 1, y - 1, width + 2, height + 3, '#ae763d')
-  }
-  const wet = (px: number, py: number) => channels.some(({ x, y, width, height }) =>
-    px >= x && px < x + width && py >= y && py < y + height)
-  for (const { x, y, width, height } of channels) {
-    const surface = ctx.createImageData(width, height)
-    for (let j = 0; j < height; j++) {
-      for (let i = 0; i < width; i++) {
-        const px = x + i, py = y + j
-        let d = 1
-        while (d < 14 && wet(px + d, py) && wet(px - d, py) && wet(px, py - d) && wet(px, py + d)) d++
-        paint(surface, i, j, liquid(px, py, d * 1.65, wet(px, py - 4) ? 1 : -4, noise))
-      }
+export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof liquidPainters.water) {
+  const { center, geometry, deck } = moat
+  const { outerBank, diagonal } = geometry
+  const halfWidth = Math.ceil(outerBank * (diagonal ? 4 / 3 : 1)) + 6
+  const halfHeight = Math.ceil(outerBank * projection) + 6
+  const x = Math.round(cx + center.x) - halfWidth, y = Math.round(cy + center.y * projection) - halfHeight
+  const surface = ctx.getImageData(x, y, 2 * halfWidth, 2 * halfHeight)
+  const { width, height } = surface
+  const wet = new Uint8Array(width * height)
+  const flip = deck.bottom - deck.top > deck.right - deck.left
+  const planks = Array.from({ length: 10 }, () => rand(2) ? 0xbc7039 : 0xa95b30)
+
+  // Sample the collision banks in fort space. Round off the outer lip where
+  // the excavated channels meet and run the water under the bridge.
+  const channels = [...moat.water, deck]
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      const p = fortPoint(center, x + i - cx, (y + j - cy) / projection, geometry)
+      if (!channels.some(b => p.x >= b.left && p.x < b.right && p.y >= b.top && p.y < b.bottom)) continue
+      const r = diagonal ? 17 : 5
+      const u = Math.max(0, Math.abs(p.x - center.x) - outerBank + r)
+      const v = Math.max(0, Math.abs(p.y - center.y) - outerBank + r)
+      if (u * u + v * v <= r * r) wet[j * width + i] = 1
     }
-    ctx.putImageData(surface, x, y)
   }
 
-  const { left, right, top, bottom } = moat.bridge
-  const x = cx + left, y = row(top) - 2, w = right - left, h = row(bottom) + 2 - y
-  box(x - 2 + castX(10), y + castY(10), w + 4, h + 2, shadowInk + '60')
-  box(x - 2, y, w + 4, h + 2, '#382734')
-  for (let dy = 0; dy < h; dy += 4) {
-    box(x, y + dy, w, 3, rand(2) ? '#bc7039' : '#a95b30')
-    box(x, y + dy, w, 1, '#f8bf60')
-    box(x + 5 + rand(16), y + dy + 1, 6, 1, '#8e442e')
-  }
-  for (const edge of [x, x + w - 3]) {
-    box(edge, y, 3, h, '#6c3928')
-    box(edge, y, 1, h, '#ffaa48')
-    for (const end of [y, y + h - 4]) {
-      box(edge - 1, end - 1, 5, 6, '#382734')
-      box(edge, end, 3, 3, '#e99a46')
-      box(edge, end, 2, 1, '#ffe597')
+  for (let j = 2; j < height - 2; j++) {
+    for (let i = 2; i < width - 2; i++) {
+      const k = j * width + i
+      if (wet[k]) {
+        let d = 1
+        while (d < 14 && wet[k - d] && wet[k + d] && wet[k - width * d] && wet[k + width * d]) d++
+        paint(surface, i, j, liquid(x + i, y + j, d * 1.65, wet[k - 4 * width] ? 1 : -4, noise))
+      } else if (wet[k + 2] || wet[k - 2] || wet[k - 2 * width] || wet[k + 2 * width]) {
+        paint(surface, i, j, wet[k + width] ? 0xb08249 : 0x644233)
+      }
+      const p = fortPoint(center, x + i - cx, (y + j - cy) / projection, geometry)
+      const across = flip ? p.y - deck.top : p.x - deck.left
+      const along = flip ? p.x - deck.left : p.y - deck.top
+      const edge = Math.min(across, (flip ? deck.bottom - deck.top : deck.right - deck.left) - across)
+      const end = Math.min(along, outerBank - geometry.innerBank - along)
+      if (edge < -1 || end < -3) continue
+      const board = (along + 3) / 5
+      const seam = board - Math.floor(board)
+      const color = edge < .5 || end < -2 ? 0x3a2831 : edge < 3 ? 0x804029
+        : edge < 5 ? 0xefad48 : seam < .2 ? 0x623326 : seam < .42 ? 0xf6be62 : planks[Math.floor(board)]
+      paint(surface, i, j, color)
     }
+  }
+  ctx.putImageData(surface, x, y)
+  for (const u of [deck.left, deck.right]) for (const v of [deck.top, deck.bottom]) {
+    const p = worldPoint(center, u, v, geometry)
+    const px = cx + p.x, py = cy + p.y * projection
+    box(px - 2, py - 5, 5, 7, '#382734')
+    box(px - 1, py - 4, 3, 5, '#ab5d2f')
+    box(px - 1, py - 4, 3, 2, '#ffe597')
   }
 }
 
@@ -167,9 +182,12 @@ export function field(level: Level, approachRadius?: number) {
   const landscape = paintLandscape(brush, level, noise, columns, distance)
   if (fort) {
     const keep = level.buildings[fort.keep]
-    const { extent } = fortGeometry(fort)
+    const { extent, diagonal } = fortGeometry(fort)
     const halfHeight = Math.round(extent * projection)
-    box(cx + keep.x - extent, cy + keep.y * projection - halfHeight, 2 * extent, 2 * halfHeight, '#7b412853')
+    for (let row = -halfHeight; row < halfHeight; row++) {
+      const half = diagonal ? Math.round((extent - Math.abs(row) / projection) * 4 / 3) : extent
+      box(cx + keep.x - half, cy + keep.y * projection + row, 2 * half, 1, '#7b412853')
+    }
     const moat = moatGeometry(fort, keep)
     if (moat) paintMoat(brush, view, moat, rand, noise, liquidPainters[battleArt.liquid])
   }

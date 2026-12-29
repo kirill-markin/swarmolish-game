@@ -81,19 +81,19 @@ export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
     column(brush, 0, 0, 16, 60)
   })
   stamp(shade.tower, .29, ({ oval }) => oval(1, 1, 23, 13, shadowInk))
-  stamp(shade.outpost, .35, ({ box }) => {
-    for (let h = 0; h <= 36; h++) box(castX(h) - 24, castY(h) - 10, 49, 21, shadowInk)
-  })
-  stamp(shade.outpost, .29, ({ box }) => box(-24, -9, 52, 23, shadowInk))
-  // The longer halls lean to the right like their side walls.
-  stamp(shade.hall, .35, ({ box }) => {
-    for (let h = 0; h <= 46; h++) {
-      for (let j = 0; j <= 22; j++) box(castX(h) - 41 + j, castY(h) + 11 - j, 58, 2, shadowInk)
+  for (const shape of [shade.outpost, shade.hall]) {
+    const radius = shape === shade.hall ? 42 : 27
+    function footprint(brush: ReturnType<typeof pixels>, x: number, y: number) {
+      for (let j = -radius / 2; j < radius / 2; j++) {
+        const half = radius - Math.abs(j) * 2
+        brush.box(x - half, y + j, half * 2 + 1, 1, shadowInk)
+      }
     }
-  })
-  stamp(shade.hall, .29, ({ box }) => {
-    for (let j = 0; j <= 24; j++) box(-43 + j, 14 - j, 62, 3, shadowInk)
-  })
+    stamp(shape, .35, brush => {
+      for (let h = 0; h <= radius; h += 2) footprint(brush, castX(h), castY(h))
+    })
+    stamp(shape, .29, brush => footprint(brush, 0, 0))
+  }
   for (const shape of [shade.wall, shade.side]) {
     const width = shape === shade.side ? 14 : span
     const base = shape === shade.side ? sideBase : wallBase

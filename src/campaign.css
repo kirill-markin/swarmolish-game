@@ -21,6 +21,13 @@
 #lands { position: absolute; isolation: isolate; }
 #lands canvas, #plane > svg { position: absolute; pointer-events: none; }
 #lands .atlas-sketch, #lands .atlas-regional, #plane:not(.close) .world-buildings { image-rendering: auto; }
+#lands .atlas-sketch.overview { z-index: 1; }
+#lands > div { position: absolute; opacity: 0; }
+#lands > div.ready { opacity: 1; }
+#lands > div canvas { transform-origin: 0 0; }
+@media (prefers-reduced-motion: no-preference) {
+  #lands > div { transition: opacity .22s ease-in-out; }
+}
 #plane > svg {
   width: 1px;
   height: 1px;
@@ -187,7 +194,7 @@
   #scout { bottom: var(--edge); max-width: 36vw; padding: 6px; font-size: 16px; }
 }
 
-#lands .atlas-sketch.capital { mask-image: radial-gradient(ellipse closest-side, black 80%, transparent); }
+#lands .atlas-sketch.capital { z-index: 2; mask-image: radial-gradient(ellipse closest-side, black 80%, transparent); }
 #battle-layer {
   position: absolute;
   pointer-events: none;

@@ -12,9 +12,11 @@ import { marker } from './rendering/atlas-settlements.ts'
 import { campaignRoutes } from './rendering/campaign.ts'
 import { settlementArt } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
-import { projection, type Level, type View } from './world.ts'
+import { projection, type Level, type Point, type View } from './world.ts'
 import { nearEnemy } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
+import { inspectScene, type FrozenSnapshot } from './rendering/inspection.ts'
+import type { createScene } from './rendering/scene.ts'
 import { inspectLayers } from './input/inspect-field.ts'
 import { createBattlefield } from './world-battles.ts'
 import { bindDebug, type DebugActions } from './debug.ts'
@@ -56,7 +58,7 @@ const ground = document.querySelector<HTMLCanvasElement>('#ground')!
 const actors = document.querySelector<HTMLCanvasElement>('#actors')!
 
 export type WorldMap = ReturnType<typeof bindCampaign>
-export type InspectionRenderer = { frame: (time: number) => void, leave: () => void }
+export type InspectionRenderer = ReturnType<typeof inspectScene>
 
 export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
@@ -152,6 +154,12 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     field.before(art.canvas)
   }
 
+  function staticCoverage(point: Point) {
+    for (const art of buildings.values()) if (art.covers(point)) return true
+    return false
+  }
+
+  let origin = { x: 0, y: 0 }
   let inReach = false
   let outer: { site: Location, frame: View, district: Pick<View, 'cx' | 'cy'> } | undefined
   let sampled: typeof tiles.depth | undefined
@@ -161,8 +169,9 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     active = site
     const art = buildings.get(site.id)
     if (art) art.canvas.hidden = field.hidden === false
-    field.style.left = site.x - frame.cx + 'px'
-    field.style.top = Math.round(site.y * projection) - frame.cy + 'px'
+    origin = { x: site.x - frame.cx, y: Math.round(site.y * projection) - frame.cy }
+    field.style.left = origin.x + 'px'
+    field.style.top = origin.y + 'px'
     field.style.width = frame.w + 'px'
     field.style.height = frame.h + 'px'
     const extended = frame.cx !== district.cx || frame.cy !== district.cy || frame.w !== 2 * district.cx || frame.h !== 2 * district.cy
@@ -171,6 +180,14 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     field.classList.toggle('extended', extended)
     ground.style.maskSize = 2 * district.cx + 'px ' + 2 * district.cy + 'px'
     ground.style.maskPosition = frame.cx - district.cx + 'px ' + (frame.cy - district.cy) + 'px'
+  }
+
+  function projectInspection({ x, y, zoom }: AtlasView) {
+    // Keep fractional motion in a small transform even at the edges of the world.
+    const west = Math.floor(x), north = Math.floor(y)
+    plane.style.setProperty('--west', west + 'px')
+    plane.style.setProperty('--north', north + 'px')
+    plane.style.transform = `scale(${zoom}) translate(${west - x}px,${north - y}px)`
   }
 
   function draw(next: AtlasView) {
@@ -182,6 +199,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       if (entering) {
         clearTimeout(refine)
         tiles.pause()
+        renderer.enter()
         camera.setInspection(true)
         campaign.classList.add('inspecting')
         const resumeCountry = strays.freeze(performance.now())
@@ -192,7 +210,10 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
         }
       }
       paint()
-      if (entering) tiles.resume()
+      if (entering) {
+        tiles.resume()
+        renderer.frame(performance.now())
+      }
       return
     }
     const leaving = !!thaw
@@ -200,6 +221,8 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       tiles.pause()
       camera.setInspection(false)
       renderer!.leave()
+      plane.style.removeProperty('--west')
+      plane.style.removeProperty('--north')
       thaw()
       thaw = undefined
       campaign.classList.remove('inspecting')
@@ -210,6 +233,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     plane.classList.toggle('regional', zoom < .075)
     const previous = detailed
     detailed = atDrawingScale(zoom)
+    if (previous && !detailed) renderer?.release()
     campaign.classList.toggle('drawing', detailed)
     field.hidden = !detailed
     strays.move(detailed)
@@ -304,6 +328,9 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
 
   return {
     camera: camera.inspectionCamera,
+    inspect: (scene: ReturnType<typeof createScene>, snapshot: FrozenSnapshot) =>
+      inspectScene(scene, camera.inspectionCamera, surface, () => origin, tiles, projectInspection, snapshot, staticCoverage),
+    skipBattle() { renderer?.skipBattle() },
     enableInspection(next: InspectionRenderer) { renderer = next },
     get inspection() { return thaw ? renderer : undefined },
     jump: (site: Location) => camera.jump(focus(site)),

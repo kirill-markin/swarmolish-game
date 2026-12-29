@@ -1202,6 +1202,18 @@ function frameAlpha(time: number): number {
   return Math.min(1, Math.max(0, (time - received) / stepMs))
 }
 
+function drawSnapshot(time: number) {
+  const snapshot = current
+  if (!snapshot) return
+  const troops = map?.strays.troops
+  const alpha = frameAlpha(time)
+  const country = troops?.length ? { origin: site, race: army.playerRace, troops } : undefined
+  return scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {
+    idleSince, outer: map?.approachColumns, screen: campaign.hidden ? undefined : screenView, country,
+    neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince),
+  })
+}
+
 function render(time: number) {
   if (map?.inspection) {
     map.inspection.frame(time)
@@ -1229,20 +1241,14 @@ function render(time: number) {
   }
   if (current && (campaign.hidden || map?.visible || scene.needsGroundFrame())) {
     if (current.district !== undefined) map!.showBattles(site.id, current.neighbors)
-    const alpha = frameAlpha(time)
-    const country = troops?.length ? { origin: site, race: army.playerRace, troops } : undefined
-    const snapshot = current
-    scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {
-      idleSince, outer: map?.approachColumns, screen: campaign.hidden ? undefined : screenView, country,
-      neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince),
-    })
+    drawSnapshot(time)
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')
       if (current.awaitingRaid && !raidReady) requestAnimationFrame(prepareRaid)
       if (campaign.hidden) requestAnimationFrame(openWorld)
     }
-  }
+  } else map?.skipBattle()
   // A battle that is still opening comes first.
   warmUp?.frame(time, !requested && (drawn || !campaign.hidden) && focused)
   requestAnimationFrame(render)
@@ -1263,6 +1269,11 @@ function openWorld() {
     const initial = screenView
     sizeField()
     atlas.strays.equip(army.playerRace)
+    atlas.enableInspection(atlas.inspect(scene, time => {
+      // A new primary can arrive between the last paint and the first frozen pan.
+      if (sized !== level) sizeField()
+      return drawSnapshot(time)
+    }))
     atlas.show(site, initial, view, earlyWheels.splice(0))
     startRaid()
     connectWorld()

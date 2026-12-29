@@ -141,6 +141,17 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   width: 0;
   height: 0;
 }
+.inspecting #plane > :not(#lands, .world-buildings),
+#atlas:has(.isolated) .world-buildings { display: none; }
+.inspecting .world-buildings {
+  margin-left: calc(0px - var(--west));
+  margin-top: calc(0px - var(--north));
+}
+.inspection { position: absolute; inset: 0; pointer-events: none; }
+.inspecting #lands .atlas-sketch {
+  left: calc(0px - var(--west));
+  top: calc(0px - var(--north));
+}
 #lands { position: absolute; isolation: isolate; }
 #lands canvas, #plane > svg { position: absolute; pointer-events: none; }
 #lands .atlas-sketch, #lands .atlas-regional { image-rendering: auto; }

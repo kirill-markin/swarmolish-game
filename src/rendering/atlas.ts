@@ -244,8 +244,8 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     canvas.height = data.height
     const step = tileStep(tile.size)
     // Layout rounds lengths to fractions of a CSS pixel. Offset the apron in texture pixels.
-    canvas.style.left = tile.left + 'px'
-    canvas.style.top = tile.top + 'px'
+    canvas.style.left = `calc(${tile.left}px - var(--west, 0px))`
+    canvas.style.top = `calc(${tile.top}px - var(--north, 0px))`
     canvas.style.transform = 'scale(' + step + ') translate(' + -worldTileApron + 'px,' + -worldTileApron + 'px)'
     if (tile.size > atlasTileSize) canvas.classList.add('atlas-regional')
     canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)

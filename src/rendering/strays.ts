@@ -49,6 +49,12 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
     if (world) probe()
     else pending.push(probe)
   })
+  function cancelSpawns() {
+    generation++
+    pending = []
+    stroke.stop()
+  }
+
   function erase(point: Point) {
     for (const troop of troops) {
       if (Math.hypot(point.x - troop.x, point.y - troop.y) <= eraserRadius) troop.erased ??= performance.now()
@@ -135,9 +141,7 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
     move(next: AtlasView, active: boolean) {
       view = next
       if (playing && !active) {
-        generation++
-        pending = []
-        stroke.stop()
+        cancelSpawns()
         for (const troop of troops) troop.erased ??= performance.now()
       }
       playing = active
@@ -147,6 +151,6 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
       stroke.setEraser(tool === 'eraser' ? erase : undefined)
       stroke.sample(point)
     },
-    stop: stroke.stop, draw,
+    stop: stroke.stop, cancelSpawns, draw,
   }
 }

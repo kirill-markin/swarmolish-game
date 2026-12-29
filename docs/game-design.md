@@ -52,8 +52,10 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 
 ## Battle guidance
 
-- First teach one gesture: draw a line. Loop a short demonstration and keep it on screen through fights and levels, ahead of tactical hints, until the player draws a [long enough line](../src/lesson.ts). Clicking or holding still does not finish the lesson. Remember completion for the campaign.
-- After the lesson, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
+- **Settings → Advanced → Onboardings** lists [six ordered lessons](../src/onboarding.ts). Show the first enabled hint and unlock its controls. Finishing a lesson or switching it off skips it on subsequent loads. Full reset turns all lessons on. Older campaigns get credit for a recorded line, capture and purchase.
+- Loop the drawing demonstration until a [long enough stroke](../src/lesson.ts) on open ground. Holding still can win the first settlement. In that case, record the capture and let the player draw a practice line without summoning more troops.
+- After drawing and capturing, teach zoom, then movement. Pause new summons after the first capture until the player buys an upgrade or skips that lesson. Only a deliberate change to another troop finishes unit switching.
+- After onboarding, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
 - Match the symbols on outposts to hints and the gear menu. A helmet marks training, deployment and the barracks attack boost. A green cross marks healing, a hammer marks a repair and double chevrons mark an active arsenal charge. Bombard towers show minimum and maximum range rings.
 - Open the paused handbook with the **i** button on the selected tool, a troop in **Army**, or a learned spell. On desktop, right-click a tool, troop icon, learned spell, visible soldier or building. Troop cards show direct damage by body class or material before shields, overkill and situational effects. Inspecting a soldier shows their current HP and, for fliers, whether they are airborne. Defender damage uses the local troop’s stats. Spell cards show the active time or the cooldown remaining.
 - Keep counts in the gear menu. Track bombard towers separately and group mills with houses. Each deployed reserve counts toward the remaining defenders until defeated.
@@ -66,7 +68,7 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 
 ## Endless progression between sessions
 
-- Begin with Imps ready at the capital. The gear menu allows switching to Humans until the first purchase. Roads suggest routes. Players can draw at any settlement, including before capturing the capital.
+- Begin with Imps ready at the capital. The gear menu allows switching to Humans until the first purchase. Roads suggest routes. With onboarding off, players can draw at any settlement, including before capturing the capital.
 - Claim territory immediately when the last building and defender fall. Keep the camera in place. Award two points at the capital and one elsewhere, once per settlement.
 - The fifth capture grants the faction’s engineer for free. This gift leaves faction choice open if the player has made no purchases.
 - Each node or training rank in the [faction plans](../src/progression.ts) costs one point. One rank unlocks its children. **Buy** applies the selection. Unspent points carry forward and closing Upgrades discards pending selections.

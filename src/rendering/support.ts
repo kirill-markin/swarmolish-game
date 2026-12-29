@@ -2,18 +2,24 @@ import { reserveTrainingTicks } from '../content/buildings.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import { canAttack } from '../content/units.ts'
 import { repairInterval, supportingTower } from '../simulation/support.ts'
-import { towerSpec, type GameSnapshot, type Level, type Point } from '../world.ts'
+import { towerSpec, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { drawResidents, type DrawResident } from './residents.ts'
 import { arrival, meterTile, type Badge } from './sheet.ts'
 
 type Defender = Point & { creature: SettlementUnit, buff?: Badge }
 type Site = Point & { index: number, barTop: number }
 
 export function drawSupport(
-  battlefield: Level, { guards, hp, tick, repairs, heals, training }: GameSnapshot,
+  battlefield: Level, now: GameSnapshot,
   sites: readonly Site[], towers: readonly Site[], defenders: readonly Defender[], reducedMotion: boolean,
   sprite: (x: number, y: number, u: number, v: number, w: number, h: number) => void,
   emblem: (x: number, y: number, kind: Badge) => void,
+  view: View, old: GameSnapshot, alpha: number, resident: DrawResident,
 ) {
+  drawResidents(view, old, now, alpha, reducedMotion, resident)
+  if (!towers.length) return
+  const { guards, hp, tick, repairs, heals, training } = now
+
   function flight(from: Point, to: Point, kind: Badge, age: number) {
     if (age >= 24) return
     const t = age / 24

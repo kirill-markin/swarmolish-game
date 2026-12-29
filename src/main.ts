@@ -684,14 +684,14 @@ async function loadPortraits(faction: Race): Promise<Portraits> {
 async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Calm) {
   const { id, race: defender, biome } = kingdom.capital
   const openingArena = next === battles.get(id) || (activeBattle?.siteId === id && next === activeBattle.arena)
-  const starter = openingArena && !equipped.length
-  const openingScenery = starter && isClearing(next) && next.race === defender && !needsDefenses(next)
+  const starter = openingArena && isClearing(next) && !equipped.length
+  const openingScenery = starter && next.race === defender && !needsDefenses(next)
     && obstacleRow(next.biome) === obstacleRow(biome)
   const scenery = loadSheet(openingScenery ? 'first' : next.race)
   const attacker = loadUnits(faction, starter)
   const units = Promise.all([
     attacker,
-    next.guards.length && !isClearing(next) && next.race !== faction ? loadUnits(next.race, false) : undefined,
+    needsDefenses(next) && next.race !== faction ? loadUnits(next.race, false) : undefined,
   ]).then(([player, enemy]) => enemy ? [player, enemy] : [player])
   const portraits = starter ? attacker.then(({ bitmap }): Portraits => ({
     race: faction, bitmap, starter: true,

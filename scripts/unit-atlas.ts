@@ -6,10 +6,11 @@ import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
 import { idleScales } from './idle-scales.ts'
 import { checkUnitDensity } from './art-density.ts'
+import { residentArt, residentCell } from './resident-art.ts'
 import { runSteps } from './run-steps.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
-import { closeScale, poseHeight, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews } from '../src/rendering/unit-sheet.ts'
+import { closeScale, poseHeight, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, type FieldArt } from '../src/rendering/unit-sheet.ts'
 
 const cell = 160
 const columns = 24
@@ -117,8 +118,17 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
   }
   const { canvas, ctx } = pixels(unitPageWidth, unitPageHeight)
   const figures = pixels(order.length * 112, 112)
+  async function publish(art: FieldArt, bake: (scale: number) => Promise<OffscreenCanvas>) {
+    const { u, v } = unitFrame(art, 0, 0)
+    ctx.drawImage(await bake(1), u, v)
+    const name = race + '-' + art + '-close'
+    const close = packClose(await bake(closeScale), art, closeScale)
+    await save(name, close.canvas)
+    await writeFile(new URL(`../src/generated/${name}.json`, import.meta.url), JSON.stringify(close.layout))
+  }
+
   for (const { art } of order) {
-    const { u, v, width } = unitFrame(art, 0, 0)
+    const { width } = unitFrame(art, 0, 0)
     const row = figureColumn[art]
     const large = largeCells[art]
     const side = large ?? cell
@@ -153,14 +163,25 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
       paintUnitShadows(page.canvas, art, resolution)
       return page.canvas
     }
-    ctx.drawImage(await bake(1), u, v)
-    const name = race + '-' + art + '-close'
-    const close = packClose(await bake(closeScale), art, closeScale)
-    await save(name, close.canvas)
-    await writeFile(new URL(`../src/generated/${name}.json`, import.meta.url), JSON.stringify(close.layout))
+    await publish(art, bake)
     const figure = await strip(actions, 112, columns)
     figures.ctx.drawImage(figure, 0, 0, 112, 112, row * 112, 6, 112, 112)
   }
+  const residents = residentArt(race)
+  const { width, height } = residents
+  const { data } = residents.getContext('2d')!.getImageData(0, 0, width, height)
+  const original = sharp(data, { raw: { width, height, channels: 4 } })
+  await publish('civilian', async resolution => {
+    const size = unitFrame('civilian', 0, 0).width * resolution
+    const page = pixels(size * unitViews, sheetHeight('civilian') * resolution)
+    for (let frame = 0; frame < unitFrames; frame++) {
+      checkUnitDensity(race, 'civilian', frame < 8 ? null : frame + 1, residentCell, size)
+      const row = original.clone().extract({ left: 0, top: frame * residentCell, width, height: residentCell })
+      page.ctx.drawImage(await strip(row, size, unitViews), 0, frame * size)
+    }
+    paintUnitShadows(page.canvas, 'civilian', resolution)
+    return page.canvas
+  })
   await save(race + '-figures', figures.canvas)
   return canvas
 }

@@ -834,6 +834,40 @@ test('a blocked producer waits for space while its neighbor trains successive wa
   }
 })
 
+test('a neighboring army entering a recruit exit blocks deployment in either district order', () => {
+  const town = barracks()
+  const { radius } = town.guards[0].creature.body
+  const door = recruitDoor(town.race, town.towers[0], radius)
+  const contact = radius + unitCatalogs.humans.bySlot.get(unit.greatsword).body.radius
+  const home = { id: 1, x: 120, y: -70 }, east = { id: 2, x: home.x + 300, y: home.y + door.y }
+  for (const sites of [[home, east], [east, home]]) {
+    const encounters = new Map()
+    const region = defenses.battleRegion(encounters, ({ level }) => createHorde(level, 1),
+      { tick: 1, changes: new Map(), ready: {} })
+    const city = region.update({ sites: [home], sessionId: 1, add: [{ id: home.id, level: town }] })
+    const point = { x: -75, y: 0 }
+    assert.ok(city.spawn(point))
+    city.erase(point)
+    const duration = city.snapshot().training[0]
+    for (let i = 1; i < duration; i++) region.advance()
+    region.update({ sites, sessionId: 1, add: [{ id: east.id, level: barracks() }] })
+    const other = encounters.get(east.id)
+    const x = home.x + door.x - east.x
+    assert.ok(other.arrive(x - contact, 0, { slot: unit.greatsword, flying: false }))
+    region.advance()
+    const [px, py] = other.snapshot().data
+    assert.ok(Math.hypot(px - x, py) < contact)
+    assert.equal(city.snapshot().training[0], -1)
+    assert.equal(city.snapshot().guards[0].hp, 0)
+    other.erase({ x: px, y: py })
+    region.advance()
+    const deployed = city.snapshot()
+    assert.equal(deployed.guards[0].spawnedAt, duration + 1)
+    assert.equal(deployed.guards.length, 1)
+    assert.equal(deployed.training[0], duration)
+  }
+})
+
 test('recruits return to separate posts when pursuit starts before or at the second deployment', () => {
   const level = barracks()
   const [home] = level.guards

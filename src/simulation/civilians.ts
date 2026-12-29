@@ -20,7 +20,7 @@ const reach = size + 5
 
 type Troops = { grid: Pick<ReturnType<typeof createGrid>, 'within'>, units: Float32Array, count: number }
 type Military = Troops & { defenders?: Troops, bounds: Pick<BattleInput, 'width' | 'height'> }
-type District = Point & { military: Military }
+export type District = Point & { military: Military }
 type Junction = Point & { exits: Junction[] }
 type Resident = { -readonly [K in keyof CivilianSnapshot]: CivilianSnapshot[K] } & {
   home: Point

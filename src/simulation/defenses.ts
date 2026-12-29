@@ -87,7 +87,6 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
     }
     if (wartime) {
       barriers.updateGates(true)
-      state.deploy(tick, units)
     } else if (changedAt !== undefined && (tick - changedAt) % repairInterval === 0) {
       for (let i = 0; i < hp.length; i++) hp[i] = recover(hp[i], buildings[i].maxHp)
       for (let i = 0; i < wallHp.length; i++) wallHp[i] = recover(wallHp[i], sections[i].maxHp)

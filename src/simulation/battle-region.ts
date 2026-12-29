@@ -101,7 +101,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
 
   function detach(battle: Horde) {
     battle.barriers?.connect([])
-    battle.connectCivilians?.([])
+    battle.connectNeighbors([])
   }
 
   function disconnect() {
@@ -143,7 +143,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     const neighbors = active.toSorted((a, b) => a.id - b.id)
     for (const district of active) {
       // Troops can cross even when neither district has walls.
-      district.battle.connectCivilians?.(active.flatMap(other => {
+      district.battle.connectNeighbors(active.flatMap(other => {
         if (other === district) return []
         return [{ military: other.battle.military, x: other.x - district.x, y: other.y - district.y }]
       }))
@@ -173,7 +173,8 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       battle.advanceMilitary()
       if (!wasCleared && battle.cleared) won.add(id)
     }
-    // Finish movement everywhere before residents check nearby armies for safe repairs.
+    // Check doors after movement everywhere, then let residents yield to new recruits.
+    for (const { battle } of active) battle.deploy()
     for (const { battle } of active) battle.advanceCivilians()
     if (active.length < 2 || active.every(d => d.battle.cleared)) return
     const idle = idleTargets()

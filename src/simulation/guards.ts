@@ -4,6 +4,7 @@ import { distanceToSegmentSquared } from '../terrain.ts'
 import { marchAngle } from '../facing.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
+import type { District } from './civilians.ts'
 import { createGrid } from './grid.ts'
 import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, turns, withinPost, type ActionRange, type ActionRoute, type Landing, type PostBounds, type navigation } from './navigation.ts'
@@ -100,7 +101,6 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
   }
 
-  // Only battles near civilians need a second grid for the fixed defender slots.
   function indexGuards() {
     const units = new Float32Array(2 * guards.length)
     const largest = Math.max(radius, ...settlement.map(s => s.body.radius))
@@ -166,7 +166,19 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
   }
 
-  function deploy(tick: number, units: Float32Array) {
+  function occupiedByNeighbor(neighbors: readonly District[], door: Point, size: number) {
+    for (const { military, x, y } of neighbors) {
+      const dx = door.x - x, dy = door.y - y
+      const { width, height } = military.bounds
+      if (Math.abs(dx) > width / 2 + size || Math.abs(dy) > height / 2 + size) continue
+      if (military.count && military.grid.within(military.units, dx, dy, size, 'placement').length) return true
+      const defenders = military.defenders
+      if (defenders && defenders.grid.within(defenders.units, dx, dy, size, 'placement').length) return true
+    }
+    return false
+  }
+
+  function deploy(tick: number, units: Float32Array, neighbors: readonly District[]) {
     for (const [tower, site] of reserves) {
       if (!site.ready || tick < site.ready || !hp[level.buildings.length + tower]) continue
       const index = site.slots.find(i => !guards[i].hp)
@@ -175,7 +187,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       const g = guards[index]
       const home = level.guards[index]
       const { body, powers } = settlement[index]
-      if (!clearOfEnemies(door.x, door.y, body.radius, g) || grid.blocker(units, door.x, door.y, -1, body.radius) >= 0) continue
+      if (!clearOfEnemies(door.x, door.y, body.radius, g) || grid.blocker(units, door.x, door.y, -1, body.radius) >= 0
+        || occupiedByNeighbor(neighbors, door, body.radius)) continue
       const target = level.sites.length + index
       if (g.spawnedAt) {
         releaseTarget(target)

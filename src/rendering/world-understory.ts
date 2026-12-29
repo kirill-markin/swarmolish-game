@@ -49,6 +49,8 @@ export function paintTrees(image: ImageData, trees: Tree[], sheet: ImageData | u
   }
 }
 
+export const verge = 4
+
 // A patch belongs to a world cell, even where it straddles the edge of a tile.
 export function paintDetails(image: ImageData, cover: Uint8Array, left: number, top: number, step: number, seed: number, noise: Grain) {
   const { width, height } = image
@@ -61,11 +63,13 @@ export function paintDetails(image: ImageData, cover: Uint8Array, left: number, 
       const x = Math.floor((col * 14 + s % 14 - left) / step)
       const y = Math.floor((row * 14 + (s >>> 7) % 14 - top) / step)
       if (x < -6 || y < -4 || x >= width + 6 || y >= height + 6) continue
-      const ground = cover[Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))]
+      const material = cover[Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))]
+      const roadside = material & verge
+      const ground = material & ~verge
       if (!ground || step > 1 && s % 3) continue
       const density = noise((left + x * step) / 52, (top + y * step) / 34)
-      if (ground === 2 || ground === 3) {
-        if (density < .17 || (s >>> 15) % 4) continue
+      if (ground === 2 || ground === 3 || roadside && s % 3 === 1) {
+        if (!roadside && (density < .17 || (s >>> 15) % 4)) continue
         const dark = ground === 2 ? 0x6a3640 : 0x746044
         const lit = ground === 2 ? 0xb1624c : 0xc3a574
         const count = 1 + (s >>> 6) % 3
@@ -78,7 +82,7 @@ export function paintDetails(image: ImageData, cover: Uint8Array, left: number, 
           dot(a, b - 1, lit)
         }
       } else {
-        if (density < .03 || s % 3 === 1) continue
+        if (!roadside && (density < .03 || s % 3 === 1)) continue
         for (let i = -1; i <= 1; i++) {
           const a = x + i * (2 + (s >>> 9) % 3), b = y + ((s >>> (16 + 2 * i)) & 3)
           dot(a, b + 1, 0x629136)

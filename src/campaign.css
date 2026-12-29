@@ -137,11 +137,16 @@
   font-size: .9em;
   pointer-events: none;
   left: 50%;
+  bottom: var(--edge);
   translate: -50% 0;
 }
-.map-tools { right: var(--edge); }
-.map-tools, #scout { bottom: var(--edge); }
-.map-tools { display: flex; gap: 10px; }
+.map-tools {
+  right: var(--edge);
+  bottom: calc(var(--bar-bottom) + var(--slot) + 60px);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+}
 .map-tools button { width: 48px; height: 48px; font-size: 34px; }
 #home { position: relative; }
 #home svg { width: 24px; }
@@ -167,11 +172,14 @@
   75%, to { opacity: 0; scale: 1.42; }
 }
 @media (max-width: 850px) {
-  #scout { bottom: calc(var(--edge) + 58px); }
   .map-tools button { width: 44px; height: 44px; }
 }
+@media (max-height: 480px) {
+  .map-tools { bottom: 30%; gap: 4px; }
+  .map-tools button { width: 34px; height: 34px; }
+}
 @media (max-height: 440px) {
-  #scout { bottom: var(--edge); max-width: 36vw; padding: 6px; font-size: 16px; }
+  #scout { max-width: 36vw; padding: 6px; font-size: 16px; }
 }
 
 #lands .atlas-sketch.capital { z-index: 2; mask-image: radial-gradient(ellipse closest-side, black 80%, transparent); }
@@ -192,11 +200,6 @@
 #strays, #atlas #game { position: absolute; inset: 0; }
 #strays { pointer-events: none; }
 #atlas.dragging #game { cursor: grabbing; }
-.drawing .map-tools { flex-direction: column-reverse; bottom: calc(var(--bar-bottom) + var(--slot) + 60px); }
-@media (max-height: 480px) {
-  .drawing .map-tools { bottom: 30%; gap: 4px; }
-  .drawing .map-tools button { width: 34px; height: 34px; }
-}
 
 #upgrade-notice:not([hidden]) {
   position: fixed;

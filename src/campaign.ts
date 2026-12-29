@@ -3,14 +3,14 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import { worldHeight, worldWidth } from './generation/world-grid.ts'
-import { atlasWindow, battleView, districtView, bindAtlas, fitAtlas, playScale, type AtlasView, type CameraControls } from './input/atlas.ts'
+import { atlasWindow, battleView, districtView, bindAtlas, fitAtlas, openingLimits, playScale, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { atlasTileLevel, districtStep } from './rendering/atlas-tiles.ts'
 import { marker } from './rendering/atlas-settlements.ts'
 import { campaignRoutes } from './rendering/campaign.ts'
 import { settlementArt } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
-import { projection, pursuitRadius, type View } from './world.ts'
+import { projection, pursuitRadius, type Level, type View } from './world.ts'
 import { nearEnemy } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
 import './campaign.css'
@@ -57,7 +57,7 @@ const actors = document.querySelector<HTMLCanvasElement>('#actors')!
 
 export type WorldMap = ReturnType<typeof bindCampaign>
 
-export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Location>, color: PlayerColor,
+export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: 'zoom' | 'pan') => void) {
   let world: Kingdom | undefined
@@ -264,9 +264,12 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   function focus(site: Location) {
     return { x: site.x, y: site.y * projection, zoom: Math.max(1.25, playScale(innerWidth, innerHeight) * 1.15) }
   }
-  const camera = bindAtlas(surface, draw, () => camera.fly(focus(last)), stop, () => ({
-    min: overview().zoom, max: Math.max(3.5, innerWidth / 792), bounds,
-  }), onInput)
+  let confined = false
+  function limits(): CameraLimits {
+    const max = Math.max(3.5, innerWidth / 792)
+    return confined ? openingLimits(last, getLevel(), innerWidth, innerHeight, max) : { min: overview().zoom, max, bounds }
+  }
+  const camera = bindAtlas(surface, draw, () => camera.fly(limits().start ?? focus(last)), stop, limits, onInput)
   function territory(site: Location) {
     last = site
     targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
@@ -286,8 +289,9 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
         clearTimeout(hideNotice)
         notice.hidden = true
       }
+      confined = next.confined
       camera.setControls(next)
-      settlements.inert = !next.pan || !next.zoom
+      settlements.inert = confined || !next.pan || !next.zoom
       if (!next.zoom && active && view.zoom < playScale(innerWidth, innerHeight)) camera.jump(focus(active))
     },
     get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach) },

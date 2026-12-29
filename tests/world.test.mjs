@@ -18,7 +18,7 @@ import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-g
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { battleView, districtView, playScale, zoomAt } from '../src/input/atlas.ts'
+import { atlasWindow, battleView, constrainView, districtView, openingLimits, playScale, zoomAt } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
@@ -247,6 +247,29 @@ test('wheel zoom and a moving pinch keep the same settlement under the gesture',
     view = zoomAt(view, from, to, factor)
     assert.equal(view.zoom, zoom)
     assert.deepEqual({ x: view.x + to.x / zoom, y: view.y + to.y / zoom }, settlement)
+  }
+})
+
+test('zooming and panning before capture keep the screen inside the opening view', () => {
+  const site = plan.capital
+  const level = worldDistrict(world, site)
+  for (const [width, height] of [[390, 844], [1440, 900], [3440, 1040]]) {
+    const limits = openingLimits(site, level, width, height, Math.max(3.5, width / 792))
+    const { start, max } = limits
+    const frame = { left: -width / 2, right: width / 2, top: -height / 2, bottom: height / 2 }
+    const opening = atlasWindow(start, frame)
+    const move = view => constrainView(view, limits, width, height)
+    for (const x of [-1e4, 1e4]) for (const y of [-1e4, 1e4]) {
+      const near = move({ x, y, zoom: max * 2 })
+      assert.equal(near.zoom, max)
+      assert.ok((near.x - start.x) * x > 0 && (near.y - start.y) * y > 0)
+      assert.ok(Math.abs(near.x - site.x) <= level.width / 2)
+      assert.ok(Math.abs(near.y - site.y * projection) <= level.height * projection / 2)
+      const visible = atlasWindow(near, frame)
+      assert.ok(visible.left >= opening.left - 1e-8 && visible.right <= opening.right + 1e-8)
+      assert.ok(visible.top >= opening.top - 1e-8 && visible.bottom <= opening.bottom + 1e-8)
+      assert.deepEqual(move({ ...near, zoom: .01 }), start)
+    }
   }
 })
 

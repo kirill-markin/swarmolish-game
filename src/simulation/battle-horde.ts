@@ -15,7 +15,7 @@ import { distanceToSegmentSquared, obstruction } from '../terrain.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
 import type { SpawnPoint } from './stroke.ts'
-import { idlePace, idleWalk } from './idle.ts'
+import { idleStep, idleWalk } from './idle.ts'
 import { createGrid } from './grid.ts'
 import type { AllyFilter, GuardActions } from './guards.ts'
 import { isClearing, needsDefenses } from './worker-protocol.ts'
@@ -1342,17 +1342,16 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       idlePosts.set(id, home)
     }
     const goal = idleWalk(home, id, tick)
-    const dx = goal.x - x, dy = goal.y - y
-    const distance = Math.hypot(dx, dy)
-    if (distance < 1) return false
-    const pace = idlePace / distance
-    const nx = Math.fround(x + dx * pace), ny = Math.fround(y + dy * pace)
+    const step = idleStep(x, y, goal, 1)
+    if (!step) return false
+    const nx = Math.fround(step.x), ny = Math.fround(step.y)
     if (!clearOfEnemies(nx, ny, size, null) || grid.blocker(units, nx, ny, i, size) >= 0) return false
+    const dx = goal.x - x, dy = goal.y - y
     const neighbor = grid.blocker(units, nx, ny, i, size + 4)
     if (neighbor >= 0 && dx * (units[neighbor] - x) + dy * (units[neighbor + 1] - y) > 0) return false
     grid.move(units, i, nx, ny)
     units[i + 2] = Math.atan2(dy, dx)
-    units[i + 3] = (Math.max(0, units[i + 3]) + idlePace) % 12
+    units[i + 3] = (Math.max(0, units[i + 3]) + step.length) % 12
     return true
   }
 

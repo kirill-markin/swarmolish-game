@@ -13,6 +13,7 @@ import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { idleWalk } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
 
@@ -273,6 +274,33 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   worker.postMessage({ type: 'select', tool: humans.opening.frontline })
   const reinforced = await frame({ type: 'down', x: -1100, y: 0 })
   assert.equal(reinforced.count, switched.count + 1)
+})
+
+test('crowded Peasants hold their facing when an idle walk is blocked', () => {
+  const level = { ...firstBattle(42), number: 2 }
+  const battle = createHorde(level, 1)
+  let previous = battle.snapshot()
+  const blockedUntil = level.guards.map(() => 0)
+  let resumed = false
+  for (let tick = 1; tick <= 180; tick++) {
+    battle.advance()
+    const current = battle.snapshot()
+    for (const [k, g] of current.guards.entries()) {
+      const last = previous.guards[k]
+      const goal = idleWalk(level.guards[k], k + 1, tick)
+      const dx = goal.x - last.x, dy = goal.y - last.y
+      if (g.runPhase < 0) {
+        assert.equal(g.facing, last.facing)
+        if (Math.hypot(dx, dy) > 1) blockedUntil[k] = goal.until
+      } else {
+        assert.ok(tick >= blockedUntil[k])
+        if (blockedUntil[k]) resumed = true
+        assert.ok(Math.cos(g.facing - Math.atan2(dy, dx)) > .999, `Peasant ${k} sidestepped at tick ${tick}`)
+      }
+    }
+    previous = current
+  }
+  assert.ok(resumed)
 })
 
 test('the clearing stays live through drawing and erasing, then the raid needs reinforcements', { timeout: 8000 }, async t => {

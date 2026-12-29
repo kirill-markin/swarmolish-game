@@ -7,8 +7,8 @@ import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, tur
 import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
 import { battleSupportingTower } from './defense-support.ts'
-import { idlePace, idleWalk } from './idle.ts'
-import { combatRole, quickWindup, role } from './tactics.ts'
+import { idleStep, idleWalk } from './idle.ts'
+import { combatRole, front, quickWindup, role } from './tactics.ts'
 
 export { reserveTicks } from '../content/battle-rules.ts'
 
@@ -27,6 +27,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const backing = new Uint8Array(guards.length)
   const mixedPowers = new Map<number, PowerCycle>()
   const patrolEnds = new Uint8Array(guards.length)
+  const restUntil = new Int32Array(guards.length)
   const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
   const reserves = new Map<number, { index: number, door: Point }>()
   const duration = level.guards.map(() => 0)
@@ -86,6 +87,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       if (!clearOfEnemies(door.x, door.y, size, g) || grid.blocker(units, door.x, door.y, -1, size) >= 0) continue
       // The horde holds a reference to this slot in its list of objectives.
       Object.assign(g, guardState(home, tick), door)
+      restUntil[index] = 0
       delete g.airborne
       locked[index] = noTarget
       backing[index] = 0
@@ -118,7 +120,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     })
   }
 
-  return { guards, locked, backing, landings, mixedPowers, patrolEnds, maxRecoveryBonus, enterClearing, deploy, fallen, training }
+  return { guards, locked, backing, landings, mixedPowers, patrolEnds, restUntil, maxRecoveryBonus, enterClearing, deploy, fallen, training }
 }
 
 export type AllyFilter = (x: number, y: number, size: number, hurt: boolean) => boolean
@@ -364,9 +366,6 @@ export function advanceGuards(
       const current = home.patrol[patrolEnds[k]]
       if (Math.hypot(current.x - g.x, current.y - g.y) < .01 && g.idleTicks >= 18) patrolEnds[k] ^= 1
       destination = home.patrol[patrolEnds[k]]
-    } else if (!goal && !g.airborne) {
-      const walk = idleWalk(home, k + 1, tick)
-      if (ground(walk.x, walk.y, body.radius)) destination = walk
     }
     const canLand = (x: number, y: number) => withinPost(post, g, x, y)
       && freeGround(x, y)
@@ -378,11 +377,30 @@ export function advanceGuards(
       landing = choice?.point
       if (landing) destination = landing
     }
-    let tx = destination.x - g.x, ty = destination.y - g.y
-    let distance = Math.hypot(tx, ty)
     const phase = g.runPhase
     g.runPhase = -1
     g.idleTicks++
+    const wandering = !goal && !home.patrol && !g.airborne
+    if (wandering && tick < state.restUntil[k]) continue
+    const walk = wandering ? idleWalk(home, k + 1, tick) : undefined
+    if (walk && Math.hypot(home.x - g.x, home.y - g.y) < 32 && visible(g, home.x, home.y)) {
+      const next = idleStep(g.x, g.y, walk, 0)
+      if (!next || !withinPost(post, g, next.x, next.y)
+        || grid.blocker(units, next.x, next.y, -1, body.radius) >= 0
+        || !clear(next.x, next.y, body.radius, g, 'ground')) {
+        state.restUntil[k] = walk.until
+        continue
+      }
+      g.facing = Math.atan2(walk.y - g.y, walk.x - g.x)
+      g.runPhase = (Math.max(phase, 0) + next.length) % 12
+      g.idleTicks = 0
+      g.x = next.x
+      g.y = next.y
+      continue
+    }
+    if (walk && ground(walk.x, walk.y, body.radius)) destination = walk
+    let tx = destination.x - g.x, ty = destination.y - g.y
+    let distance = Math.hypot(tx, ty)
     if (attacksInAir && goal && !g.airborne && clear(g.x, g.y, body.radius, g, 'air')
       && grid.blocker(units, g.x, g.y, -1, body.radius, 'air') < 0) g.airborne = true
     if (mixed && !goal) {
@@ -448,7 +466,7 @@ export function advanceGuards(
       continue
     }
     const speed = (retreat && power.shape === 'arrow' ? power.retreatSpeed : body.speed * (flying ? 1 : pace(g.x, g.y))) * speedFactor
-    let step = coincidentRetreat ? speed : Math.min(!goal && !home.patrol && distance < 32 ? idlePace : speed, distance)
+    let step = coincidentRetreat ? speed : Math.min(speed, distance)
     const routedRetreat = retreat && mixed && !flying
     const direction = retreat && !routedRetreat ? -1 : 1
     if (attacksInAir && goal && power.shape === 'arrow') step = Math.abs(boundFlightBowStep(power, gap, power.trigger, step * direction))
@@ -457,6 +475,8 @@ export function advanceGuards(
     for (const [cos, sin] of coincidentRetreat ? coincidentRetreatTurns : turns) {
       let x = g.x + dx * cos - dy * sin
       let y = g.y + dy * cos + dx * sin
+      // On the way back to a post, don't undo the last sidestep through a crowd.
+      if (walk && sin && phase >= 0 && front(x - g.x, y - g.y, g.facing) < 0) continue
       if (retreat) {
         x = retreatAxis(g.x, x, -right, right)
         y = retreatAxis(g.y, y, top, bottom)

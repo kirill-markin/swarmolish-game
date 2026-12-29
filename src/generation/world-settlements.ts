@@ -10,7 +10,7 @@ import { firstBattle, worldVersion } from './opening-level.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { cellAt, obstruction, pathWidth, tile, walkable, type DistrictMoat, type Ground, type Street, type Terrain } from '../terrain.ts'
 import { projection, pursuitRadius, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
-import { groveClearance, groveSpacing, worldTrees, type GroundLot } from './world-trees.ts'
+import { groveClearance, groveSpacing, worldTrees, type GroundLot, type GroveCrop } from './world-trees.ts'
 import { gridIndex, roadSamples, segmentDepth, segmentIndex, worldStep, type Segment } from './world-grid.ts'
 import { worldCells } from './world-cells.ts'
 import { approachMargin, districtBounds } from './settlement-size.ts'
@@ -29,6 +29,7 @@ export type WorldBattle = {
   roads: ReturnType<WorldSurface['nearbyRoads']>
   ridges: readonly Ridge[]
   lots: readonly GroundLot[]
+  grove?: GroveCrop
   paths: readonly Segment[]
   networks?: readonly StreetNetwork[]
   props?: readonly PropBlock[]
@@ -46,7 +47,7 @@ type Bounds = Pick<Level, 'width' | 'height'>
 export type BattleGround = Bounds & Pick<Level, 'terrain'>
 
 function districtCells(world: GeneratedWorld, site: WorldSite, bounds: Bounds, lots: readonly GroundLot[],
-  paths: readonly Segment[], sample: ReturnType<typeof worldCells>) {
+  paths: readonly Segment[], sample: ReturnType<typeof worldCells>, grove: GroveCrop | undefined) {
   const { width, height } = bounds
   const { lowland } = biomeFor(site.biome).landscape
   const cells = sample(site.x - width / 2, site.y - height / 2, width, height, lowland)
@@ -54,7 +55,7 @@ function districtCells(world: GeneratedWorld, site: WorldSite, bounds: Bounds, l
   const footpath = (x: number, y: number) => segmentDepth(x, y, nearPath(x, y))
   // Include clusters whose bases cross the edge of the playable crop.
   const dx = width / 2 + groveSpacing, dy = height / 2 + groveSpacing
-  for (const tree of worldTrees(world, site.x - dx, site.y - dy, site.x + dx, site.y + dy, lots, footpath, groveSpacing, worldVersion)) {
+  for (const tree of worldTrees(world, site.x - dx, site.y - dy, site.x + dx, site.y + dy, lots, footpath, groveSpacing, worldVersion, grove)) {
     const kind = tree.inferno ? terrainId.needle : terrainId.tree
     const base = tree.base
     for (let j = 0; j < base.size; j += tile) {
@@ -170,10 +171,28 @@ function districtLayout(world: GeneratedWorld, site: WorldSite, recorded: Record
     if (opening) paths.push(...openingRoads([], opening))
     for (const a of network.footpaths.approaches) paths.push({ a, b: a, radius: pathWidth })
   }
-  return { level, avenues, lanes, paths, lots: districtLots(site, level), site, streets, network, moat: districtMoat(level) }
+  let grove: GroveCrop | undefined
+  if (recorded && recorded.version >= 16 && 'samples' in network.footpaths) {
+    // Crown sizes use the original street posts, before patrols moved the guards.
+    const lots = site.id && streets && level.version === worldVersion
+      ? districtLots(site, { ...level, guards: districtSource(world, site, undefined).level.guards }) : undefined
+    grove = { ...network.footpaths.bounds, version: level.version, cells: recorded.terrain.cells, lots }
+  }
+  return { level, avenues, lanes, paths, lots: districtLots(site, level), grove, site, streets, network, moat: districtMoat(level) }
 }
 
 type District = ReturnType<typeof districtLayout>
+
+export function districtGrove(districts: readonly District[]) {
+  const grove = districts.find(d => d.grove)?.grove
+  if (!grove?.lots || districts.length === 1) return grove
+  return { ...grove, lots: districts.flatMap(d => d.grove?.lots ?? d.lots) }
+}
+
+// A version 16 root inside the saved grid cannot block a dense patch beyond its edge.
+function movementGrove(districts: readonly District[]) {
+  return districts.find(d => d.grove?.version === 16)?.grove
+}
 
 function groundFeatures(districts: readonly District[]) {
   if (districts.length === 1) return districts[0]
@@ -246,12 +265,13 @@ export function openCountryGround(world: GeneratedWorld, recorded: RecordedDistr
       }
     }
     const { lots, paths } = groundFeatures(districts)
+    const grove = movementGrove(districts)
     if (boundary && recorded) {
       // A footprint straddling the old edge must check cells from both grids.
       const cx = Math.round(x / tile) * tile, cy = Math.round(y / tile) * tile
       const side = 2 * tile * Math.ceil(radius / tile + .5)
       const bounds = { width: side, height: side }
-      const cells = districtCells(world, { ...boundary, x: cx, y: cy }, bounds, lots, paths, sample)
+      const cells = districtCells(world, { ...boundary, x: cx, y: cy }, bounds, lots, paths, sample, grove)
       overlayCells(bounds, cells, recorded, recorded.terrain, boundary.x - cx, boundary.y - cy)
       const probe = { ...recorded, ...bounds, terrain: { cells, trail: [] } }
       return obstruction(probe, x - cx, y - cy, radius) === undefined
@@ -261,7 +281,7 @@ export function openCountryGround(world: GeneratedWorld, recorded: RecordedDistr
       world.fire(x, y, world.relief.inferno(x, y), wet) >= -radius || world.rockAt(x, y, radius))) return false
     const margin = groveSpacing + radius
     return !worldTrees(world, x - margin, y - margin, x + margin, y + margin,
-      lots, (x, y) => segmentDepth(x, y, paths), groveSpacing, worldVersion).some(({ base }) => {
+      lots, (x, y) => segmentDepth(x, y, paths), groveSpacing, worldVersion, grove).some(({ base }) => {
         const left = base.x - tile / 2, top = base.y - tile / 2
         return x + radius > left && x - radius < left + base.size && y + radius > top && y - radius < top + base.size
       })
@@ -285,11 +305,10 @@ function districtGeometry(world: GeneratedWorld, site: WorldSite, bounds: Bounds
   const moats: DistrictMoat[] = []
   const { nearby, sample } = districtsFor(world, recorded)
   const districts = nearby(site.x, site.y, width / 2, height / 2)
-  const pieces = world.nearbyRoads(site.x, site.y, width, height)
-  const opening = recorded && pieces.some(p => p.surface === 'trail')
+  const regional = world.nearbyRoads(site.x, site.y, width, height)
+  const opening = recorded && regional.some(p => p.surface === 'trail')
     ? legacyOpening(world.seed, recorded.id, recorded) : undefined
-  const regional = opening ? openingRoads(pieces, opening) : pieces
-  let roads = regional
+  let roads = opening ? openingRoads(regional, opening) : regional
   let saved: { site: WorldSite, level: RecordedDistrict } | undefined
   for (const district of districts) {
     const { site: other, level, moat } = district
@@ -311,7 +330,7 @@ function districtGeometry(world: GeneratedWorld, site: WorldSite, bounds: Bounds
 function movementTerrain(world: GeneratedWorld, site: WorldSite, bounds: Bounds,
   geometry: ReturnType<typeof districtGeometry>, arena?: BattleGround) {
   const { roads, lots, paths, districts, saved, moats } = geometry
-  const cells = districtCells(world, site, bounds, lots, paths, geometry.sample)
+  const cells = districtCells(world, site, bounds, lots, paths, geometry.sample, movementGrove(districts))
   const generated = districts.filter(d => !d.level.terrain)
   const avenues = generated.flatMap(d => d.avenues)
   const lanes = generated.flatMap(d => d.lanes)
@@ -362,6 +381,7 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
   const shared: WorldBattle = {
     water, towns, seed: world.seed, origin: worldCenter, environment: site.environment, roads, ridges, lots, paths,
     regional: geometry.regional, networks: geometry.districts.map(d => d.network),
+    grove: districtGrove(geometry.districts),
   }
   const terrain = level.terrain ?? { ...movementTerrain(world, site, level, geometry), streets }
   const settled = { ...level, terrain: { ...terrain, world: shared } }

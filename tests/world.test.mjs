@@ -34,7 +34,7 @@ import { campaignSites } from '../src/generation/campaign.ts'
 import { roadSamples, segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
-import { firstBattle } from '../src/generation/opening-level.ts'
+import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, bindAtlas, constrainView, districtView, inBattleReach, inspectionAt, maxAtlasZoom, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
@@ -953,8 +953,14 @@ test('a pre-street checkpoint keeps the paved approach and complete bridge cross
 function westernCheckpoint(site, version) {
   const level = site.id ? generateLevel(site.seed, site.difficulty, site) : firstBattle(plan.seed)
   const trail = roadSamples(site, level, [{ a: { x: 0, y: 48 }, b: { x: site.id ? -1152 : -576, y: 48 } }])
+  const cells = site.id ? level.terrain.cells : level.terrain.cells.map(() => ground.grass)
+  // The village's single northern pine shares a patch with two rows beyond the saved edge.
+  if (site.id && version === 16) cells[cellAt(level, 210, -246)] = ground.tree
+  if (!site.id) {
+    for (const { x, y } of farmTrees(plan.seed, version)) cells[cellAt(level, x, y)] = ground.tree
+  }
   const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: site },
-    { ...level, version, terrain: { ...level.terrain, trail } })
+    { ...level, version, terrain: { ...level.terrain, cells, trail } })
   return { id: site.id, ...restoreBattleArena(checkpoint) }
 }
 
@@ -972,8 +978,36 @@ for (const site of [plan.capital, plan.roads[0].b]) {
         // restoreBattle attaches the lightweight opening world before the planner starts.
         const battle = site.id ? planned : { ...recorded, terrain: { ...recorded.terrain, world: firstBattle(plan.seed).terrain.world } }
         const { cx, cy } = groundCenter(battle)
-        const ctx = worldBattleGround(battle).canvas.getContext('2d')
+        const { canvas, landmarks } = worldBattleGround(battle)
+        const ctx = canvas.getContext('2d')
         const { tile } = atlasPainter(recorded)
+        const open = openCountryGround(world, recorded)
+        if (site.id) {
+          const rootAt = (x, y) => landmarks.find(t => t.x === x - site.x
+            && t.y === Math.round(y * projection) - Math.round(site.y * projection))
+          assert.equal(rootAt(-762, -42), undefined)
+          assert.ok(!tile(-778, Math.round(-42 * projection) - 16, 32, 1).depth?.includes(16))
+          assert.ok(open(-762, -42, 4))
+          if (version === 16) {
+            assert.equal(rootAt(-942, -198).growth, 0)
+            assert.equal(rootAt(-868, -222).growth, 4)
+          }
+        } else {
+          const inside = landmarks.filter(t => Math.abs(t.x) < 384 && Math.abs(t.y) < 264 * projection)
+          assert.equal(inside.length, 14)
+          const outside = farmTrees(plan.seed, worldVersion).find(t => t.x > 384)
+          assert.ok(landmarks.some(t => t.x === outside.x && t.y === Math.round(outside.y * projection)))
+          // Even this small crown crosses the seam at drawing, native and inspection scales.
+          const root = inside.find(t => t.x === -258)
+          for (const step of [2 ** atlasTileLevel(.224), 1, .25]) {
+            const size = atlasTileSize * step
+            const top = Math.floor(root.y / size) * size
+            for (const left of [-256 - size, -256]) {
+              const { depth } = tile(left, top, atlasTileSize, step)
+              assert.ok(depth.includes(root.y - top))
+            }
+          }
+        }
         const y = Math.round(48 * projection)
         const atlas = tile(edge - 48, y - 48, 96, 1).canvas.getContext('2d')
         const strip = (ctx, x, y) => ctx.getImageData(x - 36, y, 72, 1).data
@@ -1006,6 +1040,13 @@ for (const site of [plan.capital, plan.roads[0].b]) {
         for (const [origin, level] of [[site, battle], [neighbor, adjacent]]) {
           const field = approachGround(world, origin, level, recorded)
           const distance = trailDistances(field)
+          if (site.id && version === 16) {
+            // Saved root, exterior, straddling footprint and neighboring modern stand.
+            for (const [x, y, kind] of [[-942, -198, ground.tree], [-918, -222], [-918, -216], [-894, -222, ground.tree]]) {
+              assert.equal(obstruction(field, x - origin.x, y - origin.y, 4), kind)
+              assert.equal(open(x, y, 4), kind === undefined)
+            }
+          }
           for (const { x, y } of samples) {
             assert.ok(distance(x - origin.x, y - origin.y) < 4)
             if (Math.abs(x - site.x) >= recorded.width / 2) {
@@ -1339,6 +1380,17 @@ function atlasPainter(recorded) {
   paintLandmarks(groves, 0)
   return paintWorldAtlas({ ...atlasPlan(plan), recorded }, groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight))
 }
+
+test('restoring patrols keeps the original grove roots and crown sizes', () => {
+  const site = world.sites.find(s => s.id === 190264)
+  const level = worldDistrict(world, site)
+  const arena = recordBattleArena({ seed: world.seed, layout: 3, battle: site }, level)
+  const recorded = { id: site.id, ...restoreBattleArena(arena) }
+  const restored = worldDistrict(world, site, true, recorded)
+  const sample = ({ lots, paths, grove }) => worldTrees(world, site.x - level.width / 2, site.y - level.height / 2,
+    site.x + level.width / 2, site.y + level.height / 2, lots, (x, y) => segmentDepth(x, y, paths), groveSpacing, level.version, grove)
+  assert.deepEqual(sample(restored.terrain.world), sample(level.terrain.world))
+})
 
 test('a wide saved district stays visible and playable beyond the generated crop', () => {
   const site = world.sites.find(s => s.id === 166412)

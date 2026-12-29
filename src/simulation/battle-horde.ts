@@ -11,7 +11,7 @@ import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, p
 import {
   advanceRun, crossingTicks, damageTicks, healthBarTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, pursuitRadius, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
-import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
+import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, Impact, Impacts, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
 import { wallTargetPoint, crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, moatObstruction, obstruction } from '../terrain.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
@@ -125,7 +125,18 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     siegeSiteRoutes?.invalidate()
   }
 
-  const battery = defenses?.createBattery(level, grid)
+  let impacts: Impacts | undefined
+  let impactStart = 0
+  function impact(kind: Impact, x: number, y: number) {
+    if (!impacts) {
+      impactStart = tick
+      impacts = {}
+    }
+    const positions = impacts[kind] ??= []
+    positions.push(x, y)
+  }
+
+  const battery = defenses?.createBattery(level, grid, (x, y) => impact('blast', x, y))
   const archery = defenses?.createArchery(level, hp, wallHp, grid, garrisonLead,
     i => unitElevation(specAt(i).movement, airborne.has(i)), (site, tick) => tactics?.reprisal(site, tick) ?? false)
   const perimeters = sizes.map(size => createPerimeter(size + radius + legacyInfantry.trigger))
@@ -165,7 +176,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let count = 0
   let tick = 0
   let hits = 0
-  const impacts = { bladeStone: 0, bladeArmor: 0, arrowStone: 0, arrowArmor: 0, slam: 0, blast: 0, breach: 0, collapse: 0 }
   let casualties = 0
   let rosterRevision = 0
   let erasedByBrush = 0
@@ -183,6 +193,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function equip(next: BattleInput, session: number) {
+    impacts = undefined
     if (level.playerRace !== next.playerRace) {
       otherBodies.clear()
       maxRadius = radius
@@ -620,8 +631,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const blast = !!bonuses.lastBlast && infantry
     recordDeath(removalPose(i), faction.player, spec.id, elevation, blast)
     if (blast) {
-      impacts.blast++
       const x = units[i], y = units[i + 1]
+      impact('blast', x, y)
       for (let k = 0; k < objectives.length; k++) {
         const enemy = objectives[k]
         const dx = enemy.x - x, dy = enemy.y - y
@@ -756,7 +767,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         effects.push({ kind: 'sappers', x, y, tick })
         damageEvents.push({ kind: 'sappers', x, y, tick, amount })
       })
-      if (!enemyHp(k)) impacts.breach++
+      if (!enemyHp(k)) impact('breach', x, y)
       return
     }
     if (k < buildings.length) {
@@ -764,7 +775,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (!hp[k]) {
         burning[k] = 0
         record('destroyed', level.sites[k].name)
-        impacts.collapse++
+        impact('collapse', buildings[k].x, buildings[k].y)
         if (k === fort?.keep) siege!.collapse()
         else invalidateSiteRoutes()
       } else tactics?.damaged(k, tick, x, y, { x: sourceX, y: sourceY })
@@ -1011,7 +1022,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   ): void {
     const arrow = attack.shape === 'arrow'
     if (target < 0) {
-      impacts[arrow ? 'arrowArmor' : 'bladeArmor']++
+      impact(arrow ? 'arrowArmor' : 'bladeArmor', x, y)
       const i = tracked.get(target)!
       const spec = specAt(i)
       const base = resolveDamage(attack, bodyClass(spec.body), boosted ? { barracks: boosted } : normalHit)
@@ -1023,8 +1034,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     const surface = target >= objectives.length ? wallTarget! : targetClasses[target]
     const structure = target < buildings.length || target >= objectives.length
-    if (arrow) impacts[structure ? 'arrowStone' : 'arrowArmor']++
-    else impacts[structure ? 'bladeStone' : 'bladeArmor']++
+    if (arrow) impact(structure ? 'arrowStone' : 'arrowArmor', x, y)
+    else impact(structure ? 'bladeStone' : 'bladeArmor', x, y)
     let damage = resolveDamage(attack, surface, active('fury') ? bonuses.furiousHit : bonuses.playerHit)
     if (!structure) {
       const index = target - buildings.length
@@ -1081,7 +1092,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     owner: Faction, x: number, y: number, center: Point, attack: Extract<Attack, { shape: 'forwardCircle' }>, boosted: number, edge: 'body' | undefined, kind: number | undefined,
   ): void {
     const range = attack.areaRadius
-    impacts.slam++
+    impact('slam', center.x, center.y)
     if (kind === role.maw) cue('disrupt', center.x, center.y)
     if (owner === faction.enemy) {
       const source = { x, y }
@@ -1378,6 +1389,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   function advance(): void {
     tick++
+    // Bound the backlog if the main thread stops returning snapshot buffers.
+    if (impacts && tick - impactStart >= effectTicks) impacts = undefined
     let faded = 0
     while (faded < erasures.length && tick - erasures[faded].tick >= vanishTicks) faded++
     if (faded) erasures.splice(0, faded)
@@ -1416,8 +1429,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     const haste = active('haste') ? 1.5 : 1
     if (guardState) defenses!.advanceGuards(level, hp, guardState, settlementSpecs, units, grid, guardActions, tick, count)
-    const shells = battery?.advance(tick, hp, units, hurt) ?? 0
-    impacts.blast += shells
+    battery?.advance(tick, hp, units, hurt)
     archery?.advance(tick, units, hurtByGarrison)
     if (bonuses.fire) {
       for (let k = 0; k < burning.length; k++) {
@@ -1713,6 +1725,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function snapshot(buffer: ArrayBuffer | undefined): GameSnapshot {
+    const sounds = impacts
+    impacts = undefined
     const byteLength = units.byteLength + troopIds.byteLength + troopIds.length
     const storage = buffer?.byteLength === byteLength ? buffer : new ArrayBuffer(byteLength)
     const data = new Float32Array(storage, 0, units.length)
@@ -1743,7 +1757,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
       castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
-      erasedByBrush, awaitingRaid, sessionId, rests, hp: hp.slice(), wallHp: wallHp.slice(), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: { ...impacts },
+      erasedByBrush, awaitingRaid, sessionId, rests, hp: hp.slice(), wallHp: wallHp.slice(), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: sounds,
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: guardState?.training(tick) ?? [],
       bolts: cleared ? [] : archery?.bolts.slice() ?? [], shells: cleared ? [] : battery?.shells.slice() ?? [], arrows: cleared ? [] : powers.snapshot(),
       unitSpecs: level.unitSpecs, airborne: [...airborne], unitHeals: unitHeals.slice(),

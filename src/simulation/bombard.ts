@@ -3,16 +3,15 @@ import { radius } from '../world-core.ts'
 import type { Shell } from '../world.ts'
 import type { createGrid } from './grid.ts'
 
-export function createBattery(level: BattleInput, grid: ReturnType<typeof createGrid>) {
+export function createBattery(level: BattleInput, grid: ReturnType<typeof createGrid>, blast: (x: number, y: number) => void) {
   const batteries = level.towerRules.map(rule => rule.bombard)
   const ready = level.towers.map(() => 0)
   const shells: Shell[] = []
 
   function advance(tick: number, hp: readonly number[], units: Float32Array, hurt: (i: number, damage: number) => void) {
-    let impacts = 0
     for (const shot of shells) {
       if (shot.impact !== tick) continue
-      impacts++
+      blast(shot.x, shot.y)
       const bombard = batteries[shot.tower]!
       const victims = grid.within(units, shot.x, shot.y, bombard.blastRadius - radius, 'body')
       victims.sort((a, b) => b - a)
@@ -42,7 +41,6 @@ export function createBattery(level: BattleInput, grid: ReturnType<typeof create
       shells.push({ tower, x: units[target], y: units[target + 1], impact: tick + bombard.flightTicks })
       ready[tower] = tick + bombard.reloadTicks
     }
-    return impacts
   }
   return { advance, shells }
 }

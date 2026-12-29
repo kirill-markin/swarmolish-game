@@ -1,19 +1,19 @@
 import { preferences } from './preferences.ts'
 import { lazy } from './lazy.ts'
-import type { createBattleSounds } from './audio.ts'
-import type { ImpactCounts } from './world.ts'
+import type { BattleSounds, Camera, createBattleSounds } from './audio.ts'
+import type { GameSnapshot, Point } from './world.ts'
 import type { Calm } from './warm-up.ts'
 
-export function bindBattleAudio() {
+export function bindBattleAudio(camera: () => Camera, district: (id: number) => Point) {
   let mute: HTMLInputElement | undefined
   let failed = false
   let context: AudioContext | undefined
   let sounds: ReturnType<typeof createBattleSounds> | undefined
-  let pending: [ImpactCounts, ImpactCounts] | undefined
+  let pending: BattleSounds[] | undefined
   const preload = lazy('battle sounds', async () => {
     const { createBattleSounds } = await import('./audio.ts')
-    const player = sounds = createBattleSounds()
-    if (pending) damage(...pending)
+    const player = sounds = createBattleSounds(camera)
+    if (pending && context) player.damage(context, pending)
     pending = undefined
     return player
   })
@@ -61,16 +61,21 @@ export function bindBattleAudio() {
     sounds?.stop()
   }
 
-  function damage(previous: ImpactCounts, current: ImpactCounts) {
+  function damage(frame: GameSnapshot, origin: Point) {
     if (!context || context.state !== 'running' || failed || preferences.mute || !preferences.volume || document.hidden) return
-    if (sounds) return sounds.damage(context, previous, current)
-    if (!(Object.keys(current) as (keyof ImpactCounts)[]).some(kind => current[kind] > previous[kind])) return
-    pending = [pending?.[0] ?? previous, current]
+    let battles: BattleSounds[] | undefined
+    if (frame.impacts) battles = [{ origin, impacts: frame.impacts }]
+    if (frame.neighbors) for (const { id, frame: other } of frame.neighbors) {
+      if (other.impacts) (battles ??= []).push({ origin: district(id), impacts: other.impacts })
+    }
+    if (!battles) return
+    if (sounds) return sounds.damage(context, battles)
+    pending = battles
     void preload().catch(unavailable)
   }
 
   window.addEventListener('pointerdown', unlock)
   window.addEventListener('pointerup', unlock)
   window.addEventListener('keydown', unlock)
-  return { bindMute, damage, stop, preload, prepare: async (calm: Calm) => (await preload()).prepare(calm) }
+  return { bindMute, damage, move: () => sounds?.move(), stop, preload, prepare: async (calm: Calm) => (await preload()).prepare(calm) }
 }

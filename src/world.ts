@@ -139,7 +139,7 @@ export type GuardSnapshot = Readonly<Point & {
   spawnedAt: number // Zero for initial guards and reserves before their first deployment.
   facing: number // Radians, as for infantry.
   idleTicks: number
-  runPhase: number // -1 at rest, otherwise distance along the walk cycle.
+  runPhase: number // -1 at rest, otherwise a phase in [0, 12) along the walk cycle.
   // -1 outside a strike, otherwise 0 through ticks - 1 including recovery.
   attackTick: number
   powerIndex?: number // Catalog index of the animated action, zero when omitted.

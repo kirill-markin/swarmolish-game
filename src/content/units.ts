@@ -1,3 +1,4 @@
+import { stepMs } from '../world-core.ts'
 import { role, type CombatRole } from './combat-roles.ts'
 import type { BodyClass, DamageProfile } from './matchups.ts'
 import { baseDamage, actionFrame, canAttack, soldierRadius } from './battle-rules.ts'
@@ -67,10 +68,12 @@ export type UnitEntry = Readonly<{
   appearance: UnitAppearance
   combatRole?: CombatRole
   body: Body
+  runFps: number
   movement: Movement
   powers: PowerList // Highest priority first among ready powers with a valid target in range.
 }>
 export type UnitDefinition = UnitEntry & Readonly<{
+  runPhasePerUnit: number
   slot: UnitSlot
   contentId: UnitContentId
   requires: UnitSlot | null
@@ -120,7 +123,8 @@ export function defineUnitCatalogs(definitions: Readonly<Record<Race, RosterDefi
       }
       if (!unitArt.includes(art)) throw new RangeError(`Unknown artwork ${art} for ${race} unit slot ${slot}`)
       const contentId = claim(entry.contentId)
-      const spec = { ...entry, contentId, slot, requires: requires as UnitSlot | null }
+      const runPhasePerUnit = entry.runFps * 3 * stepMs / (1000 * entry.body.speed)
+      const spec = { ...entry, runPhasePerUnit, contentId, slot, requires: requires as UnitSlot | null }
       if (post) {
         if (posts[post]) throw new RangeError(`Duplicated ${race} post role ${post}`)
         posts[post] = spec
@@ -181,7 +185,7 @@ const humans = {
       name: 'Peasant',
       appearance: { kind: 'worker', height: 17, silhouette: 'A rolled hat brim, patched smock and two-tine fork.' },
       combatRole: role.peasant,
-      body: { radius: 3.5, speed: 2.1, maxHp: 14 }, movement: ground,
+      body: { radius: 3.5, speed: 1.8, maxHp: 14 }, runFps: 8.5, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: 2, wallDamage: 1, ticks: 32, impactTick: 10 }],
     },
     {
@@ -190,7 +194,7 @@ const humans = {
       name: 'Infantry',
       appearance: { kind: 'infantry', height: 21, silhouette: 'A crested helmet with a short sword and trailing pennant.' },
       combatRole: role.infantry,
-      body: { radius: soldierRadius, speed: 2.4, maxHp: 40 }, movement: ground,
+      body: { radius: soldierRadius, speed: 2.1, maxHp: 40 }, runFps: 8, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: baseDamage, wallDamage: 1, ticks: 23, impactTick: 7 }],
     },
     {
@@ -199,7 +203,7 @@ const humans = {
       name: 'Archer',
       appearance: { kind: 'archer', height: 21, silhouette: 'A shortbow, pointed cap and hip quiver.' },
       combatRole: role.archer,
-      body: { radius: soldierRadius, speed: 2, maxHp: 24 }, movement: ground,
+      body: { radius: soldierRadius, speed: 1.88, maxHp: 24 }, runFps: 8, movement: ground,
       powers: [{
         shape: 'arrow', profile: 'bow', minRange: 25, resumeRange: 40, trigger: 72, retreatSpeed: 0.6,
         damage: baseDamage, ticks: 42, impactTick: 21, flightTicks: 9,
@@ -211,7 +215,7 @@ const humans = {
       name: 'Bridge Warden',
       appearance: { kind: 'infantry', height: 27, silhouette: 'A tall rectangular shield, kettle helmet and short spear.' },
       combatRole: role.warden,
-      body: { radius: 5.5, speed: 2.25, armor: 'armored', maxHp: 76 }, movement: ground,
+      body: { radius: 5.5, speed: 1.78, armor: 'armored', maxHp: 76 }, runFps: 7.2, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 6, damage: 7, wallDamage: 2, ticks: 26, impactTick: 9 }],
     },
     {
@@ -220,7 +224,7 @@ const humans = {
       name: 'Yew Longbow',
       appearance: { kind: 'archer', height: 30, silhouette: 'A straight-backed archer under a long, narrow bow and split cape.' },
       combatRole: role.longbow,
-      body: { radius: 5, speed: 1.95, maxHp: 38 }, movement: ground,
+      body: { radius: 5, speed: 1.68, maxHp: 38 }, runFps: 7.5, movement: ground,
       powers: [{
         shape: 'arrow', profile: 'bow', trigger: 94, damage: 8, ticks: 45, impactTick: 22,
         flightTicks: 10, minRange: 27, resumeRange: 43, retreatSpeed: 0.6,
@@ -231,7 +235,7 @@ const humans = {
       line: 'medic', rank: 1, unlockRank: 6, requires: unit.archer, spawnCooldownTicks: 0,
       name: 'Lantern Medic',
       appearance: { kind: 'medic', height: 28, silhouette: 'A broad coat with a square satchel and a lantern on a bent pole.' },
-      body: { radius: 5, speed: 2, maxHp: 52 }, movement: ground,
+      body: { radius: 5, speed: 1.92, maxHp: 52 }, runFps: 7.8, movement: ground,
       powers: [{ shape: 'heal', trigger: 45, amount: 24, ticks: 44, impactTick: 16 }],
     },
     {
@@ -240,7 +244,7 @@ const humans = {
       name: 'Pavise Captain',
       appearance: { kind: 'infantry', height: 33, silhouette: 'A scalloped pavise and a tall polearm with an offset axe head.' },
       combatRole: role.pavise,
-      body: { radius: 6.5, speed: 2.15, armor: 'armored', maxHp: 128 }, movement: ground,
+      body: { radius: 6.5, speed: 1.55, armor: 'armored', maxHp: 128 }, runFps: 6.6, movement: ground,
       powers: [{ shape: 'single', profile: 'breaker', trigger: 9, damage: 12, wallDamage: 3, ticks: 27, impactTick: 10 }],
     },
     {
@@ -249,7 +253,7 @@ const humans = {
       name: 'Tower Arbalist',
       appearance: { kind: 'archer', height: 32, silhouette: 'A low, wide crossbow with a foot stirrup and a tall bolt case.' },
       combatRole: role.arbalist,
-      body: { radius: 6, speed: 1.8, maxHp: 65 }, movement: ground,
+      body: { radius: 6, speed: 1.49, maxHp: 65 }, runFps: 6.5, movement: ground,
       powers: [{
         shape: 'arrow', profile: 'bolt', trigger: 112, damage: 19, ticks: 52, impactTick: 25,
         flightTicks: 9, minRange: 31, resumeRange: 49, retreatSpeed: 0.55,
@@ -260,7 +264,7 @@ const humans = {
       line: 'engineer', rank: 1, unlockRank: 9, requires: unit.archer, spawnCooldownTicks: 0,
       name: 'Wedgewright',
       appearance: { kind: 'engineer', height: 30, silhouette: 'A squat brace frame topped by a long horizontal screw and iron wedge.' },
-      body: { radius: 7, speed: 1.65, maxHp: 44 }, movement: ground,
+      body: { radius: 7, speed: 1.55, maxHp: 44 }, runFps: 6.2, movement: ground,
       powers: [{ shape: 'single', profile: 'siege', trigger: 5, damage: 28, wallDamage: 28, ticks: 40, impactTick: 23 }],
     },
     {
@@ -269,7 +273,7 @@ const humans = {
       name: 'Reed Lancer',
       appearance: { kind: 'fast', height: 38, silhouette: 'A low rider, streaming reed pennant and lance carried over a long horse.' },
       combatRole: role.lancer,
-      body: { radius: 9, speed: 3.25, maxHp: 148 }, movement: { kind: 'mounted' },
+      body: { radius: 9, speed: 3.05, maxHp: 148 }, runFps: 8.5, movement: { kind: 'mounted' },
       powers: [{ shape: 'single', profile: 'breaker', trigger: 12, damage: 21, wallDamage: 3, ticks: 34, impactTick: 10 }],
     },
     {
@@ -277,7 +281,7 @@ const humans = {
       line: 'flier', rank: 1, unlockRank: 11, requires: unit.archer, spawnCooldownTicks: 0,
       name: 'Kite Skirmisher',
       appearance: { kind: 'flier', height: 23, silhouette: 'A cloth diamond wing with a split tail and a slung bow platform.' },
-      body: { radius: 7, speed: 2.8, maxHp: 100 }, movement: { kind: 'flight', altitude: 34 },
+      body: { radius: 7, speed: 2.56, maxHp: 100 }, runFps: 6.8, movement: { kind: 'flight', altitude: 34 },
       powers: [{
         shape: 'arrow', profile: 'bow', trigger: 84, damage: 14, ticks: 39, impactTick: 18,
         flightTicks: 9, minRange: 23, resumeRange: 37, retreatSpeed: 0.75,
@@ -288,7 +292,7 @@ const humans = {
       line: 'greatsword', rank: 1, unlockRank: 12, requires: unit.infantryElite, spawnCooldownTicks: 300,
       name: 'Squire',
       appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight, silhouette: 'Heavy plate, a broad hat brim and an oversized silver blade.' },
-      body: { radius: guardRadius, speed: .9, armor: 'armored', maxHp: 800 }, movement: ground,
+      body: { radius: guardRadius, speed: 0.9, armor: 'armored', maxHp: 800 }, runFps: 6, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 26, damage: 72, ticks: 52, impactTick: 21 }],
     },
     {
@@ -296,7 +300,7 @@ const humans = {
       line: 'greatsword', rank: 2, unlockRank: 13, requires: unit.greatsword, spawnCooldownTicks: 450,
       name: 'Knight',
       appearance: { kind: 'knight', tier: 1, height: 56, silhouette: 'A mounted knight with a long blade.' },
-      body: { radius: guardRadius, speed: 2, armor: 'armored', maxHp: 1120 }, movement: { kind: 'mounted' },
+      body: { radius: guardRadius, speed: 2.08, armor: 'armored', maxHp: 1120 }, runFps: 7.2, movement: { kind: 'mounted' },
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 23, areaRadius: 26, offset: 40, counter: 1.65, fixedRadius: true, damage: 78, ticks: 43, impactTick: 16 }],
     },
     {
@@ -304,7 +308,7 @@ const humans = {
       line: 'greatsword', rank: 3, unlockRank: 14, requires: unit.greatswordVeteran, spawnCooldownTicks: 600,
       name: 'Archangel',
       appearance: { kind: 'archangel', tier: 2, height: 66, silhouette: 'A winged swordsman with a halo and white feathers.' },
-      body: { radius: guardRadius, speed: 2.45, maxHp: 760 }, movement: { kind: 'flight', altitude: 46, airStrike: true },
+      body: { radius: guardRadius, speed: 2.32, maxHp: 760 }, runFps: 6, movement: { kind: 'flight', altitude: 46, airStrike: true },
       powers: [{ shape: 'single', profile: 'breaker', trigger: 17, damage: 144, wallDamage: 0, ticks: 42, impactTick: 14 }],
     },
     {
@@ -313,7 +317,7 @@ const humans = {
       name: 'Bridge Bell',
       appearance: { kind: 'legendary', height: 78, silhouette: 'A walking trestle with two wide stone feet and a bronze bell hung on chains.' },
       combatRole: role.bell,
-      body: { radius: 19, speed: 1.15, maxHp: 120 }, movement: ground,
+      body: { radius: 19, speed: 1.06, maxHp: 120 }, runFps: 5.5, movement: ground,
       powers: [{ shape: 'single', profile: 'siege', trigger: 15, damage: 152, wallDamage: 100, ticks: 57, impactTick: 27 }],
     },
   ],
@@ -329,7 +333,7 @@ const demons = {
       line: 'worker', rank: 1, unlockRank: 1, requires: null, spawnCooldownTicks: 0,
       name: 'Imp',
       appearance: { kind: 'worker', height: 10, silhouette: 'A tiny crouched body with tall ears and a hook tail.' },
-      body: { radius: 2.5, speed: 2.5, maxHp: 10 }, movement: ground,
+      body: { radius: 2.5, speed: 2.14, maxHp: 10 }, runFps: 9.5, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 2, damage: 1, wallDamage: 1, ticks: 27, impactTick: 8 }],
     },
     {
@@ -338,7 +342,7 @@ const demons = {
       name: 'Cinderblade',
       appearance: { kind: 'infantry', height: 21, silhouette: 'Sloping shoulders, a chipped brow horn and a short hook blade.' },
       combatRole: role.cinderblade,
-      body: { radius: soldierRadius, speed: 2.6, maxHp: 36 }, movement: ground,
+      body: { radius: soldierRadius, speed: 2.26, maxHp: 36 }, runFps: 9, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: baseDamage, wallDamage: 1, ticks: 22, impactTick: 7 }],
     },
     {
@@ -347,7 +351,7 @@ const demons = {
       name: 'Ashbow',
       appearance: { kind: 'archer', height: 21, silhouette: 'A low hood and bow made from a split horn.' },
       combatRole: role.ashbow,
-      body: { radius: soldierRadius, speed: 2.2, maxHp: 22 }, movement: ground,
+      body: { radius: soldierRadius, speed: 1.99, maxHp: 22 }, runFps: 8.6, movement: ground,
       powers: [{
         shape: 'arrow', profile: 'bow', trigger: 68, damage: baseDamage, ticks: 38, impactTick: 18,
         flightTicks: 9, minRange: 23, resumeRange: 37, retreatSpeed: 0.65,
@@ -359,7 +363,7 @@ const demons = {
       name: 'Clinker Mauler',
       appearance: { kind: 'infantry', height: 26, silhouette: 'A hunched back under stacked slag plates and a one-sided hammer.' },
       combatRole: role.mauler,
-      body: { radius: 5.5, speed: 2.4, armor: 'armored', maxHp: 65 }, movement: ground,
+      body: { radius: 5.5, speed: 1.93, armor: 'armored', maxHp: 65 }, runFps: 7.8, movement: ground,
       powers: [{ shape: 'single', profile: 'breaker', trigger: 4, damage: 9, wallDamage: 3, ticks: 26, impactTick: 9 }],
     },
     {
@@ -368,7 +372,7 @@ const demons = {
       name: 'Spinecaster',
       appearance: { kind: 'archer', height: 27, silhouette: 'A downturned beak, ribbed bracer and backward-pointing spine rack.' },
       combatRole: role.spinecaster,
-      body: { radius: 5, speed: 2.2, maxHp: 34 }, movement: ground,
+      body: { radius: 5, speed: 2.04, maxHp: 34 }, runFps: 8.2, movement: ground,
       powers: [{
         shape: 'arrow', profile: 'bow', trigger: 82, damage: 7, ticks: 32, impactTick: 14,
         flightTicks: 8, minRange: 23, resumeRange: 36, retreatSpeed: 0.7,
@@ -379,7 +383,7 @@ const demons = {
       line: 'medic', rank: 1, unlockRank: 6, requires: unit.archer, spawnCooldownTicks: 0,
       name: 'Ember Stitcher',
       appearance: { kind: 'medic', height: 25, silhouette: 'Four narrow hands, a glowing spool and loops of trailing thread.' },
-      body: { radius: 4.5, speed: 2.35, maxHp: 45 }, movement: ground,
+      body: { radius: 4.5, speed: 2.12, maxHp: 45 }, runFps: 8.4, movement: ground,
       powers: [{ shape: 'heal', trigger: 31, amount: 20, ticks: 32, impactTick: 12 }],
     },
     {
@@ -388,7 +392,7 @@ const demons = {
       name: 'Kiln Breaker',
       appearance: { kind: 'infantry', height: 34, silhouette: 'A flared furnace apron, one chimney shoulder and two slab cleavers.' },
       combatRole: role.breaker,
-      body: { radius: 6.5, speed: 2.35, armor: 'armored', maxHp: 104 }, movement: ground,
+      body: { radius: 6.5, speed: 1.76, armor: 'armored', maxHp: 104 }, runFps: 6.9, movement: ground,
       powers: [{ shape: 'single', profile: 'breaker', trigger: 6, damage: 16, wallDamage: 5, ticks: 25, impactTick: 8 }],
     },
     {
@@ -397,7 +401,7 @@ const demons = {
       name: 'Crucible Spitter',
       appearance: { kind: 'archer', height: 34, silhouette: 'A suspended crucible chest and a narrow, raised firing spout.' },
       combatRole: role.spitter,
-      body: { radius: 6, speed: 1.95, maxHp: 58 }, movement: ground,
+      body: { radius: 6, speed: 1.64, maxHp: 58 }, runFps: 7, movement: ground,
       powers: [{
         shape: 'arrow', profile: 'bolt', trigger: 98, damage: 15, ticks: 35, impactTick: 15,
         flightTicks: 8, minRange: 26, resumeRange: 42, retreatSpeed: 0.65,
@@ -408,7 +412,7 @@ const demons = {
       line: 'engineer', rank: 1, unlockRank: 9, requires: unit.archer, spawnCooldownTicks: 0,
       name: 'Slag Auger',
       appearance: { kind: 'engineer', height: 29, silhouette: 'A low harness with a tapered drill and a hooked counterweight tail.' },
-      body: { radius: 6.5, speed: 1.85, maxHp: 40 }, movement: ground,
+      body: { radius: 6.5, speed: 1.61, maxHp: 40 }, runFps: 6.6, movement: ground,
       powers: [{ shape: 'single', profile: 'siege', trigger: 4, damage: 22, wallDamage: 22, ticks: 30, impactTick: 14 }],
     },
     {
@@ -417,7 +421,7 @@ const demons = {
       name: 'Flint Jackal',
       appearance: { kind: 'fast', height: 24, silhouette: 'A low four-legged runner with split foreclaws and flint along its spine.' },
       combatRole: role.jackal,
-      body: { radius: 6.5, speed: 3.75, maxHp: 98 }, movement: ground,
+      body: { radius: 6.5, speed: 3.28, maxHp: 98 }, runFps: 9.6, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 4, damage: 17, wallDamage: 2, ticks: 21, impactTick: 6 }],
     },
     {
@@ -425,7 +429,7 @@ const demons = {
       line: 'flier', rank: 1, unlockRank: 11, requires: unit.archer, spawnCooldownTicks: 0,
       name: 'Hookwing',
       appearance: { kind: 'flier', height: 25, silhouette: 'A crescent wing with hooked tips and long folded talons.' },
-      body: { radius: 7, speed: 3.15, maxHp: 121 }, movement: { kind: 'flight', altitude: 38 },
+      body: { radius: 7, speed: 2.84, maxHp: 121 }, runFps: 7.5, movement: { kind: 'flight', altitude: 38 },
       powers: [{ shape: 'single', profile: 'blade', trigger: 7, damage: 23, wallDamage: 3, ticks: 27, impactTick: 9 }],
     },
     {
@@ -433,7 +437,7 @@ const demons = {
       line: 'greatsword', rank: 1, unlockRank: 12, requires: unit.infantryElite, spawnCooldownTicks: 300,
       name: 'Horn Squire',
       appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight, silhouette: 'Short horns, a wide red cloak and an oversized ember blade.' },
-      body: { radius: guardRadius, speed: 1.05, armor: 'armored', maxHp: 760 }, movement: ground,
+      body: { radius: guardRadius, speed: 1.04, armor: 'armored', maxHp: 760 }, runFps: 6.4, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 29, damage: 80, ticks: 54, impactTick: 21 }],
     },
     {
@@ -441,7 +445,7 @@ const demons = {
       line: 'greatsword', rank: 2, unlockRank: 13, requires: unit.greatsword, spawnCooldownTicks: 450,
       name: 'Hellguard',
       appearance: { kind: 'hellguard', tier: 1, height: 58, silhouette: 'A violet face with medium hooked horns above a scalloped cloak.' },
-      body: { radius: guardRadius, speed: 1.15, armor: 'armored', maxHp: 1080 }, movement: ground,
+      body: { radius: guardRadius, speed: 1.14, armor: 'armored', maxHp: 1080 }, runFps: 6.1, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 17, areaRadius: 26, offset: 38, counter: 2, radiusAdjustment: -4, damage: 62, ticks: 47, impactTick: 16 }],
     },
     {
@@ -449,7 +453,7 @@ const demons = {
       line: 'greatsword', rank: 3, unlockRank: 14, requires: unit.greatswordVeteran, spawnCooldownTicks: 600,
       name: 'Pit Sovereign',
       appearance: { kind: 'sovereign', tier: 2, height: 48, silhouette: 'A grounded, heavily armored demon with a long blade.' },
-      body: { radius: guardRadius, speed: 1.25, armor: 'armored', maxHp: 1380 }, movement: ground,
+      body: { radius: guardRadius, speed: 1.24, armor: 'armored', maxHp: 1380 }, runFps: 6, movement: ground,
       powers: [{ shape: 'single', profile: 'duel', trigger: 13, damage: 120, wallDamage: 0, ticks: 64, impactTick: 30 }],
     },
     {
@@ -458,7 +462,7 @@ const demons = {
       name: 'Gorge Maw',
       appearance: { kind: 'legendary', height: 70, silhouette: 'A broad, legged jaw of basalt with a narrow ridge of glowing teeth.' },
       combatRole: role.maw,
-      body: { radius: 18, speed: 1.4, maxHp: 1650 }, movement: ground,
+      body: { radius: 18, speed: 1.32, maxHp: 1650 }, runFps: 5.8, movement: ground,
       powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 15, areaRadius: 36, damage: 195, ticks: 55, impactTick: 25 }],
     },
   ],

@@ -1,4 +1,4 @@
-import { keepOverhang, projection, radius, productionDoor } from '../world-core.ts'
+import { advanceRun, keepOverhang, projection, radius, productionDoor } from '../world-core.ts'
 import { marchAngle } from '../facing.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -441,7 +441,7 @@ export function advanceGuards(
       }
       g.facing = Math.atan2(walk.y - g.y, walk.x - g.x)
       state.marchFacing[k] = NaN
-      g.runPhase = (Math.max(phase, 0) + next.length) % 12
+      g.runPhase = advanceRun(phase, next.length, specs[k].runPhasePerUnit)
       g.idleTicks = 0
       g.x = next.x
       g.y = next.y
@@ -548,7 +548,7 @@ export function advanceGuards(
         g.facing = Math.atan2(y - g.y, x - g.x)
       }
       g.idleTicks = 0
-      g.runPhase = (Math.max(phase, 0) + step) % 12
+      g.runPhase = advanceRun(phase, retreat ? -Math.hypot(x - g.x, y - g.y) : step, specs[k].runPhasePerUnit)
       if (flying) {
         const inFlight = g.airborne
         g.airborne = above

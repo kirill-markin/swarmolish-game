@@ -13,7 +13,7 @@ The useful reference was the original 2D silhouette together with the hotbar por
 1. Start with the [Human figures](../art/humans-figures.png) or [Demon figures](../art/demons-figures.png) and the matching [Human](../art/humans-faces.png) or [Demon](../art/demons-faces.png) portraits. Pick one approved three-row sheet as a camera and palette reference. Specify each character’s name, face, proportions, equipment and attack in row order.
 2. Use ImageGen with those references. Keep batches to three characters. Start with a square proof and review it at play size and enlarged. A useful prompt is below.
 3. Feed the approved proof back as the character reference for each additional sheet. Ask for the complementary front stride, rear passing step and rear strike in a second square. Use wide six-column sheets for the straight views, opposite steps, anticipation and fall. Keep one subject per cell, padding around every tip and identical camera height. Inspect handedness, feet, horns, bows and mounted riders across the row. Regenerate or correct individual bad poses before packing.
-4. Remove the matte and any painted shadow. Check the cutouts on a contrasting color, especially the greens in the Archer’s hat and cloak. Split connected silhouettes, remove loose effects and align the body mass and soles across poses. Match apparent body size before fitting long equipment. Keep transparent pixels around the silhouette. Use a shared limited palette without dithering. For north and south runs, keep the full drawing intact and shift the weight between steps. Mirroring a cut at the boots can disconnect a knee. A single mixed-character generation for alternate feet also put boots on creatures with paws.
+4. Remove the matte and any painted shadow. Check the cutouts on a contrasting color, especially the greens in the Archer’s hat and cloak. Split connected silhouettes, remove loose effects and align the body mass and soles across poses. Match apparent body size before fitting long equipment. Keep transparent pixels around the silhouette. Use a shared limited palette without dithering. For north and south runs, keep the full drawing intact. See the [stride comparison](#optional-comparison-of-two-runs) for alternatives. Mirroring a cut at the boots can disconnect a knee. A single mixed-character generation for alternate feet also put boots on creatures with paws.
 5. Put each row at its [figure index](../src/rendering/portrait-size.ts). Cells are 160 px square, horizontal center 80, sole line 128, typical standing height 104. Keep the face portrait separate. The [atlas builder](../scripts/unit-atlas.ts) controls how these drawings become animation frames.
 
 > Draw exactly three rows and three columns of hand-drawn isometric pixel art. Repeat one character per row, matching the reference face, silhouette, colors and gear. Look down at about 40 degrees. Show the crown, shoulders and staggered feet. Left column ready facing down-right. Middle running away up-right. Right striking down-left. Keep every figure and weapon inside its own cell with clear margins. Use chunky dark outlines, broad base colors, one shade per material and tiny glints. Solid grass green background. No text, grid, scenery, particles or cast shadows.
@@ -29,3 +29,32 @@ The useful reference was the original 2D silhouette together with the hotbar por
 ## Checking the result
 
 Run `npm run build`. Compare the starter, normal, close and handbook images in `src/generated/`. Inspect the full stride, the windup, the exact [action tick](../src/content/battle-rules.ts), recovery, both idle gestures, erasure and fall. Check the mirrored views too. Zoom through the [detail transition](rendering.md#close-zoom) during a crowded fight. Feet and shadows should stay attached, and the first frame should fit the [startup budget](startup.md#size-budget).
+
+## Optional comparison of two runs
+
+A useful way to investigate flicker is to replay the same runner from two builds. The [study script](../scripts/run-study.ts) makes a standalone [viewer](../scripts/run-study.html) outside the game. It reads both builds' eight-view close sheets and catalogs. Use a trusted local revision because the script imports its code.
+
+From the repo root, with dependencies installed, this reproduces the comparison against the original Version B release. Another compatible commit can replace `7e91070`. Both versions here use the same dependencies.
+
+```sh
+study=$(mktemp -d)
+mkdir "$study/before"
+git archive 7e91070 | tar -x -C "$study/before"
+ln -s "$PWD/node_modules" "$study/before/node_modules"
+(cd "$study/before" && npm run sprites)
+npm run sprites
+node scripts/run-study.ts "$study/before" > "$study/runs.html"
+open "$study/runs.html"
+```
+
+- **Compare travel and timing.** A is the baseline, B is the working tree. Start at 1× in Follow, then use Squad for staggered runners and Fixed camera for travel at a common scale. Same speed gives both sides A's travel speed. Try Road (ground ×1.4) and Haste (×1.5). In place removes scrolling. This replay isolates a straight run, without targeting, collisions or combat.
+- **Compare drawings.** Pick the Imp facing southeast and click the fourth column. In A the Imp turns southwest for one pose. Check the Flint Jackal diagonally and the Bridge Warden facing east for similar direction and equipment jumps. Look at both feet, face, weapons and shadow through the wrap from 4 to 1. The bottom grid plays B in all eight directions. A printable alternative is three units per sheet, eight direction rows per unit, four consecutive poses per row, ten sheets for the roster.
+- **Check the game clock.** The original GIF held every pose for 100 ms. In A, a 30 Hz simulation advanced one pose per three world units. The Imp at 2.5 units/tick changed poses 25 times/s. Above 3 units/tick it was possible to skip a pose. B advances by distance at each unit's [base cadence](../src/content/units.ts), up to one third of a pose per tick. Reverse travel reverses the sequence. To check a change in the real simulation, record positions and frame indices from successive snapshots as in the [road test](../tests/combat.test.mjs). Count transitions and skipped indices separately. The viewer assumes the four-pose clock and modifiers above.
+
+### How the stride was assembled
+
+For each direction, the atlas plays passing, first stride, passing, opposite stride. Repeating the passing drawing avoids a whole-body compression every other step. The [step pairs](../scripts/run-steps.ts) use zero-based source columns, unlike the table above. Each triple gives the source, horizontal offset and vertical offset. A negative source mirrors that drawing before the offset. Offsets are in quarter world pixels relative to the foot anchor. The atlas rounds once at each resolution and reflects the whole result for western views.
+
+For this study we compared each stride with the corresponding passing pose. We searched translations within about 10% of figure height, matching opaque upper-body colors and silhouette above the lower third, with a penalty for large shifts. We kept a small lift and limited the gap below the lowest grounded pixel to about 4–7% of height. The table stores the reviewed results, so this search never runs during play. Where a reflection would swap equipment, we reused one intact stride with a weight shift. Symmetric runners can alternate mirrored steps. A distinct second drawing is another option when the repeated foot is conspicuous.
+
+For a final check, compare all 30 × 8 × 4 baked close crops to the chosen poses on the same machine. Check starter and normal crops for clipping, then test a crowded approach to a defended structure. At South Wolfrock (seed 417), the Wedgewright reached the keep after 90 ticks at 1.55 units/tick. Its preview speed of 1.42 left the keep out of reach under fire.

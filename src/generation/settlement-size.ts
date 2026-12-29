@@ -8,7 +8,7 @@ const scales = {
 } as const satisfies Record<Kind, string>
 
 export const radii = { farm: 96, village: 156, town: 228, city: 300, citadel: 408 }
-const outskirts = { farm: 72, village: 144, town: 132, city: 132, citadel: 132 }
+const outskirts = { farm: 72, village: 144, town: 144, city: 144, citadel: 192 }
 export const approachMargin = 96
 
 export function settlement(kind: Kind) {

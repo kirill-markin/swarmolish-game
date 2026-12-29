@@ -55,7 +55,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   stop: () => void, report: (error: Error) => void) {
   let world: Kingdom | undefined
   const tiles = landscape(terrain, capital.seed, detail)
-  const strays = createStrays(surface, report)
+  const strays = createStrays(surface, tiles, report)
   home.setAttribute('aria-keyshortcuts', 'Home')
   const frame = () => ({ left: -innerWidth / 2, right: innerWidth / 2, top: -innerHeight / 2, bottom: innerHeight / 2 })
   const bounds = {
@@ -116,8 +116,11 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
 
   function detail({ layout, sheet }: DistrictArt) {
     const { id } = layout
-    if (campaign.hidden || !detailed || !visible.has(id) || buildings.has(id)) return
+    if (campaign.hidden || !detailed || !visible.has(id)) return
+    const existing = buildings.get(id)
+    if (existing) return existing.draw(tiles.depth)
     const art = settlementArt(layout, sheet)
+    art.draw(tiles.depth)
     buildings.set(id, art)
     art.canvas.hidden = !field.hidden && active?.id === id
     field.before(art.canvas)

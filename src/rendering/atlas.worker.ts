@@ -45,8 +45,8 @@ self.onmessage = ({ data }: MessageEvent<MessagePort | Tile | number>) => {
   const { left, top, size } = data
   const step = tileStep(size)
   void ready.then(({ tile }) => {
-    const { canvas, settlements } = tile(left, top, size / step, step)
+    const { canvas, settlements, depth } = tile(left, top, size / step, step)
     const bitmap = canvas.transferToImageBitmap()
-    self.postMessage({ bitmap, settlements }, { transfer: [bitmap] })
+    self.postMessage({ bitmap, settlements, depth }, { transfer: depth ? [bitmap, depth.buffer] : [bitmap] })
   }).catch(report)
 }

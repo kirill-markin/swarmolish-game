@@ -5,14 +5,15 @@ import { LoadError } from '../lazy.ts'
 import {
   atlasTileLevel, atlasTileSize, coversScreen, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
 } from './atlas-tiles.ts'
+import { terrainDepth } from './atlas-depth.ts'
 import type { Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
 
 const cacheMargin = 48
 
 type Sketch = { bitmap: ImageBitmap, step: number }
-type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[] }
-type TileResult = { bitmap: ImageBitmap, settlements: Settlement[] }
+type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array }
+type TileResult = { bitmap: ImageBitmap, settlements: Settlement[], depth?: Int16Array }
 export type DistrictArt = { layout: Settlement, sheet: ImageBitmap }
 
 export function landscape(layer: Element, seed: number, onDistrict: (art: DistrictArt) => void) {
@@ -107,11 +108,27 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     if (!layer.closest('[hidden]') && !reducedMotion.matches) canvas.animate([{ opacity: 0 }, { opacity: 1 }], 220)
   }
 
+  let depthSize = primarySize
+  let depth = terrainDepth(cache, depthSize)
+  const changed = new Set<number>()
+  function refreshDepth(added: Tile | undefined) {
+    const size = [...scales].find(([, scale]) => scale.classList.contains('ready'))?.[0] ?? primarySize
+    if (depthSize !== size) {
+      depthSize = size
+      for (const id of districts.keys()) changed.add(id)
+    } else if (!changed.size && added?.size !== size) return
+    depth = terrainDepth(cache, size)
+    for (const id of changed) {
+      const district = districts.get(id)
+      if (district) onDistrict(district)
+    }
+    changed.clear()
+  }
+
   function showDistricts(art: DistrictArt[]) {
     for (const item of art) {
-      if (districts.has(item.layout.id)) continue
       districts.set(item.layout.id, item)
-      onDistrict(item)
+      changed.add(item.layout.id)
     }
   }
 
@@ -157,7 +174,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     for (const id of districts.keys()) if (!retained.has(id)) districts.delete(id)
   }
 
-  async function receive(worker: Worker, { bitmap: data, settlements }: TileResult) {
+  async function receive(worker: Worker, { bitmap: data, settlements, depth }: TileResult) {
     const art = await Promise.all(settlements.map(async layout => ({ layout, sheet: await loadSheet(layout.race) })))
     const tile = workers.get(worker)
     if (!tile) {
@@ -175,10 +192,11 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     canvas.style.transform = 'scale(' + step + ')'
     if (tile.size > atlasTileSize) canvas.classList.add('atlas-regional')
     canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)
-    const entry = { tile, canvas, art }
+    const entry = { tile, canvas, art, depth }
     cache.set(tileKey(tile), entry)
     present(entry)
     if (!scales.get(tile.size)!.classList.contains('ready')) showScale(tile.size)
+    refreshDepth(depth ? tile : undefined)
     trim()
     paintNext()
   }
@@ -209,6 +227,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     for (const [size, scale] of scales) {
       if (zooming || !scale.classList.contains('ready')) showScale(size)
     }
+    refreshDepth(undefined)
     trim()
     latest?.resolve()
     let resolve!: () => void
@@ -228,6 +247,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     },
     request,
     districts,
+    get depth() { return depth },
     pause() { paused = true },
     resume() {
       paused = false

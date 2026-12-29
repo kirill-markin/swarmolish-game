@@ -146,40 +146,39 @@ h2 { font-size: 56px; }
 #menu-load:empty { display: none; }
 .menu-heading { display: flex; justify-content: space-between; gap: 8px; }
 #notification {
-  --notice-top: max(var(--map-edge), env(safe-area-inset-top));
+  --notice-top: max(var(--map-edge), env(safe-area-inset-top) + 20px);
   position: fixed;
   inset: var(--notice-top) 0 auto;
   z-index: 5;
   margin: 0 auto;
-  padding: 10px 38px 10px 16px;
+  padding: 10px 20px;
   width: fit-content;
-  max-width: min(460px, 100vw - 28px);
+  max-width: min(460px, 100vw - 40px);
   min-height: 44px;
+  justify-content: center;
   text-align: center;
   font-size: clamp(20px, 2vw, 25px);
   line-height: 1;
-  color: #ff8872;
+  color: #fff3ce;
 }
 #notification[hidden] { display: none; }
 #notification button {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 34px;
-  height: 34px;
-  background: transparent;
-  border: none;
+  top: -16px;
+  right: -16px;
+  width: 28px;
+  height: 28px;
   color: #e7bd82;
-  font-size: 28px;
-  text-shadow: inherit;
+  font-size: 24px;
 }
+#notification button::after { content: ''; position: absolute; inset: -5px; }
 #notification button:is(:hover, :focus-visible) { color: #fff3ce; background: #553b40; }
 @media (min-width: 701px) {
-  body > #notification { max-width: min(460px, 100vw - 470px); }
+  body > #notification { max-width: min(460px, 100vw - 510px); }
 }
 @media (max-width: 700px) {
   body:has(#campaign:not([hidden])) > #notification {
-    --notice-top: calc(var(--map-edge) + var(--gear-size) + 12px);
+    --notice-top: calc(var(--map-edge) + var(--gear-size) + 26px);
   }
 }
 .save-status[data-state="error"] { color: #ffb1a4; }

@@ -4,7 +4,7 @@ import type { DefenseReply, GameCommand, WorkerReply } from './worker-protocol.t
 
 export function bindSimulation(worker: Worker, receive: (snapshot: GameSnapshot) => void, fail: (event: ErrorEvent) => void) {
   let finishPreparation: ((reply: DefenseReply) => void) | undefined
-  const send = (command: GameCommand) => worker.postMessage(command)
+  const send = (command: GameCommand) => worker.postMessage(command, command.type === 'summon' ? [command.reply] : [])
   const prepareDefenses = lazy('battle defenses', () => new Promise<void>((resolve, reject) => {
     send({ type: 'prepare-defenses' })
     finishPreparation = reply => {
@@ -28,9 +28,10 @@ export function bindSimulation(worker: Worker, receive: (snapshot: GameSnapshot)
     fail(event)
   }
 
-  function recycle({ data }: GameSnapshot) {
+  function recycle({ data, neighbors }: GameSnapshot) {
     const buffer = data.buffer
-    worker.postMessage({ type: 'recycle', buffer } satisfies GameCommand, [buffer])
+    const others = neighbors?.map(({ frame }) => frame.data.buffer)
+    worker.postMessage({ type: 'recycle', buffer, others } satisfies GameCommand, [buffer, ...others ?? []])
   }
 
   return { send, recycle, prepareDefenses }

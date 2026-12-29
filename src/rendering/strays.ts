@@ -30,6 +30,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   const idleAngles: number[] = []
   let nextId = 0, lastWalk = 0, tick = 0
   let generation = 0
+  let inspection = 0
+  let frozen: Promise<void> | undefined
   let pending: (() => void)[] = []
   function summon(slot: UnitSlot, ticks: number) {
     return new Promise<boolean>(resolve => {
@@ -45,14 +47,19 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     if (tool === undefined || tool === 'eraser') return
     const slot = tool
     const { name, body: { radius }, spawnCooldownTicks } = unitFor(race, slot)
-    const request = generation
+    const request = generation, before = inspection
     const probe = () => {
       if (blocked(point)) return
       void world!.openGround(point, radius).then(async open => {
-        if (!open || generation !== request) return
+        if (!open || generation !== request || before !== inspection) return
         const overlaps = troops.filter(t => t.erased === undefined && (point.x - t.x) ** 2 + (point.y - t.y) ** 2 < (radius + t.radius) ** 2)
         if (overlaps.some(t => t.slot === slot)) return
-        if (spawnCooldownTicks && (!await summon(slot, spawnCooldownTicks) || request !== generation)) return
+        if (spawnCooldownTicks) {
+          if (!await summon(slot, spawnCooldownTicks)) return
+          // The worker has charged the cooldown. Finish this accepted placement when play resumes.
+          if (frozen) await frozen
+          if (request !== generation) return
+        }
         const born = performance.now()
         for (const troop of overlaps) troop.erased = born
         const id = ++nextId
@@ -67,7 +74,10 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         }
         troops.push(troop)
         summoned(name)
-        void world!.openGround(point, radius + idleRadius + 1).then(room => { troop.room = room }).catch(report)
+        void world!.openGround(point, radius + idleRadius + 1).then(async room => {
+          if (frozen) await frozen
+          troop.room = room
+        }).catch(report)
       }).catch(report)
     }
     if (world) probe()
@@ -85,6 +95,24 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       if (troop.erased !== undefined || Math.hypot(point.x - troop.x, point.y - troop.y) > eraserRadius) continue
       troop.erased = performance.now()
       erasedByBrush++
+    }
+  }
+
+  function freeze(since: number) {
+    inspection++
+    pending = []
+    stroke.stop()
+    let resume!: () => void
+    frozen = new Promise<void>(resolve => { resume = resolve })
+    return (time: number) => {
+      const elapsed = time - since
+      lastWalk += elapsed
+      for (const troop of troops) {
+        troop.born += elapsed
+        if (troop.erased !== undefined) troop.erased += elapsed
+      }
+      frozen = undefined
+      resume()
     }
   }
 
@@ -138,7 +166,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   let joining = false
   function regroup(near: (center: Point, margin: number) => boolean) {
-    if (joining || !playing || !troops.length) return
+    if (frozen || joining || !playing || !troops.length) return
     const nearby = new Map<number, boolean>()
     const candidates: IdleTroop[] = []
     for (const { id, slot, x, y, erased } of troops) {
@@ -166,7 +194,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   function advance(time: number, paused: boolean) {
-    if (!troops.length) return
+    if (frozen || !troops.length) return
     if (playing && !paused) wander(time)
     let kept = 0
     for (const troop of troops) {
@@ -201,12 +229,13 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     },
     get troops(): readonly Stray[] { return troops },
     sample(point: Brush, selected: Tool | undefined) {
+      if (frozen) return 0
       erasedByBrush = 0
       tool = selected
       stroke.setEraser(tool === 'eraser' ? erase : undefined)
       stroke.sample(point)
       return erasedByBrush
     },
-    stop: stroke.stop, advance, regroup, joined,
+    stop: stroke.stop, freeze, advance, regroup, joined,
   }
 }

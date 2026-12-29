@@ -19,10 +19,7 @@ export function renderArmy(list: HTMLElement, roster: Roster,
     button.onclick = event => {
       if (!event.detail || !event.ctrlKey) select(tool)
     }
-    button.oncontextmenu = event => {
-      event.preventDefault()
-      inspectTool()
-    }
+    button.oncontextmenu = inspectTool
     buttons.set(tool, button)
     const entry = document.createElement('div')
     entry.className = 'army-entry'

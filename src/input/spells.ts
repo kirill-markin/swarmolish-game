@@ -27,9 +27,11 @@ export function bindSpells(cast: (spell: Spell) => void, inspect: (spell: Spell)
       button.onclick = e => {
         if (!e.detail || !e.ctrlKey) cast(id)
       }
+      const inspectSpell = () => inspect(id)
+      button.oncontextmenu = inspectSpell
       buttons.set(id, button)
       const entry = document.createElement('div')
-      entry.append(button, infoButton(name, () => inspect(id)))
+      entry.append(button, infoButton(name, inspectSpell))
       bar.append(entry)
     })
   }

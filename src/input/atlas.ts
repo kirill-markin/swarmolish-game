@@ -245,9 +245,6 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     anchor = center
     schedule()
   }
-  function focus(point: Point) {
-    jump({ ...point, zoom: view.zoom })
-  }
   function home() {
     if (paused()) return
     onHome()
@@ -283,5 +280,5 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   })
   window.addEventListener('keyup', e => keys.delete(e.code))
   window.addEventListener('resize', schedule)
-  return { focus, jump, fly, wheel }
+  return { jump, fly, wheel }
 }

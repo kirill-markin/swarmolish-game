@@ -119,9 +119,9 @@
   .reachable::before { animation: rally .85s ease-in-out infinite alternate; }
 }
 @keyframes rally { to { translate: 0 3px; } }
-#settlements .location:is(:hover, :focus-visible) { z-index: 3; }
-.location:is(:hover, :focus-visible) canvas { filter: drop-shadow(0 0 2px white); }
-.location:is(:hover, :focus-visible) > span { outline: 1px solid white; }
+#settlements .location:hover { z-index: 3; }
+.location:hover canvas { filter: drop-shadow(0 0 2px white); }
+.location:hover > span { outline: 1px solid white; }
 .overview .location > span { font-size: 14px; }
 .overview .location strong { min-width: 15px; }
 .regional .location > span, .regional .location::before { display: none; }

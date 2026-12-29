@@ -46,10 +46,12 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
   let upload: ReturnType<typeof Close.closeTextures> | undefined
   let featured: Body | undefined
   const mix = spriteBlend()
-  let entry: { units: (ImageBitmap | undefined)[], buildings: Building[] } | undefined
+  let units: (ImageBitmap | undefined)[] | undefined
+  let buildings: Building[] = []
   const displayed: PresentedBody[] = []
   let frozen: ReturnType<typeof frozenBodies> | undefined
   let afterOverview = false
+  let skipped = false, snapshotChanged = false
   let capturing = false, returning = false, now = 0
   let submitted: Macro.MacroCamera | undefined
   let isolated = false
@@ -85,10 +87,15 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
     upload?.(performance.now(), 0, [])
   }
 
+  function clearFrozen() {
+    frozen = undefined
+    buildings.length = 0
+  }
+
   function release() {
     // Overview cleanup can remove troops without repainting the battle.
     afterOverview = true
-    frozen = undefined
+    clearFrozen()
     cache?.dispose()
     releasePages()
   }
@@ -115,7 +122,9 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
         return density
       },
       prepare() {
-        entry = frozen = undefined
+        units = undefined
+        clearFrozen()
+        skipped = snapshotChanged = false
         if (afterOverview && atDrawingScale(scale)) afterOverview = false
         const pick = scale > prepareZoom && scene.pick()
         if (pick && (close || cache)) {
@@ -150,7 +159,7 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
   function nearby(x: number, y: number, radius: number) {
     if (isolated) return
     const mark = tiles.nearbyDetail(x, y, radius)
-    if (mark && !hit(mark) && !staticCoverage(mark) && !covered(entry?.buildings ?? [], mark)) return mark
+    if (mark && !hit(mark) && !staticCoverage(mark) && !covered(buildings, mark)) return mark
   }
 
   function fade(image: ImageBitmap, time: number) {
@@ -191,7 +200,9 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
       capturing = true
       try {
         const layers = snapshot(now)
-        frozen = layers && entry ? frozenBodies(layers, origin(), entry.units, featured) : () => []
+        const at = origin()
+        buildings = layers ? captureBuildings({ layers }, at) : []
+        frozen = layers && units ? frozenBodies(layers, at, units, featured) : () => []
       } finally {
         capturing = false
       }
@@ -225,7 +236,7 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
       ctx.imageSmoothingEnabled = false
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    const render = selected ? undefined : depth.browse(view, entry?.buildings.filter(inView) ?? [], tiles.depth)
+    const render = selected ? undefined : depth.browse(view, buildings.filter(inView), tiles.depth)
     submitted = view
     displayed.length = 0
     for (const body of shown) {
@@ -240,15 +251,18 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
     loadMacro()
     const view = topLeft(camera.view)
     const pick = scene.pick()
-    const at = origin()
-    if (pick) entry = { units: pick.units, buildings: captureBuildings(pick.frame, at) }
+    if (pick) units = pick.units
     let bodies: Body[]
-    if (pick && !afterOverview) {
+    // A worker update alone leaves the visible pose authoritative. A skipped
+    // paint and a newer snapshot can arrive in either order before re-entry.
+    if (pick && !afterOverview && !(skipped && snapshotChanged)) {
+      const at = origin()
+      buildings = captureBuildings(pick.frame, at)
       submitted = { ...at, zoom: pick.density }
       bodies = captureBodies(pick.frame, at, pick.units, view)
     } else {
       submitted = view
-      bodies = entry ? browse(view) : []
+      bodies = units ? browse(view) : []
     }
     for (const body of bodies) displayed.push({ body, paint: presentation(body, undefined, now) })
     focus = inspectionFocus(camera, nearby, hit)
@@ -270,7 +284,14 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
   }
   return {
     enter, frame, leave, release,
+    invalidateFrozen() {
+      snapshotChanged = true
+      clearFrozen()
+    },
     revalidateGround() { focus?.revalidateGround(staticCoverage) },
-    skipBattle() { if (returning) releasePages() },
+    skipBattle() {
+      skipped = true
+      if (returning) releasePages()
+    },
   }
 }

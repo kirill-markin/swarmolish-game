@@ -5,6 +5,7 @@ import { groveClearance, groveSpacing, worldTrees } from '../generation/world-tr
 import { firstBattle, worldVersion } from '../generation/opening-level.ts'
 import { cacheDistricts, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
+import { packDepth } from './atlas-depth.ts'
 import { districtStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
 import { grain, paint, tone } from './contour.ts'
 import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
@@ -73,9 +74,11 @@ function treeFrames(world: WorldSurface, west: number, north: number, east: numb
 function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
   bridges: ReturnType<typeof bridgeRuns>, version: number) {
   const noise = grain(world.seed ^ 0x85e2a5)
-  return (left: number, top: number, width: number, height: number, step: number, districts: readonly WorldBattle[]) => {
+  const details = new Map<Level, OffscreenCanvas | null>()
+  return (left: number, top: number, width: number, height: number, step: number, levels: readonly Level[]) => {
+    const districts = levels.map(level => level.terrain!.world!)
     const { canvas, ctx } = pixels(width, height)
-    const image = ctx.createImageData(width, height)
+    let image = ctx.createImageData(width, height)
     const fine = step <= 2
     const regional = step <= 64
     const cover = fine ? new Uint8Array(width * height) : undefined
@@ -147,6 +150,27 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       }
     }
     if (cover) paintDetails(image, cover, left, top, step, world.seed, noise)
+    let composite = false
+    function groundLayer() {
+      if (!composite) ctx.putImageData(image, 0, 0)
+      composite = true
+      return ctx
+    }
+    paintWorldBridges(groundLayer, bridges, left, top, width, height, step)
+    for (const level of levels) {
+      if (!details.has(level)) {
+        // Each layer covers a whole battlefield. Keep only the nearest few per worker.
+        if (details.size >= 3) details.delete(details.keys().next().value!)
+        details.set(level, decoration(level) ?? null)
+      }
+      const layer = details.get(level)
+      if (!layer) continue
+      const { x, y } = level.terrain!.world!.origin
+      const dx = x - layer.width / 2 - left, dy = Math.round(y * projection) - layer.height / 2 - top
+      if (dx >= width * step || dy >= height * step || dx <= -layer.width || dy <= -layer.height) continue
+      groundLayer().drawImage(layer, dx / step, dy / step, layer.width / step, layer.height / step)
+    }
+    if (composite) image = ctx.getImageData(0, 0, width, height)
     const { columns, depth } = paintMountains(image, step <= 256 ? world.ridges : [], left, top, step, noise, !vegetation)
     // The distant atlas uses one symbol per stand. Individual crowns keep
     // their physical size across every regional and playable zoom.
@@ -156,8 +180,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       left + width * step + pad / 2, top + height * step + pad, districts, step, version)
     paintTrees(image, sprites, vegetation, depth, left, top, step, scale)
     ctx.putImageData(image, 0, 0)
-    paintWorldBridges(ctx, bridges, left, top, width, height, step)
-    return { canvas, columns, sprites }
+    return { canvas, columns, sprites, depth }
   }
 }
 
@@ -199,11 +222,12 @@ function decoration(level: Level) {
 
 // The capital and the large landforms are known before drainage and roads finish.
 export function* paintAtlasSketch(seed: number) {
-  const opening = firstBattle(seed).terrain!.world!
+  const level = firstBattle(seed)
+  const opening = level.terrain!.world!
   const world = worldSurface(seed, opening.roads, [], opening.water, [])
   const paint = worldPainter(world, undefined, [], worldVersion)
   for (const step of [16, 1024]) {
-    const { canvas } = paint(-96 * step, -56 * step, 192, 112, step, [opening])
+    const { canvas } = paint(-96 * step, -56 * step, 192, 112, step, [level])
     yield { bitmap: canvas.transferToImageBitmap(), step }
   }
 }
@@ -247,36 +271,23 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     return distant(-w * overviewStep, -h * overviewStep, 2 * w, 2 * h, overviewStep)
   }
 
-  const details = new Map<Level, OffscreenCanvas | null>()
   const masks = new Map<number, OffscreenCanvas>()
   function tile(left: number, top: number, resolution: number, step: number) {
     const size = resolution * step
     const sites = step > districtStep ? [] : plan.sites.filter(site =>
       site.x > left - 900 && site.x < left + size + 900 && site.y * projection > top - 800 && site.y * projection < top + size + 800)
     const levels = sites.map(district)
-    const districts = levels.map(level => level.terrain!.world!)
     const pad = worldTileApron * step
     const width = resolution + 2 * worldTileApron
-    const painted = step > 64 ? distant(left - pad, top - pad, width, width, step)
-      : paintTile(left - pad, top - pad, width, width, step, districts).canvas
+    const { canvas: painted, depth } = step > 64
+      ? { canvas: distant(left - pad, top - pad, width, width, step), depth: undefined }
+      : paintTile(left - pad, top - pad, width, width, step, levels)
     let mask = masks.get(width)
     if (!mask) {
       mask = tileMask(width)
       masks.set(width, mask)
     }
     const ctx = painted.getContext('2d')!
-    for (const level of levels) {
-      if (!details.has(level)) {
-        // Each layer covers a whole battlefield. Keep only the nearest few per worker.
-        if (details.size >= 3) details.delete(details.keys().next().value!)
-        details.set(level, decoration(level) ?? null)
-      }
-      const layer = details.get(level)
-      if (!layer) continue
-      const { x, y } = level.terrain!.world!.origin
-      ctx.drawImage(layer, (x - layer.width / 2 - left + pad) / step,
-        (Math.round(y * projection) - layer.height / 2 - top + pad) / step, layer.width / step, layer.height / step)
-    }
     ctx.globalCompositeOperation = 'destination-in'
     ctx.drawImage(mask, 0, 0)
     // Send only the structures from the district that supplied this tile's paths and moat.
@@ -288,7 +299,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       const { race, buildings, towers, fort } = level
       return [{ id, x, y, race, buildings, towers, fort }]
     })
-    return { canvas: painted, settlements }
+    return { canvas: painted, settlements, depth: depth && step <= districtStep ? packDepth(depth, top, resolution) : undefined }
   }
   return { tile, overview }
 }
@@ -300,9 +311,7 @@ export function worldBattleGround(level: Level) {
   const { cx, cy } = groundCenter(level)
   const groundY = Math.round(y * projection)
   const paintBattle = worldPainter(world, undefined, bridgeRuns(district.roads), level.version)
-  const { canvas, columns, sprites } = paintBattle(x - cx, groundY - cy, 2 * cx, 2 * cy, 1, [district])
+  const { canvas, columns, sprites } = paintBattle(x - cx, groundY - cy, 2 * cx, 2 * cy, 1, [level])
   const landmarks = sprites.map(tree => ({ ...tree, x: tree.x - x, y: tree.y - groundY }))
-  const layer = decoration(level)
-  if (layer) canvas.getContext('2d')!.drawImage(layer, 0, 0)
   return { canvas, columns, landmarks, mountains: undefined }
 }

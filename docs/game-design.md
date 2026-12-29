@@ -53,6 +53,7 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 ## Battle guidance
 
 - **Settings → Advanced → Onboardings** lists [seven ordered lessons](../src/onboarding.ts). Save each completed lesson immediately. Fold its hint away, pause briefly, then reveal the next hint before enabling its controls. Finishing a lesson or switching it off skips it on subsequent loads. Full reset turns all lessons on. Older campaigns get credit for a recorded line, capture and purchase.
+- Until the first capture or until the player skips the capture lesson, allow zooming in and panning within the opening view. Home and full zoom-out restore that view.
 - Start on an empty clearing. Loop the drawing demonstration until the player drags a [line](../src/lesson.ts) and fields at least 40 soldiers across one or more strokes.
 - Highlight the Eraser until selected. Count 20 actual brush removals across strokes. Keep drawing, erasing and simulation live. A reload keeps completed lessons and restarts the field, so the player can draw fresh targets for an unfinished Eraser lesson.
 - After the Eraser transition, 50 Human Peasants run in from beyond the screen edge. Give the player time to see the raid before the army charges. Leave the Eraser selected and highlight the soldier brush. The usual 20 survivors need reinforcements. A player who drew extra soldiers earlier can win with that army.

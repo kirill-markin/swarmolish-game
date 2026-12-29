@@ -3,13 +3,14 @@ import { biomeFor } from './content/biomes.ts'
 import { grounds } from './content/ground.ts'
 import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
 import { defenderUnit } from './content/creatures.ts'
-import { objectives } from './battle-counts.ts'
+import { deployed, objectives } from './battle-counts.ts'
 import { battleHint } from './guidance.ts'
 import type { armyFor } from './progression.ts'
 import { badgeSize, badgeTile } from './rendering/sheet.ts'
 import { siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point } from './world.ts'
 
 export { spellDetails, spellStatus } from './input/spells.ts'
+export { drawSupport } from './rendering/support.ts'
 export { supportAdviceChanged } from './guidance.ts'
 
 export function showTacticalHint(level: Level, frame: GameSnapshot | undefined, army: ReturnType<typeof armyFor>,
@@ -26,7 +27,7 @@ export function showTacticalHint(level: Level, frame: GameSnapshot | undefined, 
 
 function trainingBucket(frame: GameSnapshot | undefined, reserve: number): number | undefined {
   const ticks = frame?.training[reserve]
-  if (ticks === undefined || (ticks === 0 && !frame?.guards[reserve]?.hp)) return
+  if (!ticks) return
   return ticks > 0 ? Math.ceil(ticks * (stepMs / 1000)) : ticks
 }
 
@@ -35,14 +36,15 @@ export function hoverChanged(current: GameSnapshot, previous: GameSnapshot | und
     const next = current.neighbors?.find(d => d.id === district)?.frame
     const prior = previous?.neighbors?.find(d => d.id === district)?.frame
     if (!next || !prior) return next !== prior || current.district === district
-    if (next.hp.some((life, i) => !life && prior.hp[i]) || next.guards.some((g, i) => {
+    if (next.guards.length !== prior.guards.length || next.hp.some((life, i) => !life && prior.hp[i]) || next.guards.some((g, i) => {
       const before = prior.guards[i]
       return Boolean(g.hp) !== Boolean(before?.hp) || (g.hp && (g.x !== before?.x || g.y !== before?.y || !!g.airborne !== !!before?.airborne))
     })) return true
     current = next
     previous = prior
   }
-  return reserve !== undefined && trainingBucket(current, reserve) !== trainingBucket(previous, reserve)
+  return reserve !== undefined && (trainingBucket(current, reserve) !== trainingBucket(previous, reserve)
+    || deployed(current, reserve) !== deployed(previous, reserve))
 }
 
 export function previewDefenses(level: Level, current: GameSnapshot | undefined, x: number, y: number, size: number) {
@@ -55,13 +57,14 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
     if (reserve < 0) return building + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
     const name = defenderUnit(level.guards[reserve].creature, level.race).name
     const bucket = trainingBucket(current, reserve)
+    const count = deployed(current, reserve)
     const state = bucket === undefined ? 'idle' : bucket === -1 ? 'exit blocked'
-      : bucket === 0 ? 'deployed' : `${bucket}s left`
-    return { action: `${building} · ${name} · ${state}`, reserve }
+      : bucket === -2 ? 'at capacity' : `${bucket}s left`
+    return { action: `${building} · ${name} · ${state}` + (count ? ` · ${count} deployed` : ''), reserve }
   }
   if (current) {
-    const index = current.guards.findIndex((guard, i) => guard.hp && !guard.airborne && touches(guard, level.guards[i].creature.body.radius))
-    if (index >= 0) return defenderUnit(level.guards[index].creature, level.race).name + ' · Draw nearby'
+    const index = current.guards.findIndex((guard, i) => guard.hp && !guard.airborne && touches(guard, level.guards[guard.template ?? i].creature.body.radius))
+    if (index >= 0) return defenderUnit(level.guards[current.guards[index].template ?? index].creature, level.race).name + ' · Draw nearby'
   }
   const { fort } = level
   if (fort) {

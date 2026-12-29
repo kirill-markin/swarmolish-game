@@ -1,3 +1,4 @@
+import { deployed } from './battle-counts.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { reserveTrainingTicks, type SiteTactic } from './content/buildings.ts'
 import { materialFor, materialNames } from './content/materials.ts'
@@ -120,8 +121,8 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
 
 function defenderCard(index: number, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
   const { level, snapshot } = context
-  const { creature, reserveFor, patrol } = level.guards[index]
   const guard = snapshot.guards[index]
+  const { creature, reserveFor, patrol } = level.guards[guard.template ?? index]
   const stats = snapshot.unitSpecs?.settlement[index] ?? defenderUnit(creature, level.race)
   const { id, race, name } = stats
   const entry: UnitEntry = { id, race, side: 'settlement', stats }
@@ -222,10 +223,11 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
     if (training && reserve >= 0) {
       const defender = defenderUnit(level.guards[reserve].creature, level.race)
       const ticks = snapshot.training[reserve]
-      const status = ticks === 0 ? (snapshot.guards[reserve].hp ? 'Deployed' : 'Idle')
+      const status = ticks === 0 ? 'Idle' : ticks === -2 ? 'At capacity'
         : ticks === -1 ? 'Waiting for a clear exit' : `Training · ${secondsLeft(ticks)} s left`
       rows.push(['Recruit', defender.name], ['Training time', interval(training)], ['Production', status],
-        ['Replacement', 'Trains one replacement after a loss. A deployed defender fights on if this site falls.'])
+        ['Deployed', number(deployed(snapshot, reserve))],
+        ['Reinforcements', 'Training continues during wartime. Deployed defenders fight on if this site falls.'])
     }
     if (support) rows.push(['Support range', distance(support.range)])
   }

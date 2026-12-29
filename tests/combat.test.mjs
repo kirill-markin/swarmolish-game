@@ -4,6 +4,7 @@ import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { createMix, listener } from '../src/audio.ts'
 import { districtView } from '../src/input/atlas.ts'
+import { objectives } from '../src/battle-counts.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { hoverChanged, previewDefenses } from '../src/later-battle-ui.ts'
@@ -24,7 +25,7 @@ import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame } from '../sr
 import { direction, directions } from '../src/rendering/troop.ts'
 import { nextActivity } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { healthBarTicks, isVictory, levelViewport, projection, stepMs, stride, troopSpacing } from '../src/world.ts'
+import { healthBarTicks, isVictory, levelViewport, projection, recruitDoor, stepMs, stride, troopSpacing } from '../src/world.ts'
 
 function hutBattle() {
   return { ...firstBattle(42), buildings: generateLevel(42, 1).buildings, guards: [] }
@@ -262,6 +263,8 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   const deployed = battle.snapshot()
   assert.equal(deployed.guards[0].spawnedAt, alarm.tick + training)
   assert.ok(deployed.guards[0].hp)
+  assert.equal(deployed.training[0], -2)
+  assert.equal(objectives(level, deployed).guards, 7)
   assert.ok(battle.spawn(point))
   battle.erase(point)
   advance(quietTicks - 1)
@@ -272,7 +275,8 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   const peace = battle.snapshot()
   assert.equal(peace.wartime, false)
   assert.equal(peace.warChangedAt, peace.tick)
-  assert.equal(peace.guards[0].hp, 0)
+  assert.equal(peace.guards.length, level.guards.length)
+  assert.deepEqual(peace.guards[0], quiet.guards[0])
   assert.equal(peace.guards[1].hp, quiet.guards[1].hp)
   assert.equal(peace.training[0], 0)
   assert.equal(peace.deaths.length, 0)
@@ -288,6 +292,75 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   advance(quietTicks)
   assert.equal(battle.wartime, false)
   assert.ok(isVictory(battle.snapshot()))
+})
+
+test('a blocked producer waits for space while its neighbor trains successive waves', () => {
+  const level = barracks()
+  level.towers.push({ ...level.towers[0], x: 200 })
+  level.guards.push({ creature: settlementUnit('humans', unit.archer), x: 200, y: 90, reserveFor: 1 })
+  const battle = createHorde(level, 1)
+  const { radius } = level.guards[0].creature.body
+  const exit = recruitDoor(level.race, level.towers[0], radius)
+  const point = { x: -75, y: 0 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  const duration = battle.snapshot().training[0]
+  for (let i = 1; i < duration; i++) battle.advance()
+  assert.ok(battle.spawn(exit))
+  battle.advance()
+  const blocked = battle.snapshot()
+  assert.deepEqual(blocked.training, [-1, duration])
+  assert.equal(blocked.guards[0].hp, 0)
+  assert.ok(blocked.guards[1].hp)
+  battle.erase(exit)
+  battle.advance()
+  const first = battle.snapshot()
+  assert.deepEqual(first.training, [duration, duration - 1])
+  assert.equal(battle.spawn(exit), undefined)
+  for (let i = 0; i < duration; i++) battle.advance()
+  const second = battle.snapshot()
+  assert.deepEqual(second.training, first.training)
+  assert.equal(objectives(level, second).guards, 4)
+  assert.ok(hoverChanged(second, first, { reserve: 0 }))
+  assert.match(previewDefenses(level, second, 0, 0, 4).action, /s left · 2 deployed/)
+  for (const [i, recruit] of second.guards.entries()) {
+    if (i < level.guards.length || !recruit.hp) continue
+    const post = recruit.template
+    assert.equal(recruit.spawnedAt, first.guards[post].spawnedAt + duration)
+    assert.equal(second.unitSpecs.settlement[i].id, level.guards[post].creature.id)
+    assert.ok(Math.hypot(recruit.x - second.guards[post].x, recruit.y - second.guards[post].y) >= 2 * radius)
+    assert.match(previewDefenses(level, second, recruit.x, recruit.y, 4), /Draw nearby/)
+    assert.equal(battle.spawn(recruit), undefined)
+  }
+})
+
+test('losing a recruit frees its slot without restarting training or replacing a survivor', () => {
+  const level = barracks()
+  const battle = createHorde(level, 1)
+  const point = { x: -75, y: 0 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  const duration = battle.snapshot().training[0]
+  for (let i = 0; i < 2 * duration; i++) battle.advance()
+  const pair = battle.snapshot()
+  for (let x = -50; x <= 50; x += 10) assert.ok(battle.spawn({ x, y: 105 }))
+  let loss = pair
+  while (!loss.deaths.length && loss.tick < 3 * duration) {
+    battle.advance()
+    loss = battle.snapshot()
+  }
+  assert.equal(loss.deathUnits.length, 1)
+  assert.equal(objectives(level, loss).guards, 1)
+  assert.equal(loss.training[0], 3 * duration - loss.tick)
+  for (let i = 0; i < loss.data.length; i += stride) battle.erase({ x: loss.data[i], y: loss.data[i + 1] })
+  for (let i = 0; i < loss.training[0]; i++) battle.advance()
+  const next = battle.snapshot()
+  const slot = loss.deathUnits[0]
+  assert.equal(next.guards[slot].spawnedAt, 3 * duration)
+  assert.equal(next.guards[slot].hp, level.guards[0].creature.body.maxHp)
+  assert.equal(next.guards[slot].hurtUntil, undefined)
+  assert.equal(next.guards[1 - slot].spawnedAt, pair.guards[1 - slot].spawnedAt)
+  assert.equal(next.training[0], duration)
 })
 
 test('a guard raises the alarm when the edge of a Squire enters its watch radius', () => {
@@ -314,20 +387,23 @@ test('a distant approach triggers the alarm only on reaching the local defense r
   assert.ok(battle.snapshot().data[0] <= range)
 })
 
-test('the last surviving recruit prevents capture until peace even if the producer falls', () => {
-  const battle = createHorde(barracks(), 1)
+test('deployed waves prevent capture until peace after the producer falls', () => {
+  const level = barracks()
+  const battle = createHorde(level, 1)
   const point = { x: -36, y: 0 }
   assert.ok(battle.spawn(point))
   battle.erase(point)
   const training = battle.snapshot().training[0]
-  for (let i = 0; i < training; i++) battle.advance()
+  for (let i = 0; i < 2 * training; i++) battle.advance()
   assert.ok(battle.spawn(point))
   for (let i = 0; i < 15; i++) battle.advance()
   battle.erase(point)
   assert.deepEqual(battle.snapshot().hp, [0])
-  assert.ok(battle.snapshot().guards[0].hp)
+  assert.equal(battle.snapshot().training[0], 0)
+  for (let i = 0; i < training; i++) battle.advance()
+  assert.equal(objectives(level, battle.snapshot()).guards, 2)
   assert.equal(battle.cleared, false)
-  for (let i = 0; i < quietTicks; i++) battle.advance()
+  for (let i = training; i < quietTicks; i++) battle.advance()
   assert.equal(battle.cleared, true)
   assert.ok(isVictory(battle.snapshot()))
 })

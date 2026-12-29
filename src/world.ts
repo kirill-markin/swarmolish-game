@@ -137,6 +137,7 @@ export function fortMaterial(race: Race, fort: LevelFort, kind: Fortification): 
 export type GuardSnapshot = Readonly<Point & {
   hp: number
   hurtUntil?: number
+  template?: number // Extra recruits refer to the original reserve in Level.guards.
   spawnedAt: number // Zero for initial guards and reserves before their first deployment.
   facing: number // Radians, as for infantry.
   rest?: import('./simulation/idle.ts').Rest
@@ -208,9 +209,9 @@ export type GameSnapshot = Snapshot & {
   repairBudget: readonly number[] // Remaining repair allowance in building order.
   repairs: readonly Repair[] // Latest pulse. Workshop is the repair source in Level.towers. Target indexes hp.
   wallHp: readonly number[]
-  guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.
+  guards: readonly GuardSnapshot[] // Level order followed by reusable recruit slots, zero HP when vacant.
   heals: readonly Heal[] // Latest pulse. Hospital is the healing source in Level.towers.
-  training: readonly number[] // Ticks until ready, -1 if the exit is blocked, zero for inactive slots.
+  training: readonly number[] // By original reserve. Ticks until ready, -1 for a blocked exit, -2 at capacity, zero when inactive.
   // Without a power index, the attack tick refers to powers[0].
   playerPowerIndices?: Readonly<Partial<Record<number, number>>> // Data offset to catalog power index.
   // Optional for recorded battles.

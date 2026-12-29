@@ -65,10 +65,12 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, army: 
       if (source) return source.index
     }
   }
-  const guardTargets = (kind: Exclude<Support['kind'], 'repair'>) => level.guards.flatMap<Point>((home, i) => {
-    if (!guardReceivesSupport(kind, home.creature)) return []
+  const guardTargets = (kind: Exclude<Support['kind'], 'repair'>) => (frame?.guards ?? level.guards).flatMap<Point>((_, i) => {
     const guard = frame?.guards[i]
+    const home = level.guards[guard?.template ?? i]
+    if (!guardReceivesSupport(kind, home.creature)) return []
     if (guard?.hp) return [guard]
+    if (guard?.template !== undefined) return []
     if (home.reserveFor === undefined) return frame ? [] : [home]
     return kind === 'recovery' && hp[level.buildings.length + home.reserveFor] ? [home] : []
   })

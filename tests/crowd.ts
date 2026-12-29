@@ -4,13 +4,14 @@ import { unitCatalogs } from '../src/content/units.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { bindSimulation } from '../src/simulation/worker-client.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
+import { drawSupport } from '../src/rendering/support.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
 import { levelViewport, projection, stepMs, stride, type GameSnapshot, type Level } from '../src/world.ts'
 
 const controls = document.querySelector<HTMLFieldSetElement>('#runs')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!)
+const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, drawSupport)
 const [scenery, units] = await Promise.all([loadSheet('humans'), loadUnits('humans', false)])
 while (!scene.prepareSheet(scenery)) await new Promise(requestAnimationFrame)
 while (!scene.prepareUnits(units)) await new Promise(requestAnimationFrame)

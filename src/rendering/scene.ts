@@ -8,22 +8,22 @@ import { biomeFor } from '../content/biomes.ts'
 import { composeFrame, type DistrictFrame, type SceneFrame } from './frame.ts'
 import type { OpenCountry } from './strays.ts'
 import type { Race } from '../content/races.ts'
-import { canAttack, unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
+import { unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
-import { bolt, reserveTrainingTicks } from '../content/buildings.ts'
+import { bolt } from '../content/buildings.ts'
 import type { SiteRecipe } from '../content/building-art.ts'
 import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { blast, cinderTile, fireArrow, fireTile, gustTile, pulse, pulseTile } from './abilities.ts'
-import { repairInterval, supportingTower } from '../simulation/support.ts'
+import type { drawSupport } from './support.ts'
 import { chimneys } from './outposts.ts'
 import {
-  abilityY, arrival, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, landscapeY, meterTile, siteDamageX, siteFrames, siteSails, smoke,
+  abilityY, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, landscapeY, siteDamageX, siteFrames, siteSails, smoke,
   type Badge,
 } from './sheet.ts'
 import { reach, shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { archer, defenderUnit, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
-import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, fortMaterial, guardStrike, healthBarTicks, isVictory, passingPosition, projection, siteFootprint, siteMaterial, siteSpec, stepMs, stride, towerSpec, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, fortMaterial, guardStrike, healthBarTicks, isVictory, passingPosition, projection, siteFootprint, siteMaterial, siteSpec, stepMs, stride, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { direction, directions, tile } from './troop.ts'
 import { bar, impact, flame, guardBar, keepFrames, siteMeter } from './soldier.ts'
 import { damageStage, debris, embers, towerFrames } from './damage.ts'
@@ -46,7 +46,7 @@ type Site = Point & {
   tower: boolean, recipe: SiteRecipe | 'keep', art: MaterialRecipe, index: number, maxHp: number, barTop: number,
   artRadius: number, meter: typeof bar, artillery: boolean,
 }
-type Defender = Point & { barTop: number, creature: SettlementUnit }
+type Defender = Point & { barTop: number, creature: SettlementUnit, buff?: Badge }
 type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
 
 const siteBase = 8
@@ -337,13 +337,13 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
-export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
+export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, support: typeof drawSupport) {
   const shared = renderer(canvas, ground)
-  return { ...layer(shared), prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
-    prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared) }
+  return { ...layer(shared, support), prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
+    prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared, support) }
 }
 
-function layer(shared: ReturnType<typeof renderer>) {
+function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport) {
   const { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity,
     reducedMotion, unitTextures } = shared
   let battlefield: Level
@@ -424,64 +424,6 @@ function layer(shared: ReturnType<typeof renderer>) {
     sprite(x - badgeSize / 2, y - badgeSize / 2, u, v, badgeSize, badgeSize)
   }
 
-  function flight(from: Point, to: Point, kind: Badge, age: number) {
-    if (age >= 24) return
-    const t = age / 24
-    const lift = reducedMotion.matches ? 0 : Math.round(22 * t)
-    emblem(from.x, from.y - 41 - lift, kind)
-    emblem(to.x, to.y - 41 - lift, kind)
-    if (reducedMotion.matches) return
-    emblem(Math.round(from.x + (to.x - from.x) * t), Math.round(from.y + (to.y - from.y) * t - 26 * Math.sin(Math.PI * t)) - 41, kind)
-  }
-
-  function passiveRecovery(hp: readonly number[], guard: Point) {
-    return supportingTower(battlefield, hp, 'recovery', guard, i => towerSpec(battlefield.race, battlefield.towers[i]).tactic !== 'charge')
-  }
-
-  function drawSupport({ guards, hp, tick, repairs, heals, training }: GameSnapshot) {
-    for (let i = 0; i < guards.length; i++) {
-      const { hp: life, spawnedAt } = guards[i]
-      const { reserveFor } = battlefield.guards[i]
-      const age = tick - spawnedAt
-      if (!life || !spawnedAt || reserveFor === undefined || age >= arrival.frames * 3) continue
-      const { x, y } = defenders[i]
-      const post = towers[reserveFor]
-      if (!reducedMotion.matches) {
-        const u = arrival.u + Math.floor(age / 3) * arrival.size
-        sprite(x - arrival.size / 2, y - 64, u, arrival.v, arrival.size, arrival.size)
-      }
-      emblem(x, y - 27, 'barracks')
-      if (hp[post.index]) emblem(post.x, post.barTop - 14, 'barracks')
-    }
-    for (let i = 0; i < guards.length; i++) {
-      const { reserveFor } = battlefield.guards[i]
-      if (!training[i] || reserveFor === undefined) continue
-      const post = towers[reserveFor]
-      const spec = towerSpec(battlefield.race, battlefield.towers[reserveFor])
-      const duration = reserveTrainingTicks(spec, battlefield.reserveTicks?.[reserveFor])
-      if (!duration) continue
-      const { u, v, width } = meterTile
-      const top = post.barTop - 14
-      emblem(post.x - 20, top, 'barracks')
-      sprite(post.x - 9, top - 3, u, v, width + 2, 6)
-      const fill = Math.round(width * (1 - Math.max(0, training[i]) / duration))
-      if (fill) sprite(post.x - 8, top - 2, u, v + 7, fill, 4)
-    }
-    for (const { hospital, guard, tick: start } of heals) {
-      if (hp[towers[hospital].index] && guards[guard].hp) flight(towers[hospital], defenders[guard], 'hospital', tick - start)
-    }
-    for (let i = 0; i < guards.length; i++) {
-      if (!guards[i].hp || tick < repairInterval || !canAttack(defenders[i].creature.powers)) continue
-      const arsenal = passiveRecovery(hp, guards[i])
-      const barracks = supportingTower(battlefield, hp, 'attack', guards[i])
-      if (arsenal) flight(towers[arsenal.index], defenders[i], 'arsenal', tick % repairInterval)
-      else if (barracks) flight(towers[barracks.index], defenders[i], 'barracks', tick % repairInterval)
-    }
-    for (const { workshop, target, tick: start } of repairs) {
-      if (hp[towers[workshop].index] && hp[target]) flight(towers[workshop], sites[target], 'workshop', tick - start)
-    }
-  }
-
   function unitHealth(x: number, top: number, fraction: number) {
     const { u, v, width, height } = guardBar
     const { density, scale } = shared
@@ -510,10 +452,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (tick < (guards[i].hurtUntil ?? 0) && guards[i].hp < creature.body.maxHp) {
         unitHealth(x, top, guards[i].hp / creature.body.maxHp)
       }
-      const buff = !canAttack(creature.powers) ? undefined
-        : passiveRecovery(hp, guards[i]) ? 'arsenal'
-          : supportingTower(battlefield, hp, 'attack', guards[i]) ? 'barracks' : undefined
-      if (buff) emblem(x + guardBar.width / 2 + 13, top, buff)
+      if (defender.buff) emblem(x + guardBar.width / 2 + 13, top, defender.buff)
     }
   }
 
@@ -894,7 +833,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (current.hp === 0) continue
       const prev = sameSession && current.attackTick < 0 && current.spawnedAt === old.guards[i]?.spawnedAt
         ? old.guards[i] : current
-      const defender = defenders[i]
+      const defender = defenders[i] ??= { ...defenders[current.template!] }
       defender.creature = now.unitSpecs?.settlement[i] ?? defender.creature
       defender.x = snap(view.cx + prev.x + (current.x - prev.x) * alpha)
       const feet = view.cy + (prev.y + (current.y - prev.y) * alpha) * projection
@@ -908,7 +847,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       const art = creature.art ?? unitFor(race, id).art
       let frame = unitAnimationFrame(idleSince === undefined ? current
         : { ...current, attackTick: -1, runPhase: -1, idleTicks }, power)
-      if (!count && !elevation && !battlefield.guards[i].patrol && current.runPhase < 0 && current.attackTick < 0) {
+      if (!count && !elevation && !battlefield.guards[current.template ?? i].patrol && current.runPhase < 0 && current.attackTick < 0) {
         frame = relaxedFrame(frame, current.rest)
       }
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, -i - 1)
@@ -1079,7 +1018,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       }
     }
     lastHp = hp
-    drawSupport(now)
+    if (towers.length) support(battlefield, now, sites, towers, defenders, reducedMotion.matches, sprite, emblem)
     for (const heal of now.unitHeals ?? []) {
       if (now.tick - heal.tick + extraTicks < effectTicks) {
         emblem(Math.round(view.cx + heal.x), Math.round(view.cy + heal.y * projection) - 25, 'hospital')
@@ -1097,9 +1036,10 @@ function layer(shared: ReturnType<typeof renderer>) {
     }
     for (let i = 0; i < guards.length; i++) {
       const state = guards[i]
+      if (!state.hp) continue
       const { powers } = defenders[i].creature
       const power = powers[state.powerIndex ?? 0]
-      if (state.hp && power.shape === 'forwardCircle' && Math.sin(state.facing) >= 0) {
+      if (power.shape === 'forwardCircle' && Math.sin(state.facing) >= 0) {
         drawStrike(state, state.attackTick, power, defenders[i].y, faction.enemy, powers.length > 1)
       }
     }

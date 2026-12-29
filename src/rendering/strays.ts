@@ -1,20 +1,18 @@
-import { inspectionFade, prepareZoom } from './atlas-tiles.ts'
-import { closeUnit } from './close-units.ts'
 import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import { gridIndex, gridPoint, worldStep } from '../generation/world-grid.ts'
-import type { AtlasView } from '../input/atlas.ts'
+import type { Race } from '../content/races.ts'
 import { idlePace, idleRadius, idleWalk } from '../simulation/idle.ts'
 import { createStroke } from '../simulation/stroke.ts'
-import { eraserRadius, projection, stepMs, vanishTicks, type Brush, type Point, type Tool } from '../world.ts'
-import type { TerrainDepth } from './atlas-depth.ts'
-import { atlasWidth } from './sheet.ts'
-import type { UnitSheet } from './sheets.ts'
-import { direction, directions, tile, troopFrames } from './troop.ts'
-import { starterFrames, unitAnimationFrame, unitParts } from './unit-sheet.ts'
-import { shadowTransform, unitTransforms } from './unit-effects.ts'
-import { squash, vanishFrames, vanishRow } from './vanish.ts'
+import { eraserRadius, stepMs, vanishTicks, type Brush, type Point, type Tool } from '../world.ts'
+import { direction } from './troop.ts'
+
+export type OpenCountry = {
+  origin: Point
+  race: Race
+  troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'erased' | 'slot' | 'facing' | 'phase'>[]
+}
 
 type Stray = Point & {
   slot: UnitSlot, radius: number, born: number, erased?: number
@@ -22,21 +20,13 @@ type Stray = Point & {
 }
 
 // Open country has no combat grid. Store only accepted placements in absolute world coordinates.
-export function createStrays(surface: HTMLElement, terrain: { readonly depth: TerrainDepth }, report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void, summoned: (name: string) => void) {
-  const canvas = document.createElement('canvas')
-  canvas.id = 'strays'
-  surface.append(canvas)
-  const ctx = canvas.getContext('2d')!
+export function createStrays(report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void, summoned: (name: string) => void) {
   let world: Kingdom | undefined
-  let view: AtlasView
   let playing = true
-  let sheet: UnitSheet
-  let scenery: ImageBitmap
+  let race: Race
   let tool: Tool | undefined
   const troops: Stray[] = []
   let nextId = 0, lastWalk = 0
-  let depth = terrain.depth
-  const masks = new Map<Stray, Path2D | undefined>()
   let generation = 0
   let pending: (() => void)[] = []
   function summon(slot: UnitSlot, ticks: number) {
@@ -52,7 +42,7 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
   const stroke = createStroke(point => {
     if (tool === undefined || tool === 'eraser') return
     const slot = tool
-    const { name, body: { radius }, spawnCooldownTicks } = unitFor(sheet.race, slot)
+    const { name, body: { radius }, spawnCooldownTicks } = unitFor(race, slot)
     const request = generation
     const probe = () => {
       if (blocked(point)) return
@@ -63,7 +53,6 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
         if (spawnCooldownTicks && (!await summon(slot, spawnCooldownTicks) || request !== generation)) return
         const born = performance.now()
         for (const troop of overlaps) troop.erased = born
-        const before = troops.findIndex(t => t.y < point.y)
         const troop: Stray = { ...point, born, radius, slot, id: ++nextId, home: point, neighbors: new Set(),
           room: false, facing: 3, phase: -1 }
         // Only neighbors whose walking circles overlap can ever meet.
@@ -73,7 +62,7 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
           troop.neighbors.add(other)
           other.neighbors.add(troop)
         }
-        troops.splice(before < 0 ? troops.length : before, 0, troop)
+        troops.push(troop)
         summoned(name)
         void world!.openGround(point, radius + idleRadius + 1).then(room => { troop.room = room }).catch(report)
       }).catch(report)
@@ -99,7 +88,6 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
   function wander(time: number) {
     if (time - lastWalk < stepMs) return
     lastWalk = time
-    let moved = false
     for (const troop of troops) {
       if (!troop.room || troop.erased !== undefined) continue
       const phase = troop.phase
@@ -121,14 +109,10 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
       troop.y = y
       troop.facing = direction(Math.atan2(dy, dx))
       troop.phase = (Math.max(0, phase) + idlePace) % 12
-      masks.delete(troop)
-      moved = true
     }
-    if (moved) troops.sort((a, b) => b.y - a.y)
   }
 
   function detach(troop: Stray) {
-    masks.delete(troop)
     for (const other of troop.neighbors) other.neighbors.delete(troop)
   }
 
@@ -159,89 +143,17 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
       else troops[kept++] = troop
     }
     troops.length = kept
-    if (!troops.length) ctx.clearRect(0, 0, canvas.width, canvas.height)
   }
 
-  function draw(time: number, paused: boolean) {
+  function advance(time: number, paused: boolean) {
     if (!troops.length) return
     if (playing && !paused) wander(time)
-    if (canvas.width !== innerWidth || canvas.height !== innerHeight) {
-      canvas.width = innerWidth
-      canvas.height = innerHeight
-      ctx.imageSmoothingEnabled = false
+    let kept = 0
+    for (const troop of troops) {
+      if (troop.erased !== undefined && time - troop.erased >= vanishTicks * stepMs) detach(troop)
+      else troops[kept++] = troop
     }
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    const { zoom } = view
-    if (depth !== terrain.depth) {
-      depth = terrain.depth
-      masks.clear()
-    }
-    const starter = sheet.starter && starterFrames(unitCatalogs[sheet.race]).body
-    for (let i = troops.length - 1; i >= 0; i--) {
-      const t = troops[i]
-      const age = Math.floor((time - t.born) / stepMs)
-      const phase = t.erased === undefined ? -1 : Math.max(0, Math.floor((time - t.erased) / stepMs * vanishFrames / vanishTicks))
-      if (phase >= vanishFrames) {
-        detach(t)
-        troops.splice(i, 1)
-        continue
-      }
-      const x = Math.round(innerWidth / 2 + (t.x - view.x) * zoom)
-      const y = Math.round(innerHeight / 2 + (t.y * projection - view.y) * zoom)
-      const margin = 120 * Math.max(1, zoom)
-      if (x < -margin || y < -margin || x > innerWidth + margin || y > innerHeight + margin) continue
-      const { art, powers } = unitFor(sheet.race, t.slot)
-      const d = t.facing
-      if (!masks.has(t)) {
-        const feet = Math.round(t.y * projection)
-        const [body] = unitParts(art, d, 0)
-        const half = Math.ceil(body.width * 36 / 64)
-        masks.set(t, depth(Math.round(t.x) - half, feet - body.height, 2 * half, body.height + 24, feet))
-      }
-      const clip = masks.get(t)
-      if (clip) {
-        ctx.save()
-        ctx.setTransform(zoom, 0, 0, zoom, innerWidth / 2 - view.x * zoom, innerHeight / 2 - view.y * zoom)
-        ctx.clip(clip, 'evenodd')
-        ctx.resetTransform()
-      }
-      if (phase < squash.length) {
-        const [w, h, lift] = phase < 0 ? [32, 32, 0] : squash[phase]
-        const sx = w * zoom / 32, sy = h * zoom / 32
-        const frame = unitAnimationFrame(art, { ...t, attackTick: -1, runPhase: t.phase, idleTicks: age }, powers[0], age)
-        const parts = unitParts(art, d, frame)
-        const [wide, rise, slant, opacity] = unitTransforms[shadowTransform]
-        ctx.save()
-        ctx.transform(wide * sx, 0, slant * sy, rise * sy, x, y)
-        ctx.globalAlpha = opacity
-        ctx.filter = 'brightness(0)'
-        for (const part of parts) {
-          if (part) ctx.drawImage(sheet.bitmap, part.u - (starter ? starter.u : 0), part.v - (starter ? starter.v : 0),
-            part.width, part.height, -part.left, -part.feet, part.width, part.height)
-        }
-        ctx.restore()
-        const page = zoom > prepareZoom ? closeUnit(sheet.race, art, time) : undefined
-        const fade = page?.ready ? Math.max(0, Math.min(1, (time - page.ready) / 160, inspectionFade(zoom))) : 0
-        for (const part of parts) {
-          if (!part) continue
-          const left = x - part.left * sx, top = y - part.feet * sy - lift * zoom
-          if (fade < 1) {
-            ctx.globalAlpha = 1 - fade * fade
-            ctx.drawImage(sheet.bitmap, part.u - (starter ? starter.u : 0), part.v - (starter ? starter.v : 0),
-              part.width, part.height, left, top, part.width * sx, part.height * sy)
-          }
-          if (page?.image && fade) {
-            const w = page.image.width / directions, h = page.image.height / troopFrames
-            ctx.globalAlpha = fade
-            ctx.drawImage(page.image, d * w, frame * h, w, h, left, top, part.width * sx, part.height * sy)
-          }
-          ctx.globalAlpha = 1
-        }
-      }
-      if (phase >= 0) ctx.drawImage(scenery, atlasWidth - (directions - d) * tile, vanishRow(phase), tile, tile,
-        x - 16 * zoom, y - 23 * zoom, tile * zoom, tile * zoom)
-      if (clip) ctx.restore()
-    }
+    troops.length = kept
   }
 
   return {
@@ -250,20 +162,17 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
       for (const probe of pending) probe()
       pending = []
     },
-    equip(units: UnitSheet, sprites: ImageBitmap) {
-      if (sheet && sheet.race !== units.race) {
+    equip(next: Race) {
+      if (race && race !== next) {
         generation++
-        masks.clear()
         for (const troop of troops) {
-          if (troop.slot === unitCatalogs[sheet.race].opening.starter) troop.slot = unitCatalogs[units.race].opening.starter
-          troop.radius = unitFor(units.race, troop.slot).body.radius
+          if (troop.slot === unitCatalogs[race].opening.starter) troop.slot = unitCatalogs[next].opening.starter
+          troop.radius = unitFor(next, troop.slot).body.radius
         }
       }
-      sheet = units
-      scenery = sprites
+      race = next
     },
-    move(next: AtlasView, active: boolean) {
-      view = next
+    move(active: boolean) {
       if (playing && !active) {
         cancelSpawns()
         for (const troop of troops) troop.erased ??= performance.now()
@@ -278,6 +187,6 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
       stroke.sample(point)
       return erasedByBrush
     },
-    stop: stroke.stop, draw, regroup, joined,
+    stop: stroke.stop, advance, regroup, joined,
   }
 }

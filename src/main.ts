@@ -313,7 +313,6 @@ let nearby: Location | undefined = site
 let changing = 0
 let idleSince: number | undefined
 let screenView: View
-let playerSheet: Awaited<ReturnType<typeof loadUnits>>
 const earlyWheels: WheelEvent[] = []
 
 let transition: { elapsed: number, last: number } | undefined
@@ -557,7 +556,7 @@ canvas.oncontextmenu = async event => {
   if (!current || !drawn || battleBlocked() || (event instanceof PointerEvent && event.pointerType === 'touch')) return
   const { left, top, width, height } = actors.getBoundingClientRect()
   const x = (event.clientX - left) * view.w / width, y = (event.clientY - top) * view.h / height
-  const hit = (await mapScreen()).inspectLayers(x, y, scene, field?.layers)
+  const hit = (await mapScreen()).inspectLayers(x, y, scene)
   if (hit) openHandbook(hit.subject, hit.id)
 }
 
@@ -712,10 +711,11 @@ async function prepareBattle(next: Level, faction: Race, calm: Calm): Promise<vo
 }
 
 let resizePending = false
+let showingCountry = false
 let sized: Level | undefined
 function sizeField() {
   const { cx, cy } = groundCenter(level)
-  const frame = roaming && map && !campaign.hidden && (field?.connected || approaches.has(site.id)) ? map.battleWindow(site) : { cx, cy, w: 2 * cx, h: 2 * cy }
+  const frame = roaming && map && !campaign.hidden && (field?.connected || approaches.has(site.id) || showingCountry) ? map.battleWindow(site) : { cx, cy, w: 2 * cx, h: 2 * cy }
   if (drawn && level === sized && frame.cx === view.cx && frame.cy === view.cy && frame.w === view.w && frame.h === view.h && !campaign.hidden) return
   sized = level
   view = frame
@@ -828,8 +828,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   for (const page of units) scene.setUnits(page)
   audio.stop()
   stop()
-  playerSheet = units[0]
-  map?.strays.equip(playerSheet, scenery)
+  map?.strays.equip(faction)
   if (army?.playerRace !== faction) {
     const { starter } = unitCatalogs[faction].opening
     document.querySelector('#demo div')!.replaceChildren(...Array.from({ length: demoTroops }, (_, i) => {
@@ -937,7 +936,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
     field.move(controls.attack ? sites : [], sessionId, army)
     if (!battleUi) void laterBattleUi().then(ui => { battleUi = ui }, warnInAdvance)
   }
-  if (roaming && (field?.connected || approaches.has(site.id)) && map!.visible) resizePending = true
+  if (roaming && (field?.connected || approaches.has(site.id) || showingCountry) && map!.visible) resizePending = true
   const scaleChanged = playing !== active
   const leaving = playing && !active
   playing = active
@@ -1157,7 +1156,12 @@ function render(time: number) {
   }
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
-  map?.strays.draw(time, battleBlocked())
+  map?.strays.advance(time, battleBlocked())
+  const troops = map?.strays.troops
+  if (showingCountry !== !!troops?.length) {
+    showingCountry = !!troops?.length
+    resizePending = true
+  }
   // The camera can run after this frame. Keep the existing canvases at their world
   // positions until we can resize, reposition and paint them together.
   if (current && resizePending) {
@@ -1166,8 +1170,13 @@ function render(time: number) {
   }
   if (current && (campaign.hidden || map?.visible || scene.needsGroundFrame())) {
     if (current.district !== undefined) map!.showBattles(site.id, current.neighbors)
-    scene.draw(view, previous ?? current, current, frameAlpha(time), time, idleSince, map?.approachColumns, campaign.hidden ? undefined : screenView)
-    field?.draw(site, view, previous, current, frameAlpha(time), time, idleSince)
+    const alpha = frameAlpha(time)
+    const country = troops?.length ? { origin: site, race: army.playerRace, troops } : undefined
+    const snapshot = current
+    scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {
+      idleSince, outer: map?.approachColumns, screen: campaign.hidden ? undefined : screenView, country,
+      neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince),
+    })
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')
@@ -1194,7 +1203,7 @@ function openWorld() {
     }
     const initial = screenView
     sizeField()
-    atlas.strays.equip(playerSheet, battleScenery)
+    atlas.strays.equip(army.playerRace)
     atlas.show(site, initial, view, earlyWheels.splice(0))
     startRaid()
     connectWorld()

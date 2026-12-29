@@ -1,17 +1,22 @@
 import { fileURLToPath } from 'node:url'
+import { writeFile } from 'node:fs/promises'
 import sharp, { type Sharp } from 'sharp'
+import { packClose } from './pack-close.ts'
 import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
 import { idleScales } from './idle-scales.ts'
 import { runSteps } from './run-steps.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
-import { poseHeight, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews } from '../src/rendering/unit-sheet.ts'
+import { closeScale, poseHeight, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews } from '../src/rendering/unit-sheet.ts'
 
 const cell = 160
 const columns = 24
 const baseline = 128
 const referenceHeight = 104
+const largeCells: Partial<Record<UnitArt, number>> = {
+  infantryElite: 224, fast: 224, flier: 224, guard0: 288, veteranGuard: 384, eliteGuard: 384, legendary: 448,
+}
 
 // Columns in the authored strips. Only the horizontal component is reflected.
 const east = { stand: 2, ready: 14, windup: 22, contact: 11 }
@@ -103,18 +108,27 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
   for (const { art } of order) {
     const { u, v, width } = unitFrame(art, 0, 0)
     const row = figureColumn[art]
-    const scale = width <= 56 ? 4 : 2
-    const size = Math.round(poseHeight[art] * cell / referenceHeight / 2) * 2
-    const actions = sheet.clone().extract({ left: 0, top: row * cell, width: columns * cell, height: cell })
+    const large = largeCells[art]
+    const side = large ?? cell
     const scales = idleScales[race][art]
-    const region = { width: scales.length * cell, height: cell }
-    const data = await idle.clone().extract({ left: 0, top: row * cell, ...region }).ensureAlpha().raw().toBuffer()
+    const unit = large ? sharp(fileURLToPath(new URL(`../art/units/${race}-${art}.png`, import.meta.url))) : undefined
+    if (unit) {
+      const meta = await unit.metadata()
+      if (meta.width !== (columns + scales.length) * side || meta.height !== side || !meta.hasAlpha) {
+        throw new RangeError(`Invalid ${race} ${art} strip. Expected ${columns + scales.length} transparent ${side}px cells.`)
+      }
+    }
+    const size = Math.round(poseHeight[art] * cell / referenceHeight / 2) * 2
+    const top = unit ? 0 : row * cell
+    const actions = (unit ?? sheet).clone().extract({ left: 0, top, width: columns * side, height: side })
+    const region = { width: scales.length * side, height: side }
+    const data = await (unit ?? idle).clone().extract({ left: unit ? columns * side : 0, top, ...region }).ensureAlpha().raw().toBuffer()
     const idleRow = sharp(data, { raw: { ...region, channels: 4 } })
     async function bake(resolution: number) {
       const page = pixels(width * unitViews * resolution, sheetHeight(art) * resolution)
       // Resize each drawing once from its source. Even cell widths keep the pivot on a pixel.
       const poses = await Promise.all(scales.map((percent, column) => {
-        const crop = idleRow.clone().extract({ left: column * cell, top: 0, width: cell, height: cell })
+        const crop = idleRow.clone().extract({ left: column * side, top: 0, width: side, height: side })
         return strip(crop, 2 * Math.round(size * resolution * percent / 200), 1)
       }))
       paint(page.ctx, race, art, await strip(actions.clone(), size * resolution, columns), poses, resolution)
@@ -122,7 +136,10 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
       return page.canvas
     }
     ctx.drawImage(await bake(1), u, v)
-    await save(race + '-' + art + '-close', await bake(scale))
+    const name = race + '-' + art + '-close'
+    const close = packClose(await bake(closeScale), art, closeScale)
+    await save(name, close.canvas)
+    await writeFile(new URL(`../src/generated/${name}.json`, import.meta.url), JSON.stringify(close.layout))
     const figure = await strip(actions, 112, columns)
     figures.ctx.drawImage(figure, 0, 0, 112, 112, row * 112, 6, 112, 112)
   }

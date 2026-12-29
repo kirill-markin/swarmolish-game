@@ -34,8 +34,10 @@ async function save(name: string, canvas: OffscreenCanvas): Promise<void> {
   // Quantize only opening sheets, preserving hard edges and transparency.
   const opening = name === 'first' || name.endsWith('-start')
   const sheet = opening ? sharp(await source.png({ palette: true, quality: 78, dither: 0 }).toBuffer()) : source
+  // In lossless mode quality controls compression time. Full armies benefit
+  // from the exhaustive search across many different character palettes.
   const { size } = await sheet
-    .webp({ lossless: true, effort: name.endsWith('-close') ? 1 : 6 })
+    .webp({ lossless: true, effort: name.endsWith('-close') ? 1 : 6, quality: name.endsWith('-units') ? 100 : 80 })
     .toFile(fileURLToPath(new URL(name + '.webp', output)))
   console.log(`${name}.webp ${(size / 1000).toFixed(1)} kB`)
 }

@@ -1,0 +1,64 @@
+import type { UnitArt } from '../src/content/units.ts'
+import { pixels } from '../src/rendering/pixels.ts'
+import { shadowHeight, unitFrame, unitFrames, unitViews, unitPageWidth } from '../src/rendering/unit-sheet.ts'
+
+type Crop = { x: number, y: number, width: number, height: number, u: number, v: number }
+
+// Trim transparent margins and share identical poses so even the largest 4x
+// sheet fits a 4096px texture. Shadows have their own asymmetric silhouettes.
+export function packClose(page: OffscreenCanvas, art: UnitArt, scale: number) {
+  const tile = unitFrame(art, 0, 0)
+  const w = tile.width * scale, h = tile.height * scale, shadow = shadowHeight(art) * scale
+  const data = page.getContext('2d')!.getImageData(0, 0, page.width, page.height).data
+  const unique: Crop[] = []
+  function same(a: Crop, b: Crop) {
+    if (a.width !== b.width || a.height !== b.height) return false
+    for (let y = 0; y < a.height; y++) {
+      const i = ((a.y + y) * page.width + a.x) * 4
+      const j = ((b.y + y) * page.width + b.x) * 4
+      for (let x = 0; x < a.width * 4; x++) if (data[i + x] !== data[j + x]) return false
+    }
+    return true
+  }
+  const frames = Array.from({ length: unitViews * unitFrames * 2 }, (_, index) => {
+    const row = Math.floor(index / unitViews)
+    const x = index % unitViews * w
+    const y = row < unitFrames ? row * h : unitFrames * h + (row - unitFrames) * shadow
+    const height = row < unitFrames ? h : shadow
+    let l = w, r = 0, t = height, b = 0
+    for (let j = 0; j < height; j++) {
+      let p = ((y + j) * page.width + x) * 4 + 3
+      for (let i = 0; i < w; i++, p += 4) {
+        if (!data[p]) continue
+        l = Math.min(l, i)
+        r = Math.max(r, i + 1)
+        t = Math.min(t, j)
+        b = Math.max(b, j + 1)
+      }
+    }
+    if (r <= l || b <= t) throw new RangeError(`Empty ${art} close frame ${index}`)
+    const crop = { x: x + l, y: y + t, width: r - l, height: b - t, u: 0, v: 0 }
+    const match = unique.find(other => same(crop, other))
+    if (!match) unique.push(crop)
+    return { l, t, r, b, rect: match ?? crop }
+  })
+  let width = 0, height = 0, u = 0, v = 0
+  for (const rect of unique.sort((a, b) => b.height - a.height)) {
+    if (u + rect.width > unitPageWidth) {
+      u = 0
+      v = height
+    }
+    rect.u = u
+    rect.v = v
+    u += rect.width
+    width = Math.max(width, u)
+    height = Math.max(height, v + rect.height)
+  }
+  if (Math.max(width, height) > unitPageWidth) throw new RangeError(`${art} close atlas too large: ${width}×${height}`)
+  const packed = pixels(width, height)
+  for (const { x, y, width, height, u, v } of unique) {
+    packed.ctx.drawImage(page, x, y, width, height, u, v, width, height)
+  }
+  const layout = frames.flatMap(({ l, t, r, b, rect }) => [rect.u, rect.v, l, t, r, b])
+  return { canvas: packed.canvas, layout }
+}

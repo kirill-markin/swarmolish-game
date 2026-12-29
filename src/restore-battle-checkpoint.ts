@@ -1,4 +1,5 @@
-import { invalidSave, whole, type BattleArena } from './campaign-codec.ts'
+import { invalidSave, legacyArenaLimits, whole, type BattleArena } from './campaign-codec.ts'
+import { cityGeometry, citySectionCount, citySections, crossesCityWall, insideCity, type CitySection } from './city-wall.ts'
 import { biomeFor } from './content/biomes.ts'
 import { buildingCatalogs, type Garrison } from './content/buildings.ts'
 import { settlementUnit } from './content/creatures.ts'
@@ -6,14 +7,15 @@ import { grounds, type Ground } from './content/ground.ts'
 import { materialFor } from './content/materials.ts'
 import { races, type Race } from './content/races.ts'
 import { guardStrike, tuneStrike, unitCatalogs } from './content/units.ts'
-import { fortGeometry, fortPoint, worldPoint, fortProfiles, initialFortOverlap, moatGeometry, overlaps, overlapsWater, type FortProfile, type Moat } from './fort.ts'
-import { obstruction, tile, type Terrain } from './terrain.ts'
+import { fortGeometry, fortPoint, worldPoint, fortProfiles, initialFortOverlap, moatGeometry, overlaps, overlapsWater, type CityWall, type FortProfile, type Moat } from './fort.ts'
+import { obstruction, tile, type Street, type Terrain } from './terrain.ts'
 import {
   radius, recruitDoor, siteFootprint, siteSpec,
   type DefenderTuning, type GuardHome, type Level, type Point,
 } from './world.ts'
 
 type Area = Pick<Level, 'width' | 'height'>
+const cityLimits = { side: 3072, keeps: 256, towers: 256, guards: 512, plots: 1024 }
 
 export class UnavailableBattleArena extends Error {}
 
@@ -89,21 +91,35 @@ function readPoints(value: unknown, area: Area, max: number, margin: number, fie
   return points
 }
 
-function readTerrain(value: unknown, area: Area): Terrain {
+function readStreets(value: unknown, area: Area): Street[] {
+  return Array.from(list(value, 0, 2048, 'streets'), segment => {
+    const [x, y, endX, endY, halfWidth, kind, surface] = tuple(segment, 7, 'street')
+    const a = point(x, y, area, 0, 'street start')
+    const b = point(endX, endY, area, 0, 'street end')
+    const radius = positive(halfWidth, 'street radius')
+    if (radius > 64 || (a.x === b.x && a.y === b.y)) invalid('street dimensions')
+    if (kind !== 'main' && kind !== 'secondary' && kind !== 'lane') invalid('street hierarchy')
+    if (surface !== 'trail' && surface !== 'dirt' && surface !== 'gravel' && surface !== 'paving') invalid('street surface')
+    return { a, b, radius, kind, surface }
+  })
+}
+
+function readTerrain(value: unknown, area: Area, maxPlots: number, streets: unknown): Terrain {
   const [runs, road, localPaths, fields] = tuple(value, 4, 'terrain')
   const count = (area.width / tile) * (area.height / tile)
   const cells = readCells(runs, count)
   // Approach roads extend 256 units beyond the battlefield and into the scenery.
   const trail = readPoints(road, area, count * 4, 256 + 1e-6, 'road coordinates')
   const paths = localPaths === null ? undefined : readPoints(localPaths, area, count * 4, 0, 'path coordinates')
-  const plots = fields === null ? undefined : Array.from(list(fields, 0, 64, 'plots'), value => {
+  const plots = fields === null ? undefined : Array.from(list(fields, 0, maxPlots, 'plots'), value => {
     const [x, y, w, h] = tuple(value, 4, 'plot')
     const { x: px, y: py } = point(x, y, area, 0, 'plot coordinates')
     const width = positive(w, 'plot width'), height = positive(h, 'plot height')
     if (Math.abs(px) + width / 2 > area.width / 2 || Math.abs(py) + height / 2 > area.height / 2) invalid('plot bounds')
     return { x: px, y: py, width, height }
   })
-  return { cells, trail, ...(paths && { paths }), ...(plots && { plots }) }
+  return { cells, trail, ...(paths && { paths }), ...(plots && { plots }),
+    ...(streets !== null && { streets: readStreets(streets, area) }) }
 }
 
 const readMaterial = (value: unknown) => catalogReference(value, materialFor, 'material ID').id
@@ -137,27 +153,37 @@ function readFort(value: unknown, race: Race, area: Area, buildings: Level['buil
   const wallSpec = typeof wallId === 'number' ? byId.get(wallId) : undefined
   const gateSpec = typeof gateId === 'number' ? byId.get(gateId) : undefined
   if (wallSpec?.art !== 'rampart' || gateSpec?.art !== 'gate') invalid('fortification IDs for the defending faction')
+  // Fractional keep centers can round a projected module off its axis. Normalize
+  // only the validation offsets, never the saved world coordinates.
+  function offset(value: number) {
+    const nearest = Math.round(value / (span / 2)) * (span / 2)
+    return Math.abs(value - nearest) < 1e-9 ? nearest : value
+  }
+  function local(point: Point) {
+    const p = fortPoint(center, point.x, point.y, geometry)
+    return { x: offset(p.x - center.x), y: offset(p.y - center.y) }
+  }
   const placed = new Set<string>()
   const walls = Array.from(list(sections, 1, 128, 'wall sections'), value => {
     const [x, y, vertical] = tuple(value, 3, 'wall section')
     if (typeof vertical !== 'boolean') invalid('wall orientation')
     const footprint = { width: area.width - (vertical ? thickness : span), height: area.height - (vertical ? span : thickness) }
     const wall = { ...point(x, y, footprint, 0, 'wall coordinates'), vertical }
-    const key = `${wall.x},${wall.y},${vertical}`
-    const local = fortPoint(center, wall.x, wall.y, geometry)
-    const across = vertical ? local.x - center.x : local.y - center.y
-    const along = vertical ? local.y - center.y : local.x - center.x
+    const p = local(wall)
+    const key = `${p.x},${p.y},${vertical}`
+    const across = vertical ? p.x : p.y
+    const along = vertical ? p.y : p.x
     if (Math.abs(across) !== extent || Math.abs(along) > extent - span / 2
       || placed.has(key) || overlaps(wall, gate.x, gate.y, radius, geometry)) invalid('wall sections or gate opening')
     placed.add(key)
     return wall
   })
-  const opening = fortPoint(center, gate.x, gate.y, geometry)
-  const vertical = geometry.diagonal && opening.x - center.x === extent
-  if ((vertical ? opening.x - center.x : opening.y - center.y) !== extent
-    || Math.abs(vertical ? opening.y - center.y : opening.x - center.x) > extent - span / 2
+  const opening = local(gate)
+  const vertical = geometry.diagonal && opening.x === extent
+  if ((vertical ? opening.x : opening.y) !== extent
+    || Math.abs(vertical ? opening.y : opening.x) > extent - span / 2
     || !walls.some(wall => {
-      const p = fortPoint(center, wall.x, wall.y, geometry)
+      const p = local(wall)
       return wall.vertical === vertical && (vertical ? p.x === opening.x && Math.abs(p.y - opening.y) <= 2 * span
         : p.y === opening.y && Math.abs(p.x - opening.x) <= 2 * span)
     })) {
@@ -179,10 +205,64 @@ function readFort(value: unknown, race: Race, area: Area, buildings: Level['buil
   return fort
 }
 
+function readCityWall(value: unknown, area: Area): CityWall {
+  const [x, y, cols, rows, material, hp, gateHp, entrances, sentries, archery] = tuple(value, 10, 'city wall')
+  const city = {
+    center: point(x, y, area, 0, 'city center'),
+    columns: integer(cols, 3, 96, 'city columns'), rows: integer(rows, 3, 96, 'city rows'),
+  }
+  const { span, thickness } = cityGeometry
+  const reach = (city.columns + city.rows) * span / 2 + thickness / 2
+  if (Math.abs(city.center.x) + reach * 2 / 3 > area.width / 2
+    || Math.abs(city.center.y) + reach / 2 > area.height / 2) invalid('city wall bounds')
+  const count = citySectionCount(city)
+  const occupied = new Set<number>()
+  function slots(value: unknown, min: number, max: number, field: string) {
+    return Array.from(list(value, min, max, field), slot => {
+      const index = integer(slot, 0, count - 1, field)
+      if (occupied.has(index)) invalid('duplicate city section')
+      occupied.add(index)
+      return index
+    })
+  }
+  const gates = slots(entrances, 1, 16, 'city gates')
+  for (const index of gates) {
+    const slot = index % (city.columns + city.rows)
+    if (slot === 0 || slot === city.columns - 1 || slot === city.columns || slot === city.columns + city.rows - 1
+      || occupied.has(index + 1)) invalid('city gate spacing')
+  }
+  const posts = slots(sentries, 0, 32, 'city defensive posts')
+  const garrison = readGarrison(archery)
+  if (!!posts.length !== !!garrison) invalid('city garrison')
+  const maxHp = positive(hp, 'city wall health'), gateMaxHp = positive(gateHp, 'city gate health')
+  if (gateMaxHp >= maxHp) invalid('city gate health')
+  return { ...city, material: readMaterial(material), maxHp, gateMaxHp, gates, posts, ...(garrison && { garrison }) }
+}
+
+function validateCity(level: Level, city: CityWall, sections: readonly CitySection[]) {
+  const { buildings, towers, fort } = level
+  if (!buildings.length) invalid('city without a stronghold')
+  if (fort) {
+    const geometry = fortGeometry(fort)
+    const center = buildings[fort.keep]
+    const reach = fort.moat ? geometry.outerBank : geometry.extent + geometry.thickness / 2
+    for (const dx of [-reach, reach]) {
+      for (const dy of [-reach, reach]) {
+        const p = worldPoint(center, center.x + dx, center.y + dy, geometry)
+        if (!insideCity(city, p.x, p.y, 0)) invalid('inner fort bounds')
+      }
+    }
+  }
+  for (const [i, site] of [...buildings, ...towers].entries()) {
+    const { radius } = siteFootprint(site, siteSpec(level, i))
+    if (crossesCityWall(sections, site, site, radius)) invalid('structure on city wall')
+  }
+}
+
 function readTuning(value: unknown, version: BattleArena['version']): DefenderTuning | undefined {
   if (value === null) return
   const [health, damage, area] = tuple(value, 3, 'defender tuning')
-  const areaRadius = version === 2 && area === null ? null : positive(area, 'strike radius')
+  const areaRadius = version >= 2 && area === null ? null : positive(area, 'strike radius')
   if (areaRadius !== null && areaRadius > 2048) invalid('strike radius')
   return { maxHp: positive(health, 'defender health'), damage: positive(damage, 'strike damage'), areaRadius }
 }
@@ -191,7 +271,7 @@ type RecordedGuard = { reserveFor: number | undefined, training: number } & (
   | { guard: GuardHome } | { retired: number }
 )
 
-function readGuard(value: unknown, level: Level, moat: Moat | undefined, version: BattleArena['version']): RecordedGuard {
+function readGuard(value: unknown, level: Level, moat: Moat | undefined, walls: readonly CitySection[], version: BattleArena['version']): RecordedGuard {
   const [x, y, id, producer, route, stats, ticks, size] = tuple(value, 8, 'defender')
   const { race, towers, buildings, fort } = level
   const { content } = unitCatalogs[race]
@@ -212,6 +292,7 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined, version
   function footprintIssue(size: number): string | undefined {
     function blocked(point: Point) {
       return (fort && initialFortOverlap(fort, moat, point, size))
+        || crossesCityWall(walls, point, point, size)
         || obstruction(level, point.x, point.y, size)
     }
     if (blocked(home)) return 'defender footprint'
@@ -252,36 +333,42 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined, version
 }
 
 export function restoreBattleArena(arena: BattleArena): Level {
-  const [battleSeed, version, difficulty, factionId, biomeId, w, h, keeps, outposts, fortification, posts, ground] =
-    tuple(arena.level, 12, 'layout')
+  const extended = arena.version === 3
+  const limits = extended ? cityLimits : legacyArenaLimits
+  const [battleSeed, version, difficulty, factionId, biomeId, w, h, keeps, outposts, fortification, posts, ground, perimeter, streets] =
+    tuple(arena.level, extended ? 14 : 12, 'layout')
   const seed = integer(battleSeed, 0, 0xffffffff, 'seed')
   const number = integer(difficulty, 1, Number.MAX_SAFE_INTEGER, 'difficulty')
   const race = (Object.keys(races) as Race[]).find(race => races[race].contentId === factionId)
   if (!race) invalid('defending faction')
-  const area = { width: integer(w, tile, 1536, 'width'), height: integer(h, tile, 1536, 'height') }
+  const area = { width: integer(w, tile, limits.side, 'width'), height: integer(h, tile, limits.side, 'height') }
   if (area.width % tile || area.height % tile) invalid('grid dimensions')
-  const buildings = Array.from(list(keeps, number === 1 && arena.col === 0 && arena.row === 0 ? 0 : 1, 32, 'strongholds'), value => {
+  const buildings = Array.from(list(keeps, number === 1 && arena.col === 0 && arena.row === 0 ? 0 : 1, limits.keeps, 'strongholds'), value => {
     const { site, spec } = readSite(value, race, area)
     if (!('durability' in spec)) invalid('stronghold role')
     return site
   })
-  const towers = Array.from(list(outposts, 0, 64, 'outposts'), value => {
+  const towers = Array.from(list(outposts, 0, limits.towers, 'outposts'), value => {
     const { site, spec } = readSite(value, race, area)
     if (!('maxHp' in spec)) invalid('outpost role')
     return site
   })
   const fort = fortification === null ? undefined : readFort(fortification, race, area, buildings)
+  const cityWall = extended && perimeter !== null ? readCityWall(perimeter, area) : undefined
   const level: Level = {
     ...area, seed, version: integer(version, 1, Number.MAX_SAFE_INTEGER, 'generator version'), number, race,
     biome: catalogReference(biomeId, biomeFor, 'biome ID').id,
-    buildings, towers, guards: [], ...(fort && { fort }), terrain: readTerrain(ground, area),
+    buildings, towers, guards: [], ...(fort && { fort }), ...(cityWall && { cityWall }),
+    terrain: readTerrain(ground, area, limits.plots, extended ? streets : null),
   }
+  const sections = cityWall ? citySections(cityWall) : []
+  if (cityWall) validateCity(level, cityWall, sections)
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
   const guards: GuardHome[] = []
   const reserveTicks = towers.map(() => 0)
   const retired = new Set<number>()
-  for (const post of list(posts, 0, 128, 'defenders')) {
-    const defender = readGuard(post, level, moat, arena.version)
+  for (const post of list(posts, 0, limits.guards, 'defenders')) {
+    const defender = readGuard(post, level, moat, sections, arena.version)
     const { reserveFor, training } = defender
     if (reserveFor !== undefined) {
       if (reserveTicks[reserveFor]) invalid('duplicate recruit link')

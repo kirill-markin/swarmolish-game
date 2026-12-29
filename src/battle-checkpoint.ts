@@ -1,4 +1,4 @@
-import { arenaVersion, invalidSave, type BattleArena, type CampaignProgress } from './campaign-codec.ts'
+import { arenaVersion, invalidSave, legacyArenaLimits, type BattleArena, type CampaignProgress } from './campaign-codec.ts'
 import type { Garrison } from './content/buildings.ts'
 import { faction } from './content/creatures.ts'
 import type { Ground } from './content/ground.ts'
@@ -62,7 +62,7 @@ function writeGuard(level: Level, { x, y, creature, reserveFor, patrol, tuning }
 
 export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, level: Level): BattleArena {
   if (!battle || !level.terrain) invalidSave('Cannot record a battlefield without an active settlement and terrain.')
-  const { buildings, towers, fort, guards, race, terrain } = level
+  const { buildings, towers, fort, cityWall, guards, race, terrain } = level
   const sites = [...buildings, ...towers].map((site, i) => {
     const { x, y, maxHp } = site
     const spec = siteSpec(level, i)
@@ -70,10 +70,21 @@ export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, 
     const { radius, height } = siteFootprint(site, spec)
     return [x, y, spec.contentId, siteMaterial(level, i), maxHp, writeGarrison(garrison), radius, height]
   })
-  const version = guards.some(({ tuning }) => tuning?.areaRadius === null) ? arenaVersion : 1
-  return { version, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: [
+  const data: unknown[] = [
     level.seed, level.version, level.number, races[race].contentId, level.biome, level.width, level.height,
     sites.slice(0, buildings.length), sites.slice(buildings.length), fort ? writeFort(race, fort) : null,
     guards.map(guard => writeGuard(level, guard)), writeTerrain(terrain),
-  ] }
+  ]
+  const limits = legacyArenaLimits
+  const extended = cityWall !== undefined || terrain.streets !== undefined || (terrain.plots?.length ?? 0) > limits.plots
+    || level.width > limits.side || level.height > limits.side || buildings.length > limits.keeps
+    || towers.length > limits.towers || guards.length > limits.guards
+  if (extended) {
+    data.push(cityWall ? [
+      cityWall.center.x, cityWall.center.y, cityWall.columns, cityWall.rows, cityWall.material,
+      cityWall.maxHp, cityWall.gateMaxHp, [...cityWall.gates], [...cityWall.posts], writeGarrison(cityWall.garrison),
+    ] : null, terrain.streets?.map(({ a, b, radius, kind, surface }) => [a.x, a.y, b.x, b.y, radius, kind, surface]) ?? null)
+  }
+  const version = extended ? arenaVersion : guards.some(({ tuning }) => tuning?.areaRadius === null) ? 2 : 1
+  return { version, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: data }
 }

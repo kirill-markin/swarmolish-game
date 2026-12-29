@@ -1,7 +1,7 @@
 import { recordBattleArena } from './battle-checkpoint.ts'
 import {
   campaignCodec, campaignVersion, InvalidCampaignSave, UnsupportedCampaignSave, object,
-  type CampaignProgress, type CampaignRecord, type DecodedCampaign,
+  type BattleArena, type CampaignProgress, type CampaignRecord, type DecodedCampaign,
 } from './campaign-codec.ts'
 import { defaultPlayerColor } from './content/player-color.ts'
 import { latestLayout } from './generation/campaign-base.ts'
@@ -260,30 +260,37 @@ export async function openCampaign(seed: number) {
   let recordedArena = progress.battleArena
 
   // Finish earlier writes in this tab before checking the revision shared by all tabs.
-  function write(next: (current: CampaignRecord) => CampaignRecord): Promise<void> {
-    const operation = pending.then(async () => {
-      const updated = await transaction(db, (store, record) => {
-        const current = record && readSave(record.value, normalizeLegacy)
-        if (!current || current instanceof InvalidCampaignSave || current.rewrite
-          || current.campaign.runId !== runId || current.campaign.revision !== revision) changedCampaign()
-        const update = next(current.campaign)
-        store.put(campaignCodec.encode(update), slot)
-        return update
-      })
-      revision = updated.revision
-    })
+  function enqueue(action: () => Promise<void>): Promise<void> {
+    const operation = pending.then(action)
     pending = operation.catch(() => {})
     return operation
   }
 
-  predictScreen(arenaUnavailable ? { ...progress, battle: null } : progress)
-  return {
-    status: 'ready' as const, runId,
-    progress,
-    arena,
-    arenaUnavailable,
-    siegeLoan,
-    save: (progress: Omit<CampaignProgress, 'battleArena'>, level: Level | 'retain' | undefined) => write(current => {
+  async function write(next: (current: CampaignRecord) => CampaignRecord) {
+    const updated = await transaction(db, (store, record) => {
+      const current = record && readSave(record.value, normalizeLegacy)
+      if (!current || current instanceof InvalidCampaignSave || current.rewrite
+        || current.campaign.runId !== runId || current.campaign.revision !== revision) changedCampaign()
+      const update = next(current.campaign)
+      store.put(campaignCodec.encode(update), slot)
+      return update
+    })
+    revision = updated.revision
+  }
+
+  type Progress = Omit<CampaignProgress, 'battleArena'>
+  async function save(progress: Progress, level: Level | 'retain' | undefined) {
+    let candidate: BattleArena | undefined
+    if (level && level !== 'retain') {
+      const cached = level === recordedLevel ? recordedArena : undefined
+      candidate = cached ? { ...cached, ...progress.battle, layout: progress.layout } : recordBattleArena(progress, level)
+      // Only the capital can restore an opening without a stronghold.
+      if (candidate.version === 3 && (!cached || candidate.col !== cached.col || candidate.row !== cached.row)) {
+        arenas ??= await import('./restore-battle-checkpoint.ts')
+        arenas.restoreBattleArena(candidate)
+      }
+    }
+    await write(current => {
       if (progress.seed !== current.seed || (progress.layout !== current.layout && progress.layout !== latestLayout)) {
         throw new InvalidCampaignSave('Cannot replace the campaign seed or move progress to an older map layout.')
       }
@@ -302,13 +309,23 @@ export async function openCampaign(seed: number) {
       if (Boolean(level) !== Boolean(battle && progress.race)) {
         throw new InvalidCampaignSave('A saved battle needs a resolved battlefield and a player faction.')
       }
-      if (!level) return { ...progress, ...identity }
-      if (!recordedArena || level !== recordedLevel) {
-        recordedArena = recordBattleArena(progress, level)
-        recordedLevel = level
-      }
-      return { ...progress, ...identity, battleArena: { ...recordedArena, ...battle, layout: progress.layout } }
-    }).then(() => predictScreen(progress)),
-    reset: (seed: number) => write(() => resetRun(seed)).then(forgetScreen),
+      return { ...progress, ...identity, ...(candidate && { battleArena: candidate }) }
+    })
+    if (level && level !== 'retain') {
+      recordedLevel = level
+      recordedArena = candidate
+    }
+    predictScreen(progress)
+  }
+
+  predictScreen(arenaUnavailable ? { ...progress, battle: null } : progress)
+  return {
+    status: 'ready' as const, runId,
+    progress,
+    arena,
+    arenaUnavailable,
+    siegeLoan,
+    save: (progress: Progress, level: Level | 'retain' | undefined) => enqueue(() => save(progress, level)),
+    reset: (seed: number) => enqueue(() => write(() => resetRun(seed)).then(forgetScreen)),
   }
 }

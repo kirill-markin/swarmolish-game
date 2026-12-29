@@ -2,7 +2,7 @@ import type { Biome } from './content/biomes.ts'
 import type { Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Spell } from './progression.ts'
-import type { Fort } from './fort.ts'
+import type { CityWall, Fort } from './fort.ts'
 import { buildingCatalogs, buildingFor, type BuildingId, type BuildingSpec, type Fortification, type Garrison, type Outpost, type OutpostSpec, type Stronghold, type StrongholdSpec } from './content/buildings.ts'
 import { materialId, type MaterialId } from './content/materials.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
@@ -65,6 +65,7 @@ export type Level = Readonly<{
   spells?: ReadonlySet<Spell>
   upgrades?: Ranks
   fort?: LevelFort
+  cityWall?: CityWall
   buildings: readonly Building[]
   towers: readonly Tower[]
   // A resolved roster owns its producer links. Indexed by tower, with zero for towers without reserves.

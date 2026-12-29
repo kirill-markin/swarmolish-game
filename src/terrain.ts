@@ -1,18 +1,27 @@
 import { bothElevations, ground, grounds, type Ground } from './content/ground.ts'
 import { crossesWater, type Moat } from './fort.ts'
 import type { Level, Point } from './world.ts'
+import type { RoadSurface } from './generation/world-network.ts'
 import type { WorldBattle } from './generation/world-settlements.ts'
 
 export const tile = 12
 export type { Ground } from './content/ground.ts'
 export { bothElevations } from './content/ground.ts'
 export type Plot = Readonly<Point & { width: number, height: number }>
+export type Street = Readonly<{
+  a: Point
+  b: Point
+  radius: number
+  surface: RoadSurface
+  kind: 'main' | 'secondary' | 'lane'
+}>
 export type DistrictMoat = Readonly<Point & { moat: Moat, liquid: Ground }>
 export type Terrain = Readonly<{
   cells: readonly Ground[]
   trail: readonly Point[]
   paths?: readonly Point[]
   plots?: readonly Plot[]
+  streets?: readonly Street[]
   world?: WorldBattle
   moats?: readonly DistrictMoat[]
 }>

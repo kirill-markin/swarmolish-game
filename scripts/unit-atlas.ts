@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
-import sharp from 'sharp'
+import sharp, { type Sharp } from 'sharp'
 import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
+import { runSteps } from './run-steps.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
 import { poseHeight, unitFrame, unitFrames, unitPageWidth, unitPageHeight, unitViews } from '../src/rendering/unit-sheet.ts'
@@ -11,23 +12,23 @@ const baseline = 128
 const referenceHeight = 104
 
 // Columns in the authored strips. Only the horizontal component is reflected.
-const east = { ready: 14, stride: 10, opposite: 15, windup: 22, contact: 11 }
-const southeast = { ready: 0, stride: 3, opposite: 16, windup: 18, contact: 2 }
-const south = { ready: 6, stride: 12, opposite: 12, windup: 20, contact: 7 }
-const north = { ready: 8, stride: 13, opposite: 13, windup: 21, contact: 9 }
-const northeast = { ready: 4, stride: 1, opposite: 17, windup: 19, contact: 5 }
-const views = [east, southeast, south, southeast, east, northeast, north, northeast]
+const east = { ready: 14, windup: 22, contact: 11 }
+const southeast = { ready: 0, windup: 18, contact: 2 }
+const south = { ready: 6, windup: 20, contact: 7 }
+const north = { ready: 8, windup: 21, contact: 9 }
+const northeast = { ready: 4, windup: 19, contact: 5 }
+const views = [east, southeast, south, north, northeast]
+const facing = [0, 1, 2, 1, 0, 4, 3, 4] as const
 
-// Key drawing, lift, compression and weight shift. The last two pairs
-// are the idle nod and stretch, with the feet planted in both gestures.
+// Passing poses, attack, idle gestures and fall. Both strides use per-unit anchors.
 const sequence = [
-  ['ready', 0, 0, 0], ['stride', 1, 0, 0], ['ready', 0, 1, 0], ['opposite', 1, 0, 0],
-  ['ready', 0, 1, -1], ['windup', 0, 0, 0], ['contact', 0, 0, 0], ['contact', 0, 1, 0],
-  ['ready', 0, 1, 1], ['ready', 0, 2, 2], ['ready', 0, -1, 0], ['ready', 0, -2, -1],
-  ['fallen', 0, 0, 0],
+  ['ready', 0, 0], ['stride', 0, 0], ['ready', 0, 0], ['stride', 0, 0],
+  ['ready', 1, -1], ['windup', 0, 0], ['contact', 0, 0], ['contact', 1, 0],
+  ['ready', 1, 1], ['ready', 2, 2], ['ready', -1, 0], ['ready', -2, -1],
+  ['fallen', 0, 0],
 ] as const
 
-async function strip(sheet: sharp.Sharp, row: number, size: number) {
+async function strip(sheet: Sharp, row: number, size: number) {
   const width = columns * size
   const small = size < 96
   const rowImage = sheet.clone().extract({ left: 0, top: row * cell, width: columns * cell, height: cell })
@@ -57,27 +58,26 @@ async function strip(sheet: sharp.Sharp, row: number, size: number) {
   return canvas
 }
 
-function paint(ctx: OffscreenCanvasRenderingContext2D, art: UnitArt, source: OffscreenCanvas, scale: number) {
+function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, scale: number) {
   const { width, height, feet } = unitFrame(art, 0, 0)
   const size = source.height
   const base = Math.round(size * baseline / cell)
   const step = Math.max(1, Math.round(poseHeight[art] / 24)) * scale
-  for (const [view, keys] of views.entries()) {
-    for (const [frame, [key, lift, crouch, lean]] of sequence.entries()) {
-      const column = key === 'fallen' ? 23 : keys[key]
+  for (const [view, index] of facing.entries()) {
+    const keys = views[index]
+    for (const [frame, [key, crouch, lean]] of sequence.entries()) {
+      const [column, dx, dy] = key === 'stride'
+        ? runSteps[race][art][index][frame === 1 ? 0 : 1]
+        : [key === 'fallen' ? 23 : keys[key], 0, frame < 4 && art === 'legendary' ? -2 : 0]
       const reverse = view >= 3 && view <= 5
-      const flip = reverse !== (column === southeast.contact)
+      const flip = reverse !== (column < 0 || column === southeast.contact)
       const x = (view + .5) * width * scale
       const y = (frame * height + feet) * scale
       ctx.save()
-      ctx.translate(x, y)
+      ctx.translate(x + (reverse ? -1 : 1) * Math.round(dx * scale / 4), y + Math.round(dy * scale / 4))
       ctx.scale(flip ? -1 : 1, 1)
-      // Keep gear on the same side during straight runs. Shift weight
-      // between the two footfalls without reflecting a weapon or a shield.
-      const sway = keys === north || keys === south ? Number(frame === 1) - Number(frame === 3) : 0
-      ctx.translate(sway * step, -lift * step)
       ctx.transform(1, 0, -lean * step / base, 1 - crouch * step / base, 0, 0)
-      ctx.drawImage(source, column * size, 0, size, size, -size / 2, -base, size, size)
+      ctx.drawImage(source, Math.abs(column) * size, 0, size, size, -size / 2, -base, size, size)
       ctx.restore()
     }
   }
@@ -99,10 +99,10 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
     const normal = await strip(sheet, row, size)
     ctx.save()
     ctx.translate(u, v)
-    paint(ctx, art, normal, 1)
+    paint(ctx, race, art, normal, 1)
     ctx.restore()
     const detail = pixels(width * unitViews * scale, height * unitFrames * scale)
-    paint(detail.ctx, art, await strip(sheet, row, size * scale), scale)
+    paint(detail.ctx, race, art, await strip(sheet, row, size * scale), scale)
     await save(race + '-' + art + '-close', detail.canvas)
     const figure = await strip(sheet, row, 112)
     figures.ctx.drawImage(figure, 0, 0, 112, 112, row * 112, 6, 112, 112)

@@ -1,3 +1,5 @@
+import { bindKingdomDialog } from './kingdom-dialog.ts'
+import type { KingdomStats } from './kingdom-stats.ts'
 import { biomeFor } from './content/biomes.ts'
 import type { GameCommand } from './simulation/worker-protocol.ts'
 import type { PlayerColor } from './content/player-color.ts'
@@ -45,7 +47,6 @@ const plane = campaign.querySelector<HTMLElement>('#plane')!
 const terrain = campaign.querySelector('#lands')!
 const roads = campaign.querySelector('#roads')!
 const settlements = campaign.querySelector<HTMLElement>('#settlements')!
-const status = document.querySelector<HTMLElement>('#territory')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
 const tools = campaign.querySelector<HTMLElement>('.map-tools')!
 const home = campaign.querySelector<HTMLButtonElement>('#home')!
@@ -58,7 +59,8 @@ export type WorldMap = ReturnType<typeof bindCampaign>
 
 export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
-  stop: () => void, report: (error: Error) => void, onInput: (action: 'zoom' | 'pan') => void, send: (cmd: GameCommand) => void) {
+  stop: () => void, report: (error: Error) => void, onInput: (action: 'zoom' | 'pan') => void, send: (cmd: GameCommand) => void,
+  stats: KingdomStats, pause: () => void) {
   let world: Kingdom | undefined
   const tiles = landscape(terrain, capital.seed, detail)
   const notice = campaign.querySelector<HTMLElement>('#upgrade-notice')!
@@ -71,7 +73,12 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       hideNotice = window.setTimeout(() => { notice.hidden = true }, 3200)
     }
     return true
-  }, send)
+  }, send, name => {
+    stats.summon(name)
+    summaryDialog.update()
+  })
+  const summaryDialog = bindKingdomDialog(stats, () => owned.size,
+    () => strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0), pause)
   home.setAttribute('aria-keyshortcuts', 'Home')
   const frame = () => ({ left: -innerWidth / 2, right: innerWidth / 2, top: -innerHeight / 2, bottom: innerHeight / 2 })
   const bounds = {
@@ -92,7 +99,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   let painting: Promise<void> | undefined
   let last: Location = capital
   surface.style.setProperty('--player-color', color)
-  status.style.color = color
+  summaryDialog.territory.style.color = color
   function spot(site: Location) {
     const taken = owned.has(site.id)
     const open = targets.has(site.id)
@@ -281,13 +288,13 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     settlements.replaceChildren()
     buttons.clear()
     home.title = home.ariaLabel = 'Return to ' + site.name
-    status.textContent = owned.size + (owned.size === 1 ? ' settlement' : ' settlements')
+    summaryDialog.territory.textContent = owned.size + (owned.size === 1 ? ' settlement' : ' settlements')
     if (world) campaignRoutes(roads, world.plan, owned, color)
     if (!campaign.hidden) draw(view)
   }
 
   return {
-    strays, projectBattle, battleWindow, createBattlefield, inspectLayers,
+    updateKingdom: summaryDialog.update, strays, projectBattle, battleWindow, createBattlefield, inspectLayers,
     showBattles(id: number, neighbors: readonly { id: number }[] | undefined) {
       if (live.size === 1 + (neighbors?.length ?? 0) && live.has(id) && neighbors?.every(d => live.has(d.id))) return
       live.clear()

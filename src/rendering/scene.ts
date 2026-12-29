@@ -1,3 +1,4 @@
+import { preferences } from '../preferences.ts'
 import { fortArt, slopeShadows } from './fort-art.ts'
 import { biomeFor } from '../content/biomes.ts'
 import type { FieldFrame } from '../input/inspect-field.ts'
@@ -601,10 +602,11 @@ function layer(shared: ReturnType<typeof renderer>) {
     const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
     const deflections = now.deflections ?? []
     const siteEffects = now.siteEffects ?? []
+    const { numbers, effects } = preferences
     let digits = 0, flashes = 0
     for (const hit of now.damage) {
-      digits += String(hit.amount).length
-      if (hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
+      if (numbers) digits += String(hit.amount).length
+      if (effects && hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
     const actorLimit = 2 * deflections.length + siteEffects.length + bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
     const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
@@ -809,7 +811,7 @@ function layer(shared: ReturnType<typeof renderer>) {
         const { v, width, height, feet } = armored ? guardDeath : infantryDeath
         actor(x - width / 2, y - feet, frame * width, v, width, height, y, team)
       }
-      if (deaths[i + 4]) {
+      if (effects && deaths[i + 4]) {
         const burst = reducedMotion.matches ? 3 : Math.floor(age * blast.frames / deathTicks)
         actor(x - blast.size / 2, y - blast.feet, burst * blast.size, abilityY, blast.size, blast.size, y, untinted)
       }
@@ -865,7 +867,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       cast(x + castX(elevation), y + castY(elevation), largeUnitArt(art) ? shade.guard : shade.troop, y)
       drawBody(art, d, frame, x, y, elevation, race, team, 0, now.troopIds?.[i / stride])
     }
-    for (const hit of now.damage) {
+    if (effects) for (const hit of now.damage) {
       const age = Math.floor(now.tick + extraTicks - hit.tick)
       if (hit.flash === undefined || age >= impact.frames) continue
       const x = Math.round(view.cx + hit.x), y = Math.round(view.cy + hit.y * projection)
@@ -928,7 +930,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (!current) continue
       const stage = damageStage(current, maxHp)
       const base = y + siteBase
-      if (recipe !== 'keep' && recipe !== 'bombard' && !reducedMotion.matches) {
+      if (effects && recipe !== 'keep' && recipe !== 'bombard' && !reducedMotion.matches) {
         const frame = Math.floor(now.tick / 7 + index * 2) % smoke.frames
         for (const [dx, dy] of chimneys[battlefield.race][recipe] ?? []) {
           actor(x + dx - smoke.size / 2, y + dy - smoke.height + 5, smoke.u + frame * smoke.size, smoke.v, smoke.size, smoke.height, base, untinted)
@@ -937,11 +939,11 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (!reducedMotion.matches && current < life
         && (now.tick - chippedAt[index] >= 10 || stage > damageStage(life, maxHp))) chippedAt[index] = now.tick
       const age = Math.floor((now.tick - chippedAt[index]) / 1.5)
-      if (age < debris.frames) {
+      if (effects && age < debris.frames) {
         const side = (Math.floor(chippedAt[index] / 10) + index) % 2 ? 1 : -1
         actor(x + side * Math.round(artRadius * (tower ? .7 : .9)) - 32, y - 57, debris.u + age * debris.size, damageY, debris.size, debris.size, base, untinted)
       }
-      if (stage === 3) {
+      if (effects && stage === 3) {
         const frame = reducedMotion.matches ? 0 : Math.floor((now.tick + index * 5) / 4) % embers.frames
         actor(x + (recipe === 'keep' ? -55 : 2), y - 54, embers.u + frame * embers.size, damageY, embers.size, embers.size, base, untinted)
       }
@@ -974,7 +976,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       const elevation = hit.elevation ?? 0
       actor(Math.round(x) - pulse.size / 2, Math.round(y) - elevation - pulse.feet, blocked.u, abilityY + blocked.v, pulse.size, pulse.size, y, neutral)
       const age = elapsed + alpha
-      if (reducedMotion.matches || hit.ricochet === undefined || age >= deflectionTicks) continue
+      if (!effects || reducedMotion.matches || hit.ricochet === undefined || age >= deflectionTicks) continue
       const dx = Math.cos(hit.ricochet), dy = Math.sin(hit.ricochet) * projection
       const feet = y + 2 * age * dy
       const lift = 9 + 3 * age * (1 - age / deflectionTicks)
@@ -1057,7 +1059,7 @@ function layer(shared: ReturnType<typeof renderer>) {
         sprite(guard.x - guardBar.width / 2 - 13 - pulse.size / 2, guard.barTop - 9, u, abilityY + v, pulse.size, pulse.size)
       }
     }
-    if (idleSince === undefined) drawDamageNumbers(view, now.damage, now.tick + (victory ? extraTicks : alpha), reducedMotion.matches, sprite)
+    if (numbers && idleSince === undefined) drawDamageNumbers(view, now.damage, now.tick + (victory ? extraTicks : alpha), reducedMotion.matches, sprite)
 
     gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(shadowStart, used), gl.STREAM_DRAW)
     gl.enable(gl.DEPTH_TEST)

@@ -18,7 +18,7 @@ import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-g
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atlasWindow, battleView, constrainView, districtView, inBattleReach, openingLimits, playScale, zoomAt } from '../src/input/atlas.ts'
+import { atlasWindow, battleView, constrainView, districtView, inBattleReach, openingLimits, playScale, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
@@ -289,6 +289,13 @@ test('wheel zoom and a moving pinch keep the same settlement under the gesture',
     assert.equal(view.zoom, zoom)
     assert.deepEqual({ x: view.x + to.x / zoom, y: view.y + to.y / zoom }, settlement)
   }
+})
+
+test('zoom lesson tracks the current scale in both directions up to the world overview', () => {
+  const limits = { max: 8, min: 1 / 32 }
+  const progress = zoom => zoomOutProgress(zoom, limits)
+  assert.deepEqual([8, 2, .5, 2, .125, limits.min].map(progress), [0, .25, .5, .25, .75, 1])
+  assert.ok(progress(limits.min * 1.001) < 1)
 })
 
 test('zooming and panning before capture keep the screen inside the opening view', () => {

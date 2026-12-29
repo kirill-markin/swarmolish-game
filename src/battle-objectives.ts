@@ -3,7 +3,7 @@ import type { Lesson } from './onboarding.ts'
 import type { Badge } from './rendering/sheet.ts'
 import type { GameSnapshot } from './world.ts'
 
-export type Hint = { action: string, detail: string, kind?: Badge }
+export type Hint = { action: string, detail: string, kind?: Badge, demo?: Lesson | 'closer' }
 
 type LessonContext = { playing: boolean, drawing: boolean, erasing: boolean, points: number, units: number, drawn: number, erased: number }
 
@@ -11,7 +11,7 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
   const touch = matchMedia('(pointer: coarse)').matches
   switch (step) {
     case 'draw':
-      if (!playing) return { action: 'Zoom in to draw a line', detail: '' }
+      if (!playing) return { demo: 'closer', action: 'Zoom in to draw a line', detail: '' }
       if (!drawing) return { action: 'Select a unit to draw', detail: 'Choose a unit on the bar or in Army & Skills' }
       return { action: 'Draw a line of soldiers',
         detail: `Drag on open ground · ${Math.min(drawn, drawGoal)}/${drawGoal}` }
@@ -24,10 +24,10 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
       : { action: 'Move with WASD', detail: 'Or use the arrow keys' }
     case 'upgrade': return points
       ? { action: 'Buy your first upgrade', detail: 'Tap the highlighted Upgrades button at the top right' }
-      : { action: 'Capture a settlement to earn points', detail: '' }
+      : { demo: 'capture', action: 'Capture a settlement to earn points', detail: '' }
     case 'switch': return units < 2
-      ? { action: 'Unlock a second unit', detail: points ? 'Choose a unit in Upgrades and press Buy' : 'Capture a settlement to earn points' }
-      : { action: 'Switch between units', detail: playing ? 'Choose a different unit on the bar or in Army & Skills' : 'Zoom in to see the unit bar' }
+      ? { demo: points ? 'upgrade' : 'capture', action: 'Unlock a second unit', detail: points ? 'Choose a unit in Upgrades and press Buy' : 'Capture a settlement to earn points' }
+      : { demo: playing ? 'switch' : 'closer', action: 'Switch between units', detail: playing ? 'Choose a different unit on the bar or in Army & Skills' : 'Zoom in to see the unit bar' }
   }
 }
 

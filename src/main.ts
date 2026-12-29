@@ -10,14 +10,14 @@ import type { DebugWindow } from './debug.ts'
 import type { bindGameMenu } from './game-menu.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { bindNotifications } from './notifications.ts'
-import { drawHint, eraserHint, onboardingHint } from './battle-objectives.ts'
+import { drawHint, eraserHint, onboardingHint, type Hint } from './battle-objectives.ts'
 import type { HandbookSubject } from './handbook.ts'
 import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
 import { lessonPhase, onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
 import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
-import { armyPicker, bindHotbar } from './input/hotbar.ts'
+import { armyPicker, bindHotbar, eraserIcon } from './input/hotbar.ts'
 import { capitalSite, latestLayout, type Location } from './generation/campaign-base.ts'
 import { firstBattle, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
@@ -237,6 +237,8 @@ const handbook = document.querySelector<HTMLDialogElement>('#handbook')!
 const handbookStatus = document.querySelector<HTMLElement>('#handbook-status')!
 const handbookEntry = document.querySelector<HTMLElement>('#handbook-entry')!
 const hint = document.querySelector<HTMLElement>('#hint')!
+const zoomProgress = document.querySelector<HTMLProgressElement>('#zoom-progress')!
+document.querySelector('#demo')!.insertAdjacentHTML('beforeend', eraserIcon)
 const action = document.querySelector<HTMLElement>('#action')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
@@ -335,6 +337,7 @@ function advanceLesson(time: number) {
   if (!transition) return
   const active = !worldPaused() && !picker.open
   const previous = lessonPhase(transition.elapsed)
+  if (active && !transition.last && previous === 'complete') hint.classList.add('checked')
   if (active && transition.last) transition.elapsed += Math.min(64, time - transition.last)
   transition.last = active ? time : 0
   const phase = lessonPhase(transition.elapsed)
@@ -342,7 +345,7 @@ function advanceLesson(time: number) {
   if (phase === 'fold') hint.classList.add('folded')
   if (phase === 'reveal') {
     showObjectives()
-    hint.classList.remove('folded')
+    hint.classList.remove('folded', 'checked')
   }
   if (phase === 'active') {
     transition = undefined
@@ -429,7 +432,7 @@ function checkLessons(frame: GameSnapshot) {
 function setLesson(key: Lesson, enabled: boolean) {
   if (pending[key] === enabled) return
   transition = undefined
-  hint.classList.remove('folded')
+  hint.classList.remove('folded', 'checked')
   if (key === 'erase') erasedTroops = 0
   if (key === 'draw') lineDrawn = false
   pending = { ...pending, [key]: enabled }
@@ -733,8 +736,8 @@ function showObjectives() {
   const drawing = step === 'draw' && selected !== undefined && selected !== 'eraser'
   const guideBack = returnToDrawing && controls.attack && playing && !pending.erase
   const raid = isClearing(level) && !owned.has(site.id)
-  const tip = guideBack ? { action: 'Defeat the Peasants', detail: 'Select a soldier and draw reinforcements' }
-    : step === 'capture' && pending.erase && !owned.size ? { action: 'Draw soldiers to erase', detail: 'Drag across open ground' }
+  const tip: Hint = guideBack ? { action: 'Defeat the Peasants', detail: 'Select a soldier and draw reinforcements' }
+    : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: 'Draw soldiers to erase', detail: 'Drag across open ground' }
     : raid && !pending.draw && !pending.erase && playing && (!step || step === 'capture') ? { action: 'Defeat the Peasants', detail: 'Draw reinforcements to help your troops' }
     : step ? onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',
       points: upgradePoints, units: army.roster.length, drawn: drawnTroops, erased: erasedTroops })
@@ -745,7 +748,9 @@ function showObjectives() {
   brushes.classList.toggle('teach-soldier', !transition && guideBack)
   upgrades.classList.toggle('teaching', !transition && step === 'upgrade' && upgradePoints > 0)
   hint.classList.toggle('onboarding', !!step || guideBack)
-  hint.classList.toggle('lesson', drawing)
+  if (step) hint.dataset.demo = tip.demo ?? step
+  else delete hint.dataset.demo
+  if (step === 'zoom') zoomProgress.value = map?.zoomProgress ?? 0
   updateHintVisibility()
   signal.hidden = !tip.kind
   action.textContent = tip.action
@@ -831,11 +836,14 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   map?.strays.equip(faction)
   if (army?.playerRace !== faction) {
     const { starter } = unitCatalogs[faction].opening
-    document.querySelector('#demo div')!.replaceChildren(...Array.from({ length: demoTroops }, (_, i) => {
+    document.querySelector('#soldiers')!.replaceChildren(...Array.from({ length: demoTroops }, (_, i) => {
       const soldier = portrait(portraits, starter)
       soldier.style.animationDelay = i / 4 + 's'
       return soldier
     }))
+  }
+  if (currentArmy.roster.length > 1 && (army?.playerRace !== faction || army.roster[1] !== currentArmy.roster[1])) {
+    document.querySelector('#recruits')!.replaceChildren(...currentArmy.roster.slice(0, 2).map(slot => portrait(portraits, slot)))
   }
   army = currentArmy
   battleScenery = scenery
@@ -932,6 +940,7 @@ function checkpoint(destination: Location, arena: Level) {
 
 function moveCamera(near: Location | undefined, active: boolean, sites: Location[]) {
   screenView = map!.relative(site)
+  if (controls.step === 'zoom' && !transition) zoomProgress.value = map!.zoomProgress
   if (roaming && field && active && !changing && !queuedStroke && (field.connected || !controls.confined && controls.attack)) {
     field.move(controls.attack ? sites : [], sessionId, army)
     if (!battleUi) void laterBattleUi().then(ui => { battleUi = ui }, warnInAdvance)
@@ -1214,7 +1223,6 @@ function openWorld() {
 showPoints()
 updateOnboarding()
 hint.hidden = !pending.draw
-hint.classList.toggle('lesson', pending.draw)
 startSimulation()
 void restoreBattle(site, storage?.arena, race)
 requestAnimationFrame(render)

@@ -1154,6 +1154,7 @@ function present(data: GameSnapshot) {
   if (previous) simulation.recycle(previous)
   previous = current
   current = data
+  map?.invalidateFrozen()
   if (field && data.district !== undefined) {
     const focus = field.districts.get(data.district)!
     if (site.id !== data.district || previous?.district === undefined) {

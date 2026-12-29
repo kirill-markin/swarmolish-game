@@ -355,6 +355,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     camera: camera.inspectionCamera,
     inspect: (scene: ReturnType<typeof createScene>, snapshot: FrozenSnapshot) =>
       inspectScene(scene, camera.inspectionCamera, surface, () => origin, tiles, projectInspection, snapshot, staticCoverage),
+    invalidateFrozen() { renderer?.invalidateFrozen() },
     skipBattle() { renderer?.skipBattle() },
     enableInspection(next: InspectionRenderer) { renderer = next },
     get inspection() { return thaw ? renderer : undefined },

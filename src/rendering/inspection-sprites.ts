@@ -92,7 +92,7 @@ export function captureBodies(scene: SceneFrame, origin: Point, units: Units, sc
   return bodies
 }
 
-export function captureBuildings({ layers }: SceneFrame, origin: Point) {
+export function captureBuildings({ layers }: Pick<SceneFrame, 'layers'>, origin: Point) {
   const sprites: Building[] = []
   for (const { instances, sceneryStart, overlayStart, sheet } of layers) {
     for (let i = sceneryStart; i < overlayStart; i += 8) {

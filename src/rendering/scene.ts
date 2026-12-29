@@ -1,3 +1,4 @@
+import { propHeight, propWidth, propX, visibleProps } from './prop-layout.ts'
 import type { DepthStrip } from './atlas-depth.ts'
 import { battleDensity, inspectionDensity, inspectionFade, prepareZoom } from './atlas-tiles.ts'
 import { closeArt } from './close-art.ts'
@@ -37,7 +38,7 @@ import { drawDamageNumbers } from './numbers.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
-import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt, type UnitFrame } from './unit-sheet.ts'
+import { closeScale, fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt, type UnitFrame } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, shadowTransform, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
@@ -100,7 +101,8 @@ void main(){
   extent = size;
   local = corner * size;
   vec2 pitch = 1. / (page == 0. ? sheet : unitSize[int(page) - 1]);
-  uv = (origin + local) * pitch;
+  bool prop = page == 0. && source.x >= ${propX}. && source.y == ${damageY}.;
+  uv = (origin + local * (prop ? ${closeScale}. : 1.)) * pitch;
   selection = vec2(0.);
   region = vec4(0.);
   crop = vec4(0.);
@@ -355,6 +357,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
   let revealedAt: number | undefined
   let groundChanged = false
   let landmarks: Ground['landmarks'] = []
+  let props: ReturnType<typeof visibleProps> = []
   let columns: Ground['columns'] = []
   let defenses: ReturnType<typeof createDefenses> | undefined
   let sites: Site[] = []
@@ -505,6 +508,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
     landmarks = (map?.landmarks ?? []).filter(({ x, y, width, top, height }) =>
       view.cx + x + width / 2 > 0 && view.cx + x - width / 2 < view.w &&
       view.cy + y - top + height > 0 && view.cy + y - top < view.h)
+    props = visibleProps(level.terrain?.world?.props ?? [], view)
     sites = [...level.buildings, ...level.towers].map((site, index) => {
       const { x, y, maxHp } = site
       const row = Math.round(view.cy + y * projection)
@@ -603,7 +607,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       if (effects && hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
     const actorLimit = 2 * deflections.length + siteEffects.length + 3 * bodies + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
-    const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + (now.powerImpacts?.length ?? 0) + now.shells.length
+    const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
       + 6 * sites.length + 16 * guards.length + 2 * (now.wounded?.length ?? 0) + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length
       + 3 * now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites + digits) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
@@ -630,6 +634,9 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       sprite(view.cx + x, view.cy + top, 0, 0, width, bottom - top, view.cy + base)
     }
     const sceneryStart = used
+    for (const { x, y, u, v, feet } of props) {
+      sprite(view.cx + x, view.cy + y, u, v, propWidth, propHeight, view.cy + feet)
+    }
     for (const { x, y, u, v, width, top, height } of landmarks) {
       const feet = view.cy + y
       sprite(view.cx + x - width / 2, feet - top, u, landscapeY + v, width, height, feet)

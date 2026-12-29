@@ -435,11 +435,29 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
     return depth <= -30 ? depth : Math.min(clearance(x, y), depth)
   }
   const findRoad = segmentIndex(pieces, groveClearance)
+  // A bucket may meet a bridge halfway along a westbound or northbound span.
+  // Include its entire deck in route order so every crop starts at the same plank.
+  const decks = new Map<RoadPiece, RoadPiece[]>()
+  let deck: RoadPiece[] | undefined
+  for (const piece of pieces) {
+    if (!piece.bridge) {
+      deck = undefined
+      continue
+    }
+    const tail = deck?.at(-1)?.b
+    if (!deck || tail?.x !== piece.a.x || tail.y !== piece.a.y) deck = []
+    deck.push(piece)
+    decks.set(piece, deck)
+  }
   function nearbyRoads(x: number, y: number, width: number, height: number) {
     const near = new Set<RoadPiece>()
     for (let j = y - height / 2 - 240; j <= y + height / 2 + 240 + worldStep; j += worldStep) {
       for (let i = x - width / 2 - 240; i <= x + width / 2 + 240 + worldStep; i += worldStep) {
-        for (const piece of findRoad(i, j)) near.add(piece)
+        for (const piece of findRoad(i, j)) {
+          if (near.has(piece)) continue
+          if (piece.bridge) for (const plank of decks.get(piece)!) near.add(plank)
+          else near.add(piece)
+        }
       }
     }
     return [...near]

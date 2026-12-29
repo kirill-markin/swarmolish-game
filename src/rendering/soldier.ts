@@ -1,6 +1,7 @@
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { powerImpactTicks } from '../world.ts'
+import { paintProps } from './prop-art.ts'
 import { paintNumbers } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
 import { paintRamparts } from './rampart.ts'
@@ -72,6 +73,7 @@ export function atlas(race: Race, site: SitePainter, walls: (brush: ReturnType<t
   paintShadows(brush)
   paintNumbers(brush)
   walls(brush)
+  paintProps(brush, race)
 
   box(guardBar.u, guardBar.v, guardBar.width, guardBar.height, '#381f35')
   box(guardBar.u, guardBar.v + guardBar.height, guardBar.width, guardBar.height, '#ff5449')

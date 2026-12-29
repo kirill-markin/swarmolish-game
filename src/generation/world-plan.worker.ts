@@ -1,3 +1,4 @@
+import { regionalEdge } from './settlement-plan.ts'
 import type { Point } from '../world.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
 import { approachGround, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
@@ -5,8 +6,9 @@ import { approachGround, openCountryGround, worldDistrict, type BattleGround, ty
 self.onmessage = ({ data: seed }: MessageEvent<number>) => {
   const plan = planWorld(seed)
   const atlas = atlasPlan(plan)
-  self.postMessage({ sites: atlas.sites, roads: atlas.roads, capital: plan.capital, crossings: plan.crossings })
   const world = materializeWorld(plan)
+  const cuts = plan.sites.filter(site => site.id).map(site => ({ origin: site, edge: regionalEdge(world, site) }))
+  self.postMessage({ sites: atlas.sites, roads: atlas.roads, capital: plan.capital, crossings: plan.crossings, cuts })
   let recorded: RecordedDistrict | undefined
   let openGround: ReturnType<typeof openCountryGround> | undefined
   const sites = new Map(plan.sites.map(site => [site.id, site]))

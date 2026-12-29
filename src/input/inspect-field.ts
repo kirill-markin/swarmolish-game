@@ -2,6 +2,7 @@ import type { UnitSlot } from '../content/units.ts'
 import type { DistrictFrame } from '../rendering/frame.ts'
 import type { createScene } from '../rendering/scene.ts'
 import { ridgeX } from '../rendering/landscape-layout.ts'
+import { sceneryScale } from '../rendering/prop-layout.ts'
 import { landscapeY } from '../rendering/sheet.ts'
 import { unitPageWidth } from '../rendering/unit-sheet.ts'
 
@@ -26,7 +27,9 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
     const dx = x - buffer[offset], dy = y - buffer[offset + 1]
     if (dx < 0 || dy < 0 || dx >= buffer[offset + 4] || dy >= buffer[offset + 5]) return false
     if (!layer) return true
-    let u = buffer[offset + 2] + Math.floor(dx), v = buffer[offset + 3] + Math.floor(dy)
+    const source = buffer[offset + 2], row = buffer[offset + 3]
+    const scale = sceneryScale(source, row)
+    let u = source + Math.floor(dx * scale), v = row + Math.floor(dy * scale)
     const page = Math.floor(u / unitPageWidth)
     const { sheet, mountains } = layer
     let image = page ? units[page - 1]! : sheet

@@ -3,7 +3,8 @@ import { projection } from '../world.ts'
 
 // The atlas and battle share the same world-aligned lattice. Climate and
 // drainage change slowly compared with the blades of grass and water ripples.
-export function sampleTerrain(world: WorldSurface, left: number, top: number, width: number, height: number, step: number) {
+export function sampleTerrain(world: WorldSurface, left: number, top: number, width: number, height: number, step: number,
+  roadAt: WorldSurface['roadAt']) {
   const pitch = Math.max(16, step)
   const west = Math.floor(left / pitch) * pitch, north = Math.floor(top / pitch) * pitch
   const cols = Math.ceil(width * step / pitch) + 2, rows = Math.ceil(height * step / pitch) + 2
@@ -24,7 +25,7 @@ export function sampleTerrain(world: WorldSurface, left: number, top: number, wi
       fireMap[k] = world.fire(x, y, heat, wet)
       forest[k] = relief.vegetation(x, y)
       fold[k] = relief.fold(x, y)
-      if (step <= 64) roadMap[k] = Math.max(-100, world.roadAt(x, y))
+      if (step <= 64) roadMap[k] = Math.max(-100, roadAt(x, y))
     }
   }
   let k = 0, u = 0, v = 0

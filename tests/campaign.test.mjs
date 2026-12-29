@@ -4,6 +4,7 @@ import { campaignCodec, InvalidCampaignSave } from '../src/campaign-codec.ts'
 import { battleSnapshots } from '../src/battle-snapshots.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
+import { battleLessons, onboardingControls, restoreOnboardings, saveOnboardings } from '../src/onboarding.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
@@ -179,4 +180,56 @@ test('held frames report troop totals and brush deltas once, within the same bat
   resume()
   assert.deepEqual(progress, expected)
   assert.equal(shown.at(-1), 1)
+})
+
+test('inspection saves each eligible brush lesson before showing its completion on exit', () => {
+  const progress = { ...freshCampaign(world.seed, false), race: 'demons', runId: 'lessons', revision: 1 }
+  const saves = [], completed = []
+  const frames = battleSnapshots(createKingdomStats(undefined), {
+    session: () => 7, record: assert.fail, victory: assert.fail, hold() {}, present() {},
+    lessons: (frame, erased) => lesson.receive(frame, erased),
+  })
+  const lesson = battleLessons(progress, frames, {
+    controls: () => controls, strays: () => frames.frozen ? undefined : [],
+    nearby: frame => frame.district === 1, owned: () => false,
+    onEraseGoal() {}, showObjectives() {}, updateOnboarding: assert.fail,
+    showCompletion: key => completed.push(key),
+    save: () => saves.push(campaignCodec.encode({ ...progress, ...saveOnboardings(lesson.pending) })),
+  })
+  const restore = () => restoreOnboardings(campaignCodec.decode(structuredClone(saves.at(-1))).campaign)
+  let controls = onboardingControls(lesson.pending, 0, 0, lesson.eraserReady)
+  const frame = { sessionId: 7, district: 1, count: 40, erasedByBrush: 0, awaitingRaid: true }
+  frames.receive(frame)
+  assert.equal(lesson.pending.draw, true)
+  lesson.lineDrawn = true
+  const before = { ...frame, count: 39 }
+  frames.receive(before)
+  const resumeDraw = lesson.freeze(before)
+  frames.receive({ ...frame, district: 2 })
+  assert.equal(saves.length, 0)
+  frames.receive(frame)
+  assert.equal(saves.length, 1)
+  assert.deepEqual(restore(), { ...restoreOnboardings(progress), draw: false })
+  frames.receive(frame)
+  lesson.countErased(20)
+  assert.equal(lesson.erased, 0)
+  assert.deepEqual(completed, [])
+  resumeDraw()
+  assert.deepEqual(completed, ['draw'])
+  assert.equal(saves.length, 1)
+
+  controls = onboardingControls(lesson.pending, 0, 0, lesson.eraserReady)
+  assert.equal(controls.step, 'erase')
+  const resumeErase = lesson.freeze(frame)
+  frames.receive({ ...frame, count: 21, erasedByBrush: 19 })
+  assert.equal(lesson.erased, 19)
+  assert.equal(saves.length, 1)
+  frames.receive({ ...frame, count: 20, erasedByBrush: 20 })
+  assert.equal(saves.length, 2)
+  assert.deepEqual(restore(), { ...restoreOnboardings(progress), draw: false, erase: false })
+  frames.receive({ ...frame, count: 19, erasedByBrush: 21 })
+  assert.deepEqual(completed, ['draw'])
+  resumeErase()
+  assert.deepEqual(completed, ['draw', 'erase'])
+  assert.equal(saves.length, 2)
 })

@@ -16,7 +16,7 @@ import { campaignSites } from '../src/generation/campaign.ts'
 import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { worldDistrict } from '../src/generation/world-settlements.ts'
-import { battleView, reachesBattle, zoomAt } from '../src/input/atlas.ts'
+import { battleView, districtView, playScale, zoomAt } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
@@ -229,7 +229,7 @@ test('wheel zoom and a moving pinch keep the same settlement under the gesture',
   }
 })
 
-test('scouting returns at play scale over the panned field and stays paused elsewhere', () => {
+test('brush coordinates follow the same world point through zoom and pan', () => {
   const site = plan.sites[4]
   const frame = { w: 360, h: 620, cx: 43, cy: 386 }
   const start = battleView(site, frame, 540)
@@ -237,9 +237,12 @@ test('scouting returns at play scale over the panned field and stays paused else
   assert.equal((Math.round(site.y * projection) - start.y) * start.zoom + 465, frame.cy * start.zoom)
   const cursor = { x: 113, y: -84 }
   const away = zoomAt(start, cursor, cursor, .2)
-  assert.equal(reachesBattle(start, away, start, frame), false)
-  assert.equal(reachesBattle(away, zoomAt(away, cursor, cursor, 5), start, frame), true)
-  assert.equal(reachesBattle(away, { ...start, x: start.x + 1152 }, start, frame), false)
+  assert.ok(away.zoom < playScale(540, 930))
+  const back = zoomAt(away, cursor, cursor, 5)
+  assert.ok(back.zoom >= playScale(540, 930))
+  const restored = districtView(site, back, 540, 930)
+  for (const key of Object.keys(frame)) assert.ok(Math.abs(frame[key] - restored[key]) < 1e-8)
+  assert.equal(districtView(site, { ...start, x: start.x + 1152 }, 540, 930).cx, frame.cx - 1152)
 })
 
 test('the first district tiles carry the same moated forts and outposts as the close view', () => {

@@ -16,7 +16,7 @@ body {
   overflow: hidden;
 }
 canvas { image-rendering: pixelated; }
-#ground, #game { position: fixed; inset: 0; width: 100%; height: 100%; }
+#ground, #actors, #game { position: fixed; inset: 0; width: 100%; height: 100%; }
 #ground { background: #8abc4e; }
 #game { touch-action: none; cursor: url('./input/wand.svg') 9 9, auto; }
 header, #cursor { position: fixed; pointer-events: none; }
@@ -53,8 +53,8 @@ h1 span, b, h2 { color: #ffcd55; font-weight: normal; }
 small { display: block; text-transform: uppercase; letter-spacing: 1px; color: #e7bd82; font-size: 15px; line-height: 1; }
 svg { shape-rendering: crispEdges; width: 29px; }
 button { pointer-events: auto; cursor: pointer; justify-content: center; font: inherit; height: 54px; padding: 0; }
-.game-actions { display: flex; gap: 10px; margin-left: auto; }
-#gear { width: var(--gear-size); flex-shrink: 0; }
+.game-actions { display: flex; padding-right: calc(var(--gear-size) + 10px); margin-left: auto; }
+#gear { position: fixed; top: var(--map-edge); right: var(--map-edge); z-index: 4; width: var(--gear-size); }
 button:hover { background: #553b40; color: #ffcf5f; }
 button:active { transform: translateY(3px); }
 button:focus-visible { outline: 2px solid #ffcd55; outline-offset: 2px; }
@@ -163,16 +163,14 @@ body:has(dialog[open]) > #save-status { display: none; }
   pointer-events: none;
 }
 .save-status:empty { position: absolute; margin: 0; clip-path: inset(50%); }
-#accept-result:enabled, #buy-upgrades:enabled, #start-battle:enabled {
+#buy-upgrades:enabled {
   color: #44242e;
   background: #ffcd55;
   border-color: #ffe797;
   box-shadow: inset 0 3px #fff3ae, inset 0 -5px #da842a, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
   text-shadow: 0 2px #fff3ae;
 }
-#start-battle { gap: 8px; }
-#accept-result:enabled:hover, #buy-upgrades:enabled:hover, #start-battle:enabled:hover { background: #ffe47d; }
-#start-battle svg { width: .55em; }
+#buy-upgrades:enabled:hover { background: #ffe47d; }
 #cursor {
   display: none;
   border: 2px dashed #fff6cf;
@@ -180,8 +178,8 @@ body:has(dialog[open]) > #save-status { display: none; }
   transform: translate(-50%, -50%);
   border-radius: 50%;
 }
-#game:hover ~ #cursor.tracking { display: block; }
-#game:active ~ #cursor.tracking::before {
+body:has(#game:hover) #cursor.tracking { display: block; }
+body:has(#game:active) #cursor.tracking::before {
   content: "";
   position: absolute;
   inset: -3px;
@@ -214,7 +212,6 @@ body:has(dialog[open]) > #save-status { display: none; }
 @media (max-width: 580px) {
   .victory-actions button { padding: 0 9px; }
   h2 { font-size: 28px; }
-  #start-battle { gap: 6px; }
 }
 @media (max-width: 460px) {
   header { inset: 12px 8px auto; gap: 10px; }
@@ -360,7 +357,7 @@ body:has(dialog[open]) > #save-status { display: none; }
 #pan[aria-pressed="true"] { background: #684035; color: #ffcd55; border-color: #fff1ae; }
 #game:is(.panning, .empty) { cursor: grab; }
 #game.dragging { cursor: grabbing; }
-#game:is(.panning, .empty, .dragging) ~ #cursor { display: none; }
+body:has(#game:is(.panning, .empty), #atlas.dragging) #cursor { display: none; }
 
 #spells {
   position: absolute;
@@ -396,7 +393,6 @@ header > :is(.kingdom, #mission), #upgrades { display: none; }
 body:has(#campaign:not([hidden])) header {
   z-index: 3;
   inset: var(--map-edge) var(--map-edge) auto;
-  flex-wrap: wrap;
   align-items: flex-start;
   gap: 10px;
   font-size: clamp(20px, 2vw, 28px);
@@ -435,14 +431,14 @@ body:has(#campaign:not([hidden])) #save-status {
   .kingdom { gap: 6px; padding: 6px 9px; }
   #upgrades { gap: 6px; padding: 0 8px; }
 }
-@media (max-width: 639px), (max-width: 850px) and (min-height: 441px) {
+@media (max-width: 1000px) {
   #mission { position: absolute; top: calc(100% + 10px); left: 50%; translate: -50% 0; }
 }
 @media (max-height: 440px) {
   #mission { font-size: 16px; padding: 8px; }
 }
 
-#opening, #army-picker, #handbook {
+#army-picker, #handbook {
   box-sizing: border-box;
   width: min(620px, 100vw - 20px);
   max-width: none;
@@ -458,17 +454,6 @@ body:has(#campaign:not([hidden])) #save-status {
   font-size: 24px;
   line-height: 1;
 }
-#opening > .save-status:not(:empty) { margin: 12px 0 0; font-size: 18px; }
-#opening h2 { font-size: clamp(26px, 5vw, 46px); }
-#opening { width: min(380px, 100vw - 20px); }
-#opening .victory-actions { margin-top: 16px; }
-#opening-reset[hidden], #reset-progress[hidden] { display: none; }
-#opening-reset { margin-top: 12px; width: 100%; color: #ffb1a4; }
-#opening #error { position: static; margin-top: 16px; padding: 0; background: none; overflow-wrap: anywhere; }
-#opening .victory-actions { display: flex; align-items: center; gap: 16px; }
-#opening .victory-actions { justify-content: center; }
-#opening .victory-actions button { min-width: 104px; padding: 0 10px; }
-#opening button:disabled { opacity: .55; cursor: default; transform: none; }
 #army-picker { inset-block: max(8px, 10dvh) auto; margin-block: 0; max-height: min(90dvh - 8px, 100dvh - 16px); overflow: hidden; }
 #army-status { margin: 0; min-height: 44px; overflow-wrap: anywhere; }
 #army-status:empty { display: none; }
@@ -503,5 +488,24 @@ body:has(#campaign:not([hidden])) #save-status {
 #handbook-entry { overflow: auto; overflow-wrap: anywhere; scrollbar-gutter: stable; }
 #handbook-entry:focus-visible { outline: 2px solid #ffcd55; outline-offset: -2px; }
 
-body:has(#campaign:not([hidden])) :is(#brushes, #hint),
-body:has(#campaign.locked:not([hidden])) header #upgrades { display: none; }
+body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #hint, #game) { display: none; }
+body:has(#campaign.drawing) header :is(#pan:not([hidden]), #spells) { display: flex; }
+body:has(#campaign.drawing) header #pan { margin-left: 0; }
+body:has(#campaign.drawing) header .game-actions { margin-left: 0; }
+body:has(#campaign.drawing) :is(#hint, #brushes, #cursor) { z-index: 3; }
+body:has(#campaign.drawing) #hint { pointer-events: none; }
+@media (max-width: 700px) {
+  body:has(#campaign.drawing) header .kingdom { display: none; }
+  body:has(#campaign.drawing) header .game-actions { margin-left: auto; }
+}
+@media (max-width: 470px) {
+  body:has(#campaign:not([hidden])) header .kingdom { display: none; }
+  #upgrades svg { display: none; }
+}
+@media (max-width: 1120px) {
+  :is(#training, #army-picker, #handbook)[open] {
+    inset-block: calc(var(--gear-size) + var(--map-edge) + 10px) auto;
+    max-height: calc(100dvh - var(--gear-size) - var(--map-edge) - 24px);
+    margin-block: 0;
+  }
+}

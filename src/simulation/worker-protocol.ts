@@ -3,10 +3,10 @@ import type { Brush, GameSnapshot, Level, Tool } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 
 export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
-  | { type: 'stop' | 'resume' | 'prepare-defenses' }
+  | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' | 'settle' }
   | { type: 'pause', request?: number, troop?: number }
   | { type: 'recycle', buffer: ArrayBuffer }
-  | { type: 'load', sessionId: number, level: BattleInput, paused: boolean }
+  | { type: 'load', sessionId: number, level: BattleInput, paused: boolean, site?: number, captured?: boolean }
 
 export type DefenseReply = { type: 'defenses-ready' } | { type: 'defenses-failed', message: string }
 export type WorkerReply = GameSnapshot | DefenseReply

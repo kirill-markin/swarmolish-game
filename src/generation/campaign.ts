@@ -1,6 +1,6 @@
 import type { CampaignProgress } from '../campaign-codec.ts'
 import { LoadError } from '../lazy.ts'
-import type { Level } from '../world.ts'
+import type { Level, Point } from '../world.ts'
 import { identity, latestLayout, type Location } from './campaign-base.ts'
 import type { AtlasPlan, WorldPlan, WorldSite } from './world-network.ts'
 
@@ -53,6 +53,8 @@ export async function createKingdom(seed: number, progress: Progress) {
   const pending = new Map<number, ReturnType<typeof deferred<Level>>>()
   const cache = new Map<number, Level>()
   const ready = deferred<Plan>()
+  const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
+  let sequence = 0
   let failure: LoadError | undefined
   worker.onerror = event => {
     event.preventDefault()
@@ -61,15 +63,31 @@ export async function createKingdom(seed: number, progress: Progress) {
     ready.reject(failure)
     for (const request of pending.values()) request.reject(failure)
     pending.clear()
+    for (const probe of probes.values()) probe.reject(failure)
+    probes.clear()
   }
   worker.onmessage = event => ready.resolve(event.data)
   worker.postMessage(seed)
   const plan = await ready.promise
-  worker.onmessage = ({ data: { id, level } }: MessageEvent<{ id: number, level: Level }>) => {
+  worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }>) => {
+    if ('probe' in data) {
+      probes.get(data.probe)!.resolve(data.open)
+      probes.delete(data.probe)
+      return
+    }
+    const { id, level } = data
     if (cache.size >= 48) cache.delete(cache.keys().next().value!)
     cache.set(id, level)
     pending.get(id)!.resolve(level)
     pending.delete(id)
+  }
+  async function openGround(point: Point, radius: number) {
+    if (failure) throw failure
+    const probe = ++sequence
+    const response = deferred<boolean>()
+    probes.set(probe, response)
+    worker.postMessage({ probe, point, radius })
+    return response.promise
   }
   async function district(site: Location) {
     const cached = cache.get(site.id)
@@ -90,7 +108,7 @@ export async function createKingdom(seed: number, progress: Progress) {
     worker.postMessage(port1, [port1])
     painter.postMessage(port2, [port2])
   }
-  return { seed, plan, capital: plan.capital, district, connectPainter, ...campaignSites(plan, progress) }
+  return { seed, plan, capital: plan.capital, district, openGround, connectPainter, ...campaignSites(plan, progress) }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

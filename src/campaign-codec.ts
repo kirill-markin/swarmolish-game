@@ -171,10 +171,9 @@ export function createCampaignCodec(
     const battle = value.battle === null ? null : settlement(value.battle)
     const capitalBattle = battle !== null && key(battle) === '0,0'
     if (captured.size !== owned.length || (lastVictory
-      ? !captured.has(key(lastVictory)) || !captured.has('0,0')
-      : owned.length > 0) || (!owned.length && battle && !capitalBattle)
-      || (race === null && (owned.length || points || openingMilestone !== openingMilestones.factionChoice || !capitalBattle))
-      || (openingMilestone === openingMilestones.factionChoice && value.rewards.length)) {
+      ? !captured.has(key(lastVictory))
+      : owned.length > 0)
+      || (race === null && (owned.length || points || openingMilestone !== openingMilestones.factionChoice || !capitalBattle))) {
       invalidSave('The saved campaign has inconsistent faction or territory progress.')
     }
     let battleArena: BattleArena | undefined
@@ -207,6 +206,11 @@ export function createCampaignCodec(
       counts.set(id, count)
     }
 
+    const gift = race && siegeRecruit(catalogs[race], owned.length, [])
+    const onlyGift = gift && !retired.length && rewards.length === 1 && rewards[0].kind === 'unit' && rewards[0].troop === gift.troop
+    if (openingMilestone === openingMilestones.factionChoice && value.rewards.length && !onlyGift) {
+      invalidSave('A purchased upgrade requires a locked faction.')
+    }
     let balance = points
     // Reserve already owned ranks before applying replacements, regardless of record order.
     for (const { replacement, refund } of retired) {
@@ -229,7 +233,7 @@ export function createCampaignCodec(
     }
     const earned = race && siegeRecruit(catalogs[race], owned.length, rewards)
     if (earned) rewards.push(earned)
-    const unlocked = race && owned.length >= 5 && rewards.some(reward => reward.kind === 'unit'
+    const unlocked = openingMilestone === openingMilestones.factionLocked && race && owned.length >= 5 && rewards.some(reward => reward.kind === 'unit'
       && catalogs[race].bySlot.get(reward.troop)?.line === 'engineer')
       ? openingMilestones.expeditionAvailable : openingMilestone
     return {

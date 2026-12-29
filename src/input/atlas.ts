@@ -47,14 +47,17 @@ export function battleView(site: Point, { cx, cy, w, h }: View, width: number): 
   return { x: site.x + w / 2 - cx, y: Math.round(site.y * projection) + h / 2 - cy, zoom: width / w }
 }
 
-export function reachesBattle(previous: AtlasView, next: AtlasView, battle: AtlasView, frame: View): boolean {
-  // Opposite wheel deltas can leave the zoom one rounding error short of play scale.
-  return next.zoom > previous.zoom && next.zoom >= battle.zoom - 1e-8
-    && Math.abs(next.x - battle.x) < frame.w / 2 && Math.abs(next.y - battle.y) < frame.h / 2
+export function districtView(site: Point, view: AtlasView, width: number, height: number): View {
+  const w = width / view.zoom, h = height / view.zoom
+  return { w, h, cx: w / 2 - view.x + site.x, cy: h / 2 - view.y + Math.round(site.y * projection) }
+}
+
+export function playScale(width: number, height: number): number {
+  return Math.min(2.4, Math.max(.8, Math.min(width / 792, (height - 156) / 426) * .78))
 }
 
 export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
-  onHome: () => void, zoomLimits: () => { min: number, max: number, bounds: AtlasBounds }) {
+  onHome: () => void, stopBrush: () => void, zoomLimits: () => { min: number, max: number, bounds: AtlasBounds }) {
   const center = { x: 0, y: 0 }
   const keys = new Set<string>()
   const panel = surface.parentElement!
@@ -66,7 +69,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   let view: AtlasView = { ...center, zoom: preferredZoom() }
   let target = view.zoom, anchor = center
-  let flight: { from: AtlasView, to: AtlasView, start: number, pullback: number, arrived?: () => void } | undefined
+  let flight: { from: AtlasView, to: AtlasView, start: number, pullback: number } | undefined
+  let edgeX = 0, edgeY = 0
   let vx = 0, vy = 0
   let frame = 0, last = 0
   function schedule() {
@@ -81,8 +85,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     }
     const dt = last ? Math.min((time - last) / 1000, .04) : 1 / 60
     const down = (arrow: string, key: string) => Number(keys.has(arrow) || keys.has(key))
-    const dx = down('ArrowRight', 'KeyD') - down('ArrowLeft', 'KeyA')
-    const dy = down('ArrowDown', 'KeyS') - down('ArrowUp', 'KeyW')
+    const dx = down('ArrowRight', 'KeyD') - down('ArrowLeft', 'KeyA') || edgeX
+    const dy = down('ArrowDown', 'KeyS') - down('ArrowUp', 'KeyW') || edgeY
     const speed = 610 / Math.max(1, Math.hypot(dx, dy))
     const ease = 1 - Math.exp(-17 * dt)
     vx += (dx * speed - vx) * ease
@@ -90,15 +94,14 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (Math.abs(vx) < .5) vx = 0
     if (Math.abs(vy) < .5) vy = 0
     if (flight) {
-      const { from, to, start, pullback, arrived } = flight
-      const progress = Math.min(1, Math.max(0, (time - start) / (arrived ? 180 : 530)))
+      const { from, to, start, pullback } = flight
+      const progress = Math.min(1, Math.max(0, (time - start) / 530))
       const t = progress * progress * (3 - 2 * progress)
       const zoom = limitZoom(Math.exp(mix(Math.log(from.zoom), Math.log(to.zoom), t) - 4 * t * (1 - t) * pullback))
       view = { x: mix(from.x, to.x, t), y: mix(from.y, to.y, t), zoom }
       if (progress === 1) {
         view = to
         flight = undefined
-        if (arrived) return arrived()
       }
     } else {
       const gap = Math.log(target / view.zoom)
@@ -116,12 +119,12 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   function clearMotion() {
     keys.clear()
-    vx = vy = last = 0
+    edgeX = edgeY = vx = vy = last = 0
     target = view.zoom
     flight = undefined
   }
   function zoom(factor: number, point: Point) {
-    if (paused() || (flight?.arrived && factor >= 1)) return
+    if (paused()) return
     if (flight) clearMotion()
     target = limitZoom(target * factor)
     anchor = point
@@ -134,6 +137,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   surface.addEventListener('wheel', e => {
     e.preventDefault()
+    stopBrush()
     wheel(e)
   }, { passive: false })
 
@@ -147,10 +151,22 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
     } : { anchor: a, span: 1 }
   }
-  surface.onpointerdown = e => {
+  const game = document.querySelector<HTMLElement>('#game')!
+  let drawing: number | undefined
+  surface.addEventListener('pointerdown', e => {
     if (paused() || (e.button !== 0 && e.button !== 1)) return
     clearMotion()
     dragged = touches.size > 0
+    if (!dragged && e.target === game && e.button === 0 && !game.matches('.empty,.panning')) {
+      if (e.pointerType === 'touch') {
+        drawing = e.pointerId
+        touches.set(e.pointerId, { point: pointer(e), capture: game })
+      }
+      return
+    }
+    drawing = undefined
+    stopBrush()
+    e.stopPropagation()
     // Capture on the pressed button so a stationary tap still activates it.
     const capture = dragged ? surface : (e.target as Element).closest('button') ?? surface
     touches.set(e.pointerId, { point: pointer(e), capture })
@@ -162,11 +178,25 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     } else {
       capture.setPointerCapture(e.pointerId)
     }
-  }
-  surface.onpointermove = e => {
+  }, true)
+  surface.addEventListener('pointerleave', () => { edgeX = edgeY = 0 })
+  surface.addEventListener('pointermove', e => {
     if (paused()) return clear()
     const touch = touches.get(e.pointerId)
-    if (!touch) return
+    if (!touch) {
+      if (e.pointerType === 'mouse') {
+        const edge = (v: number, max: number) => v < 10 ? -1 : v >= max - 10 ? 1 : 0
+        edgeX = edge(e.clientX, innerWidth)
+        edgeY = edge(e.clientY, innerHeight)
+        if (edgeX || edgeY) schedule()
+      }
+      return
+    }
+    if (drawing === e.pointerId) {
+      touch.point = pointer(e)
+      return
+    }
+    e.stopPropagation()
     const p = pointer(e)
     if (!dragged && Math.hypot(touch.point.x - p.x, touch.point.y - p.y) < 5) return
     dragged = true
@@ -182,8 +212,9 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     anchor = touches.size > 1 ? after.anchor : center
     target = view.zoom
     schedule()
-  }
+  }, true)
   surface.onpointerup = surface.onpointercancel = e => {
+    if (drawing === e.pointerId) drawing = undefined
     touches.delete(e.pointerId)
     if (!touches.size) {
       surface.classList.remove('dragging')
@@ -194,6 +225,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }, true)
 
   function clear() {
+    drawing = undefined
     clearMotion()
     if (touches.size) dragged = true
     for (const [id, { capture }] of touches) {
@@ -220,13 +252,13 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (paused()) return
     onHome()
   }
-  function fly(to: AtlasView, arrived?: () => void) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return arrived ? arrived() : jump(to)
+  function fly(to: AtlasView) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return jump(to)
     clear()
     const distance = Math.hypot(view.x - to.x, view.y - to.y)
     const visibleZoom = Math.min(innerWidth, innerHeight) / Math.max(1, distance)
     const pullback = Math.max(0, Math.log(Math.min(view.zoom, to.zoom) / visibleZoom))
-    flight = { from: view, to, start: performance.now(), pullback, arrived }
+    flight = { from: view, to, start: performance.now(), pullback }
     target = to.zoom
     schedule()
   }
@@ -251,5 +283,5 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   })
   window.addEventListener('keyup', e => keys.delete(e.code))
   window.addEventListener('resize', schedule)
-  return { focus, jump, fly, wheel, zoom, flying: () => flight !== undefined }
+  return { focus, jump, fly, wheel }
 }

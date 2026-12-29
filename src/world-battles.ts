@@ -16,6 +16,7 @@ type Options = {
   scene: Scene
   strays: ReturnType<typeof createStrays>
   owned: ReadonlyMap<number, Location>
+  restoredLayouts: ReadonlyMap<number, Level>
   source: (site: Location) => Promise<Level>
   prepare: () => Promise<void>
   send: (cmd: GameCommand) => void
@@ -30,7 +31,7 @@ export function districtFrame(snapshot: GameSnapshot | undefined, id: number) {
   return snapshot?.district === id ? snapshot : snapshot?.neighbors?.find(d => d.id === id)?.frame
 }
 
-export function createBattlefield({ world, scene, strays, owned, source, prepare, send, tool, report, changed, capture, checkpoint }: Options) {
+export function createBattlefield({ world, scene, strays, owned, restoredLayouts, source, prepare, send, tool, report, changed, capture, checkpoint }: Options) {
   const districts = new Map<number, District>()
   const pending = new Set<number>()
   const staged = new Map<number, Level>()
@@ -38,6 +39,7 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
   const inFlight = new Map<number, District[]>()
   let deferred = false
   const failed = new Set<number>()
+  const failedSheets = new Set<Level['race']>()
   const layers = new Map<number, ReturnType<Scene['district']>>()
   let wanted: Location[] = []
   let active: District[] = []
@@ -83,6 +85,12 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
       if (sample.id !== undefined && !ids.has(sample.id)) endStroke()
       else queue.push(sample)
     }
+  }
+
+  function discardFailed() {
+    if (!queue.length) return
+    reconcileStroke(new Set(wanted.filter(site => !failed.has(site.id)).map(site => site.id)))
+    if (connected && !deferred && queue.length) flush()
   }
 
   function useTool(next: Tool) {
@@ -143,6 +151,7 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
 
   function sample(point: Brush) {
     const id = nearest(point)?.id
+    if (id !== undefined && failed.has(id)) return endStroke()
     const selected = tool()
     // Before the first region, the worker still interprets points in opening-battle coordinates.
     if (selected === undefined || (id === undefined && (!connected || selected !== 'eraser'))) return endStroke()
@@ -208,12 +217,19 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
     } catch (error) {
       sheets.delete(race)
       let needed = false
-      for (const [id, level] of staged) if (level.race === race) {
+      // A slow layout must not hold up the brush once its faction sheet has failed.
+      for (const site of wanted) {
+        const { id } = site
+        if (districts.has(id) || (staged.get(id) ?? restoredLayouts.get(id) ?? site).race !== race) continue
         staged.delete(id)
         failed.add(id)
         needed = true
       }
-      if (needed) throw error
+      if (needed) {
+        failedSheets.add(race)
+        discardFailed()
+        throw error
+      }
     } finally {
       schedule()
     }
@@ -225,6 +241,10 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
     try {
       const level = staged.get(id) ?? (await Promise.all([source(site), prepare()]))[0]
       if (!wanted.includes(site)) return
+      if (failedSheets.has(level.race)) {
+        failed.add(id)
+        return discardFailed()
+      }
       const art = sheets.get(level.race)
       if (!art) {
         staged.set(id, level)
@@ -245,6 +265,7 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
       }
     } catch (error) {
       failed.add(id)
+      discardFailed()
       throw error
     } finally {
       pending.delete(id)
@@ -292,13 +313,16 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
       equipped = army
     }
     if (!connected && !wanted.length && sites.length) send({ type: 'stop' })
+    if (sites.length !== wanted.length || sites.some((site, i) => site.id !== wanted[i].id)) {
+      failed.clear()
+      failedSheets.clear()
+    }
     wanted = sites
     if (staged.size || queue.length || held) {
       const ids = new Set(sites.map(site => site.id))
       for (const id of staged.keys()) if (!ids.has(id)) staged.delete(id)
       reconcileStroke(ids)
     }
-    failed.clear()
     sync()
     schedule()
   }

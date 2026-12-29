@@ -1,6 +1,4 @@
-export {}
-
-for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) {
+export function bindBackdropDismiss(dialog: HTMLDialogElement) {
   function onBackdrop(event: MouseEvent) {
     if (event.target !== dialog) return false
     const { left, top, right, bottom } = dialog.getBoundingClientRect()
@@ -11,9 +9,11 @@ for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closed
   dialog.addEventListener('pointerdown', event => {
     pressedBackdrop = event.isPrimary && event.button === 0 && onBackdrop(event)
   })
+  dialog.addEventListener('pointercancel', () => { pressedBackdrop = false })
   dialog.addEventListener('click', event => {
-    if (!pressedBackdrop || !event.detail || !onBackdrop(event)) return
+    const dismiss = pressedBackdrop && event.detail > 0 && onBackdrop(event)
     pressedBackdrop = false
+    if (!dismiss) return
     if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close()
   })
 }

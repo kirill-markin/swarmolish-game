@@ -174,17 +174,9 @@ export type Bolt = Readonly<Point & { height: number, toX: number, toY: number, 
 export type Repair = Readonly<{ workshop: number, target: number, tick: number }>
 export type Heal = Readonly<{ hospital: number, guard: number, tick: number }>
 
-// Cumulative audio counters survive coalesced worker ticks.
-export type ImpactCounts = {
-  bladeStone: number
-  bladeArmor: number
-  arrowStone: number
-  arrowArmor: number
-  slam: number
-  blast: number
-  breach: number
-  collapse: number
-}
+export type Impact = 'bladeStone' | 'bladeArmor' | 'arrowStone' | 'arrowArmor' | 'slam' | 'blast' | 'breach' | 'collapse'
+// Local x,y pairs since the last snapshot, including coalesced ticks.
+export type Impacts = Partial<Record<Impact, number[]>>
 
 export type Tool = UnitSlot | 'eraser'
 export type InspectedTroop = Readonly<{ tool: UnitSlot, hp: number, airborne: boolean }>
@@ -204,7 +196,7 @@ export type GameSnapshot = Snapshot & {
   wounded?: readonly { offset: number, fraction: number }[]
   rests?: Uint8Array
   troopIds?: Int32Array // Battle-local identities in packed troop order.
-  impacts: Readonly<ImpactCounts>
+  impacts?: Impacts
   castAt: Readonly<Partial<Record<Spell, number>>>
   spawnReadyAt?: Readonly<Partial<Record<UnitSlot, number>>>
   // Keeps followed by all towers, including zeroes for destroyed buildings.

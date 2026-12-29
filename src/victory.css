@@ -147,7 +147,6 @@
 #details { margin: 0 auto 8px; }
 #details:empty { display: none; }
 #details span { display: block; font-size: .9em; margin-top: 4px; }
-#training .node:focus-visible { outline: 2px solid #ffcd55; outline-offset: 2px; }
 #training .victory-actions button:disabled { opacity: .55; cursor: default; transform: none; }
 @media (max-width: 740px), (max-height: 660px) {
   #training { --node: 64px; --gap: 16px; padding: 8px 6px 14px; font-size: 20px; }

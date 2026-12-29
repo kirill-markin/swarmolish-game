@@ -16,7 +16,7 @@ import './campaign.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 campaign.innerHTML = `
-  <div id="atlas" hidden tabindex="0" aria-label="Drag to pan. Scroll or pinch to zoom. Home returns to the starting location or latest capture.">
+  <div id="atlas" hidden aria-label="Drag to pan. Scroll or pinch to zoom. Home returns to the starting location or latest capture.">
     <div id="plane">
       <div id="lands" aria-hidden="true"></div>
       <svg id="roads" aria-hidden="true" fill="none"></svg>
@@ -92,22 +92,12 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     const label = document.createElement('span')
     label.innerHTML = `<strong>${site.difficulty}</strong><span>${site.name}</span>`
     button.append(marker(site, taken ? color : undefined), label)
-    const inspect = () => {
+    button.onpointerenter = e => {
+      if (e.buttons || e.pointerType !== 'mouse') return
       summary.textContent = detail + ' · ' + state
       summary.hidden = false
     }
-    button.onpointerenter = e => {
-      if (!e.buttons && e.pointerType === 'mouse') inspect()
-    }
-    button.onfocus = () => {
-      if (!button.matches(':focus-visible')) return
-      const rect = button.getBoundingClientRect()
-      if (rect.left < 0 || rect.top < 80 || rect.right > innerWidth || rect.bottom > innerHeight - 80) {
-        camera.focus({ x: site.x, y: site.y * projection })
-      }
-      inspect()
-    }
-    button.onblur = button.onpointerleave = () => { summary.hidden = true }
+    button.onpointerleave = () => { summary.hidden = true }
     button.onclick = () => {
       summary.hidden = true
       camera.fly(focus(site))

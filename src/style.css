@@ -57,8 +57,7 @@ button { pointer-events: auto; cursor: pointer; justify-content: center; font: i
 #gear { position: fixed; top: var(--map-edge); right: var(--map-edge); z-index: 4; width: var(--gear-size); }
 button:hover { background: #553b40; color: #ffcf5f; }
 button:active { transform: translateY(3px); }
-button:focus-visible { outline: 2px solid #ffcd55; outline-offset: 2px; }
-dialog:focus, dialog h2:focus { outline: none; }
+button:focus, dialog:focus, dialog h2:focus { outline: none; }
 dialog::backdrop { background: #171326a8; }
 .dialog-close { width: 44px; height: 44px; flex-shrink: 0; font-size: 32px; line-height: 1; }
 #hint {
@@ -343,7 +342,6 @@ body:has(#game:active) #cursor.tracking::before {
   border-color: #fff1ae;
   box-shadow: inset 0 3px #a6653d, inset 0 -4px #402631, 0 0 0 2px #ffbd38, 0 0 0 4px #201d2b, 0 5px 0 4px #15172577;
 }
-#brushes button:focus-visible { outline-offset: 3px; }
 #brush-slots button.dragging { cursor: grabbing; z-index: 2; }
 #brush-slots button.drop { background: #805331; border-color: #ffda69; }
 @media (max-height: 380px) {
@@ -486,7 +484,6 @@ body:has(#campaign:not([hidden])) #save-status {
 #handbook-status { margin: 0; }
 #handbook-status:empty, #handbook-entry:empty { display: none; }
 #handbook-entry { overflow: auto; overflow-wrap: anywhere; scrollbar-gutter: stable; }
-#handbook-entry:focus-visible { outline: 2px solid #ffcd55; outline-offset: -2px; }
 
 body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #hint, #game) { display: none; }
 body:has(#campaign.drawing) header :is(#pan:not([hidden]), #spells) { display: flex; }

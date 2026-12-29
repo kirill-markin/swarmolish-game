@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/landscape.ts'
+import { roadColor } from '../src/rendering/road-surface.ts'
+import { grain } from '../src/rendering/contour.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
@@ -87,6 +89,23 @@ test('the world seed reproduces the road network and every settlement stays reac
     }
   }
   assert.ok(crossings > 0)
+})
+
+test('cobbles follow the road heading and keep their spacing when a route is split', () => {
+  const noise = grain(plan.seed)
+  const paving = { surface: 'paving', radius: 15, offset: 0, bridge: false }
+  const east = { ...paving, a: { x: -27, y: 0 }, b: { x: 27, y: 0 } }
+  const south = { ...paving, a: { x: 0, y: -27 }, b: { x: 0, y: 27 } }
+  const joint = { x: -4, y: 0 }
+  const sample = roads => {
+    const colors = []
+    for (let py = -5; py <= 5; py++) {
+      for (let x = -7; x <= 7; x++) colors.push(roadColor(x, py / projection, py, 1, roads, -Infinity, 0, noise))
+    }
+    return colors
+  }
+  assert.notDeepEqual(sample([east]), sample([south]))
+  assert.deepEqual(sample([east]), sample([{ ...east, b: joint }, { ...east, a: joint, offset: 23 }]))
 })
 
 test('the opening trail and wooded clearing match the planned world and leave raid entrances open', () => {

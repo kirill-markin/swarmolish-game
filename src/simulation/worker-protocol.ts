@@ -1,10 +1,11 @@
 import type { BattleGround } from '../generation/world-settlements.ts'
 import type { Spell } from '../progression.ts'
-import type { Brush, GameSnapshot, Level, Tool } from '../world.ts'
+import type { Brush, GameSnapshot, Level, Tool, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 
 export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
-  | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' | 'settle' | 'raid' }
+  | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' | 'settle' }
+  | { type: 'raid', view: View }
   | { type: 'pause', request?: number, troop?: number }
   | { type: 'recycle', buffer: ArrayBuffer }
   | { type: 'expand', field: BattleGround }

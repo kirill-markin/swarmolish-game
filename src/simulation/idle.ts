@@ -1,11 +1,10 @@
 import { mix } from '../generation/campaign-base.ts'
+import { rest, type Rest } from '../world-core.ts'
 import type { Point } from '../world.ts'
 
 export const idleRadius = 15
 export const crowdGap = 6
 const idlePace = .85
-export const rest = { stand: 0, sit: 1, lie: 2 } as const
-export type Rest = typeof rest[keyof typeof rest]
 export type Walk = Point & { until: number, pace: number }
 export type Activity = { choice: number, start: number, until: number, sitFrom: number, sitUntil: number, pose: Rest, walk?: Walk }
 

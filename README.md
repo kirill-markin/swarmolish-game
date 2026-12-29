@@ -52,7 +52,7 @@ Each recruit, ability, spell or training rank costs one point. Tap a node to see
 
 Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
 
-Your campaign is saved in this browser. Wait for **Campaign saved** before reloading. The last unfinished checkpoint restarts from the beginning on reload. During the same session, moving away or switching tabs pauses the fight and preserves damage and troop positions. Clearing site data removes the save.
+Your campaign is saved in this browser. Wait for the writing quill in the bottom-right corner to disappear before reloading. The last unfinished checkpoint restarts from the beginning on reload. During the same session, moving away or switching tabs pauses the fight and preserves damage and troop positions. Clearing site data removes the save.
 
 ## Controls
 

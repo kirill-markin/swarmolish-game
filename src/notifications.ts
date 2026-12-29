@@ -44,10 +44,37 @@ export function bindNotifications(panel: HTMLElement) {
       messages.push(message)
       if (messages.length === 1) showNext()
     },
-    remove(message: string) {
-      const index = messages.indexOf(message)
-      if (index === 0) dismiss()
-      else if (index > 0) messages.splice(index, 1)
+  }
+}
+
+export function bindSaveIndicator(quill: HTMLElement) {
+  const minimum = 1500
+  const fadeDuration = 300
+  let started = 0
+  let fade: Animation | undefined
+
+  function hide() {
+    quill.hidden = true
+    fade = undefined
+  }
+
+  return {
+    start() {
+      started = performance.now()
+      if (fade) {
+        fade.onfinish = null
+        fade.cancel()
+        fade = undefined
+      }
+      if (!quill.hidden) return
+      quill.hidden = false
+      quill.animate([{ opacity: 0 }, { opacity: 1 }], 180)
     },
+    finish() {
+      const delay = Math.max(0, minimum - fadeDuration - (performance.now() - started))
+      fade = quill.animate([{ opacity: 1 }, { opacity: 0 }], { delay, duration: fadeDuration })
+      fade.onfinish = hide
+    },
+    fail: hide,
   }
 }

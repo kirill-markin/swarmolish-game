@@ -18,6 +18,7 @@ import { nearEnemy } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
 import { inspectLayers } from './input/inspect-field.ts'
 import { createBattlefield } from './world-battles.ts'
+import { bindDebug, type DebugActions } from './debug.ts'
 import './campaign.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
@@ -292,6 +293,13 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   }
 
   return {
+    jump: (site: Location) => camera.jump(focus(site)),
+    bindDebug(actions: DebugActions) {
+      return bindDebug({
+        ...actions, worldSeed: capital.seed, sites: () => world?.plan.sites,
+        center: () => ({ x: view.x, y: view.y / projection }),
+      })
+    },
     updateKingdom, strays, projectBattle, battleWindow, createBattlefield, inspectLayers,
     showBattles(id: number, neighbors: readonly { id: number }[] | undefined) {
       if (live.size === 1 + (neighbors?.length ?? 0) && live.has(id) && neighbors?.every(d => live.has(d.id))) return

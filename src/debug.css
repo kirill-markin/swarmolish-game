@@ -1,6 +1,6 @@
 #debug {
   position: fixed;
-  z-index: 3;
+  z-index: 7;
   top: 108px;
   left: clamp(16px, 2.8vw, 48px);
   display: block;
@@ -83,8 +83,8 @@
 .debug-steps button { min-width: 0; }
 .debug-actions button { flex: 1; }
 .debug-outcome { margin-bottom: 8px; }
-.debug-setting { margin-bottom: 8px; }
-#debug .debug-setting button { height: 50px; }
+#debug-name { color: #ffda75; }
+#debug-details { font-size: 19px; margin: 2px 0 10px; }
 .debug-seed { border-top: 2px solid #584243; margin-top: 10px; padding-top: 8px; }
 #debug-seed { margin-right: auto; font-size: 20px; user-select: all; }
 #debug #debug-copy { font-size: 18px; height: 30px; }

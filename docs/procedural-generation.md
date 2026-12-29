@@ -62,9 +62,9 @@ Keep building definitions used by recorded arenas addressable by ID when removin
 
 ## Inspecting battles
 
-Use Debug to change the difficulty by 1, 5 or 10, or enter a number and press Enter. **Regenerate** changes the battle seed. **Defenders** and **Land** override individual settings. **Replay** restarts that battlefield. Map selections use the original generated settings. Record the seed, difficulty, defenders and land when reporting a layout.
+Debug follows the settlement nearest the center of the camera at any zoom. Enter a difficulty or step by 1, 5 or 10 to center the nearest uncaptured settlement of that difficulty. If all are captured, the closest one is shown. Jumping while the tutorial limits travel or attacks lifts those limits until Debug closes. Copy the world seed and include the settlement name when reporting a layout.
 
-**Force win** claims the location. **Force loss** resets the field. Debug can adjust unspent upgrade points by one or five.
+**Force win** claims the displayed settlement and awards its normal rewards. **Restart** resets only that unfinished battle and makes it the reload checkpoint. Both controls are disabled for captured settlements. Captures and adjustments to unspent upgrade points are saved.
 
 Drag the title to move the window. In development, press backtick to toggle it. Set `VITE_DEBUG=false` to start with the window hidden. Production always starts with it hidden.
 

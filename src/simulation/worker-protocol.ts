@@ -5,6 +5,7 @@ import type { BattleInput } from './battle-input.ts'
 
 export type GameCommand = Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
   | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' | 'settle' }
+  | { type: 'eraser-lesson', active: boolean }
   | { type: 'pause', request?: number, troop?: number }
   | { type: 'recycle', buffer: ArrayBuffer }
   | { type: 'expand', field: BattleGround }

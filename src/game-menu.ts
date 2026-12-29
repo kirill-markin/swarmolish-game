@@ -116,6 +116,7 @@ const menuMarkup = `
 
 const lessonNames: Record<Lesson, string> = {
   draw: 'Draw a line of units',
+  erase: 'Use the Eraser',
   capture: 'Capture a settlement',
   zoom: 'Scroll to zoom',
   pan: 'Move on the map with WASD',

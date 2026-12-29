@@ -15,15 +15,18 @@ export function needsBattleUi(level: Level, faction: Race, rewards: Rewards): bo
 
 export type Hint = { action: string, detail: string, kind?: Badge }
 
-type LessonContext = { playing: boolean, drawing: boolean, spawn: boolean, points: number, units: number }
+type LessonContext = { playing: boolean, drawing: boolean, erasing: boolean, spawn: boolean, points: number, units: number }
 
-export function onboardingHint(step: Lesson, { playing, drawing, spawn, points, units }: LessonContext): Hint {
+export function onboardingHint(step: Lesson, { playing, drawing, erasing, spawn, points, units }: LessonContext): Hint {
   const touch = matchMedia('(pointer: coarse)').matches
   switch (step) {
     case 'draw':
       if (!playing) return { action: 'Zoom in to draw a line', detail: '' }
       if (!drawing) return { action: 'Select a unit to draw', detail: 'Choose a unit on the bar or in Army' }
       return { action: spawn ? 'Draw a line of units' : 'Draw a practice line', detail: 'Drag across open ground' }
+    case 'erase': return erasing
+      ? { action: 'Erase a soldier', detail: 'Drag over one of your troops to resume combat' }
+      : { action: 'Select the Eraser', detail: 'Combat is paused' }
     case 'capture': return { action: 'Capture a settlement', detail: 'Destroy every building and defeat every guard' }
     case 'zoom': return { action: touch ? 'Pinch to zoom' : 'Scroll to zoom', detail: 'Or use the + and − buttons' }
     case 'pan': return touch

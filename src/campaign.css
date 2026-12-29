@@ -20,11 +20,7 @@
 }
 #lands { position: absolute; isolation: isolate; }
 #lands canvas, #plane > svg { position: absolute; pointer-events: none; }
-#lands .atlas-regional, #plane:not(.close) .world-buildings { image-rendering: auto; }
-@media (prefers-reduced-motion: no-preference) {
-  #lands canvas { animation: atlas-refine .14s linear; }
-}
-@keyframes atlas-refine { from { opacity: 0; } }
+#lands .atlas-sketch, #lands .atlas-regional, #plane:not(.close) .world-buildings { image-rendering: auto; }
 #plane > svg {
   width: 1px;
   height: 1px;
@@ -190,3 +186,15 @@
 @media (max-height: 440px) {
   #scout { bottom: var(--edge); max-width: 36vw; padding: 6px; font-size: 16px; }
 }
+
+#lands .atlas-sketch.capital { mask-image: radial-gradient(ellipse closest-side, black 80%, transparent); }
+#battle-layer {
+  position: absolute;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent),
+    linear-gradient(to bottom, transparent, black 8%, black 92%, transparent);
+  mask-composite: intersect;
+}
+#battle-layer :is(#ground, #game) { position: absolute; }
+#battle-layer #ground { background: transparent !important; }
+#settlements .location[hidden] { display: none; }

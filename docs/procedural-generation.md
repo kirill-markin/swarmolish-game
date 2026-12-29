@@ -6,11 +6,11 @@
 
 Layout 3 uses one seed for the entire campaign. The [opening farm](../src/generation/opening-level.ts) can start before the planner finishes. Reserve its clearing and western approach in the world. The farm is the only playable site until captured. A village follows, then the player can expand along any connected road or island crossing. Difficulty counts the shortest number of links from the farm plus one.
 
-During a battle, zooming out opens the map in scouting mode. Pause simulation, keep the checkpoint and disable attacks until Home resumes play. Between battles show the nearest easy target and fit the kingdom on Home.
+During a battle, zooming out opens the map in scouting mode. Pause simulation, keep the checkpoint and disable attacks until the player zooms back to play scale over the field or presses Home. Between battles show the nearest easy target and fit the kingdom on Home.
 
 The [world plan](../src/generation/world-network.ts) links a coast and drainage network to biomes, ridge footprints and settlements. Roads route around lake shores, lava and ridge bases. The [atlas painter](../src/rendering/world-ground.ts) and [settlement district](../src/generation/world-settlements.ts) use the same seeded scenery. Mountain silhouettes rise above the movement plane, and their foothills supply the depth order in battle.
 
-The planner builds the drainage graph and roads once, then prepares battle grids for visible settlements on demand. Atlas workers receive the path vertices and rebuild their local road indexes. Districts take a cropped copy of the same lake samples and river segments into battle. Keep visual sampling on the [world-aligned grid](../src/rendering/world-samples.ts) so palette changes, brush marks and peaks stay in place when a tile or battle uses a different origin. Reserve impassable terrain in the generator before placing roads and buildings. Screen-space details such as blades of grass need no simulation cells.
+The planner builds the drainage graph and roads once, then prepares battle grids for visible settlements on demand. The planner sends the terrain and path vertices directly to atlas workers, which rebuild their local road indexes. Districts take a cropped copy of the same lake samples and river segments into battle. Keep visual sampling on the [world-aligned grid](../src/rendering/world-samples.ts) so palette changes, brush marks and peaks stay in place when a tile or battle uses a different origin. Reserve impassable terrain in the generator before placing roads and buildings. Screen-space details such as blades of grass need no simulation cells.
 
 | Landscape | Conditions that can produce it |
 |---|---|

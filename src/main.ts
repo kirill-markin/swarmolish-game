@@ -122,7 +122,7 @@ let upgradePoints = progress.points
 const loadKingdom = lazy('campaign layout', async () =>
   (await import('./generation/campaign.ts')).createKingdom(progress.seed, progress))
 const existingKingdom = progress.owned.length ? await loadKingdom() : undefined
-let kingdom = existingKingdom ?? { seed: progress.seed, capital: capitalSite(progress.seed) }
+const kingdom = existingKingdom ?? { seed: progress.seed, capital: capitalSite(progress.seed) }
 function restoreSite({ col, row }: Pick<Location, 'col' | 'row'>): Location {
   const restored = existingKingdom ? existingKingdom.at(col, row) : col === 0 && row === 0 ? kingdom.capital : undefined
   if (!restored) throw new Error(`The saved settlement at ${col},${row} is missing from this campaign layout.`)
@@ -178,13 +178,17 @@ const warnInAdvance = (reason: unknown) => console.warn('Cannot prepare a screen
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
-const worldMap = lazy('world map', async () => {
-  const [{ bindCampaign }, world] = await Promise.all([import('./campaign.ts'), loadKingdom()])
-  kingdom = world
-  map = bindCampaign(world, owned, progress.playerColor, train, async () => {
+const mapScreen = lazy('map controls', async () => {
+  const { bindCampaign } = await import('./campaign.ts')
+  map = bindCampaign(kingdom.capital, owned, progress.playerColor, train, async () => {
     if (lastVictory && race) await startBattle(lastVictory, race)
   }, report)
   return map
+})
+const worldMap = lazy('world map', async () => {
+  const [atlas, world] = await Promise.all([mapScreen(), loadKingdom()])
+  atlas.connect(world)
+  return atlas
 })
 const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
 const resultsScreen = lazy('battle results', () => import('./battle-result.ts'))
@@ -316,9 +320,9 @@ function preview({ x, y }: Point): BrushPreview {
   return ''
 }
 
-let openingMap = false
+let openingMap: WheelEvent[] | undefined
 function battleUnavailable() {
-  return openingMap || !sessionId || Boolean(outcome) || pageAway || document.hidden || !document.hasFocus()
+  return !!openingMap || !sessionId || Boolean(outcome) || pageAway || document.hidden || !document.hasFocus()
     || !campaign.hidden || opening.open || menu.open || confirmation.open || training.open || handbook.open
 }
 
@@ -414,10 +418,10 @@ const background = lazy('background preparation', async () => {
   const { createWarmUp } = await import('./warm-up.ts')
   return warmUp = createWarmUp({
     currentArt: async () => { if (race) await loadPortraits(race) },
-    laterScreens: [armyPicker, resultsScreen, worldMap, upgradesScreen, handbookScreen, ...development ? [debugWindow] : []],
+    laterScreens: [armyPicker, resultsScreen, upgradesScreen, handbookScreen, ...development ? [debugWindow] : []],
     victoryMap: async calm => {
       const map = await worldMap()
-      if (campaign.hidden) await map.prepare(site, new Map(owned).set(site.id, site), calm)
+      if (campaign.hidden) await map.prepare(site, view, new Map(owned).set(site.id, site), calm)
     },
     nextBattle: async calm => {
       const world = await loadKingdom()
@@ -764,13 +768,17 @@ async function train(destination: Location | undefined) {
   }
 }
 
-async function explore() {
+async function explore(wheel?: WheelEvent) {
+  if (openingMap && wheel) {
+    openingMap.push(wheel)
+    return
+  }
   if (battleBlocked() || requested || !current) return
   const session = sessionId
-  openingMap = true
+  const wheels = openingMap = wheel ? [wheel] : []
   syncBattlePause()
-  const atlas = await worldMap().catch(report)
-  openingMap = false
+  const atlas = await mapScreen().catch(report)
+  openingMap = undefined
   if (!atlas || session !== sessionId || battleBlocked() || requested) {
     syncBattlePause()
     return
@@ -780,7 +788,8 @@ async function explore() {
   campaign.hidden = false
   syncBattlePause()
   debug?.showBattle(undefined)
-  atlas.show(site, { view, resume() {
+  void worldMap().catch(report)
+  atlas.show(site, { view: () => view, wheels, resume() {
     campaign.hidden = true
     canvas.inert = false
     syncBattlePause()
@@ -788,9 +797,9 @@ async function explore() {
   } })
 }
 canvas.addEventListener('wheel', event => {
-  if (event.deltaY <= 0) return
+  if (event.deltaY <= 0 && !openingMap) return
   event.preventDefault()
-  void explore()
+  void explore(event)
 }, { passive: false })
 window.addEventListener('keydown', event => {
   if (!event.repeat && !event.ctrlKey && !event.metaKey && ['Minus', 'NumpadSubtract'].includes(event.code)) void explore()
@@ -992,12 +1001,15 @@ function render(time: number) {
     void audio.preload().catch(warnInAdvance)
   }
   camera.update(time)
-  if (current && (campaign.hidden || time - received < 850)) {
+  if (current && (campaign.hidden || time - received < 850 || scene.needsGroundFrame())) {
     scene.draw(view, previous ?? current, current, frameAlpha(time), time)
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')
-      requestAnimationFrame(startGround)
+      requestAnimationFrame(() => {
+        startGround()
+        void worldMap().catch(warnInAdvance)
+      })
       restartWarmUp(undefined)
     }
   }

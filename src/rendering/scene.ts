@@ -1055,5 +1055,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     fieldGuards = now.guards
     fieldFrame = { instances, terrainStart: scenery, sceneryStart, siteStart, actorStart: actors, staged, rows, links, actorTargets, siteTargets }
   }
-  return { prepareSheet, prepareUnits, setSheet, setUnits, clear, resize, pan, draw, inspect }
+  const needsGroundFrame = () => groundChanged || !!(map && plain)
+  return { prepareSheet, prepareUnits, setSheet, setUnits, clear, resize, pan, draw, inspect, needsGroundFrame }
 }

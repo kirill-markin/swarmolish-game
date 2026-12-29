@@ -1,7 +1,7 @@
 import { lineLength } from '../lesson.ts'
-import { eraserRadius, projection, type Point, type Tool, type View } from '../world.ts'
-import type { GameCommand } from '../simulation/worker-protocol.ts'
+import { eraserRadius, projection, type Brush, type Point, type Tool, type View } from '../world.ts'
 
+export type BrushCommand = Brush | { type: 'select', tool: Tool } | { type: 'stop' } | { type: 'end' }
 export type DefensePreview = { action: string, reserve?: number, district?: number }
 export type BrushPreview = string | DefensePreview
 
@@ -9,7 +9,7 @@ export function brushAction(hint: BrushPreview) {
   return typeof hint === 'string' ? hint : hint.action
 }
 
-export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
+export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: BrushCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
   let tool: Tool | undefined
@@ -77,13 +77,13 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     if (tool === undefined) {
       if (active === null || pending) return stop()
       defense = undefined
-      if (previous !== undefined) send({ type: 'stop' })
+      if (previous !== undefined) send({ type: 'end' })
       return
     }
     // The eraser samples both the battlefield and open country. Troops use only one.
     const resume = active !== null && !pending && previous !== tool &&
       (previous === undefined || previous === 'eraser' || tool === 'eraser')
-    if (resume && previous === 'eraser') send({ type: 'stop' })
+    if (resume && previous !== undefined) send({ type: 'end' })
     send({ type: 'select', tool })
     if (!resume || active === null || !hovered) return
     if (paused() || !canvas.hasPointerCapture(active)) return stop()

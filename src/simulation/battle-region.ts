@@ -11,6 +11,8 @@ type Entry = Region['add'][number]
 
 export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry) => Horde, summons: Summons) {
   let active: District[] = []
+  let regionRevision = 0
+  const extents = new Map<number, Point>()
   let stroke: ReturnType<typeof createStroke> | undefined
   let tool: Tool | undefined
   let checkpoint: number | undefined
@@ -106,14 +108,19 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     for (const { battle } of active) detach(battle)
   }
 
-  function update({ sites, add, sessionId }: Region) {
+  function update({ sites, add, sessionId, revision }: Region) {
+    regionRevision = revision
     for (const { id, battle } of active) {
       if (sites.some(site => site.id === id)) continue
       detach(battle)
-      if (!battle.touched || (battle.cleared && !battle.count)) encounters.delete(id)
+      if (!battle.touched || (battle.cleared && !battle.count)) {
+        encounters.delete(id)
+        extents.delete(id)
+      }
     }
     for (const entry of add) {
       const { id, level, captured } = entry
+      extents.set(id, { x: level.width / 2, y: level.height / 2 })
       let battle = encounters.get(id)
       if (!battle) {
         battle = create(entry)
@@ -133,6 +140,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     }
     if (add.length) expanded = true
     active = sites.map(site => ({ ...site, battle: encounters.get(site.id)! }))
+    const neighbors = active.toSorted((a, b) => a.id - b.id)
     for (const district of active) {
       // Troops can cross even when neither district has walls.
       district.battle.connectCivilians?.(active.flatMap(other => {
@@ -141,10 +149,15 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       }))
       const own = district.battle.barriers
       if (!own) continue
-      own.connect(active.flatMap(other => {
+      const crop = extents.get(district.id)!
+      own.connect(neighbors.flatMap(other => {
         const barriers = other.battle.barriers
         if (!barriers || other === district || (!own.sections.length && !barriers.sections.length)) return []
-        return [{ barriers, x: other.x - district.x, y: other.y - district.y }]
+        // An approach must reach the other crop for its gates or walls to affect this battle.
+        const x = other.x - district.x, y = other.y - district.y
+        const adjacent = extents.get(other.id)!
+        if (Math.abs(x) > crop.x + adjacent.x + pursuitRadius || Math.abs(y) > crop.y + adjacent.y + pursuitRadius) return []
+        return [{ barriers, x, y }]
       }))
     }
     if (tool !== undefined) select(tool)
@@ -180,6 +193,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
   }
 
   function frame(snapshot: GameSnapshot, buffers: ArrayBuffer[], transfer: ArrayBuffer[]) {
+    snapshot.regionRevision = regionRevision
     snapshot.district = active[0]?.id
     snapshot.neighbors = active.slice(1).map(({ battle, id }) => {
       const next = battle.snapshot(buffers.pop())

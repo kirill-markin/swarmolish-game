@@ -61,12 +61,13 @@ export function battleWindow(screen: View): View {
     cy: h / 2 + snap(screen.cy - screen.h / 2) }
 }
 
-export function inBattleReach(site: Point, bounds: AtlasBounds) {
+export function inBattleReach(site: Point, bounds: AtlasBounds, crop?: Pick<Level, 'width' | 'height'>) {
   const x = Math.max(bounds.left - site.x, site.x - bounds.right, 0)
   const row = site.y * projection
   const y = Math.max(bounds.top - row, row - bounds.bottom, 0) / projection
-  // Include targets near the edge of a settlement and their approaching troops.
-  return x * x + y * y <= (pursuitRadius + 640) ** 2
+  // Keep the existing roaming margin and cover pursuit from the corners of large crops.
+  if (x * x + y * y <= (pursuitRadius + 640) ** 2) return true
+  return !!crop && Math.max(0, x - crop.width / 2) ** 2 + Math.max(0, y - crop.height / 2) ** 2 <= pursuitRadius ** 2
 }
 
 export function focusScale(width: number, height: number) {

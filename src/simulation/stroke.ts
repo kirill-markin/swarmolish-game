@@ -1,6 +1,7 @@
 import { troopSpacing } from '../world-core.ts'
 import type { Brush, Level, Point } from '../world.ts'
 
+export type StrokeSample = Brush & { suppressHold?: true }
 export type SpawnPoint = Point & { automatic?: 'hold' | 'reserve' }
 
 export function createStroke(spawn: (point: SpawnPoint) => void, level?: Level) {
@@ -8,8 +9,10 @@ export function createStroke(spawn: (point: SpawnPoint) => void, level?: Level) 
   let last: Point | null = null
   let remaining = troopSpacing
   let held = 0
+  let suppressed = false
 
-  function sample(point: Brush): void {
+  function sample(point: StrokeSample): void {
+    suppressed = !!point.suppressHold
     const apply = erase ?? spawn
     if (point.type === 'down') {
       last = point
@@ -39,8 +42,9 @@ export function createStroke(spawn: (point: SpawnPoint) => void, level?: Level) 
       erase = tool
     },
     stop() { last = null },
+    suppressHold() { suppressed = true },
     hold() {
-      if (!last) return
+      if (!last || suppressed) return
       if (erase) return erase(last)
       spawn({ x: last.x, y: last.y, automatic: 'hold' })
       if (!level?.abilities?.has('reserves')) return

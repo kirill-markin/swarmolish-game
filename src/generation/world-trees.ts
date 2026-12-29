@@ -63,7 +63,11 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       const road = -world.roadAt(x, y), path = -footpaths(x, y)
       if (road < 30 || path < 21) continue
       let clearing = Infinity
-      for (const lot of lots) clearing = Math.min(clearing, Math.hypot(x - lot.x, y - lot.y) - lot.radius)
+      for (const lot of lots) {
+        const dx = x - lot.x, dy = y - lot.y
+        if (dx * dx + dy * dy > (lot.radius + groveClearance) ** 2) continue
+        clearing = Math.min(clearing, Math.hypot(dx, dy) - lot.radius)
+      }
       if (clearing <= 22) continue
       const room = Math.min(road, path + 9, -wet * 2, clearing + 8)
       const wild = Math.hypot(x, y) > 850

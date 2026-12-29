@@ -167,6 +167,9 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       stroke?.setEraser(data.tool === 'eraser' ? horde?.erase : undefined)
       if (data.tool !== 'eraser') horde?.select(data.tool)
       break
+    case 'suppress-hold':
+      stroke?.suppressHold()
+      break
     case 'stop':
       stroke?.stop()
       break

@@ -572,6 +572,8 @@ test('a neighboring army can leave an occupied gate before it shuts and use it a
   }
   assert.equal(city.snapshot().cityWall.open[main], false)
   assert.equal(other.count, 1)
+  region.update({ sites: [sites[1]], sessionId: 1, add: [] })
+  assert.equal(region.update({ sites, sessionId: 1, add: [] }), city)
   other.erase({ x: other.snapshot().data[0], y: other.snapshot().data[1] })
   assert.equal(other.arrive(x, y, troop), false)
   for (let i = 0; i < 120 && city.snapshot().cityWall.hp[main]; i++) city.advance()

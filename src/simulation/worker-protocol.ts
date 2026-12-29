@@ -1,10 +1,12 @@
 import type { BattleGround } from '../generation/world-settlements.ts'
 import type { Spell } from '../progression.ts'
-import type { Brush, GameSnapshot, Level, Point, Tool, View } from '../world.ts'
+import type { GameSnapshot, Level, Point, Tool, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
+import type { StrokeSample } from './stroke.ts'
 
 export type Region = {
   type: 'region'
+  revision: number
   sessionId: number
   sites: (Point & { id: number })[]
   add: { id: number, level: BattleInput, field?: BattleGround, captured: boolean }[]
@@ -12,8 +14,8 @@ export type Region = {
 
 export type IdleTroop = Point & { id: number, slot: Exclude<Tool, 'eraser'> }
 
-export type GameCommand = Region | Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
-  | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' }
+export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
+  | { type: 'stop' | 'suppress-hold' | 'resume' | 'prepare-defenses' | 'zoom-out' }
   | { type: 'settle', site: number }
   | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }

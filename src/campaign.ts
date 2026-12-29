@@ -7,6 +7,7 @@ import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import { worldHeight, worldWidth } from './generation/world-grid.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { marker } from './rendering/atlas-settlements.ts'
 import { campaignRoutes } from './rendering/campaign.ts'
@@ -215,7 +216,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     roads.toggleAttribute('hidden', detailed)
     const viewport = atlasWindow(view, frame())
     const { left, top, right, bottom } = viewport
-    const pad = detailed ? 760 : 24 / zoom
+    const pad = 24 / zoom
     visible = new Set()
     let selected: Location | undefined
     const sites: Location[] = []
@@ -224,15 +225,17 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     for (const site of world?.plan.sites ?? [last]) {
       const row = site.y * projection
       if (detailed) {
+        const crop = world ? world.bounds(site) : getLevel()
         const d = (x - site.x) ** 2 + ((y - row) / projection) ** 2
-        const inRange = inBattleReach(site, viewport)
+        const inRange = inBattleReach(site, viewport, crop)
         if (inRange) sites.push(site)
         if (d < nearest && inRange) {
           nearest = d
           selected = site
         }
-      }
-      if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
+        const { cx, cy } = groundCenter(crop)
+        if (site.x < left - cx || site.x > right + cx || Math.round(row) < top - cy || Math.round(row) > bottom + cy) continue
+      } else if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
       if (zoom < .035 && !owned.has(site.id) && !targets.has(site.id) && site.id !== last.id) continue
       if ((owned.size ? owned.has(site.id) : site.id === capital.id) &&
         Math.abs(site.x - x) * zoom <= innerWidth * .4 && Math.abs(row - y) * zoom <= innerHeight * .4) territoryInFocus = true
@@ -252,9 +255,9 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     home.classList.toggle('kingdom-away', !detailed || !territoryInFocus)
     inReach = !!selected
     if (selected) {
-      const index = sites.indexOf(selected)
-      sites[index] = sites[0]
-      sites[0] = selected
+      const distance = (s: Location) => (x - s.x) ** 2 + (y / projection - s.y) ** 2
+      sites.sort((a, b) => Number(b === selected) - Number(a === selected)
+        || Number(visible.has(b.id)) - Number(visible.has(a.id)) || distance(a) - distance(b))
     }
     move(selected, detailed, sites)
     clearTimeout(refine)

@@ -7,7 +7,7 @@ import { tile, type Street } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
 import { resolveSettings } from './dimensions.ts'
 import { levelRoll, materialHp } from './level-recipe.ts'
-import { settlement } from './settlement-rank.ts'
+import { approachMargin, districtBounds, settlement } from './settlement-size.ts'
 import { clipSettlementRoads, type Approach } from './settlement-roads.ts'
 import { settlementLots } from './settlement-lots.ts'
 import type { WorldSite, WorldSurface } from './world-network.ts'
@@ -18,7 +18,6 @@ type Block = { columns: number, rows: number }
 const sides: Side[] = [0, 1, 2, 3]
 const center = Object.freeze({ x: 0, y: 0 })
 const { span } = cityGeometry
-const approachMargin = 96
 
 // Clockwise, matching the local axes and section order of a CityWall.
 function onSide(side: Side, across: number, along: number): Point {
@@ -50,9 +49,6 @@ function sectionStart({ columns, rows }: Block, side: Side) {
 function survey(world: WorldSurface, site: WorldSite) {
   const { scale } = site.footprint
   const { radius } = settlement(site.kind).footprint
-  // The ranker leaves 144 units per side between peers. Leave a further
-  // shoulder between the road cuts, including on the largest city pair.
-  const outskirts = { farm: 72, village: 144, town: 132, city: 132, citadel: 132 }
   const height = (p: Point) => world.relief.elevation(site.x + p.x, site.y + p.y)
   const base = height(center)
   const grade = (p: Point) => Math.abs(height(p) - base)
@@ -61,7 +57,7 @@ function survey(world: WorldSurface, site: WorldSite) {
     const wet = world.water.wetness(x, y, height(p))
     return wet < -20 && world.fire(x, y, world.relief.inferno(x, y), wet) < -16 && !world.rockAt(x, y, margin)
   }
-  const edge = radius + outskirts[scale]
+  const edge = settlementEdge(districtBounds(site))
   const slopes = sides.map(side => grade(radial(onSide(side, 1, 0), radius)))
   const gentlest = sides.toSorted((a, b) => slopes[a] - slopes[b])
   const size = { farm: 4, village: 10, town: 12, city: 16, citadel: 20 }[scale]

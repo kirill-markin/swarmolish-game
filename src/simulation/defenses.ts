@@ -6,6 +6,7 @@ import type { createGuards } from './guards.ts'
 import { repairInterval } from './support-rules.ts'
 import type { Barriers } from './enclosures.ts'
 
+export { createCivilians } from './civilians.ts'
 export { createBarriers } from './enclosures.ts'
 export { createDefenseRoutes } from './siege.ts'
 export { advanceGuards, createGuards, withRecruitSlots } from './guards.ts'

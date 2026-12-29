@@ -1,7 +1,7 @@
 import { addCount } from '../kingdom-stats.ts'
 import { stepMs } from '../world-core.ts'
 import type { GameSnapshot } from '../world.ts'
-import { createBattleHorde, type Summons } from './battle-horde.ts'
+import { createBattleHorde, extendField, type Summons } from './battle-horde.ts'
 import { needsDefenses, type GameCommand, type WorkerReply } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
 
@@ -90,7 +90,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       if (!defenses) throw new Error('Prepare defenses before entering the world.')
       const { sessionId } = data
       region ??= defenses.battleRegion(encounters, ({ level, field }) =>
-        createBattleHorde({ ...level, ...field }, sessionId, defenses, summons), summons)
+        createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons), summons)
       horde = region.update(data) ?? horde
       stroke = region.stroke
       initial = undefined
@@ -101,6 +101,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'restart':
     case 'load': {
       stroke?.stop()
+      region?.disconnect()
       region = undefined
       horde?.clearErasures()
       site = data.site

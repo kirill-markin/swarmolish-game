@@ -34,6 +34,12 @@ const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 export type Summons = { changes: Counts, tick: number, ready: Partial<Record<UnitSlot, number>> }
 type Traveller = { slot: UnitSlot, hp: number, hurtTicks: number, shield: number, flying: boolean, facing: number, recovery?: Float64Array }
 
+export function extendField(level: BattleInput, field: BattleGround): BattleInput {
+  const streets = level.terrain?.streets
+  const terrain = streets && field.terrain ? { ...field.terrain, streets } : field.terrain
+  return { ...level, ...field, terrain }
+}
+
 export function createBattleHorde(level: BattleInput, sessionId: number, defenses: typeof Defenses | undefined, summons?: Summons) {
   function record(stat: Stat, name: string) {
     if (summons) addCount(summons.changes, stat + ':' + name, 1)
@@ -56,8 +62,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   const buildings = [...level.buildings, ...level.towers]
   if (!defenses && needsDefenses(level)) throw new Error('Prepare battle defenses before loading a fortified or defended level.')
   const hp = buildings.map(b => b.maxHp)
-  function attach(module: typeof Defenses) {
-    return module.createBarriers(level, () => routes!.invalidate(), () => ({ grid, units, guards, radius: i => specAt(i).body.radius }))
+  function attach(module: typeof Defenses): ReturnType<typeof Defenses.createBarriers> {
+    return module.createBarriers(level, () => routes!.invalidate(), () => ({ grid, units, guards, civilians: cleared ? undefined : civilians, radius: i => specAt(i).body.radius }))
   }
   let barriers = defenses && attach(defenses)
   let nav = navigation(level, ground, visible)
@@ -65,7 +71,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let mixedApproach = routes?.mixedApproach ?? nav.reachableApproach
 
   function expand(field: BattleGround) {
-    level = { ...level, ...field }
+    level = extendField(level, field)
     nav = navigation(level, ground, visible)
     routes = defenses?.createDefenseRoutes(level, hp, barriers!, nav)
     mixedApproach = routes?.mixedApproach ?? nav.reachableApproach
@@ -166,6 +172,14 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let rosterRevision = 0
   let erasedByBrush = 0
   let cleared = isVictory({ hp, guards, awaitingRaid })
+
+  const military = {
+    grid, get units() { return units }, get count() { return count }, get bounds() { return level },
+    get defenders() { return cleared ? undefined : guardState?.occupancy },
+  }
+  const civilians = guardState && buildings.length
+    ? defenses!.createCivilians(level, buildings, hp, repairBudget, barriers!, military, () => routes!)
+    : undefined
 
   function raid(module: typeof Defenses, view: View) {
     if (!awaitingRaid) return
@@ -606,6 +620,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (blast) {
       const x = units[i], y = units[i + 1]
       impact('blast', x, y)
+      civilians?.hit(x, y, x, y, blastSpec.radius, tick)
       for (const k of activeObjectives()) {
         const enemy = objectives[k]
         const dx = enemy.x - x, dy = enemy.y - y
@@ -1113,6 +1128,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       return
     }
+    if (civilians?.hit(x, y, center.x, center.y, range, tick)) engage()
     for (const k of activeObjectives()) {
       const goal = objectives[k]
       if (enemyHp(k) && !targetAirborne(k)
@@ -1720,6 +1736,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       repairs = defenses.repairBuildings(level, buildings, hp, repairBudget, tick)
       heals = defenses.healGuards(level, hp, guards, restoreDefender, tick)
     }
+    if (!cleared) civilians?.advance(tick, alarm!.wartime, repairs)
   }
 
   function inspect(id: number): InspectedTroop | undefined {
@@ -1762,6 +1779,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
       castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
+      civilians: cleared ? undefined : civilians?.snapshot(),
       wartime: alarm?.wartime ?? false, warChangedAt: alarm?.changedAt,
       erasedByBrush, awaitingRaid, sessionId, rests, hp: hp.slice(), ...(barriers?.snapshot() ?? { wallHp: [] }), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: sounds,
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: guardState?.training(tick) ?? [],
@@ -1778,7 +1796,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (level.unitSpecs.player[kind] && (!level.roster || level.roster.includes(kind))) selected = kind
   }
 
-  return { get barriers() { return barriers }, spawn, erase, raid, select, cast, advance, inspect, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap,
+  return { military, connectCivilians: civilians?.connect, get barriers() { return barriers },
+    spawn, erase, raid, select, cast, advance, inspect, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },
     get warChangedAt() { return alarm?.changedAt },

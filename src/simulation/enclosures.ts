@@ -7,7 +7,10 @@ import type { BattleInput } from './battle-input.ts'
 type Geometry = ReturnType<typeof fortGeometry>
 type Ring = 'city' | 'keep'
 export type Section = Wall & { ring: Ring, geometry: Geometry, gate: boolean, maxHp: number, post: boolean }
-type Bodies = { grid: ReturnType<typeof createGrid>, units: Float32Array, guards: readonly GuardSnapshot[], radius: (i: number) => number }
+type Bodies = {
+  civilians: { occupies: (wall: Wall, geometry: Geometry) => boolean } | undefined
+  grid: ReturnType<typeof createGrid>, units: Float32Array, guards: readonly GuardSnapshot[], radius: (i: number) => number
+}
 type Neighbor = Point & { barriers: Barriers }
 export type Barriers = ReturnType<typeof createBarriers>
 
@@ -130,7 +133,8 @@ export function createBarriers(level: BattleInput, invalidate: () => void, bodie
   }
 
   function occupied(wall: Wall, geometry: Geometry) {
-    const { grid, units, guards, radius } = bodies()
+    const { grid, units, guards, radius, civilians } = bodies()
+    if (civilians?.occupies(wall, geometry)) return true
     for (const i of grid.within(units, wall.x, wall.y, 48, 'body')) {
       if (!grid.inAir(i) && overlaps(wall, units[i], units[i + 1], radius(i), geometry)) return true
     }

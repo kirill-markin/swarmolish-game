@@ -2,7 +2,7 @@ import { advanceRun, keepOverhang, projection, radius, productionDoor } from '..
 import { marchAngle } from '../facing.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
-import type { createGrid } from './grid.ts'
+import { createGrid } from './grid.ts'
 import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, turns, withinPost, type ActionRange, type ActionRoute, type Landing, type PostBounds, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
@@ -87,6 +87,28 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
   }
 
+  // Only battles near civilians need a second grid for the fixed defender slots.
+  function indexGuards() {
+    const units = new Float32Array(2 * guards.length)
+    const largest = Math.max(radius, ...settlement.map(s => s.body.radius))
+    const grid = createGrid({
+      radiusAt: i => settlement[i / 2].body.radius, maxRadius: () => largest, standardOnly: () => false,
+      airborne: i => guards[i / 2].airborne === true,
+    })
+    function insert(i: number) {
+      grid.insert(units, 2 * i, Math.fround(guards[i].x), Math.fround(guards[i].y))
+    }
+    for (const i of active) insert(i)
+    return { grid, units, insert, get count() { return active.length } }
+  }
+  let occupancy: ReturnType<typeof indexGuards> | undefined
+
+  function moveGuard(index: number, x: number, y: number) {
+    occupancy?.grid.move(occupancy.units, 2 * index, Math.fround(x), Math.fround(y))
+    guards[index].x = x
+    guards[index].y = y
+  }
+
   function enterClearing(tick: number, units: Float32Array, view: View, route: ReturnType<typeof navigation>['reachableApproach']) {
     const center = { x: 0, y: 0 }
     const north = (view.cy + 14) / projection
@@ -105,7 +127,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
         const y = side ? across : -depth
         if (!clearOfEnemies(x, y, body.radius, g) || grid.blocker(units, x, y, -1, body.radius) >= 0
           || !route(x, y, center, body.radius, undefined)) continue
-        Object.assign(g, { x, y, hp: body.maxHp, spawnedAt: tick })
+        moveGuard(k, x, y)
+        Object.assign(g, { hp: body.maxHp, spawnedAt: tick })
         break
       }
       if (!g.hp) throw new RangeError('No free ground for the Peasant raid')
@@ -148,6 +171,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       // The horde holds a reference to this slot in its list of objectives.
       Object.assign(g, guardState(home, tick), door)
       if (powers.length > 1) mixedPowers.set(index, powerCycle(powers))
+      occupancy?.insert(index)
       active.push(index)
       targets.push(target)
       site.ready = tick + site.duration
@@ -155,6 +179,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   function fallen(index: number) {
+    occupancy?.grid.remove(occupancy.units, 2 * index)
     // A sweep or blast may still be iterating the previous list.
     active = active.filter(i => i !== index)
     targets = targets.filter(k => k !== level.sites.length + index)
@@ -213,7 +238,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
 
   return {
     guards, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, restUntil, marchFacing, maxRecoveryBonus,
-    enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot,
+    get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
+    moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot,
     get active() { return active }, get targets() { return targets },
   }
 }
@@ -525,8 +551,7 @@ export function advanceGuards(
       state.marchFacing[k] = NaN
       g.runPhase = advanceRun(phase, next.length, specs[k].runPhasePerUnit)
       g.idleTicks = 0
-      g.x = next.x
-      g.y = next.y
+      state.moveGuard(k, next.x, next.y)
       continue
     }
     if (walk && ground(walk.x, walk.y, body.radius)) destination = walk
@@ -639,8 +664,7 @@ export function advanceGuards(
           if (mixed && inFlight) mixed.landingSearch = landingSearch()
         }
       }
-      g.x = x
-      g.y = y
+      state.moveGuard(k, x, y)
       break
     }
     if (mixed && landing && g.airborne && blockedLanding(mixed.landingSearch, previous?.choice.point, landing,

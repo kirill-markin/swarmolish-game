@@ -68,7 +68,7 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return (localRoutes()?.mixedApproach ?? sites.reachableApproach)(x, y, goal, size, action)
   }
 
-  return { approach, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate }
+  return { clear: sites.clear, approach, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate }
 }
 
 function createSiege(

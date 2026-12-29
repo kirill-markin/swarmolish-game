@@ -26,6 +26,12 @@
 - Paint the ground once per level in world coordinates, in [a worker](../src/rendering/grounds.ts). Until it is ready, show a [plain ground](../src/rendering/sketch.ts) with every obstacle and road in place, then fade the painted one in over it. Pan the cached bitmap and project sprites from the same camera origin. Below drawing scale, advance idle animation and eraser effects independently of the paused simulation clock. At distant zoom, use the simplified settlement artwork.
 - Profile before introducing WebGPU or WebAssembly.
 
+## Close zoom
+
+- At [inspection scales](../src/rendering/atlas-tiles.ts) the terrain workers add fine surface marks on a shared world grid. Use the original world-pixel depth grid for occlusion. Keep the district ground visible until the fine atlas covers the screen, then fade it away under the live actors.
+- Increase the WebGL drawing buffer independently of the logical viewport. Keep picking, depth and the brush in world coordinates. [Surface detail](../src/rendering/close-art.ts) follows each sprite through pans and animation.
+- [Bake directional poses](../scripts/unit-atlas.ts) at both resolutions from one model. Stream [close-up sheets](../src/rendering/close-units.ts) by visible race and role, upload one strip per frame, then blend matching poses. Four types can use these sheets at once. Additional types and the separately animated armored guards keep the shader detail. Zooming out releases idle textures.
+
 ## Pseudo-3D terrain
 
 Use *Cossacks: European Wars* as a visual reference for [hills and gorges](https://www.gamewatcher.com/cossacks-european-wars/screens) and [coastlines](https://store.steampowered.com/app/4880/Cossacks_European_Wars/). Keep Swarmolish’s pixel scale, colors and upper-left light.

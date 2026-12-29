@@ -229,6 +229,37 @@ test('a zoom layer waits for the last visible tile, including across the world o
   assert.equal(coversScreen(screen, size, cache), true)
 })
 
+test('inspection tiles add detail without moving the world grid or occluders', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { tile } = atlasPainter()
+    const size = 64
+    const site = plan.sites.find(s => s.id === 166412)
+    const x = site.x + 203, y = Math.round(site.y * projection) + Math.round(-22 * projection)
+    const left = x - size / 2, top = y - size / 2
+    const base = tile(left, top, size, 1)
+    assert.ok(base.depth)
+    for (const zoom of [3.5, 10]) {
+      const step = 2 ** atlasTileLevel(zoom)
+      const scale = 1 / step
+      assert.equal(scale, zoom === 10 ? 4 : 2)
+      const fine = tile(left, top, size * scale, step)
+      assert.deepEqual(fine.depth, base.depth)
+      assert.deepEqual(fine.settlements, base.settlements)
+      const width = size * scale
+      const crop = (data, offset) => data.canvas.getContext('2d').getImageData(
+        worldTileApron + offset, worldTileApron, width / 2, width).data
+      const right = crop(fine, width / 2)
+      const shifted = tile(x, top, width, step)
+      assert.deepEqual(crop(shifted, 0), right)
+      assert.ok(right.some((value, i) => i % 4 === 0 && (i / 4) % scale && value !== right[i - 4]))
+    }
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
 test('the permanent overview covers the projected world and aligns with distant tiles', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas

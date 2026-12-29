@@ -1,9 +1,10 @@
 import { inspectionFade, prepareZoom } from './atlas-tiles.ts'
 import type { Race } from '../content/races.ts'
 import type { UnitArt } from '../content/units.ts'
-import { unitFrame, sheetHeight, unitPageWidth, unitViews } from './unit-sheet.ts'
+import { closeScale, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews } from './unit-sheet.ts'
 
 const urls = import.meta.glob<string>('../generated/*-close.webp', { eager: true, import: 'default' })
+const layouts = import.meta.glob<number[]>('../generated/*-close.json', { eager: true, import: 'default' })
 type Entry = { art: UnitArt, race: Race, last: number, image?: ImageBitmap, ready?: number, failed?: number }
 const pages: Entry[] = []
 const capacity = 4
@@ -49,8 +50,31 @@ export function closeUnit(race: Race, art: UnitArt, time: number) {
 
 type Slot = { entry: Entry, texture: WebGLTexture, rows: number, ready?: number }
 
+// Two texels per body or shadow: atlas transform and visible bounds in local units.
+const frameCount = unitFrames * unitViews * 2
+function frameTable(entry: Entry, image: ImageBitmap) {
+  const key = '../generated/' + entry.race + '-' + entry.art + '-close.json'
+  const frames = layouts[key]
+  if (frames?.length !== frameCount * 6) throw new RangeError('Invalid close-up frame table ' + key)
+  const table = new Float32Array(frameCount * 8)
+  for (let i = 0; i < frameCount; i++) {
+    const [u, v, left, top, right, bottom] = frames.slice(i * 6, i * 6 + 6)
+    table.set([(u - left) / closeScale, (v - top) / closeScale, image.width / closeScale, image.height / closeScale,
+      left / closeScale, top / closeScale, right / closeScale, bottom / closeScale], i * 8)
+  }
+  return table
+}
+
 export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram) {
   const slots = new Map<number, Slot>()
+  const frames = gl.createTexture()
+  gl.activeTexture(gl.TEXTURE3 + capacity)
+  gl.bindTexture(gl.TEXTURE_2D, frames)
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, frameCount * 2, capacity)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+  gl.uniform1i(gl.getUniformLocation(program, 'detailFrames'), 3 + capacity)
+  gl.activeTexture(gl.TEXTURE0)
   const rect = gl.getUniformLocation(program, 'detailRect[0]')
   const weights = gl.getUniformLocation(program, 'weights')
   const bounds = new Float32Array(4 * capacity)
@@ -100,6 +124,11 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
       if (entry) {
         let i = 0
         while (slots.has(i)) i++
+        const table = frameTable(entry, entry.image!)
+        gl.activeTexture(gl.TEXTURE3 + capacity)
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i, frameCount * 2, 1, gl.RGBA, gl.FLOAT, table)
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
         const texture = gl.createTexture()
         gl.activeTexture(gl.TEXTURE3 + i)
         gl.bindTexture(gl.TEXTURE_2D, texture)

@@ -1,23 +1,44 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import sharp from 'sharp'
+import sharp, { type Sharp } from 'sharp'
+
+async function unpack(sheet: Sharp, layout: number[], width: number, height: number, views: number, frames: number, body: number) {
+  const { data, info } = await sheet.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const rgba = Buffer.alloc(width * height * 4)
+  const shadow = height / frames - body
+  for (let index = 0; index < views * frames * 2; index++) {
+    const row = Math.floor(index / views)
+    if (row % frames >= 4) continue
+    const [u, v, left, top, right, bottom] = layout.slice(index * 6, index * 6 + 6)
+    const x = index % views * width / views
+    const y = row < frames ? row * body : frames * body + (row - frames) * shadow
+    for (let j = top; j < bottom; j++) {
+      const start = ((v + j - top) * info.width + u) * 4
+      data.copy(rgba, ((y + j) * width + x + left) * 4, start, start + (right - left) * 4)
+    }
+  }
+  return sharp(rgba, { raw: { width, height, channels: 4 } })
+}
 
 // Load each revision's own catalog and frame geometry. Run only on trusted local builds.
 async function capture(root: URL) {
   const local = (file: string) => new URL(file, root)
   await import(local('src/campaign-codec.ts').href)
   const { unitCatalogs }: typeof import('../src/content/units.ts') = await import(local('src/content/units.ts').href)
-  const { unitViews, unitFrame, unitFrames, sheetHeight, shadowHeight, shadowTop }: typeof import('../src/rendering/unit-sheet.ts') =
+  const { unitViews, unitFrame, unitFrames, sheetHeight, shadowHeight, shadowTop, closeScale }: typeof import('../src/rendering/unit-sheet.ts') =
     await import(local('src/rendering/unit-sheet.ts').href)
   const { stepMs }: typeof import('../src/world-core.ts') = await import(local('src/world-core.ts').href)
   const result = []
   for (const { race, order } of Object.values(unitCatalogs)) {
     for (const { art, name, body, movement, runPhasePerUnit } of order) {
       const file = local(`src/generated/${race}-${art}-close.webp`)
-      const sheet = sharp(await readFile(file))
-      const { width, height } = await sheet.metadata()
       const { width: w, height: h, feet } = unitFrame(art, 0, 0)
+      const image = sharp(await readFile(file))
+      const sheet = closeScale === undefined ? image : await unpack(image,
+        JSON.parse(await readFile(local(`src/generated/${race}-${art}-close.json`), 'utf8')),
+        w * unitViews * closeScale, sheetHeight(art) * closeScale, unitViews, unitFrames, h * closeScale)
+      const { width, height } = await sheet.metadata()
       const scale = width / (w * unitViews)
       if (unitViews !== 8 || !Number.isInteger(scale) || height !== (sheetHeight ? sheetHeight(art) : h * unitFrames) * scale) {
         throw new Error(`Rebuild sprites or check the sheet layout for ${file}`)

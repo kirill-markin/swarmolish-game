@@ -40,7 +40,7 @@ export function bindKingdomDialog(stats: KingdomStats, settlements: () => number
       <path fill="#fff6bb" d="M1 3h3v3H1zm10-2h2v3h-2zm9 2h3v3h-3z"/>
       <path fill="#138687" d="M10 8h4v4h-4z"/>
     </svg>
-    <span>My Kingdom<small id="territory"></small></span>`
+    <span>My Kingdom</span>`
   const dialog = document.querySelector<HTMLDialogElement>('#kingdom')!
   dialog.innerHTML = `
     <div class="menu-heading">
@@ -88,5 +88,5 @@ export function bindKingdomDialog(stats: KingdomStats, settlements: () => number
     update()
     dialog.scrollTop = 0
   }
-  return { territory: button.querySelector('small')!, update }
+  return update
 }

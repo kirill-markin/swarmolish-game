@@ -416,7 +416,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const y = Math.fround(sample.y)
     const size = spec.body.radius
     if (fort && hp[fort.keep] && protectedGround(level, x, y, size)) return
-    if (grid.blocker(units, x, y, -1, size) >= 0 || !clearOfEnemies(x, y, size, null)) return
+    if (!clearOfEnemies(x, y, size, null)) return
+    const overlaps = grid.within(units, x, y, size, 'placement')
+    if (overlaps.length) {
+      if (sample.automatic || overlaps.some(i => units[i + 5] === selected)) return
+      vanishAll(overlaps)
+    }
     registerBody(size)
     const i = count * stride
     if (i === units.length) {
@@ -444,7 +449,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     grid.insert(units, i, x, y)
     if (combatRole(spec) === role.pavise) playerPavises++
-    if (sample.reserve) effects.push({ kind: 'reserves', x, y, tick })
+    if (sample.automatic === 'reserve') effects.push({ kind: 'reserves', x, y, tick })
     units[i + 5] = selected
     movement[count] = 0
     health[count] = spec.body.maxHp
@@ -550,11 +555,14 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     remove(i)
   }
 
-  function erase({ x, y }: Point): boolean {
-    const nearby = grid.within(units, x, y, eraserRadius)
+  function vanishAll(nearby: number[]): boolean {
     nearby.sort((a, b) => b - a)
     for (const i of nearby) vanish(i)
     return nearby.length > 0
+  }
+
+  function erase({ x, y }: Point): boolean {
+    return vanishAll(grid.within(units, x, y, eraserRadius))
   }
 
   function isolated(x: number, y: number) {

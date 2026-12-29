@@ -59,6 +59,7 @@ Your campaign is saved in this browser. Wait for **Campaign saved** before reloa
 | Action | Mouse, keyboard or touch |
 | --- | --- |
 | Summon troops | Drag to draw a line or hold to summon as space and cooldowns allow. |
+| Replace friendly troops | Click or drag over your troops with another unit. A larger unit replaces everyone it overlaps. If any of them match the brush, everyone stays. |
 | Switch tools | Tap a slot or press `1`–`9` or `0`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |
 | Open the Army picker | Tap **Army** or press `B` to select any unlocked troop, including those without a numbered slot. |
 | Cast a learned spell | Tap its icon below the gear or press `Q` or `E` according to the icon. |

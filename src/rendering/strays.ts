@@ -40,7 +40,9 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
         if (!open || generation !== request) return
         const born = performance.now()
         if (born < (cooldowns.get(slot) ?? 0)) return
-        if (troops.some(t => !t.erased && (point.x - t.x) ** 2 + (point.y - t.y) ** 2 < (radius + t.radius) ** 2)) return
+        const overlaps = troops.filter(t => t.erased === undefined && (point.x - t.x) ** 2 + (point.y - t.y) ** 2 < (radius + t.radius) ** 2)
+        if (overlaps.some(t => t.slot === slot)) return
+        for (const troop of overlaps) troop.erased = born
         const before = troops.findIndex(t => t.y < point.y)
         troops.splice(before < 0 ? troops.length : before, 0, { ...point, born, radius, slot })
         if (spawnCooldownTicks) cooldowns.set(slot, born + spawnCooldownTicks * stepMs)

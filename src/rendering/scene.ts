@@ -37,7 +37,6 @@ import { drawDamageNumbers } from './numbers.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
-import { postTicks } from '../simulation/idle.ts'
 import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitTop, unitPageWidth, type UnitFrame } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, shadowTransform, unitTransforms } from './unit-effects.ts'
 
@@ -902,7 +901,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       let frame = unitAnimationFrame(idleSince === undefined ? current
         : { ...current, attackTick: -1, runPhase: -1, idleTicks }, power)
       if (!count && !elevation && !battlefield.guards[i].patrol && current.runPhase < 0 && current.attackTick < 0) {
-        frame = relaxedFrame(i + 1, now.tick + idleTicks, current.idleTicks + idleTicks, frame, postTicks)
+        frame = relaxedFrame(frame, current.rest)
       }
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, -i - 1)
     }
@@ -933,7 +932,7 @@ function layer(shared: ReturnType<typeof renderer>) {
         : unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power)
       const troopId = now.troopIds?.[i / stride]
       if ((victory || now.awaitingRaid) && !elevation && phase < 0 && swing === -1 && troopId !== undefined) {
-        frame = relaxedFrame(troopId, now.tick + idleTicks, now.tick + phase + idleTicks, frame)
+        frame = relaxedFrame(frame, now.rests?.[i / stride])
       }
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, troopId)
     }
@@ -1067,7 +1066,7 @@ function layer(shared: ReturnType<typeof renderer>) {
         }
         const age = Math.floor((time - unit.born) / stepMs)
         const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: age }, powers[0])
-        const pose = relaxedFrame(unit.id, age, Math.floor((time - unit.stopped) / stepMs), frame)
+        const pose = relaxedFrame(frame, unit.rest)
         drawBody(art, unit.facing, pose, x, y, 0, race, faction.player, 0, unit.slot + 1)
       }
     }

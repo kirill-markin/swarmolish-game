@@ -9,6 +9,7 @@ import { objectives } from '../src/battle-counts.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { citySections, insideCity, crossesCityWall } from '../src/city-wall.ts'
 import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeometry } from '../src/fort.ts'
+import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { hoverChanged, previewDefenses } from '../src/later-battle-ui.ts'
@@ -246,6 +247,203 @@ function walledTown() {
     cityWall, fort: enclose(center, 0, 36, 6), buildings: [{ ...level.buildings[0], ...center, garrison: undefined, maxHp: 1000 }] }
 }
 
+test('residents wander deterministically, flee a Squire, die in its sweep and return at peace without counting as troops', () => {
+  assert.equal(createHorde(firstBattle(42), 1).snapshot().civilians, undefined)
+  for (const race of ['humans', 'demons']) {
+    const hut = { x: 0, y: 0, kind: 'hut', maxHp: 1000 }
+    const level = { ...hutBattle(), terrain: undefined, race, seed: 8, playerRace: 'humans', buildings: [hut] }
+    const battle = createHorde(level, 1)
+    const start = battle.snapshot()
+    assert.ok(start.civilians.length)
+    const peaceful = createHorde(level, 1)
+    assert.deepEqual(peaceful.snapshot().civilians, start.civilians)
+    for (let i = 0; i < 45; i++) peaceful.advance()
+    assert.ok(peaceful.snapshot().civilians.some((p, i) => p.x !== start.civilians[i].x))
+
+    battle.select(unit.greatsword)
+    assert.ok(battle.spawn({ x: 52, y: 0 }))
+    for (let i = 0; i < 10; i++) battle.advance()
+    const fleeing = battle.snapshot()
+    assert.ok(fleeing.civilians.some((p, i) => p.activity === 'flee' && p.runPhase >= 0
+      && Math.hypot(p.x - 52, p.y) > Math.hypot(start.civilians[i].x - 52, start.civilians[i].y)))
+    for (let i = 0; i < 25; i++) battle.advance()
+    const hit = battle.snapshot()
+    const victim = hit.civilians.findIndex(p => p.activity === 'dead')
+    assert.ok(victim >= 0)
+    assert.equal(hit.civilians[victim].diedAt, hit.damage[0].tick)
+    assert.equal(hit.guards.length, 0)
+    assert.equal(hit.casualties, 0)
+    assert.equal(hit.deaths.length, 0)
+    battle.erase({ x: hit.data[0], y: hit.data[1] })
+    for (let i = 0; i < quietTicks - 1; i++) battle.advance()
+    assert.equal(battle.snapshot().civilians[victim].activity, 'dead')
+    battle.advance()
+    const peace = battle.snapshot()
+    assert.equal(peace.wartime, false)
+    assert.equal(peace.civilians.length, start.civilians.length)
+    assert.ok(peace.civilians.every(p => p.diedAt === undefined))
+
+    const weak = createHorde({ ...level, buildings: [{ ...hut, maxHp: 1 }] }, 1)
+    assert.ok(weak.spawn({ x: 36, y: 0 }))
+    for (let i = 0; i < 40 && !weak.cleared; i++) weak.advance()
+    assert.ok(weak.cleared)
+    assert.ok(isVictory(weak.snapshot()))
+    assert.equal(weak.snapshot().civilians, undefined)
+  }
+})
+
+function streetTerrain(level, segments) {
+  const streets = segments.map(([x, y, u, v]) =>
+    ({ a: { x, y }, b: { x: u, y: v }, kind: 'lane', surface: 'trail', radius: 6 }))
+  return { cells: Array(level.width * level.height / 144).fill(ground.grass), trail: [], streets }
+}
+
+test('regional street walkers continue past a crossing and turn at the shared endpoint', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const town = walledTown()
+  const terrain = streetTerrain(town, [[100, 0, 260, 0], [180, -120, 180, 120], [260, 0, 260, 120]])
+  const level = resolveBattleInput({ ...town, seed: 4, fort: undefined, cityWall: undefined, terrain, roaming: true },
+    unitCatalogs.demons, [unit.worker])
+  const width = town.width + 2400, height = town.height + 2400
+  const field = { width, height, terrain: { cells: Array(width * height / 144).fill(ground.grass), trail: [] } }
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  worker.postMessage({ type: 'region', sites: [{ id: 2, x: 120, y: 180 }], sessionId: 1, add: [{ id: 2, level, field, captured: false }] })
+  let frame = await next()
+  const walker = frame.civilians.findIndex(p => p.x < 180 && p.y === 0)
+  assert.ok(walker >= 0)
+  for (let i = 0; i < 270; i++) {
+    recycle(frame)
+    worker.postMessage({ type: 'tick' })
+    frame = await next()
+    const p = frame.civilians[walker]
+    if (p.x < 250) assert.equal(p.y, 0)
+  }
+  const turned = frame.civilians[walker]
+  assert.ok(turned.x > 250 && turned.y > 20)
+})
+
+test('a repair crew returns to its street around the keep moat after the alarm', () => {
+  const town = walledTown()
+  const fort = { ...town.fort, moat: 'full' }
+  const moat = moatGeometry(fort, town.buildings[0])
+  const terrain = streetTerrain(town, [[-155, -70, -105, -70]])
+  const battle = createHorde({ ...town, fort, terrain }, 1)
+  const gate = citySections(town.cityWall)[town.cityWall.gates[0]]
+  const point = { x: gate.x + 35, y: gate.y + 18 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  battle.barriers.damage(fort.walls.length + 1 + gate.index, 1, undefined, assert.fail)
+  for (let i = 0; i < quietTicks - 1; i++) battle.advance()
+  const before = battle.snapshot()
+  assert.equal(before.cityWall.hp[gate.index], gate.maxHp)
+  const worker = before.civilians.findIndex(p => p.x > 130)
+  assert.ok(worker >= 0)
+  let p = before.civilians[worker]
+  for (const end of [terrain.streets[0].a, terrain.streets[0].b]) {
+    assert.ok(crossesWater(moat, p.x, p.y, end.x, end.y, 3))
+  }
+  for (let i = 0; i < 750; i++) {
+    battle.advance()
+    const next = battle.snapshot().civilians[worker]
+    assert.equal(crossesWater(moat, p.x, p.y, next.x, next.y, 3), false)
+    p = next
+    if (p.x >= -155 && p.x <= -105 && Math.abs(p.y + 70) < .01) return
+  }
+  assert.fail('The worker never returned to the street')
+})
+
+test('a neighboring army stops repairs and displaces residents in a town with no local attackers', () => {
+  const town = { ...walledTown(), fort: undefined, cityWall: undefined }
+  town.terrain = streetTerrain(town, [[-20, 35, 20, 35]])
+  const neighbor = { ...town, width: 1200, terrain: undefined }
+  const sites = [{ id: 1, x: 0, y: 0 }, { id: 2, x: 450, y: -50 }]
+  const encounters = new Map()
+  const region = defenses.battleRegion(encounters, ({ level }) => createHorde(level, 1),
+    { tick: 0, changes: new Map(), ready: {} })
+  const city = region.update({ sites, sessionId: 1, add: [town, neighbor].map((level, i) => ({ id: sites[i].id, level })) })
+  const other = encounters.get(2)
+  const point = { x: 0, y: -40 }
+  assert.ok(city.spawn(point))
+  for (let i = 0; i < 30; i++) city.advance()
+  city.erase(point)
+  for (let i = 30; i < 59; i++) city.advance()
+  const before = city.snapshot()
+  assert.equal(before.count, 0)
+  assert.ok(before.civilians.some(p => p.activity === 'repair'))
+  const arrive = y => other.arrive(-sites[1].x, y - sites[1].y, { slot: unit.worker, flying: false })
+  // The opposite side of the site is beyond the worker's own danger radius.
+  assert.ok(arrive(-65))
+  city.advance()
+  assert.equal(city.snapshot().hp[0], before.hp[0])
+  assert.ok(arrive(35))
+  for (let i = 0; i < 10; i++) city.advance()
+  const fleeing = city.snapshot()
+  const { radius } = unitCatalogs.demons.bySlot.get(unit.worker).body
+  assert.ok(fleeing.civilians.every(p => p.activity === 'flee' && Math.hypot(p.x, p.y - 35) >= 3 + radius))
+  assert.equal(other.count, 2)
+  region.update({ sites: [sites[0]], add: [], sessionId: 1 })
+  for (let i = 70; i < 120; i++) city.advance()
+  assert.ok(city.snapshot().hp[0] > before.hp[0])
+})
+
+test('a civilian clears the threshold before closure and workers repair only safe, reachable surviving sections', () => {
+  const town = walledTown()
+  const cityWall = { ...town.cityWall, gateMaxHp: 8 }
+  const main = cityWall.gates[0]
+  const walls = citySections(cityWall)
+  const { x, y } = walls[main]
+  const street = { a: { x: x - 24, y: y - 18 }, b: { x: x + 24, y: y + 18 }, kind: 'main', surface: 'paving', radius: 13 }
+  const terrain = { cells: Array(town.width * town.height / 144).fill(ground.grass), trail: [], streets: [street] }
+  const battle = createHorde({ ...town, fort: undefined, cityWall, terrain, playerRace: 'humans' }, 1)
+  battle.select(unit.archer)
+  assert.ok(battle.spawn({ x: x + 35, y: y + 18 }))
+  assert.ok(battle.snapshot().cityWall.open[main])
+  for (let i = 0; i < 12; i++) battle.advance()
+  assert.equal(battle.snapshot().cityWall.open[main], false)
+  const damage = (index, amount) => battle.barriers.damage(index, amount, undefined, assert.fail)
+  damage(main, 4)
+  damage(main + 1, 4)
+  for (let i = 12; i < 120; i++) battle.advance()
+  let frame = battle.snapshot()
+  assert.deepEqual(frame.cityWall.hp.slice(main, main + 2), [4, 8])
+  battle.erase({ x: frame.data[0], y: frame.data[1] })
+  damage(main + 2, cityWall.maxHp)
+  const solid = walls.filter(w => w.index !== main + 2)
+  let repairing = false
+  for (let i = 0; i < 600; i++) {
+    battle.advance()
+    const next = battle.snapshot()
+    for (const [j, p] of next.civilians.entries()) {
+      assert.equal(crossesCityWall(solid, frame.civilians[j], p, 3), false)
+      if (p.activity === 'repair') repairing = true
+    }
+    frame = next
+  }
+  assert.ok(repairing && frame.wartime)
+  assert.deepEqual(frame.cityWall.hp.slice(main, main + 3), [6, 11, 0])
+})
+
+test('residents inside the keep can reach a damaged city gate only after an inner breach', () => {
+  const town = walledTown()
+  const battle = createHorde(town, 1)
+  const main = town.cityWall.gates[0]
+  const gate = citySections(town.cityWall)[main]
+  const point = { x: gate.x + 35, y: gate.y + 18 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  const inner = town.fort.walls.length
+  battle.barriers.damage(inner + 1 + main, 1, undefined, assert.fail)
+  for (let i = 0; i < 360; i++) battle.advance()
+  assert.equal(battle.snapshot().cityWall.hp[main], 1)
+  battle.barriers.damage(inner, battle.snapshot().keepGate.hp, undefined, assert.fail)
+  for (let i = 0; i < 480; i++) battle.advance()
+  const frame = battle.snapshot()
+  assert.ok(frame.wartime && frame.keepGate.breached)
+  assert.equal(frame.keepGate.hp, 0)
+  assert.equal(frame.cityWall.hp[main], 2)
+})
+
 test('an Imp breaches each gate separately and only unlocks the corresponding brush area', () => {
   const level = walledTown()
   const battle = createHorde(level, 1)
@@ -448,6 +646,35 @@ function barracks() {
     guards: [{ creature, x: 0, y: 90, reserveFor: 0 }] }
 }
 
+test('idle and repairing residents yield when a recruit deploys on their street', () => {
+  const level = barracks()
+  level.seed = 16
+  level.towers[0].maxHp = 100
+  const { radius } = level.guards[0].creature.body
+  const door = recruitDoor(level.race, level.towers[0], radius)
+  level.guards[0].y = door.y
+  level.terrain = streetTerrain(level, [[-20, door.y, 20, door.y]])
+  const battle = createHorde(level, 1)
+  const point = { x: 0, y: -40 }
+  assert.ok(battle.spawn(point))
+  const duration = battle.snapshot().training[0]
+  for (let i = 0; i < 30; i++) battle.advance()
+  battle.erase(point)
+  for (let i = 30; i < duration - 1; i++) battle.advance()
+  const inDoor = p => Math.hypot(p.x - door.x, p.y - door.y) < radius + 3
+  const before = battle.snapshot()
+  assert.deepEqual(before.civilians.filter(inDoor).map(p => p.activity).sort(), ['idle', 'repair'])
+  battle.advance()
+  const deployment = battle.snapshot()
+  assert.equal(deployment.guards[0].spawnedAt, duration)
+  assert.ok(!deployment.civilians.some(p => inDoor(p) && p.activity === 'repair'))
+  for (let i = 0; i < 7; i++) battle.advance()
+  const after = battle.snapshot()
+  assert.ok(inDoor(after.guards[0]))
+  assert.ok(!after.civilians.some(inDoor))
+  assert.equal(after.guards.length, 1)
+})
+
 test('only local hostilities mobilize a settlement, and peace dismisses recruits without kills', () => {
   const level = barracks()
   level.guards.push({ creature: settlementUnit('humans', unit.worker), x: 250, y: 0 })
@@ -633,7 +860,7 @@ test('deployed waves prevent capture until peace after the producer falls', () =
 
 test('fire after a retreat delays peace and only surviving buildings recover gradually', () => {
   const level = hutBattle()
-  const hut = { ...level.buildings[0], maxHp: 1000, garrison: undefined }
+  const hut = { ...level.buildings[0], maxHp: 128, garrison: undefined }
   const battle = createHorde({ ...level, terrain: undefined, playerRace: 'humans', abilities: new Set(['fireArrows']),
     buildings: [hut, { ...hut, x: -240, maxHp: 1 }] }, 1)
   battle.select(unit.archer)
@@ -653,12 +880,14 @@ test('fire after a retreat delays peace and only surviving buildings recover gra
   assert.equal(battle.wartime, true)
   battle.advance()
   assert.equal(battle.wartime, false)
-  assert.deepEqual(battle.snapshot().hp, damaged.hp)
+  const peace = battle.snapshot()
+  assert.equal(peace.hp[0], damaged.hp[0] + damaged.repairBudget[0])
+  assert.equal(peace.repairBudget[0], 0)
   for (let i = 0; i < 60; i++) battle.advance()
   const repaired = battle.snapshot()
-  assert.ok(repaired.hp[0] > damaged.hp[0] && repaired.hp[0] < hut.maxHp)
+  assert.ok(repaired.hp[0] > peace.hp[0] && repaired.hp[0] < hut.maxHp)
   assert.equal(repaired.hp[1], 0)
-  assert.deepEqual(repaired.repairBudget, damaged.repairBudget)
+  assert.deepEqual(repaired.repairBudget, peace.repairBudget)
 })
 
 function simulationWorker(t) {

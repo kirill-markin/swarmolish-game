@@ -115,5 +115,5 @@ export function createGrid(footprints?: UnitFootprints) {
     return nearby
   }
 
-  return { insert, move, compact, blocker, within, inAir }
+  return { insert, move, remove, compact, blocker, within, inAir }
 }

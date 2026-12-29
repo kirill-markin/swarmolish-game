@@ -97,10 +97,19 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     if (next !== 'eraser') for (const d of active) d.battle.select(next)
   }
 
+  function detach(battle: Horde) {
+    battle.barriers?.connect([])
+    battle.connectCivilians?.([])
+  }
+
+  function disconnect() {
+    for (const { battle } of active) detach(battle)
+  }
+
   function update({ sites, add, sessionId }: Region) {
     for (const { id, battle } of active) {
       if (sites.some(site => site.id === id)) continue
-      battle.barriers?.connect([])
+      detach(battle)
       if (!battle.touched || (battle.cleared && !battle.count)) encounters.delete(id)
     }
     for (const entry of add) {
@@ -125,6 +134,11 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     if (add.length) expanded = true
     active = sites.map(site => ({ ...site, battle: encounters.get(site.id)! }))
     for (const district of active) {
+      // Troops can cross even when neither district has walls.
+      district.battle.connectCivilians?.(active.flatMap(other => {
+        if (other === district) return []
+        return [{ military: other.battle.military, x: other.x - district.x, y: other.y - district.y }]
+      }))
       const own = district.battle.barriers
       if (!own) continue
       own.connect(active.flatMap(other => {
@@ -182,6 +196,6 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     checkpoint = undefined
   }
 
-  return { update, advance, frame, select, join, get stroke() { return stroke },
+  return { update, disconnect, advance, frame, select, join, get stroke() { return stroke },
     get active() { return active } }
 }

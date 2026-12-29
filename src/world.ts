@@ -134,6 +134,13 @@ export function fortMaterial(race: Race, fort: LevelFort, kind: Fortification): 
   return material === undefined ? spec.legacyMaterial : recordedMaterial(material)
 }
 
+export type CivilianSnapshot = Readonly<Point & {
+  facing: number // Radians, as for guards.
+  runPhase: number // -1 at rest, otherwise a phase in [0, 12).
+  activity: 'idle' | 'walk' | 'flee' | 'repair' | 'dead'
+  diedAt?: number // Local tick, retained until peace.
+}>
+
 export type GuardSnapshot = Readonly<Point & {
   hp: number
   hurtUntil?: number
@@ -212,6 +219,7 @@ export type GameSnapshot = Snapshot & {
   wallRevision?: number // Changes on a gate transition, breach or collapse.
   keepGate?: Readonly<{ hp: number, maxHp: number, open: boolean, breached: boolean }>
   cityWall?: Readonly<{ hp: readonly number[], open: readonly boolean[], breached: boolean }> // citySections order.
+  civilians?: readonly CivilianSnapshot[] // Stable local slots of Level.race, absent in the clearing and after capture.
   guards: readonly GuardSnapshot[] // Level order followed by reusable recruit slots, zero HP when vacant.
   heals: readonly Heal[] // Latest pulse. Hospital is the healing source in Level.towers.
   training: readonly number[] // By original reserve. Ticks until ready, -1 for a blocked exit, -2 at capacity, zero when inactive.

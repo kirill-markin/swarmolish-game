@@ -1477,8 +1477,13 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         }
         continue
       }
-      const turn = backing || wall || attack.shape === 'heal' || flying || (aim && aim !== goal)
+      let turn = backing || wall || attack.shape === 'heal' || flying || (aim && aim !== goal)
         ? 0 : perimeter.direction(tx, ty, distance)
+      if (turn && gap > range) {
+        // The shared infantry perimeter can include the approaching unit itself.
+        const toReach = (gap - range) / distance
+        if (grid.blocker(units, x + tx * toReach, y + ty * toReach, i, radius) < 0) turn = 0
+      }
       const movementFactor = !inFlight && slowed?.has(i) ? speedFactor * siteTactics.cinderPace : speedFactor
       const routedRetreat = backing && mixed && !flying
       let speed: number

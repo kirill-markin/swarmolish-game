@@ -1,11 +1,11 @@
-import { segmentDepth, segmentIndex } from '../generation/world-grid.ts'
+import { segmentDepth, segmentIndex, worldHeight, worldWidth } from '../generation/world-grid.ts'
 import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } from '../generation/world-network.ts'
 import { unitInterval } from '../generation/world-relief.ts'
 import { groveClearance, groveSpacing, worldTrees } from '../generation/world-trees.ts'
 import { firstBattle, worldVersion } from '../generation/opening-level.ts'
 import { cacheDistricts, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
-import { districtStep, worldTileApron } from './atlas-tiles.ts'
+import { districtStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
 import { grain, paint, tone } from './contour.ts'
 import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
@@ -164,13 +164,20 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
 function tileMask(size: number) {
   const { canvas, ctx } = pixels(size, size)
   const mask = ctx.createImageData(size, size)
+  // Round the exposed corners, but leave the whole unpadded square opaque.
+  const radius = worldTileApron
+  const distance = (x: number) => Math.min(x, size - 1 - x)
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const alongX = 1.8 * Math.sin(x / 8) + 1.2 * Math.sin(x / 17 + 1)
-      const alongY = 1.9 * Math.sin(y / 9 + 2) + 1.2 * Math.sin(y / 15)
-      const edge = Math.min(x - alongY, y - alongX, size - 1 - x + alongY, size - 1 - y + alongX)
-      const a = unitInterval(edge / (worldTileApron - 3))
-      mask.data[(y * size + x) * 4 + 3] = 255 * a * a * (3 - 2 * a)
+      const dx = distance(x), dy = distance(y)
+      let alpha = 1
+      if (dx < radius || dy < radius) {
+        const edge = radius - Math.hypot(Math.max(0, radius - dx), Math.max(0, radius - dy))
+        const wave = .16 * Math.sin(x / 13 + y / 23) + .09 * Math.sin(y / 8 - x / 7) + .05 * Math.sin((x + y) / 3)
+        const a = unitInterval((edge / radius - .15 - wave * .5) / .7)
+        alpha = a * a * (3 - 2 * a)
+      }
+      mask.data[(y * size + x) * 4 + 3] = 255 * alpha
     }
   }
   ctx.putImageData(mask, 0, 0)
@@ -205,9 +212,44 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   const world = materializeWorld(plan)
   const district = cacheDistricts(world)
   const paintTile = worldPainter(world, sheet, bridgeRuns(world.roads.flatMap(road => road.pieces)), worldVersion)
+
+  // At these scales a sample can skip an entire river or road. Trace their centerlines instead.
+  function distant(left: number, top: number, width: number, height: number, step: number) {
+    const { canvas } = paintTile(left, top, width, height, step, [])
+    const ctx = canvas.getContext('2d')!
+    ctx.save()
+    ctx.translate(-left / step, -top / step)
+    ctx.scale(1 / step, projection / step)
+    ctx.lineCap = ctx.lineJoin = 'round'
+    ctx.beginPath()
+    for (const { a, b } of plan.drainage.rivers) {
+      ctx.moveTo(a.x, a.y)
+      ctx.lineTo(b.x, b.y)
+    }
+    ctx.lineWidth = step * .9
+    ctx.strokeStyle = '#287d97'
+    ctx.stroke()
+    ctx.beginPath()
+    for (const { points } of plan.roads) {
+      ctx.moveTo(points[0].x, points[0].y)
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
+    }
+    ctx.lineWidth = step * .65
+    ctx.strokeStyle = '#c6a06b'
+    ctx.stroke()
+    ctx.restore()
+    return canvas
+  }
+
+  function overview() {
+    const w = Math.ceil(worldWidth / (2 * overviewStep))
+    const h = Math.ceil(worldHeight * projection / (2 * overviewStep))
+    return distant(-w * overviewStep, -h * overviewStep, 2 * w, 2 * h, overviewStep)
+  }
+
   const details = new Map<Level, OffscreenCanvas | null>()
   const masks = new Map<number, OffscreenCanvas>()
-  return (left: number, top: number, resolution: number, step: number) => {
+  function tile(left: number, top: number, resolution: number, step: number) {
     const size = resolution * step
     const sites = step > districtStep ? [] : plan.sites.filter(site =>
       site.x > left - 900 && site.x < left + size + 900 && site.y * projection > top - 800 && site.y * projection < top + size + 800)
@@ -215,7 +257,8 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     const districts = levels.map(level => level.terrain!.world!)
     const pad = worldTileApron * step
     const width = resolution + 2 * worldTileApron
-    const { canvas: painted } = paintTile(left - pad, top - pad, width, width, step, districts)
+    const painted = step > 64 ? distant(left - pad, top - pad, width, width, step)
+      : paintTile(left - pad, top - pad, width, width, step, districts).canvas
     let mask = masks.get(width)
     if (!mask) {
       mask = tileMask(width)
@@ -247,6 +290,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     })
     return { canvas: painted, settlements }
   }
+  return { tile, overview }
 }
 
 export function worldBattleGround(level: Level) {

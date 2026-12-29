@@ -178,6 +178,9 @@
 #battle-layer {
   position: absolute;
   pointer-events: none;
+}
+#battle-layer:not(.extended), #battle-layer.extended #ground {
+  mask-repeat: no-repeat;
   mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent),
     linear-gradient(to bottom, transparent, black 8%, black 92%, transparent);
   mask-composite: intersect;

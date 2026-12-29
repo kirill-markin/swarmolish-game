@@ -5,7 +5,7 @@ import { firstBattle, worldVersion } from './opening-level.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { random } from '../random.ts'
 import { cellAt, center, tile, walkable, type Ground } from '../terrain.ts'
-import { projection, siteSpec, type Level, type Point } from '../world.ts'
+import { projection, pursuitRadius, siteSpec, type Level, type Point } from '../world.ts'
 import { battleRoads } from './battle-roads.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroundLot } from './world-trees.ts'
 import { segmentDepth, segmentIndex, type Segment } from './world-grid.ts'
@@ -25,43 +25,32 @@ export type WorldBattle = {
   paths: readonly Segment[]
 }
 
-export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true): Level {
-  if (!site.id) return firstBattle(world.seed)
-  const level = defenses(site.seed, site.difficulty, site)
-  const { width, height, buildings, towers, fort, guards } = level
+type Bounds = Pick<Level, 'width' | 'height'>
+export type BattleGround = Bounds & Pick<Level, 'terrain'>
+
+function roadSamples(site: Point, { width, height }: Bounds, pieces: readonly Segment[]) {
+  return pieces.flatMap(({ a, b }) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 4))
+    return Array.from({ length: steps + 1 }, (_, i) => ({
+      x: a.x + (b.x - a.x) * i / steps - site.x, y: a.y + (b.y - a.y) * i / steps - site.y,
+    }))
+  }).filter(p => Math.abs(p.x) <= width / 2 + 256 && Math.abs(p.y) <= height / 2 + 256)
+}
+
+function districtCells(world: GeneratedWorld, site: WorldSite, bounds: Bounds, lots: readonly GroundLot[], paths: readonly Segment[]) {
+  const { width, height } = bounds
   const { lowland } = biomeFor(site.biome).landscape
-  const bounds = { width, height }
-  const worldCenter = { x: site.x, y: site.y }
-  const toWorld = (p: Point) => ({ x: p.x + site.x, y: p.y + site.y })
-  const local = (p: Point) => ({ x: p.x - site.x, y: p.y - site.y })
-  const roads = world.nearbyRoads(site.x, site.y, width, height)
-  const ridges = world.ridges.filter(ridge => Math.abs(ridge.x - site.x) < width / 2 + ridge.radius + 192
-    && Math.abs(ridge.y - site.y) < height / 2 + 320 + ridge.rise / projection + ridge.depth)
-  const lots = [...buildings, ...towers].map((p, i) => ({ ...toWorld(p), radius: siteSpec(level, i).radius + 18 }))
-  for (const guard of guards) lots.push({ ...toWorld(guard), radius: 36 })
-  if (fort) lots.push({ ...toWorld(buildings[fort.keep]), radius: 194 })
-  const ground: Ground[] = Array.from({ length: width * height / tile ** 2 }, (_, i) => {
-    const { x, y } = toWorld(center(bounds, i))
+  const cells: Ground[] = Array.from({ length: width * height / tile ** 2 }, (_, i) => {
+    const point = center(bounds, i)
+    const x = point.x + site.x, y = point.y + site.y
     if (world.bridgeAt(x, y) > 4) return lowland
     const wet = world.water.wetness(x, y, world.relief.elevation(x, y))
     if (wet > -5) return terrainId.water
     if (world.fire(x, y, world.relief.inferno(x, y), wet) > 0) return terrainId.lava
     return world.rockAt(x, y, 0) ? terrainId.mountain : lowland
   })
-  const samples = (pieces: readonly Segment[]) => pieces.flatMap(({ a, b }) => {
-    const steps = Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 4))
-    return Array.from({ length: steps + 1 }, (_, i) => local({ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }))
-  }).filter(p => Math.abs(p.x) <= width / 2 + 256 && Math.abs(p.y) <= height / 2 + 256)
-  const mainRoads = samples(roads)
-  const junctions = mainRoads.filter(p => Math.hypot(p.x, p.y) < 330)
-  const localRoads = battleRoads(level, [], random(site.seed), junctions)
-  const paths = [...localRoads.trail, ...localRoads.paths].map(p => {
-    const a = toWorld(p)
-    return { a, b: a, radius: 6 }
-  })
   const nearPath = segmentIndex(paths, groveClearance, groveSpacing)
   const footpath = (x: number, y: number) => segmentDepth(x, y, nearPath(x, y))
-  const cells = [...ground]
   // Include clusters whose bases cross the edge of the playable crop.
   const dx = width / 2 + groveSpacing, dy = height / 2 + groveSpacing
   for (const tree of worldTrees(world, site.x - dx, site.y - dy, site.x + dx, site.y + dy, lots, footpath, groveSpacing, worldVersion)) {
@@ -78,7 +67,49 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
       }
     }
   }
+  return cells
+}
 
+// Extend only the live movement grid. Keep the recorded district intact, including older layouts.
+export function approachGround(world: GeneratedWorld, site: WorldSite, arena: BattleGround): BattleGround {
+  const width = arena.width + 2 * pursuitRadius, height = arena.height + 2 * pursuitRadius
+  const bounds = { width, height }
+  const districts = world.sites.filter(other => Math.abs(other.x - site.x) < width / 2 + 900
+    && Math.abs(other.y - site.y) < height / 2 + 900).map(other => worldDistrict(world, other, false).terrain!.world!)
+  const cells = districtCells(world, site, bounds, districts.flatMap(d => d.lots), districts.flatMap(d => d.paths))
+  const original = arena.terrain
+  if (original) {
+    for (let i = 0; i < original.cells.length; i++) {
+      const { x, y } = center(arena, i)
+      cells[cellAt(bounds, x, y)] = original.cells[i]
+    }
+  }
+  const roads = roadSamples(site, bounds, world.nearbyRoads(site.x, site.y, width, height))
+  const trail = [...(original?.trail ?? []), ...roads.filter(p => Math.abs(p.x) > arena.width / 2 || Math.abs(p.y) > arena.height / 2)]
+  return { width, height, terrain: { cells, trail, paths: original?.paths } }
+}
+
+export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true): Level {
+  if (!site.id) return firstBattle(world.seed)
+  const level = defenses(site.seed, site.difficulty, site)
+  const { width, height, buildings, towers, fort, guards } = level
+  const bounds = { width, height }
+  const worldCenter = { x: site.x, y: site.y }
+  const toWorld = (p: Point) => ({ x: p.x + site.x, y: p.y + site.y })
+  const roads = world.nearbyRoads(site.x, site.y, width, height)
+  const ridges = world.ridges.filter(ridge => Math.abs(ridge.x - site.x) < width / 2 + ridge.radius + 192
+    && Math.abs(ridge.y - site.y) < height / 2 + 320 + ridge.rise / projection + ridge.depth)
+  const lots = [...buildings, ...towers].map((p, i) => ({ ...toWorld(p), radius: siteSpec(level, i).radius + 18 }))
+  for (const guard of guards) lots.push({ ...toWorld(guard), radius: 36 })
+  if (fort) lots.push({ ...toWorld(buildings[fort.keep]), radius: 194 })
+  const mainRoads = roadSamples(site, bounds, roads)
+  const junctions = mainRoads.filter(p => Math.hypot(p.x, p.y) < 330)
+  const localRoads = battleRoads(level, [], random(site.seed), junctions)
+  const paths = [...localRoads.trail, ...localRoads.paths].map(p => {
+    const a = toWorld(p)
+    return { a, b: a, radius: 6 }
+  })
+  const cells = districtCells(world, site, bounds, lots, paths)
   const margin = townReach + 256
   const towns = world.sites.filter(s => Math.abs(s.x - site.x) < width / 2 + margin && Math.abs(s.y - site.y) < height / 2 + margin)
   const water = districtWater(world.drainage, site.x, site.y, width, height)

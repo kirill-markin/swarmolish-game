@@ -1,3 +1,8 @@
+import type { createScene } from '../rendering/scene.ts'
+import { ridgeX } from '../rendering/landscape-layout.ts'
+import { landscapeY } from '../rendering/sheet.ts'
+import { unitPageWidth } from '../rendering/unit-sheet.ts'
+
 export type FieldSubject =
   | { kind: 'troop', id: number }
   | { kind: 'defender', index: number, spawnedAt?: number }
@@ -52,4 +57,37 @@ export function inspectField(x: number, y: number, frame: FieldFrame, depthMargi
     if (depth(i) > nearest && covers(instances, i, undefined)) return
   }
   return { kind: 'site', index: siteTargets[(front - siteStart) / 8] }
+}
+
+let pixelReader: OffscreenCanvasRenderingContext2D | undefined
+type Layer = Pick<ReturnType<typeof createScene>, 'pick'>
+export function inspectLayers(x: number, y: number, scene: Layer, layers: ReadonlyMap<number, Layer> | undefined) {
+  for (const [id, layer] of layers ?? []) {
+    const subject = inspect(layer, x, y)
+    if (subject) return { subject, id }
+  }
+  const subject = inspect(scene, x, y)
+  if (subject) return { subject }
+}
+
+function inspect(layer: Layer, x: number, y: number) {
+  const view = layer.pick()
+  if (!view) return
+  const { frame, depthMargin, sheet, units, mountains, guards } = view
+  const subject = inspectField(x, y, frame, depthMargin, (u, v) => {
+    const page = Math.floor(u / unitPageWidth)
+    let image = page ? units[page - 1]! : sheet
+    u -= page * unitPageWidth
+    if (!page && mountains && u >= ridgeX && u < ridgeX + mountains.width
+      && v >= landscapeY && v < landscapeY + mountains.height) {
+      image = mountains
+      u -= ridgeX
+      v -= landscapeY
+    }
+    pixelReader ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+    pixelReader.clearRect(0, 0, 1, 1)
+    pixelReader.drawImage(image, u, v, 1, 1, 0, 0, 1, 1)
+    return pixelReader.getImageData(0, 0, 1, 1).data[3] !== 0
+  })
+  return subject?.kind === 'defender' ? { ...subject, spawnedAt: guards?.[subject.index].spawnedAt } : subject
 }

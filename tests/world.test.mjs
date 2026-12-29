@@ -18,7 +18,7 @@ import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-g
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atlasWindow, battleView, constrainView, districtView, openingLimits, playScale, zoomAt } from '../src/input/atlas.ts'
+import { atlasWindow, battleView, constrainView, districtView, inBattleReach, openingLimits, playScale, zoomAt } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
@@ -27,6 +27,16 @@ import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 
 const plan = planWorld(417)
 const world = materializeWorld(plan)
+
+test('drawing scale fits neighboring towns and keeps battles active just beyond the viewport', () => {
+  const zoom = playScale(2000, 1154)
+  assert.ok(zoom <= .7 && zoom > .38)
+  const bounds = atlasWindow({ x: 0, y: 0, zoom }, { left: -1000, right: 1000, top: -577, bottom: 577 })
+  assert.ok(bounds.right > 1152)
+  assert.ok(inBattleReach({ x: 1152, y: 0 }, bounds))
+  assert.ok(inBattleReach({ x: bounds.left - 1200, y: 0 }, bounds))
+  assert.ok(!inBattleReach({ x: 0, y: bounds.bottom / projection + 2000 }, bounds))
+})
 
 test('distant Imps cross the farm boundary and damage the hut without walking through trees', () => {
   const arena = worldDistrict(world, plan.capital)

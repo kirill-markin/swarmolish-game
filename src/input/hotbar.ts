@@ -122,7 +122,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   function readiness(tool: Action) {
     if (isSpell(tool)) return spells!.spellStatus(tool, frame)
     if (tool === 'eraser' || !unitFor(army.playerRace, tool).spawnCooldownTicks) return
-    const seconds = secondsLeft((frame?.spawnReadyAt?.[tool] ?? 0) - (frame?.tick ?? 0))
+    const seconds = secondsLeft((frame?.spawnReadyAt?.[tool] ?? 0) - (frame?.summonTick ?? frame?.tick ?? 0))
     return { active: false, seconds }
   }
 

@@ -98,7 +98,7 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
     if (stats.movement.kind === 'flight') rows.push(['Position', live.airborne ? 'Airborne' : 'On the ground'])
   }
   if (base.spawnCooldownTicks) {
-    const remaining = secondsLeft((snapshot.spawnReadyAt?.[tool] ?? snapshot.tick) - snapshot.tick)
+    const remaining = secondsLeft((snapshot.spawnReadyAt?.[tool] ?? 0) - (snapshot.summonTick ?? snapshot.tick))
     rows.push(['Summon status', remaining ? `${remaining} s to ready` : 'Ready'])
   }
 

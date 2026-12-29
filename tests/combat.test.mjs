@@ -11,6 +11,7 @@ import { drawGoal, eraseGoal } from '../src/lesson.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
+import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
@@ -145,6 +146,10 @@ test('the worker pauses a live stroke, resumes the same army, delivers victory a
   const catalog = unitCatalogs.humans
   const roster = [catalog.opening.starter]
   const level = resolveBattleInput({ ...hutBattle(), playerRace: catalog.race, roster }, catalog, roster)
+  if (needsDefenses(level)) {
+    worker.postMessage({ type: 'prepare-defenses' })
+    assert.equal((await next()).type, 'defenses-ready')
+  }
   worker.postMessage({ type: 'load', sessionId: 7, level, paused: true })
   const initial = await next()
   const startingFrame = structuredClone(initial)
@@ -221,6 +226,10 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
     return result
   }
   const load = { type: 'load', site: 0, sessionId: 1, level, paused: false }
+  if (needsDefenses(level)) {
+    worker.postMessage({ type: 'prepare-defenses' })
+    assert.equal((await next()).type, 'defenses-ready')
+  }
   const opening = await frame(load)
   const far = await frame({ type: 'down', x: -370, y: 145 })
   assert.equal(far.count, 1)
@@ -346,4 +355,80 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
     fight = await tick()
   }
   assert.ok(isVictory(fight))
+})
+
+test('one world stroke fights in both towns, follows survivors, and pauses distant battles', { timeout: 5000 }, async t => {
+  const { worker, next } = simulationWorker(t)
+  const send = command => worker.postMessage(command)
+  const catalog = unitCatalogs.humans
+  const roster = [catalog.opening.starter, unit.greatsword]
+  const arena = hutBattle()
+  const west = { id: 8, x: -2200, y: 120 }
+  const east = { id: 9, x: -1100, y: 120 }
+  function entry({ id }, maxHp) {
+    const buildings = arena.buildings.map(b => ({ ...b, maxHp, garrison: undefined }))
+    const level = resolveBattleInput({ ...arena, buildings, width: 3600, height: 3600, terrain: undefined,
+      playerRace: catalog.race, roster }, catalog, roster)
+    return { id, level: { ...level, roaming: true }, captured: false }
+  }
+  async function frame(command) {
+    send(command)
+    const snapshot = await next()
+    const result = structuredClone(snapshot)
+    const buffer = snapshot.data.buffer, others = snapshot.neighbors.map(({ frame }) => frame.data.buffer)
+    worker.postMessage({ type: 'recycle', buffer, others }, [buffer, ...others])
+    return result
+  }
+  const region = { type: 'region', sessionId: 3, sites: [west, east], add: [entry(west, 40), entry(east, 5000)] }
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  await frame(region)
+  send({ type: 'select', tool: unit.greatsword })
+  const first = await frame({ type: 'down', x: west.x + 95, y: west.y })
+  assert.equal(first.count, 1)
+  const cooling = await frame({ type: 'down', x: east.x - 95, y: east.y })
+  assert.equal(cooling.neighbors[0].frame.count, 0)
+  send({ type: 'select', tool: roster[0] })
+  await frame({ type: 'down', x: west.x + 50, y: west.y + 45 })
+  send({ type: 'up', x: east.x - 50, y: east.y + 45 })
+  const tick = () => frame({ type: 'tick' })
+  const line = await tick()
+  const other = line.neighbors[0].frame
+  assert.ok(line.count > 30 && other.count > 30)
+  assert.equal(other.tick, line.tick)
+  const alone = await frame({ ...region, sites: [west], add: [] })
+  assert.deepEqual(alone.neighbors, [])
+  await tick()
+  const back = await frame({ ...region, sites: [east, west], add: [] })
+  assert.equal(back.tick, other.tick)
+  assert.deepEqual(back.data, other.data)
+  assert.equal(back.neighbors[0].frame.tick, line.tick + 1)
+  send({ type: 'pause' })
+  send({ type: 'tick' })
+  const paused = await frame({ type: 'pause', request: 1 })
+  assert.equal(paused.tick, back.tick)
+  assert.equal(paused.neighbors[0].frame.tick, back.neighbors[0].frame.tick)
+  send({ type: 'resume' })
+  let fight = back
+  while (!fight.captures && fight.tick < 150) fight = await tick()
+  assert.deepEqual(fight.captures, [west.id])
+  assert.ok(fight.hp[0] < 5000)
+  assert.equal(fight.neighbors[0].frame.hp[0], 0)
+  assert.equal(fight.neighbors[0].frame.count, 0)
+  assert.equal(fight.count, line.count + other.count)
+  assert.equal(fight.checkpoint, east.id)
+  assert.ok(fight.data.some((x, i) => i % stride === 0 && x < -900))
+  assert.equal((await tick()).captures, undefined)
+
+  const a = { ...west, id: 10 }, b = { ...east, id: 11 }
+  await frame({ ...region, sites: [a, b], add: [entry(a, 1), entry(b, 1)] })
+  for (const site of [a, b]) {
+    const point = { x: site.x + 55, y: site.y }
+    await frame({ type: 'down', ...point })
+    send({ type: 'up', ...point })
+  }
+  let both = await tick()
+  while (!both.captures && both.tick < 80) both = await tick()
+  assert.deepEqual(both.captures, [a.id, b.id])
+  assert.equal((await tick()).captures, undefined)
 })

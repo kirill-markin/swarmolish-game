@@ -187,6 +187,11 @@ export type ImpactCounts = {
 export type Tool = UnitSlot | 'eraser'
 export type InspectedTroop = Readonly<{ tool: UnitSlot, hp: number, airborne: boolean }>
 export type GameSnapshot = Snapshot & {
+  district?: number
+  neighbors?: { id: number, frame: GameSnapshot }[]
+  captures?: number[]
+  checkpoint?: number
+  summonTick?: number
   sessionId: number
   pauseRequest?: number
   erasedByBrush: number

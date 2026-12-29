@@ -1,19 +1,7 @@
-import type { Race } from './content/races.ts'
-import { unitFor } from './content/units.ts'
 import { drawGoal, eraseGoal } from './lesson.ts'
-import { isClearing } from './simulation/worker-protocol.ts'
 import type { Lesson } from './onboarding.ts'
-import type { Rewards } from './progression.ts'
 import type { Badge } from './rendering/sheet.ts'
-import { towerSpec, type GameSnapshot, type Level } from './world.ts'
-
-export function needsBattleUi(level: Level, faction: Race, rewards: Rewards): boolean {
-  return rewards.some(({ kind }) => kind === 'spell')
-    || Boolean(level.fort) || (level.guards.length > 0 && !isClearing(level))
-    || level.towers.some(tower => towerSpec(level.race, tower).countsAs !== 'house')
-    || (level.number === 6 && level.buildings.length > 0 && rewards.some(reward =>
-      reward.kind === 'unit' && (['engineer', 'ranged'].includes(unitFor(faction, reward.troop).line))))
-}
+import type { GameSnapshot } from './world.ts'
 
 export type Hint = { action: string, detail: string, kind?: Badge }
 

@@ -165,7 +165,43 @@ h2 { font-size: 56px; }
   grid-template-columns: repeat(2, 1fr);
   gap: 16px;
 }
-.save-status[data-state="saved"] { color: #79ffca; }
+#notification {
+  --notice-top: max(var(--map-edge), env(safe-area-inset-top));
+  position: fixed;
+  inset: var(--notice-top) 0 auto;
+  z-index: 5;
+  margin: 0 auto;
+  padding: 10px 38px 10px 16px;
+  width: fit-content;
+  max-width: min(460px, 100vw - 28px);
+  min-height: 44px;
+  text-align: center;
+  font-size: clamp(20px, 2vw, 25px);
+  line-height: 1;
+  color: #ff8872;
+}
+#notification[hidden] { display: none; }
+#notification button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 34px;
+  height: 34px;
+  background: transparent;
+  border: none;
+  color: #e7bd82;
+  font-size: 28px;
+  text-shadow: inherit;
+}
+#notification button:is(:hover, :focus-visible) { color: #fff3ce; background: #553b40; }
+@media (min-width: 701px) {
+  body > #notification { max-width: min(460px, 100vw - 470px); }
+}
+@media (max-width: 700px) {
+  body:has(#campaign:not([hidden])) > #notification {
+    --notice-top: calc(var(--map-edge) + var(--gear-size) + 12px);
+  }
+}
 .save-status[data-state="error"] { color: #ffb1a4; }
 body:has(dialog[open]) > #save-status { display: none; }
 #save-status {
@@ -440,7 +476,7 @@ body { --map-edge: clamp(12px, 2vw, 26px); }
   #campaign.conquest { animation: unfurl .25s backwards; }
 }
 @keyframes unfurl { from { opacity: 0; pointer-events: none; } }
-header > :is(.kingdom, #mission), #upgrades { display: none; }
+header > .kingdom, #upgrades { display: none; }
 body:has(#campaign:not([hidden])) header {
   z-index: 3;
   inset: var(--map-edge) var(--map-edge) auto;
@@ -450,7 +486,7 @@ body:has(#campaign:not([hidden])) header {
   line-height: 1;
 }
 body:has(#campaign:not([hidden])) header > h1 { display: none; }
-body:has(#campaign:not([hidden])) header :is(.kingdom, #mission, #upgrades) { display: flex; }
+body:has(#campaign:not([hidden])) header :is(.kingdom, #upgrades) { display: flex; }
 body:has(#campaign:not([hidden])) .game-actions { margin-left: auto; }
 body:has(#campaign:not([hidden])) #save-status {
   top: auto;
@@ -459,15 +495,6 @@ body:has(#campaign:not([hidden])) #save-status {
 .kingdom { gap: 12px; padding: 8px 16px; margin-right: auto; }
 .kingdom svg { width: 1.4em; }
 #territory { color: #79ffca; margin-top: 3px; min-height: 1lh; }
-#mission {
-  padding: 10px 18px;
-  width: max-content;
-  max-width: calc(100vw - 28px);
-  justify-content: center;
-  text-align: center;
-  font-size: .9em;
-  pointer-events: none;
-}
 #upgrades { padding: 0 14px; gap: 9px; }
 #upgrades svg { width: 1em; }
 #points {
@@ -477,16 +504,9 @@ body:has(#campaign:not([hidden])) #save-status {
   text-shadow: none;
   color: #322335;
 }
-#mission:empty { visibility: hidden; }
 @media (max-width: 850px) {
   .kingdom { gap: 6px; padding: 6px 9px; }
   #upgrades { gap: 6px; padding: 0 8px; }
-}
-@media (max-width: 1000px) {
-  #mission { position: absolute; top: calc(100% + 10px); left: 50%; translate: -50% 0; }
-}
-@media (max-height: 440px) {
-  #mission { font-size: 16px; padding: 8px; }
 }
 
 #army-picker, #handbook {
@@ -506,7 +526,7 @@ body:has(#campaign:not([hidden])) #save-status {
   line-height: 1;
 }
 #army-picker {
-  --picker-top: clamp(10px, 6dvh, 68px);
+  --picker-top: calc(var(--gear-size) + var(--map-edge) + 10px);
   inset-block: var(--picker-top) auto;
   margin-block: 0;
   max-height: calc(100dvh - var(--picker-top) - var(--bar-bottom) - var(--rows) - 22px);
@@ -516,7 +536,7 @@ body:has(#campaign:not([hidden])) #save-status {
 #army-picker #brush-controls { display: none; }
 body:has(#army-picker[open]) #hint { visibility: hidden; }
 @media (max-width: 760px) {
-  #army-picker { --picker-top: calc(var(--gear-size) + var(--map-edge) + 10px); padding: 10px 12px; }
+  #army-picker { padding: 10px 12px; }
 }
 @media (max-height: 410px) {
   #army-picker { padding-block: 8px; }

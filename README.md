@@ -60,12 +60,12 @@ Your campaign is saved in this browser. Wait for **Campaign saved** before reloa
 | --- | --- |
 | Summon troops | Draw with one finger or the left mouse button. Hold to summon as space and cooldowns allow. |
 | Replace friendly troops | Click or drag over your troops with another unit. A larger unit replaces everyone it overlaps. If any of them match the brush, everyone stays. |
-| Switch tools | Tap a slot or press `1`–`9`, `0`, `Q` or `E`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |
+| Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |
 | Open Army & Skills | Tap **Army & Skills** or press `B` to pause, choose any unlocked troop or active skill, and view passive bonuses. |
-| Cast a learned spell | Tap the spell or press its assigned key. Spells prefer `Q` and `E` when you learn them. Casting keeps your brush selected. |
+| Cast a learned spell | Tap the spell or press its assigned key. New spells prefer free letter keys, starting with `Q` and `E`. Casting keeps your brush selected. |
 | Inspect a matchup | Use **i** on the selected tool, a troop or an active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier or building. The handbook pauses the battle and shows stats and tactics. |
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
-| Change shortcuts | Drag an icon from **Army & Skills** onto either row. Drag between slots to swap, or off the bar to clear a slot, even in battle. The campaign saves your layout. |
+| Change shortcuts | Drag an icon from **Army & Skills** onto any shortcut. The WASD arrows show camera movement and cannot hold tools. Drag between slots to swap, or off the bar to clear a slot, even in battle. The campaign saves your layout. |
 | Explore the world | Zoom with the wheel, pinch or +/−. Use **Home** to return to the opening location or latest capture. |
 | Pan | Use WASD, arrow keys, screen edges or a middle-button drag. On touchscreens, drag with two fingers. At distant zoom, you can also drag with one finger or the left mouse button. |
 | Open the game menu | Click the gear or press `Esc`. The menu pauses combat and shows local stats near a settlement. |

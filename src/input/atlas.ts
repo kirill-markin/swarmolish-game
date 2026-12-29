@@ -107,6 +107,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   onInput: (action: 'zoom' | 'pan') => void) {
   const center = { x: 0, y: 0 }
   const keys = new Set<string>()
+  const panKeys = document.querySelectorAll<HTMLElement>('[data-pan]')
+  function showPanKeys() {
+    for (const key of panKeys) key.classList.toggle('held', keys.has(key.dataset.pan!))
+  }
   const homeButton = document.querySelector<HTMLButtonElement>('#home')!
   const closer = document.querySelector<HTMLButtonElement>('#closer')!
   const farther = document.querySelector<HTMLButtonElement>('#farther')!
@@ -192,6 +196,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   function clearMotion() {
     keys.clear()
+    showPanKeys()
     edgeX = edgeY = vx = vy = last = 0
     target = view.zoom
     flight = undefined
@@ -375,6 +380,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       anchor = center
       if (!e.repeat) {
         keys.add(key)
+        showPanKeys()
         onInput('pan')
       }
       schedule()
@@ -386,7 +392,9 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     else return
     e.preventDefault()
   })
-  window.addEventListener('keyup', e => keys.delete(e.code))
+  window.addEventListener('keyup', e => {
+    if (keys.delete(e.code)) showPanKeys()
+  })
   window.addEventListener('resize', schedule)
   return { jump, fly, wheel, setControls }
 }

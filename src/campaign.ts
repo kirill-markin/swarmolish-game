@@ -6,7 +6,7 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import { worldHeight, worldWidth } from './generation/world-grid.ts'
-import { atlasWindow, battleView, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, playScale, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atlasWindow, battleView, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, playScale, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { atlasTileLevel, districtStep } from './rendering/atlas-tiles.ts'
 import { marker } from './rendering/atlas-settlements.ts'
@@ -313,6 +313,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       if (changed && !campaign.hidden) draw(view)
       if (!next.zoom && active && view.zoom < playScale(innerWidth, innerHeight)) camera.jump(focus(active))
     },
+    get zoomProgress() { return zoomOutProgress(view.zoom, limits()) },
     get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach || strays.troops.length > 0) },
     get approachColumns() {
       if (!outer) return

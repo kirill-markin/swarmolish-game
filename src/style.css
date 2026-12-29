@@ -1,3 +1,5 @@
+@import './lesson.css';
+
 @font-face {
   font-family: 'Jersey 10';
   font-display: block;
@@ -92,29 +94,6 @@ dialog::backdrop { background: #171326a8; }
 @media (prefers-reduced-motion: no-preference) {
   #hint { transition: opacity .24s, scale .28s cubic-bezier(.22, .9, .3, 1); }
   #hint.folded { scale: 1 .05; }
-}
-#demo { position: relative; flex: none; }
-#demo div { display: none; }
-#demo img { display: block; width: 1.1em; aspect-ratio: 1; }
-#hint:has(#signal:not([hidden])) #demo { display: none; }
-.lesson #demo div { display: flex; width: calc(1.3em + 4 * .75em); height: 1.3em; }
-#demo canvas { width: 1.3em; }
-#demo canvas + canvas { margin-left: -.55em; }
-.lesson #demo img { position: absolute; left: .4em; top: .55em; transform: translateX(3em); }
-@media (prefers-reduced-motion: no-preference) {
-  .lesson #demo canvas { opacity: 0; animation: muster 2.4s infinite; }
-  .lesson #demo img { animation: sweep 2.4s linear infinite; }
-  /* Wait on the first frame for the soldiers, who arrive with JavaScript, so each one appears under the wand. */
-  .lesson #demo div:empty + img { animation-play-state: paused; }
-}
-@keyframes muster {
-  0%, 58% { opacity: 1; }
-  59%, 100% { opacity: 0; }
-}
-@keyframes sweep {
-  from { transform: none; }
-  42%, 60% { transform: translateX(3em); opacity: 1; }
-  70%, to { transform: translateX(3em); opacity: 0; }
 }
 #signal { width: 1.4em; flex: none; }
 #objective { margin-top: 2px; }
@@ -551,7 +530,6 @@ body:has(#army-picker[open]) #hint { visibility: hidden; }
 
 #hint.onboarding { z-index: 3; }
 body:has(#hint:not([hidden], .playing)) > #save-status { inset-block: calc(var(--map-edge) + var(--gear-size) + 60px) auto; }
-#hint.onboarding:not(.lesson) #demo { display: none; }
 :is(#brush-slots, #army-list) [aria-disabled="true"] { opacity: .48; }
 @media (max-width: 1120px) {
   :is(#training, #handbook)[open] {

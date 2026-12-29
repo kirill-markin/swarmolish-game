@@ -38,9 +38,11 @@
       <div class="game-actions">
         <button id="upgrades" class="panel" aria-haspopup="dialog" aria-controls="training">
           <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path fill="#bb7841" d="M9 5h2v3h6v5h-2v-3h-4v3H9v-3H5v3H3V8h6z"/>
-            <path fill="#ffda75" d="M7 0h6v6H7zM1 12h6v6H1zm12 0h6v6h-6z"/>
-            <path fill="#73ffdb" d="M8 12h4v6H8z"/>
+            <g id="upgrade-icon">
+              <path fill="#bb7841" d="M9 5h2v3h6v5h-2v-3h-4v3H9v-3H5v3H3V8h6z"/>
+              <path fill="#ffda75" d="M7 0h6v6H7zM1 12h6v6H1zm12 0h6v6h-6z"/>
+              <path fill="#73ffdb" d="M8 12h4v6H8z"/>
+            </g>
           </svg>
           Upgrades <span id="points"></span>
         </button>
@@ -118,15 +120,28 @@
       <p id="handbook-status" role="status"></p>
       <div id="handbook-entry" role="region" aria-label="Entry details"></div>
     </dialog>
-    <div id="hint" class="panel" hidden>
-      <div id="demo" aria-hidden="true">
-        <div></div>
-        <img src="/src/input/wand.svg" alt="">
-      </div>
+    <div id="hint" class="panel" data-demo="draw" hidden>
+      <svg id="lesson-check" viewBox="0 0 16 16" aria-hidden="true">
+        <path fill="#73ffbb" d="M2 7h2v2h2v1h1V8h2V6h2V4h3v3h-2v2h-2v2H8v2H5v-1H4v-1H2z"/>
+      </svg>
       <canvas id="signal" width="20" height="20" aria-hidden="true" hidden></canvas>
       <div>
         <span id="action">Draw a line of soldiers</span>
         <small id="objective"></small>
+      </div>
+      <div id="demo">
+        <div id="soldiers"></div>
+        <img src="/src/input/wand.svg" alt="">
+        <svg id="flag" aria-hidden="true" viewBox="0 0 16 20">
+          <path fill="#d99c57" d="M2 1h2v16h3v2H0v-2h2z"/>
+          <path fill="currentColor" d="M4 2h10v2h-2v2h-2v2h2v2h2v1H4z"/>
+        </svg>
+        <div id="zoom-key" aria-hidden="true"></div>
+        <div id="move-keys" aria-hidden="true"><span>W</span><span>A</span><span>S</span><span>D</span></div>
+        <div id="fingers"></div>
+        <svg id="buy-demo" aria-hidden="true" viewBox="0 0 20 20"><use href="#upgrade-icon"/></svg>
+        <div id="recruits"></div>
+        <progress id="zoom-progress" aria-label="Zoom out to world overview" value="0"></progress>
       </div>
     </div>
     <section id="campaign" aria-label="World map" hidden></section>
@@ -144,7 +159,6 @@
         const lesson = !nextScreen || nextScreen.startsWith('lesson')
         const hint = document.querySelector('#hint')
         hint.hidden = !lesson
-        hint.classList.toggle('lesson', lesson)
       }
     </script>
     <dialog id="training" aria-labelledby="upgrade-title" closedby="any">

@@ -350,7 +350,6 @@ function layer(shared: ReturnType<typeof renderer>) {
   let sites: Site[] = []
   let towers: Site[] = []
   let defenders: Defender[] = []
-  let victoryAt: number | undefined
   let minimumFill = 1
   let sessionId: number | undefined
   let lastHp: readonly number[] = []
@@ -631,7 +630,7 @@ function layer(shared: ReturnType<typeof renderer>) {
     const snap = (value: number) => Math.round(value * density) / density
     sheet = shared.sheet
     const { data, count, hp, guards, deaths, erasures } = now
-    const victory = isVictory(now)
+    const combat = idleSince === undefined && !isVictory(now)
     if (sessionId !== now.sessionId) {
       sessionId = now.sessionId
       fallen.length = breaches.length = 0
@@ -642,13 +641,10 @@ function layer(shared: ReturnType<typeof renderer>) {
         chippedAt[index] = -Infinity
         barUntil[index] = 0
       }
-      victoryAt = undefined
     }
-    if (victory) victoryAt ??= time
-    const stoppedAt = idleSince ?? victoryAt
-    const extraTicks = stoppedAt === undefined ? 0 : Math.max(0, time - stoppedAt) / stepMs
+    const extraTicks = idleSince === undefined ? 0 : Math.max(0, time - idleSince) / stepMs
     const idleTicks = Math.floor(extraTicks)
-    const demolitionTime = now.tick * stepMs + (victoryAt === undefined ? 0 : time - victoryAt)
+    const demolitionTime = now.tick * stepMs
     const shots = now.arrows.length + now.bolts.length + now.shells.length
     const fatalities = deaths.length / deathStride
     const bodies = count + guards.length + fatalities + erasures.length
@@ -843,7 +839,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       actor(x - 16, y - 23 - elevation, u, vanishRow(frame), tile, tile, y)
     }
     for (let i = 0; i < deaths.length; i += deathStride) {
-      const age = now.tick - deaths[i + 3] + (stoppedAt !== undefined ? extraTicks : alpha)
+      const age = now.tick - deaths[i + 3] + (idleSince !== undefined ? extraTicks : alpha)
       if (age >= deathTicks) continue
       const frame = Math.floor(age * deathFrames / deathTicks)
       const enemy = deaths[i + 2] === faction.enemy
@@ -885,7 +881,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       const { id, race, powers, movement, faction: team } = creature
       const power = powers[current.powerIndex ?? 0]
       const elevation = unitElevation(movement, current.airborne)
-      if (stoppedAt === undefined && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, y, team, powers.length > 1)
+      if (combat && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, y, team, powers.length > 1)
       const d = direction(current.facing)
       const art = creature.art ?? unitFor(race, id).art
       const frame = unitAnimationFrame(art, idleSince === undefined ? current
@@ -910,12 +906,12 @@ function layer(shared: ReturnType<typeof renderer>) {
       const elevation = unitElevation(spec?.movement, airborne?.has(i))
       const swing = data[i + 4]
       const mixed = !!spec && spec.powers.length > 1
-      if (stoppedAt === undefined && power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, y, team, mixed)
+      if (combat && power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, y, team, mixed)
       const d = direction(angle)
       const art = spec?.art ?? unitFor(race, id).art
       const armored = isArmoredArt(art)
       const phase = data[i + 3]
-      const frame = stoppedAt !== undefined
+      const frame = idleSince !== undefined
         ? unitAnimationFrame(art, { x: data[i], y: data[i + 1], attackTick: -1, runPhase: -1, idleTicks }, power, now.tick + idleTicks)
         : swing < -1 ? now.tick % 4 + (armored ? 2 : 0)
         : unitAnimationFrame(art, { x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power, now.tick)
@@ -930,7 +926,7 @@ function layer(shared: ReturnType<typeof renderer>) {
         impact.v, impact.size, impact.size, y, hit.flash)
     }
     for (const shot of now.arrows) {
-      if (stoppedAt !== undefined) break
+      if (!combat) break
       const t = 1 - (shot.impact - now.tick - alpha) / (shot.flightTicks ?? archer.attacks[0].flightTicks)
       const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
       const arc = Math.min(60, Math.hypot(dx, dy))
@@ -951,7 +947,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       }
     }
     for (const shot of now.bolts) {
-      if (stoppedAt !== undefined) break
+      if (!combat) break
       const t = 1 - (shot.impact - now.tick - alpha) / bolt.flightTicks
       const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
       const x = view.cx + shot.x + dx * t
@@ -966,7 +962,7 @@ function layer(shared: ReturnType<typeof renderer>) {
         size, size, groundY, faction.enemy)
     }
     for (const shot of now.shells) {
-      if (stoppedAt !== undefined) break
+      if (!combat) break
       const origin = towers[shot.tower]
       const x = Math.round(view.cx + shot.x), y = Math.round(view.cy + shot.y * projection)
       const age = now.tick - shot.impact
@@ -1080,7 +1076,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       }
     }
     for (const shot of now.shells) {
-      if (stoppedAt !== undefined) break
+      if (!combat) break
       const x = Math.round(view.cx + shot.x), y = Math.round(view.cy + shot.y * projection)
       const age = now.tick - shot.impact
       const frame = ringFrame(age + bombard.flightTicks, { impactTick: bombard.flightTicks })
@@ -1114,7 +1110,7 @@ function layer(shared: ReturnType<typeof renderer>) {
         sprite(guard.x - guardBar.width / 2 - 13 - pulse.size / 2, guard.barTop - 9, u, abilityY + v, pulse.size, pulse.size)
       }
     }
-    if (numbers && idleSince === undefined) drawDamageNumbers(view, now.damage, now.tick + (victory ? extraTicks : alpha), reducedMotion.matches, sprite)
+    if (numbers && idleSince === undefined) drawDamageNumbers(view, now.damage, now.tick + alpha, reducedMotion.matches, sprite)
 
     gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(shadowStart, used), gl.STREAM_DRAW)
     gl.enable(gl.DEPTH_TEST)

@@ -170,9 +170,11 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     expanded = false
     for (const { id, battle } of active) {
       const wasCleared = battle.cleared
-      battle.advance()
+      battle.advanceMilitary()
       if (!wasCleared && battle.cleared) won.add(id)
     }
+    // Finish movement everywhere before residents check nearby armies for safe repairs.
+    for (const { battle } of active) battle.advanceCivilians()
     if (active.length < 2 || active.every(d => d.battle.cleared)) return
     const idle = idleTargets()
     for (const source of active) {

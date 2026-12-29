@@ -58,10 +58,11 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return sites.reachableApproach(x, y, goal, size, range)
   }
 
-  function invalidate() {
+  function invalidate(building?: number) {
     nav.clearLandings()
     sites.invalidate()
-    siege?.invalidate()
+    if (building === undefined) siege?.invalidate()
+    else siege?.demolish(buildings[building], level.sites[building].radius)
   }
 
   function mixedApproach(x: number, y: number, goal: Point, size: number, action: ActionRoute) {
@@ -506,6 +507,26 @@ function createSiege(
     return points[i]
   }
 
+  function demolish(site: Point, radius: number) {
+    // Routes may change everywhere, but only cells and edges touching the footprint can open.
+    for (const [size, field] of lanes.fields) {
+      field.routes.clear()
+      const reach = radius + size + cell
+      const left = coordinate(site.x - center.x - reach), right = coordinate(site.x - center.x + reach)
+      const top = coordinate(site.y - center.y - reach), bottom = coordinate(site.y - center.y + reach)
+      for (let row = top; row <= bottom; row++) {
+        const first = row * width + left, end = row * width + right + 1
+        field.edges.fill(0, first * directions.length, end * directions.length)
+        for (let i = first; i < end; i++) {
+          const { x, y } = points[i]
+          if (field.terrain[i] === -2 && !lanes.blocked(x, y, size) && !obstruction(level, x, y, size)) field.terrain[i] = -1
+        }
+      }
+    }
+    assaults.clear()
+    passages.clear()
+  }
+
   function invalidate() {
     walls.fields.clear()
     lanes.fields.clear()
@@ -514,5 +535,5 @@ function createSiege(
     exterior.invalidate()
   }
 
-  return { sectionAhead, wallApproach, approach, mixedApproach, invalidate }
+  return { sectionAhead, wallApproach, approach, mixedApproach, demolish, invalidate }
 }

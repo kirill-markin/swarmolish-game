@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { on } from 'node:events'
+import { on, once } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { createMix, listener } from '../src/audio.ts'
@@ -27,6 +27,7 @@ import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame } from '../src/rendering/unit-sheet.ts'
+import { createStrays } from '../src/rendering/strays.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
 import { nextActivity } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -387,6 +388,35 @@ test('a neighboring army stops repairs and displaces residents in a town with no
   assert.ok(city.snapshot().hp[0] > before.hp[0])
 })
 
+test('repairs see a neighboring attacker cross the safety radius on the same tick in either district order', () => {
+  const town = { ...walledTown(), fort: undefined, cityWall: undefined }
+  town.terrain = streetTerrain(town, [[-20, 35, 20, 35]])
+  const neighbor = { ...town, height: 1200, terrain: undefined }
+  const home = { id: 1, x: 0, y: 0 }, south = { id: 2, x: 0, y: 450 }
+  for (const sites of [[home, south], [south, home]]) {
+    const encounters = new Map()
+    const region = defenses.battleRegion(encounters, ({ level }) => createHorde(level, 1),
+      { tick: 0, changes: new Map(), ready: {} })
+    const city = region.update({ sites: [home], sessionId: 1, add: [{ id: home.id, level: town }] })
+    const point = { x: 0, y: -40 }
+    assert.ok(city.spawn(point))
+    for (let i = 0; i < 30; i++) region.advance()
+    city.erase(point)
+    for (let i = 30; i < 59; i++) region.advance()
+    const before = city.snapshot()
+    assert.ok(before.civilians.some(p => p.activity === 'repair'))
+    region.update({ sites, sessionId: 1, add: [{ id: south.id, level: neighbor }] })
+    const other = encounters.get(south.id)
+    // The hut, safety margin and Imp radius total 86.5 units.
+    assert.ok(other.arrive(0, -south.y - 87, { slot: unit.worker, flying: false }))
+    region.advance()
+    const after = city.snapshot()
+    const y = after.count ? after.data[1] : other.snapshot().data[1] + south.y
+    assert.ok(Math.abs(y) < 86.5)
+    assert.equal(after.hp[0], before.hp[0])
+  }
+})
+
 test('a civilian clears the threshold before closure and workers repair only safe, reachable surviving sections', () => {
   const town = walledTown()
   const cityWall = { ...town.cityWall, gateMaxHp: 8 }
@@ -695,7 +725,7 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   const level = barracks()
   level.guards.push({ creature: settlementUnit('humans', unit.worker), x: 250, y: 0 })
   const input = resolveBattleInput(level, unitCatalogs.humans, [unit.worker, unit.infantry])
-  const summons = { tick: 0, changes: new Map(), ready: {} }
+  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {} }
   const encounters = new Map()
   const region = defenses.battleRegion(encounters, () => createBattleHorde(input, 1, defenses, summons), summons)
   const site = { id: 1, x: 0, y: 0 }
@@ -962,6 +992,69 @@ function simulationWorker(t) {
   }
   return { worker, next, recycle }
 }
+
+test('erasing a pending legendary summon releases only its reservation before the delayed reply', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const catalog = unitCatalogs.demons
+  const roster = [catalog.opening.starter, unit.legendary]
+  const level = resolveBattleInput({ ...hutBattle(), playerRace: catalog.race, roster }, catalog, roster)
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  worker.postMessage({ type: 'load', site: 0, sessionId: 1, level, paused: false })
+  recycle(await next())
+  worker.postMessage({ type: 'select', tool: unit.legendary })
+  async function tryDistrict() {
+    worker.postMessage({ type: 'down', x: -180, y: 48 })
+    worker.postMessage({ type: 'stop' })
+    const frame = await next()
+    recycle(frame)
+    assert.equal(frame.count, 0)
+    return frame.spawnReadyAt[unit.legendary]
+  }
+
+  let delayed
+  const strays = createStrays(assert.fail, () => false, command => {
+    if (command.type !== 'summon') return worker.postMessage(command)
+    const { port1, port2 } = new MessageChannel()
+    worker.postMessage({ ...command, reply: port2 }, [port2])
+    t.after(() => command.reply.close())
+    delayed.resolve({ reply: command.reply, result: once(port1, 'message') })
+  }, () => {})
+  strays.equip(catalog.race)
+  strays.connect({ openGround: async () => true })
+  function tap(x, tool) {
+    for (const type of ['down', 'up']) strays.sample({ type, x, y: 0 }, tool)
+  }
+  async function reserve(x, expected) {
+    delayed = Promise.withResolvers()
+    tap(x, unit.legendary)
+    const { reply, result } = await delayed.promise
+    const [ready] = await result
+    assert.equal(ready, expected)
+    return async () => {
+      reply.postMessage(ready)
+      await once(reply, 'close')
+    }
+  }
+
+  const original = await reserve(2000, true)
+  const competing = await reserve(2100, false)
+  tap(2100, 'eraser')
+  assert.equal(await tryDistrict(), undefined)
+  tap(2000, 'eraser')
+  const retry = await reserve(2000, true)
+  worker.postMessage({ type: 'tick' })
+  recycle(await next())
+  await retry()
+  assert.equal(strays.troops.length, 1)
+  await original()
+  await competing()
+  tap(2000, 'eraser')
+  const cooldown = catalog.bySlot.get(unit.legendary).spawnCooldownTicks
+  assert.equal(await tryDistrict(), 1 + cooldown)
+  assert.equal(strays.troops.length, 1)
+  assert.ok(strays.troops[0].erased !== undefined)
+})
 
 test('the worker pauses a live stroke, resumes the same army, delivers victory and resets on replay', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)

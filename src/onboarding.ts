@@ -1,12 +1,13 @@
 import type { CampaignProgress } from './campaign-codec.ts'
 import { openingMilestones } from './progression.ts'
 
-export const lessons = ['draw', 'capture', 'zoom', 'pan', 'upgrade', 'switch'] as const
+export const lessons = ['draw', 'erase', 'capture', 'zoom', 'pan', 'upgrade', 'switch'] as const
 export type Lesson = typeof lessons[number]
 export type Onboardings = Readonly<Record<Lesson, boolean>>
 
 export function restoreOnboardings(progress: CampaignProgress): Onboardings {
   return {
+    erase: true,
     capture: !progress.owned.length,
     zoom: true,
     pan: true,
@@ -21,10 +22,13 @@ export function saveOnboardings({ draw, ...onboardings }: Onboardings) {
   return { lineDrawn: !draw, onboardings }
 }
 
-export function onboardingControls(pending: Onboardings, captures: number, points: number) {
+export function onboardingControls(pending: Onboardings, captures: number, points: number, eraserReady: boolean) {
+  if (!pending.draw && pending.erase && eraserReady) {
+    return { step: 'erase' as const, zoom: false, pan: false, upgrade: false, switch: false, spawn: false }
+  }
   // A replayed capture needs troops. Finish the purchase first if spawning is locked.
   const spawn = !captures || !pending.upgrade || !points
-  const step = lessons.find(key => pending[key] && (key !== 'capture' || spawn))
+  const step = lessons.find(key => key !== 'erase' && pending[key] && (key !== 'capture' || spawn))
   const available = (key: Lesson) => !pending[key] || step === key
   // Replaying capture in an existing kingdom requires travelling to a new settlement.
   const travelling = step === 'capture' && captures > 0

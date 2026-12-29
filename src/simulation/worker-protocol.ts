@@ -15,14 +15,15 @@ export type Region = {
 export type IdleTroop = Point & { id: number, slot: Exclude<Tool, 'eraser'> }
 
 export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
-  | { type: 'stop' | 'suppress-hold' | 'resume' | 'prepare-defenses' | 'zoom-out' }
+  | { type: 'stop' | 'suppress-hold' | 'prepare-defenses' | 'zoom-out' }
+  | { type: 'resume', preserveErasures?: boolean }
   | { type: 'settle', site: number }
   | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }
   | { type: 'summon', slot: Exclude<Tool, 'eraser'>, request: number, reply: MessagePort }
   | { type: 'finish-summon', slot: Exclude<Tool, 'eraser'>, request: number, ticks?: number }
   | { type: 'pause', request?: number, troop?: number, district?: number }
-  | { type: 'recycle', buffer: ArrayBuffer, others?: ArrayBuffer[] }
+  | { type: 'recycle', buffer?: ArrayBuffer, others?: ArrayBuffer[] }
   | { type: 'expand', field: BattleGround }
   | { type: 'load' | 'restart', sessionId: number, level: BattleInput, paused: boolean, site?: number, captured?: boolean }
 

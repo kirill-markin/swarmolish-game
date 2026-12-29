@@ -11,7 +11,8 @@ export const fallenFrame = troopFrames
 export const seatedFrame = 11
 export const lyingFrame = fallenFrame + 1
 export const unitFrames = lyingFrame + 1
-export type FieldArt = UnitArt | 'civilian'
+export const fieldArt = [...unitArt, 'civilian'] as const
+export type FieldArt = typeof fieldArt[number]
 export type UnitFrame = Readonly<{ u: number, v: number, width: number, height: number, left: number, feet: number }>
 type UnitSize = Pick<UnitFrame, 'width' | 'height' | 'feet'>
 type Rect = Pick<UnitFrame, 'u' | 'v' | 'width' | 'height'>
@@ -66,8 +67,7 @@ function packFrames(art: FieldArt): UnitFrame {
   return { ...size, u, v, left: size.width / 2 }
 }
 
-for (const art of unitArt) animated.set(art, packFrames(art))
-animated.set('civilian', packFrames('civilian'))
+for (const art of fieldArt) animated.set(art, packFrames(art))
 export const unitPageHeight = Math.max(...blocks.map(({ v, height }) => v + height))
 
 export function unitAttackFrame(power: Power, tick: number) {

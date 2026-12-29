@@ -6,7 +6,7 @@ import { resolveBattleInput } from './simulation/battle-input.ts'
 import type { GameCommand, Region } from './simulation/worker-protocol.ts'
 import { unitCatalogs } from './content/units.ts'
 import type { armyFor } from './progression.ts'
-import { projection, pursuitRadius, type Brush, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { isVictory, projection, pursuitRadius, type Brush, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 type Scene = ReturnType<typeof createScene>
 type District = { site: Location, level: Level, ground: Level, scenery: ImageBitmap }
@@ -303,13 +303,7 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
     schedule()
   }
 
-  function receive(data: GameSnapshot, saved: number | undefined) {
-    if (data.district !== undefined && data.summonTick !== undefined && data.summonTick >= checkIdleAt) {
-      checkIdleAt = data.summonTick + 15
-      const enemies = active.filter(d => !owned.has(d.site.id))
-      if (enemies.length) strays.regroup(({ x, y }, margin) => enemies.some(({ site, ground }) =>
-        Math.abs(site.x - x) <= ground.width / 2 + margin && Math.abs(site.y - y) <= ground.height / 2 + margin))
-    }
+  function record(data: GameSnapshot, saved: number | undefined) {
     let id = data.checkpoint
     if (saved !== undefined && data.captures?.includes(saved) && (id === undefined || data.captures.includes(id))) {
       id = active.find(({ site }) => !owned.has(site.id) && !data.captures!.includes(site.id)
@@ -320,6 +314,16 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
       checkpoint(target.site, target.level)
     }
     for (const captured of data.captures ?? []) capture(byId.get(captured)!)
+    if (data.district !== undefined && !owned.has(data.district) && isVictory(data)) capture(byId.get(data.district)!)
+  }
+
+  function present(data: GameSnapshot) {
+    if (data.district !== undefined && data.summonTick !== undefined && data.summonTick >= checkIdleAt) {
+      checkIdleAt = data.summonTick + 15
+      const enemies = active.filter(d => !owned.has(d.site.id))
+      if (enemies.length) strays.regroup(({ x, y }, margin) => enemies.some(({ site, ground }) =>
+        Math.abs(site.x - x) <= ground.width / 2 + margin && Math.abs(site.y - y) <= ground.height / 2 + margin))
+    }
     // Keep each previous view through the snapshot that supersedes it, including a pan out and back.
     const acknowledged = data.regionRevision
     if (acknowledged !== undefined) {
@@ -343,6 +347,6 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
     }
   }
 
-  return { move, suspend, disconnect, draw, nearest, sample, select, endStroke, cancelStroke, cancel, receive, districts, frame: districtFrame,
+  return { move, suspend, disconnect, draw, nearest, sample, select, endStroke, cancelStroke, cancel, record, present, districts, frame: districtFrame,
     get connected() { return connected || wanted.length > 0 } }
 }

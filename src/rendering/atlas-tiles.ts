@@ -3,6 +3,9 @@ import type { AtlasBounds, AtlasView } from '../input/atlas.ts'
 
 export type Tile = { left: number, top: number, size: number }
 export const atlasTileSize = 256
+const finestLevel = -10
+export const finestTileSize = atlasTileSize * 2 ** finestLevel
+export const lastDepthSize = atlasTileSize / 4
 export const districtStep = 4
 export const battleBlock = 128
 export const worldTileApron = 28
@@ -30,6 +33,7 @@ export function inspectionFade(zoom: number) {
 }
 
 export function atlasTileLevel(zoom: number) {
+  if (zoom >= 12) return Math.max(finestLevel, -Math.floor(Math.log2(zoom / 1.5)))
   if (zoom >= inspectionZoom) return -Math.log2(inspectionDensity(zoom))
   // Keep near-native tiles for buildings, spend fewer pixels on wide views.
   const scale = zoom >= .09 && zoom < .7 ? Math.max(.09, zoom * .79) : zoom
@@ -42,8 +46,8 @@ export function tileRange(view: AtlasView, width: number, height: number, level:
     size,
     left: Math.floor((view.x - width / (2 * view.zoom)) / size) - 1,
     top: Math.floor((view.y - height / (2 * view.zoom)) / size) - 1,
-    right: Math.floor((view.x + width / (2 * view.zoom)) / size) + 1,
-    bottom: Math.floor((view.y + height / (2 * view.zoom)) / size) + 1,
+    right: Math.ceil((view.x + width / (2 * view.zoom)) / size),
+    bottom: Math.ceil((view.y + height / (2 * view.zoom)) / size),
   }
 }
 

@@ -1,6 +1,7 @@
+import type { StagingView } from './frame.ts'
 import { citySections } from '../city-wall.ts'
 import { materialFor } from '../content/materials.ts'
-import { fortMaterial, projection, type GameSnapshot, type Level, type View } from '../world.ts'
+import { fortMaterial, projection, type GameSnapshot, type Level } from '../world.ts'
 import { cityTile, gatePanel, gateShadows } from './city-art.ts'
 import { fortArt, fortPoses, fortTile, slopeShadows } from './fort-art.ts'
 import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile } from './rampart.ts'
@@ -33,7 +34,7 @@ export function createDefenses(level: Layout) {
   let session: number | undefined
   const bars: number[] = []
 
-  function draw(view: View | undefined, state: DefenseState | 'captured' | undefined, time: number, reduced: boolean, cast: Cast, sprite: Sprite) {
+  function draw(view: StagingView | undefined, state: DefenseState | 'captured' | undefined, time: number, reduced: boolean, cast: Cast, sprite: Sprite) {
     const captured = state === 'captured'
     const now = captured ? undefined : state
     const cx = view?.cx ?? 0, cy = view?.cy ?? 0
@@ -107,7 +108,7 @@ export function createDefenses(level: Layout) {
       const hp = captured ? 0 : now ? now.cityWall!.hp[index] : maxHp
       const open = now ? now.cityWall!.open[index] : !!closed
       const target = keepCount + index
-      const visible = !view || (x + 32 > 0 && x - 32 < view.w && y + 16 > 0 && y - 48 < view.h)
+      const visible = !view || view.uncropped || (x + 32 > 0 && x - 32 < view.w && y + 16 > 0 && y - 48 < view.h)
       const stage = pose(target, hp, maxHp, x, visible ? y - (closed || section.post ? 47 : 36) : undefined)
       if (!visible) continue
       if (hp) cast(x, y, (open ? gateShadows : slopeShadows)[Number(vertical)])

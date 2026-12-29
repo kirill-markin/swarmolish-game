@@ -6,7 +6,7 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import { worldHeight, worldWidth } from './generation/world-grid.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, inspectionAt, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { marker } from './rendering/atlas-settlements.ts'
@@ -14,9 +14,11 @@ import { campaignRoutes } from './rendering/campaign.ts'
 import type { DefenseState } from './rendering/defenses.ts'
 import { settlementArt } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
-import { projection, type GameSnapshot, type Level, type View } from './world.ts'
+import { projection, type GameSnapshot, type Level, type Point, type View } from './world.ts'
 import { nearEnemy } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
+import { inspectScene, type FrozenSnapshot } from './rendering/inspection.ts'
+import type { createScene } from './rendering/scene.ts'
 import { inspectLayers } from './input/inspect-field.ts'
 import { createBattlefield } from './world-battles.ts'
 import { bindDebug, type DebugActions } from './debug.ts'
@@ -58,11 +60,12 @@ const ground = document.querySelector<HTMLCanvasElement>('#ground')!
 const actors = document.querySelector<HTMLCanvasElement>('#actors')!
 
 export type WorldMap = ReturnType<typeof bindCampaign>
+export type InspectionRenderer = ReturnType<typeof inspectScene>
 
 export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: 'zoom' | 'pan') => void, send: (cmd: GameCommand) => void,
-  stats: KingdomStats, pause: () => void) {
+  stats: KingdomStats, pause: () => void, freeze: () => () => void) {
   let world: Kingdom | undefined
   const tiles = landscape(terrain, capital.seed, detail)
   const notice = campaign.querySelector<HTMLElement>('#upgrade-notice')!
@@ -92,6 +95,8 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   const buildings = new Map<number, ReturnType<typeof settlementArt>>()
   const defenses = new Map<number, DefenseState>()
   let detailed = false
+  let renderer: InspectionRenderer | undefined
+  let thaw: (() => void) | undefined
   let visible = new Set<number>()
   let active: Location | undefined
   const live = new Set<number>()
@@ -151,15 +156,24 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     defenses.set(id, { sessionId, hp, wallHp, keepGate, cityWall })
   }
 
+  function inspectionDistrict({ x, y, width, height }: DistrictArt['layout']) {
+    const { cx, cy } = groundCenter({ width, height })
+    return Math.abs(x - view.x) <= cx + innerWidth / (2 * view.zoom) &&
+      Math.abs(Math.round(y * projection) - view.y) <= cy + innerHeight / (2 * view.zoom)
+  }
+
   function detail({ layout, sheet }: DistrictArt) {
     const { id } = layout
-    if (campaign.hidden || !detailed || !visible.has(id) || live.has(id) || (!layout.buildings.length && !layout.towers.length)) return
-    const existing = buildings.get(id)
-    if (existing) return existing.draw(tiles.depth)
-    const art = settlementArt(layout, sheet, owned.has(id) ? 'captured' : defenses.get(id))
+    if (campaign.hidden || live.has(id) || (!layout.buildings.length && !layout.towers.length)) return
+    if (thaw ? !inspectionDistrict(layout) : !detailed || !visible.has(id)) return
+    let art = buildings.get(id)
+    if (!art) {
+      art = settlementArt(layout, sheet, owned.has(id) ? 'captured' : defenses.get(id))
+      buildings.set(id, art)
+      field.before(art.canvas)
+    }
     art.draw(tiles.depth)
-    buildings.set(id, art)
-    field.before(art.canvas)
+    if (thaw) renderer?.revalidateGround()
   }
 
   function removeArt(id: number) {
@@ -179,6 +193,23 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     }
   }
 
+  function inspectDistricts() {
+    for (const id of buildings.keys()) {
+      const district = tiles.districts.get(id)
+      if (district && !live.has(id) && inspectionDistrict(district.layout)) continue
+      removeArt(id)
+    }
+    for (const [id, district] of tiles.districts) {
+      if (!buildings.has(id)) detail(district)
+    }
+  }
+
+  function staticCoverage(point: Point) {
+    for (const art of buildings.values()) if (art.covers(point)) return true
+    return false
+  }
+
+  let origin = { x: 0, y: 0 }
   let inReach = false
   let outer: { site: Location, frame: View, district: Pick<View, 'cx' | 'cy'> } | undefined
   let sampled: typeof tiles.depth | undefined
@@ -187,8 +218,9 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     if (!active) live.add(site.id)
     active = site
     removeArt(site.id)
-    field.style.left = site.x - frame.cx + 'px'
-    field.style.top = Math.round(site.y * projection) - frame.cy + 'px'
+    origin = { x: site.x - frame.cx, y: Math.round(site.y * projection) - frame.cy }
+    field.style.left = origin.x + 'px'
+    field.style.top = origin.y + 'px'
     field.style.width = frame.w + 'px'
     field.style.height = frame.h + 'px'
     const extended = frame.cx !== district.cx || frame.cy !== district.cy || frame.w !== 2 * district.cx || frame.h !== 2 * district.cy
@@ -199,16 +231,59 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     ground.style.maskPosition = frame.cx - district.cx + 'px ' + (frame.cy - district.cy) + 'px'
   }
 
+  function projectInspection({ x, y, zoom }: AtlasView) {
+    // Keep fractional motion in a small transform even at the edges of the world.
+    const west = Math.floor(x), north = Math.floor(y)
+    plane.style.setProperty('--west', west + 'px')
+    plane.style.setProperty('--north', north + 'px')
+    plane.style.transform = `scale(${zoom}) translate(${west - x}px,${north - y}px)`
+  }
+
   function draw(next: AtlasView) {
     if (campaign.hidden) return
     view = next
     const { x, y, zoom } = view
+    if (renderer && inspectionAt(zoom, !!thaw)) {
+      const entering = !thaw
+      if (entering) {
+        clearTimeout(refine)
+        tiles.pause()
+        renderer.enter()
+        camera.setInspection(true)
+        campaign.classList.add('inspecting')
+        const resumeCountry = strays.freeze(performance.now())
+        const resumeBattle = freeze()
+        thaw = () => {
+          resumeBattle()
+          resumeCountry(performance.now())
+        }
+      }
+      paint()
+      inspectDistricts()
+      if (entering) {
+        tiles.resume()
+        renderer.frame(performance.now())
+      }
+      return
+    }
+    const leaving = !!thaw
+    if (thaw) {
+      tiles.pause()
+      camera.setInspection(false)
+      renderer!.leave()
+      plane.style.removeProperty('--west')
+      plane.style.removeProperty('--north')
+      thaw()
+      thaw = undefined
+      campaign.classList.remove('inspecting')
+    }
     plane.style.transform = 'scale(' + zoom + ') translate(' + -x + 'px,' + -y + 'px)'
     plane.style.setProperty('--pin', String(Math.max(.28, Math.min(1, zoom * 15)) / zoom))
     plane.classList.toggle('overview', zoom < .16)
     plane.classList.toggle('regional', zoom < .075)
     const previous = detailed
     detailed = atDrawingScale(zoom)
+    if ((previous || leaving) && !detailed) renderer?.release()
     campaign.classList.toggle('drawing', detailed)
     field.hidden = !detailed
     strays.move(detailed)
@@ -261,19 +336,25 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     }
     move(selected, detailed, sites)
     clearTimeout(refine)
-    if (previous !== detailed || !painting || performance.now() - requestedAt >= 120) paint()
+    if (leaving || previous !== detailed || !painting || performance.now() - requestedAt >= 120) paint()
     else refine = window.setTimeout(paint, 64)
+    if (leaving) tiles.resume()
   }
 
   function focus(site: Location) {
     return { x: site.x, y: site.y * projection, zoom: focusScale(innerWidth, innerHeight) }
   }
   let confined = false
+  const normalMax = () => Math.min(32, Math.max(10, innerWidth / 200))
   function limits(): CameraLimits {
-    const max = Math.min(maxAtlasZoom, Math.max(10, innerWidth / 200))
+    const max = renderer ? maxAtlasZoom : normalMax()
     return confined ? openingLimits(last, getLevel(), innerWidth, innerHeight, max) : { min: overview().zoom, max, bounds }
   }
   const camera = bindAtlas(surface, draw, () => camera.fly(limits().start ?? focus(last)), stop, limits, onInput)
+  function refresh() {
+    // Capture and lesson callbacks may run synchronously inside the exit draw.
+    if (!thaw) draw(view)
+  }
   function territory(site: Location) {
     last = site
     targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
@@ -281,14 +362,22 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     buttons.clear()
     home.title = home.ariaLabel = 'Return to ' + site.name
     if (world) campaignRoutes(roads, world.plan, owned, color)
-    if (!campaign.hidden) draw(view)
+    refresh()
   }
 
   return {
+    camera: camera.inspectionCamera,
+    inspect: (scene: ReturnType<typeof createScene>, snapshot: FrozenSnapshot) =>
+      inspectScene(scene, camera.inspectionCamera, surface, () => origin, tiles, projectInspection, snapshot, staticCoverage),
+    invalidateFrozen() { renderer?.invalidateFrozen() },
+    skipBattle() { renderer?.skipBattle() },
+    enableInspection(next: InspectionRenderer) { renderer = next },
+    get inspection() { return thaw ? renderer : undefined },
     jump: (site: Location) => camera.jump(focus(site)),
     bindDebug(actions: DebugActions) {
       return bindDebug({
         ...actions, worldSeed: capital.seed, sites: () => world?.plan.sites,
+        inspecting: () => !!thaw || !!renderer && inspectionAt(camera.inspectionCamera.view.zoom, false),
         center: () => ({ x: view.x, y: view.y / projection }),
       })
     },
@@ -303,7 +392,8 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       live.clear()
       live.add(id)
       for (const other of neighbors ?? []) live.add(other.id)
-      syncBuildings()
+      if (thaw) inspectDistricts()
+      else syncBuildings()
     },
     setControls(next: CameraControls & { attack: boolean }) {
       const changed = attack !== next.attack || confined !== next.confined
@@ -315,10 +405,10 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       confined = next.confined
       camera.setControls(next)
       settlements.inert = confined || !next.pan || !next.zoom
-      if (changed && !campaign.hidden) draw(view)
+      if (changed) refresh()
       if (!next.zoom && active && !detailed) camera.jump(focus(active))
     },
-    get zoomProgress() { return zoomOutProgress(view.zoom, limits()) },
+    get zoomProgress() { return zoomOutProgress(view.zoom, { ...limits(), max: normalMax() }) },
     get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach || strays.troops.length > 0) },
     get approachColumns() {
       if (!outer) return
@@ -330,7 +420,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       return columns
     },
     relative: (site: Location) => districtView(site, view, innerWidth, innerHeight),
-    refresh: () => draw(view),
+    refresh,
     connect(kingdom: Kingdom) {
       world = kingdom
       tiles.connect(world.connectPainter)

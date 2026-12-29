@@ -3,12 +3,12 @@ import { propFrame, propHeight, propWidth, sceneryScale } from './prop-layout.ts
 import type { TerrainDepth } from './atlas-depth.ts'
 import { createDefenses, type DefenseState } from './defenses.ts'
 import { materialFor } from '../content/materials.ts'
-import { projection, siteMaterial, siteSpec, type Level } from '../world.ts'
+import { projection, siteMaterial, siteSpec, type Level, type Point } from '../world.ts'
 import { siteFrames, siteSails } from './sheet.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
 import { keepFrames } from './soldier.ts'
 
-export type Settlement = Pick<Level, 'race' | 'buildings' | 'towers' | 'fort' | 'cityWall'> & {
+export type Settlement = Pick<Level, 'width' | 'height' | 'race' | 'buildings' | 'towers' | 'fort' | 'cityWall'> & {
   id: number, x: number, y: number, props?: readonly PropBlock[]
 }
 
@@ -59,7 +59,18 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Defe
   ctx.imageSmoothingEnabled = false
   ctx.translate(-level.x - left, -origin - top)
   sprites.sort((a, b) => a.depth - b.depth)
+  let sampled: { x: number, y: number, opaque: boolean } | undefined
+  function covers(point: Point) {
+    if (canvas.hidden) return false
+    const x = Math.floor(point.x - level.x - left), y = Math.floor(point.y - origin - top)
+    if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return false
+    if (!sampled || sampled.x !== x || sampled.y !== y) {
+      sampled = { x, y, opaque: !!ctx.getImageData(x, y, 1, 1).data[3] }
+    }
+    return sampled.opaque
+  }
   function draw(terrain: TerrainDepth) {
+    sampled = undefined
     ctx.clearRect(level.x + left, origin + top, canvas.width, canvas.height)
     for (const { u, v, w, h, x, y, depth } of sprites) {
       const px = level.x + x, py = origin + y
@@ -73,5 +84,5 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Defe
       if (clip) ctx.restore()
     }
   }
-  return { canvas, draw }
+  return { canvas, draw, covers }
 }

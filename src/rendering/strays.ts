@@ -33,6 +33,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let nextId = 0, lastWalk = 0, tick = 0
   let nextRequest = 0
   const placements = new Set<Placement>()
+  let frozen: Promise<void> | undefined
   let pending: (() => void)[] = []
   function finish(placement: Placement, ticks?: number) {
     placements.delete(placement)
@@ -81,7 +82,10 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         troops.push(troop)
         if (spawnCooldownTicks) finish(request, spawnCooldownTicks)
         summoned(name)
-        void world!.openGround(point, radius + idleRadius + 1).then(room => { troop.room = room }).catch(report)
+        void world!.openGround(point, radius + idleRadius + 1).then(async room => {
+          if (frozen) await frozen
+          troop.room = room
+        }).catch(report)
       }).finally(() => placements.delete(request)).catch(report)
     }
     if (world) probe()
@@ -102,6 +106,22 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       if (troop.erased !== undefined || Math.hypot(point.x - troop.x, point.y - troop.y) > eraserRadius) continue
       troop.erased = performance.now()
       erasedByBrush++
+    }
+  }
+
+  function freeze(since: number) {
+    cancelSpawns()
+    let resume!: () => void
+    frozen = new Promise<void>(resolve => { resume = resolve })
+    return (time: number) => {
+      const elapsed = time - since
+      lastWalk += elapsed
+      for (const troop of troops) {
+        troop.born += elapsed
+        if (troop.erased !== undefined) troop.erased += elapsed
+      }
+      frozen = undefined
+      resume()
     }
   }
 
@@ -155,7 +175,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   let joining = false
   function regroup(near: (center: Point, margin: number) => boolean) {
-    if (joining || !playing || !troops.length) return
+    if (frozen || joining || !playing || !troops.length) return
     const nearby = new Map<number, boolean>()
     const candidates: IdleTroop[] = []
     for (const { id, slot, x, y, erased } of troops) {
@@ -183,7 +203,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   function advance(time: number, paused: boolean) {
-    if (!troops.length) return
+    if (frozen || !troops.length) return
     if (playing && !paused) wander(time)
     let kept = 0
     for (const troop of troops) {
@@ -218,12 +238,13 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     },
     get troops(): readonly Stray[] { return troops },
     sample(point: Brush, selected: Tool | undefined) {
+      if (frozen) return 0
       erasedByBrush = 0
       tool = selected
       stroke.setEraser(tool === 'eraser' ? erase : undefined)
       stroke.sample(point)
       return erasedByBrush
     },
-    stop: stroke.stop, advance, regroup, joined,
+    stop: stroke.stop, freeze, advance, regroup, joined,
   }
 }

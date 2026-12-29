@@ -10,7 +10,19 @@ export function tileStep(size: number) {
   return size / (size <= 8 * atlasTileSize ? 256 : 128)
 }
 
+export const inspectionZoom = 2.8
+export const prepareZoom = inspectionZoom - .5
+
+export function inspectionDensity(zoom: number) {
+  return zoom >= 5 ? 4 : zoom >= inspectionZoom ? 2 : 1
+}
+
+export function inspectionFade(zoom: number) {
+  return Math.min(1, Math.max(0, (zoom - inspectionZoom) / 1.2))
+}
+
 export function atlasTileLevel(zoom: number) {
+  if (zoom >= inspectionZoom) return -Math.log2(inspectionDensity(zoom))
   // Keep near-native tiles for buildings, spend fewer pixels on wide views.
   const scale = zoom >= .09 && zoom < .7 ? Math.max(.09, zoom * .79) : zoom
   return Math.max(0, Math.round(Math.log2(1 / scale)))

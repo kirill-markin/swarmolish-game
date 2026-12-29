@@ -1,0 +1,119 @@
+import { inspectionFade, prepareZoom } from './atlas-tiles.ts'
+import type { Race } from '../content/races.ts'
+import type { UnitArt } from '../content/units.ts'
+import { directions, troopFrames } from './troop.ts'
+import { isArmoredArt, unitPageWidth, unitParts } from './unit-sheet.ts'
+
+const urls = import.meta.glob<string>('../generated/*-close.webp', { eager: true, import: 'default' })
+type Entry = { art: UnitArt, race: Race, last: number, image?: ImageBitmap, ready?: number, failed?: number }
+const pages: Entry[] = []
+const capacity = 4
+
+async function load(entry: Entry) {
+  const name = entry.race + '-' + entry.art + '-close.webp'
+  const url = urls['../generated/' + name]
+  if (!url) throw new Error('Missing close-up art for ' + name)
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('Cannot load ' + name + ': HTTP ' + response.status)
+  const bitmap = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' })
+  if (pages.includes(entry)) {
+    entry.image = bitmap
+    entry.ready = performance.now()
+  } else bitmap.close()
+}
+
+// Keep a working set of complete poses. Never evict a page used in the previous
+// frame to make room for a fifth type in a mixed crowd.
+export function closeUnit(race: Race, art: UnitArt, time: number) {
+  if (isArmoredArt(art)) return
+  const page = pages.find(item => item.race === race && item.art === art)
+  if (page) {
+    if (page.failed === undefined || time - page.failed < 10000) {
+      page.last = time
+      return page
+    }
+    pages.splice(pages.indexOf(page), 1)
+  }
+  if (pages.length === capacity) {
+    const oldest = pages.reduce((a, b) => a.last < b.last ? a : b)
+    if (time - oldest.last < 500) return
+    oldest.image?.close()
+    pages.splice(pages.indexOf(oldest), 1)
+  }
+  const entry: Entry = { race, art, last: time }
+  pages.push(entry)
+  void load(entry).catch(error => {
+    entry.failed = performance.now()
+    console.warn('Close-up sprite unavailable', { race, art, error })
+  })
+  return entry
+}
+
+type Slot = { entry: Entry, texture: WebGLTexture, rows: number, ready?: number }
+
+export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram) {
+  const slots = new Map<number, Slot>()
+  const rect = gl.getUniformLocation(program, 'detailRect[0]')
+  const weights = gl.getUniformLocation(program, 'weights')
+  const bounds = new Float32Array(4 * capacity)
+  const fade = new Float32Array(capacity)
+  return (time: number, zoom: number, starter: readonly boolean[]) => {
+    let uploaded = false
+    for (let i = 0; i < capacity; i++) {
+      const offset = i * 4
+      fade[i] = 0
+      const slot = slots.get(i)
+      if (!slot) continue
+      const { entry, texture } = slot
+      if (!pages.includes(entry) || time - entry.last > 2500) {
+        gl.uniform1i(gl.getUniformLocation(program, 'detail' + i), 0)
+        gl.deleteTexture(texture)
+        slots.delete(i)
+        if (pages.includes(entry)) {
+          entry.image?.close()
+          pages.splice(pages.indexOf(entry), 1)
+        }
+        continue
+      }
+      const image = entry.image!
+      if (slot.rows < image.height && !uploaded && zoom > prepareZoom && time - entry.last < 500) {
+        gl.activeTexture(gl.TEXTURE3 + i)
+        gl.bindTexture(gl.TEXTURE_2D, texture)
+        const rows = Math.min(256, image.height - slot.rows)
+        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, slot.rows)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, slot.rows, image.width, rows, gl.RGBA, gl.UNSIGNED_BYTE, image)
+        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+        slot.rows += rows
+        uploaded = true
+        if (slot.rows === image.height) slot.ready = time
+      }
+      if (slot.ready === undefined) continue
+      const tile = unitParts(entry.art, 0, 0)[0]
+      const page = Number(entry.race === 'demons')
+      if (starter[page] && entry.art !== 'worker') continue
+      bounds[offset] = (page + 1) * unitPageWidth + (starter[page] ? 0 : tile.u)
+      bounds[offset + 1] = starter[page] ? 0 : tile.v
+      bounds[offset + 2] = tile.width * directions
+      bounds[offset + 3] = tile.height * troopFrames
+      fade[i] = Math.max(0, Math.min(1, (time - slot.ready) / 160, inspectionFade(zoom)))
+    }
+    if (!uploaded && zoom > prepareZoom) {
+      const entry = pages.find(p => p.image && time - p.last < 500 && ![...slots.values()].some(slot => slot.entry === p))
+      if (entry) {
+        let i = 0
+        while (slots.has(i)) i++
+        const texture = gl.createTexture()
+        gl.activeTexture(gl.TEXTURE3 + i)
+        gl.bindTexture(gl.TEXTURE_2D, texture)
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, entry.image!.width, entry.image!.height)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+        gl.uniform1i(gl.getUniformLocation(program, 'detail' + i), 3 + i)
+        slots.set(i, { entry, texture, rows: 0 })
+      }
+    }
+    gl.activeTexture(gl.TEXTURE0)
+    gl.uniform4fv(rect, bounds)
+    gl.uniform4fv(weights, fade)
+  }
+}

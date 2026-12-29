@@ -16,6 +16,7 @@ Test these together in a browser on a modern laptop. Treat them as prototype goa
 
 - Finish or disable onboarding, then scroll out from the first field. Verify the ground and troops shrink together, brushes hide as damage stops, isolated troops vanish in sparks and nearby troops keep animating. Visit a distant site, draw there, then return to the first. Verify both retain damage and positions. Check the point under the cursor or pinch stays fixed except at map bounds.
 - Repeat on a cold load with a riverside or island settlement. The camera should keep moving while the worker paints. Check that the close view settles at one pixel scale across the viewport and that water and main roads still line up with the atlas.
+- Zoom in and out across 2.8× and 5×, then inspect one moving rider at maximum zoom. Pan over a tile boundary and back during the first load. Check the feet, front and rear poses, canopy depth, damage, right-click targeting and the absence of gaps or flashing tiles. Repeat with a mixed crowd and record frame times and memory after zooming out.
 - Keep terrain work bounded by the viewport as the visible world grows. Record the browser, viewport size and frame times during the transition when changing camera input, terrain generation or preview rendering. [Atlas tile levels](../src/rendering/atlas-tiles.ts) · [Camera controls](../src/input/atlas.ts)
 
 ## First playable test

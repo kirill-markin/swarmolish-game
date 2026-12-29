@@ -6,7 +6,7 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import { worldHeight, worldWidth } from './generation/world-grid.ts'
-import { atlasWindow, battleView, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, openingLimits, playScale, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atlasWindow, battleView, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, playScale, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { atlasTileLevel, districtStep } from './rendering/atlas-tiles.ts'
 import { marker } from './rendering/atlas-settlements.ts'
@@ -278,7 +278,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   }
   let confined = false
   function limits(): CameraLimits {
-    const max = Math.max(3.5, innerWidth / 792)
+    const max = Math.min(maxAtlasZoom, Math.max(10, innerWidth / 200))
     return confined ? openingLimits(last, getLevel(), innerWidth, innerHeight, max) : { min: overview().zoom, max, bounds }
   }
   const camera = bindAtlas(surface, draw, () => camera.fly(limits().start ?? focus(last)), stop, limits, onInput)

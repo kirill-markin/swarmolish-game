@@ -1,3 +1,5 @@
+import { inspectionFade, prepareZoom } from './atlas-tiles.ts'
+import { closeUnit } from './close-units.ts'
 import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
@@ -9,7 +11,7 @@ import { eraserRadius, projection, stepMs, vanishTicks, type Brush, type Point, 
 import type { TerrainDepth } from './atlas-depth.ts'
 import { atlasWidth } from './sheet.ts'
 import type { UnitSheet } from './sheets.ts'
-import { direction, directions, tile } from './troop.ts'
+import { direction, directions, tile, troopFrames } from './troop.ts'
 import { starterFrames, unitAnimationFrame, unitParts } from './unit-sheet.ts'
 import { squash, vanishFrames, vanishRow } from './vanish.ts'
 
@@ -185,7 +187,8 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
       }
       const x = Math.round(innerWidth / 2 + (t.x - view.x) * zoom)
       const y = Math.round(innerHeight / 2 + (t.y * projection - view.y) * zoom)
-      if (x < -120 || y < -120 || x > innerWidth + 120 || y > innerHeight + 120) continue
+      const margin = 120 * Math.max(1, zoom)
+      if (x < -margin || y < -margin || x > innerWidth + margin || y > innerHeight + margin) continue
       const { art, powers } = unitFor(sheet.race, t.slot)
       const d = t.facing
       if (!masks.has(t)) {
@@ -207,10 +210,22 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
         const frame = unitAnimationFrame(art, { ...t, attackTick: -1, runPhase: t.phase, idleTicks: age }, powers[0], age)
         ctx.fillStyle = '#21142d55'
         ctx.fillRect(x - 6 * sx, y - sy, 12 * sx, 3 * sy)
+        const page = zoom > prepareZoom ? closeUnit(sheet.race, art, time) : undefined
+        const fade = page?.ready ? Math.max(0, Math.min(1, (time - page.ready) / 160, inspectionFade(zoom))) : 0
         for (const part of unitParts(art, d, frame)) {
           if (!part) continue
-          ctx.drawImage(sheet.bitmap, part.u - (starter ? starter.u : 0), part.v - (starter ? starter.v : 0),
-            part.width, part.height, x - part.left * sx, y - part.feet * sy - lift * zoom, part.width * sx, part.height * sy)
+          const left = x - part.left * sx, top = y - part.feet * sy - lift * zoom
+          if (fade < 1) {
+            ctx.globalAlpha = 1 - fade * fade
+            ctx.drawImage(sheet.bitmap, part.u - (starter ? starter.u : 0), part.v - (starter ? starter.v : 0),
+              part.width, part.height, left, top, part.width * sx, part.height * sy)
+          }
+          if (page?.image && fade) {
+            const w = page.image.width / directions, h = page.image.height / troopFrames
+            ctx.globalAlpha = fade
+            ctx.drawImage(page.image, d * w, frame * h, w, h, left, top, part.width * sx, part.height * sy)
+          }
+          ctx.globalAlpha = 1
         }
       }
       if (phase >= 0) ctx.drawImage(scenery, atlasWidth - (directions - d) * tile, vanishRow(phase), tile, tile,

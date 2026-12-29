@@ -1,3 +1,6 @@
+import { inspectionDensity, inspectionFade, prepareZoom } from './atlas-tiles.ts'
+import { closeArt } from './close-art.ts'
+import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
 import { fortArt, slopeShadows } from './fort-art.ts'
 import { biomeFor } from '../content/biomes.ts'
@@ -69,6 +72,15 @@ uniform vec2 sheet;
 uniform vec2 unitSize[2];
 uniform float landscapeOpacity;
 out vec2 uv;
+out vec2 local;
+flat out vec2 extent;
+flat out vec2 origin;
+flat out vec2 pitch;
+flat out float material;
+flat out vec2 selection;
+flat out vec4 region;
+uniform vec4 detailRect[4];
+uniform vec4 weights;
 flat out float team;
 flat out float unitPage;
 flat out float opacity;
@@ -82,11 +94,27 @@ void main(){
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   float page = floor(source.x / ${unitPageWidth}.);
   unitPage = page - 1.;
-  vec2 texel = vec2(source.x - page * ${unitPageWidth}., source.y) + corner * size;
-  uv = texel / (page == 0. ? sheet : unitSize[int(page) - 1]);
+  origin = vec2(source.x - page * ${unitPageWidth}., source.y);
+  extent = size;
+  local = corner * size;
+  pitch = 1. / (page == 0. ? sheet : unitSize[int(page) - 1]);
+  uv = (origin + local) * pitch;
+  selection = vec2(0.);
+  region = vec4(0.);
+  if (page > 0.) {
+    for (int i = 0; i < 4; i++) {
+      vec4 r = detailRect[i];
+      vec2 at = source - r.xy;
+      if (weights[i] > 0. && all(greaterThanEqual(at,vec2(0.))) && all(lessThan(at,r.zw))) {
+        selection = vec2(float(i),weights[i]);
+        region = vec4(at,r.zw);
+      }
+    }
+  }
   vec2 offset = corner * size;
   vec2 pixel = position + vec2(offset.x * transform.x + offset.y * transform.z, offset.y * transform.y);
   bool landscape = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
+  material = page > 0. ? 1. : landscape ? 3. : (size.x == 144. && size.y == 152. || size.x == 64. && size.y == 64.) ? 2. : 0.;
   opacity *= landscape ? landscapeOpacity : 1.;
   float row = (depthAndTeam.x + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
   float depth = clamp(1. - 2. * row, -1., 1.);
@@ -106,13 +134,13 @@ uniform sampler2D demonUnits;
 uniform bool terrainDepth;
 uniform bool obscured;
 out vec4 color;
+${closeArt}
 void main(){
   if (terrainDepth) {
     color = vec4(0.);
     return;
   }
-  color = unitPage < 0. ? texture(sprites, uv)
-    : unitPage == 0. ? texture(humanUnits, uv) : texture(demonUnits, uv);
+  color = unitPage < 0. ? sampleArt(sprites) : closeColor();
   if (color.a == 0.) discard;
   if (team == ${exposed}.) color.rgb = mix(color.rgb, vec3(1., .22, .58) * color.a, .75);
   if (obscured) {
@@ -151,6 +179,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const gl = context, background = terrain
   const program = programFor(gl)
   gl.useProgram(program)
+  const detail = gl.getUniformLocation(program, 'detail')
   const terrainDepth = gl.getUniformLocation(program, 'terrainDepth')
   const obscured = gl.getUniformLocation(program, 'obscured')
   const landscapeOpacity = gl.getUniformLocation(program, 'landscapeOpacity')
@@ -252,7 +281,44 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     gl.activeTexture(gl.TEXTURE0)
   }
 
+  let close: typeof CloseUnits | undefined
+  let prepare: ReturnType<typeof CloseUnits.closeTextures> | undefined
+  let requested = false
+  let inspecting = false
+  let density = 1
+  let left = 0, top = 0, right = 0, bottom = 0
+  function magnify(view: View, time: number, screen: View | undefined) {
+    const scale = screen ? innerWidth / screen.w : 1
+    inspecting = scale > prepareZoom
+    if (screen && inspecting) {
+      left = view.cx - screen.cx
+      top = view.cy - screen.cy
+      right = left + screen.w
+      bottom = top + screen.h
+    }
+    if (inspecting && !requested) {
+      requested = true
+      void import('./close-units.ts').then(module => {
+        close = module
+        prepare = close.closeTextures(gl, program)
+      }).catch(error => console.warn('Cannot prepare inspection sprites', error))
+    }
+    density = inspectionDensity(scale)
+    while (density > 1 && Math.max(view.w, view.h) * density > 4096) density /= 2
+    if (canvas.width !== view.w * density || canvas.height !== view.h * density) {
+      canvas.width = view.w * density
+      canvas.height = view.h * density
+      gl.viewport(0, 0, canvas.width, canvas.height)
+    }
+    gl.uniform1f(detail, inspectionFade(scale))
+    prepare?.(time, scale, unitTextures.map(page => page.starter))
+  }
   return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion,
+    magnify, get density() { return density }, get inspecting() { return inspecting },
+    inspectPose(race: Race, art: UnitArt, time: number, x: number, y: number, body: UnitFrame) {
+      if (close && x + body.width - body.left > left && x - body.left < right &&
+        y + body.height - body.feet > top && y - body.feet < bottom) close.closeUnit(race, art, time)
+    },
     unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
@@ -460,13 +526,11 @@ function layer(shared: ReturnType<typeof renderer>) {
       ground.style.backgroundColor = grassColor(level.biome)
     }
     battlefield = level
-    // Resizing clears both canvases. A restart keeps its last frame until the next one.
-    if (!rows.length || canvas.width !== view.w || canvas.height !== view.h) {
+    if (!rows.length || ground.width !== view.w || ground.height !== view.h) {
       fieldFrame = undefined
-      canvas.width = ground.width = view.w
-      canvas.height = ground.height = view.h
+      ground.width = view.w
+      ground.height = view.h
       rows = new Int32Array(view.h + 2 * depthMargin)
-      gl.viewport(0, 0, view.w, view.h)
       gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
     }
     pan(view)
@@ -543,7 +607,8 @@ function layer(shared: ReturnType<typeof renderer>) {
     background.globalAlpha = 1
   }
 
-  function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, outer?: Ground['columns']) {
+  function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, outer?: Ground['columns'], screen?: View) {
+    shared.magnify(view, time, screen)
     drawGround(view, time, outer)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     stage(view, old, now, alpha, time, idleSince, outer)
@@ -562,6 +627,8 @@ function layer(shared: ReturnType<typeof renderer>) {
   }
 
   function stage(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, outer?: Ground['columns']) {
+    const { density, inspecting } = shared
+    const snap = (value: number) => Math.round(value * density) / density
     sheet = shared.sheet
     const { data, count, hp, guards, deaths, erasures } = now
     const victory = isVictory(now)
@@ -719,8 +786,8 @@ function layer(shared: ReturnType<typeof renderer>) {
     function drawUnit(tile: UnitFrame, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, fallen: boolean, target: number | undefined) {
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
-      const left = Math.round(x - tile.left * width - tile.feet * shear)
-      const top = Math.round(y - tile.feet * height - elevation)
+      const left = snap(x - tile.left * width - tile.feet * shear)
+      const top = snap(y - tile.feet * height - elevation)
       const starter = unitTextures[page].starter && openingFrames[page]
       const u = starter ? tile.u - (fallen ? starter.fall.u : starter.body.u) : tile.u
       const v = starter ? fallen ? starter.height : tile.v - starter.body.v : tile.v
@@ -728,6 +795,7 @@ function layer(shared: ReturnType<typeof renderer>) {
     }
     function drawBody(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, target: number | undefined) {
       const [body, head] = unitParts(art, d, frame)
+      if (inspecting) shared.inspectPose(race, art, time, x, y - elevation, body)
       drawUnit(body, x, y, elevation, race, team, pose, false, target)
       if (head) drawUnit(head, x, y, elevation, race, team, pose, false, target)
     }
@@ -811,8 +879,8 @@ function layer(shared: ReturnType<typeof renderer>) {
       const defender = defenders[i]
       defender.charged = false
       defender.creature = now.unitSpecs?.settlement[i] ?? defender.creature
-      defender.x = Math.round(view.cx + prev.x + (current.x - prev.x) * alpha)
-      defender.y = Math.round(view.cy + (prev.y + (current.y - prev.y) * alpha) * projection)
+      defender.x = snap(view.cx + prev.x + (current.x - prev.x) * alpha)
+      defender.y = snap(view.cy + (prev.y + (current.y - prev.y) * alpha) * projection)
       const { x, y, creature } = defender
       const { id, race, powers, movement, faction: team } = creature
       const power = powers[current.powerIndex ?? 0]
@@ -828,10 +896,10 @@ function layer(shared: ReturnType<typeof renderer>) {
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
       const feet = view.cy + position(i, 1) * projection
-      const y = Math.round(feet)
+      const y = snap(feet)
       if (y < -depthMargin || y >= view.h + depthMargin) continue
       const center = view.cx + position(i, 0)
-      const x = Math.round(center)
+      const x = snap(center)
       if (x < -depthMargin || x >= view.w + depthMargin) continue
       const angle = data[i + 2]
       const id = data[i + 5] as UnitSlot

@@ -1,8 +1,6 @@
 import { createKingdomStats } from './kingdom-stats.ts'
 import { restorePreferences } from './preferences.ts'
 import { grounds } from './content/ground.ts'
-import { buildingCatalogs } from './content/buildings.ts'
-import { materialAt } from './content/materials.ts'
 import { races, type Race } from './content/races.ts'
 import { adjustDebugPoints, armyFor, openingMilestones, plans, siegeRecruit, victoryPoints, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
@@ -558,7 +556,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
 canvas.oncontextmenu = async event => {
   if (!current || !drawn || battleBlocked() || (event instanceof PointerEvent && event.pointerType === 'touch')) return
   const { left, top, width, height } = actors.getBoundingClientRect()
-  const x = (event.clientX - left) * actors.width / width, y = (event.clientY - top) * actors.height / height
+  const x = (event.clientX - left) * view.w / width, y = (event.clientY - top) * view.h / height
   const hit = (await mapScreen()).inspectLayers(x, y, scene, field?.layers)
   if (hit) openHandbook(hit.subject, hit.id)
 }
@@ -660,10 +658,8 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
   const { id, race: defender, biome } = kingdom.capital
   const openingArena = next === battles.get(id) || (activeBattle?.siteId === id && next === activeBattle.arena)
   const starter = openingArena && !equipped.length
-  const openingScenery = starter && next.race === defender && !needsDefenses(next)
+  const openingScenery = starter && isClearing(next) && next.race === defender && !needsDefenses(next)
     && obstacleRow(next.biome) === obstacleRow(biome)
-    && next.buildings.every(({ buildingId, material }) => buildingCatalogs[defender].strongholds.hut
-      .some(spec => spec.contentId === buildingId && materialAt(spec.materialSchedule, 1) === material))
   const scenery = loadSheet(openingScenery ? 'first' : next.race)
   const attacker = loadUnits(faction, starter)
   const units = Promise.all([
@@ -1170,7 +1166,7 @@ function render(time: number) {
   }
   if (current && (campaign.hidden || map?.visible || scene.needsGroundFrame())) {
     if (current.district !== undefined) map!.showBattles(site.id, current.neighbors)
-    scene.draw(view, previous ?? current, current, frameAlpha(time), time, idleSince, map?.approachColumns)
+    scene.draw(view, previous ?? current, current, frameAlpha(time), time, idleSince, map?.approachColumns, campaign.hidden ? undefined : screenView)
     field?.draw(site, view, previous, current, frameAlpha(time), time, idleSince)
     if (!drawn) {
       drawn = true

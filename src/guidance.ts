@@ -11,7 +11,7 @@ import { fortMaterial, siteMaterial, towerSpec, type GameSnapshot, type Level, t
 export function supportAdviceChanged(previous: GameSnapshot | undefined, frame: GameSnapshot): boolean {
   if (!previous) return false
   // The enemy-count check already refreshes advice when a source is destroyed.
-  return frame.repairBudget.some((budget, i) => !budget && previous.repairBudget[i])
+  return frame.wallRevision !== previous.wallRevision || frame.repairBudget.some((budget, i) => !budget && previous.repairBudget[i])
     || frame.siteEffects?.some(({ kind, site }) => (kind === 'charge' || kind === 'spentCharge')
       && !previous.siteEffects?.some(effect => effect.site === site && effect.kind === kind)) === true
 }
@@ -74,6 +74,9 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, army: 
     if (home.reserveFor === undefined) return frame ? [] : [home]
     return kind === 'recovery' && hp[level.buildings.length + home.reserveFor] ? [home] : []
   })
+  if (level.cityWall && !frame?.cityWall?.breached) return {
+    action: 'Attack a city gate', detail: 'Break a gate or wall to draw troops inside the city',
+  }
   if (arsenal) {
     const charge = siteEffects?.find(effect => effect.kind === 'charge')
     const index = charge ? charge.site - level.buildings.length : sourceFor('recovery', guardTargets('recovery'))
@@ -129,6 +132,14 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, army: 
     }
     if (!fort.moat && breacher) return {
       action: 'Try the gate or a flank', detail: `${breacher.name} can damage the rampart`,
+    }
+    const gate = frame?.keepGate
+    if (gate?.hp !== 0) {
+      if (gate?.breached) return { action: 'Use the breach', detail: 'Draw troops inside the walls' }
+      return {
+        action: 'Break the keep gate',
+        detail: gate?.open === false ? 'Closed doors block arrows and ground troops' : 'The doors close when your troops approach',
+      }
     }
     const material = materialFor(siteMaterial(level, fort.keep))
     const marksman = troops.find(({ powers }) => powers.some(power => power.shape === 'arrow' && direct(power, material)))

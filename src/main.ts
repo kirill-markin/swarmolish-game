@@ -528,7 +528,6 @@ function syncBattlePause() {
 function openHandbook(subject: HandbookSubject, district?: number) {
   if (!current || battleUnavailable()) return
   const battle = sessionId
-  const context = { level: district === undefined ? level : field!.districts.get(district)!.level, army }
   const request = ++handbookRequest
   handbookEntry.replaceChildren()
   handbookStatus.textContent = 'Loading entry…'
@@ -539,8 +538,15 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   const stillOpen = () => handbook.open && sessionId === battle && handbookRequest === request
   void Promise.all([handbookScreen(), answer]).then(([{ renderHandbook, contextualDamageRows }, snapshot]) => {
     if (!stillOpen()) return
-    const local = district === undefined ? snapshot : { ...field!.frame(snapshot, district)!, inspectedTroop: snapshot.inspectedTroop }
-    renderHandbook(handbookEntry, subject, { ...context, snapshot: local }, contextualDamageRows)
+    const local = district === undefined || (!snapshot.neighbors && district === site.id)
+      ? snapshot : field?.frame(snapshot, district)
+    const arena = district === undefined || district === site.id ? level : field?.districts.get(district)?.level
+    if (!local || !arena) {
+      handbookStatus.textContent = 'This settlement left the active area. Move back and inspect it again.'
+      return
+    }
+    const frame = local === snapshot ? local : { ...local, inspectedTroop: snapshot.inspectedTroop }
+    renderHandbook(handbookEntry, subject, { level: arena, army, snapshot: frame }, contextualDamageRows)
     handbookStatus.textContent = ''
   }, reason => {
     if (!stillOpen()) return
@@ -698,7 +704,7 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
     while (preparing) {
       await calm()
       if (!preparing) break
-      scene ??= createScene(actors, groundCanvas, (...args) => battleUi!.drawSupport(...args))
+      scene ??= createScene(actors, groundCanvas, (...args) => battleUi!.drawSupport(...args), level => battleUi!.createDefenses(level))
       if (scene.prepareSheet(sheet)) break
     }
     return sheet
@@ -1121,6 +1127,7 @@ function receive(data: GameSnapshot) {
       moved()
     }
   }
+  map?.rememberDefenses(site.id, data)
   if (!battleBlocked()) audio.damage(data, site)
   if (data.neighbors) field?.receive(data, checkpointSite?.id)
   if (previous && previous.district !== data.district) {
@@ -1188,7 +1195,7 @@ function render(time: number) {
     const country = troops?.length ? { origin: site, race: army.playerRace, troops } : undefined
     const snapshot = current
     scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {
-      idleSince, outer: map?.approachColumns, screen: campaign.hidden ? undefined : screenView, country,
+      district: site.id, idleSince, outer: map?.approachColumns, screen: campaign.hidden ? undefined : screenView, country,
       neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince),
     })
     if (!drawn) {

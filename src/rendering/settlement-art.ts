@@ -1,15 +1,14 @@
 import type { TerrainDepth } from './atlas-depth.ts'
-import { fortArt, slopeShadows } from './fort-art.ts'
+import { createDefenses, type DefenseState } from './defenses.ts'
 import { materialFor } from '../content/materials.ts'
-import { fortMaterial, projection, siteMaterial, siteSpec, type Level } from '../world.ts'
-import { gateHeight, rampartFrames, sideBase, wallBase, wallTile } from './rampart.ts'
+import { projection, siteMaterial, siteSpec, type Level } from '../world.ts'
 import { siteFrames, siteSails } from './sheet.ts'
-import { shade, siteShadow, type Shadow } from './shadows.ts'
+import { siteShadow, type Shadow } from './shadows.ts'
 import { keepFrames } from './soldier.ts'
 
-export type Settlement = Pick<Level, 'race' | 'buildings' | 'towers' | 'fort'> & { id: number, x: number, y: number }
+export type Settlement = Pick<Level, 'race' | 'buildings' | 'towers' | 'fort' | 'cityWall'> & { id: number, x: number, y: number }
 
-export function settlementArt(level: Settlement, sheet: ImageBitmap) {
+export function settlementArt(level: Settlement, sheet: ImageBitmap, state: DefenseState | 'captured' | undefined) {
   const row = (y: number) => Math.round(y * projection)
   const sprites: { u: number, v: number, w: number, h: number, x: number, y: number, depth: number }[] = []
   function add(u: number, v: number, w: number, h: number, x: number, y: number, depth: number) {
@@ -18,32 +17,10 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap) {
   function shadow(x: number, y: number, { u, v, width, height, left, top }: Shadow) {
     add(u, v, width, height, x - left, y - top, -Infinity)
   }
-  const { buildings, towers, fort } = level
-  if (fort) {
-    const wallArt = materialFor(fortMaterial(level.race, fort, 'rampart')).art
-    const gateArt = materialFor(fortMaterial(level.race, fort, 'gate')).art
-    const pieces = fortArt(fort, buildings[fort.keep], wallArt, gateArt)
-    if (pieces.length) {
-      for (const { x, y, frames, kind } of pieces) {
-        const at = row(y)
-        const { u, v } = frames[0]
-        if (kind < 8) shadow(x, at, slopeShadows[kind % 2])
-        add(u, v, 64, 64, x - 32, at - 48, at + (kind >= 8 ? 12 : 4))
-      }
-    } else {
-      const wall = rampartFrames(wallArt), gate = rampartFrames(gateArt)
-      for (const { x, y, vertical } of fort.walls) {
-        const at = row(y)
-        shadow(x, at, vertical ? shade.side : shade.wall)
-        add(wall.u, wall.wall + Number(vertical) * wallTile, wallTile, wallTile,
-          x - 32, at - 40, at + (vertical ? sideBase : wallBase))
-      }
-      const { x, y } = fort.gate
-      const at = row(y)
-      shadow(x, at, shade.gate)
-      add(gate.u, gate.gate + gateHeight, wallTile, wallTile - gateHeight, x - 32, at + wallBase, at + wallBase)
-      add(gate.u, gate.gate, wallTile, gateHeight, x - 32, at - 40, at + wallBase)
-    }
+  const { buildings, towers } = level
+  if (level.fort || level.cityWall) {
+    createDefenses(level).draw(undefined, state, 0, true, shadow,
+      (_, x, y, u, v, w, h, depth) => add(u, v, w, h, x, y, depth ?? -Infinity))
   }
   for (const [index, { x, y }] of [...buildings, ...towers].entries()) {
     const { art: recipe, radius } = siteSpec(level, index)

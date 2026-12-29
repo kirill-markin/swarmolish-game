@@ -9,6 +9,7 @@ export type FieldSubject =
   | { kind: 'troop', id: number }
   | { kind: 'defender', index: number, spawnedAt?: number }
   | { kind: 'site', index: number }
+  | { kind: 'defense', index: number }
   | { kind: 'tool', tool: UnitSlot }
 
 let pixelReader: OffscreenCanvasRenderingContext2D | undefined
@@ -61,10 +62,16 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
     const layer = layers[n]
     const { instances, terrainStart, sceneryStart, siteStart, overlayStart, siteTargets } = layer
     for (let i = overlayStart - 8; i >= sceneryStart; i -= 8) {
-      const row = depth(instances[i + 6])
+      const feet = instances[i + 6]
+      if (feet === -depthMargin) continue
+      const style = instances[i + 7]
+      const slope = 2 * (style - Math.round(style))
+      const row = depth(feet + slope * (x - instances[i] - instances[i + 4] / 2))
       if (row <= nearest || !covers(instances, i, layer)) continue
       nearest = row
-      hit = i < siteStart ? undefined : { subject: { kind: 'site', index: siteTargets[(i - siteStart) / 8] }, id: layer.id }
+      const target = siteTargets[(i - siteStart) / 8]
+      hit = i < siteStart ? undefined : { id: layer.id, subject: target < 0
+        ? { kind: 'defense', index: -1 - target } : { kind: 'site', index: target } }
     }
     for (let i = terrainStart; i < sceneryStart; i += 8) {
       const row = depth(instances[i + 6])

@@ -4,9 +4,9 @@
 
 ### Zoom across scales
 
-Layout 3 uses one seed for the entire campaign. The [opening farm](../src/generation/opening-level.ts) can start before the planner finishes. Reserve its clearing and western approach in the world. The farm is the only playable site until captured. A village follows, then the player can expand along any connected road or island crossing. Difficulty counts the shortest number of links from the farm plus one.
+Layout 3 uses one seed for the entire campaign. The [opening farm](../src/generation/opening-level.ts) can start before the planner finishes. Reserve its clearing and western approach in the world. All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the farm plus one.
 
-During a battle, zooming out opens the map in scouting mode. Pause simulation, keep the checkpoint and disable attacks until the player zooms back to play scale over the field or presses Home. Between battles show the nearest easy target and fit the kingdom on Home.
+Zoom and pan continuously across the world. The [drawing threshold](../src/input/atlas.ts) controls both the brush bar and simulation. Home centers the opening location or most recent capture.
 
 The [world plan](../src/generation/world-network.ts) links a coast and drainage network to biomes, ridge footprints and settlements. Roads route around lake shores, lava and ridge bases. The [atlas painter](../src/rendering/world-ground.ts) and [settlement district](../src/generation/world-settlements.ts) use the same seeded scenery. Mountain silhouettes rise above the movement plane, and their foothills supply the depth order in battle.
 
@@ -58,13 +58,13 @@ Campaign districts use generation version 17. The [standalone generator](../src/
 
 The [arena format](../src/battle-checkpoint.ts) keeps exact road and path coordinates and compresses terrain cells into runs. It records placements, structure footprints, materials, garrisons, posts and reserve links. Keep published [fort geometry profiles](../src/fort.ts) immutable. A new profile with different wall dimensions needs matching wall art. Restored arenas use their recorded profile and generated health and damage. A sweep also keeps its recorded radius. A saved reserve can use the current training time for its producer, with the recorded time available when production is removed.
 
-Keep building definitions used by recorded arenas addressable by ID when removing them from placement. A unit tombstone can name a compatible active defender in the same faction through `arenaReplacement`. The saved arena keeps the original ID. If the defender is unavailable, the player can use the campaign map and keep the arena until they withdraw or enter another battle.
+Keep building definitions used by recorded arenas addressable by ID when removing them from placement. A unit tombstone can name a compatible active defender in the same faction through `arenaReplacement`. The saved arena keeps the original ID. If the defender is unavailable, the player can use the campaign map and keep the arena until they draw at a settlement.
 
 ## Inspecting battles
 
 Use Debug to change the difficulty by 1, 5 or 10, or enter a number and press Enter. **Regenerate** changes the battle seed. **Defenders** and **Land** override individual settings. **Replay** restarts that battlefield. Map selections use the original generated settings. Record the seed, difficulty, defenders and land when reporting a layout.
 
-**Force win** and **Force loss** open the corresponding results screen. Adjust unspent upgrade points by one or five on the battlefield or world map.
+**Force win** claims the location. **Force loss** resets the field. Debug can adjust unspent upgrade points by one or five.
 
 Drag the title to move the window. In development, press backtick to toggle it. Set `VITE_DEBUG=false` to start with the window hidden. Production always starts with it hidden.
 
@@ -89,7 +89,7 @@ On the battlefield or world map, hold **Ctrl + Alt + Shift** and press **D** for
 3. Design the tactical puzzle first. Choose targets and their relationships, then place them on the terrain, define where the brush can spawn troops and add decoration last.
 4. Evaluate the resulting layout and interactions against separate difficulty, complexity and browser performance budgets. Reject layouts with insufficient spawning space, unreachable targets or defenses the available army cannot overcome.
 5. Keep generation deterministic for identical inputs so previews agree with new battles. Record the generator version and resolved settings when debugging a layout.
-6. After accepting the result, return to the world map. Choosing the next battle opens the [faction's upgrade tree](game-design.md#endless-progression-between-sessions).
+6. Award points on capture and leave the [faction's upgrade tree](game-design.md#endless-progression-between-sessions) available on demand.
 
 ## Later calibration
 

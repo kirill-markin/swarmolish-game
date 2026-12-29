@@ -248,7 +248,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
       const index = slots.indexOf(old)
       if (index >= 0) slots[index] = next
       if (overflow === old) overflow = next
-      available = [next]
+      available = available.map(slot => slot === old ? next : slot)
     }
     if (recruit?.site !== site) recruit = undefined
     for (const kind of roster) {

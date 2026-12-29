@@ -10,21 +10,21 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 ## Try a circle around the first hut
 
-Choose **Humans** to draw **Peasants** or **Demons** to draw **Imps**. With your mouse or finger, draw a loop around the hut and watch your troops close in from every side. Even the hut shoots back. Hold still on a clear patch to keep sending troops as fast as they can run out of the way.
+Start as **Demons** with the **Imp** brush ready. Draw a loop around the hut with your mouse or finger and watch your troops close in from every side. Hold still on a clear patch to keep sending troops as space opens. Prefer **Humans**? Switch in the gear menu before your first upgrade purchase.
 
 ![Two rings of freshly drawn infantry converge on the first hut.](docs/screenshots/first-attack.png)
 
-Your troops pick targets, move and fight on their own. **Destroy every building and defeat every guard** to win. If your whole army falls, keep drawing. Open the gear menu to see what's left or choose **Withdraw**. At the results screen, accept the outcome to return to the map, or choose **Replay** to try the same battle again.
+Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every guard** to claim a settlement automatically. If your army falls, keep drawing. Open the gear menu to check the remaining defenses.
 
 ## Expand your kingdom
 
-Accepting your first victory makes the hut your capital. Follow the gold road to the next village. After that, attack neighbors along roads or dashed crossings between islands. Pennants and colored routes mark your territory. Each badge shows the difficulty of that location.
+You can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw.
 
-During a battle, scroll out, press **−** or choose **Explore world** in the gear menu to pause and scout. Drag or hold WASD to pan. Scroll or pinch to zoom anywhere from the whole world down to individual buildings. Zoom back in on your battlefield to resume, or use the crosshair or **Home**. Between battles it fits your kingdom on screen, or returns to the first fight if you have yet to win.
+When you zoom out far enough to hide the brushes, damage and movement pause. Troops keep animating. Soldiers with no nearby targets stand still and vanish in sparks when you zoom out. Zoom back in to resume the fight.
 
 ![Briarfall seen up close, with towers, houses and roads beside a river.](docs/screenshots/settlement-preview.png)
 
-Capturing the hut gives you two upgrade points. Open **Upgrades** on the map or pick a gold destination. Select **Infantry**, then **Archer**, for Humans, or **Cinderblade**, then **Ashbow**, for Demons. Click **Buy** to recruit both before your first expedition. You can switch factions in Upgrades until your first purchase. In the next battle, draw your front line close to the guard and your ranged troops behind it. Ranged troops back away when enemies get too close, so leave them room.
+The capital hut gives you two upgrade points. Each other settlement gives you one. Open **Upgrades** whenever you want. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
 
 ## How to crack a fortress
 
@@ -39,18 +39,18 @@ Draw outside the defended courtyard. Send infantry across the bridge, or find a 
 | Guards dealing heavier hits | Destroy the barracks to remove its nearby attack boost. |
 | Double chevrons over a guard or a hammer over a building | Take out the arsenal to end its recovery boost or the workshop to stop repairs. |
 
-## Build your army between battles
+## Build your army
 
-After the capital, each new capture gives you one upgrade point. Bank points for later or spend several before a battle. Each recruit, ability, spell or training rank costs one point. Tap a node to see its effect and prerequisite. One rank opens the next skill. Training skills have up to five ranks, one rank per skill in each purchase.
+Each recruit, ability, spell or training rank costs one point. Tap a node to see its effect and prerequisite. One rank opens the next skill. Training skills have up to five ranks, one rank per skill in each purchase.
 
 - **Humans** can start with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire Arrows**, train **Quick draw** and learn **Multishot** to set two wooden buildings alight in one volley. Hitting a burning building refreshes its burn on the same cadence.
 - **Demons** can start with **Last blast** so fallen infantry explode, or go straight for **Multishot**. Pair **Forced march** with **Siegecraft** to reach buildings faster and hit them harder.
 - **Spells** affect the whole army for four seconds. Humans can learn **Haste** and then **Aegis** for protection. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
 - **Advanced recruits** include veteran and elite infantry and ranged troops, medics, engineers, fast troops and fliers. Follow the infantry ranks through the greatsword line to unlock **Bridge Bell** or **Gorge Maw**. That recruit path costs eight points from the starter. Greatswords take 10, 15 or 20 seconds to recharge after a summon, depending on rank. Legendary units take 35 seconds. The **Army** picker shows which troops are ready.
 
-Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. **Start battle** starts the chosen fight with your current army once you've bought or cleared the selection. Closing Upgrades discards unpurchased selections. **Replay** on the map restarts your most recent victory with your current army. The game keeps generating new battles after you've learned every skill.
+Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
 
-Your campaign is saved in this browser. If a save is in progress, wait for **Campaign saved** before reloading. Reloading returns you to the world map or restarts your selected battle from the beginning with your faction and upgrades. Switching tabs or windows pauses the live fight and resumes it from the same moment when you return. Clearing this site’s data removes the save. A private window has its own temporary campaign.
+Your campaign is saved in this browser. Wait for **Campaign saved** before reloading. The last unfinished checkpoint restarts from the beginning on reload. During the same session, moving away or switching tabs pauses the fight and preserves damage and troop positions. Clearing site data removes the save.
 
 ## Controls
 
@@ -63,11 +63,10 @@ Your campaign is saved in this browser. If a save is in progress, wait for **Cam
 | Inspect a matchup | Use **i** on the selected tool, an Army entry or a learned spell. On desktop, right-click a troop icon, visible soldier or building. The handbook pauses the battle and shows stats and tactics. |
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
 | Change shortcuts | Drag an icon to another slot. |
-| Explore the world | Drag, use WASD or the arrows. Zoom with the wheel, pinch or +/−. Zoom in on the paused battle to resume. Home resumes it from anywhere or fits your kingdom between battles. |
-| Move around a battlefield | Use WASD, arrow keys, the screen edges or a middle-button drag. On touch, tap the four arrows, drag the map, then select a tool. |
-| Open the game menu | Click the gear on the battlefield or world map, or press `Esc`. In battle, the menu pauses the fight and shows its stats. |
-| Restart the current battle | Choose **Restart** in the menu or press `R`. |
-| Start a fresh campaign | Choose **Reset all progress** in the gear menu and confirm. This erases your territory and upgrades and brings back faction choice and the tutorial. |
+| Explore the world | Zoom with the wheel, pinch or +/−. Use **Home** to return to the opening location or latest capture. |
+| Pan | Use WASD, arrows, screen edges or a middle-button drag. Drag directly at distant zoom or tap the four arrows to pan while the brushes are visible. |
+| Open the game menu | Click the gear or press `Esc`. The menu pauses combat and shows local stats near a settlement. |
+| Start a fresh campaign | Confirm **Reset all progress** in the gear menu to start over as Demons with a new world and tutorial. |
 
 ## Run locally
 

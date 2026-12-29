@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
+import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
@@ -284,15 +285,17 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   const saved = recordBattleArena({ seed: 42, layout: 3, battle: { col: 0, row: 0 } }, arena)
   const level = resolveBattleInput({ ...restoreBattleArena(saved), roaming: true, playerRace: catalog.race, roster }, catalog, roster)
   const send = command => worker.postMessage(command)
+  const stats = createKingdomStats(undefined)
   async function frame(command) {
     send(command)
     const snapshot = await next()
+    if (snapshot.changes) stats.receive(snapshot.changes)
     const result = structuredClone(snapshot)
     recycle(snapshot)
     return result
   }
   const tick = () => frame({ type: 'tick' })
-  const start = await frame({ type: 'load', sessionId: 1, level, paused: false })
+  const start = await frame({ type: 'load', sessionId: 1, site: 0, level, paused: false })
   assert.equal(start.guards.length, 0)
   assert.equal(isVictory(start), false)
   send({ type: 'prepare-defenses' })
@@ -331,6 +334,8 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   assert.equal(erased.erasedByBrush, eraseGoal + 1)
   assert.equal(erased.casualties, 0)
   assert.equal(erased.count, 20)
+  assert.equal(stats.alive, erased.count)
+  assert.deepEqual([...stats.totals()], [['summoned:Imp', drawGoal + 1]])
   assert.equal(isVictory(erased), false)
   const plan = planWorld(42)
   const view = levelViewport(390, 844, arena)
@@ -355,6 +360,10 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
     fight = await tick()
   }
   assert.ok(isVictory(fight))
+  assert.equal(stats.alive, fight.count)
+  assert.equal(stats.totals().get('fallen:Imp'), fight.casualties)
+  assert.equal(stats.totals().get('killed:Peasant'), attack.guards.length)
+  assert.equal(stats.totals().get('hits:melee'), fight.hits)
 })
 
 test('one world stroke fights in both towns, follows survivors, and pauses distant battles', { timeout: 5000 }, async t => {
@@ -371,9 +380,11 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
       playerRace: catalog.race, roster }, catalog, roster)
     return { id, level: { ...level, roaming: true }, captured: false }
   }
+  const stats = createKingdomStats(undefined)
   async function frame(command) {
     send(command)
     const snapshot = await next()
+    if (snapshot.changes) stats.receive(snapshot.changes)
     const result = structuredClone(snapshot)
     const buffer = snapshot.data.buffer, others = snapshot.neighbors.map(({ frame }) => frame.data.buffer)
     worker.postMessage({ type: 'recycle', buffer, others }, [buffer, ...others])
@@ -398,6 +409,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(other.tick, line.tick)
   const alone = await frame({ ...region, sites: [west], add: [] })
   assert.deepEqual(alone.neighbors, [])
+  assert.equal(stats.alive, line.count + other.count)
   await tick()
   const back = await frame({ ...region, sites: [east, west], add: [] })
   assert.equal(back.tick, other.tick)
@@ -417,6 +429,10 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(fight.neighbors[0].frame.count, 0)
   assert.equal(fight.count, line.count + other.count)
   assert.equal(fight.checkpoint, east.id)
+  assert.equal(stats.alive, fight.count)
+  assert.equal(stats.totals().get('summoned:Peasant'), fight.count - 1)
+  assert.equal(stats.totals().get('destroyed:' + region.add[0].level.sites[0].name), 1)
+  assert.equal(stats.totals().get('hits:melee'), fight.hits + fight.neighbors[0].frame.hits)
   assert.ok(fight.data.some((x, i) => i % stride === 0 && x < -900))
   assert.equal((await tick()).captures, undefined)
 

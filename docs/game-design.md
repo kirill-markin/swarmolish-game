@@ -10,7 +10,7 @@ Make each addition surprising enough to change how the player fights. A new unit
 
 *Heroes of Might and Magic III* and *Heroes of Might and Magic V* inspire how a race feels like a coherent army. Give each race a recognizable town silhouette, a homeland and a short ladder of increasingly dangerous creatures. Keep Swarmolish’s brush combat and original pixel art.
 
-Each faction has one roster for both armies. The player chooses which faction to summon. The defending settlement fields its own faction's troops from starting posts and production sites. Hover over a site to see its local name and, where it trains a unit, its recruit and status. The gear menu lists the defending race, land and creature types. [Unit catalog](../src/content/units.ts) · [Faction names](../src/content/races.ts)
+Each faction has one roster for both armies. The player chooses which faction to summon. The defending settlement fields its own faction's troops from starting posts and production sites. Hover over a site to see its local name and, where it trains a unit, its recruit and status. [Unit catalog](../src/content/units.ts) · [Faction names](../src/content/races.ts)
 
 ## Creatures
 
@@ -60,9 +60,9 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 - After capture, teach zoom, then movement. Only reaching the full world overview through a zoom gesture or control completes zoom. Keep drawing available at home and in open country. Until the player buys an upgrade or skips the lesson, prevent attacks and explain the restriction when a stroke reaches an enemy settlement.
 - Highlight Upgrades at the top right, then available choices in the tree, then Buy once a choice is selected. Only a purchase completes the lesson. Only a deliberate change to another troop finishes unit switching.
 - After onboarding, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
-- Match the symbols on outposts to hints and the gear menu. A helmet marks training, deployment and the barracks attack boost. A green cross marks healing, a hammer marks a repair and double chevrons mark an active arsenal charge. Bombard towers show minimum and maximum range rings.
+- Match the symbols on outposts to hints. A helmet marks training, deployment and the barracks attack boost. A green cross marks healing, a hammer marks a repair and double chevrons mark an active arsenal charge. Bombard towers show minimum and maximum range rings.
 - Open the paused handbook with the **i** button on the selected tool, a troop or active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier or building. Troop cards show direct damage by body class or material before shields, overkill and situational effects. Inspecting a soldier shows their current HP and, for fliers, whether they are airborne. Defender damage uses the local troop’s stats. Spell cards show the active time or the cooldown remaining.
-- Keep counts in the gear menu. Track bombard towers separately and group mills with houses. Each deployed reserve counts toward the remaining defenders until defeated.
+- Open **My Kingdom** with the crown at any zoom. Show captured settlements and living troops across the whole map, including distant troops and open-ground summons. Expand all-time summons, losses, hits, enemies defeated and buildings destroyed by type. Count unfinished fights even when a reload restarts the encounter. Full reset clears the totals.
 
 ## Settlement difficulty
 

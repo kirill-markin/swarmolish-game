@@ -13,7 +13,7 @@ let defenseFailures = 0
 
 let horde: ReturnType<typeof createBattleHorde> | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
-const summons: Summons = { tick: 0, ready: {} }
+const summons: Summons = { tick: 0, ready: {}, changes: new Map() }
 let region: ReturnType<Defenses['battleRegion']> | undefined
 let site: number | undefined
 let stroke: ReturnType<typeof createStroke> | undefined
@@ -42,7 +42,9 @@ function flush(): void {
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
   if (region || site !== undefined) snapshot.summonTick = summons.tick
   region?.frame(snapshot, buffers, transfer)
+  if (summons.changes.size) snapshot.changes = summons.changes
   postMessage(snapshot, { transfer })
+  summons.changes.clear()
   pending++
 }
 
@@ -159,7 +161,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'pause':
       paused = true
       stroke?.stop()
-      if (data.request !== undefined) {
+      if (data.request !== undefined || summons.changes.size) {
         pause = data
         flush()
       }

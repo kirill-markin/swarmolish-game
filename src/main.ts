@@ -1,3 +1,5 @@
+import { createKingdomStats } from './kingdom-stats.ts'
+import { restorePreferences } from './preferences.ts'
 import { grounds } from './content/ground.ts'
 import { buildingCatalogs } from './content/buildings.ts'
 import { materialAt } from './content/materials.ts'
@@ -101,6 +103,10 @@ if (campaignStore?.status === 'invalid') {
   showSaveStatus('The saved campaign is unreadable. This session is temporary. Use Reset all progress to start over.', 'error')
 }
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
+const stats = createKingdomStats(storage?.runId)
+window.addEventListener('pagehide', stats.flush)
+document.addEventListener('visibilitychange', () => { if (document.hidden) stats.flush() })
+restorePreferences()
 const progress = storage?.progress ?? temporaryCampaign(seed)
 let unavailableArena = storage?.arenaUnavailable
 function showUnavailableArena() {
@@ -178,7 +184,7 @@ let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send)
+  map = bindCampaign(kingdom.capital, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause)
   map.setControls(controls)
   return map
 })
@@ -203,7 +209,7 @@ let scene: ReturnType<typeof createScene>
 const audio = bindBattleAudio()
 const startGround = holdGround()
 let preloadAudio = true
-const battleTitle = document.querySelector('#menu-title')!
+const kingdomDialog = document.querySelector<HTMLDialogElement>('#kingdom')!
 const menu = document.querySelector<HTMLDialogElement>('#menu')!
 const menuBody = document.querySelector<HTMLElement>('#menu-body')!
 const menuStatus = document.querySelector<HTMLElement>('#menu-load')!
@@ -216,6 +222,7 @@ const menuScreen = lazy('game menu', async () => {
     cancelRequest()
     const seed = newSeed()
     await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
+    stats.reset()
     location.reload()
   } : undefined
   return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, () => {
@@ -253,7 +260,6 @@ function send(cmd: GameCommand) {
 
 let race: Race = progress.race ?? 'demons'
 let army: ReturnType<typeof armyFor>
-let battlePortraits: Portraits
 let battleScenery: ImageBitmap
 let selected: Tool | undefined
 let pending = restoreOnboardings(progress)
@@ -492,7 +498,7 @@ function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSna
 
 function worldPaused() {
   return !sessionId || pageAway || document.hidden || !document.hasFocus()
-    || !!changing || menu.open || confirmation.open || training.open || handbook.open
+    || !!changing || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
 }
 
 function battleUnavailable() {
@@ -836,7 +842,6 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
     }))
   }
   army = currentArmy
-  battlePortraits = portraits
   battleScenery = scenery
   level = next
   roaming = district !== undefined
@@ -976,7 +981,7 @@ async function train() {
     upgradesScreen(),
     Promise.all(factions.map(async id => [id, await loadPortraits(id)] as const)),
   ])
-  if (!controls.upgrade || menu.open || training.open || picker.open || handbook.open) return
+  if (!controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
   training.classList.toggle('teaching', upgrades.classList.contains('teaching'))
   showTree(race, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
     rewards = purchased
@@ -1015,17 +1020,13 @@ function capture(site: Location) {
 }
 
 function openMenu() {
-  const onMap = !level || nearby?.id !== site.id
-  battleTitle.textContent = onMap ? 'Settings' : site.name
-  menu.classList.toggle('on-map', onMap)
   menuStatus.textContent = gameMenu ? '' : 'Loading game menu…'
   if (!menu.open) menu.showModal()
   menuBody.scrollTop = 0
   syncBattlePause()
   void menuScreen().then(view => {
     if (!menu.open) return
-    view.show(!onMap ? { level, scenery: battleScenery, portraits: battlePortraits, frame: current } : undefined,
-      race, !level || openingMilestone !== openingMilestones.factionChoice, !!level)
+    view.show(race, !level || openingMilestone !== openingMilestones.factionChoice, !!level)
     menuStatus.textContent = ''
   }, reason => {
     if (menu.open) menuStatus.textContent = reason.message
@@ -1043,14 +1044,14 @@ function resumeView() {
   syncBattlePause()
   if (!worldPaused() && !picker.open) map?.refresh()
 }
-menu.onclose = confirmation.onclose = training.onclose = picker.onclose = resumeView
+kingdomDialog.onclose = menu.onclose = confirmation.onclose = training.onclose = picker.onclose = resumeView
 const actions = gear.parentElement!
 const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
 function placeOverlays() {
   const panel = [handbook, picker, training].find(dialog => dialog.open)
   const host = panel ?? actions
   if (gear.parentElement !== host) host.append(gear)
-  const top = [confirmation, advanced, menu].find(dialog => dialog.open) ?? panel ?? document.body
+  const top = [confirmation, advanced, menu, kingdomDialog].find(dialog => dialog.open) ?? panel ?? document.body
   if (notification.parentElement !== top) top.append(notification)
 }
 const overlays = new MutationObserver(placeOverlays)
@@ -1088,6 +1089,10 @@ window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', resumeView)
 
 function receive(data: GameSnapshot) {
+  if (data.changes) {
+    stats.receive(data.changes)
+    if (document.hidden) stats.flush()
+  }
   if (data.sessionId !== sessionId) return simulation.recycle(data)
   if (previous) simulation.recycle(previous)
   previous = current
@@ -1135,10 +1140,10 @@ function receive(data: GameSnapshot) {
     && battleUi?.trainingBucket(data.training[reserve]) !== battleUi?.trainingBucket(previous?.training[reserve])
   if (enemiesChanged || guardsMoved || trainingChanged) refresh()
   received = performance.now()
-  if (menu.open) gameMenu?.update(level, data)
   if (previous) countErased(data.erasedByBrush - previous.erasedByBrush)
   if (!previous || data.neighbors) startRaid()
   if ((!data.neighbors || data.district !== undefined) && isVictory(data)) capture(site)
+  if (data.changes || data.captures) map?.updateKingdom()
   updateHintVisibility()
 }
 

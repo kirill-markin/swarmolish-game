@@ -1,3 +1,4 @@
+import { preferences } from './preferences.ts'
 import { lazy } from './lazy.ts'
 import type { createBattleSounds } from './audio.ts'
 import type { ImpactCounts } from './world.ts'
@@ -32,12 +33,17 @@ export function bindBattleAudio() {
 
   function bindMute(checkbox: HTMLInputElement) {
     mute = checkbox
+    checkbox.checked = preferences.mute
     if (failed) disableMute()
-    checkbox.onchange = event => checkbox.checked ? stop() : unlock(event)
+    checkbox.onchange = event => {
+      preferences.mute = checkbox.checked
+      if (checkbox.checked) stop()
+      else unlock(event)
+    }
   }
 
   function unlock(event: Event) {
-    if (!event.isTrusted || failed || mute?.checked) return
+    if (!event.isTrusted || failed || preferences.mute) return
     if (!window.AudioContext) return unavailable(new Error('Web Audio is unsupported'))
     if (!context) {
       try {
@@ -56,7 +62,7 @@ export function bindBattleAudio() {
   }
 
   function damage(previous: ImpactCounts, current: ImpactCounts) {
-    if (!context || context.state !== 'running' || failed || mute?.checked || document.hidden) return
+    if (!context || context.state !== 'running' || failed || preferences.mute || !preferences.volume || document.hidden) return
     if (sounds) return sounds.damage(context, previous, current)
     if (!(Object.keys(current) as (keyof ImpactCounts)[]).some(kind => current[kind] > previous[kind])) return
     pending = [pending?.[0] ?? previous, current]

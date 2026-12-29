@@ -278,7 +278,7 @@ export async function openCampaign(seed: number) {
 
   predictScreen(arenaUnavailable ? { ...progress, battle: null } : progress)
   return {
-    status: 'ready' as const,
+    status: 'ready' as const, runId,
     progress,
     arena,
     arenaUnavailable,

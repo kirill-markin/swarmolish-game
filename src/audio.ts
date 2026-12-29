@@ -1,3 +1,4 @@
+import { preferences } from './preferences.ts'
 import { renderImpact, sampleRate, variants, type Impact } from './impacts.ts'
 import type { Calm } from './warm-up.ts'
 import type { ImpactCounts } from './world.ts'
@@ -115,7 +116,7 @@ export function createBattleSounds() {
     source.buffer = sound(kind, variant)
     source.playbackRate.value = rate
     const level = context.createGain()
-    level.gain.value = gain
+    level.gain.value = gain * preferences.volume / 100
     source.connect(level).connect(context.destination)
     source.onended = () => active.delete(source)
     active.add(source)

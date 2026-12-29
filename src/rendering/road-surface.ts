@@ -1,4 +1,5 @@
-import type { RoadPiece, RoadSurface } from '../generation/world-network.ts'
+import { mix } from '../generation/campaign-base.ts'
+import type { RoadPiece } from '../generation/world-network.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { tone, type Grain } from './contour.ts'
 
@@ -12,7 +13,7 @@ const surfaces = {
 // Wear changes the painted edges. Keep the movement and bridge clearances independent.
 export function roadColor(x: number, y: number, py: number, step: number, roads: readonly RoadPiece[],
   footpath: number, soil: number, noise: Grain) {
-  let surface: RoadSurface = 'trail'
+  let nearest: RoadPiece | undefined
   let depth = footpath - 1.5
   let distance = 6 - footpath
   const p = { x, y }
@@ -21,9 +22,10 @@ export function roadColor(x: number, y: number, py: number, step: number, roads:
     const inside = piece.radius * surfaces[piece.surface].width - d
     if (inside <= depth) continue
     depth = inside
-    surface = piece.surface
+    nearest = piece
     distance = d
   }
+  const surface = nearest?.surface ?? 'trail'
   const { colors, wear } = surfaces[surface]
   if (step >= 8) return depth > -step * .84 ? colors[3] : undefined
   if (depth < -6) return
@@ -31,8 +33,11 @@ export function roadColor(x: number, y: number, py: number, step: number, roads:
   const grain = noise(x / 5, py / 4)
   const edge = depth + wear * (patch + grain * .62 + soil * .85)
   if (edge < 0) return
-  let light = 2.95 + patch * .46 + soil + grain * .52 - Math.max(0, 2.3 - edge) * .54
-  if (surface === 'trail') {
+  const texture = soil + grain * .52
+  let light = 2.95 + patch * .46 + texture - Math.max(0, 2.3 - edge) * .54
+  if (nearest?.surface === 'paving') {
+    if (step < 4) light += (cobbleLight(nearest, x, y, distance) - texture * .56) / step
+  } else if (surface === 'trail') {
     // The last footsteps disappear into grass in the empty clearing.
     if (x > -62 && x < 12 && Math.abs(y) < 70 && edge + grain * 2 < (62 + x) * .1) return
     if (grain + soil > .95) return
@@ -41,11 +46,42 @@ export function roadColor(x: number, y: number, py: number, step: number, roads:
     if (distance < 2 && patch + grain > .93) return
   } else if (surface === 'gravel') {
     light += noise(Math.floor(x / 2), Math.floor(py / 2)) * .96
-  } else {
-    const row = Math.floor(py / 4)
-    const col = Math.floor((x + row * 4) / 8)
-    light += noise(col, row) * .83
-    if (py === row * 4 || x + row * 4 === col * 8) light -= .93
   }
   return tone(colors, light)
+}
+
+// Work in the road's ground plane. The offset keeps the pattern continuous
+// when a battle crop or an atlas tile starts partway along the route.
+function cobbleLight({ a, b, offset }: Extract<RoadPiece, { surface: 'paving' }>, x: number, y: number, distance: number) {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const length = Math.sqrt(dx * dx + dy * dy)
+  const tx = dx / length, ty = dy / length
+  const along = (x - a.x) * tx + (y - a.y) * ty
+  const across = (y - a.y) * tx - (x - a.x) * ty
+  const u = (offset + Math.max(0, Math.min(length, along))) / 10
+  const v = (across < 0 ? -distance : distance) / 7.5
+  // A staggered lattice gives each stone a distinct center, radius and color.
+  const row = Math.round(v)
+  let closest = Infinity, second = Infinity
+  let east = 0, south = 0, shade = 0
+  for (let j = row - 1; j <= row + 1; j++) {
+    const stagger = (j & 1) * .5
+    const col = Math.round(u - stagger)
+    for (let i = col - 1; i <= col + 1; i++) {
+      const hash = mix(Math.imul(i, 73856093) ^ Math.imul(j, 19349663))
+      const du = u - i - stagger + ((hash & 255) - 128) / 576
+      const dv = v - j + ((hash >>> 8 & 255) - 128) / 640
+      const d = du * du + dv * dv + ((hash >>> 16 & 255) - 128) / 2048
+      if (d < closest) {
+        second = closest
+        closest = d
+        east = du * tx - dv * ty
+        south = du * ty + dv * tx
+        shade = (hash >>> 24) / 256 - .5
+      } else if (d < second) second = d
+    }
+  }
+  // Clip each rounded crown against its neighbors, leaving narrow dark joints.
+  if (closest > .315 || second - closest < .12) return -1.5
+  return .45 + shade * .88 - (east + south) * 1.4 - closest * 1.4
 }

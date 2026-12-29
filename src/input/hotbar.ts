@@ -36,6 +36,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   let selected = 1
   let lastUnit: UnitSlot | undefined
   let switching = false
+  let eraserUnlocked = false
   let overflow: UnitSlot | undefined
   let recruit: { kind: UnitSlot, site: number } | undefined
   let race: Race
@@ -55,7 +56,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     button.onpointerdown = e => {
       if (drag || !e.isPrimary || e.button !== 0 || e.ctrlKey) return
       moved = false
-      if (slots[index] === undefined) return
+      if (slots[index] === undefined || locked(slots[index])) return
       button.setPointerCapture(e.pointerId)
       drag = { id: e.pointerId, from: index, x: e.clientX, y: e.clientY, icon: button.lastElementChild! }
     }
@@ -79,7 +80,8 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   }
 
   function locked(tool: Tool | undefined) {
-    return !switching && tool !== undefined && tool !== 'eraser' && tool !== lastUnit
+    if (tool === 'eraser') return !eraserUnlocked
+    return !switching && tool !== undefined && tool !== lastUnit
   }
 
   function updateLocks() {
@@ -243,7 +245,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     const from = drag.from
     const to = target && buttons.indexOf(target)
     cancel()
-    if (to === undefined || from === to) return
+    if (to === undefined || from === to || locked(slots[from])) return
     const displaced = slots[to]
     slots[to] = slots[from]
     slots[from] = displaced
@@ -290,9 +292,15 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
 
   return {
     show, update,
-    allowSwitch(enabled: boolean) {
-      switching = enabled
-      updateLocks()
+    allowTools(access: { switch: boolean, erase: boolean }) {
+      switching = access.switch
+      eraserUnlocked = access.erase
+      if (!eraserUnlocked && activeTool() === 'eraser' && lastUnit !== undefined) {
+        const index = slots.indexOf(lastUnit)
+        if (index >= 0) selected = index
+        else overflow = lastUnit
+        applySelection()
+      } else updateLocks()
     },
     activate(digit: string) { selectSlot(digits.indexOf(digit)) },
     get picking() { return picker.open },

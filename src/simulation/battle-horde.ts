@@ -555,13 +555,14 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     remove(i)
   }
 
-  function vanishAll(nearby: number[]): void {
+  function vanishAll(nearby: number[]): boolean {
     nearby.sort((a, b) => b - a)
     for (const i of nearby) vanish(i)
+    return nearby.length > 0
   }
 
-  function erase({ x, y }: Point): void {
-    vanishAll(grid.within(units, x, y, eraserRadius))
+  function erase({ x, y }: Point): boolean {
+    return vanishAll(grid.within(units, x, y, eraserRadius))
   }
 
   function isolated(x: number, y: number) {

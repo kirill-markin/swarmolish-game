@@ -521,7 +521,7 @@ body:has(#campaign:not([hidden])) #save-status {
 body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #hint:not(.onboarding), #game) { display: none; }
 #hint.onboarding { z-index: 3; }
 body:has(#hint.onboarding) > #save-status { inset-block: calc(var(--map-edge) + var(--gear-size) + 60px) auto; }
-body:has(#campaign.drawing) #hint.onboarding { max-width: calc(100vw - 140px); }
+body:has(#campaign:not([hidden])) #hint.onboarding { max-width: calc(100vw - 140px); }
 #hint.onboarding:not(.lesson) #demo { display: none; }
 body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
 :is(#home, #closer, #farther, #upgrades, #brush-slots button, #army-list [data-unit]):disabled {
@@ -529,7 +529,7 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
   cursor: default;
 }
 @media (max-width: 500px) {
-  body:has(#campaign.drawing) #hint.onboarding {
+  body:has(#campaign:not([hidden])) #hint.onboarding {
     max-width: calc(100vw - 86px);
     translate: -26px 0;
     gap: 8px;

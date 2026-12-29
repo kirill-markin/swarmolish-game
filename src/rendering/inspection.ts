@@ -1,6 +1,6 @@
 import type { Point, View } from '../world.ts'
 import { covered, inspectBody } from '../input/inspect-field.ts'
-import { inspectionAt, type bindAtlas } from '../input/atlas.ts'
+import { atDrawingScale, inspectionAt, type bindAtlas } from '../input/atlas.ts'
 import { inspectionDensity, inspectionFade, prepareZoom } from './atlas-tiles.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
 import { browsingDepth } from './inspection-depth.ts'
@@ -49,6 +49,7 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
   let entry: { units: (ImageBitmap | undefined)[], buildings: Building[] } | undefined
   const displayed: PresentedBody[] = []
   let frozen: ReturnType<typeof frozenBodies> | undefined
+  let afterOverview = false
   let capturing = false, returning = false, now = 0
   let submitted: Macro.MacroCamera | undefined
   let isolated = false
@@ -85,7 +86,9 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
   }
 
   function release() {
-    entry = frozen = undefined
+    // Overview cleanup can remove troops without repainting the battle.
+    afterOverview = true
+    frozen = undefined
     cache?.dispose()
     releasePages()
   }
@@ -113,6 +116,7 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
       },
       prepare() {
         entry = frozen = undefined
+        if (afterOverview && atDrawingScale(scale)) afterOverview = false
         const pick = scale > prepareZoom && scene.pick()
         if (pick && (close || cache)) {
           const sprites = captureBodies(pick.frame, origin(), pick.units, topLeft(camera.view))
@@ -236,16 +240,15 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
     loadMacro()
     const view = topLeft(camera.view)
     const pick = scene.pick()
+    const at = origin()
+    if (pick) entry = { units: pick.units, buildings: captureBuildings(pick.frame, at) }
     let bodies: Body[]
-    if (pick) {
-      const at = origin()
-      entry = { units: pick.units, buildings: captureBuildings(pick.frame, at) }
+    if (pick && !afterOverview) {
       submitted = { ...at, zoom: pick.density }
       bodies = captureBodies(pick.frame, at, pick.units, view)
     } else {
-      // Before a battle repaint the uncropped staging buffers still own the visible poses.
       submitted = view
-      bodies = frozen?.(view) ?? []
+      bodies = entry ? browse(view) : []
     }
     for (const body of bodies) displayed.push({ body, paint: presentation(body, undefined, now) })
     focus = inspectionFocus(camera, nearby, hit)

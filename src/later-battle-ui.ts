@@ -4,7 +4,7 @@ import type { armyFor } from './progression.ts'
 import { badgeSize, badgeTile } from './rendering/sheet.ts'
 import type { GameSnapshot, Level } from './world.ts'
 
-export { bindSpells } from './input/spells.ts'
+export { spellDetails, spellStatus } from './input/spells.ts'
 export { supportAdviceChanged } from './guidance.ts'
 
 export function showTacticalHint(level: Level, frame: GameSnapshot | undefined, army: ReturnType<typeof armyFor>,

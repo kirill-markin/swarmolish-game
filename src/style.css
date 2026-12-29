@@ -6,7 +6,9 @@
 
 body {
   --gear-size: 54px;
-  --slot: min(60px, 9.5vw - 1.5px, 13vh);
+  --slot: min(50px, 9.5vw - 1.5px, 11vh);
+  --slot-gap: min(.5vw, 5px);
+  --rows: calc(2 * var(--slot) + 6px);
   --bar-bottom: max(14px, 3vh, env(safe-area-inset-bottom));
   margin: 0;
   background: #173938;
@@ -79,7 +81,7 @@ dialog::backdrop { background: #171326a8; }
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100vw - 28px);
-  bottom: calc(var(--bar-bottom) + var(--slot) + 54px);
+  bottom: calc(var(--bar-bottom) + var(--rows) + 54px);
   gap: 14px;
   padding: 8px 22px 9px;
   font-size: clamp(22px, 2.1vw, 30px);
@@ -320,14 +322,27 @@ body:has(#game:active) #cursor.tracking::before {
   transform: translateX(-50%);
   display: grid;
   gap: 5px;
+  pointer-events: none;
   touch-action: none;
 }
 #brush-controls, #brush-slots {
   display: flex;
   align-items: center;
-  gap: min(.5vw, 5px);
+  gap: var(--slot-gap);
 }
+#brush-slots {
+  display: grid;
+  grid-template-columns: repeat(10, var(--slot));
+  row-gap: 6px;
+}
+#brush-slots :is([data-slot="Q"], [data-slot="E"]) {
+  grid-row: 2;
+  translate: calc(50% + var(--slot-gap) / 2) 0;
+}
+#brush-slots [data-slot="Q"] { grid-column: 1; }
+#brush-slots [data-slot="E"] { grid-column: 3; }
 #brush-controls {
+  pointer-events: auto;
   justify-content: space-between;
   min-height: 34px;
 }
@@ -340,6 +355,7 @@ body:has(#game:active) #cursor.tracking::before {
   font-size: 19px;
 }
 #open-army {
+  white-space: nowrap;
   height: 32px;
   gap: 8px;
   padding: 0 8px;
@@ -354,6 +370,19 @@ body:has(#game:active) #cursor.tracking::before {
   transform: none;
 }
 #brushes .empty { cursor: pointer; }
+#brush-slots .spell svg { width: 65%; }
+#drag-icon {
+  position: fixed;
+  z-index: 6;
+  width: var(--slot);
+  height: var(--slot);
+  translate: -50% -50%;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 3px #201d2b);
+}
+:is(#brush-slots, #army-list) .dragging { opacity: .5; cursor: grabbing; }
+:is(#brush-slots, #army-list) .active { background: #195451; border-color: #79ffca; }
+:is(#brush-slots, #army-list) .cooling :is(canvas, svg) { opacity: .48; }
 #brushes .empty:where(:not(:hover, .drop, [aria-pressed="true"])) {
   color: #caab91;
   background: #302734e6;
@@ -394,12 +423,12 @@ body:has(#game:active) #cursor.tracking::before {
   border-color: #fff1ae;
   box-shadow: inset 0 3px #a6653d, inset 0 -4px #402631, 0 0 0 2px #ffbd38, 0 0 0 4px #201d2b, 0 5px 0 4px #15172577;
 }
-:is(#brushes.teach-eraser [data-tool="eraser"], #brushes.teach-soldier [data-tool]:not([data-tool="eraser"]):enabled)[aria-pressed="false"] {
+:is(#brushes.teach-eraser [data-tool="eraser"], #brushes.teach-soldier [data-tool]:not([data-tool="eraser"], .spell, [aria-disabled="true"]))[aria-pressed="false"] {
   z-index: 2;
   background: #684035;
   border-color: #ffda75;
 }
-:is(#brushes.teach-eraser [data-tool="eraser"], #brushes.teach-soldier [data-tool]:not([data-tool="eraser"]):enabled)[aria-pressed="false"]::after {
+:is(#brushes.teach-eraser [data-tool="eraser"], #brushes.teach-soldier [data-tool]:not([data-tool="eraser"], .spell, [aria-disabled="true"]))[aria-pressed="false"]::after {
   content: "";
   position: absolute;
   inset: -5px;
@@ -414,7 +443,6 @@ body:has(#game:active) #cursor.tracking::before {
 @keyframes tool-pulse {
   to { transform: scale(1.13); border-color: #fff4bc; }
 }
-#brush-slots button.dragging { cursor: grabbing; z-index: 2; }
 #brush-slots button.drop { background: #805331; border-color: #ffda69; }
 @media (max-height: 380px) {
   body { --bar-bottom: max(10px, env(safe-area-inset-bottom)); }
@@ -425,14 +453,6 @@ body:has(#game:active) #cursor.tracking::before {
 #game.dragging { cursor: grabbing; }
 body:has(#game.empty, #atlas.dragging) #cursor { display: none; }
 
-#spells[inert] { opacity: .48; }
-#spells {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 12px);
-  display: grid;
-  gap: 10px;
-}
 body { --map-edge: clamp(12px, 2vw, 26px); }
 #campaign {
   --edge: var(--map-edge);
@@ -465,12 +485,12 @@ body:has(#campaign:not([hidden])) header {
   font-size: clamp(20px, 2vw, 28px);
   line-height: 1;
 }
-body:has(#campaign:not([hidden])) header > :is(h1, #spells) { display: none; }
+body:has(#campaign:not([hidden])) header > h1 { display: none; }
 body:has(#campaign:not([hidden])) header :is(.kingdom, #upgrades) { display: flex; }
 body:has(#campaign:not([hidden])) .game-actions { margin-left: auto; }
 body:has(#campaign:not([hidden])) #save-status {
   top: auto;
-  bottom: calc(var(--map-edge) + 100px);
+  bottom: calc(var(--bar-bottom) + var(--rows) + 54px);
 }
 .kingdom { gap: 12px; padding: 8px 16px; margin-right: auto; }
 .kingdom svg { width: 1.4em; }
@@ -505,10 +525,27 @@ body:has(#campaign:not([hidden])) #save-status {
   font-size: 24px;
   line-height: 1;
 }
-#army-picker { inset-block: max(8px, 10dvh) auto; margin-block: 0; max-height: min(90dvh - 8px, 100dvh - 16px); overflow: hidden; }
+#army-picker {
+  --picker-top: calc(var(--gear-size) + var(--map-edge) + 10px);
+  inset-block: var(--picker-top) auto;
+  margin-block: 0;
+  max-height: calc(100dvh - var(--picker-top) - var(--bar-bottom) - var(--rows) - 22px);
+  overflow: visible;
+}
+#army-title { font-size: clamp(26px, 6vw, 44px); }
+#army-picker #brush-controls { display: none; }
+body:has(#army-picker[open]) #hint { visibility: hidden; }
+@media (max-width: 760px) {
+  #army-picker { padding: 10px 12px; }
+}
+@media (max-height: 410px) {
+  #army-picker { padding-block: 8px; }
+  #army-picker[open] .menu-heading { margin-bottom: 4px; }
+  #army-title { font-size: 26px; }
+  #close-army { width: 32px; height: 32px; }
+}
 #army-status { margin: 0; min-height: 44px; overflow-wrap: anywhere; }
 #army-status:empty { display: none; }
-#brush-slots .cooling canvas { opacity: .48; }
 
 .info-button {
   align-self: start;
@@ -540,11 +577,12 @@ body:has(#campaign:not([hidden])) #save-status {
 
 body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #hint:not(.onboarding), #game) { display: none; }
 #hint.onboarding { z-index: 3; }
-body:has(#hint.onboarding) > #save-status { inset-block: calc(var(--map-edge) + var(--gear-size) + 60px) auto; }
+body:has(#hint:not([hidden], .playing)) > #save-status { inset-block: calc(var(--map-edge) + var(--gear-size) + 60px) auto; }
 body:has(#campaign:not([hidden])) #hint.onboarding { max-width: calc(100vw - 140px); }
 #hint.onboarding:not(.lesson) #demo { display: none; }
 body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
-:is(#home, #closer, #farther, #upgrades, #brush-slots button, #army-list [data-unit]):disabled {
+:is(#brush-slots, #army-list) [aria-disabled="true"] { opacity: .48; }
+:is(#home, #closer, #farther, #upgrades):disabled {
   opacity: .48;
   cursor: default;
 }
@@ -558,11 +596,10 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
 }
 @media (max-height: 480px) {
   body:has(#campaign:not([hidden])) #hint.onboarding {
-    inset: auto auto calc(var(--bar-bottom) + var(--slot) + 52px) 50%;
+    inset: auto auto calc(var(--bar-bottom) + var(--rows) + 52px) 50%;
     transform: translateX(-50%);
   }
 }
-body:has(#campaign.drawing) header #spells { display: flex; }
 body:has(#campaign.drawing) header .game-actions { margin-left: 0; }
 body:has(#campaign.drawing) :is(#hint, #brushes, #cursor) { z-index: 3; }
 body:has(#campaign.drawing) #hint { pointer-events: none; }
@@ -575,7 +612,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   #upgrades svg { display: none; }
 }
 @media (max-width: 1120px) {
-  :is(#training, #army-picker, #handbook)[open] {
+  :is(#training, #handbook)[open] {
     inset-block: calc(var(--gear-size) + var(--map-edge) + 10px) auto;
     max-height: calc(100dvh - var(--gear-size) - var(--map-edge) - 24px);
     margin-block: 0;

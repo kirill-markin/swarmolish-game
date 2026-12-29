@@ -58,7 +58,6 @@
           </svg>
         </button>
       </div>
-      <div id="spells" role="group" aria-label="Cast spells"></div>
     </header>
     <dialog id="menu" class="panel" aria-labelledby="menu-title" closedby="any">
       <div class="menu-heading">
@@ -93,7 +92,7 @@
           <span id="brush-selection"></span>
           <button id="brush-info" class="info-button" aria-haspopup="dialog" aria-controls="handbook" hidden>i</button>
         </div>
-        <button id="open-army" class="panel" aria-haspopup="dialog" aria-controls="army-picker" aria-keyshortcuts="B">Army <kbd>B</kbd></button>
+        <button id="open-army" class="panel" aria-haspopup="dialog" aria-controls="army-picker" aria-keyshortcuts="B">Army &amp; Skills <kbd>B</kbd></button>
       </div>
       <div id="brush-slots" role="group" aria-label="Hotbar. Drag icons to change shortcuts.">
         <button class="panel empty" data-slot="1" aria-label="Empty slot 1" aria-keyshortcuts="1" aria-pressed="false"><kbd aria-hidden="true">1</kbd></button>
@@ -106,12 +105,14 @@
         <button class="panel empty" data-slot="8" aria-label="Empty slot 8" aria-keyshortcuts="8" aria-pressed="false"><kbd aria-hidden="true">8</kbd></button>
         <button class="panel empty" data-slot="9" aria-label="Empty slot 9" aria-keyshortcuts="9" aria-pressed="false"><kbd aria-hidden="true">9</kbd></button>
         <button class="panel empty" data-slot="0" aria-label="Empty slot 0" aria-keyshortcuts="0" aria-pressed="false"><kbd aria-hidden="true">0</kbd></button>
+        <button class="panel empty" data-slot="Q" aria-label="Empty slot Q" aria-keyshortcuts="Q" aria-pressed="false"><kbd aria-hidden="true">Q</kbd></button>
+        <button class="panel empty" data-slot="E" aria-label="Empty slot E" aria-keyshortcuts="E" aria-pressed="false"><kbd aria-hidden="true">E</kbd></button>
       </div>
     </div>
     <dialog id="army-picker" aria-labelledby="army-title" closedby="any">
       <div class="menu-heading">
-        <h2 id="army-title">Army</h2>
-        <form method="dialog"><button id="close-army" class="panel dialog-close" aria-label="Close army picker" autofocus>×</button></form>
+        <h2 id="army-title">Army &amp; Skills</h2>
+        <form method="dialog"><button id="close-army" class="panel dialog-close" aria-label="Close Army &amp; Skills" autofocus>×</button></form>
       </div>
       <p id="army-status" role="status"></p>
       <div id="army-list"></div>

@@ -14,12 +14,12 @@ import { ground } from '../src/content/ground.ts'
 import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { unit, unitFor } from '../src/content/units.ts'
-import { fortGeometry, initialFortOverlap, moatGeometry } from '../src/fort.ts'
+import { fortGeometry, initialFortOverlap, moatGeometry, crossesWater } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { approachGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { approachGround, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
@@ -178,6 +178,38 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
       }
     }
   }
+})
+
+test('a neighboring battle and open country respect a captured moat and its bridge', () => {
+  const town = world.sites.find(s => s.id === 161824)
+  const neighbor = world.sites.find(s => s.id === 166412)
+  const { fort, buildings } = worldDistrict(world, town)
+  assert.equal(fort.moat, 'full')
+  const keep = buildings[fort.keep]
+  const moat = moatGeometry(fort, keep)
+  const level = worldDistrict(world, neighbor)
+  const battle = createHorde({ ...level, playerRace: 'demons', roaming: true }, 1)
+  battle.expand(approachGround(world, neighbor, level))
+  battle.select(unit.infantry)
+  const size = unitFor('demons', unit.infantry).body.radius
+  const dx = town.x - neighbor.x, dy = town.y - neighbor.y
+  const open = openCountryGround(world, undefined)
+  const water = { x: keep.x + 144, y: keep.y }
+  assert.equal(open(town.x + water.x, town.y + water.y, size), false)
+  assert.ok(open(town.x + fort.gate.x, town.y + keep.y + 81, size))
+  battle.spawn({ x: dx + water.x, y: dy + water.y })
+  assert.equal(battle.count, 0)
+  assert.ok(battle.spawn({ x: dx + keep.x, y: dy + keep.y }))
+  let x = keep.x, y = keep.y, frame = battle.snapshot()
+  for (let tick = 0; tick < 160; tick++) {
+    battle.advance()
+    frame = battle.snapshot(frame.data.buffer)
+    const nx = frame.data[0] - dx, ny = frame.data[1] - dy
+    assert.equal(crossesWater(moat, x, y, nx, ny, size), false)
+    x = nx
+    y = ny
+  }
+  assert.ok(x > keep.x + 160, 'The soldier must leave the courtyard via the bridge')
 })
 
 test('a moated campaign keep is within attack reach from the bridge approach, and a recruit walks from exit to post', () => {

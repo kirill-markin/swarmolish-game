@@ -13,7 +13,7 @@ import {
 } from '../world-core.ts'
 import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
 import { wallTargetPoint, crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
-import { distanceToSegmentSquared, obstruction } from '../terrain.ts'
+import { distanceToSegmentSquared, moatObstruction, obstruction } from '../terrain.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
 import type { SpawnPoint } from './stroke.ts'
@@ -402,8 +402,14 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return true
   }
 
+  function crossesMoat(x: number, y: number, nx: number, ny: number, size: number): boolean {
+    const moats = level.terrain?.moats
+    return !!(siege?.moat && crossesWater(siege.moat, x, y, nx, ny, size))
+      || !!(moats && moatObstruction(moats, x, y, nx, ny, size))
+  }
+
   function clearOfEnemies(x: number, y: number, size: number, self: GuardSnapshot | null): boolean {
-    return ground(x, y, size) && !(self?.hp && siege?.moat && crossesWater(siege.moat, self.x, self.y, x, y, size))
+    return ground(x, y, size) && !(self?.hp && crossesMoat(self.x, self.y, x, y, size))
       && clearObjectives(x, y, size, self)
   }
 
@@ -1360,7 +1366,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const step = idleStep(x, y, goal, 1)
     if (!step) return
     const nx = Math.fround(step.x), ny = Math.fround(step.y)
-    if (!clearOfEnemies(nx, ny, size, null) || grid.blocker(units, nx, ny, i, size) >= 0) return
+    if (crossesMoat(x, y, nx, ny, size) || !clearOfEnemies(nx, ny, size, null) || grid.blocker(units, nx, ny, i, size) >= 0) return
     const dx = goal.x - x, dy = goal.y - y
     const neighbor = grid.blocker(units, nx, ny, i, size + 4)
     if (neighbor >= 0 && dx * (units[neighbor] - x) + dy * (units[neighbor + 1] - y) > 0) return
@@ -1637,8 +1643,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
           const right = level.width / 2 - radius, bottom = level.height / 2 - radius
           nx = retreatAxis(x, nx, -right, right)
           ny = retreatAxis(y, ny, -bottom, bottom)
-          if (!flying && siege?.moat && crossesWater(siege.moat, x, y, nx, ny, radius)) {
-            if (overlapsWater(siege.moat, nx, y, radius)) nx = x
+          if (!flying && crossesMoat(x, y, nx, ny, radius)) {
+            if (crossesMoat(x, y, nx, y, radius)) nx = x
             else ny = y
           }
           const towardX = routedRetreat ? goal!.x - x : tx, towardY = routedRetreat ? goal!.y - y : ty
@@ -1672,7 +1678,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
             airborne.add(i)
           }
         } else {
-          if (siege?.moat && crossesWater(siege.moat, x, y, nx, ny, radius)) continue
+          if (crossesMoat(x, y, nx, ny, radius)) continue
           if (!clearOfEnemies(nx, ny, radius, null)) continue
         }
         grid.move(units, i, nx, ny)

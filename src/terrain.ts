@@ -1,4 +1,5 @@
 import { bothElevations, ground, grounds, type Ground } from './content/ground.ts'
+import { crossesWater, type Moat } from './fort.ts'
 import type { Level, Point } from './world.ts'
 import type { WorldBattle } from './generation/world-settlements.ts'
 
@@ -6,12 +7,14 @@ export const tile = 12
 export type { Ground } from './content/ground.ts'
 export { bothElevations } from './content/ground.ts'
 export type Plot = Readonly<Point & { width: number, height: number }>
+export type DistrictMoat = Readonly<Point & { moat: Moat, liquid: Ground }>
 export type Terrain = Readonly<{
   cells: readonly Ground[]
   trail: readonly Point[]
   paths?: readonly Point[]
   plots?: readonly Plot[]
   world?: WorldBattle
+  moats?: readonly DistrictMoat[]
 }>
 
 // A footprint must share one elevation across all touched cells. Ramps accept either.
@@ -33,9 +36,24 @@ export function center({ width, height }: Bounds, i: number): Point {
   return { x: (i % cols + 0.5) * tile - width / 2, y: (Math.floor(i / cols) + 0.5) * tile - height / 2 }
 }
 
+export function moatObstruction(moats: readonly DistrictMoat[], x: number, y: number, toX: number, toY: number, size: number) {
+  for (const { x: dx, y: dy, moat, liquid } of moats) {
+    // Reject distant channels before projecting the segment into the fort's axes.
+    const reach = 2 * (moat.geometry.outerBank + size)
+    const cx = dx + moat.center.x, cy = dy + moat.center.y
+    if (Math.min(x, toX) > cx + reach || Math.max(x, toX) < cx - reach
+      || Math.min(y, toY) > cy + reach || Math.max(y, toY) < cy - reach) continue
+    if (crossesWater(moat, x - dx, y - dy, toX - dx, toY - dy, size)) return liquid
+  }
+}
+
 export function obstruction({ width, height, terrain }: Level, x: number, y: number, size: number) {
   if (Math.abs(x) + size > width / 2 || Math.abs(y) + size > height / 2) return 'edge'
   if (!terrain) return
+  if (terrain.moats) {
+    const liquid = moatObstruction(terrain.moats, x, y, x, y, size)
+    if (liquid) return liquid
+  }
   const left = Math.floor((x + width / 2 - size) / tile), right = Math.ceil((x + width / 2 + size) / tile)
   const top = Math.floor((y + height / 2 - size) / tile), bottom = Math.ceil((y + height / 2 + size) / tile)
   let allowed = bothElevations

@@ -1,4 +1,4 @@
-import type { AtlasPlan } from '../generation/world-network.ts'
+import type { Kingdom } from '../generation/campaign.ts'
 import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
 import { LoadError } from '../lazy.ts'
 
@@ -8,12 +8,13 @@ import { loadSheet } from './sheets.ts'
 
 const cacheMargin = 48
 
-export type AtlasSource = AtlasPlan
+type Sketch = { bitmap: ImageBitmap, step: number }
 type TileResult = { bitmap: ImageBitmap, settlements: Settlement[] }
 export type DistrictArt = { layout: Settlement, sheet: ImageBitmap }
 
-export function landscape(layer: Element, source: AtlasSource, onDistrict: (art: DistrictArt) => void) {
+export function landscape(layer: Element, seed: number, onDistrict: (art: DistrictArt) => void) {
   const workers = new Map<Worker, Tile | undefined>()
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let paused = false
   const cache = new Map<string, { tile: Tile, canvas: HTMLCanvasElement, ids: number[] }>()
   const districts = new Map<number, DistrictArt>()
@@ -21,13 +22,13 @@ export function landscape(layer: Element, source: AtlasSource, onDistrict: (art:
   let key = ''
   let visible: AtlasBounds
   let primarySize = atlasTileSize
-  const overview = new Set<string>()
+  let connectPainter: Kingdom['connectPainter'] | undefined
   let latest: { promise: Promise<void>, resolve: () => void, reject: (reason: Error) => void } | undefined
 
   const capacity = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
 
   function paintNext() {
-    if (paused || !latest) return
+    if (paused || !latest || !connectPainter) return
     const busy = new Set([...workers.values()].flatMap(tile => tile ? [tileKey(tile)] : []))
     let pending = false
     for (const tile of wanted) {
@@ -48,7 +49,8 @@ export function landscape(layer: Element, source: AtlasSource, onDistrict: (art:
   function fail(error: Error) {
     for (const worker of workers.keys()) worker.terminate()
     workers.clear()
-    latest?.reject(error)
+    if (latest) latest.reject(error)
+    else console.warn('Cannot prepare the atlas sketch.', { error })
     key = ''
     latest = undefined
   }
@@ -60,13 +62,24 @@ export function landscape(layer: Element, source: AtlasSource, onDistrict: (art:
       fail(new LoadError('Cannot paint the world map: '
         + (event.message || 'the painter failed to load. Check your connection and reload the page.')))
     }
-    started.onmessage = ({ data }: MessageEvent<TileResult>) => {
+    started.onmessage = ({ data }: MessageEvent<TileResult | Sketch>) => {
+      if ('step' in data) {
+        const { bitmap, step } = data
+        const canvas = document.createElement('canvas')
+        canvas.className = step === 16 ? 'atlas-sketch capital' : 'atlas-sketch'
+        canvas.width = bitmap.width
+        canvas.height = bitmap.height
+        canvas.style.transform = 'translate(-50%, -50%) scale(' + step + ')'
+        canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(bitmap)
+        layer.prepend(canvas)
+        return
+      }
       void receive(started, data).catch(error => {
         data.bitmap.close()
         if (workers.has(started)) fail(error)
       })
     }
-    started.postMessage(source)
+    connectPainter?.(started)
     return started
   }
 
@@ -75,7 +88,7 @@ export function landscape(layer: Element, source: AtlasSource, onDistrict: (art:
       canvas.remove()
       return
     }
-    if (!overview.has(tileKey(tile)) && !atlasOverlaps(tileBounds(tile), visible)) {
+    if (!atlasOverlaps(tileBounds(tile), visible)) {
       canvas.remove()
       return
     }
@@ -89,7 +102,7 @@ export function landscape(layer: Element, source: AtlasSource, onDistrict: (art:
     if (cache.size <= wanted.length + cacheMargin) return
     const keep = new Set(wanted.map(tileKey))
     for (const [id, { canvas }] of cache) {
-      if (keep.has(id) || overview.has(id)) continue
+      if (keep.has(id)) continue
       canvas.remove()
       cache.delete(id)
       if (cache.size <= wanted.length + cacheMargin) break
@@ -123,6 +136,10 @@ export function landscape(layer: Element, source: AtlasSource, onDistrict: (art:
       onDistrict(item)
     }
     present(tile, canvas)
+    // Cached tiles must be opaque from the first frame when scouting opens.
+    if (canvas.isConnected && !reducedMotion.matches && !layer.closest('[hidden]')) {
+      canvas.animate([{ opacity: 0 }, { opacity: 1 }], 140)
+    }
     trim()
     paintNext()
   }
@@ -145,9 +162,6 @@ export function landscape(layer: Element, source: AtlasSource, onDistrict: (art:
     }
     const detail = tilesFor(primary, view)
     const coarse = tilesFor(backup, view)
-    if (!overview.size) {
-      for (const tile of coarse) overview.add(tileKey(tile))
-    }
     const onScreen = (tile: Tile) => atlasOverlaps(tileBounds(tile), screen)
     wanted = [...coarse.filter(onScreen), ...detail.filter(onScreen), ...detail.filter(tile => !onScreen(tile)),
       ...coarse.filter(tile => !onScreen(tile))]
@@ -162,7 +176,15 @@ export function landscape(layer: Element, source: AtlasSource, onDistrict: (art:
     return promise
   }
 
+  const first = startWorker()
+  workers.set(first, undefined)
+  first.postMessage(seed)
   return {
+    connect(connect: Kingdom['connectPainter']) {
+      connectPainter = connect
+      for (const worker of workers.keys()) connect(worker)
+      paintNext()
+    },
     request,
     districts,
     pause() { paused = true },

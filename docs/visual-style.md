@@ -10,7 +10,7 @@ A player should recognize a building’s job, a unit’s role and a wall opening
 
 - Use roughly two pixels across for each pixel up or down on the ground. Keep posts vertical. Show two faces and a roof, wrap masonry around towers and use ellipses for round bases, rims and openings. Light comes from the upper left.
 - Use the same native pixel size for troops, buildings and interactive props. Group highlights and shadows into clean steps. Reserve dark contours for interactive silhouettes. Keep terrain, grasses and paths quieter.
-- Project walls, gates, bridges and furrows onto the same ground. Round the banks at bends. Put the walkway and guards on the courtyard side of the crenellations. Check both gate directions and a broken section against [the collision geometry](../src/fort.ts).
+- Project walls, gates, bridges and furrows onto the same ground. Round the banks at bends. Put the walkway and guards on the courtyard side of the crenellations. Check both slopes of the [city wall](../src/rendering/city-art.ts) and [keep](../src/fort.ts). Distinguish plain spans from firing posts. Show the road through an open gate, wooden doors between the posts when closed and a low gap through the rubble after a breach.
 - Keep approach roads clear and let them bend with the land. Group small fields around a windmill, with space for its sails and entrance. Vary row direction and ripeness.
 
 ### Choose the source resolution before drawing
@@ -24,6 +24,10 @@ The [sprite build](../scripts/sprites.ts) checks [unit scaling](unit-art.md#sizi
 ## Make the settlement feel inhabited
 
 Give each model a distinctive outline, one readable trade sign and a few props that belong there. Hang signs from visible brackets, set sacks by the mill door and place a target beside the barracks. Carry the same idea into the other faction with its own architecture, such as a cauldron over embers or a shrine fed by souls.
+
+Guide the eye from gate lamps and signs to wells and market stalls. Leave room for carts, fences and yard tools beside the houses. Keep these details clear of junctions, fields, doorways and guard routes.
+
+Give [residents](../scripts/resident-art.ts) baskets and a distinct silhouette, with a linen cap for Humans and horns for Demons. Show the difference between sorting goods, walking, running and swinging a repair mallet. A quick step to let a guard pass can happen at peace.
 
 Avoid the generic AI-generated look. Remove stray pixels, floating props, impossible joins, repeated flourishes and random texture. Let roofs and wall faces rest between details. Check the silhouette in grayscale before relying on faction colors.
 

@@ -34,7 +34,9 @@ export function sketch(level: Level): OffscreenCanvas {
       paint(image, col, row, colors[grounds[cell].sketch])
     }
   }
-  for (const point of terrain?.trail ?? []) {
+  const footpath = level.version >= 18 && level.number === 1 && terrain?.world
+  const trail = terrain?.trail ?? []
+  for (const point of footpath ? [] : trail) {
     const nearCol = Math.floor((point.x - left) / tile), nearRow = Math.floor((point.y - top) / tile)
     for (let row = Math.max(0, nearRow - 1); row <= Math.min(rows - 1, nearRow + 1); row++) {
       for (let col = Math.max(0, nearCol - 1); col <= Math.min(cols - 1, nearCol + 1); col++) {
@@ -47,6 +49,12 @@ export function sketch(level: Level): OffscreenCanvas {
   }
   cells.ctx.putImageData(image, 0, 0)
   ctx.drawImage(cells.canvas, cx + left, cy + top * projection, cols * tile, rows * tile * projection)
+  if (footpath) {
+    ctx.fillStyle = hex(colors.road)
+    for (const { x, y } of trail) {
+      ctx.fillRect(cx + Math.round(x) - 5, cy + Math.round(y * projection) - 3, 10, 7)
+    }
+  }
   const moat = fort && moatGeometry(fort, level.buildings[fort.keep])
   if (moat) {
     const banks = [...moat.water.map(bank => ({ ...bank, color: hex(colors.liquid) })), { ...moat.deck, color: '#bc7039' }]

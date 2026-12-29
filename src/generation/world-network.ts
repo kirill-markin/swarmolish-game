@@ -1,5 +1,5 @@
 import { climateBands } from '../content/biomes.ts'
-import { firstRoad } from './opening-level.ts'
+import { westernTrail } from './opening-level.ts'
 import { capitalSite, identity, mix, namingRoll, siteName, type Location } from './campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { random } from '../random.ts'
@@ -11,7 +11,8 @@ import type { Point } from '../world.ts'
 
 type Waters = ReturnType<typeof waterways>
 export type WorldSite = Location & { cell: number, environment: string }
-export type RoadPiece = Segment & { bridge: boolean }
+export type RoadSurface = 'trail' | 'dirt' | 'gravel' | 'paving'
+export type RoadPiece = Segment & { bridge: boolean, surface: RoadSurface }
 export type WorldRoad = { a: WorldSite, b: WorldSite, points: readonly Point[], pieces: readonly RoadPiece[] }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -215,7 +216,7 @@ function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], rid
     degree.set(a.id, da + 1)
     degree.set(b.id, db + 1)
     const points = soften(nodes, traverse)
-    roads.push({ a, b, points, pieces: roadPieces(points, water, roadWidth(a, b)) })
+    roads.push({ a, b, points, pieces: roadPieces(points, water, a, b) })
   }
   return roads
 }
@@ -244,11 +245,16 @@ function soften(points: Point[], dry: (a: Point, b: Point) => boolean) {
   return result
 }
 
-function roadWidth(a: WorldSite, b: WorldSite) {
-  return a.kind === 'Farmstead' || b.kind === 'Farmstead' ? 11 : 15
+function roadSurface(a: WorldSite, b: WorldSite): RoadSurface {
+  if (!a.id || !b.id) return 'trail'
+  if (a.kind === 'Farmstead' || b.kind === 'Farmstead') return 'dirt'
+  if (a.kind === 'City' || b.kind === 'City' || a.kind === 'Castle' || b.kind === 'Castle') return 'paving'
+  return a.kind === 'Village' && b.kind === 'Village' ? 'dirt' : 'gravel'
 }
 
-function roadPieces(points: readonly Point[], water: Waters, radius: number) {
+function roadPieces(points: readonly Point[], water: Waters, from: WorldSite, to: WorldSite) {
+  const radius = from.kind === 'Farmstead' || to.kind === 'Farmstead' ? 11 : 15
+  const surface = roadSurface(from, to)
   const pieces: RoadPiece[] = []
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1], b = points[i]
@@ -258,7 +264,7 @@ function roadPieces(points: readonly Point[], water: Waters, radius: number) {
       const end = { x: a.x + (b.x - a.x) * j / steps, y: a.y + (b.y - a.y) * j / steps }
       const bridge = Math.max(water.riverAt(start.x, start.y), water.riverAt(end.x, end.y),
         water.riverAt((start.x + end.x) / 2, (start.y + end.y) / 2)) > -radius
-      pieces.push({ a: start, b: end, bridge, radius: bridge ? Math.max(19, radius) : radius })
+      pieces.push({ a: start, b: end, bridge, surface, radius: bridge ? Math.max(19, radius) : radius })
       start = end
     }
   }
@@ -301,8 +307,8 @@ export function planWorld(seed: number): WorldPlan {
   const roads = roadNetwork(relief, water, sites, ridges)
   const crossings = connectIslands(sites, roads)
   sites.unshift(capital)
-  const points = [capital, firstRoad.a, firstRoad.b, exit]
-  roads.unshift({ a: capital, b: exit, points, pieces: roadPieces(points, water, firstRoad.radius) })
+  const points = westernTrail(seed)
+  roads.unshift({ a: capital, b: exit, points, pieces: roadPieces(points, water, capital, exit) })
   const adjacent = neighbors(sites, [...roads, ...crossings])
   const reached = new Set([capital])
   for (const site of reached) {
@@ -429,7 +435,7 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
   const roadAt = (x: number, y: number) => segmentDepth(x, y, findRoad(x, y))
   const bridgeAt = (x: number, y: number) => segmentDepth(x, y, findBridge(x, y))
   const rockAt = ridgeTerrain(ridges)
-  return { seed, relief, water, fire, nearbyRoads, roadAt, bridgeAt, ridges, rockAt, indexAt: gridIndex }
+  return { seed, relief, water, fire, nearbyRoads, findRoad, roadAt, bridgeAt, ridges, rockAt, indexAt: gridIndex }
 }
 
 export type WorldSurface = ReturnType<typeof worldSurface>
@@ -448,7 +454,7 @@ export function materializeWorld(plan: AtlasPlan) {
     if ('pieces' in road) return road
     const { a, b, points } = road
     water ??= waterways(worldRelief(plan.seed), plan.drainage, 0)
-    return { a, b, points, pieces: roadPieces(points, water, roadWidth(a, b)) }
+    return { a, b, points, pieces: roadPieces(points, water, a, b) }
   })
   return { ...worldSurface(plan.seed, roads.flatMap(road => road.pieces), plan.ridges, plan.drainage, plan.sites), ...plan, roads }
 }

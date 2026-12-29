@@ -806,7 +806,7 @@ async function restoreBattle(destination: Location, arena: Level | undefined, fa
     const source = settlementSource(destination)
     await requestBattle(async signal => {
       if (!arena) return source(signal)
-      if ((arena.version === 16 || arena.version === worldVersion) && arena.terrain && !arena.terrain.world) {
+      if (arena.version >= 16 && arena.version <= worldVersion && arena.terrain && !arena.terrain.world) {
         const planned = await source(signal)
         signal.throwIfAborted()
         const restored = { ...arena, terrain: { ...arena.terrain, world: planned.terrain!.world } }

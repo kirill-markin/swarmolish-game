@@ -41,7 +41,9 @@ export function paintTrees(image: ImageData, trees: Tree[], sheet: ImageData | u
       for (let i = Math.max(0, -l); i < Math.min(width - l, w); i++) {
         const from = row + Math.floor((i + .5) * tree.width / w)
         const k = (j + t) * width + i + l
-        if (sheet.data[4 * from + 3] && depth[k] <= tree.y) target[k] = source[from]
+        if (!sheet.data[4 * from + 3] || depth[k] > tree.y) continue
+        target[k] = source[from]
+        depth[k] = tree.y
       }
     }
   }

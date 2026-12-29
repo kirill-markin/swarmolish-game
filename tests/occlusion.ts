@@ -28,10 +28,11 @@ for (const units of [humanUnits, demonUnits]) {
 const gl = canvas.getContext('webgl2')!
 const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }
+const tower = { x: 180, y: 0, maxHp: 120 }
 const fort = enclose(keep, 0, 36, 20, originalFortProfile)
 const level: Level = {
   seed: 42, version: 2, race: 'humans', biome: biomeId.grassland, number: 1, width: 552, height: 360, fort,
-  buildings: [keep], towers: [{ x: 180, y: 0, maxHp: 120 }], guards: [{ x: -160, y: 0, creature: guard }],
+  buildings: [keep], towers: [tower], guards: [{ x: -160, y: 0, creature: guard }],
 }
 async function show(battle: Level) {
   scene.resize(view, battle)
@@ -188,16 +189,17 @@ if (readPixel(102, 0, -4)[3] || readPixel(215, 0, -11)[3]) failures.push('Standi
 const reserve = { x: 125, y: 100, creature: guard, reserveFor: 0 }
 const kinds = Object.keys(outposts).filter(kind => kind !== 'bombard') as Outpost[]
 for (const kind of kinds) {
-  await show({ ...level, towers: [{ ...level.towers[0], kind }], guards: kind === 'barracks' ? [reserve] : [] })
+  await show({ ...level, towers: [{ ...tower, kind }], guards: kind === 'barracks' ? [reserve] : [] })
   // Halls keep a yard in front, so sample the shadow beyond it.
-  if (outposts[kind].radius >= 30) shadow(kind, empty, 225, 0, 8)
+  if (outposts[kind].radius >= 30) shadow(kind, empty, 237, 0, 8)
+  else if (kind === 'house') shadow(kind, empty, 210, 0, 8)
   else shadow(kind, empty, 215, 0, 14)
   check(kind, 180, -30, friendly, 'infantry', 6, empty)
   check(kind + ' shadow', 206, 14, null, 'infantry', 6, empty)
   check(kind + ' front', 180, 16, null, 'archer', 6, empty)
   scene.draw(view, empty, empty, 1, 0)
   const edge = new Uint8Array(8 * 12 * 4)
-  gl.readPixels(view.cx + 240, view.h - view.cy - 12, 8, 12, gl.RGBA, gl.UNSIGNED_BYTE, edge)
+  gl.readPixels(view.cx + tower.x - 4, view.h - view.cy - 52, 8, 12, gl.RGBA, gl.UNSIGNED_BYTE, edge)
   if (edge.some(Boolean)) failures.push(kind + ' shows a bombard ring')
 
   if (kind === 'barracks') {
@@ -219,10 +221,10 @@ await show({ ...woodland, terrain: { cells, trail: [] } })
 check('tree canopy', -114, -40, friendly, 'infantry', 6, empty)
 check('tree guard', -114, -40, enemy, 'guard', 12, empty)
 check('tree arrow', -114, -40, friendly, 'arrow', 13, empty)
-check('gap beside trunk', -108, -32, null, 'infantry', 0, empty)
+check('gap beside trunk', -108, -32, null, 'infantry', 3, empty)
 check('above canopy', -114, -52, null, 'infantry', 18, empty)
 check('in front of tree', -114, -20, null, 'archer', 12, empty)
-check('mountain peak', 102, -113, friendly, 'archer', 6, empty)
+check('mountain peak', 102, -106, friendly, 'archer', 6, empty)
 check('in front of peak', 102, -89, null, 'infantry', 12, empty)
 if (pixel(empty, -4, 175, 6)[3] !== 255) failures.push('Missing canopy at the map edge')
 const centerY = view.cy
@@ -231,25 +233,21 @@ scene.pan(view)
 check('tree and feet below viewport', -114, -40, friendly, 'infantry', 6, empty)
 view.cy = centerY
 
-// Move the same tree under the northern forest, which is submitted last.
-function canopy(y: number) {
-  const pixels = new Uint8Array(12 * 10 * 4)
-  gl.readPixels(view.cx - 114 - 6, view.h - 1 - view.cy - Math.round(y * projection) + 10,
-    12, 10, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+// Keep the root fixed so the isolated and overlapping crowns use the same art.
+async function canopy(cells: Ground[], trail: { x: number, y: number }[]) {
+  await show({ ...woodland, terrain: { cells, trail } })
+  scene.draw(view, empty, empty, 1, 0)
+  const pixels = new Uint8Array(24 * 24 * 4)
+  gl.readPixels(view.cx + 66 - 12, view.h - 1 - view.cy - Math.round(-174 * projection) + 6,
+    24, 24, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
   return pixels
 }
-const isolated = cells.slice()
-isolated[cellAt(woodland, 102, -102)] = ground.grass
-await show({ ...woodland, terrain: { cells: isolated, trail: [] } })
-scene.draw(view, empty, empty, 1, 0)
-const crown = canopy(-30)
-const forest = canopy(-174)
+const isolated = new Array<Ground>(cells.length).fill(ground.grass)
+const forest = await canopy(isolated, [])
 const edgeCells = isolated.slice()
-edgeCells[cellAt(woodland, -114, -30)] = ground.grass
-edgeCells[cellAt(woodland, -114, -174)] = ground.tree
-await show({ ...woodland, terrain: { cells: edgeCells, trail: [] } })
-scene.draw(view, empty, empty, 1, 0)
-const overlap = canopy(-174)
+edgeCells[cellAt(woodland, 66, -174)] = ground.tree
+const crown = await canopy(edgeCells, [{ x: 66, y: -186 }])
+const overlap = await canopy(edgeCells, [])
 let covered = 0
 for (let i = 0; i < crown.length; i += 4) {
   if (crown[i + 3] !== 255 || forest[i + 3] !== 255 || crown[i + 1] === forest[i + 1]) continue
@@ -288,7 +286,7 @@ check('above crest', -114, 18, null, 'infantry', 18, empty)
 check('on plateau', -114, 66, null, 'archer', 6, empty)
 check('below cliff', -114, 114, null, 'infantry', 6, empty)
 check('ramp', -90, 30, null, 'infantry', 6, empty)
-check('leaving the ramp', -90, 42, null, 'infantry', 0, empty)
+check('leaving the ramp', -90, 42, null, 'infantry', 3, empty)
 const behind = { ...single, data: new Float32Array([-114, 18, 0, 0, -1, troop.infantry]) }
 if (pixel(behind, -105, 18, -3)[3]) failures.push('Troop shadow on the crest')
 const atop = { ...single, data: new Float32Array([-114, 66, 0, 0, -1, troop.infantry]) }
@@ -298,10 +296,10 @@ scene.pan(view)
 check('crest with base off screen', -114, 18, friendly, 'infantry', 6, empty)
 view.cy = centerY
 scene.pan(view)
-const ground = document.querySelector<HTMLCanvasElement>('#ground')!.getContext('2d')!
+const groundContext = document.querySelector<HTMLCanvasElement>('#ground')!.getContext('2d')!
 const surface = () => {
   scene.draw(view, empty, empty, 1, 0)
-  return ground.getImageData(view.cx - 108, view.cy + 16, 1, 1).data.join()
+  return groundContext.getImageData(view.cx - 108, view.cy + 16, 1, 1).data.join()
 }
 const clear = surface()
 const grove = hill.slice()

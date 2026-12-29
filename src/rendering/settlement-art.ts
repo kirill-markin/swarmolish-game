@@ -1,3 +1,4 @@
+import type { TerrainDepth } from './atlas-depth.ts'
 import { fortArt, slopeShadows } from './fort-art.ts'
 import { materialFor } from '../content/materials.ts'
 import { fortMaterial, projection, siteMaterial, siteSpec, type Level } from '../world.ts'
@@ -67,8 +68,21 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap) {
   canvas.style.left = level.x + left + 'px'
   canvas.style.top = row(level.y) + top + 'px'
   const ctx = canvas.getContext('2d')!
-  for (const { u, v, w, h, x, y } of sprites.sort((a, b) => a.depth - b.depth)) {
-    ctx.drawImage(sheet, u, v, w, h, x - left, y - top, w, h)
+  const origin = row(level.y)
+  ctx.translate(-level.x - left, -origin - top)
+  sprites.sort((a, b) => a.depth - b.depth)
+  function draw(terrain: TerrainDepth) {
+    ctx.clearRect(level.x + left, origin + top, canvas.width, canvas.height)
+    for (const { u, v, w, h, x, y, depth } of sprites) {
+      const px = level.x + x, py = origin + y
+      const clip = terrain(px, py, w, h, origin + depth)
+      if (clip) {
+        ctx.save()
+        ctx.clip(clip, 'evenodd')
+      }
+      ctx.drawImage(sheet, u, v, w, h, px, py, w, h)
+      if (clip) ctx.restore()
+    }
   }
-  return { canvas, left, base: top + canvas.height }
+  return { canvas, left, base: top + canvas.height, draw }
 }

@@ -3,6 +3,7 @@ import type { Kingdom } from '../generation/campaign.ts'
 import type { AtlasView } from '../input/atlas.ts'
 import { createStroke } from '../simulation/stroke.ts'
 import { eraserRadius, projection, stepMs, vanishTicks, type Brush, type Point, type Tool } from '../world.ts'
+import type { TerrainDepth } from './atlas-depth.ts'
 import { atlasWidth } from './sheet.ts'
 import type { UnitSheet } from './sheets.ts'
 import { directions, tile } from './troop.ts'
@@ -12,7 +13,7 @@ import { squash, vanishFrames, vanishRow } from './vanish.ts'
 type Stray = Point & { slot: UnitSlot, radius: number, born: number, erased?: number }
 
 // Open country has no combat grid. Store only accepted placements in absolute world coordinates.
-export function createStrays(surface: HTMLElement, report: (error: Error) => void) {
+export function createStrays(surface: HTMLElement, terrain: { readonly depth: TerrainDepth }, report: (error: Error) => void) {
   const canvas = document.createElement('canvas')
   canvas.id = 'strays'
   surface.append(canvas)
@@ -24,6 +25,8 @@ export function createStrays(surface: HTMLElement, report: (error: Error) => voi
   let scenery: ImageBitmap
   let tool: Tool | undefined
   let troops: Stray[] = []
+  let depth = terrain.depth
+  const masks = new Map<Stray, Path2D | undefined>()
   let generation = 0
   let pending: (() => void)[] = []
   const cooldowns = new Map<UnitSlot, number>()
@@ -38,7 +41,8 @@ export function createStrays(surface: HTMLElement, report: (error: Error) => voi
         const born = performance.now()
         if (born < (cooldowns.get(slot) ?? 0)) return
         if (troops.some(t => !t.erased && (point.x - t.x) ** 2 + (point.y - t.y) ** 2 < (radius + t.radius) ** 2)) return
-        troops.push({ ...point, born, radius, slot })
+        const before = troops.findIndex(t => t.y < point.y)
+        troops.splice(before < 0 ? troops.length : before, 0, { ...point, born, radius, slot })
         if (spawnCooldownTicks) cooldowns.set(slot, born + spawnCooldownTicks * stepMs)
       }).catch(report)
     }
@@ -60,12 +64,17 @@ export function createStrays(surface: HTMLElement, report: (error: Error) => voi
     }
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     const { zoom } = view
+    if (depth !== terrain.depth) {
+      depth = terrain.depth
+      masks.clear()
+    }
     const starter = sheet.starter && starterFrames(unitCatalogs[sheet.race]).body
     for (let i = troops.length - 1; i >= 0; i--) {
       const t = troops[i]
       const age = Math.floor((time - t.born) / stepMs)
       const phase = t.erased === undefined ? -1 : Math.max(0, Math.floor((time - t.erased) / stepMs * vanishFrames / vanishTicks))
       if (phase >= vanishFrames) {
+        masks.delete(t)
         troops.splice(i, 1)
         continue
       }
@@ -74,6 +83,19 @@ export function createStrays(surface: HTMLElement, report: (error: Error) => voi
       if (x < -120 || y < -120 || x > innerWidth + 120 || y > innerHeight + 120) continue
       const { art, powers } = unitFor(sheet.race, t.slot)
       const d = 3
+      if (!masks.has(t)) {
+        const feet = Math.round(t.y * projection)
+        const [body] = unitParts(art, d, 0)
+        const half = Math.ceil(body.width * 36 / 64)
+        masks.set(t, depth(Math.round(t.x) - half, feet - body.height, 2 * half, body.height + 24, feet))
+      }
+      const clip = masks.get(t)
+      if (clip) {
+        ctx.save()
+        ctx.setTransform(zoom, 0, 0, zoom, innerWidth / 2 - view.x * zoom, innerHeight / 2 - view.y * zoom)
+        ctx.clip(clip, 'evenodd')
+        ctx.resetTransform()
+      }
       if (phase < squash.length) {
         const [w, h, lift] = phase < 0 ? [32, 32, 0] : squash[phase]
         const sx = w * zoom / 32, sy = h * zoom / 32
@@ -88,6 +110,7 @@ export function createStrays(surface: HTMLElement, report: (error: Error) => voi
       }
       if (phase >= 0) ctx.drawImage(scenery, atlasWidth - (directions - d) * tile, vanishRow(phase), tile, tile,
         x - 16 * zoom, y - 23 * zoom, tile * zoom, tile * zoom)
+      if (clip) ctx.restore()
     }
   }
 
@@ -100,6 +123,7 @@ export function createStrays(surface: HTMLElement, report: (error: Error) => voi
     equip(units: UnitSheet, sprites: ImageBitmap) {
       if (sheet && sheet.race !== units.race) {
         generation++
+        masks.clear()
         for (const troop of troops) {
           if (troop.slot === unitCatalogs[sheet.race].opening.starter) troop.slot = unitCatalogs[units.race].opening.starter
           troop.radius = unitFor(units.race, troop.slot).body.radius

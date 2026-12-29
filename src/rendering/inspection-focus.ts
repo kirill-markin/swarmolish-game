@@ -121,5 +121,10 @@ export function inspectionFocus(camera: Camera, nearby: Nearby, pick: (p: Point)
     settleMs = Math.max(0, settleMs - dt)
     return subject?.body
   }
-  return { update }
+
+  function revalidateGround(covers: (point: Point) => boolean) {
+    if (detail && covers(detail)) detail = undefined
+  }
+
+  return { update, revalidateGround }
 }

@@ -142,16 +142,42 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     void request.catch(report)
   }
 
+  const districtPad = 760
+  function drawingDistrict(id: number) {
+    return detailed && visible.has(id) && !owned.has(id)
+  }
+
+  function inspectionDistrict({ id, x, y }: DistrictArt['layout']) {
+    return !live.has(id) && !owned.has(id) &&
+      Math.abs(x - view.x) <= districtPad + innerWidth / (2 * view.zoom) &&
+      Math.abs(y * projection - view.y) <= districtPad + innerHeight / (2 * view.zoom)
+  }
+
   function detail({ layout, sheet }: DistrictArt) {
     const { id } = layout
-    if (campaign.hidden || thaw || !detailed || !visible.has(id) || (!layout.buildings.length && !layout.towers.length)) return
-    const existing = buildings.get(id)
-    if (existing) return existing.draw(tiles.depth)
-    const art = settlementArt(layout, sheet)
+    if (campaign.hidden || (!layout.buildings.length && !layout.towers.length)) return
+    if (thaw ? !inspectionDistrict(layout) : !drawingDistrict(id)) return
+    let art = buildings.get(id)
+    if (!art) {
+      art = settlementArt(layout, sheet)
+      buildings.set(id, art)
+      art.canvas.hidden = !field.hidden && live.has(id)
+      field.before(art.canvas)
+    }
     art.draw(tiles.depth)
-    buildings.set(id, art)
-    art.canvas.hidden = !field.hidden && live.has(id)
-    field.before(art.canvas)
+    if (thaw) renderer?.revalidateGround()
+  }
+
+  function inspectDistricts() {
+    for (const [id, art] of buildings) {
+      const district = tiles.districts.get(id)
+      if (district && inspectionDistrict(district.layout)) continue
+      art.canvas.remove()
+      buildings.delete(id)
+    }
+    for (const [id, district] of tiles.districts) {
+      if (!buildings.has(id)) detail(district)
+    }
   }
 
   function staticCoverage(point: Point) {
@@ -210,6 +236,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
         }
       }
       paint()
+      inspectDistricts()
       if (entering) {
         tiles.resume()
         renderer.frame(performance.now())
@@ -241,7 +268,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     roads.toggleAttribute('hidden', detailed)
     const viewport = atlasWindow(view, frame())
     const { left, top, right, bottom } = viewport
-    const pad = detailed ? 760 : 24 / zoom
+    const pad = detailed ? districtPad : 24 / zoom
     visible = new Set()
     let selected: Location | undefined
     const sites: Location[] = []
@@ -279,9 +306,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       buttons.delete(id)
     }
     for (const [id, art] of buildings) {
-      if (detailed && visible.has(id)) {
-        // The painter can consume depth invalidations while settlement art is hidden.
-        if (leaving) art.draw(tiles.depth)
+      if (drawingDistrict(id)) {
         art.canvas.hidden = live.has(id)
         continue
       }

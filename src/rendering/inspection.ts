@@ -268,5 +268,9 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
     canvas.remove()
     canvas.width = canvas.height = 0
   }
-  return { enter, frame, leave, release, skipBattle() { if (returning) releasePages() } }
+  return {
+    enter, frame, leave, release,
+    revalidateGround() { focus?.revalidateGround(staticCoverage) },
+    skipBattle() { if (returning) releasePages() },
+  }
 }

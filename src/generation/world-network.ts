@@ -12,7 +12,10 @@ import type { Point } from '../world.ts'
 type Waters = ReturnType<typeof waterways>
 export type WorldSite = Location & { cell: number, environment: string }
 export type RoadSurface = 'trail' | 'dirt' | 'gravel' | 'paving'
-export type RoadPiece = Segment & { bridge: boolean, surface: RoadSurface }
+export type RoadPiece = Segment & { bridge: boolean } & (
+  | { surface: 'paving', offset: number }
+  | { surface: Exclude<RoadSurface, 'paving'> }
+)
 export type WorldRoad = { a: WorldSite, b: WorldSite, points: readonly Point[], pieces: readonly RoadPiece[] }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -256,15 +259,19 @@ function roadPieces(points: readonly Point[], water: Waters, from: WorldSite, to
   const radius = from.kind === 'Farmstead' || to.kind === 'Farmstead' ? 11 : 15
   const surface = roadSurface(from, to)
   const pieces: RoadPiece[] = []
+  let offset = 0
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1], b = points[i]
-    const steps = Math.max(1, Math.ceil(distance(a, b) / 36))
+    const length = distance(a, b)
+    const steps = Math.ceil(length / 36)
     let start = a
     for (let j = 1; j <= steps; j++) {
       const end = { x: a.x + (b.x - a.x) * j / steps, y: a.y + (b.y - a.y) * j / steps }
       const bridge = Math.max(water.riverAt(start.x, start.y), water.riverAt(end.x, end.y),
         water.riverAt((start.x + end.x) / 2, (start.y + end.y) / 2)) > -radius
-      pieces.push({ a: start, b: end, bridge, surface, radius: bridge ? Math.max(19, radius) : radius })
+      const piece = { a: start, b: end, bridge, radius: bridge ? Math.max(19, radius) : radius }
+      pieces.push(surface === 'paving' ? { ...piece, surface, offset } : { ...piece, surface })
+      offset += length / steps
       start = end
     }
   }

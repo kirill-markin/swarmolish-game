@@ -5,7 +5,7 @@ import { pixels } from '../src/rendering/pixels.ts'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
-import { atlasTileLevel, atlasTileSize, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { ground } from '../src/content/ground.ts'
@@ -18,7 +18,7 @@ import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-g
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atlasWindow, battleView, constrainView, districtView, inBattleReach, openingLimits, playScale, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
@@ -29,10 +29,19 @@ const plan = planWorld(417)
 const world = materializeWorld(plan)
 
 test('drawing scale fits neighboring towns and keeps battles active just beyond the viewport', () => {
-  const zoom = playScale(2000, 1154)
-  assert.ok(zoom <= .7 && zoom > .38)
+  const zoom = .224
+  assert.ok(atDrawingScale(zoom))
+  assert.ok(!atDrawingScale(.223))
   const bounds = atlasWindow({ x: 0, y: 0, zoom }, { left: -1000, right: 1000, top: -577, bottom: 577 })
-  assert.ok(bounds.right > 1152)
+  for (const [width, height] of [[2000, 1154], [1154, 2000], [3840, 2160]]) {
+    const screen = districtView(plan.capital, { x: 127, y: -51, zoom }, width, height)
+    const frame = battleWindow(screen)
+    const left = frame.cx - screen.cx, top = frame.cy - screen.cy
+    assert.ok(left >= 0 && top >= 0 && left + screen.w <= frame.w && top + screen.h <= frame.h)
+    const density = battleDensity(frame)
+    assert.ok(density > 0 && frame.w * density <= 4096 && frame.h * density <= 3072)
+    assert.ok(Number.isInteger(frame.w * density) && Number.isInteger(frame.h * density))
+  }
   assert.ok(inBattleReach({ x: 1152, y: 0 }, bounds))
   assert.ok(inBattleReach({ x: bounds.left - 1200, y: 0 }, bounds))
   assert.ok(!inBattleReach({ x: 0, y: bounds.bottom / projection + 2000 }, bounds))
@@ -347,9 +356,11 @@ test('brush coordinates follow the same world point through zoom and pan', () =>
   assert.equal((Math.round(site.y * projection) - start.y) * start.zoom + 465, frame.cy * start.zoom)
   const cursor = { x: 113, y: -84 }
   const away = zoomAt(start, cursor, cursor, .2)
-  assert.ok(away.zoom < playScale(540, 930))
-  const back = zoomAt(away, cursor, cursor, 5)
-  assert.ok(back.zoom >= playScale(540, 930))
+  assert.ok(atDrawingScale(away.zoom))
+  const icons = zoomAt(away, cursor, cursor, .5)
+  assert.ok(!atDrawingScale(icons.zoom))
+  const back = zoomAt(icons, cursor, cursor, 10)
+  assert.ok(atDrawingScale(back.zoom))
   const restored = districtView(site, back, 540, 930)
   for (const key of Object.keys(frame)) assert.ok(Math.abs(frame[key] - restored[key]) < 1e-8)
   assert.equal(districtView(site, { ...start, x: start.x + 1152 }, 540, 930).cx, frame.cx - 1152)
@@ -375,7 +386,8 @@ test('the first district tiles carry the same moated forts and outposts as the c
         const x = site.x + keep.x, y = Math.round((site.y + keep.y) * projection)
         return paint(x - 64 * step, y - 64 * step, 128, step).settlements.find(s => s.id === site.id)
       }
-      const district = at(.26)
+      assert.equal(at(.223), undefined)
+      const district = at(.224)
       assert.deepEqual(district.fort, level.fort)
       assert.deepEqual(district.buildings, level.buildings)
       assert.deepEqual(district.towers, level.towers)
@@ -402,6 +414,13 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
     const depth = terrainDepth(cache, size)
     const strips = approachDepth(cache, size, x - 1000, y, { cx: -984, cy: 6, w: 32, h: 12 }, { cx: 512, cy: 320 })
     assert.ok(strips.some(s => s.x >= 984 && s.x < 1016 && s.base > 0 && s.top < 6 && s.bottom > -6))
+    const wide = size * 4
+    const west = Math.floor(x / wide) * wide, north = Math.floor(y / wide) * wide
+    const coarse = tile(west, north, size, 4)
+    const area = new Map([[tileKey({ left: west, top: north, size: wide }), coarse]])
+    const bands = approachDepth(area, wide, west, north, { cx: 0, cy: 0, w: wide, h: wide }, { cx: 0, cy: 0 })
+    assert.ok(bands.length && bands.every(s => s.width === 4))
+
     const brush = pixels(32, 12)
     brush.ctx.translate(16 - x, 6 - y)
     brush.ctx.clip(depth(x - 16, y - 6, 32, 12, y), 'evenodd')

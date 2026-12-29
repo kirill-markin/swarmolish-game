@@ -25,6 +25,7 @@ import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, bindAtlas, constrainView, districtView, inBattleReach, inspectionAt, maxAtlasZoom, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { inspectionFocus } from '../src/rendering/inspection-focus.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
@@ -536,7 +537,7 @@ test('extreme zoom keeps a subpixel target under a moving pinch and tolerates sm
     [false, false, true, true, true, true, false, false, true])
 })
 
-test('lifting a finger before the inspection frame leaves the other finger free to pan', t => {
+test('a staggered pinch release keeps off-center focus until the remaining finger drags', t => {
   let frame
   const surface = Object.assign(new EventTarget(), {
     parentElement: { hidden: false }, closest: () => null, classList: { add() {}, remove() {} },
@@ -544,7 +545,7 @@ test('lifting a finger before the inspection frame leaves the other finger free 
   })
   const globals = {
     window: new EventTarget(), innerWidth: 1000, innerHeight: 600,
-    document: { querySelector: selector => selector === 'dialog[open]' ? null : {} },
+    document: { querySelector: selector => selector === 'dialog[open]' ? null : selector === '#game' ? surface : {} },
     MutationObserver: class { observe() {} },
     requestAnimationFrame: callback => { frame = callback; return 1 },
   }
@@ -554,27 +555,55 @@ test('lifting a finger before the inspection frame leaves the other finger free 
     globalThis[key] = value
   }
   const limits = { min: 1, max: maxAtlasZoom, bounds: { left: -100, top: -100, right: 100, bottom: 100 } }
-  const camera = bindAtlas(surface, view => camera.setInspection(inspectionAt(view.zoom, false)),
-    assert.fail, () => {}, () => limits, assert.fail)
+  const body = { feet: { x: 7.5, y: 0 }, elapsed: 0 }
+  let focus, stops = 0
+  const camera = bindAtlas(surface, view => {
+    const active = inspectionAt(view.zoom, false)
+    if (active && !focus) focus = inspectionFocus(camera.inspectionCamera, assert.fail, point => {
+      assert.deepEqual(point, body.feet)
+      return body
+    })
+    camera.setInspection(active)
+  }, assert.fail, () => stops++, () => limits, assert.fail)
   camera.setControls({ zoom: true, pan: false, confined: false })
-  camera.jump({ x: 0, y: 0, zoom: 16 })
-  frame(1)
   function touch(type, id, x) {
     const event = Object.assign(new Event(type), { pointerType: 'touch', button: 0, pointerId: id, clientX: x, clientY: 300 })
     if (type === 'pointerup') surface.onpointerup(event)
     else surface.dispatchEvent(event)
   }
-  touch('pointerdown', 1, 450)
-  touch('pointerdown', 2, 550)
-  touch('pointermove', 2, 650)
-  touch('pointerup', 2, 650)
-  frame(17)
-  const start = camera.inspectionCamera.view
-  assert.equal(start.zoom, 32)
-  touch('pointermove', 1, 482)
-  frame(33)
-  assert.deepEqual(camera.inspectionCamera.view, { ...start, x: start.x - 1 })
-  assert.equal(camera.inspectionCamera.panRevision, 1)
+  const input = camera.inspectionCamera
+  for (const early of [false, true]) {
+    focus = undefined
+    camera.jump({ x: 0, y: 0, zoom: 16 })
+    frame(1)
+    stops = 0
+    touch('pointerdown', 1, 570)
+    touch('pointerdown', 2, 670)
+    assert.equal(stops, 1)
+    touch('pointermove', 1, 520)
+    touch('pointermove', 2, 720)
+    if (early) touch('pointerup', 2, 720)
+    frame(17)
+    assert.equal(focus.update(17, () => undefined), body)
+    if (!early) touch('pointerup', 2, 720)
+    const start = input.view
+    assert.equal(start.zoom, 32)
+    assert.equal(focus.update(33, () => undefined), body)
+    touch('pointermove', 1, 524)
+    assert.equal(input.panning, false)
+    assert.equal(input.panRevision, 0)
+    if (early) {
+      touch('pointermove', 1, 552)
+      frame(49)
+      assert.deepEqual(input.view, { ...start, x: start.x - 1 })
+      assert.equal(input.panRevision, 1)
+    }
+    touch('pointerup', 1, early ? 552 : 524)
+    if (!early) assert.equal(focus.update(49, () => undefined), body)
+    const click = Object.assign(new Event('click'), { detail: 1 })
+    surface.dispatchEvent(click)
+    assert.equal(click.cancelBubble, true)
+  }
 })
 
 test('inspection freezes open-country steps, cancels pending strokes and preserves fading troops', async () => {

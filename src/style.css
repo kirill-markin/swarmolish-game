@@ -115,8 +115,8 @@ dialog::backdrop { background: #171326a8; }
 #hint[hidden], #hint.playing { opacity: 0; visibility: hidden; }
 h2 { font-size: 56px; }
 .victory-actions button { padding: 0 22px; }
-:is(#menu, #reset-confirmation):not([open]) { display: none; }
-:is(#menu, #reset-confirmation) {
+:is(#menu, #advanced, #reset-confirmation):not([open]) { display: none; }
+:is(#menu, #advanced, #reset-confirmation) {
   display: block;
   width: min(460px, 100vw - 28px);
   max-width: none;
@@ -125,14 +125,14 @@ h2 { font-size: 56px; }
   font-size: 26px;
   line-height: 1;
 }
-:is(#menu, #reset-confirmation) h2 { overflow-wrap: anywhere; }
+:is(#menu, #advanced, #reset-confirmation) h2 { overflow-wrap: anywhere; }
 #menu {
   --room: min(560px, 100dvh - 28px);
   inset-block: calc((100dvh - var(--room)) / 2) auto;
   margin-block: 0;
   max-height: var(--room);
 }
-#menu.on-map { --room: min(300px, 100dvh - 28px); }
+#menu.on-map { --room: min(360px, 100dvh - 28px); }
 #menu[open] { display: flex; flex-direction: column; align-items: stretch; }
 #menu > .menu-heading { flex: none; }
 #menu-body { overflow: auto; margin: -4px; padding: 4px; }
@@ -227,7 +227,7 @@ body:has(#game:active) #cursor.tracking::before {
   header { inset: 12px 8px auto; gap: 10px; }
 }
 @media (max-width: 460px), (max-height: 400px) {
-  :is(#menu, #reset-confirmation) { padding: 12px 14px 16px; font-size: clamp(18px, 5.5vw, 22px); }
+  :is(#menu, #advanced, #reset-confirmation) { padding: 12px 14px 16px; font-size: clamp(18px, 5.5vw, 22px); }
   .menu-actions { gap: 10px; }
 }
 @media (max-height: 480px) {
@@ -496,7 +496,30 @@ body:has(#campaign:not([hidden])) #save-status {
 #handbook-status:empty, #handbook-entry:empty { display: none; }
 #handbook-entry { overflow: auto; overflow-wrap: anywhere; }
 
-body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #hint, #game) { display: none; }
+body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #hint:not(.onboarding), #game) { display: none; }
+#hint.onboarding { z-index: 3; }
+body:has(#hint.onboarding) > #save-status { inset-block: calc(var(--map-edge) + var(--gear-size) + 60px) auto; }
+body:has(#campaign.drawing) #hint.onboarding { max-width: calc(100vw - 140px); }
+#hint.onboarding:not(.lesson) #demo { display: none; }
+body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
+:is(#pan, #home, #closer, #farther, #upgrades, #brush-slots button, #army-list [data-unit]):disabled {
+  opacity: .48;
+  cursor: default;
+}
+@media (max-width: 500px) {
+  body:has(#campaign.drawing) #hint.onboarding {
+    max-width: calc(100vw - 86px);
+    translate: -26px 0;
+    gap: 8px;
+    padding-inline: 8px;
+  }
+}
+@media (max-height: 480px) {
+  body:has(#campaign:not([hidden])) #hint.onboarding {
+    inset: auto auto calc(var(--bar-bottom) + var(--slot) + 52px) 50%;
+    transform: translateX(-50%);
+  }
+}
 body:has(#campaign.drawing) header :is(#pan:not([hidden]), #spells) { display: flex; }
 body:has(#campaign.drawing) header #pan { margin-left: 0; }
 body:has(#campaign.drawing) header .game-actions { margin-left: 0; }

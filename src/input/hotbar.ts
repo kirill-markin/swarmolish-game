@@ -20,7 +20,8 @@ const eraserIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">
   <path fill="#fff1ce" d="M15 19h3v2h-3zm5-2h2v2h-2z"/>
 </svg>`
 
-export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () => void, inspect: (tool: Tool) => void) {
+export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () => void, inspect: (tool: Tool) => void,
+  onSwitch: () => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const strip = bar.querySelector<HTMLElement>('#brush-slots')!
   const summary = bar.querySelector<HTMLElement>('#brush-selection')!
@@ -33,6 +34,8 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
   slots[0] = 'eraser'
   let selected = 1
+  let lastUnit: UnitSlot | undefined
+  let switching = false
   let overflow: UnitSlot | undefined
   let recruit: { kind: UnitSlot, site: number } | undefined
   let race: Race
@@ -75,11 +78,26 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     void showPicker()
   }
 
+  function locked(tool: Tool | undefined) {
+    return !switching && tool !== undefined && tool !== 'eraser' && tool !== lastUnit
+  }
+
+  function updateLocks() {
+    buttons.forEach((button, index) => button.disabled = locked(slots[index]))
+    pickerButtons?.forEach((button, kind) => button.disabled = locked(kind))
+  }
+
+  function manualSelection() {
+    const tool = activeTool()
+    if (tool !== undefined && tool !== 'eraser' && lastUnit !== undefined && tool !== lastUnit) onSwitch()
+    applySelection()
+  }
+
   function selectSlot(index: number) {
-    if (bar.inert) return
+    if (bar.inert || locked(slots[index])) return
     recruit = overflow = undefined
     selected = index
-    applySelection()
+    manualSelection()
   }
 
   function activeTool(): Tool | undefined {
@@ -128,6 +146,8 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
 
   function applySelection() {
     const tool = activeTool()
+    if (tool !== undefined && tool !== 'eraser') lastUnit = tool
+    updateLocks()
     info.hidden = tool === undefined
     if (tool !== undefined) info.ariaLabel = `Inspect ${describe(tool).name}`
     const index = tool === undefined ? selected : slots.indexOf(tool)
@@ -167,6 +187,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
         pickerButtons = renderArmy(list, available, tool => ({
           name: unitFor(race, tool).name, icon: portrait(portraits, tool),
         }), chooseRecruit, inspect)
+        updateLocks()
         pickerStatus.textContent = ''
       } catch (reason) {
         if (picker.open) pickerStatus.textContent = reason instanceof Error ? reason.message : String(reason)
@@ -179,12 +200,13 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   }
 
   function chooseRecruit(tool: UnitSlot) {
+    if (locked(tool)) return
     const index = slots.indexOf(tool)
     if (index >= 0) selectSlot(index)
     else {
       recruit = undefined
       overflow = tool
-      applySelection()
+      manualSelection()
     }
     picker.close()
   }
@@ -245,6 +267,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
       const index = slots.indexOf(old)
       if (index >= 0) slots[index] = next
       if (overflow === old) overflow = next
+      if (lastUnit === old) lastUnit = next
       available = available.map(slot => slot === old ? next : slot)
     }
     if (recruit?.site !== site) recruit = undefined
@@ -267,6 +290,10 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
 
   return {
     show, update,
+    allowSwitch(enabled: boolean) {
+      switching = enabled
+      updateLocks()
+    },
     activate(digit: string) { selectSlot(digits.indexOf(digit)) },
     get picking() { return picker.open },
     openPicker() { toggle.click() },

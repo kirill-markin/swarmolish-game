@@ -3,7 +3,7 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import { worldHeight, worldWidth } from './generation/world-grid.ts'
-import { atlasWindow, battleView, districtView, bindAtlas, fitAtlas, playScale, type AtlasView } from './input/atlas.ts'
+import { atlasWindow, battleView, districtView, bindAtlas, fitAtlas, playScale, type AtlasView, type CameraControls } from './input/atlas.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { atlasTileLevel, districtStep } from './rendering/atlas-tiles.ts'
 import { marker } from './rendering/atlas-settlements.ts'
@@ -52,7 +52,7 @@ export type WorldMap = ReturnType<typeof bindCampaign>
 
 export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Location>, color: PlayerColor,
   move: (near: Location | undefined, playing: boolean) => void,
-  stop: () => void, report: (error: Error) => void) {
+  stop: () => void, report: (error: Error) => void, onInput: (action: 'zoom' | 'pan') => void) {
   let world: Kingdom | undefined
   const tiles = landscape(terrain, capital.seed, detail)
   const strays = createStrays(surface, tiles, report)
@@ -225,7 +225,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   }
   const camera = bindAtlas(surface, draw, () => camera.fly(focus(last)), stop, () => ({
     min: overview().zoom, max: Math.max(3.5, innerWidth / 792), bounds,
-  }))
+  }), onInput)
   function territory(site: Location) {
     last = site
     targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
@@ -239,6 +239,11 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
 
   return {
     strays, projectBattle,
+    setControls(next: CameraControls) {
+      camera.setControls(next)
+      settlements.inert = !next.pan || !next.zoom
+      if (!next.zoom && active && view.zoom < playScale(innerWidth, innerHeight)) camera.jump(focus(active))
+    },
     get visible() { return !field.hidden && !!active && visible.has(active.id) },
     relative: (site: Location) => districtView(site, view, innerWidth, innerHeight),
     refresh: () => draw(view),

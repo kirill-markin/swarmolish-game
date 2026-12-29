@@ -6,7 +6,7 @@ import { isClearing } from './worker-protocol.ts'
 import { baseRanks, blockPercent, trainUnit } from '../progression.ts'
 import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GameSnapshot, type Level } from '../world.ts'
 
-type SiteRules = Readonly<{ radius: number, height: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
+type SiteRules = Readonly<{ name: string, radius: number, height: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
 type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
   recruitTicks?: number
   standing: boolean
@@ -52,7 +52,7 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
     const spec = siteSpec(level, index)
     const { radius, height } = siteFootprint(building, spec)
     return {
-      radius, height, material: combatMaterial(siteMaterial(level, index)), tactic: spec.tactic,
+      name: spec.name, radius, height, material: combatMaterial(siteMaterial(level, index)), tactic: spec.tactic,
       garrison: building.buildingId !== undefined && !('garrison' in building) ? spec.garrison : building.garrison,
     }
   })

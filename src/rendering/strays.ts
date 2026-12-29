@@ -18,7 +18,7 @@ type Stray = Point & {
 }
 
 // Open country has no combat grid. Store only accepted placements in absolute world coordinates.
-export function createStrays(surface: HTMLElement, terrain: { readonly depth: TerrainDepth }, report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void) {
+export function createStrays(surface: HTMLElement, terrain: { readonly depth: TerrainDepth }, report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void, summoned: (name: string) => void) {
   const canvas = document.createElement('canvas')
   canvas.id = 'strays'
   surface.append(canvas)
@@ -48,7 +48,7 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
   const stroke = createStroke(point => {
     if (tool === undefined || tool === 'eraser') return
     const slot = tool
-    const { body: { radius }, spawnCooldownTicks } = unitFor(sheet.race, slot)
+    const { name, body: { radius }, spawnCooldownTicks } = unitFor(sheet.race, slot)
     const request = generation
     const probe = () => {
       if (blocked(point)) return
@@ -70,6 +70,7 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
           other.neighbors.add(troop)
         }
         troops.splice(before < 0 ? troops.length : before, 0, troop)
+        summoned(name)
         void world!.openGround(point, radius + idleRadius + 1).then(room => { troop.room = room }).catch(report)
       }).catch(report)
     }

@@ -12,7 +12,7 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 Start as **Demons** with the **Imp** brush ready. Drag across the clearing with your mouse or finger. Draw at least 40 soldiers in one or more lines and watch them spread out. Hold still on a clear patch to keep sending troops as space opens. Prefer **Humans**? Switch in the gear menu before your first upgrade purchase.
 
-Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every guard** to claim a settlement automatically. If your army falls, keep drawing. Open the gear menu to check the remaining defenses.
+Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every guard** to claim a settlement automatically. If your army falls, keep drawing.
 
 ## Expand your kingdom
 
@@ -68,7 +68,8 @@ Your campaign is saved in this browser. Wait for **Campaign saved** before reloa
 | Change shortcuts | Drag an icon from **Army & Skills** onto any shortcut. The WASD arrows show camera movement and cannot hold tools. Drag between slots to swap, or off the bar to clear a slot, even in battle. The campaign saves your layout. |
 | Explore the world | Zoom with the wheel, pinch or +/−. Use **Home** to return to the opening location or latest capture. |
 | Pan | Use WASD, arrow keys, screen edges or a middle-button drag. On touchscreens, drag with two fingers. At distant zoom, you can also drag with one finger or the left mouse button. |
-| Open the game menu | Click the gear or press `Esc`. The menu pauses combat and shows local stats near a settlement. |
+| Check your kingdom | Click the crown to see captured settlements, living troops and all-time totals. Expand a total for its breakdown. |
+| Open Settings | Click the gear or press `Esc` to pause combat and adjust sound, damage numbers and visual effects. |
 | Start a fresh campaign | Confirm **Reset all progress** in the gear menu to start over as Demons with a new world and tutorial. |
 
 ## Run locally

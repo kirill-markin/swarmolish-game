@@ -122,8 +122,8 @@ dialog::backdrop { background: #171326a8; }
 #hint[hidden], #hint.playing { opacity: 0; visibility: hidden; }
 h2 { font-size: 56px; }
 .victory-actions button { padding: 0 22px; }
-:is(#menu, #advanced, #reset-confirmation):not([open]) { display: none; }
-:is(#menu, #advanced, #reset-confirmation) {
+:is(#menu, #advanced, #reset-confirmation, #kingdom):not([open]) { display: none; }
+:is(#menu, #advanced, #reset-confirmation, #kingdom) {
   display: block;
   width: min(460px, 100vw - 28px);
   max-width: none;
@@ -132,39 +132,19 @@ h2 { font-size: 56px; }
   font-size: 26px;
   line-height: 1;
 }
-:is(#menu, #advanced, #reset-confirmation) h2 { overflow-wrap: anywhere; }
+:is(#menu, #advanced, #reset-confirmation, #kingdom) h2 { overflow-wrap: anywhere; }
 #menu {
   --room: min(560px, 100dvh - 28px);
   inset-block: calc((100dvh - var(--room)) / 2) auto;
   margin-block: 0;
   max-height: var(--room);
 }
-#menu.on-map { --room: min(360px, 100dvh - 28px); }
 #menu[open] { display: flex; flex-direction: column; align-items: stretch; }
 #menu > .menu-heading { flex: none; }
 #menu-body { overflow: auto; margin: -4px; padding: 4px; }
 #menu-body p:not(:empty) { margin: 14px 0 0; }
 #menu-load:empty { display: none; }
-#reset-confirmation h2 { text-align: center; }
-#reset-description { margin: 14px 0; }
-#reset-confirmation .menu-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-#reset-confirmation button { padding: 0 6px; }
-#reset-confirmation button:disabled { opacity: .6; cursor: default; }
-#confirm-reset { color: #ffb1a4; }
-#reset-error {
-  height: 3lh;
-  margin: 14px 0 0;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  color: #ffb1a4;
-  font-size: .85em;
-}
 .menu-heading { display: flex; justify-content: space-between; gap: 8px; }
-.menu-actions {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
 #notification {
   --notice-top: max(var(--map-edge), env(safe-area-inset-top));
   position: fixed;
@@ -270,8 +250,7 @@ body:has(#game:active) #cursor.tracking::before {
   header { inset: 12px 8px auto; gap: 10px; }
 }
 @media (max-width: 460px), (max-height: 400px) {
-  :is(#menu, #advanced, #reset-confirmation) { padding: 12px 14px 16px; font-size: clamp(18px, 5.5vw, 22px); }
-  .menu-actions { gap: 10px; }
+  :is(#menu, #advanced, #reset-confirmation, #kingdom) { padding: 12px 14px 16px; font-size: clamp(18px, 5.5vw, 22px); }
 }
 @media (max-height: 480px) {
   body:has(#hint:not(.playing, [hidden])) h1 { display: none; }
@@ -292,8 +271,6 @@ body:has(#game:active) #cursor.tracking::before {
   #hint { font-size: 17px; padding: 1px 10px; }
   #objective { margin-top: 0; }
   h2 { font-size: 26px; }
-  #reset-description { margin: 8px 0; font-size: .85em; }
-  #reset-error { height: 2lh; margin-top: 8px; }
 }
 
 #cursor:not([data-action=""]) { border: 2px solid #ff5745; background: #d72f3580; }
@@ -482,60 +459,7 @@ body:has(#game:active) #cursor.tracking::before {
 body:has(#game.empty, #atlas.dragging) #cursor { display: none; }
 
 body { --map-edge: clamp(12px, 2vw, 26px); }
-#campaign {
-  --edge: var(--map-edge);
-  position: fixed;
-  inset: 0;
-  z-index: 2;
-  background: #193d58;
-  font-size: clamp(20px, 2vw, 28px);
-  line-height: 1;
-  isolation: isolate;
-}
-#campaign::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 min(13vw, 15vh) #20142a77;
-  pointer-events: none;
-  z-index: -1;
-}
-@media (prefers-reduced-motion: no-preference) {
-  #campaign.conquest { animation: unfurl .25s backwards; }
-}
-@keyframes unfurl { from { opacity: 0; pointer-events: none; } }
 header > .kingdom, #upgrades { display: none; }
-body:has(#campaign:not([hidden])) header {
-  z-index: 3;
-  inset: var(--map-edge) var(--map-edge) auto;
-  align-items: flex-start;
-  gap: 10px;
-  font-size: clamp(20px, 2vw, 28px);
-  line-height: 1;
-}
-body:has(#campaign:not([hidden])) header > h1 { display: none; }
-body:has(#campaign:not([hidden])) header :is(.kingdom, #upgrades) { display: flex; }
-body:has(#campaign:not([hidden])) .game-actions { margin-left: auto; }
-body:has(#campaign:not([hidden])) #save-status {
-  top: auto;
-  bottom: calc(var(--bar-bottom) + var(--rows) + 54px);
-}
-.kingdom { gap: 12px; padding: 8px 16px; margin-right: auto; }
-.kingdom svg { width: 1.4em; }
-#territory { color: #79ffca; margin-top: 3px; min-height: 1lh; }
-#upgrades { padding: 0 14px; gap: 9px; }
-#upgrades svg { width: 1em; }
-#points {
-  min-width: 1.1em;
-  border-radius: 3px;
-  background: #ffcd55;
-  text-shadow: none;
-  color: #322335;
-}
-@media (max-width: 850px) {
-  .kingdom { gap: 6px; padding: 6px 9px; }
-  #upgrades { gap: 6px; padding: 0 8px; }
-}
 
 #army-picker, #handbook {
   box-sizing: border-box;
@@ -627,17 +551,6 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
     inset: auto auto calc(var(--bar-bottom) + var(--rows) + 52px) 50%;
     transform: translateX(-50%);
   }
-}
-body:has(#campaign.drawing) header .game-actions { margin-left: 0; }
-body:has(#campaign.drawing) :is(#hint, #brushes, #cursor) { z-index: 3; }
-body:has(#campaign.drawing) #hint { pointer-events: none; }
-@media (max-width: 700px) {
-  body:has(#campaign.drawing) header .kingdom { display: none; }
-  body:has(#campaign.drawing) header .game-actions { margin-left: auto; }
-}
-@media (max-width: 470px) {
-  body:has(#campaign:not([hidden])) header .kingdom { display: none; }
-  #upgrades svg { display: none; }
 }
 @media (max-width: 1120px) {
   :is(#training, #handbook)[open] {

@@ -34,15 +34,7 @@
     <div id="game" inert aria-label="Battlefield. Use number keys to select a tool. Draw to summon troops or drag to erase them. Destroy all enemy buildings and defeat all guards."></div>
     <header>
       <h1>Swarm<span>olish</span></h1>
-      <div class="kingdom panel">
-        <svg viewBox="0 0 24 20" aria-hidden="true">
-          <path fill="#d17531" d="M1 4h3v2h3v2h2V5h2V1h2v4h2v3h2V6h3V4h3v7h-2v7H3v-7H1z"/>
-          <path fill="#ffd363" d="M1 3h3v3h3v2h3V4h1V1h2v3h1v4h3V6h3V3h3v6h-2v4H3V9H1zm2 12h18v2H3z"/>
-          <path fill="#fff6bb" d="M1 3h3v3H1zm10-2h2v3h-2zm9 2h3v3h-3z"/>
-          <path fill="#138687" d="M10 8h4v4h-4z"/>
-        </svg>
-        <div>My kingdom<small id="territory"></small></div>
-      </div>
+      <button class="kingdom panel" aria-label="My Kingdom" aria-haspopup="dialog" aria-controls="kingdom"></button>
       <div class="game-actions">
         <button id="upgrades" class="panel" aria-haspopup="dialog" aria-controls="training">
           <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -59,6 +51,7 @@
         </button>
       </div>
     </header>
+    <dialog id="kingdom" class="panel" aria-labelledby="kingdom-title" closedby="any"></dialog>
     <dialog id="menu" class="panel" aria-labelledby="menu-title" closedby="any">
       <div class="menu-heading">
         <h2 id="menu-title" tabindex="-1" autofocus>Settings</h2>
@@ -70,22 +63,9 @@
       </div>
     </dialog>
     <dialog id="advanced" class="panel" aria-labelledby="advanced-title" closedby="any">
-      <div class="menu-heading">
-        <h2 id="advanced-title">Advanced</h2>
-        <form method="dialog"><button class="panel dialog-close" aria-label="Close advanced settings" autofocus>×</button></form>
-      </div>
-      <fieldset id="onboardings"><legend>Onboardings</legend></fieldset>
       <p class="save-status" data-save-status role="status"></p>
     </dialog>
-    <dialog id="reset-confirmation" class="panel" aria-labelledby="reset-title" aria-describedby="reset-description" closedby="any">
-      <h2 id="reset-title">Reset all progress?</h2>
-      <p id="reset-description">This erases your upgrade points, unlocks and captured territory. You’ll start a new campaign with the tutorial and first battle.</p>
-      <form class="menu-actions" method="dialog">
-        <button id="cancel-reset" class="panel" autofocus>Cancel</button>
-        <button id="confirm-reset" class="panel" type="button" disabled>Erase and start over</button>
-      </form>
-      <p id="reset-error" role="status"></p>
-    </dialog>
+    <dialog id="reset-confirmation" class="panel" aria-labelledby="reset-title" aria-describedby="reset-description" closedby="any"></dialog>
     <div id="brushes" hidden inert>
       <div id="brush-controls">
         <div class="brush-selection">

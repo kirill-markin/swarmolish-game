@@ -3,9 +3,11 @@ import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.
 import { LoadError } from '../lazy.ts'
 
 import {
-  atlasTileLevel, atlasTileSize, coversScreen, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
+  atlasTileLevel, atlasTileSize, coversScreen, finestTileSize, lastDepthSize, overviewStep,
+  tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
 } from './atlas-tiles.ts'
-import type { View } from '../world.ts'
+import type { Point, View } from '../world.ts'
+import { microCoverage, nearestDetail, scaleFades } from './atlas-visibility.ts'
 import { approachDepth, terrainDepth } from './atlas-depth.ts'
 import type { Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
@@ -13,8 +15,8 @@ import { loadSheet } from './sheets.ts'
 const cacheMargin = 48
 
 type Sketch = { bitmap: ImageBitmap, step: number }
-type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array }
-type TileResult = { bitmap: ImageBitmap, settlements: Settlement[], depth?: Int16Array }
+type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array, points?: Float64Array }
+type TileResult = { bitmap: ImageBitmap, settlements: Settlement[], depth?: Int16Array, points?: Float64Array }
 export type DistrictArt = { layout: Settlement, sheet: ImageBitmap }
 
 export function landscape(layer: Element, seed: number, onDistrict: (art: DistrictArt) => void) {
@@ -22,9 +24,10 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let paused = false
   const cache = new Map<string, CachedTile>()
+  const fades = scaleFades(trim)
   const districts = new Map<number, DistrictArt>()
   const scales = new Map<number, HTMLDivElement>()
-  for (let size = atlasTileSize / 4; tileStep(size) < overviewStep; size *= 2) {
+  for (let size = finestTileSize; tileStep(size) < overviewStep; size *= 2) {
     const scale = document.createElement('div')
     scale.style.zIndex = String(30 - Math.log2(size / atlasTileSize))
     scales.set(size, scale)
@@ -32,6 +35,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   }
   let overviewReady = false
   let wanted: Tile[] = []
+  let wantedIds = new Set<string>()
   let key = ''
   let screen: AtlasBounds
   let visible: AtlasBounds
@@ -111,9 +115,16 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
 
   let depthSize = primarySize
   let depth = terrainDepth(cache, depthSize)
+  let micro: ReturnType<typeof microCoverage> | undefined
+  function updateCoverage() {
+    micro = primarySize < lastDepthSize ? microCoverage(screen, primarySize, cache, depthSize) : undefined
+  }
+
   const changed = new Set<number>()
   function refreshDepth(added: Tile | undefined) {
-    const size = [...scales].find(([, scale]) => scale.classList.contains('ready'))?.[0] ?? primarySize
+    const size = micro?.depth ??
+      [...scales].find(([size, scale]) => size >= lastDepthSize && scale.classList.contains('ready') &&
+        coversScreen(screen, size, cache))?.[0] ?? depthSize
     if (depthSize !== size) {
       depthSize = size
       for (const id of districts.keys()) changed.add(id)
@@ -138,7 +149,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
       canvas.remove()
       return
     }
-    if (canvas.isConnected || tile.size < primarySize) return
+    if (canvas.isConnected || tile.size < primarySize || tile.size < lastDepthSize) return
     const scale = scales.get(tile.size)!
     scale.append(canvas)
     if (scale.classList.contains('ready')) {
@@ -147,61 +158,106 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     }
   }
 
-  // Fade a whole resolution together. Overlapping translucent tiles would outline the grid.
-  function showScale(size: number) {
-    const scale = scales.get(size)!
-    if (size < primarySize || !coversScreen(screen, size, cache)) return
-    if (size === primarySize) {
-      for (const [other, layer] of scales) if (other < size) layer.classList.remove('ready')
-      layer.classList.toggle('fine', size < atlasTileSize)
-    }
-    if (scale.classList.contains('ready')) return
-    scale.classList.add('ready')
-    for (const { tile, canvas, art } of cache.values()) {
-      if (tile.size === size && canvas.isConnected) showDistricts(art)
+  function presentMicro(tile: Tile, canvas: HTMLCanvasElement) {
+    if (canvas.isConnected) return
+    const bounds = tileBounds(tile)
+    if (atlasOverlaps(bounds, visible) && coversScreen(bounds, atlasTileSize, cache)) {
+      scales.get(tile.size)!.append(canvas)
     }
   }
 
+  function trackFade(size: number, scale: HTMLDivElement) {
+    if (size < lastDepthSize) void fades.track(size, scale.getAnimations().map(animation => animation.finished))
+  }
+
+  function hideScale(size: number) {
+    const scale = scales.get(size)!
+    if (!scale.classList.contains('ready')) return
+    scale.classList.remove('ready')
+    trackFade(size, scale)
+  }
+
+  // Fade a whole resolution together. Overlapping translucent tiles would outline the grid.
+  function showScale(size: number) {
+    const scale = scales.get(size)!
+    if (size < primarySize) return
+    if (size < lastDepthSize) {
+      if (size !== primarySize || !micro?.ready) return
+    } else if (!coversScreen(screen, size, cache)) return
+    if (size === primarySize) {
+      for (const other of scales.keys()) if (other < size) hideScale(other)
+      layer.classList.toggle('fine', size < atlasTileSize)
+    }
+    const shown = scale.classList.contains('ready')
+    if (shown && size >= lastDepthSize) return
+    if (!shown) scale.classList.add('ready')
+    for (const { tile, canvas, art } of cache.values()) {
+      if (tile.size !== size) continue
+      if (size < lastDepthSize) presentMicro(tile, canvas)
+      else if (canvas.isConnected) showDistricts(art)
+    }
+    if (!shown) trackFade(size, scale)
+  }
+
   function trim() {
-    if (cache.size <= wanted.length + cacheMargin) return
-    const keep = new Set(wanted.map(tileKey))
+    const budget = wanted.length + cacheMargin
+    const release = primarySize >= lastDepthSize && [...cache.values()].some(entry => entry.points)
+    if (cache.size <= budget && !release) return
     // A zoom-out can shrink the cache budget before the new scale finishes painting.
-    const unused = [...cache].filter(([id, { tile, canvas }]) => !keep.has(id) &&
-      !(tile.size < primarySize && canvas.isConnected && scales.get(tile.size)!.classList.contains('ready')))
+    const unused = [...cache].filter(([id, { tile, canvas }]) => {
+      if (wantedIds.has(id)) return false
+      if (!canvas.isConnected) return true
+      if (fades.retains(tile.size)) return false
+      const onScreen = atlasOverlaps(tileBounds(tile), screen)
+      if (tile.size === depthSize && onScreen) return false
+      const outgoing = tile.size < primarySize || tile.size < lastDepthSize && onScreen
+      return !outgoing || !scales.get(tile.size)!.classList.contains('ready')
+    })
     unused.sort(([, a], [, b]) => Number(a.canvas.isConnected) - Number(b.canvas.isConnected))
-    for (const [id, { canvas }] of unused) {
-      if (canvas.isConnected && !reducedMotion.matches && !layer.closest('[hidden]')) {
+    for (const [id, { canvas, tile }] of unused) {
+      if (cache.size <= budget && (!release || tile.size >= lastDepthSize)) continue
+      if (tile.size >= lastDepthSize && canvas.isConnected && !reducedMotion.matches && !layer.closest('[hidden]')) {
         canvas.animate([{ opacity: 0 }], 220).onfinish = () => canvas.remove()
       } else canvas.remove()
       cache.delete(id)
-      if (cache.size <= wanted.length + cacheMargin) break
     }
     const retained = new Set([...cache.values()].flatMap(entry => entry.art.map(item => item.layout.id)))
     for (const id of districts.keys()) if (!retained.has(id)) districts.delete(id)
   }
 
-  async function receive(worker: Worker, { bitmap: data, settlements, depth }: TileResult) {
-    const art = await Promise.all(settlements.map(async layout => ({ layout, sheet: await loadSheet(layout.race) })))
+  async function receive(worker: Worker, { bitmap: data, settlements, depth, points }: TileResult) {
     const tile = workers.get(worker)
-    if (!tile) {
+    const art = tile && wantedIds.has(tileKey(tile))
+      ? await Promise.all(settlements.map(async layout => ({ layout, sheet: await loadSheet(layout.race) }))) : []
+    if (!tile || !workers.has(worker)) {
       data.close()
       return
     }
     workers.set(worker, undefined)
+    if (!wantedIds.has(tileKey(tile))) {
+      data.close()
+      paintNext()
+      return
+    }
     const canvas = document.createElement('canvas')
     canvas.width = data.width
     canvas.height = data.height
     const step = tileStep(tile.size)
-    const apron = worldTileApron * step
-    canvas.style.left = tile.left - apron + 'px'
-    canvas.style.top = tile.top - apron + 'px'
-    canvas.style.transform = 'scale(' + step + ')'
+    // Layout rounds lengths to fractions of a CSS pixel. Offset the apron in texture pixels.
+    canvas.style.left = `calc(${tile.left}px - var(--west, 0px))`
+    canvas.style.top = `calc(${tile.top}px - var(--north, 0px))`
+    canvas.style.transform = 'scale(' + step + ') translate(' + -worldTileApron + 'px,' + -worldTileApron + 'px)'
     if (tile.size > atlasTileSize) canvas.classList.add('atlas-regional')
     canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)
-    const entry = { tile, canvas, art, depth }
+    const entry = { tile, canvas, art, depth, points }
     cache.set(tileKey(tile), entry)
-    present(entry)
-    showScale(tile.size)
+    const wasReady = micro?.ready
+    updateCoverage()
+    if (tile.size >= lastDepthSize) {
+      present(entry)
+      showScale(tile.size)
+    } else if (wasReady) presentMicro(tile, canvas)
+    if (micro?.ready && (!wasReady || tile.size === atlasTileSize)) showScale(primarySize)
     refreshDepth(depth ? tile : undefined)
     trim()
     paintNext()
@@ -213,27 +269,40 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     const primary = tileRange(view, width, height, level)
     const backup = tileRange(view, width, height, level < 0 ? 0 : level + 2)
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
+    const w = width / (2 * view.zoom), h = height / (2 * view.zoom)
+    screen = { left: view.x - w, right: view.x + w, top: view.y - h, bottom: view.y + h }
     if (next === key && latest) return latest.promise
 
     key = next
     primarySize = primary.size
-    const w = width / (2 * view.zoom), h = height / (2 * view.zoom)
-    screen = { left: view.x - w, right: view.x + w, top: view.y - h, bottom: view.y + h }
+    updateCoverage()
     visible = {
       left: primary.left * primary.size, top: primary.top * primary.size,
       right: (primary.right + 1) * primary.size, bottom: (primary.bottom + 1) * primary.size,
     }
-    if (level >= 0 || ![atlasTileSize / 4, atlasTileSize / 2].some(size =>
-      scales.get(size)!.classList.contains('ready') && coversScreen(screen, size, cache))) layer.classList.remove('fine')
     const detail = tileStep(primary.size) < overviewStep ? tilesFor(primary, view) : []
     const coarse = tileStep(backup.size) < overviewStep ? tilesFor(backup, view) : []
     const onScreen = (tile: Tile) => atlasOverlaps(tileBounds(tile), screen)
     wanted = [...coarse.filter(onScreen), ...detail.filter(onScreen), ...detail.filter(tile => !onScreen(tile)),
       ...coarse.filter(tile => !onScreen(tile))]
-    for (const entry of cache.values()) present(entry)
+    wantedIds = new Set(wanted.map(tileKey))
+    // A missing neighbor blocks new detail, not the tiles already under the camera.
+    const retained = new Set<number>()
+    for (const entry of cache.values()) {
+      present(entry)
+      const { tile, canvas } = entry
+      if (tile.size < lastDepthSize && canvas.isConnected && onScreen(tile) &&
+        scales.get(tile.size)!.classList.contains('ready')) retained.add(tile.size)
+    }
+    if (level >= 0 || !retained.size && ![...scales].some(([size, scale]) =>
+      size >= lastDepthSize && size <= atlasTileSize && scale.classList.contains('ready') &&
+      coversScreen(screen, size, cache))) layer.classList.remove('fine')
     for (const [size, scale] of scales) {
-      if (!detail.length) scale.classList.remove('ready')
-      else if (size === primarySize || !scale.classList.contains('ready')) showScale(size)
+      if (!detail.length) hideScale(size)
+      else if (size < lastDepthSize) {
+        if (size === primarySize && micro?.ready) showScale(size)
+        else if (!retained.has(size)) hideScale(size)
+      } else if (size === primarySize || !scale.classList.contains('ready')) showScale(size)
     }
     refreshDepth(undefined)
     trim()
@@ -254,6 +323,11 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
       paintNext()
     },
     request,
+    nearbyDetail(x: number, y: number, radius: number): Point | undefined {
+      if (!micro?.ready || !layer.classList.contains('fine') || !fades.canFocus(primarySize)) return
+      const shown = [...cache.values()].filter(entry => entry.canvas.isConnected)
+      return nearestDetail(shown, primarySize, x, y, radius, screen)
+    },
     districts,
     get depth() { return depth },
     approachDepth(x: number, y: number, frame: View, district: Pick<View, 'cx' | 'cy'>) {

@@ -1,6 +1,9 @@
 import type { GameSnapshot } from '../world.ts'
 import { unitPageWidth } from './unit-sheet.ts'
 
+// Outside the world bounds, but finite for the WebGL depth clamp.
+export const backgroundDepth = -1e9
+
 export type DistrictFrame = {
   id?: number
   sheet: ImageBitmap
@@ -15,8 +18,11 @@ export type DistrictFrame = {
   end: number
   siteTargets: Int32Array
   countryStart: number
+  countryIds: number[]
   staged: Float32Array
   feet: Float32Array
+  // Direction, frame, captured movement and art index for each live body.
+  poses: Uint16Array
   targets: Int32Array
   count: number
 }

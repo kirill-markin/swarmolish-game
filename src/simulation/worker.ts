@@ -27,10 +27,21 @@ let joined: number[] | undefined
 let dirty = false
 let paused = false
 let pause: Extract<GameCommand, { type: 'pause' }> | undefined
+let draining = false
+
+function framePending(): boolean {
+  return !!(initial || dirty || pause)
+}
+
+// Use the snapshot channel so the acknowledgement follows the last pre-pause frame.
+function drain(): void {
+  draining = framePending()
+  if (!draining) postMessage({ type: 'drained' } satisfies WorkerReply)
+}
 
 // Keep the load frame and coalesce later ticks, including victory, until a buffer returns.
 function flush(): void {
-  if (pending >= 3 || (!initial && !dirty && !pause)) return
+  if (pending >= 3 || !framePending()) return
   // Empty regions still draw relative to the last published primary, even across skipped views.
   const primary = region?.active[0]
   if (primary) {
@@ -59,6 +70,7 @@ function flush(): void {
   postMessage(snapshot, { transfer })
   summons.changes.clear()
   pending++
+  if (draining) drain()
 }
 
 function prepareDefenses(): void {
@@ -203,6 +215,9 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         pause = data
         flush()
       }
+      break
+    case 'drain':
+      drain()
       break
     case 'resume':
       if (!data.preserveErasures) {

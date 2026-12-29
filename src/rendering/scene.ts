@@ -37,7 +37,7 @@ import { drawDamageNumbers } from './numbers.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
-import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type UnitFrame } from './unit-sheet.ts'
+import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt, type UnitFrame } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, shadowTransform, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
@@ -331,7 +331,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const layers: DistrictFrame[] = []
   return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, compose: composeFrame(),
     magnify, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
-    inspectPose(race: Race, art: UnitArt, time: number, x: number, y: number, body: UnitFrame) {
+    inspectPose(race: Race, art: FieldArt, time: number, x: number, y: number, body: UnitFrame) {
       if (close && x + body.width - body.left > left && x - body.left < right &&
         y + body.height - body.feet > top && y - body.feet < bottom) close.closeUnit(race, art, time)
     },
@@ -590,7 +590,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
     const demolitionTime = now.tick * stepMs
     const shots = now.arrows.length + now.bolts.length + now.shells.length
     const fatalities = deaths.length / deathStride
-    const bodies = count + guards.length + fatalities + erasures.length + (country?.troops.length ?? 0)
+    const bodies = count + guards.length + (now.civilians?.length ?? 0) + fatalities + erasures.length + (country?.troops.length ?? 0)
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const walls = defenses?.count ?? 0, wallSprites = defenses?.sprites ?? 0
     const scenery = (bodies + sites.length + walls + 1 + shots) * 8
@@ -693,7 +693,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       actorTargets[queued] = target ?? 0
       write(staged, queued++ * 8, x, y, u, v, w, h, depth ?? feet, style ?? faction.player)
     }
-    function drawBody(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, target: number | undefined) {
+    function drawBody(art: FieldArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction | typeof untinted, pose: number, target: number | undefined) {
       if (elevation > 0 && pose === 0 && frame >= 8) frame = 0
       const tile = unitFrame(art, d, frame)
       if (inspecting) shared.inspectPose(race, art, time, x, y - elevation, tile)
@@ -978,7 +978,10 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       }
     }
     lastHp = hp
-    if (towers.length) support(battlefield, now, sites, towers, defenders, reducedMotion.matches, sprite, emblem)
+    if (towers.length || now.civilians?.length) {
+      support(battlefield, now, sites, towers, defenders, reducedMotion.matches, sprite, emblem, view, old, alpha,
+        (d, frame, x, feet, pose) => drawBody('civilian', d, frame, snap(x), feet, 0, battlefield.race, untinted, pose, undefined))
+    }
     for (const heal of now.unitHeals ?? []) {
       if (now.tick - heal.tick + extraTicks < effectTicks) {
         emblem(Math.round(view.cx + heal.x), Math.round(view.cy + heal.y * projection) - 25, 'hospital')

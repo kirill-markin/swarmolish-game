@@ -4,7 +4,7 @@ import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import { gridIndex, gridPoint, worldStep } from '../generation/world-grid.ts'
 import type { Race } from '../content/races.ts'
-import { idleRadius, idleStep, nextActivity, restPose, type Activity, type Rest } from '../simulation/idle.ts'
+import { crowdGap, firstIdleTick, idleRadius, idleStep, nextActivity, restPose, type Activity, type Rest } from '../simulation/idle.ts'
 import { createStroke } from '../simulation/stroke.ts'
 import { eraserRadius, stepMs, vanishTicks, type Brush, type Point, type Tool } from '../world.ts'
 import { direction } from './troop.ts'
@@ -16,7 +16,7 @@ export type OpenCountry = {
 }
 
 type Stray = Point & {
-  slot: UnitSlot, radius: number, born: number, erased?: number
+  slot: UnitSlot, radius: number, born: number, erased?: number, first: number
   id: number, activity?: Activity, rest?: Rest, home: Point, neighbors: Set<Stray>, room: boolean, facing: number, phase: number
 }
 
@@ -27,6 +27,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let race: Race
   let tool: Tool | undefined
   const troops: Stray[] = []
+  const idleAngles: number[] = []
   let nextId = 0, lastWalk = 0, tick = 0
   let generation = 0
   let pending: (() => void)[] = []
@@ -54,7 +55,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         if (spawnCooldownTicks && (!await summon(slot, spawnCooldownTicks) || request !== generation)) return
         const born = performance.now()
         for (const troop of overlaps) troop.erased = born
-        const troop: Stray = { ...point, born, radius, slot, id: ++nextId, home: point, neighbors: new Set(),
+        const id = ++nextId
+        const troop: Stray = { ...point, born, radius, slot, id, first: firstIdleTick(id, tick), home: point, neighbors: new Set(),
           room: false, facing: 3, phase: -1 }
         // Only neighbors whose walking circles overlap can ever meet.
         for (const other of troops) {
@@ -91,12 +93,20 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     lastWalk = time - (time - lastWalk) % stepMs
     tick++
     for (const troop of troops) {
-      if (troop.erased !== undefined) continue
+      if (troop.erased !== undefined || (tick < troop.first && troop.neighbors.size && !troop.activity)) continue
       const phase = troop.phase
       troop.phase = -1
       let activity = troop.activity
       if (!activity || tick >= activity.until) {
-        activity = troop.activity = nextActivity(troop.home, troop, troop.id, tick, activity, 'troop')
+        idleAngles.length = 0
+        if (troop.room && troop.neighbors.size >= 2) {
+          for (const other of troop.neighbors) {
+            if (other.erased !== undefined) continue
+            const dx = other.x - troop.x, dy = other.y - troop.y
+            if (dx * dx + dy * dy <= (troop.radius + other.radius + crowdGap) ** 2) idleAngles.push(Math.atan2(dy, dx))
+          }
+        }
+        activity = troop.activity = nextActivity(troop.home, troop, troop.id, tick, activity, 'troop', idleAngles)
       }
       troop.rest = restPose(activity, tick)
       const goal = activity.walk

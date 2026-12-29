@@ -10,9 +10,8 @@ export function secondsLeft(ticks: number): number {
   return Math.max(0, Math.ceil(ticks * stepMs / 1000))
 }
 
-export function recruitDescription(race: Race, id: UnitSlot, job: string | undefined) {
-  const { name, appearance, job: catalogJob, spawnCooldownTicks } = unitFor(race, id)
-  const description = job ?? catalogJob ?? appearance.silhouette
+export function recruitDescription(race: Race, id: UnitSlot, description: string) {
+  const { name, spawnCooldownTicks } = unitFor(race, id)
   const cooldown = secondsLeft(spawnCooldownTicks)
   return { name, effect: cooldown ? `${description} ${cooldown}s summon cooldown.` : description }
 }

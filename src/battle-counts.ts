@@ -2,6 +2,10 @@ import { towerSpec, type GameSnapshot, type Level } from './world.ts'
 
 export const supportBadge = { attack: 'barracks', heal: 'hospital', repair: 'workshop', recovery: 'arsenal' } as const
 
+export function deployed(frame: GameSnapshot | undefined, reserve: number): number {
+  return frame?.guards.reduce((count, guard, i) => guard.hp && (guard.template ?? i) === reserve ? count + 1 : count, 0) ?? 0
+}
+
 export function objectives(level: Level, frame: GameSnapshot | undefined) {
   const guards = frame
     ? frame.guards.filter(g => g.hp > 0).length

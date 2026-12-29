@@ -3,13 +3,16 @@ import test from 'node:test'
 import { readinessWarning, restoredSiegeRecruit } from '../src/battle-readiness.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { arenaVersion, campaignCodec, catalogVersion, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
-import { assertCampaignReset, CampaignConflict, freshCampaign } from '../src/campaign-save.ts'
+import { assertCampaignReset, CampaignConflict, freshCampaign, openCampaign } from '../src/campaign-save.ts'
+import { cityClearance, citySectionAt, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
+import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { races } from '../src/content/races.ts'
 import { unit, unitFor } from '../src/content/units.ts'
-import { crossesWall, enclose, fortGeometry, initialFortOverlap, moatGeometry, originalFortProfile } from '../src/fort.ts'
+import { crossesWall, enclose, fortGeometry, initialFortOverlap, moatGeometry, originalFortProfile, protectedGround } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
+import { worldVersion } from '../src/generation/opening-level.ts'
 import { productionPlots } from '../src/generation/settlement-ground.ts'
 import { planWorld } from '../src/generation/world-network.ts'
 import { armyFor, openingMilestones, plans, siegeRecruit } from '../src/progression.ts'
@@ -17,6 +20,7 @@ import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import * as defenses from '../src/simulation/defenses.ts'
+import { tile } from '../src/terrain.ts'
 import { siteFootprint, siteSpec, towerSpec } from '../src/world.ts'
 
 const seed = 42
@@ -77,6 +81,170 @@ test('a saved rectangular moat retains its walls and bridge after the isometric 
   const fort = { ...level.fort, ...enclose(level.buildings[keep], keep, 36, maxHp, originalFortProfile) }
   const saved = reopened(record('humans'), { ...level, fort, guards: [], reserveTicks: level.towers.map(() => 0) })
   assert.deepEqual(restoreBattleArena(saved.battleArena).fort, fort)
+})
+
+function cityLevel() {
+  const level = fortified('humans')
+  const width = 2160, height = 1920
+  const cityWall = {
+    center: { x: .25, y: -.75 }, columns: 41, rows: 43, gates: [62, 20, 104, 146],
+    material: materialId.stone, maxHp: 1200, gateMaxHp: 400, posts: [0, 40, 84], garrison: level.fort.garrison,
+  }
+  const main = citySectionAt(cityWall, cityWall.gates[0])
+  const streets = [
+    { a: { x: main.x - 48, y: main.y - 36 }, b: { x: main.x + 48, y: main.y + 36 }, radius: 11, kind: 'main', surface: 'paving' },
+    { a: { x: 90, y: 120 }, b: { x: 90, y: 200.25 }, radius: 7.5, kind: 'secondary', surface: 'gravel' },
+    { a: { x: 90, y: 120 }, b: { x: 125, y: 103 }, radius: 3, kind: 'lane', surface: 'trail' },
+  ]
+  const plots = Array.from({ length: 80 }, (_, i) => ({
+    x: 440 + (i % 10) * 40, y: 600 + Math.floor(i / 10) * 40, width: 30, height: 24,
+  }))
+  const houses = Array.from({ length: 80 }, (_, i) => ({
+    ...level.buildings[1], x: -1020 + (i % 10) * 64, y: -920 + Math.floor(i / 10) * 40, footprint: { radius: 18, height: 26 },
+  }))
+  return { ...level, width, height, version: worldVersion, cityWall, buildings: [...level.buildings, ...houses],
+    terrain: { ...level.terrain, cells: Array(width * height / tile ** 2).fill(ground.grass), streets, plots } }
+}
+
+test('city sections stay indexed across gates and protect a separate perimeter around a moated fort', () => {
+  const level = cityLevel()
+  const city = level.cityWall
+  const sections = citySections(city)
+  assert.equal(sections.length, 168)
+  assert.deepEqual(city.gates.map(i => sections[i].side), ['se', 'ne', 'sw', 'nw'])
+  assert.deepEqual(sections.filter(section => section.post).map(section => section.index), city.posts)
+  const walls = sections.filter(section => !section.gate)
+  for (const [i, section] of sections.entries()) {
+    assert.equal(section.index, i)
+    const gate = city.gates.indexOf(i)
+    assert.equal(section.gate, gate < 0 ? undefined : gate ? 'secondary' : 'main')
+    assert.equal(section.maxHp, gate < 0 ? city.maxHp : city.gateMaxHp)
+    assert.equal(cityClearance(city, section.x, section.y), -4)
+    const outside = { x: 2 * section.x - city.center.x, y: 2 * section.y - city.center.y }
+    assert.ok(crossesCityWall(sections, city.center, outside, 0))
+    assert.equal(crossesCityWall(walls, city.center, outside, 5), gate < 0)
+  }
+  const seam = { x: sections[0].x + 12, y: sections[0].y + 9 }
+  assert.ok(crossesCityWall(walls, city.center, seam, 0))
+  assert.ok(insideCity(city, 0, 0, 10))
+  assert.ok(!protectedGround(level, 0, 0))
+  const keep = level.buildings[level.fort.keep]
+  assert.ok(insideCity(city, keep.x, keep.y, 10) && protectedGround(level, keep.x, keep.y))
+  assert.ok(!insideCity(city, level.buildings.at(-1).x, level.buildings.at(-1).y, 0))
+})
+
+test('large districts restore exact streets, plots, gates, posts and defenders without live siege state', () => {
+  const campaign = record('humans')
+  const level = cityLevel()
+  for (const material of [materialId.wood, materialId.brick, materialId.stone]) {
+    const cityWall = { ...level.cityWall, material }
+    const original = { ...level, cityWall }
+    const saved = reopened(campaign, { ...original, cityWall: { ...cityWall, hp: [0], open: [true] }, population: 50, alarmTicks: 30 })
+    assert.equal(saved.battleArena.version, 3)
+    const restored = restoreBattleArena(saved.battleArena)
+    assert.deepEqual(restored, withFootprints(original))
+    assert.deepEqual(recordBattleArena(campaign, restored), saved.battleArena)
+  }
+  const center = { x: -44.381, y: 81.77 }
+  const fort = { ...level.fort, ...enclose(center, 0, -36, level.fort.maxHp) }
+  const fractional = { ...level, fort, buildings: [{ ...level.buildings[0], ...center }], towers: [], guards: [], reserveTicks: [] }
+  assert.deepEqual(restoreBattleArena(reopened(campaign, fractional).battleArena), withFootprints(fractional))
+
+  const { cityWall, ...unwalled } = level
+  const { streets, ...terrain } = level.terrain
+  const rural = { ...unwalled, terrain }
+  assert.deepEqual(restoreBattleArena(reopened(campaign, rural).battleArena), withFootprints(rural))
+  assert.deepEqual(restoreBattleArena(reopened(campaign, unwalled).battleArena), withFootprints(unwalled))
+})
+
+test('an oversized city cannot replace a working checkpoint or poison the next queued save', async t => {
+  const progress = record('humans')
+  let stored = campaignCodec.encode(progress)
+  let transactions = 0
+  const db = {
+    transaction() {
+      transactions++
+      const read = { result: { value: structuredClone(stored) } }
+      const store = { openCursor: () => read, put: value => { stored = structuredClone(value) } }
+      const tx = { objectStore: () => store, abort: () => tx.onabort() }
+      queueMicrotask(() => {
+        read.onsuccess()
+        tx.oncomplete()
+      })
+      return tx
+    },
+  }
+  function install(name, value) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, name, previous)
+      else delete globalThis[name]
+    })
+  }
+  install('indexedDB', {
+    open() {
+      const request = { result: db }
+      queueMicrotask(() => request.onsuccess())
+      return request
+    },
+  })
+  install('localStorage', { setItem() {}, removeItem() {} })
+
+  const campaign = await openCampaign(seed)
+  const city = cityLevel()
+  const streets = Array(2049).fill(city.terrain.streets[0])
+  const oversized = { ...city, terrain: { ...city.terrain, streets } }
+  const first = campaign.save(progress, city)
+  const invalid = assert.rejects(campaign.save(progress, oversized), /invalid streets/)
+  await Promise.all([first, invalid])
+  assert.equal(transactions, 2)
+  assert.equal(stored.revision, progress.revision + 1)
+  assert.deepEqual((await openCampaign(seed)).arena, withFootprints(city))
+
+  streets.pop()
+  await campaign.save(progress, oversized)
+  assert.equal(stored.revision, progress.revision + 2)
+  assert.equal((await openCampaign(seed)).arena.terrain.streets.length, 2048)
+})
+
+test('city checkpoints reject malformed geometry, invalid links and excess counts', () => {
+  const city = cityLevel()
+  const arena = reopened(record('humans'), city).battleArena
+  const gate = citySectionAt(city.cityWall, city.cityWall.gates[0])
+  const displaced = structuredClone(arena)
+  displaced.level[12].splice(0, 4, 0, -250, 15, 15)
+  displaced.level[12][7] = [7]
+  displaced.level[12][8] = [0]
+  assert.throws(() => restoreBattleArena(displaced), /inner fort bounds/)
+  for (const damage of [
+    data => data.pop(),
+    data => { data[12][0] = 1000 },
+    data => { data[12][2] = 4.5 },
+    data => { data[12][3] = 9 },
+    data => { data[12][7] = [62, 63] },
+    data => { data[12][4] = -1 },
+    data => { data[12][6] = 1200 },
+    data => { data[12][7] = [] },
+    data => { data[12][7] = [62, 62] },
+    data => { data[12][7] = [0] },
+    data => { data[12][8] = [62] },
+    data => { data[12][8] = [168] },
+    data => { data[12][9] = null },
+    data => { data[13][0][2] = Infinity },
+    data => { data[13][0][4] = 0 },
+    data => { data[13][0][5] = 'highway' },
+    data => { data[13][0][6] = 'mud' },
+    data => { data[13] = Array(2049).fill(data[13][0]) },
+    data => { data[11][3].length = 1025 },
+    data => { data[7].length = 257 },
+    data => { data[10][0].splice(0, 2, gate.x, gate.y) },
+    data => { data[10].push(data[10].find(row => row[3] !== null)) },
+  ]) {
+    const malformed = structuredClone(arena)
+    damage(malformed.level)
+    assert.throws(() => restoreBattleArena(malformed), InvalidCampaignSave)
+  }
 })
 
 test('a mill with open ground gets four distinct, reproducible plots', () => {

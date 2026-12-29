@@ -8,7 +8,7 @@ import type { createScene } from './scene.ts'
 import type { DistrictFrame } from './frame.ts'
 import type * as Close from './close-units.ts'
 import type * as Macro from './macro-unit-cache.ts'
-import { captureBodies, captureBuildings, drawSprite, frozenBodies, spriteBlend, visible, type Body, type Building, type Paint, type PresentedBody } from './inspection-sprites.ts'
+import { captureBodies, captureBuildings, drawSprite, frozenBodies, military, spriteBlend, visible, type Body, type Building, type Paint, type PresentedBody } from './inspection-sprites.ts'
 import { inspectionFocus, projectedAnchor } from './inspection-focus.ts'
 
 export type Magnifier = {
@@ -132,7 +132,7 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
           const priority = prioritize(sprites, projectedAnchor(camera.view, camera.anchor))
           if (returning) close?.releaseClose({ visible: priority, time: now })
           for (const { race, art } of priority) close?.closeUnit(race, art, now)
-          if (scale >= 12 && !camera.releasing) cache?.sync(priority)
+          if (scale >= 12 && !camera.releasing) cache?.sync(priority.filter(military))
         }
         returning = false
         // Refresh the visible pages before aging GPU slots, even after a long pause.
@@ -142,18 +142,19 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
   })
 
   function poseFor(body: Body) {
+    if (!military(body)) return
     const page = cache?.page(body.race, body.art)
     if (page) return macro!.macroPose(page, body.direction, body.frame, {
       elapsedMs: body.elapsed, running: body.running, reducedMotion: motion.matches,
     })
   }
 
-  function hit(point: Point) {
+  function hit(point: Point, eligible?: (body: Body) => boolean) {
     if (!submitted) return
     const { x, y, zoom } = submitted
     const pixel = { x: x + (Math.floor((point.x - x) * zoom) + .5) / zoom,
       y: y + (Math.floor((point.y - y) * zoom) + .5) / zoom }
-    return inspectBody(displayed, pixel, zoom)
+    return inspectBody(displayed, pixel, zoom, eligible)
   }
 
   function nearby(x: number, y: number, radius: number) {
@@ -227,7 +228,7 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
     }
     if (selected) featured = selected
     const priority = prioritize(shown, projectedAnchor(camera.view, camera.anchor))
-    cache?.sync(priority, featured)
+    cache?.sync(priority.filter(military), featured && military(featured) ? featured : undefined)
     isolated = !!selected
     canvas.classList.toggle('isolated', isolated)
     if (canvas.width !== innerWidth || canvas.height !== innerHeight) {
@@ -265,7 +266,7 @@ export function inspectScene(scene: ReturnType<typeof createScene>, camera: Came
       bodies = units ? browse(view) : []
     }
     for (const body of bodies) displayed.push({ body, paint: presentation(body, undefined, now) })
-    focus = inspectionFocus(camera, nearby, hit)
+    focus = inspectionFocus(camera, nearby, point => hit(point, military))
     surface.append(canvas)
   }
 

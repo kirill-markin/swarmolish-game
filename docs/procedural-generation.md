@@ -4,7 +4,7 @@
 
 ### Zoom across scales
 
-Layout 3 uses one seed for the entire campaign. The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Reserve its clearing and western approach in the world. All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the capital plus one.
+Layout 3 uses one seed for the entire campaign. The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Share its trail and groves with the planner and leave the northern and western raid entrances clear. All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the capital plus one.
 
 Zoom and pan continuously across the world. The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Home centers the opening location or most recent capture. It pulses below drawing scale or when no owned site is in the central 80% of the view. Before the first capture, use the capital.
 
@@ -23,14 +23,34 @@ From 12×, [terrain workers](../src/rendering/micro-ground.ts) refine the native
 | Alpine slopes, snowfields and cold coasts | Elevation lowers temperature and separates forest from exposed high ground. Steep valleys meeting the sea are also a reference for future fjord terrain. [NPS glacial valleys and fjords](https://www.nps.gov/articles/ushapedvalleysfjordshangingvalleys.htm) |
 | Karst plateaus and springs | A future geology layer can put sinkholes, disappearing streams and springs in the same limestone country. [USGS karst landscapes](https://pubs.usgs.gov/publication/sir20205030) |
 
+## Campaign settlements
+
+Keep the capital clearing and the village at the end of its western trail fixed. Elsewhere, [rank sites](../src/generation/settlement-rank.ts) by road connections, dry land, relief, spacing and seeded variation. Widely spaced citadels favor well-connected sites. Larger neighbors are more likely near them. Changing difficulty alone leaves the settlement kind in place.
+
+A ten-seed sample gave these **observed building counts**, including the central stronghold and suburbs. Terrain and available parcels constrain each roll.
+
+| Scale | Map labels | Buildings |
+|---|---|---:|
+| Farm | Farmstead | 1–4 |
+| Village | Village | 5–15 |
+| Town | Town, Castle, Stronghold | 15–35 |
+| City | City, Fortress | 35–66 |
+| Citadel | Citadel | 80–110 |
+
+1. [Survey the terrain](../src/generation/settlement-plan.ts). From difficulty 3, walls surround castles, strongholds, fortresses and citadels, plus some villages, towns and cities. Walled citadels and some fortresses also enclose the keep, sometimes with a moat. Align the long wall with gentler slopes and inset the plan if necessary for dry ground.
+2. [Cut regional roads](../src/generation/settlement-roads.ts) at the district edge. Retain both ends of a through road and its paving alignment. Group approaches by side and favor the best road for the main entrance. Walled districts have one to four gates leading to the plaza, secondary streets and lanes. Use the same survey for atlas roads and battle terrain.
+3. [Lay out parcels](../src/generation/settlement-lots.ts) along streets, leaving gate approaches and attack space clear. Favor interior rows with grouped suburbs outside. Across seeds 0, 8 and 417 the median share inside the walls was about 68% for both city and citadel scales. In the ten-seed survey, 6 of 298 walled districts at these two scales enclosed half or less.
+4. [Populate the selected lots](../src/generation/outskirts.ts) using the [difficulty budget](../src/generation/level.ts). Fit support sites near beneficiaries and producers beside a clear [exit and post](../src/generation/recruits.ts). Connect occupied frontages to the streets. Extra homes add objectives without adding garrisons or recruits.
+
 ## Battle difficulty
 
-- The campaign starts with the [clearing raid](game-design.md#battle-guidance). The standalone difficulty-one sandbox has a lone hut. Difficulty 2 adds a guard and a housing site. Difficulty 3 introduces a manor with a watchtower, a guarded gate and breachable walls. At difficulty 5 the main stronghold becomes a castle and secondary strongholds can be manors, abbeys or castles.
-- Difficulty 4 puts a bombard tower between two manors with no standing guards. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. Difficulties 1–5 keep every required structure wooden, including artillery. The gate gives access even when the rampart needs siege damage. Difficulty 6 drops the fortifications and artillery for a breather.
+The campaign starts with the [clearing raid](game-design.md#battle-guidance). The examples below describe the [standalone generator](../src/generation/level.ts). Campaign districts use the same difficulty settings within the [settlement plan](#campaign-settlements).
+
+- Difficulty 1 has a lone hut. Difficulty 2 adds a guard and a housing site. Difficulty 3 introduces a manor with a watchtower, a guarded gate and breachable walls. At difficulty 5 the main stronghold becomes a castle and secondary strongholds can be manors, abbeys or castles.
+- Difficulty 4 puts a bombard tower between two manors with no standing guards. Players can draw around it inside its minimum range. Difficulty 5 combines artillery with a guarded fort. Difficulties 1–5 keep every required structure wooden, including artillery. Break the wooden doors even when the rampart needs siege damage. Difficulty 6 drops the fortifications and artillery for a breather.
 - Difficulty 7 introduces a hospital and a partial moat with a bridge and a dry flank. Difficulty 8 adds barracks, and difficulty 9 pairs a workshop with artillery. Difficulty 10 combines a fully moated fort, artillery, an arsenal and another support building.
 - Later five-level waves vary the fort, moat and production mix. Settlement difficulty sets [recruit ranks and structure materials](../src/content/buildings.ts). Some larger settlements trade a housing site for a specialist producer. Each [placement role](../src/content/building-placement.ts) can offer several buildings or be omitted where optional. Keep retired buildings in the [definition catalog](../src/content/building-definitions.ts) for recorded layouts. Specialist producers are tried in placement order. Place support buildings within reach of a target they can help.
-- Place [outskirts buildings](../src/generation/outskirts.ts) around the strongholds. Give each producer a [clear exit and a nearby post](../src/generation/recruits.ts). Leave attack space around the buildings and keep roads open.
-- Keep the central lane clear of courtyards, walls and water so both sides of each outpost remain open to the brush. Leave room beyond the gate for defenders, deployment and drawing.
+- In the sandbox, keep the central lane clear of courtyards, walls and water. Leave room beyond the gate for defenders, deployment and drawing.
 
 ### Adding a building
 
@@ -48,17 +68,25 @@ Register a new biome with a [permanent ID](game-design.md#adding-a-unit), climat
 
 ## Battlefield
 
-Build the [settlement district](../src/generation/world-settlements.ts) around its defenses. Sample world water, lava, ridge bases and bridges in world coordinates. [Local paths](../src/generation/battle-roads.ts) connect gates and outposts to nearby road samples. Reserve building footprints, guard posts and paths when placing trees and basalt needles.
+Build the [settlement district](../src/generation/world-settlements.ts) around its defenses. Sample world water, lava, ridge bases and bridges in world coordinates. Share streets, paths and moat banks across overlapping districts and reserve buildings, guard posts and routes before placing groves.
 
 The standalone difficulty sandbox uses its own [terrain](../src/generation/terrain.ts) including [hill contours](../src/contour.ts). Retain support for these features when drawing previously recorded arenas.
 
-Place [production plots and patrols](../src/generation/settlement-ground.ts) on the finished terrain. Reserve up to four walkable plots per producer for isometric grain fields or cinder beds. Give each producer a turn and keep roads, paths, defenses, posts and recruit exits clear. From difficulty 5, some guards get a short, clear patrol on the local road or footpath network. Keep the main gate guard and reserves at dedicated posts. An unfortified settlement with a lone starting guard and an Abbey can move that guard to a clear post in ward range.
+Reserve up to four walkable [grain fields or cinder beds](../src/generation/settlement-ground.ts) per eligible site. Keep roads, defenses, posts and recruit aisles clear. From difficulty 5, [street garrisons](../src/generation/street-garrison.ts) can cover producers, towers and the keep with mixed posts and short patrols. From difficulty 7, place infantry pairs on opposite flanks of suitable entrances. Check patrols with gates closed and keep wards and support in reach. Place [street furniture](../src/generation/neighborhood.ts) after plots and final posts.
 
 [Groves](../src/generation/world-trees.ts) share their seeded roots, size and species between zoom levels and battles. Dense stands of trees and basalt block continuous patches. The fringe leaves passable gaps between individual roots. Reserve the same clearances for roads, buildings and guards in the atlas and simulation.
 
-Campaign districts use generation version 18. The first battle and the planner share the [western trail and clearing groves](../src/generation/opening-level.ts). Keep the northern and western raid entrances open. The [standalone generator](../src/generation/level.ts) emits version 14. Screen size and orientation affect the camera. The [campaign save](../src/campaign-save.ts) records the resolved arena alongside its settlement coordinates. Restore the recorded combat layout and reconstruct the decorative world samples for versions 16–18. Versions 16 and 17 retain the original clearing trees and straight western approach in recorded battles. Version 16 uses individual roots throughout. Older checkpoints without an arena start on the migrated site.
+### Checkpoint recovery
 
-The [arena format](../src/battle-checkpoint.ts) keeps exact road and path coordinates and compresses terrain cells into runs. It records placements, structure footprints, materials, garrisons, posts and reserve links. Keep published [fort geometry profiles](../src/fort.ts) immutable. A new profile with different wall dimensions needs matching wall art. Restored arenas use their recorded profile and generated health and damage. A sweep also keeps its recorded radius. A saved reserve can use the current training time for its producer, with the recorded time available when production is removed.
+Campaign generator version 19 and standalone version 15 are separate from world layout 3 and the [arena format](../src/battle-checkpoint.ts). Save one resolved starting arena with the campaign when durable progress changes. Keep the larger pursuit grid, residents, live recruits, alarm, timers, damage and breaches in memory. Reload starts at tick zero. A checkpoint without an arena uses the migrated site.
+
+Read arena v1 and v2 with their original limits. All formats preserve terrain runs, road samples, fields, building footprints, materials, garrisons, posts, patrols and reserve links. Use v3 for larger layouts, streets or city walls. Record street endpoints, widths, kinds and surfaces along with perimeter geometry, gate and tower indices and defenses.
+
+[Validate](../src/restore-battle-checkpoint.ts) sizes, clearances and links before accepting a new v3 checkpoint. A rejected write leaves the previous save intact. Keep unreadable saves intact during temporary play. Require explicit confirmation to reset a malformed save and reject unsupported future formats. [Queued writes and resets](../src/campaign-save.ts) check the campaign and revision so a stale tab cannot overwrite a reset.
+
+Restore the recorded layout for battle, atlas, adjacent approaches and open-ground checks. Rebuild decorative world samples for generator versions 16–19. Street layouts replace the regional roads inside their circular cut. Pre-street arenas keep their whole rectangle, including the corners. Respect the original groves and straight western approach for versions 16 and 17 and individual roots for version 16.
+
+Keep published [fort geometry profiles](../src/fort.ts) immutable. A new profile with different wall dimensions needs matching wall art. Restored arenas use their recorded profile and generated health and damage. A sweep also keeps its recorded radius. A saved reserve can use the current training time for its producer, with the recorded time available when production is removed.
 
 Keep building definitions used by recorded arenas addressable by ID when removing them from placement. A unit tombstone can name a compatible active defender in the same faction through `arenaReplacement`. The saved arena keeps the original ID. If the defender is unavailable, the player can use the campaign map and keep the arena until they draw at a settlement.
 
@@ -85,6 +113,8 @@ On the battlefield or world map, hold **Ctrl + Alt + Shift** and press **D** for
 - Express interactions through shared properties where possible. Rain can increase ground wetness, which can amplify lightning damage. Keep explicit combination rules separate and account for their joint effect on difficulty.
 
 ## Generating a session
+
+Treat these steps as design goals for future tuning.
 
 1. Have the difficulty director set targets between sessions. Progression determines what is available, difficulty determines how hard it should be to win, and complexity limits how many mechanics the player must understand at once. Allow an easy late session with advanced units.
 2. Select eligible dimensions using their curves, the player's available forces and recent level history. Introduce mechanics gradually. Give new unlocks a chance to shine before raising the challenge again. Keep the rules stable during play.

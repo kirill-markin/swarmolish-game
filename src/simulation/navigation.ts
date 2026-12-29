@@ -231,35 +231,12 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
           if (elevations(cells[i]) && clear(p.x, p.y, goal, size)) stops.set(i, goal)
         }
       }
-      const moves = action && ((from: number, to: number) => step(centers[from], centers[to]))
+      const moves = (action || geometry) ? (from: number, to: number) => step(centers[from], centers[to]) : undefined
       field = { next: routes(cols, cells, range || geometry ? [...stops.keys()] : destination, moves), stops, goal: { ...goal } }
       if (!routesByGoal.has(key) && routesByGoal.size === 32) routesByGoal.delete(routesByGoal.keys().next().value!)
       routesByGoal.set(key, field)
     }
     return followRoute(start, source, centers, field, step, point => !geometry || !range || firing(point, goal, range), action)
-  }
-
-  function routeToEntries(
-    entries: readonly Point[], exterior: (point: Point) => boolean, size: number, goal: Point, action: ActionRoute,
-  ): (x: number, y: number) => Point | undefined {
-    if (!entries.length || (!terrain && (!Number.isInteger(cols) || height % tile))) return () => undefined
-    const { centers, cells } = routeGrid(size)
-    const step = (from: Point, to: Point) => actionStep(from, to, goal, action) && clear(from.x, from.y, to, size)
-    const stops = new Map<number, Point>()
-    // Keep the exact fine-mesh endpoint, which may sit between terrain tile centers.
-    for (const entry of entries) {
-      for (const i of nearbyCells(cellAt(level, entry.x, entry.y))) {
-        const p = centers[i]
-        if (!elevations(cells[i]) || !exterior(p) || !step(p, entry)) continue
-        const current = stops.get(i)
-        if (!current || (p.x - entry.x) ** 2 + (p.y - entry.y) ** 2 < (p.x - current.x) ** 2 + (p.y - current.y) ** 2) {
-          stops.set(i, entry)
-        }
-      }
-    }
-    const next = routes(cols, cells, [...stops.keys()], (from, to) => exterior(centers[from]) && step(centers[from], centers[to]))
-    const field = { next, stops }
-    return (x, y) => followRoute({ x, y }, cellAt(level, x, y), centers, field, step, () => true, action)
   }
 
   function followRoute(
@@ -309,7 +286,7 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
     grids.clear()
   }
 
-  return { reachableApproach, routeToEntries, invalidate }
+  return { reachableApproach, routeGrid, nearbyCells, followRoute, clear, invalidate }
 }
 
 export function navigation(

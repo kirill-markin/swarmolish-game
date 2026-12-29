@@ -1,31 +1,44 @@
 import assert from 'node:assert/strict'
-import { on } from 'node:events'
+import { on, once } from 'node:events'
+import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { createMix, listener } from '../src/audio.ts'
+import { brushAction } from '../src/input/brush.ts'
 import { districtView } from '../src/input/atlas.ts'
+import { objectives } from '../src/battle-counts.ts'
 import { battleSnapshots } from '../src/battle-snapshots.ts'
 import { campaignCodec } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { bindSimulation } from '../src/simulation/worker-client.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
+import { citySections, insideCity, crossesCityWall } from '../src/city-wall.ts'
+import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeometry } from '../src/fort.ts'
+import { ground } from '../src/content/ground.ts'
+import { materialId } from '../src/content/materials.ts'
+import { settlementUnit } from '../src/content/creatures.ts'
+import { hoverChanged, previewDefenses } from '../src/later-battle-ui.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { approachGround } from '../src/generation/world-settlements.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
+import { openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
+import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame } from '../src/rendering/unit-sheet.ts'
+import { settlementPreviews } from '../src/rendering/settlement-art.ts'
+import { createStrays } from '../src/rendering/strays.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
 import { nextActivity } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { healthBarTicks, isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
+import { healthBarTicks, isVictory, levelViewport, projection, recruitDoor, stepMs, stride, troopSpacing } from '../src/world.ts'
 
 function hutBattle() {
   return { ...firstBattle(42), buildings: generateLevel(42, 1).buildings, guards: [] }
@@ -231,6 +244,774 @@ test('drawing a horde wins generated battles only after the structures and defen
   }
 })
 
+const quietTicks = Math.round(120_000 / stepMs)
+
+function walledTown() {
+  const center = { x: 0, y: 0 }
+  const cityWall = { center, columns: 13, rows: 13, gates: [19, 45], posts: [],
+    material: materialId.stone, maxHp: 12, gateMaxHp: 2 }
+  const level = hutBattle()
+  return { ...level, width: 840, height: 720, terrain: undefined, number: 8, playerRace: 'demons',
+    cityWall, fort: enclose(center, 0, 36, 6), buildings: [{ ...level.buildings[0], ...center, garrison: undefined, maxHp: 1000 }] }
+}
+
+test('residents wander deterministically, flee a Squire, die in its sweep and return at peace without counting as troops', () => {
+  assert.equal(createHorde(firstBattle(42), 1).snapshot().civilians, undefined)
+  for (const race of ['humans', 'demons']) {
+    const hut = { x: 0, y: 0, kind: 'hut', maxHp: 1000 }
+    const level = { ...hutBattle(), terrain: undefined, race, seed: 8, playerRace: 'humans', buildings: [hut] }
+    const battle = createHorde(level, 1)
+    const start = battle.snapshot()
+    assert.ok(start.civilians.length)
+    const peaceful = createHorde(level, 1)
+    assert.deepEqual(peaceful.snapshot().civilians, start.civilians)
+    for (let i = 0; i < 45; i++) peaceful.advance()
+    assert.ok(peaceful.snapshot().civilians.some((p, i) => p.x !== start.civilians[i].x))
+
+    battle.select(unit.greatsword)
+    assert.ok(battle.spawn({ x: 52, y: 0 }))
+    for (let i = 0; i < 10; i++) battle.advance()
+    const fleeing = battle.snapshot()
+    assert.ok(fleeing.civilians.some((p, i) => p.activity === 'flee' && p.runPhase >= 0
+      && Math.hypot(p.x - 52, p.y) > Math.hypot(start.civilians[i].x - 52, start.civilians[i].y)))
+    for (let i = 0; i < 25; i++) battle.advance()
+    const hit = battle.snapshot()
+    const victim = hit.civilians.findIndex(p => p.activity === 'dead')
+    assert.ok(victim >= 0)
+    assert.equal(hit.civilians[victim].diedAt, hit.damage[0].tick)
+    assert.equal(hit.guards.length, 0)
+    assert.equal(hit.casualties, 0)
+    assert.equal(hit.deaths.length, 0)
+    battle.erase({ x: hit.data[0], y: hit.data[1] })
+    for (let i = 0; i < quietTicks - 1; i++) battle.advance()
+    assert.equal(battle.snapshot().civilians[victim].activity, 'dead')
+    battle.advance()
+    const peace = battle.snapshot()
+    assert.equal(peace.wartime, false)
+    assert.equal(peace.civilians.length, start.civilians.length)
+    assert.ok(peace.civilians.every(p => p.diedAt === undefined))
+
+    const weak = createHorde({ ...level, buildings: [{ ...hut, maxHp: 1 }] }, 1)
+    assert.ok(weak.spawn({ x: 36, y: 0 }))
+    for (let i = 0; i < 40 && !weak.cleared; i++) weak.advance()
+    assert.ok(weak.cleared)
+    assert.ok(isVictory(weak.snapshot()))
+    assert.equal(weak.snapshot().civilians, undefined)
+  }
+})
+
+function streetTerrain(level, segments) {
+  const streets = segments.map(([x, y, u, v]) =>
+    ({ a: { x, y }, b: { x: u, y: v }, kind: 'lane', surface: 'trail', radius: 6 }))
+  return { cells: Array(level.width * level.height / 144).fill(ground.grass), trail: [], streets }
+}
+
+test('regional street walkers continue past a crossing and turn at the shared endpoint', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const town = walledTown()
+  const terrain = streetTerrain(town, [[100, 0, 260, 0], [180, -120, 180, 120], [260, 0, 260, 120]])
+  const level = resolveBattleInput({ ...town, seed: 4, fort: undefined, cityWall: undefined, terrain, roaming: true },
+    unitCatalogs.demons, [unit.worker])
+  const width = town.width + 2400, height = town.height + 2400
+  const field = { width, height, terrain: { cells: Array(width * height / 144).fill(ground.grass), trail: [] } }
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  worker.postMessage({ type: 'region', sites: [{ id: 2, x: 120, y: 180 }], sessionId: 1, add: [{ id: 2, level, field, captured: false }] })
+  let frame = await next()
+  const walker = frame.civilians.findIndex(p => p.x < 180 && p.y === 0)
+  assert.ok(walker >= 0)
+  for (let i = 0; i < 270; i++) {
+    recycle(frame)
+    worker.postMessage({ type: 'tick' })
+    frame = await next()
+    const p = frame.civilians[walker]
+    if (p.x < 250) assert.equal(p.y, 0)
+  }
+  const turned = frame.civilians[walker]
+  assert.ok(turned.x > 250 && turned.y > 20)
+})
+
+test('a repair crew returns to its street around the keep moat after the alarm', () => {
+  const town = walledTown()
+  const fort = { ...town.fort, moat: 'full' }
+  const moat = moatGeometry(fort, town.buildings[0])
+  const terrain = streetTerrain(town, [[-155, -70, -105, -70]])
+  const battle = createHorde({ ...town, fort, terrain }, 1)
+  const gate = citySections(town.cityWall)[town.cityWall.gates[0]]
+  const point = { x: gate.x + 35, y: gate.y + 18 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  battle.barriers.damage(fort.walls.length + 1 + gate.index, 1, undefined, assert.fail)
+  for (let i = 0; i < quietTicks - 1; i++) battle.advance()
+  const before = battle.snapshot()
+  assert.equal(before.cityWall.hp[gate.index], gate.maxHp)
+  const worker = before.civilians.findIndex(p => p.x > 130)
+  assert.ok(worker >= 0)
+  let p = before.civilians[worker]
+  for (const end of [terrain.streets[0].a, terrain.streets[0].b]) {
+    assert.ok(crossesWater(moat, p.x, p.y, end.x, end.y, 3))
+  }
+  for (let i = 0; i < 750; i++) {
+    battle.advance()
+    const next = battle.snapshot().civilians[worker]
+    assert.equal(crossesWater(moat, p.x, p.y, next.x, next.y, 3), false)
+    p = next
+    if (p.x >= -155 && p.x <= -105 && Math.abs(p.y + 70) < .01) return
+  }
+  assert.fail('The worker never returned to the street')
+})
+
+test('a neighboring army stops repairs and displaces residents in a town with no local attackers', () => {
+  const town = { ...walledTown(), fort: undefined, cityWall: undefined }
+  town.terrain = streetTerrain(town, [[-20, 35, 20, 35]])
+  const neighbor = { ...town, width: 1200, terrain: undefined }
+  const sites = [{ id: 1, x: 0, y: 0 }, { id: 2, x: 450, y: -50 }]
+  const encounters = new Map()
+  const region = defenses.battleRegion(encounters, ({ level }) => createHorde(level, 1),
+    { tick: 0, changes: new Map(), ready: {} })
+  const city = region.update({ sites, sessionId: 1, add: [town, neighbor].map((level, i) => ({ id: sites[i].id, level })) })
+  const other = encounters.get(2)
+  const point = { x: 0, y: -40 }
+  assert.ok(city.spawn(point))
+  for (let i = 0; i < 30; i++) city.advance()
+  city.erase(point)
+  for (let i = 30; i < 59; i++) city.advance()
+  const before = city.snapshot()
+  assert.equal(before.count, 0)
+  assert.ok(before.civilians.some(p => p.activity === 'repair'))
+  const arrive = y => other.arrive(-sites[1].x, y - sites[1].y, { slot: unit.worker, flying: false })
+  // The opposite side of the site is beyond the worker's own danger radius.
+  assert.ok(arrive(-65))
+  city.advance()
+  assert.equal(city.snapshot().hp[0], before.hp[0])
+  assert.ok(arrive(35))
+  for (let i = 0; i < 10; i++) city.advance()
+  const fleeing = city.snapshot()
+  const { radius } = unitCatalogs.demons.bySlot.get(unit.worker).body
+  assert.ok(fleeing.civilians.every(p => p.activity === 'flee' && Math.hypot(p.x, p.y - 35) >= 3 + radius))
+  assert.equal(other.count, 2)
+  region.update({ sites: [sites[0]], add: [], sessionId: 1 })
+  for (let i = 70; i < 120; i++) city.advance()
+  assert.ok(city.snapshot().hp[0] > before.hp[0])
+})
+
+test('repairs see a neighboring attacker cross the safety radius on the same tick in either district order', () => {
+  const town = { ...walledTown(), fort: undefined, cityWall: undefined }
+  town.terrain = streetTerrain(town, [[-20, 35, 20, 35]])
+  const neighbor = { ...town, height: 1200, terrain: undefined }
+  const home = { id: 1, x: 0, y: 0 }, south = { id: 2, x: 0, y: 450 }
+  for (const sites of [[home, south], [south, home]]) {
+    const encounters = new Map()
+    const region = defenses.battleRegion(encounters, ({ level }) => createHorde(level, 1),
+      { tick: 0, changes: new Map(), ready: {} })
+    const city = region.update({ sites: [home], sessionId: 1, add: [{ id: home.id, level: town }] })
+    const point = { x: 0, y: -40 }
+    assert.ok(city.spawn(point))
+    for (let i = 0; i < 30; i++) region.advance()
+    city.erase(point)
+    for (let i = 30; i < 59; i++) region.advance()
+    const before = city.snapshot()
+    assert.ok(before.civilians.some(p => p.activity === 'repair'))
+    region.update({ sites, sessionId: 1, add: [{ id: south.id, level: neighbor }] })
+    const other = encounters.get(south.id)
+    // The hut, safety margin and Imp radius total 86.5 units.
+    assert.ok(other.arrive(0, -south.y - 87, { slot: unit.worker, flying: false }))
+    region.advance()
+    const after = city.snapshot()
+    const y = after.count ? after.data[1] : other.snapshot().data[1] + south.y
+    assert.ok(Math.abs(y) < 86.5)
+    assert.equal(after.hp[0], before.hp[0])
+  }
+})
+
+test('a civilian clears the threshold before closure and workers repair only safe, reachable surviving sections', () => {
+  const town = walledTown()
+  const cityWall = { ...town.cityWall, gateMaxHp: 8 }
+  const main = cityWall.gates[0]
+  const walls = citySections(cityWall)
+  const { x, y } = walls[main]
+  const street = { a: { x: x - 24, y: y - 18 }, b: { x: x + 24, y: y + 18 }, kind: 'main', surface: 'paving', radius: 13 }
+  const terrain = { cells: Array(town.width * town.height / 144).fill(ground.grass), trail: [], streets: [street] }
+  const battle = createHorde({ ...town, fort: undefined, cityWall, terrain, playerRace: 'humans' }, 1)
+  battle.select(unit.archer)
+  assert.ok(battle.spawn({ x: x + 35, y: y + 18 }))
+  assert.ok(battle.snapshot().cityWall.open[main])
+  for (let i = 0; i < 12; i++) battle.advance()
+  assert.equal(battle.snapshot().cityWall.open[main], false)
+  const damage = (index, amount) => battle.barriers.damage(index, amount, undefined, assert.fail)
+  damage(main, 4)
+  damage(main + 1, 4)
+  for (let i = 12; i < 120; i++) battle.advance()
+  let frame = battle.snapshot()
+  assert.deepEqual(frame.cityWall.hp.slice(main, main + 2), [4, 8])
+  battle.erase({ x: frame.data[0], y: frame.data[1] })
+  damage(main + 2, cityWall.maxHp)
+  const solid = walls.filter(w => w.index !== main + 2)
+  let repairing = false
+  for (let i = 0; i < 600; i++) {
+    battle.advance()
+    const next = battle.snapshot()
+    for (const [j, p] of next.civilians.entries()) {
+      assert.equal(crossesCityWall(solid, frame.civilians[j], p, 3), false)
+      if (p.activity === 'repair') repairing = true
+    }
+    frame = next
+  }
+  assert.ok(repairing && frame.wartime)
+  assert.deepEqual(frame.cityWall.hp.slice(main, main + 3), [6, 11, 0])
+})
+
+test('residents inside the keep can reach a damaged city gate only after an inner breach', () => {
+  const town = walledTown()
+  const battle = createHorde(town, 1)
+  const main = town.cityWall.gates[0]
+  const gate = citySections(town.cityWall)[main]
+  const point = { x: gate.x + 35, y: gate.y + 18 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  const inner = town.fort.walls.length
+  battle.barriers.damage(inner + 1 + main, 1, undefined, assert.fail)
+  for (let i = 0; i < 360; i++) battle.advance()
+  assert.equal(battle.snapshot().cityWall.hp[main], 1)
+  battle.barriers.damage(inner, battle.snapshot().keepGate.hp, undefined, assert.fail)
+  for (let i = 0; i < 480; i++) battle.advance()
+  const frame = battle.snapshot()
+  assert.ok(frame.wartime && frame.keepGate.breached)
+  assert.equal(frame.keepGate.hp, 0)
+  assert.equal(frame.cityWall.hp[main], 2)
+})
+
+test('an Imp breaches each gate separately and only unlocks the corresponding brush area', () => {
+  const level = walledTown()
+  const battle = createHorde(level, 1)
+  const [main, secondary] = level.cityWall.gates
+  const gate = citySections(level.cityWall)[main]
+  const street = { x: 130, y: 30 }, courtyard = { x: 65, y: 0 }
+  const hint = point => brushAction(previewDefenses(level, battle.snapshot(), point.x, point.y, 3))
+  const initial = battle.snapshot()
+  assert.equal(initial.cityWall.open[secondary], true)
+  assert.equal(initial.keepGate.open, true)
+  assert.equal(battle.spawn(street), undefined)
+  assert.equal(battle.spawn(gate), undefined)
+  assert.ok(battle.spawn({ x: gate.x + 24, y: gate.y + 18 }))
+  const alarm = battle.snapshot()
+  assert.equal(alarm.cityWall.open[main], false)
+  assert.equal(alarm.cityWall.open[secondary], false)
+  assert.equal(alarm.keepGate.open, false)
+  for (let i = 0; i < 100 && battle.snapshot().cityWall.hp[main]; i++) battle.advance()
+  const breach = battle.snapshot()
+  assert.equal(breach.cityWall.hp[main], 0)
+  assert.equal(breach.cityWall.hp[secondary], level.cityWall.gateMaxHp)
+  assert.equal(hoverChanged(breach, alarm, {}), true)
+  assert.equal(hint(street), '')
+  assert.ok(battle.spawn(street))
+  battle.erase(street)
+  assert.equal(hint(courtyard), 'Draw outside')
+  assert.equal(battle.spawn(courtyard), undefined)
+  for (let i = 0; i < 180 && battle.snapshot().keepGate.hp; i++) battle.advance()
+  const entered = battle.snapshot()
+  assert.equal(entered.keepGate.hp, 0)
+  assert.equal(hint(courtyard), '')
+  assert.ok(battle.spawn(courtyard))
+  assert.equal(battle.spawn(level.fort.walls[0]), undefined)
+  assert.equal(battle.spawn(citySections(level.cityWall)[0]), undefined)
+  battle.settle()
+  const captured = previewDefenses(level, battle.snapshot(), 0, 0, 3)
+  assert.equal(typeof captured, 'object')
+  assert.equal(brushAction(captured), '')
+})
+
+test('a Tower Arbalist shoots an exposed hut before a nearer one behind the city wall', () => {
+  const town = walledTown()
+  const buildings = [{ x: 250, y: 0 }, { x: 336, y: 96 }].map(p => ({ ...town.buildings[0], ...p }))
+  const battle = createHorde({ ...town, fort: undefined, playerRace: 'humans', buildings }, 1)
+  battle.select(unit.archerElite)
+  assert.ok(battle.spawn({ x: 336, y: 0 }))
+  for (let i = 0; i < 60; i++) battle.advance()
+  const { hp } = battle.snapshot()
+  assert.equal(hp[0], buildings[0].maxHp)
+  assert.ok(hp[1] < buildings[1].maxHp)
+})
+
+test('learning Sappers mid-assault preserves damage and widens the next breach', () => {
+  const level = walledTown()
+  const battle = createHorde(level, 1)
+  const gate = citySections(level.cityWall)[level.cityWall.gates[0]]
+  assert.ok(battle.spawn({ x: gate.x + 24, y: gate.y + 18 }))
+  for (let i = 0; i < 280 && battle.snapshot().keepGate.hp > 1; i++) battle.advance()
+  const before = battle.snapshot()
+  assert.ok(before.cityWall.breached)
+  assert.equal(before.keepGate.hp, 1)
+  battle.equip(resolveBattleInput({ ...level, abilities: new Set(['sappers']) }, unitCatalogs.demons, [unit.worker]), 2)
+  battle.expand({ width: 960, height: 840 })
+  assert.deepEqual(battle.snapshot().cityWall, before.cityWall)
+  assert.deepEqual(battle.snapshot().keepGate, before.keepGate)
+  for (let i = 0; i < 60 && battle.snapshot().keepGate.hp; i++) battle.advance()
+  const after = battle.snapshot()
+  assert.equal(after.keepGate.hp, 0)
+  assert.equal(after.wallHp.filter(hp => !hp).length, 2)
+})
+
+test('peace reopens and repairs surviving gates but never replaces a destroyed section', () => {
+  const level = walledTown()
+  const battle = createHorde(level, 1)
+  const [main, secondary] = level.cityWall.gates
+  const walls = citySections(level.cityWall)
+  const gate = walls[secondary]
+  assert.ok(battle.spawn({ x: gate.x - 24, y: gate.y - 18 }))
+  for (let i = 0; i < 60 && battle.snapshot().cityWall.hp[secondary] === 2; i++) battle.advance()
+  assert.equal(battle.snapshot().cityWall.hp[secondary], 1)
+  battle.erase(gate)
+  battle.select(unit.engineer)
+  const flank = walls[23]
+  assert.ok(battle.spawn({ x: flank.x + 24, y: flank.y + 18 }))
+  for (let i = 0; i < 100 && battle.snapshot().cityWall.hp[23]; i++) battle.advance()
+  const damaged = battle.snapshot()
+  assert.equal(damaged.cityWall.hp[23], 0)
+  assert.ok(damaged.cityWall.hp[main])
+  battle.erase({ x: damaged.data[0], y: damaged.data[1] })
+  assert.equal(battle.count, 0)
+  for (let i = 0; i < quietTicks - 1; i++) battle.advance()
+  assert.equal(battle.snapshot().cityWall.open[main], false)
+  battle.advance()
+  const peace = battle.snapshot()
+  assert.equal(peace.cityWall.open[main], true)
+  assert.equal(peace.keepGate.open, true)
+  assert.equal(peace.cityWall.hp[secondary], 1)
+  for (let i = 0; i < 60; i++) battle.advance()
+  const repaired = battle.snapshot()
+  assert.equal(repaired.cityWall.hp[23], 0)
+  assert.equal(repaired.cityWall.hp[secondary], 2)
+  assert.ok(battle.spawn({ x: 130, y: 30 }))
+})
+
+test('a neighboring army can leave an occupied gate before it shuts and use it again after a breach', () => {
+  const town = { ...walledTown(), fort: undefined }
+  const neighbor = { ...town, cityWall: undefined, width: 1200 }
+  const sites = [{ id: 1, x: 0, y: 0 }, { id: 2, x: 450, y: 0 }]
+  const encounters = new Map()
+  const region = defenses.battleRegion(encounters, ({ level }) => createHorde(level, 1),
+    { tick: 0, changes: new Map(), ready: {} })
+  const city = region.update({ sites, sessionId: 1, add: [town, neighbor].map((level, i) => ({ id: sites[i].id, level })) })
+  const other = encounters.get(2)
+  const [main, secondary] = town.cityWall.gates
+  const gate = citySections(town.cityWall)[main]
+  const x = gate.x - sites[1].x, y = gate.y
+  const troop = { slot: unit.worker, flying: false }
+  assert.equal(other.spawn({ x: x - 40, y }), undefined)
+  assert.ok(other.arrive(x, y, troop))
+  assert.ok(city.spawn({ x: gate.x + 24, y: gate.y + 18 }))
+  assert.equal(city.snapshot().cityWall.open[secondary], false)
+  assert.equal(city.snapshot().cityWall.open[main], true)
+  for (let i = 0; i < 20 && city.snapshot().cityWall.open[main]; i++) {
+    other.advance()
+    city.advance()
+  }
+  assert.equal(city.snapshot().cityWall.open[main], false)
+  assert.equal(other.count, 1)
+  region.update({ sites: [sites[1]], sessionId: 1, add: [] })
+  const alone = other.snapshot()
+  region.frame(alone, [], [])
+  assert.deepEqual(alone.departed.get(1).cityWall, city.snapshot().cityWall)
+  assert.equal(region.update({ sites, sessionId: 1, add: [] }), city)
+  other.erase({ x: other.snapshot().data[0], y: other.snapshot().data[1] })
+  assert.equal(other.arrive(x, y, troop), false)
+  for (let i = 0; i < 120 && city.snapshot().cityWall.hp[main]; i++) city.advance()
+  assert.equal(city.snapshot().cityWall.hp[main], 0)
+  assert.ok(other.arrive(x, y, troop))
+})
+
+test('Bridge Bell widens a single breach before entering, keeping its entire footprint clear', () => {
+  const level = { ...walledTown(), playerRace: 'humans' }
+  const battle = createHorde(level, 1)
+  const walls = citySections(level.cityWall)
+  const main = level.cityWall.gates[0]
+  const size = unitCatalogs.humans.bySlot.get(unit.legendary).body.radius
+  let position = { x: walls[main].x + 24, y: walls[main].y + 18 }
+  battle.select(unit.legendary)
+  assert.ok(battle.spawn(position))
+  let frame = battle.snapshot()
+  for (let i = 0; i < 400 && frame.hp[0] === level.buildings[0].maxHp; i++) {
+    battle.advance()
+    const previous = position
+    frame = battle.snapshot()
+    position = { x: frame.data[0], y: frame.data[1] }
+    assert.equal(crossesCityWall(walls.filter(w => frame.cityWall.hp[w.index]), previous, position, size), false)
+  }
+  assert.equal(frame.cityWall.hp[main], 0)
+  assert.ok(!frame.cityWall.hp[main - 1] || !frame.cityWall.hp[main + 1])
+  assert.ok(insideCity(level.cityWall, position.x, position.y, size))
+  assert.ok(frame.hp[0] < level.buildings[0].maxHp)
+})
+
+test('Bridge Bell breaches the flared side of either full-moat bridge and reaches the keep without Sappers', () => {
+  const town = walledTown()
+  const keep = town.buildings[0]
+  const size = unitCatalogs.humans.bySlot.get(unit.legendary).body.radius
+  for (const offset of [-36, 36]) {
+    const fort = { ...enclose(keep, 0, offset, 60), moat: 'full' }
+    const moat = moatGeometry(fort, keep)
+    const geometry = fortGeometry(fort)
+    const gate = { ...fort.gate, vertical: offset > 0 }
+    const battle = createHorde({ ...town, playerRace: 'humans', cityWall: undefined, fort }, 1)
+    battle.select(unit.legendary)
+    let position = { x: gate.x, y: moat.bridge.bottom + 36 }
+    assert.ok(battle.spawn(position))
+    let frame = battle.snapshot()
+    assert.equal(frame.keepGate.open, false)
+    for (let i = 0; i < 400 && frame.hp[0] === keep.maxHp; i++) {
+      const prior = frame, previous = position
+      battle.advance()
+      frame = battle.snapshot()
+      position = { x: frame.data[0], y: frame.data[1] }
+      assert.equal(crossesWater(moat, previous.x, previous.y, position.x, position.y, size), false)
+      const crosses = wall => crossesWall(wall, previous, position, size, geometry)
+      if (prior.keepGate.hp) {
+        assert.equal(crosses(gate), false)
+        assert.ok(frame.wallHp.every(hp => hp === fort.maxHp))
+      }
+      assert.equal(fort.walls.some((wall, j) => prior.wallHp[j] && crosses(wall)), false)
+    }
+    assert.equal(frame.keepGate.hp, 0)
+    const broken = fort.walls.filter((_, i) => !frame.wallHp[i])
+    assert.deepEqual(broken, [{ x: gate.x - Math.sign(offset) * 24, y: gate.y + 18, vertical: gate.vertical }])
+    const local = fortPoint(keep, position.x, position.y, geometry)
+    assert.ok(Math.max(Math.abs(local.x - keep.x), Math.abs(local.y - keep.y)) < geometry.extent)
+    assert.ok(frame.hp[0] < keep.maxHp)
+  }
+})
+
+function barracks() {
+  const creature = settlementUnit('humans', unit.infantry)
+  return { ...hutBattle(), number: 8, terrain: undefined, buildings: [],
+    towers: [{ kind: 'barracks', x: 0, y: 0, maxHp: 1 }],
+    guards: [{ creature, x: 0, y: 90, reserveFor: 0 }] }
+}
+
+test('idle and repairing residents yield when a recruit deploys on their street', () => {
+  const level = barracks()
+  level.seed = 16
+  level.towers[0].maxHp = 100
+  const { radius } = level.guards[0].creature.body
+  const door = recruitDoor(level.race, level.towers[0], radius)
+  level.guards[0].y = door.y
+  level.terrain = streetTerrain(level, [[-20, door.y, 20, door.y]])
+  const battle = createHorde(level, 1)
+  const point = { x: 0, y: -40 }
+  assert.ok(battle.spawn(point))
+  const duration = battle.snapshot().training[0]
+  for (let i = 0; i < 30; i++) battle.advance()
+  battle.erase(point)
+  for (let i = 30; i < duration - 1; i++) battle.advance()
+  const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y)
+  const clearance = radius + 3
+  const before = battle.snapshot()
+  const occupants = [...before.civilians.entries()].filter(([, p]) => distance(p, door) < clearance)
+  assert.deepEqual(occupants.map(([, p]) => p.activity).sort(), ['idle', 'repair'])
+  battle.advance()
+  const deployment = battle.snapshot()
+  assert.equal(deployment.guards[0].spawnedAt, duration)
+  assert.equal(distance(deployment.guards[0], door), 0)
+  for (const [i, resident] of occupants) {
+    const moved = deployment.civilians[i]
+    assert.equal(moved.activity, 'flee')
+    assert.ok(distance(moved, door) > distance(resident, door))
+  }
+  let frame = deployment
+  for (let i = 0; i < 7; i++) {
+    assert.ok(!frame.civilians.some(p => p.activity === 'repair' && distance(p, frame.guards[0]) < clearance))
+    battle.advance()
+    frame = battle.snapshot()
+  }
+  assert.equal(frame.guards.length, 1)
+  const [soldier] = frame.guards
+  assert.ok(soldier.hp > 0)
+  assert.equal(soldier.spawnedAt, duration)
+  assert.ok(distance(soldier, door) >= clearance)
+  assert.ok(frame.civilians.every(p => distance(p, soldier) >= clearance))
+})
+
+test('only local hostilities mobilize a settlement, and peace dismisses recruits without kills', () => {
+  const level = barracks()
+  level.guards.push({ creature: settlementUnit('humans', unit.worker), x: 250, y: 0 })
+  const input = resolveBattleInput(level, unitCatalogs.humans, [unit.worker, unit.infantry])
+  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {} }
+  const encounters = new Map()
+  const region = defenses.battleRegion(encounters, () => createBattleHorde(input, 1, defenses, summons), summons)
+  const site = { id: 1, x: 0, y: 0 }
+  const area = { sites: [site], add: [{ id: 1, level: input, captured: false }], sessionId: 1 }
+  const battle = region.update(area)
+  const advance = ticks => {
+    for (let i = 0; i < ticks; i++) region.advance()
+  }
+  const training = input.towerRules[0].recruitTicks
+  advance(training + 1)
+  assert.equal(battle.spawn(site), undefined)
+  assert.equal(battle.arrive(0, 0, { slot: unit.infantry, flying: false }), false)
+  const quiet = battle.snapshot()
+  assert.equal(quiet.wartime, false)
+  assert.equal(quiet.training[0], 0)
+  assert.equal(quiet.guards[0].hp, 0)
+  assert.equal(battle.touched, false)
+
+  const point = { x: -75, y: 0 }
+  assert.deepEqual(region.join([{ ...point, slot: unit.infantry, id: 42 }]), [42])
+  battle.erase(point)
+  const alarm = battle.snapshot()
+  assert.equal(alarm.wartime, true)
+  assert.equal(alarm.warChangedAt, alarm.tick)
+  assert.equal(alarm.training[0], training)
+  region.update({ ...area, sites: [], add: [] })
+  advance(quietTicks)
+  assert.equal(region.update(area), battle)
+  assert.equal(battle.snapshot().tick, alarm.tick)
+  advance(quietTicks - 1)
+  const deployed = battle.snapshot()
+  assert.equal(deployed.guards[0].spawnedAt, alarm.tick + training)
+  assert.ok(deployed.guards[0].hp)
+  assert.equal(deployed.training[0], -2)
+  assert.equal(objectives(level, deployed).guards, 7)
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  advance(quietTicks - 1)
+  assert.equal(battle.wartime, true)
+  assert.equal(battle.warChangedAt, alarm.tick)
+  assert.equal(battle.snapshot().guards[0].spawnedAt, deployed.guards[0].spawnedAt)
+  advance(1)
+  const peace = battle.snapshot()
+  assert.equal(peace.wartime, false)
+  assert.equal(peace.warChangedAt, peace.tick)
+  assert.equal(peace.guards.length, level.guards.length)
+  assert.deepEqual(peace.guards[0], quiet.guards[0])
+  assert.equal(peace.guards[1].hp, quiet.guards[1].hp)
+  assert.equal(peace.training[0], 0)
+  assert.equal(peace.deaths.length, 0)
+  assert.ok(![...summons.changes.keys()].some(key => key.startsWith('killed:')))
+  assert.ok(hoverChanged(peace, deployed, { reserve: 0 }))
+  const neighbor = frame => ({ ...quiet, neighbors: [{ id: 2, frame }] })
+  assert.ok(hoverChanged(neighbor(peace), neighbor(deployed), { district: 2 }))
+  assert.ok(hoverChanged(neighbor({ ...deployed, hp: [0] }), neighbor(deployed), { district: 2, reserve: 0 }))
+  assert.match(previewDefenses(level, peace, 0, 0, 4).action, /idle/)
+  assert.ok(battle.spawn(point))
+  assert.equal(battle.snapshot().training[0], training)
+  battle.settle()
+  advance(quietTicks)
+  assert.equal(battle.wartime, false)
+  assert.ok(isVictory(battle.snapshot()))
+})
+
+test('a blocked producer waits for space while its neighbor trains successive waves', () => {
+  const level = barracks()
+  level.towers.push({ ...level.towers[0], x: 200 })
+  level.guards.push({ creature: settlementUnit('humans', unit.archer), x: 200, y: 90, reserveFor: 1 })
+  const battle = createHorde(level, 1)
+  const { radius } = level.guards[0].creature.body
+  const exit = recruitDoor(level.race, level.towers[0], radius)
+  const point = { x: -75, y: 0 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  const duration = battle.snapshot().training[0]
+  for (let i = 1; i < duration; i++) battle.advance()
+  assert.ok(battle.spawn(exit))
+  battle.advance()
+  const blocked = battle.snapshot()
+  assert.deepEqual(blocked.training, [-1, duration])
+  assert.equal(blocked.guards[0].hp, 0)
+  assert.ok(blocked.guards[1].hp)
+  battle.erase(exit)
+  battle.advance()
+  const first = battle.snapshot()
+  assert.deepEqual(first.training, [duration, duration - 1])
+  assert.equal(battle.spawn(exit), undefined)
+  for (let i = 0; i < duration; i++) battle.advance()
+  const second = battle.snapshot()
+  assert.deepEqual(second.training, first.training)
+  assert.equal(objectives(level, second).guards, 4)
+  assert.ok(hoverChanged(second, first, { reserve: 0 }))
+  assert.match(previewDefenses(level, second, 0, 0, 4).action, /s left · 2 deployed/)
+  for (const [i, recruit] of second.guards.entries()) {
+    if (i < level.guards.length || !recruit.hp) continue
+    const post = recruit.template
+    assert.equal(recruit.spawnedAt, first.guards[post].spawnedAt + duration)
+    assert.equal(second.unitSpecs.settlement[i].id, level.guards[post].creature.id)
+    assert.ok(Math.hypot(recruit.x - second.guards[post].x, recruit.y - second.guards[post].y) >= 2 * radius)
+    assert.match(previewDefenses(level, second, recruit.x, recruit.y, 4), /Draw nearby/)
+    assert.equal(battle.spawn(recruit), undefined)
+  }
+})
+
+test('a neighboring army entering a recruit exit blocks deployment in either district order', () => {
+  const town = barracks()
+  const { radius } = town.guards[0].creature.body
+  const door = recruitDoor(town.race, town.towers[0], radius)
+  const contact = radius + unitCatalogs.humans.bySlot.get(unit.greatsword).body.radius
+  const home = { id: 1, x: 120, y: -70 }, east = { id: 2, x: home.x + 300, y: home.y + door.y }
+  for (const sites of [[home, east], [east, home]]) {
+    const encounters = new Map()
+    const region = defenses.battleRegion(encounters, ({ level }) => createHorde(level, 1),
+      { tick: 1, changes: new Map(), ready: {} })
+    const city = region.update({ sites: [home], sessionId: 1, add: [{ id: home.id, level: town }] })
+    const point = { x: -75, y: 0 }
+    assert.ok(city.spawn(point))
+    city.erase(point)
+    const duration = city.snapshot().training[0]
+    for (let i = 1; i < duration; i++) region.advance()
+    region.update({ sites, sessionId: 1, add: [{ id: east.id, level: barracks() }] })
+    const other = encounters.get(east.id)
+    const x = home.x + door.x - east.x
+    assert.ok(other.arrive(x - contact, 0, { slot: unit.greatsword, flying: false }))
+    region.advance()
+    const [px, py] = other.snapshot().data
+    assert.ok(Math.hypot(px - x, py) < contact)
+    assert.equal(city.snapshot().training[0], -1)
+    assert.equal(city.snapshot().guards[0].hp, 0)
+    other.erase({ x: px, y: py })
+    region.advance()
+    const deployed = city.snapshot()
+    assert.equal(deployed.guards[0].spawnedAt, duration + 1)
+    assert.equal(deployed.guards.length, 1)
+    assert.equal(deployed.training[0], duration)
+  }
+})
+
+test('recruits return to separate posts when pursuit starts before or at the second deployment', () => {
+  const level = barracks()
+  const [home] = level.guards
+  const diameter = 2 * home.creature.body.radius
+  for (const lead of [12, 0]) {
+    const battle = createHorde(level, 1)
+    const alarm = { x: -75, y: 0 }
+    assert.ok(battle.spawn(alarm))
+    battle.erase(alarm)
+    const duration = battle.snapshot().training[0]
+    for (let i = 0; i < 2 * duration - lead; i++) battle.advance()
+    assert.ok(battle.spawn({ x: 80, y: home.y }))
+    for (let i = 0; i < 12; i++) battle.advance()
+    const { guards, data } = battle.snapshot()
+    assert.equal(guards[1].spawnedAt, 2 * duration)
+    assert.ok(guards[0].x > diameter)
+    if (!lead) assert.ok(guards[1].x > diameter)
+    battle.erase({ x: data[0], y: data[1] })
+    assert.equal(battle.snapshot().count, 0)
+
+    for (let i = 0; i < 90; i++) battle.advance()
+    for (let i = 0; i < 30; i++) {
+      battle.advance()
+      const [first, second] = battle.snapshot().guards
+      assert.equal(Math.hypot(first.x - home.x, first.y - home.y), 0)
+      const separation = Math.hypot(second.x - first.x, second.y - first.y)
+      assert.ok(separation >= diameter && separation <= 2 * diameter)
+      assert.equal(second.runPhase, -1)
+    }
+  }
+})
+
+test('losing a recruit frees its slot without restarting training or replacing a survivor', () => {
+  const level = barracks()
+  const battle = createHorde(level, 1)
+  const point = { x: -75, y: 0 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  const duration = battle.snapshot().training[0]
+  for (let i = 0; i < 2 * duration; i++) battle.advance()
+  const pair = battle.snapshot()
+  for (let x = -50; x <= 50; x += 10) assert.ok(battle.spawn({ x, y: 105 }))
+  let loss = pair
+  while (!loss.deaths.length && loss.tick < 3 * duration) {
+    battle.advance()
+    loss = battle.snapshot()
+  }
+  assert.equal(loss.deathUnits.length, 1)
+  assert.equal(objectives(level, loss).guards, 1)
+  assert.equal(loss.training[0], 3 * duration - loss.tick)
+  for (let i = 0; i < loss.data.length; i += stride) battle.erase({ x: loss.data[i], y: loss.data[i + 1] })
+  for (let i = 0; i < loss.training[0]; i++) battle.advance()
+  const next = battle.snapshot()
+  const slot = loss.deathUnits[0]
+  assert.equal(next.guards[slot].spawnedAt, 3 * duration)
+  assert.equal(next.guards[slot].hp, level.guards[0].creature.body.maxHp)
+  assert.equal(next.guards[slot].hurtUntil, undefined)
+  assert.equal(next.guards[1 - slot].spawnedAt, pair.guards[1 - slot].spawnedAt)
+  assert.equal(next.training[0], duration)
+})
+
+test('a guard raises the alarm when the edge of a Squire enters its watch radius', () => {
+  const creature = settlementUnit('humans', unit.infantry)
+  const level = { ...hutBattle(), terrain: undefined, playerRace: 'humans', width: 1200, height: 800,
+    guards: [{ creature, x: 220, y: 0 }] }
+  const battle = createHorde(level, 1)
+  battle.select(unit.greatsword)
+  assert.ok(battle.spawn({ x: 344, y: 0 }))
+  assert.equal(battle.wartime, true)
+})
+
+test('a distant approach triggers the alarm only on reaching the local defense range', () => {
+  const level = hutBattle()
+  const battle = createHorde({ ...level, terrain: undefined, roaming: true }, 1)
+  const { range } = level.buildings[0].garrison
+  assert.ok(battle.spawn({ x: range + 40, y: 0 }))
+  assert.equal(battle.wartime, false)
+  for (let i = 0; i < 80 && !battle.wartime; i++) {
+    assert.ok(battle.snapshot().data[0] > range)
+    battle.advance()
+  }
+  assert.equal(battle.wartime, true)
+  assert.ok(battle.snapshot().data[0] <= range)
+})
+
+test('deployed waves prevent capture until peace after the producer falls', () => {
+  const level = barracks()
+  const battle = createHorde(level, 1)
+  const point = { x: -36, y: 0 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  const training = battle.snapshot().training[0]
+  for (let i = 0; i < 2 * training; i++) battle.advance()
+  assert.ok(battle.spawn(point))
+  for (let i = 0; i < 15; i++) battle.advance()
+  battle.erase(point)
+  assert.deepEqual(battle.snapshot().hp, [0])
+  assert.equal(battle.snapshot().training[0], 0)
+  for (let i = 0; i < training; i++) battle.advance()
+  assert.equal(objectives(level, battle.snapshot()).guards, 2)
+  assert.equal(battle.cleared, false)
+  for (let i = training; i < quietTicks; i++) battle.advance()
+  assert.equal(battle.cleared, true)
+  assert.ok(isVictory(battle.snapshot()))
+})
+
+test('fire after a retreat delays peace and only surviving buildings recover gradually', () => {
+  const level = hutBattle()
+  const hut = { ...level.buildings[0], maxHp: 128, garrison: undefined }
+  const battle = createHorde({ ...level, terrain: undefined, playerRace: 'humans', abilities: new Set(['fireArrows']),
+    buildings: [hut, { ...hut, x: -240, maxHp: 1 }] }, 1)
+  battle.select(unit.archer)
+  const positions = [{ x: 100, y: 0 }, { x: -140, y: 0 }]
+  for (const point of positions) assert.ok(battle.spawn(point))
+  for (let i = 0; i < 20 && battle.snapshot().arrows.length < 2; i++) battle.advance()
+  for (const point of positions) battle.erase(point)
+  assert.equal(battle.count, 0)
+  for (let i = 0; i < 20; i++) battle.advance()
+  const burning = battle.snapshot().burning[0]
+  assert.ok(burning > 0)
+  for (let i = 0; i < burning; i++) battle.advance()
+  const damaged = battle.snapshot()
+  assert.ok(damaged.hp[0] < hut.maxHp)
+  assert.equal(damaged.hp[1], 0)
+  for (let i = 0; i < quietTicks - 1; i++) battle.advance()
+  assert.equal(battle.wartime, true)
+  battle.advance()
+  assert.equal(battle.wartime, false)
+  const peace = battle.snapshot()
+  assert.equal(peace.hp[0], damaged.hp[0] + damaged.repairBudget[0])
+  assert.equal(peace.repairBudget[0], 0)
+  for (let i = 0; i < 60; i++) battle.advance()
+  const repaired = battle.snapshot()
+  assert.ok(repaired.hp[0] > peace.hp[0] && repaired.hp[0] < hut.maxHp)
+  assert.equal(repaired.hp[1], 0)
+  assert.deepEqual(repaired.repairBudget, peace.repairBudget)
+})
+
 function simulationWorker(t) {
   const url = new URL('../src/simulation/worker.ts', import.meta.url)
   const bridge = `
@@ -255,6 +1036,360 @@ function simulationWorker(t) {
   }
   return { worker, next, recycle }
 }
+
+test('replacing or erasing a pending legendary summon releases only its reservation before the delayed reply', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const catalog = unitCatalogs.demons
+  const roster = [catalog.opening.starter, unit.legendary]
+  const level = resolveBattleInput({ ...hutBattle(), playerRace: catalog.race, roster }, catalog, roster)
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  worker.postMessage({ type: 'load', site: 0, sessionId: 1, level, paused: false })
+  recycle(await next())
+  worker.postMessage({ type: 'select', tool: unit.legendary })
+  async function tryDistrict() {
+    worker.postMessage({ type: 'down', x: -180, y: 48 })
+    worker.postMessage({ type: 'stop' })
+    const frame = await next()
+    recycle(frame)
+    assert.equal(frame.count, 0)
+    return frame.spawnReadyAt[unit.legendary]
+  }
+
+  let delayed
+  const strays = createStrays(assert.fail, () => false, command => {
+    if (command.type !== 'summon') return worker.postMessage(command)
+    const { port1, port2 } = new MessageChannel()
+    worker.postMessage({ ...command, reply: port2 }, [port2])
+    t.after(() => command.reply.close())
+    delayed.resolve({ reply: command.reply, result: once(port1, 'message') })
+  }, () => {})
+  strays.equip(catalog.race)
+  const ground = Promise.withResolvers()
+  strays.connect({ openGround: async ({ x }) => x === 2001 ? ground.promise : true })
+  const live = () => strays.troops.filter(t => t.erased === undefined).map(t => t.slot)
+  function tap(x, tool) {
+    for (const type of ['down', 'up']) strays.sample({ type, x, y: 0 }, tool)
+  }
+  async function reserve(x, expected) {
+    delayed = Promise.withResolvers()
+    tap(x, unit.legendary)
+    const { reply, result } = await delayed.promise
+    const [ready] = await result
+    assert.equal(ready, expected)
+    return async () => {
+      reply.postMessage(ready)
+      await once(reply, 'close')
+    }
+  }
+
+  const interrupted = await reserve(2000, true)
+  const resume = strays.freeze(0)
+  await interrupted()
+  assert.equal(strays.troops.length, 0)
+  resume(1000)
+  const superseded = await reserve(2000, true)
+  tap(2000, unit.worker)
+  const original = await reserve(2000, true)
+  await superseded()
+  assert.deepEqual(live(), [unit.worker])
+  const competing = await reserve(2100, false)
+  tap(2100, 'eraser')
+  assert.equal(await tryDistrict(), undefined)
+  tap(2000, 'eraser')
+  tap(2001, unit.worker)
+  const retry = await reserve(2000, true)
+  ground.resolve(true)
+  worker.postMessage({ type: 'tick' })
+  recycle(await next())
+  assert.deepEqual(live(), [unit.worker])
+  await retry()
+  assert.deepEqual(live(), [unit.legendary])
+  await original()
+  await competing()
+  tap(2000, 'eraser')
+  const cooldown = catalog.bySlot.get(unit.legendary).spawnCooldownTicks
+  assert.equal(await tryDistrict(), 1 + cooldown)
+  assert.deepEqual(live(), [])
+  assert.equal(strays.troops.length, 3)
+})
+
+async function handoffWorker(t, health) {
+  const { worker, next, recycle } = simulationWorker(t)
+  const send = command => worker.postMessage(command)
+  const catalog = unitCatalogs.humans
+  const roster = [catalog.opening.starter]
+  const arena = hutBattle()
+  const sites = health.map((_, i) => ({ id: i + 1, x: i * 4000, y: 0 }))
+  const entries = sites.map(({ id }) => {
+    const buildings = arena.buildings.map(b => ({ ...b, maxHp: health[id - 1], garrison: undefined }))
+    const level = resolveBattleInput({ ...arena, buildings, terrain: undefined, playerRace: catalog.race, roster }, catalog, roster)
+    return { id, level: { ...level, roaming: true }, captured: false }
+  })
+  const visit = ids => send({ type: 'region', sites: ids.map(id => sites[id - 1]),
+    add: ids.map(id => entries[id - 1]), sessionId: 7 })
+  function attack(id) {
+    send({ type: 'down', x: sites[id - 1].x + 55, y: 0 })
+    send({ type: 'stop' })
+  }
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  async function blockPublication() {
+    send({ type: 'tick' })
+    send({ type: 'tick' })
+    const first = await next()
+    await next()
+    await next()
+    return first
+  }
+  function fight() {
+    attack(1)
+    for (let i = 0; i < 80; i++) send({ type: 'tick' })
+  }
+  return { worker, sites, send, next, recycle, visit, attack, level: entries[0].level, blockPublication, fight }
+}
+
+test('coalesced departures keep final district damage through a skipped focus and empty region', { timeout: 5000 }, async t => {
+  const { send, next, recycle, visit, attack } = await handoffWorker(t, [500, 1000, 1500])
+  visit([1, 2])
+  attack(1)
+  attack(2)
+  const previews = settlementPreviews([], () => {})
+  const outstanding = [await next(), await next(), await next()]
+  for (const frame of outstanding) previews.present(1, frame)
+  for (let i = 0; i < 80; i++) send({ type: 'tick' })
+  visit([3])
+  attack(3)
+  for (let i = 0; i < 80; i++) send({ type: 'tick' })
+  visit([])
+  recycle(outstanding[0])
+  const empty = await next()
+  assert.equal(empty.district, undefined)
+  assert.deepEqual(empty.neighbors, [])
+  previews.present(1, empty)
+  assert.deepEqual(empty.hp, previews.get(1).hp)
+  recycle(empty)
+  visit([1, 2, 3])
+  const back = await next()
+  assert.equal(back.departed, undefined)
+  for (const { id, frame } of [{ id: back.district, frame: back }, ...back.neighbors]) {
+    assert.ok(frame.hp[0] < id * 500)
+    assert.deepEqual(previews.get(id).hp, frame.hp)
+    assert.ok(!('data' in empty.departed.get(id)))
+  }
+})
+
+for (const hp of [500, 1]) {
+  test(`an empty region draws the recreated primary after ${hp === 1 ? 'capture and cleanup' : 'damage'}`, { timeout: 5000 }, async t => {
+    const { send, next, recycle, visit, blockPublication, fight } = await handoffWorker(t, [hp, 1000])
+    visit([1])
+    const blocked = await blockPublication()
+    visit([])
+    visit([1])
+    fight()
+    if (hp === 1) send({ type: 'zoom-out' })
+    visit([])
+    recycle(blocked)
+    const empty = await next()
+    assert.equal(empty.district, undefined)
+    assert.equal(empty.tick, 80)
+    assert.ok(empty.hp[0] < hp)
+    if (hp === 1) {
+      assert.deepEqual(empty.captures, [1])
+      assert.equal(empty.count, 0)
+    } else assert.deepEqual(empty.hp, empty.departed.get(1).hp)
+    recycle(empty)
+    visit([2])
+    const second = await next()
+    assert.equal(second.district, 2)
+    assert.equal(second.captures, undefined)
+    recycle(second)
+    visit([])
+    const away = await next()
+    assert.deepEqual(away.hp, second.hp)
+    if (hp === 1) {
+      visit([1])
+      recycle(away)
+      const back = await next()
+      assert.equal(back.captures, undefined)
+      assert.ok(isVictory(back))
+    }
+  })
+
+  for (const id of [1, 2]) {
+    test(`standalone ${hp === 1 ? 'victory' : 'damage'} survives a blocked handoff to district ${id}`, { timeout: 5000 }, async t => {
+      const { send, next, recycle, visit, blockPublication, fight, level } = await handoffWorker(t, [hp, 1000])
+      send({ type: 'load', sessionId: 7, site: 1, level, paused: false })
+      const blocked = await blockPublication()
+      fight()
+      if (hp === 1) send({ type: 'zoom-out' })
+      visit([id])
+      recycle(blocked)
+      // Queue a stale view before the main thread has received the capture.
+      if (id === 2) visit([1])
+      const first = await next()
+      assert.equal(first.sessionId, 7)
+      assert.equal(first.district, id)
+      assert.deepEqual(first.captures, hp === 1 ? [1] : undefined)
+      if (id === 1) assert.equal(isVictory(first), hp === 1)
+      if (id === 1 || hp === 1) assert.equal(first.departed, undefined)
+      else assert.ok(first.departed.get(1).hp[0] < hp)
+      recycle(first)
+      if (id === 1) send({ type: 'tick' })
+      const back = await next()
+      assert.equal(back.captures, undefined)
+      assert.equal(back.departed, undefined)
+      assert.ok(back.hp[0] < hp)
+      assert.equal(isVictory(back), hp === 1)
+      if (id === 2 && hp > 1) assert.deepEqual(back.hp, first.departed.get(1).hp)
+    })
+  }
+}
+
+test('published and superseded standalone victories do not grant regional rewards', { timeout: 5000 }, async t => {
+  const { send, next, recycle, visit, fight, level } = await handoffWorker(t, [1, 1000])
+  const load = { type: 'restart', sessionId: 7, site: 1, level, paused: false }
+  send(load)
+  fight()
+  const outstanding = [await next(), await next(), await next()]
+  recycle(outstanding[0])
+  const victory = await next()
+  assert.ok(isVictory(victory))
+  send({ type: 'zoom-out' })
+  visit([2])
+  recycle(victory)
+  const region = await next()
+  assert.equal(region.captures, undefined)
+  visit([1])
+  recycle(region)
+  const back = await next()
+  assert.equal(back.captures, undefined)
+  assert.ok(isVictory(back))
+  send({ ...load, sessionId: 8 })
+  fight()
+  send({ ...load, sessionId: 9 })
+  send({ type: 'region', sessionId: 9, sites: [], add: [] })
+  recycle(back)
+  const fresh = await next()
+  assert.equal(fresh.sessionId, 9)
+  assert.equal(fresh.captures, undefined)
+  assert.equal(isVictory(fresh), false)
+})
+
+for (const blocked of [false, true]) {
+  test(`buying during the fifth capture's equipment change preserves a ${blocked ? 'buffer-blocked' : 'posted'} sixth victory`, { timeout: 5000 }, async t => {
+    const hooks = registerHooks({
+      resolve(specifier, context, next) {
+        if (!specifier.includes('.webp')) return next(specifier, context)
+        return { shortCircuit: true, url: 'data:text/javascript,export default "' + specifier.split('/').at(-1) + '"' }
+      },
+    })
+    t.after(() => hooks.deregister())
+    const { createBattlefield } = await import('../src/world-battles.ts')
+    const { worker, sites, send, next, recycle, visit, attack, level } = await handoffWorker(t, [1, 1])
+    const owned = new Map([3, 4, 5, 6].map(id => [id, { id }]))
+    let rewards = []
+    let session = 7, points = 0, checkpoint = 2, equipped
+    const infantry = { kind: 'unit', troop: unit.infantry }
+    async function openUpgrades() {
+      send({ type: 'pause' })
+      await client.drain()
+      return prepareArmy(plans.humans, rewards, points, [infantry], openingMilestones.factionChoice)
+    }
+    const field = createBattlefield({
+      world: { plan: { sites } }, owned,
+      capture(site) {
+        assert.ok(!owned.has(site.id))
+        points += victoryPoints(site, owned)
+        owned.set(site.id, site)
+        if (site.id === checkpoint) checkpoint = null
+        const recruit = siegeRecruit(unitCatalogs.humans, owned.size, rewards)
+        if (!recruit) return
+        rewards = [...rewards, recruit]
+        send({ type: 'pause' })
+        equipped = client.drain().then(() => {
+          send({ type: 'load', sessionId: ++session, site: 1, level, paused: true, captured: true })
+        })
+      },
+    })
+    const frames = battleSnapshots(createKingdomStats(), {
+      session: () => session, present() {}, lessons() {}, record: data => field.record(data, checkpoint), victory: assert.fail,
+    })
+    const client = bindSimulation(worker, frames.receive, assert.fail)
+    visit([1, 2])
+    recycle(await next())
+    attack(1)
+    recycle(await next())
+    send({ type: 'tick' })
+    recycle(await next())
+    attack(2)
+    recycle(await next())
+    const retained = []
+    for (let i = 0; i < 80; i++) {
+      send({ type: 'tick' })
+      const frame = await next()
+      retained.push(frame)
+      if (frame.captures) break
+      if (retained.length > (blocked ? 2 : 0)) recycle(retained.shift())
+    }
+    const fifth = retained.at(-1)
+    assert.deepEqual(fifth.captures, [1])
+    send({ type: 'tick' })
+    // Open immediately before the fifth capture or while its equipment change is waiting.
+    let purchase
+    if (blocked) purchase = openUpgrades()
+    worker.onmessage({ data: fifth })
+    if (!blocked) purchase = openUpgrades()
+    assert.ok(equipped)
+    assert.equal(owned.size, 5)
+    assert.equal(checkpoint, 2)
+    for (const frame of retained) recycle(frame)
+    const sixth = await next()
+    assert.deepEqual(sixth.captures, [2])
+    worker.onmessage({ data: sixth })
+    recycle(sixth)
+    const reply = await next()
+    assert.equal(reply.type, 'drained')
+    worker.onmessage({ data: reply })
+    await equipped
+    assert.equal(owned.size, 6)
+    assert.equal(points, 2)
+    assert.equal(checkpoint, null)
+    const engineer = { kind: 'unit', troop: unit.engineer }
+    assert.deepEqual(rewards, [engineer])
+    const { draft, remaining } = await purchase
+    assert.deepEqual(draft, [engineer, infantry])
+    const saved = campaignCodec.encode({
+      ...freshCampaign(42, true), race: 'humans', runId: 'purchase', revision: 1,
+      owned: Array.from(owned.keys(), col => ({ col, row: 0 })), lastVictory: { col: 2, row: 0 }, battle: checkpoint,
+      rewards: draft, points: remaining, openingMilestone: openingMilestones.expeditionAvailable,
+    })
+    const { campaign } = campaignCodec.decode(structuredClone(saved))
+    assert.deepEqual(campaign.rewards, [engineer, infantry])
+    assert.equal(campaign.points, 1)
+    const loaded = await next()
+    assert.equal(loaded.sessionId, 8)
+    recycle(loaded)
+    send({ type: 'region', sites, sessionId: session, add: sites.map(({ id }) => ({ id, level, captured: owned.has(id) })) })
+    const back = await next()
+    assert.equal(back.captures, undefined)
+    assert.ok(isVictory(back.neighbors[0].frame))
+    send({ type: 'resume' })
+    send({ type: 'tick' })
+    assert.equal((await next()).summonTick, back.summonTick + 1)
+  })
+}
+
+test('a stopped worker rejects pending and future drains with the same fatal error', { timeout: 5000 }, async t => {
+  const { worker } = simulationWorker(t)
+  let failure
+  const client = bindSimulation(worker, assert.fail, (_, error) => { failure = error })
+  const pending = client.drain()
+  worker.onerror({ message: 'Worker stopped.' })
+  assert.match(failure.message, /Worker stopped.*Reload/)
+  await assert.rejects(pending, error => error === failure)
+  await assert.rejects(client.drain(), error => error === failure)
+})
 
 test('inspection saves the last regional tick with all three frame buffers outstanding', { timeout: 5000 }, async t => {
   const { worker, next } = simulationWorker(t)
@@ -413,6 +1548,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   const limit = 1200 + level.sites[0].radius
   const outside = await frame({ type: 'down', x: limit + 20, y: 0 })
   assert.equal(outside.count, 2)
+  assert.equal(outside.wartime, false)
   await frame({ type: 'down', x: -limit, y: 0 })
   for (let x = 45; x <= 95; x += 10) await frame({ type: 'down', x, y: 0 })
   worker.postMessage({ type: 'stop' })
@@ -623,6 +1759,7 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   send({ type: 'raid', view })
   const attack = await tick()
   assert.equal(attack.guards.length, 50)
+  assert.equal(attack.wartime, false)
   assert.ok(attack.guards.every(g => g.hp && g.y * projection + view.cy < 0))
   let fight = attack
   for (let i = 0; i < 75; i++) fight = await tick()
@@ -679,6 +1816,8 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(first.count, 1)
   const cooling = await frame({ type: 'down', x: east.x - 95, y: east.y })
   assert.equal(cooling.neighbors[0].frame.count, 0)
+  assert.equal(cooling.wartime, true)
+  assert.equal(cooling.neighbors[0].frame.wartime, false)
   send({ type: 'select', tool: roster[0] })
   await frame({ type: 'down', x: west.x + 50, y: west.y + 45 })
   send({ type: 'up', x: east.x - 50, y: east.y + 45 })
@@ -699,6 +1838,8 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   send({ type: 'down', x: east.x + 120, y: east.y })
   for (let i = 0; i < 300; i++) send({ type: 'tick' })
   const paused = await frame({ type: 'pause', request: 1 })
+  assert.equal(paused.wartime, true)
+  assert.equal(paused.warChangedAt, other.warChangedAt)
   assert.equal(paused.summonTick, back.summonTick)
   assert.ok(paused.spawnReadyAt[unit.greatsword] > paused.summonTick)
   assert.deepEqual(paused.spawnReadyAt, back.spawnReadyAt)
@@ -717,6 +1858,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.deepEqual(fight.captures, [west.id])
   assert.ok(fight.hp[0] < 5000)
   assert.equal(fight.neighbors[0].frame.hp[0], 0)
+  assert.equal(fight.neighbors[0].frame.wartime, false)
   assert.equal(fight.neighbors[0].frame.count, 0)
   assert.equal(fight.count, line.count + other.count)
   assert.equal(fight.checkpoint, east.id)
@@ -786,6 +1928,7 @@ test('idle survivors and open-country troops join a newly loaded battle only wit
   assert.equal(transfer.count, 0)
   const before = transfer.neighbors[0].frame
   assert.equal(before.count, 4)
+  assert.equal(before.wartime, false)
   assert.equal(transfer.joined, undefined)
   const after = (await tick()).neighbors[0].frame
   for (let i = 0; i < after.count; i++) assert.ok(after.data[i * stride] > before.data[i * stride])

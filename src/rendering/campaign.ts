@@ -1,3 +1,4 @@
+import { regionalLines } from '../generation/settlement-roads.ts'
 import type { Kingdom, Location } from '../generation/campaign.ts'
 import { projection, type Point } from '../world.ts'
 
@@ -12,6 +13,9 @@ export function campaignRoutes(layer: Element, plan: Kingdom['plan'], owned: Rea
     if (crossing) line.classList.add('crossing')
     layer.append(line)
   }
-  for (const { a, b, points } of plan.roads) path(a, b, points, false)
+  for (const { a, b, points } of plan.roads) {
+    if (!owned.has(a.id) && !owned.has(b.id)) continue
+    for (const line of regionalLines(points, plan.cuts)) path(a, b, line, false)
+  }
   for (const { a, b } of plan.crossings) path(a, b, [a, b], true)
 }

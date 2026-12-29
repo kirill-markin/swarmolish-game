@@ -11,16 +11,19 @@ export const fallenFrame = troopFrames
 export const seatedFrame = 11
 export const lyingFrame = fallenFrame + 1
 export const unitFrames = lyingFrame + 1
+export const fieldArt = [...unitArt, 'civilian'] as const
+export type FieldArt = typeof fieldArt[number]
 export type UnitFrame = Readonly<{ u: number, v: number, width: number, height: number, left: number, feet: number }>
 type UnitSize = Pick<UnitFrame, 'width' | 'height' | 'feet'>
 type Rect = Pick<UnitFrame, 'u' | 'v' | 'width' | 'height'>
-export const poseHeight: Record<UnitArt, number> = {
-  worker: 19, infantry: 23, archer: 23, infantryVeteran: 29, infantryElite: 34,
+export const poseHeight: Record<FieldArt, number> = {
+  civilian: 17, worker: 19, infantry: 23, archer: 23, infantryVeteran: 29, infantryElite: 34,
   archerVeteran: 29, archerElite: 31, medic: 28, engineer: 29, fast: 38, flier: 29,
   guard0: 46, veteranGuard: 58, eliteGuard: 63, legendary: 73,
 }
 
 const sizes = {
+  civilian: { width: 32, height: 32, feet: 24 },
   worker: { width: 40, height: 40, feet: 30 },
   infantry: { width: 40, height: 42, feet: 32 },
   archer: { width: 38, height: 42, feet: 32 },
@@ -36,7 +39,7 @@ const sizes = {
   veteranGuard: { width: 104, height: 96, feet: 79 },
   eliteGuard: { width: 112, height: 99, feet: 80 },
   legendary: { width: 132, height: 112, feet: 94 },
-} as const satisfies Record<UnitArt, UnitSize>
+} as const satisfies Record<FieldArt, UnitSize>
 const blocks: Rect[] = []
 
 function pack(width: number, height: number): Rect {
@@ -53,18 +56,18 @@ function pack(width: number, height: number): Rect {
   throw new RangeError(`Cannot pack the ${width}×${height} unit sprite block`)
 }
 
-const animated = new Map<UnitArt, UnitFrame>()
-export const shadowHeight = (art: UnitArt) => Math.floor(poseHeight[art] * .45) + 1
-export const shadowTop = (art: UnitArt) => Math.round(shadowHeight(art) * .6)
-export const sheetHeight = (art: UnitArt) => (sizes[art].height + shadowHeight(art)) * unitFrames
+const animated = new Map<FieldArt, UnitFrame>()
+export const shadowHeight = (art: FieldArt) => Math.floor(poseHeight[art] * .45) + 1
+export const shadowTop = (art: FieldArt) => Math.round(shadowHeight(art) * .6)
+export const sheetHeight = (art: FieldArt) => (sizes[art].height + shadowHeight(art)) * unitFrames
 
-function packFrames(art: UnitArt): UnitFrame {
+function packFrames(art: FieldArt): UnitFrame {
   const size = sizes[art]
   const { u, v } = pack(size.width * unitViews, sheetHeight(art))
   return { ...size, u, v, left: size.width / 2 }
 }
 
-for (const art of unitArt) animated.set(art, packFrames(art))
+for (const art of fieldArt) animated.set(art, packFrames(art))
 export const unitPageHeight = Math.max(...blocks.map(({ v, height }) => v + height))
 
 export function unitAttackFrame(power: Power, tick: number) {
@@ -91,13 +94,13 @@ export function unitAnimationFrame(
 // Keep combat and route angles in sixteen sectors. Neighboring sectors share
 // a drawing while attacks travel along the actual heading.
 type Pose = UnitFrame & { shadowV: number, shadowOffset: number, shadowRows: number }
-const frames = new Map<UnitArt, readonly Pose[]>()
+const frames = new Map<FieldArt, readonly Pose[]>()
 for (const [art, tile] of animated) {
   frames.set(art, Array.from({ length: unitFrames * directions }, (_, index) => {
     const d = index % directions, frame = Math.floor(index / directions)
     const view = Math.round(d * unitViews / directions) % unitViews
     const angle = d * 2 * Math.PI / directions
-    const reach = poseHeight[art] * (frame === 6 ? .11 : frame === 7 ? .055 : 0)
+    const reach = art === 'civilian' ? 0 : poseHeight[art] * (frame === 6 ? .11 : frame === 7 ? .055 : 0)
     return { ...tile, u: tile.u + view * tile.width, v: tile.v + frame * tile.height,
       shadowV: tile.v + unitFrames * tile.height + frame * shadowHeight(art),
       shadowOffset: tile.feet - shadowTop(art), shadowRows: shadowHeight(art),
@@ -109,7 +112,7 @@ export function unitTop(art: UnitArt): number {
   return Math.ceil(poseHeight[art] * 1.16) + 2
 }
 
-export function unitFrame(art: UnitArt, direction: number, frame: number): Pose {
+export function unitFrame(art: FieldArt, direction: number, frame: number): Pose {
   return frames.get(art)![frame * directions + direction]
 }
 

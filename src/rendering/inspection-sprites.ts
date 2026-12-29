@@ -1,17 +1,23 @@
-import { unitArt } from '../content/units.ts'
+import type { Race } from '../content/races.ts'
+import { sceneryScale } from './prop-layout.ts'
 import type { Point } from '../world.ts'
 import { backgroundDepth, type DistrictFrame, type SceneFrame } from './frame.ts'
 import type { MacroCamera, MacroType } from './macro-unit-cache.ts'
-import { unitFrame, unitPageWidth } from './unit-sheet.ts'
+import { fieldArt, unitFrame, unitPageWidth, type FieldArt } from './unit-sheet.ts'
 import { reach, towerY } from './bombard.ts'
 import { landscapeY } from './sheet.ts'
 
 export type Paint = (ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, view: MacroCamera) => void
 export type PresentedBody = { body: Body, paint: Paint }
 export type Sprite = Point & { image: ImageBitmap, u: number, v: number, width: number, height: number, scale: number }
-export type Body = MacroType & {
-  district?: number, target: number, countryId?: number
+export type Body = {
+  race: Race, art: FieldArt
+  district?: number, target: number, countryId?: number, spawnedAt?: number
   feet: Point, depth: number, team: number, frame: number, direction: number, running: boolean, sprite: Sprite, elapsed: number
+}
+
+export function military(body: Body): body is Body & MacroType {
+  return body.art !== 'civilian'
 }
 
 export function visible(sprite: Sprite, camera: MacroCamera, width: number, height: number) {
@@ -50,25 +56,30 @@ export function spriteBlend() {
 }
 
 type Units = readonly (ImageBitmap | undefined)[]
-export type Building = Sprite & { depth: number }
+export type Building = Sprite & { depth: number, slope: number }
 
 function district(layer: DistrictFrame, index: number) {
-  return index < layer.countryStart ? layer.id : undefined
+  return index < layer.countryStart || !layer.targets[index] ? layer.id : undefined
 }
 
 function countryId(layer: DistrictFrame, index: number) {
-  return index >= layer.countryStart ? layer.countryIds[index - layer.countryStart] : undefined
+  return index >= layer.countryStart && layer.targets[index] ? layer.countryIds[index - layer.countryStart] : undefined
+}
+
+function spawnedAt(layer: DistrictFrame, target: number) {
+  return target < 0 ? layer.guards[-target - 1].spawnedAt : undefined
 }
 
 function captureBody(origin: Point, units: Units, upload: Float32Array, offset: number, layer: DistrictFrame, index: number): Body {
   const pose = layer.poses[index]
   const x = origin.x + upload[offset], y = origin.y + upload[offset + 1]
   const direction = pose & 15, frame = pose >> 4 & 15, running = !!(pose & 256)
-  const art = unitArt[pose >> 9]
+  const art = fieldArt[pose >> 9]
   const { left, feet, width, height } = unitFrame(art, direction, frame)
   const page = Math.floor(upload[offset + 2] / unitPageWidth)
   const u = upload[offset + 2] - page * unitPageWidth, v = upload[offset + 3]
-  return { district: district(layer, index), target: layer.targets[index], countryId: countryId(layer, index),
+  const target = layer.targets[index]
+  return { district: district(layer, index), target, countryId: countryId(layer, index), spawnedAt: spawnedAt(layer, target),
     depth: origin.y + upload[offset + 6], team: upload[offset + 7],
     race: page === 1 ? 'humans' : 'demons', art, direction, frame, running, elapsed: 0,
     feet: { x: x + left, y: y + feet }, sprite: { image: units[page - 1]!, x, y, u, v, width, height, scale: 1 } }
@@ -82,7 +93,7 @@ export function captureBodies(scene: SceneFrame, origin: Point, units: Units, sc
   for (let i = 0; i < count; i++) {
     const index = order[i], owner = owners[index], layer = layers[owner]
     const local = index - starts[owner]
-    if (!layer.targets[local]) continue
+    if (!layer.targets[local] && fieldArt[layer.poses[local] >> 9] !== 'civilian') continue
     const offset = actors + i * 8
     const x = origin.x + upload[offset], y = origin.y + upload[offset + 1]
     if (screen && (x + upload[offset + 4] <= screen.x || y + upload[offset + 5] <= screen.y ||
@@ -98,12 +109,14 @@ export function captureBuildings({ layers }: Pick<SceneFrame, 'layers'>, origin:
     for (let i = sceneryStart; i < overlayStart; i += 8) {
       // The atlas already includes uprights like trees and mountains.
       if (instances[i + 3] >= landscapeY || instances[i + 2] === reach.u && instances[i + 3] === towerY) continue
-      sprites.push({ image: sheet, x: origin.x + instances[i], y: origin.y + instances[i + 1],
-        u: instances[i + 2], v: instances[i + 3], width: instances[i + 4], height: instances[i + 5],
-        depth: instances[i + 6] === backgroundDepth ? -Infinity : origin.y + instances[i + 6], scale: 1 })
+      const scale = sceneryScale(instances[i + 2], instances[i + 3])
+      const style = instances[i + 7]
+      sprites.push({ image: sheet, slope: 2 * (style - Math.round(style)), x: origin.x + instances[i], y: origin.y + instances[i + 1],
+        u: instances[i + 2], v: instances[i + 3], width: instances[i + 4] * scale, height: instances[i + 5] * scale,
+        depth: instances[i + 6] === backgroundDepth ? -Infinity : origin.y + instances[i + 6], scale })
     }
   }
-  return sprites.sort((a, b) => a.depth - b.depth)
+  return sprites
 }
 
 // Each frozen pose lives in the cell of its top-left corner. Expand the
@@ -116,7 +129,7 @@ export function frozenBodies(layers: DistrictFrame[], origin: Point, units: Unit
   for (const layer of layers) {
     const { staged, targets, count } = layer
     for (let i = 0; i < count; i++) {
-      if (!targets[i]) continue
+      if (!targets[i] && fieldArt[layer.poses[i] >> 9] !== 'civilian') continue
       const x = Math.floor(staged[i * 8] / size), y = Math.floor(staged[i * 8 + 1] / size)
       width = Math.max(width, staged[i * 8 + 4])
       height = Math.max(height, staged[i * 8 + 5])
@@ -125,7 +138,7 @@ export function frozenBodies(layers: DistrictFrame[], origin: Point, units: Unit
       if (!cell) cells.set(key, cell = [])
       // Cropping changes local indices. Country targets are tool slots shared by many units.
       const same = featured && featured.district === district(layer, i) && featured.target === targets[i] &&
-        featured.countryId === countryId(layer, i)
+        featured.countryId === countryId(layer, i) && featured.spawnedAt === spawnedAt(layer, targets[i])
       cell.push({ layer, index: i, order: order++, body: same ? featured : undefined })
     }
   }

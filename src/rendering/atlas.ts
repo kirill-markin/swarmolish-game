@@ -24,6 +24,9 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let paused = false
   const cache = new Map<string, CachedTile>()
+  const waiting = new Map<string, { tile: Tile, result: TileResult }>()
+  const sheets = new Map<Settlement['race'], ImageBitmap | undefined>()
+  const artBySite = new Map<number, DistrictArt>()
   const fades = scaleFades(trim)
   const districts = new Map<number, DistrictArt>()
   const scales = new Map<number, HTMLDivElement>()
@@ -35,7 +38,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   }
   let overviewReady = false
   let wanted: Tile[] = []
-  let wantedIds = new Set<string>()
+  let wantedKeys = new Set<string>()
   let key = ''
   let screen: AtlasBounds
   let visible: AtlasBounds
@@ -54,7 +57,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
       const id = tileKey(tile)
       if (cache.has(id)) continue
       pending = true
-      if (busy.has(id)) continue
+      if (waiting.has(id) || busy.has(id)) continue
       const idle = [...workers].find(([, current]) => !current)
       if (!idle && workers.size >= capacity) return
       const worker = idle?.[0] ?? startWorker()
@@ -68,6 +71,8 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   function fail(error: Error) {
     for (const worker of workers.keys()) worker.terminate()
     workers.clear()
+    for (const { result } of waiting.values()) result.bitmap.close()
+    waiting.clear()
     if (latest) latest.reject(error)
     else console.warn('Cannot prepare the atlas sketch.', { error })
     key = ''
@@ -99,10 +104,13 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
         } else layer.prepend(canvas)
         return
       }
-      void receive(started, data).catch(error => {
+      try {
+        receive(started, data)
+      } catch (error) {
         data.bitmap.close()
-        if (workers.has(started)) fail(error)
-      })
+        if (error instanceof Error) fail(error)
+        else throw error
+      }
     }
     if (!workers.size && !overviewReady) started.postMessage(seed)
     connectPainter?.(started)
@@ -205,7 +213,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     if (cache.size <= budget && !release) return
     // A zoom-out can shrink the cache budget before the new scale finishes painting.
     const unused = [...cache].filter(([id, { tile, canvas }]) => {
-      if (wantedIds.has(id)) return false
+      if (wantedKeys.has(id)) return false
       if (!canvas.isConnected) return true
       if (fades.retains(tile.size)) return false
       const onScreen = atlasOverlaps(tileBounds(tile), screen)
@@ -222,23 +230,51 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
       cache.delete(id)
     }
     const retained = new Set([...cache.values()].flatMap(entry => entry.art.map(item => item.layout.id)))
-    for (const id of districts.keys()) if (!retained.has(id)) districts.delete(id)
+    for (const id of artBySite.keys()) {
+      if (retained.has(id)) continue
+      artBySite.delete(id)
+      districts.delete(id)
+    }
   }
 
-  async function receive(worker: Worker, { bitmap: data, settlements, depth, points }: TileResult) {
-    const tile = workers.get(worker)
-    const art = tile && wantedIds.has(tileKey(tile))
-      ? await Promise.all(settlements.map(async layout => ({ layout, sheet: await loadSheet(layout.race) }))) : []
-    if (!tile || !workers.has(worker)) {
-      data.close()
-      return
-    }
-    workers.set(worker, undefined)
-    if (!wantedIds.has(tileKey(tile))) {
-      data.close()
+  function requestSheet(race: Settlement['race']) {
+    sheets.set(race, undefined)
+    void loadSheet(race).then(sheet => {
+      sheets.set(race, sheet)
+      for (const { tile, result } of waiting.values()) publish(tile, result)
       paintNext()
-      return
+    }, error => {
+      sheets.delete(race)
+      for (const { result } of waiting.values()) {
+        if (result.settlements.some(layout => layout.race === race)) return fail(error)
+      }
+    }).catch(fail)
+  }
+
+  function receive(worker: Worker, result: TileResult) {
+    const tile = workers.get(worker)
+    if (!tile) return result.bitmap.close()
+    workers.set(worker, undefined)
+    const id = tileKey(tile)
+    if (!wantedKeys.has(id)) result.bitmap.close()
+    else {
+      for (const { race } of result.settlements) if (!sheets.has(race)) requestSheet(race)
+      waiting.set(id, { tile, result })
+      publish(tile, result)
     }
+    paintNext()
+  }
+
+  function publish(tile: Tile, { bitmap: data, settlements, depth, points }: TileResult) {
+    if (settlements.some(layout => !sheets.get(layout.race))) return
+    const id = tileKey(tile)
+    const art = settlements.map(layout => {
+      const current = artBySite.get(layout.id)
+      if (current) return current
+      const item = { layout, sheet: sheets.get(layout.race)! }
+      artBySite.set(layout.id, item)
+      return item
+    })
     const canvas = document.createElement('canvas')
     canvas.width = data.width
     canvas.height = data.height
@@ -250,7 +286,8 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     if (tile.size > atlasTileSize) canvas.classList.add('atlas-regional')
     canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)
     const entry = { tile, canvas, art, depth, points }
-    cache.set(tileKey(tile), entry)
+    waiting.delete(id)
+    cache.set(id, entry)
     const wasReady = micro?.ready
     updateCoverage()
     if (tile.size >= lastDepthSize) {
@@ -260,7 +297,6 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     if (micro?.ready && (!wasReady || tile.size === atlasTileSize)) showScale(primarySize)
     refreshDepth(depth ? tile : undefined)
     trim()
-    paintNext()
   }
 
   // Resolves when the requested view is painted or replaced by another view.
@@ -283,9 +319,16 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     const detail = tileStep(primary.size) < overviewStep ? tilesFor(primary, view) : []
     const coarse = tileStep(backup.size) < overviewStep ? tilesFor(backup, view) : []
     const onScreen = (tile: Tile) => atlasOverlaps(tileBounds(tile), screen)
-    wanted = [...coarse.filter(onScreen), ...detail.filter(onScreen), ...detail.filter(tile => !onScreen(tile)),
-      ...coarse.filter(tile => !onScreen(tile))]
-    wantedIds = new Set(wanted.map(tileKey))
+    const center = detail.filter(onScreen)
+    const first = primarySize < lastDepthSize ? 0 : 1
+    wanted = [...center.slice(0, first), ...coarse.filter(onScreen), ...center.slice(first),
+      ...detail.filter(tile => !onScreen(tile)), ...coarse.filter(tile => !onScreen(tile))]
+    wantedKeys = new Set(wanted.map(tileKey))
+    for (const [id, { result }] of waiting) {
+      if (wantedKeys.has(id)) continue
+      result.bitmap.close()
+      waiting.delete(id)
+    }
     // A missing neighbor blocks new detail, not the tiles already under the camera.
     const retained = new Set<number>()
     for (const entry of cache.values()) {

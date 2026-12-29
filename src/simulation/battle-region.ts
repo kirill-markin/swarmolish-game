@@ -1,4 +1,4 @@
-import type { GameSnapshot, Point, Tool } from '../world.ts'
+import type { BuildingCondition, GameSnapshot, Point, Tool } from '../world.ts'
 import type { createBattleHorde, Summons } from './battle-horde.ts'
 import { addCount } from '../kingdom-stats.ts'
 import { pursuitRadius } from '../world-core.ts'
@@ -6,15 +6,23 @@ import type { IdleTroop, Region } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
 
 type Horde = ReturnType<typeof createBattleHorde>
-type District = Point & { id: number, battle: Horde }
+type Encounter = { id: number, battle: Horde }
+type District = Point & Encounter
 type Entry = Region['add'][number]
 
-export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry) => Horde, summons: Summons) {
+export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry) => Horde, summons: Summons, clearedSite?: number) {
   let active: District[] = []
+  let regionRevision = 0
+  const extents = new Map<number, Point>()
   let stroke: ReturnType<typeof createStroke> | undefined
   let tool: Tool | undefined
   let checkpoint: number | undefined
+  // A stale viewport command can arrive after the capture frame has been sent.
+  // Keep ownership for this session, independently of the one-shot notification.
+  const cleared = new Set<number>()
+  if (clearedSite !== undefined) cleared.add(clearedSite)
   const won = new Set<number>()
+  let departed = new Map<number, BuildingCondition>()
   let expanded = false
 
   function closest(x: number, y: number, gap: number, source?: District) {
@@ -97,16 +105,40 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     if (next !== 'eraser') for (const d of active) d.battle.select(next)
   }
 
-  function update({ sites, add, sessionId }: Region) {
-    for (const { id, battle } of active) {
-      if (!sites.some(site => site.id === id) && (!battle.touched || (battle.cleared && !battle.count))) encounters.delete(id)
+  function detach(battle: Horde) {
+    battle.barriers?.connect([])
+    battle.connectNeighbors([])
+  }
+
+  function disconnect() {
+    for (const { battle } of active) detach(battle)
+  }
+
+  function update({ sites, add, sessionId, revision }: Region, standalone?: Encounter) {
+    regionRevision = revision
+    function depart({ id, battle }: Encounter) {
+      if (sites.some(site => site.id === id)) return
+      const condition = battle.condition()
+      if (condition) departed.set(id, condition)
+      detach(battle)
+      if (!battle.touched || (battle.cleared && !battle.count)) {
+        encounters.delete(id)
+        extents.delete(id)
+      }
     }
+    if (standalone) {
+      if (standalone.battle.cleared) recordVictory(standalone.id)
+      depart(standalone)
+    }
+    for (const district of active) depart(district)
+    if (departed.size) for (const { id } of sites) departed.delete(id)
     for (const entry of add) {
       const { id, level, captured } = entry
+      extents.set(id, { x: level.width / 2, y: level.height / 2 })
       let battle = encounters.get(id)
       if (!battle) {
         battle = create(entry)
-        if (captured) battle.settle()
+        if (captured || cleared.has(id)) battle.settle()
         encounters.set(id, battle)
       } else {
         battle.equip(level, sessionId)
@@ -122,8 +154,33 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     }
     if (add.length) expanded = true
     active = sites.map(site => ({ ...site, battle: encounters.get(site.id)! }))
+    const neighbors = active.toSorted((a, b) => a.id - b.id)
+    for (const district of active) {
+      // Troops can cross even when neither district has walls.
+      district.battle.connectNeighbors(active.flatMap(other => {
+        if (other === district) return []
+        return [{ military: other.battle.military, x: other.x - district.x, y: other.y - district.y }]
+      }))
+      const own = district.battle.barriers
+      if (!own) continue
+      const crop = extents.get(district.id)!
+      own.connect(neighbors.flatMap(other => {
+        const barriers = other.battle.barriers
+        if (!barriers || other === district || (!own.sections.length && !barriers.sections.length)) return []
+        // An approach must reach the other crop for its gates or walls to affect this battle.
+        const x = other.x - district.x, y = other.y - district.y
+        const adjacent = extents.get(other.id)!
+        if (Math.abs(x) > crop.x + adjacent.x + pursuitRadius || Math.abs(y) > crop.y + adjacent.y + pursuitRadius) return []
+        return [{ barriers, x, y }]
+      }))
+    }
     if (tool !== undefined) select(tool)
     return active[0]?.battle
+  }
+
+  function recordVictory(id: number) {
+    cleared.add(id)
+    won.add(id)
   }
 
   function advance() {
@@ -132,9 +189,12 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     expanded = false
     for (const { id, battle } of active) {
       const wasCleared = battle.cleared
-      battle.advance()
-      if (!wasCleared && battle.cleared) won.add(id)
+      battle.advanceMilitary()
+      if (!wasCleared && battle.cleared) recordVictory(id)
     }
+    // Check doors after movement everywhere, then let residents yield to new recruits.
+    for (const { battle } of active) battle.deploy()
+    for (const { battle } of active) battle.advanceCivilians()
     if (active.length < 2 || active.every(d => d.battle.cleared)) return
     const idle = idleTargets()
     for (const source of active) {
@@ -155,6 +215,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
   }
 
   function frame(snapshot: GameSnapshot, buffers: ArrayBuffer[], transfer: ArrayBuffer[]) {
+    snapshot.regionRevision = regionRevision
     snapshot.district = active[0]?.id
     snapshot.neighbors = active.slice(1).map(({ battle, id }) => {
       const next = battle.snapshot(buffers.pop())
@@ -163,6 +224,10 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       if (next.deathPoses?.length) transfer.push(next.deathPoses.buffer)
       return { id, frame: next }
     })
+    if (departed.size) {
+      snapshot.departed = departed
+      departed = new Map()
+    }
     if (won.size) {
       snapshot.captures = [...won]
       won.clear()
@@ -171,6 +236,6 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     checkpoint = undefined
   }
 
-  return { update, advance, frame, select, join, get stroke() { return stroke },
+  return { update, disconnect, advance, frame, select, join, get stroke() { return stroke },
     get active() { return active } }
 }

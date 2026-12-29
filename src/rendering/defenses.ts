@@ -1,0 +1,129 @@
+import type { StagingView } from './frame.ts'
+import { citySections } from '../city-wall.ts'
+import { materialFor } from '../content/materials.ts'
+import { fortMaterial, projection, type BuildingCondition, type Level } from '../world.ts'
+import { cityTile, gatePanel, gateShadows } from './city-art.ts'
+import { fortArt, fortPoses, fortTile, slopeShadows } from './fort-art.ts'
+import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile } from './rampart.ts'
+import { shade, type Shadow } from './shadows.ts'
+
+type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
+type Sprite = (index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number) => void
+type Cast = (x: number, y: number, shadow: Shadow) => void
+
+// The same indices as the simulation: keep walls, keep gate, then clockwise city slots.
+export function createDefenses(level: Layout) {
+  const { fort, cityWall, race } = level
+  const keepCount = fort ? fort.walls.length + 1 : 0
+  const wall = fort && materialFor(fortMaterial(race, fort, 'rampart')).art
+  const entry = fort && materialFor(fortMaterial(race, fort, 'gate')).art
+  const pieces = fort && wall && entry ? fortArt(fort, level.buildings[fort.keep], wall, entry) : []
+  const material = cityWall && materialFor(cityWall.material).art
+  const city = cityWall && material ? citySections(cityWall).map(section => {
+    const { vertical, side, post, gate } = section
+    const direction = Number(vertical)
+    const kind = direction + (gate ? 8 : Number(side === 'ne' || side === 'nw') * 2 + Number(post) * 4)
+    const frames = fortPoses(gate ? 'wood' : material, direction)
+    for (let i = 0; i < 3; i++) frames[i] = cityTile(material, kind, i)
+    const closed = gate && [0, 1, 2].map(i => cityTile(material, kind + 2, i))
+    return { ...section, frames, closed }
+  }) : []
+  const count = keepCount + city.length
+  const breaches: number[] = []
+  let session: number | undefined
+  const bars: number[] = []
+
+  function draw(view: StagingView | undefined, state: BuildingCondition | 'captured' | undefined, time: number, reduced: boolean, cast: Cast, sprite: Sprite) {
+    const captured = state === 'captured'
+    const now = captured ? undefined : state
+    const cx = view?.cx ?? 0, cy = view?.cy ?? 0
+    const fresh = session !== now?.sessionId
+    session = now?.sessionId
+    bars.length = 0
+    function pose(index: number, hp: number, max: number, x: number, top: number | undefined) {
+      if (hp > 0) {
+        breaches[index] = Infinity
+        if (hp < max && top !== undefined) bars.push(x, top, Math.ceil(24 * hp / max))
+        return Math.min(2, Math.floor(3 * (1 - hp / max)))
+      }
+      if (fresh) breaches[index] = -Infinity
+      else if (breaches[index] === Infinity) breaches[index] = time
+      return reduced ? rubble : Math.min(rubble, 3 + Math.floor((time - breaches[index]) / 90))
+    }
+    function panel(index: number, x: number, y: number, slope: number, stage: number) {
+      const { u, v } = gatePanel(slope, stage)
+      sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, y + wallBase, slope)
+    }
+    if (fort && wall && entry) {
+      const gate = now?.keepGate
+      const gateLife = captured ? 0 : gate?.hp ?? (now?.hp[fort.keep] === 0 ? 0 : 1)
+      const wallLife = (index: number) => captured ? 0 : now?.wallHp[index] ?? fort.maxHp
+      const gateMax = gate?.maxHp ?? 1
+      if (pieces.length) {
+        for (const piece of pieces) {
+          const { kind, index, frames } = piece
+          const x = Math.round(cx + piece.x), y = Math.round(cy + piece.y * projection)
+          const door = kind >= 9, corner = kind === 8
+          const direction = door ? kind - 9 : kind % 2
+          const slope = corner ? 0 : direction ? -1 : 1
+          const hp = door ? gateLife : wallLife(index)
+          const stage = pose(index, hp, door ? gateMax : fort.maxHp, x, corner ? undefined : y - (door ? 53 : 42))
+          if (hp && !corner) {
+            cast(x, y, door && gate?.open !== false ? gateShadows[direction] : slopeShadows[direction])
+            if (door && gate?.open === false) panel(index, x, y, slope, stage)
+          }
+          const { u, v } = frames[stage]
+          sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, hp ? y + (corner ? 9 : 4) : undefined, hp ? slope : 0)
+        }
+      } else {
+        const rampart = rampartFrames(wall), door = rampartFrames(entry)
+        for (const [i, section] of fort.walls.entries()) {
+          const { vertical } = section
+          const x = Math.round(cx + section.x), y = Math.round(cy + section.y * projection)
+          const hp = wallLife(i)
+          const stage = pose(i, hp, fort.maxHp, x, y - (vertical ? 42 : 33))
+          if (hp) cast(x, y, vertical ? shade.side : shade.wall)
+          sprite(i, x - 32, y - 40, rampart.u + wallTile * stage, rampart.wall + Number(vertical) * wallTile,
+            wallTile, wallTile, hp ? y + (vertical ? sideBase : wallBase) : undefined)
+        }
+        const i = fort.walls.length
+        const x = Math.round(cx + fort.gate.x), y = Math.round(cy + fort.gate.y * projection)
+        const stage = pose(i, gateLife, gateMax, x, y - 46)
+        if (gateLife) {
+          cast(x, y, shade.gate)
+          if (gate?.open === false) {
+            cast(x, y, shade.wall)
+            panel(i, x, y, 0, stage)
+          } else {
+            sprite(i, x - 32, y + wallBase, door.u, door.gate + gateHeight, wallTile, wallTile - gateHeight)
+          }
+          sprite(i, x - 32, y - 40, door.u, door.gate, wallTile, gateHeight, y + wallBase)
+        } else sprite(i, x - 32, y - 40, door.u + wallTile * stage, door.wall, wallTile, wallTile)
+      }
+    }
+    for (const section of city) {
+      const { index, vertical, maxHp, frames, closed } = section
+      const x = Math.round(cx + section.x), y = Math.round(cy + section.y * projection)
+      const hp = captured ? 0 : now ? now.cityWall!.hp[index] : maxHp
+      const open = now ? now.cityWall!.open[index] : !!closed
+      const target = keepCount + index
+      const visible = !view || view.uncropped || (x + 32 > 0 && x - 32 < view.w && y + 16 > 0 && y - 48 < view.h)
+      const stage = pose(target, hp, maxHp, x, visible ? y - (closed || section.post ? 47 : 36) : undefined)
+      if (!visible) continue
+      if (hp) cast(x, y, (open ? gateShadows : slopeShadows)[Number(vertical)])
+      const { u, v } = hp && closed && !open ? closed[stage] : frames[stage]
+      sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? y + wallBase : undefined, hp ? (vertical ? -1 : 1) : 0)
+    }
+  }
+
+  function health(sprite: (x: number, y: number, u: number, v: number, w: number, h: number) => void) {
+    for (let i = 0; i < bars.length; i += 3) {
+      const x = bars[i], top = bars[i + 1]
+      sprite(x - 13, top, 72, gateY, 26, 5)
+      sprite(x - 12, top + 1, 72, gateY + 6, bars[i + 2], 3)
+    }
+  }
+
+  // Four extra corners on diagonal keeps, one panel or bridge overlay at the keep gate.
+  return { draw, health, count, sprites: count + (pieces.length ? 5 : fort ? 1 : 0) }
+}

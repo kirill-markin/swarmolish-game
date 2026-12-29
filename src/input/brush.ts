@@ -1,16 +1,21 @@
 import { lineLength } from '../lesson.ts'
-import { eraserRadius, projection, type Point, type Tool, type View } from '../world.ts'
-import type { GameCommand } from '../simulation/worker-protocol.ts'
+import { eraserRadius, projection, type Brush, type Point, type Tool, type View } from '../world.ts'
 
-export type BrushPreview = string | { action: string, reserve: number }
+export type BrushCommand = Brush | { type: 'select', tool: Tool } | { type: 'stop' } | { type: 'end' }
+export type DefensePreview = { action: string, reserve?: number, district?: number }
+export type BrushPreview = string | DefensePreview
 
-export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
+export function brushAction(hint: BrushPreview) {
+  return typeof hint === 'string' ? hint : hint.action
+}
+
+export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: BrushCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
   let tool: Tool | undefined
   let pending: { origin: Point, screen: Point, timer: number } | undefined
   let hovered: Point | undefined
-  let reserve: number | undefined
+  let defense: DefensePreview | undefined
   let screen: Point | undefined
   let start: Point | undefined
 
@@ -24,8 +29,8 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   function refresh() {
     if (tool === undefined || !hovered) return
     const next = preview(hovered)
-    const action = typeof next === 'string' ? next : next.action
-    reserve = typeof next === 'string' ? undefined : next.reserve
+    const action = brushAction(next)
+    defense = typeof next === 'string' ? undefined : next
     if (cursor.dataset.action !== action) cursor.dataset.action = action
     const size = 2 * (action === 'Erase' ? eraserRadius : footprint()) * innerWidth / getView().w
     cursor.style.width = size + 'px'
@@ -42,13 +47,13 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   }
   // Measure from the first open ground so blocked strokes and small shakes do not count as a line.
   function measure(p: Point) {
-    if (preview(p)) return
+    if (brushAction(preview(p))) return
     start ??= p
     if (Math.hypot(p.x - start.x, p.y - start.y) >= lineLength) onLine()
   }
   function stop() {
     screen = hovered = undefined
-    reserve = undefined
+    defense = undefined
     cursor.classList.remove('tracking')
     if (active === null) return
     if (canvas.hasPointerCapture(active)) canvas.releasePointerCapture(active)
@@ -71,14 +76,14 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     canvas.classList.toggle('empty', tool === undefined)
     if (tool === undefined) {
       if (active === null || pending) return stop()
-      reserve = undefined
-      if (previous !== undefined) send({ type: 'stop' })
+      defense = undefined
+      if (previous !== undefined) send({ type: 'end' })
       return
     }
     // The eraser samples both the battlefield and open country. Troops use only one.
     const resume = active !== null && !pending && previous !== tool &&
       (previous === undefined || previous === 'eraser' || tool === 'eraser')
-    if (resume && previous === 'eraser') send({ type: 'stop' })
+    if (resume && previous !== undefined) send({ type: 'end' })
     send({ type: 'select', tool })
     if (!resume || active === null || !hovered) return
     if (paused() || !canvas.hasPointerCapture(active)) return stop()
@@ -137,5 +142,5 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
       measure(hovered)
     }
   }
-  return { stop, setTool, refresh, moved, hoveredReserve: () => reserve }
+  return { stop, setTool, refresh, moved, hoveredDefense: () => defense }
 }

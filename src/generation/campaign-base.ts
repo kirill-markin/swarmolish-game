@@ -16,7 +16,7 @@ export type Location = Pick<Level, 'seed' | 'race' | 'biome'> & Point & {
   col: number
   row: number
   name: string
-  kind: 'Farmstead' | 'Village' | 'Town' | 'City' | 'Castle' | 'Stronghold' | 'Fortress'
+  kind: 'Farmstead' | 'Village' | 'Town' | 'City' | 'Castle' | 'Stronghold' | 'Fortress' | 'Citadel'
   difficulty: number
 }
 

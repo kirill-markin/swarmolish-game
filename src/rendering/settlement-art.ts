@@ -1,16 +1,67 @@
+import type { PropBlock } from '../generation/neighborhood.ts'
+import { propFrame, propHeight, propWidth, sceneryScale } from './prop-layout.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
-import { fortArt, slopeShadows } from './fort-art.ts'
-import { materialFor } from '../content/materials.ts'
-import { fortMaterial, projection, siteMaterial, siteSpec, type Level, type Point } from '../world.ts'
-import { gateHeight, rampartFrames, sideBase, wallBase, wallTile } from './rampart.ts'
-import { siteFrames, siteSails } from './sheet.ts'
-import { shade, siteShadow, type Shadow } from './shadows.ts'
+import { createDefenses } from './defenses.ts'
+import type { SiteRecipe } from '../content/building-art.ts'
+import { materialFor, type MaterialRecipe } from '../content/materials.ts'
+import { projection, siteMaterial, siteSpec, type BuildingCondition, type GameSnapshot, type Level, type Point } from '../world.ts'
+import { damageStage, towerFrames } from './damage.ts'
+import { siteDamageX, siteFrames, siteFrameWidth, siteHeight, siteSails } from './sheet.ts'
+import { siteShadow, type Shadow } from './shadows.ts'
 import { keepFrames } from './soldier.ts'
 
-export type Settlement = Pick<Level, 'race' | 'buildings' | 'towers' | 'fort'> & { id: number, x: number, y: number }
+export type Settlement = Pick<Level, 'width' | 'height' | 'race' | 'buildings' | 'towers' | 'fort' | 'cityWall'> & {
+  id: number, x: number, y: number, props?: readonly PropBlock[]
+}
 
-export function settlementArt(level: Settlement, sheet: ImageBitmap) {
-  const row = (y: number) => Math.round(y * projection)
+type Preview = BuildingCondition | 'captured' | undefined
+const row = (y: number) => Math.round(y * projection)
+
+export function previewState(frame: GameSnapshot): BuildingCondition | undefined {
+  if (!frame.hp.length || (!frame.wallRevision && !frame.hits)) return
+  const { sessionId, hp, wallHp, keepGate, cityWall } = frame
+  return { sessionId, hp, wallHp, keepGate, cityWall }
+}
+
+export function settlementPreviews(owned: Iterable<number>, invalidate: (id: number) => void) {
+  // Ownership is saved immediately, but the map presents captures only after inspection.
+  const states = new Map<number, BuildingCondition | 'captured'>()
+  for (const id of owned) states.set(id, 'captured')
+
+  function update(id: number, state: Preview) {
+    if (state) states.set(id, state)
+    else if (!states.delete(id)) return
+    invalidate(id)
+  }
+
+  function live(id: number, frame: GameSnapshot) {
+    if (states.get(id) !== 'captured') update(id, previewState(frame))
+  }
+
+  function present(site: number, snapshot: GameSnapshot) {
+    if (snapshot.departed) for (const [id, state] of snapshot.departed) {
+      if (states.get(id) !== 'captured') update(id, state)
+    }
+    if (!snapshot.neighbors) return live(site, snapshot)
+    if (snapshot.district !== undefined) live(snapshot.district, snapshot)
+    for (const { id, frame } of snapshot.neighbors) live(id, frame)
+  }
+
+  return { present, capture: (id: number) => update(id, 'captured'), get: (id: number) => states.get(id) }
+}
+
+function previewFrame(recipe: SiteRecipe | 'keep', art: MaterialRecipe, hp: number, stage: number) {
+  if (recipe === 'keep') {
+    const keep = keepFrames(art)
+    if (!hp) return keep.collapse.at(-1)!
+    return stage ? { u: keep.u + (stage - 1) * siteFrameWidth, v: keep.damage } : keep
+  }
+  const { u, v } = siteFrames(recipe, art)
+  if (!hp) return { u: u + (towerFrames - 1) * siteFrameWidth, v }
+  return { u: stage ? u + siteDamageX + (stage - 1) * siteFrameWidth : u, v }
+}
+
+export function settlementSprites(level: Settlement, state: Preview) {
   const sprites: { u: number, v: number, w: number, h: number, x: number, y: number, depth: number }[] = []
   function add(u: number, v: number, w: number, h: number, x: number, y: number, depth: number) {
     sprites.push({ u, v, w, h, x, y, depth })
@@ -18,46 +69,37 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap) {
   function shadow(x: number, y: number, { u, v, width, height, left, top }: Shadow) {
     add(u, v, width, height, x - left, y - top, -Infinity)
   }
-  const { buildings, towers, fort } = level
-  if (fort) {
-    const wallArt = materialFor(fortMaterial(level.race, fort, 'rampart')).art
-    const gateArt = materialFor(fortMaterial(level.race, fort, 'gate')).art
-    const pieces = fortArt(fort, buildings[fort.keep], wallArt, gateArt)
-    if (pieces.length) {
-      for (const { x, y, frames, kind } of pieces) {
-        const at = row(y)
-        const { u, v } = frames[0]
-        if (kind < 8) shadow(x, at, slopeShadows[kind % 2])
-        add(u, v, 64, 64, x - 32, at - 48, at + (kind >= 8 ? 12 : 4))
-      }
-    } else {
-      const wall = rampartFrames(wallArt), gate = rampartFrames(gateArt)
-      for (const { x, y, vertical } of fort.walls) {
-        const at = row(y)
-        shadow(x, at, vertical ? shade.side : shade.wall)
-        add(wall.u, wall.wall + Number(vertical) * wallTile, wallTile, wallTile,
-          x - 32, at - 40, at + (vertical ? sideBase : wallBase))
-      }
-      const { x, y } = fort.gate
-      const at = row(y)
-      shadow(x, at, shade.gate)
-      add(gate.u, gate.gate + gateHeight, wallTile, wallTile - gateHeight, x - 32, at + wallBase, at + wallBase)
-      add(gate.u, gate.gate, wallTile, gateHeight, x - 32, at - 40, at + wallBase)
+  for (const block of level.props ?? []) {
+    for (const prop of block.props) {
+      const { x, y, u, v, feet } = propFrame(prop)
+      add(u, v, propWidth, propHeight, x, y, feet)
     }
   }
-  for (const [index, { x, y }] of [...buildings, ...towers].entries()) {
+  const { buildings, towers } = level
+  if (level.fort || level.cityWall) {
+    createDefenses(level).draw(undefined, state, 0, true, shadow,
+      (_, x, y, u, v, w, h, depth) => add(u, v, w, h, x, y, depth ?? -Infinity))
+  }
+  for (const [index, { x, y, maxHp }] of [...buildings, ...towers].entries()) {
     const { art: recipe, radius } = siteSpec(level, index)
     const { art } = materialFor(siteMaterial(level, index))
-    const { u, v } = recipe === 'keep' ? keepFrames(art) : siteFrames(recipe, art)
+    const hp = state === 'captured' ? 0 : state?.hp[index] ?? maxHp
     const at = row(y)
-    shadow(x, at, siteShadow(recipe, radius))
-    add(u, v, 144, 152, x - 72, at - 115, at + 8)
+    const stage = damageStage(hp, maxHp)
+    const { u, v } = previewFrame(recipe, art, hp, stage)
+    if (hp) shadow(x, at, siteShadow(recipe, radius))
+    add(u, v, siteFrameWidth, siteHeight, x - 72, at - 115, hp ? at + 8 : -Infinity)
     const sails = siteSails(recipe, level.race)
-    if (sails) {
+    if (sails && stage < 3) {
       const { u, v, size } = sails
       add(u, v, size, size, x + sails.dx - size / 2, at + sails.dy - size / 2, at + 8)
     }
   }
+  return sprites.sort((a, b) => a.depth - b.depth)
+}
+
+export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Preview) {
+  const sprites = settlementSprites(level, state)
   // Most of a battlefield is empty. Allocate only the rectangle covered by sprites.
   const left = Math.floor(Math.min(...sprites.map(s => s.x)))
   const top = Math.floor(Math.min(...sprites.map(s => s.y)))
@@ -69,8 +111,8 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap) {
   canvas.style.top = row(level.y) + top + 'px'
   const ctx = canvas.getContext('2d')!
   const origin = row(level.y)
+  ctx.imageSmoothingEnabled = false
   ctx.translate(-level.x - left, -origin - top)
-  sprites.sort((a, b) => a.depth - b.depth)
   let sampled: { x: number, y: number, opaque: boolean } | undefined
   function covers(point: Point) {
     if (canvas.hidden) return false
@@ -91,7 +133,8 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap) {
         ctx.save()
         ctx.clip(clip, 'evenodd')
       }
-      ctx.drawImage(sheet, u, v, w, h, px, py, w, h)
+      const scale = sceneryScale(u, v)
+      ctx.drawImage(sheet, u, v, w * scale, h * scale, px, py, w, h)
       if (clip) ctx.restore()
     }
   }

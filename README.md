@@ -12,11 +12,11 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 Start as **Demons** with the **Imp** brush ready. Drag across the clearing with your mouse or finger. Draw at least 40 soldiers in one or more lines and watch them spread out. Hold still on a clear patch to keep sending troops as space opens. Prefer **Humans**? Switch in the gear menu before your first upgrade purchase.
 
-Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every guard** to claim a settlement automatically. If your army falls, keep drawing.
+Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every remaining defender** to claim a settlement automatically. Check the outskirts for stray houses. You can leave civilians and standing walls alone. If your army falls, keep drawing.
 
 ## Expand your kingdom
 
-Select the glowing **Eraser** and erase 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital, then zoom all the way out and move the map. Buy an upgrade to resume drawing and switch to another unit. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
+Select the glowing **Eraser** and erase 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital, then zoom all the way out and move the map. Buy an upgrade to attack other settlements, then switch to another unit. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
@@ -30,14 +30,19 @@ The capital gives you two upgrade points. Each other settlement gives you one. O
 
 ## How to crack a fortress
 
-Draw outside the defended courtyard. Send infantry across the bridge, or find a dry flank where they can break through a wooden wall. Bring siege troops for brick and stone. The fifth capture grants your faction’s siege specialist. Ranged troops can fire across water at guards through a gate or breach. When the keep falls, the remaining walls come down with it.
+Follow the roads to the main gate or look for a quieter side gate. The doors close when the alarm sounds and the passage clears. **Break a wooden door or a wall section to draw inside that enclosure.** An open gate alone won’t let you draw there. If the keep has its own wall, breach it separately.
+
+Send infantry across the bridge, or try a dry flank. Bring siege troops for masonry. The fifth capture grants your faction’s siege specialist. Archers can fire across water through a clear opening. Destroying the keep brings down its own walls. The city wall falls on capture.
+
+Watch for patrols on the streets. Residents can repair damage during a siege. Keep troops near a damaged gate to drive the workers away. When [peace returns](docs/game-design.md#war-and-peace), recruits stand down and surviving defenses recover. Breaches stay open.
 
 | What you see | What to try |
 | --- | --- |
 | A marked sweep in front of a guard | The circle marks where the blow will land. Draw troops on the other side. |
 | A watchtower picking off the front line | Surround it first to clear a safer route to the gate. |
 | A bombard tower shelling the crowd | Draw infantry inside the white ring, too close for the cannon to aim. |
-| Guards coming back or recovering health | Destroy the sites that train replacements. Take out hospitals and any medics to cut off healing. |
+| A helmet and a filling bar over a roof | Destroy the site to stop reinforcements. Troops already outside keep fighting. |
+| Wounded guards recovering health | Take out hospitals and medics. |
 | Guards dealing heavier hits | Destroy the barracks to remove its nearby attack boost. |
 | Double chevrons over a guard or a hammer over a building | Take out the arsenal to end its recovery boost or the workshop to stop repairs. |
 
@@ -52,7 +57,7 @@ Each recruit, ability, spell or training rank costs one point. Tap a node to see
 
 Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
 
-Your campaign is saved in this browser. Wait for the writing quill in the bottom-right corner to disappear before reloading. The last unfinished checkpoint restarts from the beginning on reload. During the same session, moving away or switching tabs pauses the fight and preserves damage and troop positions. Clearing site data removes the save.
+Your campaign is saved in this browser. Wait for the writing quill in the bottom-right corner to disappear before reloading. The last unfinished checkpoint restarts from the beginning on reload. During the same session, panning far away or switching tabs pauses the fight and preserves damage and troop positions. Clearing site data removes the save.
 
 ## Controls
 
@@ -63,8 +68,8 @@ Your campaign is saved in this browser. Wait for the writing quill in the bottom
 | Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |
 | Open Army & Skills | Tap **Army & Skills** or press `B` to pause, choose any unlocked troop or active skill, and view passive bonuses. |
 | Cast a learned spell | Tap the spell or press its assigned key. New spells prefer free letter keys, starting with `Q` and `E`. Casting keeps your brush selected. |
-| Inspect a matchup | Use **i** on the selected tool, a troop or an active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier or building. The handbook pauses the battle and shows stats and tactics. |
-| Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
+| Inspect a matchup | Use **i** on the selected tool, a troop or an active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier, building, wall or gate. The handbook pauses the battle and shows stats and tactics. |
+| Remove friendly troops | Drag the eraser over them. They don't count as fallen. Cancel a pending open-country summon before it lands to keep it ready. Erasing a deployed troop keeps its cooldown. |
 | Change shortcuts | Drag an icon from **Army & Skills** onto any shortcut. The WASD arrows show camera movement and cannot hold tools. Drag between slots to swap, or off the bar to clear a slot, even in battle. The campaign saves your layout. |
 | Explore the world | Zoom with the wheel, pinch or +/−. Use **Home** to return to the opening location or latest capture. |
 | Pan | Use WASD, arrow keys, screen edges or a middle-button drag. On touchscreens, drag with two fingers. At distant zoom, you can also drag with one finger or the left mouse button. |

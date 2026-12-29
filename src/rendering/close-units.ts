@@ -2,12 +2,11 @@ import { inspectionFade, prepareZoom } from './atlas-tiles.ts'
 import type { Body, Sprite } from './inspection-sprites.ts'
 import { directions } from '../facing.ts'
 import type { Race } from '../content/races.ts'
-import type { UnitArt } from '../content/units.ts'
-import { closeScale, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews } from './unit-sheet.ts'
+import { closeScale, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
 
 const urls = import.meta.glob<string>('../generated/*-close.webp', { eager: true, import: 'default' })
 const layouts = import.meta.glob<number[]>('../generated/*-close.json', { eager: true, import: 'default' })
-type Entry = { controller: AbortController, art: UnitArt, race: Race, last: number, image?: ImageBitmap, weight: number, failed?: number }
+type Entry = { controller: AbortController, art: FieldArt, race: Race, last: number, image?: ImageBitmap, weight: number, failed?: number }
 const pages: Entry[] = []
 const capacity = 4
 
@@ -24,7 +23,7 @@ async function load(entry: Entry) {
 
 // Keep a working set of complete poses. Never evict a page used in the previous
 // frame to make room for a fifth type in a mixed crowd.
-export function closeUnit(race: Race, art: UnitArt, time: number) {
+export function closeUnit(race: Race, art: FieldArt, time: number) {
   const page = pages.find(item => item.race === race && item.art === art)
   if (page) {
     if (page.failed === undefined || time - page.failed < 10000) {

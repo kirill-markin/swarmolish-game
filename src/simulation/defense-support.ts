@@ -1,3 +1,5 @@
+import { worldPoint } from '../fort.ts'
+import type { Barriers } from './enclosures.ts'
 import { baseDamage } from '../content/battle-rules.ts'
 import type { Support } from '../content/buildings.ts'
 import type { GuardSnapshot, Heal, Point, Repair, Site } from '../world.ts'
@@ -35,4 +37,60 @@ export function healGuards(level: BattleInput, hp: readonly number[], guards: re
     if (source && restore(i, source.effect.amount)) heals.push({ hospital: source.index, guard: i, tick })
   }
   return heals
+}
+
+export type RepairJob = {
+  site: Site
+  index: number
+  hp: number[]
+  budget: number[]
+  radius: number
+  faces?: Point[]
+}
+
+export function civilianRepairs(level: BattleInput, buildings: readonly Site[], hp: number[], budget: number[], barriers: Barriers) {
+  const sectionBudget = barriers.sections.map(w => Math.ceil(w.maxHp / 4))
+  const jobs: RepairJob[] = []
+
+  function damaged(job: RepairJob) {
+    const { hp, index, budget, site } = job
+    return hp[index] > 0 && hp[index] < site.maxHp && budget[index] > 0
+      && (!job.faces || barriers.solid(index))
+  }
+
+  // One shared work list per settlement. Keep claims stable while workers travel.
+  function refresh() {
+    for (let i = jobs.length - 1; i >= 0; i--) {
+      if (!damaged(jobs[i])) jobs.splice(i, 1)
+    }
+    const listed = new Set(jobs.map(job => job.site))
+    for (let i = 0; i < hp.length; i++) {
+      if (!hp[i] || hp[i] >= buildings[i].maxHp || !budget[i] || listed.has(buildings[i])) continue
+      jobs.push({ site: buildings[i], index: i, hp, budget, radius: level.sites[i].radius })
+    }
+    for (let i = 0; i < barriers.hp.length; i++) {
+      const wall = barriers.sections[i]
+      if (!barriers.solid(i) || barriers.hp[i] >= wall.maxHp || !sectionBudget[i] || listed.has(wall)) continue
+      // Aim just outside each solid face. A line to the center would hit the section itself.
+      const faces = [-1, 1].map(sign => {
+        const offset = sign * (wall.geometry.thickness / 2 + .5)
+        return worldPoint(wall, wall.x + (wall.vertical ? offset : 0), wall.y + (wall.vertical ? 0 : offset), wall.geometry)
+      })
+      jobs.push({ site: wall, index: i, hp: barriers.hp, budget: sectionBudget, radius: 0, faces })
+    }
+  }
+
+  function next(cursor: number) {
+    if (jobs.length) return jobs[cursor % jobs.length]
+  }
+
+  function pulse(job: RepairJob, repairs: readonly Repair[]) {
+    const { index, site } = job
+    if (!damaged(job) || (job.hp === hp && repairs.some(r => r.target === index))) return
+    const amount = Math.min(Math.ceil(site.maxHp / 100), job.budget[index], site.maxHp - job.hp[index])
+    job.hp[index] += amount
+    job.budget[index] -= amount
+  }
+
+  return { refresh, next, damaged, pulse }
 }

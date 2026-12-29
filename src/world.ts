@@ -2,7 +2,7 @@ import type { Biome } from './content/biomes.ts'
 import type { Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
 import type { Ability, Ranks, Spell } from './progression.ts'
-import type { Fort } from './fort.ts'
+import type { CityWall, Fort } from './fort.ts'
 import { buildingCatalogs, buildingFor, type BuildingId, type BuildingSpec, type Fortification, type Garrison, type Outpost, type OutpostSpec, type Stronghold, type StrongholdSpec } from './content/buildings.ts'
 import { materialId, type MaterialId } from './content/materials.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
@@ -65,6 +65,7 @@ export type Level = Readonly<{
   spells?: ReadonlySet<Spell>
   upgrades?: Ranks
   fort?: LevelFort
+  cityWall?: CityWall
   buildings: readonly Building[]
   towers: readonly Tower[]
   // A resolved roster owns its producer links. Indexed by tower, with zero for towers without reserves.
@@ -133,9 +134,17 @@ export function fortMaterial(race: Race, fort: LevelFort, kind: Fortification): 
   return material === undefined ? spec.legacyMaterial : recordedMaterial(material)
 }
 
+export type CivilianSnapshot = Readonly<Point & {
+  facing: number // Radians, as for guards.
+  runPhase: number // -1 at rest, otherwise a phase in [0, 12).
+  activity: 'idle' | 'walk' | 'flee' | 'repair' | 'dead'
+  diedAt?: number // Local tick, retained until peace.
+}>
+
 export type GuardSnapshot = Readonly<Point & {
   hp: number
   hurtUntil?: number
+  template?: number // Extra recruits refer to the original reserve in Level.guards.
   spawnedAt: number // Zero for initial guards and reserves before their first deployment.
   facing: number // Radians, as for infantry.
   rest?: Rest
@@ -180,8 +189,11 @@ export type Impacts = Partial<Record<Impact, number[]>>
 
 export type Tool = UnitSlot | 'eraser'
 export type InspectedTroop = Readonly<{ tool: UnitSlot, hp: number, airborne: boolean }>
+export type BuildingCondition = Pick<GameSnapshot, 'sessionId' | 'hp' | 'wallHp' | 'keepGate' | 'cityWall'>
 export type GameSnapshot = Snapshot & {
   district?: number
+  regionRevision?: number
+  departed?: Map<number, BuildingCondition>
   changes?: import('./kingdom-stats.ts').Counts
   neighbors?: { id: number, frame: GameSnapshot }[]
   captures?: number[]
@@ -192,6 +204,8 @@ export type GameSnapshot = Snapshot & {
   pauseRequest?: number
   erasedByBrush: number
   awaitingRaid?: boolean
+  wartime: boolean
+  warChangedAt?: number // Local tick of the last transition, including one between delivered frames.
   inspectedTroop?: InspectedTroop
   wounded?: readonly { offset: number, fraction: number }[]
   rests?: Uint8Array
@@ -204,10 +218,14 @@ export type GameSnapshot = Snapshot & {
   burning: readonly number[] // Remaining fire ticks in building order.
   repairBudget: readonly number[] // Remaining repair allowance in building order.
   repairs: readonly Repair[] // Latest pulse. Workshop is the repair source in Level.towers. Target indexes hp.
-  wallHp: readonly number[]
-  guards: readonly GuardSnapshot[] // Level order, with dead and dormant slots at zero HP.
+  wallHp: readonly number[] // Keep sections in fort.walls order.
+  wallRevision?: number // Changes on a gate transition, breach or collapse.
+  keepGate?: Readonly<{ hp: number, maxHp: number, open: boolean, breached: boolean }>
+  cityWall?: Readonly<{ hp: readonly number[], open: readonly boolean[], breached: boolean }> // citySections order.
+  civilians?: readonly CivilianSnapshot[] // Stable local slots of Level.race, absent in the clearing and after capture.
+  guards: readonly GuardSnapshot[] // Level order followed by reusable recruit slots, zero HP when vacant.
   heals: readonly Heal[] // Latest pulse. Hospital is the healing source in Level.towers.
-  training: readonly number[] // Ticks until ready, -1 if the exit is blocked, zero for inactive slots.
+  training: readonly number[] // By original reserve. Ticks until ready, -1 for a blocked exit, -2 at capacity, zero when inactive.
   // Without a power index, the attack tick refers to powers[0].
   playerPowerIndices?: Readonly<Partial<Record<number, number>>> // Data offset to catalog power index.
   // Optional for recorded battles.

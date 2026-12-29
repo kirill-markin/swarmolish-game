@@ -1768,6 +1768,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return { tool: specAt(i).id, hp: health[slot], airborne: airborne.has(i) }
   }
 
+  function condition() {
+    if (cleared || !hp.length || !barriers || (!hits && !barriers.sections.length)) return
+    const walls = barriers.snapshot()
+    if (hits || walls.wallRevision) return { sessionId, hp: hp.slice(), ...walls }
+  }
+
   function snapshot(buffer: ArrayBuffer | undefined): GameSnapshot {
     const sounds = impacts
     impacts = undefined
@@ -1819,7 +1825,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   return { military, advanceMilitary, deploy, advanceCivilians, connectNeighbors, get barriers() { return barriers },
-    spawn, erase, raid, select, cast, advance, inspect, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap,
+    spawn, erase, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },
     get warChangedAt() { return alarm?.changedAt },

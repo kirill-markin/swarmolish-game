@@ -1,13 +1,12 @@
 import type { StagingView } from './frame.ts'
 import { citySections } from '../city-wall.ts'
 import { materialFor } from '../content/materials.ts'
-import { fortMaterial, projection, type GameSnapshot, type Level } from '../world.ts'
+import { fortMaterial, projection, type BuildingCondition, type Level } from '../world.ts'
 import { cityTile, gatePanel, gateShadows } from './city-art.ts'
 import { fortArt, fortPoses, fortTile, slopeShadows } from './fort-art.ts'
 import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile } from './rampart.ts'
 import { shade, type Shadow } from './shadows.ts'
 
-export type DefenseState = Pick<GameSnapshot, 'sessionId' | 'hp' | 'wallHp' | 'keepGate' | 'cityWall'>
 type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
 type Sprite = (index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number) => void
 type Cast = (x: number, y: number, shadow: Shadow) => void
@@ -34,7 +33,7 @@ export function createDefenses(level: Layout) {
   let session: number | undefined
   const bars: number[] = []
 
-  function draw(view: StagingView | undefined, state: DefenseState | 'captured' | undefined, time: number, reduced: boolean, cast: Cast, sprite: Sprite) {
+  function draw(view: StagingView | undefined, state: BuildingCondition | 'captured' | undefined, time: number, reduced: boolean, cast: Cast, sprite: Sprite) {
     const captured = state === 'captured'
     const now = captured ? undefined : state
     const cx = view?.cx ?? 0, cy = view?.cy ?? 0

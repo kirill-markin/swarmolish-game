@@ -1,4 +1,4 @@
-import type { GameSnapshot, Point, Tool } from '../world.ts'
+import type { BuildingCondition, GameSnapshot, Point, Tool } from '../world.ts'
 import type { createBattleHorde, Summons } from './battle-horde.ts'
 import { addCount } from '../kingdom-stats.ts'
 import { pursuitRadius } from '../world-core.ts'
@@ -6,17 +6,23 @@ import type { IdleTroop, Region } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
 
 type Horde = ReturnType<typeof createBattleHorde>
-type District = Point & { id: number, battle: Horde }
+type Encounter = { id: number, battle: Horde }
+type District = Point & Encounter
 type Entry = Region['add'][number]
 
-export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry) => Horde, summons: Summons) {
+export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry) => Horde, summons: Summons, clearedSite?: number) {
   let active: District[] = []
   let regionRevision = 0
   const extents = new Map<number, Point>()
   let stroke: ReturnType<typeof createStroke> | undefined
   let tool: Tool | undefined
   let checkpoint: number | undefined
+  // A stale viewport command can arrive after the capture frame has been sent.
+  // Keep ownership for this session, independently of the one-shot notification.
+  const cleared = new Set<number>()
+  if (clearedSite !== undefined) cleared.add(clearedSite)
   const won = new Set<number>()
+  let departed = new Map<number, BuildingCondition>()
   let expanded = false
 
   function closest(x: number, y: number, gap: number, source?: District) {
@@ -108,23 +114,31 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     for (const { battle } of active) detach(battle)
   }
 
-  function update({ sites, add, sessionId, revision }: Region) {
+  function update({ sites, add, sessionId, revision }: Region, standalone?: Encounter) {
     regionRevision = revision
-    for (const { id, battle } of active) {
-      if (sites.some(site => site.id === id)) continue
+    function depart({ id, battle }: Encounter) {
+      if (sites.some(site => site.id === id)) return
+      const condition = battle.condition()
+      if (condition) departed.set(id, condition)
       detach(battle)
       if (!battle.touched || (battle.cleared && !battle.count)) {
         encounters.delete(id)
         extents.delete(id)
       }
     }
+    if (standalone) {
+      if (standalone.battle.cleared) recordVictory(standalone.id)
+      depart(standalone)
+    }
+    for (const district of active) depart(district)
+    if (departed.size) for (const { id } of sites) departed.delete(id)
     for (const entry of add) {
       const { id, level, captured } = entry
       extents.set(id, { x: level.width / 2, y: level.height / 2 })
       let battle = encounters.get(id)
       if (!battle) {
         battle = create(entry)
-        if (captured) battle.settle()
+        if (captured || cleared.has(id)) battle.settle()
         encounters.set(id, battle)
       } else {
         battle.equip(level, sessionId)
@@ -164,6 +178,11 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     return active[0]?.battle
   }
 
+  function recordVictory(id: number) {
+    cleared.add(id)
+    won.add(id)
+  }
+
   function advance() {
     stroke?.hold()
     const refresh = expanded
@@ -171,7 +190,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     for (const { id, battle } of active) {
       const wasCleared = battle.cleared
       battle.advanceMilitary()
-      if (!wasCleared && battle.cleared) won.add(id)
+      if (!wasCleared && battle.cleared) recordVictory(id)
     }
     // Check doors after movement everywhere, then let residents yield to new recruits.
     for (const { battle } of active) battle.deploy()
@@ -205,6 +224,10 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       if (next.deathPoses?.length) transfer.push(next.deathPoses.buffer)
       return { id, frame: next }
     })
+    if (departed.size) {
+      snapshot.departed = departed
+      departed = new Map()
+    }
     if (won.size) {
       snapshot.captures = [...won]
       won.clear()

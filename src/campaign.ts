@@ -11,10 +11,9 @@ import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { marker } from './rendering/atlas-settlements.ts'
 import { campaignRoutes } from './rendering/campaign.ts'
-import type { DefenseState } from './rendering/defenses.ts'
-import { settlementArt } from './rendering/settlement-art.ts'
+import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
-import { projection, type GameSnapshot, type Level, type Point, type View } from './world.ts'
+import { projection, type Level, type Point, type View } from './world.ts'
 import { nearEnemy } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
 import { inspectScene, type FrozenSnapshot } from './rendering/inspection.ts'
@@ -93,7 +92,14 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   const overview = () => fitAtlas(bounds, frame(), .03)
   const buttons = new Map<number, HTMLButtonElement>()
   const buildings = new Map<number, ReturnType<typeof settlementArt>>()
-  const defenses = new Map<number, DefenseState>()
+  let previewsChanged = false
+  const previews = settlementPreviews(owned.keys(), id => {
+    // A district can rejoin and leave again between two paints.
+    if (buildings.has(id)) {
+      removeArt(id)
+      previewsChanged = true
+    }
+  })
   let detailed = false
   let renderer: InspectionRenderer | undefined
   let thaw: (() => void) | undefined
@@ -145,17 +151,6 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     void request.catch(report)
   }
 
-  function remember(id: number, frame: GameSnapshot) {
-    if ((!frame.keepGate && !frame.cityWall) || owned.has(id)) return
-    // Revisions track openings. Hits also cover partial damage between revisions.
-    if (!frame.wallRevision && !frame.hits) {
-      defenses.delete(id)
-      return
-    }
-    const { sessionId, hp, wallHp, keepGate, cityWall } = frame
-    defenses.set(id, { sessionId, hp, wallHp, keepGate, cityWall })
-  }
-
   function inspectionDistrict({ x, y, width, height }: DistrictArt['layout']) {
     const { cx, cy } = groundCenter({ width, height })
     return Math.abs(x - view.x) <= cx + innerWidth / (2 * view.zoom) &&
@@ -168,7 +163,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     if (thaw ? !inspectionDistrict(layout) : !detailed || !visible.has(id)) return
     let art = buildings.get(id)
     if (!art) {
-      art = settlementArt(layout, sheet, owned.has(id) ? 'captured' : defenses.get(id))
+      art = settlementArt(layout, sheet, previews.get(id))
       buildings.set(id, art)
       field.before(art.canvas)
     }
@@ -383,15 +378,13 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     },
     updateKingdom, strays, projectBattle, createBattlefield, inspectLayers,
     battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
-    rememberDefenses(id: number, snapshot: GameSnapshot) {
-      remember(id, snapshot)
-      for (const other of snapshot.neighbors ?? []) remember(other.id, other.frame)
-    },
-    showBattles(id: number, neighbors: readonly { id: number }[] | undefined) {
-      if (live.size === 1 + (neighbors?.length ?? 0) && live.has(id) && neighbors?.every(d => live.has(d.id))) return
+    rememberBuildings: previews.present,
+    showBattles(id: number, neighbors: readonly { id: number }[]) {
+      if (!previewsChanged && live.size === 1 + neighbors.length && live.has(id) && neighbors.every(d => live.has(d.id))) return
+      previewsChanged = false
       live.clear()
       live.add(id)
-      for (const other of neighbors ?? []) live.add(other.id)
+      for (const other of neighbors) live.add(other.id)
       if (thaw) inspectDistricts()
       else syncBuildings()
     },
@@ -428,8 +421,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       territory(last)
     },
     capture(site: Location) {
-      defenses.delete(site.id)
-      removeArt(site.id)
+      previews.capture(site.id)
       territory(site)
     },
     show(site: Location, initial: View, district: View, wheels: WheelEvent[]) {

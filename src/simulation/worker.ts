@@ -17,6 +17,8 @@ const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
 const summons: Summons = { tick: 0, ready: {}, reserved: {}, changes: new Map() }
 let region: ReturnType<Defenses['battleRegion']> | undefined
 let site: number | undefined
+// Only an unfinished load can still owe the region a victory.
+let standaloneSession: number | undefined
 let stroke: ReturnType<typeof createStroke> | undefined
 const buffers: ArrayBuffer[] = []
 let pending = 0
@@ -28,7 +30,14 @@ let pause: Extract<GameCommand, { type: 'pause' }> | undefined
 
 // Keep the load frame and coalesce later ticks, including victory, until a buffer returns.
 function flush(): void {
-  if (!horde || pending >= 3 || (!initial && !dirty && !pause)) return
+  if (pending >= 3 || (!initial && !dirty && !pause)) return
+  // Empty regions still draw relative to the last published primary, even across skipped views.
+  const primary = region?.active[0]
+  if (primary) {
+    site = primary.id
+    horde = primary.battle
+  } else if (!initial && horde?.cleared) standaloneSession = undefined
+  if (!horde) return
   const snapshot = initial ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else {
@@ -90,8 +99,12 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       if (!defenses) throw new Error('Prepare defenses before entering the world.')
       const { sessionId } = data
       region ??= defenses.battleRegion(encounters, ({ level, field }) =>
-        createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons), summons)
-      horde = region.update(data) ?? horde
+        createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons), summons, horde?.cleared ? site : undefined)
+      const standalone = standaloneSession === sessionId && site !== undefined && horde ? { id: site, battle: horde } : undefined
+      region.update(data, standalone)
+      standaloneSession = undefined
+      // A replacement may itself be evicted before the next buffer returns.
+      if (site !== undefined) horde = encounters.get(site) ?? horde
       stroke = region.stroke
       initial = undefined
       dirty = true
@@ -115,6 +128,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         if (data.captured) horde.settle()
       }
       if (site !== undefined) encounters.set(site, horde)
+      standaloneSession = data.captured || horde.cleared ? undefined : data.sessionId
       paused = data.paused
       pause = undefined
       stroke = createStroke(horde.spawn, data.level)
@@ -127,6 +141,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       horde?.expand(data.field)
       break
     case 'settle':
+      if (site === data.site) standaloneSession = undefined
       encounters.get(data.site)?.settle()
       dirty = true
       flush()

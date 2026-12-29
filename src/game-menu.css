@@ -17,18 +17,6 @@
 #defenders { text-align: center; margin-top: 5px; }
 #menu.on-map :is(#battlefield, #defenders, .stats), #switch-faction[hidden] { display: none; }
 #switch-faction { margin-top: 10px; width: 100%; }
-#menu-body { scrollbar-color: #ce9252 #211928; scrollbar-width: thin; }
-@supports selector(::-webkit-scrollbar) {
-  #menu-body { scrollbar-color: auto; scrollbar-width: auto; }
-  #menu-body::-webkit-scrollbar { width: 14px; }
-  #menu-body::-webkit-scrollbar-track { background: #211928; border: 2px solid #392e3c; }
-  #menu-body::-webkit-scrollbar-thumb {
-    background: #c38a50;
-    border: 2px solid #211928;
-    box-shadow: inset 2px 2px #ffda84, inset -2px -2px #875238;
-  }
-  #menu-body::-webkit-scrollbar-thumb:hover { background: #ffcd55; }
-}
 #reset-progress { margin-top: 14px; width: 100%; color: #ffb1a4; }
 
 @media (max-width: 460px), (max-height: 400px) {

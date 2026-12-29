@@ -24,7 +24,7 @@ import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
-import { cityClearance, citySections, crossesCityWall } from '../src/city-wall.ts'
+import { cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
 import { fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { roadSamples, segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
@@ -508,7 +508,7 @@ test('district streets reach the plaza through gates and leave dry, accessible b
 
 test('street furniture leaves gates, plots, frontages, crossing lanes and recruit aisles clear after reload', () => {
   const district = cacheDistricts(world)
-  for (const id of [175876, 185372, 157340]) {
+  for (const id of [175876, 185372, 170928]) {
     const site = world.sites.find(s => s.id === id)
     const level = worldDistrict(world, site)
     const { terrain, cityWall, guards, towers } = level
@@ -740,10 +740,25 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
   }
 })
 
+test('the city and moated citadel shelter their built-up streets behind gates on both axes', () => {
+  for (const [id, minimum] of [[157340, 35], [175876, 80]]) {
+    const level = worldDistrict(world, world.sites.find(s => s.id === id))
+    const { cityWall, buildings, towers } = level
+    if (id === 175876) assert.equal(level.fort.moat, 'full')
+    const gates = citySections(cityWall).filter(s => s.gate)
+    assert.equal(new Set(gates.map(g => g.vertical)).size, 2)
+    const structures = [...buildings, ...towers]
+    const inside = structures.filter(p => insideCity(cityWall, p.x, p.y, 0))
+    assert.ok(structures.length >= minimum)
+    assert.ok(inside.length >= structures.length * 2 / 3)
+    assert.ok(inside.length < structures.length)
+  }
+})
+
 test('occupied parcels have clear attack space and remain individual objectives after reload', () => {
   const scales = ['farm', 'village', 'town', 'city', 'citadel']
   const sample = scales.map(scale => world.sites.find(s => s.id && s.footprint.scale === scale))
-  const constrained = [[0, 637160, 76], [8, 127488, 79]].map(([seed, id, count]) => {
+  const constrained = [[0, 637160, 80], [8, 127488, 105]].map(([seed, id, count]) => {
     const candidate = materializeWorld(planWorld(seed))
     return { candidate, sites: [candidate.sites.find(s => s.id === id)], count }
   })
@@ -758,7 +773,10 @@ test('occupied parcels have clear attack space and remain individual objectives 
       assert.deepEqual(restored.terrain.streets, plan.streets)
       assert.deepEqual(restored.cityWall, plan.cityWall)
       const structures = [...restored.buildings, ...restored.towers]
-      if (count) assert.equal(structures.length, count)
+      if (count) {
+        assert.equal(structures.length, count)
+        assert.ok(structures.filter(t => insideCity(level.cityWall, t.x, t.y, 0)).length > count / 2)
+      }
       const frame = createHorde(restored, 1).snapshot()
       assert.deepEqual(frame.hp, structures.map(t => t.maxHp))
       const lots = new Set(plan.lots)
@@ -1327,7 +1345,7 @@ test('the same gate approach replaces the regional center on both sides of drawi
           worldTileApron + Math.round((432 + dy) / step), 1, 1).data
         return r << 16 | g << 8 | b
       }
-      for (const [x, y] of [[108, -216], [136, -248], [160, -304], [192, -360]]) assert.ok(paving.includes(color(x, y)))
+      for (const [x, y] of [[120, -224], [160, -248], [184, -304], [200, -360]]) assert.ok(paving.includes(color(x, y)))
       assert.ok(!paving.includes(color(0, 0)))
     }
   } finally {
@@ -1341,7 +1359,7 @@ test('gate lamp marks use the inspection grid and match across shifted crops', (
   try {
     const { tile } = atlasPainter()
     const site = plan.sites.find(s => s.id === 175876)
-    const x = site.x + 100, y = Math.round(site.y * projection) - 233
+    const x = site.x + 136, y = Math.round(site.y * projection) - 252
     for (const scale of [2, 4]) {
       const sample = offset => tile(x - offset, y - 24, 64 * scale, 1 / scale).canvas.getContext('2d')
         .getImageData(worldTileApron + (offset - 8) * scale, worldTileApron + 24 * scale, 32 * scale, 16 * scale).data

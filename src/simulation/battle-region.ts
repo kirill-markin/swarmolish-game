@@ -1,6 +1,8 @@
 import type { GameSnapshot, Point, Tool } from '../world.ts'
 import type { createBattleHorde, Summons } from './battle-horde.ts'
-import type { Region } from './worker-protocol.ts'
+import { addCount } from '../kingdom-stats.ts'
+import { pursuitRadius } from '../world-core.ts'
+import type { IdleTroop, Region } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
 
 type Horde = ReturnType<typeof createBattleHorde>
@@ -13,24 +15,76 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
   let tool: Tool | undefined
   let checkpoint: number | undefined
   const won = new Set<number>()
+  let expanded = false
 
   function closest(x: number, y: number, gap: number, source?: District) {
-    let best: District | undefined, nearest: District | undefined, distanceToCenter = Infinity
+    let best: District | undefined
     for (const other of active) {
       if (other === source || other.battle.cleared) continue
       const dx = x - other.x, dy = y - other.y
-      const center = dx * dx + dy * dy
-      if (!source && center < distanceToCenter) {
-        nearest = other
-        distanceToCenter = center
-      }
       const distance = other.battle.targetGap(dx, dy)
       if (distance < gap) {
         best = other
         gap = distance
       }
     }
-    return best ?? nearest
+    return best
+  }
+
+  function nearestSite(x: number, y: number) {
+    let best: District | undefined, distance = Infinity
+    for (const other of active) {
+      if (other.battle.cleared) continue
+      const squared = (x - other.x) ** 2 + (y - other.y) ** 2
+      if (squared < distance) {
+        best = other
+        distance = squared
+      }
+    }
+    return best
+  }
+
+  // A cell shares a destination only if every corner is in range and no other site
+  // can win anywhere in the cell. Resolve contested cells and range edges exactly.
+  function idleTargets() {
+    const size = 96, reach = size * Math.SQRT1_2
+    const cells = new Map<number, District | 'outside' | 'contested'>()
+    return (x: number, y: number) => {
+      const col = Math.floor(x / size), row = Math.floor(y / size)
+      const key = row * 65536 + col
+      let choice = cells.get(key)
+      if (choice === undefined) {
+        const cx = (col + .5) * size, cy = (row + .5) * size
+        choice = 'outside'
+        let first = Infinity, second = Infinity
+        for (const other of active) {
+          if (other.battle.cleared) continue
+          const gap = other.battle.targetGap(cx - other.x, cy - other.y, reach)
+          if (gap < first) {
+            second = first
+            first = gap
+            choice = other
+          } else if (gap < second) second = gap
+        }
+        if (first < Infinity && (first + reach > pursuitRadius || first + 2 * reach >= second)) choice = 'contested'
+        cells.set(key, choice)
+      }
+      if (choice === 'outside') return
+      return choice === 'contested' ? closest(x, y, Infinity) : choice
+    }
+  }
+
+  function join(troops: IdleTroop[]) {
+    const destination = idleTargets()
+    const joined: number[] = []
+    for (const { id, slot, x, y } of troops) {
+      const next = destination(x, y)
+      if (!next || !next.battle.arrive(x - next.x, y - next.y, { slot, flying: false })) continue
+      joined.push(id)
+      checkpoint = next.id
+    }
+    if (joined.length) addCount(summons.changes, 'army', joined.length)
+    return joined
   }
 
   function erase({ x, y }: Point) {
@@ -60,12 +114,13 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       }
       stroke ??= createStroke(point => {
         const { x, y } = point
-        const destination = closest(x, y, Infinity)
+        const destination = closest(x, y, Infinity) ?? nearestSite(x, y)
         if (!destination) return
         const { battle, id } = destination
         if (battle.spawn({ ...point, x: x - destination.x, y: y - destination.y })) checkpoint = id
       }, level)
     }
+    if (add.length) expanded = true
     active = sites.map(site => ({ ...site, battle: encounters.get(site.id)! }))
     if (tool !== undefined) select(tool)
     return active[0]?.battle
@@ -73,18 +128,22 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
 
   function advance() {
     stroke?.hold()
+    const refresh = expanded
+    expanded = false
     for (const { id, battle } of active) {
       if (battle.cleared) continue
       battle.advance()
       if (battle.cleared) won.add(id)
     }
-    if (active.length < 2) return
+    if (active.length < 2 || active.every(d => d.battle.cleared)) return
+    const idle = idleTargets()
     for (const source of active) {
       if (!source.battle.count) continue
+      if (source.battle.cleared && !refresh && !won.has(source.id) && summons.tick % 8) continue
       source.battle.regroup((x, y, gap) => {
         const wx = source.x + x, wy = source.y + y
         // Keep a moving column committed when two targets are almost equidistant.
-        const next = closest(wx, wy, gap - 24, source)
+        const next = gap === Infinity ? idle(wx, wy) : closest(wx, wy, gap - 24, source)
         if (!next) return
         return soldier => {
           if (!next.battle.arrive(wx - next.x, wy - next.y, soldier)) return false
@@ -112,6 +171,6 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     checkpoint = undefined
   }
 
-  return { update, advance, frame, select, get stroke() { return stroke },
+  return { update, advance, frame, select, join, get stroke() { return stroke },
     get active() { return active } }
 }

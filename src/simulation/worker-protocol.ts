@@ -10,8 +10,11 @@ export type Region = {
   add: { id: number, level: BattleInput, field?: BattleGround, captured: boolean }[]
 }
 
+export type IdleTroop = Point & { id: number, slot: Exclude<Tool, 'eraser'> }
+
 export type GameCommand = Region | Brush | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
   | { type: 'stop' | 'resume' | 'prepare-defenses' | 'zoom-out' | 'settle' }
+  | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }
   | { type: 'summon', slot: Exclude<Tool, 'eraser'>, ticks: number, reply: MessagePort }
   | { type: 'pause', request?: number, troop?: number, district?: number }

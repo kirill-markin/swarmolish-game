@@ -150,10 +150,12 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   // Fade a whole resolution together. Overlapping translucent tiles would outline the grid.
   function showScale(size: number) {
     const scale = scales.get(size)!
-    const ready = size >= primarySize && coversScreen(screen, size, cache)
-    if (ready === scale.classList.contains('ready')) return
-    scale.classList.toggle('ready', ready)
-    if (!ready) return
+    if (size < primarySize || !coversScreen(screen, size, cache)) return
+    if (size === primarySize) {
+      for (const [other, layer] of scales) if (other < size) layer.classList.remove('ready')
+    }
+    if (scale.classList.contains('ready')) return
+    scale.classList.add('ready')
     for (const { tile, canvas, art } of cache.values()) {
       if (tile.size === size && canvas.isConnected) showDistricts(art)
     }
@@ -162,7 +164,9 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   function trim() {
     if (cache.size <= wanted.length + cacheMargin) return
     const keep = new Set(wanted.map(tileKey))
-    const unused = [...cache].filter(([id]) => !keep.has(id))
+    // A zoom-out can shrink the cache budget before the new scale finishes painting.
+    const unused = [...cache].filter(([id, { tile, canvas }]) => !keep.has(id) &&
+      !(tile.size < primarySize && canvas.isConnected && scales.get(tile.size)!.classList.contains('ready')))
     unused.sort(([, a], [, b]) => Number(a.canvas.isConnected) - Number(b.canvas.isConnected))
     for (const [id, { canvas }] of unused) {
       if (canvas.isConnected && !reducedMotion.matches && !layer.closest('[hidden]')) {
@@ -196,7 +200,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     const entry = { tile, canvas, art, depth }
     cache.set(tileKey(tile), entry)
     present(entry)
-    if (!scales.get(tile.size)!.classList.contains('ready')) showScale(tile.size)
+    showScale(tile.size)
     refreshDepth(depth ? tile : undefined)
     trim()
     paintNext()
@@ -211,7 +215,6 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     if (next === key && latest) return latest.promise
 
     key = next
-    const zooming = primarySize !== primary.size
     primarySize = primary.size
     const w = width / (2 * view.zoom), h = height / (2 * view.zoom)
     screen = { left: view.x - w, right: view.x + w, top: view.y - h, bottom: view.y + h }
@@ -226,7 +229,8 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
       ...coarse.filter(tile => !onScreen(tile))]
     for (const entry of cache.values()) present(entry)
     for (const [size, scale] of scales) {
-      if (zooming || !scale.classList.contains('ready')) showScale(size)
+      if (!detail.length) scale.classList.remove('ready')
+      else if (size === primarySize || !scale.classList.contains('ready')) showScale(size)
     }
     refreshDepth(undefined)
     trim()

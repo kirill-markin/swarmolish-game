@@ -120,6 +120,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 #lands > div canvas { transform-origin: 0 0; }
 @media (prefers-reduced-motion: no-preference) {
   #lands > div { transition: opacity .22s ease-in-out; }
+  #lands > div:not(.ready) { transition-delay: .22s; }
 }
 #plane > svg {
   width: 1px;

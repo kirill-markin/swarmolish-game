@@ -1,5 +1,6 @@
 import type { bindBattleAudio } from './battle-audio.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
+import type { createStrays } from './rendering/strays.ts'
 import type { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput } from './simulation/battle-input.ts'
@@ -13,6 +14,7 @@ type District = { site: Location, level: Level, ground: Level, scenery: ImageBit
 type Options = {
   world: Kingdom
   scene: Scene
+  strays: ReturnType<typeof createStrays>
   owned: ReadonlyMap<number, Location>
   source: (site: Location) => Promise<Level>
   prepare: () => Promise<void>
@@ -29,7 +31,7 @@ export function districtFrame(snapshot: GameSnapshot | undefined, id: number) {
   return snapshot?.district === id ? snapshot : snapshot?.neighbors?.find(d => d.id === id)?.frame
 }
 
-export function createBattlefield({ world, scene, owned, source, prepare, send, tool, report, changed, capture, checkpoint, damage }: Options) {
+export function createBattlefield({ world, scene, strays, owned, source, prepare, send, tool, report, changed, capture, checkpoint, damage }: Options) {
   const districts = new Map<number, District>()
   const pending = new Set<number>()
   const layers = new Map<number, ReturnType<Scene['district']>>()
@@ -38,6 +40,7 @@ export function createBattlefield({ world, scene, owned, source, prepare, send, 
   let session = 0
   let equipped: ReturnType<typeof armyFor>
   let connected = false
+  let checkIdleAt = 0
   let queue: { point: Brush, tool: Tool, id: number }[] = []
   const byId = new Map(world.plan.sites.map(s => [s.id, s]))
 
@@ -111,6 +114,7 @@ export function createBattlefield({ world, scene, owned, source, prepare, send, 
     }
     active = ready
     const sites = ready.map(({ site: { id, x, y } }) => ({ id, x, y }))
+    if (add.length) checkIdleAt = 0
     send({ type: 'region', sites, add, sessionId: session })
     connected = true
     changed()
@@ -161,6 +165,12 @@ export function createBattlefield({ world, scene, owned, source, prepare, send, 
   }
 
   function receive(data: GameSnapshot, prior: GameSnapshot | undefined, saved: number | undefined) {
+    if (data.district !== undefined && data.summonTick !== undefined && data.summonTick >= checkIdleAt) {
+      checkIdleAt = data.summonTick + 15
+      const enemies = active.filter(d => !owned.has(d.site.id))
+      if (enemies.length) strays.regroup(({ x, y }, margin) => enemies.some(({ site, ground }) =>
+        Math.abs(site.x - x) <= ground.width / 2 + margin && Math.abs(site.y - y) <= ground.height / 2 + margin))
+    }
     let id = data.checkpoint
     if (saved !== undefined && data.captures?.includes(saved) && (id === undefined || data.captures.includes(id))) {
       id = active.find(({ site }) => !owned.has(site.id) && !data.captures!.includes(site.id)

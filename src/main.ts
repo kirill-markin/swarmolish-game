@@ -190,7 +190,7 @@ const mapScreen = lazy('map controls', async () => {
 })
 const worldMap = lazy('world map', async () => {
   const [atlas, world] = await Promise.all([mapScreen(), loadKingdom()])
-  field = atlas.createBattlefield({ world, scene, owned, send, source: battleAt, prepare: simulation.prepareDefenses,
+  field = atlas.createBattlefield({ world, scene, strays: atlas.strays, owned, send, source: battleAt, prepare: simulation.prepareDefenses,
     tool: () => selected, report, changed: syncBattlePause, checkpoint, capture,
     damage: (old, next) => { if (!battleBlocked()) audio.damage(old, next) } })
   atlas.connect(world)
@@ -462,7 +462,7 @@ function extendBattle() {
     approaches.set(destination.id, { ...arena, ...field })
     send({ type: 'expand', field })
     for (const command of queue) send(command)
-    if (!campaign.hidden) sizeField()
+    if (!campaign.hidden) resizePending = true
     startRaid()
     map?.refresh()
     refresh()
@@ -715,6 +715,7 @@ async function prepareBattle(next: Level, faction: Race, calm: Calm): Promise<vo
   }
 }
 
+let resizePending = false
 let sized: Level | undefined
 function sizeField() {
   const { cx, cy } = groundCenter(level)
@@ -940,7 +941,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
     field.move(controls.attack ? sites : [], sessionId, army)
     if (!battleUi) void laterBattleUi().then(ui => { battleUi = ui }, warnInAdvance)
   }
-  if (roaming && (field?.connected || approaches.has(site.id)) && map!.visible) sizeField()
+  if (roaming && (field?.connected || approaches.has(site.id)) && map!.visible) resizePending = true
   const scaleChanged = playing !== active
   const leaving = playing && !active
   playing = active
@@ -954,7 +955,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
     stop()
     send({ type: 'zoom-out' })
     for (const id of approaches.keys()) if (owned.has(id)) approaches.delete(id)
-    if (owned.has(site.id)) sizeField()
+    if (owned.has(site.id)) resizePending = true
   }
   syncBattlePause()
   moved()
@@ -1090,6 +1091,7 @@ window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', resumeView)
 
 function receive(data: GameSnapshot) {
+  if (data.joined) map!.strays.joined(data.joined)
   if (data.changes) {
     stats.receive(data.changes)
     if (document.hidden) stats.flush()
@@ -1106,11 +1108,10 @@ function receive(data: GameSnapshot) {
       battleScenery = focus.scenery
       scene.setSheet(battleScenery)
       screenView = map!.relative(site)
-      sizeField()
+      resizePending = true
       raidSent = false
       moved()
     }
-    map!.showBattles(site.id, data.neighbors)
   }
   if (data.neighbors) field?.receive(data, previous, checkpointSite?.id)
   if (previous && previous.district !== data.district) {
@@ -1161,7 +1162,14 @@ function render(time: number) {
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
   map?.strays.draw(time, battleBlocked())
+  // The camera can run after this frame. Keep the existing canvases at their world
+  // positions until we can resize, reposition and paint them together.
+  if (current && resizePending) {
+    resizePending = false
+    sizeField()
+  }
   if (current && (campaign.hidden || map?.visible || scene.needsGroundFrame())) {
+    if (current.district !== undefined) map!.showBattles(site.id, current.neighbors)
     scene.draw(view, previous ?? current, current, frameAlpha(time), time, idleSince, map?.approachColumns)
     field?.draw(site, view, previous, current, frameAlpha(time), time, idleSince)
     if (!drawn) {

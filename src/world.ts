@@ -191,6 +191,7 @@ export type GameSnapshot = Snapshot & {
   changes?: import('./kingdom-stats.ts').Counts
   neighbors?: { id: number, frame: GameSnapshot }[]
   captures?: number[]
+  joined?: number[]
   checkpoint?: number
   summonTick?: number
   sessionId: number

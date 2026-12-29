@@ -322,8 +322,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 }
 #settlements .location[hidden] { display: none; }
 
-#strays, #atlas #game { position: absolute; inset: 0; }
-#strays { pointer-events: none; }
+#atlas #game { position: absolute; inset: 0; }
 #atlas.dragging #game { cursor: grabbing; }
 
 #upgrade-notice:not([hidden]) {

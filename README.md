@@ -6,13 +6,11 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 **[Play Swarmolish in your browser](https://swarmolish.vercel.app/)** · No download or account needed
 
-[![Blue infantry surround the guard at a castle bridge while green archers rain fire on the village and watchtower.](docs/screenshots/castle-siege.png)](https://swarmolish.vercel.app/)
+[![Cinderblades and Ashbows battle winged guards at the gates of West Silverridge.](docs/screenshots/castle-siege.png)](https://swarmolish.vercel.app/)
 
 ## Try a circle around the first hut
 
 Start as **Demons** with the **Imp** brush ready. Draw a loop around the hut with your mouse or finger and watch your troops close in from every side. Hold still on a clear patch to keep sending troops as space opens. Prefer **Humans**? Switch in the gear menu before your first upgrade purchase.
-
-![Two rings of freshly drawn infantry converge on the first hut.](docs/screenshots/first-attack.png)
 
 Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every guard** to claim a settlement automatically. If your army falls, keep drawing. Open the gear menu to check the remaining defenses.
 
@@ -20,9 +18,11 @@ Your troops pick nearby targets, move and fight on their own. **Destroy every bu
 
 You can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw.
 
-When you zoom out far enough to hide the brushes, damage and movement pause. Troops keep animating. Soldiers with no nearby targets stand still and vanish in sparks when you zoom out. Zoom back in to resume the fight.
+![Roads lead from West Silverridge in the grasslands to the demon settlements of Emberridge and Fangfall.](docs/screenshots/settlements.png)
 
-![Briarfall seen up close, with towers, houses and roads beside a river.](docs/screenshots/settlement-preview.png)
+Zoom all the way out to see the whole world. When the brushes disappear, damage and movement pause. Troops keep animating. Soldiers with no nearby targets stand still and vanish in sparks when you zoom out. Zoom back in to resume the fight.
+
+![The full world map shows mountain ranges, grasslands and volcanic regions across a continent and its islands.](docs/screenshots/world-map.png)
 
 The capital hut gives you two upgrade points. Each other settlement gives you one. Open **Upgrades** whenever you want. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
 

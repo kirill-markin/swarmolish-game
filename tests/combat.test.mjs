@@ -3,9 +3,13 @@ import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { createMix, listener } from '../src/audio.ts'
+import { brushAction } from '../src/input/brush.ts'
 import { districtView } from '../src/input/atlas.ts'
 import { objectives } from '../src/battle-counts.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
+import { citySections, insideCity, crossesCityWall } from '../src/city-wall.ts'
+import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeometry } from '../src/fort.ts'
+import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { hoverChanged, previewDefenses } from '../src/later-battle-ui.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
@@ -217,6 +221,210 @@ test('drawing a horde wins generated battles only after the structures and defen
 })
 
 const quietTicks = Math.round(120_000 / stepMs)
+
+function walledTown() {
+  const center = { x: 0, y: 0 }
+  const cityWall = { center, columns: 13, rows: 13, gates: [19, 45], posts: [],
+    material: materialId.stone, maxHp: 12, gateMaxHp: 2 }
+  const level = hutBattle()
+  return { ...level, width: 840, height: 720, terrain: undefined, number: 8, playerRace: 'demons',
+    cityWall, fort: enclose(center, 0, 36, 6), buildings: [{ ...level.buildings[0], ...center, garrison: undefined, maxHp: 1000 }] }
+}
+
+test('an Imp breaches each gate separately and only unlocks the corresponding brush area', () => {
+  const level = walledTown()
+  const battle = createHorde(level, 1)
+  const [main, secondary] = level.cityWall.gates
+  const gate = citySections(level.cityWall)[main]
+  const street = { x: 130, y: 30 }, courtyard = { x: 65, y: 0 }
+  const hint = point => brushAction(previewDefenses(level, battle.snapshot(), point.x, point.y, 3))
+  const initial = battle.snapshot()
+  assert.equal(initial.cityWall.open[secondary], true)
+  assert.equal(initial.keepGate.open, true)
+  assert.equal(battle.spawn(street), undefined)
+  assert.equal(battle.spawn(gate), undefined)
+  assert.ok(battle.spawn({ x: gate.x + 24, y: gate.y + 18 }))
+  const alarm = battle.snapshot()
+  assert.equal(alarm.cityWall.open[main], false)
+  assert.equal(alarm.cityWall.open[secondary], false)
+  assert.equal(alarm.keepGate.open, false)
+  for (let i = 0; i < 100 && battle.snapshot().cityWall.hp[main]; i++) battle.advance()
+  const breach = battle.snapshot()
+  assert.equal(breach.cityWall.hp[main], 0)
+  assert.equal(breach.cityWall.hp[secondary], level.cityWall.gateMaxHp)
+  assert.equal(hoverChanged(breach, alarm, {}), true)
+  assert.equal(hint(street), '')
+  assert.ok(battle.spawn(street))
+  battle.erase(street)
+  assert.equal(hint(courtyard), 'Draw outside')
+  assert.equal(battle.spawn(courtyard), undefined)
+  for (let i = 0; i < 180 && battle.snapshot().keepGate.hp; i++) battle.advance()
+  const entered = battle.snapshot()
+  assert.equal(entered.keepGate.hp, 0)
+  assert.equal(hint(courtyard), '')
+  assert.ok(battle.spawn(courtyard))
+  assert.equal(battle.spawn(level.fort.walls[0]), undefined)
+  assert.equal(battle.spawn(citySections(level.cityWall)[0]), undefined)
+  battle.settle()
+  const captured = previewDefenses(level, battle.snapshot(), 0, 0, 3)
+  assert.equal(typeof captured, 'object')
+  assert.equal(brushAction(captured), '')
+})
+
+test('a Tower Arbalist shoots an exposed hut before a nearer one behind the city wall', () => {
+  const town = walledTown()
+  const buildings = [{ x: 250, y: 0 }, { x: 336, y: 96 }].map(p => ({ ...town.buildings[0], ...p }))
+  const battle = createHorde({ ...town, fort: undefined, playerRace: 'humans', buildings }, 1)
+  battle.select(unit.archerElite)
+  assert.ok(battle.spawn({ x: 336, y: 0 }))
+  for (let i = 0; i < 60; i++) battle.advance()
+  const { hp } = battle.snapshot()
+  assert.equal(hp[0], buildings[0].maxHp)
+  assert.ok(hp[1] < buildings[1].maxHp)
+})
+
+test('learning Sappers mid-assault preserves damage and widens the next breach', () => {
+  const level = walledTown()
+  const battle = createHorde(level, 1)
+  const gate = citySections(level.cityWall)[level.cityWall.gates[0]]
+  assert.ok(battle.spawn({ x: gate.x + 24, y: gate.y + 18 }))
+  for (let i = 0; i < 280 && battle.snapshot().keepGate.hp > 1; i++) battle.advance()
+  const before = battle.snapshot()
+  assert.ok(before.cityWall.breached)
+  assert.equal(before.keepGate.hp, 1)
+  battle.equip(resolveBattleInput({ ...level, abilities: new Set(['sappers']) }, unitCatalogs.demons, [unit.worker]), 2)
+  battle.expand({ width: 960, height: 840 })
+  assert.deepEqual(battle.snapshot().cityWall, before.cityWall)
+  assert.deepEqual(battle.snapshot().keepGate, before.keepGate)
+  for (let i = 0; i < 60 && battle.snapshot().keepGate.hp; i++) battle.advance()
+  const after = battle.snapshot()
+  assert.equal(after.keepGate.hp, 0)
+  assert.equal(after.wallHp.filter(hp => !hp).length, 2)
+})
+
+test('peace reopens and repairs surviving gates but never replaces a destroyed section', () => {
+  const level = walledTown()
+  const battle = createHorde(level, 1)
+  const [main, secondary] = level.cityWall.gates
+  const walls = citySections(level.cityWall)
+  const gate = walls[secondary]
+  assert.ok(battle.spawn({ x: gate.x - 24, y: gate.y - 18 }))
+  for (let i = 0; i < 60 && battle.snapshot().cityWall.hp[secondary] === 2; i++) battle.advance()
+  assert.equal(battle.snapshot().cityWall.hp[secondary], 1)
+  battle.erase(gate)
+  battle.select(unit.engineer)
+  const flank = walls[23]
+  assert.ok(battle.spawn({ x: flank.x + 24, y: flank.y + 18 }))
+  for (let i = 0; i < 100 && battle.snapshot().cityWall.hp[23]; i++) battle.advance()
+  const damaged = battle.snapshot()
+  assert.equal(damaged.cityWall.hp[23], 0)
+  assert.ok(damaged.cityWall.hp[main])
+  battle.erase({ x: damaged.data[0], y: damaged.data[1] })
+  assert.equal(battle.count, 0)
+  for (let i = 0; i < quietTicks - 1; i++) battle.advance()
+  assert.equal(battle.snapshot().cityWall.open[main], false)
+  battle.advance()
+  const peace = battle.snapshot()
+  assert.equal(peace.cityWall.open[main], true)
+  assert.equal(peace.keepGate.open, true)
+  assert.equal(peace.cityWall.hp[secondary], 1)
+  for (let i = 0; i < 60; i++) battle.advance()
+  const repaired = battle.snapshot()
+  assert.equal(repaired.cityWall.hp[23], 0)
+  assert.equal(repaired.cityWall.hp[secondary], 2)
+  assert.ok(battle.spawn({ x: 130, y: 30 }))
+})
+
+test('a neighboring army can leave an occupied gate before it shuts and use it again after a breach', () => {
+  const town = { ...walledTown(), fort: undefined }
+  const neighbor = { ...town, cityWall: undefined, width: 1200 }
+  const sites = [{ id: 1, x: 0, y: 0 }, { id: 2, x: 450, y: 0 }]
+  const encounters = new Map()
+  const region = defenses.battleRegion(encounters, ({ level }) => createHorde(level, 1),
+    { tick: 0, changes: new Map(), ready: {} })
+  const city = region.update({ sites, sessionId: 1, add: [town, neighbor].map((level, i) => ({ id: sites[i].id, level })) })
+  const other = encounters.get(2)
+  const [main, secondary] = town.cityWall.gates
+  const gate = citySections(town.cityWall)[main]
+  const x = gate.x - sites[1].x, y = gate.y
+  const troop = { slot: unit.worker, flying: false }
+  assert.equal(other.spawn({ x: x - 40, y }), undefined)
+  assert.ok(other.arrive(x, y, troop))
+  assert.ok(city.spawn({ x: gate.x + 24, y: gate.y + 18 }))
+  assert.equal(city.snapshot().cityWall.open[secondary], false)
+  assert.equal(city.snapshot().cityWall.open[main], true)
+  for (let i = 0; i < 20 && city.snapshot().cityWall.open[main]; i++) {
+    other.advance()
+    city.advance()
+  }
+  assert.equal(city.snapshot().cityWall.open[main], false)
+  assert.equal(other.count, 1)
+  other.erase({ x: other.snapshot().data[0], y: other.snapshot().data[1] })
+  assert.equal(other.arrive(x, y, troop), false)
+  for (let i = 0; i < 120 && city.snapshot().cityWall.hp[main]; i++) city.advance()
+  assert.equal(city.snapshot().cityWall.hp[main], 0)
+  assert.ok(other.arrive(x, y, troop))
+})
+
+test('Bridge Bell widens a single breach before entering, keeping its entire footprint clear', () => {
+  const level = { ...walledTown(), playerRace: 'humans' }
+  const battle = createHorde(level, 1)
+  const walls = citySections(level.cityWall)
+  const main = level.cityWall.gates[0]
+  const size = unitCatalogs.humans.bySlot.get(unit.legendary).body.radius
+  let position = { x: walls[main].x + 24, y: walls[main].y + 18 }
+  battle.select(unit.legendary)
+  assert.ok(battle.spawn(position))
+  let frame = battle.snapshot()
+  for (let i = 0; i < 400 && frame.hp[0] === level.buildings[0].maxHp; i++) {
+    battle.advance()
+    const previous = position
+    frame = battle.snapshot()
+    position = { x: frame.data[0], y: frame.data[1] }
+    assert.equal(crossesCityWall(walls.filter(w => frame.cityWall.hp[w.index]), previous, position, size), false)
+  }
+  assert.equal(frame.cityWall.hp[main], 0)
+  assert.ok(!frame.cityWall.hp[main - 1] || !frame.cityWall.hp[main + 1])
+  assert.ok(insideCity(level.cityWall, position.x, position.y, size))
+  assert.ok(frame.hp[0] < level.buildings[0].maxHp)
+})
+
+test('Bridge Bell breaches the flared side of either full-moat bridge and reaches the keep without Sappers', () => {
+  const town = walledTown()
+  const keep = town.buildings[0]
+  const size = unitCatalogs.humans.bySlot.get(unit.legendary).body.radius
+  for (const offset of [-36, 36]) {
+    const fort = { ...enclose(keep, 0, offset, 60), moat: 'full' }
+    const moat = moatGeometry(fort, keep)
+    const geometry = fortGeometry(fort)
+    const gate = { ...fort.gate, vertical: offset > 0 }
+    const battle = createHorde({ ...town, playerRace: 'humans', cityWall: undefined, fort }, 1)
+    battle.select(unit.legendary)
+    let position = { x: gate.x, y: moat.bridge.bottom + 36 }
+    assert.ok(battle.spawn(position))
+    let frame = battle.snapshot()
+    assert.equal(frame.keepGate.open, false)
+    for (let i = 0; i < 400 && frame.hp[0] === keep.maxHp; i++) {
+      const prior = frame, previous = position
+      battle.advance()
+      frame = battle.snapshot()
+      position = { x: frame.data[0], y: frame.data[1] }
+      assert.equal(crossesWater(moat, previous.x, previous.y, position.x, position.y, size), false)
+      const crosses = wall => crossesWall(wall, previous, position, size, geometry)
+      if (prior.keepGate.hp) {
+        assert.equal(crosses(gate), false)
+        assert.ok(frame.wallHp.every(hp => hp === fort.maxHp))
+      }
+      assert.equal(fort.walls.some((wall, j) => prior.wallHp[j] && crosses(wall)), false)
+    }
+    assert.equal(frame.keepGate.hp, 0)
+    const broken = fort.walls.filter((_, i) => !frame.wallHp[i])
+    assert.deepEqual(broken, [{ x: gate.x - Math.sign(offset) * 24, y: gate.y + 18, vertical: gate.vertical }])
+    const local = fortPoint(keep, position.x, position.y, geometry)
+    assert.ok(Math.max(Math.abs(local.x - keep.x), Math.abs(local.y - keep.y)) < geometry.extent)
+    assert.ok(frame.hp[0] < keep.maxHp)
+  }
+})
 
 function barracks() {
   const creature = settlementUnit('humans', unit.infantry)

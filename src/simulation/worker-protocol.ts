@@ -31,5 +31,5 @@ export function isClearing(level: Level): boolean {
 }
 
 export function needsDefenses(level: Level): boolean {
-  return !!level.fort || level.buildings.length > 0 || level.towers.length > 0 || (level.guards.length > 0 && !isClearing(level))
+  return !!level.fort || !!level.cityWall || level.buildings.length > 0 || level.towers.length > 0 || (level.guards.length > 0 && !isClearing(level))
 }

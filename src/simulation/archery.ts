@@ -1,5 +1,7 @@
-import { bolt } from '../content/battle-rules.ts'
+import type { BattleUnit } from '../content/creatures.ts'
+import { bolt, siteTactics } from '../content/battle-rules.ts'
 import type { Garrison } from '../content/buildings.ts'
+import type { Barriers } from './enclosures.ts'
 import type { BattleInput } from './battle-input.ts'
 import { radius } from '../world-core.ts'
 import type { Bolt, Point } from '../world.ts'
@@ -8,8 +10,12 @@ import type { createGrid } from './grid.ts'
 type Post = Point & { target: number, garrison: Garrison, height: number, alive: () => boolean, manor: boolean, ready: number, suppressedUntil: number }
 
 export function createArchery(
-  level: BattleInput, hp: readonly number[], wallHp: readonly number[], grid: ReturnType<typeof createGrid>,
-  leadDistance: (offset: number, flightTicks: number) => number, elevationOf: (offset: number) => number,
+  level: BattleInput, hp: readonly number[], barriers: Barriers, grid: ReturnType<typeof createGrid>,
+  movement: {
+    specAt: (i: number) => BattleUnit, handle: (i: number) => number, hasteEnd: () => number,
+    pace: (x: number, y: number) => number, movementTicks: (handle: number, tick: number, ticks: number) => number,
+    cinderTicks: (tick: number, x: number, y: number) => number,
+  }, elevationOf: (offset: number) => number,
   reprisal: (site: number, tick: number) => boolean,
 ) {
   const posts: Post[] = []
@@ -23,9 +29,30 @@ export function createArchery(
     const { height, garrison, tactic } = level.sites[i]
     man(i, building, garrison, height, () => hp[i] > 0, tactic === 'volley')
   }
-  if (level.fort && level.rampart) {
-    const { fort, rampart: { height, garrison } } = level
-    for (const [i, wall] of fort.walls.entries()) man(hp.length + level.guards.length + i, wall, garrison, height, () => wallHp[i] > 0, false)
+  for (const [i, wall] of barriers.sections.entries()) {
+    if (!wall.post) continue
+    const garrison = wall.ring === 'city' ? level.cityWall?.garrison : level.rampart?.garrison
+    man(hp.length + level.guards.length + i, wall, garrison, level.rampart?.height ?? 24, () => barriers.solid(i), false)
+  }
+
+  function leadDistance(units: Float32Array, i: number, tick: number) {
+    const { flightTicks } = bolt
+    const spec = movement.specAt(i)
+    const speed = !level.playerRace && (spec.id === level.troop.infantry || spec.id === level.troop.archer)
+      ? level.legacyInfantry.speed : spec.body.speed
+    const handle = movement.handle(i)
+    const x = units[i], y = units[i + 1]
+    const hasteTicks = Math.max(0, Math.min(flightTicks, movement.hasteEnd() - tick))
+    function distance(ticks: number) {
+      const moving = handle ? movement.movementTicks(handle, tick, ticks) : ticks
+      const haste = Math.min(ticks, hasteTicks)
+      const hasted = handle && haste ? movement.movementTicks(handle, tick, haste) : haste
+      return moving + .5 * hasted
+    }
+    // Count movement from the launch tick up to the tick before impact.
+    const cinderTicks = grid.inAir(i) ? 0 : Math.min(flightTicks, movement.cinderTicks(tick, x, y))
+    const terrainPace = spec.movement.kind === 'flight' ? 1 : movement.pace(x, y)
+    return speed * terrainPace * (distance(flightTicks) - (1 - siteTactics.cinderPace) * distance(cinderTicks))
   }
 
   function advance(tick: number, units: Float32Array, hurt: (i: number, x: number, y: number) => void): void {
@@ -61,7 +88,7 @@ export function createArchery(
       for (let shot = 0; shot < volley; shot++) {
         const i = targets[(offset + Math.floor(shot * targets.length / volley)) % targets.length]
         const running = units[i + 4] === -1 && units[i + 3] >= 0
-        const lead = running ? leadDistance(i, bolt.flightTicks) : 0
+        const lead = running ? leadDistance(units, i, tick) : 0
         const elevation = elevationOf(i)
         bolts.push({
           x, y, height, impact: tick + bolt.flightTicks,

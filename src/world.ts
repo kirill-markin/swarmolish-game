@@ -208,7 +208,10 @@ export type GameSnapshot = Snapshot & {
   burning: readonly number[] // Remaining fire ticks in building order.
   repairBudget: readonly number[] // Remaining repair allowance in building order.
   repairs: readonly Repair[] // Latest pulse. Workshop is the repair source in Level.towers. Target indexes hp.
-  wallHp: readonly number[]
+  wallHp: readonly number[] // Keep sections in fort.walls order.
+  wallRevision?: number // Changes on a gate transition, breach or collapse.
+  keepGate?: Readonly<{ hp: number, maxHp: number, open: boolean, breached: boolean }>
+  cityWall?: Readonly<{ hp: readonly number[], open: readonly boolean[], breached: boolean }> // citySections order.
   guards: readonly GuardSnapshot[] // Level order followed by reusable recruit slots, zero HP when vacant.
   heals: readonly Heal[] // Latest pulse. Hospital is the healing source in Level.towers.
   training: readonly number[] // By original reserve. Ticks until ready, -1 for a blocked exit, -2 at capacity, zero when inactive.

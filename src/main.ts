@@ -176,8 +176,7 @@ const mapScreen = lazy('map controls', async () => {
 const worldMap = lazy('world map', async () => {
   const [atlas, world] = await Promise.all([mapScreen(), loadKingdom()])
   field = atlas.createBattlefield({ world, scene, strays: atlas.strays, owned, send, source: battleAt, prepare: simulation.prepareDefenses,
-    tool: () => selected, report, changed: syncBattlePause, checkpoint, capture,
-    damage: (old, next) => { if (!battleBlocked()) audio.damage(old, next) } })
+    tool: () => selected, report, changed: syncBattlePause, checkpoint, capture })
   atlas.connect(world)
   if (level && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)
   return atlas
@@ -191,7 +190,7 @@ const canvas = document.querySelector<HTMLElement>('#game')!
 const actors = document.querySelector<HTMLCanvasElement>('#actors')!
 const groundCanvas = document.querySelector<HTMLCanvasElement>('#ground')!
 let scene: ReturnType<typeof createScene>
-const audio = bindBattleAudio()
+const audio = bindBattleAudio(() => ({ site, view: screenView, width: innerWidth }), id => field!.districts.get(id)!.site)
 const startGround = holdGround()
 let preloadAudio = true
 const kingdomDialog = document.querySelector<HTMLDialogElement>('#kingdom')!
@@ -939,6 +938,7 @@ function checkpoint(destination: Location, arena: Level) {
 function moveCamera(near: Location | undefined, active: boolean, sites: Location[]) {
   refreshDebug?.()
   screenView = map!.relative(site)
+  audio.move()
   if (controls.step === 'zoom' && !transition) zoomProgress.value = map!.zoomProgress
   if (field && active && !changing && !queuedStroke && (field.connected || !controls.confined && controls.attack)) {
     field.move(controls.attack ? sites : [], sessionId, army)
@@ -1109,7 +1109,8 @@ function receive(data: GameSnapshot) {
       moved()
     }
   }
-  if (data.neighbors) field?.receive(data, previous, checkpointSite?.id)
+  if (!battleBlocked()) audio.damage(data, site)
+  if (data.neighbors) field?.receive(data, checkpointSite?.id)
   if (previous && previous.district !== data.district) {
     simulation.recycle(previous)
     previous = undefined
@@ -1125,7 +1126,6 @@ function receive(data: GameSnapshot) {
     performance.mark('battle-playable')
   }
   hotbar.update(data)
-  if (previous && !battleBlocked()) audio.damage(previous.impacts, data.impacts)
   const enemiesChanged = !previous || data.hp.some((life, i) => !life && previous!.hp[i])
     || data.guards.some((g, i) => Boolean(g.hp) !== Boolean(previous!.guards[i]?.hp))
   const guardsMoved = data.guards.some((g, i) => g.hp && (g.x !== previous?.guards[i]?.x || g.y !== previous?.guards[i]?.y))

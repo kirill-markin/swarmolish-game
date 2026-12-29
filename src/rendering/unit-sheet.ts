@@ -7,6 +7,7 @@ import { directions, idleFrame, troopFrames } from './troop.ts'
 
 export const unitPageWidth = 4096
 export const unitViews = 8
+export const closeScale = 4
 export const fallenFrame = troopFrames
 export const seatedFrame = 11
 export const lyingFrame = fallenFrame + 1

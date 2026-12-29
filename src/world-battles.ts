@@ -1,4 +1,3 @@
-import type { bindBattleAudio } from './battle-audio.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { createStrays } from './rendering/strays.ts'
 import type { createScene } from './rendering/scene.ts'
@@ -23,7 +22,6 @@ type Options = {
   changed: () => void
   checkpoint: (site: Location, arena: Level) => void
   capture: (site: Location) => void
-  damage: ReturnType<typeof bindBattleAudio>['damage']
   report: (error: Error) => void
 }
 
@@ -31,7 +29,7 @@ export function districtFrame(snapshot: GameSnapshot | undefined, id: number) {
   return snapshot?.district === id ? snapshot : snapshot?.neighbors?.find(d => d.id === id)?.frame
 }
 
-export function createBattlefield({ world, scene, strays, owned, source, prepare, send, tool, report, changed, capture, checkpoint, damage }: Options) {
+export function createBattlefield({ world, scene, strays, owned, source, prepare, send, tool, report, changed, capture, checkpoint }: Options) {
   const districts = new Map<number, District>()
   const pending = new Set<number>()
   const layers = new Map<number, ReturnType<Scene['district']>>()
@@ -164,7 +162,7 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
     }
   }
 
-  function receive(data: GameSnapshot, prior: GameSnapshot | undefined, saved: number | undefined) {
+  function receive(data: GameSnapshot, saved: number | undefined) {
     if (data.district !== undefined && data.summonTick !== undefined && data.summonTick >= checkIdleAt) {
       checkIdleAt = data.summonTick + 15
       const enemies = active.filter(d => !owned.has(d.site.id))
@@ -181,10 +179,6 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
       checkpoint(target.site, target.level)
     }
     for (const captured of data.captures ?? []) capture(byId.get(captured)!)
-    for (const { id, frame } of data.neighbors ?? []) {
-      const old = districtFrame(prior, id)
-      if (old) damage(old.impacts, frame.impacts)
-    }
     // A snapshot can still be in flight after a pan. Evict only after the worker has caught up.
     if (districts.size > 16 && data.district === active[0]?.site.id &&
       data.neighbors?.length === active.length - 1 && active.every(d => districtFrame(data, d.site.id))) {

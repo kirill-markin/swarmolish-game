@@ -45,7 +45,7 @@ export function onboardingControls(pending: Onboardings, captures: number, point
 
 export function lessonPhase(elapsed: number) {
   if (elapsed < 520) return 'complete'
-  if (elapsed < 1100) return 'fold'
+  if (elapsed < 1100) return 'exit'
   if (elapsed < 1400) return 'reveal'
   return 'active'
 }

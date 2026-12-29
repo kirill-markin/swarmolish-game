@@ -6,7 +6,7 @@ import { hiddenProfiles, impHorns, mounts, obscuredHead, restMarks, study } from
 import { ornaments } from './unit-ornaments.ts'
 import { inlay } from './unit-inlay.ts'
 
-function landmarks(race: Race, art: UnitArt, column: number, image: ReturnType<typeof inlay>, size: number) {
+function landmarks(race: Race, art: UnitArt, column: number, image: ReturnType<typeof inlay>, size: number, target: number) {
   const face = study(race, art, column)
   const rest = restMarks(race, art, column)
   const rear = rest?.hiddenEye ?? obscuredHead(race, art, column)
@@ -47,9 +47,9 @@ function landmarks(race: Race, art: UnitArt, column: number, image: ReturnType<t
     : !face && horn ? [horn[2], horn[3] + 14] : undefined
   const crown = rest?.crown ?? nearest((other ? (eye[0] + other[0]) / 2 : eye[0]) / unit, top + height * .14)
   const paw = rest?.paw ?? nearest(middle + width * .18, top + height * .95)
-  const parts = ornaments(race, art, eye, image.pixels, size)
-  return { ornaments: parts, eye, other, hiddenOther, horse, otherHorse, hiddenOtherHorse, horseVisible,
-    horns, crown, chest, paw,
+  const parts = ornaments(race, art, column, eye, crown, chest, paw, image.pixels, size, target)
+  return { ...parts, eye, other, hiddenOther, horse, otherHorse, hiddenOtherHorse, horseVisible,
+    horns,
     visible: !!face && !covered || partial, partial }
 }
 
@@ -94,7 +94,7 @@ export function paintStudies(race: Race, art: UnitArt, actions: OffscreenCanvas,
     for (let x = 0; x < source.width; x += side) {
       const image = inlay(race, art, colors.subarray(x), source.width, side, scale)
       const { left, top, width, height } = image
-      const marks = landmarks(race, art, cells.length, image, size)
+      const marks = landmarks(race, art, cells.length, image, size, target)
       const drawing = { u: 0, v: 0, width, height, left, top, ...marks }
       sockets(race, art, cells.length, drawing, image.pixels, size)
       const ratio = target / size

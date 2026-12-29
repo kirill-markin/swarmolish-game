@@ -6,6 +6,8 @@ import '../src/campaign-codec.ts'
 import { unitCatalogs, type UnitCatalog } from '../src/content/units.ts'
 import { capitalSite } from '../src/generation/campaign-base.ts'
 import { validateOpening } from '../src/generation/opening-level.ts'
+import { finishLids } from './unit-lids.ts'
+import { paintRelief } from './unit-relief.ts'
 import { paintGaze } from './unit-gaze.ts'
 import { unitAtlas } from './unit-atlas.ts'
 import { artwork } from './art.ts'
@@ -48,8 +50,8 @@ for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 
 Object.assign(globalThis, { OffscreenCanvas: Canvas })
 await mkdir(output, { recursive: true })
-const gaze = paintGaze()
-await save('gaze-macro', gaze)
+const gaze = finishLids(paintGaze())
+await save('gaze-macro', paintRelief(gaze))
 for (const catalog of Object.values(unitCatalogs)) {
   const { race } = catalog
   const { site, walls, portraits } = await artwork(catalog)

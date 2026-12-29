@@ -85,6 +85,15 @@ test('reclining eyes stay closed as focused detail arrives, including with reduc
           return ctx.getImageData(16, 16, 1, 1).data
         }
         assert.deepEqual(center(), center(gaze))
+        if (art === 'legendary' && direction === 2 && !reducedMotion) {
+          const view = new Canvas(1440, 900).getContext('2d')
+          const zoom = 2048
+          drawMacroUnit(view, pose, { x: 0, y: 0 }, { x: target.x - 720 / zoom, y: target.y - 450 / zoom, zoom }, gaze)
+          const { data } = view.getImageData(0, 0, 1440, 900)
+          const crest = center(gaze)[0]
+          assert.ok(data.some((r, i) => i % 4 === 0 && r > crest + 15))
+          assert.ok(data.some((r, i) => i % 4 === 0 && r < crest - 15))
+        }
       }
     }
   }
@@ -176,5 +185,67 @@ test('rear features and illuminated slots stay under a 2048× lock at full breat
     if (part === 'eye') assert.ok(g > 240 && (race === 'humans' ? b : r) > 240)
     else if (part === 'mount') assert.ok(r < 60 && g < 40 && b < 65)
     else assert.ok(r > 200 && g > 125)
+  }
+})
+
+test('inspection follows the tail through reflection and occlusion without painting outside the cutout', async () => {
+  const page = await load('demons', 'worker')
+  const gaze = await image('gaze-macro.webp')
+  const ctx = new Canvas(768, 480).getContext('2d')
+  const clock = { ...start, elapsedMs: 982 }
+  const right = macroPose(page, 2, 0, clock)
+  const left = macroPose(page, 6, 0, clock)
+  assert.ok(right.landmarks.tail.visible && left.landmarks.tail.visible)
+  assert.equal(right.landmarks.tail.x, -left.landmarks.tail.x)
+  assert.equal(right.landmarks.tail.y, left.landmarks.tail.y)
+  for (const pose of [right, left]) {
+    const { x, y } = pose.landmarks.tail
+    const camera = { x: x - 1, y: y - 240 / 384, zoom: 384 }
+    function render(layer) {
+      ctx.clearRect(0, 0, 768, 480)
+      drawMacroUnit(ctx, pose, { x: 0, y: 0 }, camera, layer)
+      return new Uint32Array(ctx.getImageData(0, 0, 768, 480).data.buffer)
+    }
+    const body = render(), detailed = render(gaze)
+    assert.ok(body.some(pixel => !pixel))
+    assert.ok(body.some((pixel, i) => pixel !== detailed[i]))
+    assert.ok(body.every((pixel, i) => pixel >>> 24 === detailed[i] >>> 24))
+  }
+  const flier = await load('demons', 'flier')
+  for (const direction of [0, 8]) {
+    const tails = [0, 1, 2, 3].map(frame => macroPose(flier, direction, frame, start).landmarks.tail)
+    assert.deepEqual(tails.map(t => t.visible), [true, true, true, false])
+    assert.ok(Math.hypot(tails[3].x - tails[1].x, tails[3].y - tails[1].y) < 1)
+  }
+  const hound = await load('demons', 'fast')
+  const passing = macroPose(hound, 4, 0, start).landmarks.tail
+  assert.ok(passing.visible)
+  for (const step of [1, 3]) {
+    const { tail, head, eye } = macroPose(hound, 4, step, start).landmarks
+    assert.ok(!tail.visible)
+    assert.ok(head.y < tail.y && tail.y < eye.y)
+    assert.ok(Math.abs(tail.x - head.x) < 1)
+  }
+})
+
+test('straight steps and standing keep the same paw and track the near leg through reflection', async () => {
+  for (const art of ['fast', 'worker', 'flier', 'legendary']) {
+    const page = await load('demons', art)
+    for (const direction of [4, 12]) {
+      const right = direction === 12 && (art === 'fast' || art === 'flier')
+      for (const frame of [0, 1, 2, 3, 8]) {
+        const running = frame < 4
+        const elapsedMs = Math.ceil(frame * 1000 / page.layout.fps)
+        const { paw, shoulder, leg } = macroPose(page, direction, running ? 0 : frame, { ...start, elapsedMs, running }).landmarks
+        const label = art + ' ' + direction + '/' + frame
+        assert.equal(paw.visible, !(art === 'flier' && direction === 12 && frame === 3), label)
+        assert.ok(right ? paw.x > 0 : paw.x < 0, label)
+        assert.ok(shoulder.x < 0 && leg.x < 0 && shoulder.y < leg.y, label)
+        if (art === 'worker' && direction === 4) {
+          assert.equal(shoulder.visible, frame === 1, label)
+          assert.ok(leg.visible && leg.y < paw.y && Math.abs(leg.x - paw.x) < 1, label)
+        }
+      }
+    }
   }
 })

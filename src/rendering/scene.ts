@@ -4,7 +4,8 @@ import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
 import { fortArt, slopeShadows } from './fort-art.ts'
 import { biomeFor } from '../content/biomes.ts'
-import type { FieldFrame } from '../input/inspect-field.ts'
+import { composeFrame, type DistrictFrame, type SceneFrame } from './frame.ts'
+import type { OpenCountry } from './strays.ts'
 import type { Race } from '../content/races.ts'
 import { canAttack, unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
@@ -180,6 +181,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const program = programFor(gl)
   gl.useProgram(program)
   const detail = gl.getUniformLocation(program, 'detail')
+  const sheetSize = gl.getUniformLocation(program, 'sheet')
   const terrainDepth = gl.getUniformLocation(program, 'terrainDepth')
   const obscured = gl.getUniformLocation(program, 'obscured')
   const landscapeOpacity = gl.getUniformLocation(program, 'landscapeOpacity')
@@ -248,7 +250,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     if (ready?.rows !== next.height) throw new Error('Scenery texture is not ready.')
     shown = ready
     gl.bindTexture(gl.TEXTURE_2D, ready.handle)
-    gl.uniform2f(gl.getUniformLocation(program, 'sheet'), next.width, next.height)
+    gl.uniform2f(sheetSize, next.width, next.height)
   }
 
   function prepareUnits({ race, bitmap, starter }: UnitSheet): boolean {
@@ -313,7 +315,8 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     gl.uniform1f(detail, inspectionFade(scale))
     prepare?.(time, scale, unitTextures.map(page => page.starter))
   }
-  return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion,
+  const layers: DistrictFrame[] = []
+  return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, compose: composeFrame(),
     magnify, get density() { return density }, get inspecting() { return inspecting },
     inspectPose(race: Race, art: UnitArt, time: number, x: number, y: number, body: UnitFrame) {
       if (close && x + body.width - body.left > left && x - body.left < right &&
@@ -331,7 +334,6 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
 function layer(shared: ReturnType<typeof renderer>) {
   const { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity,
     reducedMotion, unitTextures } = shared
-  let sheet: ImageBitmap
   let battlefield: Level
   let shownView: View
   let map: Ground | undefined
@@ -356,26 +358,23 @@ function layer(shared: ReturnType<typeof renderer>) {
   const barUntil: number[] = []
   const chippedAt: number[] = []
   const fallen: (number | undefined)[] = []
-  let rows = new Int32Array(0)
-  let links = new Int32Array(0)
+  let feetBuffer = new Float32Array(0)
   let actorTargets = new Int32Array(0)
   let siteTargets = new Int32Array(0)
-  let fieldFrame: FieldFrame | undefined
-  let fieldMountains: ImageBitmap | undefined
-  let fieldGuards: GameSnapshot['guards'] | undefined
+  let fieldFrame: SceneFrame | undefined
   let staged = new Float32Array(0)
   let instances = new Float32Array(0)
   let used = 0, shadowStart = 0
   const chargeSources: Site[] = []
   function pick() {
-    if (fieldFrame) return { frame: fieldFrame, depthMargin, sheet, mountains: fieldMountains, guards: fieldGuards,
+    if (fieldFrame) return { frame: fieldFrame, density: shared.density, depthMargin, height: shownView.h,
       units: unitTextures.map(page => page.shown?.sheet) }
   }
 
   function batch(start: number, end: number) {
     if (start === end) return
     for (let i = 0; i < 4; i++) {
-      gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 32, (start - shadowStart) * 4 + i * 8)
+      gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 32, start * 4 + i * 8)
     }
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, (end - start) / 8)
   }
@@ -525,11 +524,10 @@ function layer(shared: ReturnType<typeof renderer>) {
       ground.style.backgroundColor = grassColor(level.biome)
     }
     battlefield = level
-    if (!rows.length || ground.width !== view.w || ground.height !== view.h) {
+    if (!shownView || ground.width !== view.w || ground.height !== view.h) {
       fieldFrame = undefined
       ground.width = view.w
       ground.height = view.h
-      rows = new Int32Array(view.h + 2 * depthMargin)
       gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
     }
     pan(view)
@@ -606,29 +604,31 @@ function layer(shared: ReturnType<typeof renderer>) {
     background.globalAlpha = 1
   }
 
-  function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, outer?: Ground['columns'], screen?: View) {
-    shared.magnify(view, time, screen)
-    drawGround(view, time, outer)
+  function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, world?: {
+    idleSince?: number, outer?: Ground['columns'], screen?: View, country?: OpenCountry, neighbors?: () => void
+  }) {
+    shared.magnify(view, time, world?.screen)
+    drawGround(view, time, world?.outer)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    stage(view, old, now, alpha, time, idleSince, outer)
+    shared.layers.length = 0
+    stage(view, old, now, alpha, time, shared.sheet, undefined, world?.idleSince, world?.outer, world?.country)
+    world?.neighbors?.()
+    fieldFrame = shared.compose(shared.layers)
+    paint(fieldFrame)
   }
 
-  function overlay(level: Level, view: View, page: ImageBitmap, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number) {
-    if (view.h + 2 * depthMargin !== rows.length) rows = new Int32Array(view.h + 2 * depthMargin)
+  function overlay(id: number, level: Level, view: View, page: ImageBitmap, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number) {
     if (battlefield !== level || view.cx !== shownView.cx || view.cy !== shownView.cy || view.h !== shownView.h || view.w !== shownView.w) {
       battlefield = level
       pan(view)
     }
-    const original = shared.sheet
-    shared.setSheet(page)
-    stage(view, old, now, alpha, time, idleSince)
-    shared.setSheet(original)
+    stage(view, old, now, alpha, time, page, id, idleSince)
   }
 
-  function stage(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, outer?: Ground['columns']) {
+  function stage(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, page: ImageBitmap,
+    id: number | undefined, idleSince?: number, outer?: Ground['columns'], country?: OpenCountry) {
     const { density, inspecting } = shared
     const snap = (value: number) => Math.round(value * density) / density
-    sheet = shared.sheet
     const { data, count, hp, guards, deaths, erasures } = now
     const combat = idleSince === undefined && !isVictory(now)
     if (sessionId !== now.sessionId) {
@@ -647,7 +647,7 @@ function layer(shared: ReturnType<typeof renderer>) {
     const demolitionTime = now.tick * stepMs
     const shots = now.arrows.length + now.bolts.length + now.shells.length
     const fatalities = deaths.length / deathStride
-    const bodies = count + guards.length + fatalities + erasures.length
+    const bodies = count + guards.length + fatalities + erasures.length + (country?.troops.length ?? 0)
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const scenery = (bodies + sites.length + sections.length + 1 + shots) * 8
     const deflections = now.deflections ?? []
@@ -658,16 +658,17 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (numbers) digits += String(hit.amount).length
       if (effects && hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
-    const actorLimit = 2 * deflections.length + siteEffects.length + bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
-    const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
-      + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + pieces.length + digits + 2) * 8
+    const actorLimit = 2 * deflections.length + siteEffects.length + 3 * bodies + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
+    const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + (now.powerImpacts?.length ?? 0) + now.shells.length
+      + 6 * sites.length + 16 * guards.length + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length
+      + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + pieces.length + digits + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
-    if (links.length < actorLimit) {
-      links = new Int32Array(2 * actorLimit)
-      actorTargets = new Int32Array(links.length)
+    if (feetBuffer.length < actorLimit) {
+      feetBuffer = new Float32Array(2 * actorLimit)
+      actorTargets = new Int32Array(feetBuffer.length)
+      staged = new Float32Array(feetBuffer.length * 8)
     }
     if (siteTargets.length < 2 * sites.length) siteTargets = new Int32Array(2 * sites.length)
-    if (staged.length < actorLimit * 8) staged = new Float32Array(2 * actorLimit * 8)
     const sameSession = old.sessionId === now.sessionId
     const sharedLength = sameSession && old.rosterRevision === now.rosterRevision ? old.count * stride : 0
     const position = (i: number, axis: 0 | 1) => {
@@ -765,19 +766,14 @@ function layer(shared: ReturnType<typeof renderer>) {
         siteSprite(index, x - 72, y - 115, u, stage ? keep.damage : keep.v, 144, 152, y + siteBase)
       }
     }
-    // The two actor passes share read-only scenery depth, so both need back-to-front blending.
-    rows.fill(-1)
     let queued = 0
     function actor(x: number, y: number, u: number, v: number, w: number, h: number, feet: number,
       style?: number, depth?: number, target?: number) {
-      const base = Math.round(feet)
-      const row = base + depthMargin
       const transformed = style !== undefined && style >= teamCount
-      if (row < 0 || row >= rows.length || (!transformed && (x >= view.w || x + w <= 0))) return
-      links[queued] = rows[row]
-      rows[row] = queued
+      if (feet < -depthMargin || feet >= view.h + depthMargin || (!transformed && (x >= view.w || x + w <= 0))) return
+      feetBuffer[queued] = feet
       actorTargets[queued] = target ?? 0
-      write(staged, queued++ * 8, x, y, u, v, w, h, depth ?? base, style ?? faction.player)
+      write(staged, queued++ * 8, x, y, u, v, w, h, depth ?? feet, style ?? faction.player)
     }
     function drawUnit(tile: UnitFrame, x: number, y: number, elevation: number, race: Race, team: Faction, pose: number, fallen: boolean, target: number | undefined) {
       const page = Number(race === 'demons')
@@ -814,7 +810,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (frame < 0) return
       drawSweep(guardStrike(state, attack), frame, attack.areaRadius, feet, team, Math.sin(state.facing) < 0)
     }
-    const actors = used
+    const overlayStart = used
     const impactTick = now.tick + Math.floor(extraTicks)
     if (now.powerImpacts) for (const effect of now.powerImpacts) {
       if (effect.faction === faction.player || effect.upfield) {
@@ -822,21 +818,21 @@ function layer(shared: ReturnType<typeof renderer>) {
           view.cy + effect.feetY * projection, effect.faction, effect.upfield)
       }
     }
-    for (const effect of erasures) {
-      const age = now.tick - effect.tick + alpha + extraTicks
-      if (age >= vanishTicks) continue
+    function vanish(x: number, y: number, d: number, age: number, elevation: number, race: Race, art: UnitArt) {
+      if (age >= vanishTicks) return
       const frame = Math.floor(age * vanishFrames / vanishTicks)
-      const d = direction(effect.facing)
       const u = atlasWidth - (directions - d) * tile
-      const x = Math.round(view.cx + effect.x), y = Math.round(view.cy + effect.y * projection)
-      const elevation = effect.elevation ?? 0
       if (frame < squash.length) {
-        const spec = now.unitSpecs?.player[effect.kind]
-        const race = spec?.race ?? battlefield.playerRace ?? 'humans'
-        cast(x + castX(elevation), y + castY(elevation), shade.vanish[frame], y)
-        drawBody(spec?.art ?? unitFor(race, effect.kind).art, d, 0, x, y, elevation + squash[frame][2], race, faction.player, eraseTransform(frame), undefined)
+        cast(x + castX(elevation), snap(y) + castY(elevation), shade.vanish[frame], y)
+        drawBody(art, d, 0, x, y, elevation + squash[frame][2], race, faction.player, eraseTransform(frame), undefined)
       }
-      actor(x - 16, y - 23 - elevation, u, vanishRow(frame), tile, tile, y)
+      actor(x - 16, snap(y) - 23 - elevation, u, vanishRow(frame), tile, tile, y)
+    }
+    for (const effect of erasures) {
+      const spec = now.unitSpecs?.player[effect.kind]
+      const race = spec?.race ?? battlefield.playerRace ?? 'humans'
+      vanish(snap(view.cx + effect.x), view.cy + effect.y * projection, direction(effect.facing),
+        now.tick - effect.tick + alpha + extraTicks, effect.elevation ?? 0, race, spec?.art ?? unitFor(race, effect.kind).art)
     }
     for (let i = 0; i < deaths.length; i += deathStride) {
       const age = now.tick - deaths[i + 3] + (idleSince !== undefined ? extraTicks : alpha)
@@ -849,7 +845,7 @@ function layer(shared: ReturnType<typeof renderer>) {
         : enemy ? now.unitSpecs?.settlement[unit] : now.unitSpecs?.player[unit as UnitSlot]
       const art = spec && (spec.art ?? unitFor(spec.race, spec.id).art)
       const armored = art ? isArmoredArt(art) : enemy
-      const x = Math.round(view.cx + deaths[i]), y = Math.round(view.cy + deaths[i + 1] * projection)
+      const x = snap(view.cx + deaths[i]), y = view.cy + deaths[i + 1] * projection
       const facing = now.deathPoses?.[index * deathPoseStride]
       const elevation = fallingElevation(now.deathPoses?.[index * deathPoseStride + 1] ?? 0, age)
       cast(x + castX(elevation), y + castY(elevation), (armored ? shade.fallenGuard : shade.fallenTroop)[frame], y)
@@ -876,18 +872,19 @@ function layer(shared: ReturnType<typeof renderer>) {
       defender.charged = false
       defender.creature = now.unitSpecs?.settlement[i] ?? defender.creature
       defender.x = snap(view.cx + prev.x + (current.x - prev.x) * alpha)
-      defender.y = snap(view.cy + (prev.y + (current.y - prev.y) * alpha) * projection)
+      const feet = view.cy + (prev.y + (current.y - prev.y) * alpha) * projection
+      defender.y = snap(feet)
       const { x, y, creature } = defender
       const { id, race, powers, movement, faction: team } = creature
       const power = powers[current.powerIndex ?? 0]
       const elevation = unitElevation(movement, current.airborne)
-      if (combat && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, y, team, powers.length > 1)
+      if (combat && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, feet, team, powers.length > 1)
       const d = direction(current.facing)
       const art = creature.art ?? unitFor(race, id).art
       const frame = unitAnimationFrame(art, idleSince === undefined ? current
         : { ...current, attackTick: -1, runPhase: -1, idleTicks }, power, now.tick + idleTicks + i * 7)
-      cast(x + castX(elevation), y + castY(elevation), largeUnitArt(art) ? shade.guard : shade.troop, y)
-      drawBody(art, d, frame, x, y, elevation, race, team, 0, -i - 1)
+      cast(x + castX(elevation), y + castY(elevation), largeUnitArt(art) ? shade.guard : shade.troop, feet)
+      drawBody(art, d, frame, x, feet, elevation, race, team, 0, -i - 1)
     }
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
@@ -906,7 +903,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       const elevation = unitElevation(spec?.movement, airborne?.has(i))
       const swing = data[i + 4]
       const mixed = !!spec && spec.powers.length > 1
-      if (combat && power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, y, team, mixed)
+      if (combat && power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, feet, team, mixed)
       const d = direction(angle)
       const art = spec?.art ?? unitFor(race, id).art
       const armored = isArmoredArt(art)
@@ -915,14 +912,14 @@ function layer(shared: ReturnType<typeof renderer>) {
         ? unitAnimationFrame(art, { x: data[i], y: data[i + 1], attackTick: -1, runPhase: -1, idleTicks }, power, now.tick + idleTicks)
         : swing < -1 ? now.tick % 4 + (armored ? 2 : 0)
         : unitAnimationFrame(art, { x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power, now.tick)
-      cast(x + castX(elevation), y + castY(elevation), largeUnitArt(art) ? shade.guard : shade.troop, y)
-      drawBody(art, d, frame, x, y, elevation, race, team, 0, now.troopIds?.[i / stride])
+      cast(x + castX(elevation), y + castY(elevation), largeUnitArt(art) ? shade.guard : shade.troop, feet)
+      drawBody(art, d, frame, x, feet, elevation, race, team, 0, now.troopIds?.[i / stride])
     }
     if (effects) for (const hit of now.damage) {
       const age = Math.floor(now.tick + extraTicks - hit.tick)
       if (hit.flash === undefined || age >= impact.frames) continue
-      const x = Math.round(view.cx + hit.x), y = Math.round(view.cy + hit.y * projection)
-      actor(x - impact.size / 2, y - (hit.elevation ?? 0) - 21 - age, impact.u + age * impact.size,
+      const x = snap(view.cx + hit.x), y = view.cy + hit.y * projection
+      actor(x - impact.size / 2, snap(y) - (hit.elevation ?? 0) - 21 - age, impact.u + age * impact.size,
         impact.v, impact.size, impact.size, y, hit.flash)
     }
     for (const shot of now.arrows) {
@@ -964,7 +961,7 @@ function layer(shared: ReturnType<typeof renderer>) {
     for (const shot of now.shells) {
       if (!combat) break
       const origin = towers[shot.tower]
-      const x = Math.round(view.cx + shot.x), y = Math.round(view.cy + shot.y * projection)
+      const x = view.cx + shot.x, y = view.cy + shot.y * projection
       const age = now.tick - shot.impact
       if (age >= 0) continue
       const t = 1 + (age + alpha) / bombard.flightTicks
@@ -1008,16 +1005,16 @@ function layer(shared: ReturnType<typeof renderer>) {
       if (age >= effectTicks) continue
       const frame = reducedMotion.matches ? 1 : Math.floor(age * pulse.frames / effectTicks)
       const { u, v } = pulseTile(effect.kind, frame)
-      const x = Math.round(view.cx + effect.x), y = Math.round(view.cy + effect.y * projection)
+      const x = snap(view.cx + effect.x), y = view.cy + effect.y * projection
       const mark = effect.kind === 'expose'
-      actor(x - pulse.size / 2, y - pulse.feet - (mark ? 12 : 0), u, abilityY + v, pulse.size, pulse.size, y, mark ? exposed : untinted,
+      actor(x - pulse.size / 2, snap(y) - pulse.feet - (mark ? 12 : 0), u, abilityY + v, pulse.size, pulse.size, y, mark ? exposed : untinted,
         mark || effect.kind === 'rush' || effect.kind === 'cover' || effect.kind === 'disrupt' ? view.h + depthMargin : undefined)
     }
     for (const effect of siteEffects) {
       if (effect.kind !== 'cinders') continue
-      const x = Math.round(view.cx + effect.point.x), y = Math.round(view.cy + effect.point.y * projection)
+      const x = snap(view.cx + effect.point.x), y = view.cy + effect.point.y * projection
       const { u, v, width, height } = cinderTile
-      actor(x - width / 2, y - height / 2, u, abilityY + v, width, height, y, untinted)
+      actor(x - width / 2, snap(y) - height / 2, u, abilityY + v, width, height, y, untinted)
     }
     const blocked = pulseTile('shields', 1)
     for (const hit of deflections) {
@@ -1034,16 +1031,24 @@ function layer(shared: ReturnType<typeof renderer>) {
       const u = direction(Math.atan2(dy, dx)) * arrowSize
       actor(Math.round(x + 2 * age * dx) - 8, Math.round(feet - elevation - lift) - 8, u, arrowY, arrowSize, arrowSize, feet)
     }
-    // Walk the linked lists backwards into the upload buffer to preserve ties.
-    used += queued * 8
-    let offset = used
-    for (let row = rows.length - 1; row >= 0; row--) {
-      for (let n = rows[row]; n !== -1; n = links[n]) {
-        offset -= 8
-        for (let j = 0; j < 8; j++) instances[offset + j] = staged[n * 8 + j]
+    const countryStart = queued
+    if (country) {
+      const { origin, race, troops } = country
+      const cx = view.cx - origin.x, cy = view.cy - origin.y * projection
+      for (const unit of troops) {
+        const x = snap(cx + unit.x), y = cy + unit.y * projection
+        if (x < -depthMargin || x >= view.w + depthMargin || y < -depthMargin || y >= view.h + depthMargin) continue
+        const { art, powers } = unitFor(race, unit.slot)
+        if (unit.erased !== undefined) {
+          vanish(x, y, unit.facing, Math.max(0, time - unit.erased) / stepMs, 0, race, art)
+          continue
+        }
+        const age = Math.floor((time - unit.born) / stepMs)
+        const frame = unitAnimationFrame(art, { x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: age }, powers[0], age)
+        cast(x, snap(y), largeUnitArt(art) ? shade.guard : shade.troop, y)
+        drawBody(art, unit.facing, frame, x, y, 0, race, faction.player, 0, unit.slot + 1)
       }
     }
-    const overlays = used
     lastHp = hp
     drawSupport(now)
     for (const heal of now.unitHeals ?? []) {
@@ -1112,35 +1117,55 @@ function layer(shared: ReturnType<typeof renderer>) {
     }
     if (numbers && idleSince === undefined) drawDamageNumbers(view, now.damage, now.tick + alpha, reducedMotion.matches, sprite)
 
-    gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(shadowStart, used), gl.STREAM_DRAW)
+    shared.layers.push({ id, sheet: page, mountains: map?.mountains, guards, instances, shadowStart, terrainStart: scenery,
+      sceneryStart, siteStart, overlayStart, end: used, siteTargets, staged, countryStart, feet: feetBuffer, targets: actorTargets, count: queued })
+  }
+
+  function paint({ layers, upload, offsets, actors, end, runs }: SceneFrame) {
+    if (!end) return
+    gl.bufferData(gl.ARRAY_BUFFER, upload, gl.STREAM_DRAW, 0, end)
+    function pass(start: 'shadowStart' | 'terrainStart' | 'sceneryStart' | 'overlayStart',
+      stop: 'terrainStart' | 'sceneryStart' | 'overlayStart' | 'end') {
+      for (let i = 0; i < layers.length; i++) {
+        const layer = layers[i]
+        if (layer[start] === layer[stop]) continue
+        shared.setSheet(layer.sheet)
+        batch(offsets[i] + layer[start], offsets[i] + layer[stop])
+      }
+    }
+    function actorsPass() {
+      let start = actors
+      shared.setSheet(layers[0].sheet)
+      for (let i = 0; i < runs.length; i += 2) {
+        batch(start, runs[i])
+        start = runs[i]
+        shared.setSheet(layers[runs[i + 1]].sheet)
+      }
+      batch(start, end)
+    }
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
-    // The hill color is on the ground canvas. Only its depth belongs in this pass.
-    if (sceneryStart > scenery) {
-      gl.uniform1i(terrainDepth, 1)
-      batch(scenery, sceneryStart)
-      gl.uniform1i(terrainDepth, 0)
-    }
+    gl.uniform1i(terrainDepth, 1)
+    pass('terrainStart', 'sceneryStart')
+    gl.uniform1i(terrainDepth, 0)
     gl.depthMask(false)
     gl.blendEquation(gl.MAX)
-    batch(shadowStart, scenery)
+    pass('shadowStart', 'terrainStart')
     gl.blendEquation(gl.FUNC_ADD)
     gl.depthMask(true)
-    batch(sceneryStart, actors)
-    // Draw covered pixels first so a nearer soldier always wins.
+    pass('sceneryStart', 'overlayStart')
+    // Both actor passes read the completed terrain and scenery depth of every district.
     gl.depthMask(false)
     gl.depthFunc(gl.GREATER)
     gl.uniform1i(obscured, 1)
-    batch(actors, overlays)
+    actorsPass()
     gl.depthFunc(gl.LEQUAL)
     gl.uniform1i(obscured, 0)
-    batch(actors, overlays)
+    actorsPass()
     gl.depthMask(true)
     gl.disable(gl.DEPTH_TEST)
-    batch(overlays, used)
-    fieldMountains = map?.mountains
-    fieldGuards = now.guards
-    fieldFrame = { instances, terrainStart: scenery, sceneryStart, siteStart, actorStart: actors, staged, rows, links, actorTargets, siteTargets }
+    pass('overlayStart', 'end')
+    shared.setSheet(layers[0].sheet)
   }
   const needsGroundFrame = () => groundChanged || !!(map && plain)
   return { clear, resize, pan, draw, overlay, pick, needsGroundFrame }

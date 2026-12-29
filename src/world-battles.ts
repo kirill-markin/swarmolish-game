@@ -201,11 +201,11 @@ export function createBattlefield({ world, scene, strays, owned, source, prepare
       let layer = layers.get(id)
       if (!layer) layers.set(id, layer = scene.district())
       const offset = { ...view, cx: view.cx + site.x - origin.x,
-        cy: view.cy + Math.round(site.y * projection) - Math.round(origin.y * projection) }
-      layer.overlay(level, offset, scenery, districtFrame(old, id) ?? frame, frame, alpha, time, idle)
+        cy: view.cy + (site.y - origin.y) * projection }
+      layer.overlay(id, level, offset, scenery, districtFrame(old, id) ?? frame, frame, alpha, time, idle)
     }
   }
 
-  return { move, disconnect, draw, nearest, sample, endStroke, cancel, receive, layers, districts, frame: districtFrame,
+  return { move, disconnect, draw, nearest, sample, endStroke, cancel, receive, districts, frame: districtFrame,
     get connected() { return connected || wanted.length > 0 } }
 }

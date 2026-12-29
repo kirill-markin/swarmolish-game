@@ -1,5 +1,7 @@
 import { biomeId } from '../src/content/biomes.ts'
 import { ground } from '../src/content/ground.ts'
+import { unitCatalogs } from '../src/content/units.ts'
+import { inspectLayers } from '../src/input/inspect-field.ts'
 import { faction, guard, infantry, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
@@ -121,6 +123,48 @@ function checkOverlap(name: string, back: number[], front: number[], combined: n
     failures.push(name + ' needs two distinct opaque samples')
   } else if (combined.some((value, i) => value !== front[i])) {
     failures.push(name + ' covered the nearer sprite')
+  }
+}
+
+// These feet differ by less than half a pixel. The new recruit is submitted last.
+const veteran = { ...single, troopIds: new Int32Array([17]) }
+const neighbor = scene.district()
+await setSheet(demons)
+await setSheet(humans)
+const imp = { x: -150, y: 99.5, born: 0, facing: 3, phase: -1, slot: unitCatalogs.demons.opening.starter }
+const country = { origin: { x: 0, y: 0 }, race: 'demons' as const, troops: [imp] }
+const sampleCrowd = () => [11, 10, 9].map(height => readPixel(-150, 100, height))
+const pickCrowd = () => inspectLayers(view.cx - 150, view.cy + Math.round(100 * projection) - 11, scene)
+scene.draw(view, veteran, veteran, 1, 0)
+const helmet = sampleCrowd()
+for (const y of [99.5, 100.5]) {
+  const behind = y < 100
+  const compare = (name: string, other: number[][]) => {
+    sampleCrowd().forEach((actual, i) => checkOverlap(name, behind ? other[i] : helmet[i], behind ? helmet[i] : other[i], actual))
+  }
+  const archer = [-150, y, 0, 0, -1, troop.archer]
+  const visitor = { ...single, data: new Float32Array(archer), troopIds: new Int32Array([31]) }
+  scene.draw(view, visitor, visitor, 1, 0)
+  const cap = sampleCrowd()
+  const mixed = { ...pair, data: new Float32Array([...unit, ...archer]) }
+  scene.draw(view, mixed, mixed, 1, 0)
+  compare('same district', cap)
+  scene.draw(view, veteran, veteran, 1, 0, {
+    neighbors: () => neighbor.overlay(7, level, view, demons, visitor, visitor, 1, 0),
+  })
+  compare('neighbor', cap)
+  const hit = pickCrowd()
+  if (hit?.subject.kind !== 'troop' || hit.subject.id !== (behind ? 17 : 31) || hit.id !== (behind ? undefined : 7)) {
+    failures.push('Picked the wrong district at overlapping feet')
+  }
+  imp.y = y
+  scene.draw(view, empty, empty, 1, 0, { country })
+  const horns = sampleCrowd()
+  scene.draw(view, veteran, veteran, 1, 0, { country })
+  compare('open country', horns)
+  const selected = pickCrowd()?.subject
+  if (behind ? selected?.kind !== 'troop' : selected?.kind !== 'tool' || selected.tool !== imp.slot) {
+    failures.push('Picked through the front soldier')
   }
 }
 

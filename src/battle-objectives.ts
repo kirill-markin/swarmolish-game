@@ -30,7 +30,7 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, spawn,
     case 'capture': return { action: 'Capture a settlement', detail: 'Destroy every building and defeat every guard' }
     case 'zoom': return { action: touch ? 'Pinch to zoom' : 'Scroll to zoom', detail: 'Or use the + and − buttons' }
     case 'pan': return touch
-      ? { action: 'Drag to move the map', detail: playing ? 'Tap the four arrows first' : '' }
+      ? { action: 'Move the map', detail: 'Drag with two fingers' }
       : { action: 'Move with WASD', detail: 'Or use the arrow keys' }
     case 'upgrade': return points
       ? { action: 'Make an upgrade', detail: 'Open Upgrades, choose a unit and press Buy' }

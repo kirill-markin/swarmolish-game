@@ -7,6 +7,7 @@ export type BrushPreview = string | { action: string, reserve: number }
 export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
+  let pending: { origin: Point, screen: Point, timer: number } | undefined
   let hovered: Point | undefined
   let reserve: number | undefined
   let screen: Point | undefined
@@ -51,22 +52,44 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     if (active === null) return
     if (canvas.hasPointerCapture(active)) canvas.releasePointerCapture(active)
     active = null
+    if (pending) {
+      clearTimeout(pending.timer)
+      pending = undefined
+      return
+    }
     send({ type: 'stop' })
+  }
+  function begin(origin: Point) {
+    send({ type: 'down', ...origin })
+    start = undefined
+    measure(origin)
+  }
+  function commitTouch() {
+    if (!pending) return
+    if (paused()) return stop()
+    const { origin, timer } = pending
+    clearTimeout(timer)
+    pending = undefined
+    begin(origin)
   }
   canvas.onpointerdown = e => {
     if (paused() || active !== null || e.button !== 0 || e.ctrlKey || !inside(e)) return
     track(e)
     canvas.setPointerCapture(e.pointerId)
     active = e.pointerId
-    send({ type: 'down', ...point(e) })
-    start = undefined
-    measure(point(e))
+    if (e.pointerType === 'touch') {
+      pending = { origin: point(e), screen: { x: e.clientX, y: e.clientY }, timer: window.setTimeout(commitTouch, 100) }
+    } else begin(point(e))
   }
   canvas.onpointermove = e => {
     if (paused() || (active !== null && active !== e.pointerId)) return
     if (!inside(e)) return stop()
     track(e)
     if (active !== e.pointerId) return
+    if (pending) {
+      if (Math.hypot(e.clientX - pending.screen.x, e.clientY - pending.screen.y) < 10) return
+      commitTouch()
+    }
     for (const sample of e.getCoalescedEvents?.() ?? []) {
       if (!inside(sample)) return stop()
       send({ type: 'move', ...point(sample) })
@@ -77,6 +100,8 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   canvas.onpointerup = e => {
     if (active !== e.pointerId) return
     if (!inside(e)) return stop()
+    commitTouch()
+    if (active !== e.pointerId) return
     active = null
     send({ type: 'up', ...point(e) })
   }
@@ -87,7 +112,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     if (!screen) return
     hovered = point({ clientX: screen.x, clientY: screen.y })
     refresh()
-    if (active !== null) {
+    if (active !== null && !pending) {
       send({ type: 'move', ...hovered })
       measure(hovered)
     }

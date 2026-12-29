@@ -58,7 +58,7 @@ Your campaign is saved in this browser. Wait for **Campaign saved** before reloa
 
 | Action | Mouse, keyboard or touch |
 | --- | --- |
-| Summon troops | Drag to draw a line or hold to summon as space and cooldowns allow. |
+| Summon troops | Draw with one finger or the left mouse button. Hold to summon as space and cooldowns allow. |
 | Replace friendly troops | Click or drag over your troops with another unit. A larger unit replaces everyone it overlaps. If any of them match the brush, everyone stays. |
 | Switch tools | Tap a slot or press `1`–`9` or `0`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |
 | Open the Army picker | Tap **Army** or press `B` to select any unlocked troop, including those without a numbered slot. |
@@ -67,7 +67,7 @@ Your campaign is saved in this browser. Wait for **Campaign saved** before reloa
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. |
 | Change shortcuts | Drag an icon to another slot. |
 | Explore the world | Zoom with the wheel, pinch or +/−. Use **Home** to return to the opening location or latest capture. |
-| Pan | Use WASD, arrows, screen edges or a middle-button drag. Drag directly at distant zoom or tap the four arrows to pan while the brushes are visible. |
+| Pan | Use WASD, arrow keys, screen edges or a middle-button drag. On touchscreens, drag with two fingers. At distant zoom, you can also drag with one finger or the left mouse button. |
 | Open the game menu | Click the gear or press `Esc`. The menu pauses combat and shows local stats near a settlement. |
 | Start a fresh campaign | Confirm **Reset all progress** in the gear menu to start over as Demons with a new world and tutorial. |
 

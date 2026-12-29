@@ -2,13 +2,56 @@ import assert from 'node:assert/strict'
 import { on } from 'node:events'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
-import { unitCatalogs } from '../src/content/units.ts'
+import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { isVictory, stride } from '../src/world.ts'
+import { isVictory, stride, troopSpacing } from '../src/world.ts'
+
+test('a brush stroke replaces other troops but skips a whole placement if one ally matches', () => {
+  const battle = createHorde({ ...firstBattle(42), playerRace: 'demons' }, 1)
+  const stroke = createStroke(battle.spawn)
+  const start = { x: 100, y: 0 }
+  const end = { x: start.x + troopSpacing, y: 0 }
+  battle.spawn(start)
+  battle.spawn(end)
+  battle.select(unit.infantry)
+  stroke.sample({ type: 'down', ...start })
+  stroke.sample({ type: 'move', ...end })
+  stroke.sample({ type: 'up', ...end })
+  const painted = battle.snapshot()
+  assert.equal(painted.count, 2)
+  assert.equal(painted.erasures.length, 2)
+  for (const id of painted.troopIds) assert.equal(battle.inspect(id).tool, unit.infantry)
+
+  battle.select(unit.worker)
+  battle.spawn({ x: 92, y: 0 })
+  const before = battle.snapshot()
+  battle.select(unit.infantry)
+  stroke.sample({ type: 'down', x: 96, y: 0 })
+  assert.deepEqual(battle.snapshot().troopIds, before.troopIds)
+  assert.equal(battle.snapshot().erasures.length, 2)
+})
+
+test('a large summon removes only overlapping allies and a blocked summon removes none', () => {
+  const battle = createHorde({ ...firstBattle(42), playerRace: 'humans' }, 1)
+  for (const x of [85, 100, 110, 117, 180, 375]) battle.spawn({ x, y: 0 })
+  const before = battle.snapshot()
+  assert.equal(before.count, 6)
+  battle.select(unit.greatsword)
+  battle.spawn({ x: 375, y: 0 })
+  battle.spawn({ x: 100, y: 0 })
+  battle.spawn({ x: 180, y: 0 })
+  const after = battle.snapshot()
+  assert.equal(after.count, 4)
+  assert.equal(after.erasures.length, 3)
+  assert.equal(after.casualties, 0)
+  assert.equal(after.deaths.length, 0)
+  for (const id of before.troopIds.slice(3)) assert.ok(after.troopIds.includes(id))
+  assert.equal(battle.inspect(after.troopIds.at(-1)).tool, unit.greatsword)
+})
 
 test('a lone Imp attacks straight ahead and reinforcements spread around the hut', () => {
   const level = firstBattle(42)

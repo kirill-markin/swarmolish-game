@@ -10,7 +10,7 @@ import type { GameSnapshot, Tool } from '../world.ts'
 
 export const armyPicker = lazy('Army & Skills', () => import('./army-picker.ts'))
 const eraser = { name: 'Eraser', effect: 'Drag to remove your troops.' }
-const eraserIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">
+export const eraserIcon = `<svg class="eraser-icon" viewBox="0 0 24 24" aria-hidden="true">
   <path fill="#201d2b" d="M2 14 14 2h3l6 6v3L12 22H8l-6-6z"/>
   <path fill="#ff9288" d="M9 10 15 4h1l5 5v1l-6 6z"/>
   <path fill="#de5262" d="m13 14 6-7 2 2v1l-6 6z"/>

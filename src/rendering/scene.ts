@@ -18,7 +18,7 @@ import { reach, shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { archer, defenderUnit, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
 import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, fortMaterial, guardStrike, isVictory, passingPosition, projection, siteFootprint, siteMaterial, siteSpec, stepMs, stride, towerSpec, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
-import { directions, tile } from './troop.ts'
+import { direction, directions, tile } from './troop.ts'
 import { bar, impact, flame, guardBar, keepFrames, siteMeter } from './soldier.ts'
 import { damageStage, debris, embers, towerFrames } from './damage.ts'
 import { chargeBadgeOverhang, chargeSourceBadgeOffset, clearChargeSourceBadge, clearGuardBar, guardBarOffset, type HealthOverlay } from './guard-health.ts'
@@ -49,10 +49,6 @@ const revealMs = 200
 // Uploading a whole sheet at once drops frames.
 const stripRows = 256
 const buildingBarTicks = Math.round(2500 / stepMs)
-
-function direction(angle: number) {
-  return (Math.round(angle * directions / (2 * Math.PI)) + directions) % directions
-}
 
 // A visible sprite can have its feet outside the viewport. Keep those rows distinct.
 const depthMargin = 144
@@ -810,7 +806,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     for (let i = 0; i < guards.length; i++) {
       const current = guards[i]
       if (current.hp === 0) continue
-      const prev = sameSession && current.attackTick < 0 && current.spawnedAt === old.guards[i].spawnedAt
+      const prev = sameSession && current.attackTick < 0 && current.spawnedAt === old.guards[i]?.spawnedAt
         ? old.guards[i] : current
       const defender = defenders[i]
       defender.charged = false

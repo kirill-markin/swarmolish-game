@@ -1,6 +1,6 @@
-const settle = 18
-const cycle = 300
-const jitter = 60
+const settle = 8
+const cycle = 100
+const jitter = 26
 const duration = 15
 
 function mix(value: number): number {

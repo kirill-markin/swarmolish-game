@@ -260,7 +260,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
   if (!race) invalid('defending faction')
   const area = { width: integer(w, tile, 1536, 'width'), height: integer(h, tile, 1536, 'height') }
   if (area.width % tile || area.height % tile) invalid('grid dimensions')
-  const buildings = Array.from(list(keeps, 1, 32, 'strongholds'), value => {
+  const buildings = Array.from(list(keeps, number === 1 && arena.col === 0 && arena.row === 0 ? 0 : 1, 32, 'strongholds'), value => {
     const { site, spec } = readSite(value, race, area)
     if (!('durability' in spec)) invalid('stronghold role')
     return site
@@ -293,5 +293,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
   if (retired.size) {
     throw new UnavailableBattleArena(`The saved battlefield needs compatible ${race} defenders for retired IDs ${[...retired].join(', ')}.`)
   }
+  if (!buildings.length && (!guards.length || towers.length || race !== 'humans'
+    || guards.some(({ creature }) => !('id' in creature) || creature.id !== unitCatalogs.humans.opening.starter))) invalid('opening defenders')
   return { ...level, guards, reserveTicks }
 }

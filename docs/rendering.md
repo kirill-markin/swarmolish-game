@@ -1,7 +1,7 @@
 # Rendering
 
 - Follow the [visual style guide](visual-style.md). Bake the directional run, idle and attack poses in 16 directions, with a separate death sequence. Vary stride phases and time attack frames to match hits.
-- Give each unit type two [idle gestures](../src/rendering/idle.ts). Keep the feet planted and vary the timing by ground position so a crowd can wait without moving in unison. Movement and combat interrupt the gesture immediately.
+- Give each unit type two [idle gestures](../src/rendering/idle.ts). Between [short walks](simulation.md#horde-movement), keep the feet planted and vary gesture timing by ground position. Movement and combat interrupt the gesture immediately.
 - [`npm run sprites`](../scripts/sprites.ts) paints the sprite sheets, and `npm run dev` and `npm run build` start with it. The capital uses a cut-down scenery sheet and a starter sheet with the chosen Peasant or Imp. Later battles load scenery and unit sheets independently.
 - Pack frames into texture atlases. Draw visible units in batches with WebGL 2 instancing.
 - **Lower on the screen means closer to the camera.** At every overlap, draw the object with the lower ground contact in front, regardless of type or creation order. Compare feet, trunk roots and building bases, even off screen. A tree inside the northern edge must cover the forest behind it.

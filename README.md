@@ -8,25 +8,25 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 [![Cinderblades and Ashbows battle winged guards at the gates of West Silverridge.](docs/screenshots/castle-siege.png)](https://swarmolish.vercel.app/)
 
-## Try a circle around the first hut
+## Draw your first army
 
-Start as **Demons** with the **Imp** brush ready. Draw a loop around the hut with your mouse or finger and watch your troops close in from every side. Hold still on a clear patch to keep sending troops as space opens. Prefer **Humans**? Switch in the gear menu before your first upgrade purchase.
+Start as **Demons** with the **Imp** brush ready. Drag across the clearing with your mouse or finger. Draw at least 40 soldiers in one or more lines and watch them spread out. Hold still on a clear patch to keep sending troops as space opens. Prefer **Humans**? Switch in the gear menu before your first upgrade purchase.
 
 Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every guard** to claim a settlement automatically. If your army falls, keep drawing. Open the gear menu to check the remaining defenses.
 
 ## Expand your kingdom
 
-The tutorial starts at the capital. Draw a line and keep adding troops. When combat pauses, select the glowing **Eraser** and drag over a soldier. Pick a unit again to finish capturing the hut, then zoom and move the map. Buy an upgrade to resume drawing and switch to another unit. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
+Select the glowing **Eraser** and erase 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital, then zoom all the way out and move the map. Buy an upgrade to resume drawing and switch to another unit. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw.
 
 ![Roads lead from West Silverridge in the grasslands to the demon settlements of Emberridge and Fangfall.](docs/screenshots/settlements.png)
 
-Zoom all the way out to see the whole world. When the brushes disappear, damage and movement pause. Troops keep animating. Soldiers with no nearby targets stand still and vanish in sparks when you zoom out. Zoom back in to resume the fight.
+Zoom all the way out to see the whole world. When the brushes disappear, damage and movement pause. Troops keep animating. Soldiers without nearby targets wander close to their positions and vanish in sparks when you zoom out. Zoom back in to resume the fight.
 
 ![The full world map shows mountain ranges, grasslands and volcanic regions across a continent and its islands.](docs/screenshots/world-map.png)
 
-The capital hut gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit and press **Buy**. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
+The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit and press **Buy**. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
 
 ## How to crack a fortress
 

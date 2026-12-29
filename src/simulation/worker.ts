@@ -20,6 +20,7 @@ let stroke: ReturnType<typeof createStroke> | undefined
 const buffers: ArrayBuffer[] = []
 let pending = 0
 let initial: GameSnapshot | undefined
+let joined: number[] | undefined
 let dirty = false
 let paused = false
 let pause: Extract<GameCommand, { type: 'pause' }> | undefined
@@ -42,6 +43,8 @@ function flush(): void {
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
   if (region || site !== undefined) snapshot.summonTick = summons.tick
   region?.frame(snapshot, buffers, transfer)
+  snapshot.joined = joined
+  joined = undefined
   if (summons.changes.size) snapshot.changes = summons.changes
   postMessage(snapshot, { transfer })
   summons.changes.clear()
@@ -130,6 +133,11 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         if (battle !== horde && !region?.active.some(d => d.id === id)) battle.clearErasures()
         if (!region && battle.cleared) encounters.delete(id)
       }
+      dirty = true
+      flush()
+      break
+    case 'join':
+      joined = paused || !region ? [] : region.join(data.troops)
       dirty = true
       flush()
       break

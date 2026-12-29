@@ -60,6 +60,6 @@ export function sketch(level: Level): OffscreenCanvas {
       ctx.fill()
     }
   }
-  fadeEdges(ctx, level.biome)
+  if (!terrain?.world) fadeEdges(ctx, level.biome)
   return canvas
 }

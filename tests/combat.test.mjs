@@ -504,3 +504,47 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.deepEqual(both.captures, [a.id, b.id])
   assert.equal((await tick()).captures, undefined)
 })
+
+test('idle survivors and open-country troops join a newly loaded battle only within pursuit range', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const catalog = unitCatalogs.demons, slot = catalog.opening.starter
+  const home = { id: 1, x: 0, y: 0 }, town = { id: 2, x: 1152, y: 0 }
+  const input = resolveBattleInput({ ...hutBattle(), width: 3600, height: 3600, terrain: undefined,
+    playerRace: catalog.race, roster: [slot], roaming: true }, catalog, [slot])
+  const entry = (site, maxHp) => ({ id: site.id, captured: false,
+    level: { ...input, buildings: [{ ...input.buildings[0], maxHp }] } })
+  async function frame(command) {
+    worker.postMessage(command)
+    const result = await next()
+    const copy = structuredClone(result)
+    recycle(result)
+    return copy
+  }
+  worker.postMessage({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  const region = { type: 'region', sessionId: 1, sites: [home], add: [entry(home, 1)] }
+  await frame(region)
+  const point = { x: 50, y: 0 }
+  await frame({ type: 'down', ...point })
+  worker.postMessage({ type: 'up', ...point })
+  const tick = () => frame({ type: 'tick' })
+  let idle = await tick()
+  while (!idle.captures && idle.tick < 80) idle = await tick()
+  assert.deepEqual(idle.captures, [home.id])
+  assert.equal(idle.count, 1)
+  const edge = town.x - input.sites[0].radius - 1200
+  const group = { type: 'join', troops: [edge - 1, edge + 1, 120, 140, 140].map((x, id) => ({ x, y: 0, slot, id })) }
+  assert.deepEqual((await frame(group)).joined, [])
+  await frame({ ...region, sites: [home, town], add: [entry(town, 2000)] })
+  const joined = await frame(group)
+  assert.deepEqual(joined.joined, [1, 2, 3])
+  assert.deepEqual(joined.changes, new Map([['army', 3]]))
+  assert.equal(joined.checkpoint, town.id)
+  const transfer = await tick()
+  assert.equal(transfer.count, 0)
+  const before = transfer.neighbors[0].frame
+  assert.equal(before.count, 4)
+  assert.equal(transfer.joined, undefined)
+  const after = (await tick()).neighbors[0].frame
+  for (let i = 0; i < after.count; i++) assert.ok(after.data[i * stride] > before.data[i * stride])
+})

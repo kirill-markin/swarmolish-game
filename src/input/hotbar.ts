@@ -29,7 +29,6 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
   const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
   const list = picker.querySelector<HTMLElement>('#army-list')!
   const pickerStatus = picker.querySelector<HTMLElement>('#army-status')!
-  const closePicker = picker.querySelector<HTMLButtonElement>('#close-army')!
   let pickerButtons: ReadonlyMap<UnitSlot, HTMLButtonElement> | undefined
   const slots = new Array<Tool | undefined>(digits.length).fill(undefined)
   slots[0] = 'eraser'
@@ -57,10 +56,9 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
       button.setPointerCapture(e.pointerId)
       drag = { id: e.pointerId, from: index, x: e.clientX, y: e.clientY, icon: button.lastElementChild! }
     }
-    button.oncontextmenu = e => {
+    button.oncontextmenu = () => {
       const tool = slots[index]
       if (tool === undefined || bar.inert) return
-      e.preventDefault()
       if (drag) moved = true
       cancel()
       inspect(tool)
@@ -134,7 +132,6 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     if (tool !== undefined) info.ariaLabel = `Inspect ${describe(tool).name}`
     const index = tool === undefined ? selected : slots.indexOf(tool)
     buttons.forEach((button, i) => button.ariaPressed = String(i === index))
-    if (index >= 0 && strip.contains(document.activeElement)) buttons[index].focus({ preventScroll: true })
     update(frame)
     select(tool)
   }
@@ -178,7 +175,7 @@ export function bindHotbar(select: (tool: Tool | undefined) => void, stop: () =>
     }
     update(frame)
     const active = activeTool()
-    if (document.activeElement === closePicker && active !== undefined && active !== 'eraser') pickerButtons.get(active)?.focus()
+    if (active !== undefined && active !== 'eraser') pickerButtons.get(active)?.scrollIntoView({ block: 'nearest' })
   }
 
   function chooseRecruit(tool: UnitSlot) {

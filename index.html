@@ -120,7 +120,7 @@
         <button id="close-handbook" class="panel dialog-close" aria-label="Close handbook" autofocus>×</button>
       </div>
       <p id="handbook-status" role="status"></p>
-      <div id="handbook-entry" role="region" aria-label="Entry details" tabindex="0"></div>
+      <div id="handbook-entry" role="region" aria-label="Entry details"></div>
     </dialog>
     <div id="hint" class="panel" hidden>
       <div id="demo" aria-hidden="true">
@@ -135,6 +135,12 @@
     </div>
     <section id="campaign" aria-label="World map" hidden></section>
     <script>
+      document.addEventListener('contextmenu', event => event.preventDefault(), true)
+      document.addEventListener('keydown', event => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return
+        if (event.key === 'Tab') event.preventDefault()
+        if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
+      })
       const settings = document.querySelector('#menu')
       document.querySelector('#gear').onclick = () => settings.showModal()
       if (nextScreen !== 'map') {

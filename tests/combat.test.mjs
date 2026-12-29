@@ -328,6 +328,14 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   worker.postMessage({ type: 'select', tool: humans.opening.frontline })
   const reinforced = await frame({ type: 'down', x: -1100, y: 0 })
   assert.equal(reinforced.count, switched.count + 1)
+
+  const wonElsewhere = await frame({ type: 'settle', site: 34 })
+  assert.deepEqual(wonElsewhere.hp, reinforced.hp)
+  const restarted = await frame({ ...load, type: 'restart', sessionId: 5 })
+  assert.deepEqual(restarted.hp, opening.hp)
+  assert.equal(restarted.count, 0)
+  assert.equal(restarted.changes.get('army'), -reinforced.count)
+  assert.ok(isVictory(await frame({ ...load, site: 34, sessionId: 6 })))
 })
 
 function openingRaid() {

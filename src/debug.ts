@@ -1,6 +1,7 @@
-import { biomeFor, climateBands } from './content/biomes.ts'
+import { biomeFor } from './content/biomes.ts'
 import { races } from './content/races.ts'
-import type { Level } from './world.ts'
+import type { Location } from './generation/campaign-base.ts'
+import type { Point } from './world.ts'
 import './debug.css'
 
 function bindDrag(panel: HTMLElement, handle: HTMLElement) {
@@ -37,22 +38,52 @@ function bindDrag(panel: HTMLElement, handle: HTMLElement) {
   new ResizeObserver(fit).observe(panel)
 }
 
-type DebugActions = {
-  getLevel: () => Level
-  jump: (number: number) => void
-  replay: () => void
-  regenerate: () => void
-  change: (setting: Pick<Level, 'race' | 'biome'>) => void
-  win: () => void
-  lose: () => void
+export type DebugActions = {
+  owned: ReadonlyMap<number, Location>
+  points: () => number
+  jump: (site: Location) => void
+  close: () => void
+  restart: (site: Location) => void
+  win: (site: Location) => void
   adjustPoints: (delta: number) => void
 }
 
-export type DebugWindow = ReturnType<typeof bindDebug>
+type DebugOptions = DebugActions & {
+  sites: () => readonly Location[] | undefined
+  center: () => Point
+  worldSeed: number
+}
 
-export function bindDebug(visible: boolean, {
-  getLevel, jump, replay, regenerate, change, win, lose, adjustPoints,
-}: DebugActions) {
+export function bindDebug(options: DebugOptions) {
+  const development = import.meta.env.DEV && import.meta.env.VITE_DEBUG !== 'false'
+  let panel = development ? createWindow(true, options) : undefined
+  window.addEventListener('keydown', e => {
+    if (e.repeat || e.metaKey || document.querySelector('dialog[open]')) return
+    const secret = e.code === 'KeyD' && e.ctrlKey && e.altKey && e.shiftKey
+    const backtick = development && e.code === 'Backquote' && !e.ctrlKey && !e.altKey
+    if (!secret && !backtick) return
+    e.preventDefault()
+    panel ??= createWindow(false, options)
+    panel.toggle(secret)
+  })
+  return () => panel?.refresh()
+}
+
+function nearest(sites: readonly Location[], center: Point) {
+  let closest = sites[0], distance = Infinity
+  for (const site of sites) {
+    const d = (site.x - center.x) ** 2 + (site.y - center.y) ** 2
+    if (d < distance) {
+      closest = site
+      distance = d
+    }
+  }
+  return closest
+}
+
+function createWindow(visible: boolean, {
+  owned, points, jump, restart, win, adjustPoints, close: onClose, sites, center, worldSeed,
+}: DebugOptions) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
   panel.className = 'panel'
@@ -72,10 +103,13 @@ export function bindDebug(visible: boolean, {
       <button id="debug-close" aria-label="Close debug window">×</button>
     </div>
     <div id="debug-controls">
-      <div id="debug-battle">
+      <div id="debug-loading">Preparing world…</div>
+      <div id="debug-battle" hidden>
+        <strong id="debug-name"></strong>
+        <div id="debug-details"></div>
         <div class="debug-actions debug-outcome">
           <button id="debug-win">Force win</button>
-          <button id="debug-lose">Force loss</button>
+          <button id="debug-replay">Restart</button>
         </div>
         <form id="debug-jump">
           <label for="debug-number">Difficulty</label>
@@ -85,22 +119,14 @@ export function bindDebug(visible: boolean, {
         <div class="debug-steps">
           ${[-10, -5, -1, 1, 5, 10].map(n => `<button data-step="${n}">${n > 0 ? '+' : '−'}${Math.abs(n)}</button>`).join('')}
         </div>
-        <div class="debug-actions debug-setting">
-          <button id="debug-race" title="Switch defenders and restart this battle"><small>Defenders</small><span></span></button>
-          <button id="debug-biome" title="Switch terrain and restart this battle"><small>Land</small><span></span></button>
-        </div>
-        <div class="debug-actions">
-          <button id="debug-replay">Replay</button>
-          <button id="debug-regenerate">Regenerate</button>
-        </div>
         <div class="debug-seed">
-          <small>Seed</small>
+          <small>World seed</small>
           <output id="debug-seed"></output>
           <button id="debug-copy">Copy</button>
         </div>
       </div>
       <div class="debug-points">
-        <div class="debug-balance">Upgrade points <output id="debug-points" aria-label="Unspent upgrade points">0</output></div>
+        <div class="debug-balance">Upgrade points <output id="debug-points" aria-label="Unspent upgrade points"></output></div>
         <div class="debug-actions">
           ${[-5, -1, 1, 5].map(n => {
             const count = Math.abs(n)
@@ -124,85 +150,104 @@ export function bindDebug(visible: boolean, {
   }
   setCollapsed(matchMedia('(max-width: 600px), (max-height: 480px)').matches)
   toggle.onclick = () => setCollapsed(!controls.hidden)
-  close.onclick = () => { panel.hidden = true }
-  function toggleWindow() {
-    panel.hidden = !panel.hidden
+  function hide() {
+    target = undefined
+    panel.hidden = true
+    onClose()
   }
-  function toggleExpanded() {
-    toggleWindow()
-    if (panel.hidden) return
-    setCollapsed(false)
-    close.focus({ preventScroll: true })
+  close.onclick = hide
+  function toggleWindow(expand: boolean) {
+    if (!panel.hidden) return hide()
+    panel.hidden = false
+    if (expand) {
+      setCollapsed(false)
+      close.focus({ preventScroll: true })
+    }
+    refresh()
   }
 
-  panel.querySelector<HTMLButtonElement>('#debug-win')!.onclick = win
-  panel.querySelector<HTMLButtonElement>('#debug-lose')!.onclick = lose
+  const loading = panel.querySelector<HTMLElement>('#debug-loading')!
+  const name = panel.querySelector<HTMLElement>('#debug-name')!
+  const details = panel.querySelector<HTMLElement>('#debug-details')!
+  const victory = panel.querySelector<HTMLButtonElement>('#debug-win')!
+  const replay = panel.querySelector<HTMLButtonElement>('#debug-replay')!
+  let target: Location | undefined
+  victory.onclick = () => {
+    if (target && !owned.has(target.id)) win(target)
+  }
+  replay.onclick = () => {
+    if (!target || owned.has(target.id)) return
+    jump(target)
+    restart(target)
+  }
   const balance = panel.querySelector<HTMLOutputElement>('#debug-points')!
   const pointButtons = panel.querySelectorAll<HTMLButtonElement>('[data-points]')
   for (const button of pointButtons) button.onclick = () => adjustPoints(Number(button.dataset.points))
 
   const input = panel.querySelector<HTMLInputElement>('#debug-number')!
+  const steps = panel.querySelectorAll<HTMLButtonElement>('[data-step]')
+  let maximum = 0
+  function go(number: number) {
+    const matches = sites()!.filter(site => site.difficulty === number)
+    const open = matches.filter(site => !owned.has(site.id))
+    const destination = nearest(open.length ? open : matches, center())
+    input.value = String(destination.difficulty)
+    jump(destination)
+  }
   input.onfocus = () => input.select()
   input.oninput = () => {
     const n = Number(input.value)
-    input.setCustomValidity(Number.isSafeInteger(n) && n >= 1 ? '' : 'Enter a positive whole difficulty up to ' + Number.MAX_SAFE_INTEGER)
+    input.setCustomValidity(Number.isInteger(n) && n >= 1 && n <= maximum ? '' : 'Enter a difficulty from 1 to ' + maximum)
   }
   panel.querySelector<HTMLFormElement>('#debug-jump')!.onsubmit = e => {
     e.preventDefault()
-    jump(Number(input.value))
+    go(Number(input.value))
     input.blur()
   }
-
-  const steps = panel.querySelectorAll<HTMLButtonElement>('[data-step]')
-  for (const button of steps) button.onclick = () => jump(getLevel().number + Number(button.dataset.step))
-  panel.querySelector('#debug-replay')!.addEventListener('click', replay)
-  panel.querySelector('#debug-regenerate')!.addEventListener('click', regenerate)
-
-  const race = panel.querySelector<HTMLButtonElement>('#debug-race')!
-  const biome = panel.querySelector<HTMLButtonElement>('#debug-biome')!
-  race.onclick = () => {
-    const level = getLevel()
-    change({ race: level.race === 'humans' ? 'demons' : 'humans', biome: level.biome })
-  }
-  biome.onclick = () => {
-    const level = getLevel()
-    const bands = climateBands()
-    const next = bands[(bands.findIndex(profile => profile.id === level.biome) + 1) % bands.length]
-    change({ race: level.race, biome: next.id })
-  }
+  for (const button of steps) button.onclick = () => go(target!.difficulty + Number(button.dataset.step))
 
   const seed = panel.querySelector<HTMLOutputElement>('#debug-seed')!
+  seed.value = String(worldSeed)
   const copy = panel.querySelector<HTMLButtonElement>('#debug-copy')!
   copy.onclick = async () => {
-    const value = seed.value
     try {
-      await navigator.clipboard.writeText(value)
-      if (value === seed.value) copy.textContent = 'Copied'
+      await navigator.clipboard.writeText(seed.value)
+      copy.textContent = 'Copied'
     } catch (error) {
-      console.error('Cannot copy the battle seed', error)
-      if (value === seed.value) copy.textContent = 'Copy failed'
+      console.error('Cannot copy the world seed', error)
+      copy.textContent = 'Copy failed'
     }
   }
 
-  function showBattle(level: Level | undefined) {
-    battle.hidden = !level
-    if (!level) return
-    race.querySelector('span')!.textContent = races[level.race].name
-    biome.querySelector('span')!.textContent = biomeFor(level.biome).name
-    input.value = String(level.number)
+  function refresh() {
+    if (panel.hidden) return
+    const count = points()
+    if (balance.value !== String(count)) {
+      balance.value = String(count)
+      for (const button of pointButtons) button.disabled = Number(button.dataset.points) < 0 && !count
+    }
+    const all = sites()
+    if (!all) return
+    if (!maximum) {
+      maximum = Math.max(...all.map(site => site.difficulty))
+      input.title = 'Difficulty 1–' + maximum
+      loading.hidden = true
+      battle.hidden = false
+    }
+    const next = nearest(all, center())
+    const captured = owned.has(next.id)
+    if (target === next && victory.disabled === captured) return
+    target = next
+    name.textContent = next.name + (captured ? ' · Captured' : '')
+    details.textContent = [next.id ? next.kind : 'Clearing', races[next.race].name, biomeFor(next.biome).name].join(' · ')
+    victory.disabled = replay.disabled = captured
+    input.value = String(next.difficulty)
     input.setCustomValidity('')
     for (const button of steps) {
-      const target = level.number + Number(button.dataset.step)
-      button.disabled = target < 1 || !Number.isSafeInteger(target)
+      const n = next.difficulty + Number(button.dataset.step)
+      button.disabled = n < 1 || n > maximum
     }
-    seed.value = String(level.seed)
-    copy.textContent = 'Copy'
   }
-
-  function showPoints(count: number) {
-    balance.value = String(count)
-    for (const button of pointButtons) button.disabled = Number(button.dataset.points) < 0 && !count
-  }
-  showPoints(0)
-  return { showBattle, showPoints, toggleWindow, toggleExpanded }
+  refresh()
+  return { refresh, toggle: toggleWindow }
 }

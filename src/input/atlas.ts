@@ -375,7 +375,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   closer.onclick = () => zoom(1.25, center)
   farther.onclick = () => zoom(.8, center)
   window.addEventListener('keydown', e => {
-    if (paused() || e.ctrlKey || e.metaKey || e.altKey) return
+    if (paused() || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return
     const key = e.code
     if (['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(key)) {
       if (!controls.pan) return

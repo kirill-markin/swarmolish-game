@@ -16,7 +16,6 @@ function retryChunkUrl(entry, name, marker) {
 }
 
 export default defineConfig({
-  plugins: [retryChunkUrl('/index.html', 'level', '__SWARMOLISH_LEVEL_CHUNK__')],
   build: {
     rolldownOptions: {
       output: {

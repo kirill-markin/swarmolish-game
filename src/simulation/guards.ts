@@ -1,4 +1,5 @@
 import { keepOverhang, projection, radius, productionDoor } from '../world-core.ts'
+import { marchAngle } from '../facing.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { createGrid } from './grid.ts'
@@ -28,6 +29,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const mixedPowers = new Map<number, PowerCycle>()
   const patrolEnds = new Uint8Array(guards.length)
   const restUntil = new Int32Array(guards.length)
+  const marchFacing = new Float64Array(guards.length).fill(NaN)
   const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
   const reserves = new Map<number, { index: number, door: Point }>()
   const duration = level.guards.map(() => 0)
@@ -88,6 +90,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       // The horde holds a reference to this slot in its list of objectives.
       Object.assign(g, guardState(home, tick), door)
       restUntil[index] = 0
+      marchFacing[index] = NaN
       delete g.airborne
       locked[index] = noTarget
       backing[index] = 0
@@ -120,7 +123,18 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     })
   }
 
-  return { guards, locked, backing, landings, mixedPowers, patrolEnds, restUntil, maxRecoveryBonus, enterClearing, deploy, fallen, training }
+  function snapshot(): GuardSnapshot[] {
+    return guards.map((g, index) => {
+      if (g.attackTick >= 0) {
+        const powerIndex = mixedPowers.get(index)?.index
+        return powerIndex ? { ...g, powerIndex } : { ...g }
+      }
+      const facing = marchFacing[index]
+      return { ...g, facing: Number.isNaN(facing) ? g.facing : facing }
+    })
+  }
+
+  return { guards, locked, backing, landings, mixedPowers, patrolEnds, restUntil, marchFacing, maxRecoveryBonus, enterClearing, deploy, fallen, training, snapshot }
 }
 
 export type AllyFilter = (x: number, y: number, size: number, hurt: boolean) => boolean
@@ -312,6 +326,7 @@ export function advanceGuards(
   for (let k = 0; k < guards.length; k++) {
     const g = guards[k]
     if (!g.hp) continue
+    if (g.attackTick >= 0) state.marchFacing[k] = NaN
     const home = level.guards[k]
     const legacy = !('id' in home.creature)
     const { body, behavior, appearance, movement, powers } = specs[k]
@@ -392,6 +407,7 @@ export function advanceGuards(
         continue
       }
       g.facing = Math.atan2(walk.y - g.y, walk.x - g.x)
+      state.marchFacing[k] = NaN
       g.runPhase = (Math.max(phase, 0) + next.length) % 12
       g.idleTicks = 0
       g.x = next.x
@@ -471,7 +487,10 @@ export function advanceGuards(
     const direction = retreat && !routedRetreat ? -1 : 1
     if (attacksInAir && goal && power.shape === 'arrow') step = Math.abs(boundFlightBowStep(power, gap, power.trigger, step * direction))
     const dx = tx * (step / distance) * direction, dy = ty * (step / distance) * direction
-    if (retreat) g.facing = Math.atan2(goal!.y - g.y, goal!.x - g.x)
+    if (retreat) {
+      state.marchFacing[k] = NaN
+      g.facing = Math.atan2(goal!.y - g.y, goal!.x - g.x)
+    }
     for (const [cos, sin] of coincidentRetreat ? coincidentRetreatTurns : turns) {
       let x = g.x + dx * cos - dy * sin
       let y = g.y + dy * cos + dx * sin
@@ -491,7 +510,10 @@ export function advanceGuards(
       if (grid.blocker(units, x, y, -1, body.radius, above ? 'air' : undefined) >= 0
         || !(flying && !above && g.airborne ? freeGround(x, y) : clear(x, y, body.radius, g, layer))) continue
       if (coincidentRetreat) g.facing = Math.atan2(g.y - y, g.x - x)
-      else if (!retreat) g.facing = Math.atan2(y - g.y, x - g.x)
+      else if (!retreat) {
+        state.marchFacing[k] = marchAngle(state.marchFacing[k], dx, dy)
+        g.facing = Math.atan2(y - g.y, x - g.x)
+      }
       g.idleTicks = 0
       g.runPhase = (Math.max(phase, 0) + step) % 12
       if (flying) {

@@ -1,5 +1,6 @@
 import { addCount, type Counts, type Stat } from '../kingdom-stats.ts'
 import type { Spell } from '../progression.ts'
+import { marchAngle } from '../facing.ts'
 import { baseDamage, canAttack, cooldown, duration, faction, siteTactics, lastBlast as blastSpec, soldierRadius } from '../content/battle-rules.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -143,6 +144,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let units = new Float32Array(256 * stride)
   let targets = new Int32Array(units.length / stride)
   let movement = new Int8Array(targets.length)
+  let marchFacing = new Float32Array(targets.length)
   const mixedPowers = new Map<number, PowerCycle>()
   let health = new Float32Array(targets.length)
   let shields = new Uint8Array(targets.length)
@@ -489,6 +491,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const nextMovement = new Int8Array(next.length)
       nextMovement.set(movement)
       movement = nextMovement
+      const nextFacing = new Float32Array(next.length)
+      nextFacing.set(marchFacing)
+      marchFacing = nextFacing
       const nextHealth = new Float32Array(next.length)
       nextHealth.set(health)
       health = nextHealth
@@ -500,6 +505,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (combatRole(spec) === role.pavise) playerPavises++
     units[i + 5] = slot
     movement[count] = 0
+    marchFacing[count] = NaN
     health[count] = spec.body.maxHp
     troopIds[count] = count + rosterRevision + 1
     shields[count] = bonuses.shieldWall && level.infantryLine.has(slot) ? 1 : 0
@@ -707,6 +713,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       units.copyWithin(i, last, last + stride)
       targets[index] = targets[count]
       movement[index] = movement[count]
+      marchFacing[index] = marchFacing[count]
       health[index] = health[count]
       troopIds[index] = troopIds[count]
       shields[index] = shields[count]
@@ -1363,6 +1370,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const neighbor = grid.blocker(units, nx, ny, i, size + 4)
     if (neighbor >= 0 && dx * (units[neighbor] - x) + dy * (units[neighbor + 1] - y) > 0) return false
     grid.move(units, i, nx, ny)
+    marchFacing[i / stride] = NaN
     units[i + 2] = Math.atan2(dy, dx)
     units[i + 3] = (Math.max(0, units[i + 3]) + step.length) % 12
     return true
@@ -1429,6 +1437,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const y = units[i + 1]
       const index = i / stride
       const previousSwing = units[i + 4]
+      if (previousSwing !== -1) marchFacing[index] = NaN
       if (previousSwing < -1) {
         if (tick + units[i + 4] + 1 < crossingTicks(units[i + 3])) continue
         units[i + 4] = -1
@@ -1535,6 +1544,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const legacyMelee = !mixed && !level.playerRace && spec.id === troop.infantry && attack.shape === 'single'
       if (goal && (!inFlight || attacksInAir) && !backing && gap <= range && (wall || legacyMelee || (attacksInAir && inFlight) || (attack.shape === 'arrow' && targetAirborne(target)) || visible(goal, x, y))) {
         movement[index] = 0
+        marchFacing[index] = NaN
         units[i + 2] = Math.atan2(ty, tx)
         if (mixed || (attack.shape === 'heal' && units[i + 4] < 0 && !wounded(target))) {
           if (units[i + 3] >= 0) units[i + 3] = -tick
@@ -1625,7 +1635,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (attacksInAir && goal && attack.shape === 'arrow') speed = boundFlightBowStep(attack, gap, range, speed)
       const dx = (turn ? ty * turn : tx) * speed / distance
       const dy = (turn ? -tx * turn : ty) * speed / distance
-      if (backing) units[i + 2] = Math.atan2(goal!.y - y, goal!.x - x)
+      if (backing) {
+        marchFacing[index] = NaN
+        units[i + 2] = Math.atan2(goal!.y - y, goal!.x - x)
+      }
       const checkPass = check && !flying && (attack.shape === 'single'
         || (attack.shape === 'arrow' && gap > range && gap < range + 2 * radius + speed))
       const side = turn || (index % 2 ? 1 : -1)
@@ -1676,7 +1689,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         }
         grid.move(units, i, nx, ny)
         if (coincidentRetreat) units[i + 2] = Math.atan2(y - ny, x - nx)
-        else if (!backing) units[i + 2] = Math.atan2(ny - y, nx - x)
+        else if (!backing) {
+          marchFacing[index] = marchAngle(marchFacing[index], dx, dy)
+          units[i + 2] = Math.atan2(ny - y, nx - x)
+        }
         units[i + 3] = (Math.max(0, units[i + 3]) + (backing ? 12 - Math.abs(speed) : speed)) % 12
         break
       }
@@ -1707,6 +1723,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const data = new Float32Array(storage, 0, units.length)
     const identities = new Int32Array(storage, units.byteLength, troopIds.length)
     data.set(units)
+    for (let k = 0; k < count; k++) {
+      const i = k * stride
+      if (data[i + 4] === -1 && !Number.isNaN(marchFacing[k])) data[i + 2] = marchFacing[k]
+    }
     identities.set(troopIds)
     let playerPowerIndices: Partial<Record<number, number>> | undefined
     for (const [i, cycle] of mixedPowers) {
@@ -1720,10 +1740,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: guardState?.training(tick) ?? [], bolts: archery?.bolts.slice() ?? [], shells: battery?.shells.slice() ?? [], arrows: powers.snapshot(),
       unitSpecs: level.unitSpecs, airborne: [...airborne], unitHeals: unitHeals.slice(),
       siteEffects: tactics?.snapshot(tick, guards),
-      damage: damageEvents.slice(), deflections: deflections.slice(), effects: effects.slice(), erasures: erasures.slice(), guards: guards.map((g, index) => {
-        const powerIndex = guardState?.mixedPowers.get(index)?.index
-        return powerIndex && g.attackTick >= 0 ? { ...g, powerIndex } : { ...g }
-      }),
+      damage: damageEvents.slice(), deflections: deflections.slice(), effects: effects.slice(), erasures: erasures.slice(), guards: guardState?.snapshot() ?? [],
       deaths: deaths.slice(0, deathLength), deathUnits: deathUnits.slice(0, deathLength / deathStride),
       deathPoses: deathPoses.slice(0, deathLength / deathStride * deathPoseStride), casualties, rosterRevision,
     }

@@ -170,7 +170,9 @@ export function showTree(
       render()
       close.focus()
     }
-    prompt.textContent = army.complete ? 'All upgrades mastered' : ''
+    prompt.textContent = army.complete ? 'All upgrades mastered'
+      : !training.classList.contains('teaching') ? ''
+      : cost ? 'Press Buy to confirm your choice.' : 'Choose a highlighted upgrade, then press Buy.'
     details.replaceChildren()
     if (factionLocked) {
       factions.textContent = races[faction].name

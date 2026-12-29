@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { campaignCodec, catalogVersion, createCampaignCodec, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
-import { onboardingControls, restoreOnboardings, saveOnboardings } from '../src/onboarding.ts'
+import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings } from '../src/onboarding.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
 import { defineUnitCatalogs, unit, unitCatalogs } from '../src/content/units.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
@@ -157,28 +157,35 @@ test('retiring a first recruit preserves the expedition path and never pays twic
   assert.throws(() => campaignCodec.decode(canonical), UnsupportedCampaignSave)
 })
 
-test('onboarding unlocks controls in order and a stationary capture leaves drawing possible without spawning', () => {
+test('onboarding unlocks controls in order and capture limits attacks until the first purchase', () => {
   const start = restoreOnboardings(freshCampaign(42, false))
   const locked = { zoom: false, pan: false, upgrade: false, switch: false }
-  assert.deepEqual(onboardingControls(start, 0, 0, true), { step: 'draw', ...locked, spawn: true })
-  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, false), { step: 'capture', ...locked, spawn: true })
-  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, true), { step: 'erase', ...locked, spawn: true })
+  assert.deepEqual(onboardingControls(start, 0, 0, true), { step: 'draw', ...locked, attack: true })
+  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, false), { step: 'capture', ...locked, attack: true })
+  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0, true), { step: 'erase', ...locked, attack: true })
   const held = { ...opening, owned: [capital], lastVictory: capital, battle: null, points: 2,
     ...saveOnboardings({ ...start, capture: false }) }
   const afterHold = restoreOnboardings(reopen(held, campaignCodec).campaign)
-  assert.deepEqual(onboardingControls(afterHold, 1, 2, false), { step: 'draw', ...locked, spawn: false })
+  assert.deepEqual(onboardingControls(afterHold, 1, 2, false), { step: 'draw', ...locked, attack: false })
   const zoom = { ...afterHold, draw: false }
-  assert.deepEqual(onboardingControls(zoom, 1, 2, false), { step: 'zoom', ...locked, zoom: true, spawn: false })
-  assert.deepEqual(onboardingControls(zoom, 1, 2, true), { step: 'zoom', ...locked, zoom: true, spawn: false })
+  assert.deepEqual(onboardingControls(zoom, 1, 2, false), { step: 'zoom', ...locked, zoom: true, attack: false })
+  assert.deepEqual(onboardingControls(zoom, 1, 2, true), { step: 'zoom', ...locked, zoom: true, attack: false })
+  const home = { id: 0, x: 0, y: 0 }
+  const neighbor = { id: 1, x: -1152, y: 48 }
+  const owned = new Map([[home.id, home]])
+  const sites = [home, neighbor]
+  assert.equal(nearEnemy({ x: -150, y: 90 }, sites, owned), false)
+  assert.equal(nearEnemy({ x: 1600, y: 800 }, sites, owned), false)
+  assert.equal(nearEnemy({ x: -1050, y: 160 }, sites, owned), true)
   const pan = { ...zoom, zoom: false }
-  assert.deepEqual(onboardingControls(pan, 1, 2, false), { step: 'pan', ...locked, zoom: true, pan: true, spawn: false })
+  assert.deepEqual(onboardingControls(pan, 1, 2, false), { step: 'pan', ...locked, zoom: true, pan: true, attack: false })
   const upgrade = { ...pan, pan: false }
   assert.deepEqual(onboardingControls(upgrade, 1, 2, false),
-    { step: 'upgrade', zoom: true, pan: true, upgrade: true, switch: false, spawn: false })
+    { step: 'upgrade', zoom: true, pan: true, upgrade: true, switch: false, attack: false })
   const replay = onboardingControls({ ...upgrade, capture: true }, 1, 2, false)
   assert.equal(replay.step, 'upgrade')
-  assert.equal(replay.spawn, false)
-  const unlocked = { zoom: true, pan: true, upgrade: true, switch: true, spawn: true }
+  assert.equal(replay.attack, false)
+  const unlocked = { zoom: true, pan: true, upgrade: true, switch: true, attack: true }
   assert.deepEqual(onboardingControls({ ...upgrade, upgrade: false }, 1, 1, false), { step: 'switch', ...unlocked })
   assert.deepEqual(onboardingControls({ ...upgrade, upgrade: false, switch: false }, 1, 1, false), { step: undefined, ...unlocked })
 })
@@ -189,6 +196,6 @@ test('old campaigns skip only recorded lessons and manual choices survive reopen
   const manual = { ...prior, erase: false, pan: false, draw: true, upgrade: true }
   const saved = { ...midgame, ...saveOnboardings(manual) }
   assert.deepEqual(restoreOnboardings(reopen(saved, campaignCodec).campaign), manual)
-  assert.equal(onboardingControls({ ...manual, upgrade: false }, 2, 7, false).spawn, true)
+  assert.equal(onboardingControls({ ...manual, upgrade: false }, 2, 7, false).attack, true)
   assert.throws(() => campaignCodec.decode({ ...saved, onboardings: { zoom: 'false' } }), InvalidCampaignSave)
 })

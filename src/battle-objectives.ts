@@ -17,25 +17,25 @@ export function needsBattleUi(level: Level, faction: Race, rewards: Rewards): bo
 
 export type Hint = { action: string, detail: string, kind?: Badge }
 
-type LessonContext = { playing: boolean, drawing: boolean, erasing: boolean, spawn: boolean, points: number, units: number, drawn: number, erased: number }
+type LessonContext = { playing: boolean, drawing: boolean, erasing: boolean, points: number, units: number, drawn: number, erased: number }
 
-export function onboardingHint(step: Lesson, { playing, drawing, erasing, spawn, points, units, drawn, erased }: LessonContext): Hint {
+export function onboardingHint(step: Lesson, { playing, drawing, erasing, points, units, drawn, erased }: LessonContext): Hint {
   const touch = matchMedia('(pointer: coarse)').matches
   switch (step) {
     case 'draw':
       if (!playing) return { action: 'Zoom in to draw a line', detail: '' }
       if (!drawing) return { action: 'Select a unit to draw', detail: 'Choose a unit on the bar or in Army' }
-      return { action: spawn ? 'Draw a line of soldiers' : 'Draw a practice line',
-        detail: spawn ? `Drag on open ground · ${Math.min(drawn, drawGoal)}/${drawGoal}` : 'Drag across open ground' }
-    case 'erase': return { action: erasing ? 'Erase your soldiers' : 'Select the Eraser',
-      detail: `Drag over your troops · ${erased}/${eraseGoal}` }
+      return { action: 'Draw a line of soldiers',
+        detail: `Drag on open ground · ${Math.min(drawn, drawGoal)}/${drawGoal}` }
+    case 'erase': return { action: 'Erase your soldiers',
+      detail: `${erasing ? 'Drag over your troops' : 'Select the Eraser'} · ${erased}/${eraseGoal}` }
     case 'capture': return { action: 'Capture a settlement', detail: 'Destroy every building and defeat every guard' }
     case 'zoom': return { action: 'Zoom all the way out', detail: touch ? 'Pinch inward or tap −' : 'Scroll down or press −' }
     case 'pan': return touch
       ? { action: 'Move the map', detail: 'Drag with two fingers' }
       : { action: 'Move with WASD', detail: 'Or use the arrow keys' }
     case 'upgrade': return points
-      ? { action: 'Make an upgrade', detail: 'Open Upgrades, choose a unit and press Buy' }
+      ? { action: 'Buy your first upgrade', detail: 'Tap the highlighted Upgrades button at the top right' }
       : { action: 'Capture a settlement to earn points', detail: '' }
     case 'switch': return units < 2
       ? { action: 'Unlock a second unit', detail: points ? 'Choose a unit in Upgrades and press Buy' : 'Capture a settlement to earn points' }

@@ -4,6 +4,8 @@ import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
+import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
+import { approachGround } from '../src/generation/world-settlements.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
@@ -11,7 +13,7 @@ import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { isVictory, stride, troopSpacing } from '../src/world.ts'
+import { isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
 
 function hutBattle() {
   return { ...firstBattle(42), buildings: generateLevel(42, 1).buildings, guards: [] }
@@ -271,7 +273,7 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   const arena = firstBattle(42)
   assert.equal(arena.buildings.length, 0)
   const saved = recordBattleArena({ seed: 42, layout: 3, battle: { col: 0, row: 0 } }, arena)
-  const level = resolveBattleInput({ ...restoreBattleArena(saved), playerRace: catalog.race, roster }, catalog, roster)
+  const level = resolveBattleInput({ ...restoreBattleArena(saved), roaming: true, playerRace: catalog.race, roster }, catalog, roster)
   const send = command => worker.postMessage(command)
   async function frame(command) {
     send(command)
@@ -321,11 +323,17 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   assert.equal(erased.casualties, 0)
   assert.equal(erased.count, 20)
   assert.equal(isVictory(erased), false)
-  send({ type: 'raid' })
+  const plan = planWorld(42)
+  const view = levelViewport(390, 844, arena)
+  send({ type: 'expand', field: approachGround(materializeWorld(atlasPlan(plan)), plan.capital, arena) })
+  send({ type: 'raid', view })
   const attack = await tick()
-  assert.ok(attack.guards.length > 0 && attack.guards.every(g => g.hp && g.y < -150))
-  assert.equal(attack.count, 20)
+  assert.equal(attack.guards.length, 50)
+  assert.ok(attack.guards.every(g => g.hp && g.y * projection + view.cy < 0))
   let fight = attack
+  for (let i = 0; i < 75; i++) fight = await tick()
+  assert.equal(fight.count, 20)
+  assert.ok(fight.guards.some(g => g.y * projection + view.cy > 0 && g.runPhase >= 0))
   while (fight.count && fight.tick < 900) fight = await tick()
   assert.equal(fight.count, 0)
   assert.equal(isVictory(fight), false)

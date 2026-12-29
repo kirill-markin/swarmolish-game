@@ -84,7 +84,12 @@ dialog::backdrop { background: #171326a8; }
   padding: 8px 22px 9px;
   font-size: clamp(22px, 2.1vw, 30px);
   line-height: 1;
-  transition: opacity .3s;
+  transition: opacity .25s;
+}
+#hint.folded { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  #hint { transition: opacity .24s, scale .28s cubic-bezier(.22, .9, .3, 1); }
+  #hint.folded { scale: 1 .05; }
 }
 #demo { position: relative; flex: none; }
 #demo div { display: none; }

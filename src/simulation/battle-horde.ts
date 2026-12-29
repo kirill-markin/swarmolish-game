@@ -10,7 +10,7 @@ import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, p
 import {
   crossingTicks, damageTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, pursuitRadius, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
-import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, InspectedTroop, Point, PowerImpact, Repair } from '../world.ts'
+import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
 import { wallTargetPoint, crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, obstruction } from '../terrain.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
@@ -105,6 +105,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     airborne: i => airborne.has(i),
   })
   let awaitingRaid = isClearing(level)
+  let rallyUntil = 0
   let guardState = awaitingRaid ? undefined : defenses?.createGuards(level, hp, grid, clearOfEnemies)
   let guards = guardState?.guards ?? []
   const healingBudget = settlementSpecs.map(spec => spec.body.maxHp)
@@ -162,13 +163,14 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let erasedByBrush = 0
   let cleared = isVictory({ hp, guards, awaitingRaid })
 
-  function raid(module: typeof Defenses) {
+  function raid(module: typeof Defenses, view: View) {
     if (!awaitingRaid) return
     defenses = module
     guardState = module.createGuards(level, hp, grid, clearOfEnemies)
     guards = guardState.guards
     objectives.push(...guards)
-    guardState.enterClearing(tick, units)
+    guardState.enterClearing(tick, units, view, nav.reachableApproach)
+    rallyUntil = tick + 42
     awaitingRaid = false
   }
 
@@ -311,6 +313,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const dx = objectives[k].x - x
       const dy = objectives[k].y - y
       const squared = dx * dx + dy * dy
+      // Let the raid come into view before the army charges. Troops can still defend their line.
+      if (tick < rallyUntil && squared > 100 ** 2) continue
       if (!inPursuitRange(k, squared)) continue
       if (k < buildings.length) {
         if (squared < buildingDistance && (airStrike || k === fort?.keep || visible(buildings[k], x, y)) && (!accept || accept(k))) {
@@ -1372,7 +1376,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         units[i + 4] = -1
         units[i + 3] = 0
       }
-      if (previousSwing === -1 && isolated(x, y)) {
+      if (previousSwing === -1 && !awaitingRaid && isolated(x, y)) {
         if (units[i + 3] >= 0) units[i + 3] = -tick
         continue
       }

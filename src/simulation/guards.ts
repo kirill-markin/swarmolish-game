@@ -1,5 +1,5 @@
 import { keepOverhang, projection, radius, productionDoor } from '../world-core.ts'
-import type { GuardHome, GuardSnapshot, Point } from '../world.ts'
+import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { createGrid } from './grid.ts'
 import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
@@ -52,16 +52,24 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
   }
 
-  function enterClearing(tick: number, units: Float32Array) {
+  function enterClearing(tick: number, units: Float32Array, view: View, route: ReturnType<typeof navigation>['reachableApproach']) {
+    const center = { x: 0, y: 0 }
+    const north = (view.cy + 14) / projection
+    const west = view.cx + 24
+    // Prefer the northern trees. On tall screens the side can be closer to the clearing.
+    const side = north > 510 && west < north
+    const distance = Math.min(1100, Math.max(395, side ? west : north))
     for (const g of guards) g.hp = 0
     for (const [k, g] of guards.entries()) {
       const { body } = level.guards[k].creature
-      // Search across the tree line first, then inward if the player painted over it.
       for (let n = 0; n < 60 * 40; n++) {
         const offset = (n % 60) * (n % 2 ? 1 : -1)
-        const x = level.guards[k].x + offset * 8
-        const y = level.guards[k].y - 192 + Math.floor(n / 60) * 9
-        if (!clearOfEnemies(x, y, body.radius, g) || grid.blocker(units, x, y, -1, body.radius) >= 0) continue
+        const across = level.guards[k].x + offset * 8
+        const depth = distance + Math.floor(k / 10) * 14 + Math.floor(n / 60) * 9
+        const x = side ? -depth : across
+        const y = side ? across : -depth
+        if (!clearOfEnemies(x, y, body.radius, g) || grid.blocker(units, x, y, -1, body.radius) >= 0
+          || !route(x, y, center, body.radius, undefined)) continue
         Object.assign(g, { x, y, hp: body.maxHp, spawnedAt: tick })
         break
       }

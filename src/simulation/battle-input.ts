@@ -46,7 +46,7 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
   const race = level.race ?? 'humans'
   const settlement = level.guards.map(({ creature }) => {
     const spec = defenderUnit(creature, race)
-    return isClearing(level) ? { ...spec, behavior: { ...spec.behavior, aggro: 280, leash: 320 } } : spec
+    return isClearing(level) ? { ...spec, behavior: { ...spec.behavior, aggro: 800, leash: 1200 } } : spec
   })
   const sites = [...level.buildings, ...level.towers].map((building, index) => {
     const spec = siteSpec(level, index)

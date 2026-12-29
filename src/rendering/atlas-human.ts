@@ -97,11 +97,16 @@ export function humanSettlement(tile: Brush, kind: Location['kind'], style: type
       tower(-22, -2, 8, 15)
       tower(10, 0, 8, 17)
       break
+    case 'Citadel':
     case 'Fortress':
       tower(-14, -15, 8, 20)
       tower(6, -15, 8, 20)
       tower(-8, -7, 13, 26)
       banner(-2, -24)
+      if (kind === 'Citadel') {
+        banner(-13, -28)
+        banner(9, -28)
+      }
       curtain(-21, -3, 36, 12)
       tower(-24, -2, 9, 20)
       tower(9, 0, 8, 20)

@@ -35,3 +35,32 @@ const emblems: Record<Upgrade | Ability | Spell | 'locked' | 'owned', string> = 
 export function emblem(id: keyof typeof emblems) {
   return `<svg viewBox="0 0 20 20" aria-hidden="true">${emblems[id]}</svg>`
 }
+
+// Light from the upper left picks out a second grid of details on the handbook emblems.
+const facets: Record<Upgrade | Ability | Spell, readonly [light: string, shadow: string]> = {
+  swords: ['M30 2h8v2H30zM18 14h4v2h-4zM6 20h6v2H6zM0 34h6v2H0z', 'M34 8h4v2h-4zM24 18h4v2h-4zM6 28h5v3H6zM18 30h6v4h-6z'],
+  shields: ['M18 2h4v2h-4zM2 6h8v2H4v7H2zM10 10h6v2h-4v5h-2zM19 11h2v17h-2z', 'M26 10h4v10h-4zM22 20h4v5h-4zM30 22h4v4h-4zM18 34h4v4h-4z'],
+  shieldWall: ['M18 4h4v2h-4zM2 8h10v2H4v8H2zM16 12h8v2h-8zM10 16h6v2h-6z', 'M30 10h4v10h-4zM10 20h20v2H10zM20 24h6v4h-6zM18 34h4v4h-4z'],
+  volley: ['M14 18h16v2H14zM28 10h4v3h-4zM2 10h7v1H2zM6 26h8v2H6z', 'M14 20h16v2H14zM28 27h4v3h-4zM34 20h4v2h-4z'],
+  longbows: ['M2 4h14v2H2zM16 8h6v2h-6zM22 12h6v2h-6zM30 4h8v2h-8zM4 30h5v2H4z', 'M32 18h2v10h-2zM36 28h2v10h-2zM12 30h2v4h-2zM30 8h8v2h-8z'],
+  march: ['M14 4h14v2H14zM18 10h3v7h-3zM14 20h5v2h-5zM20 26h8v2h-8z', 'M25 10h3v10h-3zM14 22h14v2H14zM12 31h24v3H12z'],
+  sappers: ['M2 8h4v2H4v5H2zM32 8h4v2h-4zM2 20h8v2H2zM26 20h12v2H26zM16 22h6v2h-6z', 'M2 16h14v2H2zM24 16h14v2H24zM2 30h8v4H2zM32 30h6v4h-6z'],
+  siegecraft: ['M2 6h6v2H4v7H2zM16 6h8v2h-8zM32 6h6v2h-6zM4 22h12v2H4zM18 16h6v3h-6z', 'M2 16h14v2H2zM30 16h8v2h-8zM2 34h9v2H2zM24 34h14v2H24zM20 24h5v2h-5z'],
+  reserves: ['M14 6h12v2H16v6h-2zM14 20h12v2H14zM2 14h8v2H2zM30 14h8v2h-8z', 'M14 15h12v3H14zM23 23h3v10h-3zM2 30h8v4H2zM30 30h8v4h-8z'],
+  multishot: ['M2 6h18v2H2zM14 18h20v2H14zM2 30h18v2H2z', 'M2 8h18v2H2zM14 20h20v2H14zM2 32h18v2H2z'],
+  deadeye: ['M10 4h8v2h-8zM4 10h2v8H4zM18 0h4v2h-4zM16 16h8v2h-8z', 'M32 22h4v8h-4zM22 32h8v4h-8zM16 22h8v2h-8z'],
+  fireArrows: ['M16 2h6v4h-6zM10 12h4v6H10zM32 14h2v6h-2zM14 24h3v6h-3z', 'M8 30h5v4H8zM12 34h14v4H12zM30 26h2v8h-2z'],
+  lastBlast: ['M16 2h8v4h-8zM2 8h6v3H2zM32 8h6v3h-6zM18 13h4v12h-4zM13 18h14v4H13z', 'M2 26h8v4H2zM30 26h8v4h-8zM16 34h8v4h-8z'],
+  haste: ['M2 6h8v2H2zM10 12h4v2h-4zM20 6h8v2h-8zM28 12h4v2h-4z', 'M2 31h8v3H2zM10 26h4v2h-4zM20 31h8v3h-8zM28 26h4v2h-4z'],
+  aegis: ['M12 2h16v2H12zM6 6h6v2H6zM2 12h2v10H2zM18 8h4v22h-4zM10 18h20v4H10z', 'M32 22h6v4h-6zM24 30h4v4h-4zM14 34h10v4H14z'],
+  fury: ['M2 4h4v8H2zM34 4h4v8h-4zM14 8h12v2H14zM8 16h6v3H8zM26 16h6v3h-6z', 'M6 24h6v4H6zM28 24h6v4h-6zM12 30h6v4h-6zM22 30h6v4h-6zM14 34h12v2H14z'],
+}
+
+export function handbookEmblem(id: keyof typeof facets) {
+  const [light, shadow] = facets[id]
+  return `<svg viewBox="0 0 40 40" aria-hidden="true">
+    <g transform="scale(2)">${emblems[id]}</g>
+    <path fill="#fff9cd" opacity=".7" d="${light}"/>
+    <path fill="#4a213a" opacity=".45" d="${shadow}"/>
+  </svg>`
+}

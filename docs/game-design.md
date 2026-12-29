@@ -50,6 +50,10 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 - Give settlements fewer defenders backed by their starting posts, garrison fire and building support.
 - Let the player solve the puzzle by choosing what to spawn, where to draw each stroke and when to concentrate or split the horde. Units choose targets, move and fight automatically.
 
+## Extreme inspection
+
+At extreme zoom, make a single eye or a patch of ground feel alive while the whole battle appears almost still. The illusion comes from local animation on a separate visual clock. [Simulation time stops](simulation.md#simulation) completely. A blink, turn or ripple costs no battle time and cannot change the outcome of an attack. Pan freely between details. [Zoom out](brush.md#brush-and-spawning) to return to play.
+
 ## Battle guidance
 
 - **Settings → Advanced → Onboardings** lists [seven ordered lessons](../src/onboarding.ts). Each hint slides up and fades in with an empty checkbox and a looping demonstration. Save completion immediately. Animate the checkmark when the hint is visible, then slide the hint down as it fades out. Pause briefly and reveal the next hint before enabling its controls. With reduced motion, use only fades and show static demonstrations and checkmarks. Finishing a lesson or switching it off skips it on subsequent loads. Full reset turns all lessons on. Older campaigns get credit for a recorded line, capture and purchase.
@@ -62,7 +66,7 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 - After onboarding, show one [tactical hint](../src/guidance.ts) while the field is empty. Choose it from the surviving defenses and unlocked troops. Hide it while troops fight. The cursor suggests free ground over enemies, courtyards and water.
 - Match the symbols on outposts to hints. A helmet marks training, deployment and the barracks attack boost. A green cross marks healing, a hammer marks a repair and double chevrons mark an active arsenal charge. Bombard towers show minimum and maximum range rings.
 - Open the paused handbook with the **i** button on the selected tool, a troop or active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier or building. Troop cards show direct damage by body class or material before shields, overkill and situational effects. Inspecting a soldier shows their current HP and, for fliers, whether they are airborne. Defender damage uses the local troop’s stats. Spell cards show the active time or the cooldown remaining.
-- Open **My Kingdom** with the crown at any zoom. Show captured settlements and living troops across the whole map, including distant troops and open-ground summons. Expand all-time summons, losses, hits, enemies defeated and buildings destroyed by type. Count unfinished fights even when a reload restarts the encounter. Full reset clears the totals.
+- Open **My Kingdom** with the crown outside extreme inspection. Show captured settlements and living troops across the whole map, including distant troops and open-ground summons. Expand all-time summons, losses, hits, enemies defeated and buildings destroyed by type. Count unfinished fights even when a reload restarts the encounter. Full reset clears the totals.
 
 ## Settlement difficulty
 

@@ -20,7 +20,8 @@ import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-g
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, bindAtlas, constrainView, districtView, inBattleReach, inspectionAt, maxAtlasZoom, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { createStrays } from '../src/rendering/strays.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
@@ -385,6 +386,93 @@ test('wheel zoom and a moving pinch keep the same settlement under the gesture',
     assert.equal(view.zoom, zoom)
     assert.deepEqual({ x: view.x + to.x / zoom, y: view.y + to.y / zoom }, settlement)
   }
+})
+
+test('extreme zoom keeps a subpixel target under a moving pinch and tolerates small reversals', () => {
+  const view = { x: worldWidth / 2 - 100, y: -worldHeight / 4, zoom: 16 }
+  const cursor = { x: 373.5, y: -142.75 }
+  const pinch = { x: 87.5, y: -12.25 }
+  const near = zoomAt(view, cursor, pinch, 1e4)
+  assert.equal(near.zoom, 2048)
+  assert.equal(near.zoom, maxAtlasZoom)
+  for (const axis of ['x', 'y']) {
+    assert.equal(view[axis] + cursor[axis] / view.zoom, near[axis] + pinch[axis] / near.zoom)
+  }
+  assert.deepEqual(zoomAt(near, pinch, cursor, view.zoom / near.zoom), view)
+  let active = false
+  assert.deepEqual([16, 31, 32, 30, near.zoom, 27, 26, 31, 32].map(zoom => active = inspectionAt(zoom, active)),
+    [false, false, true, true, true, true, false, false, true])
+})
+
+test('lifting a finger before the inspection frame leaves the other finger free to pan', t => {
+  let frame
+  const surface = Object.assign(new EventTarget(), {
+    parentElement: { hidden: false }, closest: () => null, classList: { add() {}, remove() {} },
+    setPointerCapture() {}, hasPointerCapture: () => true,
+  })
+  const globals = {
+    window: new EventTarget(), innerWidth: 1000, innerHeight: 600,
+    document: { querySelector: selector => selector === 'dialog[open]' ? null : {} },
+    MutationObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1 },
+  }
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    t.after(() => original ? Object.defineProperty(globalThis, key, original) : delete globalThis[key])
+    globalThis[key] = value
+  }
+  const limits = { min: 1, max: maxAtlasZoom, bounds: { left: -100, top: -100, right: 100, bottom: 100 } }
+  const camera = bindAtlas(surface, view => camera.setInspection(inspectionAt(view.zoom, false)),
+    assert.fail, () => {}, () => limits, assert.fail)
+  camera.setControls({ zoom: true, pan: false, confined: false })
+  camera.jump({ x: 0, y: 0, zoom: 16 })
+  frame(1)
+  function touch(type, id, x) {
+    const event = Object.assign(new Event(type), { pointerType: 'touch', button: 0, pointerId: id, clientX: x, clientY: 300 })
+    if (type === 'pointerup') surface.onpointerup(event)
+    else surface.dispatchEvent(event)
+  }
+  touch('pointerdown', 1, 450)
+  touch('pointerdown', 2, 550)
+  touch('pointermove', 2, 650)
+  touch('pointerup', 2, 650)
+  frame(17)
+  const start = camera.inspectionCamera.view
+  assert.equal(start.zoom, 32)
+  touch('pointermove', 1, 482)
+  frame(33)
+  assert.deepEqual(camera.inspectionCamera.view, { ...start, x: start.x - 1 })
+  assert.equal(camera.inspectionCamera.panRevision, 1)
+})
+
+test('inspection freezes open-country steps, cancels pending strokes and preserves fading troops', async () => {
+  const open = openCountryGround(world, undefined)
+  const strays = createStrays(assert.fail, () => false, assert.fail, () => {})
+  strays.equip('demons')
+  strays.connect({ openGround: async ({ x, y }, radius) => open(x, y, radius) })
+  const down = x => ({ type: 'down', x, y: 0 })
+  strays.sample(down(700), unit.worker)
+  strays.sample(down(800), unit.worker)
+  await new Promise(setImmediate)
+  assert.equal(strays.troops.length, 2)
+  let time = 0
+  const walker = strays.troops[0]
+  while (walker.phase < 0 && time < 60000) strays.advance(time += 34, false)
+  assert.ok(walker.phase >= 0)
+  assert.equal(strays.sample(down(800), 'eraser'), 1)
+  strays.sample(down(900), unit.worker)
+  const snapshot = structuredClone(strays.troops)
+  const resume = strays.freeze(time)
+  await new Promise(setImmediate)
+  strays.advance(time + 60000, false)
+  assert.deepEqual(strays.troops, snapshot)
+  resume(time + 60000)
+  assert.equal(walker.born, snapshot[0].born + 60000)
+  assert.equal(strays.troops[1].erased, snapshot[1].erased + 60000)
+  strays.advance(time + 60000, false)
+  assert.equal(walker.x, snapshot[0].x)
+  strays.advance(time + 60034, false)
+  assert.notEqual(walker.x, snapshot[0].x)
 })
 
 test('zoom lesson tracks the current scale in both directions up to the world overview', () => {

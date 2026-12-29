@@ -15,6 +15,18 @@ body {
   user-select: none;
   overflow: hidden;
 }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-color: #ce9252 #211928; scrollbar-width: thin; }
+}
+::-webkit-scrollbar { width: 14px; height: 14px; }
+::-webkit-scrollbar-corner { background: #211928; }
+::-webkit-scrollbar-track { background: #211928; border: 2px solid #392e3c; }
+::-webkit-scrollbar-thumb {
+  background: #c38a50;
+  border: 2px solid #211928;
+  box-shadow: inset 2px 2px #ffda84, inset -2px -2px #875238;
+}
+::-webkit-scrollbar-thumb:hover { background: #ffcd55; }
 canvas { image-rendering: pixelated; }
 #ground, #actors, #game { position: fixed; inset: 0; width: 100%; height: 100%; }
 #ground { background: #8abc4e; }
@@ -126,7 +138,6 @@ h2 { font-size: 56px; }
 #menu-body { overflow: auto; margin: -4px; padding: 4px; }
 #menu-body p:not(:empty) { margin: 14px 0 0; }
 #menu-load:empty { display: none; }
-#reset-confirmation { scrollbar-gutter: stable; }
 #reset-confirmation h2 { text-align: center; }
 #reset-description { margin: 14px 0; }
 #reset-confirmation .menu-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
@@ -483,7 +494,7 @@ body:has(#campaign:not([hidden])) #save-status {
 :is(#army-picker, #handbook) .menu-heading { align-items: center; margin-bottom: 12px; }
 #handbook-status { margin: 0; }
 #handbook-status:empty, #handbook-entry:empty { display: none; }
-#handbook-entry { overflow: auto; overflow-wrap: anywhere; scrollbar-gutter: stable; }
+#handbook-entry { overflow: auto; overflow-wrap: anywhere; }
 
 body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #hint, #game) { display: none; }
 body:has(#campaign.drawing) header :is(#pan:not([hidden]), #spells) { display: flex; }

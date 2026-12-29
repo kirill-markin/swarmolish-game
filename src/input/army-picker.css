@@ -3,7 +3,6 @@
   gap: 10px;
   grid-template-columns: repeat(auto-fit, minmax(min(176px, 100%), 1fr));
   overflow: auto;
-  scrollbar-gutter: stable;
   padding: 5px;
   margin: -5px;
 }

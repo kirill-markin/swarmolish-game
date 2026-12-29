@@ -28,7 +28,7 @@ import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile 
 import { castX, castY } from './lighting.ts'
 import { shade, siteShadow, type Shadow } from './shadows.ts'
 import { squash, vanishFrames, vanishRow } from './vanish.ts'
-import { forestFade, groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
+import { groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
 import { drawDamageNumbers } from './numbers.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
@@ -67,9 +67,7 @@ layout(location=3) in vec2 depthAndTeam;
 uniform vec2 viewport;
 uniform vec2 sheet;
 uniform vec2 unitSize[2];
-uniform vec4 mapBounds;
 uniform float landscapeOpacity;
-out vec2 forestLight;
 out vec2 uv;
 flat out float team;
 flat out float unitPage;
@@ -90,8 +88,6 @@ void main(){
   vec2 pixel = position + vec2(offset.x * transform.x + offset.y * transform.z, offset.y * transform.y);
   bool landscape = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
   opacity *= landscape ? landscapeOpacity : 1.;
-  forestLight = landscape
-    ? (mapBounds.zw - abs(pixel - mapBounds.xy)) / ${forestFade}. : vec2(1.);
   float row = (depthAndTeam.x + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
   float depth = clamp(1. - 2. * row, -1., 1.);
   vec2 p = pixel / viewport;
@@ -101,7 +97,6 @@ void main(){
 const fragment = `#version 300 es
 precision highp float;
 in vec2 uv;
-in vec2 forestLight;
 flat in highp float team;
 flat in highp float unitPage;
 flat in highp float opacity;
@@ -110,7 +105,6 @@ uniform sampler2D humanUnits;
 uniform sampler2D demonUnits;
 uniform bool terrainDepth;
 uniform bool obscured;
-uniform vec3 border;
 out vec4 color;
 void main(){
   if (terrainDepth) {
@@ -120,8 +114,6 @@ void main(){
   color = unitPage < 0. ? texture(sprites, uv)
     : unitPage == 0. ? texture(humanUnits, uv) : texture(demonUnits, uv);
   if (color.a == 0.) discard;
-  vec2 light = clamp(forestLight, 0., 1.);
-  color.rgb = mix(border * color.a, color.rgb, light.x * light.y);
   if (team == ${exposed}.) color.rgb = mix(color.rgb, vec3(1., .22, .58) * color.a, .75);
   if (obscured) {
     if (team == ${untinted}.) discard;
@@ -161,7 +153,6 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   gl.useProgram(program)
   const terrainDepth = gl.getUniformLocation(program, 'terrainDepth')
   const obscured = gl.getUniformLocation(program, 'obscured')
-  const mapBounds = gl.getUniformLocation(program, 'mapBounds')
   const landscapeOpacity = gl.getUniformLocation(program, 'landscapeOpacity')
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
@@ -261,7 +252,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     gl.activeTexture(gl.TEXTURE0)
   }
 
-  return { canvas, ground, gl, program, background, terrainDepth, obscured, mapBounds, landscapeOpacity, reducedMotion,
+  return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion,
     unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
@@ -272,7 +263,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
 }
 
 function layer(shared: ReturnType<typeof renderer>) {
-  const { canvas, ground, gl, program, background, terrainDepth, obscured, mapBounds, landscapeOpacity,
+  const { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity,
     reducedMotion, unitTextures } = shared
   let sheet: ImageBitmap
   let battlefield: Level
@@ -467,12 +458,10 @@ function layer(shared: ReturnType<typeof renderer>) {
     if (replaced) {
       sessionId = map = plain = revealedAt = undefined
       ground.style.backgroundColor = grassColor(level.biome)
-      const rgb = parseInt(biomeFor(level.biome).sketch.edge.slice(1), 16)
-      gl.uniform3f(gl.getUniformLocation(program, 'border'), (rgb >> 16) / 255, (rgb >> 8 & 255) / 255, (rgb & 255) / 255)
     }
     battlefield = level
     // Resizing clears both canvases. A restart keeps its last frame until the next one.
-    if (replaced || canvas.width !== view.w || canvas.height !== view.h) {
+    if (!rows.length || canvas.width !== view.w || canvas.height !== view.h) {
       fieldFrame = undefined
       canvas.width = ground.width = view.w
       canvas.height = ground.height = view.h
@@ -532,7 +521,7 @@ function layer(shared: ReturnType<typeof renderer>) {
   }
 
   // Called with the sprites so the ground never appears without its buildings.
-  function drawGround(view: View, time: number): void {
+  function drawGround(view: View, time: number, outer?: Ground['columns']): void {
     let opacity = 1
     if (map && plain) {
       revealedAt ??= time
@@ -542,7 +531,7 @@ function layer(shared: ReturnType<typeof renderer>) {
     }
     if (!groundChanged) return
     groundChanged = false
-    if (!map) plain ??= sketch(battlefield)
+    if (!map && !outer) plain ??= sketch(battlefield)
     ground.style.backgroundColor = biomeFor(battlefield.biome).sketch.edge
     gl.uniform1f(landscapeOpacity, opacity)
     const { cx, cy } = groundCenter(battlefield)
@@ -555,9 +544,7 @@ function layer(shared: ReturnType<typeof renderer>) {
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, outer?: Ground['columns']) {
-    drawGround(view, time)
-    const { cx, cy } = groundCenter(battlefield)
-    gl.uniform4f(mapBounds, view.cx, view.cy, cx, cy)
+    drawGround(view, time, outer)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     stage(view, old, now, alpha, time, idleSince, outer)
   }

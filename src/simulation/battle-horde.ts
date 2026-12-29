@@ -305,8 +305,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return power.trigger + (power.shape === 'arrow' && target >= 0 && target < buildings.length ? spec.structureRangeBonus ?? 0 : 0)
   }
 
-  function inPursuitRange(k: number, squared: number) {
-    return !level.roaming || squared <= (pursuitRadius + sizes[k]) ** 2
+  function inPursuitRange(k: number, squared: number, margin?: number) {
+    return !level.roaming || squared <= (pursuitRadius + sizes[k] + (margin ?? 0)) ** 2
   }
 
   function nearestObjective(x: number, y: number, spec: BattleUnit, power: Power, accept?: (target: number) => boolean): number {
@@ -503,12 +503,15 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   // Local target handles belong to the old grid. Carry the soldier, then acquire a new target.
-  function arrive(x: number, y: number, soldier: Traveller) {
-    const size = level.unitSpecs.player[soldier.slot]!.body.radius
+  function arrive(x: number, y: number, soldier: Traveller | { slot: UnitSlot, flying: false }) {
+    const spec = level.unitSpecs.player[soldier.slot]
+    if (!spec) return false
+    const size = spec.body.radius
     if (soldier.flying ? !flightStep(x, y, size) || !clearObjectives(x, y, size, null, 'air')
       : !clearOfEnemies(x, y, size, null)) return false
     if (grid.blocker(units, x, y, -1, size, soldier.flying ? 'air' : undefined) >= 0) return false
     const i = enlist(soldier.slot, x, y)
+    if (!('hp' in soldier)) return true
     health[i / stride] = soldier.hp
     shields[i / stride] = soldier.shield
     units[i + 2] = soldier.facing
@@ -517,13 +520,13 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return true
   }
 
-  function targetGap(x: number, y: number) {
+  function targetGap(x: number, y: number, margin?: number) {
     let best = Infinity
     for (let k = 0; k < objectives.length; k++) {
       if (!enemyHp(k)) continue
       const target = objectives[k]
       const squared = (target.x - x) ** 2 + (target.y - y) ** 2
-      if (inPursuitRange(k, squared)) best = Math.min(best, Math.sqrt(squared) - sizes[k])
+      if (inPursuitRange(k, squared, margin)) best = Math.min(best, Math.sqrt(squared) - sizes[k])
     }
     return best
   }
@@ -533,7 +536,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const i = index * stride
       if (!cleared && ((index + phase) % 8 || units[i + 4] !== -1)) continue
       const x = units[i], y = units[i + 1]
-      const transfer = destination(x, y, targetGap(x, y))
+      const transfer = destination(x, y, cleared ? Infinity : targetGap(x, y))
       if (transfer?.({ slot: specAt(i).id, hp: health[index], shield: shields[index], flying: airborne.has(i),
         facing: units[i + 2], recovery: mixedPowers.get(i)?.readyAt.map(end => end - tick) })) remove(i)
     }

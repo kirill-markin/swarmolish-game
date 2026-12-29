@@ -1,6 +1,7 @@
 import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
-import type { GameCommand } from '../simulation/worker-protocol.ts'
+import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
+import { gridIndex, gridPoint, worldStep } from '../generation/world-grid.ts'
 import type { AtlasView } from '../input/atlas.ts'
 import { idlePace, idleRadius, idleWalk } from '../simulation/idle.ts'
 import { createStroke } from '../simulation/stroke.ts'
@@ -123,6 +124,41 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
     if (moved) troops.sort((a, b) => b.y - a.y)
   }
 
+  function detach(troop: Stray) {
+    masks.delete(troop)
+    for (const other of troop.neighbors) other.neighbors.delete(troop)
+  }
+
+  let joining = false
+  function regroup(near: (center: Point, margin: number) => boolean) {
+    if (joining || !playing || !troops.length) return
+    const nearby = new Map<number, boolean>()
+    const candidates: IdleTroop[] = []
+    for (const { id, slot, x, y, erased } of troops) {
+      if (erased !== undefined) continue
+      const cell = gridIndex(x, y)
+      if (!nearby.has(cell)) nearby.set(cell, near(gridPoint(cell), worldStep / 2))
+      if (!nearby.get(cell)) continue
+      candidates.push({ id, slot, x, y })
+    }
+    if (!candidates.length) return
+    joining = true
+    send({ type: 'join', troops: candidates })
+  }
+
+  function joined(ids: number[]) {
+    joining = false
+    if (!ids.length) return
+    const accepted = new Set(ids)
+    let kept = 0
+    for (const troop of troops) {
+      if (accepted.has(troop.id)) detach(troop)
+      else troops[kept++] = troop
+    }
+    troops.length = kept
+    if (!troops.length) ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+
   function draw(time: number, paused: boolean) {
     if (!troops.length) return
     if (playing && !paused) wander(time)
@@ -143,8 +179,7 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
       const age = Math.floor((time - t.born) / stepMs)
       const phase = t.erased === undefined ? -1 : Math.max(0, Math.floor((time - t.erased) / stepMs * vanishFrames / vanishTicks))
       if (phase >= vanishFrames) {
-        masks.delete(t)
-        for (const other of t.neighbors) other.neighbors.delete(t)
+        detach(t)
         troops.splice(i, 1)
         continue
       }
@@ -218,6 +253,6 @@ export function createStrays(surface: HTMLElement, terrain: { readonly depth: Te
       stroke.sample(point)
       return erasedByBrush
     },
-    stop: stroke.stop, draw,
+    stop: stroke.stop, draw, regroup, joined,
   }
 }

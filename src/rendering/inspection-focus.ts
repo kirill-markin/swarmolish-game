@@ -6,7 +6,7 @@ import type { Body } from './inspection-sprites.ts'
 type Camera = ReturnType<typeof bindAtlas>['inspectionCamera']
 type Nearby = (x: number, y: number, radius: number) => Point | undefined
 type Lock = { part: MacroPart, offset: Point }
-type Subject = { body: Body, local: Point, lock?: Lock }
+type Subject = { body: Body, local: Point, lock?: Lock, target?: Point }
 
 export function anatomicalPoint(pose: MacroPose, local: Point, radius: number, screen?: (point: Point) => boolean): Lock | undefined {
   let nearest: MacroPart | undefined, distance = Infinity, snap = false
@@ -105,12 +105,18 @@ export function inspectionFocus(camera: Camera, nearby: Nearby, pick: (p: Point)
       }
       target = detail
     }
+    const previousTarget = subject?.target ?? target
+    if (subject) subject.target = target
     const dx = target.x - point.x, dy = target.y - point.y
     const aligned = Math.hypot(dx, dy) * zoom <= .001
     if (inward || aligned) settleMs = 0
     if (!aligned && dt > 0) {
-      const ease = settleMs ? 1 - Math.exp(-dt / 42) : 1
-      camera.focus({ x: view.x + dx * ease, y: view.y + dy * ease })
+      // Ease only the remaining snap to the last pose. The stride moves in full.
+      const remaining = settleMs ? Math.exp(-dt / 42) : 0
+      camera.focus({
+        x: view.x + dx - (previousTarget.x - point.x) * remaining,
+        y: view.y + dy - (previousTarget.y - point.y) * remaining,
+      })
     }
     settleMs = Math.max(0, settleMs - dt)
     return subject?.body

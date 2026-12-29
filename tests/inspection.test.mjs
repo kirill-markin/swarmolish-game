@@ -64,6 +64,34 @@ test('inspection follows the chosen far eye through occlusion and releases on zo
   assert.equal(camera.view, free)
 })
 
+test('a stride during post-pan settling moves the eye immediately and eases only the snap', async () => {
+  const layout = JSON.parse(await readFile(new URL('../src/generated/humans-infantryVeteran-macro.json', import.meta.url)))
+  const page = { race: 'humans', art: 'infantryVeteran', layout }
+  for (const reducedMotion of [false, true]) {
+    const body = { feet: { x: 0, y: 0 }, elapsed: 1000 / layout.fps - 8 }
+    const pose = () => macroPose(page, 0, 1, { elapsedMs: body.elapsed, running: true, reducedMotion })
+    const eye = pose().landmarks.eye
+    const camera = cameraAt(eye, { x: 120, y: 0 }, 2048)
+    const focus = inspectionFocus(camera, assert.fail, () => body)
+    focus.update(0, pose)
+    camera.panning = true
+    camera.view = { x: eye.x + 24 / 2048, y: eye.y, zoom: 2048 }
+    assert.equal(focus.update(16, pose), undefined)
+    camera.panning = false
+    let error = 24
+    for (let time = 32; time <= 160; time += 16) {
+      assert.equal(focus.update(time, pose), body)
+      const mark = pose().landmarks.eye
+      const next = Math.hypot(camera.view.x - mark.x, camera.view.y - mark.y) * 2048
+      assert.ok(next <= error, `eye missed by ${next}px at ${time}ms`)
+      if (time === 32) assert.ok(next > 0 && next < 24)
+      error = next
+    }
+    assert.equal(pose().frame, reducedMotion ? 1 : 2)
+    assert.ok(error < .001)
+  }
+})
+
 test('a new visible body region can be locked, with local offsets preserved outside snap distance', () => {
   const pose = { landmarks: {
     eye: { x: -2, y: -9, visible: true },

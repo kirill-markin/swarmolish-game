@@ -254,7 +254,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }, { passive: false })
 
   const touches = new Map<number, { point: Point, capture: Element }>()
-  let dragged = false
+  let dragged = false, suppressClick = false
   function gesture() {
     const [first, second] = touches.values()
     const a = first.point, b = second?.point
@@ -284,7 +284,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   surface.addEventListener('pointerdown', e => {
     if (paused() || (e.button !== 0 && e.button !== 1)) return
     clearMotion()
-    dragged = touches.size > 0
+    suppressClick = dragged = touches.size > 0
     if (!inspecting && !dragged && e.target === game && e.button === 0 && (e.pointerType === 'touch' || !game.matches('.empty'))) {
       if (e.pointerType === 'touch') {
         drawing = e.pointerId
@@ -331,7 +331,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     const p = pointer(e)
     if (!dragged && Math.hypot(touch.point.x - p.x, touch.point.y - p.y) < 5) return
     if (!canPan() && !(controls.zoom && touches.size > 1)) return
-    dragged = true
+    suppressClick = dragged = true
     if (!surface.hasPointerCapture(e.pointerId)) surface.setPointerCapture(e.pointerId)
     touch.capture = surface
     surface.classList.add('dragging')
@@ -357,17 +357,20 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       pairStart = undefined
       surface.classList.remove('dragging')
     } else if (touches.size >= 2) pairStart = startGesture()
-    else if (inspecting) pairStart = undefined
+    else {
+      dragged = false
+      if (inspecting) pairStart = undefined
+    }
   }
   surface.addEventListener('click', e => {
-    if (paused() || (dragged && e.detail)) e.stopPropagation()
+    if (paused() || (suppressClick && e.detail)) e.stopPropagation()
   }, true)
 
   function clear() {
     drawing = undefined
     pairStart = undefined
     clearMotion()
-    if (touches.size) dragged = true
+    if (touches.size) suppressClick = true
     for (const [id, { capture }] of touches) {
       if (capture.hasPointerCapture(id)) capture.releasePointerCapture(id)
     }

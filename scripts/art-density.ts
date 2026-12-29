@@ -1,12 +1,12 @@
 import type { Race } from '../src/content/races.ts'
-import type { UnitArt } from '../src/content/units.ts'
+import type { FieldArt } from '../src/rendering/unit-sheet.ts'
 
 // The small Archer's largest idle drawing uses 188 of 160 px. Round up to 20%.
 const maxScale = 1.2
 
 // Existing idle drawings above the limit, by one-based column. Freeze each
 // at its current ratio and remove its entry when replacing the drawing.
-type IdleLimits = Partial<Record<UnitArt, Partial<Record<number, number>>>>
+type IdleLimits = Partial<Record<FieldArt, Partial<Record<number, number>>>>
 const idleLimits: Record<Race, IdleLimits> = {
   humans: {
     archerVeteran: { 6: 208/160, 7: 206/160, 8: 212/160, 9: 204/160 },
@@ -28,7 +28,7 @@ const idleLimits: Record<Race, IdleLimits> = {
   },
 }
 
-export function checkUnitDensity(race: Race, art: UnitArt, idleColumn: number | null, source: number, target: number) {
+export function checkUnitDensity(race: Race, art: FieldArt, idleColumn: number | null, source: number, target: number) {
   const limit = idleColumn === null ? maxScale : idleLimits[race][art]?.[idleColumn] ?? maxScale
   if (target / source > limit) {
     const pose = idleColumn === null ? 'actions' : `idle column ${idleColumn}`

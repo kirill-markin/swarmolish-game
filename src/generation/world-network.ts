@@ -1,4 +1,5 @@
 import { climateBands } from '../content/biomes.ts'
+import { rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
 import { westernTrail } from './opening-level.ts'
 import { capitalSite, identity, mix, namingRoll, siteName, type Location } from './campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
@@ -8,9 +9,10 @@ import { gridIndex, gridNeighbors, gridPoint, minQueue, segmentDepth, segmentInd
 import { drainage, unitInterval, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
 import { lavaDepth, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
 import type { Point } from '../world.ts'
+import type { RecordedDistrict } from './world-settlements.ts'
 
 type Waters = ReturnType<typeof waterways>
-export type WorldSite = Location & { cell: number, environment: string }
+export type WorldSite = Location & { cell: number, environment: string, roadRadius: 11 | 15, footprint: SettlementFootprint }
 export type RoadSurface = 'trail' | 'dirt' | 'gravel' | 'paving'
 export type RoadPiece = Segment & { bridge: boolean } & (
   | { surface: 'paving', offset: number }
@@ -82,9 +84,8 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
       const land = environment(relief, streams[cell], x, y, z)
       const heat = relief.inferno(x, y) - .57
       const { id: biome, occupant: race, placeNames } = bands.find(b => heat >= b.heatAbove)!
-      const rank = roll(100)
-      const kind = z > 1450 && rank > 58 ? 'Castle' : rank > 88 ? 'City' : rank > 61 ? 'Town'
-        : rank > 28 ? 'Village' : 'Farmstead'
+      // Layout 3 reserves narrow roads on the fourth site roll, independent of the visible surface.
+      const roadRadius = roll(100) <= 28 ? 11 : 15
       const nameRoll = namingRoll(seed)
       let name = siteName(placeNames, nameRoll)
       if (usedNames.has(name)) {
@@ -93,8 +94,8 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
         if (usedNames.has(name)) name += ` ${id}`
       }
       usedNames.add(name)
-      sites.push({ id, cell, col, row, x, y, seed, kind, environment: land, name,
-        race, biome, difficulty: kind === 'Castle' || kind === 'City' ? 4 : kind === 'Town' ? 3 : 2 })
+      sites.push({ id, cell, col, row, x, y, seed, environment: land, name,
+        race, biome, roadRadius, difficulty: 0, ...settlement('Farmstead') })
     }
   }
   if (!sites.length) throw new RangeError('The world seed has no dry settlement sites')
@@ -190,9 +191,11 @@ function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], rid
     return { points, cost: scores[b.cell] }
   }
 
+  const spacing = new Map<number, number>()
   const pairs = new Map<string, { a: WorldSite, b: WorldSite }>()
   for (const a of sites) {
     const nearby = sites.filter(b => b !== a && distance(a, b) <= 9200).sort((b, c) => distance(a, b) - distance(a, c))
+    spacing.set(a.id, Math.min(Math.hypot(a.x, a.y), nearby.length ? distance(a, nearby[0]) : Infinity))
     const across = nearby.find(b => b.race !== a.race)
     const nearest = [...new Set([...nearby.slice(0, 4), ...(across ? [across] : [])])]
     for (const b of nearest) {
@@ -206,7 +209,7 @@ function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], rid
   }).sort((a, b) => a.cost - b.cost)
   const components = new Map<number, number>()
   const degree = new Map<number, number>()
-  const roads: WorldRoad[] = []
+  const routes: Omit<WorldRoad, 'pieces'>[] = []
   function root(id: number): number {
     const parent = components.get(id)
     return parent === undefined ? id : root(parent)
@@ -218,10 +221,9 @@ function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], rid
     if (first !== second) components.set(first, second)
     degree.set(a.id, da + 1)
     degree.set(b.id, db + 1)
-    const points = soften(nodes, traverse)
-    roads.push({ a, b, points, pieces: roadPieces(points, water, a, b) })
+    routes.push({ a, b, points: soften(nodes, traverse) })
   }
-  return roads
+  return { routes, degree, spacing }
 }
 
 function soften(points: Point[], dry: (a: Point, b: Point) => boolean) {
@@ -251,12 +253,13 @@ function soften(points: Point[], dry: (a: Point, b: Point) => boolean) {
 function roadSurface(a: WorldSite, b: WorldSite): RoadSurface {
   if (!a.id || !b.id) return 'trail'
   if (a.kind === 'Farmstead' || b.kind === 'Farmstead') return 'dirt'
-  if (a.kind === 'City' || b.kind === 'City' || a.kind === 'Castle' || b.kind === 'Castle') return 'paving'
+  const paved = (site: WorldSite) => site.kind !== 'Village' && site.kind !== 'Town'
+  if (paved(a) || paved(b)) return 'paving'
   return a.kind === 'Village' && b.kind === 'Village' ? 'dirt' : 'gravel'
 }
 
 function roadPieces(points: readonly Point[], water: Waters, from: WorldSite, to: WorldSite) {
-  const radius = from.kind === 'Farmstead' || to.kind === 'Farmstead' ? 11 : 15
+  const radius = Math.min(from.roadRadius, to.roadRadius)
   const surface = roadSurface(from, to)
   const pieces: RoadPiece[] = []
   let offset = 0
@@ -306,17 +309,16 @@ export function planWorld(seed: number): WorldPlan {
   const grid = drainage(relief)
   const water = waterways(relief, grid, 0)
   const sites = settlements(relief, water, grid.heights)
-  const capital: WorldSite = { ...capitalSite(seed), cell: gridIndex(0, 0), environment: 'Grasslands' }
+  const capital: WorldSite = { ...capitalSite(seed), ...settlement('Farmstead'), cell: gridIndex(0, 0), roadRadius: 11, environment: 'Grasslands' }
   const exit: WorldSite = { ...capital, id: identity(-1, 0), col: -1, seed: mix(seed ^ 1),
-    x: -1152, y: 48, cell: gridIndex(-1152, 48), name: 'Little ' + capital.name, kind: 'Village', difficulty: 2 }
+    x: -1152, y: 48, cell: gridIndex(-1152, 48), roadRadius: 15, name: 'Little ' + capital.name, ...settlement('Village'), difficulty: 2 }
   sites.unshift(exit)
   const ridges = worldRidges(relief, water, sites)
-  const roads = roadNetwork(relief, water, sites, ridges)
-  const crossings = connectIslands(sites, roads)
+  const { routes, degree, spacing } = roadNetwork(relief, water, sites, ridges)
+  const crossings = connectIslands(sites, routes)
   sites.unshift(capital)
-  const points = westernTrail(seed)
-  roads.unshift({ a: capital, b: exit, points, pieces: roadPieces(points, water, capital, exit) })
-  const adjacent = neighbors(sites, [...roads, ...crossings])
+  routes.unshift({ a: capital, b: exit, points: westernTrail(seed) })
+  const adjacent = neighbors(sites, [...routes, ...crossings])
   const reached = new Set([capital])
   for (const site of reached) {
     for (const next of adjacent.get(site.id)!) {
@@ -325,6 +327,10 @@ export function planWorld(seed: number): WorldPlan {
       reached.add(next)
     }
   }
+  for (const { site, kind, footprint } of rankSettlements(sites.slice(2), degree, spacing, relief, water)) {
+    Object.assign(site, { kind, footprint })
+  }
+  const roads = routes.map(({ a, b, points }) => ({ a, b, points, pieces: roadPieces(points, water, a, b) }))
   return { seed, drainage: grid, sites: [...reached], roads, ridges, capital, crossings }
 }
 
@@ -341,7 +347,7 @@ export function neighbors(sites: WorldSite[], links: Crossing[]) {
 
 // Grow the connected component by road first. Only the shortest gap to an
 // unreachable component becomes a crossing. Never stamp those routes on land.
-function connectIslands(sites: WorldSite[], roads: WorldRoad[]) {
+function connectIslands(sites: WorldSite[], roads: Crossing[]) {
   const edges = neighbors(sites, roads)
   const crossings: Crossing[] = []
   const remaining = new Set(sites)
@@ -429,11 +435,29 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
     return depth <= -30 ? depth : Math.min(clearance(x, y), depth)
   }
   const findRoad = segmentIndex(pieces, groveClearance)
+  // A bucket may meet a bridge halfway along a westbound or northbound span.
+  // Include its entire deck in route order so every crop starts at the same plank.
+  const decks = new Map<RoadPiece, RoadPiece[]>()
+  let deck: RoadPiece[] | undefined
+  for (const piece of pieces) {
+    if (!piece.bridge) {
+      deck = undefined
+      continue
+    }
+    const tail = deck?.at(-1)?.b
+    if (!deck || tail?.x !== piece.a.x || tail.y !== piece.a.y) deck = []
+    deck.push(piece)
+    decks.set(piece, deck)
+  }
   function nearbyRoads(x: number, y: number, width: number, height: number) {
     const near = new Set<RoadPiece>()
     for (let j = y - height / 2 - 240; j <= y + height / 2 + 240 + worldStep; j += worldStep) {
       for (let i = x - width / 2 - 240; i <= x + width / 2 + 240 + worldStep; i += worldStep) {
-        for (const piece of findRoad(i, j)) near.add(piece)
+        for (const piece of findRoad(i, j)) {
+          if (near.has(piece)) continue
+          if (piece.bridge) for (const plank of decks.get(piece)!) near.add(plank)
+          else near.add(piece)
+        }
       }
     }
     return [...near]
@@ -453,7 +477,7 @@ export function atlasPlan({ seed, sites, ridges, drainage, roads }: WorldPlan) {
   return { seed, sites, ridges, drainage: { lake: drainage.lake, rivers: drainage.rivers }, roads: roads.map(({ a, b, points }) => ({ a, b, points })) }
 }
 
-export type AtlasPlan = ReturnType<typeof atlasPlan>
+export type AtlasPlan = ReturnType<typeof atlasPlan> & { recorded?: RecordedDistrict }
 
 export function materializeWorld(plan: AtlasPlan) {
   let water: Waters | undefined

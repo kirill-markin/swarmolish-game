@@ -4,7 +4,7 @@ import { materialFor, type MaterialCombat } from '../content/materials.ts'
 import type { UnitCatalog, UnitSlot } from '../content/units.ts'
 import { isClearing } from './worker-protocol.ts'
 import { baseRanks, blockPercent, trainUnit } from '../progression.ts'
-import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GameSnapshot, type Level } from '../world.ts'
+import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GameSnapshot, type GuardHome, type Level } from '../world.ts'
 
 type SiteRules = Readonly<{ name: string, radius: number, height: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
 type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
@@ -12,10 +12,12 @@ type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
   standing: boolean
 }>
 
-export type BattleInput = Omit<Level, 'reserveTicks'> & UnitCatalog['opening'] & Readonly<{
+export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & UnitCatalog['opening'] & Readonly<{
+  guards: readonly (GuardHome & { template?: number })[]
   roaming?: boolean
   sites: readonly SiteRules[]
   towerRules: readonly TowerRules[]
+  cityMaterial?: MaterialCombat
   rampart?: Pick<SiteRules, 'height' | 'garrison' | 'material'>
   unitSpecs: NonNullable<GameSnapshot['unitSpecs']>
   infantryLine: ReadonlySet<UnitSlot>
@@ -73,7 +75,8 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
     rampart = { height: spec.height, material: combatMaterial(fortMaterial(race, fort, 'rampart')), garrison: fort.buildingIds !== undefined && !('garrison' in fort) ? spec.garrison : fort.garrison }
   }
   return {
-    ...battle, ...catalog.opening, sites, towerRules, rampart, unitSpecs: { player, settlement },
+    ...battle, ...catalog.opening, sites, towerRules, rampart, cityMaterial: level.cityWall && combatMaterial(level.cityWall.material),
+    unitSpecs: { player, settlement },
     infantryLine, block: blockPercent(ranks.shields), troop,
     legacyInfantry: { trigger: infantry.attacks[0].trigger, speed: infantry.body.speed },
   }

@@ -5,18 +5,19 @@ import type { Point } from '../world.ts'
 import { shadowInk } from './lighting.ts'
 import type { Brush } from './masonry.ts'
 import { random } from './pixels.ts'
+import { wallTile } from './rampart.ts'
 
 // Five columns between the keep frames and the outposts. Each material has
 // 27 standing poses (including damage), two gates, and eight debris poses.
-export const fortTile = 64
+export const fortTile = wallTile
 const stride = 37
 const tile = (i: number) => ({ u: 960 + i % 5 * fortTile, v: Math.floor(i / 5) * fortTile })
-const poses = (material: MaterialRecipe, kind: number) => {
+export const fortPoses = (material: MaterialRecipe, kind: number) => {
   const offset = materialRecipes.indexOf(material) * stride
   return Array.from({ length: 8 }, (_, frame) => {
-    if (kind >= 9) return tile(offset + 27 + kind - 9)
+    if (kind >= 9 && frame < 3) return tile(offset + 27 + kind - 9)
     if (frame < 3) return tile(offset + 3 * kind + frame)
-    return tile(offset + 29 + 4 * (kind % 2) + Math.min(frame - 3, 3))
+    return tile(offset + 29 + 4 * ((kind >= 9 ? kind - 9 : kind) % 2) + Math.min(frame - 3, 3))
   })
 }
 
@@ -31,15 +32,15 @@ export function fortArt(fort: Fort, center: Point, wall: MaterialRecipe, gate: M
     const across = vertical ? p.x - center.x : p.y - center.y
     const along = vertical ? p.y - center.y : p.x - center.x
     const kind = Number(vertical) + (across < 0 ? 2 : 0) + (Math.abs(along) === span ? 4 : 0)
-    pieces.push({ x, y, index, kind, frames: poses(wall, kind) })
+    pieces.push({ x, y, index, kind, frames: fortPoses(wall, kind) })
     // Give each corner to exactly one section. It falls with that section.
     if (!vertical && Math.abs(along) === extent - span / 2) {
       const corner = worldPoint(center, center.x + Math.sign(along) * extent, p.y, geometry)
-      pieces.push({ ...corner, index, kind: 8, frames: poses(wall, 8) })
+      pieces.push({ ...corner, index, kind: 8, frames: fortPoses(wall, 8) })
     }
   }
   const kind = fort.gate.x > center.x ? 10 : 9
-  pieces.push({ ...fort.gate, index: -1, kind, frames: poses(gate, kind) })
+  pieces.push({ ...fort.gate, index: fort.walls.length, kind, frames: fortPoses(gate, kind) })
   return pieces
 }
 
@@ -51,7 +52,7 @@ export function paintFortArt(brush: Brush, source: OffscreenCanvas) {
   const { ctx, box, line } = brush
   for (const [row, material] of materialRecipes.entries()) {
     for (let kind = 0; kind < 11; kind++) {
-      const frames = poses(material, kind)
+      const frames = fortPoses(material, kind)
       const count = kind >= 9 ? 1 : kind < 2 ? 7 : 3
       for (let frame = 0; frame < count; frame++) {
         const { u, v } = frames[frame]

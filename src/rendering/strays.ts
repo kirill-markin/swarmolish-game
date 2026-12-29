@@ -15,6 +15,8 @@ export type OpenCountry = {
   troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'id' | 'rest' | 'erased' | 'slot' | 'facing' | 'phase'>[]
 }
 
+type Placement = Point & { slot: UnitSlot, radius: number, reservation?: number }
+
 type Stray = Point & {
   slot: UnitSlot, radius: number, born: number, erased?: number, first: number
   id: number, activity?: Activity, rest?: Rest, home: Point, neighbors: Set<Stray>, room: boolean, facing: number, phase: number
@@ -29,39 +31,54 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   const troops: Stray[] = []
   const idleAngles: number[] = []
   let nextId = 0, lastWalk = 0, tick = 0
-  let generation = 0
-  let inspection = 0
+  let nextRequest = 0
+  const placements = new Set<Placement>()
   let frozen: Promise<void> | undefined
   let pending: (() => void)[] = []
-  function summon(slot: UnitSlot, ticks: number) {
+  function finish(placement: Placement, ticks?: number) {
+    placements.delete(placement)
+    const { slot, reservation } = placement
+    if (reservation !== undefined) send({ type: 'finish-summon', slot, request: reservation, ticks })
+  }
+  function reserve(placement: Placement) {
     return new Promise<boolean>(resolve => {
       const { port1, port2 } = new MessageChannel()
       port1.onmessage = ({ data }) => {
         port1.close()
         resolve(data)
       }
-      send({ type: 'summon', slot, ticks, reply: port2 })
+      placement.reservation = ++nextRequest
+      send({ type: 'summon', slot: placement.slot, request: placement.reservation, reply: port2 })
     })
   }
   const stroke = createStroke(point => {
     if (tool === undefined || tool === 'eraser') return
     const slot = tool
     const { name, body: { radius }, spawnCooldownTicks } = unitFor(race, slot)
-    const request = generation, before = inspection
+    const request = { x: point.x, y: point.y, slot, radius }
+    const overlaps = (other: Point & { radius: number }) =>
+      (point.x - other.x) ** 2 + (point.y - other.y) ** 2 < (radius + other.radius) ** 2
+    placements.add(request)
     const probe = () => {
-      if (blocked(point)) return
+      if (!placements.has(request) || blocked(point)) {
+        placements.delete(request)
+        return
+      }
       void world!.openGround(point, radius).then(async open => {
-        if (!open || generation !== request || before !== inspection) return
-        const overlaps = troops.filter(t => t.erased === undefined && (point.x - t.x) ** 2 + (point.y - t.y) ** 2 < (radius + t.radius) ** 2)
-        if (overlaps.some(t => t.slot === slot)) return
+        if (!open || !placements.has(request)) return
         if (spawnCooldownTicks) {
-          if (!await summon(slot, spawnCooldownTicks)) return
-          // The worker has charged the cooldown. Finish this accepted placement when play resumes.
-          if (frozen) await frozen
-          if (request !== generation) return
+          if (troops.some(t => t.erased === undefined && t.slot === slot && overlaps(t))) return
+          if (!await reserve(request) || !placements.has(request)) return
+        }
+        const replaced = troops.filter(t => t.erased === undefined && overlaps(t))
+        if (replaced.some(t => t.slot === slot)) return finish(request)
+        // Only a successful placement supersedes earlier samples, regardless of reply order.
+        for (const earlier of placements) {
+          if (earlier === request) break
+          if (overlaps(earlier)) finish(earlier)
         }
         const born = performance.now()
-        for (const troop of overlaps) troop.erased = born
+        for (const troop of replaced) troop.erased = born
         const id = ++nextId
         const troop: Stray = { ...point, born, radius, slot, id, first: firstIdleTick(id, tick), home: point, neighbors: new Set(),
           room: false, facing: 3, phase: -1 }
@@ -73,24 +90,28 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
           other.neighbors.add(troop)
         }
         troops.push(troop)
+        finish(request, spawnCooldownTicks)
         summoned(name)
         void world!.openGround(point, radius + idleRadius + 1).then(async room => {
           if (frozen) await frozen
           troop.room = room
         }).catch(report)
-      }).catch(report)
+      }).finally(() => placements.delete(request)).catch(report)
     }
     if (world) probe()
     else pending.push(probe)
   })
   function cancelSpawns() {
-    generation++
+    for (const request of placements) finish(request)
     pending = []
     stroke.stop()
   }
 
   let erasedByBrush = 0
   function erase(point: Point) {
+    for (const request of placements) {
+      if (Math.hypot(point.x - request.x, point.y - request.y) <= eraserRadius) finish(request)
+    }
     for (const troop of troops) {
       if (troop.erased !== undefined || Math.hypot(point.x - troop.x, point.y - troop.y) > eraserRadius) continue
       troop.erased = performance.now()
@@ -99,9 +120,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   function freeze(since: number) {
-    inspection++
-    pending = []
-    stroke.stop()
+    cancelSpawns()
     let resume!: () => void
     frozen = new Promise<void>(resolve => { resume = resolve })
     return (time: number) => {
@@ -212,7 +231,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     },
     equip(next: Race) {
       if (race && race !== next) {
-        generation++
+        for (const request of placements) finish(request)
         for (const troop of troops) {
           if (troop.slot === unitCatalogs[race].opening.starter) troop.slot = unitCatalogs[next].opening.starter
           troop.radius = unitFor(next, troop.slot).body.radius

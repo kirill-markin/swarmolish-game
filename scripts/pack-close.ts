@@ -1,12 +1,11 @@
-import type { UnitArt } from '../src/content/units.ts'
 import { pixels } from '../src/rendering/pixels.ts'
-import { shadowHeight, unitFrame, unitFrames, unitViews, unitPageWidth } from '../src/rendering/unit-sheet.ts'
+import { shadowHeight, unitFrame, unitFrames, unitViews, unitPageWidth, type FieldArt } from '../src/rendering/unit-sheet.ts'
 
 type Crop = { x: number, y: number, width: number, height: number, u: number, v: number }
 
 // Trim transparent margins and share identical poses so even the largest 4x
 // sheet fits a 4096px texture. Shadows have their own asymmetric silhouettes.
-export function packClose(page: OffscreenCanvas, art: UnitArt, scale: number) {
+export function packClose(page: OffscreenCanvas, art: FieldArt, scale: number) {
   const tile = unitFrame(art, 0, 0)
   const w = tile.width * scale, h = tile.height * scale, shadow = shadowHeight(art) * scale
   const data = page.getContext('2d')!.getImageData(0, 0, page.width, page.height).data

@@ -1,13 +1,30 @@
+import { cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
 import { supportRange } from '../content/building-definitions.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { crossesWall, crossesWater, fortGeometry, moatGeometry, protectedGround } from '../fort.ts'
 import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, tile, trailWidth, type Plot, type Terrain } from '../terrain.ts'
 import { keepOverhang, projection, radius, recruitDoor, siteFootprint, siteSpec, towerRadius, towerSpec, type GuardHome, type Level, type Point } from '../world.ts'
 import { roadBetween } from './battle-roads.ts'
+import { segmentDepth, segmentIndex } from './world-grid.ts'
 import { postRadius } from './recruits.ts'
+import { streetGarrison } from './street-garrison.ts'
 
 type Lands = Level & { terrain: Terrain }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+
+function plotRoads({ terrain, width, height }: Lands) {
+  const { world } = terrain
+  if (world) {
+    const near = segmentIndex([...world.roads, ...world.paths], 4, 48)
+    return (x: number, y: number) => {
+      const px = x + world.origin.x, py = y + world.origin.y
+      return segmentDepth(px, py, near(px, py)) >= -3
+    }
+  }
+  const road = roadDistances(terrain.trail, width, height, trailWidth + 3)
+  const path = roadDistances(terrain.paths ?? [], width, height, pathWidth + 3)
+  return (x: number, y: number) => road(x, y) <= trailWidth + 3 || path(x, y) <= pathWidth + 3
+}
 
 export function productionPlots(level: Lands): Plot[] {
   const { buildings, towers, guards, fort, terrain } = level
@@ -17,8 +34,7 @@ export function productionPlots(level: Lands): Plot[] {
   })
   if (!plotsBySite.length) return []
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
-  const road = roadDistances(terrain.trail, level.width, level.height, trailWidth + 3)
-  const path = roadDistances(terrain.paths ?? [], level.width, level.height, pathWidth + 3)
+  const onRoad = plotRoads(level)
   const sites = [...buildings, ...towers]
   const doors = guards.flatMap(home => home.reserveFor === undefined ? []
     : roadBetween(recruitDoor(level.race, towers[home.reserveFor], postRadius(home.creature)), home, 0))
@@ -29,6 +45,11 @@ export function productionPlots(level: Lands): Plot[] {
     const { x, y, width, height } = plot
     const halfX = width / 2 + 2, halfY = height / 2 + 2
     if (Math.abs(x) + halfX > level.width / 2 - tile || Math.abs(y) + halfY > level.height / 2 - tile) return false
+    if (level.cityWall) {
+      const clearance = cityClearance(level.cityWall, x, y)
+      const reach = Math.hypot(halfX, halfY) + radius
+      if (clearance < reach && clearance > -reach - cityGeometry.thickness) return false
+    }
     const gap = (p: Point) => Math.hypot(Math.max(0, Math.abs(x - p.x) - halfX), Math.max(0, Math.abs(y - p.y) - halfY))
     if (sites.some((p, i) => gap(p) < siteSpec(level, i).radius + 7)) return false
     if (guards.some(g => gap(g) < postRadius(g.creature) + 8)) return false
@@ -38,7 +59,7 @@ export function productionPlots(level: Lands): Plot[] {
     for (let dy = -halfY; dy <= halfY + 3; dy += 3) {
       for (let dx = -halfX; dx <= halfX + 3; dx += 3) {
         const px = x + Math.min(dx, halfX), py = y + Math.min(dy, halfY)
-        if (terrain.cells[cellAt(level, px, py)] !== lowland || road(px, py) <= trailWidth + 3 || path(px, py) <= pathWidth + 3
+        if (terrain.cells[cellAt(level, px, py)] !== lowland || onRoad(px, py)
           || protectedGround(level, px, py, radius)) return false
         if (moat && crossesWater(moat, px, py, px, py, radius)) return false
       }
@@ -53,7 +74,9 @@ export function productionPlots(level: Lands): Plot[] {
       const phase = ((level.seed ^ Math.imul(i + 1, 0x9e3779b9)) >>> 0) % 16
       let bed: Plot | undefined
       for (const [width, height] of [[56, 42], [44, 34], [32, 26], [24, 20]]) {
-        for (const gap of [13, 23, 33, 43]) {
+        // A tight street corner may only have space for its first bed across the lane.
+        const maxGap = terrain.streets && pass === 0 && width === 24 ? 73 : 43
+        for (let gap = 13; gap <= maxGap; gap += 10) {
           for (let j = 0; j < 16 && !bed; j++) {
             const angle = (phase + pass * 5 + j) * Math.PI / 8
             const dx = Math.cos(angle), dy = Math.sin(angle)
@@ -107,6 +130,8 @@ export function assignPatrols(level: Lands): readonly GuardHome[] {
   const active = guards.filter(g => g.reserveFor === undefined)
   const limit = level.number < 5 ? 0 : Math.floor(active.length / 2)
   if (!limit) return guards
+  if (terrain.streets) return streetGarrison(level, terrain.streets)
+  const sections = level.cityWall ? citySections(level.cityWall) : []
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
   const sites = [...buildings, ...towers]
   const road = roadDistances([...terrain.trail, ...(terrain.paths ?? [])], level.width, level.height, trailWidth)
@@ -123,6 +148,7 @@ export function assignPatrols(level: Lands): readonly GuardHome[] {
     const edge = size + 2 * radius
     const top = Math.max(edge, (appearance.height + 16 - keepOverhang) / projection) - level.height / 2
     const clear = (a: Point, b: Point) => (!moat || !crossesWater(moat, a.x, a.y, b.x, b.y, size + 2))
+      && !crossesCityWall(sections, a, b, size + 2)
       && !fort?.walls.some(w => crossesWall(w, a, b, size + 2, fortGeometry(fort)))
       && sites.every((site, k) => distanceToSegmentSquared(site, a, b) >= (siteSpec(level, k).radius + size + 2) ** 2)
       && roadBetween(a, b, 0).every(p => Math.abs(p.x) < level.width / 2 - edge && p.y >= top && p.y < level.height / 2 - edge

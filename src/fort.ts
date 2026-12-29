@@ -1,4 +1,5 @@
 import type { Garrison } from './content/buildings.ts'
+import type { MaterialId } from './content/materials.ts'
 import { radius } from './world-core.ts'
 import type { Level, Point } from './world.ts'
 
@@ -27,6 +28,18 @@ export type Fort = Readonly<{
   walls: readonly Wall[]
   maxHp: number
   garrison?: Garrison // Shared by every standing section.
+}>
+
+export type CityWall = Readonly<{
+  center: Point
+  columns: number
+  rows: number
+  material: MaterialId
+  maxHp: number
+  gateMaxHp: number
+  gates: readonly number[] // Main entrance first.
+  posts: readonly number[]
+  garrison?: Garrison
 }>
 
 type Bounds = Readonly<{ left: number, right: number, top: number, bottom: number }>

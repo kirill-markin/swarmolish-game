@@ -5,11 +5,18 @@ import { Canvas, loadImage, Path2D } from '@napi-rs/canvas'
 import { inspectBody, covered } from '../src/input/inspect-field.ts'
 import { browsingDepth } from '../src/rendering/inspection-depth.ts'
 import { unitArt } from '../src/content/units.ts'
-import { unitFrame, unitPageWidth } from '../src/rendering/unit-sheet.ts'
+import { fieldArt, unitFrame, unitPageWidth } from '../src/rendering/unit-sheet.ts'
 import { backgroundDepth, composeFrame } from '../src/rendering/frame.ts'
-import { captureBodies, captureBuildings, drawSprite, frozenBodies, spriteBlend } from '../src/rendering/inspection-sprites.ts'
+import { captureBodies, captureBuildings, drawSprite, frozenBodies, military, spriteBlend } from '../src/rendering/inspection-sprites.ts'
 import { inspectionFocus, anatomicalPoint, projectedAnchor } from '../src/rendering/inspection-focus.ts'
 import { macroPose } from '../src/rendering/macro-unit.ts'
+import { enclose, originalFortProfile } from '../src/fort.ts'
+import { createHorde } from '../src/simulation/horde.ts'
+import { battleSnapshots } from '../src/battle-snapshots.ts'
+import { createKingdomStats } from '../src/kingdom-stats.ts'
+import { previewState, settlementPreviews, settlementSprites } from '../src/rendering/settlement-art.ts'
+import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rendering/sheet.ts'
+import { keepFrames } from '../src/rendering/soldier.ts'
 import { zoomAt } from '../src/input/atlas.ts'
 
 test.before(() => {
@@ -216,6 +223,96 @@ test('browsing exposes gaps, tints behind a roof and canopy, and leaves nearer f
   for (const i of [0, 1, 2]) assert.deepEqual(sample(i), [255, 255, 255, 255])
 })
 
+test('prop cutouts cover only their own quarter pixels over native terrain', () => {
+  const view = { x: 70000, y: -10100, zoom: 32 }
+  const ctx = new Canvas(64, 32).getContext('2d')
+  ctx.imageSmoothingEnabled = false
+  const image = new Canvas(4, 4)
+  image.getContext('2d').fillRect(0, 1, 1, 1)
+  const prop = { ...view, width: 4, height: 4, u: 0, v: 0, scale: 4, image, depth: view.y + 20 }
+  const render = browsingDepth(ctx).browse(view, [prop], (x, y, w, h, depth) => {
+    assert.deepEqual([x, y, w, h], [view.x, view.y, 2, 1])
+    if (depth >= view.y + 12) return
+    const path = new Path2D()
+    path.rect(x, y, w, h)
+    path.rect(x + 1, y, 1, 1)
+    return path
+  })
+  render({ art: 'civilian', depth: view.y + 10 }, c => { c.fillStyle = '#fff'; c.fillRect(0, 0, 64, 32) })
+  const sample = (x, y) => [...ctx.getImageData(x, y, 1, 1).data]
+  assert.deepEqual(sample(4, 12), [0, 0, 0, 255])
+  assert.deepEqual(sample(12, 12), [255, 255, 255, 255])
+  assert.deepEqual(sample(4, 4), [255, 255, 255, 255])
+  assert.deepEqual(sample(36, 12), [0, 0, 0, 0])
+  assert.equal(covered([prop], { x: view.x + .125, y: view.y + .375 }), true)
+  assert.equal(covered([prop], { x: view.x + .375, y: view.y + .375 }), false)
+})
+
+test('district previews keep siege damage and show only rubble after capture, with or without walls', () => {
+  const keep = { x: 0, y: 0, maxHp: 32, material: 'stone' }
+  const mill = { x: 200, y: 0, maxHp: 32, kind: 'mill', material: 'wood' }
+  const tower = siteFrames('mill', 'wood')
+  const castle = keepFrames('stone')
+  for (const fort of [undefined, enclose(keep, 0, 36, 20, originalFortProfile)]) {
+    const level = { seed: 42, version: 2, number: 2, race: 'humans', width: 720, height: 400, fort,
+      buildings: [keep], towers: [mill], guards: [] }
+    const battle = createHorde(level, 1)
+    const start = battle.snapshot()
+    assert.equal(previewState(start), undefined)
+    const preview = hp => settlementSprites(level, previewState({ ...start, hits: 1, hp }))
+    const sails = sprites => sprites.some(s => s.u === sailTiles.u && s.v === sailTiles.v)
+    const intact = settlementSprites(level, undefined)
+    assert.ok(sails(intact))
+    const damaged = preview([24, 16])
+    assert.ok(damaged.some(s => s.u === castle.u && s.v === castle.damage))
+    assert.ok(damaged.some(s => s.u === tower.u + siteDamageX + siteFrameWidth && s.v === tower.v))
+    assert.ok(sails(damaged))
+    assert.ok(!sails(preview([24, 8])))
+    const ruined = preview([24, 0])
+    assert.equal(ruined.length, damaged.length - 2)
+    assert.ok(ruined.some(s => s.u === tower.u + siteDamageX - siteFrameWidth && s.v === tower.v && s.depth === -Infinity))
+    battle.settle()
+    const captured = settlementSprites(level, 'captured')
+    assert.deepEqual(captured, settlementSprites(level, battle.snapshot()))
+    assert.ok(captured.every(s => s.depth === -Infinity))
+    const { u, v } = castle.collapse.at(-1)
+    assert.ok(captured.some(s => s.u === u && s.v === v))
+    assert.equal(captured.length, 2 + (fort ? fort.walls.length + 1 : 0))
+  }
+})
+
+test('a late victory preserves rebuilt district previews during a frozen pan until thaw', () => {
+  const level = { race: 'humans', buildings: [{ x: 0, y: 0, maxHp: 32, material: 'stone' }], towers: [] }
+  const owned = new Set([1])
+  const invalidated = []
+  const previews = settlementPreviews(owned, id => invalidated.push(id))
+  const frames = battleSnapshots(createKingdomStats(undefined), {
+    session: () => 7, hold() {}, lessons() {}, victory: assert.fail,
+    present: frame => previews.present(1, frame),
+    record(frame) {
+      for (const id of frame.captures ?? []) {
+        owned.add(id)
+        frames.afterInspection(() => previews.capture(id))
+      }
+    },
+  })
+  const panTo = id => settlementSprites(level, previews.get(id))
+  const region = { sessionId: 7, neighbors: [], erasedByBrush: 0 }
+  frames.receive({ ...region, district: 2, hp: [16], hits: 1, wallHp: [] })
+  frames.receive({ ...region, district: 1, hp: [0] })
+  const before = panTo(2)
+  const resume = frames.freeze()
+  frames.receive({ ...region, district: 1, hp: [0], captures: [2] })
+  assert.ok(owned.has(2))
+  const rubble = panTo(1)
+  assert.notDeepEqual(before, rubble)
+  assert.deepEqual(panTo(2), before)
+  assert.deepEqual(invalidated, [2])
+  resume()
+  assert.deepEqual(invalidated, [2, 2])
+  assert.deepEqual(panTo(2), rubble)
+})
+
 test('north of the crop, an intact tower at -144 tints troops while rubble stays beneath terrain', () => {
   const sheet = new Canvas(2, 1)
   sheet.getContext('2d').fillRect(0, 0, 2, 1)
@@ -237,6 +334,52 @@ test('north of the crop, an intact tower at -144 tints troops while rubble stays
   render({ depth: 710, team: 0 }, actor => { actor.fillStyle = '#fff'; actor.fillRect(0, 0, 96, 32) })
   assert.ok(ctx.getImageData(80, 16, 1, 1).data[0] < 255)
   assert.deepEqual([...ctx.getImageData(16, 16, 1, 1).data], [255, 255, 255, 255])
+})
+
+test('a frozen resident stays untinted and disappears behind the near end of a sloping wall', () => {
+  const view = { x: 0, y: 0, zoom: 32 }
+  const sheet = new Canvas(3, 1)
+  sheet.getContext('2d').fillRect(0, 0, 3, 1)
+  const tile = unitFrame('civilian', 0, 0)
+  const layer = {
+    id: 8, sheet, instances: [0, 0, 0, 0, 3, 1, 10, .2], sceneryStart: 0, overlayStart: 8,
+    count: 1, countryStart: 0, countryIds: [], targets: [0], poses: [fieldArt.indexOf('civilian') << 9],
+    feet: [10], staged: [0, 0, unitPageWidth + tile.u, tile.v, tile.width, tile.height, 10, -1],
+  }
+  const [resident] = frozenBodies([layer], view, [sheet])(view)
+  assert.equal(resident.art, 'civilian')
+  assert.equal(resident.district, 8)
+  const ctx = new Canvas(96, 32).getContext('2d')
+  const render = browsingDepth(ctx).browse(view, captureBuildings({ layers: [layer] }, view), () => undefined)
+  render(resident, c => { c.fillStyle = '#fff'; c.fillRect(0, 0, 96, 32) })
+  assert.deepEqual([...ctx.getImageData(16, 16, 1, 1).data], [255, 255, 255, 255])
+  assert.deepEqual([...ctx.getImageData(80, 16, 1, 1).data], [0, 0, 0, 255])
+})
+
+test('a wall hides a resident without blocking selection of a tinted soldier behind both', () => {
+  const view = { x: 0, y: 0, zoom: 32 }
+  const ctx = new Canvas(64, 32).getContext('2d')
+  const image = new Canvas(1, 1)
+  image.getContext('2d').fillRect(0, 0, 1, 1)
+  const wall = { ...view, width: 1, height: 1, u: 0, v: 0, scale: 1, image, depth: 12 }
+  const white = new Canvas(2, 1)
+  const ink = white.getContext('2d')
+  ink.fillStyle = '#fff'
+  ink.fillRect(0, 0, 2, 1)
+  const soldier = { art: 'worker', team: 0, depth: 9, sprite: { ...wall, image: white } }
+  const resident = { art: 'civilian', depth: 10, sprite: { ...wall, image: white, width: 2 } }
+  const render = browsingDepth(ctx).browse(view, [wall], () => undefined)
+  const displayed = [soldier, resident].map(body => {
+    const paint = (c, sample) => drawSprite(c, body.sprite, sample)
+    render(body, paint)
+    return { body, paint }
+  })
+  const [red, green] = ctx.getImageData(16, 16, 1, 1).data
+  assert.ok(red < green)
+  assert.equal(inspectBody(displayed, { x: .5, y: .5 }, view.zoom, military), soldier)
+  const open = { x: 1.5, y: .5 }
+  assert.equal(inspectBody(displayed, open, view.zoom, military), undefined)
+  assert.equal(inspectBody(displayed, open, view.zoom), resident)
 })
 
 test('a frozen pan finds clipped bodies across districts and preserves submission order at equal depth', () => {
@@ -265,7 +408,7 @@ test('the first pan keeps the animated entry body among identical overlapping ta
     countryStart: 0, countryIds: [17], targets: [3], poses: [pose], feet: new Float32Array([0]), staged: sprite }
   const [entry] = captureBodies(composeFrame()([layer]), origin, [])
   entry.elapsed = 144
-  const crowd = { ...layer, id: 9, count: 4, countryStart: 2, countryIds: [16, 17], targets: [-1, 3, 3, 3],
+  const crowd = { ...layer, id: 9, count: 4, guards: [{ spawnedAt: 0 }], countryStart: 2, countryIds: [16, 17], targets: [-1, 3, 3, 3],
     poses: Array(4).fill(pose), feet: [0, 0, 0, 0], staged: Array(4).fill(sprite).flat() }
   const district = { ...layer, countryStart: 1 }
   const pan = { ...view, x: view.x + 1 / view.zoom }
@@ -278,4 +421,23 @@ test('the first pan keeps the animated entry body among identical overlapping ta
   const promoted = frozenBodies([crowd, district], origin, [], troop)(pan)
   assert.deepEqual(promoted.map(body => body.elapsed), [0, 0, 0, 0, 160])
   assert.equal(promoted.at(-1), troop)
+})
+
+test('the first pan keeps a featured guard only until its slot is reused', () => {
+  const tile = unitFrame('worker', 0, 0)
+  const layer = (x, spawnedAt) => ({
+    id: 8, instances: new Float32Array(), shadowStart: 0, end: 0, count: 1, countryStart: 1,
+    guards: [{ spawnedAt }], targets: [-1], poses: [fieldArt.indexOf('worker') << 9],
+    feet: new Float32Array([0]), staged: [x, 0, unitPageWidth + tile.u, tile.v, tile.width, tile.height, 0, 1],
+  })
+  const view = { x: 0, y: 0, zoom: 32 }
+  const [entry] = captureBodies(composeFrame()([layer(0, 12)]), view, [])
+  entry.elapsed = 144
+  assert.equal(frozenBodies([layer(0, 12)], view, [], entry)(view)[0], entry)
+  const pan = frozenBodies([layer(128, 24)], view, [], entry)
+  assert.deepEqual(pan(view), [])
+  const [replacement] = pan({ ...view, x: 128 })
+  assert.equal(replacement.sprite.x, 128)
+  assert.equal(replacement.spawnedAt, 24)
+  assert.equal(replacement.elapsed, 0)
 })

@@ -1,3 +1,5 @@
+import { citySections } from './city-wall.ts'
+import { deployed } from './battle-counts.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { reserveTrainingTicks, type SiteTactic } from './content/buildings.ts'
 import { materialFor, materialNames } from './content/materials.ts'
@@ -15,7 +17,7 @@ import { figureColumn } from './rendering/portrait-size.ts'
 import humans from './generated/humans-figures.webp'
 import demons from './generated/demons-figures.webp'
 import { reachesAir } from './simulation/powers.ts'
-import { siteMaterial, siteSpec, stepMs, towerSpec, type GameSnapshot, type InspectedTroop, type Level, type SiteEffect } from './world.ts'
+import { fortMaterial, fortSpec, siteMaterial, siteSpec, stepMs, towerSpec, type GameSnapshot, type InspectedTroop, type Level, type SiteEffect } from './world.ts'
 import './handbook.css'
 
 export { contextualDamageRows } from './handbook-damage.ts'
@@ -120,8 +122,8 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
 
 function defenderCard(index: number, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
   const { level, snapshot } = context
-  const { creature, reserveFor, patrol } = level.guards[index]
   const guard = snapshot.guards[index]
+  const { creature, reserveFor, patrol } = level.guards[guard.template ?? index]
   const stats = snapshot.unitSpecs?.settlement[index] ?? defenderUnit(creature, level.race)
   const { id, race, name } = stats
   const entry: UnitEntry = { id, race, side: 'settlement', stats }
@@ -192,7 +194,9 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
   }
   const support = 'support' in spec ? spec.support : undefined
   const battery = 'bombard' in spec ? spec.bombard : undefined
-  const description = spec.tactic ? tacticJobs[spec.tactic]
+  const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
+  const description = !garrison && (spec.art === 'house' || spec.art === 'hut') ? 'Unarmed worker housing.'
+    : spec.tactic ? tacticJobs[spec.tactic]
     : battery ? siteJobs.bombard : support?.kind === 'attack' ? siteJobs.barracks
       : support?.kind === 'heal' ? siteJobs.hospital : support?.kind === 'repair' ? siteJobs.workshop
         : support?.kind === 'recovery' ? 'Nearby defenders recover faster between attacks.'
@@ -206,7 +210,6 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
   if (level.fort?.keep === index) rows.push(['Fortifications', 'The remaining walls collapse when this stronghold falls.'])
   const effect = snapshot.siteEffects?.find(effect => effect.site === index)
   if (effect) rows.push(['Field effect', siteEffectLabels[effect.kind]])
-  const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
   if (garrison) {
     rows.push(['Garrison', `${garrison.shots} per volley · ${distance(garrison.range)} range · every ${interval(garrison.reloadTicks)}`],
       ['Garrison targets', 'Ground and airborne'], ...garrisonDamageRows())
@@ -222,9 +225,11 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
     if (training && reserve >= 0) {
       const defender = defenderUnit(level.guards[reserve].creature, level.race)
       const ticks = snapshot.training[reserve]
-      const status = ticks === 0 ? 'Deployed' : ticks === -1 ? 'Waiting for a clear exit' : `Training · ${secondsLeft(ticks)} s left`
+      const status = ticks === 0 ? 'Idle' : ticks === -2 ? 'At capacity'
+        : ticks === -1 ? 'Waiting for a clear exit' : `Training · ${secondsLeft(ticks)} s left`
       rows.push(['Recruit', defender.name], ['Training time', interval(training)], ['Production', status],
-        ['Replacement', 'Trains one replacement after a loss. A deployed defender fights on if this site falls.'])
+        ['Deployed', number(deployed(snapshot, reserve))],
+        ['Reinforcements', 'Training continues during wartime. Deployed defenders fight on if this site falls.'])
     }
     if (support) rows.push(['Support range', distance(support.range)])
   }
@@ -232,8 +237,50 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
   return { name: spec.name, category: `${race.name} · Building`, description, rows }
 }
 
+function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
+  const { fort, cityWall, race } = level
+  const keepCount = fort ? fort.walls.length + 1 : 0
+  if (fort && index < keepCount) {
+    const gate = index === fort.walls.length
+    const state = snapshot.keepGate!
+    const spec = fortSpec(race, fort, 'rampart')
+    return {
+      name: gate ? 'Keep gate' : 'Rampart', gate, open: state.open, breached: state.breached,
+      hp: gate ? state.hp : snapshot.wallHp[index], max: gate ? state.maxHp : fort.maxHp,
+      material: fortMaterial(race, fort, gate ? 'gate' : 'rampart'),
+      garrison: !gate && (fort.buildingIds && !('garrison' in fort) ? spec.garrison : fort.garrison),
+    }
+  }
+  if (!cityWall || !snapshot.cityWall) throw new RangeError(`Missing city defense ${index}`)
+  const slot = index - keepCount
+  const { gate, post, maxHp } = citySections(cityWall)[slot]
+  const { hp, open, breached } = snapshot.cityWall
+  return {
+    name: gate === 'main' ? 'Main gate' : gate ? 'Side gate' : post ? 'Wall tower' : 'City wall',
+    gate: !!gate, open: open[slot], breached, hp: hp[slot], max: maxHp,
+    material: cityWall.material, garrison: post && cityWall.garrison,
+  }
+}
+
+function defenseCard(index: number, context: HandbookContext): Card {
+  const { name, gate, open, breached, hp, max, material, garrison } = defenseInfo(index, context)
+  const rows: Row[] = [
+    ['HP', number(hp) + ' / ' + number(max)],
+    [gate ? 'Gateposts' : 'Material', materialNames[materialFor(material).art]],
+    ['Enclosure', breached ? 'Breached' : 'Protected from drawing'],
+  ]
+  if (gate) rows.push(['Wooden doors', !hp ? 'Destroyed' : open ? 'Open' : 'Closed'])
+  if (hp && garrison) rows.push(['Garrison', `${garrison.shots} per volley · ${distance(garrison.range)} range · every ${interval(garrison.reloadTicks)}`],
+    ...garrisonDamageRows())
+  const description = !hp ? 'This section has fallen. Troops can pass through the gap.'
+    : gate ? 'The doors close during an attack once the passage is clear. Break them to force a way in.'
+      : 'Ground troops and arrows need a gap to get through. The first breach lifts this enclosure’s protection against drawing.'
+  return { name, category: races[context.level.race].name + ' · Defense', description, rows }
+}
+
 function cardFor(subject: HandbookSubject, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
   if (subject.kind === 'spell') return spellCard(subject.spell, context.snapshot)
+  if (subject.kind === 'defense') return defenseCard(subject.index, context)
   if (subject.kind === 'site') return siteCard(subject.index, context)
   if (subject.kind === 'defender') {
     const guard = context.snapshot.guards[subject.index]

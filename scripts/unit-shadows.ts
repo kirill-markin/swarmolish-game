@@ -1,11 +1,10 @@
-import type { UnitArt } from '../src/content/units.ts'
-import { fallenFrame, lyingFrame, poseHeight, seatedFrame, shadowHeight, shadowTop, unitFrame, unitFrames, unitViews } from '../src/rendering/unit-sheet.ts'
+import { fallenFrame, lyingFrame, poseHeight, seatedFrame, shadowHeight, shadowTop, unitFrame, unitFrames, unitViews, type FieldArt } from '../src/rendering/unit-sheet.ts'
 import { shadowInk } from '../src/rendering/lighting.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 
 // Append one compact strip per pose. Grounded units use this at either resolution
 // with the same draw call and depth as the projected airborne silhouette.
-export function paintUnitShadows(page: OffscreenCanvas, art: UnitArt, scale: number) {
+export function paintUnitShadows(page: OffscreenCanvas, art: FieldArt, scale: number) {
   const tile = unitFrame(art, 0, 0)
   const w = tile.width * scale, h = tile.height * scale, feet = tile.feet * scale
   const height = shadowHeight(art) * scale, top = shadowTop(art) * scale

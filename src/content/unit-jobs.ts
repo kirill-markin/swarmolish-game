@@ -1,5 +1,5 @@
 import { workerJob, type Race } from './races.ts'
-import { unitCatalogs, unitFor, type UnitSlot } from './units.ts'
+import { unitCatalogs, unitFor, type RecruitContentId, type UnitSlot } from './units.ts'
 
 const jobs: Readonly<Record<number, string>> = {
   10863: 'Infantry favor nearby enemies already attacking, intercepting them before they reach the rest of the line.',
@@ -30,9 +30,9 @@ const jobs: Readonly<Record<number, string>> = {
   62685: 'Commit a Pit Sovereign against a grounded armored target. Its slow strike hits one enemy, dealing triple the damage it deals to light troops. It cannot breach walls.',
   23455: 'Rams through masonry and briefly suppresses new garrison shots. It can interrupt a grounded enemy’s windup even when armor blocks all damage.',
   10687: 'A wide bite briefly slows survivors so the next stroke can reach them. Troops that can fly ignore the slow even after landing.',
-}
+} satisfies Record<RecruitContentId, string>
 
 export function unitJob(race: Race, id: UnitSlot): string {
-  const { contentId, job, appearance } = unitFor(race, id)
-  return id === unitCatalogs[race].opening.starter ? workerJob(race) : jobs[contentId] ?? job ?? appearance.silhouette
+  if (id === unitCatalogs[race].opening.starter) return workerJob(race)
+  return jobs[unitFor(race, id).contentId]
 }

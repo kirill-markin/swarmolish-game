@@ -7,13 +7,15 @@ import { enclose, extent, fortGeometry, moatGeometry, outerBank, overlaps, overl
 import { random } from '../random.ts'
 import { keepOverhang, projection, radius, siteSpec, towerSpec, type DefenderTuning, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { tile } from '../terrain.ts'
-import { hasSupportTarget, outskirts } from './outskirts.ts'
+import { hasSupportTarget, outskirts, populateLots, streetPosts } from './outskirts.ts'
 import { recruitPost } from './recruits.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 import { choose, levelRoll, levelVersion, materialHp, settle, type LevelSetting } from './level-recipe.ts'
-import { openingKeep } from './opening-level.ts'
+import type { settlementPlan } from './settlement-plan.ts'
+import type { WorldSite } from './world-network.ts'
+import { openingKeep, worldVersion } from './opening-level.ts'
 
 type Roll = ReturnType<typeof random>
 type Settings = ReturnType<typeof resolveSettings>
@@ -85,41 +87,46 @@ function sites(rows: readonly number[], bombardCount: number, batteryChoices: re
   return [...battery, ...support]
 }
 
+function districtDefender(race: Race, number: number, index: number, settings: Settings,
+  rangedPosts: readonly OutpostSpec[], roll: Roll) {
+  const { guardHp, damage, strikeRadius } = settings
+  const tier: Tier = number === 2 ? 0 : number < 5 ? 1 : ([2, 1, 0] as const)[index % 3]
+  const rangedPost = number >= 11 && index % 3 === 2 ? choose(rangedPosts, roll) : undefined
+  const ranged = rangedPost && recruitAt(rangedPost, number, race)
+  const creature = settlementUnit(race, ranged ?? unitCatalogs[race].guards[tier])
+  const strike = ranged === undefined && guardStrike(creature.powers)
+  const tuning: DefenderTuning | undefined = strike ? {
+    maxHp: Math.floor(guardHp) * baseDamage,
+    damage: Math.floor(damage) * baseDamage,
+    areaRadius: strike.shape !== 'forwardCircle' ? null
+      : strike.fixedRadius ? strike.areaRadius
+      : Math.floor(strikeRadius) + tier - 2 + (strike.radiusAdjustment ?? 0),
+  } : undefined
+  return strike && tuning ? {
+    creature: {
+      ...creature,
+      body: { ...creature.body, maxHp: tuning.maxHp },
+      powers: tuneStrike(creature.powers, strike, tuning.damage, tuning.areaRadius),
+    },
+    tuning,
+  } : { creature }
+}
+
 function posts(race: Race, number: number, buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, rangedPosts: readonly OutpostSpec[], roll: Roll): GuardHome[] {
-  const { guardCount, guardHp, damage, strikeRadius, guardVariation } = settings
+  const { guardCount, guardVariation } = settings
   if (!guardCount) return []
-  const ranks: Tier[] = number === 2 ? [0] : number < 5 ? [1] : [2, 1, 0]
   const between = offsets(guardVariation, roll)
   const sides = buildings.map(() => roll(2) ? 1 : -1)
   const standing = towers.map(t => standingRecruitAt(towerSpec(race, t), number, race))
   const reserveFor = standing.findIndex(recruit => recruit !== undefined)
   const recruit = standing[reserveFor]
   return Array.from({ length: guardCount }, (_, i) => {
-    const tier = ranks[i % ranks.length]
     if (recruit !== undefined && i === guardCount - 1) {
       const producer = towers[reserveFor]
       const side = fort ? -Math.sign(buildings[fort.keep].x) : (roll(2) ? 1 : -1)
       return { x: producer.x + side * 48, y: producer.y + 100, creature: settlementUnit(race, recruit), reserveFor }
     }
-    const rangedPost = number >= 11 && i % 3 === 2 ? choose(rangedPosts, roll) : undefined
-    const ranged = rangedPost && recruitAt(rangedPost, number, race)
-    const creature = settlementUnit(race, ranged ?? unitCatalogs[race].guards[tier])
-    const strike = ranged === undefined && guardStrike(creature.powers)
-    const tuning: DefenderTuning | undefined = strike ? {
-      maxHp: Math.floor(guardHp) * baseDamage,
-      damage: Math.floor(damage) * baseDamage,
-      areaRadius: strike.shape !== 'forwardCircle' ? null
-        : strike.fixedRadius ? strike.areaRadius
-        : Math.floor(strikeRadius) + tier - 2 + (strike.radiusAdjustment ?? 0),
-    } : undefined
-    const defender = strike && tuning ? {
-      creature: {
-        ...creature,
-        body: { ...creature.body, maxHp: tuning.maxHp },
-        powers: tuneStrike(creature.powers, strike, tuning.damage, tuning.areaRadius),
-      },
-      tuning,
-    } : { creature }
+    const defender = districtDefender(race, number, i, settings, rangedPosts, roll)
     const index = (start + i) % buildings.length
     const { x, y } = buildings[index]
     if (fort && index === fort.keep) {
@@ -360,6 +367,60 @@ export function defenses(seed: number, number: number, { race, biome }: LevelSet
   const reserveTicks = level.towers.map((tower, i) => placed.guards.some(guard => guard.reserveFor === i)
     ? towerSpec(race, tower).recruit!.ticks : 0)
   return { ...level, reserveTicks }
+}
+
+const districtSizes = {
+  farm: { min: 1, max: 4, guards: 1, watches: 0 },
+  village: { min: 5, max: 15, guards: 3, watches: 1 },
+  town: { min: 15, max: 35, guards: 7, watches: 2 },
+  city: { min: 35, max: 80, guards: 7, watches: 4 },
+  citadel: { min: 80, max: 110, guards: 7, watches: 6 },
+}
+
+export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settlementPlan>) {
+  const { seed, difficulty: number, race, biome, footprint: { scale } } = site
+  const { width, height, keep, lots, fort, cityWall } = plan
+  const { strongholds, outposts } = buildingCatalogs[race]
+  const roll = levelRoll(seed, number)
+  const settings = resolveSettings(number, roll)
+  const size = districtSizes[scale]
+  const capacity = Math.min(size.max, lots.length + 1)
+  const target = capacity <= size.min ? capacity : size.min + roll(capacity - size.min + 1)
+  // Large parcels come first in the planner's seeded order. The keep has its own site.
+  const occupied = lots.slice(0, target - 1)
+  const farm = scale === 'farm', village = scale === 'village'
+  const guardCount = Math.min(settings.guardCount, size.guards)
+  const church = guardCount > 0 && village && number >= 5 && strongholds.abbey.length > 0 && !roll(5)
+  const seat = farm || number < 3 ? strongholds.hut : church ? strongholds.abbey
+    : village || number < 5 || site.kind === 'Town' ? strongholds.manor : strongholds.keep
+  const tier = number <= 5 ? 1 : number
+  const building = settle({ ...keep, hits: Math.floor(settings.health) }, choose(seat, roll)!, tier, plan, seat)
+  const level: Level = {
+    seed, number, version: worldVersion, race, biome, width, height, buildings: [building], towers: [], guards: [],
+    ...(fort && { fort }), ...(cityWall && { cityWall }),
+  }
+  const defenders = Array.from({ length: guardCount }, (_, i) =>
+    districtDefender(race, number, i, settings, outposts.watchtower ?? [], roll))
+  const guards = streetPosts(plan, defenders)
+  const choices: OutpostSpec[] = []
+  function add(job: OutpostJob, count: number) {
+    for (let i = 0; i < count; i++) {
+      const spec = choose(outposts[job] ?? [], roll)
+      if (spec) choices.push(spec)
+    }
+  }
+  if (!farm && !village) {
+    for (const job of supports(number, settings, roll)) add(job, 1)
+    add('hospital', settings.hospitalCount)
+    const specialist = Object.values(outposts).flat().find(spec => spec.placementOdds !== undefined
+      && recruitAt(spec, number, race) !== undefined && roll(spec.placementOdds) === 0)
+    if (specialist) choices.push(specialist)
+    add('bombard', Math.min(settings.bombardCount, scale === 'town' ? 1 : 2))
+  }
+  if (!village || !roll(4)) add('watchtower', Math.min(settings.watchCount, size.watches))
+  add('mill', 1)
+  if (!farm) add('house', Math.min(settings.houseCount - 1, village || scale === 'town' ? 1 : 3))
+  return { level: populateLots({ ...level, guards }, occupied, choices, tier), occupied }
 }
 
 export function openingLevel(seed: number, { race, biome, bearings }: LevelSetting): Level {

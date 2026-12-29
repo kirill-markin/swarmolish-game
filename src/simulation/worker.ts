@@ -1,7 +1,7 @@
 import { addCount } from '../kingdom-stats.ts'
 import { stepMs } from '../world-core.ts'
 import type { GameSnapshot } from '../world.ts'
-import { createBattleHorde, type Summons } from './battle-horde.ts'
+import { createBattleHorde, extendField, type Summons } from './battle-horde.ts'
 import { needsDefenses, type GameCommand, type WorkerReply } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
 
@@ -14,9 +14,11 @@ let defenseFailures = 0
 
 let horde: ReturnType<typeof createBattleHorde> | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
-const summons: Summons = { tick: 0, ready: {}, changes: new Map() }
+const summons: Summons = { tick: 0, ready: {}, reserved: {}, changes: new Map() }
 let region: ReturnType<Defenses['battleRegion']> | undefined
 let site: number | undefined
+// Only an unfinished load can still owe the region a victory.
+let standaloneSession: number | undefined
 let stroke: ReturnType<typeof createStroke> | undefined
 const buffers: ArrayBuffer[] = []
 let pending = 0
@@ -25,10 +27,28 @@ let joined: number[] | undefined
 let dirty = false
 let paused = false
 let pause: Extract<GameCommand, { type: 'pause' }> | undefined
+let draining = false
+
+function framePending(): boolean {
+  return !!(initial || dirty || pause)
+}
+
+// Use the snapshot channel so the acknowledgement follows the last pre-pause frame.
+function drain(): void {
+  draining = framePending()
+  if (!draining) postMessage({ type: 'drained' } satisfies WorkerReply)
+}
 
 // Keep the load frame and coalesce later ticks, including victory, until a buffer returns.
 function flush(): void {
-  if (!horde || pending >= 3 || (!initial && !dirty && !pause)) return
+  if (pending >= 3 || !framePending()) return
+  // Empty regions still draw relative to the last published primary, even across skipped views.
+  const primary = region?.active[0]
+  if (primary) {
+    site = primary.id
+    horde = primary.battle
+  } else if (!initial && horde?.cleared) standaloneSession = undefined
+  if (!horde) return
   const snapshot = initial ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else {
@@ -50,6 +70,7 @@ function flush(): void {
   postMessage(snapshot, { transfer })
   summons.changes.clear()
   pending++
+  if (draining) drain()
 }
 
 function prepareDefenses(): void {
@@ -90,8 +111,12 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       if (!defenses) throw new Error('Prepare defenses before entering the world.')
       const { sessionId } = data
       region ??= defenses.battleRegion(encounters, ({ level, field }) =>
-        createBattleHorde({ ...level, ...field }, sessionId, defenses, summons), summons)
-      horde = region.update(data) ?? horde
+        createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons), summons, horde?.cleared ? site : undefined)
+      const standalone = standaloneSession === sessionId && site !== undefined && horde ? { id: site, battle: horde } : undefined
+      region.update(data, standalone)
+      standaloneSession = undefined
+      // A replacement may itself be evicted before the next buffer returns.
+      if (site !== undefined) horde = encounters.get(site) ?? horde
       stroke = region.stroke
       initial = undefined
       dirty = true
@@ -101,6 +126,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'restart':
     case 'load': {
       stroke?.stop()
+      region?.disconnect()
       region = undefined
       horde?.clearErasures()
       site = data.site
@@ -114,6 +140,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         if (data.captured) horde.settle()
       }
       if (site !== undefined) encounters.set(site, horde)
+      standaloneSession = data.captured || horde.cleared ? undefined : data.sessionId
       paused = data.paused
       pause = undefined
       stroke = createStroke(horde.spawn, data.level)
@@ -126,6 +153,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       horde?.expand(data.field)
       break
     case 'settle':
+      if (site === data.site) standaloneSession = undefined
       encounters.get(data.site)?.settle()
       dirty = true
       flush()
@@ -151,10 +179,18 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       break
     }
     case 'summon': {
-      const ready = !paused && summons.tick >= (summons.ready[data.slot] ?? 0)
-      if (ready) summons.ready[data.slot] = summons.tick + data.ticks
-      data.reply.postMessage(ready)
-      data.reply.close()
+      const { slot, request, reply } = data
+      const ready = !paused && summons.reserved[slot] === undefined && summons.tick >= (summons.ready[slot] ?? 0)
+      if (ready) summons.reserved[slot] = request
+      reply.postMessage(ready)
+      reply.close()
+      break
+    }
+    case 'finish-summon': {
+      const { slot, request, ticks } = data
+      if (summons.reserved[slot] !== request) break
+      delete summons.reserved[slot]
+      if (ticks) summons.ready[slot] = summons.tick + ticks
       break
     }
     case 'cast':
@@ -166,6 +202,9 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       stroke?.setEraser(data.tool === 'eraser' ? horde?.erase : undefined)
       if (data.tool !== 'eraser') horde?.select(data.tool)
       break
+    case 'suppress-hold':
+      stroke?.suppressHold()
+      break
     case 'stop':
       stroke?.stop()
       break
@@ -176,6 +215,9 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         pause = data
         flush()
       }
+      break
+    case 'drain':
+      drain()
       break
     case 'resume':
       if (!data.preserveErasures) {

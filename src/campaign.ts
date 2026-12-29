@@ -7,10 +7,11 @@ import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import { worldHeight, worldWidth } from './generation/world-grid.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, inspectionAt, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { marker } from './rendering/atlas-settlements.ts'
 import { campaignRoutes } from './rendering/campaign.ts'
-import { settlementArt } from './rendering/settlement-art.ts'
+import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
 import { projection, type Level, type Point, type View } from './world.ts'
 import { nearEnemy } from './onboarding.ts'
@@ -91,6 +92,14 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   const overview = () => fitAtlas(bounds, frame(), .03)
   const buttons = new Map<number, HTMLButtonElement>()
   const buildings = new Map<number, ReturnType<typeof settlementArt>>()
+  let previewsChanged = false
+  const previews = settlementPreviews(owned.keys(), id => {
+    // A district can rejoin and leave again between two paints.
+    if (buildings.has(id)) {
+      removeArt(id)
+      previewsChanged = true
+    }
+  })
   let detailed = false
   let renderer: InspectionRenderer | undefined
   let thaw: (() => void) | undefined
@@ -142,38 +151,48 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     void request.catch(report)
   }
 
-  const districtPad = 760
-  function drawingDistrict(id: number) {
-    return detailed && visible.has(id) && !owned.has(id)
-  }
-
-  function inspectionDistrict({ id, x, y }: DistrictArt['layout']) {
-    return !live.has(id) && !owned.has(id) &&
-      Math.abs(x - view.x) <= districtPad + innerWidth / (2 * view.zoom) &&
-      Math.abs(y * projection - view.y) <= districtPad + innerHeight / (2 * view.zoom)
+  function inspectionDistrict({ x, y, width, height }: DistrictArt['layout']) {
+    const { cx, cy } = groundCenter({ width, height })
+    return Math.abs(x - view.x) <= cx + innerWidth / (2 * view.zoom) &&
+      Math.abs(Math.round(y * projection) - view.y) <= cy + innerHeight / (2 * view.zoom)
   }
 
   function detail({ layout, sheet }: DistrictArt) {
     const { id } = layout
-    if (campaign.hidden || (!layout.buildings.length && !layout.towers.length)) return
-    if (thaw ? !inspectionDistrict(layout) : !drawingDistrict(id)) return
+    if (campaign.hidden || live.has(id) || (!layout.buildings.length && !layout.towers.length)) return
+    if (thaw ? !inspectionDistrict(layout) : !detailed || !visible.has(id)) return
     let art = buildings.get(id)
     if (!art) {
-      art = settlementArt(layout, sheet)
+      art = settlementArt(layout, sheet, previews.get(id))
       buildings.set(id, art)
-      art.canvas.hidden = !field.hidden && live.has(id)
       field.before(art.canvas)
     }
     art.draw(tiles.depth)
     if (thaw) renderer?.revalidateGround()
   }
 
-  function inspectDistricts() {
-    for (const [id, art] of buildings) {
+  function removeArt(id: number) {
+    buildings.get(id)?.canvas.remove()
+    buildings.delete(id)
+  }
+
+  function syncBuildings() {
+    for (const id of buildings.keys()) {
+      if (!detailed || !visible.has(id) || live.has(id)) removeArt(id)
+    }
+    if (!detailed) return
+    for (const id of visible) {
+      if (live.has(id) || buildings.has(id)) continue
       const district = tiles.districts.get(id)
-      if (district && inspectionDistrict(district.layout)) continue
-      art.canvas.remove()
-      buildings.delete(id)
+      if (district) detail(district)
+    }
+  }
+
+  function inspectDistricts() {
+    for (const id of buildings.keys()) {
+      const district = tiles.districts.get(id)
+      if (district && !live.has(id) && inspectionDistrict(district.layout)) continue
+      removeArt(id)
     }
     for (const [id, district] of tiles.districts) {
       if (!buildings.has(id)) detail(district)
@@ -193,8 +212,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   function projectBattle(site: Location, frame: View, district: Pick<View, 'cx' | 'cy'>) {
     if (!active) live.add(site.id)
     active = site
-    const art = buildings.get(site.id)
-    if (art) art.canvas.hidden = field.hidden === false
+    removeArt(site.id)
     origin = { x: site.x - frame.cx, y: Math.round(site.y * projection) - frame.cy }
     field.style.left = origin.x + 'px'
     field.style.top = origin.y + 'px'
@@ -268,7 +286,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     roads.toggleAttribute('hidden', detailed)
     const viewport = atlasWindow(view, frame())
     const { left, top, right, bottom } = viewport
-    const pad = detailed ? districtPad : 24 / zoom
+    const pad = 24 / zoom
     visible = new Set()
     let selected: Location | undefined
     const sites: Location[] = []
@@ -277,15 +295,17 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     for (const site of world?.plan.sites ?? [last]) {
       const row = site.y * projection
       if (detailed) {
+        const crop = world ? world.bounds(site) : getLevel()
         const d = (x - site.x) ** 2 + ((y - row) / projection) ** 2
-        const inRange = inBattleReach(site, viewport)
+        const inRange = inBattleReach(site, viewport, crop)
         if (inRange) sites.push(site)
         if (d < nearest && inRange) {
           nearest = d
           selected = site
         }
-      }
-      if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
+        const { cx, cy } = groundCenter(crop)
+        if (site.x < left - cx || site.x > right + cx || Math.round(row) < top - cy || Math.round(row) > bottom + cy) continue
+      } else if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
       if (zoom < .035 && !owned.has(site.id) && !targets.has(site.id) && site.id !== last.id) continue
       if ((owned.size ? owned.has(site.id) : site.id === capital.id) &&
         Math.abs(site.x - x) * zoom <= innerWidth * .4 && Math.abs(row - y) * zoom <= innerHeight * .4) territoryInFocus = true
@@ -295,30 +315,19 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
         buttons.set(site.id, pin)
         settlements.append(pin)
       }
-      if (detailed && !buildings.has(site.id)) {
-        const district = tiles.districts.get(site.id)
-        if (district) detail(district)
-      }
     }
     for (const [id, pin] of buttons) {
       if (!detailed && visible.has(id)) continue
       pin.remove()
       buttons.delete(id)
     }
-    for (const [id, art] of buildings) {
-      if (drawingDistrict(id)) {
-        art.canvas.hidden = live.has(id)
-        continue
-      }
-      art.canvas.remove()
-      buildings.delete(id)
-    }
+    syncBuildings()
     home.classList.toggle('kingdom-away', !detailed || !territoryInFocus)
     inReach = !!selected
     if (selected) {
-      const index = sites.indexOf(selected)
-      sites[index] = sites[0]
-      sites[0] = selected
+      const distance = (s: Location) => (x - s.x) ** 2 + (y / projection - s.y) ** 2
+      sites.sort((a, b) => Number(b === selected) - Number(a === selected)
+        || Number(visible.has(b.id)) - Number(visible.has(a.id)) || distance(a) - distance(b))
     }
     move(selected, detailed, sites)
     clearTimeout(refine)
@@ -369,12 +378,15 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     },
     updateKingdom, strays, projectBattle, createBattlefield, inspectLayers,
     battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
-    showBattles(id: number, neighbors: readonly { id: number }[] | undefined) {
-      if (live.size === 1 + (neighbors?.length ?? 0) && live.has(id) && neighbors?.every(d => live.has(d.id))) return
+    rememberBuildings: previews.present,
+    showBattles(id: number, neighbors: readonly { id: number }[]) {
+      if (!previewsChanged && live.size === 1 + neighbors.length && live.has(id) && neighbors.every(d => live.has(d.id))) return
+      previewsChanged = false
       live.clear()
       live.add(id)
-      for (const other of neighbors ?? []) live.add(other.id)
-      for (const [key, art] of buildings) art.canvas.hidden = !field.hidden && live.has(key)
+      for (const other of neighbors) live.add(other.id)
+      if (thaw) inspectDistricts()
+      else syncBuildings()
     },
     setControls(next: CameraControls & { attack: boolean }) {
       const changed = attack !== next.attack || confined !== next.confined
@@ -408,7 +420,10 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       strays.connect(world)
       territory(last)
     },
-    capture: territory,
+    capture(site: Location) {
+      previews.capture(site.id)
+      territory(site)
+    },
     show(site: Location, initial: View, district: View, wheels: WheelEvent[]) {
       territory(site)
       surface.hidden = tools.hidden = false

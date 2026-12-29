@@ -1,8 +1,10 @@
+import { savedRoadBounds, settlementEdge, type RoadCut } from './settlement-roads.ts'
 import type { CampaignProgress } from '../campaign-codec.ts'
 import { LoadError } from '../lazy.ts'
 import type { Level, Point } from '../world.ts'
 import { identity, latestLayout, type Location } from './campaign-base.ts'
-import type { BattleGround } from './world-settlements.ts'
+import { districtBounds } from './settlement-size.ts'
+import type { BattleGround, RecordedDistrict } from './world-settlements.ts'
 import type { AtlasPlan, WorldPlan, WorldSite } from './world-network.ts'
 
 export type { Location }
@@ -53,7 +55,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const worker = new Worker(new URL('./world-plan.worker.ts', import.meta.url), { type: 'module' })
   const pending = new Map<number, ReturnType<typeof deferred<Level>>>()
   const cache = new Map<number, Level>()
-  const ready = deferred<Plan>()
+  const ready = deferred<Plan & { cuts: RoadCut[] }>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
   let sequence = 0
@@ -74,10 +76,17 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   worker.postMessage(seed)
   const plan = await ready.promise
   const campaign = campaignSites(plan, progress)
-  if (arena && progress.battle) {
+  const sizes = new Map(plan.sites.map(site => [site.id, districtBounds(site)]))
+  if (arena?.terrain && progress.battle) {
     const { col, row } = progress.battle
     const site = campaign.at(col, row)
-    if (site) worker.postMessage({ recorded: { id: site.id, buildings: arena.buildings, fort: arena.fort, biome: arena.biome } })
+    if (site) {
+      sizes.set(site.id, { width: arena.width, height: arena.height })
+      worker.postMessage({ recorded: { ...arena, id: site.id, terrain: arena.terrain } satisfies RecordedDistrict })
+      plan.cuts = plan.cuts.filter(cut => cut.origin !== site)
+      plan.cuts.push(arena.terrain.streets ? { origin: site, edge: settlementEdge(arena) }
+        : savedRoadBounds(seed, site, arena))
+    }
   }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }
     | { approach: number, ground: BattleGround }>) => {
@@ -92,21 +101,26 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       return
     }
     const { id, level } = data
+    sizes.set(id, { width: level.width, height: level.height })
     if (cache.size >= 48) cache.delete(cache.keys().next().value!)
     cache.set(id, level)
     pending.get(id)!.resolve(level)
     pending.delete(id)
   }
-  let prepared: { arena: BattleGround, response: Promise<BattleGround> } | undefined
+  const prepared = new Map<number, { arena: BattleGround, response: Promise<BattleGround> }>()
   async function approach(site: Location, arena: BattleGround) {
     if (failure) throw failure
-    if (prepared?.arena === arena) return prepared.response
+    const cached = prepared.get(site.id)
+    if (cached?.arena === arena) return cached.response
     const { width, height, terrain } = arena
     const approach = ++sequence
     const response = deferred<BattleGround>()
     approaches.set(approach, response)
-    prepared = { arena, response: response.promise }
-    worker.postMessage({ approach, id: site.id, arena: { width, height, terrain } })
+    if (cached) prepared.delete(site.id)
+    else if (prepared.size >= 4) prepared.delete(prepared.keys().next().value!)
+    prepared.set(site.id, { arena, response: response.promise })
+    const movement = terrain && { cells: terrain.cells, trail: terrain.trail, paths: terrain.paths }
+    worker.postMessage({ approach, id: site.id, arena: { width, height, terrain: movement } })
     return response.promise
   }
   async function openGround(point: Point, radius: number) {
@@ -119,7 +133,11 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   }
   async function district(site: Location) {
     const cached = cache.get(site.id)
-    if (cached) return cached
+    if (cached) {
+      cache.delete(site.id)
+      cache.set(site.id, cached)
+      return cached
+    }
     if (failure) throw failure
     let request = pending.get(site.id)
     if (!request) {
@@ -136,7 +154,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage(port1, [port1])
     painter.postMessage(port2, [port2])
   }
-  return { seed, plan, capital: plan.capital, district, approach, openGround, connectPainter, ...campaign }
+  const bounds = (site: Location) => sizes.get(site.id)!
+  return { seed, plan, bounds, capital: plan.capital, district, approach, openGround, connectPainter, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

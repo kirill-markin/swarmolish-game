@@ -1,8 +1,10 @@
-import type { GameSnapshot } from '../world.ts'
+import type { GameSnapshot, View } from '../world.ts'
 import { unitPageWidth } from './unit-sheet.ts'
 
 // Outside the world bounds, but finite for the WebGL depth clamp.
 export const backgroundDepth = -1e9
+
+export type StagingView = View & { uncropped?: boolean }
 
 export type DistrictFrame = {
   id?: number

@@ -7,6 +7,7 @@ import { keepOverhang, projection, radius, recruitDoor, siteFootprint, siteSpec,
 import { roadBetween } from './battle-roads.ts'
 import { segmentDepth, segmentIndex } from './world-grid.ts'
 import { postRadius } from './recruits.ts'
+import { streetGarrison } from './street-garrison.ts'
 
 type Lands = Level & { terrain: Terrain }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -129,6 +130,7 @@ export function assignPatrols(level: Lands): readonly GuardHome[] {
   const active = guards.filter(g => g.reserveFor === undefined)
   const limit = level.number < 5 ? 0 : Math.floor(active.length / 2)
   if (!limit) return guards
+  if (terrain.streets) return streetGarrison(level, terrain.streets)
   const sections = level.cityWall ? citySections(level.cityWall) : []
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
   const sites = [...buildings, ...towers]

@@ -661,18 +661,32 @@ test('idle and repairing residents yield when a recruit deploys on their street'
   for (let i = 0; i < 30; i++) battle.advance()
   battle.erase(point)
   for (let i = 30; i < duration - 1; i++) battle.advance()
-  const inDoor = p => Math.hypot(p.x - door.x, p.y - door.y) < radius + 3
+  const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y)
+  const clearance = radius + 3
   const before = battle.snapshot()
-  assert.deepEqual(before.civilians.filter(inDoor).map(p => p.activity).sort(), ['idle', 'repair'])
+  const occupants = [...before.civilians.entries()].filter(([, p]) => distance(p, door) < clearance)
+  assert.deepEqual(occupants.map(([, p]) => p.activity).sort(), ['idle', 'repair'])
   battle.advance()
   const deployment = battle.snapshot()
   assert.equal(deployment.guards[0].spawnedAt, duration)
-  assert.ok(!deployment.civilians.some(p => inDoor(p) && p.activity === 'repair'))
-  for (let i = 0; i < 7; i++) battle.advance()
-  const after = battle.snapshot()
-  assert.ok(inDoor(after.guards[0]))
-  assert.ok(!after.civilians.some(inDoor))
-  assert.equal(after.guards.length, 1)
+  assert.equal(distance(deployment.guards[0], door), 0)
+  for (const [i, resident] of occupants) {
+    const moved = deployment.civilians[i]
+    assert.equal(moved.activity, 'flee')
+    assert.ok(distance(moved, door) > distance(resident, door))
+  }
+  let frame = deployment
+  for (let i = 0; i < 7; i++) {
+    assert.ok(!frame.civilians.some(p => p.activity === 'repair' && distance(p, frame.guards[0]) < clearance))
+    battle.advance()
+    frame = battle.snapshot()
+  }
+  assert.equal(frame.guards.length, 1)
+  const [soldier] = frame.guards
+  assert.ok(soldier.hp > 0)
+  assert.equal(soldier.spawnedAt, duration)
+  assert.ok(distance(soldier, door) >= clearance)
+  assert.ok(frame.civilians.every(p => distance(p, soldier) >= clearance))
 })
 
 test('only local hostilities mobilize a settlement, and peace dismisses recruits without kills', () => {
@@ -781,6 +795,38 @@ test('a blocked producer waits for space while its neighbor trains successive wa
     assert.ok(Math.hypot(recruit.x - second.guards[post].x, recruit.y - second.guards[post].y) >= 2 * radius)
     assert.match(previewDefenses(level, second, recruit.x, recruit.y, 4), /Draw nearby/)
     assert.equal(battle.spawn(recruit), undefined)
+  }
+})
+
+test('recruits return to separate posts when pursuit starts before or at the second deployment', () => {
+  const level = barracks()
+  const [home] = level.guards
+  const diameter = 2 * home.creature.body.radius
+  for (const lead of [12, 0]) {
+    const battle = createHorde(level, 1)
+    const alarm = { x: -75, y: 0 }
+    assert.ok(battle.spawn(alarm))
+    battle.erase(alarm)
+    const duration = battle.snapshot().training[0]
+    for (let i = 0; i < 2 * duration - lead; i++) battle.advance()
+    assert.ok(battle.spawn({ x: 80, y: home.y }))
+    for (let i = 0; i < 12; i++) battle.advance()
+    const { guards, data } = battle.snapshot()
+    assert.equal(guards[1].spawnedAt, 2 * duration)
+    assert.ok(guards[0].x > diameter)
+    if (!lead) assert.ok(guards[1].x > diameter)
+    battle.erase({ x: data[0], y: data[1] })
+    assert.equal(battle.snapshot().count, 0)
+
+    for (let i = 0; i < 90; i++) battle.advance()
+    for (let i = 0; i < 30; i++) {
+      battle.advance()
+      const [first, second] = battle.snapshot().guards
+      assert.equal(Math.hypot(first.x - home.x, first.y - home.y), 0)
+      const separation = Math.hypot(second.x - first.x, second.y - first.y)
+      assert.ok(separation >= diameter && separation <= 2 * diameter)
+      assert.equal(second.runPhase, -1)
+    }
   }
 })
 

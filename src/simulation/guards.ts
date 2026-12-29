@@ -1,4 +1,6 @@
 import { advanceRun, keepOverhang, projection, radius, productionDoor } from '../world-core.ts'
+import { citySectionAt } from '../city-wall.ts'
+import { distanceToSegmentSquared } from '../terrain.ts'
 import { marchAngle } from '../facing.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -15,6 +17,7 @@ import { allyNotice, combatRole, front, quickWindup, role, screens } from './tac
 export { reserveTicks } from '../content/battle-rules.ts'
 
 const recruitsPerSite = 6
+const postAngles = [0, ...Array.from({ length: 12 }, (_, i) => (i + 1) * Math.PI / 24).flatMap(a => [a, -a])]
 
 type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot) => boolean
 
@@ -52,10 +55,16 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const backing = new Uint8Array(guards.length)
   const mixedPowers = new Map<number, PowerCycle>()
   const patrolEnds = new Uint8Array(guards.length)
+  const recruitPosts: (Point | undefined)[] = guards.map(() => undefined)
   const activities: (Activity | undefined)[] = guards.map(() => undefined)
   const gate = level.fort?.moat && level.fort.gate
   const sentries = level.guards.map((home, k) =>
     !!gate && Math.hypot(home.x - gate.x, home.y - gate.y) <= settlement[k].behavior.aggro)
+  const { cityWall } = level
+  const entrances: Point[] = cityWall?.gates.map(index => citySectionAt(cityWall, index)) ?? []
+  if (level.fort && level.terrain?.streets) entrances.push(level.fort.gate)
+  const gatePosts = level.guards.map(home => home.reserveFor === undefined && !home.patrol
+    && entrances.some(p => Math.hypot(p.x - home.x, p.y - home.y) < 84))
   const restUntil = new Int32Array(guards.length)
   const marchFacing = new Float64Array(guards.length).fill(NaN)
   const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
@@ -78,6 +87,10 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
     const size = level.sites[level.buildings.length + reserveFor].radius
     reserves.set(reserveFor, { slots: [index], duration: production, ready: 0, door: productionDoor(tower, size, creature.body.radius) })
+  }
+  const exits = [...reserves.values()].map(({ door, slots }) => ({ ...door, radius: settlement[slots[0]].body.radius }))
+  function blockedExit(x: number, y: number, size: number) {
+    return exits.find(p => (p.x - x) ** 2 + (p.y - y) ** 2 < (p.radius + size) ** 2)
   }
   let maxRecoveryBonus = 0
   for (const [index, spec] of level.towerRules.entries()) {
@@ -188,6 +201,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     delete g.hurtUntil
     delete g.airborne
     delete g.rest
+    recruitPosts[index] = undefined
     activities[index] = undefined
     restUntil[index] = 0
     marchFacing[index] = NaN
@@ -237,7 +251,9 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   return {
-    guards, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, restUntil, marchFacing, maxRecoveryBonus,
+    guards, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, gatePosts, blockedExit, recruitPosts,
+    restUntil, marchFacing, maxRecoveryBonus,
+    recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
     moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot,
     get active() { return active }, get targets() { return targets },
@@ -279,6 +295,33 @@ export function advanceGuards(
 ): void {
   const { guards, locked, backing, landings, mixedPowers, patrolEnds, maxRecoveryBonus } = state
   const { ground, clear, land, airborne, priority, paceFor, cue, visible, track, handle, troopRadius, healingBudget, point, size, wounded, approach, reachable, pace, flightLanding, dryLanding, apply } = actions
+
+  // Fill the outside of the fan first so later recruits can still walk straight out.
+  function recruitPost(k: number, post: PostBounds, tower: number): Point | undefined {
+    const door = state.recruitDoor(tower)
+    const { home } = post
+    const size = specs[k].body.radius
+    const gap = 2 * size + 1
+    const angles = [Math.atan2(home.x - door.x, home.y - door.y), ...postAngles]
+    const outer = Math.max(2 * gap, Math.hypot(home.x - door.x, home.y - door.y))
+    for (const distance of [outer, (outer + gap) / 2, gap]) {
+      for (const turn of angles) {
+        const x = door.x + distance * Math.sin(turn), y = door.y + distance * Math.cos(turn)
+        if (!withinPost(post, home, x, y) || state.blockedExit(x, y, size)
+          || grid.blocker(units, x, y, -1, size) >= 0 || !clear(x, y, size, guards[k], 'ground')) continue
+        const end = { x, y }
+        if (state.active.some(j => {
+          if (j === k) return false
+          const clearance = (size + specs[j].body.radius) ** 2
+          // Keep the post reserved while its owner pursues an attacker.
+          const assigned = state.recruitPosts[j]
+          if (assigned && (assigned.x - x) ** 2 + (assigned.y - y) ** 2 < clearance) return true
+          return !guards[j].airborne && distanceToSegmentSquared(guards[j], guards[k], end) < clearance
+        })) continue
+        return end
+      }
+    }
+  }
 
   function ally(self: number, x: number, y: number, accept?: AllyFilter): number {
     let best = Infinity, target = noTarget
@@ -456,7 +499,6 @@ export function advanceGuards(
     const { body, behavior, appearance, movement, powers } = specs[k]
     const flying = movement.kind === 'flight'
     const speedFactor = paceFor(k)
-    if (!speedFactor) continue
     const kind = combatRole(specs[k])
     const mixed = powers.length > 1 ? mixedPowers.get(k)! : undefined
     const edge = body.radius + 2 * radius
@@ -464,6 +506,10 @@ export function advanceGuards(
     const top = Math.max(edge, (appearance.height + 16 - keepOverhang) / projection) - level.height / 2
     const bottom = level.height / 2 - edge
     const post = { home, leash: behavior.leash, right, top, bottom }
+    const recruit = home.reserveFor !== undefined
+    // Reserve a return destination before combat can draw a new recruit away from its door.
+    if (recruit && tick === g.spawnedAt + 1) state.recruitPosts[k] = recruitPost(k, post, home.reserveFor)
+    if (!speedFactor) continue
     if (mixed && advanceMixed(k, mixed, post)) {
       state.activities[k] = undefined
       continue
@@ -496,7 +542,11 @@ export function advanceGuards(
       g.attackTick = -1
     }
 
-    const target = mixed ? locked[k] : power.shape === 'heal' ? ally(k, g.x, g.y) : nearestEnemy(k, power)
+    const exit = recruit && state.blockedExit(g.x, g.y, body.radius)
+    // Recruited medics hold their posts between attacks instead of trailing healthy allies back into the exit.
+    const target = mixed ? locked[k] : power.shape === 'heal'
+      ? ally(k, g.x, g.y, recruit && (!attackers || exit) ? (_x, _y, _size, hurt) => hurt : undefined)
+      : nearestEnemy(k, power)
     const goal = point(target)
     if (!mixed && locked[k] !== target) {
       locked[k] = target
@@ -522,7 +572,15 @@ export function advanceGuards(
     const phase = g.runPhase
     g.runPhase = -1
     g.idleTicks++
-    const wandering = !goal && !home.patrol && !g.airborne
+    if (recruit && !goal && !g.airborne) {
+      if ((!state.recruitPosts[k] || exit) && g.idleTicks % 30 === 0) {
+        state.recruitPosts[k] = recruitPost(k, post, home.reserveFor) ?? state.recruitPosts[k]
+      }
+      const assigned = state.recruitPosts[k]
+      if (!assigned) continue
+      destination = assigned
+    }
+    const wandering = !recruit && !goal && !home.patrol && !state.gatePosts[k] && !g.airborne
     if (wandering && tick < state.restUntil[k]) continue
     const distanceHome = wandering ? Math.hypot(home.x - g.x, home.y - g.y) : Infinity
     const nearby = distanceHome < 32 && visible(g, home.x, home.y)
@@ -541,7 +599,7 @@ export function advanceGuards(
     }
     if (walk && nearby) {
       const next = idleStep(g.x, g.y, walk)
-      if (!next || !withinPost(post, g, next.x, next.y)
+      if (!next || state.blockedExit(next.x, next.y, body.radius) || !withinPost(post, g, next.x, next.y)
         || grid.blocker(units, next.x, next.y, -1, body.radius) >= 0
         || !clear(next.x, next.y, body.radius, g, 'ground')) {
         if (!state.activities[k]) state.restUntil[k] = walk.until

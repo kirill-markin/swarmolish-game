@@ -23,12 +23,11 @@ import type { AllyFilter, GuardActions } from './guards.ts'
 import { isClearing, needsDefenses } from './worker-protocol.ts'
 import { createPerimeter } from './perimeter.ts'
 import { repairAllowance, repairInterval } from './support-rules.ts'
-import { combatRole, createConditions, front, inLane, quickWindup, role, screens, slowedSpeed, targetBonus } from './tactics.ts'
+import { allyNotice, combatRole, createConditions, front, inLane, quickWindup, role, screens, slowedSpeed, targetBonus } from './tactics.ts'
 
 // Infantry count consecutive blocked checks. Archers remember when to keep backing up.
 const retreat = -1
 const blockedChecks = 3
-const allyNotice = 150
 const spellTicks = Math.round(duration * 1000 / stepMs) + 1
 const normalHit: DamageModifiers = {}
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
@@ -43,7 +42,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   const { troop, legacyInfantry, starter } = level
   const { settlement: settlementSpecs } = level.unitSpecs
-  const guardPavises = settlementSpecs.flatMap((spec, i) => combatRole(spec) === role.pavise ? [i] : [])
   let playerPavises = 0
   let shieldCharge = 0
   const { fort } = level
@@ -364,22 +362,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       best = score
     }
     return target < 0 ? noTarget : track(target)
-  }
-
-  function guardAlly(self: number, x: number, y: number, accept?: AllyFilter): number {
-    let best = Infinity, target = noTarget
-    for (let k = 0; k < guards.length; k++) {
-      const guard = guards[k]
-      if (self === k || !guard.hp || !healingBudget[k]) continue
-      const hurt = wounded(buildings.length + k)
-      const { powers, body } = settlementSpecs[k]
-      const distance = (x - guard.x) ** 2 + (y - guard.y) ** 2
-      const score = distance + (hurt ? 0 : allyNotice ** 2)
-      if (distance > allyNotice ** 2 || score >= best || (accept ? !accept(guard.x, guard.y, body.radius, hurt) : !hurt && !canAttack(powers))) continue
-      target = buildings.length + k
-      best = score
-    }
-    return target
   }
 
   function chooseTarget(x: number, y: number, spec: BattleUnit, power: Power): number {
@@ -887,23 +869,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return i
   }
 
-  function screenGuard(target: number, x: number, y: number, excluded: number, sightline: Point | undefined): number {
-    const index = target - buildings.length
-    if (!guardPavises.length || guards[index].airborne || combatRole(settlementSpecs[index]) === role.pavise) return target
-    const goal = guards[index]
-    for (const j of guardPavises) {
-      const cover = guards[j]
-      if (buildings.length + j === excluded || !cover.hp || cover.airborne || (cover.x - goal.x) ** 2 + (cover.y - goal.y) ** 2 > 23 ** 2
-        || !screens(x, y, goal.x, goal.y, cover.x, cover.y)
-        || (sightline && !visible(sightline, cover.x, cover.y))) continue
-      return buildings.length + j
-    }
-    return target
-  }
-
   function screenedTarget(target: number, x: number, y: number, excluded: number, sightline: Point | undefined): number {
     if (target < 0) return track(screenTroop(tracked.get(target)!, x, y, excluded, sightline))
-    return target >= buildings.length && target < objectives.length ? screenGuard(target, x, y, excluded, sightline) : target
+    return target >= buildings.length && target < objectives.length ? guardState!.screenGuard(target, x, y, excluded, sightline, visible) : target
   }
 
   function impactArrow(shot: Shot, contact: Point | undefined): void {
@@ -1215,7 +1183,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     },
     paceFor: index => suppressed(buildings.length + index),
     cue: (x, y) => cue('rush', x, y),
-    visible, track, handle: i => handles[i / stride], troopRadius: i => specAt(i).body.radius, ally: guardAlly, point, size: sizeOf, wounded,
+    visible, track, handle: i => handles[i / stride], troopRadius: i => specAt(i).body.radius, healingBudget, point, size: sizeOf, wounded,
     get pace() { return nav.pace },
     get flightLanding() { return nav.flightLanding },
     get dryLanding() { return nav.dryLanding },

@@ -9,7 +9,8 @@ import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
 import { battleSupportingTower } from './defense-support.ts'
 import { idleStep, idleWalk } from './idle.ts'
-import { combatRole, front, quickWindup, role } from './tactics.ts'
+import { canAttack } from '../content/battle-rules.ts'
+import { allyNotice, combatRole, front, quickWindup, role, screens } from './tactics.ts'
 
 export { reserveTicks } from '../content/battle-rules.ts'
 
@@ -24,6 +25,8 @@ function guardState({ x, y, creature, reserveFor }: GuardHome, spawnedAt: number
 
 export function createGuards(level: BattleInput, hp: readonly number[], grid: ReturnType<typeof createGrid>, clearOfEnemies: ClearOfEnemies) {
   const guards = level.guards.map(home => guardState(home, 0))
+  const { settlement } = level.unitSpecs
+  const pavises = settlement.flatMap((spec, i) => combatRole(spec) === role.pavise ? [i] : [])
   const locked = new Int32Array(guards.length).fill(noTarget)
   const backing = new Uint8Array(guards.length)
   const mixedPowers = new Map<number, PowerCycle>()
@@ -123,6 +126,20 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     })
   }
 
+  function screenGuard(target: number, x: number, y: number, excluded: number, sightline: Point | undefined, visible: GuardActions['visible']): number {
+    const index = target - level.sites.length
+    const goal = guards[index]
+    if (!pavises.length || goal.airborne || combatRole(settlement[index]) === role.pavise) return target
+    for (const j of pavises) {
+      const cover = guards[j]
+      if (level.sites.length + j === excluded || !cover.hp || cover.airborne || (cover.x - goal.x) ** 2 + (cover.y - goal.y) ** 2 > 23 ** 2
+        || !screens(x, y, goal.x, goal.y, cover.x, cover.y)
+        || (sightline && !visible(sightline, cover.x, cover.y))) continue
+      return level.sites.length + j
+    }
+    return target
+  }
+
   function snapshot(): GuardSnapshot[] {
     return guards.map((g, index) => {
       if (g.attackTick >= 0) {
@@ -134,7 +151,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     })
   }
 
-  return { guards, locked, backing, landings, mixedPowers, patrolEnds, restUntil, marchFacing, maxRecoveryBonus, enterClearing, deploy, fallen, training, snapshot }
+  return { guards, locked, backing, landings, mixedPowers, patrolEnds, restUntil, marchFacing, maxRecoveryBonus, enterClearing, deploy, fallen, training, screenGuard, snapshot }
 }
 
 export type AllyFilter = (x: number, y: number, size: number, hurt: boolean) => boolean
@@ -148,7 +165,7 @@ export type GuardActions = {
   handle: (offset: number) => number
   troopRadius: (offset: number) => number
   troopOffset: (target: number) => number
-  ally: (index: number, x: number, y: number, accept?: AllyFilter) => number
+  healingBudget: readonly number[]
   point: (target: number) => Point | undefined
   size: (target: number) => number
   airborne: (target: number) => boolean
@@ -171,7 +188,23 @@ export function advanceGuards(
   units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number,
 ): void {
   const { guards, locked, backing, landings, mixedPowers, patrolEnds, maxRecoveryBonus } = state
-  const { ground, clear, land, airborne, priority, paceFor, cue, visible, track, handle, troopRadius, ally, point, size, wounded, approach, reachable, pace, flightLanding, dryLanding, apply } = actions
+  const { ground, clear, land, airborne, priority, paceFor, cue, visible, track, handle, troopRadius, healingBudget, point, size, wounded, approach, reachable, pace, flightLanding, dryLanding, apply } = actions
+
+  function ally(self: number, x: number, y: number, accept?: AllyFilter): number {
+    let best = Infinity, target = noTarget
+    for (let k = 0; k < guards.length; k++) {
+      const guard = guards[k]
+      if (self === k || !guard.hp || !healingBudget[k]) continue
+      const hurt = wounded(level.sites.length + k)
+      const { powers, body } = specs[k]
+      const distance = (x - guard.x) ** 2 + (y - guard.y) ** 2
+      const score = distance + (hurt ? 0 : allyNotice ** 2)
+      if (distance > allyNotice ** 2 || score >= best || (accept ? !accept(guard.x, guard.y, body.radius, hurt) : !hurt && !canAttack(powers))) continue
+      target = level.sites.length + k
+      best = score
+    }
+    return target
+  }
 
   function recoveryAt(k: number, point: Point): number {
     return actions.recoveryBonus(k, point, tick)

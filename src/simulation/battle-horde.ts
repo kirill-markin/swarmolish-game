@@ -17,7 +17,7 @@ import { distanceToSegmentSquared, moatObstruction, obstruction } from '../terra
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
 import type { SpawnPoint } from './stroke.ts'
-import { idleStep, idleWalk } from './idle.ts'
+import { idleStep, nextActivity, restPose, type Activity } from './idle.ts'
 import { createGrid } from './grid.ts'
 import type { AllyFilter, GuardActions } from './guards.ts'
 import { isClearing, needsDefenses } from './worker-protocol.ts'
@@ -149,7 +149,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let shields = new Uint8Array(targets.length)
   // Only troops targeted by a creature need a handle across dense slot swaps.
   let handles = new Int32Array(targets.length)
-  const idlePosts = new Map<number, Point & { walk: ReturnType<typeof idleWalk> }>()
+  const idlePosts = new Map<number, Point & { activity: Activity }>()
   let troopIds = new Int32Array(targets.length)
   const tracked = new Map<number, number>()
   let nextHandle = noTarget
@@ -1355,15 +1355,15 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const id = troopIds[i / stride]
     let home = idlePosts.get(id)
     if (!home) {
-      home = { x, y, walk: idleWalk({ x, y }, id, tick) }
+      const position = { x, y }
+      home = { x, y, activity: nextActivity(position, position, id, tick, undefined, cleared ? 'survivor' : 'troop') }
       idlePosts.set(id, home)
-    } else {
-      // Stagger retries for resting or blocked troops without slowing an ongoing walk.
-      if (phase < 0 && (tick + id) % 4) return
-      if (tick >= home.walk.until) home.walk = idleWalk(home, id, tick)
+    } else if (tick >= home.activity.until) {
+      home.activity = nextActivity(home, { x, y }, id, tick, home.activity, 'troop')
     }
-    const goal = home.walk
-    const step = idleStep(x, y, goal, 1)
+    const { walk: goal, start } = home.activity
+    if (!goal || tick < start || (tick > start && phase < 0)) return
+    const step = idleStep(x, y, goal)
     if (!step) return
     const nx = Math.fround(step.x), ny = Math.fround(step.y)
     if (crossesMoat(x, y, nx, ny, size) || !clearOfEnemies(nx, ny, size, null) || grid.blocker(units, nx, ny, i, size) >= 0) return
@@ -1415,7 +1415,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       return
     }
     const haste = active('haste') ? 1.5 : 1
-    if (guardState) defenses!.advanceGuards(level, hp, guardState, settlementSpecs, units, grid, guardActions, tick)
+    if (guardState) defenses!.advanceGuards(level, hp, guardState, settlementSpecs, units, grid, guardActions, tick, count)
     const shells = battery?.advance(tick, hp, units, hurt) ?? 0
     impacts.blast += shells
     archery?.advance(tick, units, hurtByGarrison)
@@ -1713,13 +1713,18 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function snapshot(buffer: ArrayBuffer | undefined): GameSnapshot {
-    const byteLength = units.byteLength + troopIds.byteLength
+    const byteLength = units.byteLength + troopIds.byteLength + troopIds.length
     const storage = buffer?.byteLength === byteLength ? buffer : new ArrayBuffer(byteLength)
     const data = new Float32Array(storage, 0, units.length)
     const identities = new Int32Array(storage, units.byteLength, troopIds.length)
+    const rests = idlePosts.size ? new Uint8Array(storage, units.byteLength + troopIds.byteLength, count) : undefined
     data.set(units)
     for (let k = 0; k < count; k++) {
       const i = k * stride
+      if (rests) {
+        const post = idlePosts.get(troopIds[k])
+        rests[k] = post ? restPose(post.activity, tick) : 0
+      }
       if (data[i + 4] === -1 && !Number.isNaN(marchFacing[k])) data[i + 2] = marchFacing[k]
     }
     identities.set(troopIds)
@@ -1738,7 +1743,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
       castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
-      erasedByBrush, awaitingRaid, sessionId, hp: hp.slice(), wallHp: wallHp.slice(), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: { ...impacts },
+      erasedByBrush, awaitingRaid, sessionId, rests, hp: hp.slice(), wallHp: wallHp.slice(), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: { ...impacts },
       burning: burning.slice(), repairBudget: repairBudget.slice(), repairs, heals, training: guardState?.training(tick) ?? [],
       bolts: cleared ? [] : archery?.bolts.slice() ?? [], shells: cleared ? [] : battery?.shells.slice() ?? [], arrows: cleared ? [] : powers.snapshot(),
       unitSpecs: level.unitSpecs, airborne: [...airborne], unitHeals: unitHeals.slice(),

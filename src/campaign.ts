@@ -66,7 +66,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   const notice = campaign.querySelector<HTMLElement>('#upgrade-notice')!
   let attack = true
   let hideNotice = 0
-  const strays = createStrays(surface, tiles, report, point => {
+  const strays = createStrays(report, point => {
     if (attack || !world || !nearEnemy(point, world.plan.sites, owned)) return false
     if (notice.hidden) {
       notice.hidden = false
@@ -205,7 +205,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     const close = zoom >= .38
     campaign.classList.toggle('drawing', playing)
     field.hidden = !close
-    strays.move(view, playing)
+    strays.move(playing)
     summary.hidden = true
     plane.classList.toggle('close', close)
     roads.toggleAttribute('hidden', close)
@@ -315,7 +315,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       if (changed && !campaign.hidden) draw(view)
       if (!next.zoom && active && view.zoom < playScale(innerWidth, innerHeight)) camera.jump(focus(active))
     },
-    get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach) },
+    get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach || strays.troops.length > 0) },
     get approachColumns() {
       if (!outer) return
       if (sampled !== tiles.depth) {

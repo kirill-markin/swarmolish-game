@@ -7,6 +7,7 @@ export type BrushPreview = string | { action: string, reserve: number }
 export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
+  let empty = false
   let pending: { origin: Point, screen: Point, timer: number } | undefined
   let hovered: Point | undefined
   let reserve: number | undefined
@@ -21,7 +22,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     return { x: e.clientX * w / innerWidth - cx, y: (e.clientY * h / innerHeight - cy) / projection }
   }
   function refresh() {
-    if (!hovered) return
+    if (empty || !hovered) return
     const next = preview(hovered)
     const action = typeof next === 'string' ? next : next.action
     reserve = typeof next === 'string' ? undefined : next.reserve
@@ -35,9 +36,9 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     screen = { x: e.clientX, y: e.clientY }
     hovered = point(e)
     refresh()
-    cursor.style.setProperty('--label-offset', Math.max(90 - e.clientX, Math.min(0, innerWidth - 90 - e.clientX)) + 'px')
     cursor.style.left = e.clientX + 'px'
     cursor.style.top = e.clientY + 'px'
+    return hovered
   }
   // Measure from the first open ground so blocked strokes and small shakes do not count as a line.
   function measure(p: Point) {
@@ -57,12 +58,26 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
       pending = undefined
       return
     }
-    send({ type: 'stop' })
+    if (!empty) send({ type: 'stop' })
   }
   function begin(origin: Point) {
     send({ type: 'down', ...origin })
     start = undefined
     measure(origin)
+  }
+  function setEmpty(next: boolean) {
+    if (empty === next) return
+    empty = next
+    canvas.classList.toggle('empty', empty)
+    if (empty) {
+      if (active === null || pending) return stop()
+      // Keep pointer capture, but break the sampled line across the gap.
+      reserve = undefined
+      send({ type: 'stop' })
+    } else if (active !== null && hovered) {
+      if (paused() || !canvas.hasPointerCapture(active)) return stop()
+      begin(hovered)
+    }
   }
   function commitTouch() {
     if (!pending) return
@@ -73,19 +88,19 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     begin(origin)
   }
   canvas.onpointerdown = e => {
-    if (paused() || active !== null || e.button !== 0 || e.ctrlKey || !inside(e)) return
-    track(e)
+    if (empty || paused() || active !== null || e.button !== 0 || e.ctrlKey || !inside(e)) return
+    const origin = track(e)
     canvas.setPointerCapture(e.pointerId)
     active = e.pointerId
     if (e.pointerType === 'touch') {
-      pending = { origin: point(e), screen: { x: e.clientX, y: e.clientY }, timer: window.setTimeout(commitTouch, 100) }
-    } else begin(point(e))
+      pending = { origin, screen: { x: e.clientX, y: e.clientY }, timer: window.setTimeout(commitTouch, 100) }
+    } else begin(origin)
   }
   canvas.onpointermove = e => {
-    if (paused() || (active !== null && active !== e.pointerId)) return
+    if (paused() || (active === null ? empty : active !== e.pointerId)) return
     if (!inside(e)) return stop()
-    track(e)
-    if (active !== e.pointerId) return
+    const position = track(e)
+    if (empty || active !== e.pointerId) return
     if (pending) {
       if (Math.hypot(e.clientX - pending.screen.x, e.clientY - pending.screen.y) < 10) return
       commitTouch()
@@ -94,12 +109,12 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
       if (!inside(sample)) return stop()
       send({ type: 'move', ...point(sample) })
     }
-    send({ type: 'move', ...point(e) })
-    measure(point(e))
+    send({ type: 'move', ...position })
+    measure(position)
   }
   canvas.onpointerup = e => {
     if (active !== e.pointerId) return
-    if (!inside(e)) return stop()
+    if (empty || !inside(e)) return stop()
     commitTouch()
     if (active !== e.pointerId) return
     active = null
@@ -112,10 +127,10 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     if (!screen) return
     hovered = point({ clientX: screen.x, clientY: screen.y })
     refresh()
-    if (active !== null && !pending) {
+    if (active !== null && !empty && !pending) {
       send({ type: 'move', ...hovered })
       measure(hovered)
     }
   }
-  return { stop, refresh, moved, hoveredReserve: () => reserve }
+  return { stop, setEmpty, refresh, moved, hoveredReserve: () => reserve }
 }

@@ -118,8 +118,8 @@ const lessonNames: Record<Lesson, string> = {
   draw: 'Draw a line of units',
   erase: 'Use the Eraser',
   capture: 'Capture a settlement',
-  zoom: 'Scroll to zoom',
-  pan: 'Move on the map with WASD',
+  zoom: 'Zoom in or out',
+  pan: 'Move the map',
   upgrade: 'Make an upgrade',
   switch: 'Switch between units',
 }

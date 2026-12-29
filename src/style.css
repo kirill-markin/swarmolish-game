@@ -380,13 +380,9 @@ body:has(#game:active) #cursor.tracking::before {
   #brushes { z-index: 1; }
 }
 
-#pan { margin-left: auto; width: auto; aspect-ratio: 1; }
-#pan[hidden] { display: none; }
-#pan:not([hidden]) + .game-actions { margin-left: 0; }
-#pan[aria-pressed="true"] { background: #684035; color: #ffcd55; border-color: #fff1ae; }
-#game:is(.panning, .empty) { cursor: grab; }
+#game.empty { cursor: grab; }
 #game.dragging { cursor: grabbing; }
-body:has(#game:is(.panning, .empty), #atlas.dragging) #cursor { display: none; }
+body:has(#game.empty, #atlas.dragging) #cursor { display: none; }
 
 #spells[inert] { opacity: .48; }
 #spells {
@@ -428,7 +424,7 @@ body:has(#campaign:not([hidden])) header {
   font-size: clamp(20px, 2vw, 28px);
   line-height: 1;
 }
-body:has(#campaign:not([hidden])) header > :is(h1, #pan, #spells) { display: none; }
+body:has(#campaign:not([hidden])) header > :is(h1, #spells) { display: none; }
 body:has(#campaign:not([hidden])) header :is(.kingdom, #mission, #upgrades) { display: flex; }
 body:has(#campaign:not([hidden])) .game-actions { margin-left: auto; }
 body:has(#campaign:not([hidden])) #save-status {
@@ -523,7 +519,7 @@ body:has(#hint.onboarding) > #save-status { inset-block: calc(var(--map-edge) + 
 body:has(#campaign.drawing) #hint.onboarding { max-width: calc(100vw - 140px); }
 #hint.onboarding:not(.lesson) #demo { display: none; }
 body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
-:is(#pan, #home, #closer, #farther, #upgrades, #brush-slots button, #army-list [data-unit]):disabled {
+:is(#home, #closer, #farther, #upgrades, #brush-slots button, #army-list [data-unit]):disabled {
   opacity: .48;
   cursor: default;
 }
@@ -541,8 +537,7 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
     transform: translateX(-50%);
   }
 }
-body:has(#campaign.drawing) header :is(#pan:not([hidden]), #spells) { display: flex; }
-body:has(#campaign.drawing) header #pan { margin-left: 0; }
+body:has(#campaign.drawing) header #spells { display: flex; }
 body:has(#campaign.drawing) header .game-actions { margin-left: 0; }
 body:has(#campaign.drawing) :is(#hint, #brushes, #cursor) { z-index: 3; }
 body:has(#campaign.drawing) #hint { pointer-events: none; }

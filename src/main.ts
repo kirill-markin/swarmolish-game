@@ -252,7 +252,6 @@ const hotbar = bindHotbar(tool => {
   selected = tool
   if (tool !== 'eraser') returnToDrawing = false
   canvas.classList.toggle('empty', tool === undefined)
-  if (canvas.classList.contains('panning')) setPan(false)
   if (tool === undefined || !controls.spawn) stop()
   if (tool !== undefined) send({ type: 'select', tool })
   showObjectives()
@@ -289,13 +288,6 @@ let idleSince: number | undefined
 let screenView: View
 let playerSheet: Awaited<ReturnType<typeof loadUnits>>
 const earlyWheels: WheelEvent[] = []
-const hand = document.querySelector<HTMLButtonElement>('#pan')!
-function setPan(enabled: boolean) {
-  stop()
-  hand.ariaPressed = String(enabled)
-  canvas.classList.toggle('panning', enabled)
-}
-hand.onclick = () => setPan(hand.ariaPressed !== 'true')
 
 function updateOnboarding() {
   const previous = controls
@@ -309,8 +301,6 @@ function updateOnboarding() {
     send({ type: 'eraser-lesson', active: eraserReady })
   }
   if (previous.spawn && !controls.spawn) map?.strays.cancelSpawns()
-  hand.disabled = !controls.pan
-  if (hand.disabled && hand.ariaPressed === 'true') setPan(false)
   upgrades.disabled = !controls.upgrade
   if (upgrades.disabled && training.open) training.close()
   map?.setControls(controls)
@@ -501,7 +491,7 @@ function brushCommand(cmd: GameCommand) {
 }
 
 const { stop, refresh, moved, hoveredReserve } = bindBrush(canvas,
-  () => battleBlocked() || !current || !!entering || selected === undefined || canvas.classList.contains('panning'),
+  () => battleBlocked() || !current || !!entering || selected === undefined,
   () => screenView, preview, footprint, brushCommand, () => completeLesson('draw'))
 canvas.addEventListener('wheel', event => {
   if (!campaign.hidden) return
@@ -1055,7 +1045,6 @@ function openWorld() {
     sizeField()
     atlas.strays.equip(playerSheet, battleScenery)
     atlas.show(site, initial, view, earlyWheels.splice(0))
-    hand.hidden = false
     connectWorld()
     void background().then(queue => queue.restart(), warnInAdvance)
   }).catch(reason => report(reason, openWorld))

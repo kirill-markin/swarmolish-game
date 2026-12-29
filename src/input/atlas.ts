@@ -129,6 +129,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (area) {
       view = { x: Math.max(area.left, Math.min(area.right, view.x)), y: Math.max(area.top, Math.min(area.bottom, view.y)), zoom: view.zoom }
     }
+    reportGesture()
     draw(view)
     last = flight || vx || vy || view.zoom !== target ? time : 0
     if (last) schedule()
@@ -173,11 +174,26 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   const game = document.querySelector<HTMLElement>('#game')!
   let drawing: number | undefined
+  function startGesture() {
+    return { ...gesture(), view, pan: controls.pan, reported: false }
+  }
+  let pairStart: ReturnType<typeof startGesture> | undefined
+  // Each finger moves in a separate event. Judge the combined motion once per frame.
+  function reportGesture() {
+    if (!pairStart || pairStart.reported || touches.size < 2) return
+    const { anchor, span } = gesture()
+    const shift = Math.hypot(anchor.x - pairStart.anchor.x, anchor.y - pairStart.anchor.y)
+    const spread = Math.abs(span - pairStart.span)
+    if (shift > 8 && shift > spread / 2 && pairStart.pan && controls.pan) onInput('pan')
+    else if (spread > 8 && view.zoom !== pairStart.view.zoom && controls.zoom) onInput('zoom')
+    else return
+    pairStart.reported = true
+  }
   surface.addEventListener('pointerdown', e => {
     if (paused() || (e.button !== 0 && e.button !== 1)) return
     clearMotion()
     dragged = touches.size > 0
-    if (!dragged && e.target === game && e.button === 0 && !game.matches('.empty,.panning')) {
+    if (!dragged && e.target === game && e.button === 0 && (e.pointerType === 'touch' || !game.matches('.empty'))) {
       if (e.pointerType === 'touch') {
         drawing = e.pointerId
         touches.set(e.pointerId, { point: pointer(e), capture: game })
@@ -191,6 +207,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     const capture = dragged ? surface : (e.target as Element).closest('button') ?? surface
     touches.set(e.pointerId, { point: pointer(e), capture })
     if (dragged) {
+      pairStart = startGesture()
       for (const [id, touch] of touches) {
         surface.setPointerCapture(id)
         touch.capture = surface
@@ -217,6 +234,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       return
     }
     e.stopPropagation()
+    // Lifting one finger ends the gesture. The other must not drag the map or draw.
+    if (pairStart && touches.size === 1) return
     const p = pointer(e)
     if (!dragged && Math.hypot(touch.point.x - p.x, touch.point.y - p.y) < 5) return
     if (!controls.pan && !(controls.zoom && touches.size > 1)) return
@@ -224,25 +243,27 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (!surface.hasPointerCapture(e.pointerId)) surface.setPointerCapture(e.pointerId)
     touch.capture = surface
     surface.classList.add('dragging')
-    const before = gesture()
+    const before = pairStart ?? gesture()
+    const from = pairStart?.view ?? view
     touch.point = p
     const after = gesture()
     const factor = after.span / before.span
-    const zoom = controls.zoom ? limitZoom(view.zoom * factor) : view.zoom
-    const zooming = zoom !== view.zoom
-    view = zoomAt(view, before.anchor, controls.pan ? after.anchor : before.anchor, zoom / view.zoom)
-    if (zooming) onInput('zoom')
-    else if (controls.pan && touches.size === 1) onInput('pan')
+    const zoom = controls.zoom ? limitZoom(from.zoom * factor) : from.zoom
+    const pan = controls.pan && (!pairStart || pairStart.pan)
+    view = zoomAt(from, before.anchor, pan ? after.anchor : before.anchor, zoom / from.zoom)
+    if (!pairStart) onInput('pan')
     anchor = touches.size > 1 ? after.anchor : center
     target = view.zoom
     schedule()
   }, true)
   surface.onpointerup = surface.onpointercancel = e => {
     if (drawing === e.pointerId) drawing = undefined
+    if (e.type === 'pointerup') reportGesture()
     touches.delete(e.pointerId)
     if (!touches.size) {
+      pairStart = undefined
       surface.classList.remove('dragging')
-    }
+    } else if (touches.size >= 2) pairStart = startGesture()
   }
   surface.addEventListener('click', e => {
     if (paused() || (dragged && e.detail)) e.stopPropagation()
@@ -250,6 +271,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
 
   function clear() {
     drawing = undefined
+    pairStart = undefined
     clearMotion()
     if (touches.size) dragged = true
     for (const [id, { capture }] of touches) {

@@ -49,7 +49,7 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-export async function createKingdom(seed: number, progress: Progress) {
+export async function createKingdom(seed: number, progress: Progress, arena: Level | undefined) {
   const worker = new Worker(new URL('./world-plan.worker.ts', import.meta.url), { type: 'module' })
   const pending = new Map<number, ReturnType<typeof deferred<Level>>>()
   const cache = new Map<number, Level>()
@@ -73,6 +73,12 @@ export async function createKingdom(seed: number, progress: Progress) {
   worker.onmessage = event => ready.resolve(event.data)
   worker.postMessage(seed)
   const plan = await ready.promise
+  const campaign = campaignSites(plan, progress)
+  if (arena && progress.battle) {
+    const { col, row } = progress.battle
+    const site = campaign.at(col, row)
+    if (site) worker.postMessage({ recorded: { id: site.id, buildings: arena.buildings, fort: arena.fort, biome: arena.biome } })
+  }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }
     | { approach: number, ground: BattleGround }>) => {
     if ('approach' in data) {
@@ -130,7 +136,7 @@ export async function createKingdom(seed: number, progress: Progress) {
     worker.postMessage(port1, [port1])
     painter.postMessage(port2, [port2])
   }
-  return { seed, plan, capital: plan.capital, district, approach, openGround, connectPainter, ...campaignSites(plan, progress) }
+  return { seed, plan, capital: plan.capital, district, approach, openGround, connectPainter, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

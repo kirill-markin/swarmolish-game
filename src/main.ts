@@ -118,7 +118,7 @@ let rewards: Rewards = progress.rewards
 let openingMilestone = progress.openingMilestone
 let upgradePoints = progress.points
 const loadKingdom = lazy('campaign layout', async () =>
-  (await import('./generation/campaign.ts')).createKingdom(progress.seed, progress))
+  (await import('./generation/campaign.ts')).createKingdom(progress.seed, progress, storage?.arena))
 const existingKingdom = progress.owned.length || progress.battle?.col || progress.battle?.row
   ? await loadKingdom() : undefined
 const kingdom = existingKingdom ?? { seed: progress.seed, capital: capitalSite(progress.seed) }

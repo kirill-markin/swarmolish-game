@@ -1,5 +1,5 @@
 import { ground } from '../content/ground.ts'
-import { bothElevations, cellAt, center, distanceToSegmentSquared, elevations, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, obstruction } from '../terrain.ts'
+import { bothElevations, cellAt, center, distanceToSegmentSquared, elevations, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, moatObstruction, obstruction } from '../terrain.ts'
 import { radius } from '../world-core.ts'
 import type { Level, Point } from '../world.ts'
 
@@ -145,6 +145,7 @@ type RouteGeometry = Readonly<{
 function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined, clearTerrain: SegmentClear, geometry: RouteGeometry | undefined) {
   const { width, height, terrain } = level
   const cols = width / tile
+  const tileOnly = !geometry && !terrain?.moats
   let points = terrainPoints
   const fields = new Map<number, Map<string, Field>>()
   const grids = new Map<number, { centers: readonly Point[], cells: NonNullable<Level['terrain']>['cells'] }>()
@@ -169,7 +170,7 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
     const cached = grids.get(size)
     if (cached) return cached
     const centers = points ??= Array.from({ length: cols * height / tile }, (_, i) => center(level, i))
-    const cells = terrain && size <= radius && !geometry ? terrain.cells : centers.map(({ x, y }, i) =>
+    const cells = terrain && tileOnly && size <= radius ? terrain.cells : centers.map(({ x, y }, i) =>
       obstruction(level, x, y, size) || geometry?.blocked(x, y, size) ? ground.mountain : terrain?.cells[i] ?? ground.grass)
     const grid = { centers, cells }
     grids.set(size, grid)
@@ -279,11 +280,11 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
       if (end && step(start, end) && validStop(end)) return end
       const waypoint = centers[i]
       if (action && waypoint.x === x && waypoint.y === y) return undefined
-      return (!geometry && !action) || step(start, waypoint) ? waypoint : undefined
+      return (tileOnly && !action) || step(start, waypoint) ? waypoint : undefined
     }
 
     const waypoint = follow(source)
-    if (waypoint || (!action && (!geometry || field.next[source] >= 0))) return waypoint
+    if (waypoint || (!action && (tileOnly || field.next[source] >= 0))) return waypoint
     // A walkable position can share a tile with a blocked center.
     let nearest = Infinity
     let best: Point | undefined
@@ -333,6 +334,7 @@ export function navigation(
   function clear(x: number, y: number, p: Point, radius: number): boolean {
     if (!terrain) return true
     if (Math.abs(p.x) + radius > width / 2 || Math.abs(p.y) + radius > height / 2) return false
+    if (terrain.moats && moatObstruction(terrain.moats, x, y, p.x, p.y, radius)) return false
     const dx = p.x - x, dy = p.y - y
     const left = x + width / 2, top = y + height / 2
     const first = Math.floor((top + Math.min(0, dy) - radius) / tile)

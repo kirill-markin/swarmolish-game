@@ -8,7 +8,13 @@
   font-weight: normal;
   line-height: 1;
 }
-#handbook-entry :is(canvas, svg) { width: 1em; flex: none; }
+#handbook-entry svg { width: 1em; flex: none; }
+#handbook-entry .unit-figure {
+  flex: 0 0 112px;
+  height: 112px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
 #handbook-entry p { margin: 10px 0 14px; }
 #handbook-entry dl { margin: 0; }
 #handbook-entry dl div {

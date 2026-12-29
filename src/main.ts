@@ -349,7 +349,7 @@ function syncBattlePause() {
 function openHandbook(subject: HandbookSubject) {
   if (!current || battleUnavailable()) return
   const battle = sessionId
-  const context = { level, army, portraits: battlePortraits }
+  const context = { level, army }
   cancelRequest()
   const request = ++handbookRequest
   handbookEntry.replaceChildren()

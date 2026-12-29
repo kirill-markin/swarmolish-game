@@ -1,0 +1,28 @@
+# Swarmolish visual style
+
+Use hand-directed pixel art with an isometric view. A player should recognize a building’s job, a unit’s role and a wall opening at normal battle zoom, even in a crowd.
+
+## One camera and one pixel grid
+
+- Use roughly two pixels across for each pixel up or down on the ground. Keep posts vertical. Show two faces and a roof, wrap masonry around towers and use ellipses for round bases, rims and openings. Light comes from the upper left.
+- Use the same native pixel size for troops, buildings and interactive props. Group highlights and shadows into clean steps. Reserve dark contours for interactive silhouettes. Keep terrain, grasses and paths quieter.
+- Project walls, gates, bridges and furrows onto the same ground. Round the banks at bends. Put the walkway and guards on the courtyard side of the crenellations. Check both gate directions and a broken section against [the collision geometry](../src/fort.ts).
+- Keep approach roads clear and let them bend with the land. Group small fields around a windmill, with space for its sails and entrance. Vary row direction and ripeness.
+
+## Make the settlement feel inhabited
+
+Give each model a distinctive outline, one readable trade sign and a few props that belong there. Hang signs from visible brackets, set sacks by the mill door and place a target beside the barracks. Carry the same idea into the other faction with its own architecture, such as a cauldron over embers or a shrine fed by souls.
+
+Avoid the generic AI-generated look. Remove stray pixels, floating props, impossible joins, repeated flourishes and random texture. Let roofs and wall faces rest between details. Check the silhouette in grayscale before relying on faction colors.
+
+| Visible tier | What changes |
+|---|---|
+| Wood | Exposed timber, planks, simple trim |
+| Stone | Masonry courses, heavier corners and sills |
+| Armored | Reinforced stone, metal bands, shields and protective caps that change the silhouette |
+
+## Units and delivery
+
+Carry the same face, headgear, signature weapon and colors through the field sprite, selection portrait and full-body handbook figure. Keep the face large in the selection slot. Check the moving silhouette from the front and back, through a full stride and at weapon contact.
+
+The [source sheets](../art/) feed the [build-time atlas](../scripts/art.ts). Site rows follow the keep and [site recipes](../src/content/building-art.ts). Columns follow [material order](../src/content/materials.ts). Face and figure columns follow the [art lookup](../src/rendering/portrait-size.ts). Keep the handbook figures separate from starter sheets. Check both races on grass and ash at battle scale, then inspect damage, collapse, shadows and the world map at close zoom.

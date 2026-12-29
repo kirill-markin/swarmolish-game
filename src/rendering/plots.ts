@@ -6,34 +6,30 @@ import type { pixels, random } from './pixels.ts'
 export function paintPlots(
   { box, line, oval }: ReturnType<typeof pixels>, { cx, cy }: View, plots: readonly Plot[], race: Race, roll: ReturnType<typeof random>,
 ): void {
+  const ash = race === 'demons'
   for (const plot of plots) {
-    const { width } = plot
-    const height = Math.round(plot.height * projection)
-    const x = Math.round(cx + plot.x - width / 2), y = Math.round(cy + plot.y * projection - height / 2)
-    if (race === 'demons') {
-      box(x + 2, y, width - 4, height, '#6d424a')
-      box(x, y + 3, width, height - 6, '#6d424a')
-      for (let row = y + 4; row < y + height - 2; row += 6) {
-        for (let col = x + 5 + roll(3); col < x + width - 3; col += 6 + roll(3)) {
-          const size = 2 + roll(2), dy = roll(2)
-          oval(col, row + dy, size, 2, '#4d323c')
-          box(col - size + 1, row + dy - 1, size, 1, '#a45b48')
-          if (roll(4)) box(col, row + dy, 1 + roll(2), 1, roll(3) ? '#ef7e47' : '#ffc45c')
-        }
-      }
-      continue
+    const x = Math.round(cx + plot.x), y = Math.round(cy + plot.y * projection)
+    // Keep both the raised bank and the grain heads within the reserved footprint.
+    const half = Math.floor(Math.min(plot.width / 4, (plot.height * projection - 4) / 2))
+    const side = roll(2) ? 1 : -1
+    const ripe = roll(3) !== 0
+    for (let row = -half; row <= half; row++) {
+      const w = Math.max(1, 2 * (half - Math.abs(row)))
+      box(x - w, y + row + 2, 2 * w, 2, ash ? '#502f3b' : '#69412f')
+      box(x - w, y + row + 1, 2 * w, 1, ash ? '#784347' : '#995f36')
     }
-    box(x + 2, y, width - 4, height, '#87603d')
-    box(x, y + 2, width, height - 4, '#87603d')
-    box(x + 3, y, width - 6, 1, '#a5844e')
-    box(x + 2, y + height - 1, width - 4, 1, '#61472e')
-    for (let row = y + 4; row < y + height - 2; row += 4) {
-      box(x + 3, row, width - 6, 1, '#61472e')
-      box(x + 4, row - 1, width - 8, 1, '#a5844e')
-      for (let col = x + 5 + roll(3); col < x + width - 5; col += 4 + roll(3)) {
-        const step = roll(2) ? 1 : -1
-        line(col, row - 1, col + step, row - 3, '#a5b84b', 1)
-        if (roll(4)) box(col + step, row - 3, 1 + roll(2), 1, '#efce6a')
+    for (let i = 3; i < 2 * half; i += 5) {
+      const a = x + side * (i - 2 * half), b = y + 1 + Math.floor(i / 2)
+      line(a, b, a + side * 2 * half, b - half, ash ? '#492f3b' : '#623d32', 2)
+      for (let j = 2; j < 2 * half - 1; j += 3 + roll(2)) {
+        const px = a + side * j, py = b - Math.floor(j / 2)
+        if (ash) {
+          oval(px, py, 2, 1, '#432b3a')
+          box(px - 1, py - 1, 2, 1, roll(3) ? '#c75736' : '#ffae45')
+        } else {
+          line(px, py, px + 1, py - 2, ripe ? '#c48a39' : '#7b993a', 1)
+          box(px, py - 3, 2, 2, ripe ? roll(3) ? '#f6c653' : '#ffe792' : '#cdd95c')
+        }
       }
     }
   }

@@ -78,6 +78,7 @@ function roadPlanner(level: Level, clear: Clear, roll: ReturnType<typeof random>
       if (direct.every(q => clear(q, size))) return direct
     }
     const route = detour(from, targets.filter((_, i) => i % 3 === 0), size)
+      ?? detour(from, targets, pathWidth)
     if (route) return route
     throw new RangeError(`No settlement road from (${from.x}, ${from.y}) on seed ${level.seed}, difficulty ${level.number}`)
   }

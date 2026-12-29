@@ -21,7 +21,7 @@ export function productionPlots(level: Lands): Plot[] {
   const path = roadDistances(terrain.paths ?? [], level.width, level.height, pathWidth + 3)
   const sites = [...buildings, ...towers]
   const doors = guards.flatMap(home => home.reserveFor === undefined ? []
-    : [{ start: recruitDoor(level.race, towers[home.reserveFor], postRadius(home.creature)), end: home }])
+    : roadBetween(recruitDoor(level.race, towers[home.reserveFor], postRadius(home.creature)), home, 0))
   const plots: Plot[] = []
   const { lowland } = biomeFor(level.biome).landscape
 
@@ -32,7 +32,7 @@ export function productionPlots(level: Lands): Plot[] {
     const gap = (p: Point) => Math.hypot(Math.max(0, Math.abs(x - p.x) - halfX), Math.max(0, Math.abs(y - p.y) - halfY))
     if (sites.some((p, i) => gap(p) < siteSpec(level, i).radius + 7)) return false
     if (guards.some(g => gap(g) < postRadius(g.creature) + 8)) return false
-    if (doors.some(({ start, end }) => roadBetween(start, end, 0).some(p => gap(p) < 11))) return false
+    if (doors.some(p => gap(p) < 11)) return false
     if (plots.some(p => Math.abs(x - p.x) < halfX + p.width / 2 + 4 && Math.abs(y - p.y) < halfY + p.height / 2 + 4)) return false
     // Include both outer edges so a painted bed cannot overhang a tile or a trail.
     for (let dy = -halfY; dy <= halfY + 3; dy += 3) {
@@ -46,23 +46,27 @@ export function productionPlots(level: Lands): Plot[] {
     return true
   }
 
-  for (const { tower, i, radius } of plotsBySite) {
-    const phase = ((level.seed ^ Math.imul(i + 1, 0x9e3779b9)) >>> 0) % 16
-    let bed: Plot | undefined
-    for (const [width, height] of [[42, 34], [32, 28], [24, 22]]) {
-      for (const gap of [13, 23, 33, 43]) {
-        for (let j = 0; j < 16 && !bed; j++) {
-          const angle = (phase + j) * Math.PI / 8
-          const dx = Math.cos(angle), dy = Math.sin(angle)
-          const offset = radius + gap + (Math.abs(dx) * width + Math.abs(dy) * height) / 2
-          const plot = { x: Math.round(tower.x + dx * offset), y: Math.round(tower.y + dy * offset), width, height }
-          if (fits(plot)) bed = plot
+  // Give each producer a turn before filling the other sides of its yard.
+  for (let pass = 0; pass < 4; pass++) {
+    for (const { tower, i, radius } of plotsBySite) {
+      if (plots.length === 64) return plots
+      const phase = ((level.seed ^ Math.imul(i + 1, 0x9e3779b9)) >>> 0) % 16
+      let bed: Plot | undefined
+      for (const [width, height] of [[56, 42], [44, 34], [32, 26], [24, 20]]) {
+        for (const gap of [13, 23, 33, 43]) {
+          for (let j = 0; j < 16 && !bed; j++) {
+            const angle = (phase + pass * 5 + j) * Math.PI / 8
+            const dx = Math.cos(angle), dy = Math.sin(angle)
+            const offset = radius + gap + (Math.abs(dx) * width + Math.abs(dy) * height) / 2
+            const plot = { x: Math.round(tower.x + dx * offset), y: Math.round(tower.y + dy * offset), width, height }
+            if (fits(plot)) bed = plot
+          }
+          if (bed) break
         }
         if (bed) break
       }
-      if (bed) break
+      if (bed) plots.push(bed)
     }
-    if (bed) plots.push(bed)
   }
   return plots
 }

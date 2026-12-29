@@ -1,3 +1,4 @@
+import { fortArt, slopeShadows } from './fort-art.ts'
 import { materialFor } from '../content/materials.ts'
 import { fortMaterial, projection, siteMaterial, siteSpec, type Level } from '../world.ts'
 import { gateHeight, rampartFrames, sideBase, wallBase, wallTile } from './rampart.ts'
@@ -18,19 +19,30 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap) {
   }
   const { buildings, towers, fort } = level
   if (fort) {
-    const wall = rampartFrames(materialFor(fortMaterial(level.race, fort, 'rampart')).art)
-    const gate = rampartFrames(materialFor(fortMaterial(level.race, fort, 'gate')).art)
-    for (const { x, y, vertical } of fort.walls) {
+    const wallArt = materialFor(fortMaterial(level.race, fort, 'rampart')).art
+    const gateArt = materialFor(fortMaterial(level.race, fort, 'gate')).art
+    const pieces = fortArt(fort, buildings[fort.keep], wallArt, gateArt)
+    if (pieces.length) {
+      for (const { x, y, frames, kind } of pieces) {
+        const at = row(y)
+        const { u, v } = frames[0]
+        if (kind < 8) shadow(x, at, slopeShadows[kind % 2])
+        add(u, v, 64, 64, x - 32, at - 48, at + (kind >= 8 ? 12 : 4))
+      }
+    } else {
+      const wall = rampartFrames(wallArt), gate = rampartFrames(gateArt)
+      for (const { x, y, vertical } of fort.walls) {
+        const at = row(y)
+        shadow(x, at, vertical ? shade.side : shade.wall)
+        add(wall.u, wall.wall + Number(vertical) * wallTile, wallTile, wallTile,
+          x - 32, at - 40, at + (vertical ? sideBase : wallBase))
+      }
+      const { x, y } = fort.gate
       const at = row(y)
-      shadow(x, at, vertical ? shade.side : shade.wall)
-      add(wall.u, wall.wall + Number(vertical) * wallTile, wallTile, wallTile,
-        x - 32, at - 40, at + (vertical ? sideBase : wallBase))
+      shadow(x, at, shade.gate)
+      add(gate.u, gate.gate + gateHeight, wallTile, wallTile - gateHeight, x - 32, at + wallBase, at + wallBase)
+      add(gate.u, gate.gate, wallTile, gateHeight, x - 32, at - 40, at + wallBase)
     }
-    const { x, y } = fort.gate
-    const at = row(y)
-    shadow(x, at, shade.gate)
-    add(gate.u, gate.gate + gateHeight, wallTile, wallTile - gateHeight, x - 32, at + wallBase, at + wallBase)
-    add(gate.u, gate.gate, wallTile, gateHeight, x - 32, at - 40, at + wallBase)
   }
   for (const [index, { x, y }] of [...buildings, ...towers].entries()) {
     const { art: recipe, radius } = siteSpec(level, index)
@@ -42,7 +54,7 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap) {
     const sails = siteSails(recipe, level.race)
     if (sails) {
       const { u, v, size } = sails
-      add(u, v, size, size, x - size / 2, at - 44 - size / 2, at + 8)
+      add(u, v, size, size, x + sails.dx - size / 2, at + sails.dy - size / 2, at + 8)
     }
   }
   // Most of a battlefield is empty. Allocate only the rectangle covered by sprites.

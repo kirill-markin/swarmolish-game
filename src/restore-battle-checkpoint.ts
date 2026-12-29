@@ -6,7 +6,7 @@ import { grounds, type Ground } from './content/ground.ts'
 import { materialFor } from './content/materials.ts'
 import { races, type Race } from './content/races.ts'
 import { guardStrike, tuneStrike, unitCatalogs } from './content/units.ts'
-import { fortGeometry, fortProfiles, initialFortOverlap, moatGeometry, overlaps, overlapsWater, type FortProfile, type Moat } from './fort.ts'
+import { fortGeometry, fortPoint, worldPoint, fortProfiles, initialFortOverlap, moatGeometry, overlaps, overlapsWater, type FortProfile, type Moat } from './fort.ts'
 import { obstruction, tile, type Terrain } from './terrain.ts'
 import {
   radius, recruitDoor, siteFootprint, siteSpec,
@@ -144,15 +144,23 @@ function readFort(value: unknown, race: Race, area: Area, buildings: Level['buil
     const footprint = { width: area.width - (vertical ? thickness : span), height: area.height - (vertical ? span : thickness) }
     const wall = { ...point(x, y, footprint, 0, 'wall coordinates'), vertical }
     const key = `${wall.x},${wall.y},${vertical}`
-    const across = vertical ? wall.x - center.x : wall.y - center.y
-    const along = vertical ? wall.y - center.y : wall.x - center.x
+    const local = fortPoint(center, wall.x, wall.y, geometry)
+    const across = vertical ? local.x - center.x : local.y - center.y
+    const along = vertical ? local.y - center.y : local.x - center.x
     if (Math.abs(across) !== extent || Math.abs(along) > extent - span / 2
       || placed.has(key) || overlaps(wall, gate.x, gate.y, radius, geometry)) invalid('wall sections or gate opening')
     placed.add(key)
     return wall
   })
-  if (gate.y - center.y !== extent || Math.abs(gate.x - center.x) > extent - span / 2
-    || !walls.some(wall => !wall.vertical && wall.y === gate.y && Math.abs(wall.x - gate.x) <= 2 * span)) {
+  const opening = fortPoint(center, gate.x, gate.y, geometry)
+  const vertical = geometry.diagonal && opening.x - center.x === extent
+  if ((vertical ? opening.x - center.x : opening.y - center.y) !== extent
+    || Math.abs(vertical ? opening.y - center.y : opening.x - center.x) > extent - span / 2
+    || !walls.some(wall => {
+      const p = fortPoint(center, wall.x, wall.y, geometry)
+      return wall.vertical === vertical && (vertical ? p.x === opening.x && Math.abs(p.y - opening.y) <= 2 * span
+        : p.y === opening.y && Math.abs(p.x - opening.x) <= 2 * span)
+    })) {
     invalid('gate position')
   }
   const fort: NonNullable<Level['fort']> = {
@@ -162,9 +170,11 @@ function readFort(value: unknown, race: Race, area: Area, buildings: Level['buil
     garrison: readGarrison(garrison),
   }
   const bank = moatGeometry(fort, center)
-  if (bank && [bank.bridge, ...bank.water].some(({ left, top, right, bottom }) =>
-    left > right || top > bottom || left < -area.width / 2 || right > area.width / 2
-    || top < -area.height / 2 || bottom > area.height / 2)) invalid('moat bounds')
+  if (bank && [bank.deck, ...bank.water].some(({ left, top, right, bottom }) =>
+    left > right || top > bottom || [left, right].some(x => [top, bottom].some(y => {
+      const p = worldPoint(center, x, y, geometry)
+      return Math.abs(p.x) > area.width / 2 || Math.abs(p.y) > area.height / 2
+    })))) invalid('moat bounds')
   if (bank && overlapsWater(bank, gate.x, bank.bridge.bottom, radius)) invalid('moat bridge clearance')
   return fort
 }

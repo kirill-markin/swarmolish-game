@@ -1,6 +1,7 @@
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { powerImpactTicks } from '../world.ts'
+import { paintFortArt } from './fort-art.ts'
 import { paintNumbers } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
 import { paintRamparts } from './rampart.ts'
@@ -12,7 +13,7 @@ import { paintEffects } from './effects.ts'
 import { landscapeHeight, paintLandmarks } from './landscape.ts'
 import { pixels } from './pixels.ts'
 import { collapse, collapseFrames, paintKeep } from './keep.ts'
-import { paintOutposts } from './outposts.ts'
+import { paintOutposts, type SitePainter } from './outposts.ts'
 import { paintDamageEffects } from './damage.ts'
 import { abilityY, atlasWidth, damageY, landscapeY, siteDamageX, siteFrames } from './sheet.ts'
 import { castleY, directions, tile, troopFrames } from './troop.ts'
@@ -48,7 +49,7 @@ export function siteMeter(radius: number): typeof bar {
 export const impact = { u: 144, v: castleY, size: 16, frames: powerImpactTicks.single }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
-export function atlas(race: Race): OffscreenCanvas {
+export function atlas(race: Race, site: SitePainter, walls: OffscreenCanvas): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
   const { ctx, canvas, box, line, oval } = brush
   paintEffects(brush, race)
@@ -59,18 +60,19 @@ export function atlas(race: Race): OffscreenCanvas {
   for (const material of materialRecipes) {
     paintRamparts(brush, race, material)
     const tower = siteFrames('bombard', material)
-    paintBombard(brush, tower.u, tower.v, siteDamageX, race, material)
+    paintBombard(brush, tower.u, tower.v, siteDamageX, site('bombard', material), material)
     const keep = keepFrames(material)
-    const damaged = paintKeep(ctx, keep.u, keep.v, keep.damage, race, material)
+    const damaged = paintKeep(ctx, keep.u, keep.v, keep.damage, site('keep', material))
     for (const [frame, { u, v }] of keep.collapse.entries()) {
       ctx.drawImage(collapse(damaged, frame, material, race), u, v)
     }
   }
   paintBombardEffects(brush)
   paintDamageEffects(brush, damageY)
-  paintOutposts(brush, race)
+  paintOutposts(brush, race, site)
   paintShadows(brush)
   paintNumbers(brush)
+  paintFortArt(brush, walls)
 
   for (const { u, v, width, height, border } of [bar, towerBar, guardBar]) {
     const fillY = v + height + 2 * border

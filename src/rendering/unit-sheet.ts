@@ -1,17 +1,14 @@
 import type { GuardSnapshot } from '../world.ts'
 import type { Race } from '../content/races.ts'
 import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
-import { paintArchers } from './archer.ts'
 import { deathFrames } from './effects.ts'
 import { armor, guardFrame, armorRow, fallenGuard, headFrame, heads, paintGuards } from './guard.ts'
 import { pixels } from './pixels.ts'
 import { portraitSize } from './portrait-size.ts'
-import { paintInfantry } from './soldier.ts'
 import { directions, idleFrame, troopFrames } from './troop.ts'
-import { foot, type FootArt } from './unit-foot.ts'
-import { model } from './unit-projection.ts'
-import { legendary, runner, wings } from './unit-specialists.ts'
-import { archangel, hellguard, knight, sovereign } from './unit-elites.ts'
+import { foot, isFoot } from './unit-foot.ts'
+import { specialist } from './unit-specialists.ts'
+import { elite } from './unit-elites.ts'
 
 export const unitPageWidth = 4096
 const guardSpace = { u: armor.u, v: 0, width: directions * armor.width, height: heads.v + 3 * heads.size }
@@ -22,20 +19,20 @@ type GuardArt = 'guard0' | 'guard1' | 'guard2'
 type AnimatedArt = Exclude<UnitArt, GuardArt>
 
 const sizes = {
-  worker: { width: 48, height: 46, feet: 35 },
-  infantry: { width: 44, height: 45, feet: 33 },
-  archer: { width: 36, height: 36, feet: 28 },
+  worker: { width: 40, height: 40, feet: 30 },
+  infantry: { width: 40, height: 42, feet: 32 },
+  archer: { width: 38, height: 42, feet: 32 },
   infantryVeteran: { width: 56, height: 51, feet: 43 },
-  archerVeteran: { width: 36, height: 45, feet: 37 },
+  archerVeteran: { width: 42, height: 49, feet: 41 },
   infantryElite: { width: 60, height: 56, feet: 49 },
-  archerElite: { width: 44, height: 53, feet: 44 },
-  medic: { width: 34, height: 42, feet: 35 },
-  engineer: { width: 52, height: 44, feet: 36 },
-  fast: { width: 80, height: 65, feet: 48 },
-  flier: { width: 66, height: 77, feet: 60 },
-  veteranGuard: { width: 108, height: 102, feet: 81 },
-  eliteGuard: { width: 102, height: 116, feet: 86 },
-  legendary: { width: 96, height: 107, feet: 82 },
+  archerElite: { width: 50, height: 53, feet: 44 },
+  medic: { width: 44, height: 47, feet: 39 },
+  engineer: { width: 52, height: 48, feet: 40 },
+  fast: { width: 66, height: 59, feet: 48 },
+  flier: { width: 66, height: 67, feet: 55 },
+  veteranGuard: { width: 104, height: 96, feet: 79 },
+  eliteGuard: { width: 102, height: 99, feet: 80 },
+  legendary: { width: 96, height: 100, feet: 82 },
 } as const satisfies Record<AnimatedArt, UnitSize>
 const armoredDeath = { width: 88, height: 76, feet: 57 }
 const blocks: Rect[] = [guardSpace]
@@ -71,8 +68,8 @@ export function largeUnitArt(art: UnitArt): boolean {
 
 const tiers = { guard0: 0, guard1: 1, guard2: 2 } as const
 
-const spriteOrder: readonly AnimatedArt[] = ['medic', 'worker', 'infantryVeteran', 'eliteGuard', 'archer',
-  'veteranGuard', 'archerVeteran', 'engineer', 'legendary', 'infantry', 'fast', 'flier', 'archerElite', 'infantryElite']
+const spriteOrder: readonly AnimatedArt[] = ['legendary', 'infantry', 'infantryElite', 'fast', 'veteranGuard', 'archerVeteran', 'archerElite',
+  'eliteGuard', 'worker', 'flier', 'infantryVeteran', 'medic', 'archer', 'engineer']
 for (const art of spriteOrder) animated.set(art, packFrames(sizes[art], directions, troopFrames))
 for (const art of unitArt) falling.set(art, packFrames(isArmoredArt(art) ? armoredDeath : sizes[art], deathFrames, 1))
 export const unitPageHeight = Math.max(...blocks.map(({ v, height }) => v + height))
@@ -128,8 +125,6 @@ export function unitDeath(art: UnitArt, frame: number): UnitFrame {
   return { ...tile, u: tile.u + tile.width * frame }
 }
 
-
-
 export function starterFrames(catalog: UnitCatalog) {
   const { art } = catalog.bySlot.get(catalog.opening.starter)!
   if (isArmoredArt(art)) throw new RangeError(`The ${catalog.race} starter artwork must fit in a single frame`)
@@ -144,64 +139,18 @@ export function portraitOffset(catalog: UnitCatalog, slot: UnitSlot): number {
   return index * portraitSize
 }
 
-export function unitPortraits(catalog: UnitCatalog, atlas: OffscreenCanvas): OffscreenCanvas {
-  const { race, order } = catalog
-  const { canvas, ctx } = pixels(portraitSize * order.length, portraitSize)
-  for (const [index, { slot, art }] of order.entries()) {
-    const parts = unitParts(art, 2, 0)
-    const [body, head] = parts
-    const originX = Math.max(body.left, head?.left ?? 0)
-    const originY = Math.max(body.feet, head?.feet ?? 0)
-    const width = originX + Math.max(body.width - body.left, head ? head.width - head.left : 0)
-    const height = originY + Math.max(body.height - body.feet, head ? head.height - head.feet : 0)
-    const composite = pixels(width, height)
-    for (const part of parts) {
-      if (!part) continue
-      const { u, v, width, height, left, feet } = part
-      composite.ctx.drawImage(atlas, u, v, width, height, originX - left, originY - feet, width, height)
-    }
-    const { data } = composite.ctx.getImageData(0, 0, width, height)
-    let left = width, top = height, right = -1, bottom = -1
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        if (!data[(y * width + x) * 4 + 3]) continue
-        left = Math.min(left, x)
-        right = Math.max(right, x)
-        top = Math.min(top, y)
-        bottom = Math.max(bottom, y)
-      }
-    }
-    if (right < 0) throw new RangeError(`Missing portrait frame for ${race} unit slot ${slot} with artwork ${art}`)
-    const cropW = right - left + 1, cropH = bottom - top + 1
-    const scale = (portraitSize - 2) / Math.max(cropW, cropH)
-    const w = Math.round(cropW * scale), h = Math.round(cropH * scale)
-    ctx.drawImage(composite.canvas, left, top, cropW, cropH,
-      index * portraitSize + Math.floor((portraitSize - w) / 2), portraitSize - h - 1, w, h)
-  }
-  return canvas
-}
-// The paint dimensions belong to the recipe and are shared by all units that use it.
-const footHeights: Readonly<Record<FootArt, readonly [number, number]>> = {
-  worker: [17, 10], infantry: [21, 21], archer: [21, 21], infantryVeteran: [27, 26],
-  archerVeteran: [30, 27], infantryElite: [33, 34], archerElite: [32, 34], medic: [28, 25], engineer: [30, 29],
-}
+type UnitSources = Record<'portraits' | 'foot' | 'specialists' | 'elites', OffscreenCanvas>
 
-export function unitAtlas({ race, order }: UnitCatalog) {
+export function unitAtlas({ race, order }: UnitCatalog, sources: UnitSources) {
   const brush = pixels(unitPageWidth, unitPageHeight)
   const { canvas, ctx } = brush
   const recipes = new Set(order.map(({ art }) => art))
-  if ([...recipes].some(isArmoredArt)) paintGuards(brush, directions, race)
+  if ([...recipes].some(isArmoredArt)) {
+    const heads = order.findIndex(unit => unit.art === 'guard0')
+    paintGuards(brush, directions, race, sources.portraits, heads * portraitSize)
+  }
   for (const art of recipes) {
     if (isArmoredArt(art)) continue
-    const tile = animated.get(art)!
-    if (race === 'humans' && art === 'infantry') {
-      paintInfantry(brush, tile.u, tile.v, tile.width, tile.height, tile.feet)
-      continue
-    }
-    if (race === 'humans' && art === 'archer') {
-      paintArchers(brush, directions, tile.u, tile.v, tile.width, tile.height, tile.feet)
-      continue
-    }
     for (let d = 0; d < directions; d++) {
       const angle = d * Math.PI * 2 / directions
       for (let frame = 0; frame < troopFrames; frame++) {
@@ -211,16 +160,9 @@ export function unitAtlas({ race, order }: UnitCatalog) {
         ctx.rect(u, v, width, height)
         ctx.clip()
         ctx.translate(u + left, v + feet)
-        const facing = model(brush, angle)
-        if (art === 'veteranGuard') (race === 'humans' ? knight : hellguard)(facing, frame)
-        else if (art === 'eliteGuard') (race === 'humans' ? archangel : sovereign)(facing, frame)
-        else if (art === 'fast') runner(facing, race, frame)
-        else if (art === 'flier') wings(facing, race, frame)
-        else if (art === 'legendary') legendary(facing, race, frame)
-        else if (art in footHeights) {
-          const recipe = art as FootArt
-          foot(facing, recipe, race, footHeights[recipe][Number(race === 'demons')], frame)
-        }
+        if (isFoot(art)) foot(ctx, sources.foot, art, race, angle, frame)
+        else if (art === 'veteranGuard' || art === 'eliteGuard') elite(ctx, sources.elites, race, art, angle, frame)
+        else specialist(ctx, sources.specialists, art, race, angle, frame)
         ctx.restore()
       }
     }

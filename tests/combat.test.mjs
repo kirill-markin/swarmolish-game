@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { on, once } from 'node:events'
+import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { createMix, listener } from '../src/audio.ts'
@@ -23,6 +24,7 @@ import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-
 import { approachGround } from '../src/generation/world-settlements.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
+import { openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
@@ -1144,7 +1146,7 @@ async function handoffWorker(t, health) {
     attack(1)
     for (let i = 0; i < 80; i++) send({ type: 'tick' })
   }
-  return { send, next, recycle, visit, attack, level: entries[0].level, blockPublication, fight }
+  return { worker, sites, send, next, recycle, visit, attack, level: entries[0].level, blockPublication, fight }
 }
 
 test('coalesced departures keep final district damage through a skipped focus and empty region', { timeout: 5000 }, async t => {
@@ -1272,6 +1274,121 @@ test('published and superseded standalone victories do not grant regional reward
   assert.equal(fresh.sessionId, 9)
   assert.equal(fresh.captures, undefined)
   assert.equal(isVictory(fresh), false)
+})
+
+for (const blocked of [false, true]) {
+  test(`buying during the fifth capture's equipment change preserves a ${blocked ? 'buffer-blocked' : 'posted'} sixth victory`, { timeout: 5000 }, async t => {
+    const hooks = registerHooks({
+      resolve(specifier, context, next) {
+        if (!specifier.includes('.webp')) return next(specifier, context)
+        return { shortCircuit: true, url: 'data:text/javascript,export default "' + specifier.split('/').at(-1) + '"' }
+      },
+    })
+    t.after(() => hooks.deregister())
+    const { createBattlefield } = await import('../src/world-battles.ts')
+    const { worker, sites, send, next, recycle, visit, attack, level } = await handoffWorker(t, [1, 1])
+    const owned = new Map([3, 4, 5, 6].map(id => [id, { id }]))
+    let rewards = []
+    let session = 7, points = 0, checkpoint = 2, equipped
+    const infantry = { kind: 'unit', troop: unit.infantry }
+    async function openUpgrades() {
+      send({ type: 'pause' })
+      await client.drain()
+      return prepareArmy(plans.humans, rewards, points, [infantry], openingMilestones.factionChoice)
+    }
+    const field = createBattlefield({
+      world: { plan: { sites } }, owned,
+      capture(site) {
+        assert.ok(!owned.has(site.id))
+        points += victoryPoints(site, owned)
+        owned.set(site.id, site)
+        if (site.id === checkpoint) checkpoint = null
+        const recruit = siegeRecruit(unitCatalogs.humans, owned.size, rewards)
+        if (!recruit) return
+        rewards = [...rewards, recruit]
+        send({ type: 'pause' })
+        equipped = client.drain().then(() => {
+          send({ type: 'load', sessionId: ++session, site: 1, level, paused: true, captured: true })
+        })
+      },
+    })
+    const frames = battleSnapshots(createKingdomStats(), {
+      session: () => session, present() {}, lessons() {}, record: data => field.record(data, checkpoint), victory: assert.fail,
+    })
+    const client = bindSimulation(worker, frames.receive, assert.fail)
+    visit([1, 2])
+    recycle(await next())
+    attack(1)
+    recycle(await next())
+    send({ type: 'tick' })
+    recycle(await next())
+    attack(2)
+    recycle(await next())
+    const retained = []
+    for (let i = 0; i < 80; i++) {
+      send({ type: 'tick' })
+      const frame = await next()
+      retained.push(frame)
+      if (frame.captures) break
+      if (retained.length > (blocked ? 2 : 0)) recycle(retained.shift())
+    }
+    const fifth = retained.at(-1)
+    assert.deepEqual(fifth.captures, [1])
+    send({ type: 'tick' })
+    // Open immediately before the fifth capture or while its equipment change is waiting.
+    let purchase
+    if (blocked) purchase = openUpgrades()
+    worker.onmessage({ data: fifth })
+    if (!blocked) purchase = openUpgrades()
+    assert.ok(equipped)
+    assert.equal(owned.size, 5)
+    assert.equal(checkpoint, 2)
+    for (const frame of retained) recycle(frame)
+    const sixth = await next()
+    assert.deepEqual(sixth.captures, [2])
+    worker.onmessage({ data: sixth })
+    recycle(sixth)
+    const reply = await next()
+    assert.equal(reply.type, 'drained')
+    worker.onmessage({ data: reply })
+    await equipped
+    assert.equal(owned.size, 6)
+    assert.equal(points, 2)
+    assert.equal(checkpoint, null)
+    const engineer = { kind: 'unit', troop: unit.engineer }
+    assert.deepEqual(rewards, [engineer])
+    const { draft, remaining } = await purchase
+    assert.deepEqual(draft, [engineer, infantry])
+    const saved = campaignCodec.encode({
+      ...freshCampaign(42, true), race: 'humans', runId: 'purchase', revision: 1,
+      owned: Array.from(owned.keys(), col => ({ col, row: 0 })), lastVictory: { col: 2, row: 0 }, battle: checkpoint,
+      rewards: draft, points: remaining, openingMilestone: openingMilestones.expeditionAvailable,
+    })
+    const { campaign } = campaignCodec.decode(structuredClone(saved))
+    assert.deepEqual(campaign.rewards, [engineer, infantry])
+    assert.equal(campaign.points, 1)
+    const loaded = await next()
+    assert.equal(loaded.sessionId, 8)
+    recycle(loaded)
+    send({ type: 'region', sites, sessionId: session, add: sites.map(({ id }) => ({ id, level, captured: owned.has(id) })) })
+    const back = await next()
+    assert.equal(back.captures, undefined)
+    assert.ok(isVictory(back.neighbors[0].frame))
+    send({ type: 'resume' })
+    send({ type: 'tick' })
+    assert.equal((await next()).summonTick, back.summonTick + 1)
+  })
+}
+
+test('a stopped worker rejects pending and future drains with the same fatal error', { timeout: 5000 }, async t => {
+  const { worker } = simulationWorker(t)
+  let failure
+  const client = bindSimulation(worker, assert.fail, (_, error) => { failure = error })
+  const pending = client.drain()
+  worker.onerror({ message: 'Worker stopped.' })
+  assert.match(failure.message, /Worker stopped.*Reload/)
+  await assert.rejects(pending, error => error === failure)
+  await assert.rejects(client.drain(), error => error === failure)
 })
 
 test('inspection saves the last regional tick with all three frame buffers outstanding', { timeout: 5000 }, async t => {

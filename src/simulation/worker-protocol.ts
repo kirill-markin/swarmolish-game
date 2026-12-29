@@ -15,7 +15,7 @@ export type Region = {
 export type IdleTroop = Point & { id: number, slot: Exclude<Tool, 'eraser'> }
 
 export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
-  | { type: 'stop' | 'suppress-hold' | 'prepare-defenses' | 'zoom-out' }
+  | { type: 'stop' | 'suppress-hold' | 'prepare-defenses' | 'zoom-out' | 'drain' }
   | { type: 'resume', preserveErasures?: boolean }
   | { type: 'settle', site: number }
   | { type: 'join', troops: IdleTroop[] }
@@ -28,7 +28,7 @@ export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell }
   | { type: 'load' | 'restart', sessionId: number, level: BattleInput, paused: boolean, site?: number, captured?: boolean }
 
 export type DefenseReply = { type: 'defenses-ready' } | { type: 'defenses-failed', message: string }
-export type WorkerReply = GameSnapshot | DefenseReply
+export type WorkerReply = GameSnapshot | DefenseReply | { type: 'drained' }
 
 export function isClearing(level: Level): boolean {
   return level.number === 1 && !level.buildings.length && !level.towers.length && level.guards.length > 0

@@ -3,7 +3,7 @@ import { createKingdomStats } from './kingdom-stats.ts'
 import { restorePreferences } from './preferences.ts'
 import { grounds } from './content/ground.ts'
 import { races, type Race } from './content/races.ts'
-import { adjustDebugPoints, armyFor, openingMilestones, plans, siegeRecruit, victoryPoints, type Rewards } from './progression.ts'
+import { adjustDebugPoints, armyFor, openingMilestones, plans, siegeRecruit, siegeUnlockCaptures, victoryPoints, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
 import type { createWarmUp, Calm } from './warm-up.ts'
 import type { WorldMap } from './campaign.ts'
@@ -158,8 +158,9 @@ let simulation: ReturnType<typeof bindSimulation>
 function startSimulation() {
   if (simulation) return simulation
   const worker = new Worker(new URL('./simulation/worker.ts', import.meta.url), { type: 'module' })
-  return simulation = bindSimulation(worker, receive, event => {
-    report(event.message || 'The simulation worker failed to start. Reload the page to try again.')
+  return simulation = bindSimulation(worker, receive, (event, failure) => {
+    event.preventDefault()
+    report(failure)
   })
 }
 // A failure here is repeated, and shown, when the player needs the result.
@@ -978,16 +979,29 @@ function changeArmy(faction: Race) {
   equipArmy(faction)
 }
 
-function equipArmy(faction: Race) {
+// The last pre-pause frames can change both the purchase balance and the focused arena.
+function pauseForArmy() {
   changing++
   syncBattlePause()
-  void requestBattle(() => level, faction, (next, battle) => {
+  field?.suspend()
+  return simulation.drain()
+}
+
+function finishArmyChange() {
+  changing--
+  syncBattlePause()
+  map?.refresh()
+}
+
+function equipArmy(faction: Race) {
+  void requestBattle(async () => {
+    await pauseForArmy()
+    if (snapshots.frozen) await new Promise<void>(snapshots.afterInspection)
+    return level
+  }, faction, (next, battle) => {
     showBattle(next, battle, 'load')
-  }).catch(reason => report(reason, () => changeArmy(faction))).finally(() => {
-    changing--
-    syncBattlePause()
-    map?.refresh()
-  })
+  }).catch(reason => report(reason, reason instanceof LoadError ? () => equipArmy(faction) : undefined))
+    .finally(finishArmyChange)
 }
 
 async function train() {
@@ -997,18 +1011,23 @@ async function train() {
     upgradesScreen(),
     Promise.all(factions.map(async id => [id, await loadPortraits(id)] as const)),
   ])
-  if (snapshots.frozen || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
-  training.classList.toggle('teaching', upgrades.classList.contains('teaching'))
-  showTree(race, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
-    rewards = purchased
-    openingMilestone = milestone
-    upgradePoints = balance
-    training.classList.remove('teaching')
-    lesson.finishStep('upgrade')
-    showPoints()
-    changeArmy(faction)
-  })
-  syncBattlePause()
+  try {
+    await pauseForArmy()
+    if (snapshots.frozen || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
+    training.classList.toggle('teaching', upgrades.classList.contains('teaching'))
+    showTree(race, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
+      rewards = purchased
+      // A first purchase can lock the faction after its free engineer has already arrived.
+      openingMilestone = owned.size >= siegeUnlockCaptures ? openingMilestones.expeditionAvailable : milestone
+      upgradePoints = balance
+      training.classList.remove('teaching')
+      lesson.finishStep('upgrade')
+      showPoints()
+      changeArmy(faction)
+    })
+  } finally {
+    finishArmyChange()
+  }
 }
 
 function capture(site: Location) {

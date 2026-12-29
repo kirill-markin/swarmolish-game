@@ -2,7 +2,7 @@ import { random } from '../random.ts'
 import { tile } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
-import { farmTrees } from './opening-level.ts'
+import { clearingGrove, farmTrees } from './opening-level.ts'
 import type { WorldSurface } from './world-network.ts'
 
 export type GroundLot = Point & { radius: number }
@@ -10,6 +10,7 @@ export const groveSpacing = 4 * tile
 export const groveClearance = 86
 type WorldTree = Point & {
   inferno: boolean, pine: boolean, variant: number, growth: number
+  clearing?: true
   base: Point & { size: number }
 }
 
@@ -20,10 +21,12 @@ function groveHash(seed: number, col: number, row: number) {
 export function worldTrees(world: WorldSurface, left: number, top: number, right: number, bottom: number,
   lots: readonly GroundLot[], footpaths: (x: number, y: number) => number, spacing: number, version: number) {
   const result: WorldTree[] = []
-  if (spacing === groveSpacing && left < 384 && top < 264 && right > -384 && bottom > -264) {
-    for (const tree of farmTrees(world.seed)) {
+  if (left < clearingGrove.width && top < clearingGrove.height &&
+    right > -clearingGrove.width && bottom > -clearingGrove.height) {
+    for (const tree of farmTrees(world.seed, version)) {
       if (tree.x < left || tree.x >= right || tree.y < top || tree.y >= bottom) continue
-      result.push({ ...tree, growth: 0, base: { x: tree.x, y: tree.y, size: tile } })
+      if (spacing > groveSpacing && (version < 18 || tree.variant < 28)) continue
+      result.push({ ...tree, clearing: true, growth: 0, base: { x: tree.x, y: tree.y, size: tile } })
     }
   }
   for (let row = Math.floor(top / spacing); row <= Math.floor(bottom / spacing); row++) {
@@ -41,6 +44,7 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       const y = cellY * groveSpacing + roll(4) * tile + tile / 2
       if (x + 4 < left || x - 4 >= right || y + 4 < top || y - 4 >= bottom) continue
       if (Math.abs(x) < 384 && Math.abs(y) < 264) continue
+      if (version >= 18 && (x / clearingGrove.width) ** 2 + (y / clearingGrove.height) ** 2 < 1) continue
       const z = world.relief.elevation(x, y)
       if (z < 20 || world.rockAt(x, y, 16)) continue
       const rain = world.relief.moisture(x, y, z), warmth = world.relief.temperature(x, y, z)

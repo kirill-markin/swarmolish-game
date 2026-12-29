@@ -89,6 +89,24 @@ test('the world seed reproduces the road network and every settlement stays reac
   assert.ok(crossings > 0)
 })
 
+test('the opening trail and wooded clearing match the planned world and leave raid entrances open', () => {
+  const level = worldDistrict(world, plan.capital)
+  const { trail, world: district } = level.terrain
+  const approach = world.roads.find(road => road.a.id === plan.capital.id)
+  assert.deepEqual(district.roads, approach.pieces.slice(0, district.roads.length))
+  assert.deepEqual(new Set(world.roads.map(road => road.pieces[0].surface)), new Set(['trail', 'dirt', 'gravel', 'paving']))
+  assert.ok(trail.some(p => p.y > 30) && trail.some(p => p.y < -10))
+  for (const { x, y } of trail) assert.ok(world.roadAt(x, y) > 10)
+  const trees = worldTrees(world, -384, -264, 384, 264, [], () => -Infinity, groveSpacing, level.version)
+  assert.ok(trees.length > 100)
+  for (const { x, y } of trees) {
+    assert.equal(obstruction(level, x, y, 4), ground.tree)
+    assert.ok(world.roadAt(x, y) < -12)
+  }
+  for (let x = -375; x <= 180; x += tile) assert.equal(obstruction(level, x, 0, 4), undefined)
+  for (let y = -255; y < 0; y += tile) assert.equal(obstruction(level, 0, y, 4), undefined)
+})
+
 test('generated districts leave dry objectives, clear gates and recruit exits, and early damage counters', () => {
   const starters = ['humans', 'demons'].map(race => unitFor(race, unit.worker))
   const footprint = Math.max(...starters.map(({ body }) => body.radius))

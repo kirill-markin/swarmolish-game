@@ -61,6 +61,16 @@ export function minQueue() {
 }
 
 export type Segment = { a: Point, b: Point, radius: number }
+
+export function roadSamples(site: Point, { width, height }: { width: number, height: number }, pieces: readonly Segment[]) {
+  return pieces.flatMap(({ a, b }) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 4))
+    return Array.from({ length: steps + 1 }, (_, i) => ({
+      x: a.x + (b.x - a.x) * i / steps - site.x, y: a.y + (b.y - a.y) * i / steps - site.y,
+    }))
+  }).filter(p => Math.abs(p.x) <= width / 2 + 256 && Math.abs(p.y) <= height / 2 + 256)
+}
+
 const stride = 16384
 const key = (x: number, y: number) => x + y * stride
 

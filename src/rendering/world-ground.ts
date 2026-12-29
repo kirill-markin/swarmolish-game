@@ -22,6 +22,7 @@ import { liquidPainters } from './relief.ts'
 import { pixels, random } from './pixels.ts'
 import { waterColor } from './relief.ts'
 import { bridgeRuns, paintWorldBridges } from './world-bridges.ts'
+import { roadColor } from './road-surface.ts'
 import { paintMountains } from './world-ridges.ts'
 
 const sea = [0x142f4b, 0x193d58, 0x1e4f6b, 0x236481, 0x287d97, 0x398f9e, 0x55aaa8, 0x87cdc0]
@@ -32,15 +33,15 @@ const moor = [0x37484a, 0x4b615c, 0x59726d, 0x658778, 0x7d9781, 0x99ac93, 0xb5c4
 const snow = [0x565971, 0x77809b, 0x99a3b8, 0xb7c4cc, 0xd1d9dd, 0xe6e9e7, 0xf1f1e9]
 const sand = [0x74684d, 0x948361, 0xae9a6e, 0xceb582, 0xe5cc98]
 const wetBank = [0x3f3c35, 0x625746, 0x867159, 0xa9916e, 0xc5ac86]
-const road = [0x6b503c, 0x896847, 0xaa8452, 0xc6a06b, 0xe0b883]
+const straw = [0x514b2d, 0x696537, 0x86813e, 0x9b994c, 0xb6b35a, 0xcac469, 0xdfd78b]
+const loam = [0x523b38, 0x714939, 0x8c5c41, 0x9e7048, 0xb18554, 0xc89b63, 0xd7b67f]
+const soot = [0x4d303d, 0x623843, 0x713e4b, 0x82464f, 0x8d5050]
 const magma = [0xb83729, 0xf5691e, 0xff932d, 0xffc444, 0xffe786]
 
-function tint(a: number, b: number, mix: number) {
-  if (mix <= 0) return a
-  if (mix >= 1) return b
+function halfTone(a: number, b: number) {
   const channel = (shift: number) => {
     const start = a >> shift & 255, end = b >> shift & 255
-    return Math.round(start + mix * (end - start)) << shift
+    return Math.round((start + end) / 2) << shift
   }
   return channel(16) | channel(8) | channel(0)
 }
@@ -48,12 +49,13 @@ function tint(a: number, b: number, mix: number) {
 // A few intermediate shades keep the soil in the same palette as the
 // sprites. Resolve them once instead of interpolating each layer per pixel.
 function shades(palette: number[]) {
-  const colors = palette.flatMap((color, i) => [color, tint(color, tone(palette, i + 1), .5)])
+  const colors = palette.flatMap((color, i) => [color, halfTone(color, tone(palette, i + 1))])
   return (light: number) => tone(colors, light * 2 + .5)
 }
 
 const grassShade = shades(grass), forestShade = shades(forest)
-const ashShade = shades(ash), desertShade = shades(desert)
+const ashShade = shades(ash), sootShade = shades(soot), desertShade = shades(desert)
+const strawShade = shades(straw), loamShade = shades(loam)
 
 function treeFrames(world: WorldSurface, west: number, north: number, east: number, south: number,
   districts: readonly WorldBattle[], step: number, version: number) {
@@ -62,8 +64,9 @@ function treeFrames(world: WorldSurface, west: number, north: number, east: numb
   const distance = (x: number, y: number) => segmentDepth(x, y, paths(x, y))
   const spacing = step <= 8 ? groveSpacing : groveSpacing * 4
   return worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing, version)
-    .filter(({ x, y, growth, variant }) => {
+    .filter(({ x, y, growth, variant, clearing }) => {
       if (step <= 2) return true
+      if (clearing && step >= 8) return variant >= 22
       if (!growth && (step >= 8 || variant < 12)) return false
       return spacing === groveSpacing || world.roadAt(x, y) < -spacing * .87 && world.water.riverAt(x, y) < -spacing * .62
     })
@@ -95,7 +98,6 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
         const wet = fine && Math.abs(waterSample) < 9
           ? world.water.wetness(x, y, world.relief.elevation(x, y)) : waterSample
         const roughness = step <= 8 ? .63 * noise(x / 27, py / 20) + .38 * noise(x, py) : 0
-        const path = regional && read(roadMap) > -36 ? world.roadAt(x, y) : -Infinity
         let color: number
         if (wet > 0) {
           const north = terrain.northSlope() * step
@@ -114,17 +116,42 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           const grove = read(coverMap)
           const brush = fine ? noise(Math.floor(x / 3) / 3, Math.floor(py / 2) / 2) : 0
           const soil = fine ? roughness * .43 + .42 * brush : roughness
-          const light = 4.18 + soil + .71 * read(fold) + .43 * noise(x / 81, py / 67)
-          const woods = unitInterval(grove * 1.75 + rain * .42)
-          const turf = tint(grassShade(light + grove * .55), forestShade(light - 1.02), woods)
+          // Climate chooses a family of materials. Nested islands break up its
+          // boundary without introducing intermediate colors between biomes.
+          const broad = noise(x / 133, py / 96)
+          const patch = .65 * broad + .32 * noise(x / 39, py / 26) + .15 * noise(x / 9, py / 7) + .06 * brush
+          const light = 4.05 + soil * .78 + .62 * read(fold) + .35 * broad
           const cold = unitInterval((.23 - warmth) * 3)
           const drift = cold * unitInterval((.22 - warmth + Math.max(0, z - 1450) / 5900) * 3.6)
-          const meadow = tint(tint(turf, desertShade(light - .46), unitInterval((.30 - rain) * 3.9)), tone(snow, light + .75), drift)
-          const cinder = ashShade(light - 1.88 - grove * 1.78 + noise(x / 39, py / 32) * .46)
-          const blend = fine ? Math.round((heat + heat * (1 - heat) * soil * .65) * 14) / 14 : heat
-          color = tint(meadow, fine && heat > .74 ? fissure(x, py, noise, cinder) : cinder, blend)
-          if (rain > .61 && wet > -29 && z < 470) color = tint(color, tone(moor, light), unitInterval((wet + 29) / 60))
+          const scorched = heat + patch * .36 * Math.min(1, heat * 5)
+          const dry = (.34 - rain) * 3.7 + patch * .52
+          const woods = grove * .91 + rain * .35 - patch * .83
+          let detail = 1
+          if (scorched > .64) {
+            const cinder = (patch < -.17 ? sootShade : ashShade)(light - 1.88 - grove * 1.2)
+            color = fine && heat > .74 ? fissure(x, py, noise, cinder) : cinder
+            detail = 2
+          } else if (scorched > .43) {
+            color = loamShade(light - .75)
+            detail = 3
+          } else if (drift - cold * patch * .43 > .42) {
+            color = tone(snow, light + .75)
+            detail = 0
+          } else if (dry > .47) {
+            color = dry > 1 ? loamShade(light) : desertShade(light - .46)
+            detail = 3
+          } else if (rain > .61 && wet > -19 + 12 * patch && z < 470) {
+            color = tone(moor, light)
+          } else if (scorched > .27 || dry > .18) {
+            color = strawShade(light)
+          } else if (woods > .62) {
+            color = forestShade(light + .15)
+          } else {
+            color = grassShade(light + (woods > .19 ? -.36 : .14))
+          }
           const footpath = districts.length ? segmentDepth(x, y, paths(x, y)) : -Infinity
+          const road = regional && (footpath > -6 || read(roadMap) > -36)
+            ? roadColor(x, y, py, step, world.findRoad(x, y), footpath, soil, noise) : undefined
           if (fire > 0) {
             if (fine) color = lavaColor(x, py, fire, 1, noise)
             else {
@@ -133,19 +160,15 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
             }
           } else if (fire > -Math.min(14, 5 + step)) {
             color = tone(basaltRim, 2.4 + roughness)
-          } else if (path > -(fine ? 1 + roughness * 2 : step * .84) || footpath > 0) {
-            color = tone(road, 3.68 + roughness - heat * .42 + Math.max(-6, Math.min(0, path - 3)) * .22)
+          } else if (road !== undefined) {
+            color = road
           } else if (wet > -10 - (regional ? Math.min(step, 5) : 0)) {
             const facing = 2 * terrain.northSlope() * step
             const lip = wet > -4 + roughness
             const light = (lip ? 3.2 : 1.6) + Math.max(-1, Math.min(1, facing / (2 * step))) + roughness
-            const bank = lip ? tone(sand, light) : tint(tone(sand, light), tone(wetBank, light), unitInterval((z - 30) / 60))
-            color = tint(color, bank, unitInterval((wet + 11) / 6))
-          } else if (cover && path < -4 && footpath < -2) {
-            if (heat > .55) cover[j * width + i] = 2
-            else if (rain > .27 && warmth > .2) cover[j * width + i] = 1
-            else if (noise(x / 45, py / 37) > .3) cover[j * width + i] = 3
-          }
+            const bank = lip || z + patch * 48 < 60 ? sand : wetBank
+            if (wet > -9 + patch * 4) color = tone(bank, light)
+          } else if (cover) cover[j * width + i] = detail
         }
         paint(image, i, j, color)
       }
@@ -310,11 +333,15 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
 
 export function worldBattleGround(level: Level) {
   const district = level.terrain!.world!
-  const world = worldSurface(district.seed, district.roads, district.ridges, district.water, district.towns)
+  const roads = level.version < 18 && district.roads.some(piece => piece.surface === 'trail')
+    ? [...district.roads.filter(piece => piece.surface !== 'trail'),
+      { a: { x: 0, y: 48 }, b: { x: -1152, y: 48 }, radius: 11, bridge: false, surface: 'dirt' as const }]
+    : district.roads
+  const world = worldSurface(district.seed, roads, district.ridges, district.water, district.towns)
   const { x, y } = district.origin
   const { cx, cy } = groundCenter(level)
   const groundY = Math.round(y * projection)
-  const paintBattle = worldPainter(world, undefined, bridgeRuns(district.roads), level.version)
+  const paintBattle = worldPainter(world, undefined, bridgeRuns(roads), level.version)
   const { canvas, columns, sprites } = paintBattle(x - cx, groundY - cy, 2 * cx, 2 * cy, 1, [level])
   const landmarks = sprites.map(tree => ({ ...tree, x: tree.x - x, y: tree.y - groundY }))
   return { canvas, columns, landmarks, mountains: undefined }

@@ -5,13 +5,15 @@ import { paint, tone, type Grain } from './contour.ts'
 import type { HillColumn } from './relief.ts'
 import { basalt, granite } from './rock.ts'
 
+const shale = [0x403745, 0x554955, 0x6b5b60, 0x866e67, 0xa18472, 0xc4a485, 0xe0c699]
+const scoria = [0x2d2336, 0x422c45, 0x58384e, 0x734553, 0x904f50, 0xaf6951, 0xcd865a]
 const frost = [0x655b73, 0x82778b, 0x9c95a6, 0xbeb9be, 0xe2d6c6, 0xffe6bc, 0xfff1d5]
 
 // The foot is the only solid part. A column's projected crest can reach into
 // several other tiles, so all samples (including the grain) use world coordinates.
 export function paintMountains(image: ImageData, ridges: readonly Ridge[], left: number, top: number,
   step: number, noise: Grain, battle: boolean) {
-  const { width, height, data } = image
+  const { width, height } = image
   const columns: HillColumn[] = []
   const depth = new Float32Array(width * height).fill(-Infinity)
   const right = left + width * step, bottom = top + height * step
@@ -21,6 +23,7 @@ export function paintMountains(image: ImageData, ridges: readonly Ridge[], left:
     if (x + radius < left || x - radius >= right || base - rise * 1.25 - Math.abs(lean) >= bottom
       || base + ridge.depth * 1.7 + 40 < top) continue
     const stone = biomeFor(biome).battleArt.relief === 'basalt' ? basalt : granite
+    const vein = stone === granite ? shale : scoria
     const phase = seed % 229
     const apex = (seed % 63 - 31) / 100
     const tilt = ((seed >>> 9) % 70 - 35) / 100
@@ -63,7 +66,7 @@ export function paintMountains(image: ImageData, ridges: readonly Ridge[], left:
         const light = 2.74 + sun * 1.12 + face * 1.26 + flute * .83 + rough * 1.4
           + rim * (2.1 + sun * .8) - t * 1.04 + Math.max(0, t - .8) * (4 + 3 * rough)
         const cap = snow && h + face * .17 + flute * .08 + rough * .16 > .72
-        const palette = cap ? frost : stone
+        const palette = cap ? frost : face + rough + flute * .32 < -.27 ? vein : stone
         const ink = light < 1 ? .56 + .48 * light + .37 * flute + rough : light
         const rock = tone(palette, ink + (cap ? 1 : 0))
         const distance = foot - py
@@ -76,12 +79,7 @@ export function paintMountains(image: ImageData, ridges: readonly Ridge[], left:
         const patch = noise(px / 24 + phase, py / 13) * .27 + noise(px / 6, py / 4) * .2
         const riseAtFoot = distance / skirt
         const cover = riseAtFoot + (patch + face * .13) * 4 * riseAtFoot * (1 - riseAtFoot)
-        const weight = Math.max(0, Math.min(1, .6 * cover + .4 * Math.round(cover * 3) / 3))
-        for (let c = 0; c < 3; c++) {
-          const pixel = 4 * k + c
-          const channel = rock >> (16 - 8 * c) & 255
-          data[pixel] += weight * (channel - data[pixel])
-        }
+        if (cover > .45) paint(image, i, j, rock)
       }
     }
   }

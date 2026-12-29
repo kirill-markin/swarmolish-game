@@ -70,6 +70,21 @@ test('a large summon removes only overlapping allies and a blocked summon remove
   assert.equal(battle.inspect(after.troopIds.at(-1)).tool, unit.greatsword)
 })
 
+test('idle Cinderblades break up a brush line on both sides while some stay put', () => {
+  const battle = createHorde({ ...firstBattle(42), playerRace: 'demons' }, 1)
+  battle.select(unit.infantry)
+  const stroke = createStroke(battle.spawn)
+  stroke.sample({ type: 'down', x: -180, y: 0 })
+  stroke.sample({ type: 'up', x: -180 + 39 * troopSpacing, y: 0 })
+  for (let tick = 0; tick < 60; tick++) battle.advance()
+  const { count, data } = battle.snapshot()
+  assert.equal(count, 40)
+  const offsets = Array.from({ length: count }, (_, i) => data[i * stride + 1])
+  assert.ok(offsets.filter(y => Math.abs(y) > 5).length > count / 2)
+  assert.ok(offsets.some(y => y > 5) && offsets.some(y => y < -5))
+  assert.ok(offsets.includes(0))
+})
+
 test('resting units finish their poses, sit on the way down and up, and react immediately', () => {
   const power = unitCatalogs.demons.order[0].powers[0]
   const idle = { x: 0, y: 0, attackTick: -1, runPhase: -1, idleTicks: 0 }

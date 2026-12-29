@@ -1,6 +1,5 @@
 import type { GuardSnapshot } from '../world.ts'
-import { rest } from '../simulation/idle.ts'
-import { projection } from '../world-core.ts'
+import { projection, rest } from '../world-core.ts'
 import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { portraitSize } from './portrait-size.ts'
 import { directions, idleFrame, troopFrames } from './troop.ts'

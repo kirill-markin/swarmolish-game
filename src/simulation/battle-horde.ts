@@ -4,6 +4,7 @@ import { marchAngle } from '../facing.ts'
 import { baseDamage, canAttack, cooldown, duration, faction, siteTactics, lastBlast as blastSpec, soldierRadius } from '../content/battle-rules.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
 import type { BattleInput } from './battle-input.ts'
+import type { District } from './civilians.ts'
 import { bodyClass, fireArrowBurn, resolveDamage, resolveGarrisonDamage, type DamageModifiers, type DamageTarget } from '../content/matchups.ts'
 import type { BattleUnit, Faction } from '../content/creatures.ts'
 import type { Attack, Power, UnitSlot } from '../content/units.ts'
@@ -181,6 +182,13 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   const civilians = guardState && buildings.length
     ? defenses!.createCivilians(level, buildings, hp, repairBudget, barriers!, military, () => routes!)
     : undefined
+
+  let neighbors: District[] = []
+
+  function connectNeighbors(districts: District[]) {
+    neighbors = districts
+    civilians?.connect(districts)
+  }
 
   function raid(module: typeof Defenses, view: View) {
     if (!awaitingRaid) return
@@ -1739,12 +1747,17 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
   }
 
+  function deploy(): void {
+    if (alarm?.wartime) guardState!.deploy(tick, units, neighbors)
+  }
+
   function advanceCivilians(): void {
     if (!cleared) civilians?.advance(tick, alarm!.wartime, repairs)
   }
 
   function advance(): void {
     advanceMilitary()
+    deploy()
     advanceCivilians()
   }
 
@@ -1805,7 +1818,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (level.unitSpecs.player[kind] && (!level.roster || level.roster.includes(kind))) selected = kind
   }
 
-  return { military, advanceMilitary, advanceCivilians, connectCivilians: civilians?.connect, get barriers() { return barriers },
+  return { military, advanceMilitary, deploy, advanceCivilians, connectNeighbors, get barriers() { return barriers },
     spawn, erase, raid, select, cast, advance, inspect, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },

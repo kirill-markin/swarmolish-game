@@ -1,4 +1,5 @@
 import { biomeFor } from './content/biomes.ts'
+import { lessons, type Lesson, type Onboardings } from './onboarding.ts'
 import { objectives } from './battle-counts.ts'
 import { CampaignConflict, UnsupportedCampaignSave } from './campaign-save.ts'
 import { defenderUnit } from './content/creatures.ts'
@@ -109,8 +110,18 @@ const menuMarkup = `
   </div>
   <label class="sound"><input type="checkbox" id="mute"> Mute sounds</label>
   <button id="switch-faction" class="panel"></button>
+  <button id="open-advanced" class="panel" aria-haspopup="dialog" aria-controls="advanced">Advanced</button>
   <button id="reset-progress" class="panel" aria-haspopup="dialog" aria-controls="reset-confirmation">Reset all progress</button>
 `
+
+const lessonNames: Record<Lesson, string> = {
+  draw: 'Draw a line of units',
+  capture: 'Capture a settlement',
+  zoom: 'Scroll to zoom',
+  pan: 'Move on the map with WASD',
+  upgrade: 'Make an upgrade',
+  switch: 'Switch between units',
+}
 
 type BattleMenu = Readonly<{
   level: Level
@@ -121,7 +132,8 @@ type BattleMenu = Readonly<{
 
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
   bindMute: (mute: HTMLInputElement) => void, switchFaction: () => void,
-  eraseProgress: (() => Promise<void>) | undefined) {
+  eraseProgress: (() => Promise<void>) | undefined,
+  pending: () => Onboardings, setLesson: (lesson: Lesson, enabled: boolean) => void) {
   const template = document.createElement('template')
   template.innerHTML = menuMarkup
   const body = template.content
@@ -145,6 +157,24 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   const change = body.querySelector<HTMLButtonElement>('#switch-faction')!
   change.onclick = switchFaction
   body.querySelector<HTMLButtonElement>('#reset-progress')!.onclick = showResetConfirmation
+
+  const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
+  const section = advanced.querySelector('#onboardings')!
+  const settings = lessons.map(key => {
+    const label = document.createElement('label')
+    const input = document.createElement('input')
+    input.type = 'checkbox'
+    input.id = 'onboarding-' + key
+    input.onchange = () => setLesson(key, input.checked)
+    label.append(input, lessonNames[key])
+    section.append(label)
+    return { key, input }
+  })
+  const openAdvanced = body.querySelector<HTMLButtonElement>('#open-advanced')!
+  openAdvanced.onclick = () => {
+    for (const { key, input } of settings) input.checked = pending()[key]
+    advanced.showModal()
+  }
 
   const cancelReset = confirmation.querySelector<HTMLButtonElement>('#cancel-reset')!
   const resetError = confirmation.querySelector<HTMLElement>('#reset-error')!
@@ -187,7 +217,8 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     for (const { kind, output } of army) output.textContent = String(frame?.[kind] ?? 0)
   }
 
-  function show(battle: BattleMenu | undefined, race: keyof typeof races, locked: boolean) {
+  function show(battle: BattleMenu | undefined, race: keyof typeof races, locked: boolean, ready: boolean) {
+    openAdvanced.disabled = !ready
     change.hidden = locked
     change.textContent = race === 'demons' ? 'Switch to Humans' : 'Switch to Demons'
     if (!battle) return

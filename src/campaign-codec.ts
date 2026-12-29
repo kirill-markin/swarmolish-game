@@ -1,3 +1,4 @@
+import { lessons, type Lesson } from './onboarding.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
 import { unitCatalogs, type UnitCatalog } from './content/units.ts'
@@ -7,6 +8,7 @@ import {
   type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell, type Upgrade,
 } from './progression.ts'
 
+type SavedOnboardings = Partial<Record<Exclude<Lesson, 'draw'>, boolean>>
 type Settlement = Pick<Location, 'col' | 'row'>
 export const arenaVersion = 2
 export type BattleArena = Readonly<Settlement & {
@@ -28,6 +30,7 @@ export type CampaignProgress = Readonly<{
   battle: Settlement | null
   battleArena?: BattleArena
   lineDrawn: boolean
+  onboardings?: SavedOnboardings
 }>
 
 export type CampaignRecord = CampaignProgress & Readonly<{ runId: string, revision: number }>
@@ -164,6 +167,18 @@ export function createCampaignCodec(
       || race === undefined || !Array.isArray(value.owned) || !Array.isArray(value.rewards)) {
       invalidSave('The saved campaign has invalid progress fields.')
     }
+    const flags = value.onboardings
+    let onboardings: SavedOnboardings | undefined
+    if (flags !== undefined) {
+      if (!object(flags)) invalidSave('The saved campaign has invalid onboarding settings.')
+      onboardings = {}
+      for (const key of lessons) {
+        if (key === 'draw' || !Object.hasOwn(flags, key)) continue
+        const enabled = flags[key]
+        if (typeof enabled !== 'boolean') invalidSave('The saved campaign has an invalid onboarding flag.')
+        onboardings[key] = enabled
+      }
+    }
     const owned = Array.from(value.owned, settlement)
     const key = ({ col, row }: Settlement) => `${col},${row}`
     const captured = new Set(owned.map(key))
@@ -240,6 +255,7 @@ export function createCampaignCodec(
       campaign: {
         runId, revision, seed, layout, points: balance, race, playerColor: playerColor as PlayerColor,
         openingMilestone: unlocked as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
+        ...(onboardings && { onboardings }),
         ...(battleArena && { battleArena }),
       },
       rewrite: rewrite || !!earned || unlocked !== openingMilestone,
@@ -250,6 +266,7 @@ export function createCampaignCodec(
     const { race, rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, battleArena, lineDrawn, runId, revision } = campaign
     const encoded: EncodedCampaign = {
       version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, layout, points, playerColor, openingMilestone,
+      ...(campaign.onboardings && { onboardings: campaign.onboardings }),
       owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
       race: race ? races[race].contentId : null,
       rewards: rewards.map(reward => {

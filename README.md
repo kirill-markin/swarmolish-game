@@ -16,7 +16,9 @@ Your troops pick nearby targets, move and fight on their own. **Destroy every bu
 
 ## Expand your kingdom
 
-You can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw.
+The tutorial starts at the capital. Draw a line, capture the hut, zoom, then move the map. Buy an upgrade to resume drawing and switch to another unit. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
+
+With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw.
 
 ![Roads lead from West Silverridge in the grasslands to the demon settlements of Emberridge and Fangfall.](docs/screenshots/settlements.png)
 
@@ -24,7 +26,7 @@ Zoom all the way out to see the whole world. When the brushes disappear, damage 
 
 ![The full world map shows mountain ranges, grasslands and volcanic regions across a continent and its islands.](docs/screenshots/world-map.png)
 
-The capital hut gives you two upgrade points. Each other settlement gives you one. Open **Upgrades** whenever you want. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
+The capital hut gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit and press **Buy**. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
 
 ## How to crack a fortress
 

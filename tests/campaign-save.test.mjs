@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { campaignCodec, catalogVersion, createCampaignCodec, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
+import { freshCampaign } from '../src/campaign-save.ts'
+import { onboardingControls, restoreOnboardings, saveOnboardings } from '../src/onboarding.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
 import { defineUnitCatalogs, unit, unitCatalogs } from '../src/content/units.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
@@ -153,4 +155,38 @@ test('retiring a first recruit preserves the expedition path and never pays twic
   assert.equal(refunded.points, 1)
   assert.equal(refunded.openingMilestone, openingMilestones.expeditionAvailable)
   assert.throws(() => campaignCodec.decode(canonical), UnsupportedCampaignSave)
+})
+
+test('onboarding unlocks controls in order and a stationary capture leaves drawing possible without spawning', () => {
+  const start = restoreOnboardings(freshCampaign(42, false))
+  const locked = { zoom: false, pan: false, upgrade: false, switch: false }
+  assert.deepEqual(onboardingControls(start, 0, 0), { step: 'draw', ...locked, spawn: true })
+  assert.deepEqual(onboardingControls({ ...start, draw: false }, 0, 0), { step: 'capture', ...locked, spawn: true })
+  const held = { ...opening, owned: [capital], lastVictory: capital, battle: null, points: 2,
+    ...saveOnboardings({ ...start, capture: false }) }
+  const afterHold = restoreOnboardings(reopen(held, campaignCodec).campaign)
+  assert.deepEqual(onboardingControls(afterHold, 1, 2), { step: 'draw', ...locked, spawn: false })
+  const zoom = { ...afterHold, draw: false }
+  assert.deepEqual(onboardingControls(zoom, 1, 2), { step: 'zoom', ...locked, zoom: true, spawn: false })
+  const pan = { ...zoom, zoom: false }
+  assert.deepEqual(onboardingControls(pan, 1, 2), { step: 'pan', ...locked, zoom: true, pan: true, spawn: false })
+  const upgrade = { ...pan, pan: false }
+  assert.deepEqual(onboardingControls(upgrade, 1, 2),
+    { step: 'upgrade', zoom: true, pan: true, upgrade: true, switch: false, spawn: false })
+  const replay = onboardingControls({ ...upgrade, capture: true }, 1, 2)
+  assert.equal(replay.step, 'upgrade')
+  assert.equal(replay.spawn, false)
+  const unlocked = { zoom: true, pan: true, upgrade: true, switch: true, spawn: true }
+  assert.deepEqual(onboardingControls({ ...upgrade, upgrade: false }, 1, 1), { step: 'switch', ...unlocked })
+  assert.deepEqual(onboardingControls({ ...upgrade, upgrade: false, switch: false }, 1, 1), { step: undefined, ...unlocked })
+})
+
+test('old campaigns skip only recorded lessons and manual choices survive reopening', () => {
+  const prior = restoreOnboardings(reopen(midgame, campaignCodec).campaign)
+  assert.deepEqual(prior, { draw: false, capture: false, zoom: true, pan: true, upgrade: false, switch: true })
+  const manual = { ...prior, pan: false, draw: true, upgrade: true }
+  const saved = { ...midgame, ...saveOnboardings(manual) }
+  assert.deepEqual(restoreOnboardings(reopen(saved, campaignCodec).campaign), manual)
+  assert.equal(onboardingControls({ ...manual, upgrade: false }, 2, 7).spawn, true)
+  assert.throws(() => campaignCodec.decode({ ...saved, onboardings: { zoom: 'false' } }), InvalidCampaignSave)
 })

@@ -76,6 +76,14 @@
         <p id="menu-load" role="status">Loading settings…</p>
       </div>
     </dialog>
+    <dialog id="advanced" class="panel" aria-labelledby="advanced-title" closedby="any">
+      <div class="menu-heading">
+        <h2 id="advanced-title">Advanced</h2>
+        <form method="dialog"><button class="panel dialog-close" aria-label="Close advanced settings" autofocus>×</button></form>
+      </div>
+      <fieldset id="onboardings"><legend>Onboardings</legend></fieldset>
+      <p class="save-status" data-save-status role="status"></p>
+    </dialog>
     <dialog id="reset-confirmation" class="panel" aria-labelledby="reset-title" aria-describedby="reset-description" closedby="any">
       <h2 id="reset-title">Reset all progress?</h2>
       <p id="reset-description">This erases your upgrade points, unlocks and captured territory. You’ll start a new campaign with the tutorial and first battle.</p>
@@ -129,7 +137,7 @@
       </div>
       <canvas id="signal" width="20" height="20" aria-hidden="true" hidden></canvas>
       <div>
-        <span id="action">Draw a line of soldiers</span>
+        <span id="action">Draw a line of units</span>
         <small id="objective"></small>
       </div>
     </div>

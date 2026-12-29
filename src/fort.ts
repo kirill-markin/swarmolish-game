@@ -6,11 +6,12 @@ const wallSpan = 36
 const fortExtent = 2.5 * wallSpan
 // Keep each published profile immutable. New generation selects a new profile.
 export const fortProfiles = Object.freeze({
-  1: Object.freeze({ span: wallSpan, extent: fortExtent, thickness: 10, innerBank: fortExtent + 6, outerBank: fortExtent + 30 }),
+  1: Object.freeze({ diagonal: false, span: wallSpan, extent: fortExtent, thickness: 10, innerBank: fortExtent + 6, outerBank: fortExtent + 30 }),
+  2: Object.freeze({ diagonal: true, span: wallSpan, extent: fortExtent, thickness: 10, innerBank: 96, outerBank: 120 }),
 })
 export type FortProfile = keyof typeof fortProfiles
 export const originalFortProfile = 1
-export const currentFortProfile: FortProfile = 1
+export const currentFortProfile: FortProfile = 2
 export const { span, extent, thickness, outerBank } = fortProfiles[currentFortProfile]
 
 export function fortGeometry(fort: Fort | undefined) {
@@ -29,25 +30,61 @@ export type Fort = Readonly<{
 }>
 
 type Bounds = Readonly<{ left: number, right: number, top: number, bottom: number }>
-export type Moat = Readonly<{ water: readonly Bounds[], bridge: Bounds }>
+type Geometry = ReturnType<typeof fortGeometry>
+
+// Collision runs in the fort's two ground axes. Store actual world positions in
+// snapshots so projectiles, targeting, rendering and old checkpoints agree.
+export function fortPoint(center: Point, x: number, y: number, geometry: Geometry): Point {
+  if (!geometry.diagonal) return { x, y }
+  const u = (x - center.x) * .75, v = y - center.y
+  return { x: center.x + v + u, y: center.y + v - u }
+}
+
+export function worldPoint(center: Point, x: number, y: number, geometry: Geometry): Point {
+  if (!geometry.diagonal) return { x, y }
+  const u = x - center.x, v = y - center.y
+  return { x: center.x + (u - v) * 2 / 3, y: center.y + (u + v) / 2 }
+}
+
+// A world-space circle projects to 1.25 radii on either fort axis.
+export function fortRadius(geometry: Geometry, size: number) {
+  return geometry.diagonal ? size * 1.25 : size
+}
+
+export type Moat = Readonly<{
+  center: Point, geometry: Geometry, water: readonly Bounds[], deck: Bounds, bridge: Bounds
+}>
 
 export function moatGeometry(fort: Fort, center: Point): Moat | undefined {
   if (!fort.moat) return
-  const { span, innerBank, outerBank } = fortGeometry(fort)
-  const left = center.x - outerBank, right = center.x + outerBank
-  const top = center.y - innerBank, bottom = center.y + innerBank
-  const bridge = {
-    left: fort.gate.x - span / 2, right: fort.gate.x + span / 2,
-    top: bottom, bottom: center.y + outerBank,
+  const geometry = fortGeometry(fort)
+  const { span, innerBank, outerBank, diagonal } = geometry
+  const gate = fortPoint(center, fort.gate.x, fort.gate.y, geometry)
+  const flip = diagonal && gate.x - center.x > gate.y - center.y
+  const along = flip ? gate.y - center.y : gate.x - center.x
+  // The deck flares towards the road, leaving the straight approach clear too.
+  const start = along - span / 2, end = along + span / 2 + (diagonal ? outerBank - innerBank : 0)
+  function bank(x1: number, x2: number, y1: number, y2: number): Bounds {
+    return {
+      left: center.x + (flip ? y1 : x1), right: center.x + (flip ? y2 : x2),
+      top: center.y + (flip ? x1 : y1), bottom: center.y + (flip ? x2 : y2),
+    }
   }
   const water = [
-    { left, right, top: center.y - outerBank, bottom: top },
-    { left, right: bridge.left, top: bottom, bottom: bridge.bottom },
-    { left: bridge.right, right, top: bottom, bottom: bridge.bottom },
+    bank(-outerBank, outerBank, -outerBank, -innerBank),
+    bank(-outerBank, start, innerBank, outerBank),
+    bank(end, outerBank, innerBank, outerBank),
   ]
-  if (fort.moat !== 'left') water.push({ left, right: center.x - innerBank, top, bottom })
-  if (fort.moat !== 'right') water.push({ left: center.x + innerBank, right, top, bottom })
-  return { water, bridge }
+  if (fort.moat !== (flip ? 'right' : 'left')) water.push(bank(-outerBank, -innerBank, -innerBank, innerBank))
+  if (fort.moat !== (flip ? 'left' : 'right')) water.push(bank(innerBank, outerBank, -innerBank, innerBank))
+  const deck = bank(start, end, innerBank, outerBank)
+  const { left, right, top, bottom } = deck
+  const project = (x: number, y: number) => worldPoint(center, x, y, geometry)
+  const bridge = {
+    left: project(left, bottom).x, right: project(right, top).x,
+    top: project(left, top).y, bottom: project(right, bottom).y,
+  }
+  return { center, geometry, water, deck, bridge }
 }
 
 export function overlapsWater(moat: Moat, x: number, y: number, size: number): boolean {
@@ -55,6 +92,15 @@ export function overlapsWater(moat: Moat, x: number, y: number, size: number): b
 }
 
 export function crossesWater(moat: Moat, x: number, y: number, toX: number, toY: number, size: number): boolean {
+  if (moat.geometry.diagonal) {
+    const a = fortPoint(moat.center, x, y, moat.geometry)
+    const b = fortPoint(moat.center, toX, toY, moat.geometry)
+    x = a.x
+    y = a.y
+    toX = b.x
+    toY = b.y
+    size = fortRadius(moat.geometry, size)
+  }
   const dx = toX - x, dy = toY - y
   for (const bank of moat.water) {
     const left = bank.left - size, right = bank.right + size
@@ -72,31 +118,49 @@ export function crossesWater(moat: Moat, x: number, y: number, toX: number, toY:
   return false
 }
 
-export function enclose(center: Point, keep: number, gateOffset: number, maxHp: number): Fort {
-  const gate = { x: center.x + gateOffset, y: center.y + extent }
+export function enclose(center: Point, keep: number, gateOffset: number, maxHp: number, profile: FortProfile = currentFortProfile): Fort {
+  const geometry = fortProfiles[profile]
+  const { span, extent, diagonal } = geometry
+  const gateVertical = diagonal && gateOffset > 0
+  const offset = diagonal ? Math.abs(gateOffset) : gateOffset
+  function place(vertical: boolean, across: number, along: number) {
+    return worldPoint(center, center.x + (vertical ? across : along), center.y + (vertical ? along : across), geometry)
+  }
   const walls: Wall[] = []
   for (const sign of [-1, 1]) {
-    const x = center.x + sign * extent
-    const y = center.y + sign * extent
     for (let i = -2; i <= 2; i++) {
-      const along = i * span
-      if (y !== gate.y || center.x + along !== gate.x) {
-        walls.push({ x: center.x + along, y, vertical: false })
+      for (const vertical of [false, true]) {
+        if (sign === 1 && i * span === offset && vertical === gateVertical) continue
+        walls.push({ ...place(vertical, sign * extent, i * span), vertical })
       }
-      walls.push({ x, y: center.y + along, vertical: true })
     }
   }
-  return { keep, gate, walls, maxHp, profile: currentFortProfile }
+  return { keep, gate: place(gateVertical, extent, offset), walls, maxHp, profile }
 }
 
-export function overlaps(wall: Wall, x: number, y: number, size: number, geometry?: ReturnType<typeof fortGeometry>): boolean {
-  const { span, thickness } = geometry ?? fortGeometry(undefined)
-  return Math.abs(x - wall.x) < (wall.vertical ? thickness : span) / 2 + size
-    && Math.abs(y - wall.y) < (wall.vertical ? span : thickness) / 2 + size
+export function wallTargetPoint(wall: Wall, x: number, y: number, geometry: Geometry) {
+  const dx = geometry.diagonal ? (wall.vertical ? -2 : 2) / 3 : Number(!wall.vertical)
+  const dy = geometry.diagonal ? .5 : Number(wall.vertical)
+  const along = ((x - wall.x) * dx + (y - wall.y) * dy) / (dx * dx + dy * dy)
+  const t = Math.max(-geometry.span / 2, Math.min(geometry.span / 2, along))
+  return { x: wall.x + t * dx, y: wall.y + t * dy }
 }
 
-export function crossesWall(wall: Wall, start: Point, end: Point, size: number, geometry?: ReturnType<typeof fortGeometry>): boolean {
-  const { span, thickness } = geometry ?? fortGeometry(undefined)
+export function overlaps(wall: Wall, x: number, y: number, size: number, geometry = fortGeometry(undefined)): boolean {
+  const { span, thickness } = geometry
+  const p = fortPoint(wall, x, y, geometry)
+  size = fortRadius(geometry, size)
+  return Math.abs(p.x - wall.x) < (wall.vertical ? thickness : span) / 2 + size
+    && Math.abs(p.y - wall.y) < (wall.vertical ? span : thickness) / 2 + size
+}
+
+export function crossesWall(wall: Wall, start: Point, end: Point, size: number, geometry = fortGeometry(undefined)): boolean {
+  const { span, thickness } = geometry
+  if (geometry.diagonal) {
+    start = fortPoint(wall, start.x, start.y, geometry)
+    end = fortPoint(wall, end.x, end.y, geometry)
+    size = fortRadius(geometry, size)
+  }
   const acrossLimit = thickness / 2 + size, alongLimit = span / 2 + size
   const across = wall.vertical ? start.x - wall.x : start.y - wall.y
   const toAcross = wall.vertical ? end.x - wall.x : end.y - wall.y
@@ -113,8 +177,9 @@ export function crossesWall(wall: Wall, start: Point, end: Point, size: number, 
 export function protectedGround(level: Level, x: number, y: number, footprint?: number): boolean {
   if (!level.fort) return false
   const center = level.buildings[level.fort.keep]
-  const { extent, thickness } = fortGeometry(level.fort)
-  return Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) < extent + thickness / 2 + (footprint ?? radius)
+  const geometry = fortGeometry(level.fort)
+  const p = fortPoint(center, x, y, geometry)
+  return Math.max(Math.abs(p.x - center.x), Math.abs(p.y - center.y)) < geometry.extent + geometry.thickness / 2 + fortRadius(geometry, footprint ?? radius)
 }
 
 export function initialFortOverlap(fort: Fort, moat: Moat | undefined, { x, y }: Point, size: number): boolean {

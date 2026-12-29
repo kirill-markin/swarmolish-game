@@ -1,4 +1,5 @@
 import type { Race, Tier } from '../content/races.ts'
+import { portraitSize } from './portrait-size.ts'
 import { head } from './crests.ts'
 import { actionFrame, type Power } from '../content/units.ts'
 import { projection, type GuardSnapshot } from '../world.ts'
@@ -145,12 +146,19 @@ function pose(brush: Brush, angle: number, frame: number, race: Race) {
   for (const s of [-near, near]) if (!behind(s)) arm(s)
 }
 
-export function paintGuards(brush: Brush, directions: number, race: Race) {
+export function paintGuards(brush: Brush, directions: number, race: Race, portraits: OffscreenCanvas, column: number) {
   const { ctx } = brush
   for (let d = 0; d < directions; d++) {
     const angle = d * 2 * Math.PI / directions
     for (const tier of [0, 1, 2] as const) {
-      head(brush, race, tier, heads.u + d * heads.size + heads.size / 2, heads.v + tier * heads.size + 30, Math.cos(angle), Math.sin(angle))
+      const x = heads.u + d * heads.size + heads.size / 2, y = heads.v + tier * heads.size + 30
+      if (tier === 0 && column >= 0 && Math.sin(angle) > -.52) {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.scale(Math.cos(angle) < 0 ? -1 : 1, 1)
+        ctx.drawImage(portraits, column, 0, portraitSize, portraitSize, -17, -20, 34, 34)
+        ctx.restore()
+      } else head(brush, race, tier, x, y, Math.cos(angle), Math.sin(angle))
     }
     for (let frame = 0; frame < poses.length; frame++) {
       const { v } = armorRow(frame)

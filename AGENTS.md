@@ -22,6 +22,7 @@ Before editing, read the guides relevant to your change. Keep subsystem details 
 | [Procedural generation](docs/procedural-generation.md) | Maps, missions, dimension registry, curves, constraints, difficulty director, validation and rewards | `src/generation/`, `src/content/` |
 | [Brush and spawning](docs/brush.md) | Pointer input, camera controls, stroke density and spawn placement | `src/input/`, `src/simulation/` |
 | [Simulation and horde movement](docs/simulation.md) | World state, worker ticks, navigation, spacing, combat and destruction | `src/simulation/` |
+| [Visual style](docs/visual-style.md) | Isometric pixel art, silhouettes, details, buildings, fields, units and portraits | `art/`, `src/rendering/` |
 | [Rendering](docs/rendering.md) | WebGL 2, terrain, sprites, animation and effects | `src/rendering/` |
 | [Performance and playtests](docs/performance.md) | Frame rate, latency, crowd limits and repeatable stress tests | `src/benchmarks/` |
 | [Startup](docs/startup.md) | Loading order, preloads, background warm-up, startup size and measurement | `index.html`, `src/main.ts`, `src/lazy.ts`, `src/warm-up.ts`, `scripts/` |

@@ -50,7 +50,7 @@ Build the [settlement district](../src/generation/world-settlements.ts) around i
 
 The standalone difficulty sandbox uses its own [terrain](../src/generation/terrain.ts) including [hill contours](../src/contour.ts). Retain support for these features when drawing previously recorded arenas.
 
-Place [production plots and patrols](../src/generation/settlement-ground.ts) on the finished terrain. Mills can have walkable field plots for Humans or cinder beds for Demons if a patch fits clear of roads, paths, posts and recruit exits. From difficulty 5, some guards get a short, clear patrol on the local road or footpath network. Keep the main gate guard and reserves at dedicated posts. An unfortified settlement with a lone starting guard and an Abbey can move that guard to a clear post in ward range.
+Place [production plots and patrols](../src/generation/settlement-ground.ts) on the finished terrain. Reserve up to four walkable plots per producer for isometric grain fields or cinder beds. Give each producer a turn and keep roads, paths, defenses, posts and recruit exits clear. From difficulty 5, some guards get a short, clear patrol on the local road or footpath network. Keep the main gate guard and reserves at dedicated posts. An unfortified settlement with a lone starting guard and an Abbey can move that guard to a clear post in ward range.
 
 [Groves](../src/generation/world-trees.ts) share their seeded roots, size and species between zoom levels and battles. Dense stands of trees and basalt block continuous patches. The fringe leaves passable gaps between individual roots. Reserve the same clearances for roads, buildings and guards in the atlas and simulation.
 

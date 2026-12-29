@@ -1,4 +1,4 @@
-import { materialFor, materialId, type MaterialCombat, type MaterialRecipe } from './content/materials.ts'
+import { materialFor, materialId, materialNames, type MaterialCombat, type MaterialRecipe } from './content/materials.ts'
 import { fireArrowBurn, resolveDamage, resolveGarrisonDamage, type DamageModifiers, type DamageTarget } from './content/matchups.ts'
 import type { Race } from './content/races.ts'
 import { unitCatalogs, type Attack } from './content/units.ts'
@@ -8,7 +8,6 @@ import { stepMs } from './world.ts'
 
 export type Row = readonly [label: string, value: string]
 
-const capitalized = (material: MaterialRecipe) => material[0].toUpperCase() + material.slice(1)
 const hp = (damage: number) => damage ? `${damage} HP` : '0 HP · Immune'
 
 export const contextualDamageRows: ContextualDamageRows = ({ side, stats }, { army }) => {
@@ -33,11 +32,11 @@ export const contextualDamageRows: ContextualDamageRows = ({ side, stats }, { ar
     [`Armored ${opponents}`, hit(power, 'armored')])
     if (!player) continue
     for (const recipe of Object.keys(materialId) as MaterialRecipe[]) {
-      rows.push([`${capitalized(recipe)} building`, hit(power, materialFor(materialId[recipe]))])
+      rows.push([`${materialNames[recipe]} building`, hit(power, materialFor(materialId[recipe]))])
     }
     if (stats.movement.kind !== 'flight' && power.shape === 'single' && power.wallDamage > 0) {
       for (const recipe of Object.keys(materialId) as MaterialRecipe[]) {
-        rows.push([`${capitalized(recipe)} wall`, hit(power, { wall: materialFor(materialId[recipe]) })])
+        rows.push([`${materialNames[recipe]} wall`, hit(power, { wall: materialFor(materialId[recipe]) })])
       }
     } else rows.push(['Walls', 'Cannot strike walls'])
   }

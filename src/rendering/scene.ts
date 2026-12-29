@@ -1,3 +1,4 @@
+import { fortArt, slopeShadows } from './fort-art.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { inspectField, type FieldFrame } from '../input/inspect-field.ts'
 import type { Race } from '../content/races.ts'
@@ -201,6 +202,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
   let landmarks: Ground['landmarks'] = []
   let columns: Ground['columns'] = []
   let fort: Level['fort']
+  let pieces: ReturnType<typeof fortArt> = []
   let sections: Point[] = []
   let gate: Point | undefined
   let wallArt: ReturnType<typeof rampartFrames>, gateArt: ReturnType<typeof rampartFrames>
@@ -531,9 +533,13 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     const project = ({ x, y }: Point) => ({ x: Math.round(view.cx + x), y: Math.round(view.cy + y * projection) })
     sections = fort?.walls.map(project) ?? []
     gate = fort && project(fort.gate)
+    pieces = []
     if (fort) {
-      wallArt = rampartFrames(materialFor(fortMaterial(level.race, fort, 'rampart')).art)
-      gateArt = rampartFrames(materialFor(fortMaterial(level.race, fort, 'gate')).art)
+      const wall = materialFor(fortMaterial(level.race, fort, 'rampart')).art
+      const entry = materialFor(fortMaterial(level.race, fort, 'gate')).art
+      wallArt = rampartFrames(wall)
+      gateArt = rampartFrames(entry)
+      pieces = fortArt(fort, level.buildings[fort.keep], wall, entry).map(p => ({ ...p, ...project(p) }))
     }
   }
 
@@ -591,7 +597,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
     }
     const actorLimit = 2 * deflections.length + siteEffects.length + bodies + 2 * count + shots + 2 * guards.length + 2 * fatalities + 2 * erasures.length + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
     const capacity = scenery + (columns.length + landmarks.length + actorLimit + now.shells.length + 4 * sites.length + 13 * guards.length
-      + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + digits + 2) * 8
+      + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length + 3 * now.heals.length + (count ? 0 : towers.length) + 3 * sections.length + pieces.length + digits + 2) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     if (links.length < actorLimit) {
       links = new Int32Array(2 * actorLimit)
@@ -640,22 +646,34 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       }
     }
     if (fort && gate) {
-      if (hp[fort.keep]) sprite(gate.x - 32, gate.y + wallBase, gateArt.u, gateArt.gate + gateHeight, wallTile, wallTile - gateHeight)
-      for (let i = 0; i < sections.length; i++) {
-        const { x, y } = sections[i]
+      const wallFrame = (i: number) => {
         const life = now.wallHp[i]
         if (!life) breaches[i] ??= demolitionTime
-        const frame = life ? Math.floor(3 * (1 - life / fort.maxHp))
+        return life ? Math.floor(3 * (1 - life / fort!.maxHp))
           : reducedMotion.matches ? rubble
           : Math.min(rubble, 3 + Math.floor((demolitionTime - breaches[i]) / 90))
-        const vertical = fort.walls[i].vertical
-        if (life) cast(x, y, vertical ? shade.side : shade.wall)
-        const v = wallArt.wall + Number(vertical) * wallTile
-        sprite(x - 32, y - 40, wallArt.u + wallTile * frame, v, wallTile, wallTile, life ? y + (vertical ? sideBase : wallBase) : undefined)
       }
-      if (hp[fort.keep]) {
-        cast(gate.x, gate.y, shade.gate)
-        sprite(gate.x - 32, gate.y - 40, gateArt.u, gateArt.gate, wallTile, gateHeight, gate.y + wallBase)
+      for (const { x, y, kind, index, frames } of pieces) {
+        const frame = index < 0 ? 0 : wallFrame(index)
+        if (index < 0 && !hp[fort.keep]) continue
+        if (kind < 8 && frame < 3) cast(x, y, slopeShadows[kind % 2])
+        const { u, v } = frames[frame]
+        sprite(x - 32, y - 48, u, v, 64, 64, frame < 3 ? y + (kind >= 8 ? 12 : 4) : undefined)
+      }
+      if (!pieces.length) {
+        if (hp[fort.keep]) sprite(gate.x - 32, gate.y + wallBase, gateArt.u, gateArt.gate + gateHeight, wallTile, wallTile - gateHeight)
+        for (let i = 0; i < sections.length; i++) {
+          const { x, y } = sections[i]
+          const life = now.wallHp[i], frame = wallFrame(i)
+          const vertical = fort.walls[i].vertical
+          if (life) cast(x, y, vertical ? shade.side : shade.wall)
+          const v = wallArt.wall + Number(vertical) * wallTile
+          sprite(x - 32, y - 40, wallArt.u + wallTile * frame, v, wallTile, wallTile, life ? y + (vertical ? sideBase : wallBase) : undefined)
+        }
+        if (hp[fort.keep]) {
+          cast(gate.x, gate.y, shade.gate)
+          sprite(gate.x - 32, gate.y - 40, gateArt.u, gateArt.gate, wallTile, gateHeight, gate.y + wallBase)
+        }
       }
     }
     const siteStart = used
@@ -672,7 +690,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
         const sails = siteSails(recipe, battlefield.race)
         if (sails && stage < 3) {
           const frame = reducedMotion.matches ? 0 : Math.floor(now.tick / 4) % sails.frames
-          siteSprite(index, x - sails.size / 2, y - 44 - sails.size / 2, sails.u + frame * sails.size, sails.v,
+          siteSprite(index, x + sails.dx - sails.size / 2, y + sails.dy - sails.size / 2, sails.u + frame * sails.size, sails.v,
             sails.size, sails.size, y + siteBase)
         }
       } else {
@@ -895,7 +913,7 @@ export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement
       const base = y + siteBase
       if (recipe !== 'keep' && recipe !== 'bombard' && !reducedMotion.matches) {
         const frame = Math.floor(now.tick / 7 + index * 2) % smoke.frames
-        for (const [dx, dy] of chimneys[recipe] ?? []) {
+        for (const [dx, dy] of chimneys[battlefield.race][recipe] ?? []) {
           actor(x + dx - smoke.size / 2, y + dy - smoke.height + 5, smoke.u + frame * smoke.size, smoke.v, smoke.size, smoke.height, base, untinted)
         }
       }

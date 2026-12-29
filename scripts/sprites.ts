@@ -6,6 +6,7 @@ import '../src/campaign-codec.ts'
 import { unitCatalogs, type UnitCatalog } from '../src/content/units.ts'
 import { capitalSite } from '../src/generation/campaign-base.ts'
 import { validateOpening } from '../src/generation/opening-level.ts'
+import { paintGaze } from './unit-gaze.ts'
 import { unitAtlas } from './unit-atlas.ts'
 import { artwork } from './art.ts'
 import { openingScenery } from './opening-scenery.ts'
@@ -37,7 +38,7 @@ async function save(name: string, canvas: OffscreenCanvas): Promise<void> {
   // In lossless mode quality controls compression time. Full armies benefit
   // from the exhaustive search across many different character palettes.
   const { size } = await sheet
-    .webp({ lossless: true, effort: name.endsWith('-close') ? 1 : 6, quality: name.endsWith('-units') ? 100 : 80 })
+    .webp({ lossless: true, effort: name.endsWith('-macro') ? 0 : name.endsWith('-close') ? 1 : 6, quality: name.endsWith('-units') ? 100 : 80 })
     .toFile(fileURLToPath(new URL(name + '.webp', output)))
   console.log(`${name}.webp ${(size / 1000).toFixed(1)} kB`)
 }
@@ -47,6 +48,8 @@ for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 
 Object.assign(globalThis, { OffscreenCanvas: Canvas })
 await mkdir(output, { recursive: true })
+const gaze = paintGaze()
+await save('gaze-macro', gaze)
 for (const catalog of Object.values(unitCatalogs)) {
   const { race } = catalog
   const { site, walls, portraits } = await artwork(catalog)
@@ -56,7 +59,7 @@ for (const catalog of Object.values(unitCatalogs)) {
     groves.getContext('2d')!.drawImage(scenery, 0, -landscapeY)
     await save('groves', groves)
   }
-  const units = await unitAtlas(catalog, save)
+  const units = await unitAtlas(catalog, gaze, save)
   await Promise.all([
     save(race, scenery),
     ...(race === capital.race ? [save('first', openingScenery(scenery, capital.biome))] : []),

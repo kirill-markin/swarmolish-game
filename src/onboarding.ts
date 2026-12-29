@@ -32,7 +32,7 @@ export function onboardingControls(pending: Onboardings, captures: number, point
   // A replayed capture needs troops. Finish the purchase first if attacks are locked.
   const step = lessons.find(key => key !== 'erase' && pending[key] && (key !== 'capture' || attack))
   const available = (key: Lesson) => !pending[key] || step === key
-  const camera = confined || step === 'capture'
+  const camera = confined || step === 'capture' || step === 'zoom'
   return {
     step, confined,
     zoom: camera || available('zoom'),

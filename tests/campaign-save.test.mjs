@@ -170,8 +170,9 @@ test('onboarding unlocks controls in order and capture limits attacks until the 
   const afterHold = restoreOnboardings(reopen(held, campaignCodec).campaign)
   assert.deepEqual(onboardingControls(afterHold, 1, 2, false), { step: 'draw', ...locked, attack: false })
   const zoom = { ...afterHold, draw: false }
-  assert.deepEqual(onboardingControls(zoom, 1, 2, false), { step: 'zoom', ...locked, zoom: true, attack: false })
-  assert.deepEqual(onboardingControls(zoom, 1, 2, true), { step: 'zoom', ...locked, zoom: true, attack: false })
+  const freeCamera = { ...locked, zoom: true, pan: true, attack: false }
+  assert.deepEqual(onboardingControls(zoom, 1, 2, false), { step: 'zoom', ...freeCamera })
+  assert.deepEqual(onboardingControls(zoom, 1, 2, true), { step: 'zoom', ...freeCamera })
   const home = { id: 0, x: 0, y: 0 }
   const neighbor = { id: 1, x: -1152, y: 48 }
   const owned = new Map([[home.id, home]])
@@ -180,7 +181,7 @@ test('onboarding unlocks controls in order and capture limits attacks until the 
   assert.equal(nearEnemy({ x: 1600, y: 800 }, sites, owned), false)
   assert.equal(nearEnemy({ x: -1050, y: 160 }, sites, owned), true)
   const pan = { ...zoom, zoom: false }
-  assert.deepEqual(onboardingControls(pan, 1, 2, false), { step: 'pan', ...locked, zoom: true, pan: true, attack: false })
+  assert.deepEqual(onboardingControls(pan, 1, 2, false), { step: 'pan', ...freeCamera })
   const upgrade = { ...pan, pan: false }
   assert.deepEqual(onboardingControls(upgrade, 1, 2, false),
     { step: 'upgrade', confined: false, zoom: true, pan: true, upgrade: true, switch: false, attack: false })

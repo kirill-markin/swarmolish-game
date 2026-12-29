@@ -80,8 +80,11 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   t.after(() => hooks.deregister())
   const { createBattlefield } = await import('../src/world-battles.ts')
   const delayed = Promise.withResolvers()
+  const sheet = Promise.withResolvers(), district = Promise.withResolvers()
+  const errors = []
+  let cityAttempts = 0
   const preloadedSheets = {
-    demons: delayed.promise, 'demons-units': Promise.resolve(new Response()),
+    demons: sheet.promise, 'demons-units': Promise.resolve(new Response()),
     humans: Promise.resolve(new Response()), 'humans-units': Promise.resolve(new Response()),
   }
   globalThis.window = { preloadedSheets }
@@ -93,7 +96,11 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
     delete globalThis.requestAnimationFrame
   })
 
-  const [city, farm, west, east, neighbor] = [175876, 166412, 380984, 380992, 161824].map(id => plan.sites.find(s => s.id === id))
+  const [city, farm, west, east, original] = [175876, 166412, 380984, 380992, 161824].map(id => plan.sites.find(s => s.id === id))
+  // The recorded defenders still need the failed sheet, even if the new map changed factions.
+  const neighbor = { ...original, race: farm.race }
+  const restoredLayouts = new Map([[neighbor.id, worldDistrict(world, original)]])
+  const layout = Promise.withResolvers()
   const commands = []
   const army = armyFor(plans.demons, [])
   let selected = army.roster[0]
@@ -108,7 +115,16 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   const control = record(expected)
   const field = createBattlefield({
     world: { plan, bounds: districtBounds, approach: async (s, level) => approachGround(world, s, level) },
-    source: async s => worldDistrict(world, s), prepare: async () => {},
+    restoredLayouts,
+    source: async s => {
+      if (s === neighbor) {
+        await layout.promise
+        return restoredLayouts.get(s.id)
+      }
+      if (s === city && ++cityAttempts === 1) return district.promise
+      return worldDistrict(world, s)
+    },
+    prepare: async () => {},
     scene: { prepareSheet: () => true, prepareUnits: () => true, setUnits() {} },
     send(cmd) {
       if (tickOnReplay) stroke.hold()
@@ -119,7 +135,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
       if (cmd.type === 'down' || cmd.type === 'move' || cmd.type === 'up') stroke.sample(cmd)
     },
     tool: () => selected, owned: new Map(),
-    changed() {}, report: assert.fail,
+    changed() {}, report: error => errors.push(error),
   })
   const select = tool => {
     selected = tool
@@ -158,6 +174,47 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
 
   checkReleased([['summon', farm.x], ['summon', farm.x]])
 
+  const restart = { x: farm.x + 82, y: farm.y }
+  field.move([farm, west, neighbor], 1, army)
+  await setImmediate()
+  sample('down', farm)
+  sample('move', west)
+  sample('move', restart)
+  sample('up', neighbor)
+  select('eraser')
+  sample('down', farm)
+  checkReleased([['summon', farm.x]])
+  sheet.reject(new Error('sheet unavailable'))
+  await setImmediate()
+  assert.match(errors.shift().message, /sheet unavailable/)
+  stroke.hold()
+  sample('up', farm)
+  checkReleased([['summon', restart.x], ['erase', farm.x], ['erase', farm.x], ['erase', farm.x]])
+  preloadedSheets.demons = delayed.promise
+  field.move([farm, west, neighbor], 1, army)
+  tap(neighbor)
+  tap(farm)
+  await setImmediate()
+  assert.equal(preloadedSheets.demons, delayed.promise)
+  checkReleased([['erase', farm.x], ['erase', farm.x]])
+  layout.resolve()
+
+  field.move([farm, city], 1, army)
+  select(army.roster[0])
+  sample('down', farm)
+  sample('move', city)
+  district.reject(new Error('district unavailable'))
+  await setImmediate()
+  assert.equal(errors.shift().message, 'district unavailable')
+  checkReleased([['summon', farm.x]])
+  field.move([farm, city], 1, army)
+  sample('move', city)
+  sample('move', restart)
+  stroke.hold()
+  sample('up', restart)
+  checkReleased([['summon', restart.x], ['hold', restart.x]])
+  assert.equal(cityAttempts, 1)
+
   field.move([farm, west, neighbor], 1, army)
   tap(west)
   sample('down', farm)
@@ -166,7 +223,6 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   checkReleased([['summon', farm.x]])
   field.move([farm], 1, army)
   checkReleased([])
-  const restart = { x: farm.x + 82, y: farm.y }
   sample('move', restart)
   sample('up', restart)
   checkReleased([['summon', restart.x]])
@@ -297,6 +353,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   draw('up', { x: east.x - 17, y: east.y + 22 })
   match()
   checkReleased([])
+  assert.deepEqual(errors, [])
 })
 
 test('open-country erasure cancels only nearby pending summons, including across a zoom out and back', async () => {

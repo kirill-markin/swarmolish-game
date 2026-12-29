@@ -181,7 +181,7 @@ const worldMap = lazy('world map', async () => {
     const [ui] = await Promise.all([laterBattleUi(), simulation.prepareDefenses()])
     battleUi = ui
   }
-  field = atlas.createBattlefield({ world, scene, strays: atlas.strays, owned, send, source: battleAt, prepare,
+  field = atlas.createBattlefield({ world, scene, strays: atlas.strays, owned, restoredLayouts, send, source: battleAt, prepare,
     tool: () => selected, report, changed: syncBattlePause, checkpoint, capture })
   atlas.connect(world)
   if (level && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)

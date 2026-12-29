@@ -1031,7 +1031,7 @@ function simulationWorker(t) {
   return { worker, next, recycle }
 }
 
-test('erasing a pending legendary summon releases only its reservation before the delayed reply', { timeout: 5000 }, async t => {
+test('replacing or erasing a pending legendary summon releases only its reservation before the delayed reply', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons
   const roster = [catalog.opening.starter, unit.legendary]
@@ -1059,7 +1059,9 @@ test('erasing a pending legendary summon releases only its reservation before th
     delayed.resolve({ reply: command.reply, result: once(port1, 'message') })
   }, () => {})
   strays.equip(catalog.race)
-  strays.connect({ openGround: async () => true })
+  const ground = Promise.withResolvers()
+  strays.connect({ openGround: async ({ x }) => x === 2001 ? ground.promise : true })
+  const live = () => strays.troops.filter(t => t.erased === undefined).map(t => t.slot)
   function tap(x, tool) {
     for (const type of ['down', 'up']) strays.sample({ type, x, y: 0 }, tool)
   }
@@ -1080,23 +1082,30 @@ test('erasing a pending legendary summon releases only its reservation before th
   await interrupted()
   assert.equal(strays.troops.length, 0)
   resume(1000)
+  const superseded = await reserve(2000, true)
+  tap(2000, unit.worker)
   const original = await reserve(2000, true)
+  await superseded()
+  assert.deepEqual(live(), [unit.worker])
   const competing = await reserve(2100, false)
   tap(2100, 'eraser')
   assert.equal(await tryDistrict(), undefined)
   tap(2000, 'eraser')
+  tap(2001, unit.worker)
   const retry = await reserve(2000, true)
+  ground.resolve(true)
   worker.postMessage({ type: 'tick' })
   recycle(await next())
+  assert.deepEqual(live(), [unit.worker])
   await retry()
-  assert.equal(strays.troops.length, 1)
+  assert.deepEqual(live(), [unit.legendary])
   await original()
   await competing()
   tap(2000, 'eraser')
   const cooldown = catalog.bySlot.get(unit.legendary).spawnCooldownTicks
   assert.equal(await tryDistrict(), 1 + cooldown)
-  assert.equal(strays.troops.length, 1)
-  assert.ok(strays.troops[0].erased !== undefined)
+  assert.deepEqual(live(), [])
+  assert.equal(strays.troops.length, 3)
 })
 
 test('inspection saves the last regional tick with all three frame buffers outstanding', { timeout: 5000 }, async t => {

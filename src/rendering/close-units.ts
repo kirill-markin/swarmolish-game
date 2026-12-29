@@ -1,8 +1,7 @@
 import { inspectionFade, prepareZoom } from './atlas-tiles.ts'
 import type { Race } from '../content/races.ts'
 import type { UnitArt } from '../content/units.ts'
-import { directions, troopFrames } from './troop.ts'
-import { isArmoredArt, unitPageWidth, unitParts } from './unit-sheet.ts'
+import { unitFrame, unitFrames, unitPageWidth, unitViews } from './unit-sheet.ts'
 
 const urls = import.meta.glob<string>('../generated/*-close.webp', { eager: true, import: 'default' })
 type Entry = { art: UnitArt, race: Race, last: number, image?: ImageBitmap, ready?: number, failed?: number }
@@ -25,7 +24,6 @@ async function load(entry: Entry) {
 // Keep a working set of complete poses. Never evict a page used in the previous
 // frame to make room for a fifth type in a mixed crowd.
 export function closeUnit(race: Race, art: UnitArt, time: number) {
-  if (isArmoredArt(art)) return
   const page = pages.find(item => item.race === race && item.art === art)
   if (page) {
     if (page.failed === undefined || time - page.failed < 10000) {
@@ -88,13 +86,13 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
         if (slot.rows === image.height) slot.ready = time
       }
       if (slot.ready === undefined) continue
-      const tile = unitParts(entry.art, 0, 0)[0]
+      const tile = unitFrame(entry.art, 0, 0)
       const page = Number(entry.race === 'demons')
       if (starter[page] && entry.art !== 'worker') continue
       bounds[offset] = (page + 1) * unitPageWidth + (starter[page] ? 0 : tile.u)
       bounds[offset + 1] = starter[page] ? 0 : tile.v
-      bounds[offset + 2] = tile.width * directions
-      bounds[offset + 3] = tile.height * troopFrames
+      bounds[offset + 2] = tile.width * unitViews
+      bounds[offset + 3] = tile.height * unitFrames
       fade[i] = Math.max(0, Math.min(1, (time - slot.ready) / 160, inspectionFade(zoom)))
     }
     if (!uploaded && zoom > prepareZoom) {

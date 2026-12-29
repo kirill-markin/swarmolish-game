@@ -14,6 +14,8 @@ import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import * as defenses from '../src/simulation/defenses.ts'
+import { direction, directions } from '../src/rendering/troop.ts'
 import { idleWalk } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { isVictory, levelViewport, projection, stride, troopSpacing } from '../src/world.ts'
@@ -275,6 +277,32 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   worker.postMessage({ type: 'select', tool: humans.opening.frontline })
   const reinforced = await frame({ type: 'down', x: -1100, y: 0 })
   assert.equal(reinforced.count, switched.count + 1)
+})
+
+test('Peasants and Imps keep their sprites facing down the route during the opening march', () => {
+  const arena = firstBattle(42)
+  const plan = planWorld(42)
+  const battle = createHorde({ ...arena, roaming: true, playerRace: 'demons' }, 1)
+  for (let i = 0; i < 20; i++) battle.spawn({ x: -90 + i * 10, y: 50 })
+  battle.expand(approachGround(materializeWorld(atlasPlan(plan)), plan.capital, arena))
+  battle.raid(defenses, levelViewport(1728, 997, arena))
+  const flips = new Map()
+  const mirrored = new Map()
+  function observe(id, angle) {
+    const left = Math.cos(direction(angle) * 2 * Math.PI / directions) < 0
+    if (mirrored.has(id) && mirrored.get(id) !== left) {
+      flips.set(id, (flips.get(id) ?? 0) + 1)
+      assert.ok(flips.get(id) < 5, `${id} repeatedly mirrored during the march`)
+    }
+    mirrored.set(id, left)
+  }
+  for (let tick = 0; tick < 100; tick++) {
+    battle.advance()
+    const { guards, troopIds, data } = battle.snapshot()
+    guards.forEach((g, k) => observe(`Peasant ${k}`, g.facing))
+    troopIds.forEach((id, i) => observe(`Imp ${id}`, data[i * stride + 2]))
+  }
+  assert.equal(mirrored.size, 70)
 })
 
 test('crowded Peasants hold their facing when an idle walk is blocked', () => {

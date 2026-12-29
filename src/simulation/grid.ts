@@ -89,10 +89,10 @@ export function createGrid(footprints?: UnitFootprints) {
   }
 
   // A strike can remove soldiers while iterating. Collect offsets before mutating buckets.
-  function within(units: Float32Array, x: number, y: number, range: number, edge?: 'body'): number[] {
+  function within(units: Float32Array, x: number, y: number, range: number, edge?: 'body' | 'placement'): number[] {
     nearby.length = 0
-    const varied = edge === 'body' && footprints && !footprints.standardOnly()
-    const base = edge === 'body' ? range + radius : range
+    const varied = edge && footprints && !footprints.standardOnly()
+    const base = edge ? range + radius : range
     const search = varied ? range + footprints.maxRadius() : base
     const left = cell(x - search)
     const right = cell(x + search)
@@ -107,7 +107,8 @@ export function createGrid(footprints?: UnitFootprints) {
           const dx = x - units[i]
           const dy = y - units[i + 1]
           const contact = varied ? range + footprints.radiusAt(i) : base
-          if (dx * dx + dy * dy <= contact * contact) nearby.push(i)
+          const squared = dx * dx + dy * dy
+          if (edge === 'placement' ? squared < contact * contact && !inAir(i) : squared <= contact * contact) nearby.push(i)
         }
       }
     }

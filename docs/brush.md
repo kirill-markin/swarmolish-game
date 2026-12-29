@@ -9,6 +9,7 @@ Use the unit brush in the original *Cossacks* map editor as the interaction refe
 - Switching tools during a stroke changes subsequent samples. Erasing frees the ground immediately as friendly troops shrink into sparks. It causes no casualties or death effects. Reserves only widens summoning strokes.
 - Try to spawn on press. While held, retry at the cursor every simulation tick, even without mouse movement. With Reserves, holding still adds a pair of flanking spawn points after half a second and another pair after a second. Moving resets the width. Stop on release or cancellation.
 - Capture the pointer and use intermediate samples when available. Convert samples to world coordinates using the camera at input time. Fill each segment at regular world-space intervals so fast strokes leave no gaps and zoom, mouse polling rate and FPS do not set troop density.
-- Check the unit's ground footprint against terrain and nearby ground units, including those placed earlier in the same tick. Skip occupied spots without moving the spawn elsewhere or banking missed spawns.
+- On a press or drag, replace all friendly ground troops overlapping the new footprint with the eraser effect. If any overlap is the selected type, skip the entire placement. Check terrain, enemies and cooldowns before removing anyone. Touching edges and airborne troops do not block placement.
+- Automatic retries while holding still and Reserves require empty space. Skip blocked spots without moving the spawn elsewhere or banking missed spawns.
 - Let new units move on their first tick. If a queue reaches the brush, spawning pauses naturally until space opens.
 - The cursor marks protected ground. A live fortified keep protects the entire courtyard from spawning, even after a wall falls.

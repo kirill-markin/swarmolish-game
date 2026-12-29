@@ -11,7 +11,7 @@ A new player should be able to draw troops within these times.
 ## Loading order
 
 1. [The page](../index.html) enables Settings and preloads the font, opening scenery and Imp sheet for new players. Saved campaigns can predict another starter sheet.
-2. [The entry script](../src/main.ts) checks IndexedDB, starts the simulation worker, and loads the chosen Peasant or Imp sheet. The capital uses the shared [difficulty-one recipe](../src/generation/opening-level.ts) and its seeded approach road. Later battles prepare districts in the world planner and load scenery and unit sheets for the races on the field. A recorded arena uses its saved combat layout.
+2. [The entry script](../src/main.ts) checks IndexedDB, starts the simulation worker, and loads the chosen Peasant or Imp sheet. The capital uses the [opening clearing](../src/generation/opening-level.ts) and its seeded approach road. Prepare the Peasant starter sheet and defenses after the first frame so the raid can start in the live battle. Later battles prepare districts in the world planner and load scenery and unit sheets for the races on the field. A recorded arena uses its saved combat layout.
 3. The first battle appears over a [plain ground](../src/rendering/sketch.ts). The first frame lets the ground painter and impact synthesis start. The painted ground fades in when it is ready.
 4. After the first frame, attach the same ground and actors to the world camera. The planner routes roads while the tile worker sketches the world. [Warm-up](../src/warm-up.ts) prepares likely next districts and full sprites between frames. Load the [gear menu](../src/game-menu.ts), [guidance](../src/later-battle-ui.ts), defenses and [upgrade tree](../src/victory.ts) on demand or during idle time.
 

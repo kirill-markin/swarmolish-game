@@ -5,6 +5,10 @@ export const tile = 32
 export const troopFrames = 12
 export const castleY = troopFrames * tile
 
+export function direction(angle: number) {
+  return (Math.round(angle * directions / (2 * Math.PI)) + directions) % directions
+}
+
 export function idleFrame(x: number, y: number, ticks: number): number {
   const pose = idlePose(x, y, ticks)
   return pose ? 7 + pose : 0

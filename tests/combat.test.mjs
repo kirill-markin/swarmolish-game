@@ -5,14 +5,20 @@ import { Worker } from 'node:worker_threads'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
-import { enoughEraserTargets } from '../src/lesson.ts'
+import { drawGoal, eraseGoal } from '../src/lesson.ts'
+import { recordBattleArena } from '../src/battle-checkpoint.ts'
+import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { isVictory, stride, troopSpacing } from '../src/world.ts'
 
+function hutBattle() {
+  return { ...firstBattle(42), buildings: generateLevel(42, 1).buildings, guards: [] }
+}
+
 test('a brush stroke replaces other troops but skips a whole placement if one ally matches', () => {
-  const battle = createHorde({ ...firstBattle(42), playerRace: 'demons' }, 1)
+  const battle = createHorde({ ...hutBattle(), playerRace: 'demons' }, 1)
   const stroke = createStroke(battle.spawn)
   const start = { x: 100, y: 0 }
   const end = { x: start.x + troopSpacing, y: 0 }
@@ -37,7 +43,7 @@ test('a brush stroke replaces other troops but skips a whole placement if one al
 })
 
 test('a large summon removes only overlapping allies and a blocked summon removes none', () => {
-  const battle = createHorde({ ...firstBattle(42), playerRace: 'humans' }, 1)
+  const battle = createHorde({ ...hutBattle(), playerRace: 'humans' }, 1)
   for (const x of [85, 100, 110, 117, 180, 375]) battle.spawn({ x, y: 0 })
   const before = battle.snapshot()
   assert.equal(before.count, 6)
@@ -55,7 +61,7 @@ test('a large summon removes only overlapping allies and a blocked summon remove
 })
 
 test('a lone Imp attacks straight ahead and reinforcements spread around the hut', () => {
-  const level = firstBattle(42)
+  const level = hutBattle()
   const hut = { ...level.buildings[0], garrison: undefined }
   const battle = createHorde({ ...level, playerRace: 'demons', buildings: [hut] }, 1)
   battle.spawn({ x: 60, y: 0 })
@@ -136,7 +142,7 @@ test('the worker pauses a live stroke, resumes the same army, delivers victory a
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.humans
   const roster = [catalog.opening.starter]
-  const level = resolveBattleInput({ ...firstBattle(42), playerRace: catalog.race, roster }, catalog, roster)
+  const level = resolveBattleInput({ ...hutBattle(), playerRace: catalog.race, roster }, catalog, roster)
   worker.postMessage({ type: 'load', sessionId: 7, level, paused: true })
   const initial = await next()
   const startingFrame = structuredClone(initial)
@@ -204,7 +210,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons
   const roster = [catalog.opening.starter]
-  const level = { ...resolveBattleInput({ ...firstBattle(42), playerRace: catalog.race, roster }, catalog, roster), roaming: true }
+  const level = { ...resolveBattleInput({ ...hutBattle(), playerRace: catalog.race, roster }, catalog, roster), roaming: true }
   async function frame(command) {
     worker.postMessage(command)
     const snapshot = await next()
@@ -218,7 +224,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   assert.equal(far.count, 1)
   worker.postMessage({ type: 'expand', field: { width: 3000, height: 3000, terrain: undefined } })
   const limit = 1200 + level.sites[0].radius
-  const outside = await frame({ type: 'down', x: limit + 1, y: 0 })
+  const outside = await frame({ type: 'down', x: limit + 20, y: 0 })
   assert.equal(outside.count, 2)
   await frame({ type: 'down', x: -limit, y: 0 })
   for (let x = 45; x <= 95; x += 10) await frame({ type: 'down', x, y: 0 })
@@ -230,7 +236,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   }
   assert.ok(damaged.hp[0] < opening.hp[0])
   assert.ok(Math.hypot(...damaged.data.slice(0, 2)) < Math.hypot(-370, 145))
-  assert.deepEqual([...damaged.data.slice(stride, stride + 2)], [limit + 1, 0])
+  assert.ok(Math.hypot(damaged.data[stride] - limit - 20, damaged.data[stride + 1]) <= 16)
   assert.ok(damaged.data[2 * stride] > -limit)
   worker.postMessage({ type: 'pause' })
   worker.postMessage({ type: 'tick' })
@@ -238,7 +244,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   assert.equal(zoomed.tick, damaged.tick)
   assert.equal(zoomed.count, damaged.count - 1)
   assert.equal(zoomed.erasures.length, 1)
-  assert.equal(zoomed.erasures[0].x, limit + 1)
+  assert.equal(zoomed.erasures[0].x, damaged.data[stride])
   assert.equal(zoomed.casualties, damaged.casualties)
   const other = await frame({ ...load, site: 34, sessionId: 2 })
   assert.deepEqual(other.hp, opening.hp)
@@ -249,7 +255,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   assert.equal(restored.sessionId, 3)
   const humans = unitCatalogs.humans
   const recruits = [humans.opening.starter, humans.opening.frontline]
-  const equipped = resolveBattleInput({ ...firstBattle(42), playerRace: humans.race, roster: recruits }, humans, recruits)
+  const equipped = resolveBattleInput({ ...hutBattle(), playerRace: humans.race, roster: recruits }, humans, recruits)
   const switched = await frame({ ...load, sessionId: 4, level: { ...equipped, roaming: true } })
   assert.equal(switched.count, restored.count)
   assert.deepEqual(switched.hp, restored.hp)
@@ -258,56 +264,78 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   assert.equal(reinforced.count, switched.count + 1)
 })
 
-test('the Eraser lesson freezes a reachable group through menus and counts only a real hit', { timeout: 5000 }, async t => {
+test('the clearing stays live through drawing and erasing, then the raid needs reinforcements', { timeout: 8000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons
   const roster = [catalog.opening.starter]
-  const level = resolveBattleInput({ ...firstBattle(42), playerRace: catalog.race, roster }, catalog, roster)
+  const arena = firstBattle(42)
+  assert.equal(arena.buildings.length, 0)
+  const saved = recordBattleArena({ seed: 42, layout: 3, battle: { col: 0, row: 0 } }, arena)
+  const level = resolveBattleInput({ ...restoreBattleArena(saved), playerRace: catalog.race, roster }, catalog, roster)
   const send = command => worker.postMessage(command)
-  send({ type: 'load', sessionId: 1, level, paused: false })
-  recycle(await next())
-  send({ type: 'down', x: -220, y: 48 })
-  recycle(await next())
-  send({ type: 'move', x: -60, y: 48 })
-  send({ type: 'eraser-lesson', active: true })
-  const frozen = await next()
-  assert.equal(frozen.eraserLesson, 'ready')
-  const view = { cx: 300, cy: 200, w: 600, h: 400 }
-  const area = { left: 10, right: 520, top: 80, bottom: 270 }
-  const origin = { x: 1000, y: 900 }
-  assert.ok(enoughEraserTargets(frozen, view, origin, [], area))
-  const shifted = { ...view, cy: 260 }
-  assert.ok(!enoughEraserTargets(frozen, shifted, origin, [], area))
-  const outside = Array.from({ length: 10 }, (_, i) => ({ x: origin.x + i * 10, y: origin.y - 100 }))
-  assert.ok(enoughEraserTargets(frozen, shifted, origin, outside, area))
-  outside[0].erased = 1
-  assert.ok(!enoughEraserTargets(frozen, shifted, origin, outside, area))
-  const count = frozen.count
-  recycle(frozen)
-  send({ type: 'tick' })
-  send({ type: 'down', x: 200, y: 48 })
+  async function frame(command) {
+    send(command)
+    const snapshot = await next()
+    const result = structuredClone(snapshot)
+    recycle(snapshot)
+    return result
+  }
+  const tick = () => frame({ type: 'tick' })
+  const start = await frame({ type: 'load', sessionId: 1, level, paused: false })
+  assert.equal(start.guards.length, 0)
+  assert.equal(isVictory(start), false)
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  for (const y of [-50, 50]) {
+    await frame({ type: 'down', x: -90, y })
+    send({ type: 'up', x: -90 + 19 * troopSpacing, y })
+  }
+  const line = await tick()
+  assert.equal(line.count, drawGoal)
   send({ type: 'select', tool: 'eraser' })
+  let idle
+  for (let i = 0; i < 140; i++) idle = await tick()
+  assert.equal(idle.count, drawGoal)
+  assert.equal(idle.guards.length, 0)
+  assert.notDeepEqual(idle.data, line.data)
+  for (let i = 0; i < idle.data.length; i += stride) {
+    assert.ok(Math.hypot(line.data[i] - idle.data[i], line.data[i + 1] - idle.data[i + 1]) < 17)
+  }
   send({ type: 'pause' })
-  send({ type: 'down', x: -160, y: 48 })
+  send({ type: 'down', x: 0, y: -50 })
   send({ type: 'resume' })
-  send({ type: 'tick' })
-  send({ type: 'down', x: -160, y: 150 })
-  const miss = await next()
-  assert.equal(miss.tick, 0)
-  assert.equal(miss.count, count)
-  assert.equal(miss.eraserLesson, 'ready')
-  recycle(miss)
-  send({ type: 'move', x: -160, y: 48 })
-  const hit = await next()
-  assert.equal(hit.eraserLesson, 'erased')
-  assert.equal(hit.tick, 0)
-  assert.ok(hit.count < count)
-  assert.equal(hit.casualties, 0)
-  recycle(hit)
-  send({ type: 'eraser-lesson', active: false })
-  const released = await next()
-  assert.equal(released.eraserLesson, undefined)
-  recycle(released)
-  send({ type: 'tick' })
-  assert.equal((await next()).tick, 1)
+  const miss = await frame({ type: 'down', x: -150, y: -50 })
+  assert.equal(miss.erasedByBrush, 0)
+  send({ type: 'up', x: -30, y: -50 })
+  const partial = await tick()
+  assert.ok(partial.erasedByBrush > 0 && partial.erasedByBrush < eraseGoal)
+  send({ type: 'select', tool: roster[0] })
+  const extra = await frame({ type: 'down', x: 140, y: -50 })
+  assert.equal(extra.count, partial.count + 1)
+  send({ type: 'stop' })
+  send({ type: 'select', tool: 'eraser' })
+  await frame({ type: 'down', x: -30, y: -50 })
+  send({ type: 'up', x: 170, y: -50 })
+  const erased = await tick()
+  assert.equal(erased.erasedByBrush, eraseGoal + 1)
+  assert.equal(erased.casualties, 0)
+  assert.equal(erased.count, 20)
+  assert.equal(isVictory(erased), false)
+  send({ type: 'raid' })
+  const attack = await tick()
+  assert.ok(attack.guards.length > 0 && attack.guards.every(g => g.hp && g.y < -150))
+  assert.equal(attack.count, 20)
+  let fight = attack
+  while (fight.count && fight.tick < 900) fight = await tick()
+  assert.equal(fight.count, 0)
+  assert.equal(isVictory(fight), false)
+  send({ type: 'select', tool: roster[0] })
+  for (let i = 0; i < 1200 && !isVictory(fight); i++) {
+    if (i % 80 === 0) {
+      await frame({ type: 'down', x: -185, y: 100 })
+      send({ type: 'up', x: 185, y: 100 })
+    }
+    fight = await tick()
+  }
+  assert.ok(isVictory(fight))
 })

@@ -1,6 +1,6 @@
 import type { View } from '../world.ts'
 import type { HillColumn } from './relief.ts'
-import { atlasTileSize, tileKey, tileStep, worldTileApron } from './atlas-tiles.ts'
+import { tileKey, tileStep, worldTileApron } from './atlas-tiles.ts'
 
 // Only retain solid interiors. A local offset fits in 16 bits even near the poles.
 const empty = -32768
@@ -24,7 +24,8 @@ export type TerrainDepth = (x: number, y: number, w: number, h: number, feet: nu
 // Sample only tile interiors. Neighboring aprons contain the same pixels and would
 // cancel each other out in the even-odd clip. All coordinates are projected world pixels.
 export function terrainDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>, size: number): TerrainDepth {
-  const step = tileStep(size)
+  const step = Math.max(1, tileStep(size))
+  const stride = size / step
   return (x, y, w, h, feet) => {
     let path: Path2D | undefined
     const right = x + w, bottom = y + h
@@ -34,10 +35,10 @@ export function terrainDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>,
         const depth = cache.get(tileKey({ left, top, size }))?.depth
         if (!depth) continue
         const first = Math.max(0, Math.floor((x - left) / step))
-        const last = Math.min(atlasTileSize, Math.ceil((right - left) / step))
-        const end = Math.min(atlasTileSize, Math.ceil((bottom - top) / step))
+        const last = Math.min(stride, Math.ceil((right - left) / step))
+        const end = Math.min(stride, Math.ceil((bottom - top) / step))
         for (let j = Math.max(0, Math.floor((y - top) / step)); j < end; j++) {
-          const row = j * atlasTileSize
+          const row = j * stride
           for (let i = first; i < last;) {
             if (depth[row + i] <= threshold) {
               i++
@@ -63,13 +64,14 @@ const strips = new WeakMap<Int16Array, HillColumn[]>()
 function tileColumns(depth: Int16Array, step: number) {
   const cached = strips.get(depth)
   if (cached) return cached
+  const stride = Math.sqrt(depth.length)
   const result: HillColumn[] = []
-  for (let col = 0; col < atlasTileSize; col++) {
-    for (let row = 0; row < atlasTileSize;) {
-      const base = depth[row * atlasTileSize + col]
+  for (let col = 0; col < stride; col++) {
+    for (let row = 0; row < stride;) {
+      const base = depth[row * stride + col]
       const top = row++ * step
       if (base === empty) continue
-      while (row < atlasTileSize && depth[row * atlasTileSize + col] === base) row++
+      while (row < stride && depth[row * stride + col] === base) row++
       result.push({ x: col * step, top, bottom: row * step, base })
     }
   }
@@ -81,7 +83,7 @@ function tileColumns(depth: Int16Array, step: number) {
 export function approachDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>, size: number,
   x: number, y: number, frame: View, district: Pick<View, 'cx' | 'cy'>) {
   const columns: HillColumn[] = []
-  const step = tileStep(size)
+  const step = Math.max(1, tileStep(size))
   const west = x - frame.cx, north = y - frame.cy
   for (let top = Math.floor(north / size) * size; top < north + frame.h; top += size) {
     for (let left = Math.floor(west / size) * size; left < west + frame.w; left += size) {

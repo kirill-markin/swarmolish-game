@@ -2,7 +2,7 @@ import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { shadowInk } from './lighting.ts'
 import { pixels, random } from './pixels.ts'
-import { breakTop, crack, paintDamage, stones } from './damage.ts'
+import { breakTop, crack, fragment, paintDamage, stones } from './damage.ts'
 
 export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, u: number, v: number, damageY: number, keep: OffscreenCanvas) {
   ctx.drawImage(keep, u, v)
@@ -41,10 +41,7 @@ export function collapse(parts: ReturnType<typeof paintKeep>, frame: number, mat
     : material === 'stone' ? ['#63647d', '#a0aac4', '#81879e', '#524f67']
       : race === 'demons' ? ['#523b54', '#76556b', '#a47a82', '#61465e'] : ['#89737a', '#b39886', '#d2b798', '#a28b86']
   function brick(x: number, y: number, w: number, h: number) {
-    box(x - 1, y - 1, w + 2, h + 2, ink)
-    box(x, y, w, material === 'wood' ? Math.min(h, 3) : h, stone[rand(4)])
-    box(x, y, w - 1, 1, '#edd2a6')
-    box(x + w - 2, y + 1, 2, h - 1, '#685669')
+    fragment({ box }, x, y, w, material === 'wood' ? Math.min(h, 3) : h, stone[rand(4)])
   }
 
   oval(76, 118, 56, 23, shadowInk + '66')
@@ -62,9 +59,7 @@ export function collapse(parts: ReturnType<typeof paintKeep>, frame: number, mat
   }
   for (let i = 0; i < 16; i++) {
     const x = 56 + rand(31), y = 106 + rand(17)
-    box(x, y, 8, 5, '#282643')
-    box(x + 1, y, 6, 3, '#5164a2')
-    box(x + 1, y, 5, 1, '#98c4de')
+    fragment({ box }, x, y, 7, 3, '#5164a2')
   }
   line(44, 125, 68, 109, ink, 3)
   line(44, 125, 68, 109, '#b57539', 1)

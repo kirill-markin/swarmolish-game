@@ -1,14 +1,9 @@
 import type { GuardSnapshot } from '../world.ts'
-import type { Race } from '../content/races.ts'
 import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { deathFrames } from './effects.ts'
-import { armor, guardFrame, armorRow, fallenGuard, headFrame, heads, paintGuards } from './guard.ts'
-import { pixels } from './pixels.ts'
+import { armor, guardFrame, armorRow, headFrame, heads } from './guard.ts'
 import { portraitSize } from './portrait-size.ts'
 import { directions, idleFrame, troopFrames } from './troop.ts'
-import { foot, isFoot } from './unit-foot.ts'
-import { specialist } from './unit-specialists.ts'
-import { elite } from './unit-elites.ts'
 
 export const unitPageWidth = 4096
 const guardSpace = { u: armor.u, v: 0, width: directions * armor.width, height: heads.v + 3 * heads.size }
@@ -137,61 +132,4 @@ export function portraitOffset(catalog: UnitCatalog, slot: UnitSlot): number {
   const index = catalog.order.findIndex(spec => spec.slot === slot)
   if (index < 0) throw new RangeError(`No portrait for ${catalog.race} unit slot ${slot}`)
   return index * portraitSize
-}
-
-type UnitSources = Record<'portraits' | 'foot' | 'specialists' | 'elites', OffscreenCanvas>
-
-export function unitAtlas({ race, order }: UnitCatalog, sources: UnitSources) {
-  const brush = pixels(unitPageWidth, unitPageHeight)
-  const { canvas, ctx } = brush
-  const recipes = new Set(order.map(({ art }) => art))
-  if ([...recipes].some(isArmoredArt)) {
-    const heads = order.findIndex(unit => unit.art === 'guard0')
-    paintGuards(brush, directions, race, sources.portraits, heads * portraitSize)
-  }
-  for (const art of recipes) {
-    if (isArmoredArt(art)) continue
-    for (let d = 0; d < directions; d++) {
-      const angle = d * Math.PI * 2 / directions
-      for (let frame = 0; frame < troopFrames; frame++) {
-        const { u, v, width, height, left, feet } = unitParts(art, d, frame)[0]
-        ctx.save()
-        ctx.beginPath()
-        ctx.rect(u, v, width, height)
-        ctx.clip()
-        ctx.translate(u + left, v + feet)
-        if (isFoot(art)) foot(ctx, sources.foot, art, race, angle, frame)
-        else if (art === 'veteranGuard' || art === 'eliteGuard') elite(ctx, sources.elites, race, art, angle, frame)
-        else specialist(ctx, sources.specialists, art, race, angle, frame)
-        ctx.restore()
-      }
-    }
-  }
-  const copy = pixels(Math.max(...Object.values(sizes).map(size => size.width)), Math.max(...Object.values(sizes).map(size => size.height)))
-  for (const art of recipes) {
-    for (let frame = 0; frame < deathFrames; frame++) {
-      const { u, v, width, height, left, feet } = unitDeath(art, frame)
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(u, v, width, height)
-      ctx.clip()
-      ctx.globalAlpha = Math.min(1, (deathFrames - frame) / 3)
-      if (isArmoredArt(art)) {
-        ctx.translate(u + left, v + feet)
-        fallenGuard(brush, frame, race, tiers[art])
-      } else {
-        const source = unitParts(art, frame < 2 ? 2 : 3, frame < 2 ? 6 : 0)[0]
-        const rise = [1, .84, .60, .34, .27, .23][frame]
-        const fall = [0, 1, 2, 4, 5, 5][frame]
-        // Shear the collapsing body toward the floor while its feet stay planted.
-        ctx.translate(u + left, v + feet)
-        ctx.transform(1, 0, -fall / 14, rise, 0, 0)
-        copy.ctx.clearRect(0, 0, width, height)
-        copy.ctx.drawImage(canvas, source.u, source.v, width, height, 0, 0, width, height)
-        ctx.drawImage(copy.canvas, 0, 0, width, height, -left, -feet, width, height)
-      }
-      ctx.restore()
-    }
-  }
-  return canvas
 }

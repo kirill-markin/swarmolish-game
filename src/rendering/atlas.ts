@@ -24,7 +24,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   const cache = new Map<string, CachedTile>()
   const districts = new Map<number, DistrictArt>()
   const scales = new Map<number, HTMLDivElement>()
-  for (let size = atlasTileSize; tileStep(size) < overviewStep; size *= 2) {
+  for (let size = atlasTileSize / 4; tileStep(size) < overviewStep; size *= 2) {
     const scale = document.createElement('div')
     scale.style.zIndex = String(30 - Math.log2(size / atlasTileSize))
     scales.set(size, scale)
@@ -153,6 +153,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     if (size < primarySize || !coversScreen(screen, size, cache)) return
     if (size === primarySize) {
       for (const [other, layer] of scales) if (other < size) layer.classList.remove('ready')
+      layer.classList.toggle('fine', size < atlasTileSize)
     }
     if (scale.classList.contains('ready')) return
     scale.classList.add('ready')
@@ -210,7 +211,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   function request(view: AtlasView, width: number, height: number): Promise<void> {
     const level = atlasTileLevel(view.zoom)
     const primary = tileRange(view, width, height, level)
-    const backup = tileRange(view, width, height, level + 2)
+    const backup = tileRange(view, width, height, level < 0 ? 0 : level + 2)
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
     if (next === key && latest) return latest.promise
 
@@ -222,6 +223,8 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
       left: primary.left * primary.size, top: primary.top * primary.size,
       right: (primary.right + 1) * primary.size, bottom: (primary.bottom + 1) * primary.size,
     }
+    if (level >= 0 || ![atlasTileSize / 4, atlasTileSize / 2].some(size =>
+      scales.get(size)!.classList.contains('ready') && coversScreen(screen, size, cache))) layer.classList.remove('fine')
     const detail = tileStep(primary.size) < overviewStep ? tilesFor(primary, view) : []
     const coarse = tileStep(backup.size) < overviewStep ? tilesFor(backup, view) : []
     const onScreen = (tile: Tile) => atlasOverlaps(tileBounds(tile), screen)

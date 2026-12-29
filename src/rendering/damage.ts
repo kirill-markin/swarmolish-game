@@ -50,10 +50,20 @@ export function breakTop({ ctx, box }: Brush, left: number, heights: number[]) {
   }
 }
 
-export function chip({ box }: Brush, x: number, y: number) {
-  box(x - 1, y - 1, 7, 5, '#392c3f')
-  box(x, y, 5, 3, '#ae9083')
-  box(x, y, 4, 1, '#ffe0a6')
+export function fragment({ box }: Pick<Brush, 'box'>, x: number, y: number, width: number, height: number, color: string) {
+  const half = Math.floor(width / 2)
+  for (let i = -half; i <= half; i++) {
+    const slope = Math.floor(Math.abs(i) / 2)
+    const cap = Math.max(1, half - 2 * slope)
+    const top = y + slope - 1
+    box(x + i + half, top - 1, 1, cap + height + 1, '#322236')
+    box(x + i + half, top, 1, cap, '#f4cca0')
+    box(x + i + half, top + cap, 1, height - 1, i < 0 ? color : '#665069')
+  }
+}
+
+export function chip(tile: Brush, x: number, y: number) {
+  fragment(tile, x, y, 5, 3, '#ae9083')
 }
 
 export function stones(tile: Brush, x: number, y: number) {
@@ -64,7 +74,7 @@ export const towerFrames = 6
 
 export function paintTowerCollapse(brush: Brush, damaged: OffscreenCanvas, v: number, stone: readonly string[],
   spread: number, wreckage?: (brush: Brush) => void) {
-  const { ctx, box, oval } = brush
+  const { ctx, oval } = brush
   for (let frame = 1; frame < towerFrames; frame++) {
     ctx.save()
     ctx.beginPath()
@@ -75,10 +85,7 @@ export function paintTowerCollapse(brush: Brush, damaged: OffscreenCanvas, v: nu
     oval(3, 2, Math.round(26 * spread), Math.round(13 * spread), shadowInk + '66')
     for (let j = 0; j < 32 * spread * spread; j++) {
       const x = Math.round((rand(40) - 20) * spread), y = Math.round((rand(16) - 9) * spread)
-      box(x - 1, y - 1, 9, 6, '#292237')
-      box(x, y, 7, 4, stone[rand(stone.length)])
-      box(x, y, 6, 1, '#ffedbf')
-      box(x + 5, y + 1, 2, 3, '#72566a')
+      fragment(brush, x, y, 7, 4, stone[rand(stone.length)])
     }
     wreckage?.(brush)
     const drop = frame * frame * 6

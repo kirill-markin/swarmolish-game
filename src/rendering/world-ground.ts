@@ -1,3 +1,4 @@
+import { closeGround } from './close-ground.ts'
 import { segmentDepth, segmentIndex, worldHeight, worldWidth } from '../generation/world-grid.ts'
 import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } from '../generation/world-network.ts'
 import { unitInterval } from '../generation/world-relief.ts'
@@ -277,17 +278,20 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     const sites = step > districtStep ? [] : plan.sites.filter(site =>
       site.x > left - 900 && site.x < left + size + 900 && site.y * projection > top - 800 && site.y * projection < top + size + 800)
     const levels = sites.map(district)
-    const pad = worldTileApron * step
-    const width = resolution + 2 * worldTileApron
+    const sample = Math.max(1, step)
+    const native = size / sample
+    const pad = worldTileApron * sample
+    const width = native + 2 * worldTileApron
     const { canvas: painted, depth } = step > 64
       ? { canvas: distant(left - pad, top - pad, width, width, step), depth: undefined }
-      : paintTile(left - pad, top - pad, width, width, step, levels)
-    let mask = masks.get(width)
+      : paintTile(left - pad, top - pad, width, width, sample, levels)
+    const canvas = step < 1 ? closeGround(painted, left, top, 1 / step) : painted
+    let mask = masks.get(canvas.width)
     if (!mask) {
-      mask = tileMask(width)
-      masks.set(width, mask)
+      mask = tileMask(canvas.width)
+      masks.set(canvas.width, mask)
     }
-    const ctx = painted.getContext('2d')!
+    const ctx = canvas.getContext('2d')!
     ctx.globalCompositeOperation = 'destination-in'
     ctx.drawImage(mask, 0, 0)
     // Send only the structures from the district that supplied this tile's paths and moat.
@@ -299,7 +303,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       const { race, buildings, towers, fort } = level
       return [{ id, x, y, race, buildings, towers, fort }]
     })
-    return { canvas: painted, settlements, depth: depth && step <= districtStep ? packDepth(depth, top, resolution) : undefined }
+    return { canvas, settlements, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
   }
   return { tile, overview }
 }

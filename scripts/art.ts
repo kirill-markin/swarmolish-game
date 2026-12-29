@@ -28,14 +28,7 @@ export async function artwork({ race, order }: UnitCatalog) {
     ctx.drawImage(faces, figureColumn[art] * portraitSize, 0, portraitSize, portraitSize,
       i * portraitSize, 0, portraitSize, portraitSize)
   }
-  async function parts(name: string, width: number, height: number) {
-    const canvas = new OffscreenCanvas(width, height)
-    canvas.getContext('2d')!.drawImage(await strip(name, width, height), 0, 0)
-    return canvas
-  }
-  const walls = await parts('walls', 11 * 64, 3 * 64)
-  const foot = await parts('foot', 9 * 48, 6 * 48)
-  const specialists = await parts('specialists', 3 * 96, 4 * 96)
-  const elites = await parts('elites', 2 * 96, 5 * 96)
-  return { site, walls, units: { portraits, foot, specialists, elites } }
+  const walls = new OffscreenCanvas(11 * 64, 3 * 64)
+  walls.getContext('2d')!.drawImage(await strip('walls', walls.width, walls.height), 0, 0)
+  return { site, walls, portraits }
 }

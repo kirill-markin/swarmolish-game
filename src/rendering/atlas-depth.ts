@@ -79,10 +79,11 @@ function tileColumns(depth: Int16Array, step: number) {
   return result
 }
 
-// Turn the atlas depth outside the painted district into the same depth strips as the battle hills.
+export type DepthStrip = HillColumn & { width: number }
+
 export function approachDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>, size: number,
   x: number, y: number, frame: View, district: Pick<View, 'cx' | 'cy'>) {
-  const columns: HillColumn[] = []
+  const columns: DepthStrip[] = []
   const step = Math.max(1, tileStep(size))
   const west = x - frame.cx, north = y - frame.cy
   for (let top = Math.floor(north / size) * size; top < north + frame.h; top += size) {
@@ -93,7 +94,7 @@ export function approachDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>
         const dx = left + strip.x - x, dy = top - y
         const start = dy + strip.top, bottom = dy + strip.bottom
         if (Math.abs(dx) < district.cx - 64 && start > 64 - district.cy && bottom < district.cy - 64) continue
-        for (let i = 0; i < step; i++) columns.push({ x: dx + i, top: start, bottom, base: dy + strip.base })
+        columns.push({ x: dx, width: step, top: start, bottom, base: dy + strip.base })
       }
     }
   }

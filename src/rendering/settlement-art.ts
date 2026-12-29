@@ -84,5 +84,5 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap) {
       if (clip) ctx.restore()
     }
   }
-  return { canvas, left, base: top + canvas.height, draw }
+  return { canvas, draw }
 }

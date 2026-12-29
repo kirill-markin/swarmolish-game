@@ -6,9 +6,8 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import { worldHeight, worldWidth } from './generation/world-grid.ts'
-import { atlasWindow, battleView, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, playScale, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
-import { atlasTileLevel, districtStep } from './rendering/atlas-tiles.ts'
 import { marker } from './rendering/atlas-settlements.ts'
 import { campaignRoutes } from './rendering/campaign.ts'
 import { settlementArt } from './rendering/settlement-art.ts'
@@ -148,26 +147,6 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     buildings.set(id, art)
     art.canvas.hidden = !field.hidden && live.has(id)
     field.before(art.canvas)
-    const pin = buttons.get(id)
-    if (pin) updatePin(pin, art)
-  }
-
-  function updatePin(pin: HTMLButtonElement, { canvas, base, left }: ReturnType<typeof settlementArt>) {
-    pin.classList.add('built')
-    pin.style.setProperty('--base', base + 'px')
-    pin.style.setProperty('--left', left + 'px')
-    pin.style.setProperty('--width', canvas.width + 'px')
-    pin.style.setProperty('--height', canvas.height + 'px')
-  }
-
-  // Move the canvases in blocks, leaving at least one block beyond the viewport.
-  function battleWindow(site: Location): View {
-    const screen = districtView(site, view, innerWidth, innerHeight)
-    const snap = (n: number) => Math.floor(n / 128) * 128
-    const w = Math.min(4096, snap(screen.w) + 384), h = Math.min(3072, snap(screen.h) + 384)
-
-    return { w, h, cx: w / 2 + snap(screen.cx - screen.w / 2),
-      cy: h / 2 + snap(screen.cy - screen.h / 2) }
   }
 
   let inReach = false
@@ -200,15 +179,12 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     plane.classList.toggle('overview', zoom < .16)
     plane.classList.toggle('regional', zoom < .075)
     const previous = detailed
-    detailed = 2 ** atlasTileLevel(zoom) <= districtStep
-    const playing = zoom >= playScale(innerWidth, innerHeight)
-    const close = zoom >= .38
-    campaign.classList.toggle('drawing', playing)
-    field.hidden = !close
-    strays.move(playing)
+    detailed = atDrawingScale(zoom)
+    campaign.classList.toggle('drawing', detailed)
+    field.hidden = !detailed
+    strays.move(detailed)
     summary.hidden = true
-    plane.classList.toggle('close', close)
-    roads.toggleAttribute('hidden', close)
+    roads.toggleAttribute('hidden', detailed)
     const viewport = atlasWindow(view, frame())
     const { left, top, right, bottom } = viewport
     const pad = detailed ? 760 : 24 / zoom
@@ -219,7 +195,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     let territoryInFocus = false
     for (const site of world?.plan.sites ?? [last]) {
       const row = site.y * projection
-      if (close) {
+      if (detailed) {
         const d = (x - site.x) ** 2 + ((y - row) / projection) ** 2
         const inRange = inBattleReach(site, viewport)
         if (inRange) sites.push(site)
@@ -233,41 +209,37 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       if ((owned.size ? owned.has(site.id) : site.id === capital.id) &&
         Math.abs(site.x - x) * zoom <= innerWidth * .4 && Math.abs(row - y) * zoom <= innerHeight * .4) territoryInFocus = true
       visible.add(site.id)
-      if (!buttons.has(site.id)) {
+      if (!detailed && !buttons.has(site.id)) {
         const pin = spot(site)
         buttons.set(site.id, pin)
-        const art = buildings.get(site.id)
-        if (art) updatePin(pin, art)
         settlements.append(pin)
       }
-      buttons.get(site.id)!.hidden = close
       if (detailed && !buildings.has(site.id)) {
         const district = tiles.districts.get(site.id)
         if (district) detail(district)
       }
     }
     for (const [id, pin] of buttons) {
-      if (visible.has(id)) continue
+      if (!detailed && visible.has(id)) continue
       pin.remove()
       buttons.delete(id)
     }
     for (const [id, art] of buildings) {
       if (detailed && visible.has(id)) {
-        art.canvas.hidden = close && live.has(id)
+        art.canvas.hidden = live.has(id)
         continue
       }
-      buttons.get(id)?.classList.remove('built')
       art.canvas.remove()
       buildings.delete(id)
     }
-    home.classList.toggle('kingdom-away', !playing || !territoryInFocus)
+    home.classList.toggle('kingdom-away', !detailed || !territoryInFocus)
     inReach = !!selected
     if (selected) {
       const index = sites.indexOf(selected)
       sites[index] = sites[0]
       sites[0] = selected
     }
-    move(selected, playing, sites)
+    move(selected, detailed, sites)
     clearTimeout(refine)
     if (previous !== detailed || !painting || performance.now() - requestedAt >= 120) paint()
     else refine = window.setTimeout(paint, 64)
@@ -300,7 +272,8 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
         center: () => ({ x: view.x, y: view.y / projection }),
       })
     },
-    updateKingdom, strays, projectBattle, battleWindow, createBattlefield, inspectLayers,
+    updateKingdom, strays, projectBattle, createBattlefield, inspectLayers,
+    battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
     showBattles(id: number, neighbors: readonly { id: number }[] | undefined) {
       if (live.size === 1 + (neighbors?.length ?? 0) && live.has(id) && neighbors?.every(d => live.has(d.id))) return
       live.clear()
@@ -319,7 +292,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
       camera.setControls(next)
       settlements.inert = confined || !next.pan || !next.zoom
       if (changed && !campaign.hidden) draw(view)
-      if (!next.zoom && active && view.zoom < playScale(innerWidth, innerHeight)) camera.jump(focus(active))
+      if (!next.zoom && active && !detailed) camera.jump(focus(active))
     },
     get zoomProgress() { return zoomOutProgress(view.zoom, limits()) },
     get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach || strays.troops.length > 0) },

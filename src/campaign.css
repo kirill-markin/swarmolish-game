@@ -139,7 +139,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 }
 #lands { position: absolute; isolation: isolate; }
 #lands canvas, #plane > svg { position: absolute; pointer-events: none; }
-#lands .atlas-sketch, #lands .atlas-regional, #plane:not(.close) .world-buildings { image-rendering: auto; }
+#lands .atlas-sketch, #lands .atlas-regional { image-rendering: auto; }
 #lands .atlas-sketch.overview { z-index: 1; }
 #lands > div { position: absolute; opacity: 0; }
 #lands > div.ready { opacity: 1; }
@@ -195,17 +195,6 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   box-shadow: 0 0 0 1px #21162b, 0 2px #27192875;
   border-radius: 2px;
 }
-#settlements .location.built canvas, .close #settlements .location.built { display: none; }
-.location.built::after {
-  content: '';
-  position: absolute;
-  left: calc(22px + var(--left) / var(--pin));
-  top: calc(22px + (var(--base) - var(--height)) / var(--pin));
-  width: calc(var(--width) / var(--pin));
-  height: calc(var(--height) / var(--pin));
-}
-.location.built.reachable::before { top: calc(12px + (var(--base) - var(--height)) / var(--pin)); }
-.location.built > span { top: calc(24px + var(--base) / var(--pin)); }
 .location strong {
   font-weight: normal;
   min-width: 12px;
@@ -319,7 +308,6 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   #battle-layer #ground { transition: opacity .22s ease-in-out; }
 }
-#settlements .location[hidden] { display: none; }
 
 #atlas #game { position: absolute; inset: 0; }
 #atlas.dragging #game { cursor: grabbing; }

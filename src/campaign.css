@@ -35,9 +35,8 @@ body:has(#campaign:not([hidden])) #save-status {
   top: auto;
   bottom: calc(var(--bar-bottom) + var(--rows) + 54px);
 }
-.kingdom { height: auto; text-align: left; gap: 12px; padding: 8px 16px; margin-right: auto; }
+.kingdom { gap: 12px; padding: 0 16px; margin-right: auto; }
 .kingdom svg { width: 1.4em; }
-#territory { color: #79ffca; margin-top: 3px; min-height: 1lh; }
 #upgrades { padding: 0 14px; gap: 9px; }
 #upgrades svg { width: 1em; }
 #points {
@@ -48,7 +47,7 @@ body:has(#campaign:not([hidden])) #save-status {
   color: #322335;
 }
 @media (max-width: 850px) {
-  .kingdom { gap: 6px; padding: 6px 9px; }
+  .kingdom { gap: 6px; padding: 0 9px; }
   #upgrades { gap: 6px; padding: 0 8px; }
 }
 
@@ -84,7 +83,7 @@ body:has(#campaign.drawing) :is(#hint, #brushes, #cursor) { z-index: 3; }
 body:has(#campaign.drawing) #hint { pointer-events: none; }
 
 @media (max-width: 700px), (max-height: 480px) {
-  header .kingdom { width: var(--gear-size); height: var(--gear-size); flex: none; }
+  header .kingdom { width: var(--gear-size); flex: none; }
   .kingdom span, #upgrades svg { display: none; }
 }
 

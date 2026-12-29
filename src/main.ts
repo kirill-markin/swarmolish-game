@@ -10,6 +10,7 @@ import type { bindGameMenu } from './game-menu.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { bindNotifications, bindSaveIndicator } from './notifications.ts'
 import { drawHint, eraserHint, onboardingHint, type Hint } from './battle-objectives.ts'
+import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import type { HandbookSubject } from './handbook.ts'
 import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
 import { lessonPhase, onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
@@ -1081,7 +1082,11 @@ function placeOverlays() {
 const overlays = new MutationObserver(placeOverlays)
 for (const dialog of document.querySelectorAll('dialog')) overlays.observe(dialog, { attributeFilter: ['open'] })
 placeOverlays()
-if (!('closedBy' in HTMLDialogElement.prototype)) void import('./dialog-dismiss.ts')
+// Native light dismissal can close the handbook on the right-button release that opened it.
+bindBackdropDismiss(handbook)
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) bindBackdropDismiss(dialog)
+}
 document.querySelector('#open-army')!.addEventListener('click', syncBattlePause)
 upgrades.addEventListener('click', () => void train().catch(report))
 

@@ -4,7 +4,7 @@ import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import { gridIndex, gridPoint, worldStep } from '../generation/world-grid.ts'
 import type { Race } from '../content/races.ts'
-import { idlePace, idleRadius, idleWalk } from '../simulation/idle.ts'
+import { idleRadius, idleStep, nextActivity, restPose, type Activity, type Rest } from '../simulation/idle.ts'
 import { createStroke } from '../simulation/stroke.ts'
 import { eraserRadius, stepMs, vanishTicks, type Brush, type Point, type Tool } from '../world.ts'
 import { direction } from './troop.ts'
@@ -12,12 +12,12 @@ import { direction } from './troop.ts'
 export type OpenCountry = {
   origin: Point
   race: Race
-  troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'id' | 'stopped' | 'erased' | 'slot' | 'facing' | 'phase'>[]
+  troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'id' | 'rest' | 'erased' | 'slot' | 'facing' | 'phase'>[]
 }
 
 type Stray = Point & {
   slot: UnitSlot, radius: number, born: number, erased?: number
-  id: number, stopped: number, home: Point, neighbors: Set<Stray>, room: boolean, facing: number, phase: number
+  id: number, activity?: Activity, rest?: Rest, home: Point, neighbors: Set<Stray>, room: boolean, facing: number, phase: number
 }
 
 // Open country has no combat grid. Store only accepted placements in absolute world coordinates.
@@ -27,7 +27,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let race: Race
   let tool: Tool | undefined
   const troops: Stray[] = []
-  let nextId = 0, lastWalk = 0
+  let nextId = 0, lastWalk = 0, tick = 0
   let generation = 0
   let pending: (() => void)[] = []
   function summon(slot: UnitSlot, ticks: number) {
@@ -55,7 +55,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         const born = performance.now()
         for (const troop of overlaps) troop.erased = born
         const troop: Stray = { ...point, born, radius, slot, id: ++nextId, home: point, neighbors: new Set(),
-          room: false, stopped: born, facing: 3, phase: -1 }
+          room: false, facing: 3, phase: -1 }
         // Only neighbors whose walking circles overlap can ever meet.
         for (const other of troops) {
           if (other.erased !== undefined || Math.hypot(point.x - other.home.x, point.y - other.home.y) >
@@ -88,17 +88,22 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   function wander(time: number) {
     if (time - lastWalk < stepMs) return
-    lastWalk = time
+    lastWalk = time - (time - lastWalk) % stepMs
+    tick++
     for (const troop of troops) {
-      if (!troop.room || troop.erased !== undefined) continue
+      if (troop.erased !== undefined) continue
       const phase = troop.phase
-      if (phase >= 0) troop.stopped = time
       troop.phase = -1
-      const goal = idleWalk(troop.home, troop.id, Math.floor((time - troop.born) / stepMs))
-      const dx = goal.x - troop.x, dy = goal.y - troop.y
-      const distance = Math.hypot(dx, dy)
-      if (distance < 1) continue
-      const x = troop.x + dx * idlePace / distance, y = troop.y + dy * idlePace / distance
+      let activity = troop.activity
+      if (!activity || tick >= activity.until) {
+        activity = troop.activity = nextActivity(troop.home, troop, troop.id, tick, activity, 'troop')
+      }
+      troop.rest = restPose(activity, tick)
+      const goal = activity.walk
+      if (!troop.room || !goal || tick < activity.start) continue
+      const step = idleStep(troop.x, troop.y, goal)
+      if (!step) continue
+      const { x, y } = step
       let blocked = false
       for (const other of troop.neighbors) {
         if (other.erased === undefined && (x - other.x) ** 2 + (y - other.y) ** 2 < (troop.radius + other.radius) ** 2) {
@@ -106,11 +111,14 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
           break
         }
       }
-      if (blocked) continue
+      if (blocked) {
+        activity.walk = undefined
+        continue
+      }
+      troop.facing = direction(Math.atan2(y - troop.y, x - troop.x))
       troop.x = x
       troop.y = y
-      troop.facing = direction(Math.atan2(dy, dx))
-      troop.phase = advanceRun(phase, idlePace, unitFor(race, troop.slot).runPhasePerUnit)
+      troop.phase = advanceRun(phase, step.length, unitFor(race, troop.slot).runPhasePerUnit)
     }
   }
 

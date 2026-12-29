@@ -8,7 +8,7 @@ import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, tur
 import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
 import { battleSupportingTower } from './defense-support.ts'
-import { idleStep, idleWalk, postTicks } from './idle.ts'
+import { idleRadius, idleStep, nextActivity, postWalk, restPose, type Activity, type Walk } from './idle.ts'
 import { canAttack } from '../content/battle-rules.ts'
 import { allyNotice, combatRole, front, quickWindup, role, screens } from './tactics.ts'
 
@@ -31,6 +31,10 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const backing = new Uint8Array(guards.length)
   const mixedPowers = new Map<number, PowerCycle>()
   const patrolEnds = new Uint8Array(guards.length)
+  const activities: (Activity | undefined)[] = guards.map(() => undefined)
+  const gate = level.fort?.moat && level.fort.gate
+  const sentries = level.guards.map((home, k) =>
+    !!gate && Math.hypot(home.x - gate.x, home.y - gate.y) <= settlement[k].behavior.aggro)
   const restUntil = new Int32Array(guards.length)
   const marchFacing = new Float64Array(guards.length).fill(NaN)
   const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
@@ -92,6 +96,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       if (!clearOfEnemies(door.x, door.y, size, g) || grid.blocker(units, door.x, door.y, -1, size) >= 0) continue
       // The horde holds a reference to this slot in its list of objectives.
       Object.assign(g, guardState(home, tick), door)
+      activities[index] = undefined
+      delete g.rest
       restUntil[index] = 0
       marchFacing[index] = NaN
       delete g.airborne
@@ -151,7 +157,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     })
   }
 
-  return { guards, locked, backing, landings, mixedPowers, patrolEnds, restUntil, marchFacing, maxRecoveryBonus, enterClearing, deploy, fallen, training, screenGuard, snapshot }
+  return { guards, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, restUntil, marchFacing, maxRecoveryBonus, enterClearing, deploy, fallen, training, screenGuard, snapshot }
 }
 
 export type AllyFilter = (x: number, y: number, size: number, hurt: boolean) => boolean
@@ -185,7 +191,7 @@ export type GuardActions = {
 
 export function advanceGuards(
   level: BattleInput, hp: readonly number[], state: ReturnType<typeof createGuards>, specs: readonly SettlementUnit[],
-  units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number,
+  units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number, attackers: number,
 ): void {
   const { guards, locked, backing, landings, mixedPowers, patrolEnds, maxRecoveryBonus } = state
   const { ground, clear, land, airborne, priority, paceFor, cue, visible, track, handle, troopRadius, healingBudget, point, size, wounded, approach, reachable, pace, flightLanding, dryLanding, apply } = actions
@@ -359,6 +365,7 @@ export function advanceGuards(
   for (let k = 0; k < guards.length; k++) {
     const g = guards[k]
     if (!g.hp) continue
+    g.rest = undefined
     if (g.attackTick >= 0) state.marchFacing[k] = NaN
     const home = level.guards[k]
     const legacy = !('id' in home.creature)
@@ -373,7 +380,10 @@ export function advanceGuards(
     const top = Math.max(edge, (appearance.height + 16 - keepOverhang) / projection) - level.height / 2
     const bottom = level.height / 2 - edge
     const post = { home, leash: behavior.leash, right, top, bottom }
-    if (mixed && advanceMixed(k, mixed, post)) continue
+    if (mixed && advanceMixed(k, mixed, post)) {
+      state.activities[k] = undefined
+      continue
+    }
     const power = powers[mixed?.index ?? 0]
     const airStrike = strikesInFlight(movement)
     const attacksInAir = airStrike && power.shape !== 'heal'
@@ -430,13 +440,27 @@ export function advanceGuards(
     g.idleTicks++
     const wandering = !goal && !home.patrol && !g.airborne
     if (wandering && tick < state.restUntil[k]) continue
-    const walk = wandering ? idleWalk(home, k + 1, tick, postTicks) : undefined
-    if (walk && Math.hypot(home.x - g.x, home.y - g.y) < 32 && visible(g, home.x, home.y)) {
-      const next = idleStep(g.x, g.y, walk, 0)
+    const distanceHome = wandering ? Math.hypot(home.x - g.x, home.y - g.y) : Infinity
+    const nearby = distanceHome < 32 && visible(g, home.x, home.y)
+    let walk: Walk | undefined
+    if (nearby && !attackers && !state.sentries[k] && distanceHome <= idleRadius + 1) {
+      let activity = state.activities[k]
+      if (!activity || tick >= activity.until) {
+        activity = state.activities[k] = nextActivity(home, g, k + 1, tick, activity, 'guard')
+      }
+      g.rest = restPose(activity, tick)
+      if (!activity.walk || tick < activity.start || (tick > activity.start && phase < 0)) continue
+      walk = activity.walk
+    } else {
+      state.activities[k] = undefined
+      if (wandering) walk = postWalk(home, k + 1, tick)
+    }
+    if (walk && nearby) {
+      const next = idleStep(g.x, g.y, walk)
       if (!next || !withinPost(post, g, next.x, next.y)
         || grid.blocker(units, next.x, next.y, -1, body.radius) >= 0
         || !clear(next.x, next.y, body.radius, g, 'ground')) {
-        state.restUntil[k] = walk.until
+        if (!state.activities[k]) state.restUntil[k] = walk.until
         continue
       }
       g.facing = Math.atan2(walk.y - g.y, walk.x - g.x)

@@ -138,6 +138,7 @@ export type GuardSnapshot = Readonly<Point & {
   hurtUntil?: number
   spawnedAt: number // Zero for initial guards and reserves before their first deployment.
   facing: number // Radians, as for infantry.
+  rest?: import('./simulation/idle.ts').Rest
   idleTicks: number
   runPhase: number // -1 at rest, otherwise a phase in [0, 12) along the walk cycle.
   // -1 outside a strike, otherwise 0 through ticks - 1 including recovery.
@@ -201,6 +202,7 @@ export type GameSnapshot = Snapshot & {
   awaitingRaid?: boolean
   inspectedTroop?: InspectedTroop
   wounded?: readonly { offset: number, fraction: number }[]
+  rests?: Uint8Array
   troopIds?: Int32Array // Battle-local identities in packed troop order.
   impacts: Readonly<ImpactCounts>
   castAt: Readonly<Partial<Record<Spell, number>>>

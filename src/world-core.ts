@@ -9,6 +9,9 @@ export const eraserRadius = 7.5 * radius
 export const troopSpacing = 2 * radius + 0.25
 export const projection = 0.72
 export const stride = 6
+export const rest = { stand: 0, sit: 1, lie: 2 } as const
+export type Rest = typeof rest[keyof typeof rest]
+
 // Four poses occupy three phase units each. Keep a pose for at least three
 // ticks even when roads, march upgrades and haste stack. Retreat runs in reverse.
 export function advanceRun(phase: number, distance: number, phasePerUnit: number): number {

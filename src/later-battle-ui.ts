@@ -1,7 +1,8 @@
 import type { DefensePreview } from './input/brush.ts'
 import { biomeFor } from './content/biomes.ts'
 import { grounds } from './content/ground.ts'
-import { moatGeometry, overlapsWater, protectedGround } from './fort.ts'
+import { protectedBrush } from './simulation/enclosures.ts'
+import { moatGeometry, overlapsWater } from './fort.ts'
 import { defenderUnit } from './content/creatures.ts'
 import { deployed, objectives } from './battle-counts.ts'
 import { battleHint } from './guidance.ts'
@@ -43,8 +44,9 @@ export function hoverChanged(current: GameSnapshot, previous: GameSnapshot | und
     current = next
     previous = prior
   }
-  return reserve !== undefined && (trainingBucket(current, reserve) !== trainingBucket(previous, reserve)
-    || deployed(current, reserve) !== deployed(previous, reserve))
+  return current.wallRevision !== previous?.wallRevision
+    || (reserve !== undefined && (trainingBucket(current, reserve) !== trainingBucket(previous, reserve)
+      || deployed(current, reserve) !== deployed(previous, reserve)))
 }
 
 export function previewDefenses(level: Level, current: GameSnapshot | undefined, x: number, y: number, size: number) {
@@ -52,9 +54,12 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
   const siteIndex = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteFootprint(p, siteSpec(level, i)).radius))
   if (siteIndex >= 0) {
     const building = siteSpec(level, siteIndex).name
-    const protectedSite = level.fort?.keep === siteIndex
+    const protectedSite = protectedBrush(level, current, x, y, size)
     const reserve = siteIndex < level.buildings.length ? -1 : level.guards.findIndex(home => home.reserveFor === siteIndex - level.buildings.length)
-    if (reserve < 0) return building + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
+    if (reserve < 0) {
+      const action = building + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
+      return protectedSite ? { action } : action
+    }
     const name = defenderUnit(level.guards[reserve].creature, level.race).name
     const bucket = trainingBucket(current, reserve)
     const count = deployed(current, reserve)
@@ -72,7 +77,7 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
     if (moat && overlapsWater(moat, x, y, size)) {
       return grounds[biomeFor(level.biome).landscape.liquid].brushHint ?? 'Draw on open ground'
     }
-    if (current?.hp[fort.keep] !== 0 && protectedGround(level, x, y, size)) return 'Draw outside'
   }
+  if (fort || level.cityWall) return { action: protectedBrush(level, current, x, y, size) ? 'Draw outside' : '' }
   return ''
 }

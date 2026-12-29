@@ -20,7 +20,7 @@ import { armyPicker, bindHotbar, eraserIcon } from './input/hotbar.ts'
 import { capitalSite, latestLayout, type Location } from './generation/campaign-base.ts'
 import { firstBattle, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
-import { bindBrush, type BrushPreview } from './input/brush.ts'
+import { bindBrush, brushAction, type BrushPreview } from './input/brush.ts'
 import { bindBattleAudio } from './battle-audio.ts'
 import { groundCenter, obstacleRow } from './rendering/landscape-layout.ts'
 import { holdGround, prepareGround } from './rendering/grounds.ts'
@@ -557,11 +557,11 @@ canvas.oncontextmenu = async event => {
   if (hit) openHandbook(hit.subject, hit.id)
 }
 
-let lastLocal: boolean | undefined
+let strokeArea: 'battle' | 'country' | 'blocked' | undefined
 function brushCommand(cmd: GameCommand) {
   if (cmd.type === 'select') return send(cmd)
   if (cmd.type === 'stop') {
-    lastLocal = undefined
+    strokeArea = undefined
     field?.cancel()
     map?.strays.stop()
     send(cmd)
@@ -570,14 +570,17 @@ function brushCommand(cmd: GameCommand) {
   if (cmd.type !== 'down' && cmd.type !== 'move' && cmd.type !== 'up') return
   const world = { x: cmd.x + site.x, y: cmd.y + site.y }
   const inside = controls.attack && (field?.connected ? !!field.nearest(world) : local(cmd) && nearby?.id === site.id && !owned.has(site.id))
-  if (cmd.type !== 'down' && lastLocal === undefined) return
-  const point = lastLocal !== inside && cmd.type === 'move' ? { ...cmd, type: 'down' as const } : cmd
-  if (lastLocal !== inside) {
-    if (!lastLocal) map?.strays.stop()
+  if (cmd.type !== 'down' && strokeArea === undefined) return
+  const area = inside ? 'battle'
+    : controls.attack && selected !== 'eraser' && local(cmd) && brushAction(preview(cmd)) ? 'blocked' : 'country'
+  const point = strokeArea !== area && cmd.type === 'move' ? { ...cmd, type: 'down' as const } : cmd
+  if (strokeArea !== area) {
+    if (strokeArea !== 'battle') map?.strays.stop()
     else if (field?.connected) field.endStroke()
     else send({ type: 'stop' })
   }
-  lastLocal = cmd.type === 'up' ? undefined : inside
+  strokeArea = cmd.type === 'up' ? undefined : area
+  if (area === 'blocked') return
   if (inside || selected === 'eraser') {
     if (!field?.connected && point.type === 'down' && inside && selected !== 'eraser') {
       if (checkpointSite?.id !== site.id) checkpoint(site, level)
@@ -590,7 +593,6 @@ function brushCommand(cmd: GameCommand) {
     else send(point)
   }
   if (!inside || selected === 'eraser') {
-    if (controls.attack && selected !== 'eraser' && local(point) && preview(point)) return
     const erased = map?.strays.sample({ type: point.type, ...world }, selected)
     if (erased) countErased(erased)
   }
@@ -1209,7 +1211,7 @@ function openWorld() {
   startGround()
   void mapScreen().then(atlas => {
     if (!campaign.hidden) return
-    if (lastLocal !== undefined) {
+    if (strokeArea !== undefined) {
       requestAnimationFrame(openWorld)
       return
     }

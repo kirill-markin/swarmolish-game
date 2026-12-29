@@ -5,6 +5,10 @@ import type { GameCommand } from '../simulation/worker-protocol.ts'
 export type DefensePreview = { action: string, reserve?: number, district?: number }
 export type BrushPreview = string | DefensePreview
 
+export function brushAction(hint: BrushPreview) {
+  return typeof hint === 'string' ? hint : hint.action
+}
+
 export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: () => View, preview: (p: Point) => BrushPreview, footprint: () => number, send: (cmd: GameCommand) => void, onLine: () => void) {
   const cursor = document.querySelector<HTMLElement>('#cursor')!
   let active: number | null = null
@@ -25,7 +29,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   function refresh() {
     if (tool === undefined || !hovered) return
     const next = preview(hovered)
-    const action = typeof next === 'string' ? next : next.action
+    const action = brushAction(next)
     defense = typeof next === 'string' ? undefined : next
     if (cursor.dataset.action !== action) cursor.dataset.action = action
     const size = 2 * (action === 'Erase' ? eraserRadius : footprint()) * innerWidth / getView().w
@@ -43,8 +47,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   }
   // Measure from the first open ground so blocked strokes and small shakes do not count as a line.
   function measure(p: Point) {
-    const hint = preview(p)
-    if (typeof hint === 'string' ? hint : hint.action) return
+    if (brushAction(preview(p))) return
     start ??= p
     if (Math.hypot(p.x - start.x, p.y - start.y) >= lineLength) onLine()
   }

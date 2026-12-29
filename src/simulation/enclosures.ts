@@ -1,0 +1,235 @@
+import { cityGeometry, citySections, crossesCityWall, insideCity } from '../city-wall.ts'
+import { crossesWall, crossesWater, fortGeometry, fortPoint, fortRadius, initialFortOverlap, moatGeometry, overlaps, protectedGround, wallTargetPoint, type Wall } from '../fort.ts'
+import type { GameSnapshot, GuardSnapshot, Level, Point } from '../world.ts'
+import type { createGrid } from './grid.ts'
+import type { BattleInput } from './battle-input.ts'
+
+type Geometry = ReturnType<typeof fortGeometry>
+type Ring = 'city' | 'keep'
+export type Section = Wall & { ring: Ring, geometry: Geometry, gate: boolean, maxHp: number, post: boolean }
+type Bodies = { grid: ReturnType<typeof createGrid>, units: Float32Array, guards: readonly GuardSnapshot[], radius: (i: number) => number }
+type Neighbor = Point & { barriers: Barriers }
+export type Barriers = ReturnType<typeof createBarriers>
+
+function keepGate(level: Level): Wall {
+  const fort = level.fort!
+  const center = level.buildings[fort.keep]
+  const p = fortPoint(center, fort.gate.x, fort.gate.y, fortGeometry(fort))
+  return { ...fort.gate, vertical: Math.abs(p.x - center.x) > Math.abs(p.y - center.y) }
+}
+
+function inside(level: Level, ring: Ring, x: number, y: number, size: number) {
+  if (ring === 'keep') return protectedGround(level, x, y, size)
+  // Include the thickness and any footprint straddling an open threshold.
+  return insideCity(level.cityWall!, x, y, -size - cityGeometry.thickness / fortRadius(cityGeometry, 1))
+}
+
+export function protectedBrush(level: Level, frame: GameSnapshot | undefined, x: number, y: number, size: number) {
+  const { fort, cityWall } = level
+  if (fort && frame?.hp[fort.keep] !== 0 && inside(level, 'keep', x, y, size)) {
+    if (!frame?.keepGate?.breached) return true
+    const geometry = fortGeometry(fort)
+    if (fort.walls.some((w, i) => frame.wallHp[i] && overlaps(w, x, y, size, geometry))
+      || (frame.keepGate.hp && !frame.keepGate.open && overlaps(keepGate(level), x, y, size, geometry))) return true
+  }
+  if (cityWall && inside(level, 'city', x, y, size)) {
+    const city = frame?.cityWall
+    if (!city?.breached) return true
+    if (insideCity(cityWall, x, y, size)) return false
+    return citySections(cityWall).some((w, i) => city.hp[i] && !city.open[i] && overlaps(w, x, y, size, cityGeometry))
+  }
+  return false
+}
+
+export function createBarriers(level: BattleInput, invalidate: () => void, bodies: () => Bodies) {
+  const { cityWall, fort } = level
+  const keep = fort && level.buildings[fort.keep]
+  const moat = fort && moatGeometry(fort, keep!)
+  const sections: Section[] = []
+  if (fort) {
+    const geometry = fortGeometry(fort)
+    for (const w of fort.walls) sections.push({ ...w, geometry, ring: 'keep', gate: false, maxHp: fort.maxHp, post: true })
+    sections.push({ ...keepGate(level), geometry, ring: 'keep', gate: true, maxHp: Math.min(fort.maxHp / 2, Math.ceil(fort.maxHp / 3)), post: false })
+    if (moat) {
+      for (const [i, home] of level.guards.entries()) {
+        if (initialFortOverlap(fort, moat, home, home.creature.body.radius)) {
+          throw new RangeError(`Guard ${i} at (${home.x}, ${home.y}) overlaps the fort or moat`)
+        }
+      }
+    }
+  }
+  const keepCount = sections.length
+  if (cityWall) {
+    for (const wall of citySections(cityWall)) sections.push({ ...wall, geometry: cityGeometry, ring: 'city', gate: !!wall.gate })
+  }
+  const hp = sections.map(w => w.maxHp)
+  const open = sections.map(w => w.gate)
+  const gates = sections.flatMap((w, i) => w.gate ? [i] : [])
+  const breached = { city: false, keep: false }
+  const targets = sections.map(w => ({ wall: w.gate ? { resistance: 'wood' as const, ignition: null }
+    : w.ring === 'city' ? level.cityMaterial! : level.rampart!.material }))
+  let revision = 0
+  let neighbors: Neighbor[] = []
+
+  function changed() {
+    revision++
+    invalidate()
+    for (const { barriers } of neighbors) barriers.invalidate()
+  }
+
+  function connect(next: Neighbor[]) {
+    if (next.length === neighbors.length && next.every((n, i) => n.barriers === neighbors[i].barriers
+      && n.x === neighbors[i].x && n.y === neighbors[i].y)) return
+    neighbors = next
+    invalidate()
+  }
+
+  const nearby = segmentIndex(sections)
+  function solid(i: number) {
+    return hp[i] > 0 && !open[i]
+  }
+
+  function intersects(start: Point, end: Point, size: number) {
+    // A projected half-module plus the wall thickness fits in 24 world units.
+    return nearby(start, end, 24 + 2 * size, i => {
+      if (!solid(i)) return false
+      const wall = sections[i]
+      return wall.ring === 'city' ? crossesCityWall([wall], start, end, size)
+        : crossesWall(wall, start, end, Math.max(size, 1e-8), wall.geometry)
+    })
+  }
+
+  function threatened(x: number, y: number, range: number, ranges: readonly number[]) {
+    const point = { x, y }
+    return nearby(point, point, range, i => {
+      const wall = sections[i]
+      return hp[i] > 0 && (x - wall.x) ** 2 + (y - wall.y) ** 2 <= ranges[i] ** 2
+    })
+  }
+
+  function clearPath(x: number, y: number, goal: Point, size: number): boolean {
+    if (size && moat && crossesWater(moat, x, y, goal.x, goal.y, size)) return false
+    if (intersects({ x, y }, goal, size)) return false
+    for (const other of neighbors) {
+      if (other.barriers.intersects({ x: x - other.x, y: y - other.y }, { x: goal.x - other.x, y: goal.y - other.y }, size)) return false
+    }
+    return true
+  }
+
+  function blocked(x: number, y: number, size: number) {
+    return !clearPath(x, y, { x, y }, size)
+  }
+
+  function localProtection(x: number, y: number, size: number): boolean {
+    return !!((fort && !breached.keep && inside(level, 'keep', x, y, size))
+      || (cityWall && !breached.city && inside(level, 'city', x, y, size)))
+  }
+
+  function protectedArea(x: number, y: number, size: number) {
+    return localProtection(x, y, size) || neighbors.some(n => n.barriers.localProtection(x - n.x, y - n.y, size))
+  }
+
+  function occupied(wall: Wall, geometry: Geometry) {
+    const { grid, units, guards, radius } = bodies()
+    for (const i of grid.within(units, wall.x, wall.y, 48, 'body')) {
+      if (!grid.inAir(i) && overlaps(wall, units[i], units[i + 1], radius(i), geometry)) return true
+    }
+    return guards.some((g, i) => g.hp && !g.airborne && overlaps(wall, g.x, g.y, level.guards[i].creature.body.radius, geometry))
+  }
+
+  // A body already on the threshold may finish crossing. Retry until its entire footprint clears.
+  function updateGates(wartime: boolean) {
+    let moved = false
+    for (const i of gates) {
+      if (!hp[i] || open[i] === !wartime) continue
+      const w = sections[i]
+      if (wartime && (occupied(w, w.geometry) || neighbors.some(n =>
+        n.barriers.occupied({ ...w, x: w.x - n.x, y: w.y - n.y }, w.geometry)))) continue
+      open[i] = !wartime
+      moved = true
+    }
+    if (moved) changed()
+  }
+
+  function damage(index: number, amount: number, abilities: BattleInput['abilities'], onSapped: (wall: Point, life: number) => void) {
+    hp[index] = Math.max(0, hp[index] - amount)
+    if (hp[index]) return
+    const wall = sections[index]
+    breached[wall.ring] = true
+    if (abilities?.has('sappers')) {
+      const { geometry, vertical } = wall
+      sections.forEach((neighbor, i) => {
+        if (!hp[i] || neighbor.ring !== wall.ring || vertical !== neighbor.vertical) return
+        const local = fortPoint(wall, neighbor.x, neighbor.y, geometry)
+        const dx = Math.abs(local.x - wall.x), dy = Math.abs(local.y - wall.y)
+        if ((vertical ? dx : dy) < 1e-6 && Math.abs(dx + dy - geometry.span) < 1e-6) {
+          onSapped(neighbor, hp[i])
+          hp[i] = 0
+          open[i] = false
+        }
+      })
+    }
+    changed()
+  }
+
+  function collapse(ring?: Ring) {
+    for (const [i, w] of sections.entries()) {
+      if (ring && w.ring !== ring) continue
+      hp[i] = 0
+      open[i] = false
+      breached[w.ring] = true
+    }
+    changed()
+  }
+
+  function snapshot() {
+    const gate = keepCount - 1
+    return { wallHp: fort ? hp.slice(0, gate) : [], wallRevision: revision,
+      keepGate: fort && { hp: hp[gate], maxHp: sections[gate].maxHp, open: open[gate], breached: breached.keep },
+      cityWall: cityWall && { hp: hp.slice(keepCount), open: open.slice(keepCount), breached: breached.city } }
+  }
+
+  function aim(index: number, x: number, y: number) {
+    const wall = sections[index]
+    return wallTargetPoint(wall, x, y, wall.geometry)
+  }
+
+  return { sections, targets, hp, gates, breached, updateGates, snapshot, solid, damage, collapse, aim, protectedArea,
+    blocked, clearPath, intersects, connect, occupied, invalidate, localProtection, threatened, get connected() { return neighbors.length > 0 } }
+}
+
+// Index static centers once. Walk long segments in bin-sized steps so diagonal
+// queries visit a narrow band rather than every site in the bounding rectangle.
+export function segmentIndex(points: readonly Point[]) {
+  const bins = new Map<number, number[]>()
+  const cell = (n: number) => Math.floor(n / 64)
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const [i, { x, y }] of points.entries()) {
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x)
+    maxY = Math.max(maxY, y)
+    const key = cell(x) + cell(y) * 65536
+    const bucket = bins.get(key)
+    if (bucket) bucket.push(i)
+    else bins.set(key, [i])
+  }
+  return (start: Point, end: Point, margin: number, test: (i: number) => boolean) => {
+    if (Math.max(start.x, end.x) < minX - margin || Math.min(start.x, end.x) > maxX + margin
+      || Math.max(start.y, end.y) < minY - margin || Math.min(start.y, end.y) > maxY + margin) return false
+    const dx = end.x - start.x, dy = end.y - start.y
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 64))
+    for (let k = 0; k < steps; k++) {
+      const x = start.x + dx * k / steps, y = start.y + dy * k / steps
+      const left = cell(x + Math.min(0, dx / steps) - margin), right = cell(x + Math.max(0, dx / steps) + margin)
+      const top = cell(y + Math.min(0, dy / steps) - margin), bottom = cell(y + Math.max(0, dy / steps) + margin)
+      for (let row = top; row <= bottom; row++) {
+        for (let col = left; col <= right; col++) {
+          const bucket = bins.get(col + row * 65536)
+          if (bucket?.some(test)) return true
+        }
+      }
+    }
+    return false
+  }
+}

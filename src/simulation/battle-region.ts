@@ -99,7 +99,9 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
 
   function update({ sites, add, sessionId }: Region) {
     for (const { id, battle } of active) {
-      if (!sites.some(site => site.id === id) && (!battle.touched || (battle.cleared && !battle.count))) encounters.delete(id)
+      if (sites.some(site => site.id === id)) continue
+      battle.barriers?.connect([])
+      if (!battle.touched || (battle.cleared && !battle.count)) encounters.delete(id)
     }
     for (const entry of add) {
       const { id, level, captured } = entry
@@ -122,6 +124,15 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     }
     if (add.length) expanded = true
     active = sites.map(site => ({ ...site, battle: encounters.get(site.id)! }))
+    for (const district of active) {
+      const own = district.battle.barriers
+      if (!own) continue
+      own.connect(active.flatMap(other => {
+        const barriers = other.battle.barriers
+        if (!barriers || other === district || (!own.sections.length && !barriers.sections.length)) return []
+        return [{ barriers, x: other.x - district.x, y: other.y - district.y }]
+      }))
+    }
     if (tool !== undefined) select(tool)
     return active[0]?.battle
   }

@@ -19,7 +19,7 @@ import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { citySections, crossesCityWall } from '../src/city-wall.ts'
-import { fortGeometry, initialFortOverlap, moatGeometry, crossesWater } from '../src/fort.ts'
+import { fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
@@ -414,12 +414,25 @@ test('a moated campaign keep is within attack reach from the bridge approach, an
   assert.equal(frame.count, 1)
   const inReach = () => frame.data.some((x, i) =>
     i % stride === 0 && Math.hypot(x - keep.x, frame.data[i + 1] - keep.y) <= reach)
-  for (let tick = 0; tick < 240 && !inReach(); tick++) {
-    if (tick % 3 === 0) battle.spawn(spawn)
+  const geometry = fortGeometry(fort)
+  assert.equal(frame.keepGate.open, false)
+  assert.ok(frame.keepGate.hp > 0 && frame.keepGate.hp < fort.maxHp)
+  for (let tick = 0; tick < 1200 && !inReach(); tick++) {
+    if (tick % 3 === 0) {
+      for (const lane of [0, -1, 1, -2, 2]) battle.spawn({ ...spawn, x: spawn.x + lane * (body.radius * 2 + 1) })
+    }
+    const closed = frame.keepGate.hp > 0
     step()
+    if (closed) {
+      for (let i = 0; i < frame.data.length; i += stride) {
+        const p = fortPoint(keep, frame.data[i], frame.data[i + 1], geometry)
+        assert.ok(Math.max(Math.abs(p.x - keep.x), Math.abs(p.y - keep.y)) >= geometry.extent, 'Entry before gate destruction')
+      }
+    }
   }
+  assert.equal(frame.keepGate.hp, 0)
   assert.ok(inReach(), 'An engineer must reach the keep from outside the moat')
-  assert.ok(frame.wallHp.every(hp => hp > 0), 'The route must work before a breach')
+  assert.ok(frame.wallHp.every(hp => hp === fort.maxHp), 'The bridge leads through the gate, away from adjacent walls')
 })
 
 test('groves retain their roots across zooms and block dense interiors while leaving gaps on the fringe', () => {

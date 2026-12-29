@@ -176,11 +176,6 @@ h2 { font-size: 56px; }
 @media (min-width: 701px) {
   body > #notification { max-width: min(460px, 100vw - 510px); }
 }
-@media (max-width: 700px) {
-  body:has(#campaign:not([hidden])) > #notification {
-    --notice-top: calc(var(--map-edge) + var(--gear-size) + 26px);
-  }
-}
 .save-status[data-state="error"] { color: #ffb1a4; }
 body:has(dialog[open]) > #save-status { display: none; }
 #save-status {
@@ -525,31 +520,10 @@ body:has(#army-picker[open]) #hint { visibility: hidden; }
 #handbook-status:empty, #handbook-entry:empty { display: none; }
 #handbook-entry { overflow: auto; overflow-wrap: anywhere; }
 
-body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #hint:not(.onboarding), #game) { display: none; }
 #hint.onboarding { z-index: 3; }
 body:has(#hint:not([hidden], .playing)) > #save-status { inset-block: calc(var(--map-edge) + var(--gear-size) + 60px) auto; }
-body:has(#campaign:not([hidden])) #hint.onboarding { max-width: calc(100vw - 140px); }
 #hint.onboarding:not(.lesson) #demo { display: none; }
-body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
 :is(#brush-slots, #army-list) [aria-disabled="true"] { opacity: .48; }
-:is(#home, #closer, #farther, #upgrades):disabled {
-  opacity: .48;
-  cursor: default;
-}
-@media (max-width: 500px) {
-  body:has(#campaign:not([hidden])) #hint.onboarding {
-    max-width: calc(100vw - 86px);
-    translate: -26px 0;
-    gap: 8px;
-    padding-inline: 8px;
-  }
-}
-@media (max-height: 480px) {
-  body:has(#campaign:not([hidden])) #hint.onboarding {
-    inset: auto auto calc(var(--bar-bottom) + var(--rows) + 52px) 50%;
-    transform: translateX(-50%);
-  }
-}
 @media (max-width: 1120px) {
   :is(#training, #handbook)[open] {
     inset-block: calc(var(--gear-size) + var(--map-edge) + 10px) auto;

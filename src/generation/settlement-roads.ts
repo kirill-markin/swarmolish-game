@@ -1,9 +1,8 @@
 import type { Level, Point } from '../world.ts'
 import { identity } from './campaign-base.ts'
 import { westernTrail } from './opening-level.ts'
+import { approachMargin } from './settlement-size.ts'
 import type { RoadPiece, RoadSurface } from './world-network.ts'
-
-export const approachMargin = 96
 
 // For recorded streets the clipping circle is recoverable from the saved crop.
 export function settlementEdge({ width }: Pick<Level, 'width'>) {

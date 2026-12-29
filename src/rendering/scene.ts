@@ -4,7 +4,7 @@ import { battleDensity } from './atlas-tiles.ts'
 import { closeArt } from './close-art.ts'
 import type { Magnifier } from './inspection.ts'
 import { preferences } from '../preferences.ts'
-import { wallTile } from './rampart.ts'
+import { wallSlope, wallTile } from './rampart.ts'
 import type { createDefenses } from './defenses.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { backgroundDepth, composeFrame, type DistrictFrame, type SceneFrame } from './frame.ts'
@@ -39,7 +39,7 @@ import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
 import { closeScale, fieldArt, fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
-import { deathTransform, eraseTransform, fallingElevation, shadowTransform, unitTransforms } from './unit-effects.ts'
+import { deathTransform, eraseTransform, fallingElevation, shadowTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
 
@@ -60,8 +60,6 @@ const depthMargin = 144
 const untinted = -1
 const exposed = 2
 const neutral = 3
-// Store the team in the remainder of the instance style so poses reuse the existing instance layout.
-const teamCount = 5
 const transforms = unitTransforms.map(components => `vec4(${components.map(value => value.toFixed(5)).join(',')})`).join(',')
 const vertex = `#version 300 es
 layout(location=0) in vec2 position;
@@ -659,7 +657,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       siteTargets[(used - siteStart) / 8] = index
       // A sloping base varies in depth across its width. Pack half its gradient in
       // the fractional part of the style, shared by the vertex shader and picking.
-      used = write(instances, used, x, y, u, v, w, h, depth ?? backgroundDepth, (slope ?? 0) * .75 * projection / 2)
+      used = write(instances, used, x, y, u, v, w, h, depth ?? backgroundDepth, (slope ?? 0) * wallSlope / 2)
     }
     defenses?.draw(crop, now, demolitionTime, reducedMotion.matches, cast,
       (i, x, y, u, v, w, h, depth, slope) => siteSprite(-1 - i, x, y, u, v, w, h, depth, slope))

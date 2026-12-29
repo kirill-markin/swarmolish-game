@@ -1,5 +1,5 @@
 import { inspectionFade, prepareZoom } from './atlas-tiles.ts'
-import type { Body, Sprite } from './inspection-sprites.ts'
+import type { Body, CloseSprite } from './inspection-sprites.ts'
 import { directions } from '../facing.ts'
 import type { Race } from '../content/races.ts'
 import { closeScale, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
@@ -49,10 +49,13 @@ export function closeUnit(race: Race, art: FieldArt, time: number) {
   return entry
 }
 
-export function closeSprite({ race, art, frame, direction, sprite }: Body): (Sprite & { weight: number }) | undefined {
+export function closeSprite({ race, art, frame, direction, sprite }: Body, refine?: (image: ImageBitmap) => number): CloseSprite | undefined {
   const entry = pages.find(item => item.race === race && item.art === art)
-  if (!entry?.image || !entry.weight) return
-  const { image, weight } = entry
+  if (!entry?.image) return
+  const { image } = entry
+  // Frozen canvases can blend a decoded page without waiting for a WebGL upload.
+  const weight = refine ? Math.max(entry.weight, refine(image)) : entry.weight
+  if (!weight) return
   const frames = layouts['../generated/' + race + '-' + art + '-close.json']
   const view = Math.round(direction * unitViews / directions) % unitViews
   const index = (frame * unitViews + view) * 6

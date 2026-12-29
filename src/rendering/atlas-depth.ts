@@ -19,14 +19,16 @@ export function packDepth(depth: Float32Array, top: number, resolution: number) 
   return packed
 }
 
-export type TerrainDepth = (x: number, y: number, w: number, h: number, feet: number) => Path2D | undefined
+export type TerrainDepth = (x: number, y: number, w: number, h: number, feet: number, slope?: number) => Path2D | undefined
 
 // Sample only tile interiors. Neighboring aprons contain the same pixels and would
 // cancel each other out in the even-odd clip. All coordinates are projected world pixels.
 export function terrainDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>, size: number): TerrainDepth {
   const step = Math.max(1, tileStep(size))
   const stride = size / step
-  return (x, y, w, h, feet) => {
+  return (x, y, w, h, feet, slope) => {
+    // A coarse terrain cell can straddle the front and back of a wall.
+    const pitch = slope ? 1 : step
     let path: Path2D | undefined
     const right = x + w, bottom = y + h
     for (let top = Math.floor(y / size) * size; top < bottom; top += size) {
@@ -34,24 +36,28 @@ export function terrainDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>,
       for (let left = Math.floor(x / size) * size; left < right; left += size) {
         const depth = cache.get(tileKey({ left, top, size }))?.depth
         if (!depth) continue
-        const first = Math.max(0, Math.floor((x - left) / step))
-        const last = Math.min(stride, Math.ceil((right - left) / step))
+        const first = Math.max(0, Math.floor((x - left) / pitch))
+        const last = Math.min(size / pitch, Math.ceil((right - left) / pitch))
         const end = Math.min(stride, Math.ceil((bottom - top) / step))
         for (let j = Math.max(0, Math.floor((y - top) / step)); j < end; j++) {
           const row = j * stride
-          for (let i = first; i < last;) {
-            if (depth[row + i] <= threshold) {
-              i++
+          let start = -1
+          for (let i = first; i <= last; i++) {
+            const covered = i < last && (slope
+              ? depth[row + Math.floor(i / step)] > threshold + slope * (left + i + .5 - x - w / 2)
+              : depth[row + i] > threshold)
+            if (covered) {
+              if (start < 0) start = i
               continue
             }
-            const start = i++
-            while (i < last && depth[row + i] > threshold) i++
+            if (start < 0) continue
             if (!path) {
               path = new Path2D()
               path.rect(x, y, w, h)
             }
-            const a = Math.max(x, left + start * step), b = Math.max(y, top + j * step)
-            path.rect(a, b, Math.min(right, left + i * step) - a, Math.min(bottom, top + (j + 1) * step) - b)
+            const a = Math.max(x, left + start * pitch), b = Math.max(y, top + j * step)
+            path.rect(a, b, Math.min(right, left + i * pitch) - a, Math.min(bottom, top + (j + 1) * step) - b)
+            start = -1
           }
         }
       }

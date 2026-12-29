@@ -1,3 +1,4 @@
+import { addCount, type Counts, type Stat } from '../kingdom-stats.ts'
 import type { Spell } from '../progression.ts'
 import { baseDamage, canAttack, cooldown, duration, faction, siteTactics, lastBlast as blastSpec, soldierRadius } from '../content/battle-rules.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
@@ -31,10 +32,14 @@ const spellTicks = Math.round(duration * 1000 / stepMs) + 1
 const normalHit: DamageModifiers = {}
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
-export type Summons = { tick: number, ready: Partial<Record<UnitSlot, number>> }
+export type Summons = { changes: Counts, tick: number, ready: Partial<Record<UnitSlot, number>> }
 type Traveller = { slot: UnitSlot, hp: number, shield: number, flying: boolean, facing: number, recovery?: Float64Array }
 
 export function createBattleHorde(level: BattleInput, sessionId: number, defenses: typeof Defenses | undefined, summons?: Summons) {
+  function record(stat: Stat, name: string) {
+    if (summons) addCount(summons.changes, stat + ':' + name, 1)
+  }
+
   const { troop, legacyInfantry, starter } = level
   const { settlement: settlementSpecs } = level.unitSpecs
   const guardPavises = settlementSpecs.flatMap((spec, i) => combatRole(spec) === role.pavise ? [i] : [])
@@ -457,6 +462,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       vanishAll(overlaps)
     }
     enlist(selected, x, y)
+    record('summoned', spec.name)
+    if (summons) addCount(summons.changes, 'army', 1)
     if (sample.automatic === 'reserve') effects.push({ kind: 'reserves', x, y, tick })
     if (cooldown) spawnReadyAt[selected] = (summons?.tick ?? tick) + cooldown
     return true
@@ -607,6 +614,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     if (health[index] > 0) return
     casualties++
+    record('fallen', spec.name)
+    if (summons) addCount(summons.changes, 'army', -1)
     const blast = !!bonuses.lastBlast && infantry
     recordDeath(removalPose(i), faction.player, spec.id, elevation, blast)
     if (blast) {
@@ -626,6 +635,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function vanish(i: number) {
+    if (summons) addCount(summons.changes, 'army', -1)
     const spec = specAt(i)
     const elevation = unitElevation(spec.movement, airborne.has(i))
     const pose = { ...removalPose(i), kind: spec.id, tick }
@@ -730,6 +740,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       return
     }
     hits++
+    record('hits', kind)
     const elevation = elevationOf(k)
     damageEvents.push({ kind, x, y, tick, amount: loss, ...(elevation ? { elevation } : {}), ...(flash === undefined ? {} : { flash }) })
     if (k >= objectives.length) {
@@ -744,6 +755,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       hp[k] -= loss
       if (!hp[k]) {
         burning[k] = 0
+        record('destroyed', level.sites[k].name)
         impacts.collapse++
         if (k === fort?.keep) siege!.collapse()
         else invalidateSiteRoutes()
@@ -754,6 +766,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       g.hp -= loss
       if (!g.hp) {
         const spec = settlementSpecs[index]
+        record('killed', spec.name)
         recordDeath(g, faction.enemy, index, unitElevation(spec.movement, g.airborne), false)
         conditions.clear(k)
         tactics?.fallen(index)

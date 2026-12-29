@@ -1,3 +1,4 @@
+import { atlasTileLevel, battleBlock, districtStep } from '../rendering/atlas-tiles.ts'
 import { levelViewport, projection, pursuitRadius, type Level, type Point, type View } from '../world.ts'
 
 export type AtlasView = Point & { zoom: number }
@@ -52,6 +53,14 @@ export function districtView(site: Point, view: AtlasView, width: number, height
   return { w, h, cx: w / 2 - view.x + site.x, cy: h / 2 - view.y + Math.round(site.y * projection) }
 }
 
+// Move the canvases in blocks, leaving at least one block beyond the viewport.
+export function battleWindow(screen: View): View {
+  const snap = (n: number) => Math.floor(n / battleBlock) * battleBlock
+  const w = snap(screen.w) + 3 * battleBlock, h = snap(screen.h) + 3 * battleBlock
+  return { w, h, cx: w / 2 + snap(screen.cx - screen.w / 2),
+    cy: h / 2 + snap(screen.cy - screen.h / 2) }
+}
+
 export function inBattleReach(site: Point, bounds: AtlasBounds) {
   const x = Math.max(bounds.left - site.x, site.x - bounds.right, 0)
   const row = site.y * projection
@@ -65,8 +74,8 @@ export function focusScale(width: number, height: number) {
   return Math.max(1.25, Math.min(2.4, fit * .78) * 1.15)
 }
 
-export function playScale(width: number, height: number): number {
-  return Math.max(.5, Math.min(1, Math.max(width / 2880, height / 1800)))
+export function atDrawingScale(zoom: number) {
+  return 2 ** atlasTileLevel(zoom) <= districtStep
 }
 
 export type CameraLimits = { min: number, max: number, bounds: AtlasBounds, start?: AtlasView }
@@ -158,8 +167,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       draw(view)
       return
     }
-    if (!controls.zoom && view.zoom < playScale(innerWidth, innerHeight)) {
-      target = playScale(innerWidth, innerHeight)
+    if (!controls.zoom && !atDrawingScale(view.zoom)) {
+      target = focusScale(innerWidth, innerHeight)
       view = { ...view, zoom: target }
     }
     const dt = last ? Math.min((time - last) / 1000, .04) : 1 / 60

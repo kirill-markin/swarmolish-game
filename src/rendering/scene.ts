@@ -1,4 +1,5 @@
-import { inspectionDensity, inspectionFade, prepareZoom } from './atlas-tiles.ts'
+import type { DepthStrip } from './atlas-depth.ts'
+import { battleDensity, inspectionDensity, inspectionFade, prepareZoom } from './atlas-tiles.ts'
 import { closeArt } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
@@ -309,7 +310,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
         prepare = close.closeTextures(gl, program)
       }).catch(error => console.warn('Cannot prepare inspection sprites', error))
     }
-    density = inspectionDensity(scale)
+    density = battleDensity(view) * inspectionDensity(scale)
     while (density > 1 && Math.max(view.w, view.h) * density > 4096) density /= 2
     if (canvas.width !== view.w * density || canvas.height !== view.h * density) {
       canvas.width = view.w * density
@@ -518,7 +519,7 @@ function layer(shared: ReturnType<typeof renderer>) {
   function clear(): void {
     fieldFrame = undefined
     ground.style.backgroundColor = grassColor(battlefield.biome)
-    background.clearRect(0, 0, ground.width, ground.height)
+    background.clearRect(0, 0, shownView.w, shownView.h)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     groundChanged = true
   }
@@ -532,10 +533,12 @@ function layer(shared: ReturnType<typeof renderer>) {
       ground.style.backgroundColor = grassColor(level.biome)
     }
     battlefield = level
-    if (!shownView || ground.width !== view.w || ground.height !== view.h) {
+    if (!shownView || shownView.w !== view.w || shownView.h !== view.h) {
       fieldFrame = undefined
-      ground.width = view.w
-      ground.height = view.h
+      const density = battleDensity(view)
+      ground.width = view.w * density
+      ground.height = view.h * density
+      background.setTransform(density, 0, 0, density, 0, 0)
       gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
     }
     pan(view)
@@ -590,7 +593,7 @@ function layer(shared: ReturnType<typeof renderer>) {
   }
 
   // Called with the sprites so the ground never appears without its buildings.
-  function drawGround(view: View, time: number, outer?: Ground['columns']): void {
+  function drawGround(view: View, time: number, outer?: DepthStrip[]): void {
     let opacity = 1
     if (map && plain) {
       revealedAt ??= time
@@ -613,7 +616,7 @@ function layer(shared: ReturnType<typeof renderer>) {
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, world?: {
-    idleSince?: number, outer?: Ground['columns'], screen?: View, country?: OpenCountry, neighbors?: () => void
+    idleSince?: number, outer?: DepthStrip[], screen?: View, country?: OpenCountry, neighbors?: () => void
   }) {
     shared.magnify(view, time, world?.screen)
     drawGround(view, time, world?.outer)
@@ -634,7 +637,7 @@ function layer(shared: ReturnType<typeof renderer>) {
   }
 
   function stage(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, page: ImageBitmap,
-    id: number | undefined, idleSince?: number, outer?: Ground['columns'], country?: OpenCountry) {
+    id: number | undefined, idleSince?: number, outer?: DepthStrip[], country?: OpenCountry) {
     const { density, inspecting } = shared
     const snap = (value: number) => Math.round(value * density) / density
     const { data, count, hp, guards, deaths, erasures } = now
@@ -690,8 +693,8 @@ function layer(shared: ReturnType<typeof renderer>) {
     for (const { x, top, bottom, base } of columns) {
       sprite(view.cx + x, view.cy + top, 0, 0, 1, bottom - top, view.cy + base)
     }
-    if (outer) for (const { x, top, bottom, base } of outer) {
-      sprite(view.cx + x, view.cy + top, 0, 0, 1, bottom - top, view.cy + base)
+    if (outer) for (const { x, width, top, bottom, base } of outer) {
+      sprite(view.cx + x, view.cy + top, 0, 0, width, bottom - top, view.cy + base)
     }
     const sceneryStart = used
     for (const { x, y, u, v, width, top, height } of landmarks) {

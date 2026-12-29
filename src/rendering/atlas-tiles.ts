@@ -1,8 +1,10 @@
+import type { View } from '../world.ts'
 import type { AtlasBounds, AtlasView } from '../input/atlas.ts'
 
 export type Tile = { left: number, top: number, size: number }
 export const atlasTileSize = 256
 export const districtStep = 4
+export const battleBlock = 128
 export const worldTileApron = 28
 export const overviewStep = 256
 
@@ -12,6 +14,12 @@ export function tileStep(size: number) {
 
 export const inspectionZoom = 2.8
 export const prepareZoom = inspectionZoom - .5
+
+// Keep each camera block an integer number of pixels while fitting the full view.
+export function battleDensity({ w, h }: View) {
+  const scale = Math.min(1, 4096 / w, 3072 / h)
+  return Math.floor(scale * battleBlock) / battleBlock
+}
 
 export function inspectionDensity(zoom: number) {
   return zoom >= 5 ? 4 : zoom >= inspectionZoom ? 2 : 1

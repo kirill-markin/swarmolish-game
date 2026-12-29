@@ -1,5 +1,5 @@
 import { stepMs } from '../world-core.ts'
-import type { GameSnapshot } from '../world.ts'
+import type { GameSnapshot, Point } from '../world.ts'
 import { createBattleHorde } from './battle-horde.ts'
 import { needsDefenses, type GameCommand, type WorkerReply } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
@@ -20,6 +20,8 @@ let pending = 0
 let initial: GameSnapshot | undefined
 let dirty = false
 let paused = false
+let erasing = false
+let eraserLesson: GameSnapshot['eraserLesson']
 let pause: Extract<GameCommand, { type: 'pause' }> | undefined
 
 // Keep the load frame and coalesce later ticks, including victory, until a buffer returns.
@@ -35,6 +37,7 @@ function flush(): void {
       pause = undefined
     }
   }
+  if (eraserLesson) snapshot.eraserLesson = eraserLesson
   const transfer = [snapshot.data.buffer]
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
   postMessage(snapshot, { transfer })
@@ -64,6 +67,10 @@ function prepareDefenses(): void {
   })
 }
 
+function erase(point: Point) {
+  if (horde!.erase(point) && eraserLesson) eraserLesson = 'erased'
+}
+
 self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
   switch (data.type) {
     case 'recycle':
@@ -87,6 +94,8 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         if (data.captured) horde.settle()
       }
       paused = data.paused
+      erasing = false
+      eraserLesson = undefined
       pause = undefined
       stroke = createStroke(horde.spawn, data.level)
       initial = horde.snapshot(buffers.pop())
@@ -108,11 +117,18 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       dirty = true
       flush()
       break
+    case 'eraser-lesson':
+      stroke?.stop()
+      eraserLesson = data.active ? 'ready' : undefined
+      dirty = true
+      flush()
+      break
     case 'cast':
-      if (!paused) horde?.cast(data.spell)
+      if (!paused && !eraserLesson) horde?.cast(data.spell)
       break
     case 'select':
-      stroke?.setEraser(data.tool === 'eraser' ? horde?.erase : undefined)
+      erasing = data.tool === 'eraser'
+      stroke?.setEraser(erasing ? erase : undefined)
       if (data.tool !== 'eraser') horde?.select(data.tool)
       break
     case 'stop':
@@ -132,10 +148,10 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       pause = undefined
       break
     default:
-      if (paused || !horde) return
+      if (paused || !horde || (eraserLesson && !erasing)) return
       if (site !== undefined && data.type === 'down') encounters.set(site, horde)
       stroke?.sample(data)
-      if (data.type === 'down' || horde.cleared) {
+      if (data.type === 'down' || horde.cleared || eraserLesson === 'erased') {
         dirty = true
         flush()
       }
@@ -143,7 +159,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
 }
 
 setInterval(() => {
-  if (paused || !horde || horde.cleared) return
+  if (paused || eraserLesson || !horde || horde.cleared) return
   stroke?.hold()
   horde.advance()
   dirty = true

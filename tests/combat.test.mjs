@@ -5,6 +5,7 @@ import { Worker } from 'node:worker_threads'
 import { unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
+import { enoughEraserTargets } from '../src/lesson.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -204,4 +205,58 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   worker.postMessage({ type: 'select', tool: humans.opening.frontline })
   const reinforced = await frame({ type: 'down', x: -110, y: 0 })
   assert.equal(reinforced.count, switched.count + 1)
+})
+
+test('the Eraser lesson freezes a reachable group through menus and counts only a real hit', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const catalog = unitCatalogs.demons
+  const roster = [catalog.opening.starter]
+  const level = resolveBattleInput({ ...firstBattle(42), playerRace: catalog.race, roster }, catalog, roster)
+  const send = command => worker.postMessage(command)
+  send({ type: 'load', sessionId: 1, level, paused: false })
+  recycle(await next())
+  send({ type: 'down', x: -220, y: 48 })
+  recycle(await next())
+  send({ type: 'move', x: -60, y: 48 })
+  send({ type: 'eraser-lesson', active: true })
+  const frozen = await next()
+  assert.equal(frozen.eraserLesson, 'ready')
+  const view = { cx: 300, cy: 200, w: 600, h: 400 }
+  const area = { left: 10, right: 520, top: 80, bottom: 270 }
+  const origin = { x: 1000, y: 900 }
+  assert.ok(enoughEraserTargets(frozen, view, origin, [], area))
+  const shifted = { ...view, cy: 260 }
+  assert.ok(!enoughEraserTargets(frozen, shifted, origin, [], area))
+  const outside = Array.from({ length: 10 }, (_, i) => ({ x: origin.x + i * 10, y: origin.y - 100 }))
+  assert.ok(enoughEraserTargets(frozen, shifted, origin, outside, area))
+  outside[0].erased = 1
+  assert.ok(!enoughEraserTargets(frozen, shifted, origin, outside, area))
+  const count = frozen.count
+  recycle(frozen)
+  send({ type: 'tick' })
+  send({ type: 'down', x: 200, y: 48 })
+  send({ type: 'select', tool: 'eraser' })
+  send({ type: 'pause' })
+  send({ type: 'down', x: -160, y: 48 })
+  send({ type: 'resume' })
+  send({ type: 'tick' })
+  send({ type: 'down', x: -160, y: 150 })
+  const miss = await next()
+  assert.equal(miss.tick, 0)
+  assert.equal(miss.count, count)
+  assert.equal(miss.eraserLesson, 'ready')
+  recycle(miss)
+  send({ type: 'move', x: -160, y: 48 })
+  const hit = await next()
+  assert.equal(hit.eraserLesson, 'erased')
+  assert.equal(hit.tick, 0)
+  assert.ok(hit.count < count)
+  assert.equal(hit.casualties, 0)
+  recycle(hit)
+  send({ type: 'eraser-lesson', active: false })
+  const released = await next()
+  assert.equal(released.eraserLesson, undefined)
+  recycle(released)
+  send({ type: 'tick' })
+  assert.equal((await next()).tick, 1)
 })

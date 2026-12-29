@@ -4,6 +4,7 @@
 
 - Run fixed ticks in a Web Worker. Keep camera controls responsive on the main thread. Exchange compact snapshots through reusable buffers and interpolate movement between ticks. Show newly spawned units immediately on receipt.
 - Advance only the closest settlement within reach of the camera at drawing scale. Pause the worker, stroke and sounds on zoom-out, when leaving the area, opening a dialog or losing focus. Keep touched settlements in worker memory for the session and resume from the same tick. A reload restarts the saved checkpoint.
+- The [Eraser lesson](game-design.md#battle-guidance) stops combat ticks while accepting Eraser strokes. A menu or focus pause still blocks all strokes. Only a brush removal counts toward the lesson, including on open ground.
 - Troops outside acquisition range idle. On zoom-out, remove isolated troops with the eraser effect and leave casualties unchanged. Open country uses [world-space placements](../src/rendering/strays.ts) checked by the terrain worker.
 - Store positions, health, type IDs and other per-unit state in dense typed arrays. Reuse freed slots and scratch buffers. Store common stats once per type.
 - Share one [archery loop](../src/simulation/archery.ts) between every garrison. Stagger the volleys. A bolt flies to a predicted point and hits the nearest soldier there on its original ground or air layer. Troop arrows track their target and use its current layer at impact.

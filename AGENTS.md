@@ -2,7 +2,7 @@
 
 Build a browser strategy game where the player draws hordes of friendly minions onto a map to demolish buildings and complete missions. Make drawing an army and watching it surge toward a target fun even in a sandbox with no rewards.
 
-Players choose Humans or Demons and draw Peasants or Imps to capture the capital. They recruit from their faction’s shared roster and draw armies to destroy every building and defeat every defender, then replay or expand their kingdom along roads on a generated world map. Basic troops are unlimited and greatsword and legendary summons have cooldowns. Each settlement has its own battle difficulty. The first battlefield fits a desktop screen. A camera shows part of the same seeded battlefield on smaller screens.
+Start new players as Demons with the Imp brush ready. They can switch to Humans in Settings until the first purchase. The camera moves freely across one seeded world. At drawing scale, simulate the nearest settlement in reach. Zooming out pauses damage and movement while soldiers keep animating. Destroying every building and defender claims the settlement automatically. Any settlement can be captured in any order. Upgrades are optional. Basic troops are unlimited and greatsword and legendary summons have cooldowns.
 
 **Keep the seeded world explorable at every scale.** Use one world seed for the distant overview and for close views of individual buildings. Preserve responsive panning and seamless zoom in both directions when adding content. See [world map generation](docs/procedural-generation.md#zoom-across-scales) and [zoom playtests](docs/performance.md#world-map-zoom).
 

@@ -12,6 +12,7 @@ type TowerRules = Pick<OutpostSpec, 'name' | 'support' | 'bombard'> & Readonly<{
 }>
 
 export type BattleInput = Omit<Level, 'reserveTicks'> & UnitCatalog['opening'] & Readonly<{
+  roaming?: boolean
   sites: readonly SiteRules[]
   towerRules: readonly TowerRules[]
   rampart?: Pick<SiteRules, 'height' | 'garrison' | 'material'>

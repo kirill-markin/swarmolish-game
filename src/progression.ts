@@ -124,24 +124,20 @@ export type TreeNode = Readonly<{
   rank: number
   limit: number
   available: boolean
-  openingUnit: boolean
   children: readonly TreeNode[]
 }>
 
-export function upgradeTree(plan: ArmyPlan, rewards: Rewards, points: number, milestone?: OpeningMilestone) {
+export function upgradeTree(plan: ArmyPlan, rewards: Rewards, points: number) {
   const army = armyFor(plan, rewards)
-  const { starter, frontline, ranged } = plan.catalog.opening
-  const ready = milestone === openingMilestones.expeditionAvailable || openingRecruited(plan, army.roster)
   function visit({ reward, branch, children }: Node, unlocked: boolean): TreeNode {
     const rank = reward.kind === 'training' ? army.upgrades[reward.id]
       : reward.kind === 'unit' ? Number(army.roster.includes(reward.troop))
       : reward.kind === 'ability' ? Number(army.abilities.has(reward.id))
       : Number(army.spells.has(reward.id))
     const limit = reward.kind === 'training' ? maxRank : 1
-    const openingUnit = reward.kind === 'unit' && (reward.troop === starter || reward.troop === frontline || reward.troop === ranged)
     return {
-      reward, branch, rank, limit, openingUnit,
-      available: (ready || openingUnit) && points >= upgradeCost && unlocked && rank < limit,
+      reward, branch, rank, limit,
+      available: points >= upgradeCost && unlocked && rank < limit,
       children: children.map(child => visit(child, rank > 0)),
     }
   }
@@ -211,7 +207,7 @@ export function prepareArmy(
   const draft = [...rewards]
   const selected: Reward[] = []
   let remaining = points
-  let tree = upgradeTree(plan, draft, remaining, milestone)
+  let tree = upgradeTree(plan, draft, remaining)
   for (const reward of choices) {
     // Removing a prerequisite also removes pending upgrades that relied on it.
     const key = rewardKey(reward)
@@ -219,7 +215,7 @@ export function prepareArmy(
     draft.push(reward)
     selected.push(reward)
     remaining -= upgradeCost
-    tree = upgradeTree(plan, draft, remaining, milestone)
+    tree = upgradeTree(plan, draft, remaining)
   }
   const { frontline, ranged } = plan.catalog.opening
   const openingMilestone = milestone === openingMilestones.expeditionAvailable

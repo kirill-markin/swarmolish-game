@@ -101,9 +101,9 @@ test('the fifth capture awards the faction engineer once, including when reopeni
     assert.equal(migrated.points, 0)
     assert.deepEqual(migrated.rewards, [engineer])
     assert.deepEqual(migrated.battle, legacy.battle)
-    assert.equal(migrated.openingMilestone, openingMilestones.expeditionAvailable)
+    assert.equal(migrated.openingMilestone, openingMilestones.factionChoice)
 
-    const accepted = { ...after, points, rewards: [reward], openingMilestone: openingMilestones.expeditionAvailable }
+    const accepted = { ...after, points, rewards: [reward] }
     for (const campaign of [accepted, migrated]) {
       const encoded = campaignCodec.encode(campaign)
       assert.deepEqual(encoded.rewards, [engineerId])
@@ -111,5 +111,13 @@ test('the fifth capture awards the faction engineer once, including when reopeni
       assert.ok(armyFor(plan, campaign.rewards).roster.includes(unit.engineer))
       assert.throws(() => campaignCodec.decode({ ...encoded, rewards: [engineerId, engineerId] }), InvalidCampaignSave)
     }
+  }
+})
+
+test('the first checkpoint and first capture can both be away from the capital with no purchases', () => {
+  const outpost = coordinates(world.sites.at(-1))
+  const fresh = { ...freshCampaign(world.seed, false), race: 'demons', runId: 'roam', revision: 1, battle: outpost }
+  for (const progress of [fresh, { ...fresh, owned: [outpost], lastVictory: outpost, points: 1, battle: null }]) {
+    assert.deepEqual(campaignCodec.decode(campaignCodec.encode(progress)).campaign, progress)
   }
 })

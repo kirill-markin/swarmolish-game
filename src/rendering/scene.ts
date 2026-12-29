@@ -915,7 +915,7 @@ function layer(shared: ReturnType<typeof renderer>) {
       const phase = data[i + 3]
       const frame = idleSince !== undefined
         ? unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: -1, runPhase: -1, idleTicks }, power)
-        : swing < -1 ? now.tick % 4
+        : swing < -1 ? Math.floor((now.tick + swing + 1) / 3) % 4
         : unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power)
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, now.troopIds?.[i / stride])
     }

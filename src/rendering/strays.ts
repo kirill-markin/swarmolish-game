@@ -1,3 +1,4 @@
+import { advanceRun } from '../world-core.ts'
 import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
@@ -108,7 +109,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       troop.x = x
       troop.y = y
       troop.facing = direction(Math.atan2(dy, dx))
-      troop.phase = (Math.max(0, phase) + idlePace) % 12
+      troop.phase = advanceRun(phase, idlePace, unitFor(race, troop.slot).runPhasePerUnit)
     }
   }
 

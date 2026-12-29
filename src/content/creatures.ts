@@ -71,7 +71,7 @@ export function resolveGuard(maxHp: number, damage: number, areaRadius: number) 
 export const guard = /* @__PURE__ */ resolveGuard(1120, 100, 29)
 export type Guard = ReturnType<typeof defender>
 
-export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'combatRole' | 'body' | 'appearance' | 'movement' | 'powers' | 'art' | 'post' | 'spawnCooldownTicks'> & {
+export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'combatRole' | 'body' | 'runPhasePerUnit' | 'appearance' | 'movement' | 'powers' | 'art' | 'post' | 'spawnCooldownTicks'> & {
   id: UnitSlot
   race: Race
   faction: Faction

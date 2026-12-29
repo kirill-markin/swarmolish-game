@@ -9,7 +9,7 @@ import type { BattleUnit, Faction } from '../content/creatures.ts'
 import type { Attack, Power, UnitSlot } from '../content/units.ts'
 import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle, type Shot } from './powers.ts'
 import {
-  crossingTicks, damageTicks, healthBarTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, pursuitRadius, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
+  advanceRun, crossingTicks, damageTicks, healthBarTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, pursuitRadius, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
 import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
 import { wallTargetPoint, crossesWater, fortGeometry, initialFortOverlap, overlapsWater, protectedGround } from '../fort.ts'
@@ -1367,7 +1367,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     grid.move(units, i, nx, ny)
     marchFacing[i / stride] = NaN
     units[i + 2] = Math.atan2(dy, dx)
-    units[i + 3] = (Math.max(0, phase) + step.length) % 12
+    units[i + 3] = advanceRun(phase, step.length, specAt(i).runPhasePerUnit)
   }
 
   function advance(): void {
@@ -1681,7 +1681,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
           marchFacing[index] = marchAngle(marchFacing[index], dx, dy)
           units[i + 2] = Math.atan2(ny - y, nx - x)
         }
-        units[i + 3] = (Math.max(0, units[i + 3]) + (backing ? 12 - Math.abs(speed) : speed)) % 12
+        const travel = backing ? -Math.hypot(nx - x, ny - y) : speed
+        units[i + 3] = advanceRun(units[i + 3], travel, spec.runPhasePerUnit)
         break
       }
       if (mixed && landing && airborne.has(i) && blockedLanding(mixed.landingSearch, previousLanding?.point, landing,

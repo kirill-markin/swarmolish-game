@@ -4,7 +4,7 @@ import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/l
 import { pixels } from '../src/rendering/pixels.ts'
 import { Canvas } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
-import { atlasTileLevel, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { atlasTileLevel, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { groundCenter } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { ground } from '../src/content/ground.ts'
@@ -13,7 +13,7 @@ import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { fortGeometry, initialFortOverlap, moatGeometry } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
-import { segmentDepth } from '../src/generation/world-grid.ts'
+import { segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { worldDistrict } from '../src/generation/world-settlements.ts'
 import { battleView, reachesBattle, zoomAt } from '../src/input/atlas.ts'
@@ -187,6 +187,35 @@ function atlasPainter() {
   return paintWorldAtlas(atlasPlan(plan), groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight))
 }
 
+test('a zoom layer waits for the last visible tile, including across the world origin', () => {
+  const size = 256
+  const screen = { left: -100, top: -256, right: 256, bottom: 1 }
+  const cache = new Map()
+  for (const [left, top] of [[-256, -256], [0, -256], [-256, 0]]) cache.set(tileKey({ left, top, size }), true)
+  cache.set(tileKey({ left: 0, top: 0, size: size * 2 }), true)
+  assert.equal(coversScreen(screen, size, cache), false)
+  cache.set(tileKey({ left: 0, top: 0, size }), true)
+  assert.equal(coversScreen(screen, size, cache), true)
+})
+
+test('the permanent overview covers the projected world and aligns with distant tiles', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { overview, tile } = atlasPainter()
+    const base = overview()
+    assert.ok(base.width * overviewStep >= worldWidth && base.height * overviewStep >= worldHeight * projection)
+    const { canvas } = tile(-32 * overviewStep, -32 * overviewStep, 64, overviewStep)
+    const crop = (image, x, y) => image.getContext('2d').getImageData(x, y, 64, 64).data
+    const region = crop(canvas, worldTileApron, worldTileApron)
+    const overviewPixels = crop(base, base.width / 2 - 32, base.height / 2 - 32)
+    // Subpixel line coverage can round by one channel value at a different canvas origin.
+    assert.ok(region.every((value, i) => i % 4 === 3 ? value === 255 : Math.abs(value - overviewPixels[i]) <= 1))
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
 test('wheel zoom and a moving pinch keep the same settlement under the gesture', () => {
   const { x, y } = plan.sites[4]
   const settlement = { x, y: Math.round(y * projection) }
@@ -217,7 +246,7 @@ test('the first district tiles carry the same moated forts and outposts as the c
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
   try {
-    const paint = atlasPainter()
+    const { tile: paint } = atlasPainter()
     for (const race of ['humans', 'demons']) {
       const site = plan.sites.find(s => s.race === race && s.difficulty === 10)
       const level = worldDistrict(world, site)
@@ -253,7 +282,7 @@ test('projected mountain columns match battle ground and survive regional tile s
     const level = worldDistrict(world, site)
     const battle = worldBattleGround(level)
     const { cx, cy } = groundCenter(level)
-    const tile = atlasPainter()
+    const { tile } = atlasPainter()
     const ctx = battle.canvas.getContext('2d')
     const column = battle.columns.find(c => c.bottom - c.top > 100 && Math.abs(c.x) < cx - 40)
     assert.ok(column)

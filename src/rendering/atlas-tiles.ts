@@ -2,8 +2,13 @@ import type { AtlasBounds, AtlasView } from '../input/atlas.ts'
 
 export type Tile = { left: number, top: number, size: number }
 export const atlasTileSize = 256
-export const worldTileApron = 10
 export const districtStep = 4
+export const worldTileApron = 28
+export const overviewStep = 256
+
+export function tileStep(size: number) {
+  return size / (size <= 8 * atlasTileSize ? 256 : 128)
+}
 
 export function atlasTileLevel(zoom: number) {
   // Keep near-native tiles for buildings, spend fewer pixels on wide views.
@@ -28,6 +33,15 @@ export function tileBounds(tile: Tile): AtlasBounds {
 
 export function tileKey(tile: Tile) {
   return tile.size + ',' + tile.left + ',' + tile.top
+}
+
+export function coversScreen<T>(screen: AtlasBounds, size: number, cache: ReadonlyMap<string, T>) {
+  for (let top = Math.floor(screen.top / size) * size; top < screen.bottom; top += size) {
+    for (let left = Math.floor(screen.left / size) * size; left < screen.right; left += size) {
+      if (!cache.has(tileKey({ left, top, size }))) return false
+    }
+  }
+  return true
 }
 
 export function tilesFor({ left, top, right, bottom, size }: ReturnType<typeof tileRange>, view: AtlasView) {

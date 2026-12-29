@@ -33,7 +33,7 @@ Use *Cossacks: European Wars* as a visual reference for [hills and gorges](https
 - Use the same tilt and upper-left light for [round tree crowns and tiered pines](../src/rendering/foliage.ts).
 - Follow the [shore](../src/rendering/relief.ts) with a broken waterline, pale shallows and darker open water. Keep ripples horizontal and give straight moat banks the same depth cues.
 - Bake beveled roads and recessed water into the world tiles. Draw raised bridge decks and conquest highlights over the tiles, and keep settlement art centered on each road junction.
-- Paint world tiles in workers and reuse cached tiles while the next scale paints. Overlap tiles with irregular feathered edges. Keep the terrain grid aligned across scales and battle crops.
+- Keep a low-resolution overview of the planned world beneath the cached terrain. Fade in each new scale as one layer when its tiles cover the viewport. For panning, paint rounded, irregular feathered edges in the tile workers and keep the tile interiors opaque. Keep the terrain grid aligned across scales and battle crops.
 - Zoom freely around the cursor or pinch center. Show intact buildings with the first tiles containing district paths and moats. Keep target labels clickable until the close view takes over. Share district paths, plots, moats and vegetation with the battle.
 - Mark captured sites with town pennants and routes in the player color. Mark attacks in gold and island crossings with dashes.
 - Blend grass into ash and granite into basalt across the same terrain. Keep rivers and lakes continuous across biomes and confine lava to separate basins.

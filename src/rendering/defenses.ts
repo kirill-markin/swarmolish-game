@@ -3,10 +3,10 @@ import { citySections, perimeterGeometry } from '../city-wall.ts'
 import { diagonalStep, fortGeometry } from '../fort.ts'
 import { materialFor } from '../content/materials.ts'
 import { fortMaterial, projection, type BuildingCondition, type Level } from '../world.ts'
-import { cityTile, gatePanel, gateShadows } from './city-art.ts'
-import { fortArt, fortPoses, fortTile, slopeShadows } from './fort-art.ts'
+import { cityTile, gatePanel } from './city-art.ts'
+import { fortArt, fortPoses, fortTile } from './fort-art.ts'
 import { gateHeight, legacySideBase, rampartFrames, rubble, sideBase, straightTile, wallBase, wallTile } from './rampart.ts'
-import { shade, type Shadow } from './shadows.ts'
+import { defenseShadows, type Shadow } from './shadows.ts'
 
 type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
 type Sprite = (index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number) => void
@@ -27,7 +27,7 @@ export function createDefenses(level: Layout) {
     const frames = fortPoses(gate ? 'wood' : material, direction)
     for (let i = 0; i < 3; i++) frames[i] = cityTile(material, kind, i)
     const closed = gate && [0, 1, 2].map(i => cityTile(material, kind + 2, i))
-    return { ...section, frames, closed }
+    return { ...section, frames, closed, kind, shadows: defenseShadows[material] }
   }) : []
   const geometry = fortGeometry(fort)
   const keepSlope = geometry.diagonal ? geometry.stepY / diagonalStep : 0
@@ -74,8 +74,9 @@ export function createDefenses(level: Layout) {
           const slope = corner ? 0 : direction ? -1 : 1
           const hp = door ? gateLife : wallLife(index)
           const stage = pose(index, hp, door ? gateMax : fort.maxHp, x, corner ? undefined : y - (door ? 48 : 37))
-          if (hp && !corner) {
-            cast(x, y, door && gate?.open !== false ? gateShadows[direction] : slopeShadows[direction])
+          if (hp) {
+            const shadows = defenseShadows[door ? entry : wall]
+            cast(x, y, door && gate?.open === false ? shadows.doors[direction] : shadows.fort[kind])
             if (door && gate?.open === false) panel(index, x, base, slope, stage)
           }
           const { u, v } = frames[stage]
@@ -90,8 +91,9 @@ export function createDefenses(level: Layout) {
           const x = Math.round(cx + section.x), y = Math.round(base)
           const hp = wallLife(i)
           const stage = pose(i, hp, fort.maxHp, x, y - (vertical ? 37 : 28))
-          if (hp) cast(x, y, vertical ? shade.side : shade.wall)
           const reverse = vertical ? section.x > center.x : section.y < center.y
+          const shadows = defenseShadows[wall]
+          if (hp) cast(x, y, (reverse ? shadows.reverse : shadows.straight)[Number(vertical)])
           const { u, v } = straightTile(wall, vertical, reverse, stage)
           sprite(i, x - 32, y - 40, u, v,
             wallTile, wallTile, hp ? base + (vertical ? legacySideBase : wallBase) : undefined)
@@ -101,9 +103,8 @@ export function createDefenses(level: Layout) {
         const x = Math.round(cx + fort.gate.x), y = Math.round(base)
         const stage = pose(i, gateLife, gateMax, x, y - 41)
         if (gateLife) {
-          cast(x, y, shade.gate)
+          cast(x, y, gate?.open === false ? defenseShadows[entry].doors[2] : defenseShadows[entry].gate)
           if (gate?.open === false) {
-            cast(x, y, shade.wall)
             panel(i, x, base, 0, stage)
           } else {
             sprite(i, x - 32, y + wallBase, door.u, door.gate + gateHeight, wallTile, wallTile - gateHeight)
@@ -113,7 +114,7 @@ export function createDefenses(level: Layout) {
       }
     }
     for (const section of city) {
-      const { index, vertical, maxHp, frames, closed } = section
+      const { index, vertical, maxHp, frames, closed, shadows, kind } = section
       const base = cy + section.y * projection
       const x = Math.round(cx + section.x), y = Math.round(base)
       const hp = captured ? 0 : now ? now.cityWall!.hp[index] : maxHp
@@ -125,12 +126,12 @@ export function createDefenses(level: Layout) {
       if (section.straight) {
         const reverse = section.side === 'ne' || section.side === 'nw'
         const { u, v } = straightTile(materialFor(section.material).art, vertical, reverse, stage)
-        if (hp) cast(x, y, vertical ? shade.side : shade.wall)
+        if (hp) cast(x, y, (reverse ? shadows.reverse : shadows.straight)[Number(vertical)])
         sprite(target, x - 32, y - 40, u, v,
           wallTile, wallTile, hp ? base + (vertical ? cityBase : wallBase) : undefined)
         continue
       }
-      if (hp) cast(x, y, (open ? gateShadows : slopeShadows)[Number(vertical)])
+      if (hp) cast(x, y, shadows.city[closed && !open ? kind + 2 : kind])
       const { u, v } = hp && closed && !open ? closed[stage] : frames[stage]
       sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? base + wallBase : undefined, hp ? (vertical ? -citySlope : citySlope) : 0)
     }

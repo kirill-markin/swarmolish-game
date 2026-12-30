@@ -11,6 +11,3 @@ const tile = (i: number) => ({ u: origin + i % 12 * fortTile, v: top + Math.floo
 export const cityTile = (material: MaterialRecipe, kind: number, damage: number) =>
   tile(materialRecipes.indexOf(material) * 36 + kind * 3 + damage)
 export const gatePanel = (slope: number, damage: number) => tile(108 + (slope + 1) * 3 + damage)
-export const gateShadows = [0, 1].map(i => ({
-  ...tile(117 + i), width: fortTile, height: fortTile, left: 32, top: 32,
-}))

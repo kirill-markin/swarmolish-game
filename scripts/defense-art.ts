@@ -1,7 +1,10 @@
+import { bottomRows, contactStrip } from '../src/rendering/contact.ts'
+import { defenseShadows } from '../src/rendering/shadows.ts'
+import { defenseShadow } from './structure-shadows.ts'
 import type { Race } from '../src/content/races.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import { cityTile, gatePanel } from '../src/rendering/city-art.ts'
-import { fragment } from '../src/rendering/damage.ts'
+import { fragment, rubbleContact } from '../src/rendering/damage.ts'
 import { fortPoses } from '../src/rendering/fort-art.ts'
 import { ink, type Brush } from '../src/rendering/masonry.ts'
 import { pixels, random } from '../src/rendering/pixels.ts'
@@ -49,12 +52,14 @@ function shiftPerColumn(race: Race, tier: number, slot: number) {
 
 export function* defenseArt(walls: CanvasImageSource, race: Race) {
   const panels: ArchitectureFrame[] = []
+  const shadows: ArchitectureFrame[] = []
   for (const [tier, material] of materialRecipes.entries()) {
+    const layout = defenseShadows[material]
     // Each material occupies four rows of eight cells. Columns wrap within the block.
-    function tile(slot: number) {
+    function sourceTile(slot: number, rowTier: number) {
       const brush = pixels(cell, cell)
-      const row = tier * 4 + Math.floor(slot / 8)
-      const shift = shiftPerColumn(race, tier, slot)
+      const row = rowTier * 4 + Math.floor(slot / 8)
+      const shift = shiftPerColumn(race, rowTier, slot)
       for (let x = 0; x < cell;) {
         const y = Math.round((x + .5 - cell / 2) * shift)
         let end = x + 1
@@ -63,6 +68,18 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
         x = end
       }
       return brush
+    }
+    const tile = (slot: number) => sourceTile(slot, tier)
+    function pile(slot: number) {
+      const debris = tile(slot)
+      contactStrip(debris.ctx, bottomRows(debris.canvas), 0, 0, rubbleContact, () => true)
+      return debris
+    }
+    function closed(source: OffscreenCanvas, slope: number) {
+      const door = pixels(cell, cell)
+      door.ctx.drawImage(source, 0, 0)
+      door.ctx.drawImage(sourceTile(30, slope + 1).canvas, 0, slope ? 0 : -8 * scale)
+      return door.canvas
     }
     function standing(slot: number, stage: number, slope: number) {
       const brush = tile(slot)
@@ -84,9 +101,17 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
       const slope = kind % 2 ? -1 : 1
       const poses = fortPoses(material, kind)
       for (let stage = 0; stage < 3; stage++) {
-        city.push({ ...cityTile(material, kind, stage), canvas: standing(11 + kind, stage, slope) })
+        const cityArt = standing(11 + kind, stage, slope)
+        city.push({ ...cityTile(material, kind, stage), canvas: cityArt })
+        if (!stage) shadows.push(defenseShadow(layout.city[kind], cityArt, kind === 8 || kind === 9 ? 'posts' : 'span', slope))
         if (kind < 9 || (kind < 11 && stage === 0)) {
-          fort.push({ ...poses[stage], canvas: standing(kind, stage, kind === 8 ? 0 : slope) })
+          const face = kind === 8 ? 0 : kind >= 9 ? -slope : slope
+          const canvas = standing(kind, stage, kind === 8 ? 0 : slope)
+          fort.push({ ...poses[stage], canvas })
+          if (!stage) {
+            shadows.push(defenseShadow(layout.fort[kind], canvas, kind === 8 ? 'corner' : kind >= 9 ? 'posts' : 'span', face))
+            if (kind >= 9) shadows.push(defenseShadow(layout.doors[kind - 9], closed(canvas, face), 'span', face))
+          }
         }
       }
     }
@@ -99,12 +124,12 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
     for (let direction = 0; direction < 2; direction++) {
       const poses = fortPoses(material, direction)
       for (let n = 3; n < rubble; n++) {
-        const debris = tile(26 + direction)
+        const debris = pile(26 + direction)
         breakApart(debris, tier, (n - 2) / (rubble - 3))
         fort.push({ ...poses[n], canvas: debris.canvas, translucent: true })
       }
       for (let n = 0; n <= rubble; n++) {
-        const debris = n >= 3 ? tile(28 + direction) : undefined
+        const debris = n >= 3 ? pile(28 + direction) : undefined
         if (debris) breakApart(debris, tier, (n - 2) / (rubble - 2))
         const canvas = debris?.canvas ?? standing(23 + direction, n, 0)
         const vertical = direction === 1
@@ -117,10 +142,20 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
           }
           opposite.ctx.drawImage(vertical ? canvas : standing(31, n, 0), 0, 0)
           straight.push({ ...straightTile(material, vertical, true, n), canvas: opposite.canvas })
+          if (!n) {
+            const support = vertical ? 'side' : 'wall'
+            shadows.push(defenseShadow(layout.straight[direction], canvas, support, 0))
+            shadows.push(defenseShadow(layout.reverse[direction], opposite.canvas, support, 0))
+          }
         }
       }
     }
     const gateTile = tile(25)
+    // The bottom of this cell holds the path arrows, which cast no shadow.
+    const posts = pixels(cell, gateHeight * scale)
+    posts.ctx.drawImage(gateTile.canvas, 0, 0)
+    shadows.push(defenseShadow(layout.gate, posts.canvas, 'gate', 0))
+    shadows.push(defenseShadow(layout.doors[2], closed(posts.canvas, 0), 'closed', 0))
     for (const [y, h] of [[0, gateHeight], [gateHeight, wallTile - gateHeight]]) {
       const sprite = pixels(cell, h * scale)
       sprite.ctx.drawImage(gateTile.canvas, 0, -y * scale)
@@ -131,4 +166,5 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
     yield { name: 'straight-' + material, frames: straight }
   }
   yield { name: 'panels', frames: panels }
+  yield { name: 'defense-shadows', frames: shadows }
 }

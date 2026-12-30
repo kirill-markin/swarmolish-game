@@ -572,7 +572,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     const bodies = count + guards.length + (now.civilians?.length ?? 0) + fatalities + erasures.length + (country?.troops.length ?? 0)
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const walls = defenses?.count ?? 0, wallSprites = defenses?.sprites ?? 0
-    const scenery = (bodies + sites.length + walls + 1 + shots) * 8
+    const scenery = (bodies + sites.length + wallSprites + shots) * 8
     const deflections = now.deflections ?? []
     const siteEffects = now.siteEffects ?? []
     const { numbers, effects } = preferences
@@ -678,7 +678,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const u = starter ? tile.u - starter.body.u : tile.u
       const v = starter ? tile.v - starter.body.v : tile.v
       const source = u + (page + 1) * unitPageWidth
-      if (pose === 0 && elevation > 0) {
+      if (elevation > 0 && (pose === 0 || frame === fallenFrame)) {
         const [wide, rise, slant] = unitTransforms[shadowTransform]
         shadowStart -= 8
         write(instances, shadowStart, x + castX(elevation) - tile.left * wide - tile.feet * slant,
@@ -686,7 +686,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       } else if (pose === 0 || frame === fallenFrame) {
         const row = starter ? tile.shadowV - starter.body.v : tile.shadowV
         shadowStart -= 8
-        write(instances, shadowStart, left + castX(elevation), top + tile.shadowOffset + elevation + castY(elevation),
+        write(instances, shadowStart, left, top + tile.shadowOffset,
           source, row, tile.width, tile.shadowRows, y, teamCount * pose)
       }
       actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)

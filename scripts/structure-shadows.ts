@@ -1,30 +1,42 @@
 import { projection } from '../src/world-core.ts'
 import { fortProfiles, originalFortProfile } from '../src/fort.ts'
-import { gateShadows } from '../src/rendering/city-art.ts'
-import { slopeShadows } from '../src/rendering/fort-art.ts'
+import type { Race } from '../src/content/races.ts'
+import type { SiteRecipe } from '../src/content/building-art.ts'
+import type { MaterialRecipe } from '../src/content/materials.ts'
+import { ashContactInk, bottomRows, contactInk, contactStrip, type Contact } from '../src/rendering/contact.ts'
 import { castX, castY, shadowInk } from '../src/rendering/lighting.ts'
 import { pixels } from '../src/rendering/pixels.ts'
-import { sideBase, wallBase, wallSlope } from '../src/rendering/rampart.ts'
-import { shade, type Shadow } from '../src/rendering/shadows.ts'
+import { sideBase, wallSlope } from '../src/rendering/rampart.ts'
+import { siteShadow, type Shadow } from '../src/rendering/shadows.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
 import type { ArchitectureFrame } from './architecture.ts'
 
 type Brush = ReturnType<typeof pixels>
 
-function shadowFrame(shape: Shadow, paint: (brush: Brush) => void): ArchitectureFrame {
+function shadowFrame(shape: Shadow, source: OffscreenCanvas, feet: number, contact: Contact, floor: (x: number) => number,
+  paint: (brush: Brush, rows: Int32Array) => void): ArchitectureFrame {
   const { u, v, width, height, left, top } = shape
   const brush = pixels(width * scale, height * scale)
   brush.ctx.translate(left * scale, top * scale)
-  paint(brush)
+  const rows = bottomRows(source)
+  paint(brush, rows)
   brush.ctx.resetTransform()
   brush.ctx.globalCompositeOperation = 'source-in'
   brush.box(0, 0, brush.canvas.width, brush.canvas.height, shadowInk + '57')
+  brush.ctx.globalCompositeOperation = 'source-over'
+  contactStrip(brush.ctx, rows, left * scale - source.width / 2, (top - feet) * scale, contact,
+    (x, y) => y >= (feet + floor((x - source.width / 2) / scale)) * scale)
   return { u, v, canvas: brush.canvas, translucent: true }
 }
 
 // Project the silhouette onto the ground, sweeping it along the light to give the roof depth.
-export function buildingShadow(shape: Shadow, source: OffscreenCanvas, feet: number) {
-  return shadowFrame(shape, ({ ctx }) => {
+export function buildingShadow(race: Race, kind: SiteRecipe | 'keep', material: MaterialRecipe, source: OffscreenCanvas, feet: number) {
+  const shape = siteShadow(kind, material)
+  const contact = {
+    thickness: (kind === 'keep' ? 2 : 1.5) * scale,
+    ink: kind === 'keep' && race === 'demons' ? ashContactInk : contactInk,
+  }
+  return shadowFrame(shape, source, feet, contact, () => -3, ({ ctx }) => {
     const depth = Math.round(source.width / 12)
     for (let x = 0; x <= depth; x += 2) {
       ctx.setTransform(.96, -.25, -.4, -.2, shape.left * scale + x, shape.top * scale + x * projection)
@@ -33,45 +45,44 @@ export function buildingShadow(shape: Shadow, source: OffscreenCanvas, feet: num
   })
 }
 
-export function defenseShadows() {
-  const frames: ArchitectureFrame[] = []
-  function pillar({ box }: Brush, x: number, y: number, radius: number, height: number) {
-    for (let h = 0; h <= height * scale; h += 2) {
-      const dx = x * scale + castX(h), dy = y * scale + castY(h)
-      for (let j = -radius * scale / 2; j <= radius * scale / 2; j++) {
-        const half = radius * scale - 2 * Math.abs(j)
-        box(dx - half, dy + j, half * 2 + 1, 1, shadowInk)
+type Support = 'span' | 'posts' | 'corner' | 'wall' | 'side' | 'gate' | 'closed'
+
+export function defenseShadow(shape: Shadow, source: OffscreenCanvas, support: Support, slope: number) {
+  const diagonal = support === 'span' || support === 'posts' || support === 'corner'
+  const { span } = fortProfiles[originalFortProfile]
+  function floor(x: number) {
+    if (support === 'gate' && Math.abs(x) < span / 2) return Infinity
+    if (diagonal) return x * slope * wallSlope - 3
+    return support === 'side' ? -sideBase : -2
+  }
+  const contact = { thickness: 2 * scale, ink: contactInk }
+  const feet = diagonal ? 48 : 40
+  const depth = support === 'corner' ? 11 : 7
+  return shadowFrame(shape, source, feet, contact, floor, ({ ctx }, rows) => {
+    const { width, height } = source
+    const { data } = source.getContext('2d')!.getImageData(0, 0, width, height)
+    ctx.fillStyle = shadowInk
+    // Project each solid run from its own footing so parapets, flags and gaps survive.
+    for (let i = 0; i < width; i++) {
+      if (!rows[i]) continue
+      const x = i - width / 2
+      const base = floor(x / scale)
+      if (!Number.isFinite(base)) continue
+      const axis = support === 'posts' ? Math.sign(x) * 14 * slope * wallSlope : base + 3
+      const front = Math.max(rows[i] - feet * scale, Math.round(axis * scale))
+      const back = support === 'side' ? -sideBase * scale : front - depth * scale
+      const center = Math.round((back + front) / 2)
+      let last = -1
+      for (let y = rows[i] - 1; y >= 0; y--) {
+        if (data[(y * width + i) * 4 + 3] < 128) continue
+        const rise = Math.max(0, center + feet * scale - y)
+        const dx = castX(rise)
+        if (dx === last) continue
+        last = dx
+        // The narrow tops of the poles carry flags above the masonry.
+        const half = Math.min(center - back, Math.max(scale, 31 * scale - rise))
+        ctx.fillRect(x + dx, center + castY(rise) - half, 1, half * 2 + 1)
       }
     }
-  }
-  for (const [i, shape] of slopeShadows.entries()) {
-    const slope = i ? -wallSlope : wallSlope
-    frames.push(shadowFrame(shape, brush => {
-      for (let x = -12; x <= 12; x++) pillar(brush, x, x * slope, 6, 18)
-      for (const x of [-10, -2, 6]) pillar(brush, x, x * slope, 5, 23)
-    }))
-    frames.push(shadowFrame(gateShadows[i], brush => {
-      for (const x of [-14, 14]) pillar(brush, x, x * slope, 5, 22)
-    }))
-  }
-  const { span } = fortProfiles[originalFortProfile]
-  frames.push(shadowFrame(shade.gate, brush => {
-    for (const side of [-1, 1]) pillar(brush, side * (span / 2 + 5), 0, 7, 25)
-  }))
-  for (const shape of [shade.wall, shade.side]) {
-    const width = (shape === shade.side ? 14 : span) * scale
-    const base = (shape === shade.side ? sideBase : wallBase) * scale
-    frames.push(shadowFrame(shape, ({ box }) => {
-      for (let h = 0; h <= 23 * scale; h++) {
-        const dx = castX(h), dy = castY(h)
-        if (h <= 17 * scale) box(dx - width / 2, dy - base, width, 2 * base + scale, shadowInk)
-        else if (shape === shade.wall) {
-          for (const x of [-17, -5, 7]) box(x * scale + dx, base + dy - scale, 8 * scale, 2 * scale, shadowInk)
-        } else {
-          for (const y of [-base, 0]) box(5 * scale + dx, y + dy, 2 * scale, 8 * scale, shadowInk)
-        }
-      }
-    }))
-  }
-  return frames
+  })
 }

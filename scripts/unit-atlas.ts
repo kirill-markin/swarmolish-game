@@ -160,7 +160,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
         return strip(crop, target, 1)
       }))
       paint(page.ctx, race, art, await strip(actions.clone(), size * resolution, columns), poses, resolution)
-      paintUnitShadows(page.canvas, art, resolution)
+      paintUnitShadows(page.canvas, race, art, resolution)
       return page.canvas
     }
     await publish(art, bake)
@@ -187,7 +187,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
         page.ctx.restore()
       }
     }
-    paintUnitShadows(page.canvas, 'civilian', resolution)
+    paintUnitShadows(page.canvas, race, 'civilian', resolution)
     return page.canvas
   })
   await save(race + '-figures', figures.canvas)

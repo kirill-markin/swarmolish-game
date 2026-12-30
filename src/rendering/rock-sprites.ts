@@ -68,6 +68,7 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
   left: number, top: number, scale: number) {
   const { width, height, data } = image
   const { depth } = shade
+  const extent = Math.ceil(7 * scale)
   const contour = rockContours(sheet)
   const rows = sheet.height / 4
   const stride = sheet.width, pixels = sheet.data
@@ -118,17 +119,18 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
         }
       }
       if (crest < bottom) cast(i, bottom - crest)
-      if (!Number.isFinite(rim) || rim >= height) continue
+      if (rim + extent <= 0 || rim >= height - 1) continue
       const hash = mix(seed ^ Math.floor(px / 1.5))
-      const extent = Math.ceil(7 * scale)
       const pebble = mix(seed ^ Math.floor(px / 3))
-      const contact = scale * (.6 + (hash & 7) * .14)
+      const skirt = scale * (.6 + (hash & 7) * .14)
+      // Small pockets between rocks leave sunlit ground between the ledges.
+      const pocket = (pebble & 7) < 3 ? skirt : 0
       for (let j = Math.max(0, rim + 1); j < Math.min(height, rim + extent); j++) {
         const k = j * width + i
         const gap = j - rim
-        if (gap <= contact) shade.contact(k)
+        if (gap <= pocket) shade.contact(k)
         if (depth[k] !== -Infinity) continue
-        if (gap <= contact && (hash & 12) === 4) target[k] = stone[5 + (hash >>> 5 & 1)]
+        if (gap <= skirt && (hash & 12) === 4) target[k] = stone[5 + (hash >>> 5 & 1)]
         if (pebble % 3) continue
         const a = (px / 3 - Math.floor(px / 3) - .5) * 2.4, b = (gap / scale - 2 - (pebble & 3)) * 1.9
         if (a * a + b * b < 1) target[k] = stone[b < -.28 ? 7 : a < 0 ? 5 : 3]

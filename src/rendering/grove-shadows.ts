@@ -41,6 +41,7 @@ export function groveShadow(sheet: ImageData, origin: number, w: number, h: numb
 }
 
 const castLength = .8
+const lightByStrength = [1, .75, .64, .54]
 
 // Allow for crags above the nominal summit and the visible front slope.
 export function shadowReach(ridge: Ridge) {
@@ -73,6 +74,11 @@ export function terrainShadows(image: ImageData) {
       const mid = axis(x)
       const tip = Math.ceil((mid + rise * castLength) * projection) - origin
       if (mid >= (height + origin) * 2 || tip <= 0) return
+      // Start the inner third near the foot of the ridge. Use the unclipped ray
+      // so adjacent tiles keep the same transition even with an offscreen peak.
+      const root = mid * projection - origin
+      const foot = root + Math.min((tip - root) / 2, ridge.depth * scale * .25)
+      const inner = Math.round(foot + (tip - foot) / 3)
       const next = x + 1 - Math.round(axis(x + 1)) + origin * 2
       for (let ray = x - Math.round(mid) + origin * 2; ray < next; ray++) {
         const start = Math.max(0, Math.ceil((Math.max(0, x) - ray) / 2))
@@ -80,14 +86,14 @@ export function terrainShadows(image: ImageData) {
         if (start >= end) continue
         mask ??= new Uint8Array(width * height)
         for (let k = start * (width + 2) + ray, j = start; j < end; j++, k += width + 2)
-          mask[k] = Math.max(mask[k], 1)
+          mask[k] = Math.max(mask[k], j < inner ? 2 : 1)
       }
     }
     return { first, last, cast }
   }
   function contact(k: number) {
     mask ??= new Uint8Array(width * height)
-    mask[k] = 2
+    mask[k] = Math.max(mask[k], 2)
   }
   function stamp(x: number, y: number, runs: number[], scale: number) {
     mask ??= new Uint8Array(width * height)
@@ -95,14 +101,15 @@ export function terrainShadows(image: ImageData) {
       const row = y + Math.round(runs[p] * scale)
       if (row < 0 || row >= height || scale < 1 && row === y + Math.round((runs[p] + 1) * scale)) continue
       const end = Math.min(width, x + Math.round(runs[p + 2] * scale))
+      const strength = runs[p + 3] === 2 ? 3 : 1
       for (let i = Math.max(0, x + Math.round(runs[p + 1] * scale)); i < end; i++) {
         const k = row * width + i
-        mask[k] = Math.max(mask[k], runs[p + 3])
+        mask[k] = Math.max(mask[k], strength)
       }
     }
   }
   function darken(k: number, strength: number) {
-    const light = strength === 2 ? .54 : .75
+    const light = lightByStrength[strength]
     data[k * 4] *= light
     data[k * 4 + 1] *= light
     data[k * 4 + 2] *= light + .12

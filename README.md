@@ -10,7 +10,7 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 ## Draw your first army
 
-Start as **Demons** with the **Imp** brush ready. Drag across the clearing with your mouse or finger. Draw at least 40 soldiers in one or more lines and watch them spread out. Hold still on a clear patch to keep sending troops as space opens. Prefer **Humans**? Switch in the gear menu before your first upgrade purchase.
+Start as **Demons** with the **Imp** brush ready. Drag across the clearing with your mouse or finger. Draw at least 40 soldiers in one or more lines and watch them spread out. Hold still on a clear patch to keep sending troops as space opens.
 
 Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every remaining defender** to claim a settlement automatically. Check the outskirts for stray houses. You can leave civilians and standing walls alone. If your army falls, keep drawing.
 
@@ -26,7 +26,7 @@ While you can see individual buildings, troops keep moving and fighting, and you
 
 ![The full world map shows mountain ranges, grasslands and volcanic regions across a continent and its islands.](https://assets.swarmolish.com/v1-a644df3f721feb9de82fec5eb18a591e1b5a66f0cf27b549e313a130f54a5528.png)
 
-The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit and press **Buy**. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
+The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit, army bonus or spell and press **Buy**. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
 
 ## How to crack a fortress
 
@@ -50,12 +50,14 @@ Watch for patrols on the streets. Residents can repair damage during a siege. Ke
 
 Each recruit, ability, spell or training rank costs one point. Tap a node to see its effect and prerequisite. One rank opens the next skill. Training skills have up to five ranks, one rank per skill in each purchase.
 
-- **Humans** can start with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire Arrows**, train **Quick draw** and learn **Multishot** to set two wooden buildings alight in one volley. Hitting a burning building refreshes its burn on the same cadence.
-- **Demons** can start with **Last blast** so fallen infantry explode, or go straight for **Multishot**. Pair **Forced march** with **Siegecraft** to reach buildings faster and hit them harder.
-- **Spells** affect the whole army for four seconds. Humans can learn **Haste** and then **Aegis** for protection. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
-- **Advanced recruits** include veteran and elite infantry and ranged troops, medics, engineers, fast troops and fliers. Follow the infantry ranks through the greatsword line to unlock **Bridge Bell** or **Gorge Maw**. That recruit path costs eight points from the starter. Greatswords take 10, 15 or 20 seconds to recharge after a summon, depending on rank. Legendary units take 35 seconds. **Army & Skills** shows which troops are ready.
+- **Humans** can follow **Infantry** with **Shield wall** so each infantry soldier survives one lethal hit. Or take **Fire Arrows**, train **Quick draw** and learn **Multishot** to set two wooden buildings alight in one volley. Hitting a burning building refreshes its burn on the same cadence.
+- **Demons** can follow **Cinderblade** with **Last blast** so fallen infantry explode, or take **Ashbow** and **Multishot**. Pair **Forced march** with **Siegecraft** to reach buildings faster and hit them harder.
+- **Spells** affect the whole army for four seconds. Humans can reach **Aegis** through **Haste** or **Reserves**. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
+- **Advanced recruits** include veteran and elite infantry and ranged troops, medics, engineers, fast troops and fliers. Follow the infantry branch to **Archangel** or **Pit Sovereign** and the ranged branch to **Bridge Bell** or **Gorge Maw**. When two paths meet, either one unlocks the next recruit. Greatswords take 10, 15 or 20 seconds to recharge after a summon, depending on rank. Legendary units take 35 seconds. **Army & Skills** shows which troops are ready.
 
-Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
+Drag to explore the tree. Zoom with the wheel, pinch or **+** and **−**. The center button returns to your hero.
+
+Portraits unlock troops. Diamonds unlock active spells. Smaller circles improve your army. Dashed outlines mark previews you can inspect for free. Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
 
 Your campaign is saved in this browser. Wait for the writing quill in the bottom-right corner to disappear before reloading. The last unfinished checkpoint restarts from the beginning on reload. During the same session, panning far away or switching tabs pauses the fight and preserves damage and troop positions. Clearing site data removes the save.
 

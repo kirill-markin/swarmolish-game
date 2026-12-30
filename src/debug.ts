@@ -1,5 +1,5 @@
 import { biomeFor } from './content/biomes.ts'
-import { races } from './content/races.ts'
+import { races, type Race } from './content/races.ts'
 import type { Location } from './generation/campaign-base.ts'
 import type { Point } from './world.ts'
 import './debug.css'
@@ -40,6 +40,8 @@ function bindDrag(panel: HTMLElement, handle: HTMLElement) {
 
 export type DebugActions = {
   owned: ReadonlyMap<number, Location>
+  race: () => Race
+  switchFaction: () => void
   points: () => number
   hasOnboardings: () => boolean
   skipOnboardings: () => void
@@ -84,7 +86,7 @@ function nearest(sites: readonly Location[], center: Point) {
 }
 
 function createWindow(visible: boolean, {
-  owned, points, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, close: onClose, sites, center, worldSeed,
+  owned, points, race, switchFaction, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, close: onClose, sites, center, worldSeed,
 }: DebugOptions) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
@@ -137,6 +139,7 @@ function createWindow(visible: boolean, {
           }).join('')}
         </div>
       </div>
+      <button id="debug-faction"></button>
       <button id="debug-skip-onboardings">Skip all onboardings</button>
     </div>`
   document.body.append(panel)
@@ -186,6 +189,8 @@ function createWindow(visible: boolean, {
   const balance = panel.querySelector<HTMLOutputElement>('#debug-points')!
   const pointButtons = panel.querySelectorAll<HTMLButtonElement>('[data-points]')
   for (const button of pointButtons) button.onclick = () => adjustPoints(Number(button.dataset.points))
+  const faction = panel.querySelector<HTMLButtonElement>('#debug-faction')!
+  faction.onclick = switchFaction
   const skip = panel.querySelector<HTMLButtonElement>('#debug-skip-onboardings')!
   skip.onclick = skipOnboardings
 
@@ -226,6 +231,8 @@ function createWindow(visible: boolean, {
 
   function refresh() {
     if (panel.hidden) return
+    const label = race() === 'demons' ? 'Switch to Humans' : 'Switch to Demons'
+    if (faction.textContent !== label) faction.textContent = label
     const disabled = !hasOnboardings()
     if (skip.disabled !== disabled) skip.disabled = disabled
     const count = points()

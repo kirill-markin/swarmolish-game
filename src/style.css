@@ -108,7 +108,6 @@ dialog::backdrop { background: #171326a8; }
 #objective:empty { display: none; }
 #hint[hidden], #hint.playing { opacity: 0; visibility: hidden; }
 h2 { font-size: 56px; }
-.victory-actions button { padding: 0 22px; }
 dialog.panel:not([open]) { display: none; }
 dialog.panel {
   display: block;
@@ -252,14 +251,12 @@ body:has(#game:active) #cursor.tracking::before {
   small { font-size: 12px; letter-spacing: 0; }
   button { height: 44px; }
   h2 { font-size: 36px; }
-  .victory-actions button { padding: 0 14px; }
   #hint { padding: 4px 14px; font-size: 21px; }
 }
 @media (max-width: 740px) {
   h1 { display: none; }
 }
 @media (max-width: 580px) {
-  .victory-actions button { padding: 0 9px; }
   h2 { font-size: 28px; }
 }
 @media (max-width: 460px) {
@@ -526,7 +523,7 @@ body:has(#army-picker[open]) #hint { visibility: hidden; }
 body:has(#hint:not([hidden], .playing)) > #save-status { inset-block: calc(var(--map-edge) + var(--gear-size) + 60px) auto; }
 :is(#brush-slots, #army-list) [aria-disabled="true"] { opacity: .48; }
 @media (max-width: 1120px) {
-  :is(#training, #handbook)[open] {
+  #handbook[open] {
     inset-block: calc(var(--gear-size) + var(--map-edge) + 10px) auto;
     max-height: calc(100dvh - var(--gear-size) - var(--map-edge) - 24px);
     margin-block: 0;

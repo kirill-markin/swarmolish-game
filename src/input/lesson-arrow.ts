@@ -18,18 +18,18 @@ export function bindLessonArrow() {
 
   function position() {
     if (!targets.length) return
-    const list = panel?.querySelector('#army-list')
+    const list = panel?.querySelector(targets[0].matches('.node') ? '#tree-scroll' : '#army-list')
     const bounds = (list ?? panel)?.getBoundingClientRect()
-    const footer = targets[0].matches('.node') ? panel?.querySelector('.training-footer') : null
     const upper = bounds?.top ?? 0
-    const lower = footer?.getBoundingClientRect().top ?? bounds?.bottom ?? innerHeight
+    const lower = bounds?.bottom ?? innerHeight
     const visible = targets.map(button => button.getBoundingClientRect())
-      .filter(rect => rect.width && rect.bottom > upper && rect.top < lower)
+      .filter(rect => rect.width && rect.bottom > upper && rect.top < lower
+        && rect.right > (bounds?.left ?? 0) && rect.left < (bounds?.right ?? innerWidth))
     arrow.style.display = visible.length ? 'block' : 'none'
     if (!visible.length) return
 
-    const left = Math.min(...visible.map(rect => rect.left))
-    const right = Math.max(...visible.map(rect => rect.right))
+    const left = Math.max(bounds?.left ?? 0, Math.min(...visible.map(rect => rect.left)))
+    const right = Math.min(bounds?.right ?? innerWidth, Math.max(...visible.map(rect => rect.right)))
     const top = Math.max(upper, Math.min(...visible.map(rect => rect.top)))
     const bottom = Math.min(lower, Math.max(...visible.map(rect => rect.bottom)))
     // Approach Home from the side to clear the zoom buttons above it.
@@ -66,6 +66,8 @@ export function bindLessonArrow() {
     const host = panel ?? document.body
     if (arrow.parentElement !== host) host.append(arrow)
     for (const target of targets) resize.observe(target)
+    const plane = targets[0].closest('.tree-plane')
+    if (plane) resize.observe(plane)
     if (panel) resize.observe(panel)
     position()
   }

@@ -5,8 +5,8 @@
 #menu-body input[type=checkbox], #onboardings input { width: .8em; height: .8em; }
 #volume { min-width: 0; flex: 1; }
 #menu-body output { min-width: 2em; text-align: right; color: #ffda75; }
-#preferences-error:empty, #switch-faction[hidden] { display: none; }
-#open-advanced, #switch-faction { margin-top: 10px; width: 100%; }
+#preferences-error:empty { display: none; }
+#open-advanced { margin-top: 10px; width: 100%; }
 #reset-progress { margin-top: 14px; width: 100%; color: #ffb1a4; }
 
 #onboardings { margin: 18px 0 0; border: 0; padding: 0; min-width: 0; }

@@ -41,6 +41,7 @@ import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { trackpadScroll } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -1915,6 +1916,16 @@ test('the permanent overview covers the projected world and aligns ocean shading
   } finally {
     globalThis.OffscreenCanvas = previous
   }
+})
+
+test('Mac two-finger scrolling pans even at a wheel notch boundary, while pinch and wheel steps zoom', () => {
+  const scroll = { deltaMode: 0, ctrlKey: false, deltaX: 0, deltaY: 40, wheelDeltaY: -120 }
+  assert.ok(trackpadScroll(scroll))
+  assert.ok(trackpadScroll({ ...scroll, deltaX: -16, deltaY: 0, wheelDeltaY: 0 }))
+  assert.ok(trackpadScroll({ ...scroll, deltaY: -12, wheelDeltaY: 36 }))
+  assert.ok(!trackpadScroll({ ...scroll, ctrlKey: true }))
+  assert.ok(!trackpadScroll({ ...scroll, deltaY: 4 }))
+  assert.ok(!trackpadScroll({ ...scroll, deltaMode: 1 }))
 })
 
 test('wheel zoom and a moving pinch keep the same settlement under the gesture', () => {

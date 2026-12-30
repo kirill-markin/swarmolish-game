@@ -26,7 +26,7 @@ import './campaign.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 campaign.innerHTML = `
-  <div id="atlas" hidden aria-label="Use WASD, arrow keys, a middle mouse drag or two fingers to pan. Scroll or pinch to zoom. Home returns to the starting location or latest capture.">
+  <div id="atlas" hidden aria-label="Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or Mac trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Home returns to the starting location or latest capture.">
     <div id="plane">
       <div id="lands" aria-hidden="true"></div>
       <svg id="roads" aria-hidden="true" fill="none"></svg>

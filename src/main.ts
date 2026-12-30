@@ -627,7 +627,7 @@ const { stop, setTool, refresh, moved, hoveredDefense } = bindBrush(canvas,
 canvas.addEventListener('wheel', event => {
   if (!campaign.hidden) return
   event.preventDefault()
-  if (controls.zoom) earlyWheels.push(event)
+  if (controls.pan || controls.zoom) earlyWheels.push(event)
 }, { passive: false })
 
 let refreshDebug: (() => void) | undefined

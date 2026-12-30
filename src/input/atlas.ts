@@ -1,5 +1,6 @@
 import { atlasTileLevel, battleBlock, districtStep } from '../rendering/atlas-tiles.ts'
 import { levelViewport, projection, pursuitRadius, type Level, type Point, type View } from '../world.ts'
+import { isMac, trackpadScroll } from './wheel.ts'
 
 export type AtlasView = Point & { zoom: number }
 export type AtlasBounds = { left: number, top: number, right: number, bottom: number }
@@ -225,13 +226,23 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   const pointer = (e: MouseEvent) => ({ x: e.clientX - innerWidth / 2, y: e.clientY - innerHeight / 2 })
   function wheel(e: WheelEvent) {
+    if (paused() || (!e.deltaX && !e.deltaY)) return
+    if (isMac && trackpadScroll(e)) {
+      if (!controls.pan) return
+      stopBrush()
+      clearMotion()
+      view = zoomAt(view, { x: e.deltaX, y: e.deltaY }, center, 1)
+      onInput('pan')
+      schedule()
+      return
+    }
+    if (!controls.zoom) return
+    stopBrush()
     const delta = e.deltaY * (e.deltaMode === 0 ? 1 : 16)
     zoom(Math.exp(-delta * (e.ctrlKey ? .009 : .0016)), pointer(e))
   }
   surface.addEventListener('wheel', e => {
     e.preventDefault()
-    if (!controls.zoom) return
-    stopBrush()
     wheel(e)
   }, { passive: false })
 

@@ -1,22 +1,15 @@
-import demons from '../generated/demons.webp.ts'
-import humans from '../generated/humans.webp.ts'
 import first from '../generated/first.webp'
 import humansStart from '../generated/humans-start.webp'
 import demonsStart from '../generated/demons-start.webp'
-import humansUnits from '../generated/humans-units.webp.ts'
-import demonsUnits from '../generated/demons-units.webp.ts'
-import humansPortraits from '../generated/humans-portraits.webp.ts'
-import demonsPortraits from '../generated/demons-portraits.webp.ts'
 import type { Race } from '../content/races.ts'
-import { LoadError } from '../lazy.ts'
+import { lazy, LoadError } from '../lazy.ts'
 
-const urls = {
-  first, humans, demons,
+const opening = {
+  first,
   'humans-start': humansStart, 'demons-start': demonsStart,
-  'humans-units': humansUnits, 'demons-units': demonsUnits,
-  'humans-portraits': humansPortraits, 'demons-portraits': demonsPortraits,
 }
-export type SheetName = keyof typeof urls
+const full = lazy('sprite catalog', () => import('./full-sheets.ts'))
+export type SheetName = keyof typeof opening | keyof typeof import('./full-sheets.ts').urls
 export type UnitSheet = Readonly<{ race: Race, bitmap: ImageBitmap, starter: boolean }>
 
 declare global {
@@ -28,7 +21,8 @@ const sheets = new Map<SheetName, Promise<ImageBitmap>>()
 async function decode(name: SheetName): Promise<ImageBitmap> {
   const started = window.preloadedSheets?.[name]
   if (started) delete window.preloadedSheets![name]
-  const url = urls[name]
+  const url = name === 'first' || name === 'humans-start' || name === 'demons-start'
+    ? opening[name] : (await full()).urls[name]
   try {
     const response = await (started ?? fetch(url))
     if (!response.ok) throw new Error(`HTTP ${response.status}`)

@@ -212,6 +212,7 @@ export type GameSnapshot = Snapshot & {
   wounded?: readonly { offset: number, fraction: number }[]
   rests?: Uint8Array
   troopIds?: Int32Array // Battle-local identities in packed troop order.
+  summonedAt?: ReadonlyMap<number, number> // Troop ID to local brush placement tick.
   impacts?: Impacts
   castAt: Readonly<Partial<Record<Spell, number>>>
   spawnReadyAt?: Readonly<Partial<Record<UnitSlot, number>>>

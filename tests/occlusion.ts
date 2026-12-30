@@ -14,7 +14,7 @@ import { createScene } from '../src/rendering/scene.ts'
 import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { cellAt, tile, type Ground } from '../src/terrain.ts'
-import { deathTicks, effectTicks, projection, stride, type GameSnapshot, type Level } from '../src/world.ts'
+import { deathTicks, effectTicks, projection, stepMs, stride, summonTicks, type GameSnapshot, type Level } from '../src/world.ts'
 
 const result = document.querySelector('#result')!
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -176,9 +176,9 @@ for (const y of [99.5, 100.5]) {
     failures.push('Picked the wrong district at overlapping feet')
   }
   imp.y = y
-  scene.draw(view, empty, empty, 1, 0, { country })
+  scene.draw(view, empty, empty, 1, summonTicks * stepMs, { country })
   const horns = sampleCrowd()
-  scene.draw(view, veteran, veteran, 1, 0, { country })
+  scene.draw(view, veteran, veteran, 1, summonTicks * stepMs, { country })
   compare('open country', horns)
   const selected = pickCrowd()?.subject
   if (behind ? selected?.kind !== 'troop' : selected?.kind !== 'tool' || selected.tool !== imp.slot) {

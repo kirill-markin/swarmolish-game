@@ -24,20 +24,21 @@ import {
 import { reach, shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { archer, defenderUnit, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
-import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, stepMs, stride, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
+import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, stepMs, stride, summonTicks, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { direction, directions, tile } from './troop.ts'
 import { impact } from './soldier.ts'
 import { damageStage } from './damage.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { castX, castY } from './lighting.ts'
 import { shade, type Shadow } from './shadows.ts'
+import { materialize, summon } from './summon.ts'
 import { squash, vanishFrames, vanishRow } from './vanish.ts'
 import { groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
 import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
-import { deathTransform, eraseTransform, fallingElevation, shadowTransform, teamCount, unitTransforms } from './unit-effects.ts'
+import { deathTransform, eraseTransform, fallingElevation, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
 
@@ -564,7 +565,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     for (const hit of now.damage) {
       if (effects && hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
-    const actorLimit = 2 * deflections.length + siteEffects.length + 3 * bodies + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
+    const actorLimit = 2 * deflections.length + siteEffects.length + 3 * bodies + (now.summonedAt?.size ?? 0) + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
     const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
       + 6 * sites.length + 16 * guards.length + siteEffects.length + (now.unitHeals?.length ?? 0) + now.repairs.length
       + now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites) * 8
@@ -651,13 +652,15 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       actor(x, y, u, v, w, h, base, untinted)
     }
     function drawBody(art: FieldArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction | typeof untinted, pose: number, target: number | undefined) {
-      if (elevation > 0 && pose === 0 && frame >= 8) frame = 0
+      const summoning = pose >= summonTransform(0) && pose < shadowTransform
+      if (elevation > 0 && (pose === 0 || summoning) && frame >= 8) frame = 0
       const tile = unitFrame(art, d, frame)
       close?.visible(race, art, time, x, y - elevation, tile)
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
       const left = snap(x - tile.left * width - tile.feet * shear)
-      const top = snap(y - tile.feet * height - elevation)
+      const lift = summoning ? materialize[pose - summonTransform(0)][2] : 0
+      const top = snap(y - tile.feet * height - elevation - lift)
       const starter = unitTextures[page].starter && openingFrames[page]
       const u = starter ? tile.u - starter.body.u : tile.u
       const v = starter ? tile.v - starter.body.v : tile.v
@@ -667,10 +670,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         shadowStart -= 8
         write(instances, shadowStart, x + castX(elevation) - tile.left * wide - tile.feet * slant,
           y + castY(elevation) - tile.feet * rise, source, v, tile.width, tile.height, y, teamCount * shadowTransform)
-      } else if (pose === 0 || frame === fallenFrame) {
+      } else if (pose === 0 || summoning || frame === fallenFrame) {
         const row = starter ? tile.shadowV - starter.body.v : tile.shadowV
         shadowStart -= 8
-        write(instances, shadowStart, left, top + tile.shadowOffset,
+        const shadowY = summoning ? snap(y - (tile.feet - tile.shadowOffset) * height) : top + tile.shadowOffset
+        write(instances, shadowStart, left + castX(elevation), shadowY + castY(elevation),
           source, row, tile.width, tile.shadowRows, y, teamCount * pose)
       }
       actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)
@@ -701,6 +705,20 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         drawSweep(effect, ringFrame(impactTick - effect.tick, { impactTick: 0 }), effect.radius,
           view.cy + effect.feetY * projection, effect.faction, effect.upfield)
       }
+    }
+    const animateSummons = effects && !reducedMotion.matches
+    function drawTroop(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race,
+      team: Faction, target: number | undefined, age: number) {
+      if (!animateSummons || age >= summonTicks) {
+        drawBody(art, d, frame, x, y, elevation, race, team, 0, target)
+        return
+      }
+      const index = Math.floor(Math.max(0, age) * materialize.length / summonTicks)
+      const { u, v, size, feet } = summon
+      const col = u + index * size, left = x - size / 2, top = snap(y) - feet
+      actor(left, top, col, v, size, size, y, team)
+      drawBody(art, d, frame, x, y, elevation, race, team, summonTransform(index), target)
+      actor(left, top - elevation, col, v + size, size, size, y, team)
     }
     function vanish(x: number, y: number, d: number, age: number, elevation: number, race: Race, art: UnitArt) {
       if (age >= vanishTicks) return
@@ -798,7 +816,9 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if ((victory || now.awaitingRaid) && !elevation && phase < 0 && swing === -1 && troopId !== undefined) {
         frame = relaxedFrame(frame, now.rests?.[i / stride])
       }
-      drawBody(art, d, frame, x, feet, elevation, race, team, 0, troopId)
+      const born = troopId === undefined ? undefined : now.summonedAt?.get(troopId)
+      drawTroop(art, d, frame, x, feet, elevation, race, team, troopId,
+        born === undefined ? Infinity : now.tick - born + alpha + extraTicks)
     }
     if (effects) for (const hit of now.damage) {
       const age = Math.floor(now.tick + extraTicks - hit.tick)
@@ -910,10 +930,10 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
           vanish(x, y, unit.facing, Math.max(0, time - unit.erased) / stepMs, 0, race, art)
           continue
         }
-        const age = Math.floor((time - unit.born) / stepMs)
-        const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: age }, powers[0])
+        const age = (time - unit.born) / stepMs
+        const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: Math.floor(age) }, powers[0])
         const pose = relaxedFrame(frame, unit.rest)
-        drawBody(art, unit.facing, pose, x, y, 0, race, faction.player, 0, unit.slot + 1)
+        drawTroop(art, unit.facing, pose, x, y, 0, race, faction.player, unit.slot + 1, age)
       }
     }
     lastHp = hp

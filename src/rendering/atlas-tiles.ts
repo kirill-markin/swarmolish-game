@@ -13,8 +13,8 @@ export function tileStep(size: number) {
   return size / (size <= 8 * atlasTileSize ? 256 : 128)
 }
 
-export const inspectionZoom = 2.5
-export const prepareZoom = inspectionZoom - .5
+export const inspectionZoom = 2.1
+export const prepareZoom = 2
 
 // Keep each camera block an integer number of pixels while fitting the full view.
 export function battleDensity({ w, h }: View, target: number) {

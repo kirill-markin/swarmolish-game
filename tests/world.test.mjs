@@ -49,7 +49,7 @@ const { worldHeight, worldWidth } = world.relief.grid
 
 test('a square on the ground projects to a 2:1 diamond across detail levels and district views', () => {
   const origin = { x: 120, y: -240 }
-  for (const zoom of [.224, 1, 2.8, 5]) {
+  for (const zoom of [.224, 1, 2.5, 5]) {
     const camera = { ...origin, y: -120, zoom }
     for (const sign of [-1, 1]) {
       const corner = { x: origin.x + 24, y: origin.y + sign * 24 }
@@ -1854,6 +1854,18 @@ test('zoom lesson tracks the current scale in both directions up to the world ov
   const progress = zoom => zoomOutProgress(zoom, limits)
   assert.deepEqual([8, 2, .5, 2, .125, limits.min].map(progress), [0, .25, .5, .25, .75, 1])
   assert.ok(progress(limits.min * 1.001) < 1)
+})
+
+test('the opening uses close detail only when the clearing fits between the controls', () => {
+  const level = firstBattle(plan.seed, 4)
+  const start = (width, height) => openingLimits(plan.capital, level, width, height, 32).start.zoom
+  const zoom = start(2056, 1150)
+  assert.ok(Math.abs(zoom - 2.55) < .005)
+  assert.deepEqual([2.499, 2.5, zoom, 4.999, 5].map(atlasTileLevel), [0, -1, -1, -1, -2])
+  assert.equal(start(1920, 1200), 1920 / 792)
+  assert.equal(start(2160, 795), 1.5)
+  assert.equal(start(390, 844), 390 / 284)
+  assert.ok(start(2560, 1440) > zoom)
 })
 
 test('the movement lesson releases the opening view bounds but keeps the opening zoom limit', () => {

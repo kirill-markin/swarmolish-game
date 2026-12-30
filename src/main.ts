@@ -201,6 +201,7 @@ const audio = bindBattleAudio(() => ({ site, view: screenView, width: innerWidth
 const startGround = holdGround()
 let preloadAudio = true
 const kingdomDialog = document.querySelector<HTMLDialogElement>('#kingdom')!
+const phoneNotice = document.querySelector<HTMLDialogElement>('#phone-notice')!
 const menu = document.querySelector<HTMLDialogElement>('#menu')!
 const menuBody = document.querySelector<HTMLElement>('#menu-body')!
 const menuStatus = document.querySelector<HTMLElement>('#menu-load')!
@@ -501,7 +502,7 @@ function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSna
 
 function worldPaused() {
   return !sessionId || pageAway || document.hidden || !document.hasFocus()
-    || !!changing || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
+    || !!changing || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
 }
 
 function battleUnavailable() {
@@ -1103,6 +1104,15 @@ function resumeView() {
   if (!worldPaused() && !picker.open) map?.refresh()
 }
 kingdomDialog.onclose = menu.onclose = confirmation.onclose = training.onclose = picker.onclose = resumeView
+
+function isPhone(userAgent: string): boolean {
+  return !/iPad|Tablet/i.test(userAgent) && /iPhone|iPod|Android.*\bMobile\b/i.test(userAgent)
+}
+if (storage?.firstVisit && isPhone(navigator.userAgent)) {
+  phoneNotice.onclose = resumeView
+  phoneNotice.showModal()
+}
+
 const actions = gear.parentElement!
 const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
 function placeOverlays() {

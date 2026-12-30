@@ -53,6 +53,14 @@
         </button>
       </div>
     </header>
+    <dialog id="phone-notice" class="panel" aria-labelledby="phone-title" aria-describedby="phone-description">
+      <h2 id="phone-title">Give your army more room!</h2>
+      <div id="phone-description">
+        <p>You can play on your phone, but Swarmolish is much more fun on a bigger screen.</p>
+        <p>We recommend playing on a desktop or laptop. A tablet works great too!</p>
+      </div>
+      <form method="dialog"><button class="panel" autofocus>OK</button></form>
+    </dialog>
     <dialog id="kingdom" class="panel" aria-labelledby="kingdom-title" closedby="any"></dialog>
     <dialog id="menu" class="panel" aria-labelledby="menu-title" closedby="any">
       <div class="menu-heading">
@@ -156,7 +164,7 @@
     <script>
       document.addEventListener('contextmenu', event => event.preventDefault(), true)
       document.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey || event.altKey) return
+        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('#phone-notice')) return
         if (event.key === 'Tab') event.preventDefault()
         if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
       })

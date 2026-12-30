@@ -21,7 +21,8 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const [humans, demons, humanUnits, demonUnits] = await Promise.all([
   loadSheet('humans'), loadSheet('demons'), loadUnits('humans', false), loadUnits('demons', false),
 ])
-const scene = createScene(canvas, document.querySelector<HTMLCanvasElement>('#ground')!, () => battleUi)
+const districtGround = document.querySelector<HTMLCanvasElement>('#ground')!
+const scene = createScene(canvas, districtGround, () => battleUi)
 async function setSheet(sheet: ImageBitmap) {
   while (!scene.prepareSheet(sheet)) await new Promise(requestAnimationFrame)
   scene.setSheet(sheet)
@@ -302,6 +303,14 @@ check('in front of tree', -114, -20, null, 'archer', 12, empty)
 check('mountain peak', 102, -106, friendly, 'archer', 6, empty)
 check('in front of peak', 102, -89, null, 'infantry', 12, empty)
 if (pixel(empty, -4, 175, 6)[3] !== 255) failures.push('Missing canopy at the map edge')
+for (const density of [2, 1]) {
+  scene.draw(view, empty, empty, 1, 0, { screen: view, density })
+  const tree = new Uint8Array(4)
+  gl.readPixels((view.cx - 114) * density, (view.h - 1 - view.cy + Math.round(40 * projection) + 6) * density,
+    1, 1, gl.RGBA, gl.UNSIGNED_BYTE, tree)
+  if (districtGround.hidden !== (density > 1) || tree[3] !== (density > 1 ? 0 : 255))
+    failures.push(`District ground and tree did not switch together at ${density}×`)
+}
 const centerY = view.cy
 view.cy = view.h + Math.round(40 * projection) + 3
 scene.pan(view)

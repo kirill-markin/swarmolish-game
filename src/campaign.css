@@ -148,6 +148,8 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   #lands > div { transition: opacity .22s ease-in-out; }
   #lands > div:not(.ready) { transition-delay: .22s; }
+  #lands.fine > .native { transition: none; }
+  #lands.fine > .native canvas { opacity: 1 !important; }
 }
 #plane > svg {
   width: 1px;
@@ -305,10 +307,6 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 }
 #battle-layer :is(#ground, #actors) { position: absolute; }
 #battle-layer #ground { background: transparent !important; }
-#lands.fine ~ #battle-layer #ground { opacity: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  #battle-layer #ground { transition: opacity .22s ease-in-out; }
-}
 
 #atlas #game { position: absolute; inset: 0; }
 #atlas.dragging #game { cursor: grabbing; }

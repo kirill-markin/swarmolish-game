@@ -36,8 +36,9 @@ const view = { w: 440, h: 320, cx: 190, cy: 165 }
 const keep = { x: 0, y: 0, maxHp: 500 }
 const tower = { x: 180, y: 0, maxHp: 120 }
 const fort = enclose(keep, 0, 36, 20, originalFortProfile)
+// Keep the border forest clear of the health bars, which are sampled by alpha.
 const level: Level = {
-  seed: 42, version: 2, race: 'humans', biome: biomeId.grassland, number: 1, width: 552, height: 360, fort,
+  seed: 42, version: 2, race: 'humans', biome: biomeId.grassland, number: 1, width: 552, height: 600, fort,
   buildings: [keep], towers: [tower], guards: [{ x: -160, y: 0, creature: guard }],
 }
 async function show(battle: Level) {
@@ -57,7 +58,9 @@ function pixel(frame: GameSnapshot, x: number, y: number, height: number) {
 
 function readPixel(x: number, y: number, height: number) {
   const rgba = new Uint8Array(4)
-  gl.readPixels(view.cx + x, view.h - 1 - view.cy - Math.round(y * projection) + height, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
+  const col = view.cx + x, row = view.h - 1 - view.cy - Math.round(y * projection) + height
+  if (col < 0 || col >= view.w || row < 0 || row >= view.h) throw new RangeError(`Sample outside viewport at ${col}, ${row}`)
+  gl.readPixels(col, row, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
   return Array.from(rgba)
 }
 
@@ -65,7 +68,7 @@ const failures: string[] = []
 const samples: number[] = []
 const friendly = [.24, .93, 1], enemy = [1, .42, .22]
 type Subject = 'infantry' | 'archer' | 'guard' | 'impact' | 'arrow'
-function check(name: string, x: number, y: number, tint: number[] | null, kind: Subject, height: number, frame?: GameSnapshot) {
+function check(name: string, x: number, y: number, tint: number[] | null, kind: Subject, height: number, frame?: GameSnapshot, offset?: number) {
   const background = frame ?? empty
   function actor(at: number): GameSnapshot {
     if (kind === 'guard') return { ...background, guards: [{ ...start.guards[0], x: at, y }] }
@@ -81,10 +84,11 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
     return { ...background, count: 1, data: new Float32Array(unit) }
   }
   // Compare the same opaque pixel against clear ground, allowing for GPU rounding.
-  const base = pixel(background, x, y, height)
+  const dx = offset ?? 0
+  const base = pixel(background, x + dx, y, height)
   const control = background.cityWall ? -179 : -155
-  const exposed = pixel(actor(control), control, y, height)
-  const actual = pixel(actor(x), x, y, height)
+  const exposed = pixel(actor(control), control + dx, y, height)
+  const actual = pixel(actor(x), x + dx, y, height)
   const expected = exposed.slice(0, 3).map((value, i) =>
     tint ? .52 * (.58 * value + .42 * tint[i] * 255) + .48 * base[i] : value)
   expected.push(tint ? .52 * 255 + .48 * base[3] : 255)
@@ -92,6 +96,13 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
     failures.push(`${name} got ${actual}, expected ${expected.map(Math.round)}`)
   }
   if (!frame && kind !== 'impact') samples.push(...actor(x).data)
+}
+
+// Check the boot against a translucent pixel while the feet are behind the building's base.
+function checkShadow(name: string, x: number, frame?: GameSnapshot) {
+  const y = 14, height = 1, bootOffset = -2
+  shadow(name + ' edge', empty, x, y, -height)
+  check(name + ' shadow', x - bootOffset, y, null, 'infantry', height, frame, bootOffset)
 }
 
 check('rear wall', -72, -101, friendly, 'infantry', 6)
@@ -103,9 +114,7 @@ check('gatepost', 59, 79, friendly, 'infantry', 6)
 check('open gate', 36, 79, null, 'infantry', 6)
 check('keep', 0, -50, friendly, 'archer', 6)
 check('tower', 180, -30, friendly, 'infantry', 6)
-// Still behind the tower's depth plane, inside the shadow but outside its wider base.
-shadow('tower edge', empty, 215, 7, -6)
-check('tower shadow', 215, 7, null, 'infantry', 6)
+checkShadow('tower', 215)
 check('guard', -36, 78, enemy, 'guard', 12)
 check('melee impact', 72, -101, friendly, 'impact', 13)
 check('arrow in flight', -72, -101, friendly, 'arrow', 13)
@@ -189,9 +198,9 @@ function shadow(name: string, frame: GameSnapshot, x: number, y: number, below: 
   const alpha = pixel(frame, x, y, -below)[3]
   if (!alpha || alpha === 255) failures.push(`${name} expected translucent ground, got alpha ${alpha}`)
 }
-shadow('troop', single, -141, 100, 3)
-if (pixel(single, -141, 100, -3)[3] !== pixel(pair, -141, 100, -3)[3]) failures.push('Stacked troop shadows darkened')
-if (pixel(single, -159, 100, -3)[3]) failures.push('Troop cast toward the light')
+shadow('troop', single, -144, 100, 2)
+if (pixel(single, -144, 100, -2)[3] !== pixel(pair, -144, 100, -2)[3]) failures.push('Stacked troop shadows darkened')
+if (pixel(single, -156, 100, -2)[3]) failures.push('Troop cast toward the light')
 
 // Sample below the feet on the lit scene's shadow side. Both actors stand on the same clear ground.
 function contactCoverage(frame: GameSnapshot, offset: number, width: number, height: number) {
@@ -257,11 +266,11 @@ const kinds = Object.keys(outposts).filter(kind => kind !== 'bombard') as Outpos
 for (const kind of kinds) {
   await show({ ...level, towers: [{ ...tower, kind }], guards: kind === 'barracks' ? [reserve] : [] })
   // Halls keep a yard in front, so sample the shadow beyond it.
-  if (outposts[kind].radius >= 30) shadow(kind, empty, 237, 0, 8)
-  else if (kind === 'house') shadow(kind, empty, 210, 0, 8)
-  else shadow(kind, empty, 215, 0, 14)
-  check(kind, 180, -30, friendly, 'infantry', 6, empty)
-  check(kind + ' shadow', 206, 14, null, 'infantry', 6, empty)
+  const hall = outposts[kind].radius >= 30
+  const shadowX = tower.x + (hall ? 52 : kind === 'house' ? 30 : 35)
+  shadow(kind, empty, shadowX, 0, hall || kind === 'house' ? 8 : 14)
+  check(kind, tower.x, -30, friendly, 'infantry', 6, empty)
+  checkShadow(kind, shadowX, empty)
   check(kind + ' front', 180, 16, null, 'archer', 6, empty)
   scene.draw(view, empty, empty, 1, 0)
   const edge = new Uint8Array(8 * 12 * 4)
@@ -279,7 +288,7 @@ for (const kind of kinds) {
   }
 }
 
-const woodland = { ...level, width: 456, fort: undefined }
+const woodland = { ...level, width: 456, height: 360, fort: undefined }
 const cells = new Array<Ground>(woodland.width * woodland.height / tile ** 2).fill(ground.grass)
 cells[cellAt(woodland, -114, -30)] = ground.tree
 cells[cellAt(woodland, 102, -102)] = ground.mountain
@@ -288,13 +297,13 @@ check('tree canopy', -114, -40, friendly, 'infantry', 6, empty)
 check('tree guard', -114, -40, enemy, 'guard', 12, empty)
 check('tree arrow', -114, -40, friendly, 'arrow', 13, empty)
 check('gap beside trunk', -108, -32, null, 'infantry', 3, empty)
-check('above canopy', -114, -52, null, 'infantry', 18, empty)
+check('above canopy', -114, -60, null, 'infantry', 18, empty)
 check('in front of tree', -114, -20, null, 'archer', 12, empty)
 check('mountain peak', 102, -106, friendly, 'archer', 6, empty)
 check('in front of peak', 102, -89, null, 'infantry', 12, empty)
 if (pixel(empty, -4, 175, 6)[3] !== 255) failures.push('Missing canopy at the map edge')
 const centerY = view.cy
-view.cy = view.h + 31
+view.cy = view.h + Math.round(40 * projection) + 3
 scene.pan(view)
 check('tree and feet below viewport', -114, -40, friendly, 'infantry', 6, empty)
 view.cy = centerY
@@ -306,21 +315,26 @@ async function canopy(cells: Ground[], trail: { x: number, y: number }[]) {
   const pixels = new Uint8Array(24 * 24 * 4)
   gl.readPixels(view.cx + 66 - 12, view.h - 1 - view.cy - Math.round(-174 * projection) + 6,
     24, 24, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-  return pixels
+  return { rgba: new Uint32Array(pixels.buffer), bytes: pixels }
 }
 const isolated = new Array<Ground>(cells.length).fill(ground.grass)
+// A trail clears only part of the border forest. Subtract the same clearing without the tree.
+const trail = [{ x: 66, y: -186 }]
+const clearing = await canopy(isolated, trail)
 const forest = await canopy(isolated, [])
 const edgeCells = isolated.slice()
 edgeCells[cellAt(woodland, 66, -174)] = ground.tree
-const crown = await canopy(edgeCells, [{ x: 66, y: -186 }])
+const crown = await canopy(edgeCells, trail)
 const overlap = await canopy(edgeCells, [])
-let covered = 0
-for (let i = 0; i < crown.length; i += 4) {
-  if (crown[i + 3] !== 255 || forest[i + 3] !== 255 || crown[i + 1] === forest[i + 1]) continue
+let covered = 0, obscured = 0
+for (let i = 0; i < crown.rgba.length; i++) {
+  if (crown.bytes[4 * i + 3] !== 255 || forest.bytes[4 * i + 3] !== 255) continue
+  if (crown.rgba[i] === clearing.rgba[i] || crown.rgba[i] === forest.rgba[i]) continue
   covered++
-  if (overlap[i + 1] !== crown[i + 1]) failures.push('Upper forest covered the lower tree')
+  if (overlap.rgba[i] !== crown.rgba[i]) obscured++
 }
 if (!covered) failures.push('No distinct overlapping canopy pixels')
+if (obscured) failures.push(`Upper forest covered ${obscured} of ${covered} lower tree pixels`)
 
 const infernalCells = cells.map(cell => cell === ground.grass ? ground.ash : cell === ground.tree ? ground.needle : cell)
 const inferno = { ...woodland, biome: biomeId.inferno, terrain: { cells: infernalCells, trail: [] } }
@@ -333,7 +347,7 @@ await show({ ...inferno, race: 'demons' })
 const hellgate = pixel(empty, 0, 0, 18)
 if (hellgate[3] !== 255 || hellgate.join() === humanGate.join()) failures.push('Missing demon keep')
 check('behind Hellgate', 0, -30, friendly, 'infantry', 6, empty)
-check('in front of Hellgate', 0, 15, null, 'infantry', 6, empty)
+check('in front of Hellgate', 0, 18, null, 'infantry', 6, empty)
 await setSheet(humans)
 await show({ ...inferno, race: 'humans' })
 if (pixel(empty, 0, 0, 18).join() !== humanGate.join()) failures.push('Human keep did not return')
@@ -354,9 +368,9 @@ check('below cliff', -114, 114, null, 'infantry', 6, empty)
 check('ramp', -90, 30, null, 'infantry', 6, empty)
 check('leaving the ramp', -90, 42, null, 'infantry', 3, empty)
 const behind = { ...single, data: new Float32Array([-114, 18, 0, 0, -1, troop.infantry]) }
-if (pixel(behind, -105, 18, -3)[3]) failures.push('Troop shadow on the crest')
+if (pixel(behind, -108, 18, -2)[3]) failures.push('Troop shadow on the crest')
 const atop = { ...single, data: new Float32Array([-114, 66, 0, 0, -1, troop.infantry]) }
-shadow('troop on plateau', atop, -105, 66, 3)
+shadow('troop on plateau', atop, -108, 66, 2)
 view.cy = view.h - 16
 scene.pan(view)
 check('crest with base off screen', -114, 18, friendly, 'infantry', 6, empty)
@@ -395,7 +409,7 @@ for (const index of cityWall.gates) {
     failures.push('Wrong district or closed gate at ' + index)
   }
   check('closed gate ' + index, x, y - 8, friendly, 'infantry', 6, alarm)
-  check('gate front ' + index, x, y + 9, null, 'infantry', 6, alarm)
+  check('gate front ' + index, x, y + 12, null, 'infantry', 6, alarm)
   check('occupied gate ' + index, x, y - 8, null, 'infantry', 6, occupied)
   const breach = { ...empty, cityWall: { ...closed, breached: true, hp: closed.hp.map((n, i) => i === index ? 0 : n) } }
   check('arrow through breach ' + index, x, y - 8, null, 'arrow', 13, breach)

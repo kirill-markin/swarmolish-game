@@ -406,6 +406,9 @@ await show({ ...level, fort: undefined, cityWall })
 const slots = citySections(cityWall)
 const closed = { hp: slots.map(w => w.maxHp), open: slots.map(() => false), breached: false }
 const alarm = { ...empty, district: 17, cityWall: closed }
+function withoutSpan(index: number) {
+  return { ...alarm, cityWall: { ...closed, breached: true, hp: closed.hp.map((n, i) => i === index ? 0 : n) } }
+}
 for (const index of cityWall.gates) {
   const { x, y } = slots[index]
   const pick = () => inspectLayers(view.cx + x, view.cy + Math.round(y * projection) - 9, scene)
@@ -420,11 +423,25 @@ for (const index of cityWall.gates) {
   check('closed gate ' + index, x, y - 8, friendly, 'infantry', 6, alarm)
   check('gate front ' + index, x, y + 12, null, 'infantry', 6, alarm)
   check('occupied gate ' + index, x, y - 8, null, 'infantry', 6, occupied)
-  const breach = { ...empty, cityWall: { ...closed, breached: true, hp: closed.hp.map((n, i) => i === index ? 0 : n) } }
+  const breach = withoutSpan(index)
   check('arrow through breach ' + index, x, y - 8, null, 'arrow', 13, breach)
   pixel(breach, x, y, 9)
   if (pick()) failures.push('Rubble picked at ' + index)
 }
+
+// On the southwest wall the upper-left span is submitted last.
+const palisade = { ...cityWall, profile: 3 as const, material: materialId.wood }
+await show({ ...level, fort: undefined, cityWall: palisade })
+const [lower, upper] = citySections(palisade).slice(18, 20)
+const joinX = (lower.x + upper.x) / 2, joinY = (lower.y + upper.y) / 2
+function joinPixels(frame: GameSnapshot) {
+  scene.draw(view, frame, frame, 1, 0)
+  return [12, 13, 14].map(height => readPixel(joinX, joinY, height))
+}
+const upperOnly = joinPixels(withoutSpan(lower.index)), lowerOnly = joinPixels(withoutSpan(upper.index))
+joinPixels(alarm).forEach((actual, i) => checkOverlap('palisade join', upperOnly[i], lowerOnly[i], actual))
+const picked = inspectLayers(view.cx + joinX, view.cy + joinY * projection - 13, scene)?.subject
+if (picked?.kind !== 'defense' || picked.index !== lower.index) failures.push('Picked the upper palisade through the lower span')
 
 // A close-up keep and more than a batch of recruits must keep their own pages.
 const citadel = { ...keep, y: -64 }

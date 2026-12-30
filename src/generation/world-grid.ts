@@ -1,32 +1,45 @@
+import { mix, type WorldLayout } from './campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import type { Point } from '../world.ts'
 
 export const worldStep = 384
 export const worldCols = 384
-export const worldRows = 240
 export const worldWidth = worldCols * worldStep
-export const worldHeight = worldRows * worldStep
-
-export const gridPoint = (i: number): Point => ({
-  x: (i % worldCols + .5) * worldStep - worldWidth / 2,
-  y: (Math.floor(i / worldCols) + .5) * worldStep - worldHeight / 2,
-})
-
-export function gridIndex(x: number, y: number) {
-  const col = Math.floor((x + worldWidth / 2) / worldStep)
-  const row = Math.floor((y + worldHeight / 2) / worldStep)
-  return col < 0 || col >= worldCols || row < 0 || row >= worldRows ? -1 : row * worldCols + col
-}
-
 const directions = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
 
-export function gridNeighbors(i: number, visit: (next: number, distance: number) => void) {
-  const x = i % worldCols, y = Math.floor(i / worldCols)
-  for (const [dx, dy] of directions) {
-    const col = x + dx, row = y + dy
-    if (col >= 0 && col < worldCols && row >= 0 && row < worldRows) visit(row * worldCols + col, dx && dy ? Math.SQRT2 : 1)
+// The clearing stays at the simulation origin. Move the map around it in
+// whole blocks so overview samples and drainage stay on the same lattice.
+export function worldGrid(seed: number, layout: WorldLayout) {
+  const worldRows = layout === 4 ? 432 : 240
+  const worldHeight = worldRows * worldStep
+  const offset = (salt: number) => layout === 4 ? (mix(seed ^ salt) % 17 - 8) * 4 * worldStep : 0
+  const centerX = offset(0x74f4a8d1), centerY = offset(0x37b9ae71)
+  const left = centerX - worldWidth / 2, top = centerY - worldHeight / 2
+
+  const gridPoint = (i: number): Point => ({
+    x: (i % worldCols + .5) * worldStep + left,
+    y: (Math.floor(i / worldCols) + .5) * worldStep + top,
+  })
+
+  function gridIndex(x: number, y: number) {
+    const col = Math.floor((x - left) / worldStep)
+    const row = Math.floor((y - top) / worldStep)
+    return col < 0 || col >= worldCols || row < 0 || row >= worldRows ? -1 : row * worldCols + col
   }
+
+  function gridNeighbors(i: number, visit: (next: number, distance: number) => void) {
+    const x = i % worldCols, y = Math.floor(i / worldCols)
+    for (const [dx, dy] of directions) {
+      const col = x + dx, row = y + dy
+      if (col >= 0 && col < worldCols && row >= 0 && row < worldRows) visit(row * worldCols + col, dx && dy ? Math.SQRT2 : 1)
+    }
+  }
+
+  return { worldRows, worldHeight, worldWidth, centerX, centerY, left, top,
+    right: left + worldWidth, bottom: top + worldHeight, gridPoint, gridIndex, gridNeighbors }
 }
+
+export type WorldGrid = ReturnType<typeof worldGrid>
 
 export function minQueue() {
   const heap: { index: number, score: number }[] = []

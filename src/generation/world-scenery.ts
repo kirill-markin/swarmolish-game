@@ -2,7 +2,7 @@ import { random } from '../random.ts'
 import { biomeId, type Biome } from '../content/biomes.ts'
 import { projection, type Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
-import { segmentIndex, worldHeight, worldWidth } from './world-grid.ts'
+import { segmentIndex } from './world-grid.ts'
 import { unitInterval, type waterways, type WorldRelief } from './world-relief.ts'
 
 export type Ridge = Point & {
@@ -26,20 +26,21 @@ export function ridgeTerrain(ridges: readonly Ridge[]) {
 
 export function worldRidges(relief: WorldRelief, water: ReturnType<typeof waterways>, sites: readonly Point[]) {
   const ridges: Ridge[] = []
+  const { left, top, right, bottom } = relief.grid
   const stride = 1370
   const nearbySites = segmentIndex(sites.map(site => ({ a: site, b: site, radius: 1850 })), 0)
   function dry(x: number, y: number) {
     return water.stillWater(x, y, relief.elevation(x, y)) < -10 && water.riverAt(x, y) < -35
   }
-  for (let row = Math.ceil(-worldHeight / 2 / stride); row * stride < worldHeight / 2; row++) {
-    for (let col = Math.ceil(-worldWidth / 2 / stride); col * stride < worldWidth / 2; col++) {
+  for (let row = Math.ceil(top / stride); row * stride < bottom; row++) {
+    for (let col = Math.ceil(left / stride); col * stride < right; col++) {
       const roll = random(mix(relief.seed ^ Math.imul(col, 720193) ^ Math.imul(row, 968399)))
       let x = col * stride + roll(stride), y = row * stride + roll(stride)
       const z = relief.elevation(x, y)
       if (z < 105) continue
       const rugged = relief.smooth(x / 3450 + 29, y / 2970 - 41) + .39 * relief.smooth(x / 1350 - 67, y / 910)
         + Math.min(.38, z / 6500) + relief.inferno(x, y) * .1
-      if (rugged < -.22 + roll(54) / 100) continue
+      if (rugged < .35 * (1 - relief.ruggedness) - .22 + roll(54) / 100) continue
       const massif = rugged > .65
       const length = massif ? 9 + roll(9) : 2 + roll(5)
       let direction = roll(628) / 100

@@ -44,6 +44,19 @@ export function zoomAt(view: AtlasView, from: Point, to: Point, factor: number):
   }
 }
 
+// As the whole map comes into view, narrow the range of zoom anchors.
+// A separate pan at the same scale remains unrestricted.
+export function overviewZoom(view: AtlasView, { bounds, min }: CameraLimits): AtlasView {
+  if (view.zoom >= 2 * min) return view
+  const spread = Math.max(0, view.zoom / min - 1)
+  function fit(value: number, low: number, high: number) {
+    const center = (low + high) / 2
+    const radius = (high - low) * spread / 2
+    return Math.max(center - radius, Math.min(center + radius, value))
+  }
+  return { zoom: view.zoom, x: fit(view.x, bounds.left, bounds.right), y: fit(view.y, bounds.top, bounds.bottom) }
+}
+
 export function battleView(site: Point, { cx, cy, w, h }: View, width: number): AtlasView {
   return { x: site.x + w / 2 - cx, y: Math.round(site.y * projection) + h / 2 - cy, zoom: width / w }
 }
@@ -192,7 +205,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     } else {
       const gap = Math.log(target / view.zoom)
       const zoom = Math.abs(gap) < .002 ? target : view.zoom * Math.exp(gap * ease)
-      if (zoom !== view.zoom) view = zoomAt(view, anchor, anchor, zoom / view.zoom)
+      if (zoom !== view.zoom) {
+        const next = zoomAt(view, anchor, anchor, zoom / view.zoom)
+        view = zoom < view.zoom && !controls.zoomLimited ? overviewZoom(next, limits) : next
+      }
       view = { x: clampPosition(view.x + vx * dt / zoom), y: clampPosition(view.y + vy * dt / zoom), zoom }
     }
     applyLimits(limits)
@@ -323,6 +339,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     const pan = controls.pan && (!pairStart || pairStart.pan)
     if (pairStart) zoomingOut = zoom < from.zoom
     view = zoomAt(from, before.anchor, pan ? after.anchor : before.anchor, zoom / from.zoom)
+    if (zoom < from.zoom && !controls.zoomLimited) view = overviewZoom(view, zoomLimits())
     if (!pairStart) onInput('pan')
     anchor = touches.size > 1 ? after.anchor : center
     target = view.zoom

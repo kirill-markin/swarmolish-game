@@ -24,7 +24,7 @@ import { tile } from '../src/terrain.ts'
 import { siteFootprint, siteSpec, towerSpec } from '../src/world.ts'
 
 const seed = 42
-const world = planWorld(seed)
+const world = planWorld(seed, 4)
 const capital = { col: 0, row: 0 }
 const settlement = world.sites[1]
 const destination = { col: settlement.col, row: settlement.row }

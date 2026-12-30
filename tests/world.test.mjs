@@ -28,13 +28,13 @@ import { protectedBrush } from '../src/simulation/enclosures.ts'
 import { cityGeometry, outside, north, south, core, cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
 import { worldPoint, fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
-import { roadSamples, segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
+import { roadSamples, segmentDepth, worldGrid } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, overviewZoom, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -43,8 +43,9 @@ import { isVictory, projection, recruitDoor, siteFootprint, siteMaterial, siteSp
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 
-const plan = planWorld(417)
+const plan = planWorld(417, 3)
 const world = materializeWorld(plan)
+const { worldHeight, worldWidth } = world.relief.grid
 
 test('a square on the ground projects to a 2:1 diamond across detail levels and district views', () => {
   const origin = { x: 120, y: -240 }
@@ -397,7 +398,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
 
 test('open-country erasure cancels only nearby pending summons, including across a zoom out and back', async () => {
   const ground = Promise.withResolvers()
-  const strays = createStrays(assert.fail, () => false, assert.fail, () => {})
+  const strays = createStrays(assert.fail, () => false, assert.fail, () => {}, world.relief.grid)
   strays.equip('demons')
   strays.connect({ openGround: () => ground.promise })
   const tap = (x, tool) => {
@@ -439,7 +440,7 @@ test('distant Imps cross the farm boundary and damage the hut without walking th
 
 test('the world seed reproduces the road network and every settlement stays reachable from the capital', () => {
   const packed = atlasPlan(plan)
-  assert.deepEqual(atlasPlan(planWorld(plan.seed)), packed)
+  assert.deepEqual(atlasPlan(planWorld(plan.seed, 3)), packed)
   const atlas = materializeWorld(structuredClone(packed))
   assert.deepEqual(atlas.roads, world.roads)
   assert.deepEqual(worldDistrict(atlas, plan.sites[4]), worldDistrict(world, plan.sites[4]))
@@ -466,6 +467,40 @@ test('the world seed reproduces the road network and every settlement stays reac
     }
   }
   assert.ok(crossings > 0)
+})
+
+test('shifted worlds keep the opening central and frame both coasts at full zoom out', () => {
+  const frame = { left: -1000, right: 1000, top: -577, bottom: 577 }
+  const centers = new Set()
+  for (const seed of [401, 64, 417, 1234]) {
+    const grid = worldGrid(seed, 4)
+    const { left, right, top, bottom, centerX, centerY } = grid
+    centers.add(centerX + ',' + centerY)
+    assert.ok(Math.abs(centerX) < grid.worldWidth / 10 && Math.abs(centerY) < grid.worldHeight / 10)
+    const bounds = { left, right, top: top * projection, bottom: bottom * projection }
+    const fit = fitAtlas(bounds, frame, .03)
+    const view = overviewZoom({ x: 0, y: 0, zoom: fit.zoom }, { bounds, min: fit.zoom, max: 10 })
+    assert.deepEqual(view, fit)
+    assert.ok(grid.worldHeight * projection * fit.zoom > 1100)
+  }
+  assert.ok(centers.size > 1)
+})
+
+test('island and mainland campaigns keep the same terrain in the atlas and outlying battles', () => {
+  const fractions = []
+  for (const seed of [401, 64]) {
+    const generated = planWorld(seed, 4)
+    const { heights } = generated.drainage
+    fractions.push(heights.filter(z => z > 0).length / heights.length)
+    const atlas = materializeWorld(structuredClone(atlasPlan(generated)))
+    const site = atlas.sites.reduce((a, b) => a.y > b.y ? a : b)
+    assert.ok(site.y > worldHeight / 2)
+    assert.equal(atlas.indexAt(site.x, site.y), site.cell)
+    assert.deepEqual(worldDistrict(atlas, site), worldDistrict(materializeWorld(generated), site))
+    assert.ok(atlas.sites.every(s => s.difficulty > 0))
+    assert.equal(atlas.sites[1].difficulty, 2)
+  }
+  assert.ok(fractions[1] - fractions[0] > .3)
 })
 
 test('layout 3 keeps seeded road shoulders, bridge ends and roadside trees after atlas reconstruction', () => {
@@ -499,7 +534,7 @@ test('changing battle difficulty fits the crop without changing settlement ranks
 })
 
 test('large districts cluster around connected citadels and smaller settlements have room for building lots', () => {
-  const other = materializeWorld(planWorld(72))
+  const other = materializeWorld(planWorld(72, 3))
   assert.notDeepEqual(other.sites, plan.sites)
   for (const candidate of [world, other]) {
     const { sites, roads, relief, water, fire, rockAt } = candidate
@@ -858,7 +893,7 @@ test('the opening clearing matches the planned world and leaves the winding west
 
 for (const version of [21, 22]) {
   test(`a saved version ${version} raid keeps its grove beyond the checkpoint edge`, () => {
-    const level = firstBattle(plan.seed)
+    const level = firstBattle(plan.seed, 3)
     const trees = farmTrees(plan.seed, version)
     const cells = level.terrain.cells.map(() => ground.grass)
     for (const { x, y } of trees) {
@@ -876,7 +911,7 @@ for (const version of [21, 22]) {
 test('generated districts leave dry objectives, clear gates and recruit exits, and early damage counters', () => {
   const starters = ['humans', 'demons'].map(race => unitFor(race, unit.worker))
   const footprint = Math.max(...starters.map(({ body }) => body.radius))
-  for (const candidate of [world, materializeWorld(planWorld(0)), materializeWorld(planWorld(0xffffffff))]) {
+  for (const candidate of [world, materializeWorld(planWorld(0, 3)), materializeWorld(planWorld(0xffffffff, 3))]) {
     const sites = candidate === world ? world.sites : candidate.sites.filter(site => site.difficulty <= 5 || site.id === 71008)
     assert.deepEqual([...new Set(sites.filter(site => site.difficulty <= 5).map(site => site.difficulty))], [1, 2, 3, 4, 5])
     for (const site of sites) {
@@ -982,7 +1017,7 @@ test('occupied parcels have clear attack space and remain individual objectives 
   const scales = ['farm', 'village', 'town', 'city', 'citadel']
   const sample = scales.map(scale => world.sites.find(s => s.id && s.footprint.scale === scale))
   const constrained = [[0, 637160, 80], [8, 127488, 105]].map(([seed, id, count]) => {
-    const candidate = materializeWorld(planWorld(seed))
+    const candidate = materializeWorld(planWorld(seed, 3))
     return { candidate, sites: [candidate.sites.find(s => s.id === id)], count }
   })
   for (const { candidate, sites, count } of [{ candidate: world, sites: sample }, ...constrained]) {
@@ -1112,7 +1147,7 @@ test('a pre-street checkpoint keeps the paved approach and complete bridge cross
 })
 
 function westernCheckpoint(site, version) {
-  const level = site.id ? generateLevel(site.seed, site.difficulty, site) : firstBattle(plan.seed)
+  const level = site.id ? generateLevel(site.seed, site.difficulty, site) : firstBattle(plan.seed, 3)
   const trail = roadSamples(site, level, [{ a: { x: 0, y: 48 }, b: { x: site.id ? -1152 : -576, y: 48 } }])
   const cells = site.id ? level.terrain.cells : level.terrain.cells.map(() => ground.grass)
   // The village's single northern pine shares a patch with two rows beyond the saved edge.
@@ -1137,7 +1172,7 @@ for (const site of [plan.capital, plan.roads[0].b]) {
         const planned = worldDistrict(world, site, true, recorded)
         const crop = planned.terrain.world
         // restoreBattle attaches the lightweight opening world before the planner starts.
-        const battle = site.id ? planned : { ...recorded, terrain: { ...recorded.terrain, world: firstBattle(plan.seed).terrain.world } }
+        const battle = site.id ? planned : { ...recorded, terrain: { ...recorded.terrain, world: firstBattle(plan.seed, 3).terrain.world } }
         const { cx, cy } = groundCenter(battle)
         const { canvas, landmarks } = worldBattleGround(battle)
         const ctx = canvas.getContext('2d')
@@ -1439,7 +1474,7 @@ function checkRecruitWaves(level, point, waves) {
 }
 
 test('medics and large recruits clear every producer exit through the third wave', () => {
-  const candidate = materializeWorld(planWorld(0))
+  const candidate = materializeWorld(planWorld(0, 3))
   const level = worldDistrict(candidate, candidate.sites.find(s => s.id === 360316))
   const sites = [...level.buildings, ...level.towers]
   const point = level.terrain.trail.find(p => cityClearance(level.cityWall, p.x, p.y) < -25

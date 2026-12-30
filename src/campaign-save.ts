@@ -4,7 +4,7 @@ import {
   type BattleArena, type CampaignProgress, type CampaignRecord, type DecodedCampaign,
 } from './campaign-codec.ts'
 import { defaultPlayerColor } from './content/player-color.ts'
-import { latestLayout } from './generation/campaign-base.ts'
+import { latestLayout, worldLayout } from './generation/campaign-base.ts'
 import { clearLegacyLesson, legacyLineDrawn } from './lesson.ts'
 import { openingMilestones, siegeUnlockCaptures } from './progression.ts'
 import type { UnavailableBattleArena } from './restore-battle-checkpoint.ts'
@@ -291,8 +291,8 @@ export async function openCampaign(seed: number) {
       }
     }
     await write(current => {
-      if (progress.seed !== current.seed || (progress.layout !== current.layout && progress.layout !== latestLayout)) {
-        throw new InvalidCampaignSave('Cannot replace the campaign seed or move progress to an older map layout.')
+      if (progress.seed !== current.seed || (progress.layout !== current.layout && progress.layout !== worldLayout(current.layout))) {
+        throw new InvalidCampaignSave('Cannot transfer progress to another campaign seed or map layout.')
       }
       if (progress.openingMilestone < current.openingMilestone
         || (current.openingMilestone >= openingMilestones.factionLocked && progress.race !== current.race)) {

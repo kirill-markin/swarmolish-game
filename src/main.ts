@@ -18,7 +18,7 @@ import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
 import { armyPicker, bindHotbar, eraserIcon } from './input/hotbar.ts'
-import { capitalSite, latestLayout, type Location } from './generation/campaign-base.ts'
+import { capitalSite, worldLayout, type Location } from './generation/campaign-base.ts'
 import { firstBattle, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
 import { bindBrush, brushAction, type BrushCommand, type BrushPreview } from './input/brush.ts'
@@ -106,6 +106,7 @@ window.addEventListener('pagehide', stats.flush)
 document.addEventListener('visibilitychange', () => { if (document.hidden) stats.flush() })
 restorePreferences()
 const progress = storage?.progress ?? temporaryCampaign(seed)
+const layout = worldLayout(progress.layout)
 let unavailableArena = storage?.arenaUnavailable
 function showUnavailableArena() {
   showSaveError('The saved defender is unavailable. Drawing at a settlement will replace this checkpoint.')
@@ -145,7 +146,7 @@ async function battleAt(destination: Location, beforeDispatch?: () => void): Pro
   if (cached) return cached
   const world = id === 0 ? undefined : await loadKingdom()
   beforeDispatch?.()
-  const next = world ? await world.district(destination) : firstBattle(progress.seed)
+  const next = world ? await world.district(destination) : firstBattle(progress.seed, layout)
   if (battles.size >= 8) battles.delete(battles.keys().next().value!)
   battles.set(id, next)
   return next
@@ -170,7 +171,7 @@ let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause)
+  map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause)
   map.setControls(controls)
   refreshDebug = setupDebug(map)
   return map
@@ -919,7 +920,7 @@ function saveProgress(battle: Location | null) {
   const checkpoint = battle && activeBattle?.siteId === battle.id ? activeBattle : undefined
   const arena = checkpoint?.recorded ?? checkpoint?.arena
   const saved = storage.save({
-    seed: kingdom.seed, layout: latestLayout, points: upgradePoints, rewards, race,
+    seed: kingdom.seed, layout, points: upgradePoints, rewards, race,
     playerColor: progress.playerColor, openingMilestone, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),

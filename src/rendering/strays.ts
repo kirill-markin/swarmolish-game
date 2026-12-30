@@ -2,7 +2,7 @@ import { advanceRun, type Rest } from '../world-core.ts'
 import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
-import { gridIndex, gridPoint, worldStep } from '../generation/world-grid.ts'
+import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
 import type { Race } from '../content/races.ts'
 import { crowdGap, firstIdleTick, idleRadius, idleStep, nextActivity, restPose, type Activity } from '../simulation/idle.ts'
 import { createStroke } from '../simulation/stroke.ts'
@@ -23,7 +23,7 @@ type Stray = Point & {
 }
 
 // Open country has no combat grid. Store only accepted placements in absolute world coordinates.
-export function createStrays(report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void, summoned: (name: string) => void) {
+export function createStrays(report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void, summoned: (name: string) => void, grid: WorldGrid) {
   let world: Kingdom | undefined
   let playing = true
   let race: Race
@@ -170,8 +170,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     const candidates: IdleTroop[] = []
     for (const { id, slot, x, y, erased } of troops) {
       if (erased !== undefined) continue
-      const cell = gridIndex(x, y)
-      if (!nearby.has(cell)) nearby.set(cell, near(gridPoint(cell), worldStep / 2))
+      const cell = grid.gridIndex(x, y)
+      if (!nearby.has(cell)) nearby.set(cell, near(grid.gridPoint(cell), worldStep / 2))
       if (!nearby.get(cell)) continue
       candidates.push({ id, slot, x, y })
     }

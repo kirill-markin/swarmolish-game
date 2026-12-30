@@ -1,5 +1,6 @@
 import { closeGround } from './close-ground.ts'
-import { segmentDepth, segmentIndex, worldHeight, worldWidth } from '../generation/world-grid.ts'
+import type { WorldLayout } from '../generation/campaign-base.ts'
+import { segmentDepth, segmentIndex } from '../generation/world-grid.ts'
 import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } from '../generation/world-network.ts'
 import { unitInterval } from '../generation/world-relief.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroveCrop } from '../generation/world-trees.ts'
@@ -284,14 +285,18 @@ function decoration(level: Level) {
 }
 
 // The capital and the large landforms are known before drainage and roads finish.
-export function* paintAtlasSketch(seed: number) {
-  const level = firstBattle(seed)
+export function* paintAtlasSketch(seed: number, layout: WorldLayout) {
+  const level = firstBattle(seed, layout)
   const opening = level.terrain!.world!
   const world = worldSurface(seed, opening.roads, [], opening.water, [])
   const paint = worldPainter(world, undefined, [], undefined)
+  const { centerX, centerY, worldWidth, worldHeight } = world.relief.grid
   for (const step of [16, 1024]) {
-    const { canvas } = paint(-96 * step, -56 * step, 192, 112, step, [level])
-    yield { bitmap: canvas.transferToImageBitmap(), step }
+    const x = step === 16 ? 0 : centerX, y = step === 16 ? 0 : centerY * projection
+    const w = step === 16 ? 96 : Math.ceil(worldWidth / (2 * step))
+    const h = step === 16 ? 56 : Math.ceil(worldHeight * projection / (2 * step))
+    const { canvas } = paint(x - w * step, y - h * step, 2 * w, 2 * h, step, [level])
+    yield { bitmap: canvas.transferToImageBitmap(), step, x, y }
   }
 }
 
@@ -359,10 +364,12 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     return canvas
   }
 
+  const { worldWidth, worldHeight, centerX, centerY } = world.relief.grid
+  const center = { x: centerX, y: centerY * projection }
   function overview() {
     const w = Math.ceil(worldWidth / (2 * overviewStep))
     const h = Math.ceil(worldHeight * projection / (2 * overviewStep))
-    return distant(-w * overviewStep, -h * overviewStep, 2 * w, 2 * h, overviewStep)
+    return distant(center.x - w * overviewStep, center.y - h * overviewStep, 2 * w, 2 * h, overviewStep)
   }
 
   const masks = new Map<number, OffscreenCanvas>()
@@ -414,7 +421,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     })
     return { canvas, settlements, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
   }
-  return { tile, overview }
+  return { tile, overview, center }
 }
 
 export function worldBattleGround(level: Level) {

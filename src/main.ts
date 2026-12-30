@@ -236,10 +236,10 @@ document.querySelector('#demo')!.insertAdjacentHTML('beforeend', eraserIcon)
 const action = document.querySelector<HTMLElement>('#action')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
-const drawCount = document.createElement('span')
-const drawProgress = document.createElement('progress')
-drawProgress.ariaLabel = 'Soldiers drawn'
-drawProgress.max = drawGoal
+const lessonProgress = document.createElement('span')
+const lessonCount = document.createElement('span')
+const lessonBar = document.createElement('progress')
+lessonBar.setAttribute('aria-labelledby', 'action')
 const approaches = new Map<number, Level>()
 let queuedStroke: GameCommand[] | undefined
 function send(cmd: GameCommand) {
@@ -799,10 +799,13 @@ function showObjectives() {
   signal.hidden = !tip.kind
   action.textContent = tip.action
   objective.textContent = tip.detail
-  if (tip.drawn !== undefined) {
-    drawProgress.value = tip.drawn
-    drawCount.replaceChildren(`· ${tip.drawn}/${drawGoal} `, drawProgress)
-    objective.append(' ', drawCount)
+  if (tip.progress) {
+    const { value, goal } = tip.progress
+    lessonCount.textContent = String(value)
+    lessonBar.max = goal
+    lessonBar.value = value
+    lessonProgress.replaceChildren('· ', lessonCount, `/${goal} `, lessonBar)
+    objective.append(' ', lessonProgress)
   }
 }
 

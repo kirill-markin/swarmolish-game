@@ -63,7 +63,8 @@
 }
 #recruits canvas:first-child { border-color: #ffcd55; }
 [data-demo=zoom] #zoom-progress { display: block; }
-#objective span { white-space: nowrap; }
+#objective > span { white-space: nowrap; }
+#objective span span { display: inline-block; width: max(1em, 2.4ch); text-align: right; }
 #objective progress { vertical-align: middle; min-height: 9px; }
 #hint progress {
   width: 3.6em;

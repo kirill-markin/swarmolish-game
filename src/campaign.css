@@ -286,13 +286,13 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   border: 2px solid currentColor;
   border-radius: 4px;
 }
-#home.kingdom-away {
+#home:is([data-guide], .home-hint) {
   background: #624238;
   border-color: #ffe294;
   color: #ffe294;
   box-shadow: inset 0 2px #a26d48, inset 0 -3px #312133, 0 0 0 3px #221827, 0 0 13px #ffbd5b9c;
 }
-#home.kingdom-away::after {
+#home:is([data-guide], .home-hint)::after {
   content: '';
   position: absolute;
   inset: -5px;
@@ -301,7 +301,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #home.kingdom-away::after { animation: kingdom-signal 1.65s ease-out infinite; }
+  #home:is([data-guide], .home-hint)::after { animation: kingdom-signal 1.65s ease-out infinite; }
 }
 @keyframes kingdom-signal {
   from { opacity: .9; scale: .98; }
@@ -349,13 +349,13 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   z-index: 4;
 }
 #upgrade-notice[hidden] { display: none; }
-button[data-guide]:not([data-slot], .kingdom-away) {
+button[data-guide]:not([data-slot], #home) {
   outline: 2px solid #ffda75;
   outline-offset: 3px;
   filter: drop-shadow(0 0 5px #ffb738aa);
 }
 @media (prefers-reduced-motion: no-preference) {
-  button[data-guide]:not([data-slot], .kingdom-away) {
+  button[data-guide]:not([data-slot], #home) {
     animation: guide-pulse .75s ease-in-out infinite alternate;
   }
   #upgrade-notice { animation: unfurl .2s backwards; }

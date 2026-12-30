@@ -232,7 +232,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     let selected: Location | undefined
     const sites: Location[] = []
     let nearest = Infinity
-    let territoryInFocus = false
     for (const site of world?.plan.sites ?? [last]) {
       const row = site.y * projection
       if (detailed) {
@@ -248,8 +247,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         if (site.x < left - cx || site.x > right + cx || Math.round(row) < top - cy || Math.round(row) > bottom + cy) continue
       } else if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
       if (zoom < .035 && !owned.has(site.id) && !targets.has(site.id) && site.id !== last.id) continue
-      if ((owned.size ? owned.has(site.id) : site.id === capital.id) &&
-        Math.abs(site.x - x) * zoom <= innerWidth * .4 && Math.abs(row - y) * zoom <= innerHeight * .4) territoryInFocus = true
       visible.add(site.id)
       if (!detailed && !buttons.has(site.id)) {
         const pin = spot(site)
@@ -263,7 +260,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       buttons.delete(id)
     }
     syncBuildings()
-    home.classList.toggle('kingdom-away', !detailed || !territoryInFocus)
     inReach = !!selected
     if (selected) {
       const distance = (s: Location) => (x - s.x) ** 2 + (y / projection - s.y) ** 2

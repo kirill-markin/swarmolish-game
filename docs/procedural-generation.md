@@ -10,7 +10,9 @@ The [relief generator](../src/generation/world-relief.ts) varies landform scale,
 
 The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Share its trail and groves with the planner. Keep the western trail and its shoulders clear for the [Peasant raid](game-design.md#battle-guidance). All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the capital plus one.
 
-Zoom and pan continuously across the world. The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Once [zoom unlocks](game-design.md#battle-guidance), Home fits all captured districts with room around their edges. Before the first capture, use the capital. Home pulses below drawing scale or when no owned site is in the central 80% of the view.
+Zoom and pan continuously across the world. The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Once [zoom unlocks](game-design.md#battle-guidance), Home fits all captured districts with room around their edges. Before the first capture, use the capital.
+
+Outside its lesson, pulse Home briefly only after the player pans or zooms rapidly back and forth for several seconds. Stop when movement slows or stops. Leave a long pause between reminders.
 
 The [world plan](../src/generation/world-network.ts) links a coast and drainage network to biomes, ridge footprints and settlements. Roads route around lake shores, lava and ridge bases. The [atlas painter](../src/rendering/world-ground.ts) and [settlement district](../src/generation/world-settlements.ts) use the same seeded scenery. Mountain silhouettes rise above the movement plane, and their foothills supply the depth order in battle.
 

@@ -3,17 +3,34 @@ import type { Ridge } from '../generation/world-scenery.ts'
 
 // Project each canopy once, keeping holes between branches. Each run is a
 // root-relative row, left edge, exclusive right edge and darkness.
-export function groveShadow(sheet: ImageData, origin: number, w: number, h: number, anchor: number) {
+export function groveShadow(sheet: ImageData, origin: number, w: number, h: number, anchor: number,
+  scale: number, base: 'rock' | 'trunk') {
   const { data, width } = sheet
+  // Only the roots reach the anchor on trees. The sides of a rock bed rise above it.
+  const floor = base === 'rock' ? anchor - Math.ceil(w / 4) : anchor
+  const feet = new Int32Array(w)
+  let span = 0
+  for (let i = 0; i < w; i++) {
+    for (let j = h - 1; j >= floor; j--) {
+      if (data[(origin + j * width + i) * 4 + 3] < 128) continue
+      feet[i] = j + 1
+      span++
+      break
+    }
+  }
+  // Start the cast inside the rock bed, behind the near rim and toward the shaded side.
+  const inset = base === 'rock' ? Math.round(span * projection / 4) : 0
   const runs: number[] = []
-  const right = Math.ceil(w * .42 + h * .38)
-  for (let y = -Math.ceil(w * .09); y < Math.ceil(h * .31); y++) {
+  const right = Math.ceil(w * .42 + h * .38) + inset
+  const first = Math.min(floor - anchor, -Math.ceil(w * .09) - inset)
+  for (let y = first; y < Math.ceil(h * .31) - inset; y++) {
     let start = 0, last = 0
-    for (let x = -Math.ceil(w * .44); x <= right; x++) {
-      const i = Math.floor(.96 * x - 1.52 * y + w / 2)
-      const j = Math.floor(-.56 * x - 3.28 * y + anchor)
+    for (let x = -w / 2; x <= right; x++) {
+      const i = Math.floor(.96 * (x - inset) - 1.52 * (y + inset) + w / 2)
+      const j = Math.floor(-.56 * (x - inset) - 3.28 * (y + inset) + anchor)
       const solid = x < right && i >= 0 && i < w && j >= 0 && j < h && data[(origin + j * width + i) * 4 + 3] >= 128
-      const shade = solid ? j > anchor - h * .11 ? 2 : 1 : 0
+      const gap = x < w / 2 ? y + anchor - feet[x + w / 2] : -1
+      const shade = gap >= 0 && gap < scale ? 2 : solid ? 1 : 0
       if (shade === last) continue
       if (last) runs.push(y, start, x, last)
       start = x

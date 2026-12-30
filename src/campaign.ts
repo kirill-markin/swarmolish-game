@@ -8,6 +8,7 @@ import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import { worldGrid } from './generation/world-grid.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { marker } from './rendering/atlas-settlements.ts'
@@ -18,6 +19,7 @@ import { projection, type Level, type View } from './world.ts'
 import { nearEnemy } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
 import { inspectLayers } from './input/inspect-field.ts'
+import { bindEraserArrow } from './input/eraser-arrow.ts'
 import { createBattlefield } from './world-battles.ts'
 import { bindDebug, type DebugActions } from './debug.ts'
 import './campaign.css'
@@ -80,6 +82,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     stats.summon(name)
     updateKingdom()
   }, grid)
+  bindEraserArrow(document.querySelector<HTMLElement>('#brushes')!)
   const updateKingdom = bindKingdomDialog(stats, () => owned.size,
     () => strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0), pause)
   home.setAttribute('aria-keyshortcuts', 'Home')
@@ -158,11 +161,13 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       buildings.set(id, art)
       field.before(art.canvas)
     }
-    art.draw(tiles.depth)
+    if (tiles.density <= 1) return art.draw(tiles.depth)
+    const crop = battleWindow(districtView(layout, view, innerWidth, innerHeight))
+    art.draw(tiles.depth, { view: crop, density: battleDensity(crop, tiles.density) })
   }
 
   function removeArt(id: number) {
-    buildings.get(id)?.canvas.remove()
+    buildings.get(id)?.remove()
     buildings.delete(id)
   }
 
@@ -172,7 +177,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     }
     if (!detailed) return
     for (const id of visible) {
-      if (live.has(id) || buildings.has(id)) continue
+      if (live.has(id) || (buildings.has(id) && tiles.density <= 1)) continue
       const district = tiles.districts.get(id)
       if (district) detail(district)
     }
@@ -184,7 +189,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let sampled: typeof tiles.depth | undefined
   let columns: ReturnType<typeof tiles.approachDepth> = []
   function atlasTerrain() {
-    return tiles.density > 1 || (tiles.nativeReady && !!getLevel().terrain?.world?.ridges.length)
+    return tiles.density > 1 || (tiles.ridgesReady && !!getLevel().terrain?.world?.ridges.length)
   }
   function projectBattle(site: Location, frame: View, district: Pick<View, 'cx' | 'cy'>) {
     if (!active) live.add(site.id)

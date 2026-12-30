@@ -6,6 +6,7 @@ import '../src/campaign-codec.ts'
 import { unitCatalogs, type UnitCatalog } from '../src/content/units.ts'
 import { capitalSite } from '../src/generation/campaign-base.ts'
 import { validateOpening } from '../src/generation/opening-level.ts'
+import { bakeGroveShadows } from './grove-shadows.ts'
 import { unitAtlas } from './unit-atlas.ts'
 import { buildArchitecture } from './architecture-atlas.ts'
 import { battleArt } from './battle-art.ts'
@@ -37,7 +38,8 @@ async function save(name: string, canvas: OffscreenCanvas, palette?: OffscreenCa
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height)
   const source = sharp(data, { raw: { width, height, channels: 4 } })
   // A shared palette keeps rotated projectiles compact without dithering.
-  const quantize = name === 'first' || name.endsWith('-start') || name === 'shared-combat-architecture'
+  const opening = name === 'first' || name.endsWith('-start')
+  const quantize = opening || name === 'shared-combat-architecture'
   const sheet = quantize ? sharp(await source.png({ palette: true, quality: 78, dither: 0 }).toBuffer()) : source
   if (palette) {
     // The opening quantizer merges the tiny HP swatches with terrain and digit colors.
@@ -45,10 +47,10 @@ async function save(name: string, canvas: OffscreenCanvas, palette?: OffscreenCa
     const { data } = palette.getContext('2d')!.getImageData(u, v, width, height)
     sheet.composite([{ input: Buffer.from(data), raw: { width, height, channels: 4 }, left: u, top: v }])
   }
-  // In lossless mode quality controls compression time. Full armies benefit
-  // from the exhaustive search across many different character palettes.
+  // In lossless mode quality controls compression time. Search harder on
+  // the startup path and on large sheets with many character palettes.
   const { size } = await sheet
-    .webp({ lossless: true, effort: name.endsWith('-close') || name.endsWith('-architecture') ? 1 : 6, quality: name.endsWith('-units') ? 100 : 80 })
+    .webp({ lossless: true, effort: name.endsWith('-close') || name.endsWith('-architecture') ? 1 : 6, quality: opening || name.endsWith('-units') ? 100 : 80 })
     .toFile(fileURLToPath(new URL(name + '.webp', output)))
   console.log(`${name}.webp ${(size / 1000).toFixed(1)} kB`)
 }
@@ -72,6 +74,7 @@ for (const catalog of Object.values(unitCatalogs)) {
     const groves = new OffscreenCanvas(canopyWidth, landscapeHeight)
     groves.getContext('2d')!.drawImage(scenery, 0, -landscapeY)
     await save('groves', groves)
+    await bakeGroveShadows(groves, output)
   }
   const units = await unitAtlas(catalog, save)
   await Promise.all([

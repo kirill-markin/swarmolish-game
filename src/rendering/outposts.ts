@@ -5,7 +5,7 @@ import type { Race } from '../content/races.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones } from './damage.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import {
-  arrival, badges, badgeSize, badgeTile, meterTile, siteDamageX, smoke,
+  arrival, badges, badgeSize, badgeTile, meterTile, siteDamageX,
   type Badge, type OutpostRecipe,
 } from './sheet.ts'
 
@@ -93,12 +93,20 @@ function emblem({ box, line, oval }: Brush, kind: Badge) {
 function cave(tile: Brush, from: number, to: number, depth: number) {
   const { width, height } = tile.canvas
   const { data } = tile.ctx.getImageData(0, 0, width, height)
+  const heights: number[] = []
+  let start = from
   for (let x = from; x < to; x += 5) {
     let top = 0
-    while (top < height / closeScale && !data[((top * width + x + 2) * closeScale) * 4 + 3]) top++
-    const bite = depth + (x * 7) % 9
-    if (top + bite < 103) breakTop(tile, x, [top + bite])
+    while (top < height && !data[(top * width + (x + 2) * closeScale) * 4 + 3]) top++
+    const bite = top / closeScale + depth + (x * 7) % 9
+    if (bite < 103) heights.push(bite)
+    else {
+      if (heights.length) breakTop(tile, start, heights)
+      start = x + 5
+      heights.length = 0
+    }
   }
+  if (heights.length) breakTop(tile, start, heights)
 }
 
 export function paintOutpost(brush: Brush, race: Race, kind: OutpostRecipe, material: Material, intact: OffscreenCanvas) {
@@ -124,7 +132,7 @@ export function paintOutpost(brush: Brush, race: Race, kind: OutpostRecipe, mate
   const scraps = material === 'stone' ? ['#6c7898', '#bcc5d5', '#53586d', '#42425b']
     : material === 'wood' ? ['#a76847', '#d3a264', '#834944', '#734035']
       : race === 'demons' ? ['#442640', '#d23727', '#93546a', '#56384c'] : rubble[kind]
-  paintTowerCollapse(brush, damaged, 0, scraps, wide)
+  paintTowerCollapse(brush, damaged, 0, scraps, wide, kind)
 }
 
 export function paintOutpostEffects(brush: Brush) {
@@ -140,21 +148,6 @@ export function paintOutpostEffects(brush: Brush) {
   brush.box(meterTile.u + 1, meterTile.v + 1, meterTile.width, 4, '#593444')
   brush.box(meterTile.u, meterTile.v + 7, meterTile.width, 4, '#ffb347')
   brush.box(meterTile.u, meterTile.v + 7, meterTile.width, 1, light)
-
-  // Three puffs climb and thin out over the loop.
-  for (let frame = 0; frame < smoke.frames; frame++) {
-    ctx.save()
-    ctx.translate(smoke.u + (frame + .5) * smoke.size, smoke.v + smoke.height - 5)
-    for (let i = 0; i < 3; i++) {
-      const age = (i + frame / smoke.frames) / 3
-      ctx.globalAlpha = .75 * (1 - age)
-      const x = Math.round(5 * age + 2 * Math.sin(age * 9)), y = -Math.round(28 * age)
-      const r = 2 + Math.round(4 * age)
-      brush.oval(x, y, r, r, '#b9adb5')
-      brush.oval(x - 1, y - 1, r - 1, r - 1, '#f3ece6')
-    }
-    ctx.restore()
-  }
 
   for (let frame = 0; frame < arrival.frames; frame++) {
     ctx.save()

@@ -1,21 +1,17 @@
 import { writeFile } from 'node:fs/promises'
 import { cinderTile, gustTile, paintAbilities, pulse, pulseTile } from '../src/rendering/abilities.ts'
 import { paintRange, reach, towerY } from '../src/rendering/bombard.ts'
-import { gateShadows } from '../src/rendering/city-art.ts'
-import { debris, paintDamageEffects } from '../src/rendering/damage.ts'
 import { paintRings, ring } from '../src/rendering/effects.ts'
-import { slopeShadows } from '../src/rendering/fort-art.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
 import { paintOutpostEffects } from '../src/rendering/outposts.ts'
 import { pixels, scaledBrushes } from '../src/rendering/pixels.ts'
 import { paintShadows, shade } from '../src/rendering/shadows.ts'
-import { abilityY, arrival, atlasWidth, badges, badgeSize, badgeTile, damageY, smoke } from '../src/rendering/sheet.ts'
+import { abilityY, arrival, atlasWidth, badges, badgeSize, badgeTile } from '../src/rendering/sheet.ts'
 import { impact, paintFlashes } from '../src/rendering/soldier.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { closeScale as scale, unitFrames, unitViews } from '../src/rendering/unit-sheet.ts'
 import { paintVanish, vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 import { battleArt } from './battle-art.ts'
-import { paintDefenseShadows } from './defense-art.ts'
 import { packCells } from './pack-close.ts'
 
 type Tile = { u: number, v: number, width: number, height: number }
@@ -67,12 +63,9 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
   }
   await bake('ground', [
     { tiles: row(reach.u, towerY, reach.size, 1), paint: paintRange },
-    { tiles: [shade.keep, shade.tower, shade.shell, ...shade.fallenGuard, ...shade.fallenTroop], paint: paintShadows },
-    { tiles: [shade.wall, shade.side, shade.gate, shade.outpost, ...shade.vanish], paint: paintShadows },
-    { tiles: [shade.hall], paint: paintShadows },
+    { tiles: [shade.shell], paint: paintShadows },
+    { tiles: shade.vanish, paint: paintShadows },
     { tiles: shade.arrows, paint: paintShadows },
-    { tiles: slopeShadows, paint: paintDefenseShadows },
-    { tiles: gateShadows, paint: paintDefenseShadows },
   ])
   const rings = Array.from({ length: ring.rows * 6 }, (_, i) => ({
     u: i % 6 * ring.width, v: ring.v + Math.floor(i / 6) * ring.height, width: ring.width, height: ring.height,
@@ -87,10 +80,7 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
     { tiles: abilities.map(t => ({ ...t, v: abilityY + t.v })), paint: brush => paintAbilities(brush, abilityY) },
     ...await battleArt(scale),
     { tiles: row(impact.u, impact.v, impact.size, impact.frames), paint: paintFlashes },
-    { tiles: row(debris.u, damageY, debris.size, debris.frames),
-      paint: brush => paintDamageEffects(brush, damageY) },
     { tiles: row(arrival.u, arrival.v, arrival.size, arrival.frames), paint: paintOutpostEffects },
-    { tiles: row(smoke.u, smoke.v, smoke.size, smoke.frames).map(t => ({ ...t, height: smoke.height })), paint: paintOutpostEffects },
     { tiles: badges.map(kind => ({ ...badgeTile(kind), width: badgeSize, height: badgeSize })), paint: paintOutpostEffects },
   ])
   await bake('vanish', [{

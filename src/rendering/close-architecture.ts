@@ -13,13 +13,11 @@ export const detailRows = fieldArt.length * 2 + rows.size
 export type Structure = { row: number, url: string, frames: number[] }
 type Tile = { page: Structure, index: number, left: number, top: number, right: number, bottom: number }
 type Sheet = Race | 'shared'
-type Index = { lookup: Map<number, Tile>, warm: Structure[] }
+type Index = { warm: Structure[], tiles: Map<number, Tile>, ready: Promise<void> }
 const loaded = new Map<Sheet, Index>()
 
-async function index(race: Sheet) {
+async function index(race: Sheet, lookup: Map<number, Tile>, warm: Structure[]) {
   const sources = await layouts['../generated/' + race + '-architecture.json']()
-  const lookup = new Map<number, Tile>()
-  const warm: Structure[] = []
   for (const [name, values] of Object.entries(sources)) {
     const key = '../generated/' + race + '-' + name + '-architecture.webp'
     const row = rows.get(key)
@@ -35,32 +33,42 @@ async function index(race: Sheet) {
       page.frames.push(u, v, left, top, right, bottom)
     }
   }
-  return { lookup, warm }
 }
 
-function lookupFor(race: Sheet) {
-  const pending: Index = { lookup: new Map(), warm: [] }
-  loaded.set(race, pending)
-  void index(race).then(lookup => loaded.set(race, lookup)).catch(error => {
-    console.warn('Cannot index close architecture', { race, error })
-    window.setTimeout(() => loaded.delete(race), 10000)
-  })
-  return pending
+export function architectureIndex(race: Sheet) {
+  let entry = loaded.get(race)
+  if (!entry) {
+    const tiles = new Map<number, Tile>()
+    const warm: Structure[] = []
+    const ready = index(race, tiles, warm)
+    entry = { tiles, ready, warm }
+    loaded.set(race, entry)
+    void ready.catch(error => {
+      tiles.clear()
+      warm.length = 0
+      console.warn('Cannot index close architecture', { race, error })
+      window.setTimeout(() => loaded.delete(race), 10000)
+    })
+  }
+  return entry
 }
 
 // The same atlas coordinates refer to different buildings in neighboring districts.
 // Tag only the upload copy, leaving picking and the next frame on the original sheet.
-export function inspectStructures({ upload, layers, offsets, actors, end }: SceneFrame, { left, top, right, bottom }: AtlasBounds, time: number,
+export function inspectStructures(frame: SceneFrame, { left, top, right, bottom }: AtlasBounds, time: number,
   visible: (page: Structure, time: number) => void) {
-  const effects = loaded.get('shared') ?? lookupFor('shared')
-  function inspect(start: number, stop: number, buildings?: Map<number, Tile>) {
+  const { upload, layers, offsets, actors, runs, end } = frame
+  const effects = architectureIndex('shared')
+  function inspect(race: Race, start: number, stop: number) {
+    let lookup = loaded.get(race)?.tiles
     for (let i = start; i < stop; i += 8) {
       const u = upload[i + 2], v = upload[i + 3]
       if (u >= unitPageWidth || v >= landscapeY) continue
       const x = upload[i], y = upload[i + 1]
       if (x >= right || x + upload[i + 4] <= left || y >= bottom || y + upload[i + 5] <= top) continue
+      lookup ??= architectureIndex(race).tiles
       const address = v * unitPageWidth + u
-      const tile = buildings?.get(address) ?? effects.lookup.get(address)
+      const tile = lookup.get(address) ?? effects.tiles.get(address)
       if (!tile || x + tile.left >= right || x + tile.right <= left || y + tile.top >= bottom || y + tile.bottom <= top) continue
       visible(tile.page, time)
       // Each coordinate's low 12 bits retain the 1× UV for streaming and fading.
@@ -69,14 +77,17 @@ export function inspectStructures({ upload, layers, offsets, actors, end }: Scen
     }
   }
   for (let j = 0; j < layers.length; j++) {
-    const { race, shadowStart, terrainStart, sceneryStart, overlayStart, end } = layers[j]
-    const base = offsets[j]
-    inspect(base + shadowStart, base + terrainStart)
-    if (sceneryStart < overlayStart) {
-      inspect(base + sceneryStart, base + overlayStart, (loaded.get(race) ?? lookupFor(race)).lookup)
-    }
-    inspect(base + overlayStart, base + end)
+    const { race, shadowStart, terrainStart, sceneryStart, end } = layers[j]
+    inspect(race, offsets[j] + shadowStart, offsets[j] + terrainStart)
+    inspect(race, offsets[j] + sceneryStart, offsets[j] + end)
   }
-  inspect(actors, end)
+  // Damage particles and chimney smoke are depth-sorted with the crowd.
+  let start = actors, owner = 0
+  for (let i = 0; i < runs.length; i += 2) {
+    inspect(layers[owner].race, start, runs[i])
+    start = runs[i]
+    owner = runs[i + 1]
+  }
+  if (start < end) inspect(layers[owner].race, start, end)
   return effects.warm
 }

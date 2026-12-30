@@ -44,6 +44,39 @@ test('district previews keep siege damage and show only rubble after capture, wi
   }
 })
 
+test('building and prop contacts keep their depth within a single pixel row', () => {
+  const level = { race: 'humans', buildings: [{ x: 0, y: -1, maxHp: 32, material: 'wood' }], towers: [],
+    props: [{ props: [{ kind: 'stall', x: 0, y: 16 }, { kind: 'lamp', x: 0, y: 15 }] }] }
+  const solid = settlementSprites(level, undefined).filter(s => Number.isFinite(s.depth))
+  assert.deepEqual(solid.map(s => s.depth), [7.5, 7.5, 8])
+  assert.equal(solid[1].w, siteFrameWidth)
+})
+
+test('lower wall sections cover their neighbors on all four city faces and beside the keep gate', async () => {
+  const sheet = await loadImage(await readFile(new URL('../src/generated/humans.webp', import.meta.url)))
+  const pixel = new Canvas(1, 1).getContext('2d')
+  const keep = { x: 0, y: 0, maxHp: 32, material: 'wood' }
+  function checkJoin(sprites, x, y) {
+    const pair = sprites.filter(s => {
+      if (s.depth === -Infinity || x < s.x || x >= s.x + s.w || y < s.y || y >= s.y + s.h) return false
+      pixel.clearRect(0, 0, 1, 1)
+      pixel.drawImage(sheet, s.u + x - s.x, s.v + y - s.y, 1, 1, 0, 0, 1, 1)
+      return pixel.getImageData(0, 0, 1, 1).data[3] === 255
+    })
+    assert.equal(pair.length, 2)
+    assert.ok(pair[0].y < pair[1].y, `rear section covers the front at ${x}, ${y}`)
+  }
+  for (const [profile, rise] of [[2, 9], [3, 12]]) {
+    const cityWall = { profile, center: keep, columns: 8, rows: 8, gates: [19], posts: [27],
+      material: materialId.wood, maxHp: 6, gateMaxHp: 6 }
+    const city = settlementSprites({ race: 'humans', buildings: [], towers: [], cityWall }, undefined)
+    const fort = enclose(keep, 0, 0, 20, profile)
+    const castle = settlementSprites({ race: 'humans', buildings: [keep], towers: [], fort }, undefined)
+    for (const x of [-96, 96]) for (const y of [-4 * rise, 4 * rise]) checkJoin(city, x, y - 8)
+    checkJoin(castle, -48, 3 * rise - 8)
+  }
+})
+
 test('preview gates cross a keep, street stall and coarse terrain at their projected columns', async t => {
   const sheet = await loadImage(await readFile(new URL('../src/generated/humans.webp', import.meta.url)))
   globalThis.OffscreenCanvas = Canvas
@@ -52,7 +85,7 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   t.after(() => { delete globalThis.document; delete globalThis.Path2D; delete globalThis.OffscreenCanvas })
   const cityWall = { profile: 3, center: { x: 68, y: 145 }, columns: 5, rows: 5, gates: [2, 7], posts: [],
     material: materialId.stone, maxHp: 6, gateMaxHp: 6 }
-  const level = { race: 'humans', x: 17, y: 50, cityWall, towers: [],
+  const level = { race: 'humans', x: 16, y: 50, cityWall, towers: [],
     buildings: [{ x: 128, y: 78, maxHp: 32, material: 'stone' }],
     props: [{ props: [{ kind: 'stall', x: 128, y: 214 }] }] }
   const state = { hp: [32], cityWall: { hp: Array(20).fill(6), open: [] } }
@@ -75,4 +108,29 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   together.draw(terrainDepth(new Map([[key, { depth: new Int16Array(256 * 256).fill(73) }]]), 1024))
   assert.equal(pixel(together, 146, 57)[3], 0)
   assert.ok(pixel(together, 147, 57)[3])
+})
+
+test('captured buildings have native detail inside a world pixel on both close sheets', async () => {
+  for (const race of ['humans', 'demons']) {
+    const level = { race, buildings: [{ x: 0, y: 0, maxHp: 32, material: 'stone' }],
+      towers: [{ x: 160, y: 0, maxHp: 32, kind: 'house', material: 'wood' }] }
+    const layout = JSON.parse(await readFile(new URL('../src/generated/' + race + '-architecture.json', import.meta.url)))
+    for (const { u, v } of settlementSprites(level, 'captured')) {
+      const [name, frames] = Object.entries(layout).find(([, cells]) =>
+        cells.some((x, i) => i % 8 === 0 && x === u && cells[i + 1] === v))
+      const at = frames.findIndex((x, i) => i % 8 === 0 && x === u && frames[i + 1] === v)
+      const [x, y, left, top, right, bottom] = frames.slice(at + 2, at + 8)
+      const sheet = await loadImage(await readFile(new URL('../src/generated/' + race + '-' + name + '-architecture.webp', import.meta.url)))
+      const w = right - left, h = bottom - top
+      const ctx = new Canvas(w, h).getContext('2d')
+      ctx.drawImage(sheet, x, y, w, h, 0, 0, w, h)
+      const { data } = ctx.getImageData(0, 0, w, h)
+      let fineEdges = 0
+      for (let j = 0; j < h; j++) for (let i = 1; i < w; i++) {
+        const k = (j * w + i) * 4
+        if ((left + i) % 4 && data[k + 3] === 255 && data[k - 1] === 255 && data[k] !== data[k - 4]) fineEdges++
+      }
+      assert.ok(fineEdges > w, race + ' ' + name + ' rubble only has coarse edges')
+    }
+  }
 })

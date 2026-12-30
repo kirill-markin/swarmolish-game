@@ -12,10 +12,11 @@ import type { Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
 
 const cacheMargin = 48
+const retryDelays = [1000, 4000]
 
 type Sketch = { bitmap: ImageBitmap, step: number, x: number, y: number }
-type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array }
-type TileResult = { bitmap: ImageBitmap, settlements: Settlement[], depth?: Int16Array }
+type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array, retry?: { at: number, attempt: number } }
+type TileResult = { bitmap: ImageBitmap, settlements: Settlement[], depth?: Int16Array, incomplete: boolean }
 export type DistrictArt = { layout: Settlement, sheet: ImageBitmap }
 
 export function landscape(layer: Element, seed: number, layout: WorldLayout, onDistrict: (art: DistrictArt) => void) {
@@ -45,15 +46,27 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   let latest: { promise: Promise<void>, resolve: () => void, reject: (reason: Error) => void } | undefined
 
   const capacity = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
+  let retryTimer: number | undefined
 
   function paintNext() {
+    if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+    retryTimer = undefined
     if (paused || !latest || !connectPainter) return
     if (!workers.size && !overviewReady) workers.set(startWorker(), undefined)
     const busy = new Set([...workers.values()].flatMap(tile => tile ? [tileKey(tile)] : []))
     let pending = false
+    let retry: Tile | undefined
+    let due = Infinity
     for (const tile of wanted) {
       const id = tileKey(tile)
-      if (cache.has(id)) continue
+      const cached = cache.get(id)
+      if (cached) {
+        if (cached.retry && cached.retry.at < due) {
+          due = cached.retry.at
+          retry = tile
+        }
+        continue
+      }
       pending = true
       if (waiting.has(id) || busy.has(id)) continue
       const idle = [...workers].find(([, current]) => !current)
@@ -63,7 +76,17 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       worker.postMessage(tile)
       busy.add(id)
     }
-    if (!pending && (overviewReady || wanted.length)) latest.resolve()
+    if (pending) return
+    if (overviewReady || wanted.length) latest.resolve()
+    // Visible coverage and camera changes take precedence over improving a usable tile.
+    if (!retry || busy.size) return
+    const delay = due - performance.now()
+    if (delay > 0) retryTimer = window.setTimeout(paintNext, delay)
+    else {
+      const worker = workers.keys().next().value!
+      workers.set(worker, retry)
+      worker.postMessage(retry)
+    }
   }
 
   function fail(error: Error) {
@@ -84,7 +107,12 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       fail(new LoadError('Cannot paint the world map: '
         + (event.message || 'the painter failed to load. Check your connection and reload the page.')))
     }
-    started.onmessage = ({ data }: MessageEvent<TileResult | Sketch>) => {
+    started.onmessage = ({ data }: MessageEvent<TileResult | Sketch | 'cancelled'>) => {
+      if (data === 'cancelled') {
+        workers.set(started, undefined)
+        paintNext()
+        return
+      }
       if ('step' in data) {
         const { bitmap, step } = data
         const canvas = document.createElement('canvas')
@@ -160,10 +188,27 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     }
   }
 
+  // Paint and occlusion must switch together, including while requests are throttled.
+  function complete(entry: CachedTile) {
+    return entry.canvas.isConnected && !entry.retry
+  }
+
+  function updateScreen(view: AtlasView, width: number, height: number) {
+    const w = width / (2 * view.zoom), h = height / (2 * view.zoom)
+    screen = { left: view.x - w, right: view.x + w, top: view.y - h, bottom: view.y + h }
+    for (const [size, scale] of scales) {
+      if (size >= atlasTileSize) break
+      if (scale.classList.contains('ready') && !coversScreen(screen, size, cache, complete)) {
+        scale.classList.remove('ready')
+      }
+    }
+    refreshDepth(undefined)
+  }
+
   // Fade a whole resolution together. Overlapping translucent tiles would outline the grid.
   function showScale(size: number) {
     const scale = scales.get(size)!
-    if (size < primarySize || !coversScreen(screen, size, cache)) return
+    if (size < primarySize || !coversScreen(screen, size, cache, complete)) return
     if (size === primarySize) {
       for (const [other, layer] of scales) if (other < size) layer.classList.remove('ready')
     }
@@ -214,8 +259,21 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     if (!tile) return result.bitmap.close()
     workers.set(worker, undefined)
     const id = tileKey(tile)
+    const cached = cache.get(id)
     if (!wantedKeys.has(id)) result.bitmap.close()
-    else {
+    else if (cached?.retry) {
+      if (result.incomplete) {
+        result.bitmap.close()
+        cached.retry = retryAfter(cached.retry.attempt + 1)
+      } else {
+        cached.canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(result.bitmap)
+        cached.depth = result.depth
+        cached.retry = undefined
+        showScale(tile.size)
+        if (tile.size === depthSize) showDistricts(cached.art)
+        refreshDepth(tile)
+      }
+    } else {
       for (const { race } of result.settlements) if (!sheets.has(race)) requestSheet(race)
       waiting.set(id, { tile, result })
       publish(tile, result)
@@ -223,7 +281,11 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     paintNext()
   }
 
-  function publish(tile: Tile, { bitmap: data, settlements, depth }: TileResult) {
+  function retryAfter(attempt: number) {
+    return { attempt, at: performance.now() + (retryDelays[attempt] ?? Infinity) }
+  }
+
+  function publish(tile: Tile, { bitmap: data, settlements, depth, incomplete }: TileResult) {
     if (settlements.some(layout => !sheets.get(layout.race))) return
     const id = tileKey(tile)
     const art = settlements.map(layout => {
@@ -243,7 +305,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     canvas.style.transform = 'scale(' + step + ')'
     if (tile.size > atlasTileSize) canvas.classList.add('atlas-regional')
     canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)
-    const entry = { tile, canvas, art, depth }
+    const entry = { tile, canvas, art, depth, retry: incomplete ? retryAfter(0) : undefined }
     waiting.delete(id)
     cache.set(id, entry)
     present(entry)
@@ -258,12 +320,16 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     const primary = tileRange(view, width, height, level)
     const backup = tileRange(view, width, height, level < 0 ? 0 : level + 2)
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
-    if (next === key && latest) return latest.promise
+    if (next === key && latest) {
+      if (level < 0 && depthSize !== primarySize) {
+        showScale(primarySize)
+        refreshDepth(undefined)
+      }
+      return latest.promise
+    }
 
     key = next
     primarySize = primary.size
-    const w = width / (2 * view.zoom), h = height / (2 * view.zoom)
-    screen = { left: view.x - w, right: view.x + w, top: view.y - h, bottom: view.y + h }
     visible = {
       left: primary.left * primary.size, top: primary.top * primary.size,
       right: (primary.right + 1) * primary.size, bottom: (primary.bottom + 1) * primary.size,
@@ -275,14 +341,20 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     wanted = [...center.slice(0, 1), ...coarse.filter(onScreen), ...center.slice(1),
       ...detail.filter(tile => !onScreen(tile)), ...coarse.filter(tile => !onScreen(tile))]
     wantedKeys = new Set(wanted.map(tileKey))
+    for (const [worker, tile] of workers) {
+      if (tile && tile.size < atlasTileSize && !wantedKeys.has(tileKey(tile))) worker.postMessage('cancel')
+    }
     for (const [id, { result }] of waiting) {
       if (wantedKeys.has(id)) continue
       result.bitmap.close()
       waiting.delete(id)
     }
-    for (const entry of cache.values()) present(entry)
+    for (const [id, entry] of cache) {
+      if (entry.retry?.at === Infinity && !wantedKeys.has(id)) entry.retry = retryAfter(0)
+      present(entry)
+    }
     for (const [size, scale] of scales) {
-      if (!detail.length || size < atlasTileSize && size !== primarySize && !coversScreen(screen, size, cache)) scale.classList.remove('ready')
+      if (!detail.length) scale.classList.remove('ready')
       else if (size === primarySize || !scale.classList.contains('ready')) showScale(size)
     }
     refreshDepth(undefined)
@@ -303,6 +375,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       for (const worker of workers.keys()) connect(worker)
       paintNext()
     },
+    updateScreen,
     request,
     districts,
     get depth() { return depth },

@@ -10,12 +10,12 @@ import { closeScale } from '../src/rendering/unit-sheet.ts'
 
 export async function artwork({ race, order }: UnitCatalog) {
   async function strip(name: string, width: number, height: number) {
-    const path = fileURLToPath(new URL(`../art/${name}.png`, import.meta.url))
+    const path = fileURLToPath(new URL(`../art/${name}`, import.meta.url))
     const image = await loadImage(path)
     if (image.width !== width || image.height !== height) throw new RangeError(`Expected ${width}×${height} for ${path}`)
     return image as unknown as CanvasImageSource
   }
-  const faces = await strip(race + '-faces', portraitSize * 15, portraitSize)
+  const faces = await strip(race + '-faces.png', portraitSize * 15, portraitSize)
   const portraits = new OffscreenCanvas(order.length * portraitSize, portraitSize)
   const ctx = portraits.getContext('2d')!
   for (const [i, { art }] of order.entries()) {
@@ -24,9 +24,12 @@ export async function artwork({ race, order }: UnitCatalog) {
   }
   const prefix = 'architecture/' + race + '-'
   const w = siteFrameWidth * closeScale, h = siteHeight * closeScale
-  const sites = await strip(prefix + 'sites', w * materialRecipes.length, h * (1 + authoredSites.length))
-  const civilian = await strip(prefix + 'civilian', w / 2 * civilianSites.length, h / 2)
-  const props = await strip(prefix + 'props', propWidth * closeScale * propKinds.length, propHeight * closeScale)
-  const walls = await strip(prefix + 'walls', 8 * 256, 12 * 256)
-  return { portraits, sites, civilian, props, walls }
+  const sites = await strip(prefix + 'sites.png', w * materialRecipes.length, h * (1 + authoredSites.length))
+  const civilian = await strip(prefix + 'civilian.png', w / 2 * civilianSites.length, h / 2)
+  const lodge = race === 'humans'
+    ? await strip('environment/lodge.webp', w / 2, h / 2)
+    : undefined
+  const props = await strip(prefix + 'props.png', propWidth * closeScale * propKinds.length, propHeight * closeScale)
+  const walls = await strip(prefix + 'walls.png', 8 * 256, 12 * 256)
+  return { portraits, sites, civilian, lodge, props, walls }
 }

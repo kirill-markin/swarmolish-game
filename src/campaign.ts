@@ -180,6 +180,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
 
   let inReach = false
   let outer: { site: Location, frame: View, district: Pick<View, 'cx' | 'cy'> } | undefined
+  let projected: typeof outer
   let sampled: typeof tiles.depth | undefined
   let columns: ReturnType<typeof tiles.approachDepth> = []
   function projectBattle(site: Location, frame: View, district: Pick<View, 'cx' | 'cy'>) {
@@ -191,7 +192,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     field.style.width = frame.w + 'px'
     field.style.height = frame.h + 'px'
     const extended = frame.cx !== district.cx || frame.cy !== district.cy || frame.w !== 2 * district.cx || frame.h !== 2 * district.cy
-    outer = extended ? { site, frame, district } : undefined
+    projected = { site, frame, district }
+    outer = extended ? projected : undefined
     sampled = undefined
     field.classList.toggle('extended', extended)
     ground.style.maskSize = 2 * district.cx + 'px ' + 2 * district.cy + 'px'
@@ -258,6 +260,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       sites.sort((a, b) => Number(b === selected) - Number(a === selected)
         || Number(visible.has(b.id)) - Number(visible.has(a.id)) || distance(a) - distance(b))
     }
+    tiles.updateScreen(view, innerWidth, innerHeight)
     move(selected, detailed, sites)
     clearTimeout(refine)
     if (previous !== detailed || !painting || performance.now() - requestedAt >= 120) paint()
@@ -324,9 +327,10 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach || strays.troops.length > 0) },
     get density() { return tiles.density },
     get approachColumns() {
-      if (!outer) return
+      const current = tiles.density > 1 ? projected : outer
+      if (!current) return
       if (sampled !== tiles.depth) {
-        const { site, frame, district } = outer
+        const { site, frame, district } = current
         columns = tiles.approachDepth(site.x, Math.round(site.y * projection), frame, district)
         sampled = tiles.depth
       }

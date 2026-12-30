@@ -2,15 +2,24 @@ import type { Race } from '../content/races.ts'
 import { mix } from '../generation/campaign-base.ts'
 import type { Plot } from '../terrain.ts'
 import { projection, type View } from '../world.ts'
+import { ashContactInk, contactInk } from './contact.ts'
 import type { pixels, random } from './pixels.ts'
 
 type Brush = ReturnType<typeof pixels>
 
 function bed({ box }: Brush, x: number, y: number, half: number, ash: boolean, scale: number) {
   const edge = half * scale
+  const shadow = ash ? ashContactInk : contactInk
   for (let row = -edge; row <= edge; row++) {
     const w = Math.max(1, 2 * (edge - Math.abs(row)))
     box(x - w, y + row + scale, 2 * w, 2 * scale, ash ? '#502f3b' : '#69412f')
+    if (row >= 0) {
+      // Tint each exposed column once, including the two narrow steps at the tip.
+      const step = w > 2 ? 2 : 1
+      const foot = y + row + 3 * scale
+      box(x - w, foot, step, scale, shadow)
+      box(x + w - step, foot, step, scale, shadow)
+    }
     box(x - w, y + row, 2 * w, 1, ash ? '#784347' : '#995f36')
     if (scale === 1) continue
     const light = row < 0 ? 2 * w : 2

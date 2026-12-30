@@ -1,0 +1,71 @@
+export function bindLessonArrow() {
+  document.body.insertAdjacentHTML('beforeend', `
+    <svg id="lesson-arrow" aria-hidden="true" stroke="#302734" stroke-width="3" stroke-linejoin="round" fill="#ffcd55">
+      <g>
+        <path/>
+        <path stroke="none" fill="#fff1ae"/>
+        <path d="M-5-27 -16-32 -16-26 0-2 16-26 16-32 5-27"/>
+        <path stroke="none" fill="#fff1ae" d="M-14-29 -2-23 0-6 -14-27Z"/>
+        <path stroke="none" fill="#dd8039" d="M0-6 2-23 14-29 14-27Z"/>
+      </g>
+    </svg>`)
+  const arrow = document.querySelector<SVGSVGElement>('#lesson-arrow')!
+  const group = arrow.querySelector('g')!
+  const [shaft, shine] = group.children
+
+  let targets: HTMLButtonElement[] = []
+  let panel: HTMLDialogElement | null
+
+  function position() {
+    if (!targets.length) return
+    const list = panel?.querySelector('#army-list')
+    const bounds = (list ?? panel)?.getBoundingClientRect()
+    const footer = targets[0].matches('.node') ? panel?.querySelector('.training-footer') : null
+    const upper = bounds?.top ?? 0
+    const lower = footer?.getBoundingClientRect().top ?? bounds?.bottom ?? innerHeight
+    const visible = targets.map(button => button.getBoundingClientRect())
+      .filter(rect => rect.width && rect.bottom > upper && rect.top < lower)
+    arrow.style.display = visible.length ? 'block' : 'none'
+    if (!visible.length) return
+
+    const left = Math.min(...visible.map(rect => rect.left))
+    const right = Math.max(...visible.map(rect => rect.right))
+    const top = Math.max(upper, Math.min(...visible.map(rect => rect.top)))
+    const bottom = Math.min(lower, Math.max(...visible.map(rect => rect.bottom)))
+    draw((left + right) / 2, top, bottom)
+  }
+
+  function draw(tip: number, top: number, bottom: number) {
+    const down = top + bottom >= innerHeight
+    const edge = down ? top : bottom
+    const dx = innerWidth * (tip < innerWidth / 2 ? .55 : .45) - tip
+    const x = Math.abs(dx)
+    const y = Math.min(innerHeight * .48 - (down ? edge : innerHeight - edge), -78)
+    const bend = y - Math.min(60, -y * .32, x * .4)
+    group.setAttribute('transform', `translate(${tip} ${edge}) scale(${dx < 0 ? -1 : 1} ${down ? 1 : -1})`)
+    shaft.setAttribute('d', `M${x} ${y} C${x / 2} ${bend} -5 ${bend} -5 -26 h10 C5 ${bend + 12} ${x / 2} ${bend + 6} ${x} ${y}Z`)
+    shine.setAttribute('d', `M${x} ${y} C${x / 2} ${bend} -3 ${bend} -3 -26 h3 C0 ${bend + 5} ${x / 2} ${bend + 3} ${x} ${y}Z`)
+  }
+
+  const resize = new ResizeObserver(position)
+  function refresh() {
+    resize.disconnect()
+    panel = document.querySelector('dialog[open]:not(#training, #army-picker)') ?? document.querySelector('dialog[open]')
+    targets = [...document.querySelectorAll<HTMLButtonElement>('button[data-guide]')]
+      .filter(button => button.closest('dialog') === panel)
+    if (!targets.length) {
+      arrow.remove()
+      return
+    }
+    const host = panel ?? document.body
+    if (arrow.parentElement !== host) host.append(arrow)
+    for (const target of targets) resize.observe(target)
+    if (panel) resize.observe(panel)
+    position()
+  }
+
+  new MutationObserver(refresh).observe(document.body, { subtree: true, attributeFilter: ['data-guide', 'open'] })
+  window.addEventListener('resize', position)
+  document.addEventListener('scroll', position, true)
+  refresh()
+}

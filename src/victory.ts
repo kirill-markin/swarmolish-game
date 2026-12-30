@@ -168,6 +168,11 @@ export function showTree(
     balance.textContent = String(unspent)
     drawTree(army.tree)
     buy.disabled = cost === 0
+    const teaching = training.classList.contains('teaching')
+    buy.toggleAttribute('data-guide', teaching && !buy.disabled)
+    if (teaching && buy.disabled) {
+      for (const button of tree.querySelectorAll('.node.available')) button.setAttribute('data-guide', '')
+    }
     buy.textContent = cost ? `Buy · ${cost} ${cost === 1 ? 'pt' : 'pts'}` : 'Buy'
     buy.onclick = () => {
       if (!training.open || buy.disabled) return
@@ -180,7 +185,7 @@ export function showTree(
       close.focus()
     }
     prompt.textContent = army.complete ? 'All upgrades mastered'
-      : !training.classList.contains('teaching') ? ''
+      : !teaching ? ''
       : cost ? 'Press Buy to confirm your choice.' : 'Choose a highlighted upgrade, then press Buy.'
     details.replaceChildren()
     if (factionLocked) {

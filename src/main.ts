@@ -264,7 +264,6 @@ let lineDrawn = false
 let drawnTroops = 0
 let erasedTroops = 0
 let eraserReady = false
-let returnToDrawing = false
 
 let debugTravel = false
 function lessonControls() {
@@ -277,7 +276,6 @@ const upgrades = document.querySelector<HTMLButtonElement>('#upgrades')!
 
 const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), tool => {
   selected = tool
-  if (tool !== undefined && tool !== 'eraser') returnToDrawing = false
   setTool(tool)
   showObjectives()
   refresh()
@@ -327,8 +325,8 @@ function finishStep(key: Lesson) {
     map?.setControls(controls)
   }
   transition = { elapsed: 0, last: 0 }
-  brushes.classList.remove('teach-eraser', 'teach-soldier')
-  upgrades.classList.remove('teaching')
+  hotbar.guide(undefined)
+  upgrades.removeAttribute('data-guide')
 }
 
 function advanceLesson(time: number) {
@@ -365,7 +363,6 @@ function updateOnboarding() {
   startRaid()
 }
 
-const brushes = document.querySelector<HTMLElement>('#brushes')!
 const raidAssets = lazy('Peasant raid', async () => {
   const [peasants, ui] = await Promise.all([loadUnits('humans', true), laterBattleUi(), simulation.prepareDefenses()])
   battleUi = ui
@@ -402,7 +399,6 @@ function countErased(count: number) {
   if (erasedTroops < eraseGoal) return showObjectives()
   erasedTroops = eraseGoal
   showObjectives()
-  returnToDrawing = selected === 'eraser'
   completeLesson('erase')
 }
 
@@ -633,10 +629,7 @@ function setupDebug(atlas: WorldMap) {
     owned,
     points: () => upgradePoints,
     hasOnboardings: () => lessons.some(key => pending[key]),
-    skipOnboardings: () => {
-      returnToDrawing = false
-      setOnboardings(skippedOnboardings)
-    },
+    skipOnboardings: () => setOnboardings(skippedOnboardings),
     jump: destination => {
       stop()
       if (controls.zoomLimited || !controls.attack) {
@@ -778,20 +771,20 @@ function showObjectives() {
   if (transition && lessonPhase(transition.elapsed) !== 'reveal') return
   const step = (transition ? lessonControls() : controls).step
   const drawing = step === 'draw' && selected !== undefined && selected !== 'eraser'
-  const guideBack = returnToDrawing && controls.attack && playing && !pending.erase
-  const raid = isClearing(level) && !owned.has(site.id)
+  const raid = isClearing(level) && !owned.has(site.id) && !pending.draw && !pending.erase && playing && (!step || step === 'capture')
+  const guideBack = raid && step === 'capture' && typeof selected !== 'number'
   const tip: Hint = guideBack ? { action: 'Defeat the Peasants', detail: 'Select a soldier and draw reinforcements' }
     : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: 'Draw soldiers to erase', detail: 'Drag across open ground' }
-    : raid && !pending.draw && !pending.erase && playing && (!step || step === 'capture') ? { action: 'Defeat the Peasants', detail: 'Draw reinforcements to help your troops' }
+    : raid ? { action: 'Defeat the Peasants', detail: 'Draw reinforcements to help your troops' }
     : step ? onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',
       points: upgradePoints, units: army.roster.length, drawn: drawnTroops, erased: erasedTroops })
     : selected === 'eraser' ? eraserHint
     : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
   hint.hidden = !step && selected === undefined
-  brushes.classList.toggle('teach-eraser', !transition && step === 'erase')
-  brushes.classList.toggle('teach-soldier', !transition && guideBack)
-  upgrades.classList.toggle('teaching', !transition && step === 'upgrade' && upgradePoints > 0)
-  hint.classList.toggle('onboarding', !!step || guideBack)
+  hotbar.guide(transition ? undefined : guideBack ? army.roster[0]
+    : step === 'erase' && selected !== 'eraser' ? 'eraser' : undefined)
+  upgrades.toggleAttribute('data-guide', !transition && step === 'upgrade' && upgradePoints > 0)
+  hint.classList.toggle('onboarding', !!step)
   if (step) hint.dataset.demo = tip.demo ?? step
   else delete hint.dataset.demo
   if (step === 'zoom') zoomProgress.value = map?.zoomProgress ?? 0
@@ -991,7 +984,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
   const leaving = playing && !active
   playing = active
   nearby = near
-  if (scaleChanged && (controls.step || returnToDrawing)) showObjectives()
+  if (scaleChanged && controls.step) showObjectives()
   else updateHintVisibility()
   if (active && (field?.connected || near?.id === site.id)) idleSince = undefined
   else idleSince ??= performance.now()
@@ -1047,7 +1040,7 @@ async function train() {
   try {
     await pauseForArmy()
     if (!controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
-    training.classList.toggle('teaching', upgrades.classList.contains('teaching'))
+    training.classList.toggle('teaching', upgrades.hasAttribute('data-guide'))
     showTree(race, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
       rewards = purchased
       // A first purchase can lock the faction after its free engineer has already arrived.
@@ -1069,7 +1062,7 @@ function capture(site: Location) {
   const recruit = siegeRecruit(plans[race].catalog, owned.size + 1, rewards)
   owned.set(site.id, site)
   upgradePoints += points
-  eraserReady = returnToDrawing = false
+  eraserReady = false
   finishStep('capture')
   if (recruit) {
     rewards = [...rewards, recruit]

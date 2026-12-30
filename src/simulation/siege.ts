@@ -1,5 +1,5 @@
-import { fortGeometry, fortRadius, protectedGround, worldPoint } from '../fort.ts'
-import { cityGeometry, insideCity } from '../city-wall.ts'
+import { fortPoint, fortGeometry, fortRadius, protectedGround, worldPoint } from '../fort.ts'
+import { cityGeometry, districtAt, north, south, core, outside as openCountry, insideCity } from '../city-wall.ts'
 import { resolveDamage } from '../content/matchups.ts'
 import type { Power } from '../content/units.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -58,10 +58,10 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return sites.reachableApproach(x, y, goal, size, range)
   }
 
-  function invalidate(building?: number) {
+  function invalidate(building?: number, breach?: Point) {
     nav.clearLandings()
     sites.invalidate()
-    if (building === undefined) siege?.invalidate()
+    if (building === undefined) siege?.invalidate(breach)
     else siege?.demolish(buildings[building], level.sites[building].radius)
   }
 
@@ -69,7 +69,7 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return (localRoutes()?.mixedApproach ?? sites.reachableApproach)(x, y, goal, size, action)
   }
 
-  return { clear: sites.clear, approach, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate }
+  return { clearSites, clear: sites.clear, approach, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate }
 }
 
 function createSiege(
@@ -377,7 +377,7 @@ function createSiege(
 
   type Assault = Pick<Field, 'next' | 'entryRoute' | 'goal'> & { labels: Int32Array, stops: Map<number, Point> }
   const assaults = new Map<string, Assault>()
-  const passages = new Map<string, Point[]>()
+  const passages = new Map<string, Section[]>()
   const lanes: Routing = {
     fields: new Map(), exterior: siteRoutes,
     blocked: (x, y, size) => blocked(x, y, size) || !clearSites(x, y, { x, y }, size),
@@ -407,8 +407,8 @@ function createSiege(
 
   // Seed the same reverse flood from every viable attack position. Carry its section
   // index with each step so a crowd shares one route, even on a long perimeter.
-  function assault(ring: Section['ring'], size: number, power: Extract<Power, { shape: 'single' }>) {
-    const key = [ring, size, power.profile, power.trigger].join('/')
+  function assault(ring: Section['ring'], size: number, power: Extract<Power, { shape: 'single' }>, zones?: number) {
+    const key = [ring, zones, size, power.profile, power.trigger].join('/')
     const cached = assaults.get(key)
     if (cached) return cached
     const grid = mesh(size, lanes)
@@ -417,7 +417,7 @@ function createSiege(
     let end = 0
     function seed(index: number) {
       const wall = sections[index]
-      if (wall.ring !== ring || !solid(index) || !resolveDamage(power, targets[index], {})) return
+      if (wall.ring !== ring || (zones && wall.zones !== zones) || !solid(index) || !resolveDamage(power, targets[index], {})) return
       const { geometry } = wall
       const reach = geometry.thickness / 2 + fortRadius(geometry, size) + .25
       for (const side of [-1, 1]) {
@@ -476,6 +476,28 @@ function createSiege(
   function sectionAhead(x: number, y: number, goal: Point, size: number, power: Power) {
     if (power.shape !== 'single' || !power.wallDamage) return -1
     for (const ring of ['city', 'keep'] as const) {
+      if (ring === 'city' && cityWall?.ward) {
+        const from = districtAt(cityWall, x, y), to = districtAt(cityWall, goal.x, goal.y)
+        if (from === to) continue
+        // The brush needs a breach, but troops need a gap wide enough for their bodies.
+        const gaps = openings(ring, size)
+        let reach = from, previous
+        do {
+          previous = reach
+          for (const w of gaps) if (reach & w.zones!) reach |= w.zones!
+        } while (reach !== previous)
+        if (reach & to) continue
+        let pair = from | to
+        if (pair === (openCountry | core)) {
+          const flank = cityWall.ward.split && fortPoint(center, x, y, cityGeometry).y > center.y ? south : north
+          pair = reach & (north | south) ? to | (reach & flank ? flank : reach & (north | south)) : from | flank
+        }
+        const flow = assault(ring, size, power, pair)
+        const i = sourceCell(flow, x, y, size)
+        if (i >= 0) return flow.labels[i]
+        if (outside(x, y) && entryRoute(flow, size, undefined, lanes)(x, y)) return flow.labels[flow.stops.keys().next().value!]
+        continue
+      }
       if (!(ring === 'city' ? cityWall : fort) || interior(ring, x, y) === interior(ring, goal.x, goal.y)) continue
       const gaps = openings(ring, size)
       // Use a nearby breach. Troops already at a distant gate or dry flank can still break it.
@@ -492,7 +514,7 @@ function createSiege(
 
   function wallApproach(index: number, x: number, y: number, size: number, power: Power) {
     if (power.shape !== 'single') return
-    const flow = assault(sections[index].ring, size, power)
+    const flow = assault(sections[index].ring, size, power, cityWall?.ward ? sections[index].zones : undefined)
     let i = sourceCell(flow, x, y, size)
     const step = (p: Point) => lanes.clearPath(x, y, p, size) && clearTerrain(x, y, p, size)
     if (outside(x, y) && (i < 0 || !step(points[i]))) return entryRoute(flow, size, undefined, lanes)(x, y)
@@ -507,9 +529,9 @@ function createSiege(
     return points[i]
   }
 
-  function demolish(site: Point, radius: number) {
-    // Routes may change everywhere, but only cells and edges touching the footprint can open.
-    for (const [size, field] of lanes.fields) {
+  // Routes may change everywhere, but only cells and edges touching the footprint can open.
+  function reopen(routing: Routing, site: Point, radius: number) {
+    for (const [size, field] of routing.fields) {
       field.routes.clear()
       const reach = radius + size + cell
       const left = coordinate(site.x - center.x - reach), right = coordinate(site.x - center.x + reach)
@@ -519,17 +541,26 @@ function createSiege(
         field.edges.fill(0, first * directions.length, end * directions.length)
         for (let i = first; i < end; i++) {
           const { x, y } = points[i]
-          if (field.terrain[i] === -2 && !lanes.blocked(x, y, size) && !obstruction(level, x, y, size)) field.terrain[i] = -1
+          if (field.terrain[i] === -2 && !routing.blocked(x, y, size) && !obstruction(level, x, y, size)) field.terrain[i] = -1
         }
       }
     }
+  }
+
+  function demolish(site: Point, radius: number) {
+    reopen(lanes, site, radius)
     assaults.clear()
     passages.clear()
   }
 
-  function invalidate() {
-    walls.fields.clear()
-    lanes.fields.clear()
+  function invalidate(breach?: Point) {
+    if (breach) {
+      // Include the longest projection of a diagonal span and the neighboring edge.
+      for (const routing of [walls, lanes]) reopen(routing, breach, 32)
+    } else {
+      walls.fields.clear()
+      lanes.fields.clear()
+    }
     assaults.clear()
     passages.clear()
     exterior.invalidate()

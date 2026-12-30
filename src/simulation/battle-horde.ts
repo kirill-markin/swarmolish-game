@@ -65,7 +65,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   if (!defenses && needsDefenses(level)) throw new Error('Prepare battle defenses before loading a fortified or defended level.')
   const hp = buildings.map(b => b.maxHp)
   function attach(module: typeof Defenses): ReturnType<typeof Defenses.createBarriers> {
-    return module.createBarriers(level, () => routes!.invalidate(), () => ({ grid, units, guards, civilians: cleared ? undefined : civilians, radius: i => specAt(i).body.radius }))
+    return module.createBarriers(level, breach => routes!.invalidate(undefined, breach), () => ({ grid, units, guards, civilians: cleared ? undefined : civilians, radius: i => specAt(i).body.radius }))
   }
   let barriers = defenses && attach(defenses)
   let nav = navigation(level, ground, visible)
@@ -1228,6 +1228,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   const guardActions: GuardActions = {
+    get clearSites() { return routes!.clearSites },
     ground,
     clear: (x, y, size, self, layer) => layer === 'air'
       ? flightStep(x, y, size) && clearObjectives(x, y, size, self, 'air')

@@ -1,4 +1,4 @@
-import { siteRecipes, type SiteRecipe } from './building-art.ts'
+import { civilianSites, siteRecipes, type CivilianSite, type SiteRecipe } from './building-art.ts'
 import type { bombard } from './bombard.ts'
 import { buildingDefinitions } from './building-definitions.ts'
 import { buildingPlacement, legacyBuildingIds } from './building-placement.ts'
@@ -38,6 +38,7 @@ type OutpostEntry = Identity & Footprint & Readonly<{
   support?: Support
   bombard?: typeof bombard
   plot?: true
+  civilian?: true
   guardBuffer?: number
   placementOdds?: number
   countsAs?: 'watchtower' | 'house' | 'stables' | 'aviary' | 'menagerie'
@@ -65,6 +66,7 @@ type BuildingCatalog = Readonly<{
   strongholds: Readonly<Record<Primary, Choices<StrongholdSpec>> & { abbey: readonly StrongholdSpec[] }>
   outposts: Readonly<Partial<Record<OutpostJob, readonly OutpostSpec[]>>>
   fortifications?: Readonly<{ rampart: Choices<RampartSpec>, gate: Choices<GateSpec> }>
+  civilian: ReadonlyMap<CivilianSite, OutpostSpec>
   byId: ReadonlyMap<number, BuildingSpec>
   legacy: Readonly<{
     strongholds: Readonly<Record<Stronghold, StrongholdSpec>>
@@ -163,6 +165,13 @@ export function defineBuildingCatalogs(
       }
       sites[job] = active
     }
+    const civilian = new Map<CivilianSite, OutpostSpec>()
+    for (const spec of byId.values()) {
+      if (!outpost(spec) || !spec.civilian) continue
+      const kind = civilianSites.find(k => k === spec.art)
+      if (!kind || civilian.has(kind)) throw new RangeError(`Invalid civilian building ${spec.art} for ${race}`)
+      civilian.set(kind, spec)
+    }
     const saved = legacyBuildingIds[race]
     return {
       strongholds: {
@@ -176,7 +185,7 @@ export function defineBuildingCatalogs(
         rampart: required(fortifications.rampart, 'rampart', rampart),
         gate: required(fortifications.gate, 'gate', gate),
       } }),
-      byId,
+      byId, civilian,
       legacy: {
         strongholds: aliases(saved.strongholds, stronghold),
         outposts: aliases(saved.outposts, outpost),

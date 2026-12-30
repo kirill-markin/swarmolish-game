@@ -1,5 +1,5 @@
 import { invalidSave, legacyArenaLimits, whole, type BattleArena } from './campaign-codec.ts'
-import { cityGeometry, citySectionCount, citySections, crossesCityWall, insideCity, type CitySection } from './city-wall.ts'
+import { cityGeometry, sideStart, wardGate, wardSections, wardWidth, citySections, crossesCityWall, insideCity, type CitySection } from './city-wall.ts'
 import { biomeFor } from './content/biomes.ts'
 import { buildingCatalogs, type Garrison } from './content/buildings.ts'
 import { settlementUnit } from './content/creatures.ts'
@@ -205,8 +205,8 @@ function readFort(value: unknown, race: Race, area: Area, buildings: Level['buil
   return fort
 }
 
-function readCityWall(value: unknown, area: Area): CityWall {
-  const [x, y, cols, rows, material, hp, gateHp, entrances, sentries, archery] = tuple(value, 10, 'city wall')
+function readCityWall(value: unknown, area: Area, version: BattleArena['version']): CityWall {
+  const [x, y, cols, rows, material, hp, gateHp, entrances, sentries, archery, corners, inner] = tuple(value, version === 4 ? 12 : 10, 'city wall')
   const city = {
     center: point(x, y, area, 0, 'city center'),
     columns: integer(cols, 3, 96, 'city columns'), rows: integer(rows, 3, 96, 'city rows'),
@@ -215,7 +215,35 @@ function readCityWall(value: unknown, area: Area): CityWall {
   const reach = (city.columns + city.rows) * span / 2 + thickness / 2
   if (Math.abs(city.center.x) + reach * 2 / 3 > area.width / 2
     || Math.abs(city.center.y) + reach / 2 > area.height / 2) invalid('city wall bounds')
-  const count = citySectionCount(city)
+  const cuts = corners == null ? undefined : tuple(corners, 4, 'city corners').map((n, i) => {
+    const cut = integer(n, i % 2 ? -4 : 0, i % 2 ? 7 : 9, 'corner trim')
+    if (cut < 0 && cut > -3) invalid('short recessed flank')
+    if (!(i % 2) && cut % 3) invalid('horizontal wall length')
+    return cut
+  })
+  if (cuts && cuts.some((n, i) => Math.abs(n) + Math.abs(cuts[(i + 1) % 4]) + 3 > (i % 2 ? city.rows : city.columns))) invalid('short city face')
+  const outline = { ...city, ...(cuts && { cuts }) }
+  const count = sideStart(outline, 4)
+  function readWard() {
+    if (inner == null) return
+    const [split, doors, id, life] = tuple(inner, 4, 'inner ward')
+    if (typeof split !== 'boolean' || Math.min(city.columns, city.rows) < 23 || (split && (city.columns % 2 || city.rows % 2))) invalid('ward dimensions')
+    const length = (city.columns - wardWidth) / 2
+    const size = split ? 6 : 4
+    const seen = new Set<number>()
+    const gates = tuple(doors, size, 'ward gates').map((value, i) => {
+      const index = integer(value, 0, wardSections + 2 * length - 1, 'ward gate')
+      if (i < 4) {
+        const face = [0, 1, 2, 3].find(side => index === wardGate(split, side, -1) || index === wardGate(split, side, 1))
+        if (face === undefined || seen.has(face)) invalid('ward gate placement')
+        seen.add(face)
+      } else if (index !== wardSections + (i - 3) * length - 4) invalid('district gate')
+      return index
+    })
+    return { split, gates, material: readMaterial(id), maxHp: integer(life, 2, Number.MAX_SAFE_INTEGER, 'ward health') }
+  }
+  const ward = readWard()
+  if (version === 4 && !cuts && !ward) invalid('missing wall design')
   const occupied = new Set<number>()
   function slots(value: unknown, min: number, max: number, field: string) {
     return Array.from(list(value, min, max, field), slot => {
@@ -227,16 +255,17 @@ function readCityWall(value: unknown, area: Area): CityWall {
   }
   const gates = slots(entrances, 1, 16, 'city gates')
   for (const index of gates) {
-    const slot = index % (city.columns + city.rows)
-    if (slot === 0 || slot === city.columns - 1 || slot === city.columns || slot === city.columns + city.rows - 1
-      || occupied.has(index + 1)) invalid('city gate spacing')
+    const side = [3, 2, 1, 0].find(i => sideStart(outline, i) <= index)!
+    const slot = index - sideStart(outline, side)
+    const length = (side % 2 ? city.rows : city.columns) - (cuts ? Math.abs(cuts[side]) + Math.abs(cuts[(side + 1) % 4]) : 0)
+    if (!slot || slot >= length - 1 || occupied.has(index + 1)) invalid('city gate spacing')
   }
   const posts = slots(sentries, 0, 32, 'city defensive posts')
   const garrison = readGarrison(archery)
   if (!!posts.length !== !!garrison) invalid('city garrison')
   const maxHp = positive(hp, 'city wall health'), gateMaxHp = positive(gateHp, 'city gate health')
   if (gateMaxHp >= maxHp) invalid('city gate health')
-  return { ...city, material: readMaterial(material), maxHp, gateMaxHp, gates, posts, ...(garrison && { garrison }) }
+  return { ...outline, ...(ward && { ward }), material: readMaterial(material), maxHp, gateMaxHp, gates, posts, ...(garrison && { garrison }) }
 }
 
 function validateCity(level: Level, city: CityWall, sections: readonly CitySection[]) {
@@ -333,7 +362,7 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined, walls: 
 }
 
 export function restoreBattleArena(arena: BattleArena): Level {
-  const extended = arena.version === 3
+  const extended = arena.version >= 3
   const limits = extended ? cityLimits : legacyArenaLimits
   const [battleSeed, version, difficulty, factionId, biomeId, w, h, keeps, outposts, fortification, posts, ground, perimeter, streets] =
     tuple(arena.level, extended ? 14 : 12, 'layout')
@@ -354,7 +383,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
     return site
   })
   const fort = fortification === null ? undefined : readFort(fortification, race, area, buildings)
-  const cityWall = extended && perimeter !== null ? readCityWall(perimeter, area) : undefined
+  const cityWall = extended && perimeter !== null ? readCityWall(perimeter, area, arena.version) : undefined
   const level: Level = {
     ...area, seed, version: integer(version, 1, Number.MAX_SAFE_INTEGER, 'generator version'), number, race,
     biome: catalogReference(biomeId, biomeFor, 'biome ID').id,

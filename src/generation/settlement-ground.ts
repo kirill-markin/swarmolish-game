@@ -1,4 +1,4 @@
-import { cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
+import { wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
 import { supportRange } from '../content/building-definitions.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { crossesWall, crossesWater, fortGeometry, moatGeometry, protectedGround } from '../fort.ts'
@@ -48,6 +48,7 @@ export function productionPlots(level: Lands): Plot[] {
     if (level.cityWall) {
       const clearance = cityClearance(level.cityWall, x, y)
       const reach = Math.hypot(halfX, halfY) + radius
+      if (wardClearance(level.cityWall, x, y) < reach) return false
       if (clearance < reach && clearance > -reach - cityGeometry.thickness) return false
     }
     const gap = (p: Point) => Math.hypot(Math.max(0, Math.abs(x - p.x) - halfX), Math.max(0, Math.abs(y - p.y) - halfY))

@@ -30,7 +30,16 @@ export type Fort = Readonly<{
   garrison?: Garrison // Shared by every standing section.
 }>
 
+export type InnerWard = Readonly<{
+  split: boolean
+  gates: readonly number[]
+  material: MaterialId
+  maxHp: number
+}>
+
 export type CityWall = Readonly<{
+  cuts?: readonly number[] // Clockwise corner trims from north. Negative east/west values add an inward dogleg.
+  ward?: InnerWard
   center: Point
   columns: number
   rows: number

@@ -1,12 +1,12 @@
 import type { Race } from '../content/races.ts'
 import { blast } from './abilities.ts'
-import { siteRecipes, type SiteRecipe } from '../content/building-art.ts'
+import { authoredSites, siteRecipes, type SiteRecipe } from '../content/building-art.ts'
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import { reach, towerY } from './bombard.ts'
 import { towerFrames } from './damage.ts'
 import { vanishBottom, vanishTop } from './vanish.ts'
 
-export type OutpostRecipe = Exclude<SiteRecipe, 'bombard'>
+export type OutpostRecipe = Exclude<typeof authoredSites[number], 'bombard'>
 
 // Each variant has an intact frame, five collapse frames and three damage stages.
 export const siteFrameWidth = 144
@@ -19,13 +19,21 @@ const upperRows = Math.floor(damageY / siteHeight)
 const outerRows = Math.floor(vanishTop / siteHeight)
 
 export function siteFrames(kind: SiteRecipe, recipe: MaterialRecipe) {
-  const index = siteRecipes.indexOf(kind) * materialRecipes.length + materialRecipes.indexOf(recipe)
-  if (index < upperRows) return { u: siteWidth, v: index * siteHeight }
-  if (index < upperRows + outerRows) return { u: 2 * siteWidth, v: (index - upperRows) * siteHeight }
+  const slot = siteRecipes.indexOf(kind)
+  if (slot >= authoredSites.length) {
+    // Eight small wooden buildings occupy the two free cells after the bombard tower.
+    const n = slot - authoredSites.length
+    return { u: siteWidth + n % 4 * siteWidth / 2, v: abilityY - siteHeight + Math.floor(n / 4) * 76,
+      w: 72, h: 76, top: 59 }
+  }
+  const index = slot * materialRecipes.length + materialRecipes.indexOf(recipe)
+  const size = { w: siteFrameWidth, h: siteHeight, top: 115 }
+  if (index < upperRows) return { ...size, u: siteWidth, v: index * siteHeight }
+  if (index < upperRows + outerRows) return { ...size, u: 2 * siteWidth, v: (index - upperRows) * siteHeight }
   const row = index - upperRows - outerRows
-  return { u: row % 3 * siteWidth, v: damageY + siteHeight * (1 + Math.floor(row / 3)) }
+  return { ...size, u: row % 3 * siteWidth, v: damageY + siteHeight * (1 + Math.floor(row / 3)) }
 }
-const lowerRows = Math.ceil((siteRecipes.length * materialRecipes.length - upperRows - outerRows) / 3)
+const lowerRows = Math.ceil((authoredSites.length * materialRecipes.length - upperRows - outerRows) / 3)
 export const abilityY = damageY + siteHeight * (1 + lowerRows)
 export const landscapeY = abilityY + blast.size
 

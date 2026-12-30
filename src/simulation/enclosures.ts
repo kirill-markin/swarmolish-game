@@ -1,4 +1,4 @@
-import { cityGeometry, citySections, crossesCityWall, insideCity } from '../city-wall.ts'
+import { citySections, cityZones, outside, north, sectionGeometry, wardClearance, insideCity } from '../city-wall.ts'
 import { crossesWall, crossesWater, fortGeometry, fortPoint, fortRadius, initialFortOverlap, moatGeometry, overlaps, protectedGround, wallTargetPoint, type Wall } from '../fort.ts'
 import type { GameSnapshot, GuardSnapshot, Level, Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
@@ -6,7 +6,7 @@ import type { BattleInput } from './battle-input.ts'
 
 type Geometry = ReturnType<typeof fortGeometry>
 type Ring = 'city' | 'keep'
-export type Section = Wall & { ring: Ring, geometry: Geometry, gate: boolean, maxHp: number, post: boolean }
+export type Section = Wall & { zones?: number, ring: Ring, geometry: Geometry, gate: boolean, maxHp: number, post: boolean }
 type Bodies = {
   civilians: { occupies: (wall: Wall, geometry: Geometry) => boolean } | undefined
   grid: ReturnType<typeof createGrid>, units: Float32Array, guards: readonly GuardSnapshot[], radius: (i: number) => number
@@ -21,30 +21,26 @@ function keepGate(level: Level): Wall {
   return { ...fort.gate, vertical: Math.abs(p.x - center.x) > Math.abs(p.y - center.y) }
 }
 
-function inside(level: Level, ring: Ring, x: number, y: number, size: number) {
-  if (ring === 'keep') return protectedGround(level, x, y, size)
-  // Include the thickness and any footprint straddling an open threshold.
-  return insideCity(level.cityWall!, x, y, -size - cityGeometry.thickness / fortRadius(cityGeometry, 1))
-}
-
 export function protectedBrush(level: Level, frame: GameSnapshot | undefined, x: number, y: number, size: number) {
   const { fort, cityWall } = level
-  if (fort && frame?.hp[fort.keep] !== 0 && inside(level, 'keep', x, y, size)) {
+  if (fort && frame?.hp[fort.keep] !== 0 && protectedGround(level, x, y, size)) {
     if (!frame?.keepGate?.breached) return true
     const geometry = fortGeometry(fort)
     if (fort.walls.some((w, i) => frame.wallHp[i] && overlaps(w, x, y, size, geometry))
       || (frame.keepGate.hp && !frame.keepGate.open && overlaps(keepGate(level), x, y, size, geometry))) return true
   }
-  if (cityWall && inside(level, 'city', x, y, size)) {
+  if (cityWall) {
     const city = frame?.cityWall
-    if (!city?.breached) return true
-    if (insideCity(cityWall, x, y, size)) return false
-    return citySections(cityWall).some((w, i) => city.hp[i] && !city.open[i] && overlaps(w, x, y, size, cityGeometry))
+    const access = city?.access ?? (city?.breached ? outside | north : outside)
+    const zones = cityZones(cityWall, x, y, size)
+    if (zones & ~access) return true
+    if (!city || zones === outside || (insideCity(cityWall, x, y, size) && wardClearance(cityWall, x, y) >= size)) return false
+    return citySections(cityWall).some((w, i) => city.hp[i] && !city.open[i] && overlaps(w, x, y, size, sectionGeometry(w)))
   }
   return false
 }
 
-export function createBarriers(level: BattleInput, invalidate: () => void, bodies: () => Bodies) {
+export function createBarriers(level: BattleInput, invalidate: (breach?: Point) => void, bodies: () => Bodies) {
   const { cityWall, fort } = level
   const keep = fort && level.buildings[fort.keep]
   const moat = fort && moatGeometry(fort, keep!)
@@ -63,20 +59,36 @@ export function createBarriers(level: BattleInput, invalidate: () => void, bodie
   }
   const keepCount = sections.length
   if (cityWall) {
-    for (const wall of citySections(cityWall)) sections.push({ ...wall, geometry: cityGeometry, ring: 'city', gate: !!wall.gate })
+    for (const wall of citySections(cityWall)) sections.push({ ...wall, geometry: sectionGeometry(wall), ring: 'city', gate: !!wall.gate })
   }
   const hp = sections.map(w => w.maxHp)
   const open = sections.map(w => w.gate)
   const gates = sections.flatMap((w, i) => w.gate ? [i] : [])
   const breached = { city: false, keep: false }
   const targets = sections.map(w => ({ wall: w.gate ? { resistance: 'wood' as const, ignition: null }
-    : w.ring === 'city' ? level.cityMaterial! : level.rampart!.material }))
+    : w.ring === 'keep' ? level.rampart!.material : w.zones! & outside ? level.cityMaterial! : level.wardMaterial! }))
+  const breaches = new Set<number>()
+  function connectedZones(start: number) {
+    let access = start
+    let previous
+    do {
+      previous = access
+      for (const pair of breaches) if (pair & access) access |= pair
+    } while (access !== previous)
+    return access
+  }
+  let access = outside
   let revision = 0
   let neighbors: Neighbor[] = []
 
-  function changed() {
+  function changed(breach?: Point) {
+    if (cityWall) {
+      for (let i = keepCount; i < sections.length; i++) if (!hp[i]) breaches.add(sections[i].zones!)
+      access = connectedZones(outside)
+      breached.city = access !== outside
+    }
     revision++
-    invalidate()
+    invalidate(breach)
     for (const { barriers } of neighbors) barriers.invalidate()
   }
 
@@ -97,8 +109,7 @@ export function createBarriers(level: BattleInput, invalidate: () => void, bodie
     return nearby(start, end, 24 + 2 * size, i => {
       if (!solid(i)) return false
       const wall = sections[i]
-      return wall.ring === 'city' ? crossesCityWall([wall], start, end, size)
-        : crossesWall(wall, start, end, Math.max(size, 1e-8), wall.geometry)
+      return crossesWall(wall, start, end, Math.max(size, 1e-8), wall.geometry)
     })
   }
 
@@ -124,8 +135,8 @@ export function createBarriers(level: BattleInput, invalidate: () => void, bodie
   }
 
   function localProtection(x: number, y: number, size: number): boolean {
-    return !!((fort && !breached.keep && inside(level, 'keep', x, y, size))
-      || (cityWall && !breached.city && inside(level, 'city', x, y, size)))
+    return !!((fort && !breached.keep && protectedGround(level, x, y, size))
+      || (cityWall && (cityZones(cityWall, x, y, size) & ~access)))
   }
 
   function protectedArea(x: number, y: number, size: number) {
@@ -163,7 +174,7 @@ export function createBarriers(level: BattleInput, invalidate: () => void, bodie
     if (abilities?.has('sappers')) {
       const { geometry, vertical } = wall
       sections.forEach((neighbor, i) => {
-        if (!hp[i] || neighbor.ring !== wall.ring || vertical !== neighbor.vertical) return
+        if (!hp[i] || neighbor.ring !== wall.ring || neighbor.zones !== wall.zones || neighbor.geometry !== geometry || vertical !== neighbor.vertical) return
         const local = fortPoint(wall, neighbor.x, neighbor.y, geometry)
         const dx = Math.abs(local.x - wall.x), dy = Math.abs(local.y - wall.y)
         if ((vertical ? dx : dy) < 1e-6 && Math.abs(dx + dy - geometry.span) < 1e-6) {
@@ -173,7 +184,7 @@ export function createBarriers(level: BattleInput, invalidate: () => void, bodie
         }
       })
     }
-    changed()
+    changed(abilities?.has('sappers') ? undefined : wall)
   }
 
   function collapse(ring?: Ring) {
@@ -190,7 +201,7 @@ export function createBarriers(level: BattleInput, invalidate: () => void, bodie
     const gate = keepCount - 1
     return { wallHp: fort ? hp.slice(0, gate) : [], wallRevision: revision,
       keepGate: fort && { hp: hp[gate], maxHp: sections[gate].maxHp, open: open[gate], breached: breached.keep },
-      cityWall: cityWall && { hp: hp.slice(keepCount), open: open.slice(keepCount), breached: breached.city } }
+      cityWall: cityWall && { hp: hp.slice(keepCount), open: open.slice(keepCount), breached: breached.city, access } }
   }
 
   function aim(index: number, x: number, y: number) {
@@ -198,7 +209,7 @@ export function createBarriers(level: BattleInput, invalidate: () => void, bodie
     return wallTargetPoint(wall, x, y, wall.geometry)
   }
 
-  return { sections, targets, hp, gates, breached, updateGates, snapshot, solid, damage, collapse, aim, protectedArea,
+  return { sections, targets, hp, gates, breached, connectedZones, updateGates, snapshot, solid, damage, collapse, aim, protectedArea,
     blocked, clearPath, intersects, connect, occupied, invalidate, localProtection, threatened, get connected() { return neighbors.length > 0 } }
 }
 

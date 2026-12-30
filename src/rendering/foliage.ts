@@ -102,17 +102,71 @@ function canopy({ box }: Ink, x: number, y: number, width: number, top: number, 
   }
 }
 
-function trunk({ box }: Ink, x: number, y: number, height: number, radius: number, bark: string, light: string) {
-  // The near rim touches the anchor. Step the sides back along the projected root circle.
-  for (let dx = -radius; dx <= radius; dx++) {
-    const rise = Math.round((radius - Math.sqrt(radius ** 2 - dx ** 2)) * projection)
-    box(x + dx, y - height, 1, height + 1 - rise, bark)
-    if (dx <= 0 && dx > -radius) box(x + dx, y - height, 1, height - rise, light)
+export const bark = ['#402d2a', '#54352c', '#6e432e', '#875233', '#a5683a']
+// The first two rows stretch to shade the shaft. The nearest root ends at the ground anchor.
+const trunks = [
+  ['.321.', '.431.', '34321', '.32..'],
+  ['..34310..', '..34321..', '.334321..', '332432321', '.13421.10', '...32....'],
+  [
+    '..2332210..',
+    '..3443210..',
+    '..3443221..',
+    '.334432211.',
+    '33244322321',
+    '21.44311110',
+    '...321.....',
+  ],
+  [
+    '..233332110..',
+    '..234432110..',
+    '..334433210..',
+    '.33344332210.',
+    '332344232221.',
+    '21.3442112321',
+    '...4431..110.',
+    '...4321......',
+  ],
+  [
+    '...23333222110...',
+    '...23343322110...',
+    '...23443332210...',
+    '...33444332210...',
+    '..333443332221...',
+    '.33324432332221..',
+    '33223443213222321',
+    '21..444321.123210',
+    '....44321...110..',
+    '....33221........',
+  ],
+  [
+    '....2233332221110....',
+    '....2333433221110....',
+    '....2334433222110....',
+    '....2344433322110....',
+    '....3344433322210....',
+    '...333344333222110...',
+    '..33323443233222210..',
+    '.333223443213322221..',
+    '332211444321223222321',
+    '.11..3444321.12232110',
+    '.....444321...1110...',
+    '.....433221..........',
+  ],
+]
+
+function trunk({ box }: Ink, x: number, y: number, height: number, radius: number) {
+  const rows = trunks[Math.max(1, Math.min(radius, trunks.length)) - 1]
+  const left = x - Math.floor(rows[0].length / 2)
+  for (let dy = 0; dy <= height; dy++) {
+    const row = rows[Math.max(dy < height * .38 ? 1 : 0, rows.length - 1 - dy)]
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] !== '.') box(left + i, y - dy, 1, 1, bark[Number(row[i])])
+    }
   }
 }
 
 export function paintOak(brush: Ink, x: number, y: number, r: number, roll: ReturnType<typeof random>, width: number, top: number) {
-  trunk(brush, x, y, r, Math.max(2, Math.round(r / 5)), '#493831', '#9e693c')
+  trunk(brush, x, y, r, Math.round(r / 6.8))
 
   const spin = roll(628) / 100
   const boughs: Bough[] = [{
@@ -133,7 +187,7 @@ export function paintOak(brush: Ink, x: number, y: number, r: number, roll: Retu
 }
 
 export function paintPine(brush: Ink, x: number, y: number, size: number, lean: number, width = 24, top = 23) {
-  trunk(brush, x, y, size, Math.max(1, Math.round(size / 11)), '#4b3b34', '#997353')
+  trunk(brush, x, y, size, Math.round(size / 15))
   const mature = size > 16
   const tiers = mature ? [.48, 1.08, 1.62, 2.14] : [.52, 1.36, 2.11]
   const tip = tiers[tiers.length - 1] + 1.52

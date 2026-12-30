@@ -12,7 +12,7 @@ import { battleArt } from './battle-art.ts'
 import { brushes } from '../src/rendering/pixels.ts'
 import { buildEffects } from './effect-atlas.ts'
 import { artwork } from './art.ts'
-import { openingScenery } from './opening-scenery.ts'
+import { openingBark, openingScenery } from './opening-scenery.ts'
 import { canopyWidth, landscapeHeight } from '../src/rendering/landscape.ts'
 import { landscapeY } from '../src/rendering/sheet.ts'
 import { unitBar } from '../src/rendering/numbers.ts'
@@ -42,7 +42,10 @@ async function writeSheet(output: URL, name: string, canvas: OffscreenCanvas, pa
     // The opening quantizer merges the tiny HP swatches with terrain and digit colors.
     const { u, v, width, height } = unitBar
     const { data } = palette.getContext('2d')!.getImageData(u, v, width, height)
-    sheet.composite([{ input: Buffer.from(data), raw: { width, height, channels: 4 }, left: u, top: v }])
+    sheet.composite([
+      { input: Buffer.from(data), raw: { width, height, channels: 4 }, left: u, top: v },
+      openingBark(canvas, capital.biome),
+    ])
   }
   // In lossless mode quality controls compression time. Search harder on
   // the startup path and on large sheets with many character palettes.

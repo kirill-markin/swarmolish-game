@@ -6,6 +6,7 @@ import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { District } from './civilians.ts'
 import { createGrid } from './grid.ts'
+import { raidEntrance } from './raid.ts'
 import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, turns, withinPost, type ActionRange, type ActionRoute, type Landing, type PostBounds, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
@@ -127,25 +128,16 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     guards[index].y = y
   }
 
+  let raidWaypoint: ReturnType<typeof raidEntrance>['waypoint']
   function enterClearing(tick: number, units: Float32Array, view: View, route: ReturnType<typeof navigation>['reachableApproach']) {
     const center = { x: 0, y: 0 }
-    const north = (view.cy + 14) / projection
-    const west = view.cx + 24
-    const east = view.w - view.cx + 24
-    const diagonal = level.version >= 22
-    const side = diagonal ? east < north : north > 510 && west < north
-    // Line up just beyond the first screen edge crossed by the approach.
-    const distance = diagonal ? Math.min(760, Math.max(166, Math.min(north, east)))
-      : Math.min(1100, Math.max(395, side ? west : north))
+    const entrance = raidEntrance(level, view)
+    raidWaypoint = entrance.waypoint
     for (const g of guards) g.hp = 0
     for (const [k, g] of guards.entries()) {
       const { body } = level.guards[k].creature
       for (let n = 0; n < 60 * 40; n++) {
-        const offset = (n % 60) * (n % 2 ? 1 : -1)
-        const across = level.guards[k].x + offset * 8
-        const depth = distance + Math.floor(k / 10) * 14 + Math.floor(n / 60) * 9
-        const x = diagonal ? depth + (side ? 0 : across) : side ? -depth : across
-        const y = diagonal ? -depth + (side ? across : 0) : side ? across : -depth
+        const { x, y } = entrance.position(k, n)
         if (!clearOfEnemies(x, y, body.radius, g) || grid.blocker(units, x, y, -1, body.radius) >= 0
           || !route(x, y, center, body.radius, undefined)) continue
         moveGuard(k, x, y)
@@ -276,6 +268,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     restUntil, marchFacing, maxRecoveryBonus,
     recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
+    get raidWaypoint() { return raidWaypoint },
     moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot,
     get active() { return active }, get targets() { return targets },
   }
@@ -681,7 +674,8 @@ export function advanceGuards(
       waypoint = reachable(g.x, g.y, goal, body.radius, { range, post })
       if (!waypoint) continue
     } else if (!legacy && !flying && !retreat) {
-      waypoint = approach(g.x, g.y, destination, body.radius, goal ? band : undefined)
+      const trail = state.raidWaypoint?.(k, g, goal)
+      waypoint = approach(g.x, g.y, trail ?? destination, body.radius, goal && !trail ? band : undefined)
       if (!waypoint) continue
     }
     if (waypoint) {

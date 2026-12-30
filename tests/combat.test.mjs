@@ -22,6 +22,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { approachGround } from '../src/generation/world-settlements.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
+import { distanceToSegmentSquared } from '../src/terrain.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
 import { openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
@@ -1555,7 +1556,7 @@ function openingRaid() {
   battle.expand(approachGround(materializeWorld(atlasPlan(plan)), plan.capital, arena))
   const view = levelViewport(1728, 997, arena)
   battle.raid(defenses, view)
-  return { battle, view }
+  return { battle, view, roads: arena.terrain.world.roads }
 }
 
 test('health bars retain a visible last HP and move capped damage digits aside across zoom levels', () => {
@@ -1628,9 +1629,10 @@ test('the opening raid tracks recent HP loss through troop removals and lets wou
   assert.ok(quiet.guards.every(g => !g.hurtUntil || g.hurtUntil <= quiet.tick))
 })
 
-test('Peasants and Imps keep their sprites facing down the route during the opening march', () => {
-  const { battle, view } = openingRaid()
-  assert.ok(battle.snapshot().guards.every(g => g.x > 0 && g.y * projection + view.cy < 0))
+test('Peasants enter in a loose crowd on the western trail and both sides face down the route during the opening march', () => {
+  const { battle, view, roads } = openingRaid()
+  assert.ok(battle.snapshot().guards.every(g => g.x + view.cx < 0))
+  const entries = new Map()
   const flips = new Map()
   const mirrored = new Map()
   function observe(id, angle) {
@@ -1644,13 +1646,19 @@ test('Peasants and Imps keep their sprites facing down the route during the open
   for (let tick = 0; tick < 100; tick++) {
     battle.advance()
     const { guards, troopIds, data } = battle.snapshot()
-    if (tick === 40) {
-      assert.ok(guards.some(g => g.x + view.cx < view.w && g.y * projection + view.cy > 0
-        && g.runPhase >= 0 && g.facing > Math.PI / 2 && g.facing < Math.PI))
+    if (tick === 40 || tick === 90) {
+      const visible = guards.filter(g => g.x + view.cx > 0 && g.runPhase >= 0)
+      const following = visible.filter(g => Math.cos(g.facing) > 0
+        && roads.some(({ a, b, radius }) => distanceToSegmentSquared(g, a, b) <= (2 * radius) ** 2))
+      assert.ok(following.length > visible.length / 2)
     }
-    guards.forEach((g, k) => observe(`Peasant ${k}`, g.facing))
+    guards.forEach((g, k) => {
+      if (g.x + view.cx > 0 && !entries.has(k)) entries.set(k, tick)
+      observe(`Peasant ${k}`, g.facing)
+    })
     troopIds.forEach((id, i) => observe(`Imp ${id}`, data[i * stride + 2]))
   }
+  assert.ok(new Set(entries.values()).size > 10)
   assert.equal(mirrored.size, 70)
 })
 
@@ -1758,11 +1766,14 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   const attack = await tick()
   assert.equal(attack.guards.length, 50)
   assert.equal(attack.wartime, false)
-  assert.ok(attack.guards.every(g => g.hp && g.x + view.cx > view.w && g.y < 0))
+  assert.ok(attack.guards.every(g => g.hp && g.x + view.cx < 0))
   let fight = attack
-  for (let i = 0; i < 75; i++) fight = await tick()
+  for (let i = 0; i < 40; i++) fight = await tick()
+  assert.ok(fight.guards.every(g => g.attackTick < 0))
+  assert.ok(fight.guards.some(g => g.x + view.cx > 0 && g.x < 0 && g.y * projection + view.cy > 0
+    && g.y * projection + view.cy < view.h && g.runPhase >= 0))
+  for (let i = 40; i < 75; i++) fight = await tick()
   assert.equal(fight.count, 20)
-  assert.ok(fight.guards.some(g => g.x + view.cx < view.w && g.y < 0 && g.y * projection + view.cy > 0 && g.runPhase >= 0))
   while (fight.count && fight.tick < 900) fight = await tick()
   assert.equal(fight.count, 0)
   assert.equal(isVictory(fight), false)

@@ -1,6 +1,6 @@
 import type { Biome } from '../content/biomes.ts'
 import type { StrongholdSpec } from '../content/buildings.ts'
-import { baseDamage } from '../content/creatures.ts'
+import { baseDamage } from '../content/battle-rules.ts'
 import { materialAt, materialFor, type MaterialId } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { random } from '../random.ts'

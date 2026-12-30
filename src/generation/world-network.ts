@@ -1,7 +1,7 @@
 import { settlementLand, townBridge, type Riverfront } from './settlement-land.ts'
 import { climateBands } from '../content/biomes.ts'
 import { rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
-import { westernTrail } from './opening-level.ts'
+import { westernTrail } from './western-trail.ts'
 import { capitalSite, identity, mix, namingRoll, siteName, type Location } from './campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { random } from '../random.ts'

@@ -31,10 +31,12 @@
 
 ## Close zoom
 
+- Use the [visible terrain level](../src/rendering/atlas.ts) for the battle grid, including during zoom-out. Wait for the incoming tiles to cover the viewport before switching. Keep the existing buffer limits on large screens. At icon scale skip battle rendering entirely. Check the [same scene in both directions](performance.md#world-map-zoom).
+
 - At [inspection scales](../src/rendering/atlas-tiles.ts) the terrain workers add fine surface marks on a shared world grid. Use the original world-pixel depth grid for occlusion. Keep the district ground visible until the fine atlas covers the screen, then fade it away under the live actors.
 - Increase the WebGL drawing buffer independently of the logical viewport. Keep picking, depth and the brush in world coordinates. [Surface detail](../src/rendering/close-art.ts) follows each sprite through pans and animation.
 - [Bake directional poses](../scripts/unit-atlas.ts) at 1× and 4× from the same transparent drawings for every unit. The [close packer](../scripts/pack-close.ts) trims transparent margins and shares identical crops to fit a 4096 px texture. Each WebP has a JSON table of atlas coordinates and local crop bounds in close pixels, in frame and view order, bodies first and shadows second. The vertex shader looks up the matching crop and the fragment shader keeps its margins transparent.
-- Stream [close-up sheets](../src/rendering/close-units.ts) by visible race and role, upload one strip per frame, then blend matching poses. Four types can use these sheets at once. Additional types keep their native pixel grid. Zooming out releases idle textures.
+- Stream [close-up sheets and frame tables](../src/rendering/close-units.ts) only for visible race and role pairs as the camera approaches close zoom. Upload one strip per frame and blend in late poses. Split a mixed crowd into consecutive batches when its textures exceed the shader slots. Keep the original depth order. Release decoded bitmaps after upload and idle textures even when battle rendering stops.
 
 ## Pseudo-3D terrain
 

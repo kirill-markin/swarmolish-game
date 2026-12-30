@@ -1,7 +1,10 @@
+// WebGL 2 requires constant sampler indices. Larger crowds use consecutive batches.
+export const closeBatch = 8
+
 // Snap surface marks to the sprite grid so courses and leaves stay put while panning.
 export const closeArt = `
 uniform float detail;
-uniform sampler2D detail0, detail1, detail2, detail3;
+uniform sampler2D pages[${closeBatch}];
 in vec2 local;
 flat in vec2 extent;
 flat in float material;
@@ -40,8 +43,8 @@ vec4 closeColor() {
   if (selection.y <= 0.) return base;
   if (any(lessThan(local, crop.xy)) || any(greaterThanEqual(local, crop.zw))) return base * (1. - selection.y);
   vec2 p = (region.xy + local) / region.zw;
-  vec4 fine = selection.x == 0. ? texture(detail0,p) : selection.x == 1. ? texture(detail1,p)
-    : selection.x == 2. ? texture(detail2,p) : texture(detail3,p);
-  return mix(base, fine, selection.y);
+  ${Array.from({ length: closeBatch }, (_, i) =>
+    `if (selection.x == ${i}.) return mix(base, texture(pages[${i}],p), selection.y);`).join('\n  ')}
+  return base;
 }
 `

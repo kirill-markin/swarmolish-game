@@ -2,6 +2,14 @@
 
 Build a browser strategy game where the player draws hordes of friendly minions onto a map to demolish buildings and complete missions. Make drawing an army and watching it surge toward a target fun even in a sandbox with no rewards.
 
+## Before any change
+
+- Read the relevant documentation starting with the [subsystem guides](#subsystem-guides).
+- Follow established approaches and decisions. If a request conflicts with one, explain the conflict to the user and propose a specific rule change before proceeding.
+- Keep docs brief and current. Record only high-level decisions, approaches and references. Link to code for data and implementation details.
+
+## Gameplay and engineering
+
 Start new players as Demons with the Imp brush ready. They can switch to Humans in Settings until the first purchase. The camera moves freely across one seeded world. At drawing scale, simulate every settlement in and around the viewport. Troops can pursue targets across settlement boundaries. Individual buildings, animated troops, combat and drawing share one zoom threshold. Switching to settlement icons hides soldiers and pauses battles. Destroying every building and defender claims the settlement automatically. Any settlement can be captured in any order. Upgrades are optional. Basic troops are unlimited and greatsword and legendary summons have cooldowns.
 
 **Keep the seeded world explorable at every scale.** Use one world seed for the distant overview and for close views of individual buildings. Preserve responsive panning and seamless zoom in both directions when adding content. See [world map generation](docs/procedural-generation.md#zoom-across-scales) and [zoom playtests](docs/performance.md#world-map-zoom).
@@ -14,7 +22,7 @@ When adding or changing a mechanic, decide what state must survive a reload, kee
 
 ## Subsystem guides
 
-Before editing, read the guides relevant to your change. Keep subsystem details in the corresponding guide and link new guides here.
+Put subsystem rules in the relevant guide and link new guides here.
 
 | Guide | Read when changing | Source area (current or planned) |
 |---|---|---|

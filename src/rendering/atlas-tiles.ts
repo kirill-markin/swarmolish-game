@@ -16,21 +16,15 @@ export const inspectionZoom = 2.8
 export const prepareZoom = inspectionZoom - .5
 
 // Keep each camera block an integer number of pixels while fitting the full view.
-export function battleDensity({ w, h }: View) {
-  const scale = Math.min(1, 4096 / w, 3072 / h)
+export function battleDensity({ w, h }: View, target: number) {
+  while (target > 1 && Math.max(w, h) * target > 4096) target /= 2
+  if (target > 1) return target
+  const scale = Math.min(target, 4096 / w, 3072 / h)
   return Math.floor(scale * battleBlock) / battleBlock
 }
 
-export function inspectionDensity(zoom: number) {
-  return zoom >= 5 ? 4 : zoom >= inspectionZoom ? 2 : 1
-}
-
-export function inspectionFade(zoom: number) {
-  return Math.min(1, Math.max(0, (zoom - inspectionZoom) / 1.2))
-}
-
 export function atlasTileLevel(zoom: number) {
-  if (zoom >= inspectionZoom) return -Math.log2(inspectionDensity(zoom))
+  if (zoom >= inspectionZoom) return zoom >= 5 ? -2 : -1
   // Keep near-native tiles for buildings, spend fewer pixels on wide views.
   const scale = zoom >= .09 && zoom < .7 ? Math.max(.09, zoom * .79) : zoom
   return Math.max(0, Math.round(Math.log2(1 / scale)))

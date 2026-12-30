@@ -11,6 +11,7 @@ import { artwork } from './art.ts'
 import { openingScenery } from './opening-scenery.ts'
 import { canopyWidth, landscapeHeight } from '../src/rendering/landscape.ts'
 import { landscapeY } from '../src/rendering/sheet.ts'
+import { unitBar } from '../src/rendering/numbers.ts'
 import { atlas } from '../src/rendering/soldier.ts'
 import { portraitOffset, starterFrames, unitViews } from '../src/rendering/unit-sheet.ts'
 import { portraitSize } from '../src/rendering/portrait-size.ts'
@@ -27,13 +28,19 @@ function openingUnits(catalog: UnitCatalog, source: OffscreenCanvas, portraits: 
 
 const output = new URL('../src/generated/', import.meta.url)
 
-async function save(name: string, canvas: OffscreenCanvas): Promise<void> {
+async function save(name: string, canvas: OffscreenCanvas, palette?: OffscreenCanvas): Promise<void> {
   const { width, height } = canvas
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height)
   const source = sharp(data, { raw: { width, height, channels: 4 } })
   // Quantize only opening sheets, preserving hard edges and transparency.
   const opening = name === 'first' || name.endsWith('-start')
   const sheet = opening ? sharp(await source.png({ palette: true, quality: 78, dither: 0 }).toBuffer()) : source
+  if (palette) {
+    // The opening quantizer merges the tiny HP swatches with terrain and digit colors.
+    const { u, v, width, height } = unitBar
+    const { data } = palette.getContext('2d')!.getImageData(u, v, width, height)
+    sheet.composite([{ input: Buffer.from(data), raw: { width, height, channels: 4 }, left: u, top: v }])
+  }
   // In lossless mode quality controls compression time. Full armies benefit
   // from the exhaustive search across many different character palettes.
   const { size } = await sheet
@@ -59,7 +66,7 @@ for (const catalog of Object.values(unitCatalogs)) {
   const units = await unitAtlas(catalog, save)
   await Promise.all([
     save(race, scenery),
-    ...(race === capital.race ? [save('first', openingScenery(scenery, capital.biome))] : []),
+    ...(race === capital.race ? [save('first', openingScenery(scenery, capital.biome), scenery)] : []),
     save(`${race}-start`, openingUnits(catalog, units, portraits)),
     save(`${race}-units`, units),
     save(`${race}-portraits`, portraits),

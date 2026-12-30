@@ -3,6 +3,7 @@ import { mix } from '../generation/campaign-base.ts'
 import type { Plot } from '../terrain.ts'
 import { projection, type View } from '../world.ts'
 import { ashContactInk, contactInk } from './contact.ts'
+import { shadowInk } from './lighting.ts'
 import type { pixels, random } from './pixels.ts'
 
 type Brush = ReturnType<typeof pixels>
@@ -10,16 +11,19 @@ type Brush = ReturnType<typeof pixels>
 function bed({ box }: Brush, x: number, y: number, half: number, ash: boolean, scale: number) {
   const edge = half * scale
   const shadow = ash ? ashContactInk : contactInk
+  const fringe = shadowInk + '48'
+  // The bank covers the far half of the diamond except for the two side tips.
+  for (let row = -scale; row <= edge + scale; row++) {
+    const foot = y + 3 * scale - 1 + row
+    const outer = Math.max(1, 2 * (edge + scale - Math.abs(row)))
+    const inner = Math.max(0, outer - scale)
+    box(x - outer, foot, outer - inner, 1, fringe)
+    if (inner) box(x - inner, foot, 2 * inner, 1, shadow)
+    box(x + inner, foot, outer - inner, 1, fringe)
+  }
   for (let row = -edge; row <= edge; row++) {
     const w = Math.max(1, 2 * (edge - Math.abs(row)))
     box(x - w, y + row + scale, 2 * w, 2 * scale, ash ? '#502f3b' : '#69412f')
-    if (row >= 0) {
-      // Tint each exposed column once, including the two narrow steps at the tip.
-      const step = w > 2 ? 2 : 1
-      const foot = y + row + 3 * scale
-      box(x - w, foot, step, scale, shadow)
-      box(x + w - step, foot, step, scale, shadow)
-    }
     box(x - w, y + row, 2 * w, 1, ash ? '#784347' : '#995f36')
     if (scale === 1) continue
     const light = row < 0 ? 2 * w : 2
@@ -86,7 +90,7 @@ export function paintPlots(
     const half = Math.floor(Math.min(plot.width / 4, (plot.height * projection - 4) / 2))
     const side = roll(2) ? 1 : -1
     const ripe = roll(3) !== 0
-    const visible = x + 2 * half + 2 >= 0 && y + half + 4 >= 0
+    const visible = x + 2 * half + 2 >= 0 && y + half + 5 >= 0
       && (x - 2 * half - 2) * scale < canvas.width && (y - half - 4) * scale < canvas.height
     if (visible) bed(brush, x * scale, (y + 1) * scale, half, ash, scale)
     for (let i = 3; i < 2 * half; i += 5) {

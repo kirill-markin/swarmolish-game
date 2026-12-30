@@ -5,6 +5,7 @@ import { propWidth, propTop } from './prop-layout.ts'
 import { propRadius, type Prop } from '../generation/neighborhood.ts'
 import { projection, type Level } from '../world.ts'
 import { districtStep } from './atlas-tiles.ts'
+import { contactFringe, contactRadii } from './contact.ts'
 import { shadowInk } from './lighting.ts'
 import { pixels } from './pixels.ts'
 
@@ -22,6 +23,14 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
   const mask = new Uint8Array(canvas.width * canvas.height)
   const scale = step < 1 ? closeScale : 1
   const rows = contacts[race][step < 1 ? kind + closeScale : kind]
+  const radii = contactRadii(Math.max(1, 1 / step))
+  function footing(x: number, row: number) {
+    const root = row * canvas.width + x
+    if (mask[root] === 2) return
+    // At overview scale even one extra pixel would join fence posts.
+    if (step <= 1) contactFringe(mask, canvas.width, x, row, radii, 1)
+    for (let j = 0; j < Math.max(1, radii.length - 1); j++) mask[root + j * canvas.width] = 2
+  }
   function beam(u: number, v: number, across: number, along: number, bottom: number, top: number) {
     const near = v - along / 2 + bottom * .4, far = v + along / 2 + top * .4
     for (let y = 0; y < canvas.height; y++) {
@@ -38,8 +47,7 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
         const column = Math.floor(((x + .5) * step - 24 + propWidth / 2) * scale)
         const foot = rows[column] / scale - propTop
         if (Math.abs(foot - dy) > 4) continue
-        const row = Math.floor((16 + foot) / step)
-        for (let j = 0; j < Math.max(1, 1 / step); j++) mask[(row + j) * canvas.width + x] = 2
+        footing(x, Math.floor((16 + foot) / step))
       }
     }
   }

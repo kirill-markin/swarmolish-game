@@ -60,6 +60,10 @@ export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldAr
       const row = h * unitFrames + frame * height
       ctx.drawImage(mask.canvas, left, row)
       ctx.globalAlpha = 1
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(left, row, w, height)
+      ctx.clip()
       // Only the low band of a pose bears weight. Exclude outstretched weapons
       // and the upper portions of a lifted boot, even on a long stride.
       const reach = size * (low ? .17 : frame < 4 ? .065 : .105)
@@ -67,6 +71,7 @@ export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldAr
       contactStrip(ctx, bottoms, left, row + top - feet, contact, (x, y) =>
         y >= feet + ground - reach && top + y - feet + contact.thickness <= height &&
         (low || Math.abs(x - w / 2) <= spread))
+      ctx.restore()
     }
   }
 }

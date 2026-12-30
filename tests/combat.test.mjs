@@ -17,7 +17,7 @@ import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeomet
 import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { drawLabels, hoverChanged, previewDefenses } from '../src/later-battle-ui.ts'
+import { drawHealth, drawLabels, hoverChanged, previewDefenses, projectSites } from '../src/later-battle-ui.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
@@ -1574,6 +1574,36 @@ function openingRaid() {
   battle.raid(defenses, view)
   return { battle, view, roads: arena.terrain.world.roads }
 }
+
+test('passive buffs follow recent HP bars or the inspected source without marking idle defenders', () => {
+  const level = barracks()
+  const { creature } = level.guards[0]
+  level.guards.push({ x: 65, y: 0, creature }, { x: 240, y: 0, creature })
+  const frame = createHorde(level, 1).snapshot()
+  const sites = projectSites(level, { cx: 0, cy: 0 })
+  const inspection = previewDefenses(level, frame, 0, 0, 3).site
+  assert.equal(inspection, 0)
+  function bars(snapshot, site, combat) {
+    const labels = []
+    drawHealth(level, snapshot, sites, level.guards, [0], labels, site, combat)
+    return labels
+  }
+  assert.deepEqual(bars(frame, undefined, false), [])
+  assert.deepEqual(bars(frame, inspection, false).map(b => b.x), [0, 65])
+  const guards = frame.guards.map(g => g.hp ? { ...g, hp: g.hp - 1, hurtUntil: healthBarTicks } : g)
+  const hit = { ...frame, guards, tick: healthBarTicks - 1 }
+  const visible = bars(hit, undefined, true)
+  assert.deepEqual(visible.map(b => b.buffs), [['barracks'], []])
+  assert.deepEqual(bars({ ...hit, tick: healthBarTicks }, undefined, true), [])
+  assert.deepEqual(bars({ ...hit, hp: [0] }, inspection, true).map(b => b.buffs), [[], []])
+  for (const [zoom, density] of [[.6, 1], [1, 1], [4, 2], [8, 4], [32, 4]]) {
+    const labels = []
+    drawLabels([visible[0]], [], zoom, density, false, labels)
+    const [x, , , , width] = labels.slice(24)
+    assert.ok(x >= labels[0] + labels[4])
+    assert.ok(width * zoom > 0 && width * zoom <= 14)
+  }
+})
 
 test('health bars retain a visible last HP and move capped damage digits aside across zoom levels', () => {
   const view = { cx: 100, cy: 100, w: 240, h: 200 }

@@ -8,7 +8,7 @@ import { arrowSize, arrowY } from '../src/rendering/archer.ts'
 import { shellX, towerY } from '../src/rendering/bombard.ts'
 import { embers } from '../src/rendering/damage.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
-import { abilityY, boltTiles, damageY } from '../src/rendering/sheet.ts'
+import { abilityY, badges, badgeSize, badgeTile, boltTiles, damageY } from '../src/rendering/sheet.ts'
 import { flame } from '../src/rendering/soldier.ts'
 import { directions } from '../src/rendering/troop.ts'
 
@@ -17,10 +17,12 @@ type Frame = { u: number, v: number, image: Picture, angle: number, dy: number, 
 
 // Sample both densities directly from the transparent originals. Crop around the
 // shaft, so a change in flame height doesn't move the arrow between frames.
-async function source(name: string, scale: number) {
+async function source(name: string, scale: number, expectedWidth: number, expectedHeight: number) {
   const sheet = sharp(fileURLToPath(new URL('../art/' + name + '.png', import.meta.url)))
   const { width, height, hasAlpha } = await sheet.metadata()
-  if (!hasAlpha || width !== 1254 || height !== 1254) throw new RangeError('Expected transparent 1254×1254 sheet for ' + name)
+  if (!hasAlpha || width !== expectedWidth || height !== expectedHeight) {
+    throw new RangeError(`Expected transparent ${expectedWidth}×${expectedHeight} sheet for ${name}`)
+  }
   return async (left: number, top: number, w: number, h: number, target: number) => {
     const sprite = sheet.clone().extract({ left, top, width: w, height: h })
     // Keep a one-pixel shaft visible against the ground at battle scale.
@@ -48,8 +50,17 @@ function strip(size: number, frames: Frame[]) {
 }
 
 export async function battleArt(scale: number) {
-  const shots = await source('projectiles', scale)
-  const effects = await source('battle-effects', scale)
+  const shots = await source('projectiles', scale, 1254, 1254)
+  const effects = await source('battle-effects', scale, 1254, 1254)
+  const symbols = await source('support', scale, 1536, 1024)
+  const icons = await Promise.all([
+    symbols(74, 23, 422, 469, 15),
+    symbols(586, 96, 364, 357, 16),
+    symbols(1070, 73, 403, 392, 17),
+    symbols(69, 574, 380, 408, 15),
+    symbols(541, 558, 428, 423, 17),
+    symbols(1047, 543, 456, 451, 17),
+  ])
   const arrow = await shots(45, 98, 544, 160, 15)
   const bolt = await shots(681, 98, 544, 160, 14)
   const shell = await shots(170, 942, 286, 286, 16)
@@ -84,6 +95,10 @@ export async function battleArt(scale: number) {
   }
   const bearings = Array.from({ length: directions }, (_, i) => i)
   return [
+    strip(badgeSize, badges.map((kind, i) => {
+      const { u, v } = badgeTile(kind)
+      return flight(icons[i], 0, u, v)
+    })),
     strip(arrowSize, bearings.map(d => flight(arrow, d, d * arrowSize, arrowY))),
     strip(boltTiles.size, bearings.map(d => flight(bolt, d, boltTiles.u + d * boltTiles.size, boltTiles.v))),
     strip(fireArrow.size, burning.flatMap((image, i) => bearings.map(d => {

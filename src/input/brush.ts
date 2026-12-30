@@ -2,7 +2,8 @@ import { lineLength } from '../lesson.ts'
 import { eraserRadius, projection, type Brush, type Point, type Tool, type View } from '../world.ts'
 
 export type BrushCommand = Brush | { type: 'select', tool: Tool } | { type: 'stop' } | { type: 'end' }
-export type DefensePreview = { action: string, reserve?: number, district?: number }
+export type SiteInspection = { district?: number, site?: number }
+export type DefensePreview = SiteInspection & { action: string, reserve?: number }
 export type BrushPreview = string | DefensePreview
 
 export function brushAction(hint: BrushPreview) {
@@ -132,6 +133,9 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
   }
   canvas.onpointercancel = canvas.onlostpointercapture = e => {
     if (active === e.pointerId) stop()
+  }
+  canvas.onpointerleave = () => {
+    if (active === null) stop()
   }
   function moved() {
     if (!screen) return

@@ -11,7 +11,7 @@ const rows = new Map(Object.keys(urls).map((key, index) => [key, fieldArt.length
 export const detailRows = fieldArt.length * 2 + rows.size
 
 export type Structure = { row: number, url: string, frames: number[] }
-type Tile = { page: Structure, index: number, left: number, top: number, right: number, bottom: number }
+export type Tile = { page: Structure, index: number, left: number, top: number, right: number, bottom: number }
 type Sheet = Race | 'shared'
 type Index = { warm: Structure[], tiles: Map<number, Tile>, ready: Promise<void> }
 const loaded = new Map<Sheet, Index>()
@@ -56,7 +56,7 @@ export function architectureIndex(race: Sheet) {
 // The same atlas coordinates refer to different buildings in neighboring districts.
 // Tag only the upload copy, leaving picking and the next frame on the original sheet.
 export function inspectStructures(frame: SceneFrame, { left, top, right, bottom }: AtlasBounds, time: number,
-  visible: (page: Structure, time: number) => void) {
+  visible: (page: Structure, time: number) => void, label: (tile: Tile, i: number) => boolean) {
   const { upload, layers, offsets, actors, runs, end } = frame
   const effects = architectureIndex('shared')
   function inspect(race: Race, start: number, stop: number) {
@@ -89,5 +89,15 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
     owner = runs[i + 1]
   }
   if (start < end) inspect(layers[owner].race, start, end)
+  // Scaled labels store their original tile dimensions and negate the source row.
+  for (let i = end; i < frame.total; i += 8) {
+    const x = upload[i], y = upload[i + 1]
+    if (x >= right || x + upload[i + 4] <= left || y >= bottom || y + upload[i + 5] <= top) continue
+    const tile = effects.tiles.get(-upload[i + 3] * unitPageWidth + upload[i + 2])
+    if (!tile || label(tile, i)) continue
+    visible(tile.page, time)
+    upload[i + 2] += (structurePage + tile.page.row) * unitPageWidth
+    upload[i + 3] -= tile.index * unitPageWidth
+  }
   return effects.warm
 }

@@ -1,18 +1,21 @@
 import { damageTicks, projection, type Damage, type View } from '../world.ts'
 import { random } from '../random.ts'
 import type { Faction } from '../content/creatures.ts'
-import { badgeSize, badgeTile, digitTiles, meterTile } from './sheet.ts'
+import { pulse, pulseTile } from './abilities.ts'
+import { abilityY, badgeSize, badgeTile, digitTiles, meterTile } from './sheet.ts'
 import { digitStrip, digitFades, unitBar } from './numbers.ts'
 
 const { u, v, width, height } = digitTiles
 const lift = { melee: 13, arrow: 9, blast: 14, fire: 48, sappers: 16, incoming: 12 }
 export type DamageGroup = { view: View, damage: readonly Damage[], time: number }
 
-export type BattleBar = { x: number, bottom: number, fraction: number } & (
-  | { kind: 'unit', team: Faction, poseHeight: number }
-  | { kind: 'building', team: Faction, radius: number }
-  | { kind: 'wall', team: Faction }
-  | { kind: 'training' }
+export type Buff = 'barracks' | 'ward' | 'arsenal'
+export type BattleBar = { x: number, bottom: number } & (
+  | { kind: 'inspection', buffs: readonly Buff[] }
+  | { kind: 'unit', fraction: number, team: Faction, poseHeight: number, buffs?: readonly Buff[] }
+  | { kind: 'building', fraction: number, team: Faction, radius: number, buffs?: readonly Buff[] }
+  | { kind: 'wall', fraction: number, team: Faction }
+  | { kind: 'training', fraction: number }
 )
 
 // Four screen pixels per cell keep the search bounded even when hundreds of bars overlap.
@@ -61,8 +64,29 @@ export function drawLabels(bars: readonly BattleBar[], hits: readonly DamageGrou
   const unitWidth = 22 + (zoom - 1) * (zoom < 1 ? 17.5 : 8)
   const unitHeight = zoom < 1 ? 5 : 5 + zoom
   const grid = barGrid(zoom)
+  const icon = zoom > 2 * density ? 14 / zoom : fit(12 * zoom, 10, 14)
+  const ward = pulseTile('shields', 1)
+  const markers: number[] = []
+  function markBuffs(buffs: readonly Buff[], left: number, top: number) {
+    if (hits.length) grid.mark(left, top, icon * buffs.length, icon)
+    for (const buff of buffs) {
+      if (buff === 'ward') {
+        const size = icon * pulse.size / badgeSize
+        const pad = (size - icon) / 2
+        markers.push(left - pad, top - pad, ward.u, -(abilityY + ward.v), size, size, pulse.size, pulse.size)
+      } else {
+        const { u, v } = badgeTile(buff)
+        markers.push(left, top, u, -v, icon, icon, badgeSize, badgeSize)
+      }
+      left += icon
+    }
+  }
   const layouts = bars.map(bar => {
     let w: number, h: number
+    if (bar.kind === 'inspection') {
+      markBuffs(bar.buffs, snap(bar.x - icon * bar.buffs.length / 2), snap(bar.bottom) - icon)
+      return
+    }
     if (bar.kind === 'unit') {
       const growth = Math.min(1, Math.max(0, (bar.poseHeight - 23) / 23))
       w = fit(unitWidth + growth * 32 * zoom, 15 + growth * 9, 36 + growth * 100)
@@ -84,13 +108,19 @@ export function drawLabels(bars: readonly BattleBar[], hits: readonly DamageGrou
       h = fit(8 * zoom, 6, maxHeight)
     }
     const x = snap(bar.x - w / 2), y = snap(bar.bottom) - h
+    if (bar.kind !== 'wall' && bar.buffs?.length) {
+      if (bar.kind === 'unit' && bar.buffs.length > 1) markBuffs(bar.buffs, snap(bar.x - bar.buffs.length * icon / 2), y - icon)
+      else markBuffs(bar.buffs, x + w + pixel, snap(y + (h - icon) / 2))
+    }
     if (hits.length) grid.mark(x, y, w, h)
     return { bar, x, y, w, h, badge: 0 }
   })
   for (const group of hits) drawDamageNumbers(group, reduced, Math.min(1, 2 / zoom), grid, labels)
 
   // Negative source Y selects a scaled overlay. Depth and team store the source dimensions.
-  for (const { bar, x, y, w, h, badge } of layouts) {
+  for (const layout of layouts) {
+    if (!layout) continue
+    const { bar, x, y, w, h, badge } = layout
     if (bar.kind === 'training') {
       const helmet = badgeTile('barracks')
       const { u, v, width } = meterTile
@@ -118,6 +148,7 @@ export function drawLabels(bars: readonly BattleBar[], hits: readonly DamageGrou
       }
     }
   }
+  for (const value of markers) labels.push(value)
 }
 
 function drawDamageNumbers({ view, damage, time }: DamageGroup, reduced: boolean, scale: number,

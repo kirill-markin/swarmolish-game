@@ -6,7 +6,7 @@ import type { Brush } from '../src/rendering/masonry.ts'
 import { paintOutpostEffects } from '../src/rendering/outposts.ts'
 import { pixels, scaledBrushes } from '../src/rendering/pixels.ts'
 import { paintShadows, shade } from '../src/rendering/shadows.ts'
-import { abilityY, arrival, atlasWidth, badges, badgeSize, badgeTile } from '../src/rendering/sheet.ts'
+import { abilityY, arrival, atlasWidth } from '../src/rendering/sheet.ts'
 import { impact, paintFlashes } from '../src/rendering/soldier.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { closeScale as scale, unitFrames, unitViews } from '../src/rendering/unit-sheet.ts'
@@ -81,7 +81,6 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
     ...await battleArt(scale),
     { tiles: row(impact.u, impact.v, impact.size, impact.frames), paint: paintFlashes },
     { tiles: row(arrival.u, arrival.v, arrival.size, arrival.frames), paint: paintOutpostEffects },
-    { tiles: badges.map(kind => ({ ...badgeTile(kind), width: badgeSize, height: badgeSize })), paint: paintOutpostEffects },
   ])
   await bake('vanish', [{
     tiles: Array.from({ length: vanishFrames }, (_, frame) =>

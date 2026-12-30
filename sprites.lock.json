@@ -1,6 +1,6 @@
 {
-  "inputs": "bd610b2a4360165a9d179d109cfb74ed9933abd06a31002c23751e5846d51e6e",
-  "manifest": "27f15337a992d5339bbfe6d256e45ebc9c99a84ec2cadbe1806ab67a9b6bb72d",
+  "inputs": "2ae9d1b2de0db2f4bef32b618c1c9da98c07a67f3021a644e35cfedd4b98bfe8",
+  "manifest": "d314973eb60ab5bc0bcb9d004aeca1cd7690efaaaae42877ea096d81dfc96f6a",
   "sources": {
     "art/architecture/demons-civilian.png": "da08aeb321dfe210bd5b9b8ac1f8b48fc25b755564f9f7fa1b283b16b23c1bf2",
     "art/architecture/demons-props.png": "bd23f130a87b6ad5b16a7a5f72f1d9e74ca838666e0f544c1037bc58af7ea393",
@@ -62,6 +62,7 @@
     "art/humans-poses.png": "3b53541edf12539849335170d61fb1b2ed9f9c1774957049b0fe43b56f44b68f",
     "art/humans-specialists.png": "d24f4282f4a012b132e001f9b7ca18bc323899f1fb949296e8810f72c3acbe15",
     "art/projectiles.png": "14b03d8fff811fe5c39e718d92c8cc72b897662d4c986a13903883c8040055f0",
+    "art/support.png": "17aff23b85a03b7a0f5f1b3102d0f8ee246449a095d768412775d527ac917d12",
     "art/units/demons-civilian.png": "33d85b00b9605ea094dec05bc121764d6dd579d71453f1b2c0d698a6b1a3d65a",
     "art/units/demons-eliteGuard.png": "36d9a593e541768ce81a87d3e121e3315f9a27c7c517e19452de50129cbc9fda",
     "art/units/demons-fast.png": "662ccbc4acc9ec91fa115ece815b17174c701c128318d1efbf0a0451d5a3b3cf",

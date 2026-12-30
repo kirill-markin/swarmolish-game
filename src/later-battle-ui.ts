@@ -14,7 +14,7 @@ export { spellDetails, spellStatus } from './input/spells.ts'
 export { createDefenses } from './rendering/defenses.ts'
 export { drawLabels } from './rendering/combat-labels.ts'
 export { projectSites, standingFrame, collapseFrame, drawSiteEffects } from './rendering/site-art.ts'
-export { drawSupport } from './rendering/support.ts'
+export { drawHealth, drawSupport } from './rendering/support.ts'
 export { supportAdviceChanged } from './guidance.ts'
 
 export function showTacticalHint(level: Level, frame: GameSnapshot | undefined, army: ReturnType<typeof armyFor>,
@@ -61,14 +61,14 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
     const reserve = siteIndex < level.buildings.length ? -1 : level.guards.findIndex(home => home.reserveFor === siteIndex - level.buildings.length)
     if (reserve < 0) {
       const action = building + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
-      return protectedSite ? { action } : action
+      return { action, site: siteIndex }
     }
     const name = defenderUnit(level.guards[reserve].creature, level.race).name
     const bucket = trainingBucket(current, reserve)
     const count = deployed(current, reserve)
     const state = bucket === undefined ? 'idle' : bucket === -1 ? 'exit blocked'
       : bucket === -2 ? 'at capacity' : `${bucket}s left`
-    return { action: `${building} · ${name} · ${state}` + (count ? ` · ${count} deployed` : ''), reserve }
+    return { action: `${building} · ${name} · ${state}` + (count ? ` · ${count} deployed` : ''), reserve, site: siteIndex }
   }
   if (current) {
     const index = current.guards.findIndex((guard, i) => guard.hp && !guard.airborne && touches(guard, level.guards[guard.template ?? i].creature.body.radius))

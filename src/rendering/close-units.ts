@@ -2,7 +2,7 @@ import type { Race } from '../content/races.ts'
 import type { View } from '../world.ts'
 import type { SceneFrame } from './frame.ts'
 import { closeBatch, structurePage } from './close-art.ts'
-import { detailRows, inspectStructures, type Structure } from './close-architecture.ts'
+import { detailRows, inspectStructures, type Structure, type Tile } from './close-architecture.ts'
 import { closeScale, fieldArt, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt, type UnitFrame } from './unit-sheet.ts'
 
 const urls = import.meta.glob<string>('../generated/*-close.webp.ts', { eager: true, import: 'default' })
@@ -45,7 +45,7 @@ async function load(entry: Entry, signal: AbortSignal) {
   return { image, table }
 }
 
-export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram) {
+export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram, canvas: HTMLCanvasElement) {
   const entries = new Map<number, Entry>()
   const active: Entry[] = []
   const troops: Entry[] = []
@@ -181,14 +181,46 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
     gl.uniform2fv(weights, fade)
   }
 
+  // At extreme zoom a capped icon can occupy just one WebGL pixel. Composite
+  // those few visible crops at screen resolution on the same camera plane.
+  const icons: { element: HTMLElement, tile: Tile }[] = []
+  function clearIcons(keep: number) {
+    while (icons.length > keep) icons.pop()!.element.remove()
+  }
+
   function prepare(time: number, density: number, sheets: readonly { starter: boolean }[], frame: SceneFrame | undefined) {
     visiblePages.clear()
+    let used = 0
     if (frame) {
+      const { upload } = frame
+      function label(tile: Tile, i: number) {
+        const { page, index, left, top, right, bottom } = tile
+        const size = upload[i + 4]
+        if (size * density >= 8 || !canvas.parentElement || entries.get(page.row)?.ready === undefined) return false
+        const scale = size / (upload[i + 6] * closeScale)
+        const x = upload[i] + left * scale * closeScale
+        const y = upload[i + 1] + top * scale * closeScale
+        let icon = icons[used]
+        if (icon?.tile !== tile) {
+          const element = icon?.element ?? document.createElement('span')
+          const u = page.frames[6 * index], v = page.frames[6 * index + 1]
+          element.style.cssText = `position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0;
+            width:${(right - left) * closeScale}px;height:${(bottom - top) * closeScale}px;
+            background:url("${page.url}") -${u}px -${v}px no-repeat`
+          if (!icon) canvas.after(element)
+          icon = icons[used] = { element, tile }
+        }
+        icon.element.style.transform = `translate(${x}px,${y}px) scale(${scale})`
+        used++
+        upload[i + 4] = 0
+        return true
+      }
       // Short flashes can finish before the first upload. Warm those pages
       // at inspection zoom without spending texture slots until they appear.
-      const warm = inspectStructures(frame, viewport, time, structure)
+      const warm = inspectStructures(frame, viewport, time, structure, label)
       for (const page of warm) preparePage(page, time)
     }
+    clearIcons(used)
     if (!entries.size && !active.length) return
     active.length = troops.length = 0
     let busy = 0, uploaded = false, idle = 0
@@ -264,5 +296,5 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
     bind(group)
     batch(start, end)
   }
-  return { begin, visible, prepare, get overflow() { return active.length > closeBatch }, draw }
+  return { begin, visible, prepare, clearIcons, get overflow() { return active.length > closeBatch }, draw }
 }

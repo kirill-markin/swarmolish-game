@@ -14,7 +14,7 @@ import { brushes, pixels } from '../src/rendering/pixels.ts'
 import { Canvas, loadImage, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
-import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, neighbors, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { districtBounds } from '../src/generation/settlement-size.ts'
@@ -1735,7 +1735,7 @@ test('inspection tiles add detail without moving the world grid or occluders', (
   }
 })
 
-test('native and inspection tiles request local art and match pixels and depth across seams', async () => {
+test('half-resolution, native and inspection tiles request local art and match pixels and depth across seams', async () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
   try {
@@ -1759,10 +1759,10 @@ test('native and inspection tiles request local art and match pixels and depth a
       }
       return { ...job.draw(pages), needs: job.needs }
     }
-    assert.equal(current.prepareTile(ridge.x, ridge.y * projection, 256, 2 ** atlasTileLevel(.70)).needs.size, 0)
-    for (const zoom of [.71, 2.8, 5]) {
-      const scale = 1 / 2 ** atlasTileLevel(zoom)
-      const size = 256 / scale
+    assert.equal(current.prepareTile(ridge.x, ridge.y * projection, 256, 2 ** atlasTileLevel(.447)).needs.size, 0)
+    for (const zoom of [.448, .71, 2.5, 5]) {
+      const step = 2 ** atlasTileLevel(zoom)
+      const scale = 1 / step, size = 256 * step
       // Compare shifted crops across open water, surf, ash fissures and a lava bank.
       if (scale > 1) for (const [x, y, liquid] of [[-32, -15032, true], [-32, 15303, true], [-32, -10538, false], [-32, -8612, true]]) {
         const a = await draw(legacy, x, y, scale)
@@ -1782,13 +1782,13 @@ test('native and inspection tiles request local art and match pixels and depth a
         [legacy, -52, 48, 'oak-0-' + scale], [legacy, -68976, -21920, 'ridges'],
         [legacy, 15944, -4492, 'stake-' + scale], [current, west, north, 'ridges'],
       ]) {
-        if (scale === 1 && key !== 'ridges') continue
+        if (scale <= 1 && key !== 'ridges') continue
         const a = await draw(atlas, x, y, scale)
         const b = await draw(atlas, x + size / 2, y, scale)
         assert.ok(a.needs.has(key), key)
-        if (scale === 1) {
+        if (scale <= 1) {
           assert.deepEqual([...a.needs], ['ridges'])
-          assert.notDeepEqual(a.depth, atlas.tile(x, y, 256, 1).depth)
+          assert.notDeepEqual(a.depth, atlas.tile(x, y, 256, step).depth)
         }
         if (key.startsWith('oak')) assert.deepEqual([...a.needs].sort(), ['meadow-' + scale, key])
         const crop = (tile, offset) => tile.canvas.getContext('2d').getImageData(
@@ -1797,13 +1797,15 @@ test('native and inspection tiles request local art and match pixels and depth a
         assert.equal(left.findIndex((v, i) => v !== right[i]), -1, key)
         assert.ok(left.every((v, i) => i % 4 !== 3 || v === 255))
         if (key.startsWith('stake')) continue
-        assert.equal(a.depth.length, size * size)
-        for (let j = 0; j < size; j++)
-          assert.deepEqual(a.depth.subarray(j * size + size / 2, (j + 1) * size), b.depth.subarray(j * size, j * size + size / 2))
+        const pitch = Math.max(1, step), stride = size / pitch
+        assert.equal(a.depth.length, stride * stride)
+        for (let j = 0; j < stride; j++)
+          assert.deepEqual(a.depth.subarray(j * stride + stride / 2, (j + 1) * stride), b.depth.subarray(j * stride, j * stride + stride / 2))
         if (atlas === current) {
           const cache = new Map([[tileKey({ left: x, top: y, size }), a]])
           const strips = approachDepth(cache, size, x, y, { cx: 0, cy: 0, w: size, h: size })
-          assert.ok(strips.some(strip => strip.base > 0 && strip.x === ridge.x - x))
+          const column = Math.floor((ridge.x - x) / pitch) * pitch
+          assert.ok(strips.some(strip => strip.base > 0 && strip.x === column && strip.width === pitch))
         }
       }
     }
@@ -2048,7 +2050,7 @@ test('a peak outside the tile casts a continuous ground shadow without adding de
   const ctx = new Canvas(sheet.width, sheet.height).getContext('2d')
   ctx.drawImage(sheet, 0, 0)
   const rocks = ctx.getImageData(0, 0, sheet.width, sheet.height)
-  for (const step of [32, 8, 1, .5, .25]) {
+  for (const step of [32, 8, 2, 1, .5, .25]) {
     const size = 64
     function draw(offset) {
       const left = ridge.x + ridge.radius - offset * step
@@ -2057,7 +2059,7 @@ test('a peak outside the tile casts a continuous ground shadow without adding de
       const image = ctx.createImageData(n, n)
       image.data.fill(255)
       const shade = terrainShadows(image)
-      if (step > 1) paintMountains(image, shade, [ridge], left, top, step, noise, false)
+      if (step > fineTerrainStep) paintMountains(image, shade, [ridge], left, top, step, noise, false)
       else {
         const half = n * step / 2
         const local = nearbyRidges([ridge], left + half, top + half, half)

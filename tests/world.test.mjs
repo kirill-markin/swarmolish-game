@@ -1758,6 +1758,20 @@ test('inspection only requests local art and resolves identical pixels and depth
     }
     for (const scale of [2, 4]) {
       const size = 256 / scale
+      // Compare shifted crops across open water, surf, ash fissures and a lava bank.
+      for (const [x, y, liquid] of [[-32, -15032, true], [-32, 15303, true], [-32, -10538, false], [-32, -8612, true]]) {
+        const a = await draw(legacy, x, y, scale)
+        const b = await draw(legacy, x + size / 2, y, scale)
+        const sample = (tile, offset) => tile.canvas.getContext('2d').getImageData(
+          worldTileApron + offset, worldTileApron, 128, 256).data
+        const pixels = sample(a, 128), sampleRight = sample(b, 0)
+        assert.equal(pixels.findIndex((v, i) => v !== sampleRight[i]), -1)
+        if (liquid) assert.ok(a.glints?.length && a.glints.length <= 5)
+        for (const point of a.glints ?? []) {
+          assert.ok(point.x >= worldTileApron && point.x + 2 <= worldTileApron + 256)
+          assert.ok(point.y >= worldTileApron && point.y < worldTileApron + 256)
+        }
+      }
       const west = Math.floor(ridge.x / size) * size, north = Math.floor(ridge.y * projection / size) * size
       for (const [atlas, x, y, key] of [
         [legacy, -52, 48, 'oak-0-' + scale], [legacy, -68976, -21920, 'ridges'],

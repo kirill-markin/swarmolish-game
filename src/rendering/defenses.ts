@@ -1,10 +1,11 @@
 import type { StagingView } from './frame.ts'
-import { citySections } from '../city-wall.ts'
+import { citySections, perimeterGeometry } from '../city-wall.ts'
+import { diagonalStep, fortGeometry } from '../fort.ts'
 import { materialFor } from '../content/materials.ts'
 import { fortMaterial, projection, type BuildingCondition, type Level } from '../world.ts'
 import { cityTile, gatePanel, gateShadows } from './city-art.ts'
 import { fortArt, fortPoses, fortTile, slopeShadows } from './fort-art.ts'
-import { gateHeight, rampartFrames, rubble, sideBase, straightTile, wallBase, wallTile } from './rampart.ts'
+import { gateHeight, legacySideBase, rampartFrames, rubble, sideBase, straightTile, wallBase, wallTile } from './rampart.ts'
 import { shade, type Shadow } from './shadows.ts'
 
 type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
@@ -28,6 +29,10 @@ export function createDefenses(level: Layout) {
     const closed = gate && [0, 1, 2].map(i => cityTile(material, kind + 2, i))
     return { ...section, frames, closed }
   }) : []
+  const geometry = fortGeometry(fort)
+  const keepSlope = geometry.diagonal ? geometry.stepY / diagonalStep : 0
+  const citySlope = perimeterGeometry(cityWall).stepY / diagonalStep
+  const cityBase = cityWall?.profile === 3 ? sideBase : legacySideBase
   const count = keepCount + city.length
   const breaches: number[] = []
   let session: number | undefined
@@ -52,7 +57,7 @@ export function createDefenses(level: Layout) {
     }
     function panel(index: number, x: number, y: number, slope: number, stage: number) {
       const { u, v } = gatePanel(slope, stage)
-      sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, y + wallBase, slope)
+      sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, y + wallBase, slope * keepSlope)
     }
     if (fort && wall && entry) {
       const gate = now?.keepGate
@@ -73,7 +78,7 @@ export function createDefenses(level: Layout) {
             if (door && gate?.open === false) panel(index, x, y, slope, stage)
           }
           const { u, v } = frames[stage]
-          sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, hp ? y + (corner ? 9 : 4) : undefined, hp ? slope : 0)
+          sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, hp ? y + (corner ? 9 : 4) : undefined, hp ? slope * keepSlope : 0)
         }
       } else {
         const door = rampartFrames(entry)
@@ -87,7 +92,7 @@ export function createDefenses(level: Layout) {
           const reverse = vertical ? section.x > center.x : section.y < center.y
           const { u, v } = straightTile(wall, vertical, reverse, stage)
           sprite(i, x - 32, y - 40, u, v,
-            wallTile, wallTile, hp ? y + (vertical ? sideBase : wallBase) : undefined)
+            wallTile, wallTile, hp ? y + (vertical ? legacySideBase : wallBase) : undefined)
         }
         const i = fort.walls.length
         const x = Math.round(cx + fort.gate.x), y = Math.round(cy + fort.gate.y * projection)
@@ -118,12 +123,12 @@ export function createDefenses(level: Layout) {
         const { u, v } = straightTile(materialFor(section.material).art, vertical, reverse, stage)
         if (hp) cast(x, y, vertical ? shade.side : shade.wall)
         sprite(target, x - 32, y - 40, u, v,
-          wallTile, wallTile, hp ? y + (vertical ? sideBase : wallBase) : undefined)
+          wallTile, wallTile, hp ? y + (vertical ? cityBase : wallBase) : undefined)
         continue
       }
       if (hp) cast(x, y, (open ? gateShadows : slopeShadows)[Number(vertical)])
       const { u, v } = hp && closed && !open ? closed[stage] : frames[stage]
-      sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? y + wallBase : undefined, hp ? (vertical ? -1 : 1) : 0)
+      sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? y + wallBase : undefined, hp ? (vertical ? -citySlope : citySlope) : 0)
     }
   }
 

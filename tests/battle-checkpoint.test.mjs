@@ -64,9 +64,9 @@ test('both diagonal bridges admit troops at the gate and stop them on the adjace
   for (const offset of [-36, 36]) {
     const fort = { ...enclose(center, 0, offset, 100), moat: 'full' }
     const moat = moatGeometry(fort, center)
-    assert.deepEqual(fort.gate, { x: center.x + offset, y: center.y + 63 })
-    assert.equal(initialFortOverlap(fort, moat, { x: fort.gate.x, y: center.y + 81 }, 5), false)
-    assert.equal(initialFortOverlap(fort, moat, { x: center.x + 2 * offset, y: center.y + 54 }, 5), true)
+    assert.deepEqual(fort.gate, { x: center.x + offset, y: center.y + 84 })
+    assert.equal(initialFortOverlap(fort, moat, { x: fort.gate.x, y: center.y + 108 }, 5), false)
+    assert.equal(initialFortOverlap(fort, moat, { x: center.x + 2 * offset, y: center.y + 72 }, 5), true)
     assert.equal(fort.walls.length, 19)
     for (const wall of fort.walls) {
       const end = { x: 2 * wall.x - center.x, y: 2 * wall.y - center.y }
@@ -75,12 +75,14 @@ test('both diagonal bridges admit troops at the gate and stop them on the adjace
   }
 })
 
-test('a saved rectangular moat retains its walls and bridge after the isometric update', () => {
+test('saved rectangular and oblique moats retain their walls and bridges', () => {
   const level = fortified('humans')
   const { keep, maxHp } = level.fort
-  const fort = { ...level.fort, ...enclose(level.buildings[keep], keep, 36, maxHp, originalFortProfile) }
-  const saved = reopened(record('humans'), { ...level, fort, guards: [], reserveTicks: level.towers.map(() => 0) })
-  assert.deepEqual(restoreBattleArena(saved.battleArena).fort, fort)
+  for (const profile of [originalFortProfile, 2]) {
+    const fort = { ...level.fort, ...enclose(level.buildings[keep], keep, 36, maxHp, profile) }
+    const saved = reopened(record('humans'), { ...level, fort, guards: [], reserveTicks: level.towers.map(() => 0) })
+    assert.deepEqual(restoreBattleArena(saved.battleArena).fort, fort)
+  }
 })
 
 function cityLevel() {

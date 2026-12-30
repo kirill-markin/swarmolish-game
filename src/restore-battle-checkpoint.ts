@@ -1,5 +1,5 @@
 import { invalidSave, legacyArenaLimits, whole, type BattleArena } from './campaign-codec.ts'
-import { cityGeometry, citySectionCount, sideStart, wardGate, wardSections, wardWidth, citySections, crossesCityWall, insideCity, type CitySection } from './city-wall.ts'
+import { perimeterGeometry, citySectionCount, sideStart, wardGate, wardSections, wardWidth, citySections, crossesCityWall, insideCity, type CitySection } from './city-wall.ts'
 import { biomeFor } from './content/biomes.ts'
 import { buildingCatalogs, type Garrison } from './content/buildings.ts'
 import { settlementUnit } from './content/creatures.ts'
@@ -206,15 +206,17 @@ function readFort(value: unknown, race: Race, area: Area, buildings: Level['buil
 }
 
 function readCityWall(value: unknown, area: Area, version: BattleArena['version']): CityWall {
-  const [x, y, cols, rows, material, hp, gateHp, entrances, sentries, archery, corners, inner] = tuple(value, version >= 4 ? 12 : 10, 'city wall')
+  const [x, y, cols, rows, material, hp, gateHp, entrances, sentries, archery, corners, inner, ridge] = tuple(value, version === 6 ? 13 : version >= 4 ? 12 : 10, 'city wall')
+  if (version === 6 && typeof ridge !== 'boolean') invalid('cliff flag')
   const city = {
     center: point(x, y, area, 0, 'city center'),
+    ...(version === 6 && { profile: 3 as const }),
     columns: integer(cols, 3, 96, 'city columns'), rows: integer(rows, 3, 96, 'city rows'),
   }
-  const { span, thickness } = cityGeometry
+  const { span, thickness, scaleY } = perimeterGeometry(city)
   const reach = (city.columns + city.rows) * span / 2 + thickness / 2
   if (Math.abs(city.center.x) + reach * 2 / 3 > area.width / 2
-    || Math.abs(city.center.y) + reach / 2 > area.height / 2) invalid('city wall bounds')
+    || Math.abs(city.center.y) + reach / (2 * scaleY) > area.height / 2) invalid('city wall bounds')
   const cuts = corners == null ? undefined : tuple(corners, 4, 'city corners').map((n, i) => {
     const cut = integer(n, i % 2 ? -4 : 0, i % 2 ? 7 : 9, 'corner trim')
     if (cut < 0 && cut > -3) invalid('short recessed flank')
@@ -222,7 +224,7 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
     return cut
   })
   if (cuts && cuts.some((n, i) => Math.abs(n) + Math.abs(cuts[(i + 1) % 4]) + 3 > (i % 2 ? city.rows : city.columns))) invalid('short city face')
-  const cliff = version === 5
+  const cliff = version === 5 || ridge === true
   if (cliff && (city.columns !== 14 || city.rows !== 14 || cuts?.[0] !== 6 || inner != null)) invalid('cliff perimeter')
   const outline = { ...city, ...(cuts && { cuts }), ...(cliff && { cliff: true as const }) }
   const count = citySectionCount(outline)
@@ -275,8 +277,9 @@ function validateCity(level: Level, city: CityWall, sections: readonly CitySecti
   if (!buildings.length) invalid('city without a stronghold')
   if (city.cliff) {
     // The full north seam must be impassable even to the smallest ground unit.
+    const seam = (city.rows - city.cuts![0]) * perimeterGeometry(city).stepY
     for (let x = -144 + tile / 2; x < 144; x += tile) {
-      const i = cellAt(level, city.center.x + x, city.center.y - 144 - tile / 2)
+      const i = cellAt(level, city.center.x + x, city.center.y - seam - tile / 2)
       if (level.terrain!.cells[i] !== ground.mountain) invalid('unprotected cliff perimeter')
     }
   }
@@ -401,6 +404,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
   }
   const sections = cityWall ? citySections(cityWall) : []
   if (arena.version === 5 && !cityWall?.cliff) invalid('missing cliff')
+  if (arena.version === 6 && !cityWall) invalid('missing city')
   if (cityWall) validateCity(level, cityWall, sections)
   const moat = fort && moatGeometry(fort, buildings[fort.keep])
   const guards: GuardHome[] = []

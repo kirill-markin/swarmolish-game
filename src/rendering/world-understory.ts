@@ -1,3 +1,4 @@
+import { projection } from '../world-core.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { paint, type Grain } from './contour.ts'
 import type { treeFrame } from './landscape.ts'
@@ -14,11 +15,12 @@ export function paintTrees(image: ImageData, trees: Tree[], sheet: ImageData | u
     const x = Math.round((tree.x - left) / step), y = Math.round((tree.y - top) / step)
     const spire = tree.inferno
     const shade = factor * (1 + tree.growth * .4)
-    const rx = Math.round((spire ? 11 : 14) * shade), ry = Math.max(1, Math.round((spire ? 4 : 6) * shade))
+    const rx = Math.round((spire ? 11 : 14) * shade), ry = Math.max(1, Math.round(rx * projection))
+    const offset = (spire ? 3 : 5) * shade
+    const center = x + Math.round(offset)
     for (let j = -ry; j <= ry; j++) {
-      const row = y + j + Math.round((spire ? 1 : 3) * shade)
+      const row = y + j + Math.round(offset * projection)
       if (row < 0 || row >= height) continue
-      const center = x + Math.round((spire ? 3 : 5) * shade)
       const dx = Math.round(rx * Math.sqrt(1 - (j / ry) ** 2))
       for (let i = Math.max(0, center - dx); i < Math.min(width, center + dx); i++) {
         const k = row * width + i

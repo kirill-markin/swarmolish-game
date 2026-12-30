@@ -4,7 +4,7 @@ import { powerImpactTicks } from '../world.ts'
 import { paintNumbers, unitBar } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
 import { paintBombardEffects } from './bombard.ts'
-import { archerY, paintArchers, paintArrows } from './archer.ts'
+import { paintArrows } from './archer.ts'
 import { paintVanish } from './vanish.ts'
 import { paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
@@ -14,7 +14,7 @@ import { collapseFrames } from './keep.ts'
 import { paintOutpostEffects } from './outposts.ts'
 import { paintDamageEffects } from './damage.ts'
 import { abilityY, atlasWidth, damageY, landscapeY } from './sheet.ts'
-import { castleY, directions, tile, troopFrames } from './troop.ts'
+import { castleY, directions, troopFrames } from './troop.ts'
 
 export { directions }
 const atlasHeight = landscapeY + landscapeHeight
@@ -42,10 +42,9 @@ export const flame = { u: 144, v: castleY + 110, size: 24 }
 
 export function atlas(race: Race): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
-  const { ctx, canvas, box, line, oval } = brush
+  const { canvas, box, line, oval } = brush
   paintEffects(brush, race)
   paintArrows(brush, directions)
-  paintArchers(brush, directions, 0, archerY, tile, tile, 23)
   paintAbilities(brush, abilityY)
   paintLandmarks(brush, landscapeY)
   paintBombardEffects(brush)
@@ -93,7 +92,6 @@ export function atlas(race: Race): OffscreenCanvas {
       box(x - sign * r, y + r, 1, 1, color)
     }
   }
-  paintInfantry(brush, 0, 0, tile, tile, 23)
   paintVanish(brush, directions)
   return canvas
 }

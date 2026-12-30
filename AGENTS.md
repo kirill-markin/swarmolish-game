@@ -8,6 +8,8 @@ Build a browser strategy game where the player draws hordes of friendly minions 
 - Follow established approaches and decisions. If a request conflicts with one, explain the conflict to the user and propose a specific rule change before proceeding.
 - Keep docs brief and current. Record only high-level decisions, approaches and references. Link to code for data and implementation details.
 
+Use the [2:1 camera](docs/visual-style.md#one-camera-and-one-pixel-grid) for all world art, generation and rendering. Include its geometry in art prompts and check new assets in the game at both detail levels.
+
 ## Gameplay and engineering
 
 Start new players as Demons with the Imp brush ready. They can switch to Humans in Settings until the first purchase. The camera moves freely across one seeded world. At drawing scale, simulate every settlement in and around the viewport. Troops can pursue targets across settlement boundaries. Individual buildings, animated troops, combat and drawing share one zoom threshold. Switching to settlement icons hides soldiers and pauses battles. Destroying every building and defender claims the settlement automatically. Any settlement can be captured in any order. Upgrades are optional. Basic troops are unlimited and greatsword and legendary summons have cooldowns.

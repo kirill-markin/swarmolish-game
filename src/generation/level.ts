@@ -37,8 +37,8 @@ function layout({ count, size, variation, wallHp, moat, health, supportCount, gu
   const margin = moat ? outerBank + 30 : wallHp ? extent + 46 : 120
   const lane = moat ? outerBank + 58 : wallHp ? extent + 66 : 140
   const width = Math.max(2 * (margin + lane + 8), 480 + Math.floor(size))
-  const height = count === 2 ? Math.max(448, 340 + Math.floor(size)) : Math.max(760, 580 + Math.floor(size))
-  const rows = count === 2 ? [guardCount ? -32 : 0] : [180 - height / 2, height / 2 - 230]
+  const height = count === 2 ? Math.max(448, 340 + Math.floor(size)) : Math.max(780, 580 + Math.floor(size))
+  const rows = count === 2 ? [guardCount ? -32 : 0] : [188 - height / 2, height / 2 - 220]
   if (count > 2 && roll(2)) rows.reverse()
   const between = offsets(variation, roll)
   const limit = Math.min(190, width / 2 - margin)

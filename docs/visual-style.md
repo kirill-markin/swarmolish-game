@@ -8,7 +8,12 @@ A player should recognize a building’s job, a unit’s role and a wall opening
 
 ## One camera and one pixel grid
 
-- Use roughly two pixels across for each pixel up or down on the ground. Keep posts vertical. Show two faces and a roof, wrap masonry around towers and use ellipses for round bases, rims and openings. Light comes from the upper left.
+Use this camera direction in every world art brief.
+
+> Orthographic pixel art, camera 30° above level ground. Align square footprints to a 2:1 diamond. Each 45° ground axis runs two pixels across per pixel up or down (±26.565° on screen). Keep verticals upright, parallel edges parallel, and level circles twice as wide as deep. Light from the upper left.
+
+- Check foundations, horizontal eaves and ridges against the same diamond. Roof pitches, slopes and free paths have their own angles. Round the contact edge of trunks, columns and rocks within the frame. Check inside corners, rims and shadows at native size and 4×.
+- Draw replacements directly on the grid. Mark aligned originals in the [site projection table](../scripts/site-projection.ts) and retire the corresponding measured adjustments, including material variants. [Wall sheets](../scripts/defense-art.ts) register each span at its center before damage and detail passes.
 - **Outlines signal interaction.** Give units, buildings and destructible structures a distinct dark silhouette. Leave terrain, vegetation, rocks and decorative props unoutlined by default. Use local shadows and material edges for depth. Make exceptions rarely, for a specific readability need.
 - **Use one apparent pixel size across the world.** Aim for roughly 1–2.5 CSS pixels per art pixel. Keep the chunky pixel-art look as the camera moves. Switch ground, vegetation, props, structures and troops together across a small set of [detail levels](rendering.md#close-zoom). Allow visible differences only during brief transitions. Compare silhouette steps as well as interior details. UI and map symbols have their own sizes.
 - Project walls, gates, bridges and furrows onto the same ground. Round the banks at bends. Put the walkway and guards on the courtyard side of the crenellations. Check both slopes of the [city wall](../src/rendering/city-art.ts) and [keep](../src/fort.ts), including joins with [straight spans](../src/rendering/rampart.ts) at recessed corners. Distinguish plain spans from firing posts. Show the road through an open gate, wooden doors between the posts when closed and a low gap through the rubble after a breach.

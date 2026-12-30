@@ -85,7 +85,7 @@ function survey(world: WorldSurface, site: WorldSite, { edge, catalog }: ReturnT
   const narrow = catalog && (scale === 'town' || site.kind === 'City')
   const core = narrow && shape === 'outlying'
   const ribbon = narrow && shape === 'ribbon'
-  const length = site.cliff ? 14 : core ? 11 : ribbon ? long + 3 : long + aspect
+  const length = site.cliff ? 14 : core ? 11 : ribbon ? long + (scale === 'town' ? 2 : 3) : long + aspect
   const breadth = site.cliff ? 14 : core ? 10 : ribbon ? 10 : short - aspect
   const block = slopes[0] + slopes[2] < slopes[1] + slopes[3]
     ? { columns: breadth, rows: length } : { columns: length, rows: breadth }
@@ -167,7 +167,7 @@ function perimeter(site: WorldSite, block: Block, entries: Entrance[]) {
     return layeredBlock(block) && room >= 6 && shape(2) ? 6 : room >= 3 ? 3 : 0
   })
   if (large && cuts[1] === cuts[3] && cuts[1] > 1) cuts[shape(2) ? 1 : 3]--
-  const outline = { ...block, center, ...(site.cliff && { cliff: true as const }), ...(cuts.some(Boolean) && { cuts }) }
+  const outline = { ...block, center, profile: 3 as const, ...(site.cliff && { cliff: true as const }), ...(cuts.some(Boolean) && { cuts }) }
   const slots = entries.map(e => sideStart(outline, e.side) + e.index - sectionStart(block, e.side) - Math.abs(cuts[e.side]))
   return { outline, slots }
 }

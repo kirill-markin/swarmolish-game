@@ -774,7 +774,7 @@ function showObjectives() {
   const drawing = step === 'draw' && selected !== undefined && selected !== 'eraser'
   const raid = isClearing(level) && !owned.has(site.id) && !pending.draw && !pending.erase && playing && (!step || step === 'capture')
   const guideBack = raid && step === 'capture' && typeof selected !== 'number'
-  const tip: Hint = guideBack ? { action: 'Defeat the Peasants', detail: 'Select a soldier and draw reinforcements' }
+  const tip: Hint = guideBack ? { action: 'Defeat the Peasants', detail: 'Select a unit and draw reinforcements' }
     : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: 'Draw soldiers to erase', detail: 'Drag across open ground' }
     : raid ? { action: 'Defeat the Peasants', detail: 'Draw reinforcements to help your troops' }
     : step ? onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',

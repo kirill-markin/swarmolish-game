@@ -3,7 +3,7 @@ import type { Lesson } from './onboarding.ts'
 import type { Badge } from './rendering/sheet.ts'
 import type { GameSnapshot } from './world.ts'
 
-export type Hint = { action: string, detail: string, kind?: Badge, demo?: Lesson | 'closer' }
+export type Hint = { action: string, detail: string, kind?: Badge, demo?: Lesson | 'closer', drawn?: number }
 
 type LessonContext = { playing: boolean, drawing: boolean, erasing: boolean, points: number, units: number, drawn: number, erased: number }
 
@@ -13,8 +13,7 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
     case 'draw':
       if (!playing) return { demo: 'closer', action: 'Zoom in to draw a line', detail: '' }
       if (!drawing) return { action: 'Select a unit to draw', detail: 'Choose a unit on the bar or in Army & Skills' }
-      return { action: 'Draw a line of soldiers',
-        detail: `Drag on open ground · ${Math.min(drawn, drawGoal)}/${drawGoal}` }
+      return { action: 'Draw a line of soldiers', detail: 'Drag on open ground', drawn: Math.min(drawn, drawGoal) }
     case 'erase': return { action: 'Erase your soldiers',
       detail: `${erasing ? 'Drag over your troops' : 'Select the Eraser'} · ${erased}/${eraseGoal}` }
     case 'capture': return { action: 'Capture a settlement', detail: 'Destroy every building and defeat every guard' }

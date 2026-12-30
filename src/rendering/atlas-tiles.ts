@@ -4,6 +4,7 @@ import type { AtlasBounds, AtlasView } from '../input/atlas.ts'
 export type Tile = { left: number, top: number, size: number }
 export const atlasTileSize = 256
 export const districtStep = 4
+export const fineTerrainStep = 2
 export const battleBlock = 128
 export const worldTileApron = 28
 export const overviewStep = 256

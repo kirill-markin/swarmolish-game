@@ -5,7 +5,7 @@ import { LoadError } from '../lazy.ts'
 import { preferences } from '../preferences.ts'
 
 import {
-  atlasTileLevel, atlasTileSize, coversScreen, districtStep, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
+  atlasTileLevel, atlasTileSize, coversScreen, districtStep, fineTerrainStep, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
 } from './atlas-tiles.ts'
 import type { View } from '../world.ts'
 import { approachDepth, terrainDepth } from './atlas-depth.ts'
@@ -13,6 +13,7 @@ import type { Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
 
 const cacheMargin = 48
+const ridgeTileSize = atlasTileSize * fineTerrainStep
 const retryDelays = [1000, 4000]
 
 type Sketch = { bitmap: ImageBitmap, step: number, x: number, y: number }
@@ -154,7 +155,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   }
 
   let depthSize = primarySize
-  let nativeReady = false
+  let ridgesReady = false
   let depth = terrainDepth(cache, depthSize)
   const changed = new Set<number>()
 
@@ -211,9 +212,9 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   function refreshDepth(added: Tile | undefined) {
     const visibleSize = [...scales].find(([, scale]) => scale.classList.contains('ready'))?.[0]
     const size = visibleSize ?? Math.max(primarySize, atlasTileSize)
-    const ready = visibleSize === atlasTileSize && coversScreen(screen, size, cache, complete)
-    const coverageChanged = ready !== nativeReady
-    nativeReady = ready
+    const ready = visibleSize !== undefined && size >= atlasTileSize && size <= ridgeTileSize && coversScreen(screen, size, cache, complete)
+    const coverageChanged = ready !== ridgesReady
+    ridgesReady = ready
     if (depthSize !== size) {
       layer.classList.toggle('fine', size < atlasTileSize)
       depthSize = size
@@ -399,7 +400,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     const backup = tileRange(view, width, height, level < 0 ? 0 : level + 2)
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
     if (next === key && latest) {
-      if (level <= 0 && (depthSize !== primarySize || !scales.get(primarySize)!.classList.contains('ready'))) {
+      if (primarySize <= ridgeTileSize && (depthSize !== primarySize || !scales.get(primarySize)!.classList.contains('ready'))) {
         showScale(primarySize)
         refreshDepth(undefined)
       }
@@ -420,7 +421,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       ...detail.filter(tile => !onScreen(tile)), ...coarse.filter(tile => !onScreen(tile))]
     wantedKeys = new Set(wanted.map(tileKey))
     for (const [worker, tile] of workers) {
-      if (tile && tile.size <= atlasTileSize && !wantedKeys.has(tileKey(tile))) worker.postMessage('cancel')
+      if (tile && tile.size <= ridgeTileSize && !wantedKeys.has(tileKey(tile))) worker.postMessage('cancel')
     }
     for (const [id, { result }] of waiting) {
       if (wantedKeys.has(id)) continue
@@ -456,7 +457,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     request,
     districts,
     get depth() { return depth },
-    get nativeReady() { return nativeReady },
+    get ridgesReady() { return ridgesReady },
     get density() { return 1 / Math.min(districtStep, tileStep(depthSize)) },
     approachDepth(x: number, y: number, frame: View, district?: Pick<View, 'cx' | 'cy'>) {
       return approachDepth(cache, depthSize, x, y, frame, district)

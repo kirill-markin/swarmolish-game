@@ -25,6 +25,10 @@ The planner builds the drainage graph and roads once, then prepares battle grids
 
 Keep the capital clearing and the village at the end of its western trail fixed. Elsewhere, [rank sites](../src/generation/settlement-rank.ts) by road connections, dry land, relief, spacing and seeded variation. Widely spaced citadels favor well-connected sites. Larger neighbors are more likely near them. Changing difficulty alone leaves the settlement kind in place.
 
+After ranking, [reserve local landforms](../src/generation/settlement-land.ts) without moving campaign sites. A tributary joins an existing river where roads can reach the home bank. A cross-river district has one bridge shared by the atlas, roads and collision grid. Keep lots and their entrances on the same bank. In high country a pair of ridges can frame a valley. At some castles and strongholds an impassable ridge replaces the northern wall.
+
+[Settlement growth](../src/generation/settlement-growth.ts) varies by seed and scale. Most farmsteads stay compact. Long streets follow a trade route, valley or river. Other plans group lots around two centers or extend a lane to outlying homes and lookouts. A shorter perimeter can protect just the core. Choose these patterns during generation and share the street plan with the atlas.
+
 A ten-seed sample gave these **observed building counts**, including the central stronghold and suburbs. Terrain and available parcels constrain each roll.
 
 | Scale | Map labels | Buildings |
@@ -76,11 +80,11 @@ Reserve up to four walkable [grain fields or cinder beds](../src/generation/sett
 
 ### Checkpoint recovery
 
-Campaign generator version 20 and standalone version 15 are separate from world layout 3 and the [arena format](../src/battle-checkpoint.ts). Save one resolved starting arena with the campaign when durable progress changes. Keep the larger pursuit grid, residents, live recruits, alarm, timers, damage and breaches in memory. Reload starts at tick zero. A checkpoint without an arena uses the migrated site.
+Campaign generator version 21 and standalone version 15 are separate from world layout 3 and the [arena format](../src/battle-checkpoint.ts). Save one resolved starting arena with the campaign when durable progress changes. Keep the larger pursuit grid, residents, live recruits, alarm, timers, damage and breaches in memory. Reload starts at tick zero. A checkpoint without an arena uses the migrated site.
 
-Read arena v1 and v2 with their original limits. All formats preserve terrain runs, road samples, fields, building footprints, materials, garrisons, posts, patrols and reserve links. Use v3 for larger layouts, streets or plain city walls. Arena v4 adds four signed corner trims and an optional inner ward with gate indices, material, health and a district split flag. Record street endpoints, widths, kinds and surfaces along with perimeter geometry, gate and tower indices and defenses.
+Read arena v1 and v2 with their original limits. All formats preserve terrain runs, road samples, fields, building footprints, materials, garrisons, posts, patrols and reserve links. Use v3 for larger layouts, streets or plain city walls. Arena v4 adds four signed corner trims and an optional inner ward with gate indices, material, health and a district split flag. Arena v5 uses the shaped perimeter with a cliff in place of its northern face. Verify continuous mountain cells across the missing face. Suppress new landforms at a recorded pre-21 site while preserving the reservations used to generate neighboring sites. Record street endpoints, widths, kinds and surfaces along with perimeter geometry, gate and tower indices and defenses.
 
-[Validate](../src/restore-battle-checkpoint.ts) sizes, clearances and links before accepting a new v3 or v4 checkpoint. A rejected write leaves the previous save intact. Keep unreadable saves intact during temporary play. Require explicit confirmation to reset a malformed save and reject unsupported future formats. [Queued writes and resets](../src/campaign-save.ts) check the campaign and revision so a stale tab cannot overwrite a reset.
+[Validate](../src/restore-battle-checkpoint.ts) sizes, clearances and links before accepting a new v3, v4 or v5 checkpoint. A rejected write leaves the previous save intact. Keep unreadable saves intact during temporary play. Require explicit confirmation to reset a malformed save and reject unsupported future formats. [Queued writes and resets](../src/campaign-save.ts) check the campaign and revision so a stale tab cannot overwrite a reset.
 
 Restore the recorded layout for battle, atlas, adjacent approaches and open-ground checks. Rebuild decorative world samples for generator versions 16–19. Street layouts replace the regional roads inside their circular cut. Pre-street arenas keep their whole rectangle, including the corners. Respect the original groves and straight western approach for versions 16 and 17 and individual roots for version 16.
 

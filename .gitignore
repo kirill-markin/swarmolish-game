@@ -9,3 +9,5 @@ src/.sprites-*/
 /docs/screenshots/
 .wrangler/
 sprites.lock.json.tmp
+*.png
+*.webp

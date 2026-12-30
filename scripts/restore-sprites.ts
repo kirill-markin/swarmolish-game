@@ -1,8 +1,16 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 import { cdn, download } from './art-cdn.ts'
 import { generate, inputs, opening } from './sprite-files.ts'
 import { release as readRelease } from './art-sources.ts'
+
+// Catch forced additions and old branches that bring the original media back.
+if (existsSync('.git')) {
+  const tracked = execFileSync('git', ['ls-files', '-z', '--', 'art/', 'docs/screenshots/', '*.png', '*.webp'], { encoding: 'utf8' })
+  if (tracked) throw new Error('Publish artwork to R2 and remove it from Git: ' + tracked.split('\0').filter(Boolean).join(', '))
+}
 
 const release = readRelease()
 if (inputs(release.sources) !== release.inputs) {

@@ -7,7 +7,8 @@ import { distanceToSegmentSquared } from '../terrain.ts'
 import { random } from '../random.ts'
 import { groveClearance } from './world-trees.ts'
 import { minQueue, segmentDepth, segmentIndex, worldCols, worldStep, type Segment } from './world-grid.ts'
-import { drainage, unitInterval, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
+import { campaignSurface, campaignTerrain } from './campaign-start.ts'
+import { type drainage, unitInterval, waterways, type WaterGrid, type WorldRelief } from './world-relief.ts'
 import { lavaDepth, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
 import type { Point } from '../world.ts'
 import type { RecordedDistrict } from './world-settlements.ts'
@@ -63,7 +64,7 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
       const centerX = col + roll(stride), centerY = row + roll(stride)
       const center = gridPoint(centerY * worldCols + centerX)
       const cluster = relief.smooth(center.x / 2900 - 20, center.y / 2600 + 34)
-      const region = relief.layout === 4 ? relief.smooth(center.x / regionSize + 71, center.y / regionSize - 19) : 0
+      const region = relief.layout !== 3 ? relief.smooth(center.x / regionSize + 71, center.y / regionSize - 19) : 0
       if (roll(100) >= 43 + cluster * 58 + region * 47) continue
       let best: { cell: number, score: number } | undefined
       for (let j = -2; j <= 2; j++) {
@@ -194,7 +195,7 @@ function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], rid
         const rise = Math.abs(reliefAtNode[index] - reliefAtNode[next]) / (worldStep * length)
         const candidate = scores[index] + length * (cost[next] + 8 * rise ** 2)
         if (candidate >= scores[next]) return
-        if (relief.layout === 4 ? crossings[edgeKey(index, next)] < 0 : !clearEdge(index, next)) return
+        if (relief.layout !== 3 ? crossings[edgeKey(index, next)] < 0 : !clearEdge(index, next)) return
         if (scores[next] === Infinity) touched.push(next)
         scores[next] = candidate
         previous[next] = index
@@ -343,9 +344,8 @@ function roadPieces(points: readonly Point[], water: Waters, from: WorldSite, to
 export type WorldPlan = { seed: number, tributaries: Segment[], drainage: ReturnType<typeof drainage>, sites: WorldSite[], roads: WorldRoad[], ridges: Ridge[], capital: WorldSite, crossings: Crossing[] }
 
 export function planWorld(seed: number, layout: WorldLayout, preserved?: number): WorldPlan {
-  const relief = worldRelief(seed, layout)
+  const { relief, grid } = campaignTerrain(seed, layout)
   const { gridIndex } = relief.grid
-  const grid = drainage(relief)
   const water = waterways(relief, grid, 0)
   const sites = settlements(relief, water, grid.heights)
   const capital: WorldSite = { ...capitalSite(seed), ...settlement('Farmstead'), cell: gridIndex(0, 0), roadRadius: 11, environment: 'Grasslands' }
@@ -434,7 +434,7 @@ const shoreReach = 4 * bankWidth + shallows
 export const townReach = townRadius + shoreReach + townBlend
 
 export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Point[]) {
-  const relief = worldRelief(seed, grid.layout)
+  const relief = campaignSurface(seed, grid)
   // Keep lakes and the coast outside the clearing. River channels can enter it.
   const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: townRadius })), shoreReach + townBlend)
   function clearance(x: number, y: number) {
@@ -515,7 +515,9 @@ export type WorldSurface = ReturnType<typeof worldSurface>
 // Send the path vertices to tile workers only once. Dense collision samples
 // can be reconstructed there instead of cloning tens of thousands of objects.
 export function atlasPlan({ seed, sites, ridges, drainage, tributaries, roads }: WorldPlan) {
-  return { seed, sites, ridges, drainage: { layout: drainage.layout, lake: drainage.lake, rivers: drainage.rivers.concat(tributaries) }, roads: roads.map(({ a, b, points }) => ({ a, b, points })) }
+  const { layout, terrainSeed, lake, rivers } = drainage
+  return { seed, sites, ridges, drainage: { layout, terrainSeed, lake, rivers: rivers.concat(tributaries) },
+    roads: roads.map(({ a, b, points }) => ({ a, b, points })) }
 }
 
 export type AtlasPlan = ReturnType<typeof atlasPlan> & { recorded?: RecordedDistrict }
@@ -526,7 +528,7 @@ export function materializeWorld(plan: AtlasPlan & { tributaries?: Segment[] }) 
   const roads = plan.roads.map((road: WorldRoad | AtlasPlan['roads'][number]) => {
     if ('pieces' in road) return road
     const { a, b, points } = road
-    water ??= waterways(worldRelief(plan.seed, drainage.layout), drainage, 0)
+    water ??= waterways(campaignSurface(plan.seed, drainage), drainage, 0)
     return { a, b, points, pieces: roadPieces(points, water, a, b) }
   })
   const pieces = roads.flatMap(road => road.pieces)

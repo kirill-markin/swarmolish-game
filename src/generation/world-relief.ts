@@ -110,20 +110,20 @@ function geography(seed: number, smooth: Noise, grid: WorldGrid) {
   return { elevation, rainfall, basinDepth, runoff, ruggedness }
 }
 
-export function worldRelief(seed: number, layout: WorldLayout) {
+export function worldRelief(seed: number, layout: WorldLayout, terrainSeed: number) {
   const { smooth } = campaignRelief(seed)
   const grid = worldGrid(seed, layout)
-  const { elevation: naturalElevation, rainfall, basinDepth, runoff, ruggedness } = layout === 4
-    ? geography(seed, smooth, grid)
+  const { elevation: naturalElevation, rainfall, basinDepth, runoff, ruggedness } = layout !== 3
+    ? geography(terrainSeed, campaignRelief(terrainSeed).smooth, grid)
     : { elevation: legacyElevation(seed, smooth, grid), rainfall: .46, basinDepth: 24, runoff: 10, ruggedness: 1 }
 
   // Reserve a dry approach before routing water. Blend back into the seeded shelf.
   function elevation(x: number, y: number) {
     const z = naturalElevation(x, y)
-    const reach = layout === 4 ? 5400 : 4000
+    const reach = layout !== 3 ? 5400 : 4000
     if (Math.abs(x) > reach || Math.abs(y) > reach) return z
     const radius = Math.hypot(x, y)
-    const shore = layout === 4 ? unitInterval((radius - 1700) / 900)
+    const shore = layout !== 3 ? unitInterval((radius - 1700) / 900)
       * (870 * smooth(x / 1820 + 51, y / 1470) + 340 * smooth(x / 540, y / 510 - 49)) : 0
     return Math.max(z, 1800 - radius * .62 + shore) + Math.max(0, 1700 - radius) * 2.4
   }
@@ -148,7 +148,7 @@ export function worldRelief(seed: number, layout: WorldLayout) {
     const heat = unitInterval((realm + .19) * 2.7)
     return heat * heat * (3 - 2 * heat) * wilderness(x, y)
   }
-  return { seed, grid, layout, basinDepth, runoff, ruggedness, elevation, moisture, temperature, fold, vegetation, smooth, inferno }
+  return { seed, terrainSeed, grid, layout, basinDepth, runoff, ruggedness, elevation, moisture, temperature, fold, vegetation, smooth, inferno }
 }
 
 export type WorldRelief = ReturnType<typeof worldRelief>
@@ -166,13 +166,13 @@ export function drainage(relief: WorldRelief) {
     filled[i] = z
     rain[i] = relief.moisture(x, y, z) ** 2
     if (z <= 0 || i % worldCols === 0 || i % worldCols === worldCols - 1 || i < worldCols || i >= total - worldCols) {
-      if (relief.layout !== 4) queue.push(i, z)
+      if (relief.layout === 3) queue.push(i, z)
       seen[i] = 1
     }
   }
   // Only coastal outlets can drain land. Preserve the full heap and its
   // tie order for previously generated campaigns.
-  if (relief.layout === 4) {
+  if (relief.layout !== 3) {
     for (let i = 0; i < total; i++) {
       if (seen[i]) continue
       gridNeighbors(i, next => {
@@ -245,16 +245,16 @@ export function drainage(relief: WorldRelief) {
       start = end
     }
   }
-  return { heights, rivers, lake, layout: relief.layout }
+  return { heights, rivers, lake, layout: relief.layout, terrainSeed: relief.terrainSeed }
 }
 
 export type WaterGrid = {
-  layout: WorldLayout, rivers: Segment[], lake: Float32Array, origin?: number, stride?: number
+  layout: WorldLayout, terrainSeed?: number, rivers: Segment[], lake: Float32Array, origin?: number, stride?: number
 }
 
 // Carry the same drainage into battle, including the neighboring samples
 // used by the warped shoreline. No flood of the full world on battle entry.
-export function districtWater(grid: WaterGrid, x: number, y: number, width: number, height: number, bounds: WorldGrid) {
+export function districtWater(grid: WaterGrid, x: number, y: number, width: number, height: number, bounds: WorldGrid): WaterGrid {
   const { left, top, worldRows } = bounds
   const dx = width / 2 + 520, dy = height / 2 + 520
   const rivers = grid.rivers.filter(({ a, b }) => Math.min(a.x, b.x) < x + dx && Math.max(a.x, b.x) > x - dx
@@ -269,7 +269,7 @@ export function districtWater(grid: WaterGrid, x: number, y: number, width: numb
     const start = origin + j * worldCols
     lake.set(grid.lake.subarray(start, start + stride), j * stride)
   }
-  return { lake, rivers, origin, stride, layout: grid.layout }
+  return { lake, rivers, origin, stride, layout: grid.layout, terrainSeed: grid.terrainSeed }
 }
 
 export function waterways(relief: WorldRelief, data: WaterGrid, riverBlend: number) {

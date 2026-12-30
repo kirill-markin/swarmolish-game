@@ -129,7 +129,20 @@ test('published v3 grids and regions keep their captures and checkpoint on the c
   assert.equal(worldLayout(campaign.layout), 3)
   assert.equal(at(lastVictory.col, lastVictory.row).seed, 62963757)
   assert.equal(at(battle.col, battle.row).seed, 4032905128)
-  assert.equal(freshCampaign(campaign.seed, false).layout, 4)
+})
+
+test('layout 4 captures and checkpoints stay on their original map when new campaigns use layout 5', () => {
+  const lastVictory = { col: 194, row: 210 }
+  const battle = { col: 190, row: 206 }
+  const { campaign } = reopen({ ...midgame, layout: 4, owned: [capital, lastVictory], lastVictory, battle }, campaignCodec)
+  const world = planWorld(campaign.seed, worldLayout(campaign.layout))
+  const { at } = campaignSites(world, campaign)
+  assert.equal(world.drainage.layout, 4)
+  const position = ({ x, y }) => [x, y]
+  assert.deepEqual(position(at(campaign.lastVictory.col, campaign.lastVictory.row)), [-5952, -5184])
+  assert.deepEqual(position(at(campaign.battle.col, campaign.battle.row)), [-7488, -5184])
+  const fresh = { ...freshCampaign(campaign.seed, false), runId: 'new-world', revision: 0 }
+  assert.equal(reopen(campaignCodec.encode(fresh), campaignCodec).campaign.layout, 5)
 })
 
 test('retiring a first recruit preserves the expedition path and never pays twice', () => {

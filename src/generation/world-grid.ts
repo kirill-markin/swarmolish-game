@@ -10,10 +10,15 @@ const directions = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1],
 // The clearing stays at the simulation origin. Move the map around it in
 // whole blocks so overview samples and drainage stay on the same lattice.
 export function worldGrid(seed: number, layout: WorldLayout) {
-  const worldRows = layout === 4 ? 432 : 240
+  const worldRows = layout === 3 ? 240 : 432
   const worldHeight = worldRows * worldStep
-  const offset = (salt: number) => layout === 4 ? (mix(seed ^ salt) % 17 - 8) * 4 * worldStep : 0
-  const centerX = offset(0x74f4a8d1), centerY = offset(0x37b9ae71)
+  function offset(salt: number, cells: number) {
+    if (layout === 3) return 0
+    const block = 4
+    const range = layout === 4 ? 8 : cells / (4 * block)
+    return (mix(seed ^ salt) % (2 * range + 1) - range) * block * worldStep
+  }
+  const centerX = offset(0x74f4a8d1, worldCols), centerY = offset(0x37b9ae71, worldRows)
   const left = centerX - worldWidth / 2, top = centerY - worldHeight / 2
 
   const gridPoint = (i: number): Point => ({

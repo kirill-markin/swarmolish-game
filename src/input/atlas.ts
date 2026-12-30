@@ -1,6 +1,7 @@
 import type { Location } from '../generation/campaign-base.ts'
 import { atlasTileLevel, battleBlock, districtStep } from '../rendering/atlas-tiles.ts'
 import { levelViewport, projection, pursuitRadius, type Level, type Point, type View } from '../world.ts'
+import { bindHomeHint } from './home-hint.ts'
 import { isMac, trackpadScroll } from './wheel.ts'
 
 export type AtlasView = Point & { zoom: number }
@@ -163,6 +164,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   const paused = () => panel.hidden || document.querySelector('dialog[open]') !== null
   const preferredZoom = () => Math.min(2.15, Math.max(1, innerWidth / 356))
   let view: AtlasView = { ...center, zoom: preferredZoom() }
+  const hint = bindHomeHint(() => view, visible => homeButton.classList.toggle('home-hint', visible))
   let target = view.zoom, anchor = center
   let zoomingOut = false
   let flight: { from: AtlasView, to: AtlasView, start: number, pullback: number } | undefined
@@ -171,6 +173,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   let frame = 0, last = 0
   function schedule() {
     if (!frame) frame = requestAnimationFrame(tick)
+  }
+  function navigate() {
+    schedule()
+    if (!flight && controls.zoom && !controls.zoomLimited && !homeButton.hasAttribute('data-guide')) hint.start()
   }
   function applyLimits(limits: CameraLimits) {
     view = constrainView(view, limits, innerWidth, innerHeight)
@@ -242,7 +248,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     zoomingOut = next < target
     target = next
     anchor = point
-    schedule()
+    navigate()
   }
   const pointer = (e: MouseEvent) => ({ x: e.clientX - innerWidth / 2, y: e.clientY - innerHeight / 2 })
   function wheel(e: WheelEvent) {
@@ -253,7 +259,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       clearMotion()
       view = zoomAt(view, { x: e.deltaX, y: e.deltaY }, center, 1)
       onInput('pan')
-      schedule()
+      navigate()
       return
     }
     if (!controls.zoom) return
@@ -328,7 +334,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
         const edge = (v: number, max: number) => v < 10 ? -1 : v >= max - 10 ? 1 : 0
         edgeX = edge(e.clientX, innerWidth)
         edgeY = edge(e.clientY, innerHeight)
-        if (edgeX || edgeY) schedule()
+        if (edgeX || edgeY) navigate()
       }
       return
     }
@@ -358,7 +364,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (!pairStart) onInput('pan')
     anchor = touches.size > 1 ? after.anchor : center
     target = view.zoom
-    schedule()
+    navigate()
   }, true)
   surface.onpointerup = surface.onpointercancel = e => {
     if (drawing === e.pointerId) drawing = undefined
@@ -374,6 +380,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }, true)
 
   function clear() {
+    hint.stop()
     drawing = undefined
     pairStart = undefined
     clearMotion()
@@ -425,7 +432,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
         keys.add(key)
         onInput('pan')
       }
-      schedule()
+      navigate()
     } else if (key === 'Home') {
       if (!e.repeat) home()
     }

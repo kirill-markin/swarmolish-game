@@ -256,7 +256,7 @@ export type GameSnapshot = Snapshot & {
 
 const openingZoom = inspectionZoom + .05
 
-export function cameraFrame(width: number, height: number, level: Level, northOverhang?: number) {
+export function levelViewport(width: number, height: number, level: Level): View {
   const portrait = height > width ? Math.min(width / 284, (height - 110) / 410, 1.65) : 1
   const available = height - 156
   const fit = Math.max(1, portrait, Math.min(width / 792, available / 426))
@@ -267,21 +267,5 @@ export function cameraFrame(width: number, height: number, level: Level, northOv
   const w = Math.ceil(width / scale), h = Math.ceil(height / scale)
   const top = Math.ceil(Math.min(height / 4, 64) * h / height)
   const bottom = Math.ceil(Math.min(height / 4, 92) * h / height)
-  const side = level.guards.length ? 44 : 12
-  const above = Math.ceil(level.height * projection / 2) + keepOverhang + top
-  const below = Math.ceil(level.height * projection / 2) + bottom
-  const cx = Math.round(w / 2), cy = Math.round((h + above - below) / 2)
-  const limitX = Math.max(0, Math.ceil((level.width + 2 * side - w) / 2))
-  const limitY = Math.max(0, Math.ceil((above + below - h) / 2))
-  const limitNorth = Math.max(limitY, Math.ceil(level.height * projection / 2 + (northOverhang ?? 0) - cy))
-  function viewAt(x: number, y: number): View {
-    const dx = Math.max(-limitX, Math.min(limitX, Math.round(x)))
-    const dy = Math.max(-limitNorth, Math.min(limitY, Math.round(y)))
-    return { w, h, cx: cx - dx, cy: cy - dy }
-  }
-  return { viewAt, limitX, limitY, limitNorth }
-}
-
-export function levelViewport(width: number, height: number, level: Level): View {
-  return cameraFrame(width, height, level).viewAt(0, 0)
+  return { w, h, cx: Math.round(w / 2), cy: Math.round((h + keepOverhang + top - bottom) / 2) }
 }

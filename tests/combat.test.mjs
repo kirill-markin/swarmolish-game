@@ -1652,7 +1652,10 @@ test('Peasants enter in a loose crowd on the western trail and both sides face d
   const flips = new Map()
   const mirrored = new Map()
   function observe(id, angle) {
-    const left = Math.cos(direction(angle) * 2 * Math.PI / directions) < 0
+    const heading = direction(angle)
+    // North and south have no horizontal facing. Compare the poses on either side of them.
+    if (heading === directions / 4 || heading === 3 * directions / 4) return
+    const left = heading > directions / 4 && heading < 3 * directions / 4
     if (mirrored.has(id) && mirrored.get(id) !== left) {
       flips.set(id, (flips.get(id) ?? 0) + 1)
       assert.ok(flips.get(id) < 5, `${id} repeatedly mirrored during the march`)

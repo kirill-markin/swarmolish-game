@@ -339,3 +339,26 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 @keyframes upgrade-pulse {
   to { outline-offset: 6px; outline-color: #fff4bc; filter: drop-shadow(0 0 9px #ffb738); }
 }
+
+#eraser-arrow {
+  display: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+  shape-rendering: geometricPrecision;
+}
+body:has(#campaign.drawing, #campaign[hidden]):not(:has(dialog[open])):has(#brushes.teach-eraser [data-tool="eraser"][aria-pressed="false"]) #eraser-arrow {
+  display: block;
+}
+#brushes.teach-eraser:has([data-slot="1"][data-tool="eraser"][aria-pressed="false"]) #brush-controls {
+  padding-left: var(--slot);
+}
+@media (max-width: 700px), (max-height: 480px), (pointer: coarse) {
+  body:has(#campaign.drawing) #hint[data-demo="erase"] {
+    top: calc(var(--map-edge) + var(--gear-size) + 12px);
+    bottom: auto;
+  }
+}

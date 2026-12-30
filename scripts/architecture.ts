@@ -8,9 +8,12 @@ import { paintOutpost } from '../src/rendering/outposts.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { propFrame, propHeight, propKinds, propWidth } from '../src/rendering/prop-layout.ts'
 import { sailTiles, siteDamageX, siteFrames, siteFrameWidth as w, siteHeight as h } from '../src/rendering/sheet.ts'
+import { siteShadow } from '../src/rendering/shadows.ts'
 import { keepFrames } from '../src/rendering/soldier.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
 import { paintSails } from '../src/rendering/village.ts'
+import { buildingShadow, defenseShadows } from './structure-shadows.ts'
+import { damageEffects } from './damage-effects.ts'
 import { defenseArt } from './defense-art.ts'
 import { projectArchitecture } from './site-projection.ts'
 import type { artwork } from './art.ts'
@@ -54,13 +57,17 @@ export function* architecture(race: Race, { sites, civilian, lodge, props, walls
     for (const [frame, position] of tile.collapse.entries()) {
       frames.push({ ...position, translucent: true, canvas: collapse(parts, frame, material, race) })
     }
+    frames.push(buildingShadow(siteShadow('keep', material), source, 115))
     yield { name: 'keep-' + material, frames }
     for (const [row, kind] of authoredSites.entries()) {
       const intact = projectArchitecture(crop(sites, col * w, (row + 1) * h, w, h), race, kind)
       const brush = strip()
       if (kind === 'bombard') paintBombard(brush, 0, 0, siteDamageX, intact, material)
       else paintOutpost(brush, race, kind, material, intact)
-      yield { name: kind + '-' + material, frames: cells(brush.canvas, siteFrames(kind, material)) }
+      const site = siteFrames(kind, material)
+      const frames = cells(brush.canvas, site)
+      frames.push(buildingShadow(siteShadow(kind, material), intact, site.top))
+      yield { name: kind + '-' + material, frames }
     }
   }
 
@@ -77,8 +84,10 @@ export function* architecture(race: Race, { sites, civilian, lodge, props, walls
       part => { crack(part, 78, 89, 1); stones(part, 70, 120) },
       part => { breakTop(part, 36, [86, 83, 87, 82, 85, 80, 74, 78]); crack(part, 65, 89, 1) },
     ])
-    paintTowerCollapse(brush, damage, 0, ['#ab6a47', '#d99b41', '#643742', '#835368'], .95)
-    yield { name: kind, frames: cells(brush.canvas, tile) }
+    paintTowerCollapse(brush, damage, 0, ['#ab6a47', '#d99b41', '#643742', '#835368'], .95, kind)
+    const frames = cells(brush.canvas, tile)
+    frames.push(buildingShadow(siteShadow(kind, 'wood'), frames[0].canvas, tile.top))
+    yield { name: kind, frames }
   }
   for (const [i, kind] of propKinds.entries()) {
     const { u, v } = propFrame({ x: 0, y: 0, kind })
@@ -95,5 +104,7 @@ export function* architecture(race: Race, { sites, civilian, lodge, props, walls
     })
     yield { name: 'sails', frames }
   }
+  yield { name: 'damage-effects', frames: damageEffects() }
+  yield { name: 'defense-shadows', frames: defenseShadows() }
   yield* defenseArt(walls, race)
 }

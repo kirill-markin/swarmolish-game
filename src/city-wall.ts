@@ -1,7 +1,7 @@
 import { crossesWall, fortPoint, fortProfiles, fortRadius, worldPoint, type CityWall, type Wall } from './fort.ts'
 import type { Point } from './world.ts'
 
-type Perimeter = Pick<CityWall, 'center' | 'columns' | 'rows' | 'cuts' | 'ward'>
+type Perimeter = Pick<CityWall, 'center' | 'columns' | 'rows' | 'cuts' | 'ward' | 'cliff'>
 export const cityGeometry = fortProfiles[2]
 const { span, thickness } = cityGeometry
 export const wardWidth = 14
@@ -42,6 +42,8 @@ export function wardGate(split: boolean, side: number, along: number) {
 }
 
 export function citySectionCount(city: Perimeter): number {
+  // A cliff replaces the horizontal north face, the last spans in clockwise order.
+  if (city.cliff) return sideStart(city, 4) - bevel(city, 0)
   return sideStart(city, 4) + (city.ward ? wardSections + (city.ward.split ? city.columns - wardWidth : 0) : 0)
 }
 

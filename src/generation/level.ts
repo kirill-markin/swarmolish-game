@@ -420,7 +420,7 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   if (!village || !roll(4)) add('watchtower', Math.min(settings.watchCount, size.watches))
   add('mill', 1)
   if (!farm) add('house', Math.min(settings.houseCount - 1, village || scale === 'town' ? 1 : 3))
-  return { level: populateLots({ ...level, guards }, occupied, choices, tier), occupied }
+  return { level: populateLots({ ...level, guards }, occupied, choices, tier, site), occupied }
 }
 
 export function openingLevel(seed: number, { race, biome, bearings }: LevelSetting): Level {

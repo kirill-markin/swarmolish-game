@@ -95,6 +95,7 @@ const campaignStore = await openCampaign(seed).catch(error => {
   console.error('Cannot open campaign progress.', { error })
   showSaveError(error instanceof UnsupportedCampaignSave
     ? error.message : 'Campaign saves are unavailable. This session’s progress will be lost on reload.')
+  document.querySelector<HTMLButtonElement>('#reload-campaign')!.hidden = false
 })
 if (campaignStore?.status === 'invalid') {
   console.error('Cannot read campaign progress.', { error: campaignStore.error })

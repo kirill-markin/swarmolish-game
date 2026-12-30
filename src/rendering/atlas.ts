@@ -13,7 +13,7 @@ import type { Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
 
 const cacheMargin = 48
-const ridgeTileSize = atlasTileSize * districtStep
+const districtTileSize = atlasTileSize * districtStep
 const retryDelays = [1000, 4000]
 
 type Sketch = { bitmap: ImageBitmap, step: number, x: number, y: number }
@@ -155,8 +155,9 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   }
 
   let depthSize = primarySize
-  let ridgesReady = false
-  let depth = terrainDepth(cache, depthSize)
+  let terrainReady = false
+  let visibleDepth = false
+  let depth: ReturnType<typeof terrainDepth> = () => undefined
   const changed = new Set<number>()
 
   // Only the highlights animate. Keep the terrain bitmaps immutable.
@@ -212,16 +213,15 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   function refreshDepth(added: Tile | undefined) {
     const visibleSize = [...scales].find(([, scale]) => scale.classList.contains('ready'))?.[0]
     const size = visibleSize ?? Math.max(primarySize, atlasTileSize)
-    const ready = visibleSize !== undefined && size >= atlasTileSize && size <= ridgeTileSize && coversScreen(screen, size, cache, complete)
-    const coverageChanged = ready !== ridgesReady
-    ridgesReady = ready
-    if (depthSize !== size) {
+    const shown = visibleSize !== undefined
+    if (depthSize !== size || visibleDepth !== shown) {
+      visibleDepth = shown
       layer.classList.toggle('fine', size < atlasTileSize)
       depthSize = size
       syncGlints()
       for (const id of districts.keys()) changed.add(id)
-    } else if (!coverageChanged && !changed.size && added?.size !== size) return
-    depth = terrainDepth(cache, size)
+    } else if (!changed.size && added?.size !== size) return
+    depth = visibleDepth ? terrainDepth(cache, size) : () => undefined
     for (const id of changed) {
       const district = districts.get(id)
       if (district) onDistrict(district)
@@ -252,7 +252,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
 
   // Paint and occlusion must switch together, including while requests are throttled.
   function complete(entry: CachedTile) {
-    return entry.canvas.isConnected && !entry.retry
+    // A missing ridge sheet still leaves a painted mountain and matching depth.
+    return entry.canvas.isConnected && (!entry.retry || entry.tile.size >= atlasTileSize)
   }
 
   function updateScreen(view: AtlasView, width: number, height: number) {
@@ -271,8 +272,14 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
 
   function reveal(size: number) {
     const scale = scales.get(size)!
-    if (scale.classList.contains('ready')) return
-    scale.classList.add('ready')
+    const shown = scale.classList.contains('ready')
+    if (!shown) scale.classList.add('ready')
+    // Replace the opening field and its trees together, without flashing the coarser layer below.
+    if (!terrainReady && size <= districtTileSize && size === Math.max(primarySize, atlasTileSize)) {
+      terrainReady = true
+      for (const animation of scale.getAnimations()) animation.finish()
+    }
+    if (shown) return
     for (const { tile, canvas, art } of cache.values()) {
       if (tile.size === size && canvas.isConnected) showDistricts(art)
     }
@@ -400,7 +407,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     const backup = tileRange(view, width, height, level < 0 ? 0 : level + 2)
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
     if (next === key && latest) {
-      if (primarySize <= ridgeTileSize && (depthSize !== primarySize || !scales.get(primarySize)!.classList.contains('ready'))) {
+      if (primarySize <= districtTileSize && (depthSize !== primarySize || !scales.get(primarySize)!.classList.contains('ready'))) {
         showScale(primarySize)
         refreshDepth(undefined)
       }
@@ -408,6 +415,9 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     }
 
     key = next
+    if (visible && !atlasOverlaps(visible, screen)) {
+      for (const scale of scales.values()) scale.classList.remove('ready')
+    }
     primarySize = primary.size
     visible = {
       left: primary.left * primary.size, top: primary.top * primary.size,
@@ -416,12 +426,12 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     const detail = tilesFor(primary, view)
     const coarse = tileStep(primary.size) < overviewStep ? tilesFor(backup, view) : []
     const onScreen = (tile: Tile) => atlasOverlaps(tileBounds(tile), screen)
-    const center = detail.filter(onScreen)
-    wanted = [...center.slice(0, 1), ...coarse.filter(onScreen), ...center.slice(1),
+    const ordered = scales.get(primarySize)!.classList.contains('ready') ? [detail, coarse] : [coarse, detail]
+    wanted = [...ordered.flatMap(tiles => tiles.filter(onScreen)),
       ...detail.filter(tile => !onScreen(tile)), ...coarse.filter(tile => !onScreen(tile))]
     wantedKeys = new Set(wanted.map(tileKey))
     for (const [worker, tile] of workers) {
-      if (tile && tile.size <= ridgeTileSize && !wantedKeys.has(tileKey(tile))) worker.postMessage('cancel')
+      if (tile && tile.size <= districtTileSize && !wantedKeys.has(tileKey(tile))) worker.postMessage('cancel')
     }
     for (const [id, { result }] of waiting) {
       if (wantedKeys.has(id)) continue
@@ -457,10 +467,10 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     request,
     districts,
     get depth() { return depth },
-    get ridgesReady() { return ridgesReady },
+    get terrainReady() { return terrainReady },
     get density() { return 1 / Math.min(districtStep, tileStep(depthSize)) },
-    approachDepth(x: number, y: number, frame: View, district?: Pick<View, 'cx' | 'cy'>) {
-      return approachDepth(cache, depthSize, x, y, frame, district)
+    approachDepth(x: number, y: number, frame: View) {
+      return visibleDepth ? approachDepth(cache, depthSize, x, y, frame) : []
     },
     pause() {
       paused = true

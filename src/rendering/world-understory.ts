@@ -2,6 +2,7 @@ import baked from '../generated/grove-shadows.json' with { type: 'json' }
 import type { TerrainShadows } from './grove-shadows.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { paint, type Grain } from './contour.ts'
+import { districtStep } from './atlas-tiles.ts'
 import type { treeFrame } from './landscape.ts'
 
 export const treeShadows: Record<string, number[]> = baked
@@ -57,12 +58,17 @@ export function paintDetails(image: ImageData, cover: Uint8Array, left: number, 
       const material = cover[Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))]
       const roadside = material & verge
       const ground = material & ~verge
-      if (!ground || step > 1 && s % 3) continue
+      if (!ground || step > 1 && s % (step === districtStep ? 9 : 3)) continue
       const density = noise((left + x * step) / 52, (top + y * step) / 34)
       if (ground === 2 || ground === 3 || roadside && s % 3 === 1) {
         if (!roadside && (density < .17 || (s >>> 15) % 4)) continue
         const dark = ground === 2 ? 0x6a3640 : 0x746044
         const lit = ground === 2 ? 0xb1624c : 0xc3a574
+        if (step === districtStep) {
+          dot(x, y, dark)
+          dot(x - 1, y - 1, lit)
+          continue
+        }
         const count = 1 + (s >>> 6) % 3
         for (let j = 0; j < count; j++) {
           const a = x + ((s >>> (16 + j * 3)) & 7) - 4, b = y + ((s >>> (10 + j * 2)) & 3)
@@ -74,6 +80,11 @@ export function paintDetails(image: ImageData, cover: Uint8Array, left: number, 
         }
       } else {
         if (!roadside && (density < .03 || s % 3 === 1)) continue
+        if (step === districtStep) {
+          dot(x, y, 0x629136)
+          dot(x, y - 1, s % 13 === 0 ? 0xfff4cd : 0xbadb62)
+          continue
+        }
         for (let i = -1; i <= 1; i++) {
           const a = x + i * (2 + (s >>> 9) % 3), b = y + ((s >>> (16 + 2 * i)) & 3)
           dot(a, b + 1, 0x629136)

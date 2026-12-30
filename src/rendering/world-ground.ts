@@ -100,7 +100,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     const rgba = image.data
     const fine = step <= fineTerrainStep
     const regional = step <= 64
-    const cover = fine ? new Uint8Array(width * height) : undefined
+    const cover = step <= districtStep ? new Uint8Array(width * height) : undefined
     const network = districtRoads(world, districts, left, top, width * step, height * step,
       battleRoads, routes ?? nearby?.map(d => d.network))
     const refine = spacing < 1 ? {
@@ -155,7 +155,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           if (scorched > .64) {
             material = surface.ash
             const cinder = (patch < -.17 ? sootShade : ashShade)(light - 1.88 - grove * 1.2)
-            color = fine && !refine && heat > .74 ? fissure(x, py, noise, cinder) : cinder
+            color = cover && !refine && heat > .74 ? fissure(x, py, noise, cinder) : cinder
             detail = 2
           } else if (scorched > .43) {
             material = surface.loam

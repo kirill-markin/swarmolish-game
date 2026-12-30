@@ -24,7 +24,7 @@ import { obstruction } from './terrain.ts'
 import { bindBrush, brushAction, type BrushCommand, type BrushPreview } from './input/brush.ts'
 import { bindBattleAudio } from './battle-audio.ts'
 import { groundCenter, obstacleRow } from './rendering/landscape-layout.ts'
-import { holdGround, prepareGround } from './rendering/grounds.ts'
+import { holdGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
@@ -739,10 +739,9 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
 }
 
 async function prepareBattle(next: Level, faction: Race, calm: Calm): Promise<void> {
-  const ground = prepareGround(next).catch(warnInAdvance)
   const art = battleArt(next, faction, rewards, calm)
   try {
-    await Promise.all([art, needsDefenses(next) && startSimulation().prepareDefenses(), ground])
+    await Promise.all([art, needsDefenses(next) && startSimulation().prepareDefenses()])
   } catch (reason) {
     // This pass has one calm-frame continuation. Finish pending art before the next step can use it.
     await Promise.allSettled([art])

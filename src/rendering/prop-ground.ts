@@ -38,9 +38,9 @@ export function paintPropGround(layer: () => OffscreenCanvasRenderingContext2D, 
         }
         ctx.fillStyle = shadowInk + '3b'
         ctx.fill()
-        oval(x + dx, y + dy, Math.ceil(r * .75), Math.ceil(r * .35), shadowInk + '44')
-      } else oval(x + dx, y + dy, r, Math.ceil(r * .48), shadowInk + '55')
-      oval(x, y, Math.ceil(r * .8), Math.ceil(r * .38), shadowInk + '66')
+        oval(x + dx, y + dy, Math.ceil(r * .75), Math.ceil(r * .75 * projection), shadowInk + '44')
+      } else oval(x + dx, y + dy, r, Math.ceil(r * projection), shadowInk + '55')
+      oval(x, y, Math.ceil(r * .8), Math.ceil(r * .8 * projection), shadowInk + '66')
     }
   }
 }

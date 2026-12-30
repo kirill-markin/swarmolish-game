@@ -28,7 +28,10 @@ async function capture(root: URL) {
   const { unitCatalogs }: typeof import('../src/content/units.ts') = await import(local('src/content/units.ts').href)
   const { unitViews, unitFrame, unitFrames, sheetHeight, shadowHeight, shadowTop, closeScale }: typeof import('../src/rendering/unit-sheet.ts') =
     await import(local('src/rendering/unit-sheet.ts').href)
-  const { stepMs }: typeof import('../src/world-core.ts') = await import(local('src/world-core.ts').href)
+  const { stepMs, projection }: typeof import('../src/world-core.ts') = await import(local('src/world-core.ts').href)
+  const { unitTransforms, shadowTransform }: typeof import('../src/rendering/unit-effects.ts') =
+    await import(local('src/rendering/unit-effects.ts').href)
+  const { castX, castY }: typeof import('../src/rendering/lighting.ts') = await import(local('src/rendering/lighting.ts').href)
   const result = []
   for (const { race, order } of Object.values(unitCatalogs)) {
     for (const { art, name, body, movement, runPhasePerUnit } of order) {
@@ -43,7 +46,7 @@ async function capture(root: URL) {
       if (unitViews !== 8 || !Number.isInteger(scale) || height !== (sheetHeight ? sheetHeight(art) : h * unitFrames) * scale) {
         throw new Error(`Rebuild sprites or check the sheet layout for ${file}`)
       }
-      const mask = sheetHeight && movement.kind !== 'flight' ? {
+      const mask = sheetHeight !== undefined && movement.kind !== 'flight' ? {
         rows: shadowHeight(art), top: shadowTop(art),
         src: (await sheet.clone().extract({ left: 0, top: unitFrames * h * scale, width, height: 4 * shadowHeight(art) * scale })
           .webp({ lossless: true }).toBuffer()).toString('base64'),
@@ -51,9 +54,10 @@ async function capture(root: URL) {
       const strip = await sheet.extract({ left: 0, top: 0, width, height: 4 * h * scale }).webp({ lossless: true }).toBuffer()
       // The first directional build advanced one phase unit per world unit, without a cap.
       const legacy = runPhasePerUnit === undefined
+      const altitude = movement.kind === 'flight' ? movement.altitude : 0
       result.push({
-        race, art, name, w, h, feet, scale, stepMs, mask, speed: body.speed,
-        altitude: movement.kind === 'flight' ? movement.altitude : 0,
+        race, art, name, w, h, feet, scale, stepMs, projection, mask, speed: body.speed,
+        altitude, cast: [castX(altitude), castY(altitude)], transform: unitTransforms[shadowTransform],
         phasePerUnit: legacy ? 1 : runPhasePerUnit, limit: legacy ? null : 1,
         src: strip.toString('base64'),
       })

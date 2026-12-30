@@ -83,14 +83,15 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     }
   }
 
-  for (const [radius, limit] of [[43, large], [30, large + medium], [25, 255]]) {
+  const compact = city && scale === 'citadel' && Math.min(city.columns, city.rows) < 21
+  for (const [radius, limit] of [[43, large], [30, large + medium], [compact ? 22 : 25, 255]]) {
     for (const extra of city?.ward ? [0, 9, 20, 42, 60] : [0, 20, 42, 60]) {
       for (const { s, street, sign } of sides) {
         if (lots.length >= limit) break
         const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y
         const length = Math.hypot(dx, dy)
         // Eight intervals fit two adjacent houses with their 14-unit gap.
-        const steps = rows ? length / 8.1 : Math.ceil(length / 9)
+        const steps = rows ? length / (radius === 22 ? 7.3 : 8.1) : Math.ceil(length / 9)
         for (let i = 0; i <= steps && lots.length < limit; i++) {
           const frontage = { x: s.a.x + dx * i / steps, y: s.a.y + dy * i / steps }
           const offset = sign * (radius + s.radius + 4 + extra + (rows ? 0 : roll(5))) / length
@@ -111,7 +112,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     }
   }
   // Infill the narrow strips between successive walls with small civilian plots.
-  if (city?.ward) {
+  if (city?.ward || compact) {
     for (const { s, street, sign } of sides) {
       const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y
       const length = Math.hypot(dx, dy)

@@ -1,5 +1,5 @@
 import { fortPoint, fortGeometry, fortRadius, protectedGround, worldPoint } from '../fort.ts'
-import { cityGeometry, cityZones, districtAt, north, south, core, outside as openCountry, insideCity } from '../city-wall.ts'
+import { perimeterGeometry, cityZones, districtAt, north, south, core, outside as openCountry, insideCity } from '../city-wall.ts'
 import { resolveDamage } from '../content/matchups.ts'
 import type { Power } from '../content/units.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -81,6 +81,7 @@ function createSiege(
   const { sections, blocked, clearPath, solid, targets } = barriers
   const center = cityWall?.center ?? level.buildings[fort!.keep]
   const cell = 6
+  const cityGeometry = perimeterGeometry(cityWall)
   const extent = cityWall ? (cityWall.columns + cityWall.rows) * cityGeometry.span / 3 : 120
   const half = Math.ceil((extent + 72) / cell)
   const width = 2 * half + 1

@@ -1,3 +1,4 @@
+import { projection } from '../world-core.ts'
 import type { SiteRecipe } from '../content/building-art.ts'
 import { fortProfiles, originalFortProfile } from '../fort.ts'
 import { arrowSize, arrowY } from './archer.ts'
@@ -53,7 +54,7 @@ export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
 
   function column(brush: ReturnType<typeof pixels>, x: number, y: number, radius: number, height: number) {
     for (let h = 0; h <= height; h += 2) {
-      brush.oval(x + castX(h), y + castY(h), radius, Math.round(radius * .52), shadowInk)
+      brush.oval(x + castX(h), y + castY(h), radius, Math.round(radius * projection), shadowInk)
     }
   }
 
@@ -63,27 +64,27 @@ export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
       column(brush, x, y, r, 46)
       for (let h = 46; h <= 76; h += 2) {
         const size = Math.round(r * (78 - h) / 30)
-        brush.oval(x + castX(h), y + castY(h), size, Math.round(size / 2), shadowInk)
+        brush.oval(x + castX(h), y + castY(h), size, Math.round(size * projection), shadowInk)
       }
     }
   })
   stamp(shade.keep, .29, ({ oval }) => {
-    oval(0, 1, 53, 26, shadowInk)
-    oval(-47, 6, 19, 11, shadowInk)
-    oval(29, 18, 19, 11, shadowInk)
-    oval(49, -16, 16, 9, shadowInk)
+    oval(0, 1, 53, 27, shadowInk)
+    oval(-47, 6, 19, 10, shadowInk)
+    oval(29, 18, 19, 10, shadowInk)
+    oval(49, -16, 16, 8, shadowInk)
   })
   stamp(shade.tower, .35, brush => {
     column(brush, 0, 0, 20, 42)
-    brush.oval(castX(42), castY(42), 25, 14, shadowInk)
+    brush.oval(castX(42), castY(42), 25, 13, shadowInk)
     column(brush, 0, 0, 16, 60)
   })
-  stamp(shade.tower, .29, ({ oval }) => oval(1, 1, 23, 13, shadowInk))
+  stamp(shade.tower, .29, ({ oval }) => oval(1, 1, 23, 12, shadowInk))
   for (const shape of [shade.outpost, shade.hall]) {
     const radius = shape === shade.hall ? 42 : 27
     function footprint(brush: ReturnType<typeof pixels>, x: number, y: number) {
-      for (let j = -radius / 2; j < radius / 2; j++) {
-        const half = radius - Math.abs(j) * 2
+      for (let j = -Math.floor(radius * projection); j <= radius * projection; j++) {
+        const half = radius - Math.abs(j) / projection
         brush.box(x - half, y + j, half * 2 + 1, 1, shadowInk)
       }
     }

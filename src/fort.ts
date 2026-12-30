@@ -3,16 +3,27 @@ import type { MaterialId } from './content/materials.ts'
 import { radius } from './world-core.ts'
 import type { Level, Point } from './world.ts'
 
-const wallSpan = 36
+const wallSpan: number = 36
 const fortExtent = 2.5 * wallSpan
+export const diagonalStep = 24
+const scaleX = wallSpan / (2 * diagonalStep)
+
+function diagonalProfile(stepY: number) {
+  const scaleY = wallSpan / (2 * stepY)
+  return Object.freeze({
+    diagonal: true as const, span: wallSpan, extent: fortExtent, thickness: 10, innerBank: 96, outerBank: 120,
+    stepY, scaleX, scaleY, radiusScale: Math.hypot(scaleX, scaleY),
+  })
+}
 // Keep each published profile immutable. New generation selects a new profile.
 export const fortProfiles = Object.freeze({
   1: Object.freeze({ diagonal: false, span: wallSpan, extent: fortExtent, thickness: 10, innerBank: fortExtent + 6, outerBank: fortExtent + 30 }),
-  2: Object.freeze({ diagonal: true, span: wallSpan, extent: fortExtent, thickness: 10, innerBank: 96, outerBank: 120 }),
+  2: diagonalProfile(18),
+  3: diagonalProfile(diagonalStep),
 })
 export type FortProfile = keyof typeof fortProfiles
 export const originalFortProfile = 1
-export const currentFortProfile: FortProfile = 2
+export const currentFortProfile = 3
 export const { span, extent, thickness, outerBank } = fortProfiles[currentFortProfile]
 
 export function fortGeometry(fort: Fort | undefined) {
@@ -38,6 +49,7 @@ export type InnerWard = Readonly<{
 }>
 
 export type CityWall = Readonly<{
+  profile?: 3
   cuts?: readonly number[] // Clockwise corner trims from north. Negative east/west values add an inward dogleg.
   ward?: InnerWard
   cliff?: true
@@ -59,19 +71,18 @@ type Geometry = ReturnType<typeof fortGeometry>
 // snapshots so projectiles, targeting, rendering and old checkpoints agree.
 export function fortPoint(center: Point, x: number, y: number, geometry: Geometry): Point {
   if (!geometry.diagonal) return { x, y }
-  const u = (x - center.x) * .75, v = y - center.y
+  const u = (x - center.x) * geometry.scaleX, v = (y - center.y) * geometry.scaleY
   return { x: center.x + v + u, y: center.y + v - u }
 }
 
 export function worldPoint(center: Point, x: number, y: number, geometry: Geometry): Point {
   if (!geometry.diagonal) return { x, y }
   const u = x - center.x, v = y - center.y
-  return { x: center.x + (u - v) * 2 / 3, y: center.y + (u + v) / 2 }
+  return { x: center.x + (u - v) / (2 * geometry.scaleX), y: center.y + (u + v) / (2 * geometry.scaleY) }
 }
 
-// A world-space circle projects to 1.25 radii on either fort axis.
 export function fortRadius(geometry: Geometry, size: number) {
-  return geometry.diagonal ? size * 1.25 : size
+  return geometry.diagonal ? size * geometry.radiusScale : size
 }
 
 export type Moat = Readonly<{
@@ -162,8 +173,8 @@ export function enclose(center: Point, keep: number, gateOffset: number, maxHp: 
 }
 
 export function wallTargetPoint(wall: Wall, x: number, y: number, geometry: Geometry) {
-  const dx = geometry.diagonal ? (wall.vertical ? -2 : 2) / 3 : Number(!wall.vertical)
-  const dy = geometry.diagonal ? .5 : Number(wall.vertical)
+  const dx = geometry.diagonal ? (wall.vertical ? -diagonalStep : diagonalStep) / geometry.span : Number(!wall.vertical)
+  const dy = geometry.diagonal ? geometry.stepY / geometry.span : Number(wall.vertical)
   const along = ((x - wall.x) * dx + (y - wall.y) * dy) / (dx * dx + dy * dy)
   const t = Math.max(-geometry.span / 2, Math.min(geometry.span / 2, along))
   return { x: wall.x + t * dx, y: wall.y + t * dy }

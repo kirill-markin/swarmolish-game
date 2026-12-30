@@ -1,3 +1,4 @@
+import { projection } from '../src/world-core.ts'
 import { fallenFrame, lyingFrame, poseHeight, seatedFrame, shadowHeight, shadowTop, unitFrame, unitFrames, unitViews, type FieldArt } from '../src/rendering/unit-sheet.ts'
 import { shadowInk } from '../src/rendering/lighting.ts'
 import { pixels } from '../src/rendering/pixels.ts'
@@ -25,18 +26,18 @@ export function paintUnitShadows(page: OffscreenCanvas, art: FieldArt, scale: nu
           break
         }
       }
-      const ground = Math.max(...bottoms) - feet
+      const ground = Math.min(0, Math.max(...bottoms) - feet)
       const floor = top + ground
       if (low) {
         // Follow the underside of the reclining body, including equipment on the ground.
         const reach = Math.ceil(size * .05)
         for (let i = 0; i <= reach; i++) {
-          mask.ctx.drawImage(page, left, start, w, h, i, top - feet + Math.round(i * .6), w, h)
+          mask.ctx.drawImage(page, left, start, w, h, i, top - feet + Math.round(i * projection), w, h)
         }
       } else {
         mask.ctx.save()
         mask.ctx.translate(w / 2, floor)
-        mask.ctx.transform(.9, 0, -.27, -.165, 0, 0)
+        mask.ctx.transform(.9, 0, -.27, -.27 * projection, 0, 0)
         mask.ctx.drawImage(page, left, start, w, h, -w / 2, -feet - ground, w, h)
         mask.ctx.restore()
         // Keep a stepped core between the feet. Join each supporting edge to it

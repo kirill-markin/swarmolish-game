@@ -3,16 +3,16 @@ import test from 'node:test'
 import { registerHooks } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
 import { armyFor, plans } from '../src/progression.ts'
-import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/landscape.ts'
+import { basaltRow, canopyWidth, landscapeHeight, paintLandmarks, pineRow } from '../src/rendering/landscape.ts'
 import { propRadius } from '../src/generation/neighborhood.ts'
 import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
 import { grain } from '../src/rendering/contour.ts'
-import { pixels } from '../src/rendering/pixels.ts'
+import { brushes, pixels } from '../src/rendering/pixels.ts'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
-import { groundCenter } from '../src/rendering/landscape-layout.ts'
+import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, neighbors, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { districtBounds } from '../src/generation/settlement-size.ts'
 import { settlementEdge, settlementPlan } from '../src/generation/settlement-plan.ts'
@@ -45,6 +45,41 @@ import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 
 const plan = planWorld(417)
 const world = materializeWorld(plan)
+
+test('a square on the ground projects to a 2:1 diamond across detail levels and district views', () => {
+  const origin = { x: 120, y: -240 }
+  for (const zoom of [.224, 1, 2.8, 5]) {
+    const camera = { ...origin, y: -120, zoom }
+    for (const sign of [-1, 1]) {
+      const corner = { x: origin.x + 24, y: origin.y + sign * 24 }
+      const screen = districtView(corner, camera, 1200, 800)
+      assert.ok(Math.abs(screen.cx - screen.w / 2 - 24) < 1e-10)
+      assert.ok(Math.abs(screen.cy - screen.h / 2 - sign * 12) < 1e-10)
+      const view = battleView(corner, screen, 1200)
+      assert.ok(Math.hypot(view.x - camera.x, view.y - camera.y, view.zoom - zoom) < 1e-10)
+    }
+  }
+})
+
+test('tree roots and volcanic footholds stay rounded inside their atlas cells', () => {
+  const ctx = new Canvas(canopyWidth, landscapeHeight).getContext('2d')
+  paintLandmarks(brushes(ctx), 0)
+  for (const row of [0, treeTile.height, pineRow, basaltRow, ridgeHeight]) {
+    const mature = row === ridgeHeight
+    const { width, height, top } = mature ? canopyTile : treeTile
+    for (let x = 0; x < (mature ? canopyWidth : ridgeX); x += width) {
+      const { data } = ctx.getImageData(x, row, width, height)
+      const span = y => {
+        let count = 0
+        for (let i = 0; i < width; i++) if (data[4 * (y * width + i) + 3]) count++
+        return count
+      }
+      assert.equal(span(0), 0)
+      const bottom = span(top + 1) ? top + 1 : top
+      assert.ok(span(bottom) > 0 && span(bottom) < Math.max(span(bottom - 1), span(bottom - 2)))
+    }
+  }
+})
 
 test('drawing scale fits neighboring towns and keeps battles active just beyond the viewport', () => {
   const zoom = .224
@@ -608,12 +643,12 @@ test('bridge towns connect occupied banks and cliff walls end in solid rock afte
         assert.equal(obstruction(saved, x - site.x, y - site.y, 9), undefined)
       }
     } else {
-      assert.equal(arena.version, 5)
+      assert.equal(arena.version, 6)
       const sections = citySections(saved.cityWall)
       assert.ok(sections.some(w => w.gate))
-      assert.ok(sections.every(w => w.y > -144))
+      assert.ok(sections.every(w => w.y > -192))
       assert.ok(protectedBrush(saved, undefined, 0, 0, 4))
-      for (let x = -144; x <= 144; x += 3) assert.equal(obstruction(saved, x, -144, 3), ground.mountain)
+      for (let x = -144; x <= 144; x += 3) assert.equal(obstruction(saved, x, -192, 3), ground.mountain)
       const cells = saved.terrain.cells.map(c => c === ground.mountain ? ground.grass : c)
       const broken = { ...saved, terrain: { ...saved.terrain, cells } }
       assert.throws(() => restoreBattleArena(recordBattleArena(campaign, broken)), /unprotected cliff/)
@@ -625,7 +660,7 @@ test('a split citadel keeps its irregular perimeter and protects each district u
   const site = world.sites.find(s => s.id === 367152)
   const campaign = { seed: world.seed, layout: 3, battle: site }
   const arena = recordBattleArena(campaign, worldDistrict(world, site))
-  assert.equal(arena.version, 4)
+  assert.equal(arena.version, 6)
   const level = restoreBattleArena(arena)
   assert.deepEqual(recordBattleArena(campaign, level), arena)
   const { cityWall: city, fort } = level
@@ -636,7 +671,7 @@ test('a split citadel keeps its irregular perimeter and protects each district u
   for (const [i, w] of outer.entries()) {
     const next = outer[(i + 1) % outer.length]
     const dx = w.straight ? w.vertical ? 0 : 18 : 12
-    const dy = w.straight ? w.vertical ? 18 : 0 : w.vertical ? -9 : 9
+    const dy = w.straight ? w.vertical ? 24 : 0 : w.vertical ? -12 : 12
     // Each end touches the following span, including both turns of the indentation.
     assert.ok([-1, 1].some(sign => crossesCityWall([next], w, {
       x: w.x + sign * dx, y: w.y + sign * dy,
@@ -1135,7 +1170,9 @@ for (const site of [plan.capital, plan.roads[0].b]) {
           }
         }
         const y = Math.round(48 * projection)
-        const atlas = tile(edge - 48, y - 48, 96, 1).canvas.getContext('2d')
+        // Compare ground under the crowns. The battle draws its trees in a separate pass.
+        const groundOnly = paintWorldAtlas({ ...atlasPlan(plan), recorded }, ctx.createImageData(canopyWidth, landscapeHeight))
+        const atlas = groundOnly.tile(edge - 48, y - 48, 96, 1).canvas.getContext('2d')
         const strip = (ctx, x, y) => ctx.getImageData(x - 36, y, 72, 1).data
         const painted = strip(ctx, cx + edge - site.x, cy + y - Math.round(site.y * projection))
         assert.deepEqual(painted, strip(atlas, 48 + worldTileApron, 48 + worldTileApron))
@@ -1279,7 +1316,7 @@ test('a neighboring battle and open country respect a captured moat and its brid
 
 test('mixed garrisons hold both gate flanks and patrol the same streets through an alarm after reload', () => {
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
-  for (const [id, race] of [[175876, 'humans'], [104312, 'demons']]) {
+  for (const [id, race] of [[175876, 'humans'], [283484, 'demons']]) {
     const site = world.sites.find(s => s.id === id)
     const campaign = { seed: world.seed, layout: 3, battle: site }
     const original = worldDistrict(world, site)
@@ -1402,7 +1439,8 @@ function checkRecruitWaves(level, point, waves) {
 }
 
 test('medics and large recruits clear every producer exit through the third wave', () => {
-  const level = worldDistrict(world, world.sites.find(s => s.id === 367152))
+  const candidate = materializeWorld(planWorld(0))
+  const level = worldDistrict(candidate, candidate.sites.find(s => s.id === 360316))
   const sites = [...level.buildings, ...level.towers]
   const point = level.terrain.trail.find(p => cityClearance(level.cityWall, p.x, p.y) < -25
     && sites.some(t => Math.hypot(p.x - t.x, p.y - t.y) < 90))
@@ -1585,7 +1623,7 @@ test('the same gate approach replaces the regional center on both sides of drawi
           worldTileApron + Math.round((432 + dy) / step), 1, 1).data
         return r << 16 | g << 8 | b
       }
-      for (const [x, y] of [[120, -224], [160, -248], [184, -304], [200, -360]]) assert.ok(paving.includes(color(x, y)))
+      for (const [x, y] of [[112, -176], [168, -208], [196, -240], [220, -272]]) assert.ok(paving.includes(color(x, y)))
       assert.ok(!paving.includes(color(0, 0)))
     }
   } finally {
@@ -1599,14 +1637,15 @@ test('gate lamp marks use the inspection grid and match across shifted crops', (
   try {
     const { tile } = atlasPainter()
     const site = plan.sites.find(s => s.id === 175876)
-    const x = site.x + 136, y = Math.round(site.y * projection) - 252
+    const lamp = worldDistrict(world, site).terrain.world.props.flatMap(b => b.props).find(p => p.kind === 'lamp')
+    const x = site.x + lamp.x, y = Math.round(site.y * projection) + Math.round(lamp.y * projection) + 1
     for (const scale of [2, 4]) {
       const sample = offset => tile(x - offset, y - 24, 64 * scale, 1 / scale).canvas.getContext('2d')
         .getImageData(worldTileApron + (offset - 8) * scale, worldTileApron + 24 * scale, 32 * scale, 16 * scale).data
       const pixels = sample(16)
       assert.deepEqual(pixels, sample(32))
       const chip = i => [...pixels.slice(i, i + 3)]
-      const start = 4 * 8 * scale
+      const start = 4 * (8 - propRadius.lamp) * scale
       assert.notDeepEqual(chip(start), [214, 172, 104])
       assert.deepEqual(chip(start + 4 * 32 * scale), [214, 172, 104])
     }
@@ -1767,8 +1806,8 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
   globalThis.Path2D = Path2D
   try {
     const { tile } = atlasPainter()
-    const site = plan.sites.find(s => s.id === 185380)
-    const field = worldDistrict(world, site).terrain.plots.find(p => p.x === 280 && p.y === -55)
+    const site = plan.sites.find(s => s.id === 161832)
+    const field = worldDistrict(world, site).terrain.plots.find(p => p.x === -280 && p.y === -196)
     const x = site.x + field.x, y = Math.round(site.y * projection) + Math.round(field.y * projection)
     const size = atlasTileSize
     const left = Math.floor(x / size) * size, top = Math.floor(y / size) * size

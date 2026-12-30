@@ -1,5 +1,5 @@
 import { materialRecipes, type MaterialRecipe as Material } from '../content/materials.ts'
-import { fortProfiles, originalFortProfile } from '../fort.ts'
+import { diagonalStep, fortProfiles, originalFortProfile } from '../fort.ts'
 import { projection } from '../world.ts'
 import { ring } from './effects.ts'
 
@@ -10,8 +10,9 @@ export const wallY = ring.v + ring.rows * ring.height
 export const gateY = wallY + 2 * wallTile
 export const rubble = 7
 export const wallBase = 4
-export const wallSlope = .75 * projection
-export const sideBase = Math.round(span * projection) / 2
+export const wallSlope = projection
+export const sideBase = Math.round(diagonalStep * projection)
+export const legacySideBase = Math.round(span * projection) / 2
 export const gateHeight = 40 + wallBase
 
 const rampartVariants = {

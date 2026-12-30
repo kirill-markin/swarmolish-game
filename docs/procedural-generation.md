@@ -102,6 +102,8 @@ Debug follows the settlement nearest the center of the camera at any zoom. Enter
 
 **Force win** claims the displayed settlement and awards its normal rewards. **Restart** resets only that unfinished battle and makes it the reload checkpoint. Both controls are disabled for captured settlements. Captures and adjustments to unspent upgrade points are saved.
 
+**Skip all onboardings** turns off all remaining [lessons](game-design.md#battle-guidance) and saves the change. It is disabled when no lessons remain.
+
 Drag the title to move the window. In development, press backtick to toggle it. Set `VITE_DEBUG=false` to start with the window hidden. Production always starts with it hidden.
 
 <details>

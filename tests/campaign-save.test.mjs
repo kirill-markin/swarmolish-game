@@ -3,7 +3,7 @@ import test from 'node:test'
 import { campaignCodec, catalogVersion, createCampaignCodec, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
 import { assign, restoreSlots, saveBindings, shortcutForCode, shortcuts } from '../src/input/hotbar-layout.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
-import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings } from '../src/onboarding.ts'
+import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings } from '../src/onboarding.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
 import { defineUnitCatalogs, unit, unitCatalogs } from '../src/content/units.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
@@ -192,6 +192,8 @@ test('onboarding unlocks controls in order and capture limits attacks until the 
     { step: 'switch', ...openingCamera, upgrade: true, switch: true, attack: true })
   const pan = { ...change, switch: false }
   const unlocked = { confined: false, zoomLimited: false, zoom: true, pan: true, upgrade: true, switch: true, attack: true }
+  const skipped = reopen({ ...opening, ...saveOnboardings(skippedOnboardings) }, campaignCodec).campaign
+  assert.deepEqual(onboardingControls(restoreOnboardings(skipped), 0, 0, [], true), { step: undefined, ...unlocked })
   assert.deepEqual(onboardingControls(pan, 1, 0, recruits, false), { step: 'pan', ...unlocked, zoomLimited: true })
   const zoom = { ...pan, pan: false }
   assert.deepEqual(onboardingControls(zoom, 1, 0, recruits, false), { step: 'zoom', ...unlocked })

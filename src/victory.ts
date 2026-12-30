@@ -144,20 +144,26 @@ export function showTree(
       render()
       tree.querySelector<HTMLButtonElement>(`[data-node="${key}"]`)!.focus({ preventScroll: true })
     }
-    return { inspect, state }
+    return { button, inspect, state }
   }
 
   function drawTree(root: TreeNode) {
     tree.innerHTML = seal(race)
     const active = new Set(['player'])
     const states = new Map<string, string>()
-    let initial: (() => void) | undefined
+    let first: ReturnType<typeof drawNode> | undefined
+    let recruit: typeof first
     for (const route of routes(root)) {
-      const { inspect, state } = drawNode(route)
-      const key = rewardKey(route.node.reward)
-      states.set(key, state)
+      const entry = drawNode(route)
+      const { reward, available } = route.node
+      const key = rewardKey(reward)
+      states.set(key, entry.state)
       if (route.node.rank) active.add(key)
-      if (route.node.available) initial ??= inspect
+      if (!available) continue
+      first ??= entry
+      if (reward.kind === 'unit' && (!recruit || reward.troop === campaignPlans[race].catalog.opening.ranged)) {
+        recruit = entry
+      }
     }
     for (const { at, label, preview } of nodes) {
       if (!preview) continue
@@ -186,8 +192,7 @@ export function showTree(
         ${Array.from({ length: 12 }, (_, i) => `<path transform="rotate(${i * 30})" d="M0 -159l5 8 -5 8 -5 -8Z"/>`).join('')}
       </g>${paths.join('')}
     </svg>`)
-    if (initial) initial()
-    else details.innerHTML = '<b>' + races[race].name + '</b><span>Inspect a unit, spell or upgrade to see its effects.</span>'
+    return { first, recruit }
   }
 
   function render() {
@@ -196,12 +201,15 @@ export function showTree(
     const cost = unspent - army.remaining
     balance.textContent = String(army.remaining)
     training.querySelector('#point-label')!.textContent = army.remaining === 1 ? 'Upgrade point' : 'Upgrade points'
-    drawTree(army.tree)
+    const { first, recruit } = drawTree(army.tree)
     buy.disabled = cost === 0
     const teaching = training.classList.contains('teaching')
     buy.toggleAttribute('data-guide', teaching && !buy.disabled)
-    const recruit = tree.querySelector('.unit .node.available')
-    if (teaching && buy.disabled) (recruit ?? tree.querySelector('.node.available'))?.setAttribute('data-guide', '')
+    const guide = teaching && buy.disabled ? recruit ?? first : undefined
+    guide?.button.setAttribute('data-guide', '')
+    const initial = guide ?? first
+    if (initial) initial.inspect()
+    else details.innerHTML = '<b>' + races[race].name + '</b><span>Inspect a unit, spell or upgrade to see its effects.</span>'
     buy.textContent = cost ? `Buy · ${cost} ${cost === 1 ? 'pt' : 'pts'}` : 'Buy'
     buy.onclick = () => {
       if (!training.open || buy.disabled) return

@@ -13,20 +13,43 @@ import type { ArchitectureFrame } from './architecture.ts'
 
 type Brush = ReturnType<typeof pixels>
 
-function shadowFrame(shape: Shadow, source: OffscreenCanvas, feet: number, contact: Contact, floor: (x: number) => number,
-  paint: (brush: Brush, rows: Int32Array) => void): ArchitectureFrame {
+function shadowFrame(shape: Shadow, rows: Int32Array, feet: number, contact: Contact,
+  supports: (x: number, y: number) => boolean, paint: (brush: Brush) => void): ArchitectureFrame {
   const { u, v, width, height, left, top } = shape
   const brush = pixels(width * scale, height * scale)
   brush.ctx.translate(left * scale, top * scale)
-  const rows = bottomRows(source)
-  paint(brush, rows)
+  paint(brush)
   brush.ctx.resetTransform()
   brush.ctx.globalCompositeOperation = 'source-in'
   brush.box(0, 0, brush.canvas.width, brush.canvas.height, shadowInk + '57')
   brush.ctx.globalCompositeOperation = 'source-over'
-  contactStrip(brush.ctx, rows, left * scale - source.width / 2, (top - feet) * scale, contact,
-    (x, y) => y >= (feet + floor((x - source.width / 2) / scale)) * scale)
+  contactStrip(brush.ctx, rows, left * scale - rows.length / 2, (top - feet) * scale, contact, supports)
   return { u, v, canvas: brush.canvas, translucent: true }
+}
+
+// One column inside each low hanging sign or crossbeam, in projected world pixels.
+const raisedDetailX: Record<Race, Partial<Record<SiteRecipe | 'keep', number>>> = {
+  humans: { barracks: 20, inn: 58, stables: 120, aviary: 75 },
+  demons: { house: 40, mill: 40 },
+}
+
+// A sloping foundation can rise above the ground band. Follow each continuous
+// edge that reaches it, stopping at gaps and vertical jumps to raised details.
+function foundation(rows: Int32Array, feet: number, raisedX: number | undefined) {
+  const ground = (feet - 3) * scale
+  const maxStep = 2 * scale
+  const mask = new Uint8Array(rows.length)
+  for (let x = 0; x < rows.length;) {
+    const start = x
+    let bottom = rows[x++]
+    if (!bottom) continue
+    while (x < rows.length && rows[x] && Math.abs(rows[x] - rows[x - 1]) <= maxStep) {
+      bottom = Math.max(bottom, rows[x++])
+    }
+    if (raisedX !== undefined && start <= raisedX * scale && raisedX * scale < x) continue
+    if (bottom >= ground) mask.fill(1, start, x)
+  }
+  return mask
 }
 
 // Project the silhouette onto the ground, sweeping it along the light to give the roof depth.
@@ -36,7 +59,9 @@ export function buildingShadow(race: Race, kind: SiteRecipe | 'keep', material: 
     thickness: (kind === 'keep' ? 2 : 1.5) * scale,
     ink: kind === 'keep' && race === 'demons' ? ashContactInk : contactInk,
   }
-  return shadowFrame(shape, source, feet, contact, () => -3, ({ ctx }) => {
+  const rows = bottomRows(source)
+  const base = foundation(rows, feet, raisedDetailX[race][kind])
+  return shadowFrame(shape, rows, feet, contact, x => !!base[x], ({ ctx }) => {
     const depth = Math.round(source.width / 12)
     for (let x = 0; x <= depth; x += 2) {
       ctx.setTransform(.96, -.25, -.4, -.2, shape.left * scale + x, shape.top * scale + x * projection)
@@ -58,7 +83,9 @@ export function defenseShadow(shape: Shadow, source: OffscreenCanvas, support: S
   const contact = { thickness: 2 * scale, ink: contactInk }
   const feet = diagonal ? 48 : 40
   const depth = support === 'corner' ? 11 : 7
-  return shadowFrame(shape, source, feet, contact, floor, ({ ctx }, rows) => {
+  const rows = bottomRows(source)
+  const supports = (x: number, y: number) => y >= (feet + floor((x - source.width / 2) / scale)) * scale
+  return shadowFrame(shape, rows, feet, contact, supports, ({ ctx }) => {
     const { width, height } = source
     const { data } = source.getContext('2d')!.getImageData(0, 0, width, height)
     ctx.fillStyle = shadowInk

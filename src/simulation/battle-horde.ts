@@ -1458,7 +1458,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       return
     }
     const haste = active('haste') ? 1.5 : 1
-    if (guardState) defenses!.advanceGuards(level, hp, guardState, settlementSpecs, units, grid, guardActions, tick, count)
+    if (guardState) {
+      const specs = alarm?.wartime ? guardState.mobilized : settlementSpecs
+      defenses!.advanceGuards(level, hp, guardState, specs, units, grid, guardActions, tick, count)
+    }
     battery?.advance(tick, hp, units, hurt)
     archery?.advance(tick, units, hurtByGarrison)
     if (bonuses.fire) {

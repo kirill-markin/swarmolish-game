@@ -1,6 +1,6 @@
 import { mix, type WorldLayout } from '../generation/campaign-base.ts'
 import type { Kingdom } from '../generation/campaign.ts'
-import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
+import { atlasOverlaps, minAtlasZoom, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
 import { LoadError } from '../lazy.ts'
 import { preferences } from '../preferences.ts'
 
@@ -31,10 +31,11 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   const artBySite = new Map<number, DistrictArt>()
   const districts = new Map<number, DistrictArt>()
   const scales = new Map<number, HTMLDivElement>()
-  for (let size = atlasTileSize / 4; tileStep(size) < overviewStep; size *= 2) {
+  for (let size = atlasTileSize / 4; size <= atlasTileSize / minAtlasZoom; size *= 2) {
     const scale = document.createElement('div')
     if (size === atlasTileSize) scale.className = 'native'
-    scale.style.zIndex = String(30 - Math.log2(size / atlasTileSize))
+    const level = Math.log2(size / atlasTileSize)
+    scale.style.zIndex = String(tileStep(size) >= overviewStep ? -level : 30 - level)
     scales.set(size, scale)
     layer.append(scale)
   }
@@ -406,8 +407,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       left: primary.left * primary.size, top: primary.top * primary.size,
       right: (primary.right + 1) * primary.size, bottom: (primary.bottom + 1) * primary.size,
     }
-    const detail = tileStep(primary.size) < overviewStep ? tilesFor(primary, view) : []
-    const coarse = tileStep(backup.size) < overviewStep ? tilesFor(backup, view) : []
+    const detail = tilesFor(primary, view)
+    const coarse = tileStep(primary.size) < overviewStep ? tilesFor(backup, view) : []
     const onScreen = (tile: Tile) => atlasOverlaps(tileBounds(tile), screen)
     const center = detail.filter(onScreen)
     wanted = [...center.slice(0, 1), ...coarse.filter(onScreen), ...center.slice(1),
@@ -426,8 +427,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       present(entry)
     }
     for (const [size, scale] of scales) {
-      if (!detail.length) scale.classList.remove('ready')
-      else if (size === primarySize || !scale.classList.contains('ready')) showScale(size)
+      if (size === primarySize || !scale.classList.contains('ready')) showScale(size)
     }
     refreshDepth(undefined)
     trim()

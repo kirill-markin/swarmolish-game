@@ -1,6 +1,7 @@
+import { paintCivilianBuildings } from './civilian-buildings.ts'
 import { loadImage } from '@napi-rs/canvas'
 import { fileURLToPath } from 'node:url'
-import { siteRecipes } from '../src/content/building-art.ts'
+import { authoredSites } from '../src/content/building-art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import type { UnitCatalog } from '../src/content/units.ts'
 import { portraitSize, figureColumn } from '../src/rendering/portrait-size.ts'
@@ -18,7 +19,7 @@ export async function artwork({ race, order }: UnitCatalog) {
     if (image.width !== width || image.height !== height) throw new RangeError(`Unexpected dimensions for ${path}`)
     return image as unknown as CanvasImageSource
   }
-  const rows = ['keep', ...siteRecipes]
+  const rows = ['keep', ...authoredSites]
   const buildings = await strip('sites', siteFrameWidth * materialRecipes.length, siteHeight * rows.length)
   const site: SitePainter = (recipe, material) => {
     const canvas = new OffscreenCanvas(siteFrameWidth, siteHeight)
@@ -37,6 +38,7 @@ export async function artwork({ race, order }: UnitCatalog) {
   function walls(brush: Brush) {
     paintFortArt(brush, source)
     paintCityArt(brush, race)
+    paintCivilianBuildings(brush, race)
   }
   return { site, walls, portraits }
 }

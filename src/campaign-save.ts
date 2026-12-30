@@ -285,7 +285,7 @@ export async function openCampaign(seed: number) {
       const cached = level === recordedLevel ? recordedArena : undefined
       candidate = cached ? { ...cached, ...progress.battle, layout: progress.layout } : recordBattleArena(progress, level)
       // Only the capital can restore an opening without a stronghold.
-      if (candidate.version === 3 && (!cached || candidate.col !== cached.col || candidate.row !== cached.row)) {
+      if (candidate.version >= 3 && (!cached || candidate.col !== cached.col || candidate.row !== cached.row)) {
         arenas ??= await import('./restore-battle-checkpoint.ts')
         arenas.restoreBattleArena(candidate)
       }

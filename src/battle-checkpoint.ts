@@ -79,12 +79,15 @@ export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, 
   const extended = cityWall !== undefined || terrain.streets !== undefined || (terrain.plots?.length ?? 0) > limits.plots
     || level.width > limits.side || level.height > limits.side || buildings.length > limits.keeps
     || towers.length > limits.towers || guards.length > limits.guards
+  const shaped = cityWall?.cuts || cityWall?.ward
+  const ward = cityWall?.ward
   if (extended) {
     data.push(cityWall ? [
       cityWall.center.x, cityWall.center.y, cityWall.columns, cityWall.rows, cityWall.material,
       cityWall.maxHp, cityWall.gateMaxHp, [...cityWall.gates], [...cityWall.posts], writeGarrison(cityWall.garrison),
+      ...(shaped ? [cityWall.cuts ?? null, ward ? [ward.split, ward.gates, ward.material, ward.maxHp] : null] : []),
     ] : null, terrain.streets?.map(({ a, b, radius, kind, surface }) => [a.x, a.y, b.x, b.y, radius, kind, surface]) ?? null)
   }
-  const version = extended ? arenaVersion : guards.some(({ tuning }) => tuning?.areaRadius === null) ? 2 : 1
+  const version = shaped ? arenaVersion : extended ? 3 : guards.some(({ tuning }) => tuning?.areaRadius === null) ? 2 : 1
   return { version, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: data }
 }

@@ -1,4 +1,4 @@
-import { cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
+import { insideCity, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
 import { crossesWater, fortPoint, fortRadius, moatGeometry, type CityWall, type Fort } from '../fort.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
@@ -10,6 +10,7 @@ export type SettlementLot = Point & {
   street: number
   frontage: Point
   suburb: boolean
+  farmLane?: boolean
 }
 
 export function settlementLots(site: WorldSite, streets: Street[], edge: number, plaza: Point,
@@ -17,6 +18,15 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   const scale = site.footprint.scale
   const rows = !!city && scale !== 'village'
   const lots: SettlementLot[] = []
+  const farmLanes = new Set<number>()
+  if (site.seed % 2 && scale !== 'farm') {
+    // Prefer a quiet dead end over the through road for the mill yard.
+    const ends = new Set(streets.map(s => s.a))
+    for (const [i, s] of streets.entries()) {
+      if (s.kind === 'lane' && !ends.has(s.b) && Math.hypot(s.b.x, s.b.y) > edge * .55
+        && (!city || cityClearance(city, s.b.x, s.b.y) < -40)) farmLanes.add(i)
+    }
+  }
   const sections = city && citySections(city)
   const gates = sections?.filter(section => section.gate)
   const keep = { x: 0, y: 0 }
@@ -36,6 +46,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       if (Math.max(Math.abs(axes.x), Math.abs(axes.y)) < bank + fortRadius(cityGeometry, size + 16)) return false
     }
     if (city) {
+      if (wardClearance(city, p.x, p.y) < size + 8) return false
       const distance = cityClearance(city, p.x, p.y)
       const access = cityClearance(city, front.x, front.y)
       const inside = access > 0
@@ -62,12 +73,12 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
 
   function place(p: Point, radius: number, street: number, frontage: Point) {
     if (available(p, radius, frontage)) {
-      lots.push({ ...p, radius, street, frontage, suburb: !!city && cityClearance(city, p.x, p.y) < 0 })
+      lots.push({ ...p, radius, street, frontage, ...(farmLanes.has(street) && { farmLane: true }), suburb: !!city && cityClearance(city, p.x, p.y) < 0 })
     }
   }
 
   for (const [radius, limit] of [[43, large], [30, large + medium], [25, 255]]) {
-    for (const extra of [0, 20, 42, 60]) {
+    for (const extra of city?.ward ? [0, 9, 20, 42, 60] : [0, 20, 42, 60]) {
       for (const { s, street, sign } of sides) {
         if (lots.length >= limit) break
         const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y
@@ -93,9 +104,31 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       }
     }
   }
+  // Infill the narrow strips between successive walls with small civilian plots.
+  if (city?.ward) {
+    for (const { s, street, sign } of sides) {
+      const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y
+      const length = Math.hypot(dx, dy)
+      for (let d = 0; d < length; d += 6) {
+        const frontage = { x: s.a.x + dx * d / length, y: s.a.y + dy * d / length }
+        if (!insideCity(city, frontage.x, frontage.y, 8)) continue
+        for (const extra of [0, 8, 24]) {
+          const offset = sign * (26 + s.radius + extra) / length
+          place({ x: frontage.x - dy * offset, y: frontage.y + dx * offset }, 22, street, frontage)
+        }
+      }
+    }
+  }
+  const farm = lots.filter(p => p.farmLane && p.radius === 25)
+    .sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))[0]
+  if (farm) {
+    const index = lots.indexOf(farm)
+    lots.splice(index, 1)
+    lots.unshift(farm)
+  }
   if (!city) return lots
   // Keep the large plots for producers. Overflow homes grow along a
   // gate road together instead of scattering all around the outside.
-  return lots.sort((a, b) => b.radius - a.radius || Number(a.suburb) - Number(b.suburb)
+  return lots.sort((a, b) => Number(b === farm) - Number(a === farm) || Math.max(25, b.radius) - Math.max(25, a.radius) || Number(a.suburb) - Number(b.suburb)
     || (a.suburb && a.radius === 25 ? a.street - b.street : 0))
 }

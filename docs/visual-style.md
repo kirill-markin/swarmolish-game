@@ -10,7 +10,7 @@ A player should recognize a building’s job, a unit’s role and a wall opening
 
 - Use roughly two pixels across for each pixel up or down on the ground. Keep posts vertical. Show two faces and a roof, wrap masonry around towers and use ellipses for round bases, rims and openings. Light comes from the upper left.
 - Use the same native pixel size for troops, buildings and interactive props. Group highlights and shadows into clean steps. Reserve dark contours for interactive silhouettes. Keep terrain, grasses and paths quieter.
-- Project walls, gates, bridges and furrows onto the same ground. Round the banks at bends. Put the walkway and guards on the courtyard side of the crenellations. Check both slopes of the [city wall](../src/rendering/city-art.ts) and [keep](../src/fort.ts). Distinguish plain spans from firing posts. Show the road through an open gate, wooden doors between the posts when closed and a low gap through the rubble after a breach.
+- Project walls, gates, bridges and furrows onto the same ground. Round the banks at bends. Put the walkway and guards on the courtyard side of the crenellations. Check both slopes of the [city wall](../src/rendering/city-art.ts) and [keep](../src/fort.ts), including joins with [straight spans](../src/rendering/rampart.ts) at recessed corners. Distinguish plain spans from firing posts. Show the road through an open gate, wooden doors between the posts when closed and a low gap through the rubble after a breach.
 - Keep approach roads clear and let them bend with the land. Group small fields around a windmill, with space for its sails and entrance. Vary row direction and ripeness.
 
 ### Choose the source resolution before drawing

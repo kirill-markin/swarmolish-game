@@ -221,7 +221,7 @@ export type GameSnapshot = Snapshot & {
   wallHp: readonly number[] // Keep sections in fort.walls order.
   wallRevision?: number // Changes on a gate transition, breach or collapse.
   keepGate?: Readonly<{ hp: number, maxHp: number, open: boolean, breached: boolean }>
-  cityWall?: Readonly<{ hp: readonly number[], open: readonly boolean[], breached: boolean }> // citySections order.
+  cityWall?: Readonly<{ hp: readonly number[], open: readonly boolean[], breached: boolean, access?: number }> // citySections order.
   civilians?: readonly CivilianSnapshot[] // Stable local slots of Level.race, absent in the clearing and after capture.
   guards: readonly GuardSnapshot[] // Level order followed by reusable recruit slots, zero HP when vacant.
   heals: readonly Heal[] // Latest pulse. Hospital is the healing source in Level.towers.

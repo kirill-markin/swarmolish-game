@@ -118,8 +118,7 @@ export function outsideRoadBounds(bounds: RoadBounds, piece: RoadPiece): RoadPie
 
 export type RoadCut = { origin: Point, edge: number } | RoadBounds
 
-// Conquest highlights and distant ink use sparse route vertices, without the
-// worker's dense surface samples. Never join the two sides of a removed chord.
+// Never join the two sides of a removed chord.
 export function regionalLines(points: readonly Point[], cuts: readonly RoadCut[]) {
   if (points[0]?.x === 0 && points[0].y === 0) {
     for (const cut of cuts) {

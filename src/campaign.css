@@ -154,7 +154,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   height: 0;
 }
 #lands { position: absolute; isolation: isolate; }
-#lands canvas, #plane > svg { position: absolute; pointer-events: none; }
+#lands canvas { position: absolute; pointer-events: none; }
 #lands .atlas-sketch, #lands .atlas-regional { image-rendering: auto; }
 #lands .atlas-sketch.overview { z-index: 1; }
 #lands > div { position: absolute; opacity: 0; }
@@ -166,17 +166,6 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   #lands.fine > .native { transition: none; }
   #lands.fine > .native canvas { opacity: 1 !important; }
 }
-#plane > svg {
-  width: 1px;
-  height: 1px;
-  overflow: visible;
-  shape-rendering: geometricPrecision;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-#roads[hidden] { display: none; }
-#roads path { vector-effect: non-scaling-stroke; stroke-width: 3px; }
-#roads .crossing { stroke-dasharray: 6 6; }
 .world-buildings { position: absolute; pointer-events: none; }
 #settlements .location {
   position: absolute;

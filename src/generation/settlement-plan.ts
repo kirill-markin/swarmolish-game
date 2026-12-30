@@ -357,13 +357,6 @@ function clearGround(land: Land, streets: Street[], city: CityWall | undefined) 
 
 export { settlementEdge }
 
-export function regionalEdge(world: WorldSurface, site: WorldSite) {
-  if (!site.id) return 0
-  const { scale } = site.footprint
-  const edge = scale === 'town' || scale === 'city' ? layout(site).edge : settlementEdge(districtBounds(site))
-  return edge <= dryReserve ? edge : settlementRoutes(world, site).edge
-}
-
 export function settlementRoutes(world: WorldSurface, site: WorldSite) {
   if (!site.id) throw new RangeError('The opening raid has its own clearing')
   const initial = layout(site)

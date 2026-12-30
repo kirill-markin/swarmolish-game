@@ -4,7 +4,7 @@ import { materialFor } from '../content/materials.ts'
 import { fortMaterial, projection, type BuildingCondition, type Level } from '../world.ts'
 import { cityTile, gatePanel, gateShadows } from './city-art.ts'
 import { fortArt, fortPoses, fortTile, slopeShadows } from './fort-art.ts'
-import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile } from './rampart.ts'
+import { gateHeight, rampartFrames, rubble, sideBase, wallBase, wallTile } from './rampart.ts'
 import { shade, type Shadow } from './shadows.ts'
 
 type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
@@ -40,10 +40,10 @@ export function createDefenses(level: Layout) {
     const fresh = session !== now?.sessionId
     session = now?.sessionId
     bars.length = 0
-    function pose(index: number, hp: number, max: number, x: number, top: number | undefined) {
+    function pose(index: number, hp: number, max: number, x: number, bottom: number | undefined) {
       if (hp > 0) {
         breaches[index] = Infinity
-        if (hp < max && top !== undefined) bars.push(x, top, Math.ceil(24 * hp / max))
+        if (hp < max && bottom !== undefined) bars.push(x, bottom, hp / max)
         return Math.min(2, Math.floor(3 * (1 - hp / max)))
       }
       if (fresh) breaches[index] = -Infinity
@@ -67,7 +67,7 @@ export function createDefenses(level: Layout) {
           const direction = door ? kind - 9 : kind % 2
           const slope = corner ? 0 : direction ? -1 : 1
           const hp = door ? gateLife : wallLife(index)
-          const stage = pose(index, hp, door ? gateMax : fort.maxHp, x, corner ? undefined : y - (door ? 53 : 42))
+          const stage = pose(index, hp, door ? gateMax : fort.maxHp, x, corner ? undefined : y - (door ? 48 : 37))
           if (hp && !corner) {
             cast(x, y, door && gate?.open !== false ? gateShadows[direction] : slopeShadows[direction])
             if (door && gate?.open === false) panel(index, x, y, slope, stage)
@@ -81,14 +81,14 @@ export function createDefenses(level: Layout) {
           const { vertical } = section
           const x = Math.round(cx + section.x), y = Math.round(cy + section.y * projection)
           const hp = wallLife(i)
-          const stage = pose(i, hp, fort.maxHp, x, y - (vertical ? 42 : 33))
+          const stage = pose(i, hp, fort.maxHp, x, y - (vertical ? 37 : 28))
           if (hp) cast(x, y, vertical ? shade.side : shade.wall)
           sprite(i, x - 32, y - 40, rampart.u + wallTile * stage, rampart.wall + Number(vertical) * wallTile,
             wallTile, wallTile, hp ? y + (vertical ? sideBase : wallBase) : undefined)
         }
         const i = fort.walls.length
         const x = Math.round(cx + fort.gate.x), y = Math.round(cy + fort.gate.y * projection)
-        const stage = pose(i, gateLife, gateMax, x, y - 46)
+        const stage = pose(i, gateLife, gateMax, x, y - 41)
         if (gateLife) {
           cast(x, y, shade.gate)
           if (gate?.open === false) {
@@ -108,7 +108,7 @@ export function createDefenses(level: Layout) {
       const open = now ? now.cityWall!.open[index] : !!closed
       const target = keepCount + index
       const visible = !view || view.uncropped || (x + 32 > 0 && x - 32 < view.w && y + 16 > 0 && y - 48 < view.h)
-      const stage = pose(target, hp, maxHp, x, visible ? y - (closed || section.post ? 47 : 36) : undefined)
+      const stage = pose(target, hp, maxHp, x, visible ? y - (closed || section.post ? 42 : 31) : undefined)
       if (!visible) continue
       if (section.straight) {
         const row = rampartFrames(materialFor(section.material).art)
@@ -123,12 +123,8 @@ export function createDefenses(level: Layout) {
     }
   }
 
-  function health(sprite: (x: number, y: number, u: number, v: number, w: number, h: number) => void) {
-    for (let i = 0; i < bars.length; i += 3) {
-      const x = bars[i], top = bars[i + 1]
-      sprite(x - 13, top, 72, gateY, 26, 5)
-      sprite(x - 12, top + 1, 72, gateY + 6, bars[i + 2], 3)
-    }
+  function health(bar: (x: number, bottom: number, fraction: number) => void) {
+    for (let i = 0; i < bars.length; i += 3) bar(bars[i], bars[i + 1], bars[i + 2])
   }
 
   // Four extra corners on diagonal keeps, one panel or bridge overlay at the keep gate.

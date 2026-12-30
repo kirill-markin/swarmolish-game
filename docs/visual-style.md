@@ -39,7 +39,7 @@ Keep transparent 4× originals for each faction in [art/architecture](../art/arc
 
 Leave the Human mill hub at (54, 72) for the rotating sails. Align [smoke offsets](../src/rendering/outposts.ts) with the chimney tops across materials. Check each opening with its gate shut, open and breached. Inspect damage, debris and shadows on grass and ash.
 
-Give [residents](../scripts/resident-art.ts) baskets and a distinct silhouette, with a linen cap for Humans and horns for Demons. Show the difference between sorting goods, walking, running and swinging a repair mallet. A quick step to let a guard pass can happen at peace.
+Give [residents](unit-art.md#residents) baskets and a distinct silhouette, with a linen cap for Humans and horns for Demons. Show the difference between sorting goods, walking, running and swinging a repair mallet. A quick step to let a guard pass can happen at peace.
 
 Avoid the generic AI-generated look. Remove stray pixels, floating props, impossible joins, repeated flourishes and random texture. Let roofs and wall faces rest between details. Check the silhouette in grayscale before relying on faction colors.
 

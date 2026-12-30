@@ -6,7 +6,6 @@ import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
 import { idleScales } from './idle-scales.ts'
 import { checkUnitDensity } from './art-density.ts'
-import { residentArt, residentCell } from './resident-art.ts'
 import { runSteps } from './run-steps.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
@@ -34,6 +33,7 @@ const north = { stand: 4, ready: 8, windup: 21, contact: 9 }
 const northeast = { stand: 3, ready: 4, windup: 19, contact: 5 }
 const views = [east, southeast, south, north, northeast]
 const facing = [0, 1, 2, 1, 0, 4, 3, 4] as const
+const facesWest = (view: number) => view >= 3 && view <= 5
 
 // Passing poses, attack, idle gestures and fall. Both strides use per-unit anchors.
 const sequence = [
@@ -86,7 +86,7 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
       const image = resting ? idle[column] : source
       const size = image.height
       const base = Math.round(size * baseline / cell)
-      const reverse = view >= 3 && view <= 5
+      const reverse = facesWest(view)
       const flip = reverse !== (!resting && (column < 0 || column === southeast.contact))
       const x = (view + .5) * width * scale
       const y = (frame * height + feet) * scale
@@ -167,17 +167,25 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
     const figure = await strip(actions, 112, columns)
     figures.ctx.drawImage(figure, 0, 0, 112, 112, row * 112, 6, 112, 112)
   }
-  const residents = residentArt(race)
-  const { width, height } = residents
-  const { data } = residents.getContext('2d')!.getImageData(0, 0, width, height)
-  const original = sharp(data, { raw: { width, height, channels: 4 } })
+  const residents = sharp(fileURLToPath(new URL(`../art/units/${race}-civilian.png`, import.meta.url)))
+  const residentMeta = await residents.metadata()
+  if (residentMeta.width !== views.length * cell || residentMeta.height !== unitFrames * cell || !residentMeta.hasAlpha) {
+    throw new RangeError(`Invalid ${race} resident sheet. Expected ${views.length} × ${unitFrames} transparent cells of ${cell}px.`)
+  }
   await publish('civilian', async resolution => {
     const size = unitFrame('civilian', 0, 0).width * resolution
+    checkUnitDensity(race, 'civilian', null, cell, size)
     const page = pixels(size * unitViews, sheetHeight('civilian') * resolution)
     for (let frame = 0; frame < unitFrames; frame++) {
-      checkUnitDensity(race, 'civilian', frame < 8 ? null : frame + 1, residentCell, size)
-      const row = original.clone().extract({ left: 0, top: frame * residentCell, width, height: residentCell })
-      page.ctx.drawImage(await strip(row, size, unitViews), 0, frame * size)
+      const row = residents.clone().extract({ left: 0, top: frame * cell, width: views.length * cell, height: cell })
+      const source = await strip(row, size, views.length)
+      for (const [view, column] of facing.entries()) {
+        page.ctx.save()
+        page.ctx.translate((view + .5) * size, frame * size)
+        page.ctx.scale(facesWest(view) ? -1 : 1, 1)
+        page.ctx.drawImage(source, column * size, 0, size, size, -size / 2, 0, size, size)
+        page.ctx.restore()
+      }
     }
     paintUnitShadows(page.canvas, 'civilian', resolution)
     return page.canvas

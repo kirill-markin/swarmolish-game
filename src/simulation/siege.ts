@@ -1,5 +1,5 @@
 import { fortPoint, fortGeometry, fortRadius, protectedGround, worldPoint } from '../fort.ts'
-import { cityGeometry, districtAt, north, south, core, outside as openCountry, insideCity } from '../city-wall.ts'
+import { cityGeometry, cityZones, districtAt, north, south, core, outside as openCountry, insideCity } from '../city-wall.ts'
 import { resolveDamage } from '../content/matchups.ts'
 import type { Power } from '../content/units.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -60,7 +60,8 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
 
   function invalidate(building?: number, breach?: Point) {
     nav.clearLandings()
-    sites.invalidate()
+    if (building === undefined) sites.invalidate(breach, 32)
+    else sites.invalidate(buildings[building], level.sites[building].radius)
     if (building === undefined) siege?.invalidate(breach)
     else siege?.demolish(buildings[building], level.sites[building].radius)
   }
@@ -128,11 +129,15 @@ function createSiege(
     let end = 0
     if (range) {
       if (outsideX ** 2 + outsideY ** 2 <= range.max ** 2) {
-        for (let i = 0; i < next.length; i++) {
-          if (next[i] === -1 && firingPoint(points[i], goal, range)
-            && (!action?.post || withinPost(action.post, action.post.home, points[i].x, points[i].y))) {
-            next[i] = i
-            queue[end++] = i
+        const left = coordinate(dx - range.max), right = coordinate(dx + range.max)
+        const bottom = coordinate(dy + range.max)
+        for (let row = coordinate(dy - range.max); row <= bottom; row++) {
+          for (let i = row * width + left; i <= row * width + right; i++) {
+            if (next[i] === -1 && firingPoint(points[i], goal, range)
+              && (!action?.post || withinPost(action.post, action.post.home, points[i].x, points[i].y))) {
+              next[i] = i
+              queue[end++] = i
+            }
           }
         }
       }
@@ -202,7 +207,7 @@ function createSiege(
     const { width, height, terrain } = level
     const cols = width / tile
     if (!entries.length || (!terrain && (!Number.isInteger(cols) || height % tile))) return () => undefined
-    const { centers, cells } = routeGrid(size)
+    const { centers, cells, passable } = routeGrid(size)
     const step = (from: Point, to: Point) => (!action || actionStep(from, to, goal, action)) && clear(from.x, from.y, to, size)
     const stops = new Map<number, Point>()
     // Keep the exact fine-mesh endpoint, which may sit between terrain tile centers.
@@ -216,7 +221,8 @@ function createSiege(
         }
       }
     }
-    const next = routes(cols, cells, [...stops.keys()], (from, to) => outside(centers[from].x, centers[from].y) && step(centers[from], centers[to]))
+    const next = routes(cols, cells, [...stops.keys()], (from, to) =>
+      outside(centers[from].x, centers[from].y) && (!action || actionStep(centers[from], centers[to], goal, action)) && passable(from, to))
     const field = { next, stops }
     return (x, y) => followRoute({ x, y }, cellAt(level, x, y), centers, field, step, () => true, action)
   }
@@ -280,6 +286,30 @@ function createSiege(
     return Math.max(Math.abs(x - center.x), Math.abs(y - center.y)) > edge
   }
 
+  // Every ranged stop needs line of sight. Even a point-sized unit must be able to
+  // connect the two districts through doors or breaches before a fine search can help.
+  const links = new Map<number, number>()
+  function separated(x: number, y: number, goal: Point) {
+    if (!cityWall || cityWall.cliff) return false
+    const from = cityZones(cityWall, x, y, tile)
+    const to = cityZones(cityWall, goal.x, goal.y, tile)
+    if (from & to) return false
+    let reach = links.get(from)
+    if (reach === undefined) {
+      reach = from
+      let previous
+      do {
+        previous = reach
+        for (let i = 0; i < sections.length; i++) {
+          const pair = sections[i].zones
+          if (pair && (reach & pair) && !solid(i)) reach |= pair
+        }
+      } while (previous !== reach)
+      links.set(from, reach)
+    }
+    return !(reach & to)
+  }
+
   function routedApproach(
     x: number, y: number, goal: Point, size: number, query: RouteRange, waypoint: Point | undefined, routing: Routing,
   ): Point | undefined {
@@ -298,6 +328,7 @@ function createSiege(
       if ((stop !== start || action) && !obstruction(level, stop.x, stop.y, size) && step(stop)
         && (action ? firingPoint(stop, goal, range) : visible(goal, stop.x, stop.y))) return stop
     }
+    if (range && separated(x, y, goal)) return undefined
     const exteriorSource = outside(x, y)
     if (range && exteriorSource) {
       const continuation = routing.exterior.reachableApproach(x, y, goal, size, query)
@@ -362,6 +393,7 @@ function createSiege(
   }
 
   function mixedApproach(x: number, y: number, goal: Point, size: number, action: ActionRoute) {
+    if (separated(x, y, goal)) return undefined
     return routedApproach(x, y, goal, size, action, undefined, lanes) ?? siteRoutes.reachableApproach(x, y, goal, size, action)
   }
 
@@ -554,6 +586,7 @@ function createSiege(
   }
 
   function invalidate(breach?: Point) {
+    links.clear()
     if (breach) {
       // Include the longest projection of a diagonal span and the neighboring edge.
       for (const routing of [walls, lanes]) reopen(routing, breach, 32)
@@ -563,7 +596,7 @@ function createSiege(
     }
     assaults.clear()
     passages.clear()
-    exterior.invalidate()
+    exterior.invalidate(breach, 32)
   }
 
   return { sectionAhead, wallApproach, approach, mixedApproach, demolish, invalidate }

@@ -4,7 +4,7 @@ import { brushes, pixels } from '../src/rendering/pixels.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { architecture, type ArchitectureFrame } from './architecture.ts'
 import type { artwork } from './art.ts'
-import { paintDefenseExtras } from './defense-art.ts'
+import { paintDefenseShadows } from './defense-art.ts'
 import { packCells } from './pack-close.ts'
 
 // Limit the blended colors introduced by downsampling. Even a nearly transparent
@@ -43,7 +43,7 @@ function page(name: string, frames: ArchitectureFrame[], base: OffscreenCanvasRe
 export async function buildArchitecture(race: Race, art: Awaited<ReturnType<typeof artwork>>, scenery: OffscreenCanvas,
   output: URL, save: (name: string, canvas: OffscreenCanvas) => Promise<void>) {
   const ctx = scenery.getContext('2d')!
-  paintDefenseExtras({ ...brushes(ctx), ctx, canvas: scenery })
+  paintDefenseShadows({ ...brushes(ctx), ctx, canvas: scenery })
   const layout: Record<string, number[]> = {}
   const addresses = new Set<number>()
   ctx.save()

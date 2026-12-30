@@ -1,4 +1,5 @@
 import type { CivilianSite } from '../content/building-art.ts'
+import { growth } from './settlement-growth.ts'
 import { mix } from './campaign-base.ts'
 import { citySections, crossesCityWall } from '../city-wall.ts'
 import { baseDamage } from '../content/creatures.ts'
@@ -10,6 +11,7 @@ import type { random } from '../random.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { projection, radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { materialHp, settle } from './level-recipe.ts'
+import type { WorldSite } from './world-network.ts'
 import type { SettlementLot } from './settlement-lots.ts'
 import type { settlementPlan } from './settlement-plan.ts'
 import { postRadius, recruitPost } from './recruits.ts'
@@ -123,7 +125,7 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   })]
   for (const defender of defenders) {
     const size = postRadius(defender.creature)
-    const p = candidates.find(p => Math.hypot(p.x, p.y) >= 43 + size + 4
+    const p = candidates.find(p => (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x, p.y) >= 43 + size + 4
       && (!fort || Math.hypot(p.x - fort.gate.x, p.y - fort.gate.y) > 85)
       && !homes.some(home => Math.hypot(p.x - home.x, p.y - home.y) < 36)
       && !plan.lots.some(lot => Math.hypot(p.x - lot.x, p.y - lot.y) < lot.radius + size + 2)
@@ -136,7 +138,7 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   return homes
 }
 
-export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number): Level {
+export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number, site: WorldSite): Level {
   const { race, number, cityWall } = level
   const { strongholds, outposts } = buildingCatalogs[race]
   const walls = cityWall ? citySections(cityWall) : []
@@ -146,11 +148,19 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
   const reserveTicks: number[] = []
   const map = { ...level, buildings, towers, guards, reserveTicks }
   const available = new Set(lots)
+  const { bank, cliff } = site
+  function clearPost(p: Point, size: number) {
+    if (cliff && p.y < -76 + size || site.valley && Math.abs(p.y) > 174 - size) return false
+    return !bank || Math.abs(p.x * bank.normal.x + p.y * bank.normal.y - bank.offset) > 46 + size * Math.SQRT2
+  }
   for (const spec of choices) {
     const material = materialAt(spec.materialSchedule, tier)
     const producing = recruitAt(spec, number, race) !== undefined
     const candidates = [...available].filter(lot => lot.radius >= spec.radius)
-    if (spec.plot) candidates.sort((a, b) => Number(!!b.farmLane) - Number(!!a.farmLane)
+    if (spec.countsAs === 'watchtower' && (growth(site) === 'outlying' || bank?.crossing)) {
+      const vantage = (p: Point) => bank ? p.x * bank.normal.x + p.y * bank.normal.y : p.x ** 2 + p.y ** 2
+      candidates.sort((a, b) => vantage(b) - vantage(a))
+    } else if (spec.plot) candidates.sort((a, b) => Number(!!b.farmLane) - Number(!!a.farmLane)
       || Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))
     else candidates.sort((a, b) => Number(a.suburb) - Number(b.suburb) || a.radius - b.radius)
     for (const lot of candidates) {
@@ -160,7 +170,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
       if (!hasSupportTarget(map, tower, spec, undefined)) continue
       // Check future neighbors too. A vacant parcel can still become a house after this placement.
       const reserve = producing ? recruitPost(map, tower, towers.length, (exit, home, size) =>
-        !crossesCityWall(walls, exit, home, size + 2)
+        clearPost(exit, size) && clearPost(home, size) && !crossesCityWall(walls, exit, home, size + 2)
         && !lots.some(other => other !== lot && distanceToSegmentSquared(other, exit, home) < (other.radius + size + 4) ** 2)
         && !guards.some(g => g.reserveFor !== undefined && distanceToSegmentSquared(
           recruitDoor(race, towers[g.reserveFor], postRadius(g.creature)), exit, home) < (postRadius(g.creature) + size + 4) ** 2)

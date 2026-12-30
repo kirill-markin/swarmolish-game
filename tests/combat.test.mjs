@@ -1543,22 +1543,49 @@ function openingRaid() {
   return battle
 }
 
-test('unit bars retain a visible last HP and move capped damage digits aside across zoom levels', () => {
+test('health bars retain a visible last HP and move capped damage digits aside across zoom levels', () => {
   const view = { cx: 100, cy: 100, w: 240, h: 200 }
   const hit = { view, time: 0, damage: [{ tick: 0, amount: 2, kind: 'melee', x: 0, y: 0 }] }
   for (const [zoom, density] of [[.224, .375], [.6, 1], [1, 1], [2, 1], [4, 2], [8, 4], [32, 4]]) {
-    const labels = []
-    drawLabels([100, 87, .001, 0, 180, 87, .5, 1], [hit], zoom, density, false, labels)
-    const [digitX, , , , digitWidth, digitHeight, , , barX, , , , width, height] = labels
-    assert.ok(width * zoom >= 15 && width * zoom <= 36)
-    assert.ok(height > 0 && height * zoom <= 8)
-    assert.ok(digitWidth * zoom <= 18 && digitHeight * zoom <= 24)
-    assert.ok(digitX + digitWidth <= barX || digitX >= barX + width)
-    const ally = labels.slice(24, 32), enemy = labels.slice(48, 56)
-    assert.notEqual(ally[2], enemy[2])
-    assert.equal(ally[4] * density, 1)
-    assert.ok(ally[5] > 0)
+    function render(target) {
+      const labels = []
+      drawLabels([{ x: 100, bottom: 87, fraction: .001, ...target }], [hit], zoom, density, false, labels)
+      const [digitX, , , , digitWidth, digitHeight, , , barX, , , , width, height] = labels
+      assert.ok(digitWidth * zoom <= 18 && digitHeight * zoom <= 24)
+      assert.ok(digitX + digitWidth <= barX || digitX >= barX + width)
+      const fill = labels.slice(24, 32)
+      assert.equal(fill[4] * density, 1)
+      assert.ok(fill[5] > 0)
+      return { width: width * zoom, height: height * zoom, color: fill[2], ticks: (labels.length - 32) / 8 }
+    }
+    const imp = render({ kind: 'unit', poseHeight: 19, team: 0 })
+    const guard = render({ kind: 'unit', poseHeight: 46, team: 1 })
+    const wall = render({ kind: 'wall', team: 1 })
+    const keep = render({ kind: 'building', radius: 43, team: 1 })
+    assert.ok(imp.width >= 15 && imp.width <= 36 && imp.height > 0 && imp.height <= 8)
+    assert.notEqual(imp.color, guard.color)
+    assert.equal(wall.color, guard.color)
+    assert.equal(keep.color, guard.color)
+    if (zoom === 8) {
+      assert.ok(guard.width > imp.width && guard.height > imp.height)
+      assert.ok(wall.width < guard.width && keep.width > guard.width)
+      assert.equal(keep.ticks, 3)
+      assert.equal(wall.ticks, 0)
+    }
   }
+})
+
+test('damage clears adjacent bars and the training meter stays above building HP', () => {
+  const view = { cx: 100, cy: 100, w: 240, h: 200 }
+  const hit = { view, time: 0, damage: [{ tick: 0, amount: 2, kind: 'melee', x: 0, y: 0 }] }
+  const site = { kind: 'building', x: 100, bottom: 87, radius: 30, team: 1, fraction: .7 }
+  const labels = []
+  drawLabels([{ ...site, x: 68 }, { ...site, x: 132 }, { kind: 'training', x: 68, bottom: 87, fraction: .4 }],
+    [hit], 1, 1, false, labels)
+  const [digitX, , , , digitWidth, , , , left, top, , , width] = labels
+  assert.ok(digitX + digitWidth <= left || digitX >= left + 2 * width)
+  const helmet = labels.slice(-24)
+  assert.ok(helmet[1] + helmet[5] < top)
 })
 
 test('the opening raid tracks recent HP loss through troop removals and lets wounded survivors hide their bars', () => {

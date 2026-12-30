@@ -39,12 +39,6 @@ export function keepFrames(recipe: MaterialRecipe) {
   return keepVariants[recipe]
 }
 
-export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
-export const towerBar = { ...bar, u: 400, width: 34 }
-export function siteMeter(radius: number): typeof bar {
-  return radius < 40 ? towerBar : bar
-}
-
 export const impact = { u: 144, v: castleY, size: 16, frames: powerImpactTicks.single }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
@@ -84,14 +78,6 @@ export function atlas(race: Race, site: SitePainter, walls: (brush: ReturnType<t
     box(u + 2 + team, v, 1, 2, glint)
     box(u + 2 + team, v + 2, 1, 3, fill)
     box(u + 2 + team, v + 5, 1, 1, shade)
-  }
-  for (const { u, v, width, height, border } of [bar, towerBar]) {
-    const fillY = v + height + 2 * border
-    box(u, v, width + 2 * border, height + 2 * border, '#282235')
-    box(u + border, v + border, width, height, '#593444')
-    box(u, fillY, width, height, '#bd263c')
-    box(u, fillY, width, height * .75, '#f44939')
-    box(u, fillY, width, height / 4, '#ffb56d')
   }
 
   for (let frame = 0; frame < 4; frame++) {

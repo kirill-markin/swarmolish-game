@@ -1,18 +1,28 @@
 import { damageTicks, projection, type Damage, type View } from '../world.ts'
 import { random } from '../random.ts'
-import { digitTiles } from './sheet.ts'
+import type { Faction } from '../content/creatures.ts'
+import { badgeSize, badgeTile, digitTiles, meterTile } from './sheet.ts'
 import { digitStrip, digitFades, unitBar } from './numbers.ts'
 
 const { u, v, width, height } = digitTiles
 const lift = { melee: 13, arrow: 9, blast: 14, fire: 48, sappers: 16, incoming: 12 }
 export type DamageGroup = { view: View, damage: readonly Damage[], time: number }
 
+export type BattleBar = { x: number, bottom: number, fraction: number } & (
+  | { kind: 'unit', team: Faction, poseHeight: number }
+  | { kind: 'building', team: Faction, radius: number }
+  | { kind: 'wall', team: Faction }
+  | { kind: 'training' }
+)
+
 // Four screen pixels per cell keep the search bounded even when hundreds of bars overlap.
-function barGrid(zoom: number, barWidth: number) {
+function barGrid(zoom: number) {
+  let widest = 0
   const occupied = new Set<number>()
   const step = 4 / zoom
   const cell = (x: number) => Math.floor(x / step)
   function mark(x: number, y: number, w: number, h: number) {
+    widest = Math.max(widest, w)
     for (let row = cell(y); row <= cell(y + h); row++) {
       for (let col = cell(x); col <= cell(x + w); col++) occupied.add(row * 65536 + col)
     }
@@ -29,7 +39,7 @@ function barGrid(zoom: number, barWidth: number) {
     if (!occupied.size) return x
     const left = cell(x), top = cell(y), right = cell(x + w), bottom = cell(y + h)
     if (clear(left, top, right, bottom)) return x
-    const reach = Math.ceil((barWidth + w) / (2 * step)) + 1
+    const reach = Math.ceil((widest + w) / step) + 1
     for (let i = 1; i <= reach; i++) {
       const shift = i * direction
       if (clear(left + shift, top, right + shift, bottom)) return x + shift * step
@@ -40,35 +50,73 @@ function barGrid(zoom: number, barWidth: number) {
   return { mark, avoid }
 }
 
-export function drawLabels(bars: readonly number[], hits: readonly DamageGroup[], zoom: number, density: number,
+export function drawLabels(bars: readonly BattleBar[], hits: readonly DamageGroup[], zoom: number, density: number,
   reduced: boolean, labels: number[]) {
   const pixel = 1 / density
   const snap = (value: number) => Math.round(value * density) * pixel
-  const width = 22 + (zoom - 1) * (zoom < 1 ? 17.5 : 8)
-  const height = zoom < 1 ? 5 : 5 + zoom
   const fit = (size: number, min: number, max: number) => {
     const units = density / zoom
-    return pixel * Math.min(Math.floor(max * units), Math.max(Math.ceil(min * units), Math.round(size * units)))
+    return pixel * Math.max(1, Math.min(Math.floor(max * units), Math.max(Math.ceil(min * units), Math.round(size * units))))
   }
-  const w = fit(width, 15, 36), h = fit(height, 5, 8)
-  const edge = Math.max(pixel, snap(1 / zoom))
-  // At the closest zoom one buffer pixel can span the whole bar height.
-  const inset = h >= 3 * edge ? edge : 0
-  const inner = w - edge * 2
-  if (hits.length) {
-    const grid = barGrid(zoom, w)
-    for (let i = 0; i < bars.length; i += 4) grid.mark(snap(bars[i] - w / 2), snap(bars[i + 1]) - h, w, h)
-    for (const group of hits) drawDamageNumbers(group, reduced, Math.min(1, 2 / zoom), grid, labels)
-  }
+  const unitWidth = 22 + (zoom - 1) * (zoom < 1 ? 17.5 : 8)
+  const unitHeight = zoom < 1 ? 5 : 5 + zoom
+  const grid = barGrid(zoom)
+  const layouts = bars.map(bar => {
+    let w: number, h: number
+    if (bar.kind === 'unit') {
+      const growth = Math.min(1, Math.max(0, (bar.poseHeight - 23) / 23))
+      w = fit(unitWidth + growth * 32 * zoom, 15 + growth * 9, 36 + growth * 100)
+      h = fit(unitHeight + growth * 3 * zoom, 5 + growth, 8 + growth * 8)
+    } else if (bar.kind === 'training') {
+      w = fit(36 * zoom, 20, 64)
+      h = fit(6 * zoom, 5, 10)
+      const badge = fit(badgeSize * zoom, 12, 24)
+      const x = snap(bar.x - (badge + w) / 2)
+      const y = snap(bar.bottom - fit(12 * zoom, 8, 20)) - badge
+      if (hits.length) grid.mark(x, y, w + badge, badge)
+      return { bar, x, y, w, h, badge }
+    } else if (bar.kind === 'wall') {
+      w = fit(24 * zoom, 15, 48)
+      h = fit(5 * zoom, 5, 10)
+    } else {
+      const [maxWidth, maxHeight] = bar.radius >= 40 ? [168, 18] : bar.radius >= 28 ? [128, 16] : [88, 12]
+      w = fit(maxWidth * zoom / 2, 24, maxWidth)
+      h = fit(8 * zoom, 6, maxHeight)
+    }
+    const x = snap(bar.x - w / 2), y = snap(bar.bottom) - h
+    if (hits.length) grid.mark(x, y, w, h)
+    return { bar, x, y, w, h, badge: 0 }
+  })
+  for (const group of hits) drawDamageNumbers(group, reduced, Math.min(1, 2 / zoom), grid, labels)
+
   // Negative source Y selects a scaled overlay. Depth and team store the source dimensions.
-  for (let i = 0; i < bars.length; i += 4) {
-    const x = snap(bars[i] - w / 2), y = snap(bars[i + 1]) - h
-    const fill = Math.max(pixel, snap(inner * bars[i + 2]))
-    const team = bars[i + 3]
+  for (const { bar, x, y, w, h, badge } of layouts) {
+    if (bar.kind === 'training') {
+      const helmet = badgeTile('barracks')
+      const { u, v, width } = meterTile
+      const top = y + snap((badge - h) / 2)
+      const edge = h >= 3 * pixel ? Math.max(pixel, snap(h / 6)) : 0
+      const fill = snap((w - edge * 2) * bar.fraction)
+      labels.push(x, y, helmet.u, -helmet.v, badge, badge, badgeSize, badgeSize,
+        x + badge, top, u, -v, w, h, width + 2, 6)
+      if (fill > 0) labels.push(x + badge + edge, top + edge, u, -v - 7, fill, h - 2 * edge, width, 4)
+      continue
+    }
+    const edge = Math.max(pixel, snap((h * zoom >= 10 ? 2 : 1) / zoom))
+    // At the closest zoom one buffer pixel can span the whole bar height.
+    const inset = h >= 3 * edge ? edge : 0
+    const inner = Math.max(pixel, w - edge * 2)
+    const fill = Math.max(pixel, snap(inner * bar.fraction))
     const { u, v, height } = unitBar
     labels.push(x, y, u, -v, w, h, 1, height,
       x + edge, y + inset, u + 1, -v, inner, h - 2 * inset, 1, height,
-      x + edge, y + inset, u + 2 + team, -v, fill, h - 2 * inset, 1, height)
+      x + edge, y + inset, u + 2 + bar.team, -v, fill, h - 2 * inset, 1, height)
+    if (bar.kind === 'building' && inset && inner >= 12 * edge) {
+      for (let i = 1; i <= 3; i++) {
+        const tick = x + edge + snap(inner * i / 4 - edge / 2)
+        labels.push(tick, y, u, -v, edge, 2 * edge, 1, height)
+      }
+    }
   }
 }
 

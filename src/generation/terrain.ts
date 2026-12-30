@@ -1,6 +1,6 @@
 import { biomeFor } from '../content/biomes.ts'
 import { ground } from '../content/ground.ts'
-import { outerBank } from '../fort.ts'
+import { fortGeometry, fortPoint } from '../fort.ts'
 import { random } from '../random.ts'
 import { cellAt, center, obstruction, roadVerges, routes, tile, walkable, type Ground, type Terrain } from '../terrain.ts'
 import { hillContour, lip } from '../contour.ts'
@@ -37,10 +37,14 @@ export function landscape(level: Level, roll: Roll, bearings: readonly Point[] |
   reserveRoad(paths)
 
   const keep = fort && buildings[fort.keep]
+  const geometry = fortGeometry(fort)
   const posts = [...buildings, ...towers, ...guards]
   const open = cells.map((_, i) => {
     const { x, y } = centers[i]
-    if (keep && Math.abs(x - keep.x) * .75 + Math.abs(y - keep.y) <= outerBank + 48) return false
+    if (keep) {
+      const axes = fortPoint(keep, x, y, geometry)
+      if (Math.max(Math.abs(axes.x - keep.x), Math.abs(axes.y - keep.y)) <= geometry.outerBank + 48) return false
+    }
     return !posts.some(p => (p.x - x) ** 2 + (p.y - y) ** 2 < 100 ** 2)
   })
 

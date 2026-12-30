@@ -1,3 +1,4 @@
+import type { Race } from '../src/content/races.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import { cityTile, gatePanel, gateShadows } from '../src/rendering/city-art.ts'
 import { fragment } from '../src/rendering/damage.ts'
@@ -31,14 +32,37 @@ function breakApart(tile: Brush, tier: number, phase: number) {
   }
 }
 
-export function* defenseArt(walls: CanvasImageSource) {
+// Source slopes measured along the two courtyard faces in wood, brick and stone.
+// Register columns at the section center so adjacent spans share a 2:1 baseline.
+const faces = {
+  humans: [[.55, .53], [.59, .52], [.57, .53]],
+  demons: [[.46, .47], [.5, .47], [.5, .49]],
+}
+
+function shiftPerColumn(race: Race, tier: number, slot: number) {
+  const face = slot < 8 ? slot : slot >= 11 && slot < 19 ? slot - 11 : undefined
+  if (face !== undefined) return (face % 2 ? -1 : 1) * (wallSlope - faces[race][tier][(face >> 1) % 2])
+  if (slot === 30) return (tier - 1) * (wallSlope - .54)
+  if (slot === 26 || slot === 27) return (slot === 26 ? 1 : -1) * (wallSlope - .54)
+  if (slot === 9 || slot === 10 || (slot >= 19 && slot <= 22)) return (slot % 2 ? 1 : -1) * (wallSlope - .54)
+  return 0
+}
+
+export function* defenseArt(walls: CanvasImageSource, race: Race) {
   const panels: ArchitectureFrame[] = []
   for (const [tier, material] of materialRecipes.entries()) {
     // Each material occupies four rows of eight cells. Columns wrap within the block.
     function tile(slot: number) {
       const brush = pixels(cell, cell)
       const row = tier * 4 + Math.floor(slot / 8)
-      brush.ctx.drawImage(walls, slot % 8 * cell, row * cell, cell, cell, 0, 0, cell, cell)
+      const shift = shiftPerColumn(race, tier, slot)
+      for (let x = 0; x < cell;) {
+        const y = Math.round((x + .5 - cell / 2) * shift)
+        let end = x + 1
+        while (end < cell && Math.round((end + .5 - cell / 2) * shift) === y) end++
+        brush.ctx.drawImage(walls, slot % 8 * cell + x, row * cell, end - x, cell, x, y, end - x, cell)
+        x = end
+      }
       return brush
     }
     function standing(slot: number, stage: number, slope: number) {
@@ -116,7 +140,7 @@ export function paintDefenseShadows({ ctx, box }: Brush) {
   for (const [i, { u, v }] of slopeShadows.entries()) {
     for (let x = -18; x <= 18; x++) {
       const h = Math.min(7, 19 - Math.abs(x))
-      const y = Math.round((i ? -x : x) / 2)
+      const y = Math.round((i ? -x : x) * wallSlope)
       box(u + 37 + x, v + 35 + y - h, 1, h * 2, shadowInk)
     }
     const mask = pixels(wallTile, wallTile)

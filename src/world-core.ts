@@ -7,7 +7,8 @@ export const radius = soldierRadius
 export const pursuitRadius = 1200
 export const eraserRadius = 7.5 * radius
 export const troopSpacing = 2 * radius + 0.25
-export const projection = 0.72
+// Orthographic camera 30° above ground. A world diagonal advances two pixels per row.
+export const projection = 1 / 2
 export const stride = 6
 export const rest = { stand: 0, sit: 1, lie: 2 } as const
 export type Rest = typeof rest[keyof typeof rest]
@@ -61,7 +62,7 @@ export function isVictory({ hp, guards, awaitingRaid }: Pick<GameSnapshot, 'hp' 
 }
 
 // Logical pixels above the playable ground for the roof and health bar.
-export const keepOverhang = 40
+export const keepOverhang = 56
 
 export function productionDoor(site: Point, radius: number, size: number): Point {
   return { x: site.x, y: site.y + radius + size + 1 }

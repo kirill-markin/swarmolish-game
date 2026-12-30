@@ -1,4 +1,4 @@
-import { deathTicks } from '../world.ts'
+import { deathTicks, projection } from '../world.ts'
 import { deathFrames } from './effects.ts'
 import { squash } from './vanish.ts'
 
@@ -18,7 +18,7 @@ export const unitTransforms: readonly Transform[] = [
   ...Array.from({ length: deathFrames }, (_, frame) => fall(frame, 1)),
   ...Array.from({ length: deathFrames }, (_, frame) => fall(frame, -1)),
   // Project the same pose from the feet onto the ground, including headgear and weapons.
-  [.82, -.28, -.48, .32],
+  [.82, -.48 * projection, -.48, .32],
 ]
 
 export const shadowTransform = unitTransforms.length - 1

@@ -32,7 +32,7 @@ import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
-import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame } from '../src/rendering/unit-sheet.ts'
+import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame, unitFrame } from '../src/rendering/unit-sheet.ts'
 import { settlementPreviews } from '../src/rendering/settlement-art.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
@@ -140,6 +140,21 @@ test('resting units finish their poses, sit on the way down and up, and react im
   assert.deepEqual(seen, new Set([0, 8, seatedFrame, lyingFrame]))
 })
 
+test('marching and resident views follow the projected route while lunges keep their own heading', () => {
+  for (const art of ['legendary', 'civilian']) {
+    const { u, width } = unitFrame(art, 0, 0)
+    const views = Array.from({ length: directions }, (_, d) => (unitFrame(art, d, 0).u - u) / width)
+    assert.deepEqual(views, [0, 0, 1, 1, 2, 3, 3, 4, 4, 4, 5, 5, 6, 7, 7, 0])
+  }
+  for (const art of ['worker', 'legendary']) {
+    const { left, feet } = unitFrame(art, 0, 0)
+    const strike = unitFrame(art, 2, 6)
+    assert.ok(strike.left < left)
+    assert.ok(Math.abs((left - strike.left) - 2 * (feet - strike.feet)) < 1e-10)
+    assert.ok(unitFrame(art, 1, 6).feet > strike.feet)
+  }
+})
+
 test('the fastest ground runner on a road shows every stride in order for at least three ticks', () => {
   const level = hutBattle()
   const catalog = unitCatalogs.demons
@@ -192,7 +207,7 @@ test('battle sounds follow the projected camera and only audible impacts compete
   const edge = close(-820, 1525)
   assert.ok(edge > 0 && edge < 1)
   assert.equal(close(-670, 1525), 0)
-  assert.equal(close(-1070, 1900), 0)
+  assert.equal(close(-1070, 1525 + 270 / projection), 0)
   assert.equal(camera(2, { x: site.x, y: site.y * projection })(-1070, 1525), 0)
   const far = camera(.224, center)
   assert.ok(far(-1070, 1525) > 0 && far(-1070, 1525) < .02)
@@ -674,7 +689,7 @@ test('Bridge Bell breaches the flared side of either full-moat bridge and reache
     }
     assert.equal(frame.keepGate.hp, 0)
     const broken = fort.walls.filter((_, i) => !frame.wallHp[i])
-    assert.deepEqual(broken, [{ x: gate.x - Math.sign(offset) * 24, y: gate.y + 18, vertical: gate.vertical }])
+    assert.deepEqual(broken, [{ x: gate.x - Math.sign(offset) * 24, y: gate.y + 24, vertical: gate.vertical }])
     const local = fortPoint(keep, position.x, position.y, geometry)
     assert.ok(Math.max(Math.abs(local.x - keep.x), Math.abs(local.y - keep.y)) < geometry.extent)
     assert.ok(frame.hp[0] < keep.maxHp)
@@ -1494,7 +1509,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
     assert.equal((await next()).type, 'defenses-ready')
   }
   const opening = await frame(load)
-  const far = await frame({ type: 'down', x: -370, y: 145 })
+  const far = await frame({ type: 'down', x: -370, y: 120 })
   assert.equal(far.count, 1)
   worker.postMessage({ type: 'expand', field: { width: 3000, height: 3000, terrain: undefined } })
   const limit = 1200 + level.sites[0].radius

@@ -2,6 +2,14 @@
 
 Use the unit brush in the original *Cossacks* map editor as the interaction reference. A sweep lays down a line of troops. Holding still feeds a continuous column into battle as each soldier runs off and frees the spot.
 
+## Wizard
+
+Drag the wizard or his overview icon to choose a destination. Release to send him walking. His [range](../src/wizard.ts) moves with him, including while battles pause in the overview. The dashed line previews the destination. The brush still works during travel.
+
+Summoning, erasing and active spells require the wizard’s magic. Show the projected circle and tell the player to move closer when a target is outside. A soldier who leaves the circle, even because the wizard walked away, vanishes like an erased unit. This gives no Eraser lesson credit and counts no death.
+
+## Controls
+
 - [Onboarding](game-design.md#battle-guidance) unlocks these controls in stages. Pan with WASD, arrows, the screen edges or a middle-button drag. On a touchscreen or Mac trackpad, slide two fingers to pan and pinch to zoom. A touchscreen pinch zooms around the midpoint between fingers. A trackpad pinch or mouse wheel zooms around the cursor. Keep the same anchor all the way out unless the camera center reaches a world boundary. The widest view fits the whole map when centered and still allows panning. One finger draws on touchscreens. When the brushes disappear, a single finger or left-button drag also pans. At drawing scale, one stroke can cross multiple settlements and open ground.
 - Hold the left mouse button and WASD or the arrow keys in either order to draw while panning. Even with the mouse still, the brush draws across the ground passing under the cursor.
 - The bottom-left hotbar mirrors four staggered keyboard rows (`12345`, `QWER`, `ASDF`, `ZXCV`). The gray WASD arrows stay static while panning. Dropping an icon on an arrow leaves its binding unchanged. Touch and small screens show the 13 assignable slots in two rows at the bottom center. Tap a slot or press its key. The Eraser starts on `1` and the selected Peasant or Imp on `2`. New spells prefer free letter keys. Other assignments fill the first free slot. Selecting an empty slot moves the yellow frame there and puts the wand away.

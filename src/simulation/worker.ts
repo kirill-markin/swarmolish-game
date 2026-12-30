@@ -14,7 +14,7 @@ let defenseFailures = 0
 
 let horde: ReturnType<typeof createBattleHorde> | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
-const summons: Summons = { tick: 0, ready: {}, reserved: {}, changes: new Map() }
+const summons: Summons = { tick: 0, ready: {}, reserved: {}, castAt: {}, changes: new Map() }
 let region: ReturnType<Defenses['battleRegion']> | undefined
 let site: number | undefined
 // Only an unfinished load can still owe the region a victory.
@@ -71,6 +71,8 @@ function flush(): void {
   region?.frame(snapshot, buffers, transfer)
   snapshot.joined = joined
   joined = undefined
+  snapshot.wand = summons.wand
+  summons.wand = undefined
   if (summons.changes.size) snapshot.changes = summons.changes
   postMessage(snapshot, { transfer })
   summons.changes.clear()
@@ -115,8 +117,8 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'region': {
       if (!defenses) throw new Error('Prepare defenses before entering the world.')
       const { sessionId } = data
-      region ??= defenses.battleRegion(encounters, ({ level, field }) =>
-        createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons), summons, horde?.cleared ? site : undefined)
+      region ??= defenses.battleRegion(encounters, ({ level, field }, origin) =>
+        createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin), summons, horde?.cleared ? site : undefined)
       const standalone = standaloneSession === sessionId && site !== undefined && horde ? { id: site, battle: horde } : undefined
       region.update(data, standalone)
       standaloneSession = undefined
@@ -142,7 +144,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         horde = saved
       } else {
         if (saved?.count) addCount(summons.changes, 'army', -saved.count)
-        horde = createBattleHorde(data.level, data.sessionId, needsDefenses(data.level) ? defenses : undefined, site === undefined ? undefined : summons)
+        horde = createBattleHorde(data.level, data.sessionId, needsDefenses(data.level) ? defenses : undefined, site === undefined ? undefined : summons, data.origin)
         if (data.captured) horde.settle()
       }
       if (site !== undefined) encounters.set(site, horde)
@@ -163,6 +165,16 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       encounters.get(data.site)?.settle()
       dirty = true
       flush()
+      break
+    case 'wizard':
+      summons.wizard = data.point
+      // Walking at overview zoom still dismisses troops in sleeping districts.
+      for (const battle of encounters.values()) {
+        if (!battle.dismissDistant()) continue
+        if (paused || (region ? !region.active.some(d => d.battle === battle) : battle !== horde)) battle.clearErasures()
+        dirty = true
+      }
+      if (paused && dirty) flush()
       break
     case 'zoom-out':
       zoomOut ??= []

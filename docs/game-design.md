@@ -62,7 +62,7 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 - **Settings → Advanced → Onboardings** lists [eight ordered lessons](../src/onboarding.ts). Each hint slides up and fades in with an empty checkbox and a looping demonstration. Save completion immediately. Animate the checkmark when the hint is visible, then slide the hint down as it fades out. Pause briefly and reveal the next hint before enabling its controls. With reduced motion, use only fades and show static demonstrations and checkmarks. Finishing a lesson or switching it off skips it on subsequent loads. Full reset turns all lessons on. Older campaigns get credit for a recorded line, capture and purchase.
 - Start the [clearing](../src/world.ts) just inside [close zoom](rendering.md#close-zoom) when the arena fits between the controls. Keep the existing fit on smaller screens and any closer view on larger ones.
 - Keep the camera within the opening view through the first purchase and unit switch. Allow zooming in and local panning. Home and full zoom-out restore the opening view. Allow travel if the player needs another capture to earn points.
-- Start on an empty clearing. Loop the drawing demonstration until the player drags a [line](../src/lesson.ts) and fields at least 40 soldiers across one or more strokes.
+- Start with the [wizard](brush.md#wizard) just beyond the trees above the empty clearing. Loop the drawing demonstration until the player drags a [line](../src/lesson.ts) and fields at least 40 soldiers across one or more strokes.
 - Point one curved arrow at the button highlighted by the current lesson. Start just right of center for targets on the left and just left of center for targets on the right. Follow the tool’s [hotbar slot](brush.md) when it moves. If the tool is off the bar, highlight and point to **Army & Skills**, then to the tool inside. Throughout the Home lesson, highlight Home and point to it from the left regardless of [map movement](procedural-generation.md#zoom-across-scales).
 - Highlight the Eraser whenever it is unselected during its lesson. Count 20 actual brush removals across strokes. Keep drawing, erasing and simulation live. A reload keeps completed lessons and restarts the field, so the player can draw fresh targets for an unfinished Eraser lesson.
 - After the Eraser transition, 50 Human Peasants run in from beyond the left edge, following the bends of the western trail in a loose crowd. Give the player time to see the raid before the army charges. Leave the Eraser selected and highlight the starter unit until the player selects a soldier. The usual 20 survivors need reinforcements. A player who drew extra soldiers earlier can win with that army.
@@ -79,7 +79,7 @@ Geography sets [settlement size](procedural-generation.md#campaign-settlements).
 
 ## Endless progression between sessions
 
-- Begin with Imps ready at the capital. Only Debug can switch factions. Match recruits by slot and spells by branch position, preserving hotbar assignments. Roads suggest routes. With onboarding off, players can draw at any settlement, including before capturing the capital.
+- Begin with Imps ready at the capital. Only Debug can switch factions. Match recruits by slot and spells by branch position, preserving hotbar assignments. Roads suggest routes. With onboarding off, the wizard can lead the first attack at any settlement.
 - On [capture](#war-and-peace), keep the camera in place. Award two points at the capital and one elsewhere, once per settlement.
 - The fifth capture grants the faction’s engineer for free.
 - Register one [tree per faction](../src/upgrade-trees/index.ts). Each file owns its map, unlock paths and preview spells. List the starter first, then each reward after its prerequisites. [Layout tests](../tests/upgrade-layout.test.mjs) check purchase coverage, clear paths and non-overlapping nodes.
@@ -91,7 +91,7 @@ Geography sets [settlement size](procedural-generation.md#campaign-settlements).
 
 ## Future modes
 
-The player currently controls the attacking army with the brush and learned spells. Buildings and fortifications belong to the defending settlement. Player-controlled defense of captured tiles and a temporary siege building mode are deferred.
+The invulnerable [wizard](brush.md#wizard) sustains the player’s army. Save his location with campaign progress and on arrival. Older saves start him behind the opening grove. Buildings and fortifications belong to the defending settlement. Player-controlled defense of captured tiles and a temporary siege building mode are deferred.
 
 Procedurally generated bosses and ways to keep late-game play varied are open design questions.
 

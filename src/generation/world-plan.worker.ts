@@ -2,6 +2,7 @@ import type { WorldLayout } from './campaign-base.ts'
 import type { Point } from '../world.ts'
 import { territoryPath } from '../rendering/territory.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
+import { wizardRoute } from './wizard-route.ts'
 import { approachGround, districtDifficulty, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
 
 self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: number, layout: WorldLayout, preserved?: number }>) => {
@@ -12,9 +13,10 @@ self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: nu
   self.postMessage({ sites: plan.sites, roads, capital: plan.capital, crossings: plan.crossings })
   let recorded: RecordedDistrict | undefined
   let openGround: ReturnType<typeof openCountryGround> | undefined
+  let latestWalk = 0
   const sites = new Map(plan.sites.map(site => [site.id, site]))
   self.onmessage = ({ data }: MessageEvent<number | MessagePort | { recorded: RecordedDistrict } | { border: number, owned: number[] }
-    | { rate: true, id: number }
+    | { rate: true, id: number } | { walk: number, from: Point, to: Point }
     | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
       data.postMessage({ ...atlas, recorded })
@@ -28,6 +30,22 @@ self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: nu
     if (typeof data !== 'number' && 'recorded' in data) {
       recorded = data.recorded
       openGround = undefined
+      return
+    }
+    if (typeof data !== 'number' && 'walk' in data) {
+      const { walk, from, to } = data
+      latestWalk = walk
+      const route = wizardRoute(world, recorded, from, to)
+      function advance() {
+        if (walk !== latestWalk) return self.postMessage({ walk, path: [] })
+        const deadline = performance.now() + 8
+        do {
+          const result = route.next()
+          if (result.done) return self.postMessage({ walk, path: result.value })
+        } while (performance.now() < deadline)
+        setTimeout(advance, 0)
+      }
+      advance()
       return
     }
     if (typeof data !== 'number' && 'probe' in data) {

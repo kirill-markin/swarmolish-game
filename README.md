@@ -6,11 +6,11 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 **[Play Swarmolish in your browser](https://swarmolish.com/)** · No download or account needed
 
-[![Cinderblades and Ashbows battle winged guards at the gates of West Silverridge.](https://assets.swarmolish.com/v1-27d609350d8e4924bdada51431d52560ffafcb23b5477d785f9f61951013fbc0.png)](https://swarmolish.com/)
-
 ## Draw your first army
 
 Start as **Demons** with the **Imp** brush ready. Drag across the clearing with your mouse or finger. Draw at least 40 soldiers in one or more lines and watch them spread out. Hold still on a clear patch to keep sending troops as space opens.
+
+**Drag the wizard** above the clearing to send him walking. His magic circle moves with him. Summon, erase and cast spells inside the circle. Troops outside it vanish, even when the wizard walks away. Zoom out to drag his icon across the world.
 
 Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every remaining defender** to claim a settlement automatically. Check the outskirts for stray houses. You can leave civilians and standing walls alone. If your army falls, keep drawing.
 
@@ -18,13 +18,9 @@ Your troops pick nearby targets, move and fight on their own. **Destroy every bu
 
 Select the glowing **Eraser** and erase 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital, buy your first upgrade and switch to a new unit. Move the map to explore nearby territory, then zoom all the way out to see the world. Press **Home** at the bottom right to return to your kingdom. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
 
-With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
-
-![Roads lead from West Silverridge in the grasslands to the demon settlements of Emberridge and Fangfall.](https://assets.swarmolish.com/v1-ddefe1c6ef86ec52c6b8211bc16316c863129095034870c59ef3e5dd8b20e9e6.png)
+With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. A dashed border marks your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw within the wizard’s reach. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
 While you can see individual buildings, troops keep moving and fighting, and you can draw reinforcements. When buildings turn into settlement icons, troops and brushes disappear and combat pauses. Isolated troops without nearby targets leave the map. Zoom back in to resume the fight.
-
-![The full world map shows mountain ranges, grasslands and volcanic regions across a continent and its islands.](https://assets.swarmolish.com/v1-a644df3f721feb9de82fec5eb18a591e1b5a66f0cf27b549e313a130f54a5528.png)
 
 The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit, army bonus or spell and press **Buy**. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
 
@@ -65,6 +61,7 @@ Your campaign is saved in this browser. Wait for the writing quill in the bottom
 
 | Action | Mouse, keyboard or touch |
 | --- | --- |
+| Move the wizard | Drag him or his map icon to a destination and release. |
 | Summon troops | Draw with one finger or the left mouse button. Hold to summon as space and cooldowns allow. |
 | Replace friendly troops | Click or drag over your troops with another unit. A larger unit replaces everyone it overlaps. If any of them match the brush, everyone stays. |
 | Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |

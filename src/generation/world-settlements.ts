@@ -1,8 +1,8 @@
 import { ground as terrainId } from '../content/ground.ts'
 import { unitCatalogs } from '../content/units.ts'
 import { biomeFor } from '../content/biomes.ts'
-import { moatGeometry, overlapsWater } from '../fort.ts'
-import { citySections } from '../city-wall.ts'
+import { moatGeometry, overlapsWater, protectedGround } from '../fort.ts'
+import { citySections, cityZones, outside } from '../city-wall.ts'
 import { neighborhood, type PropBlock } from './neighborhood.ts'
 import { identity } from './campaign-base.ts'
 import { campaignDefenses } from './level.ts'
@@ -10,7 +10,7 @@ import { settlementEdge, settlementPlan, settlementRoutes } from './settlement-p
 import { clipSettlementRoads, legacyOpening, openingRoads, savedRoadBounds, type RoadBounds } from './settlement-roads.ts'
 import { firstBattle, worldVersion } from './opening-level.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
-import { cellAt, obstruction, pathWidth, tile, walkable, type DistrictMoat, type Ground, type Street, type Terrain } from '../terrain.ts'
+import { cellAt, center, obstruction, pathWidth, tile, walkable, type DistrictMoat, type Ground, type Street, type Terrain } from '../terrain.ts'
 import { projection, pursuitRadius, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroundLot, type GroveCrop } from './world-trees.ts'
 import { roadSamples, segmentDepth, segmentIndex, worldStep, type Segment } from './world-grid.ts'
@@ -48,7 +48,7 @@ export type StreetNetwork = {
 type Bounds = Pick<Level, 'width' | 'height'>
 export type BattleGround = Bounds & Pick<Level, 'terrain'>
 
-function districtCells(world: GeneratedWorld, site: WorldSite, bounds: Bounds, lots: readonly GroundLot[],
+function districtCells(world: GeneratedWorld, site: Pick<WorldSite, 'x' | 'y' | 'biome'>, bounds: Bounds, lots: readonly GroundLot[],
   paths: readonly Segment[], sample: ReturnType<typeof worldCells>, grove: GroveCrop | undefined) {
   const { width, height } = bounds
   const { lowland } = biomeFor(site.biome).landscape
@@ -264,6 +264,44 @@ function districtsFor(world: GeneratedWorld, recorded: RecordedDistrict | undefi
 // A tile may need an outlying grove clearance without needing the settlement's movement grid.
 export function atlasDistricts(world: GeneratedWorld, x: number, y: number, halfWidth: number, halfHeight: number) {
   return districtsFor(world, world.recorded).nearby(x, y, halfWidth, halfHeight)
+}
+
+export function wizardGround(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {
+  const { nearby, sample } = districtsFor(world, recorded)
+  const side = 2 * groveSpacing
+  const bounds = { width: side, height: side }
+  const pages = new Map<number, Ground[]>()
+  function page(x: number, y: number) {
+    const districts = nearby(x, y, side / 2, side / 2)
+    const { lots, paths } = groundFeatures(districts)
+    const cells = districtCells(world, { x, y, biome: world.sites[0].biome }, bounds, lots, paths, sample, movementGrove(districts))
+    for (const { site, level, moat, lots } of districts) {
+      const dx = site.x - x, dy = site.y - y
+      if (site.id === recorded?.id) overlayCells(bounds, cells, recorded, recorded.terrain, dx, dy)
+      if (Math.abs(dx) > level.width / 2 + side || Math.abs(dy) > level.height / 2 + side) continue
+      const structures = lots.slice(0, level.buildings.length + level.towers.length)
+      for (let i = 0; i < cells.length; i++) {
+        const { x: px, y: py } = center(bounds, i)
+        const u = px - dx, v = py - dy
+        if (protectedGround(level, u, v, tile) || (moat && overlapsWater(moat, u, v, tile))
+          || (level.cityWall && cityZones(level.cityWall, u, v, tile) !== outside)
+          || structures.some(p => (p.x - x - px) ** 2 + (p.y - y - py) ** 2 < p.radius ** 2)) cells[i] = terrainId.cliff
+      }
+    }
+    return cells
+  }
+  return (x: number, y: number) => {
+    if (world.indexAt(x, y) < 0) return terrainId.cliff
+    const col = Math.floor(x / side), row = Math.floor(y / side)
+    const key = row * 65536 + col
+    const cx = (col + .5) * side, cy = (row + .5) * side
+    let cells = pages.get(key)
+    if (!cells) {
+      cells = page(cx, cy)
+      pages.set(key, cells)
+    }
+    return cells[cellAt(bounds, x - cx, y - cy)]
+  }
 }
 
 export function openCountryGround(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {

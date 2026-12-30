@@ -303,6 +303,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   surface.addEventListener('pointerdown', e => {
     if (paused() || (e.button !== 0 && e.button !== 1)) return
+    if (e.target === document.getElementById('wizard')) {
+      clearMotion()
+      return
+    }
     dragged = touches.size > 0
     const stroke = !dragged && e.target === game && e.button === 0 && (e.pointerType === 'touch' || !game.matches('.empty'))
     if (stroke && e.pointerType === 'mouse') stopNonKeyboardMotion()

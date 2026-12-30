@@ -1,7 +1,8 @@
 // WebGL 2 requires constant sampler indices. Larger crowds use consecutive batches.
 export const closeBatch = 8
-// Page zero is scenery, followed by the two faction sheets.
-export const structurePage = 3
+// Page zero is scenery, followed by the two faction sheets and the wizard.
+export const wizardPage = 3
+export const structurePage = wizardPage + 1
 
 export const closeArt = `
 uniform float detail;
@@ -25,7 +26,7 @@ vec4 sceneryColor() {
 vec4 closeColor() {
   vec4 base = vec4(0.);
   if (selection.y < 1.) base = unitPage < 0. ? sceneryColor()
-    : unitPage == 0. ? texture(humanUnits, uv) : texture(demonUnits, uv);
+    : unitPage == 0. ? texture(humanUnits, uv) : unitPage == 1. ? texture(demonUnits, uv) : texture(wizardUnits, uv);
   if (selection.y <= 0.) return base;
   if (any(lessThan(local, crop.xy)) || any(greaterThanEqual(local, crop.zw))) return base * (1. - selection.y);
   vec2 p = (region.xy + local) / region.zw;

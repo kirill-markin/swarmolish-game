@@ -15,6 +15,7 @@ export type Region = {
 export type IdleTroop = Point & { id: number, slot: Exclude<Tool, 'eraser'> }
 
 export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
+  | { type: 'wizard', point: Point }
   | { type: 'stop' | 'resume' | 'suppress-hold' | 'prepare-defenses' | 'zoom-out' | 'drain' }
   | { type: 'settle', site: number }
   | { type: 'join', troops: IdleTroop[] }
@@ -24,7 +25,7 @@ export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell }
   | { type: 'pause', request?: number, troop?: number, district?: number }
   | { type: 'recycle', buffer: ArrayBuffer, others?: ArrayBuffer[] }
   | { type: 'expand', field: BattleGround }
-  | { type: 'load' | 'restart', sessionId: number, level: BattleInput, paused: boolean, site?: number, captured?: boolean }
+  | { type: 'load' | 'restart', sessionId: number, level: BattleInput, paused: boolean, site?: number, origin?: Point, captured?: boolean }
 
 export type DefenseReply = { type: 'defenses-ready' } | { type: 'defenses-failed', message: string }
 export type WorkerReply = GameSnapshot | DefenseReply | { type: 'drained' }

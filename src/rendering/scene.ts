@@ -1,7 +1,7 @@
 import { propHeight, propWidth, visibleProps } from './prop-layout.ts'
 import type { DepthStrip } from './atlas-depth.ts'
 import { actorDensity, prepareZoom } from './atlas-tiles.ts'
-import { closeArt, closeBatch, structurePage } from './close-art.ts'
+import { closeArt, closeBatch, structurePage, wizardPage } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
 import { wallDepthLimit, wallSlope } from './rampart.ts'
@@ -36,7 +36,8 @@ import { squash, vanishFrames, vanishRow } from './vanish.ts'
 import { groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
-import type { UnitSheet } from './sheets.ts'
+import { loadSheet, type UnitSheet } from './sheets.ts'
+import { wizardFrame } from './wizard-frame.ts'
 import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
@@ -62,7 +63,7 @@ layout(location=2) in vec2 size;
 layout(location=3) in vec2 depthAndTeam;
 uniform vec2 viewport;
 uniform vec2 sheet;
-uniform vec2 unitSize[2];
+uniform vec2 unitSize[3];
 uniform float landscapeOpacity;
 out vec2 uv;
 out vec2 local;
@@ -113,7 +114,8 @@ void main(){
         if (!structure) {
           // Shadow strips follow the bodies and have a different row height.
           int row = int(round(at.y / size.y));
-          if (row >= ${unitFrames}) row = ${2 * unitFrames} - int(round((r.w - at.y) / size.y));
+          int frames = page == ${wizardPage}. ? ${wizardFrame.rows} : ${unitFrames};
+          if (row >= frames) row = 2 * frames - int(round((r.w - at.y) / size.y));
           index = row * ${unitViews} + int(round(at.x / size.x));
         }
         index *= 2;
@@ -145,6 +147,7 @@ flat in highp float silhouette;
 uniform sampler2D sprites;
 uniform sampler2D humanUnits;
 uniform sampler2D demonUnits;
+uniform sampler2D wizardUnits;
 uniform bool terrainDepth;
 uniform bool obscured;
 out vec4 color;
@@ -224,6 +227,10 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     gl.uniform1i(gl.getUniformLocation(program, page ? 'demonUnits' : 'humanUnits'), page + 1)
     return { handle, starter: false, shown: undefined as Texture | undefined }
   })
+  const wizardSlot = 4 + closeBatch
+  const wizardSampler = gl.getUniformLocation(program, 'wizardUnits')
+  gl.uniform2f(gl.getUniformLocation(program, 'unitSize[2]'), wizardFrame.columns * wizardFrame.width,
+    wizardFrame.rows * (wizardFrame.height + wizardFrame.shadowRows))
   gl.activeTexture(gl.TEXTURE0)
   let shown: Texture | undefined
   const textures = new Map<ImageBitmap, Texture>()
@@ -300,6 +307,34 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     gl.activeTexture(gl.TEXTURE0)
   }
 
+  let wizardSheet: Texture | undefined
+  let wizardImage: ImageBitmap | undefined
+  let loadingWizard = false, retryWizard = 0
+  function prepareWizard(time: number) {
+    if (!loadingWizard && time >= retryWizard && !wizardImage) {
+      loadingWizard = true
+      void loadSheet('wizard').then(image => {
+        wizardImage = image
+      }).catch(reason => {
+        retryWizard = performance.now() + 5000
+        console.warn('Cannot load wizard artwork.', { reason })
+      }).finally(() => { loadingWizard = false })
+    }
+    const image = wizardImage
+    if (image && image !== wizardSheet?.sheet) {
+      gl.activeTexture(gl.TEXTURE0 + wizardSlot)
+      const pending = uploadStrip(image, textures.get(image), wizardSheet?.handle ?? null)
+      textures.set(image, pending)
+      if (pending.rows === image.height) {
+        wizardSheet = pending
+        gl.uniform1i(wizardSampler, wizardSlot)
+        gl.bindTexture(gl.TEXTURE_2D, pending.handle)
+      }
+      gl.activeTexture(gl.TEXTURE0)
+    }
+    return !!wizardSheet
+  }
+
   let close: ReturnType<typeof CloseUnits.closeTextures> | undefined
   let requested = false
   let atlasTerrain = false
@@ -330,7 +365,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const bars: BattleBar[] = [], labels: number[] = [], hits: DamageGroup[] = []
   return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, bars, labels, hits, compose: composeFrame(),
     magnify, get atlasTerrain() { return atlasTerrain }, get close() { return close }, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
-    unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
+    prepareWizard, unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
 type BattleDrawing = () => Pick<typeof BattleUi, 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects'>
@@ -554,7 +589,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     const demolitionTime = now.tick * stepMs
     const shots = now.arrows.length + now.bolts.length + now.shells.length
     const fatalities = deaths.length / deathStride
-    const bodies = count + guards.length + (now.civilians?.length ?? 0) + fatalities + erasures.length + (country?.troops.length ?? 0)
+    const bodies = count + guards.length + (now.civilians?.length ?? 0) + fatalities + erasures.length + (country?.troops.length ?? 0) + Number(!!country?.wizard)
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const walls = defenses?.count ?? 0, wallSprites = defenses?.sprites ?? 0
     const scenery = (bodies + sites.length + wallSprites + shots) * 8
@@ -922,6 +957,17 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (country) {
       const { origin, race, troops } = country
       const cx = view.cx - origin.x, cy = view.cy - origin.y * projection
+      if (country.wizard && shared.prepareWizard(time)) {
+        const { x, y, facing, frame } = country.wizard
+        const { width, height, feet, left, rows, shadowOffset, shadowRows } = wizardFrame
+        const row = cy + y * projection
+        const px = snap(cx + x) - left, py = snap(row) - feet
+        close?.wizard(time)
+        const u = wizardPage * unitPageWidth + facing * width
+        shadowStart -= 8
+        write(instances, shadowStart, px, py + shadowOffset, u, rows * height + frame * shadowRows, width, shadowRows, row, faction.player)
+        actor(px, py, u, frame * height, width, height, row, faction.player)
+      }
       for (const unit of troops) {
         const x = snap(cx + unit.x), y = cy + unit.y * projection
         if (x < -depthMargin || x >= view.w + depthMargin || y < -depthMargin || y >= view.h + depthMargin) continue

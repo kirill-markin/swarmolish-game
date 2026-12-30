@@ -1,4 +1,5 @@
 import { advanceRun, type Rest } from '../world-core.ts'
+import { inWizardRange } from '../wizard.ts'
 import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
@@ -10,6 +11,7 @@ import { eraserRadius, stepMs, vanishTicks, type Brush, type Point, type Tool } 
 import { direction } from './troop.ts'
 
 export type OpenCountry = {
+  wizard?: import('../input/wizard.ts').WizardPose
   origin: Point
   race: Race
   troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'id' | 'rest' | 'erased' | 'slot' | 'facing' | 'phase'>[]
@@ -23,8 +25,10 @@ type Stray = Point & {
 }
 
 // Open country has no combat grid. Store only accepted placements in absolute world coordinates.
-export function createStrays(report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void, summoned: (name: string) => void, grid: WorldGrid) {
+export function createStrays(report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void,
+  summoned: (name: string) => void, grid: WorldGrid, wand?: (point: Point) => void) {
   let world: Kingdom | undefined
+  let wizard: Point | undefined
   let playing = true
   let race: Race
   let tool: Tool | undefined
@@ -39,6 +43,14 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     const { slot, reservation } = placement
     if (reservation !== undefined) send({ type: 'finish-summon', slot, request: reservation, ticks })
   }
+  function setWizard(point: Point) {
+    wizard = point
+    for (const request of placements) if (!inWizardRange(point, request)) finish(request)
+    const now = performance.now()
+    for (const troop of troops) {
+      if (troop.erased === undefined && !inWizardRange(point, troop)) troop.erased = now
+    }
+  }
   function reserve(placement: Placement) {
     return new Promise<boolean>(resolve => {
       const { port1, port2 } = new MessageChannel()
@@ -51,7 +63,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     })
   }
   const stroke = createStroke(point => {
-    if (tool === undefined || tool === 'eraser') return
+    if (tool === undefined || tool === 'eraser' || (wizard && !inWizardRange(wizard, point))) return
     const slot = tool
     const { name, body: { radius }, spawnCooldownTicks } = unitFor(race, slot)
     const request = { x: point.x, y: point.y, slot, radius }
@@ -91,6 +103,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         troops.push(troop)
         finish(request, spawnCooldownTicks)
         summoned(name)
+        wand?.(point)
         void world!.openGround(point, radius + idleRadius + 1).then(room => { troop.room = room }).catch(report)
       }).finally(() => placements.delete(request)).catch(report)
     }
@@ -105,6 +118,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   let erasedByBrush = 0
   function erase(point: Point) {
+    if (wizard && !inWizardRange(wizard, point)) return
+    const before = erasedByBrush
     for (const request of placements) {
       if (Math.hypot(point.x - request.x, point.y - request.y) <= eraserRadius) finish(request)
     }
@@ -113,6 +128,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       troop.erased = performance.now()
       erasedByBrush++
     }
+    if (erasedByBrush > before) wand?.(point)
   }
 
   function wander(time: number) {
@@ -156,6 +172,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       troop.x = x
       troop.y = y
       troop.phase = advanceRun(phase, step.length, unitFor(race, troop.slot).runPhasePerUnit)
+      if (wizard && !inWizardRange(wizard, troop)) troop.erased = time
     }
   }
 
@@ -246,6 +263,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       stroke.sample(point)
       return erasedByBrush
     },
-    stop: stroke.stop, advance, regroup, joined,
+    stop: stroke.stop, advance, regroup, joined, setWizard,
   }
 }

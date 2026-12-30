@@ -264,9 +264,11 @@ export function levelViewport(width: number, height: number, level: Level): View
   // The tutorial locks zoom-out. Reserve a row per edge for rounding the control insets.
   const fitsOpening = isClearing(level) && width >= level.width * openingZoom
     && available >= (level.height * projection + keepOverhang + 2) * openingZoom
-  const scale = fitsOpening ? Math.max(fit, openingZoom) : fit
+  const opening = isClearing(level)
+  const scale = fitsOpening ? Math.max(fit, openingZoom) : opening ? Math.min(fit, height / 460) : fit
   const w = Math.ceil(width / scale), h = Math.ceil(height / scale)
   const top = Math.ceil(Math.min(height / 4, 64) * h / height)
   const bottom = Math.ceil(Math.min(height / 4, 92) * h / height)
-  return { w, h, cx: Math.round(w / 2), cy: Math.round((h + keepOverhang + top - bottom) / 2) }
+  const cy = Math.round((h + keepOverhang + top - bottom) / 2)
+  return { w, h, cx: Math.round(w / 2), cy: opening ? Math.max(334, cy) : cy }
 }

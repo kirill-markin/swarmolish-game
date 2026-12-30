@@ -10,7 +10,7 @@ export function spellDetails(id: Spell) {
 
 export function spellStatus(id: Spell, frame: GameSnapshot | undefined) {
   const start = frame?.castAt[id]
-  const elapsed = frame && start !== undefined ? Math.floor((frame.tick - start) * stepMs / 1000) : cooldown
+  const elapsed = frame && start !== undefined ? Math.floor(((frame.summonTick ?? frame.tick) - start) * stepMs / 1000) : cooldown
   const active = elapsed < duration
   return { active, seconds: Math.max(0, (active ? duration : cooldown) - elapsed) }
 }

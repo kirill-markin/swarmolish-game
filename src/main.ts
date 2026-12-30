@@ -1,3 +1,4 @@
+import { wizardStart, inWizardRange } from './wizard.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
 import { restorePreferences } from './preferences.ts'
 import { grounds } from './content/ground.ts'
@@ -31,7 +32,7 @@ import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
 import { bindSimulation, type SimulationFrame } from './simulation/worker-client.ts'
 import { isClearing, needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
-import { isVictory, levelViewport, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
+import { isVictory, levelViewport, projection, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
 // Another attempt can clear a failed load. Any other error stays until the page reloads.
@@ -137,6 +138,24 @@ const owned = new Map(progress.owned.map(coordinates => {
 }))
 let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle && !unavailableArena ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
+let wizard = progress.wizard ?? wizardStart
+const rangeError = 'Out of range. Move your wizard closer.'
+let wizardDirty = false
+function saveWizard() {
+  if (wizardDirty) saveProgress(checkpointSite)
+}
+window.addEventListener('pagehide', saveWizard)
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveWizard() })
+
+function walkWizard(point: Point, arrived: boolean) {
+  wizard = point
+  wizardDirty = true
+  send({ type: 'wizard', point })
+  map!.strays.setWizard(point)
+  refresh()
+  if (arrived) saveWizard()
+}
+
 let checkpointSite = progress.battle && !unavailableArena ? site : null
 
 // Keep the painted ground for recently visited settlements.
@@ -173,7 +192,8 @@ let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause)
+  map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause,
+    { initial: wizard, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to), moved: walkWizard, notice: notices.add })
   map.setControls(controls)
   guideHome()
   refreshDebug = setupDebug(map)
@@ -278,7 +298,12 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   refresh()
 }, () => stop(), tool => openHandbook(isSpell(tool) ? { kind: 'spell', spell: tool } : { kind: 'tool', tool }), spell => {
   syncBattlePause()
-  if (!battleBlocked()) send({ type: 'cast', spell })
+  if (battleBlocked()) return
+  const { w, h, cx, cy } = screenView
+  const nearest = { x: Math.max(site.x - cx, Math.min(site.x - cx + w, wizard.x)),
+    y: Math.max(site.y - cy / projection, Math.min(site.y + (h - cy) / projection, wizard.y)) }
+  if (!inWizardRange(wizard, nearest)) return notices.add(rangeError)
+  send({ type: 'cast', spell })
 }, () => completeLesson('switch'))
 
 let level: Level
@@ -479,6 +504,7 @@ function footprint(): number {
 }
 
 function preview(point: Point): BrushPreview {
+  if (!inWizardRange(wizard, { x: point.x + site.x, y: point.y + site.y })) return 'Out of range'
   if (field?.connected) {
     const world = { x: point.x + site.x, y: point.y + site.y }
     const near = field.nearest(world)
@@ -590,6 +616,14 @@ function brushCommand(cmd: BrushCommand) {
     return
   }
   const world = { x: cmd.x + site.x, y: cmd.y + site.y }
+  if (!inWizardRange(wizard, world)) {
+    if (strokeArea !== 'blocked') {
+      notices.add(rangeError)
+      brushCommand({ type: 'end' })
+    }
+    strokeArea = cmd.type === 'up' ? undefined : 'blocked'
+    return
+  }
   const inside = controls.attack && (field?.connected ? !!field.nearest(world) : local(cmd) && nearby?.id === site.id && !owned.has(site.id))
   if (cmd.type !== 'down' && strokeArea === undefined) return
   const area = inside ? 'battle'
@@ -925,7 +959,8 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   }
   sessionId++
   workerPaused = battleBlocked() || nearby?.id !== site.id
-  send({ type, sessionId, level: { ...input, roaming: true }, paused: workerPaused,
+  send({ type: 'wizard', point: wizard })
+  send({ type, sessionId, origin: { x: site.x, y: site.y }, level: { ...input, roaming: true }, paused: workerPaused,
     site: site.id, captured: owned.has(site.id) })
   if (previous) simulation.recycle(previous)
   if (current) simulation.recycle(current)
@@ -944,6 +979,7 @@ let requestedPersistence = false
 let latestSave = 0
 function saveProgress(battle: Location | null) {
   if (!storage) return
+  wizardDirty = false
   const saving = ++latestSave
   showSaveError('')
   saveIndicator.start()
@@ -951,7 +987,7 @@ function saveProgress(battle: Location | null) {
   const checkpoint = battle && activeBattle?.siteId === battle.id ? activeBattle : undefined
   const arena = checkpoint?.recorded ?? checkpoint?.arena
   const saved = storage.save({
-    seed: kingdom.seed, layout, points: upgradePoints, rewards, race,
+    seed: kingdom.seed, layout, wizard, points: upgradePoints, rewards, race,
     playerColor: progress.playerColor, openingMilestone, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
@@ -1176,6 +1212,7 @@ function receive(data: SimulationFrame) {
     if (document.hidden || pageAway) stats.flush()
   }
   if (data.sessionId !== sessionId) return simulation.recycle(data)
+  if (data.wand) map?.wizard.cast(data.wand)
   if (previous) simulation.recycle(previous)
   previous = current
   current = data
@@ -1245,10 +1282,15 @@ function render(time: number) {
   }
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
+  const pose = map?.wizard.tick(time, worldPaused() || picker.open)
   map?.strays.advance(time, battleBlocked())
   const troops = map?.strays.troops
-  if (showingCountry !== !!troops?.length) {
-    showingCountry = !!troops?.length
+  const wizardVisible = !!pose && playing && !campaign.hidden && wizard.x - site.x + screenView.cx >= -80
+    && wizard.x - site.x + screenView.cx < screenView.w + 80 && (wizard.y - site.y) * projection + screenView.cy >= -24
+    && (wizard.y - site.y) * projection + screenView.cy < screenView.h + 100
+  const countryVisible = !!troops?.length || wizardVisible
+  if (showingCountry !== countryVisible) {
+    showingCountry = countryVisible
     resizePending = true
   }
   // The camera can run after this frame. Keep the existing canvases at their world
@@ -1257,10 +1299,10 @@ function render(time: number) {
     resizePending = false
     sizeField()
   }
-  if (current && (campaign.hidden || map?.visible || scene.needsGroundFrame())) {
+  if (current && (campaign.hidden || wizardVisible || map?.visible || scene.needsGroundFrame())) {
     if (current.neighbors) map!.showBattles(site.id, current.neighbors)
     const alpha = frameAlpha(time)
-    const country = troops?.length ? { origin: site, race: army.playerRace, troops } : undefined
+    const country = countryVisible ? { origin: site, race: army.playerRace, troops: troops ?? [], wizard: wizardVisible ? pose : undefined } : undefined
     const snapshot = current
     const inspection = handbook.open ? handbookSite : hoveredDefense()
     scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {

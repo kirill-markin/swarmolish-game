@@ -1,3 +1,4 @@
+import { bindWizard, type WizardControls } from './input/wizard.ts'
 import { bindKingdomDialog } from './kingdom-dialog.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
 import { biomeFor } from './content/biomes.ts'
@@ -74,7 +75,8 @@ export type WorldMap = ReturnType<typeof bindCampaign>
 export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: CameraAction) => void, send: (cmd: GameCommand) => void,
-  stats: KingdomStats, pause: () => void) {
+  stats: KingdomStats, pause: () => void, wizardOptions: WizardControls) {
+  const wizard = bindWizard(surface, wizardOptions, stop, report)
   let world: Kingdom | undefined
   const grid = worldGrid(capital.seed, layout)
   const tiles = landscape(terrain, capital.seed, layout, detail)
@@ -91,7 +93,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }, send, name => {
     stats.summon(name)
     updateKingdom()
-  }, grid)
+  }, grid, wizard.cast)
+  strays.setWizard(wizardOptions.initial)
   document.querySelector('#demo')!.append(home.querySelector('svg')!.cloneNode(true))
   bindLessonArrow()
   const updateKingdom = bindKingdomDialog(stats, () => owned.size,
@@ -248,6 +251,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const previous = detailed
     detailed = atDrawingScale(zoom)
     campaign.classList.toggle('drawing', detailed)
+    wizard.position(view, detailed)
     field.hidden = !detailed
     strays.move(detailed)
     summary.hidden = true
@@ -361,7 +365,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         center: () => ({ x: view.x, y: view.y / projection }),
       })
     },
-    home, updateKingdom, strays, projectBattle, createBattlefield, inspectLayers,
+    home, updateKingdom, strays, wizard, projectBattle, createBattlefield, inspectLayers,
     battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
     rememberBuildings: previews.present,
     vanish(groups: DepartureGroup[], site: Location, units: UnitSheet, scenery: ImageBitmap) {

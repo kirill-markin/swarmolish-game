@@ -25,9 +25,10 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
     case 'upgrade': return points
       ? { action: 'Buy your first upgrade', detail: 'Tap the highlighted Upgrades button at the top right' }
       : { demo: 'capture', action: 'Capture a settlement to earn points', detail: '' }
-    case 'switch': return units < 2
-      ? { demo: points ? 'upgrade' : 'capture', action: 'Unlock a second unit', detail: points ? 'Choose a unit in Upgrades and press Buy' : 'Capture a settlement to earn points' }
-      : { demo: playing ? 'switch' : 'closer', action: 'Switch between units', detail: playing ? 'Choose a different unit on the bar or in Army & Skills' : 'Zoom in to see the unit bar' }
+    case 'switch':
+      if (units < 2) return { demo: points ? 'upgrade' : 'capture', action: 'Unlock a second unit', detail: points ? 'Choose a unit in Upgrades and press Buy' : 'Capture a settlement to earn points' }
+      if (!playing) return { demo: 'closer', action: 'Zoom in to switch units', detail: touch ? 'Spread fingers or tap +' : 'Scroll up or press +' }
+      return { demo: 'switch', action: 'Switch between units', detail: 'Choose a different unit on the bar or in Army & Skills' }
   }
 }
 

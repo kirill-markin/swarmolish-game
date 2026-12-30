@@ -1788,19 +1788,35 @@ test('inspection only requests local art and resolves identical pixels and depth
   }
 })
 
-test('the permanent overview covers the projected world and aligns with distant tiles', () => {
+test('the permanent overview covers the projected world and aligns ocean shading with distant tiles', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
   try {
     const { overview, tile } = atlasPainter()
     const base = overview()
     assert.ok(base.width * overviewStep >= worldWidth && base.height * overviewStep >= worldHeight * projection)
-    const { canvas } = tile(-32 * overviewStep, -32 * overviewStep, 64, overviewStep)
     const crop = (image, x, y) => image.getContext('2d').getImageData(x, y, 64, 64).data
-    const region = crop(canvas, worldTileApron, worldTileApron)
-    const overviewPixels = crop(base, base.width / 2 - 32, base.height / 2 - 32)
-    // Subpixel line coverage can round by one channel value at a different canvas origin.
-    assert.ok(region.every((value, i) => i % 4 === 3 ? value === 255 : Math.abs(value - overviewPixels[i]) <= 1))
+    function checkTile(x, y) {
+      const { canvas } = tile(x * overviewStep, y * overviewStep, 64, overviewStep)
+      const region = crop(canvas, worldTileApron, worldTileApron)
+      const overviewPixels = crop(base, base.width / 2 + x, base.height / 2 + y)
+      // Subpixel line coverage can round by one channel value at a different canvas origin.
+      assert.ok(region.every((value, i) => i % 4 === 3 ? value === 255 : Math.abs(value - overviewPixels[i]) <= 1))
+      return region
+    }
+    checkTile(-32, -32)
+    const east = 192 // Seed 417's eastern shelf and open ocean.
+    const region = checkTile(east, 0)
+    const deep = new Set(), shelf = new Set()
+    for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
+      const z = world.relief.elevation((east + i) * overviewStep, j * overviewStep / projection)
+      const k = 4 * (j * 64 + i)
+      const brightness = region[k] + region[k + 1] + region[k + 2]
+      if (z < -1000) deep.add(brightness)
+      if (z > -80 && z < 0) shelf.add(brightness)
+    }
+    assert.ok(deep.size >= 3)
+    assert.ok(shelf.size && Math.max(...deep) < Math.min(...shelf))
   } finally {
     globalThis.OffscreenCanvas = previous
   }

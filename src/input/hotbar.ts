@@ -43,6 +43,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   let lessonTool: Tool | undefined
   let highlighted: HTMLButtonElement | undefined
   let recruit: { kind: UnitSlot, site: number } | undefined
+  let switchRecruit: UnitSlot | undefined
   let army: Army
   let portraits: Portraits
   let recruitJob: typeof unitJob
@@ -98,6 +99,15 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     highlighted?.removeAttribute('data-guide')
     highlighted = target
     highlighted?.setAttribute('data-guide', '')
+  }
+
+  function showSwitchDemo() {
+    const target = switchRecruit !== undefined && switchRecruit !== lastUnit && army.roster.includes(switchRecruit)
+      ? switchRecruit : army.roster.findLast(kind => kind !== lastUnit)
+    if (lastUnit !== undefined && target !== undefined && target !== lessonTool) {
+      document.querySelector('#recruits')!.replaceChildren(portrait(portraits, lastUnit), portrait(portraits, target))
+    }
+    return target
   }
 
   function updateLocks() {
@@ -261,6 +271,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       if (kind !== starter && !army?.roster.includes(kind)) recruit = { kind, site }
     }
     if (pending.switch && recruit) {
+      switchRecruit = recruit.kind
       selected = lastUnit
       recruit = undefined
     }
@@ -279,7 +290,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   }
 
   return {
-    show, update, guide,
+    show, update, guide, showSwitchDemo,
     get bindings() { return bindings },
     allowTools(access: { switch: boolean, erase: boolean }) {
       switching = access.switch

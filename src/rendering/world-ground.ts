@@ -103,8 +103,8 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     const network = districtRoads(world, districts, left, top, width * step, height * step,
       battleRoads, routes ?? nearby?.map(d => d.network))
     const refine = spacing < 1 ? {
-      grid: surfaceGrid(width * height), road: new Uint8Array(width * height), soil: new Float32Array(width * height),
-      broad: new Float32Array(width * height), verge: new Uint32Array(width * height),
+      grid: surfaceGrid(width * height), road: new Uint8Array(width * height),
+      verge: new Uint32Array(width * height),
     } : undefined
     const findRoad = network?.findRoad ?? world.findRoad
     const roadDepth = network?.roadAt ?? world.roadAt
@@ -183,9 +183,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           const nearRoad = regional && read(roadMap) > -36
           if (refine && nearRoad && fire <= -6 && roadDepth(x, y) > -11) {
             refine.road[k] = 1
-            refine.soil[k] = soil
-            refine.broad[k] = broad
-            if (soil + brush * .4 > .18) refine.verge[k] = vergeColor(detail, light)
+            refine.verge[k] = vergeColor(detail, light)
           }
           const road = nearRoad && !refine
             ? roadColor(x, y, py, step, findRoad(x, y), network?.footpath(x, y) ?? -Infinity, soil, broad, noise) : undefined
@@ -291,9 +289,12 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       if (refine) {
         const roadAt = (x: number, py: number, k: number) => {
           const y = py / projection
+          const brush = noise(x / 9, py / 4)
+          const soil = (.63 * noise(x / 27, py / 20) + .38 * noise(x, py)) * .43 + .42 * brush
           const color = roadColor(x, y, py, spacing, findRoad(x, y), network?.footpath(x, y) ?? -Infinity,
-            refine.soil[k], refine.broad[k], noise)
-          return color === 'verge' ? refine.verge[k] || undefined : color
+            soil, noise(x / 133, py / 96), noise)
+          if (color === 'verge') return soil + brush * .4 > .18 ? refine.verge[k] : undefined
+          return color
         }
         const { canvas: close, glints } = closeGround(image, left, top, 1 / spacing, depth, refine.road, roadAt,
           paintLayers, surfacePainter(image, refine.grid, noise, ocean), inspection ? refine.grid.kind : undefined)

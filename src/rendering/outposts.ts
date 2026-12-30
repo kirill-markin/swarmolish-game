@@ -4,9 +4,8 @@ import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones } from './damage.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
-import { directions } from './troop.ts'
 import {
-  arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, siteDamageX, smoke,
+  arrival, badges, badgeSize, badgeTile, meterTile, siteDamageX, smoke,
   type Badge, type OutpostRecipe,
 } from './sheet.ts'
 
@@ -141,18 +140,6 @@ export function paintOutpostEffects(brush: Brush) {
   brush.box(meterTile.u + 1, meterTile.v + 1, meterTile.width, 4, '#593444')
   brush.box(meterTile.u, meterTile.v + 7, meterTile.width, 4, '#ffb347')
   brush.box(meterTile.u, meterTile.v + 7, meterTile.width, 1, light)
-
-  for (let d = 0; d < directions; d++) {
-    const angle = d * Math.PI * 2 / directions
-    const dx = Math.cos(angle), dy = Math.sin(angle)
-    ctx.save()
-    ctx.translate(boltTiles.u + (d + .5) * boltTiles.size, boltTiles.v + boltTiles.size / 2)
-    brush.line(-6 * dx - 1, -6 * dy - 1, 5 * dx - 1, 5 * dy - 1, ink, 3)
-    brush.line(-6 * dx, -6 * dy, 5 * dx, 5 * dy, '#f0c993', 1)
-    brush.line(-6 * dx - 1, -6 * dy - 1, -4 * dx - 1, -4 * dy - 1, '#ff3f38', 3)
-    brush.box(5 * dx - 1, 5 * dy - 1, 3, 3, '#f3f7fb')
-    ctx.restore()
-  }
 
   // Three puffs climb and thin out over the loop.
   for (let frame = 0; frame < smoke.frames; frame++) {

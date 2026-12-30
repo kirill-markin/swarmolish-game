@@ -28,19 +28,20 @@ export function ringFrame(tick: number, attack: Pick<Attack, 'impactTick'>) {
   return age < 0 ? Math.floor(3 * tick / attack.impactTick) : 3 + Math.floor(age / 2)
 }
 
-function strike({ ctx, box, line }: Brush, r: number, frame: number) {
+function strike({ ctx, box, line, scale }: Brush, r: number, frame: number) {
   const fill = ['#fa402326', '#ff53263d', '#ff411d55', '#ffffa57a', '#ffbe3930', '#ffce450d'][frame]
   const rim = ['#ff6a32', '#ff9c27', '#ffed81', '#ffffea', '#ffed81', '#ffdf8899'][frame]
-  const ry = Math.round(r * projection)
-  for (let y = -ry; y <= ry; y++) {
-    const x = Math.round(r * Math.sqrt(1 - (y / (ry + 0.2)) ** 2))
-    const inner = Math.round((r - 3) * Math.sqrt(Math.max(0, 1 - (y / (ry - 2)) ** 2)))
-    box(-x, y, x * 2 + 1, 1, frame < 3 ? '#9a1638' : '#f37b2880')
-    box(1 - x, y, x * 2 - 1, 1, rim)
+  const ry = Math.round(r * projection * scale) / scale
+  const snap = (x: number) => Math.round(x * scale) / scale
+  for (let y = -ry; y <= ry; y += 1 / scale) {
+    const x = snap(r * Math.sqrt(1 - (y / (ry + 0.2 / scale)) ** 2))
+    const inner = snap((r - 3) * Math.sqrt(Math.max(0, 1 - (y / (ry - 2)) ** 2)))
+    box(-x, y, x * 2 + 1 / scale, 1 / scale, frame < 3 ? '#9a1638' : '#f37b2880')
+    box(1 - x, y, x * 2 - 2 + 1 / scale, 1 / scale, rim)
     if (inner > 0) {
       // The crowd must stay visible inside the warning.
-      ctx.clearRect(-inner, y, 2 * inner + 1, 1)
-      box(-inner, y, 2 * inner + 1, 1, fill)
+      ctx.clearRect(-inner, y, 2 * inner + 1 / scale, 1 / scale)
+      box(-inner, y, 2 * inner + 1 / scale, 1 / scale, fill)
     }
   }
   if (frame < 3) return
@@ -78,6 +79,11 @@ export function paintEffects(brush: Brush, race: Race) {
       ctx.restore()
     }
   }
+  paintRings(brush)
+}
+
+export function paintRings(brush: Brush) {
+  const { ctx } = brush
   for (let r = firstRadius; r <= lastRadius; r++) {
     for (let frame = 0; frame < 6; frame++) {
       ctx.save()

@@ -9,7 +9,7 @@ export const squash = [
 export const vanishBottom = vanishTop + vanishFrames * tile
 export const vanishRow = (frame: number) => vanishTop + frame * tile
 
-export function paintVanish({ canvas, ctx, box, oval }: ReturnType<typeof pixels>, directions: number) {
+export function paintVanish({ ctx, box, oval }: ReturnType<typeof pixels>, directions: number, width: number) {
   function star(x: number, y: number, r: number, color: string) {
     oval(x, y, r + 1, r + 1, '#7130ec55')
     box(x - r, y, 2 * r + 1, 1, color)
@@ -21,7 +21,7 @@ export function paintVanish({ canvas, ctx, box, oval }: ReturnType<typeof pixels
   for (let frame = 0; frame < vanishFrames; frame++) {
     for (let d = 0; d < directions; d++) {
       ctx.save()
-      ctx.translate(canvas.width - (directions - d) * tile + 16, vanishRow(frame) + 23)
+      ctx.translate(width - (directions - d) * tile + 16, vanishRow(frame) + 23)
       if (frame < squash.length) {
         const radius = 11 - frame
         for (let i = 0; i < 3; i++) {

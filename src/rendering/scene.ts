@@ -307,9 +307,9 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   let atlasTerrain = false
   let inspecting = false
   let density = 1, scale = 1
-  function magnify(view: View, screen: View | undefined, target: number) {
+  function magnify(view: View, screen: View | undefined, target: number, useAtlas: boolean) {
     scale = screen ? innerWidth / screen.w : 1
-    atlasTerrain = !!screen && target > 1
+    atlasTerrain = !!screen && useAtlas
     // The district ground has shadows but no crowns. Switch it with the WebGL trees in this frame.
     if (ground.hidden !== atlasTerrain) ground.hidden = atlasTerrain
     inspecting = scale > prepareZoom || target > 1
@@ -527,9 +527,9 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, world?: {
-    district?: number, idleSince?: number, outer?: DepthStrip[], density?: number, screen?: View, country?: OpenCountry, neighbors?: () => void
+    district?: number, idleSince?: number, outer?: DepthStrip[], density?: number, atlasTerrain?: boolean, screen?: View, country?: OpenCountry, neighbors?: () => void
   }) {
-    shared.magnify(view, world?.screen, world?.screen ? world.density ?? 1 : 1)
+    shared.magnify(view, world?.screen, world?.screen ? world.density ?? 1 : 1, !!world?.atlasTerrain)
     drawGround(view, time, world?.outer)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     const { bars, hits, labels } = shared

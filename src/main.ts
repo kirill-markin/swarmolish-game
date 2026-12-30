@@ -262,8 +262,8 @@ let returnToDrawing = false
 
 let debugTravel = false
 function lessonControls() {
-  const next = onboardingControls(pending, owned.size, upgradePoints, eraserReady)
-  return debugTravel ? { ...next, confined: false, attack: true, zoom: true, pan: true } : next
+  const next = onboardingControls(pending, owned.size, upgradePoints, rewards, eraserReady)
+  return debugTravel ? { ...next, confined: false, zoomLimited: false, attack: true, zoom: true, pan: true } : next
 }
 
 let controls = lessonControls()
@@ -622,7 +622,7 @@ function setupDebug(atlas: WorldMap) {
     points: () => upgradePoints,
     jump: destination => {
       stop()
-      if (controls.confined || !controls.attack) {
+      if (controls.zoomLimited || !controls.attack) {
         debugTravel = true
         controls = lessonControls()
         atlas.setControls(controls)
@@ -899,7 +899,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   if (current) simulation.recycle(current)
   previous = current = undefined
   raidSent = false
-  hotbar.show(army, site.id, portraits, descriptions?.unitJob, ui)
+  hotbar.show(army, site.id, portraits, descriptions?.unitJob, ui, pending)
 }
 
 function showPoints() {

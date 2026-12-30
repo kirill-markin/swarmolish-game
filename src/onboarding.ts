@@ -1,8 +1,8 @@
 import type { Point } from './world.ts'
 import type { CampaignProgress } from './campaign-codec.ts'
-import { openingMilestones } from './progression.ts'
+import { openingMilestones, type Rewards } from './progression.ts'
 
-export const lessons = ['draw', 'erase', 'capture', 'zoom', 'pan', 'upgrade', 'switch'] as const
+export const lessons = ['draw', 'erase', 'capture', 'upgrade', 'switch', 'pan', 'zoom'] as const
 export type Lesson = typeof lessons[number]
 export type Onboardings = Readonly<Record<Lesson, boolean>>
 
@@ -23,18 +23,22 @@ export function saveOnboardings({ draw, ...onboardings }: Onboardings) {
   return { lineDrawn: !draw, onboardings }
 }
 
-export function onboardingControls(pending: Onboardings, captures: number, points: number, eraserReady: boolean) {
-  const confined = !captures && pending.capture
+export function onboardingControls(pending: Onboardings, captures: number, points: number, rewards: Rewards, eraserReady: boolean) {
   const attack = !captures || !pending.upgrade || !points
+  const opening = !captures && pending.capture
   if (attack && !pending.draw && pending.erase && eraserReady) {
-    return { step: 'erase' as const, confined, zoom: confined, pan: confined, upgrade: false, switch: false, attack: true }
+    return { step: 'erase' as const, confined: opening, zoomLimited: opening, zoom: opening, pan: opening, upgrade: false, switch: false, attack: true }
   }
   // A replayed capture needs troops. Finish the purchase first if attacks are locked.
   const step = lessons.find(key => key !== 'erase' && pending[key] && (key !== 'capture' || attack))
   const available = (key: Lesson) => !pending[key] || step === key
-  const camera = confined || step === 'capture' || step === 'zoom'
+  const preparingArmy = step === 'upgrade' && points > 0
+    || step === 'switch' && (points > 0 || rewards.some(reward => reward.kind === 'unit'))
+  const confined = opening || captures === 1 && preparingArmy && (pending.pan || pending.zoom)
+  const camera = confined || step !== 'draw'
   return {
     step, confined,
+    zoomLimited: confined || step === 'pan' && pending.zoom,
     zoom: camera || available('zoom'),
     pan: camera || available('pan'),
     upgrade: available('upgrade'),

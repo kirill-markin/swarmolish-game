@@ -266,9 +266,13 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     return { x: site.x, y: site.y * projection, zoom: focusScale(innerWidth, innerHeight) }
   }
   let confined = false
+  let zoomLimited = false
+  const worldLimits = () => ({ min: overview().zoom, max: Math.min(maxAtlasZoom, Math.max(10, innerWidth / 200)), bounds })
   function limits(): CameraLimits {
-    const max = Math.min(maxAtlasZoom, Math.max(10, innerWidth / 200))
-    return confined ? openingLimits(last, getLevel(), innerWidth, innerHeight, max) : { min: overview().zoom, max, bounds }
+    const world = worldLimits()
+    if (!zoomLimited) return world
+    const opening = openingLimits(last, getLevel(), innerWidth, innerHeight, world.max)
+    return confined ? opening : { ...world, min: opening.min }
   }
   const camera = bindAtlas(surface, draw, () => camera.fly(limits().start ?? focus(last)), stop, limits, onInput)
   function territory(site: Location) {
@@ -308,12 +312,13 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
         notice.hidden = true
       }
       confined = next.confined
+      zoomLimited = next.zoomLimited
       camera.setControls(next)
       settlements.inert = confined || !next.pan || !next.zoom
       if (changed && !campaign.hidden) draw(view)
       if (!next.zoom && active && !detailed) camera.jump(focus(active))
     },
-    get zoomProgress() { return zoomOutProgress(view.zoom, limits()) },
+    get zoomProgress() { return zoomOutProgress(view.zoom, worldLimits()) },
     get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach || strays.troops.length > 0) },
     get density() { return tiles.density },
     get approachColumns() {

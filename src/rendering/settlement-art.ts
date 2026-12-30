@@ -5,7 +5,7 @@ import { wallSlope } from './rampart.ts'
 import { createDefenses } from './defenses.ts'
 import type { SiteRecipe } from '../content/building-art.ts'
 import { materialFor, type MaterialRecipe } from '../content/materials.ts'
-import { projection, siteMaterial, siteSpec, type BuildingCondition, type GameSnapshot, type Level, type Point } from '../world.ts'
+import { projection, siteMaterial, siteSpec, type BuildingCondition, type GameSnapshot, type Level } from '../world.ts'
 import { damageStage, towerFrames } from './damage.ts'
 import { siteDamageX, siteFrames, siteFrameWidth, siteHeight, siteSails } from './sheet.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
@@ -25,7 +25,6 @@ export function previewState(frame: GameSnapshot): BuildingCondition | undefined
 }
 
 export function settlementPreviews(owned: Iterable<number>, invalidate: (id: number) => void) {
-  // Ownership is saved immediately, but the map presents captures only after inspection.
   const states = new Map<number, BuildingCondition | 'captured'>()
   for (const id of owned) states.set(id, 'captured')
 
@@ -165,18 +164,7 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Prev
   const origin = row(level.y)
   ctx.imageSmoothingEnabled = false
   ctx.translate(-level.x - left, -origin - top)
-  let sampled: { x: number, y: number, opaque: boolean } | undefined
-  function covers(point: Point) {
-    if (canvas.hidden) return false
-    const x = Math.floor(point.x - level.x - left), y = Math.floor(point.y - origin - top)
-    if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return false
-    if (!sampled || sampled.x !== x || sampled.y !== y) {
-      sampled = { x, y, opaque: !!ctx.getImageData(x, y, 1, 1).data[3] }
-    }
-    return sampled.opaque
-  }
   function draw(terrain: TerrainDepth) {
-    sampled = undefined
     ctx.clearRect(level.x + left, origin + top, canvas.width, canvas.height)
     for (const { u, v, w, h, x, y, depth, slope } of sprites) {
       const px = level.x + x, py = origin + y
@@ -190,5 +178,5 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Prev
       if (clip) ctx.restore()
     }
   }
-  return { canvas, draw, covers }
+  return { canvas, draw }
 }

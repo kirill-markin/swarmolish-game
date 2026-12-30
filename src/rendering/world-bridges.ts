@@ -20,11 +20,11 @@ export function bridgeRuns(pieces: readonly RoadPiece[]) {
 }
 
 export function paintWorldBridges(groundLayer: () => OffscreenCanvasRenderingContext2D, spans: readonly Point[][],
-  left: number, top: number, width: number, height: number, step: number,
-  surface?: OffscreenCanvasRenderingContext2D) {
+  left: number, top: number, width: number, height: number, step: number) {
   if (step > 16) return
   const project = ({ x, y }: Point) => ({ x: (x - left) / step, y: (y * projection - top) / step })
-  function draw(ctx: OffscreenCanvasRenderingContext2D, points: readonly Point[], color: string, thickness: number) {
+  const stroke = (points: readonly Point[], color: string, thickness: number) => {
+    const ctx = groundLayer()
     ctx.beginPath()
     ctx.moveTo(points[0].x, points[0].y)
     for (const point of points.slice(1)) ctx.lineTo(point.x, point.y)
@@ -32,10 +32,6 @@ export function paintWorldBridges(groundLayer: () => OffscreenCanvasRenderingCon
     ctx.strokeStyle = color
     ctx.lineWidth = thickness / step
     ctx.stroke()
-  }
-  function stroke(points: readonly Point[], color: string, thickness: number) {
-    draw(groundLayer(), points, color, thickness)
-    if (surface) draw(surface, points, color, thickness)
   }
   for (const span of spans) {
     const points = span.map(project)
@@ -48,7 +44,7 @@ export function paintWorldBridges(groundLayer: () => OffscreenCanvasRenderingCon
         Math.hypot(point.x - last.x, point.y - last.y) * .61)
       return { x: point.x, y: point.y - rise }
     })
-    draw(groundLayer(), points.map(({ x, y }) => ({ x: x + 3 / step, y: y + 5 / step })), '#33243380', 43)
+    stroke(points.map(({ x, y }) => ({ x: x + 3 / step, y: y + 5 / step })), '#33243380', 43)
     stroke(deck.map(({ x, y }) => ({ x, y: y + 4 / step })), '#653d38', 39)
     stroke(deck, '#d7a260', 36)
     const leftRail: Point[] = [], rightRail: Point[] = []

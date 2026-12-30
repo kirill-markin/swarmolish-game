@@ -1,8 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { writeFile } from 'node:fs/promises'
 import sharp, { type Sharp } from 'sharp'
-import { paintStudies } from './unit-studies.ts'
-import type { Registration, MacroLayout } from '../src/rendering/macro-unit-layout.ts'
 import { packClose } from './pack-close.ts'
 import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
@@ -77,7 +75,6 @@ async function strip(crop: Sharp, size: number, columns: number) {
 function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number) {
   const { width, height, feet } = unitFrame(art, 0, 0)
   const step = Math.max(1, Math.round(poseHeight[art] / 24)) * scale
-  const registration: Registration[] = []
   for (const [view, index] of facing.entries()) {
     const rear = Number(view >= 5)
     const poses = { ...views[index], sit: 5 + rear, lie: 7 + rear, fallen: 23 }
@@ -93,22 +90,17 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
       const flip = reverse !== (!resting && (column < 0 || column === southeast.contact))
       const x = (view + .5) * width * scale
       const y = (frame * height + feet) * scale
-      const offset = (reverse ? -1 : 1) * Math.round(dx * scale / 4)
-      const lift = Math.round(dy * scale / 4)
-      registration[frame * unitViews + view] = [resting ? columns + column : Math.abs(column),
-        offset, lift, flip ? -size : size, base, lean * step, crouch * step]
       ctx.save()
-      ctx.translate(x + offset, y + lift)
+      ctx.translate(x + (reverse ? -1 : 1) * Math.round(dx * scale / 4), y + Math.round(dy * scale / 4))
       ctx.scale(flip ? -1 : 1, 1)
       ctx.transform(1, 0, -lean * step / base, 1 - crouch * step / base, 0, 0)
       ctx.drawImage(image, resting ? 0 : Math.abs(column) * size, 0, size, size, -size / 2, -base, size, size)
       ctx.restore()
     }
   }
-  return registration
 }
 
-export async function unitAtlas({ race, order }: UnitCatalog, gaze: OffscreenCanvas, save: (name: string, page: OffscreenCanvas) => Promise<void>) {
+export async function unitAtlas({ race, order }: UnitCatalog, save: (name: string, page: OffscreenCanvas) => Promise<void>) {
   const sheet = sharp(fileURLToPath(new URL(`../art/${race}-poses.png`, import.meta.url)))
   const idle = sharp(fileURLToPath(new URL(`../art/${race}-idle.png`, import.meta.url)))
   const study = sharp(fileURLToPath(new URL('../art/units/rest.png', import.meta.url)))
@@ -126,18 +118,16 @@ export async function unitAtlas({ race, order }: UnitCatalog, gaze: OffscreenCan
   }
   const { canvas, ctx } = pixels(unitPageWidth, unitPageHeight)
   const figures = pixels(order.length * 112, 112)
-  async function publish<T extends { canvas: OffscreenCanvas }>(art: FieldArt, bake: (scale: number) => Promise<T>) {
+  async function publish(art: FieldArt, bake: (scale: number) => Promise<OffscreenCanvas>) {
     const { u, v } = unitFrame(art, 0, 0)
-    ctx.drawImage((await bake(1)).canvas, u, v)
+    ctx.drawImage(await bake(1), u, v)
     const name = race + '-' + art + '-close'
-    const packed = await bake(closeScale)
-    const close = packClose(packed.canvas, art, closeScale)
+    const close = packClose(await bake(closeScale), art, closeScale)
     await save(name, close.canvas)
     await writeFile(new URL(`../src/generated/${name}.json`, import.meta.url), JSON.stringify(close.layout))
-    return packed
   }
 
-  for (const { art, runFps } of order) {
+  for (const { art } of order) {
     const { width } = unitFrame(art, 0, 0)
     const row = figureColumn[art]
     const large = largeCells[art]
@@ -156,33 +146,24 @@ export async function unitAtlas({ race, order }: UnitCatalog, gaze: OffscreenCan
     const region = { width: scales.length * side, height: side }
     const data = await (unit ?? idle).clone().extract({ left: unit ? columns * side : 0, top, ...region }).ensureAlpha().raw().toBuffer()
     const idleRow = sharp(data, { raw: { ...region, channels: 4 } })
-    const idleSources = scales.map((percent, column) => {
-      const index = restStudy.findIndex(([faction, role, pose]) => faction === race && role === art && pose === column + 1)
-      const crop = index < 0
-        ? idleRow.clone().extract({ left: column * side, top: 0, width: side, height: side })
-        : study.clone().extract({ left: index % 3 * restCell, top: Math.floor(index / 3) * restCell, width: restCell, height: restCell })
-      return { crop, percent, sourceSize: index < 0 ? side : restCell }
-    })
     async function bake(resolution: number) {
       checkUnitDensity(race, art, null, side, size * resolution)
       const page = pixels(width * unitViews * resolution, sheetHeight(art) * resolution)
       // Resize each drawing once from its source. Even cell widths keep the pivot on a pixel.
-      const poses = await Promise.all(idleSources.map(({ crop, percent, sourceSize }, column) => {
+      const poses = await Promise.all(scales.map((percent, column) => {
+        const index = restStudy.findIndex(([faction, role, pose]) => faction === race && role === art && pose === column + 1)
         const target = 2 * Math.round(size * resolution * percent / 200)
-        checkUnitDensity(race, art, column + 1, sourceSize, target)
-        return strip(crop.clone(), target, 1)
+        checkUnitDensity(race, art, column + 1, index < 0 ? side : restCell, target)
+        const crop = index < 0
+          ? idleRow.clone().extract({ left: column * side, top: 0, width: side, height: side })
+          : study.clone().extract({ left: index % 3 * restCell, top: Math.floor(index / 3) * restCell, width: restCell, height: restCell })
+        return strip(crop, target, 1)
       }))
-      const posesTable = paint(page.ctx, race, art, await strip(actions.clone(), size * resolution, columns), poses, resolution)
+      paint(page.ctx, race, art, await strip(actions.clone(), size * resolution, columns), poses, resolution)
       paintUnitShadows(page.canvas, art, resolution)
-      return { canvas: page.canvas, poses: posesTable }
+      return page.canvas
     }
-    const packed = await publish(art, bake)
-    const rests = await Promise.all(idleSources.map(({ crop, sourceSize }) => strip(crop, sourceSize, 1)))
-    const studies = paintStudies(race, art, await strip(actions.clone(), side, columns), rests, gaze)
-    const macro = race + '-' + art + '-macro'
-    const layout: MacroLayout = { side: studies.side, drawings: studies.drawings, poses: packed.poses, fps: runFps }
-    await save(macro, studies.canvas)
-    await writeFile(new URL(`../src/generated/${macro}.json`, import.meta.url), JSON.stringify(layout))
+    await publish(art, bake)
     const figure = await strip(actions, 112, columns)
     figures.ctx.drawImage(figure, 0, 0, 112, 112, row * 112, 6, 112, 112)
   }
@@ -199,7 +180,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, gaze: OffscreenCan
       page.ctx.drawImage(await strip(row, size, unitViews), 0, frame * size)
     }
     paintUnitShadows(page.canvas, 'civilian', resolution)
-    return page
+    return page.canvas
   })
   await save(race + '-figures', figures.canvas)
   return canvas

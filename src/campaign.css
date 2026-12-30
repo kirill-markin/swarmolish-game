@@ -78,10 +78,6 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
   }
 }
 
-body:has(#campaign.inspecting) :is(header, #debug, #game, #brushes, #cursor, #hint, #upgrade-notice, #scout) {
-  display: none;
-}
-
 body:has(#campaign.drawing) header .game-actions { margin-left: 0; }
 body:has(#campaign.drawing) :is(#hint, #brushes, #cursor) { z-index: 3; }
 body:has(#campaign.drawing) #hint { pointer-events: none; }
@@ -140,17 +136,6 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   transform-origin: 0 0;
   width: 0;
   height: 0;
-}
-.inspecting #plane > :not(#lands, .world-buildings),
-#atlas:has(.isolated) .world-buildings { display: none; }
-.inspecting .world-buildings {
-  margin-left: calc(0px - var(--west));
-  margin-top: calc(0px - var(--north));
-}
-.inspection { position: absolute; inset: 0; pointer-events: none; }
-.inspecting #lands .atlas-sketch {
-  left: calc(0px - var(--west));
-  top: calc(0px - var(--north));
 }
 #lands { position: absolute; isolation: isolate; }
 #lands canvas, #plane > svg { position: absolute; pointer-events: none; }

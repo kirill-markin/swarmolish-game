@@ -2,7 +2,7 @@ import { savedRoadBounds, settlementEdge, type RoadCut } from './settlement-road
 import type { CampaignProgress } from '../campaign-codec.ts'
 import { LoadError } from '../lazy.ts'
 import type { Level, Point } from '../world.ts'
-import { identity, latestLayout, type Location } from './campaign-base.ts'
+import { identity, worldLayout, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
 import type { BattleGround, RecordedDistrict } from './world-settlements.ts'
 import type { AtlasPlan, WorldPlan, WorldSite } from './world-network.ts'
@@ -15,9 +15,10 @@ type Progress = Pick<CampaignProgress, 'layout' | 'owned' | 'battle'>
 // together on a connected breadth-first prefix, then save the new addresses.
 export function campaignSites(plan: Plan, progress: Progress) {
   const { sites, capital } = plan
-  const byId = new Map(sites.map(s => [s.id, s]))
   const restored = new Map<number, WorldSite>()
-  if (progress.layout !== latestLayout) {
+  if (progress.layout === worldLayout(progress.layout)) {
+    for (const site of sites) restored.set(site.id, site)
+  } else {
     restored.set(0, capital)
     for (const { col, row } of [...progress.owned, ...(progress.battle ? [progress.battle] : [])]) {
       const key = identity(col, row)
@@ -40,7 +41,7 @@ export function campaignSites(plan: Plan, progress: Progress) {
     return result
   }
   return {
-    at: (col: number, row: number) => (progress.layout === latestLayout ? byId : restored).get(identity(col, row)),
+    at: (col: number, row: number) => restored.get(identity(col, row)),
     frontier,
   }
 }
@@ -73,9 +74,10 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     approaches.clear()
   }
   worker.onmessage = event => ready.resolve(event.data)
-  const preserved = arena && arena.version < 21 && progress.battle && progress.layout === latestLayout
+  const layout = worldLayout(progress.layout)
+  const preserved = arena && arena.version < 21 && progress.battle && progress.layout === layout
     ? identity(progress.battle.col, progress.battle.row) : undefined
-  worker.postMessage({ seed, preserved })
+  worker.postMessage({ seed, layout, preserved })
   const plan = await ready.promise
   const campaign = campaignSites(plan, progress)
   const sizes = new Map(plan.sites.map(site => [site.id, districtBounds(site)]))

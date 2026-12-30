@@ -21,7 +21,7 @@ Test these together in a browser on a modern laptop. Treat them as prototype goa
 
 ## Settlement sieges
 
-Use the [world fixtures](../tests/world.test.mjs) in a disposable campaign. Record the seed, site ID, faction and zoom. Compare cold and warm runs with the same viewport and inputs. Report median, p95 and worst frame intervals alongside worker tick times. Animation callbacks alone cannot measure displayed FPS.
+Use the layout 3 [world fixtures](../tests/world.test.mjs) in a disposable campaign. Record the seed, site ID, faction and zoom. Compare cold and warm runs with the same viewport and inputs. Report median, p95 and worst frame intervals alongside worker tick times. Animation callbacks alone cannot measure displayed FPS.
 
 - On seed 417, cross the bridge to the far bank in West Grimhold (site 265688). Check the two wall ends against the ridge in Upper Greenridge (site 127536). Repeat after a reload and zoom out to verify that the river and approaches stay aligned.
 - On seed 417, follow the roads into Upper Stonefall, the moated citadel at site 175876. Inspect a side gate before and during the alarm. Check its HP, doors and drawing protection. Breach the perimeter, draw inside, then breach the keep separately. Repeat with both factions through capture, including suburban houses and deployed defenders.

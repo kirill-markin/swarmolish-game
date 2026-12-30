@@ -4,7 +4,11 @@
 
 ### Zoom across scales
 
-Layout 3 uses one seed for the entire campaign. The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Share its trail and groves with the planner. Keep the western trail and its shoulders clear for the [Peasant raid](game-design.md#battle-guidance). All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the capital plus one.
+Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Existing layout 3 worlds retain their original bounds, addresses and terrain. Layout 4 shifts the [world bounds](../src/generation/world-grid.ts) around the opening so the capital stays near the center, including on islands.
+
+The [relief generator](../src/generation/world-relief.ts) varies landform scale, fragmentation, sea level, relief and rainfall continuously by seed. Keep the outer ocean, let drainage follow the terrain, and derive biomes and inhabitants from local conditions. Avoid map templates and population quotas. Regional clustering varies independently of local site suitability. Compare density per unit of dry land across seeds.
+
+The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Share its trail and groves with the planner. Keep the western trail and its shoulders clear for the [Peasant raid](game-design.md#battle-guidance). All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the capital plus one.
 
 Zoom and pan continuously across the world. The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Home centers the opening location or most recent capture. It pulses below drawing scale or when no owned site is in the central 80% of the view. Before the first capture, use the capital.
 

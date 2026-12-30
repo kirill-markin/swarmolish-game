@@ -7,6 +7,8 @@ import { buildingCatalogs, buildingFor, type BuildingId, type BuildingSpec, type
 import { materialId, type MaterialId } from './content/materials.ts'
 import { infantry, type BattleUnit, type Faction, type Guard, type SettlementUnit } from './content/creatures.ts'
 import type { UnitSlot } from './content/units.ts'
+import { inspectionZoom } from './rendering/atlas-tiles.ts'
+import { isClearing } from './simulation/worker-protocol.ts'
 
 import { keepOverhang, projection, productionDoor, type Rest } from './world-core.ts'
 
@@ -252,10 +254,16 @@ export type GameSnapshot = Snapshot & {
   erasures: readonly Erasure[]
 }
 
-// Keep the opening arena in view on desktop and a playable sprite size on small screens.
+const openingZoom = inspectionZoom + .05
+
 export function cameraFrame(width: number, height: number, level: Level, northOverhang?: number) {
   const portrait = height > width ? Math.min(width / 284, (height - 110) / 410, 1.65) : 1
-  const scale = Math.max(1, portrait, Math.min(width / 792, (height - 156) / 426))
+  const available = height - 156
+  const fit = Math.max(1, portrait, Math.min(width / 792, available / 426))
+  // The tutorial locks zoom-out. Reserve a row per edge for rounding the control insets.
+  const fitsOpening = isClearing(level) && width >= level.width * openingZoom
+    && available >= (level.height * projection + keepOverhang + 2) * openingZoom
+  const scale = fitsOpening ? Math.max(fit, openingZoom) : fit
   const w = Math.ceil(width / scale), h = Math.ceil(height / scale)
   const top = Math.ceil(Math.min(height / 4, 64) * h / height)
   const bottom = Math.ceil(Math.min(height / 4, 92) * h / height)

@@ -325,7 +325,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const dy = objectives[k].y - y
       const squared = dx * dx + dy * dy
       // Let the raid come into view before the army charges. Troops can still defend their line.
-      if (tick < rallyUntil && squared > 100 ** 2) continue
+      if (tick < rallyUntil && squared > (level.version >= 23 ? 24 : 100) ** 2) continue
       if (!inPursuitRange(k, squared)) continue
       const site = k < buildings.length
       if (site && squared >= buildingDistance) continue

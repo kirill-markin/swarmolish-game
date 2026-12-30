@@ -1,6 +1,6 @@
 import { mix } from '../generation/campaign-base.ts'
 import type { Grain } from './contour.ts'
-import { fissure, lavaColor } from './inferno.ts'
+import { lavaColor } from './inferno.ts'
 import type { oceanPainter } from './ocean.ts'
 
 type Ocean = ReturnType<typeof oceanPainter>
@@ -14,7 +14,7 @@ export const surface = {
 export function surfaceGrid(length: number) {
   return {
     kind: new Uint8Array(length), wet: new Float32Array(length), fire: new Float32Array(length).fill(-30),
-    elevation: new Float32Array(length), slope: new Float32Array(length), hot: new Uint8Array(length),
+    elevation: new Float32Array(length), slope: new Float32Array(length),
   }
 }
 
@@ -43,7 +43,7 @@ function waves(x: number, y: number, depth: number, slope: number, z: number, no
 // Interpolate the signed shores, then shade on the destination grid. Never blend
 // across materials or move a shoreline when a different tile owns the sample.
 export function surfacePainter(source: ImageData, grid: ReturnType<typeof surfaceGrid>, noise: Grain, ocean: Ocean) {
-  const { kind, wet, fire, slope, hot } = grid
+  const { kind, wet, fire, slope } = grid
   const { data, width } = source
   const delta = (at: number, material: number, g: number) => kind[at] === material ? data[at * 4 + 1] - g : 0
   return (k: number, x: number, y: number, u: number, v: number) => {
@@ -86,7 +86,6 @@ export function surfacePainter(source: ImageData, grid: ReturnType<typeof surfac
       const drift = noise(x / 11, y / 1.9 + noise(x / 13, y / 6))
       texture = drift > .36 ? 6 : drift < -.4 ? -7 : 0
     } else if (material !== surface.meadow) texture = Math.round(noise(x / 3, y / 2) * 2) * 4
-    const color = shade(base, 4 * Math.round((light + texture) / 4) + (material === surface.meadow ? 0 : grain))
-    return hot[near] ? fissure(x + jitter * .48, y - jitter * .34, noise, color) : color
+    return shade(base, 4 * Math.round((light + texture) / 4) + (material === surface.meadow ? 0 : grain))
   }
 }

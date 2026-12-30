@@ -1,5 +1,7 @@
 import { biomeFor } from '../content/biomes.ts'
-import { ash, fissure } from './inferno.ts'
+import { paintGroundRelief } from './ground-relief.ts'
+import { surface } from './surface.ts'
+import { ash } from './inferno.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
 import { fortGeometry, fortPoint, worldPoint, moatGeometry, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
@@ -129,15 +131,18 @@ export function field(level: Level, approachRadius?: number) {
       const raised = hillRow && wx >= hill.left && wx <= hill.right && hill.depth(wx, y - cy) >= 0
       const edge = trail[i] + patch + rand(4) - 2
       const tone = Math.max(0, Math.min(4, Math.floor(2.4 + patch * 0.58 + rand(5) * 0.12)))
-      const surface = (raised ? high : grass)[tone]
+      const base = (raised ? high : grass)[tone]
       const color = edge <= trailWidth ? earth[edge > 9 || main > trailWidth + 2 ? Math.min(tone, 2) : tone]
-        : cinderField ? fissure(x, y, noise, surface) : surface
+        : base
       turf.data[i * 4] = color >> 16
       turf.data[i * 4 + 1] = (color >> 8) & 255
       turf.data[i * 4 + 2] = color & 255
       turf.data[i * 4 + 3] = 255
     }
   }
+  const material = cinderField ? surface.ash : surface.meadow
+  paintGroundRelief(turf, 0, 0, 1, seed, noise, () => material,
+    (x, y) => trail[y * w + x] > vergeWidth ? material : 0)
   ctx.putImageData(turf, 0, 0)
   for (let i = 0; i < w * h / 20; i++) {
     const x = rand(w), y = rand(h)

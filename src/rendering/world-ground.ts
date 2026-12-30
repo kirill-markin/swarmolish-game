@@ -2,6 +2,7 @@ import { terrainShadows } from './grove-shadows.ts'
 import { groveKey, paintInspection, patches, type Inspection, type Pages } from './inspection.ts'
 import { nearbyRidges, rockFaces } from './rock-sprites.ts'
 import { closeMoat, moatInView } from './inspection-moat.ts'
+import { paintGroundRelief, reliefSite } from './ground-relief.ts'
 import { groundAccents } from './ground-accents.ts'
 import { surface, surfaceGrid, surfacePainter } from './surface.ts'
 import { closeGround } from './close-ground.ts'
@@ -16,7 +17,7 @@ import { projection, type Level } from '../world.ts'
 import { packDepth } from './atlas-depth.ts'
 import { districtStep, fineTerrainStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
 import { grain, paint, tone } from './contour.ts'
-import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
+import { ash, basaltRim, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
 import { canopyTile, groundCenter } from './landscape-layout.ts'
 import { oceanPainter, outerOcean } from './ocean.ts'
@@ -101,6 +102,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     const fine = step <= fineTerrainStep
     const regional = step <= 64
     const cover = step <= districtStep ? new Uint8Array(width * height) : undefined
+    const relief = cover && new Uint8Array(width * height)
     const network = districtRoads(world, districts, left, top, width * step, height * step,
       battleRoads, routes ?? nearby?.map(d => d.network))
     const refine = spacing < 1 ? {
@@ -143,7 +145,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           // Climate chooses a family of materials. Nested islands break up its
           // boundary without introducing intermediate colors between biomes.
           const broad = noise(x / 133, py / 96)
-          const patch = .65 * broad + .32 * noise(x / 39, py / 26) + .15 * noise(x / 9, py / 7) + .06 * brush
+          const patch = .65 * broad + .32 * noise(x / 52, py / 26) + .15 * noise(x / 14, py / 7) + .06 * brush
           const light = 4.05 + soil * .78 + .62 * read(fold) + .35 * broad
           const cold = unitInterval((.23 - warmth) * 3)
           const drift = cold * unitInterval((.22 - warmth + Math.max(0, z - 1450) / 5900) * 3.6)
@@ -154,8 +156,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           let detail = 1
           if (scorched > .64) {
             material = surface.ash
-            const cinder = (patch < -.17 ? sootShade : ashShade)(light - 1.88 - grove * 1.2)
-            color = cover && !refine && heat > .74 ? fissure(x, py, noise, cinder) : cinder
+            color = (patch < -.17 ? sootShade : ashShade)(light - 1.88 - grove * 1.2)
             detail = 2
           } else if (scorched > .43) {
             material = surface.loam
@@ -212,10 +213,16 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
               color = tone(bank, light)
               material = bank === sand ? surface.sand : surface.bank
             }
-          } else if (cover) cover[k] = detail
+          } else if (cover && relief) {
+            cover[k] = detail
+            if (!refine?.road[k]) {
+              if (material === surface.ash && heat > .74) relief[k] = surface.ash
+              else if (material === surface.meadow) relief[k] = surface.meadow
+              else if (material === surface.desert || material === surface.straw || material === surface.loam) relief[k] = surface.desert
+            }
+          }
           if (grid) {
             grid.kind[k] = material
-            grid.hot[k] = Number(material === surface.ash && heat > .74)
             grid.fire[k] = fire
             if (cover && material !== surface.forest && material !== surface.meadow) cover[k] = 0
           }
@@ -231,6 +238,14 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       const inspection = refine ? detail : undefined
       const stride = width
       if (cover && !inspection) paintDetails(image, cover, left, top, step, world.seed, noise)
+      function sculpt(target: ImageData, x: number, y: number, spacing: number) {
+        if (!relief) return
+        const scale = spacing / step
+        const margin = worldTileApron * (1 - scale)
+        paintGroundRelief(target, x, y, spacing, world.seed, noise, (x, y) => reliefSite(world, x, y),
+          (i, j) => relief[(Math.floor(j * scale) + margin) * stride + Math.floor(i * scale) + margin])
+      }
+      if (!refine) sculpt(image, left, top, step)
       let composite = false
       function groundLayer() {
         if (!composite) ctx.putImageData(image, 0, 0)
@@ -290,6 +305,10 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
         nearby?.length ? districtGrove(nearby) : crop, routes && network?.roadAt))
       if (!inspection) paintTrees(image, sprites, vegetation, shade, left, top, step, scale)
       if (refine) {
+        // Without inspection pages, the native terrain already contains the occluders.
+        if (!inspection && relief) {
+          for (let k = 0; k < depth.length; k++) if (depth[k] !== -Infinity) relief[k] = 0
+        }
         const roadAt = (x: number, py: number, k: number) => {
           const y = py / projection
           const brush = noise(x / 9, py / 4)
@@ -300,7 +319,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           return color
         }
         const { canvas: close, glints } = closeGround(image, left, top, 1 / spacing, depth, refine.road, roadAt,
-          paintLayers, surfacePainter(image, refine.grid, noise, ocean), inspection ? refine.grid.kind : undefined)
+          sculpt, paintLayers, surfacePainter(image, refine.grid, noise, ocean), inspection ? refine.grid.kind : undefined)
         if (inspection) {
           // Keep the existing one-depth-sample-per-world-pixel transfer budget.
           const s = 1 / spacing, pad = worldTileApron

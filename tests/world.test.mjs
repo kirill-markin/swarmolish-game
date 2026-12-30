@@ -1668,17 +1668,24 @@ test('a zoom layer waits for the last visible tile, including across the world o
   assert.equal(coversScreen(screen, size, cache, Boolean), true)
 })
 
+const fissure = { x: 1492, y: -4515 }
+
+function assertFissure(pixels) {
+  assert.ok(pixels.some((r, i) => i % 4 === 0 && r < 60 && pixels[i + 1] < 40), 'shaded wall')
+  assert.ok(pixels.some((r, i) => i % 4 === 0 && r === 0xe8 && pixels[i + 1] === 0x44 && pixels[i + 2] === 0x24), 'molten core')
+}
+
 test('wide battle tiles keep volcanic fissures fixed when the camera moves', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
   try {
     const { tile } = atlasPainter()
     const step = 2 ** atlasTileLevel(.224)
-    const sample = (x, offset) => tile(x, -8888, 256, step).canvas.getContext('2d')
+    const sample = (x, offset) => tile(x, fissure.y - 128 * step, 256, step).canvas.getContext('2d')
       .getImageData(worldTileApron + offset, worldTileApron, 128, 256).data
-    const ash = sample(-128 * step, 128)
-    assert.deepEqual(ash, sample(0, 0))
-    assert.ok(ash.some((r, i) => i % 4 === 0 && r === 0xdd && ash[i + 1] === 0x49 && ash[i + 2] === 0x25))
+    const ash = sample(fissure.x - 192 * step, 128)
+    assert.deepEqual(ash, sample(fissure.x - 64 * step, 0))
+    assertFissure(ash)
   } finally {
     globalThis.OffscreenCanvas = previous
   }
@@ -1791,15 +1798,21 @@ test('tiles from drawing scale through inspection request local art and match pi
     for (const zoom of [.224, .448, .71, 2.1, 5]) {
       const step = 2 ** atlasTileLevel(zoom)
       const scale = 1 / step, size = 256 * step
-      // Compare shifted crops across open water, surf, ash fissures and a lava bank.
-      if (scale > 1) for (const [x, y, liquid] of [[-32, -15032, true], [-32, 15303, true], [-32, -10538, false], [-32, -8612, true]]) {
+      // The dry wash and turf bank extend into the shifted tile from beyond its apron.
+      if (scale > 1) for (const [x, y, feature] of [
+        [-32, -15032, 'liquid'], [-32, 15303, 'liquid'], [-32, -8612, 'liquid'],
+        [fissure.x - size * .75, fissure.y - size / 2, 'fissure'],
+        [3470 + 30 - size / 2, -5205 - size / 2, 'wash'],
+        [4260 + 30 - size / 2, -3376 - size / 2, 'turf'],
+      ]) {
         const a = await draw(legacy, x, y, scale)
         const b = await draw(legacy, x + size / 2, y, scale)
         const sample = (tile, offset) => tile.canvas.getContext('2d').getImageData(
           worldTileApron + offset, worldTileApron, 128, 256).data
         const pixels = sample(a, 128), sampleRight = sample(b, 0)
-        assert.equal(pixels.findIndex((v, i) => v !== sampleRight[i]), -1)
-        if (liquid) assert.ok(a.glints?.length && a.glints.length <= 5)
+        assert.equal(pixels.findIndex((v, i) => v !== sampleRight[i]), -1, [x, y, scale].join(','))
+        if (feature === 'liquid') assert.ok(a.glints?.length && a.glints.length <= 5)
+        if (feature === 'fissure') assertFissure(pixels)
         for (const point of a.glints ?? []) {
           assert.ok(point.x >= worldTileApron && point.x + 2 <= worldTileApron + 256)
           assert.ok(point.y >= worldTileApron && point.y < worldTileApron + 256)

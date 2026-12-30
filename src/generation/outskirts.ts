@@ -1,6 +1,8 @@
+import type { CivilianSite } from '../content/building-art.ts'
+import { mix } from './campaign-base.ts'
 import { citySections, crossesCityWall } from '../city-wall.ts'
 import { baseDamage } from '../content/creatures.ts'
-import { materialAt } from '../content/materials.ts'
+import { materialAt, materialId } from '../content/materials.ts'
 import { buildingCatalogs, recruitAt, supportRange, type OutpostSpec } from '../content/buildings.ts'
 import { extent, protectedGround, fortGeometry, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
 import { guardReceivesSupport, inSupportRange } from '../simulation/support.ts'
@@ -148,7 +150,8 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     const material = materialAt(spec.materialSchedule, tier)
     const producing = recruitAt(spec, number, race) !== undefined
     const candidates = [...available].filter(lot => lot.radius >= spec.radius)
-    if (spec.plot) candidates.sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))
+    if (spec.plot) candidates.sort((a, b) => Number(!!b.farmLane) - Number(!!a.farmLane)
+      || Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))
     else candidates.sort((a, b) => Number(a.suburb) - Number(b.suburb) || a.radius - b.radius)
     for (const lot of candidates) {
       const { x, y } = lot
@@ -185,9 +188,14 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
   const house = outposts.house?.[0]
   if (!house) throw new RangeError(`Missing residential building for ${race}`)
   const hut = strongholds.hut[0]
+  const civilian = civilianLots(level, [...available], towers, Math.max(0, Math.round((lots.length + 1) * .59) - towers.filter(t => t.buildingId === house.contentId).length))
   for (const lot of available) {
     const { x, y } = lot
-    if (lot.radius >= hut.radius) {
+    const trade = civilian.get(lot)
+    if (trade) {
+      towers.push({ x, y, buildingId: trade.contentId, material: materialId.wood, maxHp: trade.maxHp })
+      reserveTicks.push(0)
+    } else if (lot.radius >= hut.radius) {
       const building = settle({ x, y, hits: 100 }, hut, tier, level, [hut])
       buildings.push({ ...building, garrison: undefined })
     } else {
@@ -198,4 +206,37 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     }
   }
   return map
+}
+
+function civilianLots(level: Level, lots: SettlementLot[], towers: Tower[], homes: number) {
+  const designs = buildingCatalogs[level.race].civilian
+  const mill = towers.find(t => t.buildingId === buildingCatalogs[level.race].outposts.mill?.[0].contentId)
+  const chosen = new Map<SettlementLot, OutpostSpec>()
+  const total = Math.max(0, lots.length - homes)
+  const order = lots.map(lot => ({ lot, key: mix(level.seed ^ Math.imul(Math.round(lot.x), 317) ^ Math.round(lot.y)) }))
+    .sort((a, b) => a.key - b.key)
+  for (const [i, { lot, key }] of order.entries()) {
+    const { x, y } = lot
+    const farm = mill && Math.hypot(x - mill.x, y - mill.y) < 160
+    const choices: CivilianSite[] = i >= total ? ['cottage', 'lodge']
+      : farm ? ['granary', 'bakery', 'inn']
+        : lot.suburb ? ['inn', 'smithy', 'granary', 'chapel']
+          : Math.hypot(x, y) < 210 ? ['market', 'chapel', 'bakery', 'inn'] : ['smithy', 'market', 'inn', 'bakery', 'granary']
+    if (lot.radius >= 25 && i >= total && (key % 3 === 0 || lots.length < 3)) continue
+    for (let j = 0; j < choices.length; j++) {
+      const spec = designs.get(choices[(key + j) % choices.length])
+      if (!spec) continue
+      let repeats = false
+      for (const [other, placed] of chosen) {
+        if (placed === spec && (other.x - x) ** 2 + (other.y - y) ** 2 < 125 ** 2) {
+          repeats = true
+          break
+        }
+      }
+      if (repeats && (lot.radius >= 25 || j + 1 < choices.length)) continue
+      chosen.set(lot, spec)
+      break
+    }
+  }
+  return chosen
 }

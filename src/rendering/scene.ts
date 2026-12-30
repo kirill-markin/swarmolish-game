@@ -20,7 +20,7 @@ import { blast, cinderTile, fireArrow, fireTile, gustTile, pulse, pulseTile } fr
 import type * as BattleUi from '../later-battle-ui.ts'
 import { chimneys } from './outposts.ts'
 import {
-  abilityY, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, landscapeY, siteDamageX, siteFrames, siteFrameWidth, siteHeight, siteSails, smoke,
+  abilityY, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, landscapeY, siteFrames, siteFrameWidth, siteHeight, siteSails, smoke,
   type Badge,
 } from './sheet.ts'
 import { reach, shellX, towerY } from './bombard.ts'
@@ -126,7 +126,7 @@ void main(){
   vec2 offset = corner * size;
   vec2 pixel = position + vec2(offset.x * transform.x + offset.y * transform.z, offset.y * transform.y);
   bool landscape = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
-  material = page > 0. ? 1. : landscape ? 3. : (size.x == ${siteFrameWidth}. && size.y == ${siteHeight}. || size.x == ${wallTile}. && size.y == ${wallTile}.) ? 2. : 0.;
+  material = page > 0. ? 1. : landscape ? 3. : (size.x == ${siteFrameWidth}. && size.y == ${siteHeight}. || size.x == 72. && size.y == 76. || size.x == ${wallTile}. && size.y == ${wallTile}.) ? 2. : 0.;
   opacity *= landscape ? landscapeOpacity : 1.;
   float slope = 2. * (depthAndTeam.y - round(depthAndTeam.y));
   float row = (depthAndTeam.x + slope * (local.x - size.x * .5) + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
@@ -652,8 +652,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const elapsed = reducedMotion.matches ? Infinity : demolitionTime - start
       if (recipe !== 'keep') {
         const frame = Math.min(towerFrames - 1, 1 + Math.floor(elapsed / 90))
-        const { u, v } = siteFrames(recipe, art)
-        sprite(x - 72, y - 115, u + frame * siteFrameWidth, v, siteFrameWidth, siteHeight)
+        const { u, v, w, h, top } = siteFrames(recipe, art)
+        sprite(x - w / 2, y - top, u + frame * w, v, w, h)
       } else {
         const { collapse } = keepFrames(art)
         const { u, v } = collapse[Math.min(collapse.length - 1, Math.floor(elapsed / 75))]
@@ -673,8 +673,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (!hp[index]) continue
       const stage = damageStage(hp[index], maxHp)
       if (recipe !== 'keep') {
-        const { u, v } = siteFrames(recipe, art)
-        siteSprite(index, x - 72, y - 115, u + (stage ? siteDamageX + (stage - 1) * siteFrameWidth : 0), v, siteFrameWidth, siteHeight, y + siteBase)
+        const { u, v, w, h, top } = siteFrames(recipe, art)
+        siteSprite(index, x - w / 2, y - top, u + (stage ? (towerFrames + stage - 1) * w : 0), v, w, h, y + siteBase)
         const sails = siteSails(recipe, battlefield.race)
         if (sails && stage < 3) {
           const frame = reducedMotion.matches ? 0 : Math.floor(now.tick / 4) % sails.frames

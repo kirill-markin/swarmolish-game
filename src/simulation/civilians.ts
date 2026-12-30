@@ -1,4 +1,4 @@
-import { insideCity } from '../city-wall.ts'
+import { districtAt } from '../city-wall.ts'
 import { fortPoint, overlaps, protectedGround, worldPoint, type Wall } from '../fort.ts'
 import { random } from '../random.ts'
 import { advanceRun } from '../world-core.ts'
@@ -253,8 +253,8 @@ export function createCivilians(level: BattleInput, buildings: readonly Site[], 
       // An occupied threshold stays open only to let the current bodies out.
       if (level.fort && !barriers.breached.keep
         && protectedGround(level, p.x, p.y, 0) !== protectedGround(level, goal.x, goal.y, 0)) continue
-      if (level.cityWall && !barriers.breached.city
-        && insideCity(level.cityWall, p.x, p.y, 0) !== insideCity(level.cityWall, goal.x, goal.y, 0)) continue
+      if (level.cityWall && !(barriers.connectedZones(districtAt(level.cityWall, p.x, p.y))
+        & districtAt(level.cityWall, goal.x, goal.y))) continue
       const waypoint = routes().mixedApproach(p.x, p.y, goal, size, { range })
       if (waypoint) return { waypoint, face: goal }
     }

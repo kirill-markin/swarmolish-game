@@ -7,7 +7,7 @@ import type { SiteRecipe } from '../content/building-art.ts'
 import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { projection, siteMaterial, siteSpec, type BuildingCondition, type GameSnapshot, type Level } from '../world.ts'
 import { damageStage, towerFrames } from './damage.ts'
-import { siteDamageX, siteFrames, siteFrameWidth, siteHeight, siteSails } from './sheet.ts'
+import { siteFrames, siteFrameWidth, siteHeight, siteSails } from './sheet.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
 import { keepFrames } from './soldier.ts'
 
@@ -53,12 +53,13 @@ export function settlementPreviews(owned: Iterable<number>, invalidate: (id: num
 function previewFrame(recipe: SiteRecipe | 'keep', art: MaterialRecipe, hp: number, stage: number) {
   if (recipe === 'keep') {
     const keep = keepFrames(art)
-    if (!hp) return keep.collapse.at(-1)!
-    return stage ? { u: keep.u + (stage - 1) * siteFrameWidth, v: keep.damage } : keep
+    const size = { w: siteFrameWidth, h: siteHeight, top: 115 }
+    if (!hp) return { ...size, ...keep.collapse.at(-1)! }
+    return { ...size, u: keep.u + (stage ? stage - 1 : 0) * siteFrameWidth, v: stage ? keep.damage : keep.v }
   }
-  const { u, v } = siteFrames(recipe, art)
-  if (!hp) return { u: u + (towerFrames - 1) * siteFrameWidth, v }
-  return { u: stage ? u + siteDamageX + (stage - 1) * siteFrameWidth : u, v }
+  const frame = siteFrames(recipe, art)
+  const offset = !hp ? towerFrames - 1 : stage ? towerFrames + stage - 1 : 0
+  return { ...frame, u: frame.u + offset * frame.w }
 }
 
 type Sprite = { u: number, v: number, w: number, h: number, x: number, y: number, depth: number, slope: number, order: number }
@@ -137,9 +138,9 @@ export function settlementSprites(level: Settlement, state: Preview) {
     const hp = state === 'captured' ? 0 : state?.hp[index] ?? maxHp
     const at = row(y)
     const stage = damageStage(hp, maxHp)
-    const { u, v } = previewFrame(recipe, art, hp, stage)
+    const { u, v, w, h, top } = previewFrame(recipe, art, hp, stage)
     if (hp) shadow(x, at, siteShadow(recipe, radius))
-    add(u, v, siteFrameWidth, siteHeight, x - 72, at - 115, hp ? at + 8 : -Infinity)
+    add(u, v, w, h, x - w / 2, at - top, hp ? at + 8 : -Infinity)
     const sails = siteSails(recipe, level.race)
     if (sails && stage < 3) {
       const { u, v, size } = sails

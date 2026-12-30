@@ -1,3 +1,4 @@
+import type { CivilianSite } from './building-art.ts'
 import { reserveTicks } from './battle-rules.ts'
 import type { BuildingDefinition } from './buildings.ts'
 import { bombard } from './bombard.ts'
@@ -8,9 +9,18 @@ const { wood, brick, stone } = materialId
 export const supportRange = 210
 export { reserveTicks }
 
+function civilian(contentId: number, art: CivilianSite, name: string, height: number) {
+  return { contentId, art, name, height, radius: 22, maxHp: 96, legacyMaterial: wood,
+    materialSchedule: [[1, wood]], civilian: true } as const
+}
+
 // Keep definitions and IDs here after removing them from placement. Recorded battles still use them.
 export const buildingDefinitions = {
   humans: [
+    civilian(7463, 'market', 'Cloth market', 42), civilian(7499, 'inn', 'Roadside inn', 51),
+    civilian(7537, 'bakery', 'Bakehouse', 48), civilian(7573, 'granary', 'Granary', 42),
+    civilian(7621, 'smithy', 'Smithy', 49), civilian(7669, 'chapel', 'Wayside chapel', 54),
+    civilian(7723, 'cottage', 'Thatched cottage', 36), civilian(7759, 'lodge', 'Timber lodge', 44),
     { contentId: 1723, name: 'Hut', art: 'hut', radius: 28, height: 50, durability: 0.347, legacyMaterial: wood,
       materialSchedule: [[1, wood]], garrison: { shots: 1, reloadTicks: 45, range: 120 } },
     { contentId: 3251, tactic: 'volley', name: 'Manor', art: 'manor', radius: 40, height: 80, durability: 0.8, legacyMaterial: wood,
@@ -78,6 +88,10 @@ export const buildingDefinitions = {
     { contentId: 1291, name: 'Gate', art: 'gate', legacyMaterial: stone, materialSchedule: [[1, wood], [7, brick], [15, stone]] },
   ],
   demons: [
+    civilian(8461, 'market', 'Ember bazaar', 42), civilian(8501, 'inn', 'Horn tavern', 51),
+    civilian(8537, 'bakery', 'Cinder oven', 48), civilian(8597, 'granary', 'Ash store', 42),
+    civilian(8623, 'smithy', 'Coal smithy', 49), civilian(8663, 'chapel', 'Flame temple', 54),
+    civilian(8713, 'cottage', 'Ash cottage', 36), civilian(8747, 'lodge', 'Hearth lodge', 44),
     { contentId: 2273, name: 'Cinder den', art: 'hut', radius: 28, height: 50, durability: 0.347, legacyMaterial: wood,
       materialSchedule: [[1, wood]], garrison: { shots: 1, reloadTicks: 45, range: 120 } },
     { contentId: 4253, tactic: 'volley', name: 'Horn hall', art: 'manor', radius: 40, height: 80, durability: 0.8, legacyMaterial: wood,

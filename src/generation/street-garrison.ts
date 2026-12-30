@@ -76,7 +76,12 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
     const target = elite ? fort?.gate ?? buildings[0]
       : ranged ? posts[archer++] ?? buildings[0]
       : production[escort++] ?? buildings[0]
-    const candidates = points.filter(p => distance(p, target) < (ranged ? 2 : 1) * creature.behavior.aggro
+    // On a clipped corner the nearest street may be a whole block away.
+    // Give archers positions on the wall walk, testing the same clearances.
+    const walk = ranged && 'post' in target ? [32, 54].flatMap(radius => Array.from({ length: 12 }, (_, j) => ({
+      x: target.x + radius * Math.cos(j * Math.PI / 6), y: target.y + radius * Math.sin(j * Math.PI / 6),
+    }))) : []
+    const candidates = [...walk, ...points].filter(p => distance(p, target) < (ranged ? 2 : 1) * creature.behavior.aggro
       && !gates?.some(gate => distance(p, gate) < 70))
       .sort((a, b) => distance(a, target) - distance(b, target))
     for (const p of candidates) {

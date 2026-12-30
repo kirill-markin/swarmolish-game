@@ -276,6 +276,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
 export type AllyFilter = (x: number, y: number, size: number, hurt: boolean) => boolean
 
 export type GuardActions = {
+  clearSites: (x: number, y: number, end: Point, size: number) => boolean
   ground: (x: number, y: number, size: number) => boolean
   clear: (x: number, y: number, size: number, self: GuardSnapshot, layer: 'ground' | 'air') => boolean
   land: (x: number, y: number, size: number, self: GuardSnapshot) => boolean
@@ -323,6 +324,7 @@ export function advanceGuards(
         if (!withinPost(post, home, x, y) || state.blockedExit(x, y, size)
           || grid.blocker(units, x, y, -1, size) >= 0 || !clear(x, y, size, guards[k], 'ground')) continue
         const end = { x, y }
+        if (!actions.clearSites(guards[k].x, guards[k].y, end, size)) continue
         if (state.active.some(j => {
           if (j === k) return false
           const clearance = (size + specs[j].body.radius) ** 2

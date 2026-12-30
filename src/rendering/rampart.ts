@@ -4,8 +4,7 @@ import { basalt } from './hellworks.ts'
 import { shadowInk } from './lighting.ts'
 import { fortProfiles, originalFortProfile } from '../fort.ts'
 import { projection } from '../world.ts'
-import { lookout } from './architecture.ts'
-import { battlement, gold, ink, light, roundTower, stonework, type Brush } from './masonry.ts'
+import { gold, ink, light, roundTower, type Brush } from './masonry.ts'
 import { random } from './pixels.ts'
 import { ring } from './effects.ts'
 
@@ -21,35 +20,52 @@ export const wallSlope = .75 * projection
 export const sideBase = Math.round(span * projection) / 2
 export const gateHeight = 40 + wallBase
 
-function masonry(brush: Brush, vertical: boolean, damage: number, material: Material) {
-  const { box, line } = brush
-  const w = vertical ? 14 : span
+function straightWall({ box, line }: Brush, vertical: boolean, damage: number, material: Material, race: Race) {
+  const ash = race === 'demons'
   const base = vertical ? sideBase : wallBase
-  const left = -w / 2, depth = 2 * base
-  box(left - 1, -base - 17, w + 2, depth + 18, ink)
-  box(left, -base - 16, w, depth, material === 'wood' ? '#87604b' : material === 'brick' ? '#985349' : '#9d7d79')
-  box(left, -base - 16, w - 3, depth, material === 'wood' ? '#b88455' : material === 'brick' ? '#c87957' : '#d7aa82')
-  box(left, -base - 16, 2, depth, light)
-  stonework(brush, left, base - 15, w, 15, () => 0, i => i >= w - 3 ? 2 : 1, material)
-  box(left, base - 17, w, 3, '#735164')
-  box(left, base - 17, w - 2, 2, light)
-  box(left, base - 2, w, 2, '#614959')
-  lookout(brush, vertical ? 1 : -1, vertical ? -sideBase / 2 - 19 : -base - 19, vertical ? 1 : -1)
-  const count = vertical ? 2 : 3
-  for (let i = 0; i < count; i++) {
-    const x = vertical ? -6 : left + 1 + i * 12
-    const y = vertical ? -base + i * sideBase - 21 : -base - 22
-    const width = vertical ? 7 : 8
-    box(x + 2, y + 6, width + 1, 8, '#37244177')
-    if (material === 'wood') {
-      for (let j = 0; j < width; j += 3) {
-        const top = y + (j % 2 ? 2 : 0)
-        line(x + j, top + 2, x + j, top + 11, ink, 3)
-        line(x + j + 1, top, x + j + 1, top + 9, '#c59962', 1)
+  if (material === 'wood') {
+    const wood = ash ? '#8e3630' : '#a35931', edge = ash ? '#ca5126' : '#d98b48'
+    for (let i = 0; i < (vertical ? 7 : 9); i++) {
+      const x = vertical ? -3 : i * 4 - 16, y = vertical ? i * 4 - 12 : 2
+      const top = y - 23 - i % 2 * 2
+      box(x - 2, top + 3, 5, y - top - 1, ink)
+      box(x - 1, top + 1, 3, 4, ink)
+      box(x, top, 1, 3, gold)
+      box(x - 1, top + 4, 3, y - top - 4, wood)
+      box(x - 1, top + 4, 1, y - top - 5, edge)
+      if (vertical) {
+        box(x + 2, top + 4, 5, 5, ink)
+        box(x + 2, top + 5, 4, 3, edge)
+        box(x + 3, top + 6, 3, 2, wood)
       }
-    } else {
-      battlement(brush, x, y, width, 5, 6)
-      if (material === 'brick') box(x + 1, y + 6, width - 2, 4, '#a95850')
+    }
+    for (const dy of [-13, -3]) {
+      const x = vertical ? 0 : -18, y = dy + (vertical ? -base : 2)
+      box(x, y, vertical ? 3 : span, vertical ? base * 2 : 4, ink)
+      box(x, y + 1, vertical ? 1 : span, vertical ? base * 2 - 2 : 1, edge)
+    }
+  } else {
+    const colors = ash ? ['#432539', '#795063', '#ad7474', '#efad82'] : ['#765767', '#b48a76', '#deb992', '#ffe4ad']
+    const w = vertical ? 14 : span, left = -w / 2
+    const armored = material === 'stone'
+    box(left - 1, -base - 17, w + 2, 2 * base + 18, ink)
+    box(left, -base - 16, w, 2 * base, colors[2])
+    for (let row = 0; row < 3; row++) {
+      const y = base - 15 + row * 5
+      box(left, y, w, 4, colors[1])
+      box(left, y, w, 1, colors[2])
+      for (let i = row % 2 * 4; i < w; i += 8) box(left + i, y, 1, 4, colors[0])
+    }
+    if (armored) for (const y of [base - 15, base - 4]) {
+      box(left, y, w, 3, ink)
+      box(left, y, w, 2, '#43526d')
+      box(left, y, w, 1, '#8fa8bf')
+    }
+    for (let i = 0; i < (vertical ? 3 : 4); i++) {
+      const x = left + (vertical ? 0 : i * 9), y = -base - 22 + (vertical ? i * 9 : 0)
+      box(x, y, 7, 8, ink)
+      box(x + 1, y + 1, 5, 6, colors[1])
+      box(x + 1, y + 1, 5, 2, armored ? '#8fa8bf' : colors[3])
     }
   }
   for (let i = 0; i < damage; i++) {
@@ -104,7 +120,7 @@ export function paintRamparts(brush: Brush, race: Race, material: Material) {
     for (let frame = 0; frame <= rubble; frame++) {
       ctx.save()
       ctx.translate(frame * wallTile + 32, wallY + Number(vertical) * wallTile + 40)
-      if (frame < 3) masonry(brush, vertical, frame, material)
+      if (frame < 3) straightWall(brush, vertical, frame, material, race)
       else crumble(brush, vertical, frame, material)
       ctx.restore()
     }
@@ -142,7 +158,7 @@ export function paintRamparts(brush: Brush, race: Race, material: Material) {
     }
   }
   if (race === 'demons') {
-    basalt(ctx, variant.u, variant.wall, wallTile * (rubble + 1), 2 * wallTile, material)
+    basalt(ctx, variant.u + 3 * wallTile, variant.wall, wallTile * (rubble - 2), 2 * wallTile, material)
     basalt(ctx, variant.u, variant.gate, wallTile, wallTile, material)
     for (const x of [9, 55]) {
       box(x - 1, gateY + 25, 3, 7, '#ff4825')

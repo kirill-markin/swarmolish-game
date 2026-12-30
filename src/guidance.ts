@@ -75,7 +75,7 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, army: 
     return kind === 'recovery' && hp[level.buildings.length + home.reserveFor] ? [home] : []
   })
   if (level.cityWall && !frame?.cityWall?.breached) return {
-    action: 'Attack a city gate', detail: 'Break a gate or wall to draw troops inside the city',
+    action: 'Attack a city gate', detail: level.cityWall.ward ? 'Each breach opens the adjoining district' : 'Break a gate or wall to draw troops inside the city',
   }
   if (arsenal) {
     const charge = siteEffects?.find(effect => effect.kind === 'charge')

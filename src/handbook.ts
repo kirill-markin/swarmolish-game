@@ -1,4 +1,4 @@
-import { citySections } from './city-wall.ts'
+import { citySections, outside } from './city-wall.ts'
 import { deployed } from './battle-counts.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { reserveTrainingTicks, type SiteTactic } from './content/buildings.ts'
@@ -195,7 +195,8 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
   const support = 'support' in spec ? spec.support : undefined
   const battery = 'bombard' in spec ? spec.bombard : undefined
   const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
-  const description = !garrison && (spec.art === 'house' || spec.art === 'hut') ? 'Unarmed worker housing.'
+  const description = 'civilian' in spec && spec.civilian ? 'Unarmed civilian building. Destroy it to claim this settlement.'
+    : !garrison && (spec.art === 'house' || spec.art === 'hut') ? 'Unarmed worker housing.'
     : spec.tactic ? tacticJobs[spec.tactic]
     : battery ? siteJobs.bombard : support?.kind === 'attack' ? siteJobs.barracks
       : support?.kind === 'heal' ? siteJobs.hospital : support?.kind === 'repair' ? siteJobs.workshop
@@ -253,12 +254,12 @@ function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
   }
   if (!cityWall || !snapshot.cityWall) throw new RangeError(`Missing city defense ${index}`)
   const slot = index - keepCount
-  const { gate, post, maxHp } = citySections(cityWall)[slot]
-  const { hp, open, breached } = snapshot.cityWall
+  const { gate, post, maxHp, material, zones } = citySections(cityWall)[slot]
+  const { hp, open, breached, access } = snapshot.cityWall
   return {
-    name: gate === 'main' ? 'Main gate' : gate ? 'Side gate' : post ? 'Wall tower' : 'City wall',
-    gate: !!gate, open: open[slot], breached, hp: hp[slot], max: maxHp,
-    material: cityWall.material, garrison: post && cityWall.garrison,
+    name: !(zones & outside) ? gate ? 'Ward gate' : 'Ward wall' : gate === 'main' ? 'Main gate' : gate ? 'Side gate' : post ? 'Wall tower' : 'City wall',
+    gate: !!gate, open: open[slot], breached: access === undefined ? breached : (access & zones) === zones, hp: hp[slot], max: maxHp,
+    material, garrison: post && cityWall.garrison,
   }
 }
 
@@ -274,7 +275,7 @@ function defenseCard(index: number, context: HandbookContext): Card {
     ...garrisonDamageRows())
   const description = !hp ? 'This section has fallen. Troops can pass through the gap.'
     : gate ? 'The doors close during an attack once the passage is clear. Break them to force a way in.'
-      : 'Ground troops and arrows need a gap to get through. The first breach lifts this enclosure’s protection against drawing.'
+      : 'Ground troops and arrows need a gap to get through. Breach a section from accessible ground to draw in the adjoining district.'
   return { name, category: races[context.level.race].name + ' · Defense', description, rows }
 }
 

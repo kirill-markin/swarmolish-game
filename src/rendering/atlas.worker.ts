@@ -1,4 +1,5 @@
 import { overviewStep, tileStep, type Tile } from './atlas-tiles.ts'
+import type { WorldLayout } from '../generation/campaign-base.ts'
 import type { AtlasPlan } from '../generation/world-network.ts'
 import { paintAtlasSketch, paintWorldAtlas } from './world-ground.ts'
 import groves from '../generated/groves.webp'
@@ -28,17 +29,17 @@ function report(error: Error) {
   setTimeout(() => { throw error }, 0)
 }
 
-self.onmessage = ({ data }: MessageEvent<MessagePort | Tile | number>) => {
-  if (typeof data === 'number') {
+self.onmessage = ({ data }: MessageEvent<MessagePort | Tile | { seed: number, layout: WorldLayout }>) => {
+  if ('seed' in data) {
     sketches = true
-    for (const sketch of paintAtlasSketch(data)) self.postMessage(sketch, { transfer: [sketch.bitmap] })
+    for (const sketch of paintAtlasSketch(data.seed, data.layout)) self.postMessage(sketch, { transfer: [sketch.bitmap] })
     return
   }
   if (data instanceof MessagePort) {
     ready = atlas(data)
-    if (sketches) void ready.then(({ overview }) => {
+    if (sketches) void ready.then(({ overview, center }) => {
       const bitmap = overview().transferToImageBitmap()
-      self.postMessage({ bitmap, step: overviewStep }, { transfer: [bitmap] })
+      self.postMessage({ bitmap, step: overviewStep, ...center }, { transfer: [bitmap] })
     }).catch(report)
     return
   }

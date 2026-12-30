@@ -2,11 +2,11 @@ import { settlementLand, townBridge, type Riverfront } from './settlement-land.t
 import { climateBands } from '../content/biomes.ts'
 import { rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
 import { westernTrail } from './western-trail.ts'
-import { capitalSite, identity, mix, namingRoll, siteName, type Location } from './campaign-base.ts'
+import { capitalSite, identity, mix, namingRoll, siteName, type Location, type WorldLayout } from './campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { random } from '../random.ts'
 import { groveClearance } from './world-trees.ts'
-import { gridIndex, gridNeighbors, gridPoint, minQueue, segmentDepth, segmentIndex, worldCols, worldRows, worldStep, worldWidth, worldHeight, type Segment } from './world-grid.ts'
+import { minQueue, segmentDepth, segmentIndex, worldCols, worldStep, type Segment } from './world-grid.ts'
 import { drainage, unitInterval, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
 import { lavaDepth, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
 import type { Point } from '../world.ts'
@@ -33,7 +33,9 @@ function environment(relief: WorldRelief, river: number, x: number, y: number, z
 }
 
 function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array) {
+  const { gridPoint, worldRows } = relief.grid
   const sites: WorldSite[] = []
+  const occupied = new Uint8Array(heightsAt.length)
   const usedNames = new Set([capitalSite(relief.seed).name])
   const bands = [...climateBands()].reverse()
   // Stamp valley distances onto planning cells once, without a second
@@ -41,10 +43,10 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
   const streams = new Float32Array(heightsAt.length).fill(-1100)
   for (const { a, b, radius } of water.rivers) {
     const reach = 1100 + radius
-    const left = Math.max(0, Math.ceil((Math.min(a.x, b.x) - reach + worldWidth / 2) / worldStep - .5))
-    const right = Math.min(worldCols - 1, (Math.max(a.x, b.x) + reach + worldWidth / 2) / worldStep - .5)
-    const top = Math.max(0, Math.ceil((Math.min(a.y, b.y) - reach + worldHeight / 2) / worldStep - .5))
-    const bottom = Math.min(worldRows - 1, (Math.max(a.y, b.y) + reach + worldHeight / 2) / worldStep - .5)
+    const left = Math.max(0, Math.ceil((Math.min(a.x, b.x) - reach - relief.grid.left) / worldStep - .5))
+    const right = Math.min(worldCols - 1, (Math.max(a.x, b.x) + reach - relief.grid.left) / worldStep - .5)
+    const top = Math.max(0, Math.ceil((Math.min(a.y, b.y) - reach - relief.grid.top) / worldStep - .5))
+    const bottom = Math.min(worldRows - 1, (Math.max(a.y, b.y) + reach - relief.grid.top) / worldStep - .5)
     for (let row = top; row <= bottom; row++) {
       for (let col = left; col <= right; col++) {
         const cell = row * worldCols + col
@@ -53,6 +55,7 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
     }
   }
   const stride = 4
+  const regionSize = 6500 + mix(relief.seed ^ 0xc9519) % 9500
   for (let row = 2; row < worldRows - stride; row += stride) {
     for (let col = 2; col < worldCols - stride; col += stride) {
       const id = identity(col, row), seed = mix(relief.seed ^ id)
@@ -60,11 +63,13 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
       const centerX = col + roll(stride), centerY = row + roll(stride)
       const center = gridPoint(centerY * worldCols + centerX)
       const cluster = relief.smooth(center.x / 2900 - 20, center.y / 2600 + 34)
-      if (roll(100) >= 43 + cluster * 58) continue
+      const region = relief.layout === 4 ? relief.smooth(center.x / regionSize + 71, center.y / regionSize - 19) : 0
+      if (roll(100) >= 43 + cluster * 58 + region * 47) continue
       let best: { cell: number, score: number } | undefined
       for (let j = -2; j <= 2; j++) {
         for (let i = -2; i <= 2; i++) {
           const cell = (centerY + j) * worldCols + centerX + i
+          if (occupied[cell]) continue
           const { x, y } = gridPoint(cell), z = heightsAt[cell]
           const wet = water.wetness(x, y, z)
           if (Math.hypot(x, y) < 1150 || Math.hypot(x + 1152, y - 48) < 1000 || z < 72 || z > 3730 || wet > -24 || lavaDepth(relief, x, y, relief.inferno(x, y), wet) > -10) continue
@@ -73,7 +78,7 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
           const heights = probes.map(([dx, dy]) => relief.elevation(x + dx, y + dy))
           if (probes.some(([dx, dy], k) => water.wetness(x + dx, y + dy, heights[k]) > -15)) continue
           const grade = Math.max(...heights) - Math.min(...heights)
-          if (grade > 315 || sites.some(site => Math.hypot(x - site.x, y - site.y) < 1000)) continue
+          if (grade > 315) continue
           const bank = Math.max(0, 1 + streams[cell] / 1100)
           const coast = Math.max(0, 1 - Math.abs(z - 230) / 580)
           const score = 2.4 * bank + 1.65 * coast - grade / 250 - Math.hypot(i, j) / 2.5
@@ -82,10 +87,18 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
       }
       if (!best) continue
       const { cell } = best, { x, y } = gridPoint(cell), z = heightsAt[cell]
+      // Mark the exclusion disc once instead of searching all earlier sites per probe.
+      const reach = Math.floor(1000 / worldStep)
+      for (let j = -reach; j <= reach; j++) {
+        for (let i = -reach; i <= reach; i++) {
+          const c = cell % worldCols + i
+          if (c >= 0 && c < worldCols && Math.hypot(i, j) * worldStep < 1000) occupied[cell + j * worldCols + i] = 1
+        }
+      }
       const land = environment(relief, streams[cell], x, y, z)
       const heat = relief.inferno(x, y) - .57
       const { id: biome, occupant: race, placeNames } = bands.find(b => heat >= b.heatAbove)!
-      // Layout 3 reserves narrow roads on the fourth site roll, independent of the visible surface.
+      // Reserve road widths independently of the visible surface.
       const roadRadius = roll(100) <= 28 ? 11 : 15
       const nameRoll = namingRoll(seed)
       let name = siteName(placeNames, nameRoll)
@@ -104,6 +117,7 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
 }
 
 function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], ridges: readonly Ridge[]) {
+  const { gridPoint, gridNeighbors, worldRows } = relief.grid
   const count = worldCols * worldRows
   const cost = new Float32Array(count)
   const reliefAtNode = new Float32Array(count)
@@ -143,14 +157,18 @@ function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], rid
 
   // Neighboring routes often try the same passes in both directions.
   const crossings = new Int8Array(count * 4)
-  function clearEdge(i: number, j: number) {
+  function edgeKey(i: number, j: number) {
     const delta = Math.abs(i - j)
-    const key = 4 * Math.min(i, j) + (delta === 1 ? 0 : delta - worldCols + 2)
+    return 4 * Math.min(i, j) + (delta === 1 ? 0 : delta - worldCols + 2)
+  }
+
+  function clearEdge(i: number, j: number) {
+    const key = edgeKey(i, j)
     if (!crossings[key]) crossings[key] = traverse(node[i], node[j]) ? 1 : -1
     return crossings[key] > 0
   }
 
-  function path(a: WorldSite, b: WorldSite) {
+  function search(a: WorldSite, b: WorldSite, limit: number, budget: number) {
     const queue = minQueue()
     for (const index of touched) {
       scores[index] = Infinity
@@ -161,12 +179,11 @@ function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], rid
     scores[a.cell] = 0
     queue.push(a.cell, distance(a, b) / worldStep)
     let explored = 0
-    const limit = distance(a, b) / worldStep * 4 + 8
-    while (queue.size && explored < 4900) {
+    while (queue.size && explored < budget) {
       const { index, score } = queue.pop()
       if (score > limit) return
       if (visited[index]) continue
-      if (index === b.cell) break
+      if (index === b.cell) return explored
       visited[index] = 1
       explored++
       const from = node[index]
@@ -177,25 +194,45 @@ function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], rid
         const rise = Math.abs(reliefAtNode[index] - reliefAtNode[next]) / (worldStep * length)
         const candidate = scores[index] + length * (cost[next] + 8 * rise ** 2)
         if (candidate >= scores[next]) return
-        if (!clearEdge(index, next)) return
+        if (relief.layout === 4 ? crossings[edgeKey(index, next)] < 0 : !clearEdge(index, next)) return
         if (scores[next] === Infinity) touched.push(next)
         scores[next] = candidate
         previous[next] = index
         queue.push(next, candidate + distance(to, b) / worldStep)
       })
     }
-    if (scores[b.cell] === Infinity) return
-    const points = [b as Point]
-    for (let at = previous[b.cell]; at !== a.cell; at = previous[at]) points.push(node[at])
-    points.push(a)
-    points.reverse()
-    return { points, cost: scores[b.cell] }
+    // Layout 3 accepted a discovered destination even on its last expansion.
+    if (relief.layout === 3 && scores[b.cell] !== Infinity) return explored
+  }
+
+  // Check fine terrain only along promising routes. A failed pass marks
+  // the blocked edges for all later searches, including other towns.
+  function path(a: WorldSite, b: WorldSite) {
+    const limit = distance(a, b) / worldStep * 4 + 8
+    let budget = 4900
+    while (budget > 0) {
+      const explored = search(a, b, limit, budget)
+      if (explored === undefined) return
+      budget -= explored
+      const points: Point[] = [b]
+      let open = true
+      for (let at = b.cell; at !== a.cell; at = previous[at]) {
+        if (!clearEdge(previous[at], at)) open = false
+        points.push(previous[at] === a.cell ? a : node[previous[at]])
+      }
+      if (!open) continue
+      points.reverse()
+      return { points, cost: scores[b.cell] }
+    }
   }
 
   const spacing = new Map<number, number>()
   const pairs = new Map<string, { a: WorldSite, b: WorldSite }>()
+  const reach = 9200
+  const findSites = segmentIndex(sites.map(a => ({ a, b: a, radius: reach })), 0, reach)
   for (const a of sites) {
-    const nearby = sites.filter(b => b !== a && distance(a, b) <= 9200).sort((b, c) => distance(a, b) - distance(a, c))
+    const nearby = findSites(a.x, a.y).map(piece => piece.a)
+      .filter(b => b !== a && distance(a, b) <= reach).sort((b, c) => distance(a, b) - distance(a, c))
     spacing.set(a.id, Math.min(Math.hypot(a.x, a.y), nearby.length ? distance(a, nearby[0]) : Infinity))
     const across = nearby.find(b => b.race !== a.race)
     const nearest = [...new Set([...nearby.slice(0, 4), ...(across ? [across] : [])])]
@@ -305,8 +342,9 @@ function roadPieces(points: readonly Point[], water: Waters, from: WorldSite, to
 
 export type WorldPlan = { seed: number, tributaries: Segment[], drainage: ReturnType<typeof drainage>, sites: WorldSite[], roads: WorldRoad[], ridges: Ridge[], capital: WorldSite, crossings: Crossing[] }
 
-export function planWorld(seed: number, preserved?: number): WorldPlan {
-  const relief = worldRelief(seed)
+export function planWorld(seed: number, layout: WorldLayout, preserved?: number): WorldPlan {
+  const relief = worldRelief(seed, layout)
+  const { gridIndex } = relief.grid
   const grid = drainage(relief)
   const water = waterways(relief, grid, 0)
   const sites = settlements(relief, water, grid.heights)
@@ -396,7 +434,7 @@ const shoreReach = 4 * bankWidth + shallows
 export const townReach = townRadius + shoreReach + townBlend
 
 export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Point[]) {
-  const relief = worldRelief(seed)
+  const relief = worldRelief(seed, grid.layout)
   // Keep lakes and the coast outside the clearing. River channels can enter it.
   const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: townRadius })), shoreReach + townBlend)
   function clearance(x: number, y: number) {
@@ -469,7 +507,7 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
   const roadAt = (x: number, y: number) => segmentDepth(x, y, findRoad(x, y))
   const bridgeAt = (x: number, y: number) => segmentDepth(x, y, findBridge(x, y))
   const rockAt = ridgeTerrain(ridges)
-  return { seed, relief, water, fire, nearbyRoads, findRoad, roadAt, bridgeAt, ridges, rockAt, indexAt: gridIndex }
+  return { seed, relief, water, fire, nearbyRoads, findRoad, roadAt, bridgeAt, ridges, rockAt, indexAt: relief.grid.gridIndex }
 }
 
 export type WorldSurface = ReturnType<typeof worldSurface>
@@ -477,7 +515,7 @@ export type WorldSurface = ReturnType<typeof worldSurface>
 // Send the path vertices to tile workers only once. Dense collision samples
 // can be reconstructed there instead of cloning tens of thousands of objects.
 export function atlasPlan({ seed, sites, ridges, drainage, tributaries, roads }: WorldPlan) {
-  return { seed, sites, ridges, drainage: { lake: drainage.lake, rivers: drainage.rivers.concat(tributaries) }, roads: roads.map(({ a, b, points }) => ({ a, b, points })) }
+  return { seed, sites, ridges, drainage: { layout: drainage.layout, lake: drainage.lake, rivers: drainage.rivers.concat(tributaries) }, roads: roads.map(({ a, b, points }) => ({ a, b, points })) }
 }
 
 export type AtlasPlan = ReturnType<typeof atlasPlan> & { recorded?: RecordedDistrict }
@@ -488,7 +526,7 @@ export function materializeWorld(plan: AtlasPlan & { tributaries?: Segment[] }) 
   const roads = plan.roads.map((road: WorldRoad | AtlasPlan['roads'][number]) => {
     if ('pieces' in road) return road
     const { a, b, points } = road
-    water ??= waterways(worldRelief(plan.seed), drainage, 0)
+    water ??= waterways(worldRelief(plan.seed, drainage.layout), drainage, 0)
     return { a, b, points, pieces: roadPieces(points, water, a, b) }
   })
   const pieces = roads.flatMap(road => road.pieces)

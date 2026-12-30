@@ -8,7 +8,7 @@ import { ground } from '../content/ground.ts'
 import { cellAt, tile } from '../terrain.ts'
 import { westernTrail } from './western-trail.ts'
 import { roadSamples } from './world-grid.ts'
-import { campaignRelief, capitalSite } from './campaign-base.ts'
+import { campaignRelief, capitalSite, type WorldLayout } from './campaign-base.ts'
 
 export const worldVersion = 24
 export const openingHealth = 1800
@@ -60,7 +60,7 @@ export function farmTrees(seed: number, version: number) {
 
 export const openingSize = { width: 768, height: 528 }
 
-export function firstBattle(seed: number): Level {
+export function firstBattle(seed: number, layout: WorldLayout): Level {
   const { race, biome } = capitalSite(seed)
   const creature = settlementUnit(race, unit.worker)
   const guards = Array.from({ length: 50 }, (_, i) => ({
@@ -80,7 +80,7 @@ export function firstBattle(seed: number): Level {
     buildings: [], towers: [], guards, reserveTicks: [],
     terrain: { cells, trail, world: {
       seed, towns: [], origin, environment: 'Grasslands',
-      water: { lake: new Float32Array(0), rivers: [], origin: 0, stride: 0 }, roads, ridges: [],
+      water: { layout, lake: new Float32Array(0), rivers: [], origin: 0, stride: 0 }, roads, ridges: [],
       lots: [], paths: [],
     } },
   }

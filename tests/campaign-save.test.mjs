@@ -7,6 +7,7 @@ import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings } fr
 import { defaultPlayerColor } from '../src/content/player-color.ts'
 import { defineUnitCatalogs, unit, unitCatalogs } from '../src/content/units.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
+import { worldLayout } from '../src/generation/campaign-base.ts'
 import { planWorld } from '../src/generation/world-network.ts'
 import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
 import {
@@ -97,13 +98,14 @@ const publishedV3 = {
 }
 
 test('published v3 grids and regions keep their captures and checkpoint on the connected world', () => {
-  const world = planWorld(publishedV3.seed)
+  const world = planWorld(publishedV3.seed, worldLayout(1))
   for (const [layout, village, town] of [
     [1, { col: -1, row: 0 }, { col: -1, row: 1 }],
     [2, { col: 1, row: 0 }, { col: 2, row: 0 }],
   ]) {
     const raw = { ...publishedV3, layout, owned: [capital, village], lastVictory: village, battle: town }
     const { campaign, canonical } = reopen(normalizeLegacyCampaign(raw), campaignCodec)
+    assert.equal(worldLayout(campaign.layout), 3)
     assert.deepEqual(canonical, {
       ...midgame, layout, owned: raw.owned, lastVictory: village, battle: town,
       playerColor: raw.playerColor, rewards: [10863, 15602, 25633],
@@ -120,6 +122,14 @@ test('published v3 grids and regions keep their captures and checkpoint on the c
     assert.equal(replay.at(village.col, village.row), at(village.col, village.row))
   }
 
+  const lastVictory = { col: 190, row: 114 }
+  const battle = { col: 258, row: 98 }
+  const { campaign } = reopen({ ...midgame, layout: 3, owned: [capital, lastVictory], lastVictory, battle }, campaignCodec)
+  const { at } = campaignSites(world, campaign)
+  assert.equal(worldLayout(campaign.layout), 3)
+  assert.equal(at(lastVictory.col, lastVictory.row).seed, 62963757)
+  assert.equal(at(battle.col, battle.row).seed, 4032905128)
+  assert.equal(freshCampaign(campaign.seed, false).layout, 4)
 })
 
 test('retiring a first recruit preserves the expedition path and never pays twice', () => {

@@ -10,13 +10,13 @@ import { armyFor, openingMilestones, plans, prepareArmy, siegeRecruit, victoryPo
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction } from '../src/terrain.ts'
 
-const world = planWorld(42)
+const world = planWorld(42, 4)
 const coordinates = ({ col, row }) => ({ col, row })
 
 test('either faction can spend its capital reward on the first recruits and open the expedition', () => {
   const { capital, seed } = world
   const owned = new Map()
-  const { frontier } = campaignSites(world, { layout: 3, owned: [], battle: capital })
+  const { frontier } = campaignSites(world, { layout: 4, owned: [], battle: capital })
   assert.deepEqual([...frontier(owned)], [capital])
   const points = victoryPoints(capital, owned)
   assert.equal(points, 2)

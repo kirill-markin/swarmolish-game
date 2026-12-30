@@ -1,12 +1,13 @@
-import { campaignRelief, mix } from './campaign-base.ts'
+import { campaignRelief, mix, type WorldLayout } from './campaign-base.ts'
 import { random } from '../random.ts'
-import { gridIndex, gridNeighbors, gridPoint, minQueue, segmentDepth, segmentIndex, worldCols, worldHeight, worldRows, worldStep, worldWidth, type Segment } from './world-grid.ts'
+import { minQueue, segmentDepth, segmentIndex, worldCols, worldGrid, worldStep, type Segment, type WorldGrid } from './world-grid.ts'
 
 const shelf = (x: number, y: number, rx: number, ry: number) => (1 - Math.hypot(x / rx, y / ry)) * Math.min(rx, ry)
 export const unitInterval = (value: number) => Math.min(1, Math.max(0, value))
 
-export function worldRelief(seed: number) {
-  const { smooth } = campaignRelief(seed)
+type Noise = ReturnType<typeof campaignRelief>['smooth']
+
+function legacyElevation(seed: number, smooth: Noise, { worldWidth, worldHeight }: WorldGrid) {
   const roll = random(seed)
   // Index shelves in warped coordinates. Only nearby landforms can raise the ocean floor.
   const shelves = new Map<number, { x: number, y: number, rx: number, ry: number }[]>()
@@ -52,7 +53,7 @@ export function worldRelief(seed: number) {
     }
   }
 
-  function naturalElevation(x: number, y: number) {
+  return (x: number, y: number) => {
     const u = x + 5050 * smooth(x / 19300 + 24, y / 15100 - 46) + 1150 * smooth(x / 5300, y / 4600 + 78)
     const v = y + 4590 * smooth(x / 16200 - 29, y / 14800 + 10) + 830 * smooth(x / 3700 + 17, y / 4500)
     const nearby = shelves.get(bucket(u) + 1024 * bucket(v))
@@ -69,13 +70,62 @@ export function worldRelief(seed: number) {
     return Math.min(land * .225 + (coastal + mountains) * unitInterval((land + 5400) / 6200),
       (edge - 2400) * .51 + coastal * .42)
   }
+}
+
+function geography(seed: number, smooth: Noise, grid: WorldGrid) {
+  const { worldWidth, worldHeight, centerX, centerY } = grid
+  const roll = random(mix(seed ^ 0x7d865831))
+  const chance = () => roll(10000) / 10000
+  const span = 6100 + 42000 * chance() ** 1.5
+  const fragmentation = .18 + .52 * chance()
+  const seaLevel = .33 * (chance() + chance() - 1) - .08
+  const roughness = .55 + .85 * chance()
+  const ruggedness = .55 + .85 * chance()
+  const rainfall = .26 + chance() * .4
+  const basinDepth = 8 + roll(65)
+  const runoff = 8 + roll(10)
+
+  function elevation(x: number, y: number) {
+    const dx = (x - centerX) * 2 / worldWidth, dy = (y - centerY) * 2 / worldHeight
+    if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) return -1260
+    // Combine warped shelves at independent scales. The falloff sinks their
+    // outer margins gradually, so coasts turn back before the world boundary.
+    const u = x + 5100 * smooth(x / 19300 + 24, y / 15100 - 46)
+    const v = y + 4600 * smooth(x / 16200 - 29, y / 14800 + 10)
+    const mainland = smooth(u / span + 45, v / span - 76)
+    const islands = smooth((u + v) / 12300 - 55, (v - u) / 10600 + 41)
+    const rx = dx + (u - x) / 14000 * (1 - Math.abs(dx))
+    const ry = dy + (v - y) / 14000 * (1 - Math.abs(dy))
+    const rim = (rx * rx * rx) ** 2 + (ry * ry * ry) ** 2
+    const land = (1 - fragmentation) * mainland + fragmentation * islands - seaLevel - 1.9 * rim * rim
+    if (land < -.56) return -1260
+    const coast = roughness * (820 * smooth(x / 3610 + 35, y / 3240) + 290 * smooth(x / 1340, y / 1200 - 57))
+      + 92 * smooth(x / 570 + 76, y / 510) + 34 * smooth(x / 219, y / 204 + 13)
+    const base = 3600 * land + coast
+    if (land <= 0) return base
+    const upland = unitInterval(.45 + smooth(u / 5600 + 32, v / 4870 + 69) * .68
+      + smooth(x / 1750 + 6, y / 1430 + 42) * .24)
+    return base + 1510 * ruggedness * upland ** 2 * unitInterval(land / .38)
+  }
+  return { elevation, rainfall, basinDepth, runoff, ruggedness }
+}
+
+export function worldRelief(seed: number, layout: WorldLayout) {
+  const { smooth } = campaignRelief(seed)
+  const grid = worldGrid(seed, layout)
+  const { elevation: naturalElevation, rainfall, basinDepth, runoff, ruggedness } = layout === 4
+    ? geography(seed, smooth, grid)
+    : { elevation: legacyElevation(seed, smooth, grid), rainfall: .46, basinDepth: 24, runoff: 10, ruggedness: 1 }
 
   // Reserve a dry approach before routing water. Blend back into the seeded shelf.
   function elevation(x: number, y: number) {
     const z = naturalElevation(x, y)
-    if (Math.abs(x) > 4000 || Math.abs(y) > 4000) return z
+    const reach = layout === 4 ? 5400 : 4000
+    if (Math.abs(x) > reach || Math.abs(y) > reach) return z
     const radius = Math.hypot(x, y)
-    return Math.max(z, 1800 - radius * .62) + Math.max(0, 1700 - radius) * 2.4
+    const shore = layout === 4 ? unitInterval((radius - 1700) / 900)
+      * (870 * smooth(x / 1820 + 51, y / 1470) + 340 * smooth(x / 540, y / 510 - 49)) : 0
+    return Math.max(z, 1800 - radius * .62 + shore) + Math.max(0, 1700 - radius) * 2.4
   }
 
   const climate = (x: number, y: number) => smooth(x / 12300 + 10, y / 10400 - 25)
@@ -84,11 +134,11 @@ export function worldRelief(seed: number) {
   const wilderness = (x: number, y: number) =>
     unitInterval((Math.hypot(Math.min(x + 1152, Math.max(0, x)), y) - 850) / 850)
   const moisture = (x: number, y: number, z: number) => {
-    const rain = unitInterval(.46 + climate(x, y) * .46
+    const rain = unitInterval(rainfall + climate(x, y) * .46
       + .22 * smooth(x / 4160 - 28, y / 3790 + 12) + .14 * unitInterval(1 - z / 1000))
     return Math.max(rain, .46 * (1 - wilderness(x, y)))
   }
-  const temperature = (x: number, y: number, z: number) => .58 + y / worldHeight
+  const temperature = (x: number, y: number, z: number) => .58 + (y - grid.centerY) / grid.worldHeight
     + .16 * smooth(x / 16700 + 48, y / 12700) - Math.max(0, z) / 11800 * wilderness(x, y)
   const fold = (x: number, y: number) => smooth(x / 246 + 30, y / 201 - 44)
   const vegetation = (x: number, y: number) => smooth(x / 715 - 59, y / 803 + 18) * .67 + fold(x, y) * .33
@@ -98,12 +148,13 @@ export function worldRelief(seed: number) {
     const heat = unitInterval((realm + .19) * 2.7)
     return heat * heat * (3 - 2 * heat) * wilderness(x, y)
   }
-  return { seed, elevation, moisture, temperature, fold, vegetation, smooth, inferno }
+  return { seed, grid, layout, basinDepth, runoff, ruggedness, elevation, moisture, temperature, fold, vegetation, smooth, inferno }
 }
 
 export type WorldRelief = ReturnType<typeof worldRelief>
 
 export function drainage(relief: WorldRelief) {
+  const { worldRows, gridPoint, gridNeighbors } = relief.grid
   const total = worldCols * worldRows
   const heights = new Float32Array(total), filled = new Float32Array(total), rain = new Float32Array(total)
   const downstream = new Int32Array(total).fill(-1), order: number[] = []
@@ -115,8 +166,20 @@ export function drainage(relief: WorldRelief) {
     filled[i] = z
     rain[i] = relief.moisture(x, y, z) ** 2
     if (z <= 0 || i % worldCols === 0 || i % worldCols === worldCols - 1 || i < worldCols || i >= total - worldCols) {
-      queue.push(i, z)
+      if (relief.layout !== 4) queue.push(i, z)
       seen[i] = 1
+    }
+  }
+  // Only coastal outlets can drain land. Preserve the full heap and its
+  // tie order for previously generated campaigns.
+  if (relief.layout === 4) {
+    for (let i = 0; i < total; i++) {
+      if (seen[i]) continue
+      gridNeighbors(i, next => {
+        if (seen[next] !== 1) return
+        queue.push(next, heights[next])
+        seen[next] = 2
+      })
     }
   }
 
@@ -154,9 +217,9 @@ export function drainage(relief: WorldRelief) {
     const { x, y } = gridPoint(i)
     const climate = relief.moisture(x, y, heights[i])
     const depression = filled[i] - heights[i]
-    if (climate > .43 && depression > 24) lake[i] = Math.min(176, depression)
+    if (climate > .43 && depression > relief.basinDepth) lake[i] = Math.min(176, depression)
     // Begin with a narrow headwater so a broad river never ends in a blunt cap.
-    const threshold = climate < .22 ? 45 : 10
+    const threshold = climate < .22 ? 45 : relief.runoff
     if (rain[i] < threshold && (upstream[next] !== i || rain[next] < threshold)) continue
     const a = point(i), b = point(next)
     const incoming = upstream[i] >= 0 ? point(upstream[i]) : a
@@ -182,21 +245,22 @@ export function drainage(relief: WorldRelief) {
       start = end
     }
   }
-  return { heights, rivers, lake }
+  return { heights, rivers, lake, layout: relief.layout }
 }
 
 export type WaterGrid = {
-  rivers: Segment[], lake: Float32Array, origin?: number, stride?: number
+  layout: WorldLayout, rivers: Segment[], lake: Float32Array, origin?: number, stride?: number
 }
 
 // Carry the same drainage into battle, including the neighboring samples
 // used by the warped shoreline. No flood of the full world on battle entry.
-export function districtWater(grid: WaterGrid, x: number, y: number, width: number, height: number) {
+export function districtWater(grid: WaterGrid, x: number, y: number, width: number, height: number, bounds: WorldGrid) {
+  const { left, top, worldRows } = bounds
   const dx = width / 2 + 520, dy = height / 2 + 520
   const rivers = grid.rivers.filter(({ a, b }) => Math.min(a.x, b.x) < x + dx && Math.max(a.x, b.x) > x - dx
     && Math.min(a.y, b.y) < y + dy && Math.max(a.y, b.y) > y - dy)
-  const col = Math.max(0, Math.floor((x - dx + worldWidth / 2) / worldStep) - 1)
-  const row = Math.max(0, Math.floor((y - dy + worldHeight / 2) / worldStep) - 1)
+  const col = Math.max(0, Math.floor((x - dx - left) / worldStep) - 1)
+  const row = Math.max(0, Math.floor((y - dy - top) / worldStep) - 1)
   const stride = Math.min(worldCols - col, Math.ceil(2 * dx / worldStep) + 4)
   const rows = Math.min(worldRows - row, Math.ceil(2 * dy / worldStep) + 4)
   const origin = row * worldCols + col
@@ -205,16 +269,17 @@ export function districtWater(grid: WaterGrid, x: number, y: number, width: numb
     const start = origin + j * worldCols
     lake.set(grid.lake.subarray(start, start + stride), j * stride)
   }
-  return { lake, rivers, origin, stride }
+  return { lake, rivers, origin, stride, layout: grid.layout }
 }
 
 export function waterways(relief: WorldRelief, data: WaterGrid, riverBlend: number) {
+  const { left, top, worldRows, gridIndex } = relief.grid
   const { rivers, lake, origin = 0, stride = worldCols } = data
   const findRiver = segmentIndex(rivers, Math.max(50, riverBlend))
   function lakeAt(x: number, y: number) {
     if (!lake.length) return -50
-    const u = (x + worldWidth / 2 + 172 * relief.smooth(x / 483 + 37, y / 420) + 61 * relief.smooth(x / 143, y / 162 + 59)) / worldStep - .5
-    const v = (y + worldHeight / 2 + 158 * relief.smooth(x / 420, y / 470 - 31) + 53 * relief.smooth(x / 184 - 5, y / 132)) / worldStep - .5
+    const u = (x - left + 172 * relief.smooth(x / 483 + 37, y / 420) + 61 * relief.smooth(x / 143, y / 162 + 59)) / worldStep - .5
+    const v = (y - top + 158 * relief.smooth(x / 420, y / 470 - 31) + 53 * relief.smooth(x / 184 - 5, y / 132)) / worldStep - .5
     const col = Math.floor(u), row = Math.floor(v)
     if (col < 0 || row < 0 || col >= worldCols - 1 || row >= worldRows - 1) return -50
     const i = (row - Math.floor(origin / worldCols)) * stride + col - origin % worldCols

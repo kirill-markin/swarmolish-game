@@ -1,3 +1,4 @@
+import { worldGrid } from '../src/generation/world-grid.ts'
 import assert from 'node:assert/strict'
 import { on, once } from 'node:events'
 import { registerHooks } from 'node:module'
@@ -41,7 +42,7 @@ import { createStroke } from '../src/simulation/stroke.ts'
 import { healthBarTicks, isVictory, levelViewport, projection, recruitDoor, stepMs, stride, troopSpacing } from '../src/world.ts'
 
 function hutBattle() {
-  return { ...firstBattle(42), buildings: generateLevel(42, 1).buildings, guards: [] }
+  return { ...firstBattle(42, 4), buildings: generateLevel(42, 1).buildings, guards: [] }
 }
 
 test('a brush stroke replaces other troops but skips a whole placement if one ally matches', () => {
@@ -88,7 +89,7 @@ test('a large summon removes only overlapping allies and a blocked summon remove
 })
 
 test('idle Cinderblades break up a brush line on both sides while some stay put', () => {
-  const battle = createHorde({ ...firstBattle(42), playerRace: 'demons' }, 1)
+  const battle = createHorde({ ...firstBattle(42, 4), playerRace: 'demons' }, 1)
   battle.select(unit.infantry)
   const stroke = createStroke(battle.spawn)
   stroke.sample({ type: 'down', x: -180, y: 0 })
@@ -105,7 +106,7 @@ test('idle Cinderblades break up a brush line on both sides while some stay put'
 test('resting units finish their poses, sit on the way down and up, and react immediately', () => {
   const power = unitCatalogs.demons.order[0].powers[0]
   const idle = { x: 0, y: 0, attackTick: -1, runPhase: -1, idleTicks: 0 }
-  const battle = createHorde({ ...firstBattle(42), playerRace: 'demons' }, 1)
+  const battle = createHorde({ ...firstBattle(42, 4), playerRace: 'demons' }, 1)
   for (let i = 0; i < 12; i++) battle.spawn({ x: (i - 6) * 9, y: 0 })
   let frame = battle.snapshot()
   const histories = Array.from(frame.troopIds, () => [])
@@ -271,7 +272,7 @@ function walledTown() {
 }
 
 test('residents wander deterministically, flee a Squire, die in its sweep and return at peace without counting as troops', () => {
-  assert.equal(createHorde(firstBattle(42), 1).snapshot().civilians, undefined)
+  assert.equal(createHorde(firstBattle(42, 4), 1).snapshot().civilians, undefined)
   for (const race of ['humans', 'demons']) {
     const hut = { x: 0, y: 0, kind: 'hut', maxHp: 1000 }
     const level = { ...hutBattle(), terrain: undefined, race, seed: 8, playerRace: 'humans', buildings: [hut] }
@@ -1092,7 +1093,7 @@ test('replacing or erasing a pending legendary summon releases only its reservat
     worker.postMessage({ ...command, reply: port2 }, [port2])
     t.after(() => command.reply.close())
     delayed.resolve({ reply: command.reply, result: once(port1, 'message') })
-  }, () => {})
+  }, () => {}, worldGrid(42, 4))
   strays.equip(catalog.race)
   const ground = Promise.withResolvers()
   strays.connect({ openGround: async ({ x }) => x === 2001 ? ground.promise : true })
@@ -1564,8 +1565,8 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
 })
 
 function openingRaid() {
-  const arena = firstBattle(42)
-  const plan = planWorld(42)
+  const arena = firstBattle(42, 4)
+  const plan = planWorld(42, 4)
   const battle = createHorde({ ...arena, roaming: true, playerRace: 'demons' }, 1)
   for (let i = 0; i < 20; i++) battle.spawn({ x: -90 + i * 10, y: 50 })
   battle.expand(approachGround(materializeWorld(atlasPlan(plan)), plan.capital, arena))
@@ -1678,7 +1679,7 @@ test('Peasants enter in a loose crowd on the western trail and both sides face d
 })
 
 test('crowded Peasants hold their facing when an idle walk is blocked', () => {
-  const level = { ...firstBattle(42), number: 2 }
+  const level = { ...firstBattle(42, 4), number: 2 }
   const battle = createHorde(level, 1)
   let previous = battle.snapshot()
   const activities = []
@@ -1717,9 +1718,9 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons
   const roster = [catalog.opening.starter]
-  const arena = firstBattle(42)
+  const arena = firstBattle(42, 4)
   assert.equal(arena.buildings.length, 0)
-  const saved = recordBattleArena({ seed: 42, layout: 3, battle: { col: 0, row: 0 } }, arena)
+  const saved = recordBattleArena({ seed: 42, layout: 4, battle: { col: 0, row: 0 } }, arena)
   const level = resolveBattleInput({ ...restoreBattleArena(saved), roaming: true, playerRace: catalog.race, roster }, catalog, roster)
   const send = command => worker.postMessage(command)
   const stats = createKingdomStats(undefined)
@@ -1774,7 +1775,7 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   assert.equal(stats.alive, erased.count)
   assert.deepEqual([...stats.totals()], [['summoned:Imp', drawGoal + 1]])
   assert.equal(isVictory(erased), false)
-  const plan = planWorld(42)
+  const plan = planWorld(42, 4)
   const view = levelViewport(390, 844, arena)
   send({ type: 'expand', field: approachGround(materializeWorld(atlasPlan(plan)), plan.capital, arena) })
   send({ type: 'raid', view })

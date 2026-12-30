@@ -12,16 +12,18 @@ export const detailRows = fieldArt.length * 2 + rows.size
 
 export type Structure = { row: number, url: string, frames: number[] }
 type Tile = { page: Structure, index: number, left: number, top: number, right: number, bottom: number }
-type Index = { tiles: Map<number, Tile>, ready: Promise<void> }
-const loaded = new Map<Race, Index>()
+type Sheet = Race | 'shared'
+type Index = { warm: Structure[], tiles: Map<number, Tile>, ready: Promise<void> }
+const loaded = new Map<Sheet, Index>()
 
-async function index(race: Race, lookup: Map<number, Tile>) {
+async function index(race: Sheet, lookup: Map<number, Tile>, warm: Structure[]) {
   const sources = await layouts['../generated/' + race + '-architecture.json']()
   for (const [name, values] of Object.entries(sources)) {
     const key = '../generated/' + race + '-' + name + '-architecture.webp'
     const row = rows.get(key)
     if (row === undefined || !values.length || values.length % 8) throw new RangeError('Invalid architecture page ' + key)
     const page: Structure = { row, url: urls[key], frames: [] }
+    if (race === 'shared' && name !== 'ground') warm.push(page)
     for (let i = 0; i < values.length; i += 8) {
       const [x, y, u, v, left, top, right, bottom] = values.slice(i, i + 8)
       const address = y * unitPageWidth + x
@@ -33,15 +35,17 @@ async function index(race: Race, lookup: Map<number, Tile>) {
   }
 }
 
-export function architectureIndex(race: Race) {
+export function architectureIndex(race: Sheet) {
   let entry = loaded.get(race)
   if (!entry) {
     const tiles = new Map<number, Tile>()
-    const ready = index(race, tiles)
-    entry = { tiles, ready }
+    const warm: Structure[] = []
+    const ready = index(race, tiles, warm)
+    entry = { tiles, ready, warm }
     loaded.set(race, entry)
     void ready.catch(error => {
       tiles.clear()
+      warm.length = 0
       console.warn('Cannot index close architecture', { race, error })
       window.setTimeout(() => loaded.delete(race), 10000)
     })
@@ -54,6 +58,7 @@ export function architectureIndex(race: Race) {
 export function inspectStructures(frame: SceneFrame, { left, top, right, bottom }: AtlasBounds, time: number,
   visible: (page: Structure, time: number) => void) {
   const { upload, layers, offsets, actors, runs, end } = frame
+  const effects = architectureIndex('shared')
   function inspect(race: Race, start: number, stop: number) {
     let lookup = loaded.get(race)?.tiles
     for (let i = start; i < stop; i += 8) {
@@ -62,8 +67,8 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
       const x = upload[i], y = upload[i + 1]
       if (x >= right || x + upload[i + 4] <= left || y >= bottom || y + upload[i + 5] <= top) continue
       lookup ??= architectureIndex(race).tiles
-      if (!lookup.size) break
-      const tile = lookup.get(v * unitPageWidth + u)
+      const address = v * unitPageWidth + u
+      const tile = lookup.get(address) ?? effects.tiles.get(address)
       if (!tile || x + tile.left >= right || x + tile.right <= left || y + tile.top >= bottom || y + tile.bottom <= top) continue
       visible(tile.page, time)
       // Each coordinate's low 12 bits retain the 1× UV for streaming and fading.
@@ -72,9 +77,9 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
     }
   }
   for (let j = 0; j < layers.length; j++) {
-    const { race, structureShadowStart, terrainStart, sceneryStart, overlayStart } = layers[j]
-    inspect(race, offsets[j] + structureShadowStart, offsets[j] + terrainStart)
-    inspect(race, offsets[j] + sceneryStart, offsets[j] + overlayStart)
+    const { race, shadowStart, terrainStart, sceneryStart, end } = layers[j]
+    inspect(race, offsets[j] + shadowStart, offsets[j] + terrainStart)
+    inspect(race, offsets[j] + sceneryStart, offsets[j] + end)
   }
   // Damage particles and chimney smoke are depth-sorted with the crowd.
   let start = actors, owner = 0
@@ -84,4 +89,5 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
     owner = runs[i + 1]
   }
   if (start < end) inspect(layers[owner].race, start, end)
+  return effects.warm
 }

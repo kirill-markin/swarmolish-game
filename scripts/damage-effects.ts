@@ -1,7 +1,6 @@
-import { chip, debris, embers } from '../src/rendering/damage.ts'
+import { chip, debris } from '../src/rendering/damage.ts'
 import { pixels, random } from '../src/rendering/pixels.ts'
 import { damageY, smoke } from '../src/rendering/sheet.ts'
-import { flame } from '../src/rendering/soldier.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
 import type { ArchitectureFrame } from './architecture.ts'
 
@@ -41,33 +40,6 @@ export function damageEffects() {
       oval(x, y, r, r, '#b9adb5')
       oval(x - scale, y - scale, r - scale, r - scale, '#f3ece6')
     }
-  }
-  for (let frame = 0; frame < embers.frames; frame++) {
-    const { box, oval, line } = cell({ ...embers, v: damageY }, frame, embers.size)
-    for (let i = 0; i < 3; i++) {
-      const age = (frame + i * 4) % 12
-      const dx = (16 + age * .6) * scale
-      oval(dx, (20 - age) * scale, (4 + i) * scale, (4 + i) * scale, '#47374688')
-      box(dx - 6 * scale, (16 - age) * scale, 6, 6, '#ff782d')
-    }
-    for (const x of [11, 17, 21]) {
-      const tip = (13 + (frame * 3 + x + 4) % 7) * scale
-      line((x - 2) * scale, 25 * scale, x * scale, tip, '#ba3227', 5 * scale)
-      line((x - 1) * scale, 25 * scale, x * scale, tip + 3 * scale, '#ff8729', 3 * scale)
-    }
-    oval(16 * scale, 26 * scale, 6 * scale, 2 * scale, '#ffc743')
-  }
-  for (let frame = 0; frame < 4; frame++) {
-    const { ctx, line, oval } = cell(flame, frame, flame.size)
-    ctx.translate(12 * scale, 16 * scale)
-    for (const offset of [-6, 0, 6]) {
-      const height = (offset ? 7 : 12) + (frame * 3 + offset + 8) % 4
-      const tip = offset + (frame % 2 ? 2 : -2)
-      line(offset * scale, 0, tip * scale, -height * scale, '#ec4124', 5 * scale)
-      line(offset * scale, 0, tip * scale, (4 - height) * scale, '#ffb522', 4 * scale)
-    }
-    oval(0, 0, 7 * scale, 4 * scale, '#ffe342')
-    oval(0, 0, 4 * scale, 3 * scale, '#fff5ae')
   }
   return frames
 }

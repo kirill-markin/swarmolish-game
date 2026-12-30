@@ -9,6 +9,9 @@ import { validateOpening } from '../src/generation/opening-level.ts'
 import { bakeGroveShadows } from './grove-shadows.ts'
 import { unitAtlas } from './unit-atlas.ts'
 import { buildArchitecture } from './architecture-atlas.ts'
+import { battleArt } from './battle-art.ts'
+import { brushes } from '../src/rendering/pixels.ts'
+import { buildEffects } from './effect-atlas.ts'
 import { artwork } from './art.ts'
 import { openingScenery } from './opening-scenery.ts'
 import { canopyWidth, landscapeHeight } from '../src/rendering/landscape.ts'
@@ -34,9 +37,10 @@ async function save(name: string, canvas: OffscreenCanvas, palette?: OffscreenCa
   const { width, height } = canvas
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height)
   const source = sharp(data, { raw: { width, height, channels: 4 } })
-  // Quantize only opening sheets, preserving hard edges and transparency.
+  // A shared palette keeps rotated projectiles compact without dithering.
   const opening = name === 'first' || name.endsWith('-start')
-  const sheet = opening ? sharp(await source.png({ palette: true, quality: 78, dither: 0 }).toBuffer()) : source
+  const quantize = opening || name === 'shared-combat-architecture'
+  const sheet = quantize ? sharp(await source.png({ palette: true, quality: 78, dither: 0 }).toBuffer()) : source
   if (palette) {
     // The opening quantizer merges the tiny HP swatches with terrain and digit colors.
     const { u, v, width, height } = unitBar
@@ -56,10 +60,15 @@ for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 
 Object.assign(globalThis, { OffscreenCanvas: Canvas })
 await mkdir(output, { recursive: true })
+await buildEffects(output, save)
+const battle = await battleArt(1)
 for (const catalog of Object.values(unitCatalogs)) {
   const { race } = catalog
   const art = await artwork(catalog)
   const scenery = atlas(race)
+  const ctx = scenery.getContext('2d')!
+  const brush = { ctx, canvas: scenery, ...brushes(ctx) }
+  for (const strip of battle) strip.paint(brush)
   await buildArchitecture(race, art, scenery, output, save)
   if (race === capital.race) {
     const groves = new OffscreenCanvas(canopyWidth, landscapeHeight)

@@ -3,8 +3,7 @@ import type { Race } from '../content/races.ts'
 import { powerImpactTicks } from '../world.ts'
 import { paintNumbers, unitBar } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
-import { paintBombardEffects } from './bombard.ts'
-import { paintArrows } from './archer.ts'
+import { paintRange } from './bombard.ts'
 import { paintVanish } from './vanish.ts'
 import { paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
@@ -41,12 +40,11 @@ export const flame = { u: 144, v: castleY + 110, size: 24 }
 
 export function atlas(race: Race): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
-  const { canvas, box, oval } = brush
+  const { canvas, box } = brush
   paintEffects(brush, race)
-  paintArrows(brush, directions)
   paintAbilities(brush, abilityY)
   paintLandmarks(brush, landscapeY)
-  paintBombardEffects(brush)
+  paintRange(brush)
   paintOutpostEffects(brush)
   paintShadows(brush)
   paintNumbers(brush)
@@ -63,6 +61,12 @@ export function atlas(race: Race): OffscreenCanvas {
     box(u + 2 + team, v + 5, 1, 1, shade)
   }
 
+  paintFlashes(brush)
+  paintVanish(brush, directions, atlasWidth)
+  return canvas
+}
+
+export function paintFlashes({ box, oval }: ReturnType<typeof pixels>) {
   for (let age = 0; age < impact.frames; age++) {
     const x = impact.u + (age + .5) * impact.size, y = impact.v + impact.size / 2
     const r = 2 + age
@@ -77,8 +81,6 @@ export function atlas(race: Race): OffscreenCanvas {
       box(x - sign * r, y + r, 1, 1, color)
     }
   }
-  paintVanish(brush, directions)
-  return canvas
 }
 
 export function paintInfantry({ ctx, box, line, oval }: ReturnType<typeof pixels>, u: number, v: number, width: number, height: number, feet: number) {

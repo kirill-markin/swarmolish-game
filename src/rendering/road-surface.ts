@@ -6,6 +6,7 @@ import type { StreetNetwork, WorldBattle } from '../generation/world-settlements
 import { projection, type Point } from '../world.ts'
 import { bridgeRuns } from './world-bridges.ts'
 import { distanceToSegmentSquared, pathWidth, type Street } from '../terrain.ts'
+import { random } from './pixels.ts'
 import { tone, type Grain } from './contour.ts'
 
 const surfaces = {
@@ -137,6 +138,38 @@ export function districtRoads(world: WorldSurface, districts: readonly WorldBatt
   return { findRoad, bridges: bridgeRuns(roads), footpath, roadAt }
 }
 
+// Scatter groups of stones once per worker. Wrap each stone at both edges so
+// adjacent crops and both inspection scales sample the same highlights.
+let gravel: Int8Array | undefined
+
+function scatterGravel() {
+  const bed = new Int8Array(1024 * 512)
+  const roll = random(0xb65a)
+  for (let i = 0; i < 1380; i++) {
+    const x = roll(1024), y = roll(512)
+    const count = 1 + roll(3) * roll(5)
+    for (let n = 0; n < count; n++) {
+      const cx = x + roll(37) - 18, cy = y + roll(19) - 9
+      const rx = 2 + roll(2 + roll(6)), ry = Math.ceil(rx * .5)
+      const tilt = (roll(9) - 4) * .17, light = 6 + roll(18)
+      for (let dy = -ry; dy <= ry; dy++) {
+        for (let dx = -rx; dx <= rx; dx++) {
+          const u = dx / rx, v = dy / ry
+          if (u * u + v * v + tilt * u * v > 1) continue
+          const slope = v + .48 * u
+          bed[((cy + dy) & 511) * 1024 + ((cx + dx) & 1023)] = slope > .48 ? -39 : slope < -.4 ? light + 23 : light
+        }
+      }
+    }
+  }
+  return bed
+}
+
+function pebble(x: number, y: number) {
+  const bed = gravel ??= scatterGravel()
+  return bed[((y * 4) & 511) * 1024 + ((x * 4) & 1023)] / 32
+}
+
 // Wear changes the painted edges. Keep the movement and bridge clearances independent.
 export function roadColor(x: number, y: number, py: number, step: number, roads: readonly PaintedRoad[],
   footpath: number, soil: number, broad: number, noise: Grain) {
@@ -192,7 +225,13 @@ export function roadColor(x: number, y: number, py: number, step: number, roads:
       if (Math.abs(distance - 4.5 - patch) < 1.35) shade -= .86
       if (!nearest?.street && distance < 2 && patch + grain > .93) return
     } else if (surface === 'gravel') {
-      shade += noise(Math.floor(x / 2), Math.floor(py / 2)) * .96
+      shade += step < 1 ? noise(x / 2, py / 2) * .45 + pebble(x, py) * Math.max(.35, Math.min(1.15, .95 + grain)) - .08
+        : noise(Math.floor(x / 2), Math.floor(py / 2)) * .96
+    }
+    if (step < 1) {
+      const grit = noise(x * 1.9, py * 3.1)
+      shade += grit * .24
+      if (surface !== 'gravel' && Math.abs(grit) > .71) shade += Math.sign(grit) * .63
     }
     return tone(colors, shade)
   }

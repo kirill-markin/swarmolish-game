@@ -6,6 +6,7 @@ import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
 import { wallSlope, wallTile } from './rampart.ts'
 import type { createDefenses } from './defenses.ts'
+import type { DamageGroup } from './combat-labels.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { backgroundDepth, composeFrame, type DistrictFrame, type SceneFrame } from './frame.ts'
 import type { OpenCountry } from './strays.ts'
@@ -16,7 +17,7 @@ import { bolt } from '../content/buildings.ts'
 import type { SiteRecipe } from '../content/building-art.ts'
 import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { blast, cinderTile, fireArrow, fireTile, gustTile, pulse, pulseTile } from './abilities.ts'
-import type { drawSupport } from './support.ts'
+import type * as BattleUi from '../later-battle-ui.ts'
 import { chimneys } from './outposts.ts'
 import {
   abilityY, atlasWidth, badgeSize, badgeTile, boltTiles, damageY, landscapeY, siteDamageX, siteFrames, siteFrameWidth, siteHeight, siteSails, smoke,
@@ -27,14 +28,13 @@ import { arrowSize, arrowY } from './archer.ts'
 import { archer, defenderUnit, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
 import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, siteFootprint, siteMaterial, siteSpec, stepMs, stride, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { direction, directions, tile } from './troop.ts'
-import { bar, impact, flame, guardBar, keepFrames, siteMeter } from './soldier.ts'
+import { bar, impact, flame, keepFrames, siteMeter } from './soldier.ts'
 import { damageStage, debris, embers, towerFrames } from './damage.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { castX, castY } from './lighting.ts'
 import { shade, siteShadow, type Shadow } from './shadows.ts'
 import { squash, vanishFrames, vanishRow } from './vanish.ts'
 import { groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
-import { drawDamageNumbers } from './numbers.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
@@ -50,6 +50,7 @@ type Site = Point & {
 type Defender = Point & { barTop: number, creature: SettlementUnit, buff?: Badge }
 type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
 
+const badgeOffset = 25
 const siteBase = 8
 const revealMs = 200
 // Uploading a whole sheet at once drops frames.
@@ -86,7 +87,8 @@ flat out float opacity;
 flat out float silhouette;
 const vec4 poses[${unitTransforms.length}] = vec4[](${transforms});
 void main(){
-  int style = int(round(depthAndTeam.y)) + 1;
+  bool label = source.y < 0.;
+  int style = label ? 0 : int(round(depthAndTeam.y)) + 1;
   int pose = style / ${teamCount};
   team = float(style % ${teamCount}) - 1.;
   vec4 transform = poses[pose];
@@ -95,12 +97,12 @@ void main(){
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   float page = floor(source.x / ${unitPageWidth}.);
   unitPage = page - 1.;
-  vec2 origin = vec2(source.x - page * ${unitPageWidth}., source.y);
+  vec2 origin = vec2(source.x - page * ${unitPageWidth}., abs(source.y));
   extent = size;
   local = corner * size;
   vec2 pitch = 1. / (page == 0. ? sheet : unitSize[int(page) - 1]);
   bool prop = page == 0. && source.x >= ${propX}. && source.y == ${damageY}.;
-  uv = (origin + local * (prop ? ${closeScale}. : 1.)) * pitch;
+  uv = (origin + (label ? corner * depthAndTeam : local * (prop ? ${closeScale}. : 1.))) * pitch;
   selection = vec2(0.);
   region = vec4(0.);
   crop = vec4(0.);
@@ -329,7 +331,8 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     prepare?.(time, scale, unitTextures.map(page => page.starter))
   }
   const layers: DistrictFrame[] = []
-  return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, compose: composeFrame(),
+  const bars: number[] = [], labels: number[] = [], hits: DamageGroup[] = []
+  return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, bars, labels, hits, compose: composeFrame(),
     magnify, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
     inspectPose(race: Race, art: FieldArt, time: number, x: number, y: number, body: UnitFrame) {
       if (close && x + body.width - body.left > left && x - body.left < right &&
@@ -338,13 +341,15 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
-export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, support: typeof drawSupport, fortify: typeof createDefenses) {
+type BattleDrawing = () => Pick<typeof BattleUi, 'drawSupport' | 'createDefenses' | 'drawLabels'>
+
+export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, drawing: BattleDrawing) {
   const shared = renderer(canvas, ground)
-  return { ...layer(shared, support, fortify), prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
-    prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared, support, fortify) }
+  return { ...layer(shared, drawing), prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
+    prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared, drawing) }
 }
 
-function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport, fortify: typeof createDefenses) {
+function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   const { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity,
     reducedMotion, unitTextures } = shared
   let battlefield: Level
@@ -421,20 +426,6 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
     sprite(x - badgeSize / 2, y - badgeSize / 2, u, v, badgeSize, badgeSize)
   }
 
-  function unitHealth(x: number, top: number, fraction: number) {
-    const { u, v, width, height } = guardBar
-    const { density, scale } = shared
-    // Round to drawing-buffer pixels so a thin fill survives fractional camera positions.
-    const w = Math.max(3, Math.round(Math.min(width, 42 / scale) * density))
-    const h = Math.max(1, Math.floor(height * density / Math.max(1, scale)))
-    const inset = Number(h >= 3)
-    const left = Math.round(x * density - w / 2) / density
-    const y = Math.round(top * density - h) / density
-    sprite(left, y, u, v, w / density, h / density)
-    const fill = Math.max(1, Math.round((w - 2) * fraction))
-    sprite(left + 1 / density, y + inset / density, u, v + height, fill / density, (h - 2 * inset) / density)
-  }
-
   function drawHealth({ guards, hp, tick }: GameSnapshot) {
     for (const { x, barTop, index, maxHp, meter } of sites) {
       if (tick < barUntil[index]) health(x, barTop, hp[index], maxHp, meter)
@@ -447,9 +438,9 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       const top = y - unitElevation(creature.movement, guards[i].airborne) - unitTop(art)
       defender.barTop = top - 4
       if (tick < (guards[i].hurtUntil ?? 0) && guards[i].hp < creature.body.maxHp) {
-        unitHealth(x, top, guards[i].hp / creature.body.maxHp)
+        shared.bars.push(x, top, guards[i].hp / creature.body.maxHp, creature.faction)
       }
-      if (defender.buff) emblem(x + guardBar.width / 2 + 13, top, defender.buff)
+      if (defender.buff) emblem(x + badgeOffset, top, defender.buff)
     }
   }
 
@@ -522,7 +513,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
     })
     towers = sites.slice(level.buildings.length)
     defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature: defenderUnit(creature, level.race), barTop: 0 }))
-    if (level.fort || level.cityWall) defenses ??= fortify(level)
+    if (level.fort || level.cityWall) defenses ??= drawing().createDefenses(level)
   }
 
   // Called with the sprites so the ground never appears without its buildings.
@@ -554,10 +545,16 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
     shared.magnify(view, time, world?.screen)
     drawGround(view, time, world?.outer)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    const { bars, hits, labels } = shared
+    bars.length = hits.length = labels.length = 0
     shared.layers.length = 0
     stage(view, old, now, alpha, time, shared.sheet, now.district ?? world?.district, world?.idleSince, world?.outer, world?.country)
     world?.neighbors?.()
-    fieldFrame = shared.compose(shared.layers)
+    if (bars.length || hits.length) {
+      const zoom = world?.screen ? shared.scale : Math.max(1, canvas.clientWidth / view.w)
+      drawing().drawLabels(bars, hits, zoom, shared.density, reducedMotion.matches, labels)
+    }
+    fieldFrame = shared.compose(shared.layers, labels)
     paint(fieldFrame)
   }
 
@@ -599,15 +596,14 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
     const deflections = now.deflections ?? []
     const siteEffects = now.siteEffects ?? []
     const { numbers, effects } = preferences
-    let digits = 0, flashes = 0
+    let flashes = 0
     for (const hit of now.damage) {
-      if (numbers) digits += String(hit.amount).length
       if (effects && hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
     const actorLimit = 2 * deflections.length + siteEffects.length + 3 * bodies + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
     const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
-      + 6 * sites.length + 16 * guards.length + 2 * (now.wounded?.length ?? 0) + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length
-      + 3 * now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites + digits) * 8
+      + 6 * sites.length + 16 * guards.length + 2 * siteEffects.length + (now.unitHeals?.length ?? 0) + 3 * now.repairs.length
+      + 3 * now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     if (feetBuffer.length < actorLimit) {
       feetBuffer = new Float32Array(2 * actorLimit)
@@ -984,7 +980,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
     }
     lastHp = hp
     if (towers.length || now.civilians?.length) {
-      support(battlefield, now, sites, towers, defenders, reducedMotion.matches, sprite, emblem, view, old, alpha,
+      drawing().drawSupport(battlefield, now, sites, towers, defenders, reducedMotion.matches, sprite, emblem, view, old, alpha,
         (d, frame, x, feet, pose) => drawBody('civilian', d, frame, snap(x), feet, 0, battlefield.race, untinted, pose, 0))
     }
     for (const heal of now.unitHeals ?? []) {
@@ -1020,7 +1016,8 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       const spec = now.unitSpecs?.player[id]
       const art = spec?.art ?? unitFor(spec?.race ?? battlefield.playerRace ?? 'humans', id).art
       const elevation = unitElevation(spec?.movement, airborne?.has(offset))
-      unitHealth(view.cx + position(offset, 0), view.cy + position(offset, 1) * projection - elevation - unitTop(art), fraction)
+      shared.bars.push(view.cx + position(offset, 0), view.cy + position(offset, 1) * projection - elevation - unitTop(art),
+        fraction, spec?.faction ?? faction.player)
     }
     drawHealth(now)
     for (const effect of siteEffects) {
@@ -1041,18 +1038,18 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       sprite(site.x - pulse.size / 2, site.barTop - pulse.size, u, abilityY + v, pulse.size, pulse.size)
       if (effect.kind === 'ward') {
         const guard = defenders[effect.guard]
-        sprite(guard.x - guardBar.width / 2 - 13 - pulse.size / 2, guard.barTop - 9, u, abilityY + v, pulse.size, pulse.size)
+        sprite(guard.x - badgeOffset - pulse.size / 2, guard.barTop - 9, u, abilityY + v, pulse.size, pulse.size)
       }
     }
-    if (numbers && idleSince === undefined) drawDamageNumbers(view, now.damage, now.tick + alpha, reducedMotion.matches, sprite)
+    if (numbers && idleSince === undefined && now.damage.length) shared.hits.push({ view, damage: now.damage, time: now.tick + alpha })
 
     shared.layers.push({ id, sheet: page, mountains: map?.mountains, guards, instances, shadowStart, terrainStart: scenery,
       sceneryStart, siteStart, overlayStart, end: used, siteTargets, staged, countryStart, feet: feetBuffer, targets: actorTargets, count: queued })
   }
 
-  function paint({ layers, upload, offsets, actors, end, runs }: SceneFrame) {
-    if (!end) return
-    gl.bufferData(gl.ARRAY_BUFFER, upload, gl.STREAM_DRAW, 0, end)
+  function paint({ layers, upload, offsets, actors, end, total, runs }: SceneFrame) {
+    if (!total) return
+    gl.bufferData(gl.ARRAY_BUFFER, upload, gl.STREAM_DRAW, 0, total)
     function pass(start: 'shadowStart' | 'terrainStart' | 'sceneryStart' | 'overlayStart',
       stop: 'terrainStart' | 'sceneryStart' | 'overlayStart' | 'end') {
       for (let i = 0; i < layers.length; i++) {
@@ -1095,6 +1092,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
     gl.disable(gl.DEPTH_TEST)
     pass('overlayStart', 'end')
     shared.setSheet(layers[0].sheet)
+    batch(end, total)
   }
   const needsGroundFrame = () => groundChanged || !!(map && plain)
   return { clear, resize, pan, draw, overlay, pick, needsGroundFrame }

@@ -12,6 +12,7 @@ import { siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Po
 
 export { spellDetails, spellStatus } from './input/spells.ts'
 export { createDefenses } from './rendering/defenses.ts'
+export { drawLabels } from './rendering/combat-labels.ts'
 export { drawSupport } from './rendering/support.ts'
 export { supportAdviceChanged } from './guidance.ts'
 

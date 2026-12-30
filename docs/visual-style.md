@@ -27,6 +27,10 @@ For each world object, find its largest drawing in each supported atlas or terra
 
 The [sprite build](../scripts/sprites.ts) checks [unit scaling](unit-art.md#sizing-a-pose) and requires [building, wall and prop sheets](../scripts/art.ts) to match their 4× frames exactly. Draw procedural terrain and details on the grid of the pass that uses them. Compare contours, facial features and material highlights beside a small unit at battle and closest zoom. Dimensions alone cannot catch coarse pixels baked into a large file. UI portraits and icons have their own sizes.
 
+### Projectiles
+
+Give every flying projectile its own [transparent sprite artwork](../art/projectiles.png), including alternate ammunition and animation frames. Use bold silhouettes, contrasting fletching and bright metal or fire highlights that read at battle size. [Bake](../scripts/battle-art.ts) every bearing and detail level from the original images, as for units. During play, select the prepared frame. Reserve procedural drawing for surfaces, shadows and geometric indicators such as range rings.
+
 ## Make the settlement feel inhabited
 
 Give each model a distinctive outline, one readable trade sign and a few props that belong there. Hang signs from visible brackets, set sacks by the mill door and place a target beside the barracks. Carry the same idea into the other faction with its own architecture, such as a cauldron over embers or a shrine fed by souls.

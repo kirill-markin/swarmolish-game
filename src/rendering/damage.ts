@@ -108,7 +108,7 @@ export function paintTowerCollapse(brush: Brush, damaged: OffscreenCanvas, v: nu
 }
 
 export function paintDamageEffects(brush: Brush, v: number) {
-  const { ctx, oval, box, line } = brush
+  const { ctx, oval } = brush
   for (let frame = 0; frame < debris.frames; frame++) {
     const t = frame / debris.frames
     const rand = random(610)
@@ -128,21 +128,5 @@ export function paintDamageEffects(brush: Brush, v: number) {
       chip(brush, x, y)
     }
     ctx.restore()
-  }
-
-  for (let frame = 0; frame < embers.frames; frame++) {
-    const x = embers.u + frame * embers.size + 16
-    for (let i = 0; i < 3; i++) {
-      const age = (frame + i * 4) % 12
-      const dx = x + Math.round(age * .6)
-      oval(dx, v + 20 - age, 4 + i, 4 + i, '#47374688')
-      box(dx - 6, v + 16 - age, 2, 2, '#ff782d')
-    }
-    for (const dx of [-5, 1, 5]) {
-      const tip = v + 13 + (frame * 3 + dx + 6) % 7
-      line(x + dx - 2, v + 25, x + dx, tip, '#ba3227', 5)
-      line(x + dx - 1, v + 25, x + dx, tip + 3, '#ff8729', 3)
-    }
-    oval(x, v + 26, 6, 2, '#ffc743')
   }
 }

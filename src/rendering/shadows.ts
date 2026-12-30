@@ -3,7 +3,7 @@ import type { SiteRecipe } from '../content/building-art.ts'
 import { fortProfiles, originalFortProfile } from '../fort.ts'
 import { arrowSize, arrowY } from './archer.ts'
 import { deathFrames } from './effects.ts'
-import { pixels } from './pixels.ts'
+import { pixels, scaledBrushes } from './pixels.ts'
 import { gateY, sideBase, wallBase } from './rampart.ts'
 import { hallShade } from './sheet.ts'
 import { castleY, directions } from './troop.ts'
@@ -37,24 +37,28 @@ export function siteShadow(recipe: SiteRecipe | 'keep', radius: number): Shadow 
   return recipe === 'keep' ? shade.keep : radius >= 30 ? shade.hall : radius >= 25 ? shade.outpost : shade.tower
 }
 
-export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
+export function paintShadows({ ctx, scale }: ReturnType<typeof pixels>) {
   // Union opaque shapes before applying opacity so the projected volumes meet without seams.
-  const mask = pixels(shade.keep.width, shade.keep.height)
+  const mask = pixels(shade.keep.width * scale, shade.keep.height * scale)
+  mask.ctx.scale(scale, scale)
+  const brush = { ...mask, ...scaledBrushes(mask.ctx, scale) }
+  const dx = (h: number) => castX(h * scale) / scale
+  const dy = (h: number) => castY(h * scale) / scale
   function stamp(shape: Shadow, opacity: number, paint: (brush: ReturnType<typeof pixels>) => void) {
     mask.ctx.clearRect(0, 0, shape.width, shape.height)
     mask.ctx.save()
     mask.ctx.translate(shape.left, shape.top)
-    paint(mask)
+    paint(brush)
     mask.ctx.restore()
     ctx.save()
     ctx.globalAlpha = opacity
-    ctx.drawImage(mask.canvas, 0, 0, shape.width, shape.height, shape.u, shape.v, shape.width, shape.height)
+    ctx.drawImage(mask.canvas, 0, 0, shape.width * scale, shape.height * scale, shape.u, shape.v, shape.width, shape.height)
     ctx.restore()
   }
 
   function column(brush: ReturnType<typeof pixels>, x: number, y: number, radius: number, height: number) {
-    for (let h = 0; h <= height; h += 2) {
-      brush.oval(x + castX(h), y + castY(h), radius, Math.round(radius * projection), shadowInk)
+    for (let h = 0; h <= height; h += 2 / scale) {
+      brush.oval(x + dx(h), y + dy(h), radius, Math.round(radius * projection), shadowInk)
     }
   }
 
@@ -62,9 +66,9 @@ export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
     column(brush, 0, 0, 48, 50)
     for (const [x, y, r] of [[-48, 5, 17], [28, 17, 17], [48, -17, 14]]) {
       column(brush, x, y, r, 46)
-      for (let h = 46; h <= 76; h += 2) {
-        const size = Math.round(r * (78 - h) / 30)
-        brush.oval(x + castX(h), y + castY(h), size, Math.round(size * projection), shadowInk)
+      for (let h = 46; h <= 76; h += 2 / scale) {
+        const size = Math.round(scale * r * (78 - h) / 30) / scale
+        brush.oval(x + dx(h), y + dy(h), size, Math.round(scale * size * projection) / scale, shadowInk)
       }
     }
   })
@@ -83,13 +87,13 @@ export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
   for (const shape of [shade.outpost, shade.hall]) {
     const radius = shape === shade.hall ? 42 : 27
     function footprint(brush: ReturnType<typeof pixels>, x: number, y: number) {
-      for (let j = -Math.floor(radius * projection); j <= radius * projection; j++) {
+      for (let j = -Math.floor(radius * projection); j <= radius * projection; j += 1 / scale) {
         const half = radius - Math.abs(j) / projection
-        brush.box(x - half, y + j, half * 2 + 1, 1, shadowInk)
+        brush.box(x - half, y + j, half * 2 + 1 / scale, 1 / scale, shadowInk)
       }
     }
     stamp(shape, .35, brush => {
-      for (let h = 0; h <= radius; h += 2) footprint(brush, castX(h), castY(h))
+      for (let h = 0; h <= radius; h += 2 / scale) footprint(brush, dx(h), dy(h))
     })
     stamp(shape, .29, brush => footprint(brush, 0, 0))
   }
@@ -97,7 +101,7 @@ export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
     const width = shape === shade.side ? 14 : span
     const base = shape === shade.side ? sideBase : wallBase
     stamp(shape, .35, ({ box }) => {
-      for (let h = 0; h <= 17; h++) box(castX(h) - width / 2, castY(h) - base, width, 2 * base + 1, shadowInk)
+      for (let h = 0; h <= 17; h += 1 / scale) box(dx(h) - width / 2, dy(h) - base, width, 2 * base + 1, shadowInk)
       if (shape === shade.wall) {
         for (const x of [-17, -5, 7]) box(x + castX(23), base + castY(23) - 1, 8, 2, shadowInk)
       } else {

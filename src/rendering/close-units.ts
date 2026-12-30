@@ -105,7 +105,13 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
       width: tile.width * unitViews, height: sheetHeight(art), weight: 0 })
   }
 
+  const visiblePages = new Set<number>()
   function structure(page: Structure, time: number) {
+    visiblePages.add(page.row)
+    preparePage(page, time)
+  }
+
+  function preparePage(page: Structure, time: number) {
     if (touch(page.row, time)) return
     entries.set(page.row, { ...page, last: time, rows: 0, bytes: 0, x: (structurePage + page.row) * unitPageWidth, y: 0,
       width: unitPageWidth, height: unitPageWidth * frameCount, weight: 0 })
@@ -176,7 +182,13 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
   }
 
   function prepare(time: number, density: number, sheets: readonly { starter: boolean }[], frame: SceneFrame | undefined) {
-    if (frame) inspectStructures(frame, viewport, time, structure)
+    visiblePages.clear()
+    if (frame) {
+      // Short flashes can finish before the first upload. Warm those pages
+      // at inspection zoom without spending texture slots until they appear.
+      const warm = inspectStructures(frame, viewport, time, structure)
+      for (const page of warm) preparePage(page, time)
+    }
     if (!entries.size && !active.length) return
     active.length = troops.length = 0
     let busy = 0, uploaded = false, idle = 0
@@ -222,7 +234,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
         entry.x = (page + 1) * unitPageWidth + (starter ? 0 : tile.u)
         entry.y = starter ? 0 : tile.v
         troops.push(entry)
-      }
+      } else if (!visiblePages.has(entry.row)) continue
       entry.weight = Math.min(1, (time - entry.ready) / 160)
       active.push(entry)
     }

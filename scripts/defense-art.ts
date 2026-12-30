@@ -134,23 +134,23 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
   yield { name: 'panels', frames: panels }
 }
 
-export function paintDefenseShadows({ ctx, box }: Brush) {
+export function paintDefenseShadows({ ctx, box, scale: density }: Brush) {
   ctx.save()
   ctx.globalAlpha = .32
   for (const [i, { u, v }] of slopeShadows.entries()) {
-    for (let x = -18; x <= 18; x++) {
+    for (let x = -18; x <= 18; x += 1 / density) {
       const h = Math.min(7, 19 - Math.abs(x))
-      const y = Math.round((i ? -x : x) * wallSlope)
-      box(u + 37 + x, v + 35 + y - h, 1, h * 2, shadowInk)
+      const y = Math.round((i ? -x : x) * wallSlope * density) / density
+      box(u + 37 + x, v + 35 + y - h, 1 / density, h * 2, shadowInk)
     }
-    const mask = pixels(wallTile, wallTile)
+    const mask = pixels(wallTile * density, wallTile * density)
     for (const x of [-14, 14]) {
       const y = Math.round(x * (i ? -1 : 1) * wallSlope)
-      for (let j = 0; j < 9; j++) {
-        mask.oval(32 + x + j, 32 + y + Math.round(j / 2), 5, 3, shadowInk)
+      for (let j = 0; j <= 8 * density; j++) {
+        mask.oval((32 + x) * density + j, (32 + y) * density + Math.round(j / 2), 5 * density, 3 * density, shadowInk)
       }
     }
-    ctx.drawImage(mask.canvas, gateShadows[i].u, gateShadows[i].v)
+    ctx.drawImage(mask.canvas, gateShadows[i].u, gateShadows[i].v, wallTile, wallTile)
   }
   ctx.restore()
 }

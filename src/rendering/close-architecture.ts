@@ -12,16 +12,20 @@ export const detailRows = fieldArt.length * 2 + rows.size
 
 export type Structure = { row: number, url: string, frames: number[] }
 type Tile = { page: Structure, index: number, left: number, top: number, right: number, bottom: number }
-const loaded = new Map<Race, Map<number, Tile>>()
+type Sheet = Race | 'shared'
+type Index = { lookup: Map<number, Tile>, warm: Structure[] }
+const loaded = new Map<Sheet, Index>()
 
-async function index(race: Race) {
+async function index(race: Sheet) {
   const sources = await layouts['../generated/' + race + '-architecture.json']()
   const lookup = new Map<number, Tile>()
+  const warm: Structure[] = []
   for (const [name, values] of Object.entries(sources)) {
     const key = '../generated/' + race + '-' + name + '-architecture.webp'
     const row = rows.get(key)
     if (row === undefined || !values.length || values.length % 8) throw new RangeError('Invalid architecture page ' + key)
     const page: Structure = { row, url: urls[key], frames: [] }
+    if (race === 'shared' && name !== 'ground') warm.push(page)
     for (let i = 0; i < values.length; i += 8) {
       const [x, y, u, v, left, top, right, bottom] = values.slice(i, i + 8)
       const address = y * unitPageWidth + x
@@ -31,11 +35,11 @@ async function index(race: Race) {
       page.frames.push(u, v, left, top, right, bottom)
     }
   }
-  return lookup
+  return { lookup, warm }
 }
 
-function lookupFor(race: Race) {
-  const pending = new Map<number, Tile>()
+function lookupFor(race: Sheet) {
+  const pending: Index = { lookup: new Map(), warm: [] }
   loaded.set(race, pending)
   void index(race).then(lookup => loaded.set(race, lookup)).catch(error => {
     console.warn('Cannot index close architecture', { race, error })
@@ -46,20 +50,17 @@ function lookupFor(race: Race) {
 
 // The same atlas coordinates refer to different buildings in neighboring districts.
 // Tag only the upload copy, leaving picking and the next frame on the original sheet.
-export function inspectStructures({ upload, layers, offsets }: SceneFrame, { left, top, right, bottom }: AtlasBounds, time: number,
+export function inspectStructures({ upload, layers, offsets, actors, end }: SceneFrame, { left, top, right, bottom }: AtlasBounds, time: number,
   visible: (page: Structure, time: number) => void) {
-  for (let j = 0; j < layers.length; j++) {
-    const { race, sceneryStart, overlayStart } = layers[j]
-    let lookup = loaded.get(race)
-    const end = offsets[j] + overlayStart
-    for (let i = offsets[j] + sceneryStart; i < end; i += 8) {
+  const effects = loaded.get('shared') ?? lookupFor('shared')
+  function inspect(start: number, stop: number, buildings?: Map<number, Tile>) {
+    for (let i = start; i < stop; i += 8) {
       const u = upload[i + 2], v = upload[i + 3]
-      if (v >= landscapeY) continue
+      if (u >= unitPageWidth || v >= landscapeY) continue
       const x = upload[i], y = upload[i + 1]
       if (x >= right || x + upload[i + 4] <= left || y >= bottom || y + upload[i + 5] <= top) continue
-      lookup ??= lookupFor(race)
-      if (!lookup.size) break
-      const tile = lookup.get(v * unitPageWidth + u)
+      const address = v * unitPageWidth + u
+      const tile = buildings?.get(address) ?? effects.lookup.get(address)
       if (!tile || x + tile.left >= right || x + tile.right <= left || y + tile.top >= bottom || y + tile.bottom <= top) continue
       visible(tile.page, time)
       // Each coordinate's low 12 bits retain the 1× UV for streaming and fading.
@@ -67,4 +68,15 @@ export function inspectStructures({ upload, layers, offsets }: SceneFrame, { lef
       upload[i + 3] += tile.index * unitPageWidth
     }
   }
+  for (let j = 0; j < layers.length; j++) {
+    const { race, shadowStart, terrainStart, sceneryStart, overlayStart, end } = layers[j]
+    const base = offsets[j]
+    inspect(base + shadowStart, base + terrainStart)
+    if (sceneryStart < overlayStart) {
+      inspect(base + sceneryStart, base + overlayStart, (loaded.get(race) ?? lookupFor(race)).lookup)
+    }
+    inspect(base + overlayStart, base + end)
+  }
+  inspect(actors, end)
+  return effects.warm
 }

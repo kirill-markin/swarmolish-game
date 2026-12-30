@@ -1,5 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import type { Race } from '../src/content/races.ts'
+import { bottomRows, supportRows } from '../src/rendering/contact.ts'
+import { propKinds, propWidth, propHeight } from '../src/rendering/prop-layout.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { architecture, type ArchitectureFrame } from './architecture.ts'
@@ -43,6 +45,7 @@ export async function buildArchitecture(race: Race, art: Awaited<ReturnType<type
   output: URL, save: (name: string, canvas: OffscreenCanvas) => Promise<void>) {
   const ctx = scenery.getContext('2d')!
   const layout: Record<string, number[]> = {}
+  const contacts: Record<string, number[]> = {}
   const addresses = new Set<number>()
   ctx.save()
   ctx.imageSmoothingEnabled = true
@@ -56,8 +59,15 @@ export async function buildArchitecture(race: Race, art: Awaited<ReturnType<type
     }
     const { canvas, table } = page(name, frames, ctx)
     layout[name] = table
+    if (propKinds.some(kind => kind === name)) {
+      const frame = frames[0]
+      const native = ctx.getImageData(frame.u, frame.v, propWidth, propHeight)
+      contacts[name] = Array.from(supportRows(native, 0, 0, propWidth, propHeight))
+      contacts[name + closeScale] = Array.from(bottomRows(frame.canvas))
+    }
     await save(race + '-' + name + '-architecture', canvas)
   }
   ctx.restore()
+  await writeFile(new URL(race + '-contacts.json', output), JSON.stringify(contacts))
   await writeFile(new URL(race + '-architecture.json', output), JSON.stringify(layout))
 }

@@ -16,14 +16,24 @@ export type Shadow = ReturnType<typeof tile>
 const row = castleY + 30
 export const shade = {
   shell: tile(464, row, 14, 8, 7, 4),
-  wall: tile(104, gateY, 50, 20, 19, 6),
-  side: tile(154, gateY, 30, 36, 9, 15),
-  gate: tile(184, gateY, 74, 22, 32, 6),
   vanish: squash.map((_, i) => tile(104 + i * 20, gateY + 36, 20, 12, 6, 3)),
   arrows: Array.from({ length: directions }, (_, i) => tile((directions + i) * arrowSize, arrowY, arrowSize, arrowSize, 8, 8)),
   fallenGuard: Array.from({ length: deathFrames }, (_, i) => tile(240 + i * 44, castleY + 110, 44, 18, 21, 7)),
   fallenTroop: Array.from({ length: deathFrames }, (_, i) => tile(240 + i * 20, castleY + 128, 20, 10, 10, 3)),
 }
+
+// The strip beside the bombard range holds one shadow per intact defense drawing.
+// Damage preserves the same footing. Slots follow the wall sheet through the straight gate.
+export const defenseShadows = Object.fromEntries(materialRecipes.map((material, tier) => {
+  const tiles = Array.from({ length: 31 }, (_, slot) => {
+    const i = tier * 31 + slot
+    return tile(i % 11 * 78, arrowY + arrowSize + Math.floor(i / 11) * 44, 78, 44, 32, 18)
+  })
+  return [material, {
+    fort: tiles.slice(0, 11), city: tiles.slice(11, 23), straight: tiles.slice(23, 25),
+    gate: tiles[25], reverse: tiles.slice(26, 28), doors: tiles.slice(28, 31),
+  }]
+}))
 
 // Eight columns between the gate and arrow strips. Civilian art is shared across materials.
 export function siteShadow(recipe: SiteRecipe | 'keep', material: MaterialRecipe): Shadow {

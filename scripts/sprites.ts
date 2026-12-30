@@ -1,5 +1,4 @@
-import { mkdir } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { Canvas } from '@napi-rs/canvas'
 import sharp from 'sharp'
 import '../src/campaign-codec.ts'
@@ -49,10 +48,17 @@ async function save(name: string, canvas: OffscreenCanvas, palette?: OffscreenCa
   }
   // In lossless mode quality controls compression time. Search harder on
   // the startup path and on large sheets with many character palettes.
-  const { size } = await sheet
-    .webp({ lossless: true, effort: name.endsWith('-close') || name.endsWith('-architecture') ? 1 : 6, quality: opening || name.endsWith('-units') ? 100 : 80 })
-    .toFile(fileURLToPath(new URL(name + '.webp', output)))
-  console.log(`${name}.webp ${(size / 1000).toFixed(1)} kB`)
+  const architecture = name.endsWith('-architecture')
+  const effort = name.endsWith('-close') || architecture ? 1 : 6
+  const quality = opening || name.endsWith('-units') ? 100 : 80
+  let bytes = await sheet.webp({ lossless: true, effort, quality }).toBuffer()
+  // Minor changes in shadow colors can push a packed sheet into a much larger encoding.
+  if (architecture && bytes.length > 200_000) {
+    const compact = await sheet.webp({ lossless: true, effort: 2, quality }).toBuffer()
+    if (compact.length < bytes.length) bytes = compact
+  }
+  await writeFile(new URL(name + '.webp', output), bytes)
+  console.log(`${name}.webp ${(bytes.length / 1000).toFixed(1)} kB`)
 }
 
 const capital = capitalSite(0)

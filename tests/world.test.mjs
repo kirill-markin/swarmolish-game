@@ -6,6 +6,7 @@ import { armyFor, plans } from '../src/progression.ts'
 import { basaltRow, canopyWidth, landscapeHeight, paintLandmarks, pineRow } from '../src/rendering/landscape.ts'
 import { propRadius } from '../src/generation/neighborhood.ts'
 import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
+import { paintWorldBridges } from '../src/rendering/world-bridges.ts'
 import { grain } from '../src/rendering/contour.ts'
 import { terrainShadows } from '../src/rendering/grove-shadows.ts'
 import { treeShadows } from '../src/rendering/world-understory.ts'
@@ -840,7 +841,7 @@ test('a clipped paved approach keeps the regional strip in either direction thro
   }
 })
 
-test('westbound bridge crops keep the entire deck in plank order', () => {
+test('westbound bridge crops keep the entire deck in plank order', t => {
   const span = Array.from({ length: 60 }, (_, i) => ({ x: 1100 - 36 * i, y: 24 }))
   const pieces = span.slice(1).map((b, i) => ({ a: span[i], b, radius: 19, surface: 'gravel', bridge: true }))
   const source = worldSurface(plan.seed, pieces, [], plan.drainage, [])
@@ -848,6 +849,19 @@ test('westbound bridge crops keep the entire deck in plank order', () => {
   for (const left of [-600, 0, 400]) {
     const network = districtRoads(source, [], left, 0, 128, 128, undefined, [local])
     assert.deepEqual(network.bridges, [span])
+  }
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  t.after(() => { globalThis.OffscreenCanvas = previous })
+  for (const step of [1, .25]) {
+    const paint = (left, width) => {
+      const { ctx } = pixels(width, 128)
+      paintWorldBridges(() => ctx, [span], left, -12, width, 128, step)
+      return ctx
+    }
+    const deck = paint(0, 256).getImageData(128, 0, 128, 128).data
+    assert.ok(deck.some(value => value))
+    assert.deepEqual(paint(128 * step, 128).getImageData(0, 0, 128, 128).data, deck)
   }
 })
 

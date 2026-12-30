@@ -70,7 +70,7 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
     const radius = 8 + roll(6) + Math.max(0, Math.min(4, Math.floor((depth + 18) / 18)))
     const { u } = trees[(radius - 8) * treeVariants + roll(treeVariants)]
     const px = x + roll(5) - 2, py = Math.round(y * projection) + roll(3) - 1
-    brush.oval(cx + px + castX(radius), cy + py + castY(radius), radius + 2, Math.ceil(radius / 2), shadowInk + '61')
+    brush.oval(cx + px + castX(radius), cy + py + castY(radius), radius + 2, Math.round((radius + 2) * projection), shadowInk + '61')
     landmarks.push({ x: px, y: py, u, v, ...treeTile })
   }
   // Scenery shadows belong on the low ground, including those of the border forest.

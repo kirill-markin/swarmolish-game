@@ -5,14 +5,14 @@ import { closeScale } from './unit-sheet.ts'
 
 // Inverse-project each texel onto the canvas and spar of the rotating sail.
 export function paintSails({ box, oval }: Brush, frame: number) {
-  const acrossScale = projection / Math.hypot(projection, .5)
+  const acrossScale = Math.SQRT1_2
   const half = sailTiles.size * closeScale / 2
   for (let arm = 0; arm < 4; arm++) {
     const angle = (arm + frame / sailTiles.frames) * Math.PI / 2 + .3
     const dx = Math.cos(angle), dy = Math.sin(angle)
     for (let y = -half; y < half; y++) {
       for (let x = -half; x < half; x++) {
-        const a = x / (acrossScale * closeScale), b = (y - x / 2) / closeScale
+        const a = x / (acrossScale * closeScale), b = (y - x * projection) / closeScale
         const r = a * dx + b * dy, side = b * dx - a * dy
         if (r < 0 || r > 35) continue
         const width = 6 + r / 7

@@ -50,11 +50,11 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   globalThis.document = { createElement: () => Object.assign(new Canvas(1, 1), { style: {} }) }
   globalThis.Path2D = Path2D
   t.after(() => { delete globalThis.document; delete globalThis.Path2D; delete globalThis.OffscreenCanvas })
-  const cityWall = { center: { x: 68, y: 145 }, columns: 5, rows: 5, gates: [2, 7], posts: [],
+  const cityWall = { profile: 3, center: { x: 68, y: 145 }, columns: 5, rows: 5, gates: [2, 7], posts: [],
     material: materialId.stone, maxHp: 6, gateMaxHp: 6 }
   const level = { race: 'humans', x: 17, y: 50, cityWall, towers: [],
-    buildings: [{ x: 128, y: 94, maxHp: 32, material: 'stone' }],
-    props: [{ props: [{ kind: 'stall', x: 128, y: 196 }] }] }
+    buildings: [{ x: 128, y: 78, maxHp: 32, material: 'stone' }],
+    props: [{ props: [{ kind: 'stall', x: 128, y: 214 }] }] }
   const state = { hp: [32], cityWall: { hp: Array(20).fill(6), open: [] } }
   function preview(layout) {
     const art = settlementArt(layout, sheet, state)
@@ -66,13 +66,13 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   const town = preview({ ...level, cityWall: undefined })
   const pixel = ({ canvas }, x, y) => canvas.getContext('2d').getImageData(
     x - parseInt(canvas.style.left), y - parseInt(canvas.style.top), 1, 1).data
-  for (const [x, y, front] of [[138, 98, town], [152, 98, walls], [138, 163, walls], [152, 163, town]]) {
+  for (const [x, y, front] of [[138, 57, town], [152, 57, walls], [138, 120, walls], [152, 120, town]]) {
     assert.notDeepEqual(pixel(town, x, y), pixel(walls, x, y))
     assert.deepEqual(pixel(together, x, y), pixel(front, x, y))
   }
   // Both pixels fall inside one 4×4 terrain sample, just above the keep's base.
   const key = tileKey({ left: 0, top: 0, size: 1024 })
-  together.draw(terrainDepth(new Map([[key, { depth: new Int16Array(256 * 256).fill(113) }]]), 1024))
-  assert.equal(pixel(together, 146, 98)[3], 0)
-  assert.ok(pixel(together, 147, 98)[3])
+  together.draw(terrainDepth(new Map([[key, { depth: new Int16Array(256 * 256).fill(73) }]]), 1024))
+  assert.equal(pixel(together, 146, 57)[3], 0)
+  assert.ok(pixel(together, 147, 57)[3])
 })

@@ -30,8 +30,8 @@ const fieldPalettes = {
 export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof liquidPainters.water) {
   const { center, geometry, deck } = moat
   const { outerBank, diagonal } = geometry
-  const halfWidth = Math.ceil(outerBank * (diagonal ? 4 / 3 : 1)) + 6
-  const halfHeight = Math.ceil(outerBank * projection) + 6
+  const halfWidth = Math.ceil(outerBank / (diagonal ? geometry.scaleX : 1)) + 6
+  const halfHeight = Math.ceil(outerBank * projection / (diagonal ? geometry.scaleY : 1)) + 6
   const x = Math.round(cx + center.x) - halfWidth, y = Math.round(cy + center.y * projection) - halfHeight
   const surface = ctx.getImageData(x, y, 2 * halfWidth, 2 * halfHeight)
   const { width, height } = surface
@@ -182,10 +182,12 @@ export function field(level: Level, approachRadius?: number) {
   const landscape = paintLandscape(brush, level, noise, columns, distance)
   if (fort) {
     const keep = level.buildings[fort.keep]
-    const { extent, diagonal } = fortGeometry(fort)
-    const halfHeight = Math.round(extent * projection)
+    const geometry = fortGeometry(fort)
+    const { extent, diagonal } = geometry
+    const scaleY = diagonal ? geometry.scaleY : 1
+    const halfHeight = Math.round(extent * projection / scaleY)
     for (let row = -halfHeight; row < halfHeight; row++) {
-      const half = diagonal ? Math.round((extent - Math.abs(row) / projection) * 4 / 3) : extent
+      const half = diagonal ? Math.round((extent - Math.abs(row) * scaleY / projection) / geometry.scaleX) : extent
       box(cx + keep.x - half, cy + keep.y * projection + row, 2 * half, 1, '#7b412853')
     }
     const moat = moatGeometry(fort, keep)

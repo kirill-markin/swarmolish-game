@@ -102,11 +102,17 @@ function canopy({ box }: Ink, x: number, y: number, width: number, top: number, 
   }
 }
 
+function trunk({ box }: Ink, x: number, y: number, height: number, radius: number, bark: string, light: string) {
+  // The near rim touches the anchor. Step the sides back along the projected root circle.
+  for (let dx = -radius; dx <= radius; dx++) {
+    const rise = Math.round((radius - Math.sqrt(radius ** 2 - dx ** 2)) * projection)
+    box(x + dx, y - height, 1, height + 1 - rise, bark)
+    if (dx <= 0 && dx > -radius) box(x + dx, y - height, 1, height - rise, light)
+  }
+}
+
 export function paintOak(brush: Ink, x: number, y: number, r: number, roll: ReturnType<typeof random>, width: number, top: number) {
-  const taper = Math.max(2, Math.round(r / 5))
-  brush.box(x - taper, y - r, 2 * taper, r + 1, '#493831')
-  brush.box(x - taper + 1, y - r, taper - 1, r, '#9e693c')
-  brush.box(x - taper - 1, y, 2, 1, '#62422e')
+  trunk(brush, x, y, r, Math.max(2, Math.round(r / 5)), '#493831', '#9e693c')
 
   const spin = roll(628) / 100
   const boughs: Bough[] = [{
@@ -127,12 +133,11 @@ export function paintOak(brush: Ink, x: number, y: number, r: number, roll: Retu
 }
 
 export function paintPine(brush: Ink, x: number, y: number, size: number, lean: number, width = 24, top = 23) {
-  const trunk = Math.max(1, Math.round(size / 11))
-  brush.box(x - trunk, y - size, 2 * trunk + 1, size + 1, '#4b3b34')
-  brush.box(x - trunk, y - size, trunk, size, '#997353')
+  trunk(brush, x, y, size, Math.max(1, Math.round(size / 11)), '#4b3b34', '#997353')
   const mature = size > 16
   const tiers = mature ? [.48, 1.08, 1.62, 2.14] : [.52, 1.36, 2.11]
-  const rise = mature ? 1 + lean * .10 : 1
+  const tip = tiers[tiers.length - 1] + 1.52
+  const rise = Math.min(mature ? 1 + lean * .10 : 1, (top - 2) / (size * tip * lift))
   const boughs = tiers.map((z, i) => {
     const taper = 2 * i / (tiers.length - 1)
     return {

@@ -91,20 +91,33 @@ export function unitAnimationFrame(
   return runPhase < 0 ? idleFrame(x, y, idleTicks) : Math.floor(runPhase / 3)
 }
 
-// Keep combat and route angles in sixteen sectors. Neighboring sectors share
-// a drawing while attacks travel along the actual heading.
+function heading(index: number, count: number) {
+  const angle = index * 2 * Math.PI / count
+  const x = Math.cos(angle), y = Math.sin(angle) * projection
+  return { x, y, bearing: Math.atan2(y, x) }
+}
+
+// Compare the projected headings on screen. Rounding world sectors breaks
+// mirror symmetry at the half steps between the eight drawings.
+const views = Array.from({ length: unitViews }, (_, i) => heading(i, unitViews).bearing)
+const headings = Array.from({ length: directions }, (_, i) => {
+  const { x, y, bearing } = heading(i, directions)
+  const view = views.reduce((best, angle, index) =>
+    Math.cos(angle - bearing) > Math.cos(views[best] - bearing) ? index : best, 0)
+  return { x, y, view }
+})
+
 type Pose = UnitFrame & { shadowV: number, shadowOffset: number, shadowRows: number }
 const frames = new Map<FieldArt, readonly Pose[]>()
 for (const [art, tile] of animated) {
   frames.set(art, Array.from({ length: unitFrames * directions }, (_, index) => {
     const d = index % directions, frame = Math.floor(index / directions)
-    const view = Math.round(d * unitViews / directions) % unitViews
-    const angle = d * 2 * Math.PI / directions
+    const { x, y, view } = headings[d]
     const reach = art === 'civilian' ? 0 : poseHeight[art] * (frame === 6 ? .11 : frame === 7 ? .055 : 0)
     return { ...tile, u: tile.u + view * tile.width, v: tile.v + frame * tile.height,
       shadowV: tile.v + unitFrames * tile.height + frame * shadowHeight(art),
       shadowOffset: tile.feet - shadowTop(art), shadowRows: shadowHeight(art),
-      left: tile.left - Math.round(Math.cos(angle) * reach), feet: tile.feet - Math.round(Math.sin(angle) * reach * projection) }
+      left: tile.left - x * reach, feet: tile.feet - y * reach }
   }))
 }
 

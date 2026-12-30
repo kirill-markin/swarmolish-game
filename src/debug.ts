@@ -41,6 +41,8 @@ function bindDrag(panel: HTMLElement, handle: HTMLElement) {
 export type DebugActions = {
   owned: ReadonlyMap<number, Location>
   points: () => number
+  hasOnboardings: () => boolean
+  skipOnboardings: () => void
   jump: (site: Location) => void
   close: () => void
   restart: (site: Location) => void
@@ -82,7 +84,7 @@ function nearest(sites: readonly Location[], center: Point) {
 }
 
 function createWindow(visible: boolean, {
-  owned, points, jump, restart, win, adjustPoints, close: onClose, sites, center, worldSeed,
+  owned, points, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, close: onClose, sites, center, worldSeed,
 }: DebugOptions) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
@@ -135,6 +137,7 @@ function createWindow(visible: boolean, {
           }).join('')}
         </div>
       </div>
+      <button id="debug-skip-onboardings">Skip all onboardings</button>
     </div>`
   document.body.append(panel)
   bindDrag(panel, panel.querySelector('#debug-handle')!)
@@ -183,6 +186,8 @@ function createWindow(visible: boolean, {
   const balance = panel.querySelector<HTMLOutputElement>('#debug-points')!
   const pointButtons = panel.querySelectorAll<HTMLButtonElement>('[data-points]')
   for (const button of pointButtons) button.onclick = () => adjustPoints(Number(button.dataset.points))
+  const skip = panel.querySelector<HTMLButtonElement>('#debug-skip-onboardings')!
+  skip.onclick = skipOnboardings
 
   const input = panel.querySelector<HTMLInputElement>('#debug-number')!
   const steps = panel.querySelectorAll<HTMLButtonElement>('[data-step]')
@@ -221,6 +226,8 @@ function createWindow(visible: boolean, {
 
   function refresh() {
     if (panel.hidden) return
+    const disabled = !hasOnboardings()
+    if (skip.disabled !== disabled) skip.disabled = disabled
     const count = points()
     if (balance.value !== String(count)) {
       balance.value = String(count)

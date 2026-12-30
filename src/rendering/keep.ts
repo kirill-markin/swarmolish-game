@@ -1,3 +1,4 @@
+import { closeScale } from './unit-sheet.ts'
 import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { shadowInk } from './lighting.ts'
@@ -5,7 +6,7 @@ import { pixels, random } from './pixels.ts'
 import { breakTop, crack, fragment, paintDamage, stones } from './damage.ts'
 
 export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, u: number, v: number, damageY: number, keep: OffscreenCanvas) {
-  ctx.drawImage(keep, u, v)
+  ctx.drawImage(keep, u, v, 144, 152)
   const ruined = paintDamage(ctx, keep, u, damageY, [
     tile => {
       crack(tile, 74, 80, 1)
@@ -24,9 +25,9 @@ export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, u: number, v: 
   ])
   // Split through the two tower seams so the wings fall independently.
   return [0, 47, 98].map((x, i) => {
-    const { canvas, ctx } = pixels(144, 152)
+    const { canvas, ctx } = pixels(keep.width, keep.height)
     const w = [47, 51, 46][i]
-    ctx.drawImage(ruined, x, 0, w, 152, x, 0, w, 152)
+    ctx.drawImage(ruined, x * closeScale, 0, w * closeScale, keep.height, x * closeScale, 0, w * closeScale, keep.height)
     return { image: canvas, delay: [0, 1.5, .5][i], drift: i - 1 }
   })
 }
@@ -34,7 +35,8 @@ export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, u: number, v: 
 export const collapseFrames = 9
 
 export function collapse(parts: ReturnType<typeof paintKeep>, frame: number, material: Material, race: Race): OffscreenCanvas {
-  const { canvas, ctx, box, oval, line } = pixels(144, 152)
+  const { canvas, ctx, box, oval, line } = pixels(144 * closeScale, 152 * closeScale)
+  ctx.scale(closeScale, closeScale)
   const rand = random(83)
   const ink = '#392d3e'
   const stone = material === 'wood' ? ['#9f6b49', '#d5a064', '#ac7752', '#8e6050']
@@ -78,7 +80,7 @@ export function collapse(parts: ReturnType<typeof paintKeep>, frame: number, mat
     const height = 140 - drop
     if (height <= 0) continue
     const shift = Math.round(drift * drop / 9)
-    ctx.drawImage(image, 0, 0, image.width, height, shift, drop, image.width, height)
+    ctx.drawImage(image, 0, 0, image.width, height * closeScale, shift, drop, 144, height)
   }
   const t = frame / (collapseFrames - 1)
   ctx.globalAlpha = Math.min(1, (1 - t) * 2)

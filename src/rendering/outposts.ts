@@ -1,16 +1,15 @@
-import { authoredSites, type SiteRecipe } from '../content/building-art.ts'
-import { materialRecipes, type MaterialRecipe as Material } from '../content/materials.ts'
+import { closeScale } from './unit-sheet.ts'
+import type { SiteRecipe } from '../content/building-art.ts'
+import type { MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones } from './damage.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import { directions } from './troop.ts'
 import {
-  arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, sailTiles, siteDamageX, siteFrames, smoke,
+  arrival, badges, badgeSize, badgeTile, boltTiles, meterTile, siteDamageX, smoke,
   type Badge, type OutpostRecipe,
 } from './sheet.ts'
-import { paintSails } from './village.ts'
 
-export type SitePainter = (recipe: SiteRecipe | 'keep', material: Material) => OffscreenCanvas
 const rubble: Record<OutpostRecipe, readonly string[]> = {
   hut: ['#d6a066', '#efbd55', '#a8683f', '#8a5537'],
   house: ['#ffe9bd', '#e4483c', '#a8683f', '#b52e3a'],
@@ -28,8 +27,8 @@ const rubble: Record<OutpostRecipe, readonly string[]> = {
 }
 // Chimney tops, relative to the ground point.
 export const chimneys: Record<Race, Partial<Record<SiteRecipe, readonly (readonly [number, number])[]>>> = {
-  humans: { hut: [[-5, -51]], house: [[13, -51]], manor: [[21, -81]] },
-  demons: { hut: [[6, -50]], house: [[23, -47]] },
+  humans: { hut: [[5, -56]], house: [[13, -52]], manor: [[25, -77]] },
+  demons: { hut: [[7, -56]], house: [[17, -52]] },
 }
 
 const palette: Record<Badge, readonly [string, string, string]> = {
@@ -97,47 +96,40 @@ function cave(tile: Brush, from: number, to: number, depth: number) {
   const { data } = tile.ctx.getImageData(0, 0, width, height)
   for (let x = from; x < to; x += 5) {
     let top = 0
-    while (top < height && !data[(top * width + x + 2) * 4 + 3]) top++
+    while (top < height / closeScale && !data[((top * width + x + 2) * closeScale) * 4 + 3]) top++
     const bite = depth + (x * 7) % 9
     if (top + bite < 103) breakTop(tile, x, [top + bite])
   }
 }
 
-export function paintOutposts(brush: Brush, race: Race, site: SitePainter) {
+export function paintOutpost(brush: Brush, race: Race, kind: OutpostRecipe, material: Material, intact: OffscreenCanvas) {
   const { ctx } = brush
-  for (const kind of authoredSites) {
-    if (kind === 'bombard') continue
-    for (const material of materialRecipes) {
-      const { u, v } = siteFrames(kind, material)
-      const intact = site(kind, material)
-      const wide = kind === 'manor' || kind === 'abbey' || kind === 'menagerie' ? 1.5 : kind === 'watchtower' || kind === 'mill' ? 1 : 1.25
-      ctx.drawImage(intact, u, v)
-      const damaged = paintDamage(ctx, intact, u + siteDamageX, v, [
-        tile => {
-          crack(tile, 60, 92, 1)
-          stones(tile, 61, 126)
-        },
-        tile => {
-          cave(tile, 76, 104, 7)
-          crack(tile, 84, 96, -1)
-          stones(tile, 90, 124)
-        },
-        tile => {
-          cave(tile, 34, 72, 13)
-          cave(tile, 82, 94, 6)
-          crack(tile, 70, 98, 1)
-        },
-      ])
-      const scraps = material === 'stone' ? ['#6c7898', '#bcc5d5', '#53586d', '#42425b']
-        : material === 'wood' ? ['#a76847', '#d3a264', '#834944', '#734035']
-          : race === 'demons' ? ['#442640', '#d23727', '#93546a', '#56384c'] : rubble[kind]
-      ctx.save()
-      ctx.translate(u, 0)
-      paintTowerCollapse(brush, damaged, v, scraps, wide)
-      ctx.restore()
-    }
-  }
+  const wide = kind === 'manor' || kind === 'abbey' || kind === 'menagerie' ? 1.5 : kind === 'watchtower' || kind === 'mill' ? 1 : 1.25
+  ctx.drawImage(intact, 0, 0, 144, 152)
+  const damaged = paintDamage(ctx, intact, siteDamageX, 0, [
+    tile => {
+      crack(tile, 60, 92, 1)
+      stones(tile, 61, 126)
+    },
+    tile => {
+      cave(tile, 76, 104, 7)
+      crack(tile, 84, 96, -1)
+      stones(tile, 90, 124)
+    },
+    tile => {
+      cave(tile, 34, 72, 13)
+      cave(tile, 82, 94, 6)
+      crack(tile, 70, 98, 1)
+    },
+  ])
+  const scraps = material === 'stone' ? ['#6c7898', '#bcc5d5', '#53586d', '#42425b']
+    : material === 'wood' ? ['#a76847', '#d3a264', '#834944', '#734035']
+      : race === 'demons' ? ['#442640', '#d23727', '#93546a', '#56384c'] : rubble[kind]
+  paintTowerCollapse(brush, damaged, 0, scraps, wide)
+}
 
+export function paintOutpostEffects(brush: Brush) {
+  const { ctx } = brush
   for (const kind of badges) {
     const { u, v } = badgeTile(kind)
     ctx.save()
@@ -159,13 +151,6 @@ export function paintOutposts(brush: Brush, race: Race, site: SitePainter) {
     brush.line(-6 * dx, -6 * dy, 5 * dx, 5 * dy, '#f0c993', 1)
     brush.line(-6 * dx - 1, -6 * dy - 1, -4 * dx - 1, -4 * dy - 1, '#ff3f38', 3)
     brush.box(5 * dx - 1, 5 * dy - 1, 3, 3, '#f3f7fb')
-    ctx.restore()
-  }
-
-  for (let frame = 0; race === 'humans' && frame < sailTiles.frames; frame++) {
-    ctx.save()
-    ctx.translate(sailTiles.u + (frame + .5) * sailTiles.size, sailTiles.v + sailTiles.size / 2)
-    paintSails(brush, frame)
     ctx.restore()
   }
 

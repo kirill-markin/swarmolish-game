@@ -1,3 +1,4 @@
+import { closeScale } from './unit-sheet.ts'
 import { shadowInk } from './lighting.ts'
 import { pixels, random } from './pixels.ts'
 
@@ -17,9 +18,10 @@ export function paintDamage(ctx: OffscreenCanvasRenderingContext2D, source: Offs
   stages: [Damage, Damage, Damage]) {
   const tile = pixels(source.width, source.height)
   tile.ctx.drawImage(source, 0, 0)
+  tile.ctx.scale(closeScale, closeScale)
   for (const [i, damage] of stages.entries()) {
     damage(tile)
-    ctx.drawImage(tile.canvas, u + i * source.width, v)
+    ctx.drawImage(tile.canvas, u + i * 144, v, 144, 152)
   }
   return tile.canvas
 }
@@ -89,7 +91,7 @@ export function paintTowerCollapse(brush: Brush, damaged: OffscreenCanvas, v: nu
     }
     wreckage?.(brush)
     const drop = frame * frame * 6
-    if (drop < 85) ctx.drawImage(damaged, 0, 0, 144, 127 - drop, -72, -115 + drop, 144, 127 - drop)
+    if (drop < 85) ctx.drawImage(damaged, 0, 0, 144 * closeScale, (127 - drop) * closeScale, -72, -115 + drop, 144, 127 - drop)
     const t = frame / (towerFrames - 1)
     ctx.globalAlpha = Math.min(1, (1 - t) * 2)
     for (let j = 0; j < 16; j++) {

@@ -1,29 +1,43 @@
 import type { Race } from '../content/races.ts'
-import { closeBatch } from './close-art.ts'
-import { closeScale, fieldArt, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
+import type { View } from '../world.ts'
+import type { SceneFrame } from './frame.ts'
+import { closeBatch, structurePage } from './close-art.ts'
+import { detailRows, inspectStructures, type Structure } from './close-architecture.ts'
+import { closeScale, fieldArt, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt, type UnitFrame } from './unit-sheet.ts'
 
 const urls = import.meta.glob<string>('../generated/*-close.webp', { eager: true, import: 'default' })
 const layouts = import.meta.glob<number[]>('../generated/*-close.json', { import: 'default' })
 const idleMs = 2500
-type Entry = {
-  art: FieldArt, race: Race, row: number, last: number, failed?: number, pending?: AbortController,
-  image?: ImageBitmap, texture?: WebGLTexture, rows: number, ready?: number,
+// Bound the cost of panning across many districts without limiting visible sheets.
+const spareBytes = 32 * 1024 * 1024
+type Unit = { art: FieldArt, race: Race, row: number }
+type Entry = (Unit | Structure) & {
+  last: number, failed?: number, pending?: AbortController,
+  image?: ImageBitmap, texture?: WebGLTexture, rows: number, bytes: number, ready?: number,
   x: number, y: number, width: number, height: number, weight: number
 }
 
-// Two texels per body or shadow: atlas transform and visible bounds in local units.
+// Each address uses two texels: atlas transform and visible bounds in local units.
 const frameCount = unitFrames * unitViews * 2
-async function load(entry: Entry, signal: AbortSignal) {
+async function unitPage(entry: Unit, signal: AbortSignal) {
   const name = '../generated/' + entry.race + '-' + entry.art + '-close'
   const url = urls[name + '.webp']
   if (!url || !layouts[name + '.json']) throw new Error('Missing close-up art for ' + name)
   const [response, frames] = await Promise.all([fetch(url, { signal }), layouts[name + '.json']()])
-  if (!response.ok) throw new Error('Cannot load ' + name + ': HTTP ' + response.status)
   if (frames.length !== frameCount * 6) throw new RangeError('Invalid close-up frame table ' + name)
+  return { response, frames }
+}
+
+async function load(entry: Entry, signal: AbortSignal) {
+  const { response, frames } = 'art' in entry ? await unitPage(entry, signal)
+    : { response: await fetch(entry.url, { signal }), frames: entry.frames }
+  if (!response.ok) throw new Error('Cannot load ' + response.url + ': HTTP ' + response.status)
+  const count = frames.length / 6
+  if (count > frameCount) throw new RangeError('Too many frames in ' + response.url)
   const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' })
   if (signal.aborted) return image.close()
-  const table = new Float32Array(frameCount * 8)
-  for (let i = 0; i < frameCount; i++) {
+  const table = new Float32Array(count * 8)
+  for (let i = 0; i < count; i++) {
     const [u, v, left, top, right, bottom] = frames.slice(i * 6, i * 6 + 6)
     table.set([(u - left) / closeScale, (v - top) / closeScale, image.width / closeScale, image.height / closeScale,
       left / closeScale, top / closeScale, right / closeScale, bottom / closeScale], i * 8)
@@ -34,11 +48,12 @@ async function load(entry: Entry, signal: AbortSignal) {
 export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram) {
   const entries = new Map<number, Entry>()
   const active: Entry[] = []
+  const troops: Entry[] = []
   const frames = gl.createTexture()
   const atlas = gl.TEXTURE3 + closeBatch
   gl.activeTexture(atlas)
   gl.bindTexture(gl.TEXTURE_2D, frames)
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, frameCount * 2, fieldArt.length * 2)
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, frameCount * 2, detailRows)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
   gl.uniform1i(gl.getUniformLocation(program, 'detailFrames'), 3 + closeBatch)
@@ -65,17 +80,35 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
     if (entries.size) timer = window.setTimeout(expire, idleMs)
   }
 
-  function visible(race: Race, art: FieldArt, time: number) {
-    const row = fieldArt.indexOf(art) + (race === 'demons' ? fieldArt.length : 0)
+  function touch(row: number, time: number) {
     const entry = entries.get(row)
-    if (entry) {
-      entry.last = time
-      return
-    }
+    if (entry) entry.last = time
+    else if (timer === undefined) timer = window.setTimeout(expire, idleMs)
+    return !!entry
+  }
+
+  const viewport = { left: 0, top: 0, right: 0, bottom: 0 }
+  function begin(view: View, screen: View) {
+    viewport.left = view.cx - screen.cx
+    viewport.top = view.cy - screen.cy
+    viewport.right = viewport.left + screen.w
+    viewport.bottom = viewport.top + screen.h
+  }
+
+  function visible(race: Race, art: FieldArt, time: number, x: number, y: number, body: UnitFrame) {
+    if (x + body.width - body.left <= viewport.left || x - body.left >= viewport.right ||
+      y + body.height - body.feet <= viewport.top || y - body.feet >= viewport.bottom) return
+    const row = fieldArt.indexOf(art) + (race === 'demons' ? fieldArt.length : 0)
+    if (touch(row, time)) return
     const tile = unitFrame(art, 0, 0)
-    entries.set(row, { art, race, row, last: time, rows: 0, x: 0, y: 0,
+    entries.set(row, { art, race, row, last: time, rows: 0, bytes: 0, x: 0, y: 0,
       width: tile.width * unitViews, height: sheetHeight(art), weight: 0 })
-    if (timer === undefined) timer = window.setTimeout(expire, idleMs)
+  }
+
+  function structure(page: Structure, time: number) {
+    if (touch(page.row, time)) return
+    entries.set(page.row, { ...page, last: time, rows: 0, bytes: 0, x: (structurePage + page.row) * unitPageWidth, y: 0,
+      width: unitPageWidth, height: unitPageWidth * frameCount, weight: 0 })
   }
 
   function request(entry: Entry) {
@@ -86,19 +119,20 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
       entry.image = result.image
       gl.activeTexture(atlas)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, entry.row, frameCount * 2, 1, gl.RGBA, gl.FLOAT, result.table)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, entry.row, result.table.length / 4, 1, gl.RGBA, gl.FLOAT, result.table)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
       gl.activeTexture(gl.TEXTURE0)
     }).catch(error => {
       if (controller.signal.aborted) return
       entry.failed = performance.now()
-      console.warn('Close-up sprite unavailable', { race: entry.race, art: entry.art, error })
+      console.warn('Close-up sprite unavailable', { row: entry.row, error })
     }).finally(() => { entry.pending = undefined })
   }
 
   function upload(entry: Entry, image: ImageBitmap, time: number) {
     gl.activeTexture(atlas)
     if (!entry.texture) {
+      entry.bytes = image.width * image.height * 4
       entry.texture = gl.createTexture()
       gl.bindTexture(gl.TEXTURE_2D, entry.texture)
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, image.width, image.height)
@@ -121,8 +155,8 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
 
   function bind(group: Entry[]) {
     gl.uniform1i(pageCount, group.length)
-    if (!group.length) return
     units.fill(0)
+    if (!group.length) return gl.uniform1iv(pages, units)
     for (let i = 0; i < group.length; i++) {
       const entry = group[i]
       gl.activeTexture(gl.TEXTURE3 + i)
@@ -141,21 +175,33 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
     gl.uniform2fv(weights, fade)
   }
 
-  function prepare(time: number, density: number, sheets: readonly { starter: boolean }[]) {
+  function prepare(time: number, density: number, sheets: readonly { starter: boolean }[], frame: SceneFrame | undefined) {
+    if (frame) inspectStructures(frame, viewport, time, structure)
     if (!entries.size && !active.length) return
-    active.length = 0
-    let busy = 0, uploaded = false
+    active.length = troops.length = 0
+    let busy = 0, uploaded = false, idle = 0
     for (const entry of entries.values()) {
-      if (!entry.pending && !entry.image) continue
       // An unfinished sheet outside the viewport must not block a new one after a pan.
-      if (time - entry.last > 250) {
-        release(entry)
-        continue
+      if (entry.pending || entry.image) {
+        if (!frame || time - entry.last > 250) {
+          release(entry)
+          continue
+        }
+        busy++
       }
-      busy++
+      if (entry.last !== time) idle += entry.bytes
+    }
+    if (idle > spareBytes) {
+      const stale = Array.from(entries.values()).filter(e => e.last !== time && e.bytes).sort((a, b) => a.last - b.last)
+      for (const entry of stale) {
+        if (entry.image) busy--
+        release(entry)
+        idle -= entry.bytes
+        if (idle <= spareBytes) break
+      }
     }
     for (const entry of entries.values()) {
-      if (entry.last !== time) continue
+      if (!frame || entry.last !== time) continue
       if (entry.image && !uploaded) {
         upload(entry, entry.image, time)
         uploaded = true
@@ -168,12 +214,15 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
         continue
       }
       if (density <= 1) continue
-      const page = Number(entry.race === 'demons')
-      const starter = sheets[page].starter
-      if (starter && entry.art !== 'worker') continue
-      const tile = unitFrame(entry.art, 0, 0)
-      entry.x = (page + 1) * unitPageWidth + (starter ? 0 : tile.u)
-      entry.y = starter ? 0 : tile.v
+      if ('art' in entry) {
+        const page = Number(entry.race === 'demons')
+        const starter = sheets[page].starter
+        if (starter && entry.art !== 'worker') continue
+        const tile = unitFrame(entry.art, 0, 0)
+        entry.x = (page + 1) * unitPageWidth + (starter ? 0 : tile.u)
+        entry.y = starter ? 0 : tile.v
+        troops.push(entry)
+      }
       entry.weight = Math.min(1, (time - entry.ready) / 160)
       active.push(entry)
     }
@@ -184,12 +233,14 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
   // break translucent actors and their shadows at equal depth.
   const group: Entry[] = []
   function draw(data: Float32Array, start: number, end: number, batch: (from: number, to: number) => void) {
+    if (start === end) return
     group.length = 0
     for (let i = start; i < end; i += 8) {
       const x = data[i + 2], y = data[i + 3]
       if (x < unitPageWidth) continue
-      const entry = active.find(e => x >= e.x && x < e.x + e.width && y >= e.y && y < e.y + e.height)
-      if (!entry || group.includes(entry)) continue
+      const entry = x >= structurePage * unitPageWidth ? entries.get(Math.floor(x / unitPageWidth) - structurePage)
+        : troops.find(e => x >= e.x && x < e.x + e.width && y >= e.y && y < e.y + e.height)
+      if (entry?.ready === undefined || group.includes(entry)) continue
       if (group.length === closeBatch) {
         bind(group)
         batch(start, i)
@@ -198,8 +249,8 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram)
       }
       group.push(entry)
     }
-    if (group.length) bind(group)
+    bind(group)
     batch(start, end)
   }
-  return { visible, prepare, get overflow() { return active.length > closeBatch }, draw }
+  return { begin, visible, prepare, get overflow() { return active.length > closeBatch }, draw }
 }

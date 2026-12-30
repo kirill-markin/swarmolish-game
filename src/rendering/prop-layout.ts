@@ -2,20 +2,14 @@ import type { StagingView } from './frame.ts'
 import type { Prop, PropBlock } from '../generation/neighborhood.ts'
 import { projection } from '../world.ts'
 import { atlasWidth, damageY } from './sheet.ts'
-import { closeScale } from './unit-sheet.ts'
 
-// The unused right end of the damage strip fits seven inspection-density frames.
 export const propWidth = 32, propHeight = 36, propTop = 28
 export const propKinds = ['lamp', 'sign', 'well', 'stall', 'fence', 'cart', 'yard'] as const
-export const propX = atlasWidth - propKinds.length * propWidth * closeScale
-
-export function sceneryScale(u: number, v: number) {
-  return u >= propX && u < atlasWidth && v === damageY ? closeScale : 1
-}
+const propX = atlasWidth - propKinds.length * propWidth
 
 export function propFrame({ x, y, kind }: Prop) {
   const feet = Math.round(y * projection)
-  const u = propX + propKinds.indexOf(kind) * propWidth * closeScale
+  const u = propX + propKinds.indexOf(kind) * propWidth
   return { x: x - propWidth / 2, y: feet - propTop, u, v: damageY, feet }
 }
 

@@ -8,6 +8,19 @@ type Crop = { x: number, y: number, width: number, height: number, u: number, v:
 export function packClose(page: OffscreenCanvas, art: FieldArt, scale: number) {
   const tile = unitFrame(art, 0, 0)
   const w = tile.width * scale, h = tile.height * scale, shadow = shadowHeight(art) * scale
+  const cells = Array.from({ length: unitViews * unitFrames * 2 }, (_, index) => {
+    const row = Math.floor(index / unitViews)
+    const x = index % unitViews * w
+    const y = row < unitFrames ? row * h : unitFrames * h + (row - unitFrames) * shadow
+    const height = row < unitFrames ? h : shadow
+    return { x, y, width: w, height }
+  })
+  return packCells(page, art, cells)
+}
+
+type Cell = Pick<Crop, 'x' | 'y' | 'width' | 'height'>
+
+export function packCells(page: OffscreenCanvas, art: string, cells: Cell[]) {
   const data = page.getContext('2d')!.getImageData(0, 0, page.width, page.height).data
   const unique: Crop[] = []
   function same(a: Crop, b: Crop) {
@@ -19,11 +32,7 @@ export function packClose(page: OffscreenCanvas, art: FieldArt, scale: number) {
     }
     return true
   }
-  const frames = Array.from({ length: unitViews * unitFrames * 2 }, (_, index) => {
-    const row = Math.floor(index / unitViews)
-    const x = index % unitViews * w
-    const y = row < unitFrames ? row * h : unitFrames * h + (row - unitFrames) * shadow
-    const height = row < unitFrames ? h : shadow
+  const frames = cells.map(({ x, y, width: w, height }, index) => {
     let l = w, r = 0, t = height, b = 0
     for (let j = 0; j < height; j++) {
       let p = ((y + j) * page.width + x) * 4 + 3

@@ -7,6 +7,7 @@ import { unitCatalogs, type UnitCatalog } from '../src/content/units.ts'
 import { capitalSite } from '../src/generation/campaign-base.ts'
 import { validateOpening } from '../src/generation/opening-level.ts'
 import { unitAtlas } from './unit-atlas.ts'
+import { buildArchitecture } from './architecture-atlas.ts'
 import { artwork } from './art.ts'
 import { openingScenery } from './opening-scenery.ts'
 import { canopyWidth, landscapeHeight } from '../src/rendering/landscape.ts'
@@ -44,7 +45,7 @@ async function save(name: string, canvas: OffscreenCanvas, palette?: OffscreenCa
   // In lossless mode quality controls compression time. Full armies benefit
   // from the exhaustive search across many different character palettes.
   const { size } = await sheet
-    .webp({ lossless: true, effort: name.endsWith('-close') ? 1 : 6, quality: name.endsWith('-units') ? 100 : 80 })
+    .webp({ lossless: true, effort: name.endsWith('-close') || name.endsWith('-architecture') ? 1 : 6, quality: name.endsWith('-units') ? 100 : 80 })
     .toFile(fileURLToPath(new URL(name + '.webp', output)))
   console.log(`${name}.webp ${(size / 1000).toFixed(1)} kB`)
 }
@@ -56,8 +57,9 @@ Object.assign(globalThis, { OffscreenCanvas: Canvas })
 await mkdir(output, { recursive: true })
 for (const catalog of Object.values(unitCatalogs)) {
   const { race } = catalog
-  const { site, walls, portraits } = await artwork(catalog)
-  const scenery = atlas(race, site, walls)
+  const art = await artwork(catalog)
+  const scenery = atlas(race)
+  await buildArchitecture(race, art, scenery, output, save)
   if (race === capital.race) {
     const groves = new OffscreenCanvas(canopyWidth, landscapeHeight)
     groves.getContext('2d')!.drawImage(scenery, 0, -landscapeY)
@@ -67,8 +69,8 @@ for (const catalog of Object.values(unitCatalogs)) {
   await Promise.all([
     save(race, scenery),
     ...(race === capital.race ? [save('first', openingScenery(scenery, capital.biome), scenery)] : []),
-    save(`${race}-start`, openingUnits(catalog, units, portraits)),
+    save(`${race}-start`, openingUnits(catalog, units, art.portraits)),
     save(`${race}-units`, units),
-    save(`${race}-portraits`, portraits),
+    save(`${race}-portraits`, art.portraits),
   ])
 }

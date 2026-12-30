@@ -1,4 +1,5 @@
 import type { GameSnapshot, View } from '../world.ts'
+import type { Race } from '../content/races.ts'
 import { unitPageWidth } from './unit-sheet.ts'
 
 // Outside the world bounds, but finite for the WebGL depth clamp.
@@ -8,6 +9,7 @@ export type StagingView = View & { uncropped?: boolean }
 
 export type DistrictFrame = {
   id?: number
+  race: Race
   sheet: ImageBitmap
   mountains?: ImageBitmap
   guards: GameSnapshot['guards']

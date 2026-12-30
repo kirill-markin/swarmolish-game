@@ -1,89 +1,89 @@
 import { mix } from '../generation/campaign-base.ts'
 import { worldTileApron } from './atlas-tiles.ts'
 import { pixels } from './pixels.ts'
+import { surface, type surfacePainter } from './surface.ts'
 
-// A cell owns its marks at both resolutions, including the apron of the next tile.
-// Sample a quarter-pixel grid even at 2x so stems, chips and ripples stay put.
+// Sample sparse world anchors, then discard highlights covered by bridges,
+// canopies or rocks. The core owns each point even where tile aprons overlap.
+function highlights(ctx: OffscreenCanvasRenderingContext2D, output: ImageData, left: number, top: number,
+  scale: number, kinds: Uint8Array, stride: number) {
+  const size = output.width, pad = worldTileApron
+  const side = (size - 2 * pad) / scale
+  const candidates = []
+  const west = left + pad / scale, north = top + pad / scale
+  for (let j = Math.floor(north / 18); j * 18 < north + side; j++) {
+    for (let i = Math.floor(west / 32); i * 32 < west + side; i++) {
+      const hash = mix(Math.imul(i, 73856093) ^ Math.imul(j, 19349663))
+      const a = i * 32 + (hash & 31) - west, b = j * 18 + (hash >>> 8) % 18 - north
+      if (a < 0 || a >= side || b < 0 || b >= side) continue
+      const y = pad + b * scale
+      let brightest = 0
+      let point: { x: number, y: number, color: string, at: number, hash: number } | undefined
+      // Place each pulse on a nearby crest or ember without lighting dry land.
+      for (let t = Math.max(a - 4, 0); t < Math.min(a + 5, side); t++) {
+        const material = kinds[(b + pad) * stride + t + pad]
+        const water = material === surface.water
+        if (!water && material !== surface.lava && material !== surface.ash) continue
+        const x = pad + t * scale
+        const at = (y * size + x) * 4
+        const red = output.data[at], blue = output.data[at + 2]
+        if (water ? red > blue + 28 : red < 215 || blue > 80) continue
+        const strength = output.data[at + 1] + (water ? blue : red)
+        if (strength <= brightest) continue
+        brightest = strength
+        const color = water ? (blue < 110 ? '#7297b5' : '#e5fff4') : '#fff49b'
+        point = { x, y, color, at, hash }
+      }
+      if (point) candidates.push(point)
+    }
+  }
+  if (!candidates.length) return
+  const image = ctx.getImageData(0, 0, size, size).data
+  const result = []
+  for (const { x, y, color, at } of candidates.sort((a, b) => a.hash - b.hash)) {
+    let clear = true
+    for (let i = at; i < at + 8; i++) if (image[i] !== output.data[i]) clear = false
+    if (clear) result.push({ x, y, color })
+    if (result.length === 5) break
+  }
+  return result
+}
+
 export function closeGround(source: ImageData, left: number, top: number, scale: number,
   depth: Float32Array, refine: Uint8Array, roadAt: (x: number, py: number, k: number) => number | undefined,
   paintLayers: (layer: () => OffscreenCanvasRenderingContext2D, left: number, top: number,
-    width: number, height: number, step: number) => void, detailed = false) {
+    width: number, height: number, step: number) => void, shade: ReturnType<typeof surfacePainter>, kinds?: Uint8Array) {
   const size = (source.width - 2 * worldTileApron) * scale + 2 * worldTileApron
-  const pad = worldTileApron / scale
-  const start = worldTileApron - pad
+  const start = worldTileApron - worldTileApron / scale
   left += start
   top += start
   const { canvas, ctx } = pixels(size, size)
   const output = ctx.createImageData(size, size)
-  const data = output.data, input = source.data, stride = source.width * 4
-  // Keep the native silhouettes above all destination-grid ground marks.
+  const data = output.data, input = source.data
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, 0, size, size)
   for (let j = 0; j < size / scale; j++) {
     const row = (j + start) * source.width + start
-    for (let i = 0; i < size / scale;) {
-      if (depth[row + i] === -Infinity) {
-        i++
-        continue
-      }
-      const from = i++
-      while (i < size / scale && depth[row + i] !== -Infinity) i++
-      ctx.rect(from * scale, j * scale, (i - from) * scale, scale)
-    }
+    let run = -1
     for (let i = 0; i < size / scale; i++) {
-      const k = 4 * (row + i)
-      const r = input[k], g = input[k + 1], b = input[k + 2]
-      const x = left + i, y = top + j
-      const road = refine[row + i] && depth[row + i] === -Infinity
-      const hash = mix(Math.imul(x, 73856093) ^ Math.imul(y, 19349663))
-      const grass = g > r && g > b
-      const water = b > r + 18 && b > g
-      const hot = r > g * 1.8 && r > 110
-      const fleck = hash & 31
-      // Subdivide similar colors into short steps, preserving the hard edges of material changes.
-      const surface = detailed && (grass || water)
-      const east = surface ? input[k + 5] - g : 0, south = surface ? input[k + stride + 1] - g : 0
-      const corner = surface ? input[k + stride + 5] - g : 0
-      const refineShade = surface && Math.max(Math.abs(east), Math.abs(south), Math.abs(corner)) < 22
+      const k = row + i
+      const obstacle = depth[k] !== -Infinity
+      if (obstacle && run < 0) run = i
+      if (obstacle && (depth[k + 1] === -Infinity || i + 1 === size / scale)) {
+        ctx.rect(run * scale, j * scale, (i + 1 - run) * scale, scale)
+        run = -1
+      }
       for (let v = 0; v < scale; v++) {
+        const y = top + j + v / scale
         for (let u = 0; u < scale; u++) {
+          const x = left + i + u / scale
           const at = ((j * scale + v) * size + i * scale + u) * 4
-          if (road) {
-            const color = roadAt(x + u / scale, y + v / scale, row + i)
-            if (color !== undefined) {
-              data[at] = color >> 16
-              data[at + 1] = color >> 8 & 255
-              data[at + 2] = color & 255
-              data[at + 3] = 255
-              continue
-            }
-          }
-          const a = u * 4 / scale, c = v * 4 / scale
-          let light = 0
-          if (refineShade) {
-            const delta = (east * a * (4 - c) + c * (south * (4 - a) + corner * a)) / 16
-            const grit = (hash >>> (a + c * 4) & 3) - 1
-            light = 4 * Math.round((delta + grit) / 4)
-          }
-          if (detailed && grass) {
-            if (fleck < 2 && c === (hash >>> 6 & 2) && a < 3) light += hash & 32 ? 10 : -10
-          } else if (grass && fleck < 3) {
-            // Paired blades, with a warm tip and a shadow at the root.
-            const stem = hash & 32 ? 2 : 1
-            if (a === stem || a === 2 && c >= 2 || a === 0 && c === 1) light = c < 2 ? 14 : -11
-          } else if (water && fleck < 6) {
-            if (c === (hash >> 5 & 2) && a < 3) light = 19
-            else if (c === 3) light = -8
-          } else if (hot && fleck < 6) {
-            if (a === (hash >> 6 & 2) || a === c) light = 25
-          } else if (fleck < 2) {
-            if (c === 0 && a < 3) light = 15
-            else if (c === 2 && a > 0) light = -11
-          }
-          data[at] = r + light
-          data[at + 1] = g + light
-          data[at + 2] = b + light * (grass ? .45 : .8)
+          const color = obstacle ? input[k * 4] << 16 | input[k * 4 + 1] << 8 | input[k * 4 + 2]
+            : (refine[k] ? roadAt(x, y, k) : undefined) ?? shade(k, x, y, u / scale, v / scale)
+          data[at] = color >> 16
+          data[at + 1] = color >> 8 & 255
+          data[at + 2] = color & 255
           data[at + 3] = 255
         }
       }
@@ -93,5 +93,5 @@ export function closeGround(source: ImageData, left: number, top: number, scale:
   ctx.clip('evenodd')
   paintLayers(() => ctx, left, top, size, size, 1 / scale)
   ctx.restore()
-  return canvas
+  return { canvas, glints: kinds && (() => highlights(ctx, output, left, top, scale, kinds, source.width)) }
 }

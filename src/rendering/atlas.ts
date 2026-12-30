@@ -1,7 +1,8 @@
-import type { WorldLayout } from '../generation/campaign-base.ts'
+import { mix, type WorldLayout } from '../generation/campaign-base.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
 import { LoadError } from '../lazy.ts'
+import { preferences } from '../preferences.ts'
 
 import {
   atlasTileLevel, atlasTileSize, coversScreen, districtStep, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
@@ -15,8 +16,9 @@ const cacheMargin = 48
 const retryDelays = [1000, 4000]
 
 type Sketch = { bitmap: ImageBitmap, step: number, x: number, y: number }
-type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array, retry?: { at: number, attempt: number } }
-type TileResult = { bitmap: ImageBitmap, settlements: Settlement[], depth?: Int16Array, incomplete: boolean }
+type Glint = { x: number, y: number, color: string }
+type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array, glints?: Glint[], retry?: { at: number, attempt: number } }
+type TileResult = { bitmap: ImageBitmap, settlements: Settlement[], depth?: Int16Array, glints?: Glint[], incomplete: boolean }
 export type DistrictArt = { layout: Settlement, sheet: ImageBitmap }
 
 export function landscape(layer: Element, seed: number, layout: WorldLayout, onDistrict: (art: DistrictArt) => void) {
@@ -153,11 +155,63 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   let depthSize = primarySize
   let depth = terrainDepth(cache, depthSize)
   const changed = new Set<number>()
+
+  // Only the highlights animate. Keep the terrain bitmaps immutable.
+  const active = new Map<Glint, { node: HTMLElement, pulse: Animation }>()
+  function syncGlints() {
+    const enabled = depthSize < atlasTileSize && preferences.effects && !paused && !document.hidden && !reducedMotion.matches
+    if (!enabled && !active.size) return
+    const step = tileStep(depthSize)
+    const points: { glint: Glint, x: number, y: number, hash: number }[] = []
+    if (enabled) for (const { tile, glints, canvas, retry } of cache.values()) {
+      if (!glints?.length || tile.size !== depthSize || retry || !canvas.isConnected) continue
+      for (const glint of glints) {
+        const x = tile.left + (glint.x - worldTileApron) * step
+        const y = tile.top + (glint.y - worldTileApron) * step
+        if (x + 2 * step <= screen.left || x >= screen.right || y + step <= screen.top || y >= screen.bottom) continue
+        const hash = mix(Math.imul(4 * x, 73856093) ^ Math.imul(4 * y, 19349663))
+        points.push({ glint, x, y, hash })
+      }
+    }
+    // Bound layer count even on wide screens. World order is independent of tile arrival.
+    if (points.length > 32) {
+      points.sort((a, b) => a.hash - b.hash)
+      points.length = 32
+    }
+    for (const [glint, { node, pulse }] of active) {
+      if (points.some(point => point.glint === glint)) continue
+      pulse.cancel()
+      node.remove()
+      active.delete(glint)
+    }
+    for (const { glint, x, y, hash } of points) {
+      if (active.has(glint)) continue
+      const node = document.createElement('i')
+      node.style.cssText = 'position:absolute;pointer-events:none;z-index:1;width:2px;height:1px;transform-origin:0 0;opacity:0'
+      node.style.left = x + 'px'
+      node.style.top = y + 'px'
+      node.style.transform = 'scale(' + step + ')'
+      node.style.backgroundColor = glint.color
+      scales.get(depthSize)!.append(node)
+      const pulse = node.animate([{ opacity: 0 }, { opacity: .64, offset: .19 }, { opacity: 0, offset: .46 }, { opacity: 0 }],
+        { duration: 3100 + hash % 1900, easing: 'steps(20)', iterations: Infinity })
+      // Re-entering the viewport picks up the phase on the document timeline.
+      pulse.startTime = -(hash >>> 12)
+      active.set(glint, { node, pulse })
+    }
+  }
+  reducedMotion.onchange = syncGlints
+  document.addEventListener('visibilitychange', syncGlints)
+  document.addEventListener('change', event => {
+    if (event.target instanceof HTMLInputElement && event.target.id === 'effects') syncGlints()
+  })
+
   function refreshDepth(added: Tile | undefined) {
     const size = [...scales].find(([, scale]) => scale.classList.contains('ready'))?.[0] ?? Math.max(primarySize, atlasTileSize)
     if (depthSize !== size) {
       layer.classList.toggle('fine', size < atlasTileSize)
       depthSize = size
+      syncGlints()
       for (const id of districts.keys()) changed.add(id)
     } else if (!changed.size && added?.size !== size) return
     depth = terrainDepth(cache, size)
@@ -203,7 +257,9 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
         scale.classList.remove('ready')
       }
     }
+    const previous = depthSize
     refreshDepth(undefined)
+    if (depthSize === previous) syncGlints()
   }
 
   function reveal(size: number) {
@@ -237,13 +293,16 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     const unused = [...cache].filter(([id, { tile, canvas }]) => !wantedKeys.has(id) &&
       !(tile.size < primarySize && canvas.isConnected && scales.get(tile.size)!.classList.contains('ready')))
     unused.sort(([, a], [, b]) => Number(a.canvas.isConnected) - Number(b.canvas.isConnected))
-    for (const [id, { canvas }] of unused) {
+    let removedGlint = false
+    for (const [id, { canvas, glints }] of unused) {
       if (canvas.isConnected && !reducedMotion.matches && !layer.closest('[hidden]')) {
         canvas.animate([{ opacity: 0 }], 220).onfinish = () => canvas.remove()
       } else canvas.remove()
       cache.delete(id)
+      if (glints?.some(glint => active.has(glint))) removedGlint = true
       if (cache.size <= wanted.length + cacheMargin) break
     }
+    if (removedGlint) syncGlints()
     const retained = new Set([...cache.values()].flatMap(entry => entry.art.map(item => item.layout.id)))
     for (const id of artBySite.keys()) {
       if (retained.has(id)) continue
@@ -280,6 +339,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       } else {
         cached.canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(result.bitmap)
         cached.depth = result.depth
+        cached.glints = result.glints
         cached.retry = undefined
         showScale(tile.size)
         if (tile.size === depthSize) showDistricts(cached.art)
@@ -297,7 +357,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     return { attempt, at: performance.now() + (retryDelays[attempt] ?? Infinity) }
   }
 
-  function publish(tile: Tile, { bitmap: data, settlements, depth, incomplete }: TileResult) {
+  function publish(tile: Tile, { bitmap: data, settlements, depth, glints, incomplete }: TileResult) {
     if (settlements.some(layout => !sheets.get(layout.race))) return
     const id = tileKey(tile)
     const art = settlements.map(layout => {
@@ -317,7 +377,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     canvas.style.transform = 'scale(' + step + ')'
     if (tile.size > atlasTileSize) canvas.classList.add('atlas-regional')
     canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(data)
-    const entry = { tile, canvas, art, depth, retry: incomplete ? retryAfter(0) : undefined }
+    const entry = { tile, canvas, art, depth, glints, retry: incomplete ? retryAfter(0) : undefined }
     waiting.delete(id)
     cache.set(id, entry)
     present(entry)
@@ -395,9 +455,13 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     approachDepth(x: number, y: number, frame: View, district: Pick<View, 'cx' | 'cy'>) {
       return approachDepth(cache, depthSize, x, y, frame, district)
     },
-    pause() { paused = true },
+    pause() {
+      paused = true
+      syncGlints()
+    },
     resume() {
       paused = false
+      syncGlints()
       paintNext()
     },
   }

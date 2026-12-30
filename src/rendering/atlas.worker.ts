@@ -109,8 +109,9 @@ self.onmessage = ({ data }: MessageEvent<MessagePort | Tile | { seed: number, la
     const job = prepareTile(left, top, size / step, step)
     const pages = await assets(job.needs, signal)
     if (signal.aborted) return self.postMessage('cancelled')
-    const { canvas, settlements, depth } = job.draw(pages)
+    const { canvas, ...result } = job.draw(pages)
     const bitmap = canvas.transferToImageBitmap()
-    self.postMessage({ bitmap, settlements, depth, incomplete: !pages }, { transfer: depth ? [bitmap, depth.buffer] : [bitmap] })
+    const transfer = result.depth ? [bitmap, result.depth.buffer] : [bitmap]
+    self.postMessage({ ...result, bitmap, incomplete: !pages }, { transfer })
   }).catch(report)
 }

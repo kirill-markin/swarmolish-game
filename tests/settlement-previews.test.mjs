@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
+import { buildingShadow } from '../scripts/structure-shadows.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { materialId } from '../src/content/materials.ts'
@@ -13,7 +14,7 @@ import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rende
 import { paintPropGround } from '../src/rendering/prop-ground.ts'
 import { propFrame, propKinds, propTop, propWidth, propHeight } from '../src/rendering/prop-layout.ts'
 import { bottomRows, contactStrip, contactInk } from '../src/rendering/contact.ts'
-import { defenseShadows } from '../src/rendering/shadows.ts'
+import { defenseShadows, siteShadow } from '../src/rendering/shadows.ts'
 import { keepFrames } from '../src/rendering/soldier.ts'
 
 test('district previews keep siege damage and show only rubble after capture, with or without walls', () => {
@@ -161,6 +162,25 @@ test('contact shadows round both rear corners without covering supports or closi
   contactStrip(ctx, bottomRows(canvas), 0, 0, { thickness: 4, ink: contactInk }, () => true)
   assert.ok(alpha(26, 12) && alpha(29, 22))
   assert.equal(alpha(26, 22), 0)
+})
+
+test('building contact follows both slopes of a 2:1 foundation and stops at raised eaves', t => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  t.after(() => { globalThis.OffscreenCanvas = previous })
+  const source = new Canvas(192, 128)
+  const ctx = source.getContext('2d')
+  const feet = 24
+  ctx.translate(source.width / 2, feet * 4)
+  ctx.fillRect(-96, -64, 192, 16)
+  const base = x => 12 - Math.floor(Math.abs(x) / 2)
+  for (let x = -72; x <= 72; x++) ctx.fillRect(x, -48, 1, 48 + base(x))
+
+  const { canvas } = buildingShadow('demons', 'manor', 'stone', source, feet)
+  const { left, top } = siteShadow('manor', 'stone')
+  const alpha = (x, y) => canvas.getContext('2d').getImageData(left * 4 + x, top * 4 + y, 1, 1).data[3]
+  for (let x = -72; x <= 72; x++) assert.equal(alpha(x, base(x)), parseInt(contactInk.slice(-2), 16), 'column ' + x)
+  for (const x of [-88, 88]) assert.equal(alpha(x, -48), 0)
 })
 
 test('street furniture touches its dark ground strip and gate openings stay clear', async t => {

@@ -40,6 +40,8 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   let lastUnit: UnitSlot | undefined
   let switching = false
   let eraserUnlocked = false
+  let lessonTool: Tool | undefined
+  let highlighted: HTMLButtonElement | undefined
   let recruit: { kind: UnitSlot, site: number } | undefined
   let army: Army
   let portraits: Portraits
@@ -77,12 +79,25 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     void showPicker()
   }
   picker.addEventListener('close', () => {
-    if (!picker.open) picker.before(bar)
+    if (!picker.open) {
+      picker.before(bar)
+      guide(lessonTool)
+    }
   })
 
   function locked(action: Action | undefined) {
     if (action === 'eraser') return !eraserUnlocked
     return !switching && typeof action === 'number' && action !== lastUnit
+  }
+
+  function guide(tool: Tool | undefined) {
+    lessonTool = typeof tool === 'number' && locked(tool) ? lastUnit : tool
+    const target = lessonTool === undefined ? undefined : picker.open
+      ? pickerButtons?.get(lessonTool) : buttons[slots.indexOf(lessonTool)] ?? toggle
+    if (highlighted === target) return
+    highlighted?.removeAttribute('data-guide')
+    highlighted = target
+    highlighted?.setAttribute('data-guide', '')
   }
 
   function updateLocks() {
@@ -224,7 +239,8 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       }
     }
     update(frame)
-    const active = activeTool()
+    guide(lessonTool)
+    const active = lessonTool ?? activeTool()
     if (active !== undefined) pickerButtons.get(active)?.scrollIntoView({ block: 'nearest' })
   }
 
@@ -263,7 +279,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   }
 
   return {
-    show, update,
+    show, update, guide,
     get bindings() { return bindings },
     allowTools(access: { switch: boolean, erase: boolean }) {
       switching = access.switch

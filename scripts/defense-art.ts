@@ -58,13 +58,22 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
     // Each material occupies four rows of eight cells. Columns wrap within the block.
     function sourceTile(slot: number, rowTier: number) {
       const brush = pixels(cell, cell)
-      const row = rowTier * 4 + Math.floor(slot / 8)
+      const left = slot % 8 * cell
+      const top = (rowTier * 4 + Math.floor(slot / 8)) * cell
+      if (slot === 24) {
+        // Match the diagonal parapet height while keeping the vertical wall's footing fixed.
+        const base = 40 * scale
+        const inset = 6 * scale
+        brush.ctx.drawImage(walls, left, top, cell, base, 0, inset, cell, base - inset)
+        brush.ctx.drawImage(walls, left, top + base, cell, cell - base, 0, base, cell, cell - base)
+        return brush
+      }
       const shift = shiftPerColumn(race, rowTier, slot)
       for (let x = 0; x < cell;) {
         const y = Math.round((x + .5 - cell / 2) * shift)
         let end = x + 1
         while (end < cell && Math.round((end + .5 - cell / 2) * shift) === y) end++
-        brush.ctx.drawImage(walls, slot % 8 * cell + x, row * cell, end - x, cell, x, y, end - x, cell)
+        brush.ctx.drawImage(walls, left + x, top, end - x, cell, x, y, end - x, cell)
         x = end
       }
       return brush

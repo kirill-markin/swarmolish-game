@@ -449,7 +449,7 @@ test('distant Imps cross the farm boundary and damage the hut without walking th
   const hut = { ...generateLevel(plan.seed, 1).buildings[0], garrison: undefined }
   const battle = createHorde({ ...arena, guards: [], playerRace: 'demons', buildings: [hut], roaming: true }, 1)
   battle.expand(field)
-  battle.spawn({ x: 0, y: -1185 })
+  battle.spawn({ x: 0, y: -585 })
   const size = unitFor('demons', unit.worker).body.radius
   let frame = battle.snapshot()
   assert.equal(frame.count, 1)
@@ -1366,11 +1366,12 @@ test('a neighboring battle and open country respect a captured moat and its brid
   const keep = buildings[fort.keep]
   const moat = moatGeometry(fort, keep)
   const level = worldDistrict(world, neighbor)
-  const battle = createHorde({ ...level, playerRace: 'demons', roaming: true }, 1)
+  const dx = town.x - neighbor.x, dy = town.y - neighbor.y
+  const hut = { ...generateLevel(plan.seed, 1).buildings[0], x: dx + keep.x + 450, y: dy + keep.y + 260 }
+  const battle = createHorde({ ...level, buildings: [...level.buildings, hut], playerRace: 'demons', roaming: true }, 1)
   battle.expand(approachGround(world, neighbor, level))
   battle.select(unit.infantry)
   const size = unitFor('demons', unit.infantry).body.radius
-  const dx = town.x - neighbor.x, dy = town.y - neighbor.y
   const open = openCountryGround(world, undefined)
   const water = { x: keep.x + 144, y: keep.y }
   assert.equal(open(town.x + water.x, town.y + water.y, size), false)

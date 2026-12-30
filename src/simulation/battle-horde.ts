@@ -10,7 +10,7 @@ import type { BattleUnit, Faction } from '../content/creatures.ts'
 import type { Attack, Power, UnitSlot } from '../content/units.ts'
 import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle, type Shot } from './powers.ts'
 import {
-  advanceRun, crossingTicks, damageTicks, healthBarTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, pursuitRadius, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
+  advanceRun, crossingTicks, damageTicks, healthBarTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
 import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, Impact, Impacts, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
 import { moatObstruction, obstruction } from '../terrain.ts'
@@ -24,6 +24,8 @@ import { isClearing, needsDefenses } from './worker-protocol.ts'
 import { createPerimeter } from './perimeter.ts'
 import { repairAllowance, repairInterval } from './support-rules.ts'
 import { allyNotice, combatRole, createConditions, front, inLane, quickWindup, role, screens, slowedSpeed, targetBonus } from './tactics.ts'
+
+export const engagementRadius = 600
 
 // Infantry count consecutive blocked checks. Archers remember when to keep backing up.
 const retreat = -1
@@ -310,7 +312,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function inPursuitRange(k: number, squared: number, margin?: number) {
-    return !level.roaming || squared <= (pursuitRadius + sizes[k] + (margin ?? 0)) ** 2
+    return !level.roaming || squared <= (engagementRadius + sizes[k] + (margin ?? 0)) ** 2
   }
 
   function nearestObjective(x: number, y: number, spec: BattleUnit, power: Power, accept?: (target: number) => boolean): number {

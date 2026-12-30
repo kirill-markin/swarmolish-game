@@ -1,5 +1,5 @@
 import type { BuildingCondition, GameSnapshot, Point, Tool } from '../world.ts'
-import type { createBattleHorde, Summons } from './battle-horde.ts'
+import { engagementRadius, type createBattleHorde, type Summons } from './battle-horde.ts'
 import { addCount } from '../kingdom-stats.ts'
 import { pursuitRadius } from '../world-core.ts'
 import type { IdleTroop, Region } from './worker-protocol.ts'
@@ -74,7 +74,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
             choice = other
           } else if (gap < second) second = gap
         }
-        if (first < Infinity && (first + reach > pursuitRadius || first + 2 * reach >= second)) choice = 'contested'
+        if (first < Infinity && (first + reach > engagementRadius || first + 2 * reach >= second)) choice = 'contested'
         cells.set(key, choice)
       }
       if (choice === 'outside') return

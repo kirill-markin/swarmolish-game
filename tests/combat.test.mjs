@@ -1513,7 +1513,7 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   const far = await frame({ type: 'down', x: -370, y: 120 })
   assert.equal(far.count, 1)
   worker.postMessage({ type: 'expand', field: { width: 3000, height: 3000, terrain: undefined } })
-  const limit = 1200 + level.sites[0].radius
+  const limit = 600 + level.sites[0].radius
   const outside = await frame({ type: 'down', x: limit + 20, y: 0 })
   assert.equal(outside.count, 2)
   assert.equal(outside.wartime, false)
@@ -1848,7 +1848,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   const roster = [catalog.opening.starter, unit.greatsword]
   const arena = hutBattle()
   const west = { id: 8, x: -2200, y: 120 }
-  const east = { id: 9, x: -1100, y: 120 }
+  const east = { id: 9, x: -1600, y: 120 }
   function entry({ id }, maxHp) {
     const buildings = arena.buildings.map(b => ({ ...b, maxHp, garrison: undefined }))
     const level = resolveBattleInput({ ...arena, buildings, width: 3600, height: 3600, terrain: undefined,
@@ -1877,8 +1877,8 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(cooling.wartime, true)
   assert.equal(cooling.neighbors[0].frame.wartime, false)
   send({ type: 'select', tool: roster[0] })
-  await frame({ type: 'down', x: west.x + 50, y: west.y + 45 })
-  send({ type: 'up', x: east.x - 50, y: east.y + 45 })
+  await frame({ type: 'down', x: west.x, y: west.y + 45 })
+  send({ type: 'up', x: east.x, y: east.y + 45 })
   const tick = () => frame({ type: 'tick' })
   const line = await tick()
   const other = line.neighbors[0].frame
@@ -1923,7 +1923,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(stats.totals().get('summoned:Peasant'), fight.count - 1)
   assert.equal(stats.totals().get('destroyed:' + region.add[0].level.sites[0].name), 1)
   assert.equal(stats.totals().get('hits:melee'), fight.hits + fight.neighbors[0].frame.hits)
-  assert.ok(fight.data.some((x, i) => i % stride === 0 && x < -900))
+  assert.ok(fight.data.some((x, i) => i % stride === 0 && x < -500))
   assert.equal((await tick()).captures, undefined)
 
   const a = { ...west, id: 10 }, b = { ...east, id: 11 }
@@ -1944,7 +1944,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
 test('idle survivors and open-country troops join a newly loaded battle only within pursuit range', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons, slot = catalog.opening.starter
-  const home = { id: 1, x: 0, y: 0 }, town = { id: 2, x: 1152, y: 0 }
+  const home = { id: 1, x: 0, y: 0 }, town = { id: 2, x: 552, y: 0 }
   const input = resolveBattleInput({ ...hutBattle(), width: 3600, height: 3600, terrain: undefined,
     playerRace: catalog.race, roster: [slot], roaming: true }, catalog, [slot])
   const entry = (site, maxHp) => ({ id: site.id, captured: false,
@@ -1973,8 +1973,8 @@ test('idle survivors and open-country troops join a newly loaded battle only wit
   assert.notDeepEqual(walking.data.slice(0, 2), idle.data.slice(0, 2))
   assert.equal(walking.data[4], -1)
   assert.ok(walking.data[3] >= 0)
-  const edge = town.x - input.sites[0].radius - 1200
-  const group = { type: 'join', troops: [edge - 1, edge + 1, 120, 140, 140].map((x, id) => ({ x, y: 0, slot, id })) }
+  const edge = town.x - input.sites[0].radius - 600
+  const group = { type: 'join', troops: [edge - 1, edge, 120, 140, 140].map((x, id) => ({ x, y: 0, slot, id })) }
   assert.deepEqual((await frame(group)).joined, [])
   await frame({ ...region, sites: [home, town], add: [entry(town, 2000)] })
   const joined = await frame(group)

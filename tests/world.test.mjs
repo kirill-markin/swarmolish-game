@@ -797,7 +797,7 @@ test('road widths vary in ground space and the outer cobbles break the nominal e
   }
 })
 
-test('the opening trail and wooded clearing match the planned world and leave raid entrances open', () => {
+test('the opening clearing matches the planned world and leaves the western trail and northeast raid path open', () => {
   const level = worldDistrict(world, plan.capital)
   const { trail, world: district } = level.terrain
   const approach = world.roads.find(road => road.a.id === plan.capital.id)
@@ -807,12 +807,29 @@ test('the opening trail and wooded clearing match the planned world and leave ra
   for (const { x, y } of trail) assert.ok(world.roadAt(x, y) > 10)
   const trees = worldTrees(world, -384, -264, 384, 264, [], () => -Infinity, groveSpacing, level.version)
   assert.ok(trees.length > 100)
+  assert.equal(trees.length, level.terrain.cells.filter(cell => cell === ground.tree).length)
+  assert.ok(trees.some(({ x, y }) => y < 0 && Math.abs(x) < 3 * tile))
   for (const { x, y } of trees) {
     assert.equal(obstruction(level, x, y, 4), ground.tree)
     assert.ok(world.roadAt(x, y) < -12)
   }
   for (let x = -375; x <= 180; x += tile) assert.equal(obstruction(level, x, 0, 4), undefined)
-  for (let y = -255; y < 0; y += tile) assert.equal(obstruction(level, 0, y, 4), undefined)
+  for (let x = 0; x < level.height / 2; x += tile) assert.equal(obstruction(level, x, -x, 4), undefined)
+})
+
+test('a saved northern raid keeps its grove beyond the checkpoint edge', () => {
+  const level = firstBattle(plan.seed)
+  const trees = farmTrees(plan.seed, 21)
+  const cells = level.terrain.cells.map(() => ground.grass)
+  for (const { x, y } of trees) {
+    if (Math.abs(x) < level.width / 2 && Math.abs(y) < level.height / 2) cells[cellAt(level, x, y)] = ground.tree
+  }
+  const saved = { ...level, id: 0, version: 21, terrain: { ...level.terrain, cells } }
+  const crop = worldDistrict(world, plan.capital, true, saved).terrain.world.grove
+  const painted = worldTrees(world, -528, -456, 528, 456, [], () => -Infinity, groveSpacing, worldVersion, crop)
+  assert.deepEqual(painted.filter(t => t.clearing).map(t => t.base), trees.map(({ x, y }) => ({ x, y, size: tile })))
+  const field = approachGround(world, plan.capital, saved, saved)
+  for (let y = -390; y < 0; y += tile) assert.equal(obstruction(field, 0, y, 4), undefined)
 })
 
 test('generated districts leave dry objectives, clear gates and recruit exits, and early damage counters', () => {

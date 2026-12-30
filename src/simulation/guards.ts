@@ -131,9 +131,12 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     const center = { x: 0, y: 0 }
     const north = (view.cy + 14) / projection
     const west = view.cx + 24
-    // Prefer the northern trees. On tall screens the side can be closer to the clearing.
-    const side = north > 510 && west < north
-    const distance = Math.min(1100, Math.max(395, side ? west : north))
+    const east = view.w - view.cx + 24
+    const diagonal = level.version >= 22
+    const side = diagonal ? east < north : north > 510 && west < north
+    // Line up just beyond the first screen edge crossed by the approach.
+    const distance = diagonal ? Math.min(760, Math.max(166, Math.min(north, east)))
+      : Math.min(1100, Math.max(395, side ? west : north))
     for (const g of guards) g.hp = 0
     for (const [k, g] of guards.entries()) {
       const { body } = level.guards[k].creature
@@ -141,8 +144,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
         const offset = (n % 60) * (n % 2 ? 1 : -1)
         const across = level.guards[k].x + offset * 8
         const depth = distance + Math.floor(k / 10) * 14 + Math.floor(n / 60) * 9
-        const x = side ? -depth : across
-        const y = side ? across : -depth
+        const x = diagonal ? depth + (side ? 0 : across) : side ? -depth : across
+        const y = diagonal ? -depth + (side ? across : 0) : side ? across : -depth
         if (!clearOfEnemies(x, y, body.radius, g) || grid.blocker(units, x, y, -1, body.radius) >= 0
           || !route(x, y, center, body.radius, undefined)) continue
         moveGuard(k, x, y)

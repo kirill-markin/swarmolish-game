@@ -3,7 +3,7 @@ import { mix } from '../generation/campaign-base.ts'
 import { paint, type Grain } from './contour.ts'
 import type { treeFrame } from './landscape.ts'
 
-type Tree = ReturnType<typeof treeFrame> & { x: number, y: number, inferno: boolean, growth: number }
+export type Tree = ReturnType<typeof treeFrame> & { x: number, y: number, inferno: boolean, pine: boolean, variant: number, growth: number }
 
 // Scale the canopy at map scale without moving the trunk. At ground level the
 // battle renderer takes over the same sprite so that troops can walk behind it.

@@ -8,7 +8,7 @@ import { propRadius } from '../src/generation/neighborhood.ts'
 import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
 import { grain } from '../src/rendering/contour.ts'
 import { brushes, pixels } from '../src/rendering/pixels.ts'
-import { Canvas, Path2D } from '@napi-rs/canvas'
+import { Canvas, loadImage, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
@@ -1574,10 +1574,14 @@ test('groves retain their roots across zooms and block dense interiors while lea
   assert.ok(gaps > 0)
 })
 
-function atlasPainter(recorded) {
+function groveSheet() {
   const groves = pixels(canopyWidth, landscapeHeight)
   paintLandmarks(groves, 0)
-  return paintWorldAtlas({ ...atlasPlan(plan), recorded }, groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight))
+  return groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight)
+}
+
+function atlasPainter(recorded) {
+  return paintWorldAtlas({ ...atlasPlan(plan), recorded }, groveSheet())
 }
 
 test('restoring patrols keeps the original grove roots and crown sizes', () => {
@@ -1637,8 +1641,12 @@ test('a zoom layer waits for the last visible tile, including across the world o
   for (const [left, top] of [[-256, -256], [0, -256], [-256, 0]]) cache.set(tileKey({ left, top, size }), true)
   cache.set(tileKey({ left: 0, top: 0, size: size * 2 }), true)
   assert.equal(coversScreen(screen, size, cache), false)
-  cache.set(tileKey({ left: 0, top: 0, size }), true)
-  assert.equal(coversScreen(screen, size, cache), true)
+  const last = tileKey({ left: 0, top: 0, size })
+  cache.set(last, false)
+  assert.equal(coversScreen(screen, size, cache, Boolean), false)
+  assert.equal(coversScreen({ ...screen, bottom: 0 }, size, cache, Boolean), true)
+  cache.set(last, true)
+  assert.equal(coversScreen(screen, size, cache, Boolean), true)
 })
 
 test('the same gate approach replaces the regional center on both sides of drawing zoom', () => {
@@ -1714,6 +1722,62 @@ test('inspection tiles add detail without moving the world grid or occluders', (
       const shifted = tile(x, top, width, step)
       assert.deepEqual(crop(shifted, 0), right)
       assert.ok(right.some((value, i) => i % 4 === 0 && (i / 4) % scale && value !== right[i - 4]))
+    }
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
+test('inspection only requests local art and resolves identical pixels and depth across tile seams', async () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const legacy = atlasPainter()
+    const island = planWorld(401, 4)
+    const current = paintWorldAtlas(atlasPlan(island), groveSheet())
+    const { centerX, centerY } = worldGrid(island.seed, 4)
+    assert.deepEqual(current.center, { x: centerX, y: centerY * projection })
+    const ridge = island.ridges.find(r => r.y > worldHeight / 2 && r.radius > 220)
+    assert.ok(ridge)
+    assert.equal(current.prepareTile(0, 0, 256, 1).needs.size, 0)
+    async function draw(atlas, x, y, scale) {
+      const job = atlas.prepareTile(x, y, 256, 1 / scale)
+      const pages = new Map()
+      for (const key of job.needs) {
+        assert.ok(key === 'ridges' || key.endsWith('-' + scale))
+        const src = await loadImage(new URL('../art/environment/' + key + '.webp', import.meta.url).pathname)
+        const { ctx } = pixels(src.width, src.height)
+        ctx.drawImage(src, 0, 0)
+        pages.set(key, ctx.getImageData(0, 0, src.width, src.height))
+      }
+      return { ...job.draw(pages), needs: job.needs }
+    }
+    for (const scale of [2, 4]) {
+      const size = 256 / scale
+      const west = Math.floor(ridge.x / size) * size, north = Math.floor(ridge.y * projection / size) * size
+      for (const [atlas, x, y, key] of [
+        [legacy, -52, 48, 'oak-0-' + scale], [legacy, -68976, -21920, 'ridges'],
+        [legacy, 15944, -4492, 'stake-' + scale], [current, west, north, 'ridges'],
+      ]) {
+        const a = await draw(atlas, x, y, scale)
+        const b = await draw(atlas, x + size / 2, y, scale)
+        assert.ok(a.needs.has(key), key)
+        if (key.startsWith('oak')) assert.deepEqual([...a.needs].sort(), ['meadow-' + scale, key])
+        const crop = (tile, offset) => tile.canvas.getContext('2d').getImageData(
+          worldTileApron + offset, worldTileApron, 128, 256).data
+        const left = crop(a, 128), right = crop(b, 0)
+        assert.equal(left.findIndex((v, i) => v !== right[i]), -1, key)
+        assert.ok(left.every((v, i) => i % 4 !== 3 || v === 255))
+        if (key.startsWith('stake')) continue
+        assert.equal(a.depth.length, size * size)
+        for (let j = 0; j < size; j++)
+          assert.deepEqual(a.depth.subarray(j * size + size / 2, (j + 1) * size), b.depth.subarray(j * size, j * size + size / 2))
+        if (atlas === current) {
+          const cache = new Map([[tileKey({ left: x, top: y, size }), a]])
+          const strips = approachDepth(cache, size, x, y, { cx: 0, cy: 0, w: size, h: size }, { cx: 400, cy: 400 })
+          assert.ok(strips.some(strip => strip.base > 0 && strip.x === ridge.x - x))
+        }
+      }
     }
   } finally {
     globalThis.OffscreenCanvas = previous

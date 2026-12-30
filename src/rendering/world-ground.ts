@@ -13,7 +13,7 @@ import { firstBattle, worldVersion } from '../generation/opening-level.ts'
 import { atlasDistricts, atlasNetworks, cacheDistricts, districtGrove, type StreetNetwork, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
 import { packDepth } from './atlas-depth.ts'
-import { districtStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
+import { districtStep, fineTerrainStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
 import { grain, paint, tone } from './contour.ts'
 import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
@@ -97,7 +97,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     const { canvas, ctx } = pixels(width, height)
     let image = ctx.createImageData(width, height)
     const rgba = image.data
-    const fine = step <= 2
+    const fine = step <= fineTerrainStep
     const regional = step <= 64
     const cover = fine ? new Uint8Array(width * height) : undefined
     const network = districtRoads(world, districts, left, top, width * step, height * step,
@@ -278,7 +278,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       if (!refine) paintLayers(groundLayer, left, top, width, height, step)
       if (composite) image = ctx.getImageData(0, 0, width, height)
       const { columns, depth } = detail && !refine
-        ? { columns: [], depth: rockFaces(image, detail.pages.get('ridges')!, detail.ridges, left, top, 1) }
+        ? { columns: [], depth: rockFaces(image, detail.pages.get('ridges')!, detail.ridges, left, top, 1 / step) }
         : paintMountains(image, !inspection && step <= 256 ? world.ridges : [], left, top, step, noise, !vegetation)
       // The distant atlas uses one symbol per stand. Individual crowns keep
       // their physical size across every regional and playable zoom.
@@ -511,7 +511,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       nearby.length ? districtGrove(nearby) : crop, undefined).filter(t =>
         t.x >= left - margin - t.width * .9 && t.x <= left + size + margin + t.width / 2 && t.y >= top - margin - t.height * .31
         && t.y - t.top <= top + size + margin) : []
-    const ridges = step <= 1 ? nearbyRidges(world.ridges, x, y, size / 2 + margin) : []
+    const ridges = step <= fineTerrainStep ? nearbyRidges(world.ridges, x, y, size / 2 + margin) : []
     const needs = new Set<string>()
     if (ridges.length) needs.add('ridges')
     if (step < 1) {

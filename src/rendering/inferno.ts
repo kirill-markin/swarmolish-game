@@ -17,14 +17,6 @@ export function lavaColor(x: number, y: number, d: number, north: number, noise:
   return tone(magma, 5 + flow * 2 - crust * 5 + noise(x, y) * .55 + (d < 3 || crust < .08 ? 2 : 0))
 }
 
-export function fissure(x: number, y: number, noise: Grain, ground: number) {
-  const heat = noise(x / 68, y / 47)
-  if (heat < .18) return ground
-  const gap = Math.abs(noise(x / 25, y / 16) + noise(x / 8, y / 5) * .29)
-  if (gap < .028 && heat > .42) return heat > .67 ? 0xff9733 : 0xdd4925
-  return gap < .075 ? 0x4f2636 : gap < .14 ? 0x74303b : ground
-}
-
 export function footing(box: Brush['box'], x: number, y: number, r: number, color: string) {
   const depth = Math.round(r * projection)
   for (let dy = -depth; dy <= depth; dy++) {

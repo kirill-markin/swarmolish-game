@@ -51,6 +51,7 @@ function highlights(ctx: OffscreenCanvasRenderingContext2D, output: ImageData, l
 
 export function closeGround(source: ImageData, left: number, top: number, scale: number,
   depth: Float32Array, refine: Uint8Array, roadAt: (x: number, py: number, k: number) => number | undefined,
+  sculpt: (target: ImageData, left: number, top: number, step: number) => void,
   paintLayers: (layer: () => OffscreenCanvasRenderingContext2D, left: number, top: number,
     width: number, height: number, step: number) => void, shade: ReturnType<typeof surfacePainter>, kinds?: Uint8Array) {
   const size = (source.width - 2 * worldTileApron) * scale + 2 * worldTileApron
@@ -89,6 +90,7 @@ export function closeGround(source: ImageData, left: number, top: number, scale:
       }
     }
   }
+  sculpt(output, left, top, 1 / scale)
   ctx.putImageData(output, 0, 0)
   ctx.clip('evenodd')
   paintLayers(() => ctx, left, top, size, size, 1 / scale)

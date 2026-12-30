@@ -109,8 +109,8 @@ dialog::backdrop { background: #171326a8; }
 #hint[hidden], #hint.playing { opacity: 0; visibility: hidden; }
 h2 { font-size: 56px; }
 .victory-actions button { padding: 0 22px; }
-:is(#menu, #advanced, #reset-confirmation, #kingdom):not([open]) { display: none; }
-:is(#menu, #advanced, #reset-confirmation, #kingdom) {
+dialog.panel:not([open]) { display: none; }
+dialog.panel {
   display: block;
   width: min(460px, 100vw - 28px);
   max-width: none;
@@ -119,7 +119,10 @@ h2 { font-size: 56px; }
   font-size: 26px;
   line-height: 1;
 }
-:is(#menu, #advanced, #reset-confirmation, #kingdom) h2 { overflow-wrap: anywhere; }
+dialog.panel h2 { overflow-wrap: anywhere; }
+#phone-notice { text-align: center; text-wrap: balance; }
+#phone-notice p { margin: 12px 0; line-height: 1.1; }
+#phone-notice button { width: 100%; }
 #menu {
   --room: min(560px, 100dvh - 28px);
   inset-block: calc((100dvh - var(--room)) / 2) auto;
@@ -206,14 +209,14 @@ body:has(dialog[open]) > #save-status { display: none; }
   pointer-events: none;
 }
 .save-status:empty { position: absolute; margin: 0; clip-path: inset(50%); }
-#buy-upgrades:enabled {
+#buy-upgrades:enabled, #phone-notice button {
   color: #44242e;
   background: #ffcd55;
   border-color: #ffe797;
   box-shadow: inset 0 3px #fff3ae, inset 0 -5px #da842a, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
   text-shadow: 0 2px #fff3ae;
 }
-#buy-upgrades:enabled:hover { background: #ffe47d; }
+#buy-upgrades:enabled:hover, #phone-notice button:hover { background: #ffe47d; }
 #cursor {
   display: none;
   border: 2px dashed #fff6cf;
@@ -260,7 +263,7 @@ body:has(#game:active) #cursor.tracking::before {
   header { inset: 12px 8px auto; gap: 10px; }
 }
 @media (max-width: 460px), (max-height: 400px) {
-  :is(#menu, #advanced, #reset-confirmation, #kingdom) { padding: 12px 14px 16px; font-size: clamp(18px, 5.5vw, 22px); }
+  dialog.panel { padding: 12px 14px 16px; font-size: clamp(18px, 5.5vw, 22px); }
 }
 @media (max-height: 480px) {
   body:has(#hint:not(.playing, [hidden])) h1 { display: none; }

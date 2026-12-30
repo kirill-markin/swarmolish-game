@@ -310,6 +310,8 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   function magnify(view: View, screen: View | undefined, target: number) {
     scale = screen ? innerWidth / screen.w : 1
     atlasTerrain = !!screen && target > 1
+    // The district ground has shadows but no crowns. Switch it with the WebGL trees in this frame.
+    if (ground.hidden !== atlasTerrain) ground.hidden = atlasTerrain
     inspecting = scale > prepareZoom || target > 1
     if (screen && inspecting) close?.begin(view, screen)
     if (inspecting && !requested) {

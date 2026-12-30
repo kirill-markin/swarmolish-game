@@ -20,7 +20,7 @@ type CampaignLoad = { needs: 'legacy' | 'arena' } | {
   malformed?: unknown
   arena?: Level
   arenaUnavailable?: UnavailableBattleArena
-  migratedLesson: boolean
+  source: 'saved' | 'legacy-lesson' | 'new'
 }
 
 // Tells the script in index.html what to paint before IndexedDB can be read. Never restore progress from it.
@@ -183,9 +183,9 @@ export async function openCampaign(seed: number) {
         const value: unknown = record.value
         const legacy = isLegacySave(value)
         if (!normalizeLegacy && legacy) return { needs: 'legacy' }
-        function malformed(error: InvalidCampaignSave) {
+        function malformed(error: InvalidCampaignSave): CampaignLoad {
           if (!sameCampaignSnapshot(value, value)) throw error
-          return { initial: error, malformed: value, migratedLesson: false }
+          return { initial: error, malformed: value, source: 'saved' }
         }
         const decoded = readSave(value, normalizeLegacy)
         if (decoded instanceof InvalidCampaignSave) return malformed(decoded)
@@ -207,11 +207,11 @@ export async function openCampaign(seed: number) {
           if (!legacy) initial = { ...initial, revision: nextRevision(initial.revision) }
           record.update(campaignCodec.encode(initial))
         }
-        return { initial, arena, arenaUnavailable, migratedLesson: false }
+        return { initial, arena, arenaUnavailable, source: 'saved' }
       }
       const first = newRun(freshCampaign(seed, legacyLineDrawn()))
       store.add(campaignCodec.encode(first), slot)
-      return { initial: first, migratedLesson: first.lineDrawn }
+      return { initial: first, source: first.lineDrawn ? 'legacy-lesson' : 'new' }
     })
   }
   async function loadProgress() {
@@ -228,11 +228,11 @@ export async function openCampaign(seed: number) {
       ? (await import('./battle-readiness.ts')).restoredSiegeRecruit(arena, initial) : undefined
     return { ...loaded, siegeLoan }
   }
-  const { initial, arena, arenaUnavailable, siegeLoan, malformed, migratedLesson } = await loadProgress().catch(error => {
+  const { initial, arena, arenaUnavailable, siegeLoan, malformed, source } = await loadProgress().catch(error => {
     db.close()
     throw error
   })
-  if (migratedLesson) {
+  if (source === 'legacy-lesson') {
     try {
       clearLegacyLesson()
     } catch (error) {
@@ -320,7 +320,7 @@ export async function openCampaign(seed: number) {
 
   predictScreen(arenaUnavailable ? { ...progress, battle: null } : progress)
   return {
-    status: 'ready' as const, runId,
+    status: 'ready' as const, runId, firstVisit: source === 'new',
     progress,
     arena,
     arenaUnavailable,

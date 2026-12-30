@@ -22,7 +22,7 @@ self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: nu
       return
     }
     if (typeof data !== 'number' && 'border' in data) {
-      self.postMessage({ border: data.border, path: territoryPath(plan.sites, new Set(data.owned)) })
+      self.postMessage({ border: data.border, territory: territoryPath(plan.sites, new Set(data.owned)) })
       return
     }
     if (typeof data !== 'number' && 'recorded' in data) {

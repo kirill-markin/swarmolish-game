@@ -1,7 +1,10 @@
 import { mix } from '../generation/campaign-base.ts'
 import { segmentIndex, worldStep } from '../generation/world-grid.ts'
+import type { AtlasBounds } from '../input/atlas.ts'
 import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
+
+export type Territory = { path: string, bounds: AtlasBounds | undefined }
 
 // Staggered rows form triangles, so a boundary always exits by one other edge.
 const step = worldStep / 2
@@ -10,6 +13,19 @@ const rowHeight = step * Math.sqrt(3) / 2
 const reach = 4 * worldStep
 const stride = 8192
 const neighbors = [2, stride + 1, stride - 1, -2, -stride - 1, -stride + 1]
+
+// Until the planner finishes, allow one extra step for edge midpoints and jitter.
+export function pendingTerritoryBounds(sites: Iterable<Point>): AtlasBounds | undefined {
+  const radius = reach + step
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+  for (const { x, y } of sites) {
+    left = Math.min(left, x - radius)
+    top = Math.min(top, (y - radius) * projection)
+    right = Math.max(right, x + radius)
+    bottom = Math.max(bottom, (y + radius) * projection)
+  }
+  return left === Infinity ? undefined : { left, top, right, bottom }
+}
 
 function midpoint(edge: number) {
   // Edge keys are the sum of their endpoints, in half-column units.
@@ -20,18 +36,14 @@ function midpoint(edge: number) {
   return { x: x + noise % 65 - 32, y: y + (noise >>> 8) % 65 - 32 }
 }
 
-function ring(points: Point[]) {
-  let path = ''
-  for (let i = 0; i < points.length; i++) {
-    const a = points.at(i - 1)!, b = points[i], c = points[(i + 1) % points.length]
-    const x = (a.x + 2 * b.x + c.x) / 4, y = (a.y + 2 * b.y + c.y) / 4
-    path += (i ? 'L' : 'M') + Math.round(x) + ',' + Math.round(y * projection)
-  }
-  return path + 'Z'
+function projectedVertex(points: Point[], i: number) {
+  const a = points.at(i - 1)!, b = points[i], c = points[(i + 1) % points.length]
+  const x = (a.x + 2 * b.x + c.x) / 4, y = (a.y + 2 * b.y + c.y) / 4
+  return { x: Math.round(x), y: Math.round(y * projection) }
 }
 
-export function territoryPath(sites: readonly (Point & { id: number })[], owned: ReadonlySet<number>) {
-  if (!owned.size) return ''
+export function territoryPath(sites: readonly (Point & { id: number })[], owned: ReadonlySet<number>): Territory {
+  if (!owned.size) return { path: '', bounds: undefined }
   const enemies = segmentIndex(sites.filter(site => !owned.has(site.id))
     .map(a => ({ a, b: a, radius: reach })), 0, reach)
   const land = new Set<number>()
@@ -61,6 +73,7 @@ export function territoryPath(sites: readonly (Point & { id: number })[], owned:
   }
 
   let path = ''
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
   for (const start of next.keys()) {
     const points: Point[] = []
     let edge = start
@@ -70,7 +83,15 @@ export function territoryPath(sites: readonly (Point & { id: number })[], owned:
       points.push(midpoint(edge))
       edge = end
     } while (edge !== start)
-    path += ring(points)
+    for (let i = 0; i < points.length; i++) {
+      const { x, y } = projectedVertex(points, i)
+      path += (i ? 'L' : 'M') + x + ',' + y
+      left = Math.min(left, x)
+      top = Math.min(top, y)
+      right = Math.max(right, x)
+      bottom = Math.max(bottom, y)
+    }
+    path += 'Z'
   }
-  return path
+  return { path, bounds: path ? { left, top, right, bottom } : undefined }
 }

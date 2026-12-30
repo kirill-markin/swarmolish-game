@@ -16,6 +16,7 @@ import { brushes, pixels } from '../src/rendering/pixels.ts'
 import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
+import { pendingTerritoryBounds, territoryPath } from '../src/rendering/territory.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
@@ -39,7 +40,7 @@ import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { trackpadScroll } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStrays } from '../src/rendering/strays.ts'
@@ -2056,29 +2057,28 @@ test('the opening uses close detail only when the clearing fits between the cont
   assert.ok(start(2560, 1440) > zoom)
 })
 
-test('Home frames complete captured districts with room around them, starting at the capital', () => {
+test('Home keeps the capital opening, then fits the full kingdom at icon scale', () => {
   const [capital, village] = plan.sites
-  for (const [width, height] of [[390, 844], [1440, 900]]) {
-    const owned = new Map()
-    const home = () => homeView(owned, capital, districtBounds, width, height)
-    const opening = home()
-    owned.set(capital.id, capital)
-    assert.deepEqual(home(), opening)
+  for (const [width, height] of [[390, 844], [844, 390], [2000, 1154]]) {
+    const home = bounds => homeView(bounds, width, height)
+    const opening = capitalView(capital, districtBounds(capital), width, height)
     assert.ok(atDrawingScale(opening.zoom) && opening.zoom < 1)
-    owned.clear()
-    for (const site of [village, capital, plan.sites.at(-1)]) {
+    assert.equal(opening.x, capital.x)
+    assert.equal(opening.y, capital.y * projection)
+    const owned = new Map()
+    for (const site of [capital, village, plan.sites.at(-1)]) {
       owned.set(site.id, site)
-      const view = home()
-      if (owned.size === 1) {
-        assert.equal(view.x, village.x)
-        assert.equal(view.y, village.y * projection)
-      } else assert.ok(view.zoom < opening.zoom)
-      for (const capture of owned.values()) {
-        const crop = districtBounds(capture)
-        const { cx, cy, w, h } = districtView(capture, view, width, height)
-        assert.ok(Math.min(cx, w - cx) > crop.width / 2 + w * .1)
-        assert.ok(Math.min(cy, h - cy) > crop.height * projection / 2 + h * .1)
+      const { bounds } = territoryPath(plan.sites, new Set(owned.keys()))
+      const { left, right, top, bottom } = bounds
+      for (const view of [home(pendingTerritoryBounds(owned.values())), home(bounds)]) {
+        assert.ok(!atDrawingScale(view.zoom))
+        const frame = atlasWindow(view, { left: -width * .4, right: width * .4, top: -height * .4, bottom: height * .4 })
+        assert.ok(frame.left < left && frame.right > right && frame.top < top && frame.bottom > bottom)
       }
+      const view = home(bounds)
+      assert.equal(view.x, (left + right) / 2)
+      assert.equal(view.y, (top + bottom) / 2)
+      if (width === 2000 && owned.size <= 2) assert.ok(atDrawingScale(view.zoom + .001))
     }
   }
 })

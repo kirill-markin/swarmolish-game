@@ -1,7 +1,5 @@
 import { bombard } from '../content/bombard.ts'
-import { lastBlast } from '../content/battle-rules.ts'
 import { projection, type CombatEffect } from '../world.ts'
-import { arrowSize, arrowY } from './archer.ts'
 import type { pixels } from './pixels.ts'
 import { directions } from './troop.ts'
 
@@ -25,74 +23,6 @@ export function pulseTile(kind: CombatEffect['kind'], frame: number) {
 
 export function fireTile(dir: number, frame: number) {
   return { u: fireX + (frame % 2 * directions + dir) * fireArrow.size, v: Math.floor(frame / 2) * fireArrow.size }
-}
-
-function burningArrow({ ctx, canvas, oval, box, line }: Brush, dir: number, frame: number) {
-  const a = dir * Math.PI * 2 / directions
-  const dx = Math.cos(a), dy = Math.sin(a)
-  const x = 5 * dx, y = 5 * dy
-  const flicker = [1, -1, -2, 0][frame]
-  oval(x, y, 6, 6, '#ff762b55')
-  ctx.drawImage(canvas, dir * arrowSize, arrowY, arrowSize, arrowSize, -8, -8, arrowSize, arrowSize)
-  for (const side of [-1, 1]) {
-    const length = 8 + side * flicker
-    const tx = x - length * dx - side * 2 * dy
-    const ty = y - length * dy + side * 2 * dx - 2
-    line(x - 1, y - 1, tx - 1, ty - 1, '#fa4823', 3)
-    line(x, y, tx, ty, '#ffb421', 1)
-    box(tx - dx * 3, ty - dy * 3 + flicker, 1, 1, '#fff493')
-  }
-  oval(x, y, 4, 4, '#fa4823')
-  oval(x, y, 3, 3, '#ffc328')
-  oval(x, y, 2, 2, '#fffad0')
-}
-
-function explosion({ ctx, oval, line, box }: Brush, frame: number) {
-  const t = frame / (blast.frames - 1)
-  const radius = lastBlast.radius
-  const reach = radius * Math.min(1, (frame + 1) / 3)
-  ctx.globalAlpha = Math.min(1, 1.15 - t)
-  oval(0, 0, Math.round(reach), Math.round(reach * projection), '#ff812641')
-  for (let i = 0; i < 10; i++) {
-    const a = i * Math.PI / 5
-    const x = Math.cos(a), y = Math.sin(a) * projection
-    const spread = (6 + t * 13) * (i % 2 ? .7 : 1)
-    const lift = 5 + t * (10 + i % 3 * 4)
-    const r = Math.round((i % 2 ? 6 : 8) * Math.sin(Math.PI * (.2 + .75 * t)))
-    oval(x * spread, y * spread - lift, r, r, '#5e3d48')
-    oval(x * spread, y * spread - lift - 2, r - 1, r - 1, frame < 4 ? '#ff6621' : '#ba8071')
-  }
-  if (frame < 6) {
-    const r = [8, 14, 16, 13, 9, 5][frame]
-    oval(0, -6, r, r, '#f83b1c')
-    oval(0, -7, r - 2, r - 2, '#ffb619')
-    oval(0, -7, r - 4, r - 4, '#fff7b2')
-  }
-  for (let i = 0; i < 14; i++) {
-    const a = i * Math.PI / 7
-    const dx = Math.cos(a), dy = Math.sin(a) * projection
-    const x = reach * dx, y = reach * dy - (i % 3) * 24 * t * (1 - t)
-    const length = Math.max(0, 11 - frame * 2)
-    line(x - length * dx, y - length * dy, x, y, '#ff6a1e', 3)
-    box(x, y, 2, 2, '#fff899')
-  }
-}
-
-function protection({ box, line }: Brush, kind: 'shieldWall' | 'shields', frame: number) {
-  const y = -9 - frame
-  for (let i = 0; i < 12; i++) {
-    const w = i < 7 ? 6 : 12 - i
-    box(-w, y + i - 6, w * 2 + 1, 1, '#29263b')
-    if (i > 0) box(1 - w, y + i - 6, w * 2 - 1, 1, '#ffcc58')
-    if (i > 1 && w > 2) box(2 - w, y + i - 6, w * 2 - 3, 1, '#168cab')
-  }
-  if (kind === 'shieldWall') {
-    box(-1, y - 3, 2, 6, '#ffffff')
-    box(-3, y - 1, 6, 2, '#ffffff')
-  }
-  for (const s of [-1, 1]) {
-    line(s * (7 + frame), y, s * (8 + frame), y - 2, '#fff996', 2)
-  }
 }
 
 function summon({ box, oval }: Brush, frame: number) {
@@ -136,30 +66,14 @@ function paintSiteMarks({ box, oval, line }: Brush, row: number): void {
 
 export function paintAbilities(brush: Brush, top: number) {
   const { ctx } = brush
-  for (let frame = 0; frame < blast.frames; frame++) {
-    ctx.save()
-    ctx.translate((frame + .5) * blast.size, top + blast.feet)
-    explosion(brush, frame)
-    ctx.restore()
-  }
-  for (const kind of Object.keys(slots) as (keyof typeof slots)[]) {
+  for (const kind of ['reserves', 'sappers'] as const) {
     for (let frame = 0; frame < pulse.frames; frame++) {
       const { u, v } = pulseTile(kind, frame)
       ctx.save()
       ctx.translate(u + pulse.size / 2, top + v + pulse.feet)
       ctx.globalAlpha = Math.min(1, (pulse.frames - frame) / 3)
       if (kind === 'reserves') summon(brush, frame)
-      else if (kind === 'sappers') breach(brush, frame)
-      else protection(brush, kind, frame)
-      ctx.restore()
-    }
-  }
-  for (let frame = 0; frame < fireArrow.frames; frame++) {
-    for (let dir = 0; dir < directions; dir++) {
-      const { u, v } = fireTile(dir, frame)
-      ctx.save()
-      ctx.translate(u + fireArrow.size / 2, top + v + fireArrow.size / 2)
-      burningArrow(brush, dir, frame)
+      else breach(brush, frame)
       ctx.restore()
     }
   }

@@ -62,12 +62,7 @@ export function paintBombard(brush: Brush, u: number, v: number, damageX: number
   ctx.restore()
 }
 
-export function paintBombardEffects({ ctx, oval }: Brush) {
-
-  oval(shellX + 10, towerY + 10, 9, 9, '#ff6a2288')
-  oval(shellX + 10, towerY + 10, 6, 6, ink)
-  oval(shellX + 10, towerY + 10, 5, 5, '#ff5420')
-  oval(shellX + 9, towerY + 9, 3, 3, '#fff492')
+export function paintRange({ ctx }: Brush) {
   ctx.save()
   ctx.translate(reach.u + reach.size / 2, towerY + reach.size / 2)
   ctx.setLineDash([6, 6])

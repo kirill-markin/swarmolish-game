@@ -5,20 +5,6 @@ import { gateY, wallTile } from './rampart.ts'
 export const archerY = gateY + wallTile
 export const arrowY = archerY + troopFrames * tile
 export const arrowSize = 16
-export function paintArrows({ ctx, line, box }: ReturnType<typeof pixels>, directions: number) {
-  const ink = '#152035'
-  for (let d = 0; d < directions; d++) {
-    const angle = d * Math.PI * 2 / directions
-    const dx = Math.cos(angle), dy = Math.sin(angle)
-    ctx.save()
-    ctx.translate(d * arrowSize + 8, arrowY + 8)
-    line(-5 * dx - 1, -5 * dy - 1, 5 * dx - 1, 5 * dy - 1, ink, 3)
-    line(-5 * dx, -5 * dy, 5 * dx, 5 * dy, '#ffcb55', 1)
-    box(5 * dx - 1, 5 * dy - 1, 2, 2, '#fffce1')
-    box(-5 * dx - 1, -5 * dy - 1, 2, 2, '#4affec')
-    ctx.restore()
-  }
-}
 
 export function paintArchers({ ctx, line, box, oval }: ReturnType<typeof pixels>, directions: number, u: number, v: number, width: number, height: number, feet: number) {
   const ink = '#152035'

@@ -2,7 +2,7 @@ import { authoredSites, siteRecipes, type SiteRecipe } from '../content/building
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import { archerY, arrowSize, arrowY } from './archer.ts'
 import { deathFrames, guardDeath, infantryDeath } from './effects.ts'
-import { pixels } from './pixels.ts'
+import { pixels, scaledBrushes } from './pixels.ts'
 import { gateY } from './rampart.ts'
 import { castleY, directions } from './troop.ts'
 import { squash } from './vanish.ts'
@@ -34,40 +34,41 @@ export function siteShadow(recipe: SiteRecipe | 'keep', material: MaterialRecipe
   return tile(i % 8 * 162, archerY + Math.floor(i / 8) * 54, 162, 54, 60, 17)
 }
 
-export function paintShadows({ ctx }: ReturnType<typeof pixels>) {
+export function paintShadows({ ctx, scale }: ReturnType<typeof pixels>) {
   // Union opaque shapes before applying opacity so the projected volumes meet without seams.
-  const mask = pixels(shade.fallenGuard[0].width, shade.fallenGuard[0].height)
+  const mask = pixels(shade.fallenGuard[0].width * scale, shade.fallenGuard[0].height * scale)
+  mask.ctx.scale(scale, scale)
+  const brush = { ...mask, ...scaledBrushes(mask.ctx, scale) }
   function stamp(shape: Shadow, opacity: number, paint: (brush: ReturnType<typeof pixels>) => void) {
     mask.ctx.clearRect(0, 0, shape.width, shape.height)
     mask.ctx.save()
     mask.ctx.translate(shape.left, shape.top)
-    paint(mask)
+    paint(brush)
     mask.ctx.restore()
     ctx.save()
     ctx.globalAlpha = opacity
-    ctx.drawImage(mask.canvas, 0, 0, shape.width, shape.height, shape.u, shape.v, shape.width, shape.height)
+    ctx.drawImage(mask.canvas, 0, 0, shape.width * scale, shape.height * scale, shape.u, shape.v, shape.width, shape.height)
     ctx.restore()
   }
 
   for (const [i, [width, height, lift]] of squash.entries()) {
     stamp(shade.vanish[i], .4 * height / 32, ({ box }) => {
       const r = Math.round(5 * width / 32)
-      for (let h = 0; h <= 14 * height / 32; h++) {
-        const x = castX(lift + h), y = castY(lift + h)
+      for (let h = 0; h <= 14 * height / 32; h += 1 / scale) {
+        const x = castX((lift + h) * scale) / scale, y = castY((lift + h) * scale) / scale
         box(x - r, y - 1, 2 * r, 2, shadowInk)
         box(x - r / 2, y - 2, r, 4, shadowInk)
       }
     })
   }
-  stamp(shade.shell, .32, ({ box }) => {
-    box(-6, -1, 12, 3, shadowInk)
-    box(-4, -2, 9, 5, shadowInk)
-  })
+  stamp(shade.shell, .32, ({ oval }) => oval(0, 0, 6, 3, shadowInk))
   for (const [i, arrow] of shade.arrows.entries()) {
     const angle = 2 * Math.PI * i / shade.arrows.length
     const x = 5 * Math.cos(angle), y = 5 * Math.sin(angle)
     stamp(arrow, .28, ({ line }) => line(-x, -y, x, y, shadowInk, 2))
   }
+  // Only the native faction sheets contain the matching fallen bodies.
+  if (scale !== 1) return
   for (let i = 0; i < deathFrames; i++) {
     for (const [body, shape] of [[guardDeath, shade.fallenGuard[i]], [infantryDeath, shade.fallenTroop[i]]] as const) {
       stamp(shape, .4 * Math.min(1, (deathFrames - i) / 3), mask => {

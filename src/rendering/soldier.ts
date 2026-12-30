@@ -12,7 +12,6 @@ import { landscapeHeight, paintLandmarks } from './landscape.ts'
 import { pixels } from './pixels.ts'
 import { collapseFrames } from './keep.ts'
 import { paintOutpostEffects } from './outposts.ts'
-import { paintDamageEffects } from './damage.ts'
 import { abilityY, atlasWidth, damageY, landscapeY } from './sheet.ts'
 import { castleY, directions, troopFrames } from './troop.ts'
 
@@ -42,13 +41,12 @@ export const flame = { u: 144, v: castleY + 110, size: 24 }
 
 export function atlas(race: Race): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
-  const { canvas, box, line, oval } = brush
+  const { canvas, box, oval } = brush
   paintEffects(brush, race)
   paintArrows(brush, directions)
   paintAbilities(brush, abilityY)
   paintLandmarks(brush, landscapeY)
   paintBombardEffects(brush)
-  paintDamageEffects(brush, damageY)
   paintOutpostEffects(brush)
   paintShadows(brush)
   paintNumbers(brush)
@@ -63,19 +61,6 @@ export function atlas(race: Race): OffscreenCanvas {
     box(u + 2 + team, v, 1, 2, glint)
     box(u + 2 + team, v + 2, 1, 3, fill)
     box(u + 2 + team, v + 5, 1, 1, shade)
-  }
-
-  for (let frame = 0; frame < 4; frame++) {
-    const x = flame.u + frame * flame.size + 12
-    const y = flame.v + 16
-    for (const offset of [-6, 0, 6]) {
-      const height = (offset ? 7 : 12) + (frame * 3 + offset + 8) % 4
-      const tip = x + offset + (frame % 2 ? 2 : -2)
-      line(x + offset, y, tip, y - height, '#ec4124', 5)
-      line(x + offset, y, tip, y - height + 4, '#ffb522', 4)
-    }
-    oval(x, y, 7, 4, '#ffe342')
-    oval(x, y, 4, 3, '#fff5ae')
   }
 
   for (let age = 0; age < impact.frames; age++) {

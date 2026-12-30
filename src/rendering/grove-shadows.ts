@@ -1,3 +1,6 @@
+import { projection } from '../world-core.ts'
+import type { Ridge } from '../generation/world-scenery.ts'
+
 // Project each canopy once, keeping holes between branches. Each run is a
 // root-relative row, left edge, exclusive right edge and darkness.
 export function groveShadow(sheet: ImageData, origin: number, w: number, h: number, anchor: number) {
@@ -20,10 +23,57 @@ export function groveShadow(sheet: ImageData, origin: number, w: number, h: numb
   return runs
 }
 
-export function groveMask(image: ImageData, depth: Float32Array) {
+const castLength = .8
+
+// Allow for crags above the nominal summit and the visible front slope.
+export function shadowReach(ridge: Ridge) {
+  return castLength * (ridge.rise * 1.25 + ridge.depth * 1.05 * projection) + 2
+}
+
+export type TerrainShadows = ReturnType<typeof terrainShadows>
+
+export function terrainShadows(image: ImageData) {
   const { width, height, data } = image
-  const mask = new Uint8Array(width * height)
+  const depth = new Float32Array(width * height).fill(-Infinity)
+  let mask: Uint8Array | undefined
+  function projectRidge(ridge: Ridge, left: number, top: number, scale: number) {
+    const cx = (ridge.x - left) * scale, cy = (ridge.y * projection - top) * scale
+    const radius = ridge.radius * scale
+    // Round the ray and its tip before translating to the tile's pixel grid.
+    const origin = Math.floor(top * scale)
+    const base = (cy + origin) * 2
+    // x - 2y is constant along each light ray. Clip the source columns
+    // against the bottom left corner, including peaks outside the tile.
+    const pitch = 1 - ridge.lean / ridge.radius
+    const west = cx + (2 * (cy - height) - cx) / pitch
+    const margin = Math.min(Math.ceil(shadowReach(ridge) * scale), Math.max(0, -Math.floor(west)))
+    const first = Math.max(Math.ceil(cx - radius), -margin)
+    const last = Math.min(width, Math.ceil(cx + radius))
+    function axis(x: number) {
+      return base + (x - cx) * ridge.lean / ridge.radius
+    }
+    function cast(x: number, rise: number) {
+      const mid = axis(x)
+      const tip = Math.ceil((mid + rise * castLength) * projection) - origin
+      if (mid >= (height + origin) * 2 || tip <= 0) return
+      const next = x + 1 - Math.round(axis(x + 1)) + origin * 2
+      for (let ray = x - Math.round(mid) + origin * 2; ray < next; ray++) {
+        const start = Math.max(0, Math.ceil((Math.max(0, x) - ray) / 2))
+        const end = Math.min(height, Math.ceil((width - ray) / 2), tip)
+        if (start >= end) continue
+        mask ??= new Uint8Array(width * height)
+        for (let k = start * (width + 2) + ray, j = start; j < end; j++, k += width + 2)
+          mask[k] = Math.max(mask[k], 1)
+      }
+    }
+    return { first, last, cast }
+  }
+  function contact(k: number) {
+    mask ??= new Uint8Array(width * height)
+    mask[k] = 2
+  }
   function stamp(x: number, y: number, runs: number[], scale: number) {
+    mask ??= new Uint8Array(width * height)
     for (let p = 0; p < runs.length; p += 4) {
       const row = y + Math.round(runs[p] * scale)
       if (row < 0 || row >= height || scale < 1 && row === y + Math.round((runs[p] + 1) * scale)) continue
@@ -34,14 +84,18 @@ export function groveMask(image: ImageData, depth: Float32Array) {
       }
     }
   }
+  function darken(k: number, strength: number) {
+    const light = strength === 2 ? .54 : .75
+    data[k * 4] *= light
+    data[k * 4 + 1] *= light
+    data[k * 4 + 2] *= light + .12
+  }
   function apply() {
+    if (!mask) return
     for (let k = 0; k < mask.length; k++) {
       if (!mask[k] || depth[k] !== -Infinity) continue
-      const light = mask[k] === 2 ? .54 : .75
-      data[k * 4] *= light
-      data[k * 4 + 1] *= light
-      data[k * 4 + 2] *= light + .12
+      darken(k, mask[k])
     }
   }
-  return { stamp, apply }
+  return { depth, stamp, projectRidge, contact, darken, apply }
 }

@@ -1,3 +1,4 @@
+import { shadowReach, type TerrainShadows } from './grove-shadows.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { footDepth, type Ridge } from '../generation/world-scenery.ts'
 import { biomeId } from '../content/biomes.ts'
@@ -32,15 +33,42 @@ function assembly(ridge: Ridge) {
 }
 
 export function nearbyRidges(ridges: readonly Ridge[], x: number, y: number, half: number) {
-  return ridges.filter(r => Math.abs(x - r.x) <= half + r.radius &&
-    Math.abs(y - r.y * projection) <= half + r.rise + r.depth + Math.abs(r.lean) * projection)
+  return ridges.filter(r => {
+    const dx = x - r.x, dy = y - r.y * projection
+    const side = half + r.radius
+    if (dx < -side || Math.abs(dy) > half + r.rise + r.depth + Math.abs(r.lean) * projection) return false
+    return dx <= side || dx <= side + shadowReach(r) && dy + half >= -Math.abs(r.lean) * projection
+  })
+}
+
+const contours = new WeakMap<ImageData, { top: Uint16Array, bottom: Int16Array }>()
+
+function rockContours(sheet: ImageData) {
+  const cached = contours.get(sheet)
+  if (cached) return cached
+  const { width, height, data } = sheet
+  const rows = height / 4
+  const top = new Uint16Array(width * 4)
+  const bottom = new Int16Array(width * 4)
+  for (let k = 0; k < top.length; k++) {
+    const origin = Math.floor(k / width) * rows * width + k % width
+    let high = 0, low = rows - 1
+    while (high < rows && !data[(origin + high * width) * 4 + 3]) high++
+    while (low >= high && !data[(origin + low * width) * 4 + 3]) low--
+    top[k] = high
+    bottom[k] = high === rows ? -1 : low
+  }
+  const result = { top, bottom }
+  contours.set(sheet, result)
+  return result
 }
 
 // The atlas stores ten light levels. The same cut rock serves temperate, snowy and volcanic ridges.
-export function rockFaces(image: ImageData, sheet: ImageData, ridges: readonly Ridge[], left: number, top: number, scale: number) {
+export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageData, ridges: readonly Ridge[],
+  left: number, top: number, scale: number) {
   const { width, height, data } = image
-  const depth = new Float32Array(width * height).fill(-Infinity)
-  const shade = new Uint8Array(width * height)
+  const { depth } = shade
+  const contour = rockContours(sheet)
   const rows = sheet.height / 4
   const stride = sheet.width, pixels = sheet.data
   const target = new Uint32Array(data.buffer, data.byteOffset, width * height)
@@ -50,16 +78,15 @@ export function rockFaces(image: ImageData, sheet: ImageData, ridges: readonly R
     const stone = biome === biomeId.inferno ? basalt : granite
     const frost = stone === granite && rise > 435 && seed % 4 === 0
     const parts = assembly(ridge)
-    const start = Math.max(0, Math.ceil((x - radius - left) * scale))
-    const end = Math.min(width, Math.ceil((x + radius - left) * scale))
-    for (let i = start; i < end; i++) {
+    const { first, last, cast } = shade.projectRidge(ridge, left, top, scale)
+    for (let i = first; i < last; i++) {
       const px = left + i / scale, offset = px - x, u = offset / radius
-      const foot = Math.fround(base + (lean * u + footDepth(ridge, u)) * projection)
-      const hash = mix(seed ^ Math.floor(px / 1.5))
+      // Off-tile columns need only the relative silhouette height.
+      const foot = i < 0 ? top : Math.fround(base + (lean * u + footDepth(ridge, u)) * projection)
       const longitude = Math.imul(Math.floor(px * 2), 73856093)
       const edge = Math.min(1, (1 - Math.abs(u)) * 6)
       const bottom = Math.round((foot - top) * scale)
-      let rim = -Infinity
+      let rim = -Infinity, crest = Infinity
       for (const part of parts) {
         const a = (offset - part.x) / part.width
         if (a < 0 || a >= 1) continue
@@ -67,13 +94,16 @@ export function rockFaces(image: ImageData, sheet: ImageData, ridges: readonly R
         const span = Math.max(1, Math.round(part.height * scale * edge))
         const b = bottom - Math.round(part.setback * ridge.depth * scale)
         const row = part.frame * rows
-        let low = rows - 1
-        while (low >= 0 && !pixels[((row + low) * stride + col) * 4 + 3]) low--
+        const index = part.frame * stride + col
+        const low = contour.bottom[index]
         if (low < 0) continue
+        const peak = b - span + Math.floor(contour.top[index] * span / rows)
+        crest = Math.min(crest, peak)
+        if (i < 0) continue
         const floor = b - Math.ceil((rows - low - 1) * span / rows)
         rim = Math.max(rim, floor - 1)
-        const first = Math.max(0, b - span), last = Math.min(height, b)
-        for (let j = first; j < last; j++) {
+        const end = Math.min(height, floor)
+        for (let j = Math.max(0, peak); j < end; j++) {
           const v = (b - 1 - j) / span
           const at = ((row + rows - 1 - Math.floor(v * rows)) * stride + col) * 4
           if (!pixels[at + 3]) continue
@@ -87,14 +117,16 @@ export function rockFaces(image: ImageData, sheet: ImageData, ridges: readonly R
           depth[k] = foot
         }
       }
+      if (crest < bottom) cast(i, bottom - crest)
       if (!Number.isFinite(rim) || rim >= height) continue
-      const extent = Math.round((2 + rise * .092 * (1 - u * u) * (1 + .6 * u)) * scale)
+      const hash = mix(seed ^ Math.floor(px / 1.5))
+      const extent = Math.ceil(7 * scale)
       const pebble = mix(seed ^ Math.floor(px / 3))
       const contact = scale * (.6 + (hash & 7) * .14)
       for (let j = Math.max(0, rim + 1); j < Math.min(height, rim + extent); j++) {
         const k = j * width + i
         const gap = j - rim
-        shade[k] = Math.max(shade[k], gap <= contact ? 3 : 1)
+        if (gap <= contact) shade.contact(k)
         if (depth[k] !== -Infinity) continue
         if (gap <= contact && (hash & 12) === 4) target[k] = stone[5 + (hash >>> 5 & 1)]
         if (pebble % 3) continue
@@ -103,12 +135,4 @@ export function rockFaces(image: ImageData, sheet: ImageData, ridges: readonly R
       }
     }
   }
-  for (let i = 0; i < shade.length; i++) {
-    if (!shade[i] || depth[i] !== -Infinity) continue
-    const factor = shade[i] === 3 ? .55 : .76
-    data[i * 4] *= factor
-    data[i * 4 + 1] *= factor
-    data[i * 4 + 2] *= factor + .09
-  }
-  return depth
 }

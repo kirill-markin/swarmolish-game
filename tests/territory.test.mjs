@@ -12,11 +12,13 @@ test('the map joins neighboring captures and outlines distant holdings separatel
     { id: 3, x: 0, y: 6400 },
   ]
   const owned = new Set()
-  assert.equal(territoryPath(sites, owned), '')
+  assert.deepEqual(territoryPath(sites, owned), { path: '', bounds: undefined })
   for (const id of [0, 1, 3]) owned.add(id)
-  const border = territoryPath(sites, owned)
-  assert.deepEqual(border.match(/[MZ]/g), ['M', 'Z', 'M', 'Z'])
-  const path = new Path2D(border)
+  const territory = territoryPath(sites, owned)
+  assert.deepEqual(territory.path.match(/[MZ]/g), ['M', 'Z', 'M', 'Z'])
+  const path = new Path2D(territory.path)
+  const [left, top, right, bottom] = path.getBounds()
+  assert.deepEqual(territory.bounds, { left, top, right, bottom })
   const ctx = new Canvas(1, 1).getContext('2d')
   for (const { id, x, y } of sites) {
     assert.equal(ctx.isPointInPath(path, x, y * projection, 'evenodd'), owned.has(id))

@@ -8,11 +8,12 @@ import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import { settlement } from './generation/settlement-size.ts'
 import { worldGrid } from './generation/world-grid.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, capitalView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasBounds, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { marker } from './rendering/atlas-settlements.ts'
+import { pendingTerritoryBounds } from './rendering/territory.ts'
 import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
 import { projection, type Level, type View } from './world.ts'
@@ -311,7 +312,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
   let confined = false
   let zoomLimited = false
-  const worldLimits = () => ({ min: overview().zoom, max: Math.min(maxAtlasZoom, Math.max(10, innerWidth / 200)), bounds })
+  let kingdomBounds: AtlasBounds | undefined
+  const worldLimits = () => ({
+    min: kingdomBounds ? Math.min(overview().zoom, homeView(kingdomBounds, innerWidth, innerHeight).zoom) : overview().zoom,
+    max: Math.min(maxAtlasZoom, Math.max(10, innerWidth / 200)), bounds,
+  })
   function limits(): CameraLimits {
     const world = worldLimits()
     if (!zoomLimited) return world
@@ -319,16 +324,23 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     return confined ? opening : { ...world, min: opening.min }
   }
   function returnHome() {
-    camera.fly(zoomLimited ? limits().start ?? focus(last)
-      : homeView(owned, capital, world?.bounds ?? getLevel, innerWidth, innerHeight))
+    if (zoomLimited) return camera.fly(limits().start ?? focus(last))
+    camera.fly(kingdomBounds ? homeView(kingdomBounds, innerWidth, innerHeight)
+      : capitalView(capital, world?.bounds(capital) ?? getLevel(), innerWidth, innerHeight))
   }
   const camera = bindAtlas(surface, draw, returnHome, stop, limits, onInput)
   let outlined = 0
   function territory(site: Location) {
     last = site
-    if (world && owned.size !== outlined) {
-      outlined = owned.size
-      void world.border([...owned.keys()]).then(path => perimeter.setAttribute('d', path)).catch(report)
+    const count = owned.size
+    if (count !== outlined) kingdomBounds = pendingTerritoryBounds(owned.values())
+    if (world && count !== outlined) {
+      outlined = count
+      void world.border([...owned.keys()]).then(({ path, bounds }) => {
+        if (count !== owned.size) return
+        kingdomBounds = bounds
+        perimeter.setAttribute('d', path)
+      }).catch(report)
     }
     targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
     settlements.replaceChildren()

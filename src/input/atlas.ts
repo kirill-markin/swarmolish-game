@@ -1,4 +1,3 @@
-import type { Location } from '../generation/campaign-base.ts'
 import { atlasTileLevel, battleBlock, districtStep } from '../rendering/atlas-tiles.ts'
 import { levelViewport, projection, pursuitRadius, type Level, type Point, type View } from '../world.ts'
 import { bindHomeHint } from './home-hint.ts'
@@ -92,19 +91,19 @@ function projectedBounds(site: Point, level: Pick<Level, 'width' | 'height'>): A
   }
 }
 
-export function homeView(owned: ReadonlyMap<number, Location>, capital: Location,
-  size: (site: Location) => Pick<Level, 'width' | 'height'>, width: number, height: number): AtlasView {
-  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
-  for (const site of owned.size ? owned.values() : [capital]) {
-    const bounds = projectedBounds(site, size(site))
-    left = Math.min(left, bounds.left)
-    right = Math.max(right, bounds.right)
-    top = Math.min(top, bounds.top)
-    bottom = Math.max(bottom, bounds.bottom)
-  }
-  return fitAtlas({ left, right, top, bottom }, {
+export function capitalView(capital: Point, size: Pick<Level, 'width' | 'height'>, width: number, height: number): AtlasView {
+  return fitAtlas(projectedBounds(capital, size), {
     left: -width * .35, right: width * .35, top: -height * .35, bottom: height * .35,
   }, .7)
+}
+
+const closestIconZoom = .223
+
+export function homeView(territory: AtlasBounds, width: number, height: number): AtlasView {
+  // Keep the dashes clear of the header and map controls on small screens.
+  const halfSpan = (size: number) => Math.min(size * .35, Math.max(size * .25, size / 2 - 70))
+  const x = halfSpan(width), y = halfSpan(height)
+  return fitAtlas(territory, { left: -x, right: x, top: -y, bottom: y }, closestIconZoom)
 }
 
 export function openingLimits(site: Point, level: Level, width: number, height: number, max: number) {

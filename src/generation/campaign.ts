@@ -1,5 +1,6 @@
 import type { CampaignProgress } from '../campaign-codec.ts'
 import { LoadError } from '../lazy.ts'
+import type { Territory } from '../rendering/territory.ts'
 import type { Level, Point } from '../world.ts'
 import { identity, worldLayout, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
@@ -59,7 +60,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const ready = deferred<Plan>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
-  const borders = new Map<number, ReturnType<typeof deferred<string>>>()
+  const borders = new Map<number, ReturnType<typeof deferred<Territory>>>()
   let sequence = 0
   let failure: LoadError | undefined
   worker.onerror = event => {
@@ -96,9 +97,9 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }
     | { id: number, difficulty: number }
-    | { approach: number, ground: BattleGround } | { border: number, path: string }>) => {
+    | { approach: number, ground: BattleGround } | { border: number, territory: Territory }>) => {
     if ('border' in data) {
-      borders.get(data.border)!.resolve(data.path)
+      borders.get(data.border)!.resolve(data.territory)
       borders.delete(data.border)
       return
     }
@@ -151,7 +152,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   async function border(owned: number[]) {
     if (failure) throw failure
     const border = ++sequence
-    const response = deferred<string>()
+    const response = deferred<Territory>()
     borders.set(border, response)
     worker.postMessage({ border, owned })
     return response.promise

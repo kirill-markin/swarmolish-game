@@ -39,11 +39,27 @@ import { createStrays } from '../src/rendering/strays.ts'
 import { direction, directions } from '../src/rendering/troop.ts'
 import { nextActivity } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
-import { healthBarTicks, isVictory, levelViewport, projection, recruitDoor, stepMs, stride, troopSpacing } from '../src/world.ts'
+import { healthBarTicks, isVictory, levelViewport, projection, recruitDoor, stepMs, stride, summonTicks, troopSpacing } from '../src/world.ts'
 
 function hutBattle() {
   return { ...firstBattle(42, 4), buildings: generateLevel(42, 1).buildings, guards: [] }
 }
+
+test('only fresh brush summons sparkle while troops move from the first tick', () => {
+  const battle = createHorde({ ...hutBattle(), playerRace: 'demons' }, 1)
+  battle.spawn({ x: 100, y: 0 })
+  assert.ok(battle.arrive(180, 0, { slot: unit.worker, flying: false }))
+  const placed = battle.snapshot()
+  const id = placed.troopIds[0]
+  assert.deepEqual(placed.summonedAt, new Map([[id, placed.tick]]))
+  battle.advance()
+  assert.ok(battle.snapshot().data[0] < 100)
+  battle.spawn({ x: 100, y: 0 })
+  for (let tick = 1; tick < summonTicks - 1; tick++) battle.advance()
+  assert.equal(battle.snapshot().summonedAt.get(id), placed.tick)
+  battle.advance()
+  assert.equal(battle.snapshot().summonedAt, undefined)
+})
 
 test('a brush stroke replaces other troops but skips a whole placement if one ally matches', () => {
   const battle = createHorde({ ...hutBattle(), playerRace: 'demons' }, 1)

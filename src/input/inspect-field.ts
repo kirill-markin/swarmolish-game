@@ -4,6 +4,7 @@ import type { createScene } from '../rendering/scene.ts'
 import { wallDepthLimit } from '../rendering/rampart.ts'
 import { ridgeX } from '../rendering/landscape-layout.ts'
 import { landscapeY } from '../rendering/sheet.ts'
+import { teamCount, unitTransforms } from '../rendering/unit-effects.ts'
 import { unitPageWidth } from '../rendering/unit-sheet.ts'
 
 export type FieldSubject =
@@ -24,7 +25,13 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
   y = (Math.floor(y * density) + .5) / density
 
   function covers(buffer: Float32Array, offset: number, layer?: DistrictFrame): boolean {
-    const dx = x - buffer[offset], dy = y - buffer[offset + 1]
+    let dx = x - buffer[offset], dy = y - buffer[offset + 1]
+    const style = buffer[offset + 7]
+    if (style >= teamCount) {
+      const [width, height] = unitTransforms[Math.floor((style + 1) / teamCount)]
+      dx /= width
+      dy /= height
+    }
     if (dx < 0 || dy < 0 || dx >= buffer[offset + 4] || dy >= buffer[offset + 5]) return false
     if (!layer) return true
     const source = buffer[offset + 2], row = buffer[offset + 3]

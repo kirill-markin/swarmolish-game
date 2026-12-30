@@ -10,7 +10,7 @@ import type { BattleUnit, Faction } from '../content/creatures.ts'
 import type { Attack, Power, UnitSlot } from '../content/units.ts'
 import { actionFrame, boundFlightBowStep, choosePower, createPowers, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle, type Shot } from './powers.ts'
 import {
-  advanceRun, crossingTicks, damageTicks, healthBarTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, radius, stepMs, stride, troopSpacing, unitElevation, vanishTicks,
+  advanceRun, crossingTicks, damageTicks, healthBarTicks, deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, eraserRadius, isVictory, maxDeaths, passingPosition, powerImpactTicks, radius, stepMs, stride, summonTicks, troopSpacing, unitElevation, vanishTicks,
 } from '../world-core.ts'
 import type { Arrow, CombatEffect, Damage, Deflection, Erasure, GameSnapshot, GuardSnapshot, Heal, Impact, Impacts, InspectedTroop, Point, PowerImpact, Repair, View } from '../world.ts'
 import { moatObstruction, obstruction } from '../terrain.ts'
@@ -136,6 +136,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     i => unitElevation(specAt(i).movement, airborne.has(i)), (site, tick) => tactics?.reprisal(site, tick) ?? false)
   const perimeters = sizes.map(size => createPerimeter(size + radius + legacyInfantry.trigger))
   const erasures: Erasure[] = []
+  const summonedAt = new Map<number, number>()
   const effects: CombatEffect[] = []
   const conditions = createConditions()
   let cueTick = -1, cues = 0
@@ -222,6 +223,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         registerBody(replacement.body.radius)
       }
       erasures.length = deathLength = 0
+      summonedAt.clear()
     }
     level = { ...next, width: level.width, height: level.height, terrain: level.terrain,
       guards: level.guards, unitSpecs: { ...next.unitSpecs, settlement: settlementSpecs } }
@@ -455,7 +457,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (sample.automatic || overlaps.some(i => units[i + 5] === selected)) return
       vanishAll(overlaps)
     }
-    enlist(selected, x, y)
+    const i = enlist(selected, x, y)
+    summonedAt.set(troopIds[i / stride], tick)
     record('summoned', spec.name)
     if (summons) addCount(summons.changes, 'army', 1)
     if (sample.automatic === 'reserve') effects.push({ kind: 'reserves', x, y, tick })
@@ -697,6 +700,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     rosterRevision++
     const index = i / stride
     idlePosts.delete(troopIds[index])
+    summonedAt.delete(troopIds[index])
     const last = --count * stride
     grid.compact(units, i, last)
     hurtUntil.delete(i)
@@ -1425,6 +1429,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     tick++
     // Bound the backlog if the main thread stops returning snapshot buffers.
     if (impacts && tick - impactStart >= effectTicks) impacts = undefined
+    for (const [id, start] of summonedAt) {
+      if (tick - start < summonTicks) break
+      summonedAt.delete(id)
+    }
     let faded = 0
     while (faded < erasures.length && tick - erasures[faded].tick >= vanishTicks) faded++
     if (faded) erasures.splice(0, faded)
@@ -1812,6 +1820,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     return {
       ...(wounded.length && { wounded }),
+      ...(summonedAt.size && { summonedAt: new Map(summonedAt) }),
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
       castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },

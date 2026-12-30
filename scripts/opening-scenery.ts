@@ -5,6 +5,7 @@ import { digitSheet } from '../src/rendering/numbers.ts'
 import { shade } from '../src/rendering/shadows.ts'
 import { atlasWidth, landscapeY } from '../src/rendering/sheet.ts'
 import { impact } from '../src/rendering/soldier.ts'
+import { materialize, summon } from '../src/rendering/summon.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
 
@@ -32,6 +33,7 @@ export function openingScenery(source: OffscreenCanvas, biome: Biome): Offscreen
   const regions: readonly Region[] = [
     strip(impact.u, impact.v, impact.size, impact.frames),
     { u: atlasWidth - directions * tile, v: vanishRow(0), width: directions * tile, height: vanishFrames * tile },
+    { ...summon, width: materialize.length * summon.size, height: 2 * summon.size },
     digitSheet,
     ...shade.vanish, ...shade.fallenTroop,
     obstacleStrip(biome),

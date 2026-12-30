@@ -4,6 +4,7 @@ import { powerImpactTicks } from '../world.ts'
 import { paintNumbers, unitBar } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
 import { paintRange } from './bombard.ts'
+import { paintSummon } from './summon.ts'
 import { paintVanish } from './vanish.ts'
 import { paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
@@ -63,6 +64,7 @@ export function atlas(race: Race): OffscreenCanvas {
 
   paintFlashes(brush)
   paintVanish(brush, directions, atlasWidth)
+  paintSummon(brush)
   return canvas
 }
 

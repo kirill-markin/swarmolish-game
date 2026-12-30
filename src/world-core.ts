@@ -47,6 +47,7 @@ export const deathPoseStride = 2
 export const maxDeaths = 128
 export const deathTicks = 18
 export const vanishTicks = 18
+export const summonTicks = 9
 export const effectTicks = 12
 export const damageTicks = 20
 export const healthBarTicks = Math.round(2500 / stepMs)

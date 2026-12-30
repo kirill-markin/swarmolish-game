@@ -8,6 +8,7 @@ import { pixels, scaledBrushes } from '../src/rendering/pixels.ts'
 import { paintShadows, shade } from '../src/rendering/shadows.ts'
 import { abilityY, arrival, atlasWidth } from '../src/rendering/sheet.ts'
 import { impact, paintFlashes } from '../src/rendering/soldier.ts'
+import { materialize, paintSummon, summon } from '../src/rendering/summon.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
 import { closeScale as scale, unitFrames, unitViews } from '../src/rendering/unit-sheet.ts'
 import { paintVanish, vanishFrames, vanishRow } from '../src/rendering/vanish.ts'
@@ -86,6 +87,9 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
     tiles: Array.from({ length: vanishFrames }, (_, frame) =>
       row(atlasWidth - directions * tile, vanishRow(frame), tile, directions)).flat(),
     paint: brush => paintVanish(brush, directions, atlasWidth),
+  }, {
+    tiles: [summon.v, summon.v + summon.size].flatMap(v => row(summon.u, v, summon.size, materialize.length)),
+    paint: paintSummon,
   }])
   await writeFile(new URL('shared-architecture.json', output), JSON.stringify(layout))
 }

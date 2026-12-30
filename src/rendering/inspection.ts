@@ -1,6 +1,7 @@
 import { mix } from '../generation/campaign-base.ts'
 import type { Ridge } from '../generation/world-scenery.ts'
 import { worldTileApron } from './atlas-tiles.ts'
+import { groveMask, groveShadow } from './grove-shadows.ts'
 import { rockFaces } from './rock-sprites.ts'
 import type { Tree } from './world-understory.ts'
 import type { Grain } from './contour.ts'
@@ -12,6 +13,8 @@ export function groveKey(tree: Tree, scale: number) {
   const species = tree.inferno ? 'basalt' : tree.pine ? 'pine' : 'oak'
   return species + '-' + tree.growth + '-' + scale
 }
+
+const projections = new WeakMap<ImageData, Map<number, number[]>>()
 
 export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, left: number, top: number, scale: number) {
   const { width, height } = canvas
@@ -26,6 +29,11 @@ export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, lef
     : new Float32Array(width * height).fill(-Infinity)
   const rgba = image.data
   const data = new Uint32Array(rgba.buffer, rgba.byteOffset, width * height)
+  if (!trees.length) {
+    ctx.putImageData(image, 0, 0)
+    return depth
+  }
+  const shade = groveMask(image, depth)
   const frames = trees.sort((a, b) => a.y - b.y).map(tree => {
     const sheet = pages.get(groveKey(tree, scale))!
     const { data: pixels, width: stride } = sheet
@@ -36,36 +44,14 @@ export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, lef
     const x = Math.round((tree.x - left) * scale), y = Math.round((tree.y - top) * scale)
     const index = tree.growth ? tree.variant % 3 : tree.variant
     const origin = index % columns * w + Math.floor(index / columns) * h * stride
+    let shadows = projections.get(sheet)
+    if (!shadows) projections.set(sheet, shadows = new Map())
+    let runs = shadows.get(origin)
+    if (!runs) shadows.set(origin, runs = groveShadow(sheet, origin, w, h, anchor))
+    shade.stamp(x, y, runs, 1)
     return { tree, source, pixels, stride, origin, x, y, w, h, anchor }
   })
-  // Inverse projection of the canopy onto the ground. Overlapping crowns cast one shadow.
-  if (!frames.length) {
-    ctx.putImageData(image, 0, 0)
-    return depth
-  }
-  const shade = new Uint8Array(width * height)
-  for (const { tree, stride, pixels, origin, x, y, w, h, anchor } of frames) {
-    const r = (tree.pine ? 3 : 4) * scale * (1 + tree.growth * .4)
-    for (let v = Math.max(-y, -Math.ceil(w * .09)); v < Math.min(height - y, Math.ceil(h * .31)); v++) {
-      for (let u = Math.max(-x, -Math.ceil(w * .44)); u < Math.min(width - x, Math.ceil(w * .42 + h * .38)); u++) {
-        const k = (y + v) * width + x + u
-        if (depth[k] !== -Infinity) continue
-        if (u * u + 4 * v * v <= r * r) shade[k] = 2
-        if (shade[k]) continue
-        const i = Math.floor(.96 * u - 1.52 * v + w / 2)
-        const j = Math.floor(-.56 * u - 3.28 * v + anchor)
-        if (i >= 0 && i < w && j >= 0 && j < h && pixels[(origin + j * stride + i) * 4 + 3] >= 128)
-          shade[k] = 1
-      }
-    }
-  }
-  for (let k = 0; k < shade.length; k++) {
-    if (!shade[k]) continue
-    const light = shade[k] === 2 ? .54 : .75
-    rgba[k * 4] *= light
-    rgba[k * 4 + 1] *= light
-    rgba[k * 4 + 2] *= light + .12
-  }
+  shade.apply()
   for (const { tree, source, pixels, stride, origin, x, y, w, h, anchor } of frames) {
     const l = x - w / 2, t = y - anchor
     for (let j = Math.max(0, -t); j < Math.min(h, height - t); j++) {

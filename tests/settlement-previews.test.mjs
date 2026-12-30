@@ -76,3 +76,28 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   assert.equal(pixel(together, 146, 57)[3], 0)
   assert.ok(pixel(together, 147, 57)[3])
 })
+
+test('captured buildings have native detail inside a world pixel on both close sheets', async () => {
+  for (const race of ['humans', 'demons']) {
+    const level = { race, buildings: [{ x: 0, y: 0, maxHp: 32, material: 'stone' }],
+      towers: [{ x: 160, y: 0, maxHp: 32, kind: 'house', material: 'wood' }] }
+    const layout = JSON.parse(await readFile(new URL('../src/generated/' + race + '-architecture.json', import.meta.url)))
+    for (const { u, v } of settlementSprites(level, 'captured')) {
+      const [name, frames] = Object.entries(layout).find(([, cells]) =>
+        cells.some((x, i) => i % 8 === 0 && x === u && cells[i + 1] === v))
+      const at = frames.findIndex((x, i) => i % 8 === 0 && x === u && frames[i + 1] === v)
+      const [x, y, left, top, right, bottom] = frames.slice(at + 2, at + 8)
+      const sheet = await loadImage(await readFile(new URL('../src/generated/' + race + '-' + name + '-architecture.webp', import.meta.url)))
+      const w = right - left, h = bottom - top
+      const ctx = new Canvas(w, h).getContext('2d')
+      ctx.drawImage(sheet, x, y, w, h, 0, 0, w, h)
+      const { data } = ctx.getImageData(0, 0, w, h)
+      let fineEdges = 0
+      for (let j = 0; j < h; j++) for (let i = 1; i < w; i++) {
+        const k = (j * w + i) * 4
+        if ((left + i) % 4 && data[k + 3] === 255 && data[k - 1] === 255 && data[k] !== data[k - 4]) fineEdges++
+      }
+      assert.ok(fineEdges > w, race + ' ' + name + ' rubble only has coarse edges')
+    }
+  }
+})

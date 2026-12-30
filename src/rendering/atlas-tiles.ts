@@ -24,6 +24,10 @@ export function battleDensity({ w, h }: View, target: number) {
   return Math.floor(scale * battleBlock) / battleBlock
 }
 
+export function actorDensity(view: View, terrainDensity: number, zoom: number) {
+  return battleDensity(view, zoom >= inspectionZoom ? Math.max(2, terrainDensity) : terrainDensity)
+}
+
 export function atlasTileLevel(zoom: number) {
   if (zoom >= inspectionZoom) return zoom >= 5 ? -2 : -1
   // Keep near-native tiles for buildings, spend fewer pixels on wide views.

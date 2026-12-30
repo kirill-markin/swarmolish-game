@@ -21,7 +21,7 @@ import { armyPicker, bindHotbar, eraserIcon } from './input/hotbar.ts'
 import { capitalSite, worldLayout, type Location } from './generation/campaign-base.ts'
 import { firstBattle, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
-import { bindBrush, brushAction, type BrushCommand, type BrushPreview } from './input/brush.ts'
+import { bindBrush, brushAction, type BrushCommand, type BrushPreview, type SiteInspection } from './input/brush.ts'
 import { bindBattleAudio } from './battle-audio.ts'
 import { groundCenter, obstacleRow } from './rendering/landscape-layout.ts'
 import { holdGround } from './rendering/grounds.ts'
@@ -306,6 +306,7 @@ let battleUi: Awaited<ReturnType<typeof laterBattleUi>> | undefined
 let received = 0
 let drawn = false
 let handbookRequest = 0
+let handbookSite: SiteInspection | undefined
 let answerHandbook: ((snapshot: GameSnapshot) => void) | undefined
 let playing = true
 let nearby: Location | undefined = site
@@ -547,6 +548,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   if (!current || battleUnavailable()) return
   const battle = sessionId
   const request = ++handbookRequest
+  handbookSite = subject.kind === 'site' ? { district, site: subject.index } : undefined
   handbookEntry.replaceChildren()
   handbookStatus.textContent = 'Loading entry…'
   const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
@@ -1258,10 +1260,12 @@ function render(time: number) {
     const alpha = frameAlpha(time)
     const country = troops?.length ? { origin: site, race: army.playerRace, troops } : undefined
     const snapshot = current
+    const inspection = handbook.open ? handbookSite : hoveredDefense()
     scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {
       district: site.id, idleSince, outer: map?.approachColumns, density: map?.density, atlasTerrain: map?.atlasTerrain,
+      hoveredSite: inspection?.district === undefined || inspection.district === site.id ? inspection?.site : undefined,
       screen: campaign.hidden ? undefined : screenView, country,
-      neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince),
+      neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince, inspection),
     })
     if (!drawn) {
       drawn = true

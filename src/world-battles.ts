@@ -1,4 +1,5 @@
 import type { Kingdom, Location } from './generation/campaign.ts'
+import type { SiteInspection } from './input/brush.ts'
 import type { createStrays } from './rendering/strays.ts'
 import type { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits, type UnitSheet } from './rendering/sheets.ts'
@@ -357,7 +358,8 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     }
   }
 
-  function draw(origin: Location, view: View, old: GameSnapshot | undefined, now: GameSnapshot, alpha: number, time: number, idle?: number) {
+  function draw(origin: Location, view: View, old: GameSnapshot | undefined, now: GameSnapshot, alpha: number, time: number,
+    idle?: number, inspection?: SiteInspection) {
     for (const id of layers.keys()) if (!now.neighbors?.some(d => d.id === id)) layers.delete(id)
     for (const { id, frame } of now.neighbors ?? []) {
       const district = districts.get(id)
@@ -367,7 +369,8 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
       if (!layer) layers.set(id, layer = scene.district())
       const offset = { ...view, cx: view.cx + site.x - origin.x,
         cy: view.cy + (site.y - origin.y) * projection }
-      layer.overlay(id, level, offset, scenery, districtFrame(old, id) ?? frame, frame, alpha, time, idle)
+      layer.overlay(id, level, offset, scenery, districtFrame(old, id) ?? frame, frame, alpha, time, idle,
+        inspection?.district === id ? inspection.site : undefined)
     }
   }
 

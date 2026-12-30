@@ -5,8 +5,7 @@ import type { Race } from '../content/races.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones } from './damage.ts'
 import { gold, ink, light, type Brush } from './masonry.ts'
 import {
-  arrival, badges, badgeSize, badgeTile, meterTile, siteDamageX,
-  type Badge, type OutpostRecipe,
+  arrival, meterTile, siteDamageX, type OutpostRecipe,
 } from './sheet.ts'
 
 const rubble: Record<OutpostRecipe, readonly string[]> = {
@@ -28,65 +27,6 @@ const rubble: Record<OutpostRecipe, readonly string[]> = {
 export const chimneys: Record<Race, Partial<Record<SiteRecipe, readonly (readonly [number, number])[]>>> = {
   humans: { hut: [[5, -56]], house: [[13, -52]], manor: [[25, -73]] },
   demons: { hut: [[1, -56]], house: [[17, -52]] },
-}
-
-const palette: Record<Badge, readonly [string, string, string]> = {
-  barracks: ['#ff7842', '#dc3435', '#892338'],
-  hospital: ['#8ff0b0', '#1cab83', '#12615f'],
-  workshop: ['#ffcf8c', '#c98445', '#7c4630'],
-  arsenal: ['#ce9bff', '#824cc8', '#4b317f'],
-  watchtower: ['#8fd0ff', '#4f7fc4', '#2e4a86'],
-  house: ['#ffe58a', '#d99b41', '#8a5537'],
-}
-
-function emblem({ box, line, oval }: Brush, kind: Badge) {
-  const [shine, color, shade] = palette[kind]
-  oval(0, 0, 9, 9, ink)
-  oval(0, 0, 7, 7, shade)
-  oval(-1, -1, 6, 6, color)
-  if (kind === 'barracks') {
-    box(-2, -8, 8, 4, '#fa4639')
-    box(-1, -8, 6, 1, gold)
-    oval(0, 0, 6, 5, ink)
-    oval(0, 0, 5, 4, '#bbb8b1')
-    box(-4, 0, 9, 6, ink)
-    box(-5, 1, 2, 4, '#eab675')
-    box(4, 1, 2, 4, '#eab675')
-    box(-6, -2, 13, 2, light)
-    box(-1, -5, 3, 10, gold)
-  } else if (kind === 'hospital') {
-    box(-3, -7, 7, 15, '#074843')
-    box(-7, -3, 15, 7, '#074843')
-    box(-2, -6, 5, 13, shine)
-    box(-6, -2, 13, 5, shine)
-    box(-2, -6, 4, 11, '#efffce')
-    box(-6, -2, 12, 3, '#efffce')
-  } else if (kind === 'workshop') {
-    line(4, 5, -2, -2, ink, 4)
-    line(4, 5, -2, -2, '#fff0bd', 2)
-    box(-7, -7, 10, 7, ink)
-    box(-6, -6, 8, 5, '#a9b0c3')
-    box(-6, -6, 8, 2, '#f3f7fb')
-  } else if (kind === 'arsenal') {
-    for (const y of [-6, 0]) {
-      for (const side of [-1, 1]) {
-        line(-1, y + 1, side * 5 - 1, y + 4, ink, 3)
-        line(-1, y, side * 5 - 1, y + 3, gold, 3)
-        line(0, y, side * 5, y + 3, light, 1)
-      }
-    }
-  } else if (kind === 'watchtower') {
-    line(-5, 5, 4, -4, ink, 4)
-    line(-5, 5, 4, -4, '#fff0bd', 2)
-    box(1, -7, 6, 6, ink)
-    box(2, -6, 4, 4, '#f3f7fb')
-    box(-7, 3, 5, 5, '#d93a3c')
-  } else {
-    for (let i = 0; i < 6; i++) box(-i - 1, i - 7, 2 * i + 3, 1, i < 5 ? '#e4483c' : ink)
-    box(-5, -1, 11, 8, ink)
-    box(-4, -1, 9, 7, '#ffe9bd')
-    box(-1, 1, 3, 5, '#7c4630')
-  }
 }
 
 // Knock out part of the roofline, following the silhouette of the building.
@@ -137,13 +77,6 @@ export function paintOutpost(brush: Brush, race: Race, kind: OutpostRecipe, mate
 
 export function paintOutpostEffects(brush: Brush) {
   const { ctx } = brush
-  for (const kind of badges) {
-    const { u, v } = badgeTile(kind)
-    ctx.save()
-    ctx.translate(u + badgeSize / 2, v + badgeSize / 2)
-    emblem(brush, kind)
-    ctx.restore()
-  }
   brush.box(meterTile.u, meterTile.v, meterTile.width + 2, 6, ink)
   brush.box(meterTile.u + 1, meterTile.v + 1, meterTile.width, 4, '#593444')
   brush.box(meterTile.u, meterTile.v + 7, meterTile.width, 4, '#ffb347')

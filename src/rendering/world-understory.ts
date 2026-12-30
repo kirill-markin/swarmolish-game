@@ -1,5 +1,5 @@
 import baked from '../generated/grove-shadows.json' with { type: 'json' }
-import { groveMask } from './grove-shadows.ts'
+import type { TerrainShadows } from './grove-shadows.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { paint, type Grain } from './contour.ts'
 import type { treeFrame } from './landscape.ts'
@@ -11,17 +11,16 @@ export type Tree = ReturnType<typeof treeFrame> & { x: number, y: number, infern
 // Scale the canopy at map scale without moving the trunk. At ground level the
 // battle renderer takes over the same sprite so that troops can walk behind it.
 export function paintTrees(image: ImageData, trees: Tree[], sheet: ImageData | undefined,
-  depth: Float32Array, left: number, top: number, step: number, scale: number) {
+  shade: TerrainShadows, left: number, top: number, step: number, scale: number) {
   const { width, height, data } = image
   const factor = scale / step
-  if (!trees.length) return
-  const shade = groveMask(image, depth)
   for (const tree of trees) {
     const x = Math.round((tree.x - left) / step), y = Math.round((tree.y - top) / step)
     shade.stamp(x, y, treeShadows[tree.v + ',' + tree.u], factor)
   }
   shade.apply()
-  if (!sheet) return
+  const { depth } = shade
+  if (!sheet || !trees.length) return
   const source = new Uint32Array(sheet.data.buffer, sheet.data.byteOffset, sheet.data.length / 4)
   const target = new Uint32Array(data.buffer, data.byteOffset, data.length / 4)
   for (const tree of trees.sort((a, b) => a.y - b.y)) {

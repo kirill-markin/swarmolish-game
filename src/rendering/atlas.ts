@@ -154,6 +154,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   }
 
   let depthSize = primarySize
+  let nativeReady = false
   let depth = terrainDepth(cache, depthSize)
   const changed = new Set<number>()
 
@@ -208,13 +209,17 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   })
 
   function refreshDepth(added: Tile | undefined) {
-    const size = [...scales].find(([, scale]) => scale.classList.contains('ready'))?.[0] ?? Math.max(primarySize, atlasTileSize)
+    const visibleSize = [...scales].find(([, scale]) => scale.classList.contains('ready'))?.[0]
+    const size = visibleSize ?? Math.max(primarySize, atlasTileSize)
+    const ready = visibleSize === atlasTileSize && coversScreen(screen, size, cache, complete)
+    const coverageChanged = ready !== nativeReady
+    nativeReady = ready
     if (depthSize !== size) {
       layer.classList.toggle('fine', size < atlasTileSize)
       depthSize = size
       syncGlints()
       for (const id of districts.keys()) changed.add(id)
-    } else if (!changed.size && added?.size !== size) return
+    } else if (!coverageChanged && !changed.size && added?.size !== size) return
     depth = terrainDepth(cache, size)
     for (const id of changed) {
       const district = districts.get(id)
@@ -394,7 +399,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     const backup = tileRange(view, width, height, level < 0 ? 0 : level + 2)
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
     if (next === key && latest) {
-      if (level < 0 && depthSize !== primarySize) {
+      if (level <= 0 && (depthSize !== primarySize || !scales.get(primarySize)!.classList.contains('ready'))) {
         showScale(primarySize)
         refreshDepth(undefined)
       }
@@ -415,7 +420,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       ...detail.filter(tile => !onScreen(tile)), ...coarse.filter(tile => !onScreen(tile))]
     wantedKeys = new Set(wanted.map(tileKey))
     for (const [worker, tile] of workers) {
-      if (tile && tile.size < atlasTileSize && !wantedKeys.has(tileKey(tile))) worker.postMessage('cancel')
+      if (tile && tile.size <= atlasTileSize && !wantedKeys.has(tileKey(tile))) worker.postMessage('cancel')
     }
     for (const [id, { result }] of waiting) {
       if (wantedKeys.has(id)) continue
@@ -451,8 +456,9 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     request,
     districts,
     get depth() { return depth },
+    get nativeReady() { return nativeReady },
     get density() { return 1 / Math.min(districtStep, tileStep(depthSize)) },
-    approachDepth(x: number, y: number, frame: View, district: Pick<View, 'cx' | 'cy'>) {
+    approachDepth(x: number, y: number, frame: View, district?: Pick<View, 'cx' | 'cy'>) {
       return approachDepth(cache, depthSize, x, y, frame, district)
     },
     pause() {

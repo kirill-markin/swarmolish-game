@@ -1732,7 +1732,7 @@ test('inspection tiles add detail without moving the world grid or occluders', (
   }
 })
 
-test('inspection only requests local art and resolves identical pixels and depth across tile seams', async () => {
+test('native and inspection tiles request local art and match pixels and depth across seams', async () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
   try {
@@ -1756,10 +1756,12 @@ test('inspection only requests local art and resolves identical pixels and depth
       }
       return { ...job.draw(pages), needs: job.needs }
     }
-    for (const scale of [2, 4]) {
+    assert.equal(current.prepareTile(ridge.x, ridge.y * projection, 256, 2 ** atlasTileLevel(.70)).needs.size, 0)
+    for (const zoom of [.71, 2.8, 5]) {
+      const scale = 1 / 2 ** atlasTileLevel(zoom)
       const size = 256 / scale
       // Compare shifted crops across open water, surf, ash fissures and a lava bank.
-      for (const [x, y, liquid] of [[-32, -15032, true], [-32, 15303, true], [-32, -10538, false], [-32, -8612, true]]) {
+      if (scale > 1) for (const [x, y, liquid] of [[-32, -15032, true], [-32, 15303, true], [-32, -10538, false], [-32, -8612, true]]) {
         const a = await draw(legacy, x, y, scale)
         const b = await draw(legacy, x + size / 2, y, scale)
         const sample = (tile, offset) => tile.canvas.getContext('2d').getImageData(
@@ -1777,9 +1779,14 @@ test('inspection only requests local art and resolves identical pixels and depth
         [legacy, -52, 48, 'oak-0-' + scale], [legacy, -68976, -21920, 'ridges'],
         [legacy, 15944, -4492, 'stake-' + scale], [current, west, north, 'ridges'],
       ]) {
+        if (scale === 1 && key !== 'ridges') continue
         const a = await draw(atlas, x, y, scale)
         const b = await draw(atlas, x + size / 2, y, scale)
         assert.ok(a.needs.has(key), key)
+        if (scale === 1) {
+          assert.deepEqual([...a.needs], ['ridges'])
+          assert.notDeepEqual(a.depth, atlas.tile(x, y, 256, 1).depth)
+        }
         if (key.startsWith('oak')) assert.deepEqual([...a.needs].sort(), ['meadow-' + scale, key])
         const crop = (tile, offset) => tile.canvas.getContext('2d').getImageData(
           worldTileApron + offset, worldTileApron, 128, 256).data
@@ -1792,7 +1799,7 @@ test('inspection only requests local art and resolves identical pixels and depth
           assert.deepEqual(a.depth.subarray(j * size + size / 2, (j + 1) * size), b.depth.subarray(j * size, j * size + size / 2))
         if (atlas === current) {
           const cache = new Map([[tileKey({ left: x, top: y, size }), a]])
-          const strips = approachDepth(cache, size, x, y, { cx: 0, cy: 0, w: size, h: size }, { cx: 400, cy: 400 })
+          const strips = approachDepth(cache, size, x, y, { cx: 0, cy: 0, w: size, h: size })
           assert.ok(strips.some(strip => strip.base > 0 && strip.x === ridge.x - x))
         }
       }

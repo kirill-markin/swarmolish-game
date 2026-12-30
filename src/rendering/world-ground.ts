@@ -1,5 +1,5 @@
 import { groveKey, paintInspection, patches, type Inspection, type Pages } from './inspection.ts'
-import { nearbyRidges } from './rock-sprites.ts'
+import { nearbyRidges, rockFaces } from './rock-sprites.ts'
 import { closeMoat, moatInView } from './inspection-moat.ts'
 import { groundAccents } from './ground-accents.ts'
 import { surface, surfaceGrid, surfacePainter } from './surface.ts'
@@ -228,7 +228,8 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       }
     }
     const meadow = !!refine && !!cover?.includes(1)
-    function finish(inspection?: Inspection) {
+    function finish(detail?: Inspection) {
+      const inspection = refine ? detail : undefined
       const stride = width
       if (cover && !inspection) paintDetails(image, cover, left, top, step, world.seed, noise)
       let composite = false
@@ -276,7 +277,9 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       }
       if (!refine) paintLayers(groundLayer, left, top, width, height, step)
       if (composite) image = ctx.getImageData(0, 0, width, height)
-      const { columns, depth } = paintMountains(image, !inspection && step <= 256 ? world.ridges : [], left, top, step, noise, !vegetation)
+      const { columns, depth } = detail && !refine
+        ? { columns: [], depth: rockFaces(image, detail.pages.get('ridges')!, detail.ridges, left, top, 1) }
+        : paintMountains(image, !inspection && step <= 256 ? world.ridges : [], left, top, step, noise, !vegetation)
       // The distant atlas uses one symbol per stand. Individual crowns keep
       // their physical size across every regional and playable zoom.
       const scale = step <= 8 ? 1 : 3.5
@@ -508,18 +511,18 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       nearby.length ? districtGrove(nearby) : crop, undefined).filter(t =>
         t.x >= left - margin - t.width * .9 && t.x <= left + size + margin + t.width / 2 && t.y >= top - margin - t.height * .31
         && t.y - t.top <= top + size + margin) : []
-    const ridges = step < 1 ? nearbyRidges(world.ridges, x, y, size / 2 + margin) : []
+    const ridges = step <= 1 ? nearbyRidges(world.ridges, x, y, size / 2 + margin) : []
     const needs = new Set<string>()
+    if (ridges.length) needs.add('ridges')
     if (step < 1) {
       if (ground?.meadow) needs.add('meadow-' + scale)
       for (const tree of trees) needs.add(groveKey(tree, scale))
-      if (ridges.length) needs.add('ridges')
       if (levels.some(level => moatInView(level, left - margin, top - margin, size + 2 * margin, size + 2 * margin)))
         needs.add('stake-' + scale)
     }
     function draw(pages?: Pages) {
-      const inspection = pages && step < 1 ? { trees, ridges, pages } : undefined
-      const { canvas, depth, glints } = ground?.finish(inspection) ?? { canvas: distant(left - pad, top - pad, width, width, step), depth: undefined }
+      const detail = pages && (step < 1 || ridges.length) ? { trees, ridges, pages } : undefined
+      const { canvas, depth, glints } = ground?.finish(detail) ?? { canvas: distant(left - pad, top - pad, width, width, step), depth: undefined }
       feather(canvas)
       // Send only the structures from the district that supplied this tile's paths and moat.
       const settlements = levels.map((level, i) => {

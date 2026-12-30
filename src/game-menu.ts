@@ -1,6 +1,5 @@
 import { lessons, type Lesson, type Onboardings } from './onboarding.ts'
 import { CampaignConflict, UnsupportedCampaignSave } from './campaign-save.ts'
-import type { Race } from './content/races.ts'
 import { LegacyLessonCleanupError } from './lesson.ts'
 import { preferences, savePreferences } from './preferences.ts'
 import './game-menu.css'
@@ -17,7 +16,6 @@ const menuMarkup = `
     <label><input type="checkbox" id="effects"> Visual effects</label>
   </fieldset>
   <p id="preferences-error" role="status"></p>
-  <button id="switch-faction" class="panel"></button>
   <button id="open-advanced" class="panel" aria-haspopup="dialog" aria-controls="advanced">Advanced</button>
   <button id="reset-progress" class="panel" aria-haspopup="dialog" aria-controls="reset-confirmation">Reset all progress</button>
 `
@@ -34,7 +32,7 @@ const lessonNames: Record<Lesson, string> = {
 }
 
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
-  bindMute: (mute: HTMLInputElement) => void, switchFaction: () => void,
+  bindMute: (mute: HTMLInputElement) => void,
   eraseProgress: (() => Promise<void>) | undefined,
   pending: () => Onboardings, setLesson: (lesson: Lesson, enabled: boolean) => void) {
   const template = document.createElement('template')
@@ -65,8 +63,6 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     }
   }
   bindMute(body.querySelector<HTMLInputElement>('#mute')!)
-  const change = body.querySelector<HTMLButtonElement>('#switch-faction')!
-  change.onclick = switchFaction
   body.querySelector<HTMLButtonElement>('#reset-progress')!.onclick = showResetConfirmation
 
   const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
@@ -137,10 +133,8 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   }
   content.append(body)
 
-  function show(race: Race, locked: boolean, ready: boolean) {
+  function show(ready: boolean) {
     openAdvanced.disabled = !ready
-    change.hidden = locked
-    change.textContent = race === 'demons' ? 'Switch to Humans' : 'Switch to Demons'
   }
 
   return { show }

@@ -1,0 +1,28 @@
+#tree-scroll {
+  display: flex;
+  height: var(--tree-height);
+  box-sizing: border-box;
+  touch-action: none;
+  overflow-anchor: none;
+  scrollbar-width: none;
+  cursor: grab;
+}
+#tree-scroll::-webkit-scrollbar { display: none; }
+#tree-scroll.dragging { cursor: grabbing; }
+.tree-plane { flex: none; margin: auto; overflow: clip; }
+.tree-plane #rewards { transform-origin: top left; }
+.tree-camera { display: flex; gap: 8px; }
+.tree-camera button { width: 36px; height: 36px; font-size: 28px; }
+.tree-camera svg { width: 20px; }
+.tree-camera button:focus-visible { outline: 2px solid #fff1ce; outline-offset: 2px; }
+.tree-camera button:disabled { opacity: .5; cursor: default; transform: none; }
+@media (max-width: 680px) {
+  #training .tree-heading {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+  }
+  #training .tree-heading #army-name { position: static; justify-self: start; }
+  #training .tree-camera { grid-area: 2 / 3 / 3 / 5; justify-self: end; }
+  #training .upgrade-balance { grid-area: 2 / 1 / 3 / 3; margin: 0; justify-self: start; }
+  #tree-scroll { height: calc(var(--tree-height) - 48px); }
+}

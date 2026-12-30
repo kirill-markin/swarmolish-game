@@ -1,0 +1,47 @@
+import { recruit, skill, spell, train, type UpgradeTree } from './definition.ts'
+
+export const demons: UpgradeTree = {
+  width: 2400, height: 1300,
+  sites: [
+    recruit('worker', [1200, 163], [], [0, 150, 235, 300]),
+    recruit('infantry', [825, 614], ['worker'], [90, 195, 300, 340]),
+    recruit('archer', [1575, 614], ['worker'], [0, 90, 150, 210]),
+    skill('siegecraft', [1045, 394], ['worker'], [0, 225]),
+    skill('reserves', [950, 839], ['worker'], [15, 210]),
+    train('march', [1450, 839], ['worker'], [90, 270]),
+    spell('fury', [1200, 938], ['worker'], [0, 180, 240, 300]),
+    spell('haste', [925, 1128], ['fury'], [0, 150, 240, 300]),
+
+    skill('lastBlast', [825, 409], ['infantry', 'siegecraft'], [150, 270]),
+    skill('sappers', [715, 256], ['lastBlast'], [0, 120]),
+    train('swords', [652, 94], ['sappers'], [0, 180]),
+    skill('shieldWall', [933, 256], ['lastBlast'], [0, 210]),
+    train('shields', [965, 94], ['shieldWall'], [0, 180]),
+    recruit('infantryVeteran', [487, 265], ['infantry', 'sappers'], [75, 240, 280, 330]),
+    recruit('medic', [637, 1005], ['infantry', 'reserves'], [90, 195, 270, 355]),
+    recruit('greatsword', [468, 615], ['infantryVeteran', 'medic'], [90, 210, 315, 355]),
+    recruit('infantryElite', [168, 159], ['infantryVeteran', 'greatsword'], [75, 210, 315, 350]),
+    recruit('greatswordVeteran', [152, 574], ['greatsword', 'infantryElite'], [25, 100, 225, 315]),
+    recruit('greatswordElite', [230, 1085], ['greatswordVeteran'], [65, 90, 230, 315], [190, 350]),
+
+    skill('multishot', [1575, 409], ['archer'], [0, 180]),
+    skill('deadeye', [1685, 256], ['multishot'], [0, 180]),
+    train('longbows', [1748, 94], ['deadeye'], [0, 180]),
+    skill('fireArrows', [1467, 256], ['multishot'], [105, 315]),
+    train('volley', [1435, 94], ['fireArrows'], [0, 195]),
+    recruit('archerVeteran', [1913, 265], ['archer'], [105, 225, 270, 315]),
+    recruit('fast', [1763, 1005], ['archer', 'march'], [90, 185, 270, 330]),
+    recruit('engineer', [1932, 615], ['archerVeteran', 'fast'], [90, 195, 240, 330]),
+    recruit('archerElite', [2232, 159], ['archerVeteran', 'engineer'], [105, 195, 235, 315]),
+    recruit('flier', [2248, 574], ['engineer', 'archerElite'], [30, 150, 210, 300]),
+    recruit('legendary', [2170, 1085], ['flier'], [20, 90, 225, 310], [190, 350]),
+  ],
+  previews: [
+    { name: 'Fireball', icon: 'fireArrows', effect: 'Blast a target area with fire.',
+      at: [1475, 1128], from: ['fury'], angles: [0, 180, 270, 315] },
+    { name: 'Aftershock', icon: 'lastBlast', effect: 'Stun nearby defenders with a shock wave.',
+      at: [354, 852], from: ['greatsword', 'greatswordVeteran'], angles: [0, 160, 205, 260] },
+    { name: 'Ash storm', icon: 'multishot', effect: 'Rain burning ash on defenders.',
+      at: [2046, 852], from: ['engineer', 'flier'], angles: [25, 180, 280, 335] },
+  ],
+}

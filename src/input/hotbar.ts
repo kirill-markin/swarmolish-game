@@ -292,6 +292,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   return {
     show, update, guide, showSwitchDemo,
     get bindings() { return bindings },
+    set bindings(next: Bindings | undefined) { bindings = next },
     allowTools(access: { switch: boolean, erase: boolean }) {
       switching = access.switch
       eraserUnlocked = access.erase

@@ -1,7 +1,8 @@
 import { createKingdomStats } from './kingdom-stats.ts'
 import { restorePreferences } from './preferences.ts'
 import { grounds } from './content/ground.ts'
-import { races, type Race } from './content/races.ts'
+import type { Race } from './content/races.ts'
+import { switchDebugFaction } from './debug-faction.ts'
 import { adjustDebugPoints, armyFor, openingMilestones, plans, siegeRecruit, siegeUnlockCaptures, victoryPoints, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
 import type { createWarmUp, Calm } from './warm-up.ts'
@@ -219,13 +220,7 @@ const menuScreen = lazy('game menu', async () => {
     stats.reset()
     location.reload()
   } : undefined
-  return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, () => {
-    menu.close()
-    handbook.close()
-    picker.close()
-    training.close()
-    changeArmy(race === 'demons' ? 'humans' : 'demons')
-  }, eraseProgress, () => pending, setLesson)
+  return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, eraseProgress, () => pending, setLesson)
 })
 const training = document.querySelector<HTMLDialogElement>('#training')!
 const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
@@ -637,6 +632,15 @@ let refreshDebug: (() => void) | undefined
 function setupDebug(atlas: WorldMap) {
   return atlas.bindDebug({
     owned,
+    race: () => race,
+    switchFaction() {
+      if (!level || changing) return notices.add('Wait for the army to finish loading before switching.')
+      const next = switchDebugFaction(race, rewards, hotbar.bindings)
+      rewards = next.rewards
+      hotbar.bindings = next.hotbar
+      changeArmy(next.race)
+      refreshDebug?.()
+    },
     points: () => upgradePoints,
     hasOnboardings: () => lessons.some(key => pending[key]),
     skipOnboardings: () => setOnboardings(skippedOnboardings),
@@ -795,7 +799,8 @@ function showObjectives() {
   const switchTarget = tip.demo === 'switch' ? hotbar.showSwitchDemo() : undefined
   hotbar.guide(transition ? undefined : guideBack ? army.roster[0]
     : step === 'erase' && selected !== 'eraser' ? 'eraser' : switchTarget)
-  upgrades.toggleAttribute('data-guide', !transition && step === 'upgrade' && upgradePoints > 0)
+  const needsUpgrade = step === 'upgrade' || step === 'switch' && army.roster.length < 2
+  upgrades.toggleAttribute('data-guide', !transition && needsUpgrade && upgradePoints > 0)
   hint.classList.toggle('onboarding', !!step)
   if (step) hint.dataset.demo = tip.demo ?? step
   else delete hint.dataset.demo
@@ -1044,24 +1049,19 @@ function equipArmy(faction: Race) {
 
 async function train() {
   if (training.open || !level) return
-  const factions = openingMilestone === openingMilestones.factionChoice ? Object.keys(races) as Race[] : [race]
-  const [{ showTree }, portraits] = await Promise.all([
-    upgradesScreen(),
-    Promise.all(factions.map(async id => [id, await loadPortraits(id)] as const)),
-  ])
+  const [{ showTree }, portraits] = await Promise.all([upgradesScreen(), loadPortraits(race)])
   try {
     await pauseForArmy()
-    if (!controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
+    if (portraits.race !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
     training.classList.toggle('teaching', upgrades.hasAttribute('data-guide'))
-    showTree(race, rewards, upgradePoints, openingMilestone, new Map(portraits), (faction, purchased, balance, milestone) => {
+    showTree(race, rewards, upgradePoints, openingMilestone, portraits, (purchased, balance, milestone) => {
       rewards = purchased
-      // A first purchase can lock the faction after its free engineer has already arrived.
       openingMilestone = owned.size >= siegeUnlockCaptures ? openingMilestones.expeditionAvailable : milestone
       upgradePoints = balance
       training.classList.remove('teaching')
       finishStep('upgrade')
       showPoints()
-      changeArmy(faction)
+      changeArmy(race)
     })
   } finally {
     finishArmyChange()
@@ -1099,7 +1099,7 @@ function openMenu() {
   syncBattlePause()
   void menuScreen().then(view => {
     if (!menu.open) return
-    view.show(race, !level || openingMilestone !== openingMilestones.factionChoice, !!level)
+    view.show(!!level)
     menuStatus.textContent = ''
   }, reason => {
     if (menu.open) menuStatus.textContent = reason.message
@@ -1131,7 +1131,7 @@ const actions = gear.parentElement!
 const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
 function placeOverlays() {
   const panel = [handbook, picker, training].find(dialog => dialog.open)
-  const host = panel ?? actions
+  const host = panel === training ? training.querySelector('.tree-heading')! : panel ?? actions
   if (gear.parentElement !== host) host.append(gear)
   const top = [confirmation, advanced, menu, kingdomDialog].find(dialog => dialog.open) ?? panel ?? document.body
   if (notification.parentElement !== top) top.append(notification)

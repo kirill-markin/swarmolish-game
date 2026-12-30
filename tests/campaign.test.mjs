@@ -3,6 +3,9 @@ import test from 'node:test'
 import { campaignCodec, InvalidCampaignSave } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { unit, unitFor } from '../src/content/units.ts'
+import { campaignPlans, prepareUpgrades, routes } from '../src/upgrade-draft.ts'
+import { switchDebugFaction } from '../src/debug-faction.ts'
+import { restoreSlots, saveBindings } from '../src/input/hotbar-layout.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { worldDistrict } from '../src/generation/world-settlements.ts'
@@ -26,12 +29,12 @@ test('either faction can spend its capital reward on the first recruits and open
   assert.equal(expedition.difficulty, 2)
   const level = worldDistrict(materializeWorld(world), expedition)
 
-  for (const plan of Object.values(plans)) {
+  for (const plan of Object.values(campaignPlans)) {
     const { starter, frontline, ranged } = plan.catalog.opening
     const [melee, bow] = [frontline, ranged].map(troop => ({ kind: 'unit', troop }))
     const before = prepareArmy(plan, [], points, [bow])
-    assert.deepEqual(armyFor(plan, before.draft).roster, [starter])
-    assert.equal(before.remaining, points)
+    assert.deepEqual(armyFor(plan, before.draft).roster, [starter, ranged])
+    assert.equal(before.remaining, points - 1)
 
     const first = prepareArmy(plan, [], points, [melee])
     assert.equal(first.remaining, 1)
@@ -119,5 +122,43 @@ test('the first checkpoint and first capture can both be away from the capital w
   const fresh = { ...freshCampaign(world.seed, false), race: 'demons', runId: 'roam', revision: 1, battle: outpost }
   for (const progress of [fresh, { ...fresh, owned: [outpost], lastVictory: outpost, points: 1, battle: null }]) {
     assert.deepEqual(campaignCodec.decode(campaignCodec.encode(progress)).campaign, progress)
+  }
+})
+
+test('debug faction switches round-trip learned spells, ranks, recruits and shortcuts through a save', () => {
+  const recruits = [unit.infantry, unit.archer, unit.engineer].map(troop => ({ kind: 'unit', troop }))
+  const rewards = [...recruits, { kind: 'spell', id: 'fury' }, { kind: 'spell', id: 'haste' },
+    { kind: 'training', id: 'march' }, { kind: 'training', id: 'march' }]
+  const slots = ['eraser', unit.worker, unit.archer, unit.infantry, undefined, 'haste', 'fury']
+  const hotbar = saveBindings(armyFor(plans.demons, rewards), slots)
+  const humans = switchDebugFaction('demons', rewards, hotbar)
+  const record = {
+    ...freshCampaign(42, true), runId: 'debug', revision: 1, ...humans,
+    openingMilestone: openingMilestones.expeditionAvailable,
+  }
+  const { campaign } = campaignCodec.decode(campaignCodec.encode(record))
+  assert.equal(campaign.race, 'humans')
+  const army = armyFor(plans.humans, campaign.rewards)
+  assert.deepEqual(restoreSlots(army, campaign.hotbar).slice(5, 7), ['aegis', 'haste'])
+  assert.deepEqual(switchDebugFaction(campaign.race, campaign.rewards, campaign.hotbar), { race: 'demons', rewards, hotbar })
+})
+
+test('either parent unlocks a shared recruit and removing the last path cancels dependent choices', () => {
+  const [melee, veteran, medic, squire, champion, elite] = [
+    unit.infantry, unit.infantryVeteran, unit.medic, unit.greatsword, unit.greatswordVeteran, unit.greatswordElite,
+  ].map(troop => ({ kind: 'unit', troop }))
+  for (const plan of Object.values(campaignPlans)) {
+    const draft = choices => prepareUpgrades(plan, [], 6, choices, openingMilestones.factionChoice)
+    const spell = { kind: 'spell', id: plan.race === 'humans' ? 'haste' : 'fury' }
+    const reserves = { kind: 'ability', id: 'reserves' }
+    assert.deepEqual(draft([spell, reserves]).selected, [spell, reserves])
+    assert.deepEqual(draft([elite, champion]).selected, [])
+    const both = draft([melee, veteran, squire, champion, elite, medic])
+    assert.equal(both.remaining, 0)
+    const alternative = draft(both.selected.filter(choice => choice !== veteran))
+    assert.equal(alternative.remaining, 1)
+    assert.equal(routes(alternative.tree).filter(({ node }) => node.rank).length, 6)
+    assert.deepEqual(draft(alternative.selected.filter(choice => choice !== medic)).selected, [melee])
+    assert.deepEqual(draft([reserves, medic, squire]).selected, [reserves, medic, squire])
   }
 })

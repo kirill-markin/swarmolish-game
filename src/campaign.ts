@@ -7,7 +7,7 @@ import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import { worldGrid } from './generation/world-grid.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
@@ -26,7 +26,7 @@ import './campaign.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 campaign.innerHTML = `
-  <div id="atlas" hidden aria-label="Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or Mac trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Home returns to the starting location or latest capture.">
+  <div id="atlas" hidden aria-label="Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or Mac trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Home shows all captured settlements or the capital before your first capture.">
     <div id="plane">
       <div id="lands" aria-hidden="true"></div>
       <svg id="roads" aria-hidden="true" fill="none"></svg>
@@ -289,13 +289,17 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const opening = openingLimits(last, getLevel(), innerWidth, innerHeight, world.max)
     return confined ? opening : { ...world, min: opening.min }
   }
-  const camera = bindAtlas(surface, draw, () => camera.fly(limits().start ?? focus(last)), stop, limits, onInput)
+  function returnHome() {
+    camera.fly(zoomLimited ? limits().start ?? focus(last)
+      : homeView(owned, capital, world?.bounds ?? getLevel, innerWidth, innerHeight))
+  }
+  const camera = bindAtlas(surface, draw, returnHome, stop, limits, onInput)
   function territory(site: Location) {
     last = site
     targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
     settlements.replaceChildren()
     buttons.clear()
-    home.title = home.ariaLabel = 'Return to ' + site.name
+    home.title = home.ariaLabel = owned.size ? 'Show your kingdom' : 'Return to ' + capital.name
     if (world) campaignRoutes(roads, world.plan, owned, color)
     if (!campaign.hidden) draw(view)
   }

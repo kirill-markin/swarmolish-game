@@ -40,7 +40,7 @@ import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { trackpadScroll } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStrays } from '../src/rendering/strays.ts'
@@ -1965,6 +1965,33 @@ test('the opening uses close detail only when the clearing fits between the cont
   assert.equal(start(2160, 795), 1.5)
   assert.equal(start(390, 844), 390 / 284)
   assert.ok(start(2560, 1440) > zoom)
+})
+
+test('Home frames complete captured districts with room around them, starting at the capital', () => {
+  const [capital, village] = plan.sites
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    const owned = new Map()
+    const home = () => homeView(owned, capital, districtBounds, width, height)
+    const opening = home()
+    owned.set(capital.id, capital)
+    assert.deepEqual(home(), opening)
+    assert.ok(atDrawingScale(opening.zoom) && opening.zoom < 1)
+    owned.clear()
+    for (const site of [village, capital, plan.sites.at(-1)]) {
+      owned.set(site.id, site)
+      const view = home()
+      if (owned.size === 1) {
+        assert.equal(view.x, village.x)
+        assert.equal(view.y, village.y * projection)
+      } else assert.ok(view.zoom < opening.zoom)
+      for (const capture of owned.values()) {
+        const crop = districtBounds(capture)
+        const { cx, cy, w, h } = districtView(capture, view, width, height)
+        assert.ok(Math.min(cx, w - cx) > crop.width / 2 + w * .1)
+        assert.ok(Math.min(cy, h - cy) > crop.height * projection / 2 + h * .1)
+      }
+    }
+  }
 })
 
 test('the movement lesson releases the opening view bounds but keeps the opening zoom limit', () => {

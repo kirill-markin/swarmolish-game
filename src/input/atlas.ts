@@ -1,3 +1,4 @@
+import type { Location } from '../generation/campaign-base.ts'
 import { atlasTileLevel, battleBlock, districtStep } from '../rendering/atlas-tiles.ts'
 import { levelViewport, projection, pursuitRadius, type Level, type Point, type View } from '../world.ts'
 import { isMac, trackpadScroll } from './wheel.ts'
@@ -82,13 +83,32 @@ export function atDrawingScale(zoom: number) {
 
 export type CameraLimits = { min: number, max: number, bounds: AtlasBounds, start?: AtlasView }
 
-export function openingLimits(site: Point, level: Level, width: number, height: number, max: number) {
-  const start = battleView(site, levelViewport(width, height, level), width)
+function projectedBounds(site: Point, level: Pick<Level, 'width' | 'height'>): AtlasBounds {
   const y = Math.round(site.y * projection)
-  return { min: start.zoom, max, start, bounds: {
+  return {
     left: site.x - level.width / 2, right: site.x + level.width / 2,
     top: y - level.height * projection / 2, bottom: y + level.height * projection / 2,
-  } }
+  }
+}
+
+export function homeView(owned: ReadonlyMap<number, Location>, capital: Location,
+  size: (site: Location) => Pick<Level, 'width' | 'height'>, width: number, height: number): AtlasView {
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+  for (const site of owned.size ? owned.values() : [capital]) {
+    const bounds = projectedBounds(site, size(site))
+    left = Math.min(left, bounds.left)
+    right = Math.max(right, bounds.right)
+    top = Math.min(top, bounds.top)
+    bottom = Math.max(bottom, bounds.bottom)
+  }
+  return fitAtlas({ left, right, top, bottom }, {
+    left: -width * .35, right: width * .35, top: -height * .35, bottom: height * .35,
+  }, .7)
+}
+
+export function openingLimits(site: Point, level: Level, width: number, height: number, max: number) {
+  const start = battleView(site, levelViewport(width, height, level), width)
+  return { min: start.zoom, max, start, bounds: projectedBounds(site, level) }
 }
 
 const atOverview = (zoom: number, min: number) => zoom <= min * (1 + Number.EPSILON)

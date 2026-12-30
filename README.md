@@ -72,7 +72,7 @@ Your campaign is saved in this browser. Wait for the writing quill in the bottom
 | Remove friendly troops | Drag the eraser over them. They don't count as fallen. Cancel a pending open-country summon before it lands to keep it ready. Erasing a deployed troop keeps its cooldown. |
 | Change shortcuts | Drag an icon from **Army & Skills** onto any shortcut. The WASD arrows show camera movement and cannot hold tools. Drag between slots to swap, or off the bar to clear a slot, even in battle. The campaign saves your layout. |
 | Explore the world | Zoom with the wheel, pinch or +/−. Use **Home** to return to the opening location or latest capture. |
-| Pan | Use WASD, arrow keys, screen edges or a middle-button drag. On touchscreens, drag with two fingers. At distant zoom, you can also drag with one finger or the left mouse button. |
+| Pan | Use WASD, arrow keys, screen edges or a middle-button drag. On a touchscreen or Mac trackpad, slide two fingers in any direction. At distant zoom, you can also drag with one finger or the left mouse button. |
 | Check your kingdom | Click the crown to see captured settlements, living troops and all-time totals. Expand a total for its breakdown. |
 | Open Settings | Click the gear or press `Esc` to pause combat and adjust sound, damage numbers and visual effects. |
 | Start a fresh campaign | Confirm **Reset all progress** in the gear menu to start over as Demons with a new world and tutorial. |

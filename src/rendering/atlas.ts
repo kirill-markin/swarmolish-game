@@ -5,7 +5,7 @@ import { LoadError } from '../lazy.ts'
 import { preferences } from '../preferences.ts'
 
 import {
-  atlasTileLevel, atlasTileSize, coversScreen, districtStep, fineTerrainStep, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
+  atlasTileLevel, atlasTileSize, coversScreen, districtStep, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
 } from './atlas-tiles.ts'
 import type { View } from '../world.ts'
 import { approachDepth, terrainDepth } from './atlas-depth.ts'
@@ -13,7 +13,7 @@ import type { Settlement } from './settlement-art.ts'
 import { loadSheet } from './sheets.ts'
 
 const cacheMargin = 48
-const ridgeTileSize = atlasTileSize * fineTerrainStep
+const ridgeTileSize = atlasTileSize * districtStep
 const retryDelays = [1000, 4000]
 
 type Sketch = { bitmap: ImageBitmap, step: number, x: number, y: number }

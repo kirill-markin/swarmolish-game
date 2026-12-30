@@ -1,5 +1,22 @@
 import type { WorldSurface } from '../generation/world-network.ts'
 import { projection } from '../world.ts'
+import type { Grain } from './contour.ts'
+
+// Grain is linear between lattice columns. Reuse their endpoints along each row.
+export function rowGrain(noise: Grain, step: number) {
+  if (step > 8) return noise
+  let col = NaN, row = NaN, a = 0, b = 0
+  return (x: number, y: number) => {
+    const i = Math.floor(x)
+    if (i !== col || y !== row) {
+      a = i === col + 1 && y === row ? b : noise(i, y)
+      b = noise(i + 1, y)
+      col = i
+      row = y
+    }
+    return a + (b - a) * (x - i)
+  }
+}
 
 // The atlas and battle share the same world-aligned lattice. Climate and
 // drainage change slowly compared with the blades of grass and water ripples.
@@ -41,8 +58,15 @@ export function sampleTerrain(world: WorldSurface, left: number, top: number, wi
     const b = values[k + cols] + u * (values[k + cols + 1] - values[k + cols])
     return a + v * (b - a)
   }
-  function northSlope() {
-    return ((water[k] - water[k + cols]) * (1 - u) + (water[k + 1] - water[k + cols + 1]) * u) / pitch
+  function northRise(field: Float32Array) {
+    return (field[k] - field[k + cols]) * (1 - u) + (field[k + 1] - field[k + cols + 1]) * u
   }
-  return { locate, read, northSlope, water, elevation, moisture, temperature, heatMap, fireMap, forest, fold, roadMap }
+  const northSlope = () => northRise(water) / pitch
+  // Measure the direction in ground space. Depth increases northward on the near bank.
+  function bankScale(field: Float32Array) {
+    const north = northRise(field) * projection
+    const east = (field[k + 1] - field[k]) * (1 - v) + (field[k + cols + 1] - field[k + cols]) * v
+    return 1 - .28 * north / Math.sqrt(1 + north * north + east * east)
+  }
+  return { locate, read, northSlope, bankScale, water, elevation, moisture, temperature, heatMap, fireMap, forest, fold, roadMap }
 }

@@ -16,12 +16,12 @@ import { atlasDistricts, atlasNetworks, cacheDistricts, districtGrove, type Stre
 import { projection, type Level } from '../world.ts'
 import { packDepth } from './atlas-depth.ts'
 import { districtStep, fineTerrainStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
-import { grain, paint, tone } from './contour.ts'
+import { grain, paint, tone, type Grain } from './contour.ts'
 import { ash, basaltRim, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
 import { canopyTile, groundCenter } from './landscape-layout.ts'
 import { oceanPainter, outerOcean } from './ocean.ts'
-import { sampleTerrain } from './world-samples.ts'
+import { rowGrain, sampleTerrain } from './world-samples.ts'
 import { paintDetails, paintTrees, verge } from './world-understory.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { moatGeometry } from '../fort.ts'
@@ -67,6 +67,23 @@ const ashShade = shades(ash), sootShade = shades(soot), desertShade = shades(des
 const strawShade = shades(straw), loamShade = shades(loam)
 const vergeColor = (detail: number, light: number) => detail === 2 ? sootShade(light - 1.8) : loamShade(light + .4)
 
+// Allow for the road verge and the half-diagonal of the projected terrain sampling grid.
+const shoreFreedom = (road: number) => unitInterval((-road - 26) / 10)
+
+// Warp the sample in ground units so a shallow shore moves no farther than a steep one.
+function shorePoint(x: number, y: number, strength: number, road: number, noise: Grain) {
+  const reach = 7 * strength * shoreFreedom(road)
+  if (!reach) return { x, y }
+  const dx = .68 * noise(x / 17, y / 17) + .32 * noise(x / 6, y / 6)
+  const dy = .68 * noise(x / 17 + 73, y / 17 - 21) + .32 * noise(x / 6 - 35, y / 6)
+  return { x: x + reach * dx, y: y + reach * dy }
+}
+
+function bankWidth(x: number, y: number, noise: Grain) {
+  const wear = .7 * noise(x / 27 - 8, y / 27) + .34 * noise(x / 10, y / 10 + 37) + .16 * noise(x / 4, y / 4)
+  return 1.5 + 6 * unitInterval(.47 + wear)
+}
+
 type Features = Pick<WorldBattle, 'lots' | 'paths'>
 
 function treeFrames(world: WorldSurface, west: number, north: number, east: number, south: number,
@@ -95,6 +112,8 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
   function terrainTile(left: number, top: number, width: number, height: number, spacing: number,
     levels: readonly Level[], nearby?: ReturnType<typeof atlasDistricts>, routes?: readonly StreetNetwork[]) {
     const step = Math.max(1, spacing)
+    const roughGrain = rowGrain(noise, step), brushGrain = rowGrain(noise, step)
+    const broadGrain = rowGrain(noise, step), patchGrain = rowGrain(noise, step), flecks = rowGrain(noise, step)
     const districts = levels.map(level => level.terrain!.world!)
     const { canvas, ctx } = pixels(width, height)
     let image = ctx.createImageData(width, height)
@@ -120,8 +139,13 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
         const x = left + i * step
         terrain.locate(x, py)
         const z = read(elevation), waterSample = read(water)
-        const wet = fine && Math.abs(waterSample) < 9
-          ? world.water.wetness(x, y, world.relief.elevation(x, y)) : waterSample
+        const lake = step <= districtStep && z > 0 && waterSample > -14 && waterSample < 9
+          ? unitInterval(Math.min(z, -world.water.riverAt(x, y)) / 24) : 0
+        let wet = waterSample
+        if (fine && Math.abs(waterSample) < 9) {
+          const p = shorePoint(x, y, lake * unitInterval((9 - Math.abs(waterSample)) / 5), read(roadMap), noise)
+          wet = world.water.wetness(p.x, p.y, world.relief.elevation(p.x, p.y))
+        }
         let color: number
         const k = j * width + i
         if (grid) grid.wet[k] = wet
@@ -134,18 +158,40 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           }
           color = ocean(x, py, z, wet, slope, step)
         } else {
-          const roughness = step <= 8 ? .63 * noise(x / 27, py / 20) + .38 * noise(x, py) : 0
-          const rain = read(moisture), warmth = read(temperature)
+          const roughness = step <= 8 ? .63 * roughGrain(x / 27, py / 20) + .38 * noise(x, py) : 0
           const heat = read(heatMap)
           const fireSample = read(fireMap)
-          const fire = fine && heat > .51 && Math.abs(fireSample) < 13 ? world.fire(x, y, heat, wet) : fireSample
-          const grove = read(coverMap)
-          const brush = fine ? noise(Math.floor(x / 3) / 3, Math.floor(py / 2) / 2) : 0
+          const roadSample = regional ? read(roadMap) : -Infinity
+          let fire = fireSample
+          if (fine && heat > .51 && Math.abs(fireSample) < 13) {
+            const p = shorePoint(x, y, unitInterval((13 - Math.abs(fireSample)) / 7), roadSample, noise)
+            fire = world.fire(p.x, p.y, heat, wet)
+          }
+          if (grid) grid.fire[k] = fire
+          let rim = Math.min(14, 5 + step)
+          if (step <= districtStep && fire <= 0 && fire > -10 && roadSample < -26) {
+            const width = bankWidth(x, y, noise) * terrain.bankScale(fireMap)
+            rim += shoreFreedom(roadSample) * (width - rim)
+          }
+          if (fire > -rim) {
+            if (grid) grid.kind[k] = fire > 0 ? surface.lava : surface.basalt
+            if (fire <= 0) color = tone(basaltRim, 2.4 + roughness + (fine ? noise(x / 5, y / 5) : 0))
+            else if (fine) color = lavaColor(x, py, fire, 1, noise)
+            else {
+              const flow = noise(x / 128, py / 37) + noise(x / 39, py / 8) * .66
+              color = tone(magma, .6 + Math.min(1.7, fire / 13) + flow * 1.37)
+            }
+            paint(image, i, j, color)
+            rgba[k * 4 + 3] = 255
+            continue
+          }
+          const rain = read(moisture), warmth = read(temperature), grove = read(coverMap)
+          const brush = fine ? brushGrain(Math.floor(x / 3) / 3, Math.floor(py / 2) / 2) : 0
           const soil = fine ? roughness * .43 + .42 * brush : roughness
           // Climate chooses a family of materials. Nested islands break up its
           // boundary without introducing intermediate colors between biomes.
-          const broad = noise(x / 133, py / 96)
-          const patch = .65 * broad + .32 * noise(x / 52, py / 26) + .15 * noise(x / 14, py / 7) + .06 * brush
+          const broad = broadGrain(x / 133, py / 96)
+          const patch = .65 * broad + .32 * patchGrain(x / 52, py / 26) + .15 * flecks(x / 14, py / 7) + .06 * brush
           const light = 4.05 + soil * .78 + .62 * read(fold) + .35 * broad
           const cold = unitInterval((.23 - warmth) * 3)
           const drift = cold * unitInterval((.22 - warmth + Math.max(0, z - 1450) / 5900) * 3.6)
@@ -182,35 +228,27 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           } else {
             color = grassShade(light + (woods > .19 ? -.36 : .14))
           }
-          const nearRoad = regional && read(roadMap) > -36
-          if (refine && nearRoad && fire <= -6 && roadDepth(x, y) > -11) {
+          const nearRoad = roadSample > -36
+          if (refine && nearRoad && roadDepth(x, y) > -11) {
             refine.road[k] = 1
             refine.verge[k] = vergeColor(detail, light)
           }
           const road = nearRoad && !refine
             ? roadColor(x, y, py, step, findRoad(x, y), network?.footpath(x, y) ?? -Infinity, soil, broad, noise) : undefined
-          if (fire > 0) {
-            material = surface.lava
-            if (fine) color = lavaColor(x, py, fire, 1, noise)
-            else {
-              const flow = noise(x / 128, py / 37) + noise(x / 39, py / 8) * .66
-              color = tone(magma, .6 + Math.min(1.7, fire / 13) + flow * 1.37)
-            }
-          } else if (fire > -Math.min(14, 5 + step)) {
-            material = surface.basalt
-            color = tone(basaltRim, 2.4 + roughness)
-          } else if (road === 'verge') {
+          if (road === 'verge') {
             if (soil + brush * .4 > .18) color = vergeColor(detail, light)
             if (cover && detail) cover[j * width + i] = detail | verge
           } else if (road !== undefined) {
             color = road
           } else if (wet > -10 - (regional ? Math.min(step, 5) : 0)) {
-            const facing = 2 * terrain.northSlope() * step
-            const lip = wet > -4 + roughness
-            const light = (lip ? 3.2 : 1.6) + Math.max(-1, Math.min(1, facing / (2 * step))) + roughness
-            const bank = lip || z + patch * 48 < 60 ? sand : wetBank
-            if (wet > -9 + patch * 4) {
-              color = tone(bank, light)
+            const scale = lake ? 1 + lake * (terrain.bankScale(water) - 1) : 1
+            const beach = 9 - patch * 4
+            const width = lake ? beach + lake * (bankWidth(x, y, noise) - beach) : beach
+            if (wet > -width * scale) {
+              const facing = Math.max(-1, Math.min(1, terrain.northSlope()))
+              const lip = wet > scale * (-4 + roughness + lake * (1 + 2.5 * noise(x / 19, y / 19 - 8)))
+              const bank = lip || z + patch * 48 < 60 ? sand : wetBank
+              color = tone(bank, (lip ? 3.2 : 1.6) + facing + roughness)
               material = bank === sand ? surface.sand : surface.bank
             }
           } else if (cover && relief) {
@@ -223,7 +261,6 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           }
           if (grid) {
             grid.kind[k] = material
-            grid.fire[k] = fire
             if (cover && material !== surface.forest && material !== surface.meadow) cover[k] = 0
           }
         }

@@ -164,8 +164,8 @@
     <script>
       document.addEventListener('contextmenu', event => event.preventDefault(), true)
       document.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('#phone-notice')) return
-        if (event.key === 'Tab') event.preventDefault()
+        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('#phone-notice, #error, #save-status')) return
+        if (event.key === 'Tab' && !document.querySelector('#error:not([hidden]), #reload-campaign:not([hidden])')) event.preventDefault()
         if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
       })
       const settings = document.querySelector('#menu')
@@ -195,11 +195,28 @@
         </g>
       </svg>
     </div>
-    <p id="save-status" class="save-status panel" data-save-status role="status"></p>
+    <div id="save-status" class="save-status panel">
+      <span data-save-status role="status"></span>
+      <button id="reload-campaign" class="panel" type="button" hidden>Reload game</button>
+    </div>
     <div id="error" hidden>
       <div id="error-message" role="alert"></div>
       <button id="retry-battle" class="panel" type="button" aria-describedby="error-message" hidden>Retry battle</button>
+      <button id="reload-game" class="panel" type="button" aria-describedby="error-message">Reload game</button>
     </div>
+    <script>
+      // Recovery must work even when the entry module itself fails to download.
+      for (const button of document.querySelectorAll('#reload-game, #reload-campaign')) {
+        button.onclick = () => {
+          if (confirm('Reload the game? The battle will restart and any unsaved progress will be lost.')) location.reload()
+        }
+      }
+      window.addEventListener('error', event => {
+        if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return
+        document.querySelector('#error-message').textContent = 'Could not load the game. Check your connection.'
+        document.querySelector('#error').hidden = false
+      }, true)
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

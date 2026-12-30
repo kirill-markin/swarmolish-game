@@ -200,6 +200,7 @@ body:has(dialog[open]) > #save-status { display: none; }
 #save-status {
   position: fixed;
   z-index: 4;
+  gap: 12px;
   inset: clamp(68px, 12vh, 105px) 14px auto;
   width: fit-content;
   max-width: min(460px, 100vw - 28px);
@@ -208,7 +209,8 @@ body:has(dialog[open]) > #save-status { display: none; }
   font-size: clamp(18px, 3vw, 23px);
   pointer-events: none;
 }
-.save-status:empty { position: absolute; margin: 0; clip-path: inset(50%); }
+.save-status:empty, #save-status:has([data-save-status]:empty) { position: absolute; margin: 0; clip-path: inset(50%); }
+#reload-campaign { flex-shrink: 0; padding: 0 10px; }
 #buy-upgrades:enabled, #phone-notice button {
   color: #44242e;
   background: #ffcd55;
@@ -239,8 +241,9 @@ body:has(#game:active) #cursor.tracking::before {
   to { transform: scale(1.35); opacity: 0; }
 }
 #error { position: fixed; z-index: 4; inset: 30% 10% auto; pointer-events: none; padding: 24px; background: #302633; font-size: 24px; }
-#retry-battle { margin-top: 12px; padding: 0 14px; }
-#retry-battle[hidden] { display: none; }
+#error-message { overflow-wrap: anywhere; max-height: 30vh; overflow: auto; pointer-events: auto; }
+#error button { display: inline-flex; margin: 12px 10px 0 0; padding: 0 14px; }
+#retry-battle[hidden], #reload-campaign[hidden], body:has(#error:not([hidden])) #reload-campaign { display: none; }
 @media (max-width: 1100px), (max-height: 480px) {
   body { --gear-size: 44px; }
   header { gap: 11px; inset: 12px 14px auto; }

@@ -1,3 +1,4 @@
+import { terrainShadows } from './grove-shadows.ts'
 import { groveKey, paintInspection, patches, type Inspection, type Pages } from './inspection.ts'
 import { nearbyRidges, rockFaces } from './rock-sprites.ts'
 import { closeMoat, moatInView } from './inspection-moat.ts'
@@ -275,9 +276,11 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       }
       if (!refine) paintLayers(groundLayer, left, top, width, height, step)
       if (composite) image = ctx.getImageData(0, 0, width, height)
-      const { columns, depth } = detail && !refine
-        ? { columns: [], depth: rockFaces(image, detail.pages.get('ridges')!, detail.ridges, left, top, 1 / step) }
-        : paintMountains(image, !inspection && step <= 256 ? world.ridges : [], left, top, step, noise, !vegetation)
+      const shade = terrainShadows(image)
+      const { depth } = shade
+      const columns = !detail && step <= 256
+        ? paintMountains(image, shade, world.ridges, left, top, step, noise, !vegetation) : []
+      if (detail && !refine) rockFaces(image, shade, detail.pages.get('ridges')!, detail.ridges, left, top, 1 / step)
       // The distant atlas uses one symbol per stand. Individual crowns keep
       // their physical size across every regional and playable zoom.
       const scale = step <= 8 ? 1 : 3.5
@@ -285,7 +288,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       const sprites = inspection?.trees ?? (step > 32 ? [] : treeFrames(world, left - pad, top - pad / 3,
         left + width * step + pad / 2, top + height * step + pad, nearby ?? districts, step,
         nearby?.length ? districtGrove(nearby) : crop, routes && network?.roadAt))
-      if (!inspection) paintTrees(image, sprites, vegetation, depth, left, top, step, scale)
+      if (!inspection) paintTrees(image, sprites, vegetation, shade, left, top, step, scale)
       if (refine) {
         const roadAt = (x: number, py: number, k: number) => {
           const y = py / projection

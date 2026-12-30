@@ -1,7 +1,7 @@
 import { mix } from '../generation/campaign-base.ts'
 import type { Ridge } from '../generation/world-scenery.ts'
 import { worldTileApron } from './atlas-tiles.ts'
-import { groveMask, groveShadow } from './grove-shadows.ts'
+import { groveShadow, terrainShadows } from './grove-shadows.ts'
 import { rockFaces } from './rock-sprites.ts'
 import type { Tree } from './world-understory.ts'
 import type { Grain } from './contour.ts'
@@ -25,15 +25,11 @@ export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, lef
   const offset = worldTileApron * (1 - 1 / scale)
   left += offset
   top += offset
-  const depth = ridges.length ? rockFaces(image, pages.get('ridges')!, ridges, left, top, scale)
-    : new Float32Array(width * height).fill(-Infinity)
+  const shade = terrainShadows(image)
+  const { depth } = shade
+  if (ridges.length) rockFaces(image, shade, pages.get('ridges')!, ridges, left, top, scale)
   const rgba = image.data
   const data = new Uint32Array(rgba.buffer, rgba.byteOffset, width * height)
-  if (!trees.length) {
-    ctx.putImageData(image, 0, 0)
-    return depth
-  }
-  const shade = groveMask(image, depth)
   const frames = trees.sort((a, b) => a.y - b.y).map(tree => {
     const sheet = pages.get(groveKey(tree, scale))!
     const { data: pixels, width: stride } = sheet

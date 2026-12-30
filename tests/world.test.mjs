@@ -7,11 +7,14 @@ import { basaltRow, canopyWidth, landscapeHeight, paintLandmarks, pineRow } from
 import { propRadius } from '../src/generation/neighborhood.ts'
 import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
 import { grain } from '../src/rendering/contour.ts'
+import { terrainShadows } from '../src/rendering/grove-shadows.ts'
+import { nearbyRidges, rockFaces } from '../src/rendering/rock-sprites.ts'
+import { paintMountains } from '../src/rendering/world-ridges.ts'
 import { brushes, pixels } from '../src/rendering/pixels.ts'
 import { Canvas, loadImage, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
-import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, neighbors, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { districtBounds } from '../src/generation/settlement-size.ts'
@@ -2038,5 +2041,38 @@ test('projected mountain columns match battle ground and survive regional tile s
     }
   } finally {
     globalThis.OffscreenCanvas = previous
+  }
+})
+
+test('a peak outside the tile casts a continuous ground shadow without adding depth', async () => {
+  const ridge = plan.ridges.find(r => r.seed === 248754736)
+  const noise = grain(plan.seed ^ 0x85e2a5)
+  const sheet = await loadImage(new URL('../art/environment/ridges.webp', import.meta.url).pathname)
+  const ctx = new Canvas(sheet.width, sheet.height).getContext('2d')
+  ctx.drawImage(sheet, 0, 0)
+  const rocks = ctx.getImageData(0, 0, sheet.width, sheet.height)
+  for (const step of [32, 8, 2, 1, .5, .25]) {
+    const size = 64
+    function draw(offset) {
+      const left = ridge.x + ridge.radius - offset * step
+      const top = Math.floor(ridge.y * projection) + 128 - offset * step
+      const n = size + offset
+      const image = ctx.createImageData(n, n)
+      image.data.fill(255)
+      const shade = terrainShadows(image)
+      if (step > fineTerrainStep) paintMountains(image, shade, [ridge], left, top, step, noise, false)
+      else {
+        const half = n * step / 2
+        const local = nearbyRidges([ridge], left + half, top + half, half)
+        rockFaces(image, shade, rocks, local, left, top, 1 / step)
+      }
+      shade.apply()
+      ctx.putImageData(image, 0, 0)
+      return { data: ctx.getImageData(offset, offset, size, size).data, depth: shade.depth }
+    }
+    const tile = draw(0)
+    assert.ok(tile.data.some(v => v < 255), 'shadow at step ' + step)
+    assert.ok(tile.depth.every(v => v === -Infinity))
+    assert.deepEqual(tile.data, draw(64).data)
   }
 })

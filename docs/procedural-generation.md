@@ -4,7 +4,7 @@
 
 ### Zoom across scales
 
-Layout 3 uses one seed for the entire campaign. The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Share its trail and groves with the planner and leave the northern and western raid entrances clear. All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the capital plus one.
+Layout 3 uses one seed for the entire campaign. The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Share its trail and groves with the planner. Keep the western trail open and leave a diagonal gap through the northeastern trees for the Peasant raid. All settlements are playable regardless of road connections. Difficulty counts the shortest number of links from the capital plus one.
 
 Zoom and pan continuously across the world. The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Home centers the opening location or most recent capture. It pulses below drawing scale or when no owned site is in the central 80% of the view. Before the first capture, use the capital.
 
@@ -80,7 +80,7 @@ Reserve up to four walkable [grain fields or cinder beds](../src/generation/sett
 
 ### Checkpoint recovery
 
-Campaign generator version 21 and standalone version 15 are separate from world layout 3 and the [arena format](../src/battle-checkpoint.ts). Save one resolved starting arena with the campaign when durable progress changes. Keep the larger pursuit grid, residents, live recruits, alarm, timers, damage and breaches in memory. Reload starts at tick zero. A checkpoint without an arena uses the migrated site.
+Campaign generator version 22 and standalone version 15 are separate from world layout 3 and the [arena format](../src/battle-checkpoint.ts). Save one resolved starting arena with the campaign when durable progress changes. Keep the larger pursuit grid, residents, live recruits, alarm, timers, damage and breaches in memory. Reload starts at tick zero. Preserve the original raid direction and grove for saved openings. A checkpoint without an arena uses the migrated site.
 
 Read arena v1 and v2 with their original limits. All formats preserve terrain runs, road samples, fields, building footprints, materials, garrisons, posts, patrols and reserve links. Use v3 for larger layouts, streets or plain city walls. Arena v4 adds four signed corner trims and an optional inner ward with gate indices, material, health and a district split flag. Arena v5 uses the shaped perimeter with a cliff in place of its northern face. Verify continuous mountain cells across the missing face. Suppress new landforms at a recorded pre-21 site while preserving the reservations used to generate neighboring sites. Record street endpoints, widths, kinds and surfaces along with perimeter geometry, gate and tower indices and defenses.
 

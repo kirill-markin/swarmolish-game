@@ -3,7 +3,7 @@ import { random } from '../random.ts'
 import { cellAt, tile, type Ground } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
-import { clearingGrove, farmTrees } from './opening-level.ts'
+import { clearingGrove, farmTrees, raidPath } from './opening-level.ts'
 import { openingRoads, type RoadBounds } from './settlement-roads.ts'
 import { segmentDepth } from './world-grid.ts'
 import type { WorldSurface } from './world-network.ts'
@@ -41,10 +41,12 @@ function recordedGrowth(crop: GroveCrop, cell: Ground, x: number, y: number, gro
 export function worldTrees(world: WorldSurface, left: number, top: number, right: number, bottom: number,
   lots: readonly GroundLot[], footpaths: (x: number, y: number) => number, spacing: number, version: number, crop?: GroveCrop) {
   const result: WorldTree[] = []
+  // The raid starts beyond the saved grid, so its entire approach must use the same grove.
+  const opening = crop && crop.origin.x === 0 && crop.origin.y === 0 && crop.version >= 18 ? crop.version : version
   if (left < clearingGrove.width && top < clearingGrove.height &&
     right > -clearingGrove.width && bottom > -clearingGrove.height) {
     const legacy = crop && crop.version < 18 && version >= 18 ? crop : undefined
-    for (const era of legacy ? [version, legacy.version] : [version]) {
+    for (const era of legacy ? [version, legacy.version] : [opening]) {
       for (const tree of farmTrees(world.seed, era)) {
         if (tree.x < left || tree.x >= right || tree.y < top || tree.y >= bottom) continue
         if (spacing > groveSpacing && (era < 18 || tree.variant < 28)) continue
@@ -73,6 +75,7 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       const saved = crop && recordedCell(crop, x, y)
       if (saved !== undefined && saved !== ground.tree && saved !== ground.needle) continue
       const era = crop && saved !== undefined ? crop.version : version
+      if (saved === undefined && opening >= 22 && raidPath(x, y)) continue
       if (era >= 18 && (x / clearingGrove.width) ** 2 + (y / clearingGrove.height) ** 2 < 1) continue
       const z = world.relief.elevation(x, y)
       if (saved === undefined && (z < 20 || world.rockAt(x, y, 16))) continue

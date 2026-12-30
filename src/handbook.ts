@@ -142,7 +142,7 @@ function defenderCard(index: number, context: HandbookContext, extraDamage: Cont
 function spellCard(spell: Spell, snapshot: GameSnapshot): Card {
   const { name, effect } = spells[spell]
   const start = snapshot.castAt[spell]
-  const elapsed = start === undefined ? cooldown : (snapshot.tick - start) * stepMs / 1000
+  const elapsed = start === undefined ? cooldown : ((snapshot.summonTick ?? snapshot.tick) - start) * stepMs / 1000
   const status = elapsed < duration ? `Active · ${Math.ceil(duration - elapsed)} s left`
     : elapsed < cooldown ? `${Math.ceil(cooldown - elapsed)} s to ready` : 'Ready'
   return {

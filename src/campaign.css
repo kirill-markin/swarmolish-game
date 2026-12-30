@@ -418,3 +418,40 @@ button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
     bottom: auto;
   }
 }
+
+#magic {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: #241633b3;
+  stroke-width: 4px;
+}
+#magic g > * { vector-effect: non-scaling-stroke; }
+#magic ellipse + ellipse { stroke: #83fff2; stroke-width: 2px; }
+#destination { stroke: #fff0a5; stroke-width: 2px; stroke-dasharray: 6 3; }
+#atlas #wizard {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  pointer-events: auto;
+}
+#atlas #wizard.moving { cursor: grabbing; }
+#wizard span {
+  display: block;
+  width: 140%;
+  margin-left: -20%;
+  height: 100%;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 2px #fff1a7);
+  pointer-events: none;
+}
+.drawing #wizard span { display: none; }

@@ -12,6 +12,8 @@ The [relief generator](../src/generation/world-relief.ts) varies landform scale,
 
 The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Share its trail and groves with the planner. Keep the western trail and its shoulders clear for the [Peasant raid](game-design.md#battle-guidance). All settlements are playable regardless of road connections.
 
+Leave room for the wizard beyond the northern trees. The [world planner](../src/generation/wizard-route.ts) routes the wizard through the same terrain in small batches, including at overview zoom. Prefer bridges but allow magical water crossings so islands remain reachable. End on open land outside buildings and fortifications.
+
 Zoom and pan continuously across [detail levels](rendering.md#zoom-and-detail-levels). The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Once [zoom unlocks](game-design.md#battle-guidance), Home centers the full [dashed kingdom border](../src/rendering/territory.ts), including separate holdings, at the closest settlement-icon zoom that leaves room around it. Before the first capture, use the capital.
 
 Outside its lesson, pulse Home briefly only after the player pans or zooms rapidly back and forth for several seconds. Stop when movement slows or stops. Leave a long pause between reminders.

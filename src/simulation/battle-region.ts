@@ -10,7 +10,7 @@ type Encounter = { id: number, battle: Horde }
 type District = Point & Encounter
 type Entry = Region['add'][number]
 
-export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry) => Horde, summons: Summons, clearedSite?: number) {
+export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry, origin: Point) => Horde, summons: Summons, clearedSite?: number) {
   let active: District[] = []
   let regionRevision = 0
   const extents = new Map<number, Point>()
@@ -137,7 +137,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       extents.set(id, { x: level.width / 2, y: level.height / 2 })
       let battle = encounters.get(id)
       if (!battle) {
-        battle = create(entry)
+        battle = create(entry, sites.find(site => site.id === id)!)
         if (captured || cleared.has(id)) battle.settle()
         encounters.set(id, battle)
       } else {

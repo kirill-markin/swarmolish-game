@@ -1,18 +1,20 @@
 import { pixels } from '../src/rendering/pixels.ts'
-import { shadowHeight, unitFrame, unitFrames, unitViews, unitPageWidth, type FieldArt } from '../src/rendering/unit-sheet.ts'
+import { unitFrame, unitFrames, unitViews, unitPageWidth, type FieldArt } from '../src/rendering/unit-sheet.ts'
+import { wizardFrame } from '../src/rendering/wizard-frame.ts'
 
 type Crop = { x: number, y: number, width: number, height: number, u: number, v: number }
 
 // Trim transparent margins and share identical poses so even the largest 4x
 // sheet fits a 4096px texture. Shadows have their own asymmetric silhouettes.
-export function packClose(page: OffscreenCanvas, art: FieldArt, scale: number) {
-  const tile = unitFrame(art, 0, 0)
-  const w = tile.width * scale, h = tile.height * scale, shadow = shadowHeight(art) * scale
-  const cells = Array.from({ length: unitViews * unitFrames * 2 }, (_, index) => {
+export function packClose(page: OffscreenCanvas, art: FieldArt | 'wizard', scale: number) {
+  const tile = art === 'wizard' ? wizardFrame : unitFrame(art, 0, 0)
+  const frames = art === 'wizard' ? wizardFrame.rows : unitFrames
+  const w = tile.width * scale, h = tile.height * scale, shadow = tile.shadowRows * scale
+  const cells = Array.from({ length: unitViews * frames * 2 }, (_, index) => {
     const row = Math.floor(index / unitViews)
     const x = index % unitViews * w
-    const y = row < unitFrames ? row * h : unitFrames * h + (row - unitFrames) * shadow
-    const height = row < unitFrames ? h : shadow
+    const y = row < frames ? row * h : frames * h + (row - frames) * shadow
+    const height = row < frames ? h : shadow
     return { x, y, width: w, height }
   })
   return packCells(page, art, cells)

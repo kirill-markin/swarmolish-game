@@ -1,22 +1,16 @@
 # Drawing Swarmolish units
 
-The [visual style guide](visual-style.md) sets the camera and lighting. The Human (`art/humans-poses.png`) and Demon (`art/demons-poses.png`) sheets hold the approved Version B designs. The large unit strips (`art/units/`) replace the corresponding action and idle rows at every zoom and in the handbook. Building and playing the game require no generation service.
-
-## Choosing the look
-
-Baking a rotating procedural 3D model made the turns consistent, but broad primitives and bands of shading overwhelmed the faces. The Imp lost its mischievous eyes and sweeping ears. The Flint Jackal’s paws and spine merged into spikes. More samples at close zoom made those problems easier to see.
-
-The useful reference was the original 2D silhouette together with the hotbar portrait. We compared two generated sheets of the Imp, Peasant and Flint Jackal. These exercise a low crouch, a face hidden easily by a brim and a quadruped. Version B kept the expressions, large readable shapes and limited shading. Drawing each angle separately let us show the top of the hat while still seeing the Peasant’s eyes.
+Use the [2:1 camera and lighting](visual-style.md) for all figures, sketches and comparisons. Take references from the actual [atlas inputs](../scripts/unit-atlas.ts). The large strips in `art/units/` take precedence over the corresponding rows in the faction pose and idle sheets. Use [the same projected and contact shadows](rendering.md) as the game when previewing grounded actors.
 
 ## Making another unit
 
-1. Start with the Human figures (`art/humans-figures.png`) or Demon figures (`art/demons-figures.png`) and the matching Human (`art/humans-faces.png`) or Demon (`art/demons-faces.png`) portraits. Pick one approved three-row sheet as a camera and palette reference. Specify each character’s name, face, proportions, equipment and attack in row order.
+1. Pick a current southeast pose and the matching hotbar portrait for each character. Use an existing isometric pose sheet as the camera and palette reference. Specify proportions, equipment and actions.
 2. Use ImageGen with those references. Keep batches to three characters. Start with a square proof and review it at play size and enlarged. A useful prompt is below.
 3. Feed the approved proof back as the character reference for each additional sheet. Ask for the complementary front stride, rear passing step and rear strike in a second square. Use wide six-column sheets for the straight views, opposite steps, anticipation and fall. Keep one subject per cell, padding around every tip and identical camera height. Inspect handedness, feet, horns, bows and mounted riders across the row. Regenerate or correct individual bad poses before packing.
 4. Remove the matte and any painted shadow. Check the cutouts on a contrasting color, especially the greens in the Archer’s hat and cloak. Split connected silhouettes, remove loose effects and align the body mass and soles across poses. Match apparent body size before fitting long equipment. Keep transparent pixels around the silhouette. Use a shared limited palette without dithering. For north and south runs, keep the full drawing intact. See the [stride comparison](#optional-comparison-of-two-runs) for alternatives. Mirroring a cut at the boots can disconnect a knee. A single mixed-character generation for alternate feet also put boots on creatures with paws.
 5. Put each standard row at its [figure index](../src/rendering/portrait-size.ts). Cells are 160 px square, horizontal center 80, sole line 128, typical standing height 104. Keep the face portrait separate. Use the same proportions for larger cells.
 
-For elite infantry, fast units, fliers, all three greatsword ranks and legendaries, use one transparent strip per race and role with 24 action cells followed by nine idle cells. See [largeCells](../scripts/unit-atlas.ts) for cell sizes. Use the original rows as references and split the largest figures into two 12-pose action studies and one nine-pose rest study so the generator has room for fine detail. Align each cutout to the corresponding reference bounds before applying the shared palette. Check the actual pixel dimensions of the generated poses.
+For elite infantry, fast units, fliers, all three greatsword ranks and legendaries, use one transparent strip per race and role with 24 action cells followed by nine idle cells. See [largeCells](../scripts/unit-atlas.ts) for cell sizes. Use current field poses as references and split the largest figures into two 12-pose action studies and one nine-pose rest study so the generator has room for fine detail. Align each cutout to the corresponding reference bounds before applying the shared palette. Check the actual pixel dimensions of the generated poses.
 
 > Draw exactly three rows and three columns of hand-drawn isometric pixel art. Repeat one character per row, matching the reference face, silhouette, colors and gear. Use an orthographic camera 30° above the ground. A ground diagonal runs two pixels across for every pixel up or down. Keep verticals upright. Show the crown, shoulders and staggered feet. Left column ready facing down-right. Middle running away up-right. Right striking down-left. Keep every figure and weapon inside its own cell with clear margins. Use chunky dark outlines, broad base colors, one shade per material and tiny glints. Solid grass green background. No text, grid, scenery, particles or cast shadows.
 
@@ -29,6 +23,10 @@ Check troops, mounts and residents against a 2:1 ground diamond at the soles. A 
 | 7–12 | South ready and contact, north ready and contact, east stride and contact |
 | 13–18 | South and north steps, east passing and opposite step, southeast and northeast opposite steps |
 | 19–24 | Windup facing southeast, northeast, south, north and east, then fallen |
+
+## Player wizard
+
+Use the approved southeast wizard as the reference for all turns. Keep the pointed hat, beard, teal cape and short wand recognizable at battle size. Bake the walking and casting frames at both resolutions using the [wizard layout](../src/rendering/wizard-frame.ts). Mirror the bodies before projecting shadows so light stays on the upper left.
 
 ## Residents
 
@@ -62,14 +60,4 @@ A useful way to investigate flicker is to replay the same runner from two builds
 
 Use a separate trusted checkout with the baseline's matching [restored originals](art-deployment.md). Run `npm run sprites` there and in the current checkout. Pass the baseline directory to `node scripts/run-study.ts /path/to/baseline > /tmp/swarmolish-runs.html`. Open the resulting HTML locally.
 
-- **Compare travel and timing.** A is the baseline, B is the working tree. Start at 1× in Follow, then use Squad for staggered runners and Fixed camera for travel at a common scale. Ground guides show each build’s projected diamond and heading at the foot anchor. Same speed gives both sides A's travel speed. Try Road (ground ×1.4) and Haste (×1.5). In place removes scrolling. This replay isolates a straight run, without targeting, collisions or combat.
-- **Compare drawings.** Pick the Imp facing southeast and click the fourth column. In A the Imp turns southwest for one pose. Check the Flint Jackal diagonally and the Bridge Warden facing east for similar direction and equipment jumps. Look at both feet, face, weapons and shadow through the wrap from 4 to 1. The bottom grid plays B in all eight directions. A printable alternative is three units per sheet, eight direction rows per unit, four consecutive poses per row, ten sheets for the roster.
-- **Check the game clock.** The original GIF held every pose for 100 ms. In A, a 30 Hz simulation advanced one pose per three world units. The Imp at 2.5 units/tick changed poses 25 times/s. Above 3 units/tick it was possible to skip a pose. B advances by distance at each unit's [base cadence](../src/content/units.ts), up to one third of a pose per tick. Reverse travel reverses the sequence. To check a change in the real simulation, record positions and frame indices from successive snapshots as in the [road test](../tests/combat.test.mjs). Count transitions and skipped indices separately. The viewer assumes the four-pose clock and modifiers above.
-
-### How the stride was assembled
-
-For each direction, the atlas plays passing, first stride, passing, opposite stride. Repeating the passing drawing avoids a whole-body compression every other step. The [step pairs](../scripts/run-steps.ts) use zero-based source columns, unlike the table above. Each triple gives the source, horizontal offset and vertical offset. A negative source mirrors that drawing before the offset. Offsets are in quarter world pixels relative to the foot anchor. The atlas rounds once at each resolution and reflects the whole result for western views.
-
-For this study we compared each stride with the corresponding passing pose. We searched translations within about 10% of figure height, matching opaque upper-body colors and silhouette above the lower third, with a penalty for large shifts. We kept a small lift and limited the gap below the lowest grounded pixel to about 4–7% of height. The table stores the reviewed results, so this search never runs during play. Where a reflection would swap equipment, we reused one intact stride with a weight shift. Symmetric runners can alternate mirrored steps. A distinct second drawing is another option when the repeated foot is conspicuous.
-
-For a final check, compare all 30 × 8 × 4 baked close crops to the chosen poses on the same machine. Check starter and normal crops for clipping, then test a crowded approach to a defended structure. At South Wolfrock (seed 417), the Wedgewright reached the keep after 90 ticks at 1.55 units/tick. Its preview speed of 1.42 left the keep out of reach under fire.
+Check the feet, equipment, shadows and heading through both strides and the wrap back to the first passing pose. The [step pairs](../scripts/run-steps.ts) hold per-direction offsets. Check movement timing against the [simulation](../tests/combat.test.mjs).

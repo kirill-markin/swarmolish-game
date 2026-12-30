@@ -70,7 +70,7 @@ async function load(unit) {
 function pace(u, original) {
   const speed = (get('same').checked ? original.speed : u.speed)
     * (get('road').checked && !u.altitude ? 1.4 : 1) * (get('haste').checked ? 1.5 : 1)
-  const change = Math.min(u.limit ?? Infinity, speed * u.phasePerUnit)
+  const change = Math.min(1, speed * u.phasePerUnit)
   return { distance: speed * 1000 / u.stepMs, poses: change * 1000 / (3 * u.stepMs),
     phase: Math.floor(elapsed / u.stepMs) * change / 3 }
 }

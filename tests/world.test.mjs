@@ -38,6 +38,8 @@ import { roadSamples, segmentDepth, worldGrid } from '../src/generation/world-gr
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
+import { wizardRoute } from '../src/generation/wizard-route.ts'
+import { wizardStart, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
@@ -958,6 +960,33 @@ test('road widths vary in ground space and the outer cobbles break the nominal e
     assert.ok(samples.some(x => !painted('paving', x, side * 14, 0)))
     assert.ok(samples.every(x => painted('paving', x, side * 10, 0)))
   }
+})
+
+test('the wizard walks around the opening trees and stops outside a distant citadel', () => {
+  function walk(to) {
+    const search = wizardRoute(world, undefined, wizardStart, to)
+    let path = search.next()
+    while (!path.done) path = search.next()
+    return path.value
+  }
+  const field = approachGround(world, plan.capital, worldDistrict(world, plan.capital))
+  const clearing = { x: 0, y: 0 }
+  let from = wizardStart
+  for (const to of walk(clearing)) {
+    const dx = to.x - from.x, dy = to.y - from.y
+    const steps = Math.ceil(Math.hypot(dx, dy))
+    for (let i = 0; i < steps; i++) {
+      assert.equal(obstruction(field, from.x + dx * i / steps, from.y + dy * i / steps, .01), undefined)
+    }
+    from = to
+  }
+  assert.deepEqual(from, clearing)
+  const citadel = plan.sites.find(s => s.id === 175876)
+  const landing = walk(citadel).at(-1)
+  assert.ok(landing && inWizardRange(landing, citadel))
+  const { cityWall } = worldDistrict(world, citadel)
+  assert.equal(cityClearance(cityWall, landing.x - citadel.x, landing.y - citadel.y) < -tile, true)
+  assert.deepEqual(walk({ x: world.relief.grid.left, y: world.relief.grid.top }), [])
 })
 
 test('the opening clearing matches the planned world and leaves the winding western approach open', () => {
@@ -2041,6 +2070,10 @@ test('zoom lesson tracks the current scale in both directions up to the world ov
 test('the opening uses close detail only when the clearing fits between the controls', () => {
   const level = firstBattle(plan.seed, 4)
   const start = (width, height) => openingLimits(plan.capital, level, width, height, 32).start.zoom
+  for (const [width, height] of [[1728, 997], [390, 844], [844, 390], [1440, 900]]) {
+    const { cy, h } = levelViewport(width, height, level)
+    assert.ok(cy + wizardStart.y * projection >= 78 && h - cy > 100)
+  }
   const zoom = start(1728, 997)
   assert.ok(Math.abs(zoom - 2.15) < .005)
   assert.deepEqual([2.099, 2.1, zoom, 4.999, 5].map(atlasTileLevel), [0, -1, -1, -1, -2])

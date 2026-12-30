@@ -34,6 +34,7 @@ export type CampaignProgress = Readonly<{
   lineDrawn: boolean
   onboardings?: SavedOnboardings
   hotbar?: Bindings
+  wizard?: { x: number, y: number }
 }>
 
 export type CampaignRecord = CampaignProgress & Readonly<{ runId: string, revision: number }>
@@ -170,6 +171,9 @@ export function createCampaignCodec(
       || race === undefined || !Array.isArray(value.owned) || !Array.isArray(value.rewards)) {
       invalidSave('The saved campaign has invalid progress fields.')
     }
+    const location = value.wizard
+    const wizard = object(location) && typeof location.x === 'number' && typeof location.y === 'number'
+      && Math.abs(location.x) < 150000 && Math.abs(location.y) < 150000 ? { x: location.x, y: location.y } : undefined
     const hotbar = value.hotbar
     if (hotbar !== undefined) {
       if (!object(hotbar)) invalidSave('The saved hotbar is invalid.')
@@ -270,6 +274,7 @@ export function createCampaignCodec(
         runId, revision, seed, layout, points: balance, race, playerColor: playerColor as PlayerColor,
         openingMilestone: unlocked as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
         ...(onboardings && { onboardings }),
+        ...(wizard && { wizard }),
         ...(hotbar && { hotbar: hotbar as Bindings }),
         ...(battleArena && { battleArena }),
       },
@@ -281,6 +286,7 @@ export function createCampaignCodec(
     const { race, rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, battleArena, lineDrawn, runId, revision } = campaign
     const encoded: EncodedCampaign = {
       version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, layout, points, playerColor, openingMilestone,
+      ...(campaign.wizard && { wizard: campaign.wizard }),
       ...(campaign.hotbar && { hotbar: campaign.hotbar }),
       ...(campaign.onboardings && { onboardings: campaign.onboardings }),
       owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),

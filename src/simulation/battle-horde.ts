@@ -1,6 +1,7 @@
 import { addCount, type Counts, type Stat } from '../kingdom-stats.ts'
 import type { Spell } from '../progression.ts'
 import { marchAngle } from '../facing.ts'
+import { inWizardRange, wizardRadius } from '../wizard.ts'
 import { baseDamage, canAttack, cooldown, duration, faction, siteTactics, lastBlast as blastSpec, soldierRadius } from '../content/battle-rules.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -35,7 +36,10 @@ const normalHit: DamageModifiers = {}
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
 type Slots = Partial<Record<UnitSlot, number>>
-export type Summons = { changes: Counts, tick: number, ready: Slots, reserved: Slots }
+export type Summons = {
+  changes: Counts, tick: number, ready: Slots, reserved: Slots, castAt: Partial<Record<Spell, number>>
+  wizard?: Point, wand?: Point
+}
 type Traveller = { slot: UnitSlot, hp: number, hurtTicks: number, shield: number, flying: boolean, facing: number, recovery?: Float64Array }
 
 export function extendField(level: BattleInput, field: BattleGround): BattleInput {
@@ -44,7 +48,10 @@ export function extendField(level: BattleInput, field: BattleGround): BattleInpu
   return { ...level, ...field, terrain }
 }
 
-export function createBattleHorde(level: BattleInput, sessionId: number, defenses: typeof Defenses | undefined, summons?: Summons) {
+export function createBattleHorde(level: BattleInput, sessionId: number, defenses: typeof Defenses | undefined, summons?: Summons, origin?: Point) {
+  const home = origin ?? { x: 0, y: 0 }
+  const worldPoint = (x: number, y: number) => ({ x: home.x + x, y: home.y + y })
+  const inRange = (x: number, y: number) => !summons?.wizard || inWizardRange(summons.wizard, worldPoint(x, y))
   function record(stat: Stat, name: string) {
     if (summons) addCount(summons.changes, stat + ':' + name, 1)
   }
@@ -62,7 +69,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       fire: !!abilities?.has('fireArrows'), multishot: abilities?.has('multishot') }
   }
   let bonuses = modifiers(level)
-  const castAt: Partial<Record<Spell, number>> = {}
+  const castAt: Summons['castAt'] = summons?.castAt ?? {}
   const buildings = [...level.buildings, ...level.towers]
   if (!defenses && needsDefenses(level)) throw new Error('Prepare battle defenses before loading a fortified or defended level.')
   const hp = buildings.map(b => b.maxHp)
@@ -233,13 +240,20 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function cast(spell: Spell): void {
-    if (cleared || !level.spells?.has(spell)) return
+    if (cleared || !level.spells?.has(spell) || (!count && !inRange(0, 0))) return
+    const now = summons?.tick ?? tick
     const last = castAt[spell]
-    if (last === undefined || (tick - last) * stepMs >= cooldown * 1000) castAt[spell] = tick
+    if (last !== undefined && (now - last) * stepMs < cooldown * 1000) return
+    castAt[spell] = now
+    if (summons) summons.wand = summons.wizard
   }
 
   function spellEnd(spell: Spell): number {
-    return (castAt[spell] ?? -spellTicks) + spellTicks
+    const start = castAt[spell]
+    if (start === undefined) return 0
+    // Archery predicts movement in local battle ticks, even after a district slept.
+    const elapsed = (summons?.tick ?? tick) - start
+    return tick + spellTicks - elapsed
   }
 
   function active(spell: Spell): boolean {
@@ -449,6 +463,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (cooldown && (summons?.reserved[selected] !== undefined || (summons?.tick ?? tick) < (spawnReadyAt[selected] ?? 0))) return
     const x = Math.fround(sample.x)
     const y = Math.fround(sample.y)
+    if (!inRange(x, y)) return
     const size = spec.body.radius
     if (barriers?.protectedArea(x, y, size)) return
     if (!clearOfEnemies(x, y, size, null)) return
@@ -460,7 +475,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const i = enlist(selected, x, y)
     summonedAt.set(troopIds[i / stride], tick)
     record('summoned', spec.name)
-    if (summons) addCount(summons.changes, 'army', 1)
+    if (summons) {
+      addCount(summons.changes, 'army', 1)
+      summons.wand = worldPoint(x, y)
+    }
     if (sample.automatic === 'reserve') effects.push({ kind: 'reserves', x, y, tick })
     if (cooldown) spawnReadyAt[selected] = (summons?.tick ?? tick) + cooldown
     return true
@@ -519,7 +537,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   // Local target handles belong to the old grid. Carry the soldier, then acquire a new target.
   function arrive(x: number, y: number, soldier: Traveller | { slot: UnitSlot, flying: false }) {
     const spec = level.unitSpecs.player[soldier.slot]
-    if (!spec) return false
+    if (!spec || !inRange(x, y)) return false
     const size = spec.body.radius
     if (soldier.flying ? !flightStep(x, y, size) || !clearObjectives(x, y, size, null, 'air')
       : !clearOfEnemies(x, y, size, null)) return false
@@ -664,9 +682,25 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function erase({ x, y }: Point): boolean {
+    if (!inRange(x, y)) return false
     const nearby = grid.within(units, x, y, eraserRadius)
+    if (summons && nearby.length) summons.wand = worldPoint(x, y)
     erasedByBrush += nearby.length
     return vanishAll(nearby)
+  }
+
+  function dismissDistant() {
+    const wizard = summons?.wizard
+    if (!wizard || !count) return false
+    // Skip the entire dense array when even the far corner is covered.
+    const dx = Math.abs(home.x - wizard.x) + level.width / 2
+    const dy = Math.abs(home.y - wizard.y) + level.height / 2
+    if (dx * dx + dy * dy <= wizardRadius ** 2) return false
+    const before = count
+    for (let i = (count - 1) * stride; i >= 0; i -= stride) {
+      if (!inRange(units[i], units[i + 1])) vanish(i)
+    }
+    return before !== count
   }
 
   function isolated(x: number, y: number) {
@@ -1070,7 +1104,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const structure = target < buildings.length || target >= objectives.length
     if (arrow) impact(structure ? 'arrowStone' : 'arrowArmor', x, y)
     else impact(structure ? 'bladeStone' : 'bladeArmor', x, y)
-    let damage = resolveDamage(attack, surface, active('fury') ? bonuses.furiousHit : bonuses.playerHit)
+    let damage = resolveDamage(attack, surface, active('fury') && inRange(sourceX, sourceY) ? bonuses.furiousHit : bonuses.playerHit)
     if (!structure) {
       const index = target - buildings.length
       const g = guards[index]
@@ -1426,6 +1460,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function advanceMilitary(): void {
+    resolveCombat()
+    dismissDistant()
+  }
+
+  function resolveCombat(): void {
     tick++
     // Bound the backlog if the main thread stops returning snapshot buffers.
     if (impacts && tick - impactStart >= effectTicks) impacts = undefined
@@ -1842,7 +1881,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   return { military, advanceMilitary, deploy, advanceCivilians, connectNeighbors, get barriers() { return barriers },
-    spawn, erase, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap,
+    spawn, erase, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap, dismissDistant,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },
     get warChangedAt() { return alarm?.changedAt },

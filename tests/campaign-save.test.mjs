@@ -39,6 +39,12 @@ function reopen(wire, codec) {
   return { campaign, canonical }
 }
 
+test('the wizard position survives a campaign save without changing old checkpoints', () => {
+  const wizard = { x: -405.5, y: 617 }
+  assert.equal(reopen(opening, campaignCodec).campaign.wizard, undefined)
+  assert.deepEqual(reopen({ ...opening, wizard }, campaignCodec).canonical.wizard, wizard)
+})
+
 test('published v1 Human and Demon purchases keep their points and gain the purchased bow’s frontline across reopen', () => {
   const { playerColor, ...legacy } = midgame
   const oldCampaigns = [

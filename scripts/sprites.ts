@@ -7,6 +7,8 @@ import { capitalSite } from '../src/generation/campaign-base.ts'
 import { validateOpening } from '../src/generation/opening-level.ts'
 import { bakeGroveShadows } from './grove-shadows.ts'
 import { unitAtlas } from './unit-atlas.ts'
+import { wizardAtlas } from './wizard-atlas.ts'
+import { packClose } from './pack-close.ts'
 import { buildArchitecture } from './architecture-atlas.ts'
 import { battleArt } from './battle-art.ts'
 import { brushes } from '../src/rendering/pixels.ts'
@@ -17,7 +19,7 @@ import { canopyWidth, landscapeHeight } from '../src/rendering/landscape.ts'
 import { landscapeY } from '../src/rendering/sheet.ts'
 import { unitBar } from '../src/rendering/numbers.ts'
 import { atlas } from '../src/rendering/soldier.ts'
-import { portraitOffset, starterFrames, unitViews } from '../src/rendering/unit-sheet.ts'
+import { closeScale, portraitOffset, starterFrames, unitViews } from '../src/rendering/unit-sheet.ts'
 import { portraitSize } from '../src/rendering/portrait-size.ts'
 
 function openingUnits(catalog: UnitCatalog, source: OffscreenCanvas, portraits: OffscreenCanvas): OffscreenCanvas {
@@ -68,6 +70,10 @@ for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 export async function renderSprites(output: URL) {
   Object.assign(globalThis, { OffscreenCanvas: Canvas })
   const save = writeSheet.bind(null, output)
+  await save('wizard', await wizardAtlas(1))
+  const wizard = packClose(await wizardAtlas(closeScale), 'wizard', closeScale)
+  await save('wizard-close', wizard.canvas)
+  await writeFile(new URL('wizard-close.json', output), JSON.stringify(wizard.layout))
   await buildEffects(output, save)
   const battle = await battleArt(1)
   for (const catalog of Object.values(unitCatalogs)) {

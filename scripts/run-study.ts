@@ -38,27 +38,25 @@ async function capture(root: URL) {
       const file = local(`src/generated/${race}-${art}-close.webp`)
       const { width: w, height: h, feet } = unitFrame(art, 0, 0)
       const image = sharp(await readFile(file))
-      const sheet = closeScale === undefined ? image : await unpack(image,
+      const sheet = await unpack(image,
         JSON.parse(await readFile(local(`src/generated/${race}-${art}-close.json`), 'utf8')),
         w * unitViews * closeScale, sheetHeight(art) * closeScale, unitViews, unitFrames, h * closeScale)
       const { width, height } = await sheet.metadata()
       const scale = width / (w * unitViews)
-      if (unitViews !== 8 || !Number.isInteger(scale) || height !== (sheetHeight ? sheetHeight(art) : h * unitFrames) * scale) {
+      if (unitViews !== 8 || !Number.isInteger(scale) || height !== sheetHeight(art) * scale) {
         throw new Error(`Rebuild sprites or check the sheet layout for ${file}`)
       }
-      const mask = sheetHeight !== undefined && movement.kind !== 'flight' ? {
+      const mask = movement.kind !== 'flight' ? {
         rows: shadowHeight(art), top: shadowTop(art),
         src: (await sheet.clone().extract({ left: 0, top: unitFrames * h * scale, width, height: 4 * shadowHeight(art) * scale })
           .webp({ lossless: true }).toBuffer()).toString('base64'),
       } : undefined
       const strip = await sheet.extract({ left: 0, top: 0, width, height: 4 * h * scale }).webp({ lossless: true }).toBuffer()
-      // The first directional build advanced one phase unit per world unit, without a cap.
-      const legacy = runPhasePerUnit === undefined
       const altitude = movement.kind === 'flight' ? movement.altitude : 0
       result.push({
         race, art, name, w, h, feet, scale, stepMs, projection, mask, speed: body.speed,
         altitude, cast: [castX(altitude), castY(altitude)], transform: unitTransforms[shadowTransform],
-        phasePerUnit: legacy ? 1 : runPhasePerUnit, limit: legacy ? null : 1,
+        phasePerUnit: runPhasePerUnit,
         src: strip.toString('base64'),
       })
     }

@@ -1,6 +1,6 @@
 {
-  "inputs": "b6ae635d12f2de0aaf24379750c3fdaaa91bda339509b116285dc47c5f7cac51",
-  "manifest": "3ff7e0129fde04b26204922349a18719499bb6a7a931a2a9a9c479ff6430e999",
+  "inputs": "1d97f68b882fc77d23bf30e08ac49dca10c0e8fbc6c49b89e2cd007a9930188f",
+  "manifest": "27920a4dff1adb4fe2ced24412405daebe6d9ee3f535184d590141f27e4d59f5",
   "sources": {
     "art/architecture/demons-civilian.png": "da08aeb321dfe210bd5b9b8ac1f8b48fc25b755564f9f7fa1b283b16b23c1bf2",
     "art/architecture/demons-props.png": "bd23f130a87b6ad5b16a7a5f72f1d9e74ca838666e0f544c1037bc58af7ea393",
@@ -11,13 +11,9 @@
     "art/architecture/humans-sites.png": "136b8525c2c92afc4f55328ab3d031a89a86b76ac714e47d27157c7c16d8af89",
     "art/architecture/humans-walls.png": "ee9f2fefc4dc433e5822ca9a0aa3a32db56620d14d7bd4b0d47e57a7603b32c5",
     "art/battle-effects.png": "0fe309b201eee65270f623b4ebc4645978f4d7cca965b9b032bfe71095b9eeb8",
-    "art/demons-elites.png": "f06c86a8df79abee484fa3a342f6fc19d7700ee08069bad4bcb10673321ba797",
     "art/demons-faces.png": "afdefa99802700a22cd9477cb4a4d2b4a49735090a5e83d6df14534a65f612bb",
-    "art/demons-figures.png": "981b50be4dc027b9c277379495b0c03b0a4b3154ae5242ad3af7666edc567240",
-    "art/demons-foot.png": "3423d2166a742601555d5d4790b68ddee9b99c6f4f42d8699c74b8a61eea170e",
     "art/demons-idle.png": "e4052ddabc728b41adc15d1641067aa2ac2257662ce0aec75ca26a04cf6412d0",
     "art/demons-poses.png": "37f50e654e7b32ae650875d20812673ee340b9ea8641b7360d095dbf30d1646e",
-    "art/demons-specialists.png": "774f2b5d84972cdc61d03bc062de32d07736809efba6485dfc41bc5883400162",
     "art/environment/basalt-0-2.webp": "db7ca22ce95d088ce57bf3faea3c8d7034aef150cad5b1fa674bf9ecb95545b1",
     "art/environment/basalt-0-4.webp": "30a2d490bd95e0fad80c2a124d8edb61add1d5542922d3aae5d04e677ee3e458",
     "art/environment/basalt-1-2.webp": "d6f55c86038176917a43d8b35a5f5a2506e1c45781f5c8573a5064826a6a927c",
@@ -54,13 +50,9 @@
     "art/environment/ridges.webp": "d3f1d3de67945c67055e73473894c337fc0cf5114fcd1339587e1524f477f48c",
     "art/environment/stake-2.webp": "9e3914b055572fad94757abc05297342552f6a35a53a632f5a997fc6033f9cc8",
     "art/environment/stake-4.webp": "a4b9f7c553f4588feea419efdb65d5e20d75aa817d5f87120683f355560c8646",
-    "art/humans-elites.png": "45ed56b1eed660196a1f50542eb95fcdfd3aa33de1923dc599474fb2f67bcc22",
     "art/humans-faces.png": "4b94954acc4e8f7a55de9dd98b12f88c508f01445da2a7e629922bfe13c9b347",
-    "art/humans-figures.png": "3f3b96b8eb9111b7096cd52afcc9c175f79e38784d3f1999afbc83220d02fb94",
-    "art/humans-foot.png": "9ac587e2f38e15b8763796d02c4619e1c4966aec5967581f68d2bfeb1e77e3b4",
     "art/humans-idle.png": "8899b37df4d49cd97fbdbfe23386ae39a08236a9be557199049f3cabe5721a8a",
     "art/humans-poses.png": "3b53541edf12539849335170d61fb1b2ed9f9c1774957049b0fe43b56f44b68f",
-    "art/humans-specialists.png": "d24f4282f4a012b132e001f9b7ca18bc323899f1fb949296e8810f72c3acbe15",
     "art/projectiles.png": "14b03d8fff811fe5c39e718d92c8cc72b897662d4c986a13903883c8040055f0",
     "art/support.png": "17aff23b85a03b7a0f5f1b3102d0f8ee246449a095d768412775d527ac917d12",
     "art/units/demons-civilian.png": "33d85b00b9605ea094dec05bc121764d6dd579d71453f1b2c0d698a6b1a3d65a",
@@ -79,6 +71,7 @@
     "art/units/humans-infantryElite.png": "d3fa069c2c3e6fba55efcd058e9f6ceadc7de8d080e107e8060ef77742623300",
     "art/units/humans-legendary.png": "a576d49f0dd1da2dc5836826f8da52bd3390cb817b3a453fbdda2ae8bf3ca5a2",
     "art/units/humans-veteranGuard.png": "6b3c411578468426162776e7fdbaad893a4d2191775ee7a0301cf2748ed98b37",
-    "art/units/rest.png": "159a7ceeefb393e706ea70ec1c06fddd81e4b96a30f24c7c278f9845d84e5049"
+    "art/units/rest.png": "159a7ceeefb393e706ea70ec1c06fddd81e4b96a30f24c7c278f9845d84e5049",
+    "art/wizard.png": "d974bde1fa4a631138f538dae521a7f13a98e966925822785830d6c79e29568f"
   }
 }

@@ -1,7 +1,8 @@
 import type { Race } from '../content/races.ts'
 import type { View } from '../world.ts'
 import type { SceneFrame } from './frame.ts'
-import { closeBatch, structurePage } from './close-art.ts'
+import { wizardFrame } from './wizard-frame.ts'
+import { closeBatch, structurePage, wizardPage } from './close-art.ts'
 import { detailRows, inspectStructures, type Structure, type Tile } from './close-architecture.ts'
 import { closeScale, fieldArt, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt, type UnitFrame } from './unit-sheet.ts'
 
@@ -10,7 +11,7 @@ const layouts = import.meta.glob<number[]>('../generated/*-close.json', { import
 const idleMs = 2500
 // Bound the cost of panning across many districts without limiting visible sheets.
 const spareBytes = 32 * 1024 * 1024
-type Unit = { art: FieldArt, race: Race, row: number }
+type Unit = { art: FieldArt, race: Race, row: number } | { art: 'wizard', row: number }
 type Entry = (Unit | Structure) & {
   last: number, failed?: number, pending?: AbortController,
   image?: ImageBitmap, texture?: WebGLTexture, rows: number, bytes: number, ready?: number,
@@ -20,11 +21,12 @@ type Entry = (Unit | Structure) & {
 // Each address uses two texels: atlas transform and visible bounds in local units.
 const frameCount = unitFrames * unitViews * 2
 async function unitPage(entry: Unit, signal: AbortSignal) {
-  const name = '../generated/' + entry.race + '-' + entry.art + '-close'
+  const wizard = entry.art === 'wizard'
+  const name = wizard ? '../generated/wizard-close' : '../generated/' + entry.race + '-' + entry.art + '-close'
   const url = urls[name + '.webp.ts']
   if (!url || !layouts[name + '.json']) throw new Error('Missing close-up art for ' + name)
   const [response, frames] = await Promise.all([fetch(url, { signal }), layouts[name + '.json']()])
-  if (frames.length !== frameCount * 6) throw new RangeError('Invalid close-up frame table ' + name)
+  if (frames.length !== (wizard ? wizardFrame.rows * unitViews * 2 : frameCount) * 6) throw new RangeError('Invalid close-up frame table ' + name)
   return { response, frames }
 }
 
@@ -53,7 +55,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
   const atlas = gl.TEXTURE3 + closeBatch
   gl.activeTexture(atlas)
   gl.bindTexture(gl.TEXTURE_2D, frames)
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, frameCount * 2, detailRows)
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, frameCount * 2, detailRows + 1)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
   gl.uniform1i(gl.getUniformLocation(program, 'detailFrames'), 3 + closeBatch)
@@ -103,6 +105,13 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
     const tile = unitFrame(art, 0, 0)
     entries.set(row, { art, race, row, last: time, rows: 0, bytes: 0, x: 0, y: 0,
       width: tile.width * unitViews, height: sheetHeight(art), weight: 0 })
+  }
+
+  function wizard(time: number) {
+    if (touch(detailRows, time)) return
+    const { width, height, rows, shadowRows } = wizardFrame
+    entries.set(detailRows, { art: 'wizard', row: detailRows, last: time, rows: 0, bytes: 0,
+      x: wizardPage * unitPageWidth, y: 0, width: width * unitViews, height: rows * (height + shadowRows), weight: 0 })
   }
 
   const visiblePages = new Set<number>()
@@ -258,7 +267,8 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
         continue
       }
       if (density <= 1) continue
-      if ('art' in entry) {
+      if ('art' in entry && entry.art === 'wizard') troops.push(entry)
+      else if ('art' in entry) {
         const page = Number(entry.race === 'demons')
         const starter = sheets[page].starter
         if (starter && entry.art !== 'worker') continue
@@ -296,5 +306,5 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
     bind(group)
     batch(start, end)
   }
-  return { begin, visible, prepare, clearIcons, get overflow() { return active.length > closeBatch }, draw }
+  return { begin, visible, wizard, prepare, clearIcons, get overflow() { return active.length > closeBatch }, draw }
 }

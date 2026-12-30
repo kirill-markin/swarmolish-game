@@ -1,4 +1,5 @@
 import { worldGrid } from '../src/generation/world-grid.ts'
+import { wizardRadius } from '../src/wizard.ts'
 import assert from 'node:assert/strict'
 import { on, once } from 'node:events'
 import { registerHooks } from 'node:module'
@@ -767,7 +768,7 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   const level = barracks()
   level.guards.push({ creature: settlementUnit('humans', unit.worker), x: 250, y: 0 })
   const input = resolveBattleInput(level, unitCatalogs.humans, [unit.worker, unit.infantry])
-  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {} }
+  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, castAt: {} }
   const encounters = new Map()
   const region = defenses.battleRegion(encounters, () => createBattleHorde(input, 1, defenses, summons), summons)
   const site = { id: 1, x: 0, y: 0 }
@@ -1129,6 +1130,11 @@ test('replacing or erasing a pending legendary summon releases only its reservat
     }
   }
 
+  const beyond = await reserve(2000, true)
+  strays.setWizard({ x: 1999 - wizardRadius, y: 0 })
+  strays.setWizard({ x: 2000, y: 0 })
+  await beyond()
+  assert.deepEqual(live(), [])
   const interrupted = await reserve(2000, true)
   strays.move(false)
   await interrupted()
@@ -1153,11 +1159,19 @@ test('replacing or erasing a pending legendary summon releases only its reservat
   assert.deepEqual(live(), [unit.legendary])
   await original()
   await competing()
+  strays.setWizard({ x: 2000 - wizardRadius, y: 0 })
+  tap(2001, 'eraser')
+  assert.deepEqual(live(), [unit.legendary])
   tap(2000, 'eraser')
   const cooldown = catalog.bySlot.get(unit.legendary).spawnCooldownTicks
   assert.equal(await tryDistrict(), 1 + cooldown)
   assert.deepEqual(live(), [])
   assert.equal(strays.troops.length, 3)
+  tap(2000, unit.worker)
+  await new Promise(setImmediate)
+  assert.deepEqual(live(), [unit.worker])
+  strays.setWizard({ x: 1999 - wizardRadius, y: 0 })
+  assert.deepEqual(live(), [])
 })
 
 async function handoffWorker(t, health) {
@@ -1194,6 +1208,60 @@ async function handoffWorker(t, health) {
   }
   return { worker, sites, send, next, recycle, visit, attack, level: entries[0].level, blockPublication, fight }
 }
+
+test('the wizard limits strokes and dissolves departing troops even when their district sleeps', { timeout: 5000 }, async t => {
+  const { send, next, recycle, visit, sites, attack, level } = await handoffWorker(t, [500, 500])
+  const boundary = { x: sites[1].x + 55, y: 0 }
+  const point = { x: boundary.x + wizardRadius, y: 0 }
+  send({ type: 'wizard', point })
+  send({ type: 'load', site: 2, origin: sites[1], sessionId: 7, level: { ...level, spells: new Set(['haste']) }, paused: false })
+  recycle(await next())
+  function tap(x) {
+    send({ type: 'down', x, y: 0 })
+    send({ type: 'stop' })
+  }
+  tap(54)
+  const rejected = await next()
+  assert.equal(rejected.count, 0)
+  assert.equal(rejected.wand, undefined)
+  recycle(rejected)
+  tap(55)
+  const placed = await next()
+  assert.deepEqual(placed.wand, boundary)
+  recycle(placed)
+  send({ type: 'select', tool: 'eraser' })
+  tap(54)
+  const guarded = await next()
+  assert.equal(guarded.count, 1)
+  recycle(guarded)
+  send({ type: 'cast', spell: 'haste' })
+  send({ type: 'tick' })
+  const departed = await next()
+  assert.deepEqual(departed.wand, point)
+  assert.equal(departed.count, 0)
+  assert.equal(departed.erasures.length, 1)
+  assert.equal(departed.erasedByBrush + departed.casualties, 0)
+  assert.deepEqual(departed.changes, new Map([['army', -1]]))
+  recycle(departed)
+  visit([2])
+  recycle(await next())
+  attack(2)
+  const world = await next()
+  assert.deepEqual(world.wand, boundary)
+  recycle(world)
+  visit([1])
+  const other = await next()
+  assert.equal(other.castAt.haste, 0)
+  recycle(other)
+  send({ type: 'pause' })
+  send({ type: 'wizard', point: { ...point, x: point.x + 1 } })
+  const dismissed = await next()
+  assert.deepEqual(dismissed.changes, new Map([['army', -1]]))
+  assert.equal(dismissed.wand, undefined)
+  recycle(dismissed)
+  visit([2])
+  assert.equal((await next()).count, 0)
+})
 
 test('coalesced departures keep final district damage through a skipped focus and empty region', { timeout: 5000 }, async t => {
   const { send, next, recycle, visit, attack } = await handoffWorker(t, [500, 1000, 1500])

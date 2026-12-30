@@ -6,10 +6,11 @@ import { unit } from '../content/units.ts'
 import { levelRoll, settle } from './level-recipe.ts'
 import { ground } from '../content/ground.ts'
 import { cellAt, tile } from '../terrain.ts'
+import { westernTrail } from './western-trail.ts'
 import { roadSamples } from './world-grid.ts'
 import { campaignRelief, capitalSite } from './campaign-base.ts'
 
-export const worldVersion = 22
+export const worldVersion = 23
 export const openingHealth = 1800
 
 export function openingKeep(race: Race, hut: StrongholdSpec) {
@@ -22,21 +23,9 @@ export function validateOpening(race: Race): void {
   for (const hut of buildingCatalogs[race].strongholds.hut) openingKeep(race, hut)
 }
 
-// The first half is also available before the world planner starts.
-export function westernTrail(seed: number) {
-  const roll = levelRoll(seed, 1)
-  const bend = 45 + roll(15), ripple = 10 + roll(13)
-  const steps = 64
-  return Array.from({ length: steps + 1 }, (_, i) => {
-    const t = i / steps
-    const sway = bend * Math.sin(5 * Math.PI * t) + ripple * Math.sin(9 * Math.PI * t)
-    return { x: i ? -1152 * t : 0, y: Math.floor(48 * t + sway + .5) }
-  })
-}
-
 export const clearingGrove = { width: 528, height: 456 }
 
-export function raidPath(x: number, y: number) {
+export function diagonalRaidPath(x: number, y: number) {
   return y < 0 && x - y < 1152 && Math.abs(x + y) < 72 * Math.SQRT2
 }
 
@@ -56,7 +45,8 @@ export function farmTrees(seed: number, version: number) {
       const x = (2 * col + roll(2) + .5) * tile
       const y = (2 * row + roll(2) + .5) * tile
       if (Math.abs(y) < (x < 0 ? 108 : 35)) continue
-      if (version >= 22 ? raidPath(x, y) : y < 0 && Math.abs(x + 27 * smooth(9, y / 125)) < 64) continue
+      if (version === 22 && diagonalRaidPath(x, y)) continue
+      if (version < 22 && y < 0 && Math.abs(x + 27 * smooth(9, y / 125)) < 64) continue
       const edge = Math.hypot(x / 352, y / 194) + .24 * smooth(x / 99, y / 73)
       const radius = Math.hypot(x / clearingGrove.width, y / clearingGrove.height)
       if (radius >= 1) continue

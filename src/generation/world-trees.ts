@@ -3,7 +3,7 @@ import { random } from '../random.ts'
 import { cellAt, tile, type Ground } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
-import { clearingGrove, farmTrees, raidPath } from './opening-level.ts'
+import { clearingGrove, diagonalRaidPath, farmTrees } from './opening-level.ts'
 import { openingRoads, type RoadBounds } from './settlement-roads.ts'
 import { segmentDepth } from './world-grid.ts'
 import type { WorldSurface } from './world-network.ts'
@@ -75,7 +75,7 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       const saved = crop && recordedCell(crop, x, y)
       if (saved !== undefined && saved !== ground.tree && saved !== ground.needle) continue
       const era = crop && saved !== undefined ? crop.version : version
-      if (saved === undefined && opening >= 22 && raidPath(x, y)) continue
+      if (saved === undefined && opening === 22 && diagonalRaidPath(x, y)) continue
       if (era >= 18 && (x / clearingGrove.width) ** 2 + (y / clearingGrove.height) ** 2 < 1) continue
       const z = world.relief.elevation(x, y)
       if (saved === undefined && (z < 20 || world.rockAt(x, y, 16))) continue

@@ -1,6 +1,6 @@
 import type { Level, Point } from '../world.ts'
 import { identity } from './campaign-base.ts'
-import { westernTrail } from './opening-level.ts'
+import { westernTrail } from './western-trail.ts'
 import { approachMargin } from './settlement-size.ts'
 import type { RoadPiece, RoadSurface } from './world-network.ts'
 

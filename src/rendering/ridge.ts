@@ -5,6 +5,7 @@ import { basaltRim } from './inferno.ts'
 import type { Level } from '../world.ts'
 import { contour } from '../contour.ts'
 import { paint, tone, type Grain } from './contour.ts'
+import { contactInk, contactStrip } from './contact.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
 import { pixels } from './pixels.ts'
 import { basalt, granite } from './rock.ts'
@@ -21,7 +22,9 @@ export function ridge(level: Level, brush: ReturnType<typeof pixels>, noise: Gra
   const { rock, turf } = ridgePalettes[biomeFor(level.biome).battleArt.relief]
   const strip = pixels(right - left, ridgeHeight)
   const image = strip.ctx.createImageData(strip.canvas.width, ridgeHeight)
-  const shadow = pixels(right - left + castX(maxRise) + 4, bottom - top + castY(maxRise) + 4)
+  const feet = new Int32Array(strip.canvas.width)
+  const pad = 3
+  const shadow = pixels(right - left + pad + castX(maxRise) + 4, bottom - top + pad + castY(maxRise) + 4)
   const columns = []
   function elevation(x: number, y: number) {
     const d = depth(x, y)
@@ -46,7 +49,7 @@ export function ridge(level: Level, brush: ReturnType<typeof pixels>, noise: Gra
         previous = ridgeHeight
         continue
       }
-      if (y % 2 === 0) shadow.box(u + castX(h), y - top + castY(h), 4, 4, shadowInk)
+      if (y % 2 === 0) shadow.box(pad + u + castX(h), pad + y - top + castY(h), 4, 4, shadowInk)
       const dx = (elevation(x + 3, y) - elevation(x - 3, y)) / 6
       const dy = (elevation(x, y + 3) - elevation(x, y - 3)) / 6
       const light = (dx * .88 + dy * .45 + .5) / Math.hypot(dx, dy, 1)
@@ -70,14 +73,15 @@ export function ridge(level: Level, brush: ReturnType<typeof pixels>, noise: Gra
         }
       }
     }
-    shadow.oval(u + 3, foot - top + 1, 3, 2, shadowInk)
+    feet[u] = foot - top + 1
     paint(image, u, summit, rock[1])
     columns.push({ x: x + .5, y: foot, u: start + u, width: 1, top: ridgeHeight - 1, height: ridgeHeight })
   }
-  brush.ctx.save()
-  brush.ctx.globalAlpha = .32
-  brush.ctx.drawImage(shadow.canvas, brush.canvas.width / 2 + left, brush.canvas.height / 2 + top)
-  brush.ctx.restore()
+  shadow.ctx.globalCompositeOperation = 'source-in'
+  shadow.box(0, 0, shadow.canvas.width, shadow.canvas.height, shadowInk + '52')
+  shadow.ctx.globalCompositeOperation = 'source-over'
+  contactStrip(shadow.ctx, feet, pad, pad, { thickness: 2, ink: contactInk }, () => true)
+  brush.ctx.drawImage(shadow.canvas, brush.canvas.width / 2 + left - pad, brush.canvas.height / 2 + top - pad)
   strip.ctx.putImageData(image, 0, 0)
   return { canvas: strip.canvas, columns }
 }

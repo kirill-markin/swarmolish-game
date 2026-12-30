@@ -5,12 +5,30 @@ import { propWidth, propTop } from './prop-layout.ts'
 import { propRadius, type Prop } from '../generation/neighborhood.ts'
 import { projection, type Level } from '../world.ts'
 import { districtStep } from './atlas-tiles.ts'
-import { contactFringe, contactRadii } from './contact.ts'
+import { contactInk, contactStrip } from './contact.ts'
 import { shadowInk } from './lighting.ts'
 import { pixels } from './pixels.ts'
 
 const contacts: Record<string, Record<string, number[]>> = { humans, demons }
 const stamps = new Map<string, OffscreenCanvas>()
+
+// Measured from the painted ground anchor. Skip raised cloth, shafts and rails.
+function supports(kind: Prop['kind'], race: Level['race'], x: number, y: number) {
+  switch (kind) {
+    case 'stall':
+      if (race === 'demons') return y >= 0
+      return y >= 1 && (x < -7.5 || x > 7 || y >= 6)
+    case 'cart':
+      if (race === 'humans') return x > 0 && y >= 4
+      return x > 0 && (y >= 4 || x > 6 && y >= 2.5)
+    case 'fence':
+      return Math.abs(x - Math.round(x / 7) * 7) <= 2.25 && y + x / 2 >= 0
+    case 'yard':
+      return race === 'demons' ? y >= 1.25 : y >= -1
+    default:
+      return y >= -1
+  }
+}
 
 // In ground axes the sun casts toward +v. Keep the gaps between elevated
 // rails, beams and wheels, and darken only the faces that touch the ground.
@@ -18,19 +36,11 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
   const key = race + kind + step
   const cached = stamps.get(key)
   if (cached) return cached
-  const { canvas, box } = pixels(48 / step, 32 / step)
+  const { canvas, ctx, box } = pixels(48 / step, 32 / step)
   const ash = race === 'demons'
   const mask = new Uint8Array(canvas.width * canvas.height)
   const scale = step < 1 ? closeScale : 1
-  const rows = contacts[race][step < 1 ? kind + closeScale : kind]
-  const radii = contactRadii(Math.max(1, 1 / step))
-  function footing(x: number, row: number) {
-    const root = row * canvas.width + x
-    if (mask[root] === 2) return
-    // At overview scale even one extra pixel would join fence posts.
-    if (step <= 1) contactFringe(mask, canvas.width, x, row, radii, 1)
-    for (let j = 0; j < Math.max(1, radii.length - 1); j++) mask[root + j * canvas.width] = 2
-  }
+  const source = contacts[race][step < 1 ? kind + closeScale : kind]
   function beam(u: number, v: number, across: number, along: number, bottom: number, top: number) {
     const near = v - along / 2 + bottom * .4, far = v + along / 2 + top * .4
     for (let y = 0; y < canvas.height; y++) {
@@ -38,17 +48,7 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
       const left = Math.max(u - across / 2 + dy, near - dy)
       const right = Math.min(u + across / 2 + dy, far - dy)
       const end = Math.round((2 * right + 24) / step)
-      for (let x = Math.round((2 * left + 24) / step); x < end; x++) {
-        const k = y * canvas.width + x
-        const contact = !bottom && ((x + .5) * step - 24) / 2 + dy < v + along / 2
-        mask[k] = Math.max(mask[k], 1)
-        if (!contact) continue
-        // Snap each support to the painted silhouette, leaving elevated rails and axles clear.
-        const column = Math.floor(((x + .5) * step - 24 + propWidth / 2) * scale)
-        const foot = rows[column] / scale - propTop
-        if (Math.abs(foot - dy) > 4) continue
-        footing(x, Math.floor((16 + foot) / step))
-      }
+      for (let x = Math.round((2 * left + 24) / step); x < end; x++) mask[y * canvas.width + x] = 1
     }
   }
   switch (kind) {
@@ -101,6 +101,17 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
         for (const v of [-4, 4]) beam(-1, v, 7, 7, 0, 9)
       }
   }
+  const rows = new Int32Array(propWidth / step)
+  const left = (24 - propWidth / 2) / step
+  for (let x = 0; x < rows.length; x++) {
+    const column = (x + .5) * step
+    const foot = source[Math.floor(column * scale)] / scale - propTop
+    if (!supports(kind, race, column - propWidth / 2, foot)) continue
+    const row = Math.floor((16 + foot) / step)
+    // At overview scale even one extra pixel would join fence posts.
+    if (step > 1) mask[row * canvas.width + left + x] = 2
+    else rows[x] = row
+  }
   if (step <= 2) {
     const radius = propRadius[kind]
     for (const i of [-1, 0, 1]) {
@@ -118,6 +129,7 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
     while (mask[i] === tone && i % canvas.width) i++
     box(start % canvas.width, Math.floor(start / canvas.width), i - start, 1, shadowInk + (tone === 2 ? '85' : '48'))
   }
+  if (step <= 1) contactStrip(ctx, rows, left, 0, { thickness: 1 / step, ink: contactInk }, () => true)
   stamps.set(key, canvas)
   return canvas
 }

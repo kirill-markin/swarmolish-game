@@ -153,6 +153,14 @@ test('contact shadows round both rear corners without covering supports or closi
   }
   assert.equal(alpha(10, 19), 255)
   assert.equal(alpha(32, 20), 0)
+
+  // A lower foot must not cast through a narrow gap onto the far side.
+  ctx.clearRect(0, 0, 64, 32)
+  ctx.fillRect(10, 4, 16, 8)
+  ctx.fillRect(30, 4, 16, 18)
+  contactStrip(ctx, bottomRows(canvas), 0, 0, { thickness: 4, ink: contactInk }, () => true)
+  assert.ok(alpha(26, 12) && alpha(29, 22))
+  assert.equal(alpha(26, 22), 0)
 })
 
 test('street furniture touches its dark ground strip and gate openings stay clear', async t => {
@@ -160,8 +168,10 @@ test('street furniture touches its dark ground strip and gate openings stay clea
   globalThis.OffscreenCanvas = Canvas
   t.after(() => { globalThis.OffscreenCanvas = previous })
   const ctx = new Canvas(78, 64).getContext('2d')
+  const close = new Canvas(256, 256).getContext('2d')
   for (const race of ['humans', 'demons']) {
     const sheet = await sheetImage(race)
+    const feet = race === 'humans' ? { stall: 3, fence: 3 } : { fence: 3, cart: 2, yard: 3 }
     for (const kind of propKinds) {
       const prop = { x: 0, y: 0, kind }
       const { u, v } = propFrame(prop)
@@ -171,13 +181,25 @@ test('street furniture touches its dark ground strip and gate openings stay clea
       paintPropGround(() => ctx, level, 0, 0, 64, 64, 1)
       ctx.drawImage(sheet, u, v, propWidth, propHeight, 32 - propWidth / 2, 32 - propTop, propWidth, propHeight)
       const { data } = ctx.getImageData(0, 0, 64, 64)
-      let visible = 0
+      let underneath = 0, beside = 0
       for (let k = 3; k < data.length; k += 4) {
         if (data[k] < 120 || data[k] >= 180) continue
-        assert.equal(data[k - 64 * 4], 255, race + ' detached ' + kind)
-        visible++
+        const above = k - 64 * 4
+        if (data[above] === 255) underneath++
+        else {
+          assert.ok([above - 4, above + 4, k - 4, k + 4].some(i => data[i] === 255), race + ' detached ' + kind)
+          beside++
+        }
       }
-      assert.ok(visible, race + ' hidden ' + kind)
+      assert.ok(underneath && beside, race + ' missing contact below or beside ' + kind)
+      close.clearRect(0, 0, 256, 256)
+      paintPropGround(() => close, level, 0, 0, 256, 256, .25)
+      const { data: shadow } = close.getImageData(0, 0, 256, 256)
+      const dark = new Uint8Array(256)
+      for (let k = 3; k < shadow.length; k += 4) {
+        if (shadow[k] >= 120 && shadow[k] < 180) dark[(k >> 2) % 256] = 1
+      }
+      assert.equal(dark.filter((v, i) => v && !dark[i - 1]).length, feet[kind] ?? 1, race + ' ' + kind)
     }
     for (const layout of Object.values(defenseShadows)) {
       const { fort, city, gate } = layout

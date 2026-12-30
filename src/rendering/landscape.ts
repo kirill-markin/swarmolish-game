@@ -72,10 +72,6 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
     const radius = 8 + roll(6) + Math.max(0, Math.min(4, Math.floor((depth + 18) / 18)))
     const { u } = trees[(radius - 8) * treeVariants + roll(treeVariants)]
     const px = x + roll(5) - 2, py = Math.round(y * projection) + roll(3) - 1
-    const runs = shadows[v + ',' + u]
-    for (let i = 0; i < runs.length; i += 4) {
-      ctx.rect(cx + px + runs[i + 1], cy + py + runs[i], runs[i + 2] - runs[i + 1], 1)
-    }
     landmarks.push({ x: px, y: py, u, v, ...treeTile })
   }
   // Scenery shadows belong on the low ground, including those of the border forest.
@@ -88,7 +84,7 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
   }
   const range = terrain && ridge(level, brush, noise, ridgeX)
   if (range) landmarks.push(...range.columns.map(column => ({ ...column, v: 0 })))
-  ctx.beginPath()
+  const firstTree = landmarks.length
   if (terrain) {
     terrain.cells.forEach((kind, i) => {
       if (kind !== landscape.wooded) return
@@ -108,7 +104,18 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
     }
   }
   ctx.fillStyle = shadowInk + '50'
-  ctx.fill()
+  // Fill the union once, then deepen only the contacts regardless of overlap.
+  for (const strength of [1, 2]) {
+    ctx.beginPath()
+    for (let t = firstTree; t < landmarks.length; t++) {
+      const { x, y, u } = landmarks[t]
+      const runs = shadows[v + ',' + u]
+      for (let i = 0; i < runs.length; i += 4) {
+        if (runs[i + 3] >= strength) ctx.rect(cx + x + runs[i + 1], cy + y + runs[i], runs[i + 2] - runs[i + 1], 1)
+      }
+    }
+    ctx.fill()
+  }
   ctx.restore()
   fadeEdges(ctx, level.biome)
   return { landmarks, mountains: range?.canvas }

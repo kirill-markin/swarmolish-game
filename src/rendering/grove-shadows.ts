@@ -1,6 +1,6 @@
 import { projection } from '../world-core.ts'
 import type { Ridge } from '../generation/world-scenery.ts'
-import { contactFringe, contactRadii } from './contact.ts'
+import { contactBands, contactRuns, stampContact } from './contact.ts'
 
 // Project each canopy once, keeping holes between branches. Each run is a
 // root-relative row, left edge, exclusive right edge and darkness.
@@ -21,31 +21,25 @@ export function groveShadow(sheet: ImageData, origin: number, w: number, h: numb
   }
   // Start the cast inside the rock bed, behind the near rim and toward the shaded side.
   const inset = base === 'rock' ? Math.round(span * projection / 4) : 0
-  const radii = contactRadii(scale)
-  const pad = radii[0]
-  const stride = w + pad * 2
-  const edge = new Uint8Array(stride * (h - floor + scale * 2))
-  for (let i = 0; i < w; i++) {
-    if (feet[i]) contactFringe(edge, stride, i + pad, feet[i] - floor + scale, radii, 1)
-  }
   const runs: number[] = []
+  const pad = 2 * scale - 1
   const right = Math.max(w / 2 + pad, Math.ceil(w * .42 + h * .38) + inset)
   const first = Math.min(floor - anchor - scale, -Math.ceil(w * .09) - inset)
   for (let y = first; y < Math.ceil(h * .31) - inset; y++) {
-    let start = 0, last = 0
+    let start: number | undefined
     for (let x = -w / 2 - pad; x <= right; x++) {
       const i = Math.floor(.96 * (x - inset) - 1.52 * (y + inset) + w / 2)
       const j = Math.floor(-.56 * (x - inset) - 3.28 * (y + inset) + anchor)
       const solid = x < right && i >= 0 && i < w && j >= 0 && j < h && data[(origin + j * width + i) * 4 + 3] >= 128
-      const foot = x >= -w / 2 && x < w / 2 ? feet[x + w / 2] : 0
-      const gap = y + anchor - foot
-      const side = gap >= 0 && x < w / 2 + pad && edge[(y + anchor - floor + scale) * stride + x + w / 2 + pad]
-      const shade = gap >= 0 && gap < scale ? 2 : solid || side ? 1 : 0
-      if (shade === last) continue
-      if (last) runs.push(y, start, x, last)
-      start = x
-      last = shade
+      if (solid) start ??= x
+      else if (start !== undefined) {
+        runs.push(y, start, x, 1)
+        start = undefined
+      }
     }
+  }
+  for (const [x, y, length, strength] of contactRuns(feet, scale, () => true)) {
+    runs.push(y - anchor, x - w / 2, x - w / 2 + length, strength)
   }
   return runs
 }
@@ -74,15 +68,15 @@ export function terrainShadows(image: ImageData) {
     const pitch = 1 - ridge.lean / ridge.radius
     const west = cx + (2 * (cy - maxLift - height) - cx) / pitch
     const margin = Math.min(Math.ceil(shadowReach(ridge) * scale), Math.max(0, -Math.floor(west))) + 1
-    const radii = scale >= .5 ? contactRadii(Math.ceil(scale)) : []
-    const pad = radii[0] ?? 0
+    const bands = scale >= .5 ? contactBands(scale) : undefined
+    const pad = bands?.outer[0] ?? 0
     const first = Math.max(Math.ceil(cx - radius), -Math.max(margin, pad))
     const last = Math.min(width + pad, Math.ceil(cx + radius))
     let previousX = -Infinity, previousRay = 0
     function cast(x: number, rise: number, rim: number, bottom: number) {
-      if (pad && x >= -pad && bottom + radii.length > 0 && bottom - radii.length < height) {
+      if (bands && x >= -pad && bottom + bands.outer.length > 0 && bottom - bands.outer.length < height) {
         mask ??= new Uint8Array(width * height)
-        contactFringe(mask, width, x, bottom, radii, 1)
+        stampContact(mask, width, x, bottom, bands)
       }
       if (x >= width) return
       // Keep the projection inside the rock where a ledge ends above the ridge axis.

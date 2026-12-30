@@ -1,3 +1,4 @@
+import { bottomRows, contactInk, contactStrip } from './contact.ts'
 import { pixels, random } from './pixels.ts'
 
 // A small strip shared by every heading and every span in the worker.
@@ -54,14 +55,14 @@ function bollard() {
 }
 
 function piling() {
-  const { canvas, box, oval } = pixels(32, 52)
-  oval(16, 45, 16, 6, '#29223c76')
+  const { canvas, ctx, box, oval } = pixels(32, 52)
   oval(16, 43, 11, 4, '#412439')
   box(5, 0, 22, 44, '#482737')
   box(8, 0, 12, 44, '#874434')
   box(8, 0, 4, 41, '#c57238')
   box(8, 36, 16, 4, '#502837')
   box(9, 36, 6, 2, '#996052')
+  contactStrip(ctx, bottomRows(canvas), 0, 0, { thickness: 4, ink: contactInk }, () => true)
   return canvas
 }
 

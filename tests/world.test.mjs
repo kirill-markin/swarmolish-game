@@ -15,7 +15,7 @@ import { brushes, pixels } from '../src/rendering/pixels.ts'
 import { Canvas, loadImage, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
-import { atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { actorDensity, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, neighbors, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { districtBounds } from '../src/generation/settlement-size.ts'
@@ -43,7 +43,7 @@ import { createHorde } from '../src/simulation/horde.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { cellAt, center, distanceToSegmentSquared, obstruction, tile, trailDistances, trailWidth } from '../src/terrain.ts'
-import { isVictory, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
+import { isVictory, levelViewport, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 
@@ -1915,6 +1915,12 @@ test('the opening uses close detail only when the clearing fits between the cont
   const zoom = start(1728, 997)
   assert.ok(Math.abs(zoom - 2.15) < .005)
   assert.deepEqual([2.099, 2.1, zoom, 4.999, 5].map(atlasTileLevel), [0, -1, -1, -1, -2])
+  const frame = battleWindow(levelViewport(1728, 997, level))
+  assert.equal(actorDensity(frame, 1, zoom), 2)
+  assert.equal(actorDensity(frame, 1, 2.099), 1)
+  assert.equal(actorDensity(frame, 2, 2.099), 2)
+  assert.equal(actorDensity({ ...frame, w: 2304 }, 1, zoom), 1)
+  assert.equal(actorDensity({ ...frame, w: 768 }, 4, 5), 4)
   assert.equal(start(1584, 1200), 2)
   assert.equal(start(1920, 1200), 1920 / 792)
   assert.equal(start(2160, 795), 1.5)

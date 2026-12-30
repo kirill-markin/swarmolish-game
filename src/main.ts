@@ -701,6 +701,8 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
     && obstacleRow(next.biome) === obstacleRow(biome)
   const scenery = loadSheet(openingScenery ? 'first' : next.race)
   const attacker = loadUnits(faction, starter)
+  // Give both starter downloads priority, then overlap planning with GPU uploads.
+  if (openingScenery) void Promise.all([scenery, attacker]).then(loadKingdom).catch(warnInAdvance)
   const units = Promise.all([
     attacker,
     needsDefenses(next) && next.race !== faction ? loadUnits(next.race, false) : undefined,

@@ -13,7 +13,7 @@ import { drawHint, eraserHint, onboardingHint, type Hint } from './battle-object
 import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import type { HandbookSubject } from './handbook.ts'
 import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
-import { lessonPhase, onboardingControls, restoreOnboardings, saveOnboardings, type Lesson } from './onboarding.ts'
+import { lessonPhase, lessons, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings, type Lesson, type Onboardings } from './onboarding.ts'
 import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
@@ -313,6 +313,7 @@ let transition: { elapsed: number, last: number } | undefined
 
 function finishStep(key: Lesson) {
   pending = { ...pending, [key]: false }
+  refreshDebug?.()
   if (controls.step !== key || transition) return updateOnboarding()
   const { attack } = lessonControls()
   if (controls.attack !== attack) {
@@ -423,12 +424,17 @@ function checkLessons(frame: GameSnapshot) {
 
 function setLesson(key: Lesson, enabled: boolean) {
   if (pending[key] === enabled) return
+  setOnboardings({ ...pending, [key]: enabled })
+}
+
+function setOnboardings(next: Onboardings) {
   transition = undefined
   hint.classList.remove('exiting', 'checked')
-  if (key === 'erase') erasedTroops = 0
-  if (key === 'draw') lineDrawn = false
-  pending = { ...pending, [key]: enabled }
+  if (next.erase !== pending.erase) erasedTroops = 0
+  if (next.draw !== pending.draw) lineDrawn = false
+  pending = next
   updateOnboarding()
+  refreshDebug?.()
   saveProgress(checkpointSite)
 }
 
@@ -621,6 +627,11 @@ function setupDebug(atlas: WorldMap) {
   return atlas.bindDebug({
     owned,
     points: () => upgradePoints,
+    hasOnboardings: () => lessons.some(key => pending[key]),
+    skipOnboardings: () => {
+      returnToDrawing = false
+      setOnboardings(skippedOnboardings)
+    },
     jump: destination => {
       stop()
       if (controls.zoomLimited || !controls.attack) {

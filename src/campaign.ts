@@ -186,6 +186,9 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let projected: typeof outer
   let sampled: typeof tiles.depth | undefined
   let columns: ReturnType<typeof tiles.approachDepth> = []
+  function atlasTerrain() {
+    return tiles.density > 1 || (tiles.nativeReady && !!getLevel().terrain?.world?.ridges.length)
+  }
   function projectBattle(site: Location, frame: View, district: Pick<View, 'cx' | 'cy'>) {
     if (!active) live.add(site.id)
     active = site
@@ -329,12 +332,14 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     get zoomProgress() { return zoomOutProgress(view.zoom, worldLimits()) },
     get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach || strays.troops.length > 0) },
     get density() { return tiles.density },
+    get atlasTerrain() { return atlasTerrain() },
     get approachColumns() {
-      const current = tiles.density > 1 ? projected : outer
+      const full = atlasTerrain()
+      const current = full ? projected : outer
       if (!current) return
       if (sampled !== tiles.depth) {
         const { site, frame, district } = current
-        columns = tiles.approachDepth(site.x, Math.round(site.y * projection), frame, district)
+        columns = tiles.approachDepth(site.x, Math.round(site.y * projection), frame, full ? undefined : district)
         sampled = tiles.depth
       }
       return columns

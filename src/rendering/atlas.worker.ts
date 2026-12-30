@@ -104,8 +104,13 @@ self.onmessage = ({ data }: MessageEvent<MessagePort | Tile | { seed: number, la
   const { left, top, size } = data
   const step = tileStep(size)
   const { signal } = painting = new AbortController()
-  void ready.then(async ({ prepareTile }) => {
+  void ready.then(async ({ prepareTile, oceanTile }) => {
     if (signal.aborted) return self.postMessage('cancelled')
+    if (step >= overviewStep) {
+      const bitmap = oceanTile(left, top, size / step, step).transferToImageBitmap()
+      self.postMessage({ bitmap, settlements: [], incomplete: false }, { transfer: [bitmap] })
+      return
+    }
     const job = prepareTile(left, top, size / step, step)
     const pages = await assets(job.needs, signal)
     if (signal.aborted) return self.postMessage('cancelled')

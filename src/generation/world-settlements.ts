@@ -174,7 +174,7 @@ function districtLayout(world: GeneratedWorld, site: WorldSite, recorded: Record
   let grove: GroveCrop | undefined
   if (recorded && recorded.version >= 16 && 'samples' in network.footpaths) {
     // Crown sizes use the original street posts, before patrols moved the guards.
-    const lots = site.id && streets && level.version === worldVersion
+    const lots = site.id && streets && level.version >= 21
       ? districtLots(site, { ...level, guards: districtSource(world, site, undefined).level.guards }) : undefined
     grove = { ...network.footpaths.bounds, version: level.version, cells: recorded.terrain.cells, lots }
   }
@@ -191,7 +191,7 @@ export function districtGrove(districts: readonly District[]) {
 
 // A version 16 root inside the saved grid cannot block a dense patch beyond its edge.
 function movementGrove(districts: readonly District[]) {
-  return districts.find(d => d.grove?.version === 16)?.grove
+  return districts.find(d => d.grove?.version === 16 || d.site.id === 0)?.grove
 }
 
 function groundFeatures(districts: readonly District[]) {

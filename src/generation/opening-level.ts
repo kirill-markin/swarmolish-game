@@ -9,7 +9,7 @@ import { cellAt, tile } from '../terrain.ts'
 import { roadSamples } from './world-grid.ts'
 import { campaignRelief, capitalSite } from './campaign-base.ts'
 
-export const worldVersion = 21
+export const worldVersion = 22
 export const openingHealth = 1800
 
 export function openingKeep(race: Race, hut: StrongholdSpec) {
@@ -36,6 +36,10 @@ export function westernTrail(seed: number) {
 
 export const clearingGrove = { width: 528, height: 456 }
 
+export function raidPath(x: number, y: number) {
+  return y < 0 && x - y < 1152 && Math.abs(x + y) < 72 * Math.SQRT2
+}
+
 export function farmTrees(seed: number, version: number) {
   const roll = levelRoll((seed ^ 0x5acf32) >>> 0, 1)
   if (version < 18) return Array.from({ length: 14 }, (_, i) => ({
@@ -51,8 +55,8 @@ export function farmTrees(seed: number, version: number) {
     for (let col = -cols; col < cols; col++) {
       const x = (2 * col + roll(2) + .5) * tile
       const y = (2 * row + roll(2) + .5) * tile
-      // Keep both raid entrances and the full drawing lane open.
-      if (Math.abs(y) < (x < 0 ? 108 : 35) || y < 0 && Math.abs(x + 27 * smooth(9, y / 125)) < 64) continue
+      if (Math.abs(y) < (x < 0 ? 108 : 35)) continue
+      if (version >= 22 ? raidPath(x, y) : y < 0 && Math.abs(x + 27 * smooth(9, y / 125)) < 64) continue
       const edge = Math.hypot(x / 352, y / 194) + .24 * smooth(x / 99, y / 73)
       const radius = Math.hypot(x / clearingGrove.width, y / clearingGrove.height)
       if (radius >= 1) continue

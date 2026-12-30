@@ -1553,8 +1553,9 @@ function openingRaid() {
   const battle = createHorde({ ...arena, roaming: true, playerRace: 'demons' }, 1)
   for (let i = 0; i < 20; i++) battle.spawn({ x: -90 + i * 10, y: 50 })
   battle.expand(approachGround(materializeWorld(atlasPlan(plan)), plan.capital, arena))
-  battle.raid(defenses, levelViewport(1728, 997, arena))
-  return battle
+  const view = levelViewport(1728, 997, arena)
+  battle.raid(defenses, view)
+  return { battle, view }
 }
 
 test('health bars retain a visible last HP and move capped damage digits aside across zoom levels', () => {
@@ -1603,7 +1604,7 @@ test('damage clears adjacent bars and the training meter stays above building HP
 })
 
 test('the opening raid tracks recent HP loss through troop removals and lets wounded survivors hide their bars', () => {
-  const battle = openingRaid()
+  const { battle } = openingRaid()
   const initial = battle.snapshot()
   assert.equal(initial.wounded, undefined)
   assert.ok(initial.guards.every(guard => guard.hurtUntil === undefined))
@@ -1628,7 +1629,8 @@ test('the opening raid tracks recent HP loss through troop removals and lets wou
 })
 
 test('Peasants and Imps keep their sprites facing down the route during the opening march', () => {
-  const battle = openingRaid()
+  const { battle, view } = openingRaid()
+  assert.ok(battle.snapshot().guards.every(g => g.x > 0 && g.y * projection + view.cy < 0))
   const flips = new Map()
   const mirrored = new Map()
   function observe(id, angle) {
@@ -1642,6 +1644,10 @@ test('Peasants and Imps keep their sprites facing down the route during the open
   for (let tick = 0; tick < 100; tick++) {
     battle.advance()
     const { guards, troopIds, data } = battle.snapshot()
+    if (tick === 40) {
+      assert.ok(guards.some(g => g.x + view.cx < view.w && g.y * projection + view.cy > 0
+        && g.runPhase >= 0 && g.facing > Math.PI / 2 && g.facing < Math.PI))
+    }
     guards.forEach((g, k) => observe(`Peasant ${k}`, g.facing))
     troopIds.forEach((id, i) => observe(`Imp ${id}`, data[i * stride + 2]))
   }
@@ -1752,11 +1758,11 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   const attack = await tick()
   assert.equal(attack.guards.length, 50)
   assert.equal(attack.wartime, false)
-  assert.ok(attack.guards.every(g => g.hp && g.y * projection + view.cy < 0))
+  assert.ok(attack.guards.every(g => g.hp && g.x + view.cx > view.w && g.y < 0))
   let fight = attack
   for (let i = 0; i < 75; i++) fight = await tick()
   assert.equal(fight.count, 20)
-  assert.ok(fight.guards.some(g => g.y * projection + view.cy > 0 && g.runPhase >= 0))
+  assert.ok(fight.guards.some(g => g.x + view.cx < view.w && g.y < 0 && g.y * projection + view.cy > 0 && g.runPhase >= 0))
   while (fight.count && fight.tick < 900) fight = await tick()
   assert.equal(fight.count, 0)
   assert.equal(isVictory(fight), false)

@@ -86,9 +86,11 @@ test('tree roots and volcanic footholds stay rounded and touch their darkest sha
       const bottom = span(top + 1) ? top + 1 : top
       assert.ok(span(bottom) > 0 && span(bottom) < Math.max(span(bottom - 1), span(bottom - 2)))
       const runs = treeShadows[row + ',' + x]
-      let touchesCenter = false
+      let touchesCenter = false, west, east
       for (let k = 0; k < runs.length; k += 4) {
         if (runs[k + 3] !== 2) continue
+        if (west === undefined || runs[k + 1] < runs[west + 1]) west = k
+        if (east === undefined || runs[k + 2] > runs[east + 2]) east = k
         for (let dx = runs[k + 1]; dx < runs[k + 2]; dx++) {
           const above = (top + runs[k] - 1) * width + width / 2 + dx
           assert.ok(data[4 * above + 3], 'detached shadow at ' + [row, x, dx])
@@ -96,6 +98,10 @@ test('tree roots and volcanic footholds stay rounded and touch their darkest sha
         }
       }
       assert.ok(touchesCenter)
+      for (const [dx, dy] of [[runs[west + 1] - 1, runs[west] - 1], [runs[east + 2], runs[east] - 1]]) {
+        assert.ok(runs.some((y, k) => k % 4 === 0 && y === dy && runs[k + 1] <= dx && dx < runs[k + 2]
+          && runs[k + 3] === 1), 'missing side shadow at ' + [row, x, dx, dy])
+      }
     }
   }
 })

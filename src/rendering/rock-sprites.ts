@@ -36,7 +36,7 @@ export function nearbyRidges(ridges: readonly Ridge[], x: number, y: number, hal
   return ridges.filter(r => {
     const dx = x - r.x, dy = y - r.y * projection
     const side = half + r.radius
-    if (dx < -side || Math.abs(dy) > half + r.rise + r.depth + Math.abs(r.lean) * projection) return false
+    if (dx < -side - 2 || Math.abs(dy) > half + r.rise + r.depth + Math.abs(r.lean) * projection) return false
     return dx <= side + shadowReach(r)
   })
 }
@@ -106,7 +106,7 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
         if (floor <= peak) continue
         crest = Math.min(crest, peak)
         rim = Math.max(rim, floor - 1)
-        if (i < 0) continue
+        if (i < 0 || i >= width) continue
         const end = Math.min(height, floor)
         for (let j = Math.max(0, peak); j < end; j++) {
           const v = (b - 1 - j) / span
@@ -123,8 +123,8 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
         }
       }
       if (rim < crest) continue
-      cast(i, rim + 1 - crest, rim)
-      if (i < 0 || rim + extent <= 0 || rim >= height - 1) continue
+      cast(i, rim + 1 - crest, rim, rim + 1)
+      if (i < 0 || i >= width || rim + extent <= 0 || rim >= height - 1) continue
       const hash = mix(seed ^ Math.floor(px / 1.5))
       const pebble = mix(seed ^ Math.floor(px / 3))
       const skirt = scale * (.6 + (hash & 7) * .14)

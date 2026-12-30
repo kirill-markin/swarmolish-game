@@ -12,6 +12,7 @@ import { previewState, settlementArt, settlementSprites } from '../src/rendering
 import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rendering/sheet.ts'
 import { paintPropGround } from '../src/rendering/prop-ground.ts'
 import { propFrame, propKinds, propTop, propWidth, propHeight } from '../src/rendering/prop-layout.ts'
+import { bottomRows, contactStrip, contactInk } from '../src/rendering/contact.ts'
 import { defenseShadows } from '../src/rendering/shadows.ts'
 import { keepFrames } from '../src/rendering/soldier.ts'
 
@@ -137,6 +138,21 @@ test('captured buildings have native detail inside a world pixel on both close s
       assert.ok(fineEdges > w, race + ' ' + name + ' rubble only has coarse edges')
     }
   }
+})
+
+test('contact shadows round both rear corners without covering supports or closing the gap', () => {
+  const canvas = new Canvas(64, 32)
+  const ctx = canvas.getContext('2d')
+  ctx.fillRect(10, 4, 16, 16)
+  ctx.fillRect(38, 4, 16, 16)
+  contactStrip(ctx, bottomRows(canvas), 0, 0, { thickness: 6, ink: contactInk }, () => true)
+  const alpha = (x, y) => ctx.getImageData(x, y, 1, 1).data[3]
+  for (const x of [9, 54]) {
+    assert.ok(alpha(x, 14) > 0)
+    assert.ok(alpha(x, 14) < alpha(x, 20))
+  }
+  assert.equal(alpha(10, 19), 255)
+  assert.equal(alpha(32, 20), 0)
 })
 
 test('street furniture touches its dark ground strip and gate openings stay clear', async t => {

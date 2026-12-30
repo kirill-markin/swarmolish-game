@@ -21,7 +21,7 @@ export function paintMountains(image: ImageData, shade: TerrainShadows, ridges: 
   for (const ridge of ridges) {
     const { x, y, radius, seed, rise, lean, biome } = ridge
     const base = y * projection
-    if (x - radius >= right || base - rise * 1.25 - Math.abs(lean) >= bottom) continue
+    if (x - radius >= right + 2 || base - rise * 1.25 - Math.abs(lean) >= bottom) continue
     const reach = shadowReach(ridge)
     if (x + radius + reach < left || base + (Math.abs(lean) + reach) * projection < top) continue
     const stone = biomeFor(biome).battleArt.relief === 'basalt' ? basalt : granite
@@ -43,10 +43,11 @@ export function paintMountains(image: ImageData, shade: TerrainShadows, ridges: 
       const mass = Math.max(span ** (.6 + (seed % 33) / 100), shoulder * (.52 + (phase % 31) / 100))
       const profile = Math.max(0, mass + crags * Math.min(1, span * 5))
       const crest = Math.round(mid - rise * profile)
-      cast(i, (foot - crest) / step, (foot - top) / step)
-      if (i < 0) continue
+      const baseRow = (foot - top) / step
+      cast(i, (foot - crest) / step, baseRow, Math.ceil(baseRow))
+      if (i < 0 || i >= width) continue
       const start = Math.max(0, Math.ceil((crest - top) / step))
-      const end = Math.min(height, Math.ceil((foot - top) / step))
+      const end = Math.min(height, Math.ceil(baseRow))
       if (end <= start) continue
       const skirt = Math.min(56, (foot - crest) * .31, 16 + ridge.depth * .19)
         * (1 + .34 * noise(px / 41, phase) + .2 * noise(px / 13, phase))

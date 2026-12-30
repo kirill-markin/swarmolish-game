@@ -16,7 +16,7 @@ Your troops pick nearby targets, move and fight on their own. **Destroy every bu
 
 ## Expand your kingdom
 
-Select the glowing **Eraser** and erase 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital, buy your first upgrade and switch to a new unit. Move the map to explore nearby territory, then zoom all the way out to see the world. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
+Select the glowing **Eraser** and erase 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital, buy your first upgrade and switch to a new unit. Move the map to explore nearby territory, then zoom all the way out to see the world. Press **Home** at the bottom right to return to your kingdom. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 

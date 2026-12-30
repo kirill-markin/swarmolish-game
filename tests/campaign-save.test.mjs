@@ -197,7 +197,10 @@ test('onboarding unlocks controls in order and capture limits attacks until the 
   assert.deepEqual(onboardingControls(pan, 1, 0, recruits, false), { step: 'pan', ...unlocked, zoomLimited: true })
   const zoom = { ...pan, pan: false }
   assert.deepEqual(onboardingControls(zoom, 1, 0, recruits, false), { step: 'zoom', ...unlocked })
-  assert.deepEqual(onboardingControls({ ...zoom, zoom: false }, 1, 0, recruits, false), { step: undefined, ...unlocked })
+  const overview = { ...held, ...saveOnboardings({ ...zoom, zoom: false }) }
+  const home = restoreOnboardings(reopen(overview, campaignCodec).campaign)
+  assert.deepEqual(onboardingControls(home, 1, 0, recruits, false), { step: 'home', ...unlocked })
+  assert.deepEqual(onboardingControls({ ...home, home: false }, 1, 0, recruits, false), { step: undefined, ...unlocked })
   assert.deepEqual(onboardingControls({ ...pan, zoom: false }, 1, 0, recruits, false), { step: 'pan', ...unlocked })
   assert.deepEqual(onboardingControls(upgrade, 0, 0, [], false),
     { step: 'upgrade', ...unlocked, switch: false })
@@ -216,8 +219,10 @@ test('the upgrade restriction applies only near enemy settlements', () => {
 
 test('old campaigns skip only recorded lessons and manual choices survive reopening', () => {
   const prior = restoreOnboardings(reopen(midgame, campaignCodec).campaign)
-  assert.deepEqual(prior, { draw: false, erase: true, capture: false, zoom: true, pan: true, upgrade: false, switch: true })
-  const manual = { ...prior, erase: false, pan: false, draw: true, upgrade: true }
+  assert.deepEqual(prior, { draw: false, erase: true, capture: false, zoom: true, pan: true, upgrade: false, switch: true, home: true })
+  const finishedZoom = reopen({ ...midgame, onboardings: { zoom: false } }, campaignCodec).campaign
+  assert.equal(restoreOnboardings(finishedZoom).home, false)
+  const manual = { ...prior, erase: false, pan: false, draw: true, upgrade: true, home: false }
   const saved = { ...midgame, ...saveOnboardings(manual) }
   assert.deepEqual(restoreOnboardings(reopen(saved, campaignCodec).campaign), manual)
   assert.equal(onboardingControls({ ...manual, upgrade: false }, 2, 7, [], false).attack, true)

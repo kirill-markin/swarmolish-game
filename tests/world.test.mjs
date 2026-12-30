@@ -1684,7 +1684,7 @@ test('zoom lesson tracks the current scale in both directions up to the world ov
   assert.ok(progress(limits.min * 1.001) < 1)
 })
 
-test('zooming and panning before capture keep the screen inside the opening view', () => {
+test('the movement lesson releases the opening view bounds but keeps the opening zoom limit', () => {
   const site = plan.capital
   const level = worldDistrict(world, site)
   for (const [width, height] of [[390, 844], [1440, 900], [3440, 1040]]) {
@@ -1693,6 +1693,9 @@ test('zooming and panning before capture keep the screen inside the opening view
     const frame = { left: -width / 2, right: width / 2, top: -height / 2, bottom: height / 2 }
     const opening = atlasWindow(start, frame)
     const move = view => constrainView(view, limits, width, height)
+    const pan = { min: start.zoom, max, bounds: {
+      left: -worldWidth / 2, right: worldWidth / 2, top: -worldHeight * projection / 2, bottom: worldHeight * projection / 2,
+    } }
     for (const x of [-1e4, 1e4]) for (const y of [-1e4, 1e4]) {
       const near = move({ x, y, zoom: max * 2 })
       assert.equal(near.zoom, max)
@@ -1703,6 +1706,7 @@ test('zooming and panning before capture keep the screen inside the opening view
       assert.ok(visible.left >= opening.left - 1e-8 && visible.right <= opening.right + 1e-8)
       assert.ok(visible.top >= opening.top - 1e-8 && visible.bottom <= opening.bottom + 1e-8)
       assert.deepEqual(move({ ...near, zoom: .01 }), start)
+      assert.deepEqual(constrainView({ x, y, zoom: .01 }, pan, width, height), { x, y, zoom: start.zoom })
     }
   }
 })

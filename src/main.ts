@@ -780,8 +780,9 @@ function showObjectives() {
     : selected === 'eraser' ? eraserHint
     : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
   hint.hidden = !step && selected === undefined
+  const switchTarget = tip.demo === 'switch' ? hotbar.showSwitchDemo() : undefined
   hotbar.guide(transition ? undefined : guideBack ? army.roster[0]
-    : step === 'erase' && selected !== 'eraser' ? 'eraser' : undefined)
+    : step === 'erase' && selected !== 'eraser' ? 'eraser' : switchTarget)
   upgrades.toggleAttribute('data-guide', !transition && step === 'upgrade' && upgradePoints > 0)
   hint.classList.toggle('onboarding', !!step)
   if (step) hint.dataset.demo = tip.demo ?? step
@@ -881,9 +882,6 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
       soldier.style.animationDelay = i / 4 + 's'
       return soldier
     }))
-  }
-  if (currentArmy.roster.length > 1 && (army?.playerRace !== faction || army.roster[1] !== currentArmy.roster[1])) {
-    document.querySelector('#recruits')!.replaceChildren(...currentArmy.roster.slice(0, 2).map(slot => portrait(portraits, slot)))
   }
   army = currentArmy
   battleScenery = scenery

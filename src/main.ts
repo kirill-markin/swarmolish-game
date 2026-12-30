@@ -1156,7 +1156,7 @@ window.addEventListener('keydown', e => {
   if (menu.open || e.shiftKey) return
   if (picker.open && e.code === 'KeyB') return picker.close()
   if (e.code === 'Escape') {
-    if (document.querySelector('dialog[open]:not(#training)')) return
+    if (document.querySelector('dialog[open]')) return
     e.preventDefault()
     openMenu()
   }

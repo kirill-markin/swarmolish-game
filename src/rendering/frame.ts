@@ -18,6 +18,7 @@ export type DistrictFrame = {
   terrainStart: number
   sceneryStart: number
   siteStart: number
+  defenseEnd: number
   overlayStart: number
   end: number
   siteTargets: Int32Array

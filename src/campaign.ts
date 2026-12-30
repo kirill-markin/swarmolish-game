@@ -140,10 +140,10 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     return button
   }
 
-  function paint() {
+  function paint(requestTiles: typeof tiles.request) {
     if (campaign.hidden) return
     requestedAt = performance.now()
-    const request = tiles.request(view, innerWidth, innerHeight)
+    const request = requestTiles(view, innerWidth, innerHeight)
     if (painting === request) return
     painting = request
     void request.catch(report)
@@ -209,6 +209,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
 
   function draw(next: AtlasView) {
     if (campaign.hidden) return
+    const zooming = next.zoom !== view.zoom
     view = next
     const { x, y, zoom } = view
     plane.style.transform = 'scale(' + zoom + ') translate(' + -x + 'px,' + -y + 'px)'
@@ -269,8 +270,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     tiles.updateScreen(view, innerWidth, innerHeight)
     move(selected, detailed, sites)
     clearTimeout(refine)
-    if (previous !== detailed || !painting || performance.now() - requestedAt >= 120) paint()
-    else refine = window.setTimeout(paint, 64)
+    if (previous !== detailed || !painting || performance.now() - requestedAt >= 120) {
+      if (detailed || !zooming) return paint(tiles.request)
+      paint(tiles.preview)
+    }
+    refine = window.setTimeout(() => paint(tiles.request), 64)
   }
 
   function focus(site: Location) {

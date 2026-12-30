@@ -31,6 +31,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   const scales = new Map<number, HTMLDivElement>()
   for (let size = atlasTileSize / 4; tileStep(size) < overviewStep; size *= 2) {
     const scale = document.createElement('div')
+    if (size === atlasTileSize) scale.className = 'native'
     scale.style.zIndex = String(30 - Math.log2(size / atlasTileSize))
     scales.set(size, scale)
     layer.append(scale)
@@ -205,18 +206,29 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     refreshDepth(undefined)
   }
 
-  // Fade a whole resolution together. Overlapping translucent tiles would outline the grid.
-  function showScale(size: number) {
+  function reveal(size: number) {
     const scale = scales.get(size)!
-    if (size < primarySize || !coversScreen(screen, size, cache, complete)) return
-    if (size === primarySize) {
-      for (const [other, layer] of scales) if (other < size) layer.classList.remove('ready')
-    }
     if (scale.classList.contains('ready')) return
     scale.classList.add('ready')
     for (const { tile, canvas, art } of cache.values()) {
       if (tile.size === size && canvas.isConnected) showDistricts(art)
     }
+  }
+
+  // The native atlas includes the same trees as WebGL. Keep it under the entire
+  // inspection fade, even when the last visible tile to arrive is native.
+  function showScale(size: number) {
+    if (size < primarySize) return
+    if (primarySize < atlasTileSize && size <= atlasTileSize) {
+      if (!coversScreen(screen, atlasTileSize, cache, complete)) return
+      reveal(atlasTileSize)
+      if (size === atlasTileSize) size = primarySize
+    }
+    if (!coversScreen(screen, size, cache, complete)) return
+    if (size === primarySize) {
+      for (const [other, layer] of scales) if (other < size) layer.classList.remove('ready')
+    }
+    reveal(size)
   }
 
   function trim() {

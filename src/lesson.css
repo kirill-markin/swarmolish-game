@@ -62,8 +62,10 @@
   box-shadow: 0 2px #181725;
 }
 #recruits canvas:first-child { border-color: #ffcd55; }
-[data-demo=zoom] #zoom-progress {
-  display: block;
+[data-demo=zoom] #zoom-progress { display: block; }
+#objective span { white-space: nowrap; }
+#objective progress { vertical-align: middle; min-height: 9px; }
+#hint progress {
   width: 3.6em;
   height: .4em;
   background: #191624;
@@ -73,9 +75,9 @@
   appearance: none;
   font: inherit;
 }
-#zoom-progress::-webkit-progress-bar { background: transparent; }
-#zoom-progress::-webkit-progress-value { background: #ffcd55; }
-#zoom-progress::-moz-progress-bar { background: #ffcd55; }
+#hint progress::-webkit-progress-bar { background: transparent; }
+#hint progress::-webkit-progress-value { background: #ffcd55; }
+#hint progress::-moz-progress-bar { background: #ffcd55; }
 :is([data-demo=zoom], [data-demo=closer]) #zoom-controls {
   display: flex;
   align-items: center;

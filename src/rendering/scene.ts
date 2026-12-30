@@ -45,7 +45,7 @@ const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCat
 
 type Site = Point & {
   base: number, tower: boolean, recipe: SiteRecipe | 'keep', art: MaterialRecipe, index: number, maxHp: number, barTop: number,
-  artRadius: number, artillery: boolean,
+  artRadius: number, artillery: boolean, shadow: Shadow,
 }
 type Defender = Point & { barTop: number, creature: SettlementUnit, buff?: Badge }
 type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
@@ -494,9 +494,10 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const spec = siteSpec(level, index)
       const { height } = siteFootprint(site, spec)
       const { radius: artRadius, art: recipe } = spec
+      const art = materialFor(siteMaterial(level, index)).art
       return {
         x: Math.round(view.cx + x), y: row, base: feet + siteBase, barTop: row - height - 12, maxHp, index, tower, recipe, artRadius, artillery: 'bombard' in spec && !!spec.bombard,
-        art: materialFor(siteMaterial(level, index)).art,
+        art, shadow: siteShadow(recipe, art),
       }
     })
     towers = sites.slice(level.buildings.length)
@@ -637,10 +638,10 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         if (artillery && hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
       }
     }
-    for (const { x, y, index, recipe, artRadius, art } of sites) {
+    for (const { x, y, index, recipe, shadow, art } of sites) {
       if (hp[index]) {
         fallen[index] = undefined
-        cast(x, y, siteShadow(recipe, artRadius))
+        cast(x, y, shadow)
         continue
       }
       const start = fallen[index] ??= demolitionTime
@@ -683,6 +684,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         siteSprite(index, x - 72, y - 115, u, stage ? keep.damage : keep.v, siteFrameWidth, siteHeight, base)
       }
     }
+    const structureShadowStart = shadowStart
     let queued = 0
     function actor(x: number, y: number, u: number, v: number, w: number, h: number, feet: number,
       style?: number, depth?: number, target?: number) {
@@ -1043,7 +1045,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     if (numbers && idleSince === undefined && now.damage.length) shared.hits.push({ view, damage: now.damage, time: now.tick + alpha })
 
-    shared.layers.push({ id, race: battlefield.race, sheet: page, mountains: map?.mountains, guards, instances, shadowStart, terrainStart: scenery,
+    shared.layers.push({ id, race: battlefield.race, sheet: page, mountains: map?.mountains, guards, instances, shadowStart, structureShadowStart, terrainStart: scenery,
       sceneryStart, siteStart, defenseEnd, overlayStart, end: used, siteTargets, staged, countryStart, feet: feetBuffer, targets: actorTargets, count: queued })
   }
 

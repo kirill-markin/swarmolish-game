@@ -213,7 +213,7 @@ export function roadColor(x: number, y: number, py: number, step: number, roads:
   if (surface === 'trail' && x > -62 && x < 12 && Math.abs(y) < 70 && edge + grain * 2 < (62 + x) * .1) return
   const texture = soil + grain * .52
   const light = 2.95 + patch * .46 + texture - junction * (.72 + patch * .45)
-  if (nearest?.surface === 'paving' && step < 4) {
+  if (nearest?.surface === 'paving') {
     const stone = cobbleLight(nearest, x, y, distance / radius)
     // The outer stones keep their full silhouette. Only the mortar recedes into the ground.
     if (stone !== undefined || edge > 2.6) return tone(colors, light + ((stone ?? -1.5) - texture * .56) * (1 - .55 * junction) / Math.max(1, step))

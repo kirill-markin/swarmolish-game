@@ -9,6 +9,9 @@ import { terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { tileKey } from '../src/rendering/atlas-tiles.ts'
 import { previewState, settlementArt, settlementSprites } from '../src/rendering/settlement-art.ts'
 import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rendering/sheet.ts'
+import { paintPropGround } from '../src/rendering/prop-ground.ts'
+import { propFrame, propKinds, propTop, propWidth, propHeight } from '../src/rendering/prop-layout.ts'
+import { defenseShadows } from '../src/rendering/shadows.ts'
 import { keepFrames } from '../src/rendering/soldier.ts'
 
 test('district previews keep siege damage and show only rubble after capture, with or without walls', () => {
@@ -131,6 +134,50 @@ test('captured buildings have native detail inside a world pixel on both close s
         if ((left + i) % 4 && data[k + 3] === 255 && data[k - 1] === 255 && data[k] !== data[k - 4]) fineEdges++
       }
       assert.ok(fineEdges > w, race + ' ' + name + ' rubble only has coarse edges')
+    }
+  }
+})
+
+test('street furniture touches its dark ground strip and gate openings stay clear', async t => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  t.after(() => { globalThis.OffscreenCanvas = previous })
+  const ctx = new Canvas(78, 64).getContext('2d')
+  for (const race of ['humans', 'demons']) {
+    const sheet = await loadImage(await readFile(new URL('../src/generated/' + race + '.webp', import.meta.url)))
+    for (const kind of propKinds) {
+      const prop = { x: 0, y: 0, kind }
+      const { u, v } = propFrame(prop)
+      const block = { left: 0, top: 0, right: 0, bottom: 0, props: [prop] }
+      const level = { race, terrain: { world: { origin: { x: 32, y: 64 }, props: [block] } } }
+      ctx.clearRect(0, 0, 64, 64)
+      paintPropGround(() => ctx, level, 0, 0, 64, 64, 1)
+      ctx.drawImage(sheet, u, v, propWidth, propHeight, 32 - propWidth / 2, 32 - propTop, propWidth, propHeight)
+      const { data } = ctx.getImageData(0, 0, 64, 64)
+      let visible = 0
+      for (let k = 3; k < data.length; k += 4) {
+        if (data[k] < 120 || data[k] >= 180) continue
+        assert.equal(data[k - 64 * 4], 255, race + ' detached ' + kind)
+        visible++
+      }
+      assert.ok(visible, race + ' hidden ' + kind)
+    }
+    for (const layout of Object.values(defenseShadows)) {
+      const { fort, city, gate } = layout
+      for (const { u, v, width, height } of Object.values(layout).flat()) {
+        ctx.clearRect(0, 0, width, height)
+        ctx.drawImage(sheet, u, v, width, height, 0, 0, width, height)
+        const { data } = ctx.getImageData(0, 0, width, height)
+        let darkest = 0
+        for (let k = 3; k < data.length; k += 4) darkest = Math.max(darkest, data[k])
+        assert.ok(darkest >= 100 && darkest < 180, race + ' missing or contaminated shadow at ' + [u, v])
+      }
+      for (const { u, v, left, height } of [gate, fort[9], fort[10], city[8], city[9]]) {
+        ctx.clearRect(0, 0, 64, 64)
+        ctx.drawImage(sheet, u + left - 4, v, 8, height, 0, 0, 8, height)
+        const { data } = ctx.getImageData(0, 0, 8, height)
+        for (let k = 3; k < data.length; k += 4) assert.ok(data[k] < 100, race + ' blocked gate')
+      }
     }
   }
 })

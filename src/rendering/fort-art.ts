@@ -39,7 +39,3 @@ export function fortArt(fort: Fort, center: Point, wall: MaterialRecipe, gate: M
   pieces.push({ ...fort.gate, index: fort.walls.length, kind, frames: fortPoses(gate, kind) })
   return pieces
 }
-
-export const slopeShadows = [0, 1].map(n => ({
-  ...tile(3 * stride + n), width: fortTile, height: fortTile, left: 32, top: 32,
-}))

@@ -1,3 +1,4 @@
+import { bottomRows, contactInk, contactStrip } from './contact.ts'
 import { siteRecipes, type SiteRecipe } from '../content/building-art.ts'
 import { closeScale as scale } from './unit-sheet.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
@@ -86,6 +87,8 @@ export function fragment({ box }: Pick<Brush, 'box'>, x: number, y: number, widt
 
 export type Block = { x: number, y: number, w: number, h: number, color: string }
 
+export const rubbleContact = { thickness: 1.5 * scale, ink: contactInk }
+
 export function rubble(brush: Brush, blocks: Block[]) {
   const { ctx } = brush
   // Union each footprint and its down-right projection before applying opacity.
@@ -97,9 +100,14 @@ export function rubble(brush: Brush, blocks: Block[]) {
       ctx.rect(x + r * 2 - dx, y + h + r + j, 2 * dx + castX(h), 1 + castY(h))
     }
   }
+  for (const { x, y, w, h, color } of blocks) fragment(brush, x, y, w, h, color)
+  const rows = bottomRows(brush.canvas)
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-over'
   ctx.fillStyle = shadowInk + '66'
   ctx.fill()
-  for (const { x, y, w, h, color } of blocks) fragment(brush, x, y, w, h, color)
+  ctx.restore()
+  contactStrip(ctx, rows, 0, 0, rubbleContact, () => true)
 }
 
 export function chip(tile: Brush, x: number, y: number) {

@@ -1,3 +1,5 @@
+import { moatTimbers, shadeMoat } from './bridge-art.ts'
+import { supportRows } from './contact.ts'
 import { moatGeometry, fortPoint, worldPoint, type Moat } from '../fort.ts'
 import { projection } from '../world-core.ts'
 import type { Grain } from './contour.ts'
@@ -33,6 +35,7 @@ export function closeMoat(ctx: OffscreenCanvasRenderingContext2D, moat: Moat, cx
   }
   const channels = [...moat.water, deck]
   const across = (flip ? deck.bottom - deck.top : deck.right - deck.left)
+  const timber = moatTimbers(across)
   for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
     const x = i / scale - cx, y = j / scale - cy
     const f = fortPoint(center, x, y / projection, geometry)
@@ -44,12 +47,7 @@ export function closeMoat(ctx: OffscreenCanvasRenderingContext2D, moat: Moat, cx
     const edge = Math.min(u, across - u)
     const dist = Math.min(v, outerBank - innerBank - v)
     if (edge >= -1 && dist >= -3) {
-      const board = (v + 3) / 5, seam = board % 1
-      const grain = noise(u / 6, v * 2)
-      let color = edge < -.3 || seam < .055 ? 0x472836 : edge < 3 ? 0x7d4230 : edge < 4.2 ? 0xf9bc58
-        : seam < .15 ? 0xf4b95d : grain > .5 ? 0xd98b46 : grain < -.45 ? 0x8c4a31 : Math.floor(board) % 2 ? 0xb46a38 : 0xc57942
-      if (Math.abs(edge - 6) < .7 && Math.abs(seam - .5) < .12) color = seam < .49 ? 0xffe6aa : 0x502935
-      paint(i, j, color)
+      paint(i, j, timber(u, v))
       continue
     }
     const corner = Math.min(a, b) > outerBank - radius
@@ -71,14 +69,25 @@ export function closeMoat(ctx: OffscreenCanvasRenderingContext2D, moat: Moat, cx
         noise(f.x / 3, f.y) > .15 ? 0xa9754d : 0xc58b59)
     } else {
       const glint = noise(x / 2, y * 2)
-      paint(i, j, edge > -3 && dist >= 0 ? 0x295a69 :
-        glint > .78 && liquid === waterColor ? 0xc9f6d2 : liquid(x, y, depth * 1.4, 1, noise))
+      paint(i, j, glint > .78 && liquid === waterColor ? 0xc9f6d2 : liquid(x, y, depth * 1.4, 1, noise))
+      if (edge > (u < 0 ? -3 : -6) && dist >= 0) shadeMoat(image, i, j, edge)
     }
   }
   const { width: w, height: h, data: pixels } = stake
+  const feet = supportRows(stake, 0, 0, w, h)
   for (const u of [deck.left, deck.right]) for (const v of [deck.top, deck.bottom]) {
     const p = worldPoint(center, u, v, geometry)
     const x = Math.round((cx + p.x - 4) * scale), y = Math.round((cy + p.y * projection - 9) * scale)
+    for (let i = Math.max(0, -x); i < Math.min(w, width - x); i++) {
+      if (!feet[i]) continue
+      const row = y + feet[i]
+      for (let j = Math.max(0, row); j < Math.min(height, row + scale); j++) {
+        const at = ((j * width) + x + i) * 4
+        data[at] = (data[at] + 41) >> 1
+        data[at + 1] = (data[at + 1] + 34) >> 1
+        data[at + 2] = (data[at + 2] + 60) >> 1
+      }
+    }
     for (let j = Math.max(0, -y); j < Math.min(h, height - y); j++)
       for (let i = Math.max(0, -x); i < Math.min(w, width - x); i++) {
         const k = (j * w + i) * 4

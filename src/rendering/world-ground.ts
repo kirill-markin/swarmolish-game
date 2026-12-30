@@ -372,7 +372,7 @@ function decoration(level: Level) {
   const view = { cx, cy, w: 2 * cx, h: 2 * cy }
   const brush = pixels(view.w, view.h)
   paintPlots(brush, view, plots, race, random(seed ^ 0x16b92d51))
-  if (moat) paintMoat(brush, view, moat, random(seed), grain(seed), liquidPainters[biomeFor(biome).battleArt.liquid])
+  if (moat) paintMoat(brush, view, moat, grain(seed), liquidPainters[biomeFor(biome).battleArt.liquid])
   return brush.canvas
 }
 

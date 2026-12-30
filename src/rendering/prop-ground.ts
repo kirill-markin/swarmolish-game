@@ -1,9 +1,14 @@
+import humans from '../generated/humans-contacts.json' with { type: 'json' }
+import demons from '../generated/demons-contacts.json' with { type: 'json' }
+import { closeScale } from './unit-sheet.ts'
+import { propWidth, propTop } from './prop-layout.ts'
 import { propRadius, type Prop } from '../generation/neighborhood.ts'
 import { projection, type Level } from '../world.ts'
 import { districtStep } from './atlas-tiles.ts'
 import { shadowInk } from './lighting.ts'
 import { pixels } from './pixels.ts'
 
+const contacts: Record<string, Record<string, number[]>> = { humans, demons }
 const stamps = new Map<string, OffscreenCanvas>()
 
 // In ground axes the sun casts toward +v. Keep the gaps between elevated
@@ -15,6 +20,8 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
   const { canvas, box } = pixels(48 / step, 32 / step)
   const ash = race === 'demons'
   const mask = new Uint8Array(canvas.width * canvas.height)
+  const scale = step < 1 ? closeScale : 1
+  const rows = contacts[race][step < 1 ? kind + closeScale : kind]
   function beam(u: number, v: number, across: number, along: number, bottom: number, top: number) {
     const near = v - along / 2 + bottom * .4, far = v + along / 2 + top * .4
     for (let y = 0; y < canvas.height; y++) {
@@ -25,7 +32,14 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
       for (let x = Math.round((2 * left + 24) / step); x < end; x++) {
         const k = y * canvas.width + x
         const contact = !bottom && ((x + .5) * step - 24) / 2 + dy < v + along / 2
-        mask[k] = Math.max(mask[k], contact ? 2 : 1)
+        mask[k] = Math.max(mask[k], 1)
+        if (!contact) continue
+        // Snap each support to the painted silhouette, leaving elevated rails and axles clear.
+        const column = Math.floor(((x + .5) * step - 24 + propWidth / 2) * scale)
+        const foot = rows[column] / scale - propTop
+        if (Math.abs(foot - dy) > 4) continue
+        const row = Math.floor((16 + foot) / step)
+        for (let j = 0; j < Math.max(1, 1 / step); j++) mask[(row + j) * canvas.width + x] = 2
       }
     }
   }
@@ -83,14 +97,18 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
     const radius = propRadius[kind]
     for (const i of [-1, 0, 1]) {
       const y = kind === 'fence' ? -i * radius / 2 + 2 : radius * (i === 0 ? .5 : .25)
-      box((24 + i * radius) / step, (16 + y) / step, Math.ceil(2 / step), Math.ceil(1 / step), ash ? '#ee833e' : '#d6ac68')
+      const col = Math.round((24 + i * radius) / step), row = Math.round((16 + y) / step)
+      const w = Math.ceil(2 / step), h = Math.ceil(1 / step)
+      for (let j = row; j < row + h; j++) for (let x = col; x < col + w; x++) {
+        if (!mask[j * canvas.width + x]) box(x, j, 1, 1, ash ? '#ee833e' : '#d6ac68')
+      }
     }
   }
   for (let i = 0; i < mask.length;) {
     const start = i++, tone = mask[start]
     if (!tone) continue
     while (mask[i] === tone && i % canvas.width) i++
-    box(start % canvas.width, Math.floor(start / canvas.width), i - start, 1, shadowInk + (tone === 2 ? '70' : '48'))
+    box(start % canvas.width, Math.floor(start / canvas.width), i - start, 1, shadowInk + (tone === 2 ? '85' : '48'))
   }
   stamps.set(key, canvas)
   return canvas

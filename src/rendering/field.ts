@@ -1,3 +1,4 @@
+import { moatTimbers, shadeMoat } from './bridge-art.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { paintGroundRelief } from './ground-relief.ts'
 import { surface } from './surface.ts'
@@ -30,7 +31,7 @@ const fieldPalettes = {
   },
 }
 
-export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, rand: ReturnType<typeof random>, noise: Grain, liquid: typeof liquidPainters.water) {
+export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, noise: Grain, liquid: typeof liquidPainters.water) {
   const { center, geometry, deck } = moat
   const { outerBank, diagonal } = geometry
   const halfWidth = Math.ceil(outerBank / (diagonal ? geometry.scaleX : 1)) + 6
@@ -40,7 +41,7 @@ export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: V
   const { width, height } = surface
   const wet = new Uint8Array(width * height)
   const flip = deck.bottom - deck.top > deck.right - deck.left
-  const planks = Array.from({ length: 10 }, () => rand(2) ? 0xbc7039 : 0xa95b30)
+  const timber = moatTimbers(flip ? deck.bottom - deck.top : deck.right - deck.left)
 
   // Sample the collision banks in fort space. Round off the outer lip where
   // the excavated channels meet and run the water under the bridge.
@@ -71,18 +72,15 @@ export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: V
       const along = flip ? p.x - deck.left : p.y - deck.top
       const edge = Math.min(across, (flip ? deck.bottom - deck.top : deck.right - deck.left) - across)
       const end = Math.min(along, outerBank - geometry.innerBank - along)
-      if (edge < -1 || end < -3) continue
-      const board = (along + 3) / 5
-      const seam = board - Math.floor(board)
-      const color = edge < .5 || end < -2 ? 0x3a2831 : edge < 3 ? 0x804029
-        : edge < 5 ? 0xefad48 : seam < .2 ? 0x623326 : seam < .42 ? 0xf6be62 : planks[Math.floor(board)]
-      paint(surface, i, j, color)
+      if (edge >= -1 && end >= -3) paint(surface, i, j, timber(across, along))
+      else if (wet[k] && edge > (across < 0 ? -3 : -6) && end >= 0) shadeMoat(surface, i, j, edge)
     }
   }
   ctx.putImageData(surface, x, y)
   for (const u of [deck.left, deck.right]) for (const v of [deck.top, deck.bottom]) {
     const p = worldPoint(center, u, v, geometry)
     const px = cx + p.x, py = cy + p.y * projection
+    box(px - 2, py + 2, 5, 1, shadowInk + '85')
     box(px - 2, py - 5, 5, 7, '#382734')
     box(px - 1, py - 4, 3, 5, '#ab5d2f')
     box(px - 1, py - 4, 3, 2, '#ffe597')
@@ -201,7 +199,7 @@ export function field(level: Level, approachRadius?: number) {
       box(cx + keep.x - half, cy + keep.y * projection + row, 2 * half, 1, '#7b412853')
     }
     const moat = moatGeometry(fort, keep)
-    if (moat) paintMoat(brush, view, moat, rand, noise, liquidPainters[battleArt.liquid])
+    if (moat) paintMoat(brush, view, moat, noise, liquidPainters[battleArt.liquid])
   }
   return { canvas, columns, ...landscape }
 }

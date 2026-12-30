@@ -27,8 +27,8 @@ const rubble: Record<OutpostRecipe, readonly string[]> = {
 }
 // Chimney tops, relative to the ground point.
 export const chimneys: Record<Race, Partial<Record<SiteRecipe, readonly (readonly [number, number])[]>>> = {
-  humans: { hut: [[5, -56]], house: [[13, -52]], manor: [[25, -77]] },
-  demons: { hut: [[7, -56]], house: [[17, -52]] },
+  humans: { hut: [[5, -56]], house: [[13, -52]], manor: [[25, -73]] },
+  demons: { hut: [[1, -56]], house: [[17, -52]] },
 }
 
 const palette: Record<Badge, readonly [string, string, string]> = {

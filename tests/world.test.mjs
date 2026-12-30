@@ -49,7 +49,7 @@ const { worldHeight, worldWidth } = world.relief.grid
 
 test('a square on the ground projects to a 2:1 diamond across detail levels and district views', () => {
   const origin = { x: 120, y: -240 }
-  for (const zoom of [.224, 1, 2.5, 5]) {
+  for (const zoom of [.224, 1, 2.1, 5]) {
     const camera = { ...origin, y: -120, zoom }
     for (const sign of [-1, 1]) {
       const corner = { x: origin.x + 24, y: origin.y + sign * 24 }
@@ -1757,7 +1757,7 @@ test('native and inspection tiles request local art and match pixels and depth a
       return { ...job.draw(pages), needs: job.needs }
     }
     assert.equal(current.prepareTile(ridge.x, ridge.y * projection, 256, 2 ** atlasTileLevel(.70)).needs.size, 0)
-    for (const zoom of [.71, 2.8, 5]) {
+    for (const zoom of [.71, 2.1, 5]) {
       const scale = 1 / 2 ** atlasTileLevel(zoom)
       const size = 256 / scale
       // Compare shifted crops across open water, surf, ash fissures and a lava bank.
@@ -1879,9 +1879,10 @@ test('zoom lesson tracks the current scale in both directions up to the world ov
 test('the opening uses close detail only when the clearing fits between the controls', () => {
   const level = firstBattle(plan.seed, 4)
   const start = (width, height) => openingLimits(plan.capital, level, width, height, 32).start.zoom
-  const zoom = start(2056, 1150)
-  assert.ok(Math.abs(zoom - 2.55) < .005)
-  assert.deepEqual([2.499, 2.5, zoom, 4.999, 5].map(atlasTileLevel), [0, -1, -1, -1, -2])
+  const zoom = start(1728, 997)
+  assert.ok(Math.abs(zoom - 2.15) < .005)
+  assert.deepEqual([2.099, 2.1, zoom, 4.999, 5].map(atlasTileLevel), [0, -1, -1, -1, -2])
+  assert.equal(start(1584, 1200), 2)
   assert.equal(start(1920, 1200), 1920 / 792)
   assert.equal(start(2160, 795), 1.5)
   assert.equal(start(390, 844), 390 / 284)

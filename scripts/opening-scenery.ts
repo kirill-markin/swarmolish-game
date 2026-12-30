@@ -1,7 +1,7 @@
 import type { Biome } from '../src/content/biomes.ts'
 import { obstacleRow, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
 import { digitSheet } from '../src/rendering/numbers.ts'
-import { shade, siteShadow } from '../src/rendering/shadows.ts'
+import { shade } from '../src/rendering/shadows.ts'
 import { atlasWidth, landscapeY } from '../src/rendering/sheet.ts'
 import { impact } from '../src/rendering/soldier.ts'
 import { directions, tile } from '../src/rendering/troop.ts'

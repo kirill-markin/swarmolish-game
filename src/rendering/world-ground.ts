@@ -281,7 +281,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       // their physical size across every regional and playable zoom.
       const scale = step <= 8 ? 1 : 3.5
       const pad = canopyTile.height * scale
-      const sprites = inspection?.trees ?? (step > 32 ? [] : treeFrames(world, left - pad / 2, top - pad / 4,
+      const sprites = inspection?.trees ?? (step > 32 ? [] : treeFrames(world, left - pad, top - pad / 3,
         left + width * step + pad / 2, top + height * step + pad, nearby ?? districts, step,
         nearby?.length ? districtGrove(nearby) : crop, routes && network?.roadAt))
       if (!inspection) paintTrees(image, sprites, vegetation, depth, left, top, step, scale)

@@ -8,6 +8,7 @@ import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import { worldGrid } from './generation/world-grid.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { marker } from './rendering/atlas-settlements.ts'
@@ -158,11 +159,13 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       buildings.set(id, art)
       field.before(art.canvas)
     }
-    art.draw(tiles.depth)
+    if (tiles.density <= 1) return art.draw(tiles.depth)
+    const crop = battleWindow(districtView(layout, view, innerWidth, innerHeight))
+    art.draw(tiles.depth, { view: crop, density: battleDensity(crop, tiles.density) })
   }
 
   function removeArt(id: number) {
-    buildings.get(id)?.canvas.remove()
+    buildings.get(id)?.remove()
     buildings.delete(id)
   }
 
@@ -172,7 +175,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     }
     if (!detailed) return
     for (const id of visible) {
-      if (live.has(id) || buildings.has(id)) continue
+      if (live.has(id) || (buildings.has(id) && tiles.density <= 1)) continue
       const district = tiles.districts.get(id)
       if (district) detail(district)
     }

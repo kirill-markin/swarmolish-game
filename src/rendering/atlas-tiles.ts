@@ -49,10 +49,11 @@ export function tileKey(tile: Tile) {
   return tile.size + ',' + tile.left + ',' + tile.top
 }
 
-export function coversScreen<T>(screen: AtlasBounds, size: number, cache: ReadonlyMap<string, T>) {
+export function coversScreen<T>(screen: AtlasBounds, size: number, cache: ReadonlyMap<string, T>, ready?: (tile: T) => boolean) {
   for (let top = Math.floor(screen.top / size) * size; top < screen.bottom; top += size) {
     for (let left = Math.floor(screen.left / size) * size; left < screen.right; left += size) {
-      if (!cache.has(tileKey({ left, top, size }))) return false
+      const tile = cache.get(tileKey({ left, top, size }))
+      if (tile === undefined || ready && !ready(tile)) return false
     }
   }
   return true

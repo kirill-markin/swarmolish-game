@@ -30,7 +30,7 @@ export function paintMountains(image: ImageData, shade: TerrainShadows, ridges: 
     const apex = (seed % 63 - 31) / 100
     const tilt = ((seed >>> 9) % 70 - 35) / 100
     const snow = stone === granite && rise > 435 && seed % 4 === 0
-    const { first, last, cast } = shade.projectRidge(ridge, left, top, 1 / step)
+    const { first, last, cast } = shade.projectRidge(ridge, left, top, 1 / step, 0)
     for (let i = first; i < last; i++) {
       const px = left + i * step
       const u = (px - x) / radius
@@ -43,7 +43,7 @@ export function paintMountains(image: ImageData, shade: TerrainShadows, ridges: 
       const mass = Math.max(span ** (.6 + (seed % 33) / 100), shoulder * (.52 + (phase % 31) / 100))
       const profile = Math.max(0, mass + crags * Math.min(1, span * 5))
       const crest = Math.round(mid - rise * profile)
-      cast(i, (foot - crest) / step)
+      cast(i, (foot - crest) / step, (foot - top) / step)
       if (i < 0) continue
       const start = Math.max(0, Math.ceil((crest - top) / step))
       const end = Math.min(height, Math.ceil((foot - top) / step))

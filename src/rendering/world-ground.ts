@@ -133,14 +133,103 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     const terrain = sampleTerrain(world, left, top, width, height, step, roadDepth)
     const { read, water, elevation, moisture, temperature, heatMap, fireMap, forest: coverMap, fold, roadMap } = terrain
     const grid = refine?.grid
+    const bankLimit = -10 - (regional ? Math.min(step, 5) : 0)
+    const roughAt = (x: number, py: number) => step <= 8 ? .63 * roughGrain(x / 27, py / 20) + .38 * noise(x, py) : 0
+    const basaltAt = (x: number, y: number, roughness: number) =>
+      tone(basaltRim, 2.4 + roughness + (fine ? noise(x / 5, y / 5) : 0))
+
+    function lakeAt(x: number, y: number, z: number, waterSample: number) {
+      return step <= districtStep && z > 0 && waterSample > -14 && waterSample < 9
+        ? unitInterval(Math.min(z, -world.water.riverAt(x, y)) / 24) : 0
+    }
+
+    function rimAt(x: number, y: number, fire: number, roadSample: number) {
+      let rim = Math.min(14, 5 + step)
+      if (step <= districtStep && fire <= 0 && fire > -10 && roadSample < -26) {
+        const width = bankWidth(x, y, noise) * terrain.bankScale(fireMap)
+        rim += shoreFreedom(roadSample) * (width - rim)
+      }
+      return rim
+    }
+
+    function bankAt(x: number, y: number, z: number, wet: number, lake: number, roughness: number, patch: number) {
+      const scale = lake ? 1 + lake * (terrain.bankScale(water) - 1) : 1
+      const beach = 9 - patch * 4
+      const width = lake ? beach + lake * (bankWidth(x, y, noise) - beach) : beach
+      if (wet <= -width * scale) return
+      const facing = Math.max(-1, Math.min(1, terrain.northSlope()))
+      const lip = wet > scale * (-4 + roughness + lake * (1 + 2.5 * noise(x / 19, y / 19 - 8)))
+      const bank = lip || z + patch * 48 < 60 ? sand : wetBank
+      return { material: bank === sand ? surface.sand : surface.bank, color: tone(bank, (lip ? 3.2 : 1.6) + facing + roughness) }
+    }
+
+    function landAt(x: number, py: number, z: number, wet: number, heat: number, roughness: number) {
+      const rain = read(moisture), warmth = read(temperature), grove = read(coverMap)
+      const brush = fine ? brushGrain(x / 9, py / 4) : 0
+      const soil = fine ? roughness * .43 + .42 * brush : roughness
+      // Climate chooses a family of materials. Nested islands break up its
+      // boundary without introducing intermediate colors between biomes.
+      const broad = broadGrain(x / 133, py / 96)
+      const patch = .65 * broad + .32 * patchGrain(x / 52, py / 26) + .15 * flecks(x / 14, py / 7)
+        + .06 * brush + (fine ? .012 * noise(x / 2, py / 1.25) : 0)
+      const light = 4.05 + soil * .78 + .62 * read(fold) + .35 * broad
+      const cold = unitInterval((.23 - warmth) * 3)
+      const drift = cold * unitInterval((.22 - warmth + Math.max(0, z - 1450) / 5900) * 3.6)
+      const scorched = heat + patch * .36 * Math.min(1, heat * 5)
+      const dry = (.34 - rain) * 3.7 + patch * .52
+      const woods = grove * .91 + rain * .35 - patch * .83
+      let color: number
+      let material: number = surface.meadow
+      let detail = 1
+      if (scorched > .64) {
+        material = surface.ash
+        color = (patch < -.17 ? sootShade : ashShade)(light - 1.88 - grove * 1.2)
+        detail = 2
+      } else if (scorched > .43) {
+        material = surface.loam
+        color = loamShade(light - .75)
+        detail = 3
+      } else if (drift - cold * patch * .43 > .42) {
+        material = surface.snow
+        color = tone(snow, light + .75)
+        detail = 0
+      } else if (dry > .47) {
+        material = dry > 1 ? surface.loam : surface.desert
+        color = dry > 1 ? loamShade(light) : desertShade(light - .46)
+        detail = 3
+      } else if (rain > .61 && wet > -19 + 12 * patch && z < 470) {
+        material = surface.marsh
+        color = tone(moor, light)
+      } else if (scorched > .27 || dry > .18) {
+        material = surface.straw
+        color = strawShade(light)
+      } else if (woods > .62) {
+        material = surface.forest
+        color = forestShade(light + .15)
+      } else {
+        color = grassShade(light + (woods > .19 ? -.36 : .14))
+      }
+      return { material, color, detail, light, soil, broad, brush, patch }
+    }
+
+    function edgeAt(x: number, py: number, wet: number, fire: number) {
+      terrain.locate(x, py)
+      const y = py / projection
+      const roughness = roughAt(x, py)
+      if (fire > -rimAt(x, y, fire, read(roadMap))) return { material: surface.basalt, color: basaltAt(x, y, roughness) }
+      const z = read(elevation)
+      const land = landAt(x, py, z, wet, read(heatMap), roughness)
+      if (wet <= bankLimit) return land
+      return bankAt(x, y, z, wet, lakeAt(x, y, z, read(water)), roughness, land.patch) ?? land
+    }
+
     for (let j = 0; j < height; j++) {
       const py = top + j * step, y = py / projection
       for (let i = 0; i < width; i++) {
         const x = left + i * step
         terrain.locate(x, py)
         const z = read(elevation), waterSample = read(water)
-        const lake = step <= districtStep && z > 0 && waterSample > -14 && waterSample < 9
-          ? unitInterval(Math.min(z, -world.water.riverAt(x, y)) / 24) : 0
+        const lake = lakeAt(x, y, z, waterSample)
         let wet = waterSample
         if (fine && Math.abs(waterSample) < 9) {
           const p = shorePoint(x, y, lake * unitInterval((9 - Math.abs(waterSample)) / 5), read(roadMap), noise)
@@ -158,7 +247,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           }
           color = ocean(x, py, z, wet, slope, step)
         } else {
-          const roughness = step <= 8 ? .63 * roughGrain(x / 27, py / 20) + .38 * noise(x, py) : 0
+          const roughness = roughAt(x, py)
           const heat = read(heatMap)
           const fireSample = read(fireMap)
           const roadSample = regional ? read(roadMap) : -Infinity
@@ -168,14 +257,9 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
             fire = world.fire(p.x, p.y, heat, wet)
           }
           if (grid) grid.fire[k] = fire
-          let rim = Math.min(14, 5 + step)
-          if (step <= districtStep && fire <= 0 && fire > -10 && roadSample < -26) {
-            const width = bankWidth(x, y, noise) * terrain.bankScale(fireMap)
-            rim += shoreFreedom(roadSample) * (width - rim)
-          }
-          if (fire > -rim) {
+          if (fire > -rimAt(x, y, fire, roadSample)) {
             if (grid) grid.kind[k] = fire > 0 ? surface.lava : surface.basalt
-            if (fire <= 0) color = tone(basaltRim, 2.4 + roughness + (fine ? noise(x / 5, y / 5) : 0))
+            if (fire <= 0) color = basaltAt(x, y, roughness)
             else if (fine) color = lavaColor(x, py, fire, 1, noise)
             else {
               const flow = noise(x / 128, py / 37) + noise(x / 39, py / 8) * .66
@@ -185,49 +269,10 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
             rgba[k * 4 + 3] = 255
             continue
           }
-          const rain = read(moisture), warmth = read(temperature), grove = read(coverMap)
-          const brush = fine ? brushGrain(Math.floor(x / 3) / 3, Math.floor(py / 2) / 2) : 0
-          const soil = fine ? roughness * .43 + .42 * brush : roughness
-          // Climate chooses a family of materials. Nested islands break up its
-          // boundary without introducing intermediate colors between biomes.
-          const broad = broadGrain(x / 133, py / 96)
-          const patch = .65 * broad + .32 * patchGrain(x / 52, py / 26) + .15 * flecks(x / 14, py / 7) + .06 * brush
-          const light = 4.05 + soil * .78 + .62 * read(fold) + .35 * broad
-          const cold = unitInterval((.23 - warmth) * 3)
-          const drift = cold * unitInterval((.22 - warmth + Math.max(0, z - 1450) / 5900) * 3.6)
-          const scorched = heat + patch * .36 * Math.min(1, heat * 5)
-          const dry = (.34 - rain) * 3.7 + patch * .52
-          const woods = grove * .91 + rain * .35 - patch * .83
-          let material: number = surface.meadow
-          let detail = 1
-          if (scorched > .64) {
-            material = surface.ash
-            color = (patch < -.17 ? sootShade : ashShade)(light - 1.88 - grove * 1.2)
-            detail = 2
-          } else if (scorched > .43) {
-            material = surface.loam
-            color = loamShade(light - .75)
-            detail = 3
-          } else if (drift - cold * patch * .43 > .42) {
-            material = surface.snow
-            color = tone(snow, light + .75)
-            detail = 0
-          } else if (dry > .47) {
-            material = dry > 1 ? surface.loam : surface.desert
-            color = dry > 1 ? loamShade(light) : desertShade(light - .46)
-            detail = 3
-          } else if (rain > .61 && wet > -19 + 12 * patch && z < 470) {
-            material = surface.marsh
-            color = tone(moor, light)
-          } else if (scorched > .27 || dry > .18) {
-            material = surface.straw
-            color = strawShade(light)
-          } else if (woods > .62) {
-            material = surface.forest
-            color = forestShade(light + .15)
-          } else {
-            color = grassShade(light + (woods > .19 ? -.36 : .14))
-          }
+          const ground = landAt(x, py, z, wet, heat, roughness)
+          const { detail, light, soil, broad, brush } = ground
+          let material = ground.material
+          color = ground.color
           const nearRoad = roadSample > -36
           if (refine && nearRoad && roadDepth(x, y) > -11) {
             refine.road[k] = 1
@@ -240,16 +285,11 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
             if (cover && detail) cover[j * width + i] = detail | verge
           } else if (road !== undefined) {
             color = road
-          } else if (wet > -10 - (regional ? Math.min(step, 5) : 0)) {
-            const scale = lake ? 1 + lake * (terrain.bankScale(water) - 1) : 1
-            const beach = 9 - patch * 4
-            const width = lake ? beach + lake * (bankWidth(x, y, noise) - beach) : beach
-            if (wet > -width * scale) {
-              const facing = Math.max(-1, Math.min(1, terrain.northSlope()))
-              const lip = wet > scale * (-4 + roughness + lake * (1 + 2.5 * noise(x / 19, y / 19 - 8)))
-              const bank = lip || z + patch * 48 < 60 ? sand : wetBank
-              color = tone(bank, (lip ? 3.2 : 1.6) + facing + roughness)
-              material = bank === sand ? surface.sand : surface.bank
+          } else if (wet > bankLimit) {
+            const bank = bankAt(x, y, z, wet, lake, roughness, ground.patch)
+            if (bank) {
+              color = bank.color
+              material = bank.material
             }
           } else if (cover && relief) {
             cover[k] = detail
@@ -356,7 +396,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           return color
         }
         const { canvas: close, glints } = closeGround(image, left, top, 1 / spacing, depth, refine.road, roadAt,
-          sculpt, paintLayers, surfacePainter(image, refine.grid, noise, ocean), inspection ? refine.grid.kind : undefined)
+          sculpt, paintLayers, surfacePainter(image, refine.grid, noise, ocean, edgeAt), inspection ? refine.grid.kind : undefined)
         if (inspection) {
           // Keep the existing one-depth-sample-per-world-pixel transfer budget.
           const s = 1 / spacing, pad = worldTileApron

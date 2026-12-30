@@ -1835,6 +1835,22 @@ test('tiles from drawing scale through inspection request local art and match pi
       }
       return { ...job.draw(pages), needs: job.needs }
     }
+    // Both the ash/loam edge and the inland beach edge should use all four
+    // positions within a world pixel, even on a shallow diagonal.
+    const coast = await draw(current, -46624, -13200, 4)
+    const shore = coast.canvas.getContext('2d').getImageData(worldTileApron, worldTileApron, 256, 256).data
+    const sandRows = [0, 0, 0, 0], soilColumns = [0, 0, 0, 0]
+    for (let x = 0; x < 256; x++) {
+      for (let y = 0; y < 256; y++) {
+        const k = (y * 256 + x) * 4
+        if (shore[k + 1] > 145) {
+          sandRows[y % 4]++
+          break
+        }
+        if (x && shore[k + 1] - shore[k + 2] > 24 && shore[k - 3] - shore[k - 2] < 12) soilColumns[x % 4]++
+      }
+    }
+    for (const counts of [sandRows, soilColumns]) assert.ok(Math.min(...counts) > Math.max(...counts) / 3, counts.join(','))
     assert.equal(current.prepareTile(ridge.x, ridge.y * projection, 256, 2 ** atlasTileLevel(.223)).needs.size, 0)
     for (const zoom of [.224, .448, .71, 2.1, 5]) {
       const step = 2 ** atlasTileLevel(zoom)

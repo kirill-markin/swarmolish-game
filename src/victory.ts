@@ -22,7 +22,10 @@ training.insertAdjacentHTML('afterbegin', `
     <div class="tree-heading">
       <h2 id="upgrade-title" tabindex="-1" autofocus>Upgrades</h2>
       <span id="army-name"></span>
-      <div class="tree-key"><span>Learned</span><span>Available</span><span>Locked</span><span>Preview</span></div>
+      <div class="tree-key">
+        <span>Learned</span><span>Available</span><span class="selection-key">${emblem('owned')}Selected</span>
+        <span>Locked</span><span>Preview</span>
+      </div>
       <div class="upgrade-balance" role="status"><strong id="upgrade-points"></strong> <span id="point-label"></span></div>
       <button id="close-training" class="panel dialog-close" aria-label="Close upgrades">×</button>
     </div>
@@ -34,11 +37,14 @@ training.insertAdjacentHTML('afterbegin', `
     <div class="training-footer">
       <div id="details" aria-live="polite"></div>
       <div id="reward-prompt" aria-live="polite"></div>
+      <div id="upgrade-selection" role="group" aria-label="Selected upgrades"></div>
       <button id="buy-upgrades" class="panel" disabled>Buy</button>
     </div>
   </section>`)
 const close = training.querySelector<HTMLButtonElement>('#close-training')!
 const buy = training.querySelector<HTMLButtonElement>('#buy-upgrades')!
+const selection = training.querySelector<HTMLElement>('#upgrade-selection')!
+const counter = training.querySelector('.upgrade-balance')!
 const balance = training.querySelector('#upgrade-points')!
 const prompt = training.querySelector('#reward-prompt')!
 const tree = training.querySelector<HTMLElement>('#rewards')!
@@ -101,6 +107,35 @@ export function showTree(
   let unspent = points
   let openingMilestone = milestone
   let choices: Reward[] = []
+
+  function addIcon(button: HTMLButtonElement, reward: Reward) {
+    if (reward.kind === 'unit') button.prepend(portrait(portraits, reward.troop))
+    else button.insertAdjacentHTML('afterbegin', handbookEmblem(reward.id))
+  }
+
+  function deselect(key: string) {
+    choices = choices.filter(choice => rewardKey(choice) !== key)
+  }
+
+  function drawSelection(inspectors: Map<string, () => void>) {
+    selection.replaceChildren(...choices.map((reward, index) => {
+      const key = rewardKey(reward)
+      const remove = document.createElement('button')
+      remove.dataset.remove = key
+      remove.title = remove.ariaLabel = 'Remove ' + markers.get(key)!.label + ' from selection'
+      addIcon(remove, reward)
+      remove.onpointerenter = remove.onfocus = inspectors.get(key)!
+      remove.onclick = () => {
+        deselect(key)
+        render()
+        const next = selection.querySelectorAll('button')[Math.min(index, choices.length - 1)]
+        if (next) next.focus()
+        else close.focus({ preventScroll: true })
+      }
+      return remove
+    }))
+  }
+
   function drawNode({ node, parents }: ReturnType<typeof routes>[number]) {
     const { reward, rank, limit, available } = node
     const key = rewardKey(reward)
@@ -120,15 +155,12 @@ export function showTree(
       button.dataset.requires = parents.map(parent => rewardKey(parent.reward)).join(' ')
     }
     if (selected || available) button.ariaPressed = String(selected)
-    if (reward.kind === 'unit') {
-      button.prepend(portrait(portraits, reward.troop))
-      if (ultimate) group.classList.add('ultimate')
-    } else {
-      button.insertAdjacentHTML('afterbegin', handbookEmblem(reward.id))
-    }
+    addIcon(button, reward)
+    if (ultimate) group.classList.add('ultimate')
     if (limit > 1) {
       button.insertAdjacentHTML('beforeend', `<div class="ranks">${'<b></b>'.repeat(owned)}${selected ? '<i class="pending"></i>' : ''}${'<i></i>'.repeat(limit - rank)}</div>`)
-    } else if (owned || selected) {
+    }
+    if (selected || owned && limit === 1) {
       button.insertAdjacentHTML('beforeend', '<i>' + emblem('owned') + '</i>')
     }
     const open = () => openUpgrade(race, purchased, current, status)
@@ -138,10 +170,11 @@ export function showTree(
       open()
     }
     button.onclick = () => {
-      if (selected) choices = choices.filter(choice => rewardKey(choice) !== key)
+      if (selected) deselect(key)
       else if (available) choices.push(reward)
       else return inspect()
       render()
+      if (!selected) selection.scrollLeft = selection.scrollWidth
       tree.querySelector<HTMLButtonElement>(`[data-node="${key}"]`)!.focus({ preventScroll: true })
     }
     return { inspect, state }
@@ -151,14 +184,17 @@ export function showTree(
     tree.innerHTML = seal(race)
     const active = new Set(['player'])
     const states = new Map<string, string>()
+    const inspectors = new Map<string, () => void>()
     let initial: (() => void) | undefined
     for (const route of routes(root)) {
       const { inspect, state } = drawNode(route)
       const key = rewardKey(route.node.reward)
       states.set(key, state)
+      if (state === 'selected') inspectors.set(key, inspect)
       if (route.node.rank) active.add(key)
       if (route.node.available) initial ??= inspect
     }
+    drawSelection(inspectors)
     for (const { at, label, preview } of nodes) {
       if (!preview) continue
       const { kind, icon, effect } = preview
@@ -194,6 +230,7 @@ export function showTree(
     const army = prepareUpgrades(campaignPlans[race], purchased, unspent, choices, openingMilestone)
     choices = army.selected
     const cost = unspent - army.remaining
+    counter.classList.toggle('has-points', army.remaining > 0)
     balance.textContent = String(army.remaining)
     training.querySelector('#point-label')!.textContent = army.remaining === 1 ? 'Upgrade point' : 'Upgrade points'
     drawTree(army.tree)

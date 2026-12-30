@@ -339,13 +339,13 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   z-index: 4;
 }
 #upgrade-notice[hidden] { display: none; }
-button[data-guide]:not([data-slot], #home) {
+button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
   outline: 2px solid #ffda75;
   outline-offset: 3px;
   filter: drop-shadow(0 0 5px #ffb738aa);
 }
 @media (prefers-reduced-motion: no-preference) {
-  button[data-guide]:not([data-slot], #home) {
+  button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
     animation: guide-pulse .75s ease-in-out infinite alternate;
   }
   #upgrade-notice { animation: unfurl .2s backwards; }

@@ -57,7 +57,7 @@ Each recruit, ability, spell or training rank costs one point. Tap a node to see
 
 Drag to explore the tree. Zoom with the wheel, pinch or **+** and **−**. Press **Home** below the zoom buttons to return to your hero. Press `Esc` to open Settings without losing your selections.
 
-Portraits unlock troops. Diamonds unlock active spells. Smaller circles improve your army. Dashed outlines mark previews you can inspect for free. Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
+Portraits unlock troops. Diamonds unlock active spells. Smaller circles improve your army. Dashed outlines mark previews you can inspect for free. Gold checkmarks show pending upgrades. Tap a selected node or its icon beside **Buy** to remove it. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
 
 Your campaign is saved in this browser. Wait for the writing quill in the bottom-right corner to disappear before reloading. The last unfinished checkpoint restarts from the beginning on reload. During the same session, panning far away or switching tabs pauses the fight and preserves damage and troop positions. Clearing site data removes the save.
 

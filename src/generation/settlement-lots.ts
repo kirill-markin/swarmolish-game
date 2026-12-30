@@ -40,6 +40,12 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     if (p.x ** 2 + p.y ** 2 > (edge - size - 20) ** 2
       || p.x ** 2 + p.y ** 2 < (43 + size + 22) ** 2
       || (p.x - plaza.x) ** 2 + (p.y - plaza.y) ** 2 < (size + 32) ** 2) return false
+    if (site.bank) {
+      // Front doors must open onto their own bank, never midway along the bridge.
+      const { normal, offset } = site.bank
+      const side = front.x * normal.x + front.y * normal.y - offset
+      if (Math.abs(side) < 40 || side * (p.x * normal.x + p.y * normal.y - offset) <= 0) return false
+    }
     if (fort) {
       const axes = fortPoint(keep, p.x, p.y, cityGeometry)
       const bank = fort.moat ? cityGeometry.outerBank : cityGeometry.extent + cityGeometry.thickness / 2

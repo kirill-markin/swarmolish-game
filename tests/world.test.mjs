@@ -494,7 +494,8 @@ test('large districts cluster around connected citadels and smaller settlements 
         if (site !== neighbor) assert.ok(distance(neighbor) >= radius + neighbor.footprint.radius + 288)
       }
       for (let i = 0; i < 8; i++) {
-        const x = site.x + radius * Math.cos(i * Math.PI / 4), y = site.y + radius * Math.sin(i * Math.PI / 4)
+        const dryCore = site.bank || site.cliff ? 64 : radius
+        const x = site.x + dryCore * Math.cos(i * Math.PI / 4), y = site.y + dryCore * Math.sin(i * Math.PI / 4)
         const wet = water.wetness(x, y, relief.elevation(x, y))
         assert.ok(wet < -5 && fire(x, y, relief.inferno(x, y), wet) < 0 && !rockAt(x, y, 0))
       }
@@ -577,6 +578,47 @@ test('district streets reach the plaza through gates and leave dry, accessible b
   }
   assert.equal(scales.size, 5)
   assert.equal(materials.size, 3)
+})
+
+test('bridge towns connect occupied banks and cliff walls end in solid rock after reload', () => {
+  const atlas = materializeWorld(structuredClone(atlasPlan(plan)))
+  const bridge = world.sites.find(s => s.kind === 'City' && s.bank?.crossing)
+  const cliff = world.sites.find(s => s.cliff)
+  for (const site of [bridge, cliff]) {
+    const level = worldDistrict(world, site)
+    const campaign = { seed: world.seed, layout: 3, battle: site }
+    const arena = recordBattleArena(campaign, level)
+    const saved = restoreBattleArena(arena)
+    assert.deepEqual(recordBattleArena(campaign, saved), arena)
+    const copy = worldDistrict(atlas, atlas.sites.find(s => s.id === site.id))
+    assert.deepEqual(copy.terrain.cells, saved.terrain.cells)
+    if (site === bridge) {
+      const { normal, offset } = site.bank
+      const far = p => p.x * normal.x + p.y * normal.y > offset
+      assert.ok([...saved.buildings, ...saved.towers].some(far))
+      const decks = level.terrain.world.roads.filter(p => p.local && p.bridge)
+      assert.equal(decks.length, 1)
+      const deck = decks[0]
+      assert.ok(!far({ x: deck.a.x - site.x, y: deck.a.y - site.y }))
+      assert.ok(far({ x: deck.b.x - site.x, y: deck.b.y - site.y }))
+      for (let i = 0; i <= 48; i++) {
+        const x = deck.a.x + (deck.b.x - deck.a.x) * i / 48
+        const y = deck.a.y + (deck.b.y - deck.a.y) * i / 48
+        assert.ok(atlas.bridgeAt(x, y) > 0)
+        assert.equal(obstruction(saved, x - site.x, y - site.y, 9), undefined)
+      }
+    } else {
+      assert.equal(arena.version, 5)
+      const sections = citySections(saved.cityWall)
+      assert.ok(sections.some(w => w.gate))
+      assert.ok(sections.every(w => w.y > -144))
+      assert.ok(protectedBrush(saved, undefined, 0, 0, 4))
+      for (let x = -144; x <= 144; x += 3) assert.equal(obstruction(saved, x, -144, 3), ground.mountain)
+      const cells = saved.terrain.cells.map(c => c === ground.mountain ? ground.grass : c)
+      const broken = { ...saved, terrain: { ...saved.terrain, cells } }
+      assert.throws(() => restoreBattleArena(recordBattleArena(campaign, broken)), /unprotected cliff/)
+    }
+  }
 })
 
 test('a split citadel keeps its irregular perimeter and protects each district until connected by breaches', () => {

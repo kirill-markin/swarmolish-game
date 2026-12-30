@@ -40,6 +40,7 @@ export type InnerWard = Readonly<{
 export type CityWall = Readonly<{
   cuts?: readonly number[] // Clockwise corner trims from north. Negative east/west values add an inward dogleg.
   ward?: InnerWard
+  cliff?: true
   center: Point
   columns: number
   rows: number

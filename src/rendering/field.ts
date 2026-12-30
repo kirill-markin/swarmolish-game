@@ -3,6 +3,7 @@ import { biomeFor } from '../content/biomes.ts'
 import { paintGroundRelief } from './ground-relief.ts'
 import { surface } from './surface.ts'
 import { ash } from './inferno.ts'
+import { bottomRows, contactInk, contactRuns, contactStrip } from './contact.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
 import { fortGeometry, fortPoint, worldPoint, moatGeometry, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
@@ -30,6 +31,8 @@ const fieldPalettes = {
     fleck: '#ffb47325',
   },
 }
+
+const postShadow = contactRuns(new Int32Array(5).fill(2), 1, () => true)
 
 export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, noise: Grain, liquid: typeof liquidPainters.water) {
   const { center, geometry, deck } = moat
@@ -80,8 +83,9 @@ export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: V
   for (const u of [deck.left, deck.right]) for (const v of [deck.top, deck.bottom]) {
     const p = worldPoint(center, u, v, geometry)
     const px = cx + p.x, py = cy + p.y * projection
-    for (const side of [-3, 3]) box(px + side, py + 1, 1, 2, shadowInk + '60')
-    box(px - 2, py + 2, 5, 1, shadowInk + '85')
+    for (const [x, y, width, strength] of postShadow) {
+      box(px - 2 + x, py + y, width, 1, strength === 2 ? contactInk : shadowInk + '60')
+    }
     box(px - 2, py - 5, 5, 7, '#382734')
     box(px - 1, py - 4, 3, 5, '#ab5d2f')
     box(px - 1, py - 4, 3, 2, '#ffe597')
@@ -96,6 +100,22 @@ function previewRoadDistance(level: Level, w: number, h: number, radius: number)
     const width = radius * (.82 + .18 * edge)
     return Math.max(0, distance(x, y * projection) - width + trailWidth)
   }
+}
+
+function fieldRock(size: number) {
+  const { ctx, canvas, box, oval } = pixels(16, 12)
+  const x = 7, y = 6
+  const depth = Math.ceil(size * projection)
+  for (let j = -depth; j <= depth; j++) {
+    const edge = size + 1 - Math.abs(j) / projection
+    box(x + castX(size) - edge, y + castY(size) + j, 2 * edge + 1, 1, shadowInk + '60')
+  }
+  oval(x, y - 1, size, Math.ceil(size * 0.66), '#42534c')
+  oval(x, y - 2, size - 1, Math.floor(size * 0.58), '#829285')
+  box(x - size + 2, y - Math.floor(size * 0.65) - 1, size, 2, '#c2c7a6')
+  box(x + size - 2, y - 2, 2, 3, '#606e67')
+  contactStrip(ctx, bottomRows(canvas), 0, 0, { thickness: 1, ink: contactInk }, () => true)
+  return canvas
 }
 
 export function field(level: Level, approachRadius?: number) {
@@ -147,17 +167,7 @@ export function field(level: Level, approachRadius?: number) {
     const x = rand(w), y = rand(h)
     box(x, y, 1 + rand(4), 1, rand(2) ? fleck : '#3149201c')
   }
-  function rock(x: number, y: number, size: number) {
-    const depth = Math.ceil(size * projection)
-    for (let j = -depth; j <= depth; j++) {
-      const edge = size + 1 - Math.abs(j) / projection
-      box(x + castX(size) - edge, y + castY(size) + j, 2 * edge + 1, 1, shadowInk + '60')
-    }
-    oval(x, y - 1, size, Math.ceil(size * 0.66), '#42534c')
-    oval(x, y - 2, size - 1, Math.floor(size * 0.58), '#829285')
-    box(x - size + 2, y - Math.floor(size * 0.65) - 1, size, 2, '#c2c7a6')
-    box(x + size - 2, y - 2, 2, 3, '#606e67')
-  }
+  const rocks = cinderField ? [] : [2, 3, 4].map(fieldRock)
   for (let i = 0; i < w * h / 190; i++) {
     const x = rand(w), y = rand(h)
     if (trail[y * w + x] < 22) continue
@@ -174,7 +184,7 @@ export function field(level: Level, approachRadius?: number) {
       box(px - 1, py + 1, 3, 1, '#a7d95a')
     }
     const kind = rand(36)
-    if (kind === 1) rock(x, y, rand(3) + 2)
+    if (kind === 1) ctx.drawImage(rocks[rand(3)], x - 7, y - 6)
     if (kind < 6 && kind > 1) {
       const petal = ['#fff8cd', '#ffd24a', '#ff9779', '#fbf7d8'][kind - 2]
       for (let j = 0; j < 3; j++) {

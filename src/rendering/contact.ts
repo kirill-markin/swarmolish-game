@@ -18,13 +18,22 @@ export function supportRows(image: ImageData, left: number, top: number, width: 
 }
 
 // A circle on the ground projects to a 2:1 ellipse. Sample at pixel centers.
-export function contactRadii(depth: number) {
+function contactRadii(depth: number) {
   const diameter = 2 * depth - 1
   return Array.from({ length: depth }, (_, y) => Math.floor(Math.sqrt(diameter ** 2 - (2 * y) ** 2)))
 }
 
+export function contactBands(thickness: number) {
+  // On a one-row footprint the two tones can only separate at the sides.
+  if (thickness === 1) return { outer: [2], inner: [1] }
+  return {
+    outer: contactRadii(Math.ceil(thickness * .75)),
+    inner: contactRadii(Math.ceil(thickness * .5)),
+  }
+}
+
 // Wrap the rim in both directions. The upright art hides the far side except at exposed edges.
-export function contactFringe(mask: Uint8Array, width: number, x: number, y: number, radii: number[], strength: number) {
+function contactFringe(mask: Uint8Array, width: number, x: number, y: number, radii: number[], strength: number) {
   const end = Math.min(mask.length / width, y + radii.length)
   for (let j = Math.max(0, y - radii.length); j < end; j++) {
     const r = radii[j < y ? y - j - 1 : j - y]
@@ -33,61 +42,59 @@ export function contactFringe(mask: Uint8Array, width: number, x: number, y: num
   }
 }
 
+export function stampContact(mask: Uint8Array, width: number, x: number, y: number, bands: ReturnType<typeof contactBands>) {
+  contactFringe(mask, width, x, y, bands.outer, 1)
+  contactFringe(mask, width, x, y, bands.inner, 2)
+}
+
 export function contactRuns(rows: Int32Array, thickness: number, supports: (x: number, y: number) => boolean) {
   const runs: [x: number, y: number, width: number, strength: number][] = []
   const feet = rows.map((y, x) => y && supports(x, y) ? y : 0)
-  const outer = contactRadii(Math.ceil(thickness * .75))
-  const inner = thickness === 1 ? [0] : contactRadii(Math.ceil(thickness * .5))
+  const bands = contactBands(thickness)
+  const { outer } = bands
   const pad = outer[0]
-  const width = rows.length + 2 * pad
-  let top = Infinity, bottom = 0
-  for (const y of feet) if (y) {
-    top = Math.min(top, y - 2 * outer.length)
-    bottom = Math.max(bottom, y + outer.length)
-  }
-  if (!bottom) return runs
-  const mask = new Uint8Array(width * (bottom - top))
-  function stamp(x: number, y: number) {
-    contactFringe(mask, width, x + pad, y - top, outer, 1)
-    contactFringe(mask, width, x + pad, y - top, inner, 2)
-  }
-  for (let x = 0; x < feet.length; x++) {
-    if (!feet[x]) continue
-    stamp(x, feet[x])
-    // Only the first few pixels of either receding edge can show past a corner.
-    for (const side of [-1, 1]) {
-      if (feet[x - side]) continue
-      for (let j = 1; j < outer.length; j++) {
-        const next = x + side * 2 * j
-        if (!feet[next - side] || !feet[next]) break
-        stamp(next, feet[x] - j)
-      }
-    }
-  }
-  // Protect the artwork on combined rubble frames and leave space between separate supports.
-  const floor = new Int32Array(width)
-  floor.set(rows, pad)
-  for (let x = 0; x < feet.length;) {
-    if (feet[x]) {
-      x++
+  // Clip each support before stamping so a shadow cannot jump a narrow gap
+  // and reappear beside another support at a different height.
+  let previous = 0
+  for (let start = 0; start < feet.length;) {
+    if (!feet[start]) {
+      start++
       continue
     }
-    const start = x
-    while (x < feet.length && !feet[x]) x++
-    if (start && x < feet.length) {
-      const margin = Math.floor((x - start) / 3)
-      floor.fill(bottom, start + pad + margin, x + pad - margin)
+    let end = start, top = feet[start], bottom = top
+    while (end < feet.length && feet[end]) {
+      top = Math.min(top, feet[end])
+      bottom = Math.max(bottom, feet[end++])
     }
-  }
-  for (let y = top; y < bottom; y++) {
-    const row = (y - top) * width
-    for (let x = 0; x < width;) {
-      const strength = mask[row + x]
-      const start = x++
-      if (!strength || y < floor[start]) continue
-      while (x < width && mask[row + x] === strength && y >= floor[x]) x++
-      runs.push([start - pad, y, x - start, strength])
+    let next = end
+    while (next < feet.length && !feet[next]) next++
+    const left = start - (previous ? Math.min(pad, Math.floor((start - previous) / 3)) : pad)
+    const right = end + (next < feet.length ? Math.min(pad, Math.floor((next - end) / 3)) : pad)
+    const width = right - left
+    top -= 2 * outer.length
+    bottom += outer.length
+    const mask = new Uint8Array(width * (bottom - top))
+    for (let x = start; x < end; x++) stampContact(mask, width, x - left, feet[x] - top, bands)
+    // Only the first few pixels of either receding edge can show past a corner.
+    for (const side of [-1, 1]) {
+      const corner = side === 1 ? start : end - 1
+      for (let j = 1; j < outer.length && 2 * j < end - start; j++) {
+        stampContact(mask, width, corner + side * 2 * j - left, feet[corner] - j - top, bands)
+      }
     }
+    // Protect the artwork on combined rubble frames.
+    for (let y = top; y < bottom; y++) {
+      const row = (y - top) * width
+      for (let x = 0; x < width;) {
+        const strength = mask[row + x]
+        const from = x++
+        if (!strength || y < (rows[left + from] ?? 0)) continue
+        while (x < width && mask[row + x] === strength && y >= (rows[left + x] ?? 0)) x++
+        runs.push([left + from, y, x - from, strength])
+      }
+    }
+    previous = end
+    start = next
   }
   return runs
 }

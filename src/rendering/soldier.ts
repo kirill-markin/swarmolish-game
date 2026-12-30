@@ -78,7 +78,7 @@ export function atlas(race: Race, site: SitePainter, walls: (brush: ReturnType<t
   box(u, v, 1, height, '#251c32')
   box(u + 1, v, 1, height, '#4e3947')
   for (const [team, [glint, fill, shade]] of [
-    ['#bdffdf', '#50ebc1', '#1c9588'],
+    ['#cbffd5', '#78eba4', '#339760'],
     ['#ffe09c', '#ff6945', '#cd3540'],
   ].entries()) {
     box(u + 2 + team, v, 1, 2, glint)

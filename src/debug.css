@@ -91,6 +91,7 @@
 #debug-battle:not([hidden]) + .debug-points { border-top: 2px solid #584243; margin-top: 10px; padding-top: 8px; }
 .debug-balance { display: flex; justify-content: space-between; margin-bottom: 4px; }
 #debug-points { color: #ffda75; }
+#debug-skip-onboardings { width: 100%; margin-top: 10px; }
 @media (max-width: 1100px), (max-height: 480px) {
   #debug { top: 72px; left: 12px; }
 }

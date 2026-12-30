@@ -441,6 +441,13 @@ test('open-country erasure cancels only nearby pending summons, including across
   tap(100, 'eraser')
   assert.ok(strays.troops[0].erased !== undefined)
   assert.equal(strays.troops[1].erased, undefined)
+  tap(200, unit.worker)
+  await setImmediate()
+  const joining = strays.troops.find(t => t.x === 200)
+  strays.move(false)
+  strays.joined([joining.id])
+  assert.deepEqual(strays.takeDepartures().map(t => t.x), [0])
+  assert.deepEqual(strays.troops, [])
 })
 
 test('distant Imps cross the farm boundary and damage the hut without walking through trees', () => {

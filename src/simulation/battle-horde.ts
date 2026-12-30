@@ -675,9 +675,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function zoomOut() {
+    const start = erasures.length
     for (let i = (count - 1) * stride; i >= 0; i -= stride) {
       if (isolated(units[i], units[i + 1])) vanish(i)
     }
+    return erasures.splice(start)
   }
 
   function settle() {

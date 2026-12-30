@@ -28,7 +28,7 @@ import { holdGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
-import { bindSimulation } from './simulation/worker-client.ts'
+import { bindSimulation, type SimulationFrame } from './simulation/worker-client.ts'
 import { isClearing, needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
 import { isVictory, levelViewport, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
@@ -1168,7 +1168,7 @@ document.addEventListener('visibilitychange', syncBattlePause)
 window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', resumeView)
 
-function receive(data: GameSnapshot) {
+function receive(data: SimulationFrame) {
   if (data.joined) map!.strays.joined(data.joined)
   if (data.changes) {
     stats.receive(data.changes)
@@ -1191,6 +1191,7 @@ function receive(data: GameSnapshot) {
       moved()
     }
   }
+  if (data.zoomOut) map!.vanish(data.zoomOut, site, scene.units(army.playerRace), battleScenery)
   map?.rememberBuildings(site.id, data)
   if (!battleBlocked()) audio.damage(data, site)
   if (previous && previous.district !== data.district) {

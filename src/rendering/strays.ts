@@ -163,6 +163,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     for (const other of troop.neighbors) other.neighbors.delete(troop)
   }
 
+  let departing: (IdleTroop & { facing: number })[] = []
   let joining = false
   function regroup(near: (center: Point, margin: number) => boolean) {
     if (joining || !playing || !troops.length) return
@@ -184,6 +185,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     joining = false
     if (!ids.length) return
     const accepted = new Set(ids)
+    departing = departing.filter(troop => !accepted.has(troop.id))
     let kept = 0
     for (const troop of troops) {
       if (accepted.has(troop.id)) detach(troop)
@@ -210,6 +212,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       pending = []
     },
     equip(next: Race) {
+      departing = []
       if (race && race !== next) {
         for (const request of placements) finish(request)
         for (const troop of troops) {
@@ -222,9 +225,18 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     move(active: boolean) {
       if (playing && !active) {
         cancelSpawns()
-        for (const troop of troops) troop.erased ??= performance.now()
+        for (const { id, x, y, slot, facing, erased } of troops) {
+          if (erased === undefined) departing.push({ id, x, y, slot, facing })
+        }
+        troops.length = 0
       }
       playing = active
+    },
+    // A pending join can still move a troop into combat before the zoom-out reply.
+    takeDepartures() {
+      const result = departing
+      departing = []
+      return result
     },
     get troops(): readonly Stray[] { return troops },
     sample(point: Brush, selected: Tool | undefined) {

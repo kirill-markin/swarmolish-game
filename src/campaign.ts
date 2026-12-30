@@ -12,7 +12,6 @@ import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
 import { marker } from './rendering/atlas-settlements.ts'
-import { campaignRoutes } from './rendering/campaign.ts'
 import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
 import { projection, type Level, type View } from './world.ts'
@@ -29,7 +28,6 @@ campaign.innerHTML = `
   <div id="atlas" hidden aria-label="Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or Mac trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Home shows all captured settlements or the capital before your first capture.">
     <div id="plane">
       <div id="lands" aria-hidden="true"></div>
-      <svg id="roads" aria-hidden="true" fill="none"></svg>
       <div id="battle-layer"></div>
       <div id="settlements"></div>
     </div>
@@ -49,7 +47,6 @@ campaign.innerHTML = `
 const surface = campaign.querySelector<HTMLElement>('#atlas')!
 const plane = campaign.querySelector<HTMLElement>('#plane')!
 const terrain = campaign.querySelector('#lands')!
-const roads = campaign.querySelector('#roads')!
 const settlements = campaign.querySelector<HTMLElement>('#settlements')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
 const tools = campaign.querySelector<HTMLElement>('.map-tools')!
@@ -224,7 +221,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     field.hidden = !detailed
     strays.move(detailed)
     summary.hidden = true
-    roads.toggleAttribute('hidden', detailed)
     const viewport = atlasWindow(view, frame())
     const { left, top, right, bottom } = viewport
     const pad = 24 / zoom
@@ -300,7 +296,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     settlements.replaceChildren()
     buttons.clear()
     home.title = home.ariaLabel = owned.size ? 'Show your kingdom' : 'Return to ' + capital.name
-    if (world) campaignRoutes(roads, world.plan, owned, color)
     if (!campaign.hidden) draw(view)
   }
 

@@ -13,7 +13,6 @@ const idleLimits: Record<Race, IdleLimits> = {
     medic: { 8: 198/160, 9: 196/160 },
     archerElite: { 3: 196/160, 4: 202/160, 6: 202/160, 7: 200/160 },
     engineer: { 8: 206/160, 9: 218/160 },
-    eliteGuard: { 9: 464/384 },
   },
   demons: {
     infantryVeteran: { 6: 194/160, 7: 196/160, 8: 198/160, 9: 210/160 },
@@ -23,7 +22,6 @@ const idleLimits: Record<Race, IdleLimits> = {
     archerElite: { 3: 208/160, 7: 216/160 },
     engineer: { 8: 216/160 },
     fast: { 7: 274/224 },
-    eliteGuard: { 9: 464/384 },
     legendary: { 8: 538/448, 9: 586/448 },
   },
 }

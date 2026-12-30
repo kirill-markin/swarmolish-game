@@ -43,7 +43,7 @@ function cells(source: OffscreenCanvas, frame: ReturnType<typeof siteFrames>) {
 export function* architecture(race: Race, { sites, civilian, props, walls }: Originals) {
   for (const [col, material] of materialRecipes.entries()) {
     const tile = keepFrames(material)
-    const source = projectArchitecture(crop(sites, col * w, 0, w, h), race, 'keep', material)
+    const source = projectArchitecture(crop(sites, col * w, 0, w, h), race, 'keep')
     const keep = pixels(3 * w * scale, 2 * h * scale)
     keep.ctx.scale(scale, scale)
     const parts = paintKeep(keep.ctx, 0, 0, h, source)
@@ -56,7 +56,7 @@ export function* architecture(race: Race, { sites, civilian, props, walls }: Ori
     }
     yield { name: 'keep-' + material, frames }
     for (const [row, kind] of authoredSites.entries()) {
-      const intact = projectArchitecture(crop(sites, col * w, (row + 1) * h, w, h), race, kind, material)
+      const intact = projectArchitecture(crop(sites, col * w, (row + 1) * h, w, h), race, kind)
       const brush = strip()
       if (kind === 'bombard') paintBombard(brush, 0, 0, siteDamageX, intact, material)
       else paintOutpost(brush, race, kind, material, intact)
@@ -67,7 +67,7 @@ export function* architecture(race: Race, { sites, civilian, props, walls }: Ori
   for (const [i, kind] of civilianSites.entries()) {
     const tile = siteFrames(kind, 'wood')
     const source = pixels(w * scale, h * scale)
-    const intact = projectArchitecture(crop(civilian, i * tile.w, 0, tile.w, tile.h), race, kind, undefined)
+    const intact = projectArchitecture(crop(civilian, i * tile.w, 0, tile.w, tile.h), race, kind)
     source.ctx.drawImage(intact, (w - tile.w) * scale / 2, (115 - tile.top) * scale)
     const brush = strip()
     brush.ctx.drawImage(source.canvas, 0, 0, w, h)
@@ -81,7 +81,7 @@ export function* architecture(race: Race, { sites, civilian, props, walls }: Ori
   }
   for (const [i, kind] of propKinds.entries()) {
     const { u, v } = propFrame({ x: 0, y: 0, kind })
-    const canvas = projectArchitecture(crop(props, i * propWidth, 0, propWidth, propHeight), race, kind, undefined)
+    const canvas = projectArchitecture(crop(props, i * propWidth, 0, propWidth, propHeight), race, kind)
     yield { name: kind, frames: [{ u, v, canvas }] }
   }
   if (race === 'humans') {

@@ -1131,8 +1131,9 @@ const actions = gear.parentElement!
 const advanced = document.querySelector<HTMLDialogElement>('#advanced')!
 function placeOverlays() {
   const panel = [handbook, picker, training].find(dialog => dialog.open)
-  const host = panel === training ? training.querySelector('.tree-heading')! : panel ?? actions
-  if (gear.parentElement !== host) host.append(gear)
+  const host = panel ?? actions
+  if (panel === training) gear.remove()
+  else if (gear.parentElement !== host) host.append(gear)
   const top = [confirmation, advanced, menu, kingdomDialog].find(dialog => dialog.open) ?? panel ?? document.body
   if (notification.parentElement !== top) top.append(notification)
   if (quill.parentElement !== top) top.append(quill)
@@ -1151,11 +1152,11 @@ upgrades.addEventListener('click', () => void train().catch(report))
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
-  if (confirmation.open || training.open || handbook.open) return
+  if (confirmation.open || handbook.open) return
   if (menu.open || e.shiftKey) return
   if (picker.open && e.code === 'KeyB') return picker.close()
   if (e.code === 'Escape') {
-    if (document.querySelector('dialog[open]')) return
+    if (document.querySelector('dialog[open]:not(#training)')) return
     e.preventDefault()
     openMenu()
   }

@@ -55,7 +55,7 @@ Each recruit, ability, spell or training rank costs one point. Tap a node to see
 - **Spells** affect the whole army for four seconds. Humans can reach **Aegis** through **Haste** or **Reserves**. Demons can learn **Fury** for double damage and then **Haste**. Each spell recharges in 20 seconds.
 - **Advanced recruits** include veteran and elite infantry and ranged troops, medics, engineers, fast troops and fliers. Follow the infantry branch to **Archangel** or **Pit Sovereign** and the ranged branch to **Bridge Bell** or **Gorge Maw**. When two paths meet, either one unlocks the next recruit. Greatswords take 10, 15 or 20 seconds to recharge after a summon, depending on rank. Legendary units take 35 seconds. **Army & Skills** shows which troops are ready.
 
-Drag to explore the tree. Zoom with the wheel, pinch or **+** and **−**. The center button returns to your hero.
+Drag to explore the tree. Zoom with the wheel, pinch or **+** and **−**. Press **Home** below the zoom buttons to return to your hero. Press `Esc` to open Settings without losing your selections.
 
 Portraits unlock troops. Diamonds unlock active spells. Smaller circles improve your army. Dashed outlines mark previews you can inspect for free. Tap an upgrade again to clear its selection. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
 

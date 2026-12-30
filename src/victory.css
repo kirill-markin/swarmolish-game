@@ -35,9 +35,7 @@
 }
 .tree-heading { padding: 13px 20px; }
 #upgrade-title { font-size: 44px; }
-.tree-heading #gear { position: static; width: 44px; height: 44px; flex: none; }
-.tree-heading #gear svg { width: 24px; }
-#close-training { order: 1; }
+#training button:focus-visible { outline: 3px solid #fff1ce; outline-offset: 3px; }
 #army-name { color: #ebc08a; border-left: 2px solid #684851; padding-left: 18px; }
 .tree-key { margin-inline: auto; font-size: 19px; color: #e3cfc6; }
 .tree-key span { gap: 8px; }
@@ -59,27 +57,23 @@
   max-height: var(--tree-height);
   overscroll-behavior: contain;
   border-block: 2px solid #705052;
-  background: #15121f;
+  background:
+    radial-gradient(ellipse 1px 4px at 23% 61%, #ffd68d80, transparent) 0 0 / 263px 197px,
+    radial-gradient(ellipse 4px 1px at 23% 61%, #ffd68d80, transparent) 0 0 / 263px 197px,
+    radial-gradient(circle at 23% 61%, #ffc8761a, transparent 9px) 0 0 / 263px 197px,
+    radial-gradient(circle at 41% 15%, #dea77f55 .7px, transparent 1.2px) 0 0 / 73px 61px,
+    radial-gradient(circle at 69% 52%, #ffcc8b66 .8px, transparent 1.3px) 0 0 / 113px 97px,
+    radial-gradient(circle at 15% 87%, #beafff44 .7px, transparent 1px) 0 0 / 91px 83px,
+    radial-gradient(ellipse at center, transparent 46%, #0e0c1977),
+    radial-gradient(ellipse at 50% 100%, #482c614d, transparent 38%), #201a2a;
 }
 #rewards {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at center, transparent 46%, #0e0c1977),
     radial-gradient(circle at 50% 50%, var(--aura), transparent 19%),
-    radial-gradient(ellipse at 50% 100%, #482c614d, transparent 38%),
-    radial-gradient(ellipse at 50% 40%, var(--tint), #201a2a 66%);
-}
-#rewards::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: .38;
-  background:
-    radial-gradient(circle at 23% 61%, #ffd68d 1px, transparent 1.5px) 0 0 / 139px 113px,
-    radial-gradient(circle at 41% 15%, #dea77f 1px, transparent 1.5px) 0 0 / 83px 97px,
-    radial-gradient(circle at 69% 52%, #ffcc8b 1px, transparent 1.5px) 0 0 / 177px 161px;
+    radial-gradient(ellipse closest-side, var(--tint), transparent);
 }
 .branches { position: absolute; inset: 0; width: 100%; fill: none; shape-rendering: geometricPrecision; }
 .branches g { stroke: #f5bb6e40; stroke-width: 1.5; }
@@ -126,17 +120,26 @@
 .upgrade-tile.unit { width: 110px; }
 .upgrade-tile.spell { width: 84px; }
 .upgrade-tile.minor { width: 38px; }
-.upgrade-tile:is(:hover, :focus-within) { z-index: 1; }
+.upgrade-tile:is(:hover, :has(:focus-visible)) { z-index: 1; }
+/* Bridge the corner outside the circular and diamond hit areas on the way to Inspect. */
+.upgrade-tile:hover:has(.info-button)::before {
+  content: '';
+  position: absolute;
+  inset: -18px -18px 50% 50%;
+}
 .upgrade-tile .info-button {
   position: absolute;
-  right: -16px;
-  top: -16px;
+  right: -18px;
+  top: -18px;
+  width: 36px;
+  height: 36px;
+  font-size: 26px;
   border-radius: 50%;
   opacity: 0;
   pointer-events: none;
 }
-.upgrade-tile.unit .info-button { right: -6px; top: -6px; }
-.upgrade-tile:is(:hover, :focus-within) .info-button { opacity: 1; pointer-events: auto; }
+.upgrade-tile.unit .info-button { right: -12px; top: -12px; }
+.upgrade-tile:is(:hover, :has(:focus-visible)) .info-button { opacity: 1; pointer-events: auto; }
 .node {
   --edge: #aa856d;
   --halo: transparent;
@@ -238,8 +241,7 @@
 @media (max-width: 680px) {
   .tree-heading { flex-wrap: wrap; }
   #army-name { padding-left: 8px; }
-  .tree-heading #gear, #close-training { width: 36px; height: 36px; }
-  .tree-heading #gear svg { width: 21px; }
+  #close-training { width: 36px; height: 36px; }
   #training { width: calc(100vw - 18px); font-size: 18px; }
   #upgrade-title { font-size: 27px; }
   .tree-heading, .training-footer { gap: 6px; padding-inline: 8px; }

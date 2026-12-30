@@ -18,13 +18,13 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement) {
   const controls = document.createElement('div')
   controls.className = 'tree-camera'
   controls.innerHTML = `
+    <button class="panel" aria-label="Zoom in" title="Zoom in">+</button>
     <button class="panel" aria-label="Zoom out" title="Zoom out">−</button>
     <button class="panel" aria-label="Recenter tree" title="Recenter tree">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h2v3h6v6h3v2h-3v6h-6v3H9v-3H3v-6H0V9h3V3h6zM5 5v10h10V5zM8 8h4v4H8z"/></svg>
-    </button>
-    <button class="panel" aria-label="Zoom in" title="Zoom in">+</button>`
-  dialog.querySelector('.upgrade-balance')!.before(controls)
-  const [out, home, closer] = controls.querySelectorAll('button')
+    </button>`
+  viewport.after(controls)
+  const [closer, out, home] = controls.querySelectorAll('button')
 
   let scale = 1
   let fit = 1
@@ -40,7 +40,8 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement) {
   }
 
   function open(target: HTMLElement) {
-    fit = Math.min(viewport.clientWidth / tree.offsetWidth, viewport.clientHeight / tree.offsetHeight)
+    const inset = parseFloat(getComputedStyle(viewport).paddingRight)
+    fit = Math.min((viewport.clientWidth - 2 * inset) / tree.offsetWidth, viewport.clientHeight / tree.offsetHeight)
     setScale(viewport.clientWidth < 900 ? Math.max(fit, .8) : fit)
     const from = center(target)
     const to = center(viewport)

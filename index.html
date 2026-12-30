@@ -165,7 +165,7 @@
     <script>
       document.addEventListener('contextmenu', event => event.preventDefault(), true)
       document.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('#phone-notice, #error, #save-status')) return
+        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('#phone-notice, #error, #save-status, #training')) return
         if (event.key === 'Tab' && !document.querySelector('#error:not([hidden]), #reload-campaign:not([hidden])')) event.preventDefault()
         if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
       })

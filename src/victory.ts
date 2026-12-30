@@ -26,8 +26,10 @@ training.insertAdjacentHTML('afterbegin', `
       <div class="upgrade-balance" role="status"><strong id="upgrade-points"></strong> <span id="point-label"></span></div>
       <button id="close-training" class="panel dialog-close" aria-label="Close upgrades">×</button>
     </div>
-    <div id="tree-scroll">
-      <div id="rewards" role="group" aria-label="Upgrade tree"></div>
+    <div class="tree-view">
+      <div id="tree-scroll">
+        <div id="rewards" role="group" aria-label="Upgrade tree"></div>
+      </div>
     </div>
     <div class="training-footer">
       <div id="details" aria-live="polite"></div>

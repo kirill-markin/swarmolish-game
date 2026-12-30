@@ -50,7 +50,6 @@ export type DebugActions = {
 
 type DebugOptions = DebugActions & {
   sites: () => readonly Location[] | undefined
-  inspecting: () => boolean
   center: () => Point
   worldSeed: number
 }
@@ -62,7 +61,7 @@ export function bindDebug(options: DebugOptions) {
     if (e.repeat || e.metaKey || document.querySelector('dialog[open]')) return
     const secret = e.code === 'KeyD' && e.ctrlKey && e.altKey && e.shiftKey
     const backtick = development && e.code === 'Backquote' && !e.ctrlKey && !e.altKey
-    if ((!secret && !backtick) || options.inspecting()) return
+    if (!secret && !backtick) return
     e.preventDefault()
     panel ??= createWindow(false, options)
     panel.toggle(secret)

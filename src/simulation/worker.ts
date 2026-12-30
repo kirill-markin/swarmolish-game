@@ -101,7 +101,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'recycle':
       pending--
       // Pop the primary buffer first, then each neighbor in snapshot order.
-      if (!initial && data.buffer) buffers.push(...data.others?.reverse() ?? [], data.buffer)
+      if (!initial) buffers.push(...data.others?.reverse() ?? [], data.buffer)
       flush()
       break
     case 'prepare-defenses':
@@ -220,10 +220,8 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       drain()
       break
     case 'resume':
-      if (!data.preserveErasures) {
-        horde?.clearErasures()
-        if (region) for (const d of region.active) d.battle.clearErasures()
-      }
+      horde?.clearErasures()
+      if (region) for (const d of region.active) d.battle.clearErasures()
       paused = false
       pause = undefined
       break

@@ -5,12 +5,7 @@ export type AtlasView = Point & { zoom: number }
 export type AtlasBounds = { left: number, top: number, right: number, bottom: number }
 
 export const minAtlasZoom = 2 ** -12
-export const maxAtlasZoom = 2048
-
-export function inspectionAt(zoom: number, inspecting: boolean) {
-  return inspecting ? zoom > 26 : zoom >= 32
-}
-
+export const maxAtlasZoom = 32
 const atlasExtent = 2 ** 23
 const clampZoom = (zoom: number) => Math.min(maxAtlasZoom, Math.max(minAtlasZoom, zoom))
 const clampPosition = (value: number) => Math.max(-atlasExtent, Math.min(atlasExtent, value))
@@ -129,14 +124,6 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   onHome: () => void, stopBrush: () => void, zoomLimits: () => CameraLimits,
   onInput: (action: 'zoom' | 'pan') => void) {
   const center = { x: 0, y: 0 }
-  let inspecting = false
-  let panRevision = 0
-  const canPan = () => inspecting || controls.pan
-  function pan() {
-    panRevision++
-    if (!inspecting) onInput('pan')
-  }
-
   const keys = new Set<string>()
   const homeButton = document.querySelector<HTMLButtonElement>('#home')!
   const closer = document.querySelector<HTMLButtonElement>('#closer')!
@@ -195,7 +182,6 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     vy += (dy * speed - vy) * ease
     if (Math.abs(vx) < .5) vx = 0
     if (Math.abs(vy) < .5) vy = 0
-    if (inspecting && (dx || dy)) panRevision++
     if (flight) {
       const { from, to, start, pullback } = flight
       const progress = Math.min(1, Math.max(0, (time - start) / 530))
@@ -232,10 +218,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   function zoom(factor: number, point: Point) {
     if (paused() || !controls.zoom) return
     if (flight) clearMotion()
-    // A long wheel burst can queue several orders of magnitude beyond this frame.
-    // Reversing near inspection should immediately move away from the displayed scale.
-    const reverse = (inspecting || inspectionAt(target, false)) && (target - view.zoom) * (factor - 1) < 0
-    const next = boundZoom((reverse ? view.zoom : target) * factor, zoomLimits())
+    const next = boundZoom(target * factor, zoomLimits())
     if (next === target) return
     zoomingOut = next < target
     target = next
@@ -255,7 +238,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }, { passive: false })
 
   const touches = new Map<number, { point: Point, capture: Element }>()
-  let dragged = false, suppressClick = false
+  let dragged = false
   function gesture() {
     const [first, second] = touches.values()
     const a = first.point, b = second?.point
@@ -267,26 +250,24 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   const game = document.querySelector<HTMLElement>('#game')!
   let drawing: number | undefined
   function startGesture() {
-    return { ...gesture(), view, pan: canPan(), reported: false, panning: false }
+    return { ...gesture(), view, pan: controls.pan, reported: false }
   }
   let pairStart: ReturnType<typeof startGesture> | undefined
   // Each finger moves in a separate event. Judge the combined motion once per frame.
   function reportGesture() {
-    if (!pairStart || pairStart.panning || (pairStart.reported && !inspecting) || touches.size < 2) return
+    if (!pairStart || pairStart.reported || touches.size < 2) return
     const { anchor, span } = gesture()
     const shift = Math.hypot(anchor.x - pairStart.anchor.x, anchor.y - pairStart.anchor.y)
     const spread = Math.abs(span - pairStart.span)
-    if (shift > 8 && (inspecting || shift > spread / 2) && pairStart.pan && canPan()) {
-      pairStart.panning = true
-      pan()
-    } else if (spread <= 8 || view.zoom === pairStart.view.zoom || !controls.zoom) return
+    if (shift > 8 && shift > spread / 2 && pairStart.pan && controls.pan) onInput('pan')
+    else if (spread <= 8 || view.zoom === pairStart.view.zoom || !controls.zoom) return
     pairStart.reported = true
   }
   surface.addEventListener('pointerdown', e => {
     if (paused() || (e.button !== 0 && e.button !== 1)) return
     clearMotion()
-    suppressClick = dragged = touches.size > 0
-    if (!inspecting && !dragged && e.target === game && e.button === 0 && (e.pointerType === 'touch' || !game.matches('.empty'))) {
+    dragged = touches.size > 0
+    if (!dragged && e.target === game && e.button === 0 && (e.pointerType === 'touch' || !game.matches('.empty'))) {
       if (e.pointerType === 'touch') {
         drawing = e.pointerId
         touches.set(e.pointerId, { point: pointer(e), capture: game })
@@ -314,7 +295,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (paused()) return clear()
     const touch = touches.get(e.pointerId)
     if (!touch) {
-      if (canPan() && e.pointerType === 'mouse') {
+      if (controls.pan && e.pointerType === 'mouse') {
         const edge = (v: number, max: number) => v < 10 ? -1 : v >= max - 10 ? 1 : 0
         edgeX = edge(e.clientX, innerWidth)
         edgeY = edge(e.clientY, innerHeight)
@@ -327,12 +308,12 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       return
     }
     e.stopPropagation()
-    // At drawing scale the remaining finger must not drag the map or draw.
+    // Lifting one finger ends the gesture. The other must not drag the map or draw.
     if (pairStart && touches.size === 1) return
     const p = pointer(e)
     if (!dragged && Math.hypot(touch.point.x - p.x, touch.point.y - p.y) < 5) return
-    if (!canPan() && !(controls.zoom && touches.size > 1)) return
-    suppressClick = dragged = true
+    if (!controls.pan && !(controls.zoom && touches.size > 1)) return
+    dragged = true
     if (!surface.hasPointerCapture(e.pointerId)) surface.setPointerCapture(e.pointerId)
     touch.capture = surface
     surface.classList.add('dragging')
@@ -342,11 +323,11 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     const after = gesture()
     const factor = after.span / before.span
     const zoom = controls.zoom ? boundZoom(from.zoom * factor, zoomLimits()) : from.zoom
-    const translate = canPan() && (!pairStart || pairStart.pan)
-    if (pairStart) zoomingOut = zoom < (inspecting ? view.zoom : from.zoom)
-    view = zoomAt(from, before.anchor, translate ? after.anchor : before.anchor, zoom / from.zoom)
-    if (!pairStart) pan()
-    anchor = pairStart ? (translate ? after.anchor : before.anchor) : center
+    const pan = controls.pan && (!pairStart || pairStart.pan)
+    if (pairStart) zoomingOut = zoom < from.zoom
+    view = zoomAt(from, before.anchor, pan ? after.anchor : before.anchor, zoom / from.zoom)
+    if (!pairStart) onInput('pan')
+    anchor = touches.size > 1 ? after.anchor : center
     target = view.zoom
     schedule()
   }, true)
@@ -358,20 +339,16 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       pairStart = undefined
       surface.classList.remove('dragging')
     } else if (touches.size >= 2) pairStart = startGesture()
-    else {
-      dragged = false
-      if (inspecting) pairStart = undefined
-    }
   }
   surface.addEventListener('click', e => {
-    if (paused() || (suppressClick && e.detail)) e.stopPropagation()
+    if (paused() || (dragged && e.detail)) e.stopPropagation()
   }, true)
 
   function clear() {
     drawing = undefined
     pairStart = undefined
     clearMotion()
-    if (touches.size) suppressClick = true
+    if (touches.size) dragged = true
     for (const [id, { capture }] of touches) {
       if (capture.hasPointerCapture(id)) capture.releasePointerCapture(id)
     }
@@ -397,7 +374,6 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (!controls.zoom) return
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return jump(to)
     clear()
-    anchor = center
     const distance = Math.hypot(view.x - to.x, view.y - to.y)
     const visibleZoom = Math.min(innerWidth, innerHeight) / Math.max(1, distance)
     const pullback = Math.max(0, Math.log(Math.min(view.zoom, to.zoom) / visibleZoom))
@@ -412,12 +388,12 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (paused() || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return
     const key = e.code
     if (['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(key)) {
-      if (!canPan()) return
+      if (!controls.pan) return
       if (flight) clearMotion()
       anchor = center
       if (!e.repeat) {
         keys.add(key)
-        pan()
+        onInput('pan')
       }
       schedule()
     } else if (key === 'Home') {
@@ -430,36 +406,5 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   })
   window.addEventListener('keyup', e => keys.delete(e.code))
   window.addEventListener('resize', schedule)
-  function setInspection(active: boolean) {
-    inspecting = active
-    if (active && touches.size === 1) pairStart = undefined
-    if (!active && !controls.pan) {
-      keys.clear()
-      edgeX = edgeY = vx = vy = 0
-    }
-    if (active && drawing !== undefined) {
-      touches.delete(drawing)
-      drawing = undefined
-    }
-  }
-
-  // The renderer owns the lock. Apply only this frame's projected center, preserving zoom momentum.
-  const inspectionCamera = {
-    get view(): Readonly<AtlasView> { return view },
-    get anchor(): Readonly<Point> { return anchor },
-    get panRevision() { return panRevision },
-    get panning() { return !!(vx || vy || edgeX || edgeY || keys.size || (pairStart ? pairStart.panning : touches.size && dragged)) },
-    get releasing() { return !!flight || target < view.zoom || !!pairStart && zoomingOut || inspecting && !inspectionAt(view.zoom, true) },
-    focus(point: Point) {
-      if (!inspecting || paused() || inspectionCamera.panning || inspectionCamera.releasing) return
-      const next = constrainView({ x: point.x, y: point.y, zoom: view.zoom }, zoomLimits(), innerWidth, innerHeight)
-      if (pairStart) {
-        const start = pairStart.view
-        pairStart.view = { x: start.x + (next.x - view.x), y: start.y + (next.y - view.y), zoom: start.zoom }
-      }
-      view = next
-      draw(view)
-    },
-  }
-  return { jump, fly, wheel, setControls, setInspection, inspectionCamera }
+  return { jump, fly, wheel, setControls }
 }

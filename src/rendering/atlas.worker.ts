@@ -21,7 +21,6 @@ async function atlas(port: MessagePort) {
   return paintWorldAtlas(await plan, ctx.getImageData(0, 0, width, height))
 }
 
-let releasePatches: ReturnType<typeof setTimeout> | undefined
 let sketches = false
 let ready: Promise<ReturnType<typeof paintWorldAtlas>>
 
@@ -45,16 +44,9 @@ self.onmessage = ({ data }: MessageEvent<MessagePort | Tile | number>) => {
   }
   const { left, top, size } = data
   const step = tileStep(size)
-  void ready.then(({ tile, clearPatches }) => {
-    const { canvas, settlements, depth, points } = tile(left, top, size / step, step)
+  void ready.then(({ tile }) => {
+    const { canvas, settlements, depth } = tile(left, top, size / step, step)
     const bitmap = canvas.transferToImageBitmap()
-    const transfer: Transferable[] = [bitmap]
-    if (depth) transfer.push(depth.buffer)
-    if (points) {
-      transfer.push(points.buffer)
-      clearTimeout(releasePatches)
-      releasePatches = setTimeout(clearPatches, 5000)
-    }
-    self.postMessage({ bitmap, settlements, depth, points }, { transfer })
+    self.postMessage({ bitmap, settlements, depth }, { transfer: depth ? [bitmap, depth.buffer] : [bitmap] })
   }).catch(report)
 }

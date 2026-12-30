@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { Canvas, loadImage, Path2D } from '@napi-rs/canvas'
+import { sheetImage } from './artwork.mjs'
+import { Canvas, Path2D } from '@napi-rs/canvas'
 import { enclose, originalFortProfile } from '../src/fort.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { materialId } from '../src/content/materials.ts'
@@ -56,7 +57,7 @@ test('building and prop contacts keep their depth within a single pixel row', ()
 })
 
 test('lower wall sections cover their neighbors on all four city faces and beside the keep gate', async () => {
-  const sheet = await loadImage(await readFile(new URL('../src/generated/humans.webp', import.meta.url)))
+  const sheet = await sheetImage('humans')
   const pixel = new Canvas(1, 1).getContext('2d')
   const keep = { x: 0, y: 0, maxHp: 32, material: 'wood' }
   function checkJoin(sprites, x, y) {
@@ -81,7 +82,7 @@ test('lower wall sections cover their neighbors on all four city faces and besid
 })
 
 test('preview gates cross a keep, street stall and coarse terrain at their projected columns', async t => {
-  const sheet = await loadImage(await readFile(new URL('../src/generated/humans.webp', import.meta.url)))
+  const sheet = await sheetImage('humans')
   globalThis.OffscreenCanvas = Canvas
   globalThis.document = { createElement: () => Object.assign(new Canvas(1, 1), { style: {} }) }
   globalThis.Path2D = Path2D
@@ -123,7 +124,7 @@ test('captured buildings have native detail inside a world pixel on both close s
         cells.some((x, i) => i % 8 === 0 && x === u && cells[i + 1] === v))
       const at = frames.findIndex((x, i) => i % 8 === 0 && x === u && frames[i + 1] === v)
       const [x, y, left, top, right, bottom] = frames.slice(at + 2, at + 8)
-      const sheet = await loadImage(await readFile(new URL('../src/generated/' + race + '-' + name + '-architecture.webp', import.meta.url)))
+      const sheet = await sheetImage(race + '-' + name + '-architecture')
       const w = right - left, h = bottom - top
       const ctx = new Canvas(w, h).getContext('2d')
       ctx.drawImage(sheet, x, y, w, h, 0, 0, w, h)
@@ -144,7 +145,7 @@ test('street furniture touches its dark ground strip and gate openings stay clea
   t.after(() => { globalThis.OffscreenCanvas = previous })
   const ctx = new Canvas(78, 64).getContext('2d')
   for (const race of ['humans', 'demons']) {
-    const sheet = await loadImage(await readFile(new URL('../src/generated/' + race + '.webp', import.meta.url)))
+    const sheet = await sheetImage(race)
     for (const kind of propKinds) {
       const prop = { x: 0, y: 0, kind }
       const { u, v } = propFrame(prop)

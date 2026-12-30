@@ -4,9 +4,9 @@
 
 Swarmolish is a real-time strategy game you play with a brush. Drag across open ground and a line of tiny soldiers charges into battle. When a guard turns to face them, draw another line behind him. Basic troops are unlimited.
 
-**[Play Swarmolish in your browser](https://swarmolish.vercel.app/)** · No download or account needed
+**[Play Swarmolish in your browser](https://swarmolish.com/)** · No download or account needed
 
-[![Cinderblades and Ashbows battle winged guards at the gates of West Silverridge.](docs/screenshots/castle-siege.png)](https://swarmolish.vercel.app/)
+[![Cinderblades and Ashbows battle winged guards at the gates of West Silverridge.](https://assets.swarmolish.com/v1-27d609350d8e4924bdada51431d52560ffafcb23b5477d785f9f61951013fbc0.png)](https://swarmolish.com/)
 
 ## Draw your first army
 
@@ -20,11 +20,11 @@ Select the glowing **Eraser** and erase 20 soldiers at your own pace. You can ke
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. Pennants and colored routes mark your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
-![Roads lead from West Silverridge in the grasslands to the demon settlements of Emberridge and Fangfall.](docs/screenshots/settlements.png)
+![Roads lead from West Silverridge in the grasslands to the demon settlements of Emberridge and Fangfall.](https://assets.swarmolish.com/v1-ddefe1c6ef86ec52c6b8211bc16316c863129095034870c59ef3e5dd8b20e9e6.png)
 
 While you can see individual buildings, troops keep moving and fighting, and you can draw reinforcements. When buildings turn into settlement icons, troops and brushes disappear and combat pauses. Isolated troops without nearby targets leave the map. Zoom back in to resume the fight.
 
-![The full world map shows mountain ranges, grasslands and volcanic regions across a continent and its islands.](docs/screenshots/world-map.png)
+![The full world map shows mountain ranges, grasslands and volcanic regions across a continent and its islands.](https://assets.swarmolish.com/v1-a644df3f721feb9de82fec5eb18a591e1b5a66f0cf27b549e313a130f54a5528.png)
 
 The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit and press **Buy**. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
 
@@ -89,5 +89,7 @@ npm run dev
 ```
 
 Open the local URL Vite prints. Press backtick to toggle the [debug panel](docs/procedural-generation.md#inspecting-battles). Run `npm run build` to type-check and write the production build to `dist/`.
+
+These commands use [published artwork](docs/art-deployment.md) without a Cloudflare login. Follow that guide before editing sprites, running art tests or deploying.
 
 The [simulation](docs/simulation.md) runs in a Web Worker. The [renderer](docs/rendering.md) draws snapshots of the battle. See [game design](docs/game-design.md) and [brush controls](docs/brush.md) for the rules behind each stroke.

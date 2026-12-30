@@ -6,7 +6,7 @@ import { landscapeY } from './sheet.ts'
 import { closeScale, fieldArt, unitPageWidth } from './unit-sheet.ts'
 
 const layouts = import.meta.glob<Record<string, number[]>>('../generated/*-architecture.json', { import: 'default' })
-const urls = import.meta.glob<string>('../generated/*-architecture.webp', { eager: true, import: 'default', query: '?no-inline' })
+const urls = import.meta.glob<string>('../generated/*-architecture.webp.ts', { eager: true, import: 'default' })
 const rows = new Map(Object.keys(urls).map((key, index) => [key, fieldArt.length * 2 + index]))
 export const detailRows = fieldArt.length * 2 + rows.size
 
@@ -19,7 +19,7 @@ const loaded = new Map<Sheet, Index>()
 async function index(race: Sheet, lookup: Map<number, Tile>, warm: Structure[]) {
   const sources = await layouts['../generated/' + race + '-architecture.json']()
   for (const [name, values] of Object.entries(sources)) {
-    const key = '../generated/' + race + '-' + name + '-architecture.webp'
+    const key = '../generated/' + race + '-' + name + '-architecture.webp.ts'
     const row = rows.get(key)
     if (row === undefined || !values.length || values.length % 8) throw new RangeError('Invalid architecture page ' + key)
     const page: Structure = { row, url: urls[key], frames: [] }

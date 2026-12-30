@@ -3,9 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "sprites": "node scripts/sprites.ts",
-    "dev": "npm run sprites && vite",
-    "build": "npm run sprites && tsc --noEmit && vite build && node scripts/budget.ts",
+    "art:pull": "node --env-file=.env scripts/pull-art.ts",
+    "sprites": "node scripts/prepare-sprites.ts",
+    "sprites:publish": "node --env-file=.env scripts/publish-sprites.ts",
+    "dev": "node scripts/local-sprites.ts && vite",
+    "build": "node scripts/local-sprites.ts && npm run bundle",
+    "build:hosted": "node scripts/restore-sprites.ts && npm run bundle",
+    "bundle": "tsc --noEmit && vite build && node scripts/budget.ts",
     "startup": "node scripts/startup.ts"
   },
   "dependencies": {

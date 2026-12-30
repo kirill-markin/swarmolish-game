@@ -100,7 +100,7 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
   }
 }
 
-export async function unitAtlas({ race, order }: UnitCatalog, save: (name: string, page: OffscreenCanvas) => Promise<void>) {
+export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save: (name: string, page: OffscreenCanvas) => Promise<void>) {
   const sheet = sharp(fileURLToPath(new URL(`../art/${race}-poses.png`, import.meta.url)))
   const idle = sharp(fileURLToPath(new URL(`../art/${race}-idle.png`, import.meta.url)))
   const study = sharp(fileURLToPath(new URL('../art/units/rest.png', import.meta.url)))
@@ -124,7 +124,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, save: (name: strin
     const name = race + '-' + art + '-close'
     const close = packClose(await bake(closeScale), art, closeScale)
     await save(name, close.canvas)
-    await writeFile(new URL(`../src/generated/${name}.json`, import.meta.url), JSON.stringify(close.layout))
+    await writeFile(new URL(name + '.json', output), JSON.stringify(close.layout))
   }
 
   for (const { art } of order) {

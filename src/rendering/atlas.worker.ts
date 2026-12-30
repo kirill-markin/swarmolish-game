@@ -2,7 +2,7 @@ import { overviewStep, tileStep, type Tile } from './atlas-tiles.ts'
 import type { WorldLayout } from '../generation/campaign-base.ts'
 import type { AtlasPlan } from '../generation/world-network.ts'
 import { paintAtlasSketch, paintWorldAtlas } from './world-ground.ts'
-import groves from '../generated/groves.webp'
+import groves from '../generated/groves.webp.ts'
 
 async function atlas(port: MessagePort) {
   const plan = new Promise<AtlasPlan>((resolve, reject) => {
@@ -28,8 +28,8 @@ async function decode(url: string, signal?: AbortSignal) {
 }
 
 // Vite emits URLs only. Decoded pages belong to this worker, never to individual tiles.
-const urls = import.meta.glob<string>(['../../art/environment/*.webp', '!../../art/environment/lodge.webp'],
-  { eager: true, import: 'default', query: '?no-inline' })
+const urls = import.meta.glob<string>('../generated/terrain-*.webp.ts',
+  { eager: true, import: 'default' })
 const cache = new Map<string, ImageData>()
 const unavailableUntil = new Map<string, number>()
 let bytes = 0
@@ -41,7 +41,7 @@ async function page(key: string, signal: AbortSignal) {
     cache.set(key, loaded)
     return loaded
   }
-  const url = urls['../../art/environment/' + key + '.webp']
+  const url = urls['../generated/terrain-' + key + '.webp.ts']
   const image = await decode(url, AbortSignal.any([signal, AbortSignal.timeout(6000)])).catch(error => {
     if (signal.aborted) throw error
     // Many adjacent tiles can need the same missing page.

@@ -13,7 +13,8 @@ import { treeShadows } from '../src/rendering/world-understory.ts'
 import { nearbyRidges, rockFaces } from '../src/rendering/rock-sprites.ts'
 import { paintMountains } from '../src/rendering/world-ridges.ts'
 import { brushes, pixels } from '../src/rendering/pixels.ts'
-import { Canvas, loadImage, Path2D } from '@napi-rs/canvas'
+import { sheetImage } from './artwork.mjs'
+import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
@@ -1801,7 +1802,7 @@ test('tiles from drawing scale through inspection request local art and match pi
       const pages = new Map()
       for (const key of job.needs) {
         assert.ok(key === 'ridges' || key.endsWith('-' + scale))
-        const src = await loadImage(new URL('../art/environment/' + key + '.webp', import.meta.url).pathname)
+        const src = await sheetImage('terrain-' + key)
         const { ctx } = pixels(src.width, src.height)
         ctx.drawImage(src, 0, 0)
         pages.set(key, ctx.getImageData(0, 0, src.width, src.height))
@@ -2111,7 +2112,7 @@ test('projected mountain columns match battle ground and survive regional tile s
 test('a peak outside the tile casts a continuous ground shadow without adding depth', async () => {
   const ridge = plan.ridges.find(r => r.seed === 248754736)
   const noise = grain(plan.seed ^ 0x85e2a5)
-  const sheet = await loadImage(new URL('../art/environment/ridges.webp', import.meta.url).pathname)
+  const sheet = await sheetImage('terrain-ridges')
   const ctx = new Canvas(sheet.width, sheet.height).getContext('2d')
   ctx.drawImage(sheet, 0, 0)
   const rocks = ctx.getImageData(0, 0, sheet.width, sheet.height)

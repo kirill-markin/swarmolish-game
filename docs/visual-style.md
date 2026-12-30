@@ -29,7 +29,7 @@ The [sprite build](../scripts/sprites.ts) checks [unit scaling](unit-art.md#sizi
 
 ### Projectiles
 
-Give every flying projectile its own [transparent sprite artwork](../art/projectiles.png), including alternate ammunition and animation frames. Use bold silhouettes, contrasting fletching and bright metal or fire highlights that read at battle size. [Bake](../scripts/battle-art.ts) every bearing and detail level from the original images, as for units. During play, select the prepared frame. Reserve procedural drawing for surfaces, shadows and geometric indicators such as range rings.
+Give every flying projectile its own transparent sprite artwork (`art/projectiles.png`), including alternate ammunition and animation frames. Use bold silhouettes, contrasting fletching and bright metal or fire highlights that read at battle size. [Bake](../scripts/battle-art.ts) every bearing and detail level from the original images, as for units. During play, select the prepared frame. Reserve procedural drawing for surfaces, shadows and geometric indicators such as range rings.
 
 ## Make the settlement feel inhabited
 
@@ -37,7 +37,7 @@ Give each model a distinctive outline, one readable trade sign and a few props t
 
 Guide the eye from gate lamps and signs to wells and market stalls. Leave room for carts, fences and yard tools beside the houses. Keep these details clear of junctions, fields, doorways and guard routes.
 
-Keep transparent 4× originals for each faction in [art/architecture](../art/architecture/). Measure anchors in world pixels from the top left of each frame.
+Keep transparent 4× originals for each faction in `art/architecture/`. Measure anchors in world pixels from the top left of each frame.
 
 | Sheet | Frame at 4× | Order and alignment |
 |---|---:|---|
@@ -62,7 +62,7 @@ Avoid the generic AI-generated look. Remove stray pixels, floating props, imposs
 
 Even when a unit walks directly left or right, show the top of the head, shoulders, saddle and weapon. Stagger the near and far feet on the ground. Turn the whole figure with the facing direction, including the horse, wings, cloak and equipment. A mirrored side profile cannot represent a turn toward or away from the camera.
 
-Use the portraits as character references. Check the silhouette against the [original Demon](../art/demons-figures.png) and [Human](../art/humans-figures.png) designs before drawing the turns. Keep the Imp crouched, the Peasant’s face visible under the brim and the Flint Jackal low on four clawed paws. Keep tools clear of the eyes in the resting pose. Carry the same face, headgear, signature weapon and colors through the field sprite, selection portrait and full-body handbook figure. Keep the face large in the selection slot. Check the moving silhouette from the front and back, through a full stride and at weapon contact.
+Use the portraits as character references. Check the silhouette against the original Demon (`art/demons-figures.png`) and Human (`art/humans-figures.png`) designs before drawing the turns. Keep the Imp crouched, the Peasant’s face visible under the brim and the Flint Jackal low on four clawed paws. Keep tools clear of the eyes in the resting pose. Carry the same face, headgear, signature weapon and colors through the field sprite, selection portrait and full-body handbook figure. Keep the face large in the selection slot. Check the moving silhouette from the front and back, through a full stride and at weapon contact.
 
 Follow the [unit art workflow](unit-art.md) for reference selection, generation, cleanup and animation. Use the same drawings for the battlefield and handbook. Keep the same foot anchor, framing and pose timing at every resolution. Check the nearest zoom for clipped wing tips, blades, hooves and shadows. Add detail within the existing color ramps and silhouettes.
 

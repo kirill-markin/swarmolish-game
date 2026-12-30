@@ -5,7 +5,7 @@ import { closeBatch, structurePage } from './close-art.ts'
 import { detailRows, inspectStructures, type Structure } from './close-architecture.ts'
 import { closeScale, fieldArt, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt, type UnitFrame } from './unit-sheet.ts'
 
-const urls = import.meta.glob<string>('../generated/*-close.webp', { eager: true, import: 'default' })
+const urls = import.meta.glob<string>('../generated/*-close.webp.ts', { eager: true, import: 'default' })
 const layouts = import.meta.glob<number[]>('../generated/*-close.json', { import: 'default' })
 const idleMs = 2500
 // Bound the cost of panning across many districts without limiting visible sheets.
@@ -21,7 +21,7 @@ type Entry = (Unit | Structure) & {
 const frameCount = unitFrames * unitViews * 2
 async function unitPage(entry: Unit, signal: AbortSignal) {
   const name = '../generated/' + entry.race + '-' + entry.art + '-close'
-  const url = urls[name + '.webp']
+  const url = urls[name + '.webp.ts']
   if (!url || !layouts[name + '.json']) throw new Error('Missing close-up art for ' + name)
   const [response, frames] = await Promise.all([fetch(url, { signal }), layouts[name + '.json']()])
   if (frames.length !== frameCount * 6) throw new RangeError('Invalid close-up frame table ' + name)

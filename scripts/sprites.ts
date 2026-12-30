@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { Canvas } from '@napi-rs/canvas'
 import sharp from 'sharp'
 import '../src/campaign-codec.ts'
@@ -30,9 +30,7 @@ function openingUnits(catalog: UnitCatalog, source: OffscreenCanvas, portraits: 
   return canvas
 }
 
-const output = new URL('../src/generated/', import.meta.url)
-
-async function save(name: string, canvas: OffscreenCanvas, palette?: OffscreenCanvas): Promise<void> {
+async function writeSheet(output: URL, name: string, canvas: OffscreenCanvas, palette?: OffscreenCanvas): Promise<void> {
   const { width, height } = canvas
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height)
   const source = sharp(data, { raw: { width, height, channels: 4 } })
@@ -64,30 +62,32 @@ async function save(name: string, canvas: OffscreenCanvas, palette?: OffscreenCa
 const capital = capitalSite(0)
 for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 
-Object.assign(globalThis, { OffscreenCanvas: Canvas })
-await mkdir(output, { recursive: true })
-await buildEffects(output, save)
-const battle = await battleArt(1)
-for (const catalog of Object.values(unitCatalogs)) {
-  const { race } = catalog
-  const art = await artwork(catalog)
-  const scenery = atlas(race)
-  const ctx = scenery.getContext('2d')!
-  const brush = { ctx, canvas: scenery, ...brushes(ctx) }
-  for (const strip of battle) strip.paint(brush)
-  await buildArchitecture(race, art, scenery, output, save)
-  if (race === capital.race) {
-    const groves = new OffscreenCanvas(canopyWidth, landscapeHeight)
-    groves.getContext('2d')!.drawImage(scenery, 0, -landscapeY)
-    await save('groves', groves)
-    await bakeGroveShadows(groves, output)
+export async function renderSprites(output: URL) {
+  Object.assign(globalThis, { OffscreenCanvas: Canvas })
+  const save = writeSheet.bind(null, output)
+  await buildEffects(output, save)
+  const battle = await battleArt(1)
+  for (const catalog of Object.values(unitCatalogs)) {
+    const { race } = catalog
+    const art = await artwork(catalog)
+    const scenery = atlas(race)
+    const ctx = scenery.getContext('2d')!
+    const brush = { ctx, canvas: scenery, ...brushes(ctx) }
+    for (const strip of battle) strip.paint(brush)
+    await buildArchitecture(race, art, scenery, output, save)
+    if (race === capital.race) {
+      const groves = new OffscreenCanvas(canopyWidth, landscapeHeight)
+      groves.getContext('2d')!.drawImage(scenery, 0, -landscapeY)
+      await save('groves', groves)
+      await bakeGroveShadows(groves, output)
+    }
+    const units = await unitAtlas(catalog, output, save)
+    await Promise.all([
+      save(race, scenery),
+      ...(race === capital.race ? [save('first', openingScenery(scenery, capital.biome), scenery)] : []),
+      save(`${race}-start`, openingUnits(catalog, units, art.portraits)),
+      save(`${race}-units`, units),
+      save(`${race}-portraits`, art.portraits),
+    ])
   }
-  const units = await unitAtlas(catalog, save)
-  await Promise.all([
-    save(race, scenery),
-    ...(race === capital.race ? [save('first', openingScenery(scenery, capital.biome), scenery)] : []),
-    save(`${race}-start`, openingUnits(catalog, units, art.portraits)),
-    save(`${race}-units`, units),
-    save(`${race}-portraits`, art.portraits),
-  ])
 }

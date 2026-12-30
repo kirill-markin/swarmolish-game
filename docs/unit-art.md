@@ -1,6 +1,6 @@
 # Drawing Swarmolish units
 
-The [visual style guide](visual-style.md) sets the camera and lighting. The [Human](../art/humans-poses.png) and [Demon](../art/demons-poses.png) sheets hold the approved Version B designs. The [large unit strips](../art/units/) replace the corresponding action and idle rows at every zoom and in the handbook. Building and playing the game require no generation service.
+The [visual style guide](visual-style.md) sets the camera and lighting. The Human (`art/humans-poses.png`) and Demon (`art/demons-poses.png`) sheets hold the approved Version B designs. The large unit strips (`art/units/`) replace the corresponding action and idle rows at every zoom and in the handbook. Building and playing the game require no generation service.
 
 ## Choosing the look
 
@@ -10,7 +10,7 @@ The useful reference was the original 2D silhouette together with the hotbar por
 
 ## Making another unit
 
-1. Start with the [Human figures](../art/humans-figures.png) or [Demon figures](../art/demons-figures.png) and the matching [Human](../art/humans-faces.png) or [Demon](../art/demons-faces.png) portraits. Pick one approved three-row sheet as a camera and palette reference. Specify each character’s name, face, proportions, equipment and attack in row order.
+1. Start with the Human figures (`art/humans-figures.png`) or Demon figures (`art/demons-figures.png`) and the matching Human (`art/humans-faces.png`) or Demon (`art/demons-faces.png`) portraits. Pick one approved three-row sheet as a camera and palette reference. Specify each character’s name, face, proportions, equipment and attack in row order.
 2. Use ImageGen with those references. Keep batches to three characters. Start with a square proof and review it at play size and enlarged. A useful prompt is below.
 3. Feed the approved proof back as the character reference for each additional sheet. Ask for the complementary front stride, rear passing step and rear strike in a second square. Use wide six-column sheets for the straight views, opposite steps, anticipation and fall. Keep one subject per cell, padding around every tip and identical camera height. Inspect handedness, feet, horns, bows and mounted riders across the row. Regenerate or correct individual bad poses before packing.
 4. Remove the matte and any painted shadow. Check the cutouts on a contrasting color, especially the greens in the Archer’s hat and cloak. Split connected silhouettes, remove loose effects and align the body mass and soles across poses. Match apparent body size before fitting long equipment. Keep transparent pixels around the silhouette. Use a shared limited palette without dithering. For north and south runs, keep the full drawing intact. See the [stride comparison](#optional-comparison-of-two-runs) for alternatives. Mirroring a cut at the boots can disconnect a knee. A single mixed-character generation for alternate feet also put boots on creatures with paws.
@@ -32,7 +32,7 @@ Check troops, mounts and residents against a 2:1 ground diamond at the soles. A 
 
 ## Residents
 
-Draw [Human](../art/units/humans-civilian.png) and [Demon](../art/units/demons-civilian.png) residents in the same style as the troops. Use one row per [resident pose](../src/rendering/residents.ts) and follow the [atlas view order](../scripts/unit-atlas.ts). Reflect the complete figure for the three western views. Match the sole line to the [civilian frame](../src/rendering/unit-sheet.ts). Keep the basket in front of the body and leave the mallet visible from behind. Check the transition from walking to fleeing at both resolutions.
+Draw Human (`art/units/humans-civilian.png`) and Demon (`art/units/demons-civilian.png`) residents in the same style as the troops. Use one row per [resident pose](../src/rendering/residents.ts) and follow the [atlas view order](../scripts/unit-atlas.ts). Reflect the complete figure for the three western views. Match the sole line to the [civilian frame](../src/rendering/unit-sheet.ts). Keep the basket in front of the body and leave the mallet visible from behind. Check the transition from walking to fleeing at both resolutions.
 
 ## Sizing a pose
 
@@ -40,11 +40,11 @@ Start with the [standing height in game pixels](../src/rendering/unit-sheet.ts).
 
 Run `npm run sprites` to check both resolutions. New drawings may enlarge by at most 20% per axis, allowing the Archer's 17.5% variation. The [existing exceptions](../scripts/art-density.ts) list the output and source widths for individual idle columns. Remove the corresponding limit when redrawing one. Prefer splitting a study into fewer poses per generation over shrinking a character or changing its foot anchor to pass the check.
 
-For isolated poses, the [rest study](../art/units/rest.png) supplies larger cells at the same proportions. Its [lookup](../scripts/unit-atlas.ts) uses the one-based idle columns below. Keep the original sheets as references.
+For isolated poses, the rest study (`art/units/rest.png`) supplies larger cells at the same proportions. Its [lookup](../scripts/unit-atlas.ts) uses the one-based idle columns below. Keep the original sheets as references.
 
 ## Standing and resting
 
-For the [Human](../art/humans-idle.png) and [Demon](../art/demons-idle.png) sheets we used the approved action drawings as ImageGen references, three characters per batch. We asked for one five-column turnaround with both feet planted, then a separate four-column rest study. Keep the same raised camera, palette and equipment. Let horses graze or kneel with their riders, animals curl up and machines fold down. Resting characters should still look alive. Remove the green matte and align the lowest supporting edge to the same line as the action drawings.
+For the Human (`art/humans-idle.png`) and Demon (`art/demons-idle.png`) sheets we used the approved action drawings as ImageGen references, three characters per batch. We asked for one five-column turnaround with both feet planted, then a separate four-column rest study. Keep the same raised camera, palette and equipment. Let horses graze or kneel with their riders, animals curl up and machines fold down. Resting characters should still look alive. Remove the green matte and align the lowest supporting edge to the same line as the action drawings.
 
 Each row uses the same figure index and cell geometry as the action sheet. Columns 1–5 face south, southeast, east, northeast and north. Columns 6–7 sit facing southeast and northeast. Columns 8–9 recline in the same two views. The builder reflects these to cover eight standing and four resting directions. The fallen pose remains separate.
 
@@ -60,18 +60,7 @@ Run `npm run build`. Compare the starter, normal, close and handbook images in `
 
 A useful way to investigate flicker is to replay the same runner from two builds. The [study script](../scripts/run-study.ts) makes a standalone [viewer](../scripts/run-study.html) outside the game. It reads both builds' eight-view close sheets and catalogs. Use a trusted local revision because the script imports its code.
 
-From the repo root, with dependencies installed, this reproduces the comparison against the original Version B release. Another compatible commit can replace `7e91070`. Both versions here use the same dependencies.
-
-```sh
-study=$(mktemp -d)
-mkdir "$study/before"
-git archive 7e91070 | tar -x -C "$study/before"
-ln -s "$PWD/node_modules" "$study/before/node_modules"
-(cd "$study/before" && npm run sprites)
-npm run sprites
-node scripts/run-study.ts "$study/before" > "$study/runs.html"
-open "$study/runs.html"
-```
+Use a separate trusted checkout with the baseline's matching [restored originals](art-deployment.md). Run `npm run sprites` there and in the current checkout. Pass the baseline directory to `node scripts/run-study.ts /path/to/baseline > /tmp/swarmolish-runs.html`. Open the resulting HTML locally.
 
 - **Compare travel and timing.** A is the baseline, B is the working tree. Start at 1× in Follow, then use Squad for staggered runners and Fixed camera for travel at a common scale. Ground guides show each build’s projected diamond and heading at the foot anchor. Same speed gives both sides A's travel speed. Try Road (ground ×1.4) and Haste (×1.5). In place removes scrolling. This replay isolates a straight run, without targeting, collisions or combat.
 - **Compare drawings.** Pick the Imp facing southeast and click the fourth column. In A the Imp turns southwest for one pose. Check the Flint Jackal diagonally and the Bridge Warden facing east for similar direction and equipment jumps. Look at both feet, face, weapons and shadow through the wrap from 4 to 1. The bottom grid plays B in all eight directions. A printable alternative is three units per sheet, eight direction rows per unit, four consecutive poses per row, ten sheets for the roster.

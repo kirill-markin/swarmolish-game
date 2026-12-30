@@ -8,6 +8,8 @@ Build a browser strategy game where the player draws hordes of friendly minions 
 - Follow established approaches and decisions. If a request conflicts with one, explain the conflict to the user and propose a specific rule change before proceeding.
 - Keep docs brief and current. Record only high-level decisions, approaches and references. Link to code for data and implementation details.
 
+**Before editing artwork, sprite inputs or deployment, read [Artwork and deployment](docs/art-deployment.md).** Restore originals from private R2. Generate and publish locally, then commit the updated release lock with the code. Verify `npm run build:hosted` before pushing. Keep heavy media and credentials out of Git.
+
 Use the [2:1 camera](docs/visual-style.md#one-camera-and-one-pixel-grid) for all world art, generation and rendering. Include its geometry in art prompts and check new assets in the game at both detail levels.
 
 ## Gameplay and engineering
@@ -32,6 +34,7 @@ Put subsystem rules in the relevant guide and link new guides here.
 | [Procedural generation](docs/procedural-generation.md) | Maps, missions, dimension registry, curves, constraints, difficulty director, validation and rewards | `src/generation/`, `src/content/` |
 | [Brush and spawning](docs/brush.md) | Pointer input, camera controls, stroke density and spawn placement | `src/input/`, `src/simulation/` |
 | [Simulation and horde movement](docs/simulation.md) | World state, worker ticks, navigation, spacing, combat and destruction | `src/simulation/` |
+| [Artwork and deployment](docs/art-deployment.md) | Source recovery, sprite generation, R2 publishing, preview builds, production and rollback | `scripts/`, `sprites.lock.json`, `wrangler.jsonc` |
 | [Visual style](docs/visual-style.md) | Isometric pixel art, silhouettes, details, buildings, fields, units and portraits | `art/`, `src/rendering/` |
 | [Rendering](docs/rendering.md) | WebGL 2, terrain, sprites, animation and effects | `src/rendering/` |
 | [Performance and playtests](docs/performance.md) | Frame rate, latency, crowd limits and repeatable stress tests | `src/benchmarks/` |

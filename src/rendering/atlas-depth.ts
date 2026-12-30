@@ -88,7 +88,7 @@ function tileColumns(depth: Int16Array, step: number) {
 export type DepthStrip = HillColumn & { width: number }
 
 export function approachDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>, size: number,
-  x: number, y: number, frame: View, district?: Pick<View, 'cx' | 'cy'>) {
+  x: number, y: number, frame: View) {
   const columns: DepthStrip[] = []
   const step = Math.max(1, tileStep(size))
   const west = x - frame.cx, north = y - frame.cy
@@ -99,7 +99,7 @@ export function approachDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>
       for (const strip of tileColumns(depth, step)) {
         const dx = left + strip.x - x, dy = top - y
         const start = dy + strip.top, bottom = dy + strip.bottom
-        if (district && Math.abs(dx) < district.cx - 64 && start > 64 - district.cy && bottom < district.cy - 64) continue
+        if (dx + step <= -frame.cx || dx >= frame.w - frame.cx || bottom <= -frame.cy || start >= frame.h - frame.cy) continue
         columns.push({ x: dx, width: step, top: start, bottom, base: dy + strip.base })
       }
     }

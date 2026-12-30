@@ -5,7 +5,8 @@ import { canAttack } from '../content/units.ts'
 import { repairInterval, supportingTower } from '../simulation/support.ts'
 import { towerSpec, type GameSnapshot, type Level, type Point } from '../world.ts'
 import { drawResidents, type DrawResident } from './residents.ts'
-import { arrival, meterTile, type Badge } from './sheet.ts'
+import type { BattleBar } from './combat-labels.ts'
+import { arrival, type Badge } from './sheet.ts'
 
 type Defender = Point & { creature: SettlementUnit, buff?: Badge }
 type Site = Point & { index: number, barTop: number }
@@ -14,7 +15,7 @@ export function drawSupport(
   battlefield: Level, now: GameSnapshot,
   sites: readonly Site[], towers: readonly Site[], defenders: readonly Defender[], reducedMotion: boolean,
   sprite: (x: number, y: number, u: number, v: number, w: number, h: number) => void,
-  emblem: (x: number, y: number, kind: Badge) => void,
+  emblem: (x: number, y: number, kind: Badge) => void, bars: BattleBar[],
   view: StagingView, old: GameSnapshot, alpha: number, resident: DrawResident,
 ) {
   drawResidents(view, old, now, alpha, reducedMotion, resident)
@@ -51,12 +52,7 @@ export function drawSupport(
     const spec = towerSpec(battlefield.race, battlefield.towers[reserveFor])
     const duration = reserveTrainingTicks(spec, battlefield.reserveTicks?.[reserveFor])
     if (!duration) continue
-    const { u, v, width } = meterTile
-    const top = post.barTop - 14
-    emblem(post.x - 20, top, 'barracks')
-    sprite(post.x - 9, top - 3, u, v, width + 2, 6)
-    const fill = Math.round(width * (1 - Math.max(0, training[i]) / duration))
-    if (fill) sprite(post.x - 8, top - 2, u, v + 7, fill, 4)
+    bars.push({ kind: 'training', x: post.x, bottom: post.barTop + 8, fraction: 1 - Math.max(0, training[i]) / duration })
   }
   for (const { hospital, guard, tick: start } of heals) {
     if (hp[towers[hospital].index] && guards[guard]?.hp && guards[guard].spawnedAt <= start) flight(towers[hospital], defenders[guard], 'hospital', tick - start)

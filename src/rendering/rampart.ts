@@ -166,8 +166,4 @@ export function paintRamparts(brush: Brush, race: Race, material: Material) {
     }
   }
   ctx.restore()
-  if (material === 'stone') {
-    box(72, gateY, 26, 5, ink)
-    box(72, gateY + 6, 24, 3, '#ffb52e')
-  }
 }

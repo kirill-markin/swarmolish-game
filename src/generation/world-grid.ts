@@ -78,7 +78,7 @@ export function segmentIndex<T extends Segment>(pieces: readonly T[], apron: num
   const bucket = (n: number) => Math.floor(n / bucketSize)
   const buckets = new Map<number, T[]>()
   const empty: T[] = []
-  for (const piece of pieces) {
+  function add(piece: T) {
     const pad = piece.radius + apron
     const { a, b } = piece
     for (let y = bucket(Math.min(a.y, b.y) - pad); y <= bucket(Math.max(a.y, b.y) + pad); y++) {
@@ -90,7 +90,10 @@ export function segmentIndex<T extends Segment>(pieces: readonly T[], apron: num
       }
     }
   }
-  return (x: number, y: number): readonly T[] => buckets.get(key(bucket(x), bucket(y))) ?? empty
+  for (const piece of pieces) add(piece)
+  const find = (x: number, y: number): readonly T[] => buckets.get(key(bucket(x), bucket(y))) ?? empty
+  find.add = add
+  return find
 }
 
 export function segmentDepth(x: number, y: number, segments: readonly Segment[]) {

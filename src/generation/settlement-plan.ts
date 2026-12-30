@@ -9,6 +9,7 @@ import { resolveSettings } from './dimensions.ts'
 import { levelRoll, materialHp } from './level-recipe.ts'
 import { approachMargin, districtBounds, settlement } from './settlement-size.ts'
 import { clipSettlementRoads, settlementEdge, type Approach } from './settlement-roads.ts'
+import { growth, growLots, openStreets } from './settlement-growth.ts'
 import { settlementLots } from './settlement-lots.ts'
 import type { WorldSite, WorldSurface } from './world-network.ts'
 
@@ -53,7 +54,7 @@ function layout(site: WorldSite) {
   const { scale } = site.footprint
   const walled = site.kind === 'Village' ? roll(8) === 0
     : site.kind === 'Town' ? roll(3) === 0 : site.kind === 'City' ? roll(5) !== 0 : scale !== 'farm'
-  const catalog = walled && site.difficulty >= 3 ? buildingCatalogs[site.race].fortifications : undefined
+  const catalog = !site.bank && !site.valley && walled && site.difficulty >= 3 ? buildingCatalogs[site.race].fortifications : undefined
   const edge = !catalog && scale !== 'farm' && scale !== 'village'
     ? settlement(site.kind).footprint.radius + 132 : settlementEdge(districtBounds(site))
   return { roll, edge, catalog }
@@ -67,8 +68,9 @@ function survey(world: WorldSurface, site: WorldSite, { edge, catalog }: ReturnT
   const grade = (p: Point) => Math.abs(height(p) - base)
   function dry(p: Point, margin: number) {
     const x = site.x + p.x, y = site.y + p.y
+    if (site.valley && Math.abs(p.y) + margin > 175) return false
     const wet = world.water.wetness(x, y, height(p))
-    return wet < -20 && world.fire(x, y, world.relief.inferno(x, y), wet) < -16 && !world.rockAt(x, y, margin)
+    return wet < (site.bank ? -margin - 14 : -20) && world.fire(x, y, world.relief.inferno(x, y), wet) < -16 && !world.rockAt(x, y, margin + (site.cliff ? 14 : 0))
   }
   const slopes = sides.map(side => grade(radial(onSide(side, 1, 0), radius)))
   const gentlest = sides.toSorted((a, b) => slopes[a] - slopes[b])
@@ -79,10 +81,15 @@ function survey(world: WorldSurface, site: WorldSite, { edge, catalog }: ReturnT
       city: site.kind === 'City' ? [18, 16] : [19, 15], citadel: [24, 23] }[scale]
     : { farm: [5, 3], village: [11, 9], town: [13, 11], city: [17, 15], citadel: [21, 19] }[scale]
   const aspect = catalog && (scale === 'town' || scale === 'city') ? random(site.seed ^ 71239)(2) : 0
-  const length = long + aspect, breadth = short - aspect
+  const shape = growth(site)
+  const narrow = catalog && (scale === 'town' || site.kind === 'City')
+  const core = narrow && shape === 'outlying'
+  const ribbon = narrow && shape === 'ribbon'
+  const length = site.cliff ? 14 : core ? 11 : ribbon ? long + 3 : long + aspect
+  const breadth = site.cliff ? 14 : core ? 10 : ribbon ? 10 : short - aspect
   const block = slopes[0] + slopes[2] < slopes[1] + slopes[3]
     ? { columns: breadth, rows: length } : { columns: length, rows: breadth }
-  const wards = !!catalog && (scale === 'city' || scale === 'citadel')
+  const wards = !!catalog && !core && !ribbon && (scale === 'city' || scale === 'citadel')
   return { edge, block, grade, gentlest, dry, wards }
 }
 
@@ -96,7 +103,7 @@ function layeredBlock(block: Block) {
 // break the alignment of the avenue with its regional approach.
 function frontage(site: WorldSite, block: Block) {
   const scale = site.footprint.scale
-  if (layeredBlock(block) || (scale !== 'city' && scale !== 'citadel')) return
+  if (Math.min(block.columns, block.rows) <= 10 || layeredBlock(block) || (scale !== 'city' && scale !== 'citadel')) return
   const roll = random(site.seed ^ 0x574e)
   if (scale === 'citadel' && Math.min(block.columns, block.rows) < 21 || !roll(4)) return
   const corner = roll(4)
@@ -117,14 +124,14 @@ function entrances(site: WorldSite, { block, gentlest, grade, wards }: Land, app
     if (!roads.some(p => Math.hypot(p.x - point.x, p.y - point.y) < 1e-6)) roads.push(point)
   }
   const minimum = { farm: 1, village: 1, town: 2, city: 3, citadel: 4 }[site.footprint.scale]
-  for (const side of gentlest) {
+  for (const side of site.cliff ? [1, 2] as const : gentlest) {
     if (groups.size >= minimum) break
     if (!groups.has(side)) groups.set(side, [])
   }
   return [...groups].map(([side, roads]) => {
     const count = sideLength(block, side)
     const position = roads.length ? heading(block, roads[0]).position : 0
-    const reserve = (i: number) => front && front.corner === i ? front.length + 1 : layeredBlock(block) ? 5 : wards ? 3 : 1
+    const reserve = (i: number) => site.cliff ? [9, 3, 4, 3][i] : front && front.corner === i ? front.length + 1 : layeredBlock(block) ? 5 : wards ? 3 : 1
     let slot = Math.max(reserve(side), Math.min(count - 1 - reserve((side + 1) % 4), Math.floor((position + 1) * count / 2)))
     if (layeredBlock(block) && side % 2 && Math.abs(slot + .5 - count / 2) < 2.5) {
       slot = slot < count / 2 ? Math.floor(count / 2) - 3 : Math.ceil(count / 2) + 2
@@ -144,7 +151,7 @@ function perimeter(site: WorldSite, block: Block, entries: Entrance[]) {
   const large = citadel || site.footprint.scale === 'city'
   const front = frontage(site, block)
   const recessed = large && shape(3) ? (shape(2) ? 1 : 3) : -1
-  const cuts = sides.map(side => {
+  const cuts = site.cliff ? [6, 2, 3, 2] : sides.map(side => {
     // A ridge can force the whole citadel into a smaller clearing.
     // Keep every available parcel on these constrained sites.
     if (citadel && Math.min(block.columns, block.rows) < 21) return 0
@@ -156,11 +163,11 @@ function perimeter(site: WorldSite, block: Block, entries: Entrance[]) {
       after ? after.index - sectionStart(block, side) - 1 : 6)
     if (side === recessed && room >= 3) return -Math.min(room, layeredBlock(block) ? 4 : 3)
     if (!large && !shape(3)) return 0
-    if (side % 2) return Math.min(room, (large ? 2 : 1) + shape(large ? 4 : 3))
+    if (side % 2) return Math.min(room, Math.min(block.rows, block.columns) <= 10 ? 4 : 7, (large ? 2 : 1) + shape(large ? 4 : 3))
     return layeredBlock(block) && room >= 6 && shape(2) ? 6 : room >= 3 ? 3 : 0
   })
   if (large && cuts[1] === cuts[3] && cuts[1] > 1) cuts[shape(2) ? 1 : 3]--
-  const outline = { ...block, center, ...(cuts.some(Boolean) && { cuts }) }
+  const outline = { ...block, center, ...(site.cliff && { cliff: true as const }), ...(cuts.some(Boolean) && { cuts }) }
   const slots = entries.map(e => sideStart(outline, e.side) + e.index - sectionStart(block, e.side) - Math.abs(cuts[e.side]))
   return { outline, slots }
 }
@@ -302,6 +309,7 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
       const near = wing(.47), far = wing(.86)
       const wandering = site.seed % 2 && !wards && fringe(3)
       const end = wandering ? wing(.55 + fringe(43) / 100) : grade(far) > grade(near) + 50 || rural ? near : far
+      if (site.cliff && end.y < -48) continue
       if (Math.hypot(end.x - fork.x, end.y - fork.y) < 52) continue
       const t = wandering ? .26 + fringe(48) / 100 : .5
       const bend = outside({ x: fork.x * (1 - t) + end.x * t, y: fork.y * (1 - t) + end.y * t },
@@ -330,8 +338,8 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
   return { streets, plaza, connections }
 }
 
-// Ridges leave 470 units clear. Reserve the road radius and one tile for
-// sampling. Only citadels can reach beyond this circle into the 610-unit clearing.
+// Only citadels can extend beyond the regional ridge reserve. Smaller sites
+// with local rivers or cliffs route streets around them in their own plans.
 const dryReserve = 444
 function clearGround(land: Land, streets: Street[], city: CityWall | undefined) {
   if (land.edge <= dryReserve) return true
@@ -374,7 +382,9 @@ export function settlementRoutes(world: WorldSurface, site: WorldSite) {
     const { roads, approaches } = clipSettlementRoads(site, edge, nearby)
     const entries = entrances(site, candidate, approaches)
     const { cityWall, fort } = defenses(site, block, entries, design)
-    const { streets, plaza, connections } = streetPlan(site, candidate, entries, cityWall, fort, design.roll)
+    const { streets, plaza, connections } = !cityWall && growth(site) !== 'compact'
+      ? openStreets(site, edge, entries.flatMap(e => e.roads))
+      : streetPlan(site, candidate, entries, cityWall, fort, design.roll)
     if (!clearGround(candidate, streets, cityWall)) continue
     if (streets.length > 2048) throw new RangeError(`Too many streets in ${site.name} on seed ${site.seed}`)
     const width = 2 * (edge + approachMargin)
@@ -387,5 +397,5 @@ export function settlementPlan(world: WorldSurface, site: WorldSite) {
   const { roll, dry, ...routes } = settlementRoutes(world, site)
   const { streets, edge, plaza, cityWall, fort } = routes
   const lots = settlementLots(site, streets, edge, plaza, cityWall, fort, roll, dry)
-  return { ...routes, lots }
+  return { ...routes, lots: growLots(site, lots, streets, edge) }
 }

@@ -1,5 +1,5 @@
 import { groveKey, paintInspection, patches, type Inspection, type Pages } from './inspection.ts'
-import { nearbyRidges } from './rock-sprites.ts'
+import { nearbyRidges, rockFaces } from './rock-sprites.ts'
 import { closeMoat, moatInView } from './inspection-moat.ts'
 import { groundAccents } from './ground-accents.ts'
 import { surface, surfaceGrid, surfacePainter } from './surface.ts'
@@ -14,11 +14,11 @@ import { atlasDistricts, atlasNetworks, cacheDistricts, districtGrove, type Stre
 import { projection, type Level } from '../world.ts'
 import { packDepth } from './atlas-depth.ts'
 import { districtStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
-import { grain, tone } from './contour.ts'
+import { grain, paint, tone } from './contour.ts'
 import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
 import { canopyTile, groundCenter } from './landscape-layout.ts'
-import { oceanPainter } from './ocean.ts'
+import { oceanPainter, outerOcean } from './ocean.ts'
 import { sampleTerrain } from './world-samples.ts'
 import { paintDetails, paintTrees, verge } from './world-understory.ts'
 import { biomeFor } from '../content/biomes.ts'
@@ -90,8 +90,8 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
   const noise = grain(world.seed ^ 0x85e2a5)
   const ocean = oceanPainter(world.relief, noise)
   const decorations = new Map<Level, OffscreenCanvas | null>()
-  return (left: number, top: number, width: number, height: number, spacing: number,
-    levels: readonly Level[], nearby?: ReturnType<typeof atlasDistricts>, routes?: readonly StreetNetwork[]) => {
+  function terrainTile(left: number, top: number, width: number, height: number, spacing: number,
+    levels: readonly Level[], nearby?: ReturnType<typeof atlasDistricts>, routes?: readonly StreetNetwork[]) {
     const step = Math.max(1, spacing)
     const districts = levels.map(level => level.terrain!.world!)
     const { canvas, ctx } = pixels(width, height)
@@ -228,7 +228,8 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       }
     }
     const meadow = !!refine && !!cover?.includes(1)
-    function finish(inspection?: Inspection) {
+    function finish(detail?: Inspection) {
+      const inspection = refine ? detail : undefined
       const stride = width
       if (cover && !inspection) paintDetails(image, cover, left, top, step, world.seed, noise)
       let composite = false
@@ -276,7 +277,9 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       }
       if (!refine) paintLayers(groundLayer, left, top, width, height, step)
       if (composite) image = ctx.getImageData(0, 0, width, height)
-      const { columns, depth } = paintMountains(image, !inspection && step <= 256 ? world.ridges : [], left, top, step, noise, !vegetation)
+      const { columns, depth } = detail && !refine
+        ? { columns: [], depth: rockFaces(image, detail.pages.get('ridges')!, detail.ridges, left, top, 1) }
+        : paintMountains(image, !inspection && step <= 256 ? world.ridges : [], left, top, step, noise, !vegetation)
       // The distant atlas uses one symbol per stand. Individual crowns keep
       // their physical size across every regional and playable zoom.
       const scale = step <= 8 ? 1 : 3.5
@@ -311,6 +314,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     }
     return { meadow, finish }
   }
+  return { terrainTile, noise }
 }
 
 function tileMask(size: number) {
@@ -354,13 +358,13 @@ export function* paintAtlasSketch(seed: number, layout: WorldLayout) {
   const level = firstBattle(seed, layout)
   const opening = level.terrain!.world!
   const world = worldSurface(seed, opening.roads, [], opening.water, [])
-  const paint = worldPainter(world, undefined, [], undefined)
+  const { terrainTile } = worldPainter(world, undefined, [], undefined)
   const { centerX, centerY, worldWidth, worldHeight } = world.relief.grid
   for (const step of [16, 1024]) {
     const x = step === 16 ? 0 : centerX, y = step === 16 ? 0 : centerY * projection
     const w = step === 16 ? 96 : Math.ceil(worldWidth / (2 * step))
     const h = step === 16 ? 56 : Math.ceil(worldHeight * projection / (2 * step))
-    const { canvas } = paint(x - w * step, y - h * step, 2 * w, 2 * h, step, [level]).finish()
+    const { canvas } = terrainTile(x - w * step, y - h * step, 2 * w, 2 * h, step, [level]).finish()
     yield { bitmap: canvas.transferToImageBitmap(), step, x, y }
   }
 }
@@ -399,11 +403,11 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     ...savedRoadBounds(plan.seed, origin, recorded),
     version: recorded.version, cells: recorded.terrain.cells,
   } : undefined
-  const paintTile = worldPainter(world, sheet, bridgeRuns(world.roads.flatMap(road => road.pieces)), crop)
+  const { terrainTile, noise } = worldPainter(world, sheet, bridgeRuns(world.roads.flatMap(road => road.pieces)), crop)
 
   // At these scales a sample can skip an entire river or road. Trace their centerlines instead.
   function distant(left: number, top: number, width: number, height: number, step: number) {
-    const { canvas } = paintTile(left, top, width, height, step, []).finish()
+    const { canvas } = terrainTile(left, top, width, height, step, []).finish()
     const ctx = canvas.getContext('2d')!
     ctx.save()
     ctx.translate(-left / step, -top / step)
@@ -449,6 +453,25 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     ctx.drawImage(mask, 0, 0)
   }
 
+  // The permanent overview supplies the interior. Only paint the exposed sea beneath it.
+  function oceanTile(left: number, top: number, resolution: number, step: number) {
+    const size = resolution + 2 * worldTileApron
+    const { canvas, ctx } = pixels(size, size)
+    const image = ctx.createImageData(size, size)
+    for (let j = 0; j < size; j++) {
+      const y = (top + (j - worldTileApron) * step) / projection
+      const dy = worldHeight / 2 - Math.abs(y - centerY)
+      for (let i = 0; i < size; i++) {
+        const x = left + (i - worldTileApron) * step
+        const edge = Math.min(dy, worldWidth / 2 - Math.abs(x - centerX))
+        if (edge <= step / projection) paint(image, i, j, outerOcean(x, y, edge, noise))
+      }
+    }
+    ctx.putImageData(image, 0, 0)
+    feather(canvas)
+    return canvas
+  }
+
   function sitesAround(x: number, y: number, half: number) {
     const nearby = atlasDistricts(world, x, y / projection,
       half + canopyTile.width / 2, (half + canopyTile.height) / projection)
@@ -468,13 +491,19 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     const width = native + 2 * worldTileApron
     const half = size / 2 + pad
     const x = left + size / 2, y = top + size / 2
+    if (step > 16 && (Math.abs(x - center.x) >= worldWidth / 2 + half ||
+      Math.abs(y - center.y) >= worldHeight * projection / 2 + half)) {
+      return { needs: new Set<string>(), draw: () => ({
+        canvas: oceanTile(left, top, resolution, step), settlements: [], depth: undefined, glints: undefined,
+      }) }
+    }
     const { nearby, sites, levels } = step > districtStep ? { nearby: [], sites: [], levels: [] } : sitesAround(x, y, half)
     const regional = step > districtStep && step <= 64 ? connected.filter(site => {
       const saved = site.id === plan.recorded?.id ? plan.recorded : undefined
       return Math.abs(site.x - x) <= half + (saved ? saved.width / 2 + 256 : 900) &&
         Math.abs(site.y * projection - y) <= half + (saved ? saved.height * projection / 2 + 256 : 800)
     }).map(routes) : undefined
-    const ground = step <= 64 ? paintTile(left - pad, top - pad, width, width, step, levels, nearby, regional) : undefined
+    const ground = step <= 64 ? terrainTile(left - pad, top - pad, width, width, step, levels, nearby, regional) : undefined
     const scale = 1 / step
     const margin = worldTileApron * step
     const trees = step < 1 ? treeFrames(world, left - pad - canopyTile.width, top - pad - canopyTile.height / 3,
@@ -482,18 +511,18 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       nearby.length ? districtGrove(nearby) : crop, undefined).filter(t =>
         t.x >= left - margin - t.width * .9 && t.x <= left + size + margin + t.width / 2 && t.y >= top - margin - t.height * .31
         && t.y - t.top <= top + size + margin) : []
-    const ridges = step < 1 ? nearbyRidges(world.ridges, x, y, size / 2 + margin) : []
+    const ridges = step <= 1 ? nearbyRidges(world.ridges, x, y, size / 2 + margin) : []
     const needs = new Set<string>()
+    if (ridges.length) needs.add('ridges')
     if (step < 1) {
       if (ground?.meadow) needs.add('meadow-' + scale)
       for (const tree of trees) needs.add(groveKey(tree, scale))
-      if (ridges.length) needs.add('ridges')
       if (levels.some(level => moatInView(level, left - margin, top - margin, size + 2 * margin, size + 2 * margin)))
         needs.add('stake-' + scale)
     }
     function draw(pages?: Pages) {
-      const inspection = pages && step < 1 ? { trees, ridges, pages } : undefined
-      const { canvas, depth, glints } = ground?.finish(inspection) ?? { canvas: distant(left - pad, top - pad, width, width, step), depth: undefined }
+      const detail = pages && (step < 1 || ridges.length) ? { trees, ridges, pages } : undefined
+      const { canvas, depth, glints } = ground?.finish(detail) ?? { canvas: distant(left - pad, top - pad, width, width, step), depth: undefined }
       feather(canvas)
       // Send only the structures from the district that supplied this tile's paths and moat.
       const settlements = levels.map((level, i) => {
@@ -508,7 +537,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   function tile(left: number, top: number, resolution: number, step: number) {
     return prepareTile(left, top, resolution, step).draw()
   }
-  return { prepareTile, tile, overview, center }
+  return { prepareTile, tile, oceanTile, overview, center }
 }
 
 export function worldBattleGround(level: Level) {
@@ -523,8 +552,8 @@ export function worldBattleGround(level: Level) {
   const crop = district.networks ? district.grove : {
     origin: district.origin, width: level.width, height: level.height, version: level.version, cells: level.terrain!.cells,
   }
-  const paintBattle = worldPainter(world, undefined, bridgeRuns(roads), crop, roads)
-  const { canvas, columns, sprites } = paintBattle(x - cx, groundY - cy, 2 * cx, 2 * cy, 1, [level]).finish()
+  const { terrainTile } = worldPainter(world, undefined, bridgeRuns(roads), crop, roads)
+  const { canvas, columns, sprites } = terrainTile(x - cx, groundY - cy, 2 * cx, 2 * cy, 1, [level]).finish()
   const landmarks = sprites.map(tree => ({ ...tree, x: tree.x - x, y: tree.y - groundY }))
   return { canvas, columns, landmarks, mountains: undefined }
 }

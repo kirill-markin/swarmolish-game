@@ -32,8 +32,8 @@ function assembly(ridge: Ridge) {
 }
 
 export function nearbyRidges(ridges: readonly Ridge[], x: number, y: number, half: number) {
-  return ridges.filter(r => Math.abs(x - r.x) <= half + r.radius * 1.5 &&
-    Math.abs(y - r.y * projection) <= half + r.rise * 1.5 + r.depth)
+  return ridges.filter(r => Math.abs(x - r.x) <= half + r.radius &&
+    Math.abs(y - r.y * projection) <= half + r.rise + r.depth + Math.abs(r.lean) * projection)
 }
 
 // The atlas stores ten light levels. The same cut rock serves temperate, snowy and volcanic ridges.

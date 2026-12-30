@@ -8,9 +8,9 @@ export const propKinds = ['lamp', 'sign', 'well', 'stall', 'fence', 'cart', 'yar
 const propX = atlasWidth - propKinds.length * propWidth
 
 export function propFrame({ x, y, kind }: Prop) {
-  const feet = Math.round(y * projection)
+  const feet = y * projection
   const u = propX + propKinds.indexOf(kind) * propWidth
-  return { x: x - propWidth / 2, y: feet - propTop, u, v: damageY, feet }
+  return { x: x - propWidth / 2, y: Math.round(feet) - propTop, u, v: damageY, feet }
 }
 
 export function visibleProps(blocks: readonly PropBlock[], { cx, cy, w, h, uncropped }: StagingView) {

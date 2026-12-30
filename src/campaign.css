@@ -88,6 +88,21 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   .kingdom span, #upgrades svg { display: none; }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  #zoom-key, #move-keys span { animation: press 1.6s infinite; }
+  #move-keys span:nth-child(2) { animation-delay: 1.2s; }
+  #move-keys span:nth-child(3) { animation-delay: .8s; }
+  #move-keys span:nth-child(4) { animation-delay: .4s; }
+  [data-demo=pan] #fingers { animation: drag-map 1.8s infinite; }
+  #fingers::before, #fingers::after { animation: pinch 1.6s infinite; }
+  #fingers::after { --offset: .95em; }
+  [data-demo=closer] #fingers::before, [data-demo=closer] #fingers::after { animation-direction: reverse; }
+  [data-demo=pan] #fingers::before, [data-demo=pan] #fingers::after { animation: none; }
+}
+@keyframes press { 6%, 21% { translate: 0 2px; color: #211b2b; background: #ffcd55; } 26% { translate: none; } }
+@keyframes drag-map { 0%, 100% { opacity: 0; } 15% { translate: -.65em; opacity: 1; } 75% { translate: .65em; opacity: 1; } }
+@keyframes pinch { 0%, 100% { opacity: 0; } 15% { translate: var(--offset, -.95em); opacity: 1; } 75% { translate: 0; opacity: 1; } }
+
 #kingdom .menu-heading { align-items: center; }
 #kingdom-title { font-size: clamp(30px, 8vw, 46px); }
 .kingdom-now {
@@ -338,4 +353,27 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 }
 @keyframes upgrade-pulse {
   to { outline-offset: 6px; outline-color: #fff4bc; filter: drop-shadow(0 0 9px #ffb738); }
+}
+
+#eraser-arrow {
+  display: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+  shape-rendering: geometricPrecision;
+}
+body:has(#campaign.drawing, #campaign[hidden]):not(:has(dialog[open])):has(#brushes.teach-eraser [data-tool="eraser"][aria-pressed="false"]) #eraser-arrow {
+  display: block;
+}
+#brushes.teach-eraser:has([data-slot="1"][data-tool="eraser"][aria-pressed="false"]) #brush-controls {
+  padding-left: var(--slot);
+}
+@media (max-width: 700px), (max-height: 480px), (pointer: coarse) {
+  body:has(#campaign.drawing) #hint[data-demo="erase"] {
+    top: calc(var(--map-edge) + var(--gear-size) + 12px);
+    bottom: auto;
+  }
 }

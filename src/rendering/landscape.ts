@@ -1,4 +1,5 @@
-import { basaltGrove, needles } from './inferno.ts'
+import { basaltGrove } from './basalt.ts'
+import { needles } from './inferno.ts'
 import { paintOak, paintPine } from './foliage.ts'
 import { center, tile, vergeDepth, vergeWidth } from '../terrain.ts'
 import { woodland } from '../generation/woodland.ts'
@@ -8,7 +9,7 @@ import type { HillColumn } from './relief.ts'
 import type { Grain } from './contour.ts'
 import { ridge } from './ridge.ts'
 import { canopyTile, fadeEdges, obstacleRow, ridgeHeight, ridgeX, treeTile, treeVariants } from './landscape-layout.ts'
-import { castX, castY, shadowInk } from './lighting.ts'
+import { shadowInk } from './lighting.ts'
 import { random, type pixels } from './pixels.ts'
 
 export { landscapeHeight, ridgeX, treeTile } from './landscape-layout.ts'
@@ -18,8 +19,8 @@ export const basaltRow = pineRow + treeTile.height
 
 type Ink = ReturnType<typeof pixels>
 
-const radii = [21, 27, 34, 41]
-const canopyFrames = radii.length * treeVariants
+export const canopyRadii = [21, 27, 34, 41]
+const canopyFrames = canopyRadii.length * treeVariants
 export const canopyWidth = 3 * canopyFrames * canopyTile.width
 
 export function treeFrame(inferno: boolean, pine: boolean, variant: number, growth: number) {
@@ -29,7 +30,7 @@ export function treeFrame(inferno: boolean, pine: boolean, variant: number, grow
   return { ...canopyTile, u: index * canopyTile.width, v: ridgeHeight }
 }
 
-const trees = Array.from({ length: ridgeX / treeTile.width }, (_, i) => ({
+export const trees = Array.from({ length: ridgeX / treeTile.width }, (_, i) => ({
   u: i * treeTile.width, radius: 8 + Math.floor(i / treeVariants),
 }))
 
@@ -38,26 +39,27 @@ type Landmark = { x: number, y: number, u: number, v: number, width: number, top
 export function paintLandmarks(brush: Ink, row: number) {
   const roll = random(87)
   const lava = random(63)
-  const basalt = random(329)
   for (const { u, radius } of trees) {
     const x = u + treeTile.width / 2, y = row + treeTile.top
+    const variant = u / treeTile.width % treeVariants
     paintOak(brush, x, y, radius, roll, treeTile.width, treeTile.top)
     needles(brush, x, y + treeTile.height, radius, lava)
-    basaltGrove(brush, x, y + basaltRow, radius, basalt)
-    paintPine(brush, x, y + pineRow, Math.min(15, radius + 1), u / treeTile.width % 3 - 1, treeTile.width, treeTile.top)
+    basaltGrove(brush, x, y + basaltRow, radius, variant, 1)
+    paintPine(brush, x, y + pineRow, Math.min(15, radius + 1), variant - 1, treeTile.width, treeTile.top)
   }
   const y = row + ridgeHeight + canopyTile.top
   for (let i = 0; i < canopyFrames; i++) {
-    const radius = radii[Math.floor(i / treeVariants)]
+    const radius = canopyRadii[Math.floor(i / treeVariants)]
     const x = (i + .5) * canopyTile.width
     const stride = canopyFrames * canopyTile.width
     paintOak(brush, x, y, radius, roll, canopyTile.width, canopyTile.top)
     paintPine(brush, x + stride, y, radius, i % treeVariants - 1, canopyTile.width, canopyTile.top)
-    basaltGrove(brush, x + 2 * stride, y, radius, basalt)
+    basaltGrove(brush, x + 2 * stride, y, radius, i % treeVariants, 1)
   }
 }
 
-export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: HillColumn[], distance: (x: number, y: number) => number) {
+export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: HillColumn[],
+  distance: (x: number, y: number) => number, shadows: Record<string, number[]>) {
   const { canvas, ctx } = brush
   const { width, height, terrain } = level
   const cx = canvas.width / 2, cy = canvas.height / 2
@@ -70,7 +72,10 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
     const radius = 8 + roll(6) + Math.max(0, Math.min(4, Math.floor((depth + 18) / 18)))
     const { u } = trees[(radius - 8) * treeVariants + roll(treeVariants)]
     const px = x + roll(5) - 2, py = Math.round(y * projection) + roll(3) - 1
-    brush.oval(cx + px + castX(radius), cy + py + castY(radius), radius + 2, Math.round((radius + 2) * projection), shadowInk + '61')
+    const runs = shadows[v + ',' + u]
+    for (let i = 0; i < runs.length; i += 4) {
+      ctx.rect(cx + px + runs[i + 1], cy + py + runs[i], runs[i + 2] - runs[i + 1], 1)
+    }
     landmarks.push({ x: px, y: py, u, v, ...treeTile })
   }
   // Scenery shadows belong on the low ground, including those of the border forest.
@@ -81,10 +86,10 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
     for (const { x, top, bottom } of columns) ctx.rect(cx + x, cy + top, 1, bottom - top)
     ctx.clip('evenodd')
   }
-  let range: ReturnType<typeof ridge>
+  const range = terrain && ridge(level, brush, noise, ridgeX)
+  if (range) landmarks.push(...range.columns.map(column => ({ ...column, v: 0 })))
+  ctx.beginPath()
   if (terrain) {
-    range = ridge(level, brush, noise, ridgeX)
-    if (range) landmarks.push(...range.columns.map(column => ({ ...column, v: 0 })))
     terrain.cells.forEach((kind, i) => {
       if (kind !== landscape.wooded) return
       const p = center(level, i)
@@ -102,6 +107,8 @@ export function paintLandscape(brush: Ink, level: Level, noise: Grain, columns: 
       plant(x, y)
     }
   }
+  ctx.fillStyle = shadowInk + '50'
+  ctx.fill()
   ctx.restore()
   fadeEdges(ctx, level.biome)
   return { landmarks, mountains: range?.canvas }

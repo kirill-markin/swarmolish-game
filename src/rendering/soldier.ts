@@ -11,7 +11,6 @@ import { landscapeHeight, paintLandmarks } from './landscape.ts'
 import { pixels } from './pixels.ts'
 import { collapseFrames } from './keep.ts'
 import { paintOutpostEffects } from './outposts.ts'
-import { paintDamageEffects } from './damage.ts'
 import { abilityY, atlasWidth, damageY, landscapeY } from './sheet.ts'
 import { castleY, directions, troopFrames } from './troop.ts'
 
@@ -46,7 +45,6 @@ export function atlas(race: Race): OffscreenCanvas {
   paintAbilities(brush, abilityY)
   paintLandmarks(brush, landscapeY)
   paintRange(brush)
-  paintDamageEffects(brush, damageY)
   paintOutpostEffects(brush)
   paintShadows(brush)
   paintNumbers(brush)

@@ -62,8 +62,10 @@
   box-shadow: 0 2px #181725;
 }
 #recruits canvas:first-child { border-color: #ffcd55; }
-[data-demo=zoom] #zoom-progress {
-  display: block;
+[data-demo=zoom] #zoom-progress { display: block; }
+#objective span { white-space: nowrap; }
+#objective progress { vertical-align: middle; min-height: 9px; }
+#hint progress {
   width: 3.6em;
   height: .4em;
   background: #191624;
@@ -73,9 +75,9 @@
   appearance: none;
   font: inherit;
 }
-#zoom-progress::-webkit-progress-bar { background: transparent; }
-#zoom-progress::-webkit-progress-value { background: #ffcd55; }
-#zoom-progress::-moz-progress-bar { background: #ffcd55; }
+#hint progress::-webkit-progress-bar { background: transparent; }
+#hint progress::-webkit-progress-value { background: #ffcd55; }
+#hint progress::-moz-progress-bar { background: #ffcd55; }
 :is([data-demo=zoom], [data-demo=closer]) #zoom-controls {
   display: flex;
   align-items: center;
@@ -150,17 +152,8 @@
   [data-demo=capture] #flag { animation: claim 2s infinite; }
   [data-demo=upgrade] #demo img { animation: tap 1.8s infinite; }
   #buy-demo { animation: stamp 1.8s .45s infinite; }
-  #zoom-key, #move-keys span { animation: press 1.6s infinite; }
-  #move-keys span:nth-child(2) { animation-delay: 1.2s; }
-  #move-keys span:nth-child(3) { animation-delay: .8s; }
-  #move-keys span:nth-child(4) { animation-delay: .4s; }
   #recruits canvas { animation: select-unit 2s infinite; }
   #recruits canvas + canvas { animation-delay: -1s; }
-  [data-demo=pan] #fingers { animation: drag-map 1.8s infinite; }
-  #fingers::before, #fingers::after { animation: pinch 1.6s infinite; }
-  #fingers::after { --offset: .95em; }
-  [data-demo=closer] #fingers::before, [data-demo=closer] #fingers::after { animation-direction: reverse; }
-  [data-demo=pan] #fingers::before, [data-demo=pan] #fingers::after { animation: none; }
 }
 @keyframes tick { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes stamp { 0% { scale: .85; } 55% { scale: 1.22; } }
@@ -188,10 +181,7 @@
   75%, 100% { translate: none; color: #73ffbb; }
 }
 @keyframes tap { 0%, 80%, 100% { translate: .4em .2em; } 30%, 43% { translate: -.2em -.16em; } }
-@keyframes press { 6%, 21% { translate: 0 2px; color: #211b2b; background: #ffcd55; } 26% { translate: none; } }
 @keyframes select-unit {
   0%, 46%, 100% { border-color: #ffcd55; background: #704333; }
   50%, 96% { border-color: #805955; background: #211b2b; }
 }
-@keyframes drag-map { 0%, 100% { opacity: 0; } 15% { translate: -.65em; opacity: 1; } 75% { translate: .65em; opacity: 1; } }
-@keyframes pinch { 0%, 100% { opacity: 0; } 15% { translate: var(--offset, -.95em); opacity: 1; } 75% { translate: 0; opacity: 1; } }

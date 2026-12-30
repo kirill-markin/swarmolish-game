@@ -1,9 +1,8 @@
 import type { Race } from '../src/content/races.ts'
 import { materialRecipes } from '../src/content/materials.ts'
-import { cityTile, gatePanel, gateShadows } from '../src/rendering/city-art.ts'
+import { cityTile, gatePanel } from '../src/rendering/city-art.ts'
 import { fragment } from '../src/rendering/damage.ts'
-import { fortPoses, slopeShadows } from '../src/rendering/fort-art.ts'
-import { shadowInk } from '../src/rendering/lighting.ts'
+import { fortPoses } from '../src/rendering/fort-art.ts'
 import { ink, type Brush } from '../src/rendering/masonry.ts'
 import { pixels, random } from '../src/rendering/pixels.ts'
 import { gateHeight, rampartFrames, rubble, straightTile, wallSlope, wallTile } from '../src/rendering/rampart.ts'
@@ -132,25 +131,4 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
     yield { name: 'straight-' + material, frames: straight }
   }
   yield { name: 'panels', frames: panels }
-}
-
-export function paintDefenseShadows({ ctx, box, scale: density }: Brush) {
-  ctx.save()
-  ctx.globalAlpha = .32
-  for (const [i, { u, v }] of slopeShadows.entries()) {
-    for (let x = -18; x <= 18; x += 1 / density) {
-      const h = Math.min(7, 19 - Math.abs(x))
-      const y = Math.round((i ? -x : x) * wallSlope * density) / density
-      box(u + 37 + x, v + 35 + y - h, 1 / density, h * 2, shadowInk)
-    }
-    const mask = pixels(wallTile * density, wallTile * density)
-    for (const x of [-14, 14]) {
-      const y = Math.round(x * (i ? -1 : 1) * wallSlope)
-      for (let j = 0; j <= 8 * density; j++) {
-        mask.oval((32 + x) * density + j, (32 + y) * density + Math.round(j / 2), 5 * density, 3 * density, shadowInk)
-      }
-    }
-    ctx.drawImage(mask.canvas, gateShadows[i].u, gateShadows[i].v, wallTile, wallTile)
-  }
-  ctx.restore()
 }

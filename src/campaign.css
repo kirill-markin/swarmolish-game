@@ -168,6 +168,23 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   #lands.fine > .native canvas { opacity: 1 !important; }
 }
 .world-buildings { position: absolute; pointer-events: none; }
+#campaign.drawing #territory { display: none; }
+#territory {
+  position: absolute;
+  inset: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  shape-rendering: geometricPrecision;
+  fill: none;
+  stroke: #342333;
+  stroke-width: calc(6.3px * var(--pin));
+  stroke-dasharray: calc(14px * var(--pin)) calc(7.5px * var(--pin));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#territory use { stroke: var(--player-color); stroke-width: calc(3.7px * var(--pin)); }
 #settlements .location {
   position: absolute;
   display: grid;

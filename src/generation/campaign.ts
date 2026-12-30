@@ -58,6 +58,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const ready = deferred<Plan>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
+  const borders = new Map<number, ReturnType<typeof deferred<string>>>()
   let sequence = 0
   let failure: LoadError | undefined
   worker.onerror = event => {
@@ -71,6 +72,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     probes.clear()
     for (const request of approaches.values()) request.reject(failure)
     approaches.clear()
+    for (const request of borders.values()) request.reject(failure)
+    borders.clear()
   }
   worker.onmessage = event => ready.resolve(event.data)
   const layout = worldLayout(progress.layout)
@@ -89,7 +92,12 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     }
   }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }
-    | { approach: number, ground: BattleGround }>) => {
+    | { approach: number, ground: BattleGround } | { border: number, path: string }>) => {
+    if ('border' in data) {
+      borders.get(data.border)!.resolve(data.path)
+      borders.delete(data.border)
+      return
+    }
     if ('approach' in data) {
       approaches.get(data.approach)!.resolve(data.ground)
       approaches.delete(data.approach)
@@ -131,6 +139,14 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage({ probe, point, radius })
     return response.promise
   }
+  async function border(owned: number[]) {
+    if (failure) throw failure
+    const border = ++sequence
+    const response = deferred<string>()
+    borders.set(border, response)
+    worker.postMessage({ border, owned })
+    return response.promise
+  }
   async function district(site: Location) {
     const cached = cache.get(site.id)
     if (cached) {
@@ -155,7 +171,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     painter.postMessage(port2, [port2])
   }
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, capital: plan.capital, district, approach, openGround, connectPainter, ...campaign }
+  return { seed, plan, bounds, capital: plan.capital, district, approach, openGround, border, connectPainter, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

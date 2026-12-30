@@ -184,24 +184,25 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
 
   let inReach = false
-  let outer: { site: Location, frame: View, district: Pick<View, 'cx' | 'cy'> } | undefined
-  let projected: typeof outer
+  let openingGround = true
+  let extended = false
+  let projected: { site: Location, frame: View } | undefined
   let sampled: typeof tiles.depth | undefined
   let columns: ReturnType<typeof tiles.approachDepth> = []
   function atlasTerrain() {
-    return tiles.density > 1 || (tiles.ridgesReady && !!getLevel().terrain?.world?.ridges.length)
+    return !openingGround || tiles.terrainReady
   }
   function projectBattle(site: Location, frame: View, district: Pick<View, 'cx' | 'cy'>) {
     if (!active) live.add(site.id)
+    else if (active.id !== site.id) openingGround = false
     active = site
     removeArt(site.id)
     field.style.left = site.x - frame.cx + 'px'
     field.style.top = Math.round(site.y * projection) - frame.cy + 'px'
     field.style.width = frame.w + 'px'
     field.style.height = frame.h + 'px'
-    const extended = frame.cx !== district.cx || frame.cy !== district.cy || frame.w !== 2 * district.cx || frame.h !== 2 * district.cy
-    projected = { site, frame, district }
-    outer = extended ? projected : undefined
+    extended = frame.cx !== district.cx || frame.cy !== district.cy || frame.w !== 2 * district.cx || frame.h !== 2 * district.cy
+    projected = { site, frame }
     sampled = undefined
     field.classList.toggle('extended', extended)
     ground.style.maskSize = 2 * district.cx + 'px ' + 2 * district.cy + 'px'
@@ -332,16 +333,14 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       if (!next.zoom && active && !detailed) camera.jump(focus(active))
     },
     get zoomProgress() { return zoomOutProgress(view.zoom, worldLimits()) },
-    get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach || strays.troops.length > 0) },
+    get visible() { return !field.hidden && !!active && (visible.has(active.id) || extended && inReach || strays.troops.length > 0) },
     get density() { return tiles.density },
     get atlasTerrain() { return atlasTerrain() },
     get approachColumns() {
-      const full = atlasTerrain()
-      const current = full ? projected : outer
-      if (!current) return
+      if (!projected || !atlasTerrain()) return
       if (sampled !== tiles.depth) {
-        const { site, frame, district } = current
-        columns = tiles.approachDepth(site.x, Math.round(site.y * projection), frame, full ? undefined : district)
+        const { site, frame } = projected
+        columns = tiles.approachDepth(site.x, Math.round(site.y * projection), frame)
         sampled = tiles.depth
       }
       return columns

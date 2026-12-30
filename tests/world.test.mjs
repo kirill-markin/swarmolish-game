@@ -1668,6 +1668,22 @@ test('a zoom layer waits for the last visible tile, including across the world o
   assert.equal(coversScreen(screen, size, cache, Boolean), true)
 })
 
+test('wide battle tiles keep volcanic fissures fixed when the camera moves', () => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  try {
+    const { tile } = atlasPainter()
+    const step = 2 ** atlasTileLevel(.224)
+    const sample = (x, offset) => tile(x, -8888, 256, step).canvas.getContext('2d')
+      .getImageData(worldTileApron + offset, worldTileApron, 128, 256).data
+    const ash = sample(-128 * step, 128)
+    assert.deepEqual(ash, sample(0, 0))
+    assert.ok(ash.some((r, i) => i % 4 === 0 && r === 0xdd && ash[i + 1] === 0x49 && ash[i + 2] === 0x25))
+  } finally {
+    globalThis.OffscreenCanvas = previous
+  }
+})
+
 test('the same gate approach replaces the regional center on both sides of drawing zoom', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
@@ -1997,13 +2013,16 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
     const painted = tile(left, top, size, 1)
     const cache = new Map([[tileKey({ left, top, size }), painted]])
     const depth = terrainDepth(cache, size)
-    const strips = approachDepth(cache, size, x - 1000, y, { cx: -984, cy: 6, w: 32, h: 12 }, { cx: 512, cy: 320 })
-    assert.ok(strips.some(s => s.x >= 984 && s.x < 1016 && s.base > 0 && s.top < 6 && s.bottom > -6))
+    const strips = approachDepth(cache, size, x - 1000, y, { cx: -984, cy: 6, w: 32, h: 12 })
+    assert.ok(strips.some(s => s.base > 0))
+    assert.ok(strips.every(s => s.x >= 984 && s.x < 1016 && s.top < 6 && s.bottom > -6))
+    const local = approachDepth(cache, size, x, y, { cx: 16, cy: 6, w: 32, h: 12 })
+    assert.deepEqual(local, strips.map(s => ({ ...s, x: s.x - 1000 })))
     const wide = size * 4
     const west = Math.floor(x / wide) * wide, north = Math.floor(y / wide) * wide
     const coarse = tile(west, north, size, 4)
     const area = new Map([[tileKey({ left: west, top: north, size: wide }), coarse]])
-    const bands = approachDepth(area, wide, west, north, { cx: 0, cy: 0, w: wide, h: wide }, { cx: 0, cy: 0 })
+    const bands = approachDepth(area, wide, west, north, { cx: 0, cy: 0, w: wide, h: wide })
     assert.ok(bands.length && bands.every(s => s.width === 4))
 
     const brush = pixels(32, 12)

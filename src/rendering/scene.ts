@@ -459,7 +459,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
     }
     pan(view)
-    if (map) return
+    if (map || shared.atlasTerrain) return
     requestGround(level).then(painted => {
       if (!painted || battlefield !== level) return
       map = painted
@@ -488,7 +488,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   }
 
   // Called with the sprites so the ground never appears without its buildings.
-  function drawGround(view: View, time: number, outer?: DepthStrip[]): void {
+  function drawGround(view: View, time: number): void {
     let opacity = 1
     if (map && plain) {
       revealedAt ??= time
@@ -505,7 +505,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     if (!groundChanged) return
     groundChanged = false
-    if (!map && !outer) plain ??= sketch(battlefield)
+    if (!map) plain ??= sketch(battlefield)
     ground.style.backgroundColor = biomeFor(battlefield.biome).sketch.edge
     gl.uniform1f(landscapeOpacity, opacity)
     const { cx, cy } = groundCenter(battlefield)
@@ -521,7 +521,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     district?: number, idleSince?: number, outer?: DepthStrip[], density?: number, atlasTerrain?: boolean, screen?: View, country?: OpenCountry, neighbors?: () => void
   }) {
     shared.magnify(view, world?.screen, world?.screen ? world.density ?? 1 : 1, !!world?.atlasTerrain)
-    drawGround(view, time, world?.outer)
+    if (!shared.atlasTerrain) drawGround(view, time)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     const { bars, hits, labels } = shared
     bars.length = hits.length = labels.length = 0
@@ -1061,6 +1061,6 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     shared.setSheet(layers[0].sheet)
     batch(end, total, drawBatch)
   }
-  const needsGroundFrame = () => groundChanged || !!(map && plain)
+  const needsGroundFrame = () => !shared.atlasTerrain && (groundChanged || !!(map && plain))
   return { clear, resize, pan, draw, overlay, pick, needsGroundFrame }
 }

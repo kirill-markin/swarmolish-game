@@ -11,6 +11,7 @@ import { sailTiles, siteDamageX, siteFrames, siteFrameWidth as w, siteHeight as 
 import { keepFrames } from '../src/rendering/soldier.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
 import { paintSails } from '../src/rendering/village.ts'
+import { normalizeOutline } from './building-outline.ts'
 import { buildingShadow } from './structure-shadows.ts'
 import { damageEffects } from './damage-effects.ts'
 import { defenseArt } from './defense-art.ts'
@@ -45,7 +46,7 @@ function cells(source: OffscreenCanvas, frame: ReturnType<typeof siteFrames>) {
 export function* architecture(race: Race, { sites, civilian, lodge, props, walls }: Originals) {
   for (const [col, material] of materialRecipes.entries()) {
     const tile = keepFrames(material)
-    const source = projectArchitecture(crop(sites, col * w, 0, w, h), race, 'keep')
+    const source = normalizeOutline(projectArchitecture(crop(sites, col * w, 0, w, h), race, 'keep'))
     const keep = pixels(3 * w * scale, 2 * h * scale)
     keep.ctx.scale(scale, scale)
     const parts = paintKeep(keep.ctx, 0, 0, h, source)
@@ -59,7 +60,7 @@ export function* architecture(race: Race, { sites, civilian, lodge, props, walls
     frames.push(buildingShadow(race, 'keep', material, source, 115))
     yield { name: 'keep-' + material, frames }
     for (const [row, kind] of authoredSites.entries()) {
-      const intact = projectArchitecture(crop(sites, col * w, (row + 1) * h, w, h), race, kind)
+      const intact = normalizeOutline(projectArchitecture(crop(sites, col * w, (row + 1) * h, w, h), race, kind))
       const brush = strip()
       if (kind === 'bombard') paintBombard(brush, 0, 0, siteDamageX, intact, material)
       else paintOutpost(brush, race, kind, material, intact)
@@ -73,8 +74,9 @@ export function* architecture(race: Race, { sites, civilian, lodge, props, walls
   for (const [i, kind] of civilianSites.entries()) {
     const tile = siteFrames(kind, 'wood')
     const source = pixels(w * scale, h * scale)
-    const intact = kind === 'lodge' && lodge ? lodge
-      : projectArchitecture(crop(civilian, i * tile.w, 0, tile.w, tile.h), race, kind)
+    const original = kind === 'lodge' && lodge ? crop(lodge, 0, 0, tile.w, tile.h)
+      : crop(civilian, i * tile.w, 0, tile.w, tile.h)
+    const intact = normalizeOutline(projectArchitecture(original, race, kind))
     source.ctx.drawImage(intact, (w - tile.w) * scale / 2, (115 - tile.top) * scale)
     const brush = strip()
     brush.ctx.drawImage(source.canvas, 0, 0, w, h)

@@ -10,7 +10,7 @@ export const worldTileApron = 28
 export const overviewStep = 256
 
 export function tileStep(size: number) {
-  return size / (size <= 8 * atlasTileSize ? 256 : 128)
+  return size / atlasTileSize
 }
 
 export const inspectionZoom = 2.1
@@ -28,15 +28,30 @@ export function actorDensity(view: View, terrainDensity: number, zoom: number) {
   return battleDensity(view, zoom >= inspectionZoom ? Math.max(2, terrainDensity) : terrainDensity)
 }
 
+// The power-of-two levels also serve as previews while zooming.
 export function atlasTileLevel(zoom: number) {
   if (zoom >= inspectionZoom) return zoom >= 5 ? -2 : -1
-  // Keep near-native tiles for buildings, spend fewer pixels on wide views.
+  if (zoom < .07) return 4 + Math.ceil(Math.log2(.07 / zoom))
   const scale = zoom >= .09 && zoom < .7 ? Math.max(.09, zoom * .79) : zoom
   return Math.max(0, Math.round(Math.log2(1 / scale)))
 }
 
-export function tileRange(view: AtlasView, width: number, height: number, level: number) {
-  const size = atlasTileSize * 2 ** level
+export const intermediateSteps = new Map([
+  [16, { step: 12, minZoom: .08 }],
+  [32, { step: 24, minZoom: .0525 }],
+  [64, { step: 48, minZoom: .02625 }],
+  [128, { step: 96, minZoom: .013125 }],
+  [256, { step: 192, minZoom: .0065625 }],
+])
+
+export function atlasStep(zoom: number) {
+  const base = 2 ** atlasTileLevel(zoom)
+  const detail = intermediateSteps.get(base)
+  return detail && zoom >= detail.minZoom ? detail.step : base
+}
+
+export function tileRange(view: AtlasView, width: number, height: number, step: number) {
+  const size = atlasTileSize * step
   return {
     size,
     left: Math.floor((view.x - width / (2 * view.zoom)) / size) - 1,

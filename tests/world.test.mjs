@@ -17,7 +17,7 @@ import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
-import { actorDensity, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, neighbors, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { districtBounds } from '../src/generation/settlement-size.ts'
@@ -1667,6 +1667,17 @@ test('districts reuse nearby layouts and rebuild the same geometry after a long 
   const rebuilt = at(site)
   assert.notEqual(rebuilt, initial)
   assert.deepEqual(rebuilt, initial)
+})
+
+test('settled icon views refine each base level without moving the battle threshold', () => {
+  const steps = [.223, .084, .075, .064, .045, .032, .022, .016, .011, .008125, .006].map(zoom => {
+    const view = { x: 0, y: 0, zoom }
+    const step = atlasStep(zoom)
+    assert.equal(atDrawingScale(zoom), false)
+    assert.ok(step <= 2 ** atlasTileLevel(zoom))
+    return tileStep(tileRange(view, 1152, 720, step).size)
+  })
+  assert.deepEqual(steps, [8, 12, 16, 24, 32, 48, 64, 96, 128, 192, overviewStep])
 })
 
 test('a zoom layer waits for the last visible tile, including across the world origin', () => {

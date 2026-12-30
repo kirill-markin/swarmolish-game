@@ -33,9 +33,17 @@
 - Start the first battle with [plain ground](../src/rendering/sketch.ts) and fade in the [worker-painted field](../src/rendering/grounds.ts) while the world loads. At distant zoom, hide the battle layer and use settlement icons.
 - Profile before introducing WebGPU or WebAssembly.
 
+## Zoom and detail levels
+
+[Wheel and pinch gestures](brush.md) move the camera continuously. Rendering switches between [discrete detail levels](../src/rendering/atlas-tiles.ts) to keep [pixels crisp and consistent](visual-style.md#one-camera-and-one-pixel-grid) without repainting the world on every scroll event.
+
+- **Distant map.** Keep tile resolution fixed and vary how much ground each pixel covers. Use base levels [while zooming](../src/campaign.ts). Once the camera settles, use intermediate steps to limit blur. Keep the sharper layer within its zoom range.
+- **Close view.** At the [drawing threshold](procedural-generation.md#zoom-across-scales), buildings replace icons, battles resume and the brushes become available. As the camera moves closer, [terrain and sprites](#close-zoom) gain detail on a shared grid. The [atlas](../src/rendering/atlas.ts) releases extra map workers.
+- **At every threshold**, keep the camera responsive while workers prepare visible tiles. [Check both directions](performance.md#world-map-zoom) for jumps in pixel size, gaps and misaligned layers.
+
 ## Close zoom
 
-- Follow the [visible terrain level](../src/rendering/atlas.ts) for the battle grid, including during zoom-out. At inspection zoom, allow a 2× battle grid while terrain loads so troops can show detail immediately. Wait for full tile coverage to switch terrain and depth. Keep the existing buffer limits on large screens. At icon scale skip battle rendering entirely. Check the [same scene in both directions](performance.md#world-map-zoom).
+- Follow the [visible terrain level](../src/rendering/atlas.ts) for the battle grid, including during zoom-out. At inspection zoom, allow a 2× battle grid while terrain loads so troops can show detail immediately. Wait for full tile coverage to switch terrain and depth. Keep the existing buffer limits on large screens. At icon scale skip battle rendering entirely.
 
 - The [terrain workers](../src/rendering/atlas.worker.ts) request only the pages needed for each tile. Show seeded [rock assemblies](../src/rendering/rock-sprites.ts) as soon as [individual buildings](procedural-generation.md#zoom-across-scales) appear and keep their shape at closer scales. Keep [detailed trees](../src/rendering/inspection.ts) and ground textures at inspection scales.
 - Zoom sets terrain detail across the viewport. The camera center only prioritizes loading. Once the first playable tiles cover the screen, use the atlas for ground, trees and occlusion across all districts. Keep it through pans and changes of battle focus. At inspection scales, fade the detailed terrain over the opaque native atlas and keep the original world-pixel depth grid.

@@ -35,7 +35,7 @@ export function sampleTerrain(world: WorldSurface, left: number, top: number, wi
       const k = j * cols + i, x = west + i * pitch
       const z = elevation[k] = relief.elevation(x, y)
       const wet = water[k] = step <= 64 ? world.water.wetness(x, y, z) : world.water.stillWater(x, y, z)
-      if (step > 16 && wet > 0) continue
+      if (step >= 16 && wet > 0) continue
       moisture[k] = relief.moisture(x, y, z)
       temperature[k] = relief.temperature(x, y, z)
       const heat = heatMap[k] = relief.inferno(x, y)

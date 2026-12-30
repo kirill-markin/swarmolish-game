@@ -3,11 +3,12 @@
   position: fixed;
   inset: 0;
   z-index: 2;
-  background: #193d58;
+  background: #142f4b;
   font-size: clamp(20px, 2vw, 28px);
   line-height: 1;
   isolation: isolate;
 }
+#campaign.drawing { background-color: var(--terrain-color); }
 #campaign::after {
   content: '';
   position: absolute;

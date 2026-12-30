@@ -351,7 +351,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     show(site: Location, initial: View, district: View, wheels: WheelEvent[]) {
       territory(site)
       surface.hidden = tools.hidden = false
-      campaign.style.backgroundColor = grassColor(site.biome)
+      campaign.style.setProperty('--terrain-color', grassColor(site.biome))
       field.append(ground, actors)
       surface.append(document.querySelector('#game')!)
       projectBattle(site, district, district)

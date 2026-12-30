@@ -511,7 +511,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       nearby.length ? districtGrove(nearby) : crop, undefined).filter(t =>
         t.x >= left - margin - t.width * .9 && t.x <= left + size + margin + t.width / 2 && t.y >= top - margin - t.height * .31
         && t.y - t.top <= top + size + margin) : []
-    const ridges = step <= fineTerrainStep ? nearbyRidges(world.ridges, x, y, size / 2 + margin) : []
+    const ridges = step <= districtStep ? nearbyRidges(world.ridges, x, y, size / 2 + margin) : []
     const needs = new Set<string>()
     if (ridges.length) needs.add('ridges')
     if (step < 1) {

@@ -1735,7 +1735,7 @@ test('inspection tiles add detail without moving the world grid or occluders', (
   }
 })
 
-test('half-resolution, native and inspection tiles request local art and match pixels and depth across seams', async () => {
+test('tiles from drawing scale through inspection request local art and match pixels and depth across seams', async () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
   try {
@@ -1759,8 +1759,8 @@ test('half-resolution, native and inspection tiles request local art and match p
       }
       return { ...job.draw(pages), needs: job.needs }
     }
-    assert.equal(current.prepareTile(ridge.x, ridge.y * projection, 256, 2 ** atlasTileLevel(.447)).needs.size, 0)
-    for (const zoom of [.448, .71, 2.1, 5]) {
+    assert.equal(current.prepareTile(ridge.x, ridge.y * projection, 256, 2 ** atlasTileLevel(.223)).needs.size, 0)
+    for (const zoom of [.224, .448, .71, 2.1, 5]) {
       const step = 2 ** atlasTileLevel(zoom)
       const scale = 1 / step, size = 256 * step
       // Compare shifted crops across open water, surf, ash fissures and a lava bank.

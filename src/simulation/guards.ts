@@ -18,6 +18,7 @@ import { allyNotice, combatRole, front, quickWindup, role, screens } from './tac
 export { reserveTicks } from '../content/battle-rules.ts'
 
 const recruitsPerSite = 6
+const responseRadius = 480
 const postAngles = [0, ...Array.from({ length: 12 }, (_, i) => (i + 1) * Math.PI / 24).flatMap(a => [a, -a])]
 
 type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot) => boolean
@@ -48,6 +49,10 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   clearOfEnemies: ClearOfEnemies, releaseTarget: (target: number) => void) {
   const guards = level.guards.map(home => guardState(home, 0))
   const { settlement } = level.unitSpecs
+  // Keep the normal post allowance for detours around obstacles at the edge of the fight.
+  const mobilized = settlement.map(spec => canAttack(spec.powers) ? {
+    ...spec, behavior: { ...spec.behavior, aggro: responseRadius, leash: responseRadius + spec.behavior.leash },
+  } : spec)
   const posts = level.guards.findLastIndex(home => home.template === undefined) + 1
   let active = guards.flatMap((g, i) => g.hp ? [i] : [])
   let targets = [...level.sites.keys(), ...active.map(i => level.sites.length + i)]
@@ -264,7 +269,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   return {
-    guards, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, gatePosts, blockedExit, recruitPosts,
+    guards, mobilized, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, gatePosts, blockedExit, recruitPosts,
     restUntil, marchFacing, maxRecoveryBonus,
     recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
@@ -370,6 +375,7 @@ export function advanceGuards(
   function nearestEnemy(
     k: number, power: Power, accept?: (offset: number, gap: number, visible: boolean) => boolean, candidates?: readonly number[],
   ): number {
+    if (!attackers) return noTarget
     const g = guards[k], home = level.guards[k], { behavior, body, movement } = specs[k]
     const legacy = !('id' in home.creature)
     const kind = combatRole(specs[k])
@@ -431,6 +437,7 @@ export function advanceGuards(
     const search = searchPowers(cycle, k + tick - 1, current, frame)
     let enemies: readonly number[] | undefined
     const nearbyEnemies = () => {
+      if (!attackers) return []
       if (enemies) return enemies
       let range = behavior.aggro
       const extra = body.radius + Math.hypot(g.x - home.x, g.y - home.y)

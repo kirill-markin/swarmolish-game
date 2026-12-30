@@ -944,6 +944,20 @@ test('a guard raises the alarm when the edge of a Squire enters its watch radius
   assert.equal(battle.wartime, true)
 })
 
+test('a melee guard leaves its post to fight an attacker damaging a distant hut', () => {
+  const level = hutBattle()
+  const hut = { ...level.buildings[0], garrison: undefined }
+  const guard = { creature: settlementUnit('humans', unit.infantry), x: 300, y: 0 }
+  const battle = createHorde({ ...level, terrain: undefined, buildings: [hut], guards: [guard] }, 1)
+  assert.ok(battle.spawn({ x: 50, y: 0 }))
+  assert.equal(battle.wartime, true)
+  for (let i = 0; i < 150; i++) battle.advance()
+  const frame = battle.snapshot()
+  assert.ok(frame.hp[0] < hut.maxHp)
+  assert.ok(frame.guards[0].x < 100)
+  assert.equal(frame.wounded?.length, 1)
+})
+
 test('a distant approach triggers the alarm only on reaching the local defense range', () => {
   const level = hutBattle()
   const battle = createHorde({ ...level, terrain: undefined, roaming: true }, 1)

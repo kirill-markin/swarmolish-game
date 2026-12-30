@@ -8,6 +8,7 @@ import { propRadius } from '../src/generation/neighborhood.ts'
 import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
 import { grain } from '../src/rendering/contour.ts'
 import { terrainShadows } from '../src/rendering/grove-shadows.ts'
+import { treeShadows } from '../src/rendering/world-understory.ts'
 import { nearbyRidges, rockFaces } from '../src/rendering/rock-sprites.ts'
 import { paintMountains } from '../src/rendering/world-ridges.ts'
 import { brushes, pixels } from '../src/rendering/pixels.ts'
@@ -65,7 +66,7 @@ test('a square on the ground projects to a 2:1 diamond across detail levels and 
   }
 })
 
-test('tree roots and volcanic footholds stay rounded inside their atlas cells', () => {
+test('tree roots and volcanic footholds stay rounded and touch their darkest shadows', () => {
   const ctx = new Canvas(canopyWidth, landscapeHeight).getContext('2d')
   paintLandmarks(brushes(ctx), 0)
   for (const row of [0, treeTile.height, pineRow, basaltRow, ridgeHeight]) {
@@ -81,6 +82,17 @@ test('tree roots and volcanic footholds stay rounded inside their atlas cells', 
       assert.equal(span(0), 0)
       const bottom = span(top + 1) ? top + 1 : top
       assert.ok(span(bottom) > 0 && span(bottom) < Math.max(span(bottom - 1), span(bottom - 2)))
+      const runs = treeShadows[row + ',' + x]
+      let touchesCenter = false
+      for (let k = 0; k < runs.length; k += 4) {
+        if (runs[k + 3] !== 2) continue
+        for (let dx = runs[k + 1]; dx < runs[k + 2]; dx++) {
+          const above = (top + runs[k] - 1) * width + width / 2 + dx
+          assert.ok(data[4 * above + 3], 'detached shadow at ' + [row, x, dx])
+          if (dx === 0) touchesCenter = true
+        }
+      }
+      assert.ok(touchesCenter)
     }
   }
 })

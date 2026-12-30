@@ -43,7 +43,7 @@ export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, lef
     let shadows = projections.get(sheet)
     if (!shadows) projections.set(sheet, shadows = new Map())
     let runs = shadows.get(origin)
-    if (!runs) shadows.set(origin, runs = groveShadow(sheet, origin, w, h, anchor))
+    if (!runs) shadows.set(origin, runs = groveShadow(sheet, origin, w, h, anchor, scale, tree.inferno ? 'rock' : 'trunk'))
     shade.stamp(x, y, runs, 1)
     return { tree, source, pixels, stride, origin, x, y, w, h, anchor }
   })

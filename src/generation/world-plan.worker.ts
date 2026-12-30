@@ -1,5 +1,4 @@
 import type { WorldLayout } from './campaign-base.ts'
-import { regionalEdge } from './settlement-plan.ts'
 import type { Point } from '../world.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
 import { approachGround, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
@@ -8,8 +7,8 @@ self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: nu
   const plan = planWorld(seed, layout, preserved)
   const atlas = atlasPlan(plan)
   const world = materializeWorld(plan)
-  const cuts = plan.sites.filter(site => site.id).map(site => ({ origin: site, edge: regionalEdge(world, site) }))
-  self.postMessage({ sites: atlas.sites, roads: atlas.roads, capital: plan.capital, crossings: plan.crossings, cuts })
+  const roads = plan.roads.map(({ a, b }) => ({ a, b }))
+  self.postMessage({ sites: plan.sites, roads, capital: plan.capital, crossings: plan.crossings })
   let recorded: RecordedDistrict | undefined
   let openGround: ReturnType<typeof openCountryGround> | undefined
   const sites = new Map(plan.sites.map(site => [site.id, site]))

@@ -5,7 +5,8 @@ import { LoadError } from '../lazy.ts'
 import { preferences } from '../preferences.ts'
 
 import {
-  atlasTileLevel, atlasTileSize, coversScreen, districtStep, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
+  atlasStep, atlasTileLevel, atlasTileSize, coversScreen, districtStep, intermediateSteps, overviewStep,
+  tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
 } from './atlas-tiles.ts'
 import type { View } from '../world.ts'
 import { approachDepth, terrainDepth } from './atlas-depth.ts'
@@ -32,13 +33,20 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   const artBySite = new Map<number, DistrictArt>()
   const districts = new Map<number, DistrictArt>()
   const scales = new Map<number, HTMLDivElement>()
-  for (let size = atlasTileSize / 4; size <= atlasTileSize / minAtlasZoom; size *= 2) {
+  function addScale(step: number) {
+    const size = atlasTileSize * step
     const scale = document.createElement('div')
     if (size === atlasTileSize) scale.className = 'native'
-    const level = Math.log2(size / atlasTileSize)
-    scale.style.zIndex = String(tileStep(size) >= overviewStep ? -level : 30 - level)
+    scale.style.zIndex = String((step >= overviewStep ? 0 : 30) - scales.size)
     scales.set(size, scale)
     layer.append(scale)
+  }
+  const lastLevel = atlasTileLevel(minAtlasZoom)
+  for (let level = -2; level <= lastLevel; level++) {
+    const step = 2 ** level
+    const detail = intermediateSteps.get(step)
+    if (detail) addScale(detail.step)
+    addScale(step)
   }
   let overviewReady = false
   let wanted: Tile[] = []
@@ -50,7 +58,9 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   let connectPainter: Kingdom['connectPainter'] | undefined
   let latest: { promise: Promise<void>, resolve: () => void, reject: (reason: Error) => void } | undefined
 
-  const capacity = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
+  const cores = navigator.hardwareConcurrency || 2
+  const battleCapacity = Math.min(3, Math.max(1, cores - 1))
+  const mapCapacity = Math.max(battleCapacity, Math.min(6, Math.floor(cores / 2)))
   let retryTimer: number | undefined
 
   function paintNext() {
@@ -58,6 +68,15 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     retryTimer = undefined
     if (paused || !latest || !connectPainter) return
     if (!workers.size && !overviewReady) workers.set(startWorker(), undefined)
+    // Let extra map painters finish their current tiles before releasing their world data.
+    const capacity = primarySize > districtTileSize ? mapCapacity : battleCapacity
+    if (workers.size > capacity) {
+      for (const [worker, tile] of [...workers].slice(capacity)) {
+        if (tile) continue
+        worker.terminate()
+        workers.delete(worker)
+      }
+    }
     const busy = new Set([...workers.values()].flatMap(tile => tile ? [tileKey(tile)] : []))
     let pending = false
     let retry: Tile | undefined
@@ -401,10 +420,9 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   }
 
   // Resolves when the requested view is painted or replaced by another view.
-  function request(view: AtlasView, width: number, height: number): Promise<void> {
-    const level = atlasTileLevel(view.zoom)
-    const primary = tileRange(view, width, height, level)
-    const backup = tileRange(view, width, height, level < 0 ? 0 : level + 2)
+  function request(view: AtlasView, width: number, height: number, step: number): Promise<void> {
+    const primary = tileRange(view, width, height, step)
+    const backup = tileRange(view, width, height, step < 1 ? 1 : Math.min(overviewStep, step * 4))
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
     if (next === key && latest) {
       if (primarySize <= districtTileSize && (depthSize !== primarySize || !scales.get(primarySize)!.classList.contains('ready'))) {
@@ -464,7 +482,12 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       paintNext()
     },
     updateScreen,
-    request,
+    request: (view: AtlasView, width: number, height: number) => request(view, width, height, atlasStep(view.zoom)),
+    preview(view: AtlasView, width: number, height: number) {
+      // Small movements within the same band must not replace sharp tiles with a preview.
+      const step = atlasStep(view.zoom)
+      return request(view, width, height, primarySize === step * atlasTileSize ? step : 2 ** atlasTileLevel(view.zoom))
+    },
     districts,
     get depth() { return depth },
     get terrainReady() { return terrainReady },

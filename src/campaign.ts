@@ -189,7 +189,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let sampled: typeof tiles.depth | undefined
   let columns: ReturnType<typeof tiles.approachDepth> = []
   function atlasTerrain() {
-    return tiles.density > 1 || (tiles.nativeReady && !!getLevel().terrain?.world?.ridges.length)
+    return tiles.density > 1 || (tiles.ridgesReady && !!getLevel().terrain?.world?.ridges.length)
   }
   function projectBattle(site: Location, frame: View, district: Pick<View, 'cx' | 'cy'>) {
     if (!active) live.add(site.id)

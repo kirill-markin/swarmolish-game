@@ -173,6 +173,7 @@ const mapScreen = lazy('map controls', async () => {
   const { bindCampaign } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause)
   map.setControls(controls)
+  guideHome()
   refreshDebug = setupDebug(map)
   return map
 })
@@ -314,6 +315,10 @@ const earlyWheels: WheelEvent[] = []
 
 let transition: { elapsed: number, last: number } | undefined
 
+function guideHome() {
+  map?.home.toggleAttribute('data-guide', !transition && controls.step === 'home')
+}
+
 function finishStep(key: Lesson) {
   pending = { ...pending, [key]: false }
   refreshDebug?.()
@@ -327,6 +332,7 @@ function finishStep(key: Lesson) {
   transition = { elapsed: 0, last: 0 }
   hotbar.guide(undefined)
   upgrades.removeAttribute('data-guide')
+  guideHome()
 }
 
 function advanceLesson(time: number) {
@@ -358,6 +364,7 @@ function updateOnboarding() {
   upgrades.disabled = !controls.upgrade
   if (upgrades.disabled && training.open) training.close()
   map?.setControls(controls)
+  guideHome()
   hotbar.allowTools({ switch: controls.switch, erase: !pending.erase || eraserReady })
   if (level) showObjectives()
   startRaid()

@@ -2,11 +2,11 @@ import type { Point } from './world.ts'
 import type { CampaignProgress } from './campaign-codec.ts'
 import { openingMilestones, type Rewards } from './progression.ts'
 
-export const lessons = ['draw', 'erase', 'capture', 'upgrade', 'switch', 'pan', 'zoom'] as const
+export const lessons = ['draw', 'erase', 'capture', 'upgrade', 'switch', 'pan', 'zoom', 'home'] as const
 export type Lesson = typeof lessons[number]
 export type Onboardings = Readonly<Record<Lesson, boolean>>
 export const skippedOnboardings: Onboardings = {
-  draw: false, erase: false, capture: false, upgrade: false, switch: false, pan: false, zoom: false,
+  draw: false, erase: false, capture: false, upgrade: false, switch: false, pan: false, zoom: false, home: false,
 }
 
 export function restoreOnboardings(progress: CampaignProgress): Onboardings {
@@ -14,6 +14,7 @@ export function restoreOnboardings(progress: CampaignProgress): Onboardings {
     erase: true,
     capture: !progress.owned.length,
     zoom: true,
+    home: progress.onboardings?.zoom ?? true,
     pan: true,
     upgrade: progress.openingMilestone === openingMilestones.factionChoice,
     switch: true,

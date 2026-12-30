@@ -1,10 +1,10 @@
-import { propHeight, propWidth, propX, visibleProps } from './prop-layout.ts'
+import { propHeight, propWidth, visibleProps } from './prop-layout.ts'
 import type { DepthStrip } from './atlas-depth.ts'
 import { battleDensity, prepareZoom } from './atlas-tiles.ts'
-import { closeArt, closeBatch } from './close-art.ts'
+import { closeArt, closeBatch, structurePage } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
-import { wallSlope, wallTile } from './rampart.ts'
+import { wallSlope } from './rampart.ts'
 import type { createDefenses } from './defenses.ts'
 import type { BattleBar, DamageGroup } from './combat-labels.ts'
 import { biomeFor } from '../content/biomes.ts'
@@ -38,7 +38,7 @@ import { groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import type { UnitSheet } from './sheets.ts'
-import { closeScale, fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt, type UnitFrame } from './unit-sheet.ts'
+import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, shadowTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
@@ -73,8 +73,7 @@ uniform vec2 unitSize[2];
 uniform float landscapeOpacity;
 out vec2 uv;
 out vec2 local;
-flat out vec2 extent;
-flat out float material;
+flat out float foliage;
 flat out vec2 selection;
 flat out vec4 region;
 flat out vec4 crop;
@@ -97,13 +96,12 @@ void main(){
   silhouette = float(pose == ${shadowTransform});
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   float page = floor(source.x / ${unitPageWidth}.);
-  unitPage = page - 1.;
-  vec2 origin = vec2(source.x - page * ${unitPageWidth}., abs(source.y));
-  extent = size;
+  bool structure = page >= ${structurePage}.;
+  unitPage = structure ? -1. : page - 1.;
+  vec2 origin = mod(abs(source), ${unitPageWidth}.);
   local = corner * size;
-  vec2 pitch = 1. / (page == 0. ? sheet : unitSize[int(page) - 1]);
-  bool prop = page == 0. && source.x >= ${propX}. && source.y == ${damageY}.;
-  uv = (origin + (label ? corner * depthAndTeam : local * (prop ? ${closeScale}. : 1.))) * pitch;
+  vec2 pitch = 1. / (unitPage < 0. ? sheet : unitSize[int(unitPage)]);
+  uv = (origin + (label ? corner * depthAndTeam : local)) * pitch;
   selection = vec2(0.);
   region = vec4(0.);
   crop = vec4(0.);
@@ -113,10 +111,14 @@ void main(){
       vec2 at = source - r.xy;
       if (weights[i].x > 0. && all(greaterThanEqual(at,vec2(0.))) && all(lessThan(at,r.zw))) {
         selection = vec2(float(i),weights[i].x);
-        // Shadow strips follow the bodies and have a different row height.
-        int row = int(round(at.y / size.y));
-        if (row >= ${unitFrames}) row = ${2 * unitFrames} - int(round((r.w - at.y) / size.y));
-        int index = (row * ${unitViews} + int(round(at.x / size.x))) * 2;
+        int index = int(at.y / ${unitPageWidth}.);
+        if (!structure) {
+          // Shadow strips follow the bodies and have a different row height.
+          int row = int(round(at.y / size.y));
+          if (row >= ${unitFrames}) row = ${2 * unitFrames} - int(round((r.w - at.y) / size.y));
+          index = row * ${unitViews} + int(round(at.x / size.x));
+        }
+        index *= 2;
         region = texelFetch(detailFrames, ivec2(index, int(weights[i].y)), 0);
         crop = texelFetch(detailFrames, ivec2(index + 1, int(weights[i].y)), 0);
         break;
@@ -126,7 +128,7 @@ void main(){
   vec2 offset = corner * size;
   vec2 pixel = position + vec2(offset.x * transform.x + offset.y * transform.z, offset.y * transform.y);
   bool landscape = page == 0. && source.y >= ${landscapeY}. && source.y < ${landscapeY + landscapeHeight}.;
-  material = page > 0. ? 1. : landscape ? 3. : (size.x == ${siteFrameWidth}. && size.y == ${siteHeight}. || size.x == 72. && size.y == 76. || size.x == ${wallTile}. && size.y == ${wallTile}.) ? 2. : 0.;
+  foliage = float(landscape);
   opacity *= landscape ? landscapeOpacity : 1.;
   float slope = 2. * (depthAndTeam.y - round(depthAndTeam.y));
   float row = (depthAndTeam.x + slope * (local.x - size.x * .5) + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
@@ -154,7 +156,7 @@ void main(){
     color = vec4(0.);
     return;
   }
-  color = unitPage < 0. ? sampleArt(sprites) : closeColor();
+  color = closeColor();
   if (color.a == 0.) discard;
   if (silhouette > 0.) {
     color = vec4(vec3(41., 34., 60.) / 255., 1.) * (color.a * opacity);
@@ -304,16 +306,10 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   let requested = false
   let inspecting = false
   let density = 1, scale = 1
-  let left = 0, top = 0, right = 0, bottom = 0
   function magnify(view: View, screen: View | undefined, target: number) {
     scale = screen ? innerWidth / screen.w : 1
     inspecting = scale > prepareZoom || target > 1
-    if (screen && inspecting) {
-      left = view.cx - screen.cx
-      top = view.cy - screen.cy
-      right = left + screen.w
-      bottom = top + screen.h
-    }
+    if (screen && inspecting) close?.begin(view, screen)
     if (inspecting && !requested) {
       requested = true
       void import('./close-units.ts').then(module => {
@@ -332,10 +328,6 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const bars: BattleBar[] = [], labels: number[] = [], hits: DamageGroup[] = []
   return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, bars, labels, hits, compose: composeFrame(),
     magnify, get close() { return close }, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
-    inspectPose(race: Race, art: FieldArt, time: number, x: number, y: number, body: UnitFrame) {
-      if (close && x + body.width - body.left > left && x - body.left < right &&
-        y + body.height - body.feet > top && y - body.feet < bottom) close.visible(race, art, time)
-    },
     unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
@@ -546,7 +538,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawing().drawLabels(bars, hits, zoom, shared.density, reducedMotion.matches, labels)
     }
     fieldFrame = shared.compose(shared.layers, labels)
-    shared.close?.prepare(time, shared.density, unitTextures)
+    shared.close?.prepare(time, shared.density, unitTextures, shared.inspecting ? fieldFrame : undefined)
     paint(fieldFrame)
   }
 
@@ -561,7 +553,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
 
   function stage(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, page: ImageBitmap,
     id: number | undefined, idleSince?: number, outer?: DepthStrip[], country?: OpenCountry) {
-    const { density, inspecting } = shared
+    const { density } = shared
+    const close = shared.inspecting ? shared.close : undefined
     const snap = (value: number) => Math.round(value * density) / density
     const { data, count, hp, guards, deaths, erasures } = now
     const victory = isVictory(now)
@@ -689,7 +682,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     function drawBody(art: FieldArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction | typeof untinted, pose: number, target: number | undefined) {
       if (elevation > 0 && pose === 0 && frame >= 8) frame = 0
       const tile = unitFrame(art, d, frame)
-      if (inspecting) shared.inspectPose(race, art, time, x, y - elevation, tile)
+      close?.visible(race, art, time, x, y - elevation, tile)
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
       const left = snap(x - tile.left * width - tile.feet * shear)
@@ -1038,7 +1031,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     if (numbers && idleSince === undefined && now.damage.length) shared.hits.push({ view, damage: now.damage, time: now.tick + alpha })
 
-    shared.layers.push({ id, sheet: page, mountains: map?.mountains, guards, instances, shadowStart, terrainStart: scenery,
+    shared.layers.push({ id, race: battlefield.race, sheet: page, mountains: map?.mountains, guards, instances, shadowStart, terrainStart: scenery,
       sceneryStart, siteStart, overlayStart, end: used, siteTargets, staged, countryStart, feet: feetBuffer, targets: actorTargets, count: queued })
   }
 

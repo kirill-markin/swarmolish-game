@@ -1,3 +1,4 @@
+import { closeScale } from './unit-sheet.ts'
 import type { MaterialRecipe as Material } from '../content/materials.ts'
 import { bombard } from '../content/bombard.ts'
 import { projection } from '../world.ts'
@@ -31,7 +32,7 @@ export function paintBombard(brush: Brush, u: number, v: number, damageX: number
   const { ctx } = brush
   const stone = material === 'wood' ? ['#936041', '#c68b51', '#ad7047']
     : material === 'stone' ? ['#757e95', '#bec6d0', '#4b536b'] : ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
-  ctx.drawImage(tower, u, v)
+  ctx.drawImage(tower, u, v, 144, 152)
   const damaged = paintDamage(ctx, tower, u + damageX, v, [
     copy => {
       crack(copy, 58, 83, 1)
@@ -45,8 +46,9 @@ export function paintBombard(brush: Brush, u: number, v: number, damageX: number
     copy => {
       breach(copy, 98, 74, [-6, -7, -8, -9, -11, -9, -7, -6])
       // Sink the original barrel and its mount together into the broken wall.
-      const mount = copy.ctx.getImageData(0, 0, tower.width, 93)
-      copy.ctx.putImageData(mount, 0, 10)
+      const mount = copy.ctx.getImageData(0, 0, tower.width, 93 * closeScale)
+      copy.ctx.clearRect(0, 0, 144, 93)
+      copy.ctx.putImageData(mount, 0, 10 * closeScale)
       chip(copy, 91, 102)
       crack(copy, 69, 96, 1)
     },

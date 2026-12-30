@@ -8,6 +8,7 @@ import { faction, guard, infantry, troop } from '../src/content/creatures.ts'
 import { outposts, type Outpost } from '../src/content/buildings.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
+import { closeBatch } from '../src/rendering/close-art.ts'
 import * as battleUi from '../src/later-battle-ui.ts'
 import { createScene } from '../src/rendering/scene.ts'
 import { loadSheet, loadUnits } from '../src/rendering/sheets.ts'
@@ -102,7 +103,9 @@ check('gatepost', 59, 79, friendly, 'infantry', 6)
 check('open gate', 36, 79, null, 'infantry', 6)
 check('keep', 0, -50, friendly, 'archer', 6)
 check('tower', 180, -30, friendly, 'infantry', 6)
-check('tower shadow', 205, 5, null, 'infantry', 6)
+// Still behind the tower's depth plane, inside the shadow but outside its wider base.
+shadow('tower edge', empty, 215, 7, -6)
+check('tower shadow', 215, 7, null, 'infantry', 6)
 check('guard', -36, 78, enemy, 'guard', 12)
 check('melee impact', 72, -101, friendly, 'impact', 13)
 check('arrow in flight', -72, -101, friendly, 'arrow', 13)
@@ -400,37 +403,49 @@ for (const index of cityWall.gates) {
   if (pick()) failures.push('Rubble picked at ' + index)
 }
 
-// More than one batch of distinct close sheets must stay detailed together.
-await show({ ...level, fort: undefined, buildings: [], towers: [], guards: [] })
+// A close-up keep and more than a batch of recruits must keep their own pages.
+const citadel = { ...keep, y: -64 }
+await show({ ...level, fort: undefined, buildings: [citadel], towers: [], guards: [] })
 const recruits = unitCatalogs.humans.order.slice(0, 10).map(({ slot }, i) =>
-  [-100 + 50 * (i % 5), i < 5 ? -25 : 60, 0, 0, -1, slot])
-const screen = { cx: 125, cy: 80, w: 250, h: 160 }
+  [-100 + 50 * (i % 5), i < 5 ? 46 : 130, 0, 0, -1, slot])
+const keepPosition = [citadel.x, citadel.y]
+const subjects = [...recruits, keepPosition]
+const screen = { cx: 125, cy: 140, w: 250, h: 256 }
 function inspectRecruits(rows: number[][], time: number) {
   const snapshot = { ...empty, count: rows.length, data: new Float32Array(rows.flat()) }
   scene.draw(view, snapshot, snapshot, 1, time, { screen, density: 4 })
 }
-function sampleRecruit([x, y]: number[]) {
+function sampleClose([x, y]: number[]) {
   const pixels = new Uint8Array(64 * 64 * 4)
   gl.readPixels(4 * (view.cx + x - 8), 4 * (view.h - view.cy - Math.round(y * projection) + 2),
     64, 64, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
   return pixels
 }
 inspectRecruits(recruits, performance.now())
-const native = recruits.map(sampleRecruit)
+const native = subjects.map(sampleClose)
 const deadline = performance.now() + 10000
-let pending = recruits.map((_, i) => i)
+let pending = subjects.map((_, i) => i)
 while (pending.length && performance.now() < deadline) {
   await new Promise(requestAnimationFrame)
   inspectRecruits(recruits, performance.now())
-  pending = pending.filter(i => !sampleRecruit(recruits[i]).some((v, j) => v !== native[i][j]))
+  pending = pending.filter(i => !sampleClose(subjects[i]).some((v, j) => v !== native[i][j]))
 }
-if (pending.length) failures.push('Missing close poses for recruits ' + pending.join(', '))
+if (pending.length) failures.push('Missing close sprites for ' + pending.map(i => i === recruits.length ? 'keep' : 'recruit ' + i).join(', '))
 const settled = performance.now() + 200
 inspectRecruits(recruits, settled)
-const together = recruits.map(sampleRecruit)
-for (const [i, recruit] of recruits.entries()) {
-  inspectRecruits([recruit], settled + i + 1)
-  if (sampleRecruit(recruit).some((v, j) => v !== together[i][j])) failures.push('Wrong close sheet for recruit ' + i)
+const together = subjects.map(sampleClose)
+// Compare the overflowing scene against two views that each fit a single batch.
+const perBatch = closeBatch - 1
+for (const start of [0, recruits.length - perBatch]) {
+  const subset = recruits.slice(start, start + perBatch)
+  inspectRecruits(subset, settled + start + 1)
+  for (const subject of [...subset, keepPosition]) {
+    const i = subjects.indexOf(subject)
+    if (sampleClose(subject).some((v, j) => v !== together[i][j])) failures.push('Wrong close sheet for sprite ' + i)
+  }
+}
+if (inspectLayers(view.cx, view.cy + Math.round(citadel.y * projection) - 18, scene)?.subject.kind !== 'site') {
+  failures.push('Could not pick the keep after the close sheet arrived')
 }
 
 const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill(ground.grass)

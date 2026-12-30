@@ -1,5 +1,5 @@
 import type { PropBlock } from '../generation/neighborhood.ts'
-import { propFrame, propHeight, propWidth, sceneryScale } from './prop-layout.ts'
+import { propFrame, propHeight, propWidth } from './prop-layout.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
 import { wallSlope } from './rampart.ts'
 import { createDefenses } from './defenses.ts'
@@ -174,8 +174,7 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Prev
         ctx.save()
         ctx.clip(clip, 'evenodd')
       }
-      const scale = sceneryScale(u, v)
-      ctx.drawImage(sheet, u, v, w * scale, h * scale, px, py, w, h)
+      ctx.drawImage(sheet, u, v, w, h, px, py, w, h)
       if (clip) ctx.restore()
     }
   }

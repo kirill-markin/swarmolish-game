@@ -20,13 +20,24 @@ Use the Imp, Peasant and ordinary Archers as the reference for pixel size. A fig
 
 For each world object, find its largest drawing in each supported atlas or terrain pass, including pose adjustments. Aim for at least one original pixel per output pixel on both axes at the most detailed pass. Camera magnification shared by the whole scene is already accounted for when choosing that pass. Keep the highest quality originals and derive each smaller version directly from them.
 
-The [sprite build](../scripts/sprites.ts) checks [unit scaling](unit-art.md#sizing-a-pose) and requires [site and wall cells](../scripts/art.ts) to match their rendered frames exactly. Apply the same rule to new bitmap props. Draw procedural terrain and details on the grid of the pass that uses them. Compare contours, facial features and material highlights beside a small unit at battle and closest zoom. Dimensions alone cannot catch coarse pixels baked into a large file. UI portraits and icons have their own sizes.
+The [sprite build](../scripts/sprites.ts) checks [unit scaling](unit-art.md#sizing-a-pose) and requires [building, wall and prop sheets](../scripts/art.ts) to match their 4× frames exactly. Draw procedural terrain and details on the grid of the pass that uses them. Compare contours, facial features and material highlights beside a small unit at battle and closest zoom. Dimensions alone cannot catch coarse pixels baked into a large file. UI portraits and icons have their own sizes.
 
 ## Make the settlement feel inhabited
 
 Give each model a distinctive outline, one readable trade sign and a few props that belong there. Hang signs from visible brackets, set sacks by the mill door and place a target beside the barracks. Carry the same idea into the other faction with its own architecture, such as a cauldron over embers or a shrine fed by souls.
 
 Guide the eye from gate lamps and signs to wells and market stalls. Leave room for carts, fences and yard tools beside the houses. Keep these details clear of junctions, fields, doorways and guard routes.
+
+Keep transparent 4× originals for each faction in [art/architecture](../art/architecture/). Measure anchors in world pixels from the top left of each frame.
+
+| Sheet | Frame at 4× | Order and alignment |
+|---|---:|---|
+| Sites | 576 × 608 | Keep followed by [authored sites](../src/content/building-art.ts), one column per [material](../src/content/materials.ts). Ground point (72, 115). |
+| Civilian | 288 × 304 | One row in civilian site order. Ground point (36, 59). |
+| Props | 128 × 144 | One row in [street prop order](../src/rendering/prop-layout.ts). Ground point (16, 28). |
+| Walls | 256 × 256 | Four rows of eight per material in [defense frame order](../scripts/defense-art.ts). Keep both slopes, courtyard faces and door panels aligned. |
+
+Leave the Human mill hub at (54, 72) for the rotating sails. Align [smoke offsets](../src/rendering/outposts.ts) with the chimney tops across materials. Check each opening with its gate shut, open and breached. Inspect damage, debris and shadows on grass and ash.
 
 Give [residents](../scripts/resident-art.ts) baskets and a distinct silhouette, with a linen cap for Humans and horns for Demons. Show the difference between sorting goods, walking, running and swinging a repair mallet. A quick step to let a guard pass can happen at peace.
 
@@ -46,4 +57,4 @@ Use the portraits as character references. Check the silhouette against the [ori
 
 Follow the [unit art workflow](unit-art.md) for reference selection, generation, cleanup and animation. Use the same drawings for the battlefield and handbook. Keep the same foot anchor, framing and pose timing at every resolution. Check the nearest zoom for clipped wing tips, blades, hooves and shadows. Add detail within the existing color ramps and silhouettes.
 
-The [source sheets](../art/) supply buildings, walls and symbolic faces to the [build-time atlas](../scripts/art.ts). Site rows follow the keep and [site recipes](../src/content/building-art.ts). Columns follow [material order](../src/content/materials.ts). Face columns and unit pose rows follow the [art lookup](../src/rendering/portrait-size.ts). Keep the handbook figures separate from starter sheets. Check both races on grass and ash at battle scale, then inspect damage, collapse, shadows and the world map at close zoom.
+Face columns and unit pose rows follow the [art lookup](../src/rendering/portrait-size.ts). Keep handbook figures separate from starter sheets.

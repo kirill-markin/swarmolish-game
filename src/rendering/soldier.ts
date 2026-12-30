@@ -1,21 +1,19 @@
-import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
+import type { MaterialRecipe } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { powerImpactTicks } from '../world.ts'
-import { paintProps } from './prop-art.ts'
 import { paintNumbers, unitBar } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
-import { paintRamparts } from './rampart.ts'
-import { paintBombard, paintBombardEffects } from './bombard.ts'
+import { paintBombardEffects } from './bombard.ts'
 import { archerY, paintArchers, paintArrows } from './archer.ts'
 import { paintVanish } from './vanish.ts'
 import { paintAbilities } from './abilities.ts'
 import { paintEffects } from './effects.ts'
 import { landscapeHeight, paintLandmarks } from './landscape.ts'
 import { pixels } from './pixels.ts'
-import { collapse, collapseFrames, paintKeep } from './keep.ts'
-import { paintOutposts, type SitePainter } from './outposts.ts'
+import { collapseFrames } from './keep.ts'
+import { paintOutpostEffects } from './outposts.ts'
 import { paintDamageEffects } from './damage.ts'
-import { abilityY, atlasWidth, damageY, landscapeY, siteDamageX, siteFrames } from './sheet.ts'
+import { abilityY, atlasWidth, damageY, landscapeY } from './sheet.ts'
 import { castleY, directions, tile, troopFrames } from './troop.ts'
 
 export { directions }
@@ -48,7 +46,7 @@ export function siteMeter(radius: number): typeof bar {
 export const impact = { u: 144, v: castleY, size: 16, frames: powerImpactTicks.single }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
-export function atlas(race: Race, site: SitePainter, walls: (brush: ReturnType<typeof pixels>) => void): OffscreenCanvas {
+export function atlas(race: Race): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
   const { ctx, canvas, box, line, oval } = brush
   paintEffects(brush, race)
@@ -56,23 +54,11 @@ export function atlas(race: Race, site: SitePainter, walls: (brush: ReturnType<t
   paintArchers(brush, directions, 0, archerY, tile, tile, 23)
   paintAbilities(brush, abilityY)
   paintLandmarks(brush, landscapeY)
-  for (const material of materialRecipes) {
-    paintRamparts(brush, race, material)
-    const tower = siteFrames('bombard', material)
-    paintBombard(brush, tower.u, tower.v, siteDamageX, site('bombard', material), material)
-    const keep = keepFrames(material)
-    const damaged = paintKeep(ctx, keep.u, keep.v, keep.damage, site('keep', material))
-    for (const [frame, { u, v }] of keep.collapse.entries()) {
-      ctx.drawImage(collapse(damaged, frame, material, race), u, v)
-    }
-  }
   paintBombardEffects(brush)
   paintDamageEffects(brush, damageY)
-  paintOutposts(brush, race, site)
+  paintOutpostEffects(brush)
   paintShadows(brush)
   paintNumbers(brush)
-  walls(brush)
-  paintProps(brush, race)
 
   const { u, v, height } = unitBar
   box(u, v, 1, height, '#251c32')

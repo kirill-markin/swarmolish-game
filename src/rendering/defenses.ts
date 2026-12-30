@@ -4,7 +4,7 @@ import { materialFor } from '../content/materials.ts'
 import { fortMaterial, projection, type BuildingCondition, type Level } from '../world.ts'
 import { cityTile, gatePanel, gateShadows } from './city-art.ts'
 import { fortArt, fortPoses, fortTile, slopeShadows } from './fort-art.ts'
-import { gateHeight, gateY, rampartFrames, rubble, sideBase, wallBase, wallTile } from './rampart.ts'
+import { gateHeight, gateY, rampartFrames, rubble, sideBase, straightTile, wallBase, wallTile } from './rampart.ts'
 import { shade, type Shadow } from './shadows.ts'
 
 type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
@@ -76,14 +76,17 @@ export function createDefenses(level: Layout) {
           sprite(index, x - 32, y - 48, u, v, fortTile, fortTile, hp ? y + (corner ? 9 : 4) : undefined, hp ? slope : 0)
         }
       } else {
-        const rampart = rampartFrames(wall), door = rampartFrames(entry)
+        const door = rampartFrames(entry)
+        const center = level.buildings[fort.keep]
         for (const [i, section] of fort.walls.entries()) {
           const { vertical } = section
           const x = Math.round(cx + section.x), y = Math.round(cy + section.y * projection)
           const hp = wallLife(i)
           const stage = pose(i, hp, fort.maxHp, x, y - (vertical ? 42 : 33))
           if (hp) cast(x, y, vertical ? shade.side : shade.wall)
-          sprite(i, x - 32, y - 40, rampart.u + wallTile * stage, rampart.wall + Number(vertical) * wallTile,
+          const reverse = vertical ? section.x > center.x : section.y < center.y
+          const { u, v } = straightTile(wall, vertical, reverse, stage)
+          sprite(i, x - 32, y - 40, u, v,
             wallTile, wallTile, hp ? y + (vertical ? sideBase : wallBase) : undefined)
         }
         const i = fort.walls.length
@@ -111,9 +114,10 @@ export function createDefenses(level: Layout) {
       const stage = pose(target, hp, maxHp, x, visible ? y - (closed || section.post ? 47 : 36) : undefined)
       if (!visible) continue
       if (section.straight) {
-        const row = rampartFrames(materialFor(section.material).art)
+        const reverse = section.side === 'ne' || section.side === 'nw'
+        const { u, v } = straightTile(materialFor(section.material).art, vertical, reverse, stage)
         if (hp) cast(x, y, vertical ? shade.side : shade.wall)
-        sprite(target, x - 32, y - 40, row.u + wallTile * stage, row.wall + Number(vertical) * wallTile,
+        sprite(target, x - 32, y - 40, u, v,
           wallTile, wallTile, hp ? y + (vertical ? sideBase : wallBase) : undefined)
         continue
       }

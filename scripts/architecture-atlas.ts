@@ -1,0 +1,65 @@
+import { writeFile } from 'node:fs/promises'
+import type { Race } from '../src/content/races.ts'
+import { brushes, pixels } from '../src/rendering/pixels.ts'
+import { closeScale } from '../src/rendering/unit-sheet.ts'
+import { architecture, type ArchitectureFrame } from './architecture.ts'
+import type { artwork } from './art.ts'
+import { paintDefenseExtras } from './defense-art.ts'
+import { packCells } from './pack-close.ts'
+
+// Limit the blended colors introduced by downsampling. Even a nearly transparent
+// edge would otherwise write depth and tint troops outside the silhouette.
+function stamp(ctx: OffscreenCanvasRenderingContext2D, { u, v, canvas, translucent }: ArchitectureFrame) {
+  const width = canvas.width / closeScale, height = canvas.height / closeScale
+  ctx.drawImage(canvas, u, v, width, height)
+  const tile = ctx.getImageData(u, v, width, height)
+  const rgba = tile.data
+  for (let i = 0; i < rgba.length; i += 4) {
+    // Keep dust clouds and the cast shadow under rubble.
+    if (!translucent) rgba[i + 3] = rgba[i + 3] >= 128 ? 255 : 0
+    for (let c = i; c < i + 3; c++) rgba[c] = Math.round(rgba[c] / 16) * 16
+  }
+  ctx.putImageData(tile, u, v)
+}
+
+// Pack only one type at a time. Building a full 4× copy of the scenery sheet would take nearly 1 GB.
+function page(name: string, frames: ArchitectureFrame[], base: OffscreenCanvasRenderingContext2D) {
+  const columns = Math.ceil(Math.sqrt(frames.length))
+  const width = Math.max(...frames.map(f => f.canvas.width))
+  const height = Math.max(...frames.map(f => f.canvas.height))
+  const sheet = pixels(width * columns, height * Math.ceil(frames.length / columns))
+  const cells = frames.map((frame, i) => {
+    const { canvas } = frame
+    const x = i % columns * width, y = Math.floor(i / columns) * height
+    sheet.ctx.drawImage(canvas, x, y)
+    stamp(base, frame)
+    return { x, y, width: canvas.width, height: canvas.height }
+  })
+  const { canvas, layout } = packCells(sheet.canvas, name, cells)
+  const table = frames.flatMap(({ u, v }, i) => [u, v, ...layout.slice(i * 6, i * 6 + 6)])
+  return { canvas, table }
+}
+
+export async function buildArchitecture(race: Race, art: Awaited<ReturnType<typeof artwork>>, scenery: OffscreenCanvas,
+  output: URL, save: (name: string, canvas: OffscreenCanvas) => Promise<void>) {
+  const ctx = scenery.getContext('2d')!
+  paintDefenseExtras({ ...brushes(ctx), ctx, canvas: scenery })
+  const layout: Record<string, number[]> = {}
+  const addresses = new Set<number>()
+  ctx.save()
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  for (const { name, frames } of architecture(race, art)) {
+    if (layout[name]) throw new RangeError('Duplicate architecture page ' + name)
+    for (const { u, v } of frames) {
+      const key = v * scenery.width + u
+      if (addresses.has(key)) throw new RangeError(`Duplicate frame at ${u},${v} on ${name}`)
+      addresses.add(key)
+    }
+    const { canvas, table } = page(name, frames, ctx)
+    layout[name] = table
+    await save(race + '-' + name + '-architecture', canvas)
+  }
+  ctx.restore()
+  await writeFile(new URL(race + '-architecture.json', output), JSON.stringify(layout))
+}

@@ -42,7 +42,8 @@ function waves(x: number, y: number, depth: number, slope: number, z: number, no
 
 // Interpolate the signed shores, then shade on the destination grid. Never blend
 // across materials or move a shoreline when a different tile owns the sample.
-export function surfacePainter(source: ImageData, grid: ReturnType<typeof surfaceGrid>, noise: Grain, ocean: Ocean) {
+export function surfacePainter(source: ImageData, grid: ReturnType<typeof surfaceGrid>, noise: Grain, ocean: Ocean,
+  edgeAt: (x: number, py: number, wet: number, fire: number) => { material: number, color: number }) {
   const { kind, wet, fire, slope } = grid
   const { data, width } = source
   const delta = (at: number, material: number, g: number) => kind[at] === material ? data[at * 4 + 1] - g : 0
@@ -60,7 +61,10 @@ export function surfacePainter(source: ImageData, grid: ReturnType<typeof surfac
     const hash = mix(Math.imul(x * 4, 73856093) ^ Math.imul(y * 4, 19349663))
     const grain = (hash & 63) === 0 ? 13 : (hash & 63) === 1 ? -11 : 0
     const near = k + Number(u + jitter * .28 >= .5) + (v - jitter * .23 >= .5 ? width : 0)
-    const material = kind[near]
+    // Only cells spanning two materials need the full terrain rules at subpixel positions.
+    const mixed = kind[k] !== kind[k + 1] || kind[k] !== kind[south] || kind[k] !== kind[south + 1]
+    const edge = mixed ? edgeAt(x, y, tide, heat) : undefined
+    const material = edge?.material ?? kind[k]
     if (material === surface.water || material === surface.sand || material === surface.bank) {
       const ripple = noise(x / 3.2, y / 1.3) + jitter * .48
       const rim = tide + ripple * .61
@@ -74,8 +78,8 @@ export function surfacePainter(source: ImageData, grid: ReturnType<typeof surfac
       return shade(heat > -1.1 ? 0x883745 : rock > .31 ? 0x673847 : 0x492c3d, grain + Math.round(rock * 2) * 6)
     }
     const i = near * 4
-    const base = data[i] << 16 | data[i + 1] << 8 | data[i + 2]
-    const g = data[i + 1]
+    const base = edge?.color ?? (data[i] << 16 | data[i + 1] << 8 | data[i + 2])
+    const g = base >> 8 & 255
     const light = blend(delta(k, material, g), delta(k + 1, material, g),
       delta(south, material, g), delta(south + 1, material, g), u, v)
     let texture = jitter * 3

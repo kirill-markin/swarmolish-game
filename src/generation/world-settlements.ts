@@ -11,7 +11,7 @@ import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { cellAt, obstruction, pathWidth, tile, walkable, type DistrictMoat, type Ground, type Street, type Terrain } from '../terrain.ts'
 import { projection, pursuitRadius, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroundLot, type GroveCrop } from './world-trees.ts'
-import { gridIndex, roadSamples, segmentDepth, segmentIndex, worldStep, type Segment } from './world-grid.ts'
+import { roadSamples, segmentDepth, segmentIndex, worldStep, type Segment } from './world-grid.ts'
 import { worldCells } from './world-cells.ts'
 import { approachMargin, districtBounds } from './settlement-size.ts'
 import { districtWater } from './world-relief.ts'
@@ -253,7 +253,7 @@ export function atlasDistricts(world: GeneratedWorld, x: number, y: number, half
 export function openCountryGround(world: GeneratedWorld, recorded: RecordedDistrict | undefined) {
   const { nearby, sample } = districtsFor(world, recorded)
   return (x: number, y: number, radius: number) => {
-    if (gridIndex(x, y) < 0) return false
+    if (world.indexAt(x, y) < 0) return false
     const districts = nearby(x, y, radius, radius)
     let boundary: WorldSite | undefined
     for (const { site, moat } of districts) {
@@ -366,7 +366,7 @@ export function approachGround(world: GeneratedWorld, site: WorldSite, arena: Ba
 }
 
 export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true, recorded?: RecordedDistrict): Level {
-  if (!site.id && site.id !== recorded?.id) return firstBattle(world.seed)
+  if (!site.id && site.id !== recorded?.id) return firstBattle(world.seed, world.relief.layout)
   const home = districtsFor(world, recorded).layout(site)
   const { level, streets } = home
   const { width, height } = level
@@ -377,7 +377,7 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
   const { roads, lots, paths } = geometry
   const margin = townReach + 256
   const towns = world.sites.filter(s => Math.abs(s.x - site.x) < width / 2 + margin && Math.abs(s.y - site.y) < height / 2 + margin)
-  const water = districtWater(world.drainage, site.x, site.y, width, height)
+  const water = districtWater(world.drainage, site.x, site.y, width, height, world.relief.grid)
   const shared: WorldBattle = {
     water, towns, seed: world.seed, origin: worldCenter, environment: site.environment, roads, ridges, lots, paths,
     regional: geometry.regional, networks: geometry.districts.map(d => d.network),

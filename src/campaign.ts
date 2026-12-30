@@ -5,7 +5,8 @@ import type { GameCommand } from './simulation/worker-protocol.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
-import { worldHeight, worldWidth } from './generation/world-grid.ts'
+import type { WorldLayout } from './generation/campaign-base.ts'
+import { worldGrid } from './generation/world-grid.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
@@ -58,12 +59,13 @@ const actors = document.querySelector<HTMLCanvasElement>('#actors')!
 
 export type WorldMap = ReturnType<typeof bindCampaign>
 
-export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
+export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: 'zoom' | 'pan') => void, send: (cmd: GameCommand) => void,
   stats: KingdomStats, pause: () => void) {
   let world: Kingdom | undefined
-  const tiles = landscape(terrain, capital.seed, detail)
+  const grid = worldGrid(capital.seed, layout)
+  const tiles = landscape(terrain, capital.seed, layout, detail)
   const notice = campaign.querySelector<HTMLElement>('#upgrade-notice')!
   let attack = true
   let hideNotice = 0
@@ -77,14 +79,14 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
   }, send, name => {
     stats.summon(name)
     updateKingdom()
-  })
+  }, grid)
   const updateKingdom = bindKingdomDialog(stats, () => owned.size,
     () => strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0), pause)
   home.setAttribute('aria-keyshortcuts', 'Home')
   const frame = () => ({ left: -innerWidth / 2, right: innerWidth / 2, top: -innerHeight / 2, bottom: innerHeight / 2 })
   const bounds = {
-    left: -worldWidth / 2, right: worldWidth / 2,
-    top: -worldHeight * projection / 2, bottom: worldHeight * projection / 2,
+    left: grid.left, right: grid.right,
+    top: grid.top * projection, bottom: grid.bottom * projection,
   }
   const overview = () => fitAtlas(bounds, frame(), .03)
   const buttons = new Map<number, HTMLButtonElement>()

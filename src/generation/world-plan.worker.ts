@@ -1,10 +1,11 @@
+import type { WorldLayout } from './campaign-base.ts'
 import { regionalEdge } from './settlement-plan.ts'
 import type { Point } from '../world.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
 import { approachGround, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
 
-self.onmessage = ({ data: { seed, preserved } }: MessageEvent<{ seed: number, preserved?: number }>) => {
-  const plan = planWorld(seed, preserved)
+self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: number, layout: WorldLayout, preserved?: number }>) => {
+  const plan = planWorld(seed, layout, preserved)
   const atlas = atlasPlan(plan)
   const world = materializeWorld(plan)
   const cuts = plan.sites.filter(site => site.id).map(site => ({ origin: site, edge: regionalEdge(world, site) }))

@@ -1,3 +1,4 @@
+import type { WorldLayout } from '../generation/campaign-base.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
 import { LoadError } from '../lazy.ts'
@@ -12,12 +13,12 @@ import { loadSheet } from './sheets.ts'
 
 const cacheMargin = 48
 
-type Sketch = { bitmap: ImageBitmap, step: number }
+type Sketch = { bitmap: ImageBitmap, step: number, x: number, y: number }
 type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array }
 type TileResult = { bitmap: ImageBitmap, settlements: Settlement[], depth?: Int16Array }
 export type DistrictArt = { layout: Settlement, sheet: ImageBitmap }
 
-export function landscape(layer: Element, seed: number, onDistrict: (art: DistrictArt) => void) {
+export function landscape(layer: Element, seed: number, layout: WorldLayout, onDistrict: (art: DistrictArt) => void) {
   const workers = new Map<Worker, Tile | undefined>()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   let paused = false
@@ -90,6 +91,8 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
         canvas.className = step === 16 ? 'atlas-sketch capital' : 'atlas-sketch'
         canvas.width = bitmap.width
         canvas.height = bitmap.height
+        canvas.style.left = data.x + 'px'
+        canvas.style.top = data.y + 'px'
         canvas.style.transform = 'translate(-50%, -50%) scale(' + step + ')'
         canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(bitmap)
         if (step === overviewStep) {
@@ -109,7 +112,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
         else throw error
       }
     }
-    if (!workers.size && !overviewReady) started.postMessage(seed)
+    if (!workers.size && !overviewReady) started.postMessage({ seed, layout })
     connectPainter?.(started)
     return started
   }

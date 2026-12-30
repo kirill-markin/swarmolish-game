@@ -20,11 +20,8 @@ export type DistrictFrame = {
   end: number
   siteTargets: Int32Array
   countryStart: number
-  countryIds: number[]
   staged: Float32Array
   feet: Float32Array
-  // Direction, frame, captured movement and art index for each live body.
-  poses: Uint16Array
   targets: Int32Array
   count: number
 }

@@ -1,4 +1,3 @@
-import { microGround, nativePatch, type NativePatch } from './micro-ground.ts'
 import { closeGround } from './close-ground.ts'
 import { segmentDepth, segmentIndex, worldHeight, worldWidth } from '../generation/world-grid.ts'
 import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } from '../generation/world-network.ts'
@@ -8,7 +7,7 @@ import { firstBattle, worldVersion } from '../generation/opening-level.ts'
 import { atlasDistricts, atlasNetworks, cacheDistricts, districtGrove, type StreetNetwork, type WorldBattle } from '../generation/world-settlements.ts'
 import { projection, type Level } from '../world.ts'
 import { packDepth } from './atlas-depth.ts'
-import { atlasTileSize, districtStep, lastDepthSize, overviewStep, worldTileApron } from './atlas-tiles.ts'
+import { districtStep, overviewStep, worldTileApron } from './atlas-tiles.ts'
 import { grain, paint, tone } from './contour.ts'
 import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
@@ -86,8 +85,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
   const noise = grain(world.seed ^ 0x85e2a5)
   const details = new Map<Level, OffscreenCanvas | null>()
   return (left: number, top: number, width: number, height: number, spacing: number,
-    levels: readonly Level[], nearby?: ReturnType<typeof atlasDistricts>, routes?: readonly StreetNetwork[],
-    surface?: OffscreenCanvasRenderingContext2D) => {
+    levels: readonly Level[], nearby?: ReturnType<typeof atlasDistricts>, routes?: readonly StreetNetwork[]) => {
     const step = Math.max(1, spacing)
     const districts = levels.map(level => level.terrain!.world!)
     const { canvas, ctx } = pixels(width, height)
@@ -202,15 +200,12 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     if (cover) paintDetails(image, cover, left, top, step, world.seed, noise)
     let composite = false
     function groundLayer() {
-      if (!composite) {
-        ctx.putImageData(image, 0, 0)
-        surface?.putImageData(image, 0, 0)
-        composite = true
-      }
+      if (!composite) ctx.putImageData(image, 0, 0)
+      composite = true
       return ctx
     }
     function paintLayers(layerContext: typeof groundLayer, left: number, top: number, width: number, height: number, step: number) {
-      paintWorldBridges(layerContext, network?.bridges ?? bridges, left, top, width, height, step, surface)
+      paintWorldBridges(layerContext, network?.bridges ?? bridges, left, top, width, height, step)
       for (const level of levels) {
         const { x, y } = level.terrain!.world!.origin
         const { cx, cy } = groundCenter(level)
@@ -224,11 +219,9 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
         const layer = details.get(level)
         if (!layer) continue
         layerContext().drawImage(layer, dx / step, dy / step, layer.width / step, layer.height / step)
-        surface?.drawImage(layer, dx / step, dy / step, layer.width / step, layer.height / step)
       }
     }
     if (!refine) paintLayers(groundLayer, left, top, width, height, step)
-    const pigment = surface && (composite ? surface.getImageData(0, 0, width, height).data : image.data.slice())
     if (composite) image = ctx.getImageData(0, 0, width, height)
     const { columns, depth } = paintMountains(image, step <= 256 ? world.ridges : [], left, top, step, noise, !vegetation)
     // The distant atlas uses one symbol per stand. Individual crowns keep
@@ -247,10 +240,10 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
         return color === 'verge' ? refine.verge[k] || undefined : color
       }
       const close = closeGround(image, left, top, 1 / spacing, depth, refine.road, roadAt, paintLayers)
-      return { canvas: close, columns, sprites, depth, image }
+      return { canvas: close, columns, sprites, depth }
     }
     ctx.putImageData(image, 0, 0)
-    return { canvas, columns, sprites, depth, image, pigment }
+    return { canvas, columns, sprites, depth }
   }
 }
 
@@ -395,34 +388,8 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     return { nearby, sites, levels }
   }
 
-  // The largest micro tile spans 32 world pixels. Its center selects one native
-  // patch with enough apron for its entire image, nearby roots and overhangs.
-  const patches = new Map<string, NativePatch>()
-  let surface: OffscreenCanvasRenderingContext2D | undefined
-  function patch(x: number, y: number) {
-    const west = Math.floor(x / 64) * 64, north = Math.floor(y / 64) * 64
-    const key = west + ',' + north
-    const cached = patches.get(key)
-    if (cached) return cached
-    const left = west - worldTileApron, top = north - worldTileApron
-    const width = 64 + 2 * worldTileApron
-    const { nearby, levels } = sitesAround(west + 32, north + 32, width / 2)
-    surface ??= pixels(width, width).ctx
-    const source = paintTile(left, top, width, width, 1, levels, nearby, undefined, surface)
-    const result = nativePatch(source.image, source.depth, left, top, source.pigment)
-    if (patches.size >= 6) patches.delete(patches.keys().next().value!)
-    patches.set(key, result)
-    return result
-  }
-
   function tile(left: number, top: number, resolution: number, step: number) {
     const size = resolution * step
-    if (step < lastDepthSize / atlasTileSize) {
-      const source = patch(left + size / 2, top + size / 2)
-      const { canvas, points } = microGround(source, world.seed, left, top, resolution, step)
-      feather(canvas)
-      return { canvas, points, settlements: [], depth: undefined }
-    }
     const sample = Math.max(1, step)
     const native = size / sample
     const pad = worldTileApron * sample
@@ -445,13 +412,9 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       const { width, height, race, buildings, towers, fort, cityWall } = level
       return { id, x, y, width, height, race, buildings, towers, fort, cityWall, props: level.terrain!.world!.props }
     })
-    return { canvas, settlements, points: undefined, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
+    return { canvas, settlements, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
   }
-  function clearPatches() {
-    patches.clear()
-    surface = undefined
-  }
-  return { tile, overview, clearPatches }
+  return { tile, overview }
 }
 
 export function worldBattleGround(level: Level) {

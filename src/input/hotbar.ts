@@ -258,7 +258,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   }
 
   return {
-    show, update, cancelDrag: drag.cancel,
+    show, update,
     get bindings() { return bindings },
     allowTools(access: { switch: boolean, erase: boolean }) {
       switching = access.switch

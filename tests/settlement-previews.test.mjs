@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { Canvas, loadImage, Path2D } from '@napi-rs/canvas'
+import { enclose, originalFortProfile } from '../src/fort.ts'
+import { createHorde } from '../src/simulation/horde.ts'
+import { materialId } from '../src/content/materials.ts'
+import { terrainDepth } from '../src/rendering/atlas-depth.ts'
+import { tileKey } from '../src/rendering/atlas-tiles.ts'
+import { previewState, settlementArt, settlementSprites } from '../src/rendering/settlement-art.ts'
+import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rendering/sheet.ts'
+import { keepFrames } from '../src/rendering/soldier.ts'
+
+test('district previews keep siege damage and show only rubble after capture, with or without walls', () => {
+  const keep = { x: 0, y: 0, maxHp: 32, material: 'stone' }
+  const mill = { x: 200, y: 0, maxHp: 32, kind: 'mill', material: 'wood' }
+  const tower = siteFrames('mill', 'wood')
+  const castle = keepFrames('stone')
+  for (const fort of [undefined, enclose(keep, 0, 36, 20, originalFortProfile)]) {
+    const level = { seed: 42, version: 2, number: 2, race: 'humans', width: 720, height: 400, fort,
+      buildings: [keep], towers: [mill], guards: [] }
+    const battle = createHorde(level, 1)
+    const start = battle.snapshot()
+    assert.equal(previewState(start), undefined)
+    const preview = hp => settlementSprites(level, previewState({ ...start, hits: 1, hp }))
+    const sails = sprites => sprites.some(s => s.u === sailTiles.u && s.v === sailTiles.v)
+    const intact = settlementSprites(level, undefined)
+    assert.ok(sails(intact))
+    const damaged = preview([24, 16])
+    assert.ok(damaged.some(s => s.u === castle.u && s.v === castle.damage))
+    assert.ok(damaged.some(s => s.u === tower.u + siteDamageX + siteFrameWidth && s.v === tower.v))
+    assert.ok(sails(damaged))
+    assert.ok(!sails(preview([24, 8])))
+    const ruined = preview([24, 0])
+    assert.equal(ruined.length, damaged.length - 2)
+    assert.ok(ruined.some(s => s.u === tower.u + siteDamageX - siteFrameWidth && s.v === tower.v && s.depth === -Infinity))
+    battle.settle()
+    const captured = settlementSprites(level, 'captured')
+    assert.deepEqual(captured, settlementSprites(level, battle.snapshot()))
+    assert.ok(captured.every(s => s.depth === -Infinity))
+    const { u, v } = castle.collapse.at(-1)
+    assert.ok(captured.some(s => s.u === u && s.v === v))
+    assert.equal(captured.length, 2 + (fort ? fort.walls.length + 1 : 0))
+  }
+})
+
+test('preview gates cross a keep, street stall and coarse terrain at their projected columns', async t => {
+  const sheet = await loadImage(await readFile(new URL('../src/generated/humans.webp', import.meta.url)))
+  globalThis.OffscreenCanvas = Canvas
+  globalThis.document = { createElement: () => Object.assign(new Canvas(1, 1), { style: {} }) }
+  globalThis.Path2D = Path2D
+  t.after(() => { delete globalThis.document; delete globalThis.Path2D; delete globalThis.OffscreenCanvas })
+  const cityWall = { center: { x: 68, y: 145 }, columns: 5, rows: 5, gates: [2, 7], posts: [],
+    material: materialId.stone, maxHp: 6, gateMaxHp: 6 }
+  const level = { race: 'humans', x: 17, y: 50, cityWall, towers: [],
+    buildings: [{ x: 128, y: 94, maxHp: 32, material: 'stone' }],
+    props: [{ props: [{ kind: 'stall', x: 128, y: 196 }] }] }
+  const state = { hp: [32], cityWall: { hp: Array(20).fill(6), open: [] } }
+  function preview(layout) {
+    const art = settlementArt(layout, sheet, state)
+    art.draw(() => undefined)
+    return art
+  }
+  const together = preview(level)
+  const walls = preview({ ...level, buildings: [], props: [] })
+  const town = preview({ ...level, cityWall: undefined })
+  const pixel = ({ canvas }, x, y) => canvas.getContext('2d').getImageData(
+    x - parseInt(canvas.style.left), y - parseInt(canvas.style.top), 1, 1).data
+  for (const [x, y, front] of [[138, 98, town], [152, 98, walls], [138, 163, walls], [152, 163, town]]) {
+    assert.notDeepEqual(pixel(town, x, y), pixel(walls, x, y))
+    assert.deepEqual(pixel(together, x, y), pixel(front, x, y))
+  }
+  // Both pixels fall inside one 4×4 terrain sample, just above the keep's base.
+  const key = tileKey({ left: 0, top: 0, size: 1024 })
+  together.draw(terrainDepth(new Map([[key, { depth: new Int16Array(256 * 256).fill(113) }]]), 1024))
+  assert.equal(pixel(together, 146, 98)[3], 0)
+  assert.ok(pixel(together, 147, 98)[3])
+})

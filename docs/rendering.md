@@ -36,13 +36,6 @@
 - [Bake directional poses](../scripts/unit-atlas.ts) at 1× and 4× from the same transparent drawings for every unit. The [close packer](../scripts/pack-close.ts) trims transparent margins and shares identical crops to fit a 4096 px texture. Each WebP has a JSON table of atlas coordinates and local crop bounds in close pixels, in frame and view order, bodies first and shadows second. The vertex shader looks up the matching crop and the fragment shader keeps its margins transparent.
 - Stream [close-up sheets](../src/rendering/close-units.ts) by visible race and role, upload one strip per frame, then blend matching poses. Four types can use these sheets at once. Additional types keep their native pixel grid. Zooming out releases idle textures.
 
-### Extreme inspection
-
-- [Inspection](../src/rendering/inspection.ts) registers when the map takes over the first battle. At 12×, prepare [whole figures](unit-art.md#eye-level-inspection) for visible types nearest the zoom anchor. Keep the packed pose on screen while the larger drawing loads. Blend in the shared parts as the camera moves closer.
-- Pick front to back from the last submitted frame, including the actual upload and blend weights. While isolated, only the displayed subject is eligible. Keep the displayed direction, attack or rest frame, movement state and elevated feet for each body, including open-country troops. Draw the isolated figure directly into a screen-sized canvas above the worker tiles. Pan the terrain and figures from the same projected center, subtracting the integer world origin before scaling.
-- [Focus](../src/rendering/inspection-focus.ts) follows the nearest visible landmark by name through each stride, even when it passes behind the body. Preserve the local offset for points outside snapping range. Use the current viewport and snap radius when artwork arrives. Panning releases the lock. When motion ends, sample the center. Ground targets must clear both the tile fade and the displayed foreground.
-- On the first pan, retain the animated subject while staging frozen encounters once without the battle crop. Suspend handbook picking until the next battle paint. Query nearby cells while panning and use [terrain and building depth](../src/rendering/inspection-depth.ts) for the team tint. Zooming out leaves the camera free. Keep only the close textures needed for the first resumed frame. Release them all if the battle stays off screen.
-
 ## Pseudo-3D terrain
 
 Use *Cossacks: European Wars* as a visual reference for [hills and gorges](https://www.gamewatcher.com/cossacks-european-wars/screens) and [coastlines](https://store.steampowered.com/app/4880/Cossacks_European_Wars/). Keep Swarmolish’s pixel scale, colors and upper-left light.

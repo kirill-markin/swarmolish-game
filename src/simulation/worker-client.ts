@@ -1,8 +1,11 @@
 import { lazy } from '../lazy.ts'
-import type { GameSnapshot } from '../world.ts'
+import type { Erasure, GameSnapshot, Point } from '../world.ts'
 import type { DefenseReply, GameCommand, WorkerReply } from './worker-protocol.ts'
 
-export function bindSimulation(worker: Worker, receive: (snapshot: GameSnapshot) => void, fail: (event: ErrorEvent, failure: Error) => void) {
+export type DepartureGroup = { origin?: Point, troops: Erasure[] }
+export type SimulationFrame = GameSnapshot & { zoomOut?: DepartureGroup[] }
+
+export function bindSimulation(worker: Worker, receive: (snapshot: SimulationFrame) => void, fail: (event: ErrorEvent, failure: Error) => void) {
   let finishPreparation: ((reply: DefenseReply) => void) | undefined
   const send = (command: GameCommand) => worker.postMessage(command, command.type === 'summon' ? [command.reply] : [])
   const prepareDefenses = lazy('battle defenses', () => new Promise<void>((resolve, reject) => {

@@ -1,13 +1,13 @@
 import type { PropBlock } from '../generation/neighborhood.ts'
 import { propFrame, propHeight, propWidth } from './prop-layout.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
-import { wallSlope } from './rampart.ts'
+import { wallDepthLimit, wallHalfWidth, wallSlope } from './rampart.ts'
 import { createDefenses } from './defenses.ts'
 import type { SiteRecipe } from '../content/building-art.ts'
 import { materialFor, type MaterialRecipe } from '../content/materials.ts'
 import { projection, siteMaterial, siteSpec, type BuildingCondition, type GameSnapshot, type Level } from '../world.ts'
 import { damageStage, towerFrames } from './damage.ts'
-import { siteFrames, siteFrameWidth, siteHeight, siteSails } from './sheet.ts'
+import { siteBase, siteFrames, siteFrameWidth, siteHeight, siteSails } from './sheet.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
 import { keepFrames } from './soldier.ts'
 
@@ -116,7 +116,18 @@ function wallStrips(sprites: Sprite[]) {
 export function settlementSprites(level: Settlement, state: Preview) {
   const sprites: Sprite[] = []
   function add(u: number, v: number, w: number, h: number, x: number, y: number, depth: number, slope?: number) {
-    sprites.push({ u, v, w, h, x, y, depth, slope: (slope ?? 0) * wallSlope, order: sprites.length })
+    const order = sprites.length
+    if (!slope) {
+      sprites.push({ u, v, w, h, x, y, depth, slope: 0, order })
+      return
+    }
+    const edge = w / 2 - wallHalfWidth
+    const rise = slope * wallSlope * wallDepthLimit
+    sprites.push(
+      { u, v, w: edge, h, x, y, depth: depth - rise, slope: 0, order },
+      { u: u + edge, v, w: w - 2 * edge, h, x: x + edge, y, depth, slope: slope * wallSlope, order },
+      { u: u + w - edge, v, w: edge, h, x: x + w - edge, y, depth: depth + rise, slope: 0, order },
+    )
   }
   function shadow(x: number, y: number, { u, v, width, height, left, top }: Shadow) {
     add(u, v, width, height, x - left, y - top, -Infinity)
@@ -136,15 +147,15 @@ export function settlementSprites(level: Settlement, state: Preview) {
     const { art: recipe, radius } = siteSpec(level, index)
     const { art } = materialFor(siteMaterial(level, index))
     const hp = state === 'captured' ? 0 : state?.hp[index] ?? maxHp
-    const at = row(y)
+    const at = row(y), base = y * projection + siteBase
     const stage = damageStage(hp, maxHp)
     const { u, v, w, h, top } = previewFrame(recipe, art, hp, stage)
     if (hp) shadow(x, at, siteShadow(recipe, radius))
-    add(u, v, w, h, x - w / 2, at - top, hp ? at + 8 : -Infinity)
+    add(u, v, w, h, x - w / 2, at - top, hp ? base : -Infinity)
     const sails = siteSails(recipe, level.race)
     if (sails && stage < 3) {
       const { u, v, size } = sails
-      add(u, v, size, size, x + sails.dx - size / 2, at + sails.dy - size / 2, at + 8)
+      add(u, v, size, size, x + sails.dx - size / 2, at + sails.dy - size / 2, base)
     }
   }
   return sprites.some(s => s.slope) ? wallStrips(sprites) : sprites.sort((a, b) => a.depth - b.depth)

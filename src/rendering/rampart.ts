@@ -11,6 +11,9 @@ export const gateY = wallY + 2 * wallTile
 export const rubble = 7
 export const wallBase = 4
 export const wallSlope = projection
+// An overhanging end shares the depth of the last pixel inside its ground span.
+export const wallHalfWidth = diagonalStep / 2
+export const wallDepthLimit = wallHalfWidth - .5
 export const sideBase = Math.round(diagonalStep * projection)
 export const legacySideBase = Math.round(span * projection) / 2
 export const gateHeight = 40 + wallBase

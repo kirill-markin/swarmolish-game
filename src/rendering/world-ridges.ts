@@ -1,3 +1,4 @@
+import { shadowReach, type TerrainShadows } from './grove-shadows.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { footDepth, type Ridge } from '../generation/world-scenery.ts'
 import { projection } from '../world.ts'
@@ -11,25 +12,25 @@ const frost = [0x655b73, 0x82778b, 0x9c95a6, 0xbeb9be, 0xe2d6c6, 0xffe6bc, 0xfff
 
 // The foot is the only solid part. A column's projected crest can reach into
 // several other tiles, so all samples (including the grain) use world coordinates.
-export function paintMountains(image: ImageData, ridges: readonly Ridge[], left: number, top: number,
-  step: number, noise: Grain, battle: boolean) {
+export function paintMountains(image: ImageData, shade: TerrainShadows, ridges: readonly Ridge[],
+  left: number, top: number, step: number, noise: Grain, battle: boolean) {
   const { width, height } = image
   const columns: HillColumn[] = []
-  const depth = new Float32Array(width * height).fill(-Infinity)
+  const { depth } = shade
   const right = left + width * step, bottom = top + height * step
   for (const ridge of ridges) {
     const { x, y, radius, seed, rise, lean, biome } = ridge
     const base = y * projection
-    if (x + radius < left || x - radius >= right || base - rise * 1.25 - Math.abs(lean) >= bottom
-      || base + ridge.depth * 1.7 + 40 < top) continue
+    if (x - radius >= right || base - rise * 1.25 - Math.abs(lean) >= bottom) continue
+    const reach = shadowReach(ridge)
+    if (x + radius + reach < left || base + (Math.abs(lean) + reach) * projection < top) continue
     const stone = biomeFor(biome).battleArt.relief === 'basalt' ? basalt : granite
     const vein = stone === granite ? shale : scoria
     const phase = seed % 229
     const apex = (seed % 63 - 31) / 100
     const tilt = ((seed >>> 9) % 70 - 35) / 100
     const snow = stone === granite && rise > 435 && seed % 4 === 0
-    const first = Math.max(0, Math.ceil((x - radius - left) / step))
-    const last = Math.min(width, Math.ceil((x + radius - left) / step))
+    const { first, last, cast } = shade.projectRidge(ridge, left, top, 1 / step)
     for (let i = first; i < last; i++) {
       const px = left + i * step
       const u = (px - x) / radius
@@ -42,14 +43,17 @@ export function paintMountains(image: ImageData, ridges: readonly Ridge[], left:
       const mass = Math.max(span ** (.6 + (seed % 33) / 100), shoulder * (.52 + (phase % 31) / 100))
       const profile = Math.max(0, mass + crags * Math.min(1, span * 5))
       const crest = Math.round(mid - rise * profile)
+      cast(i, (foot - crest) / step)
+      if (i < 0) continue
       const start = Math.max(0, Math.ceil((crest - top) / step))
       const end = Math.min(height, Math.ceil((foot - top) / step))
+      if (end <= start) continue
       const skirt = Math.min(56, (foot - crest) * .31, 16 + ridge.depth * .19)
         * (1 + .34 * noise(px / 41, phase) + .2 * noise(px / 13, phase))
-      if (end <= start) continue
       if (battle) columns.push({ x: i - width / 2, top: start - height / 2, bottom: end - height / 2, base: foot - top - height / 2 })
       for (let j = start; j < end; j++) {
         const k = j * width + i
+        const ground = depth[k] === -Infinity
         if (depth[k] > foot) continue
         depth[k] = foot
         const py = top + j * step
@@ -80,8 +84,9 @@ export function paintMountains(image: ImageData, ridges: readonly Ridge[], left:
         const riseAtFoot = distance / skirt
         const cover = riseAtFoot + (patch + face * .13) * 4 * riseAtFoot * (1 - riseAtFoot)
         if (cover > .45) paint(image, i, j, rock)
+        else if (ground) shade.darken(k, 1)
       }
     }
   }
-  return { columns, depth }
+  return columns
 }

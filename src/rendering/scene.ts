@@ -1,6 +1,6 @@
 import { propHeight, propWidth, visibleProps } from './prop-layout.ts'
 import type { DepthStrip } from './atlas-depth.ts'
-import { battleDensity, prepareZoom } from './atlas-tiles.ts'
+import { actorDensity, prepareZoom } from './atlas-tiles.ts'
 import { closeArt, closeBatch, structurePage } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
@@ -318,7 +318,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
         close = module.closeTextures(gl, program)
       }).catch(error => console.warn('Cannot prepare inspection sprites', error))
     }
-    density = battleDensity(view, target)
+    density = actorDensity(view, target, scale)
     if (canvas.width !== view.w * density || canvas.height !== view.h * density) {
       canvas.width = view.w * density
       canvas.height = view.h * density

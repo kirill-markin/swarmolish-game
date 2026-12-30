@@ -16,7 +16,7 @@ import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeomet
 import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { hoverChanged, previewDefenses } from '../src/later-battle-ui.ts'
+import { drawLabels, hoverChanged, previewDefenses } from '../src/later-battle-ui.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
@@ -1542,6 +1542,24 @@ function openingRaid() {
   battle.raid(defenses, levelViewport(1728, 997, arena))
   return battle
 }
+
+test('unit bars retain a visible last HP and move capped damage digits aside across zoom levels', () => {
+  const view = { cx: 100, cy: 100, w: 240, h: 200 }
+  const hit = { view, time: 0, damage: [{ tick: 0, amount: 2, kind: 'melee', x: 0, y: 0 }] }
+  for (const [zoom, density] of [[.224, .375], [.6, 1], [1, 1], [2, 1], [4, 2], [8, 4], [32, 4]]) {
+    const labels = []
+    drawLabels([100, 87, .001, 0, 180, 87, .5, 1], [hit], zoom, density, false, labels)
+    const [digitX, , , , digitWidth, digitHeight, , , barX, , , , width, height] = labels
+    assert.ok(width * zoom >= 15 && width * zoom <= 36)
+    assert.ok(height > 0 && height * zoom <= 8)
+    assert.ok(digitWidth * zoom <= 18 && digitHeight * zoom <= 24)
+    assert.ok(digitX + digitWidth <= barX || digitX >= barX + width)
+    const ally = labels.slice(24, 32), enemy = labels.slice(48, 56)
+    assert.notEqual(ally[2], enemy[2])
+    assert.equal(ally[4] * density, 1)
+    assert.ok(ally[5] > 0)
+  }
+})
 
 test('the opening raid tracks recent HP loss through troop removals and lets wounded survivors hide their bars', () => {
   const battle = openingRaid()

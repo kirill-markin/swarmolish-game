@@ -2,7 +2,7 @@ import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { powerImpactTicks } from '../world.ts'
 import { paintProps } from './prop-art.ts'
-import { paintNumbers } from './numbers.ts'
+import { paintNumbers, unitBar } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
 import { paintRamparts } from './rampart.ts'
 import { paintBombard, paintBombardEffects } from './bombard.ts'
@@ -40,7 +40,6 @@ export function keepFrames(recipe: MaterialRecipe) {
 }
 
 export const bar = { u: 256, v: castleY, width: 82, height: 4, border: 2 }
-export const guardBar = { u: 352, v: castleY, width: 24, height: 4 }
 export const towerBar = { ...bar, u: 400, width: 34 }
 export function siteMeter(radius: number): typeof bar {
   return radius < 40 ? towerBar : bar
@@ -75,8 +74,17 @@ export function atlas(race: Race, site: SitePainter, walls: (brush: ReturnType<t
   walls(brush)
   paintProps(brush, race)
 
-  box(guardBar.u, guardBar.v, guardBar.width, guardBar.height, '#381f35')
-  box(guardBar.u, guardBar.v + guardBar.height, guardBar.width, guardBar.height, '#ff5449')
+  const { u, v, height } = unitBar
+  box(u, v, 1, height, '#251c32')
+  box(u + 1, v, 1, height, '#4e3947')
+  for (const [team, [glint, fill, shade]] of [
+    ['#bdffdf', '#50ebc1', '#1c9588'],
+    ['#ffe09c', '#ff6945', '#cd3540'],
+  ].entries()) {
+    box(u + 2 + team, v, 1, 2, glint)
+    box(u + 2 + team, v + 2, 1, 3, fill)
+    box(u + 2 + team, v + 5, 1, 1, shade)
+  }
   for (const { u, v, width, height, border } of [bar, towerBar]) {
     const fillY = v + height + 2 * border
     box(u, v, width + 2 * border, height + 2 * border, '#282235')

@@ -706,7 +706,7 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
     while (preparing) {
       await calm()
       if (!preparing) break
-      scene ??= createScene(actors, groundCanvas, (...args) => battleUi!.drawSupport(...args), level => battleUi!.createDefenses(level))
+      scene ??= createScene(actors, groundCanvas, () => battleUi!)
       if (scene.prepareSheet(sheet)) break
     }
     return sheet

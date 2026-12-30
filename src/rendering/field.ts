@@ -80,6 +80,7 @@ export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: V
   for (const u of [deck.left, deck.right]) for (const v of [deck.top, deck.bottom]) {
     const p = worldPoint(center, u, v, geometry)
     const px = cx + p.x, py = cy + p.y * projection
+    for (const side of [-3, 3]) box(px + side, py + 1, 1, 2, shadowInk + '60')
     box(px - 2, py + 2, 5, 1, shadowInk + '85')
     box(px - 2, py - 5, 5, 7, '#382734')
     box(px - 1, py - 4, 3, 5, '#ab5d2f')

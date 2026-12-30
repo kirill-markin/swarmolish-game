@@ -1,5 +1,5 @@
 import { moatTimbers, shadeMoat } from './bridge-art.ts'
-import { supportRows } from './contact.ts'
+import { contactRuns, supportRows } from './contact.ts'
 import { moatGeometry, fortPoint, worldPoint, type Moat } from '../fort.ts'
 import { projection } from '../world-core.ts'
 import type { Grain } from './contour.ts'
@@ -17,6 +17,8 @@ export function moatInView(level: Level, left: number, top: number, width: numbe
   const ry = geometry.outerBank * projection / (geometry.diagonal ? geometry.scaleY : 1) + 12
   if (dx >= -rx && dx <= width + rx && dy >= -ry && dy <= height + ry) return moat
 }
+
+const stakeShadows = new WeakMap<ImageData, ReturnType<typeof contactRuns>>()
 
 export function closeMoat(ctx: OffscreenCanvasRenderingContext2D, moat: Moat, cx: number, cy: number,
   scale: number, noise: Grain, liquid: typeof waterColor, stake: ImageData) {
@@ -74,18 +76,22 @@ export function closeMoat(ctx: OffscreenCanvasRenderingContext2D, moat: Moat, cx
     }
   }
   const { width: w, height: h, data: pixels } = stake
-  const feet = supportRows(stake, 0, 0, w, h)
+  let shadow = stakeShadows.get(stake)
+  if (!shadow) {
+    shadow = contactRuns(supportRows(stake, 0, 0, w, h), scale, () => true)
+    stakeShadows.set(stake, shadow)
+  }
   for (const u of [deck.left, deck.right]) for (const v of [deck.top, deck.bottom]) {
     const p = worldPoint(center, u, v, geometry)
     const x = Math.round((cx + p.x - 4) * scale), y = Math.round((cy + p.y * projection - 9) * scale)
-    for (let i = Math.max(0, -x); i < Math.min(w, width - x); i++) {
-      if (!feet[i]) continue
-      const row = y + feet[i]
-      for (let j = Math.max(0, row); j < Math.min(height, row + scale); j++) {
-        const at = ((j * width) + x + i) * 4
-        data[at] = (data[at] + 41) >> 1
-        data[at + 1] = (data[at + 1] + 34) >> 1
-        data[at + 2] = (data[at + 2] + 60) >> 1
+    for (const [col, row, length, strength] of shadow) {
+      const j = y + row
+      if (j < 0 || j >= height) continue
+      for (let i = Math.max(0, x + col); i < Math.min(width, x + col + length); i++) {
+        const at = (j * width + i) * 4
+        data[at] += (41 - data[at]) * strength / 4
+        data[at + 1] += (34 - data[at + 1]) * strength / 4
+        data[at + 2] += (60 - data[at + 2]) * strength / 4
       }
     }
     for (let j = Math.max(0, -y); j < Math.min(h, height - y); j++)

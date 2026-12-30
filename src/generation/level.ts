@@ -13,6 +13,7 @@ import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 import { choose, levelRoll, levelVersion, materialHp, settle, type LevelSetting } from './level-recipe.ts'
+import { defenseTier } from './settlement-size.ts'
 import type { settlementPlan } from './settlement-plan.ts'
 import type { WorldSite } from './world-network.ts'
 import { openingKeep, worldVersion } from './opening-level.ts'
@@ -87,13 +88,18 @@ function sites(rows: readonly number[], bombardCount: number, batteryChoices: re
   return [...battery, ...support]
 }
 
-function districtDefender(race: Race, number: number, index: number, settings: Settings,
-  rangedPosts: readonly OutpostSpec[], roll: Roll) {
-  const { guardHp, damage, strikeRadius } = settings
+function selectDefender(race: Race, number: number, index: number, rangedPosts: readonly OutpostSpec[], roll: Roll) {
   const tier: Tier = number === 2 ? 0 : number < 5 ? 1 : ([2, 1, 0] as const)[index % 3]
   const rangedPost = number >= 11 && index % 3 === 2 ? choose(rangedPosts, roll) : undefined
   const ranged = rangedPost && recruitAt(rangedPost, number, race)
   const creature = settlementUnit(race, ranged ?? unitCatalogs[race].guards[tier])
+  return { creature, tier, ranged }
+}
+
+function districtDefender(race: Race, number: number, index: number, settings: Settings,
+  rangedPosts: readonly OutpostSpec[], roll: Roll) {
+  const { guardHp, damage, strikeRadius } = settings
+  const { creature, tier, ranged } = selectDefender(race, number, index, rangedPosts, roll)
   const strike = ranged === undefined && guardStrike(creature.powers)
   const tuning: DefenderTuning | undefined = strike ? {
     maxHp: Math.floor(guardHp) * baseDamage,
@@ -378,7 +384,8 @@ const districtSizes = {
 }
 
 export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settlementPlan>) {
-  const { seed, difficulty: number, race, biome, footprint: { scale } } = site
+  const number = defenseTier(site)
+  const { seed, race, biome, footprint: { scale } } = site
   const { width, height, keep, lots, fort, cityWall } = plan
   const { strongholds, outposts } = buildingCatalogs[race]
   const roll = levelRoll(seed, number)
@@ -399,8 +406,9 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
     seed, number, version: worldVersion, race, biome, width, height, buildings: [building], towers: [], guards: [],
     ...(fort && { fort }), ...(cityWall && { cityWall }),
   }
-  const defenders = Array.from({ length: guardCount }, (_, i) =>
-    districtDefender(race, number, i, settings, outposts.watchtower ?? [], roll))
+  const defenders = Array.from({ length: guardCount }, (_, i) => ({
+    creature: selectDefender(race, number, i, outposts.watchtower ?? [], roll).creature,
+  }))
   const guards = streetPosts(plan, defenders)
   const choices: OutpostSpec[] = []
   function add(job: OutpostJob, count: number) {

@@ -1,4 +1,4 @@
-import { mix } from './campaign-base.ts'
+import { identity, mix } from './campaign-base.ts'
 import { random } from '../random.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import type { Point } from '../world.ts'
@@ -24,7 +24,7 @@ export function townBridge(site: WorldSite, bank: Riverfront) {
 // Extend the drainage network after ranking so tributaries cannot change campaign IDs or road costs.
 export function settlementLand(sites: WorldSite[], roads: Omit<WorldRoad, 'pieces'>[], rivers: Segment[],
   ridges: Ridge[], relief: WorldRelief, preserved: number | undefined) {
-  const candidates = sites.filter(s => s.difficulty >= 3 && s.kind !== 'Farmstead' && s.kind !== 'Citadel')
+  const candidates = sites.filter(s => s.id !== identity(-1, 0) && s.kind !== 'Farmstead' && s.kind !== 'Citadel')
   const near = segmentIndex(candidates.map(a => ({ a, b: a, radius: 1550 })), 0, 1152)
   const mouths = new Map<WorldSite, Point>()
   const distance = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2

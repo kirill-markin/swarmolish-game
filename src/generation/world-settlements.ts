@@ -1,8 +1,10 @@
 import { ground as terrainId } from '../content/ground.ts'
+import { unitCatalogs } from '../content/units.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { moatGeometry, overlapsWater } from '../fort.ts'
 import { citySections } from '../city-wall.ts'
 import { neighborhood, type PropBlock } from './neighborhood.ts'
+import { identity } from './campaign-base.ts'
 import { campaignDefenses } from './level.ts'
 import { settlementEdge, settlementPlan, settlementRoutes } from './settlement-plan.ts'
 import { clipSettlementRoads, legacyOpening, openingRoads, savedRoadBounds, type RoadBounds } from './settlement-roads.ts'
@@ -108,6 +110,20 @@ function districtSource(world: GeneratedWorld, site: WorldSite, recorded: Record
     }
   }
   return { ...campaignDefenses(site, plan), streets: plan.streets }
+}
+
+// Count the initial district before patrols, terrain grids or live reinforcements.
+export function districtDifficulty(world: GeneratedWorld, site: WorldSite, recorded?: RecordedDistrict) {
+  if (site.id === 0) return 1
+  if (site.id === identity(-1, 0)) return 2
+  const { level } = districtSource(world, site, recorded)
+  const { buildings, towers, guards, cityWall, fort } = level
+  const frontline = unitCatalogs[level.race].opening.frontline
+  const posts = guards.filter(g => g.reserveFor !== undefined || !('id' in g.creature) || g.creature.id !== frontline)
+  const defenses = (cityWall ? 3 + cityWall.posts.length : 0) + (cityWall?.ward ? 3 : 0)
+    + (fort ? 3 : 0) + (fort?.moat ? 2 : 0)
+  const garrisons = [...buildings, ...towers].filter(b => b.garrison).length
+  return Math.max(3, buildings.length + towers.length + garrisons + posts.length + defenses)
 }
 
 function recordedNetwork(seed: number, site: WorldSite, level: RecordedDistrict): StreetNetwork {

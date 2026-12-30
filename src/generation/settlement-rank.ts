@@ -1,7 +1,5 @@
 import { radii, settlement } from './settlement-size.ts'
 import { mix, type Location } from './campaign-base.ts'
-import { resolveSettings } from './dimensions.ts'
-import { levelRoll } from './level-recipe.ts'
 import type { WorldSite } from './world-network.ts'
 import { unitInterval, type waterways, type WorldRelief } from './world-relief.ts'
 import { lavaDepth } from './world-scenery.ts'
@@ -24,14 +22,6 @@ function landQuality(site: WorldSite, relief: WorldRelief, water: Waters) {
     high = Math.max(high, z)
   }
   return dry / 8 * (1 - .5 * unitInterval((high - low) / 640))
-}
-
-function rankedSettlement(site: WorldSite, kind: Kind) {
-  // Fit the chosen tier inside the minimum battle crop without placing defenses.
-  const { count } = resolveSettings(site.difficulty, levelRoll(site.seed, site.difficulty))
-  const crop = count === 1 ? 264 : count === 2 ? 344 : 456
-  const { footprint } = settlement(kind)
-  return { site, kind, footprint: { ...footprint, radius: Math.min(footprint.radius, crop - 48) } }
 }
 
 export function rankSettlements(sites: readonly WorldSite[], degree: ReadonlyMap<number, number>,
@@ -58,7 +48,7 @@ export function rankSettlements(sites: readonly WorldSite[], degree: ReadonlyMap
   }
   return candidates.map(({ site, room, roads, land }) => {
     const nearest = distance(site)
-    if (!nearest) return rankedSettlement(site, 'Citadel')
+    if (!nearest) return { site, ...settlement('Citadel') }
     const influence = unitInterval(1 - nearest / 12000)
     const suitability = land * (.6 + .4 * Math.min(1, roads / 3))
     const roll = mix(site.seed ^ 0xd323) / 2 ** 32
@@ -71,6 +61,6 @@ export function rankSettlements(sites: readonly WorldSite[], degree: ReadonlyMap
     } else {
       kind = roll < .46 + .25 * influence + .15 * suitability ? 'Village' : 'Farmstead'
     }
-    return rankedSettlement(site, kind)
+    return { site, ...settlement(kind) }
   })
 }

@@ -54,6 +54,8 @@ export type DebugActions = {
 
 type DebugOptions = DebugActions & {
   sites: () => readonly Location[] | undefined
+  rateAll: () => Promise<void>
+  report: (error: Error) => void
   center: () => Point
   worldSeed: number
 }
@@ -86,7 +88,7 @@ function nearest(sites: readonly Location[], center: Point) {
 }
 
 function createWindow(visible: boolean, {
-  owned, points, race, switchFaction, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, close: onClose, sites, center, worldSeed,
+  owned, points, race, switchFaction, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, close: onClose, sites, rateAll, report, center, worldSeed,
 }: DebugOptions) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
@@ -196,7 +198,9 @@ function createWindow(visible: boolean, {
 
   const input = panel.querySelector<HTMLInputElement>('#debug-number')!
   const steps = panel.querySelectorAll<HTMLButtonElement>('[data-step]')
+  let preparing = false
   let maximum = 0
+  let scores: number[] = []
   function go(number: number) {
     const matches = sites()!.filter(site => site.difficulty === number)
     const open = matches.filter(site => !owned.has(site.id))
@@ -207,14 +211,18 @@ function createWindow(visible: boolean, {
   input.onfocus = () => input.select()
   input.oninput = () => {
     const n = Number(input.value)
-    input.setCustomValidity(Number.isInteger(n) && n >= 1 && n <= maximum ? '' : 'Enter a difficulty from 1 to ' + maximum)
+    input.setCustomValidity(scores.includes(n) ? '' : 'No settlement has this difficulty.')
   }
   panel.querySelector<HTMLFormElement>('#debug-jump')!.onsubmit = e => {
     e.preventDefault()
     go(Number(input.value))
     input.blur()
   }
-  for (const button of steps) button.onclick = () => go(target!.difficulty + Number(button.dataset.step))
+  for (const button of steps) button.onclick = () => {
+    const step = Number(button.dataset.step)
+    const n = target!.difficulty + step
+    go(step > 0 ? scores.find(s => s >= n)! : scores.findLast(s => s <= n)!)
+  }
 
   const seed = panel.querySelector<HTMLOutputElement>('#debug-seed')!
   seed.value = String(worldSeed)
@@ -243,7 +251,15 @@ function createWindow(visible: boolean, {
     const all = sites()
     if (!all) return
     if (!maximum) {
-      maximum = Math.max(...all.map(site => site.difficulty))
+      if (!preparing) {
+        preparing = true
+        void rateAll().then(() => {
+          scores = [...new Set(all.map(site => site.difficulty))].sort((a, b) => a - b)
+          refresh()
+        }).catch(report)
+      }
+      if (!scores.length) return
+      maximum = scores.at(-1)!
       input.title = 'Difficulty 1–' + maximum
       loading.hidden = true
       battle.hidden = false

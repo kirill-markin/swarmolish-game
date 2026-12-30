@@ -6,6 +6,7 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
+import { settlement } from './generation/settlement-size.ts'
 import { worldGrid } from './generation/world-grid.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
@@ -60,6 +61,9 @@ const summary = campaign.querySelector<HTMLElement>('#scout')!
 const tools = campaign.querySelector<HTMLElement>('.map-tools')!
 const home = campaign.querySelector<HTMLButtonElement>('#home')!
 
+const labelZoom = .075
+const markerZoom = { farm: .035, village: .035, town: .025, city: 0, citadel: 0 }
+
 const field = campaign.querySelector<HTMLElement>('#battle-layer')!
 const ground = document.querySelector<HTMLCanvasElement>('#ground')!
 const actors = document.querySelector<HTMLCanvasElement>('#actors')!
@@ -98,7 +102,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     top: grid.top * projection, bottom: grid.bottom * projection,
   }
   const overview = () => fitAtlas(bounds, frame(), .03)
-  const buttons = new Map<number, HTMLButtonElement>()
+  const buttons = new Map<number, ReturnType<typeof spot>>()
   const buildings = new Map<number, ReturnType<typeof settlementArt>>()
   let previewsChanged = false
   const previews = settlementPreviews(owned.keys(), id => {
@@ -119,7 +123,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let painting: Promise<void> | undefined
   let last: Location = capital
   surface.style.setProperty('--player-color', color)
-  function spot(site: Location) {
+  function spot(site: Location, scale: keyof typeof markerZoom) {
     const taken = owned.has(site.id)
     const open = targets.has(site.id)
     const button = document.createElement('button')
@@ -127,17 +131,32 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     button.style.left = site.x + 'px'
     button.style.top = site.y * projection + 'px'
     button.dataset.site = String(site.id)
-    button.dataset.difficulty = String(site.difficulty)
+    button.dataset.scale = scale
     const state = taken ? 'In your kingdom' : 'Zoom in to draw troops'
-    const detail = site.name + ' · ' + (site.id === capital.id ? 'Clearing' : site.kind) + ' · Difficulty ' + site.difficulty + ' · ' + races[site.race].name + ' · ' + biomeFor(site.biome).name
-    button.ariaLabel = detail + ' · ' + state
-
+    const title = site.name + ' · ' + (site.id === capital.id ? 'Clearing' : site.kind)
+    const info = ' · ' + races[site.race].name + ' · ' + biomeFor(site.biome).name + ' · ' + state
     const label = document.createElement('span')
-    label.innerHTML = `<strong>${site.difficulty}</strong><span>${site.name}</span>`
+    label.innerHTML = `<strong>…</strong><span>${site.name}</span>`
     button.append(marker(site, taken ? color : undefined), label)
+    button.ariaLabel = title + info
+    function showRating(value: number) {
+      button.dataset.difficulty = String(value)
+      button.ariaLabel = title + ' · Difficulty ' + value + info
+      label.firstElementChild!.textContent = String(value)
+      if (button.matches(':hover')) summary.textContent = button.ariaLabel
+    }
+    let requested = false
+    function rate() {
+      if (requested) return
+      requested = true
+      if (site.difficulty) showRating(site.difficulty)
+      else void world!.rate(site).then(showRating).catch(report)
+    }
+    button.onfocus = rate
     button.onpointerenter = e => {
       if (e.buttons || e.pointerType !== 'mouse') return
-      summary.textContent = detail + ' · ' + state
+      rate()
+      summary.textContent = button.ariaLabel
       summary.hidden = false
     }
     button.onpointerleave = () => { summary.hidden = true }
@@ -145,7 +164,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       summary.hidden = true
       camera.fly(focus(site))
     }
-    return button
+    return { button, rate }
   }
 
   function paint(requestTiles: typeof tiles.request) {
@@ -222,8 +241,9 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const { x, y, zoom } = view
     plane.style.transform = 'scale(' + zoom + ') translate(' + -x + 'px,' + -y + 'px)'
     plane.style.setProperty('--pin', String(Math.max(.28, Math.min(1, zoom * 15)) / zoom))
+    plane.style.setProperty('--pin-center', String(Math.max(0, Math.min(1, (labelZoom - zoom) / .04))))
     plane.classList.toggle('overview', zoom < .16)
-    plane.classList.toggle('regional', zoom < .075)
+    plane.classList.toggle('regional', zoom < labelZoom)
     const previous = detailed
     detailed = atDrawingScale(zoom)
     campaign.classList.toggle('drawing', detailed)
@@ -232,12 +252,12 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     summary.hidden = true
     const viewport = atlasWindow(view, frame())
     const { left, top, right, bottom } = viewport
-    const pad = 24 / zoom
+    const pad = 100 / zoom
     visible = new Set()
     let selected: Location | undefined
     const sites: Location[] = []
     let nearest = Infinity
-    for (const site of world?.plan.sites ?? [last]) {
+    for (const site of world?.plan.sites ?? [{ ...last, ...settlement(last.kind) }]) {
       const row = site.y * projection
       if (detailed) {
         const crop = world ? world.bounds(site) : getLevel()
@@ -250,18 +270,23 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         }
         const { cx, cy } = groundCenter(crop)
         if (site.x < left - cx || site.x > right + cx || Math.round(row) < top - cy || Math.round(row) > bottom + cy) continue
-      } else if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
-      if (zoom < .035 && !owned.has(site.id) && !targets.has(site.id) && site.id !== last.id) continue
-      visible.add(site.id)
-      if (!detailed && !buttons.has(site.id)) {
-        const pin = spot(site)
-        buttons.set(site.id, pin)
-        settlements.append(pin)
+      } else {
+        if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
+        const { scale } = site.footprint
+        if (zoom < markerZoom[scale] && !owned.has(site.id) && !targets.has(site.id) && site.id !== last.id) continue
+        let pin = buttons.get(site.id)
+        if (!pin) {
+          pin = spot(site, scale)
+          buttons.set(site.id, pin)
+          settlements.append(pin.button)
+        }
+        if (zoom >= labelZoom) pin.rate()
       }
+      visible.add(site.id)
     }
     for (const [id, pin] of buttons) {
       if (!detailed && visible.has(id)) continue
-      pin.remove()
+      pin.button.remove()
       buttons.delete(id)
     }
     syncBuildings()
@@ -316,7 +341,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     jump: (site: Location) => camera.jump(focus(site)),
     bindDebug(actions: DebugActions) {
       return bindDebug({
-        ...actions, worldSeed: capital.seed, sites: () => world?.plan.sites,
+        ...actions, worldSeed: capital.seed, sites: () => world?.plan.sites, report,
+        async rateAll() {
+          const { plan, rate } = world!
+          for (let i = 0; i < plan.sites.length; i += 12) await Promise.all(plan.sites.slice(i, i + 12).map(rate))
+        },
         center: () => ({ x: view.x, y: view.y / projection }),
       })
     },

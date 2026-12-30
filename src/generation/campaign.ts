@@ -55,6 +55,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const worker = new Worker(new URL('./world-plan.worker.ts', import.meta.url), { type: 'module' })
   const pending = new Map<number, ReturnType<typeof deferred<Level>>>()
   const cache = new Map<number, Level>()
+  const ratings = new Map<number, ReturnType<typeof deferred<number>>>()
   const ready = deferred<Plan>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
@@ -68,6 +69,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     ready.reject(failure)
     for (const request of pending.values()) request.reject(failure)
     pending.clear()
+    for (const request of ratings.values()) request.reject(failure)
+    ratings.clear()
     for (const probe of probes.values()) probe.reject(failure)
     probes.clear()
     for (const request of approaches.values()) request.reject(failure)
@@ -92,10 +95,16 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     }
   }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }
+    | { id: number, difficulty: number }
     | { approach: number, ground: BattleGround } | { border: number, path: string }>) => {
     if ('border' in data) {
       borders.get(data.border)!.resolve(data.path)
       borders.delete(data.border)
+      return
+    }
+    if ('difficulty' in data) {
+      ratings.get(data.id)!.resolve(data.difficulty)
+      ratings.delete(data.id)
       return
     }
     if ('approach' in data) {
@@ -147,6 +156,18 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage({ border, owned })
     return response.promise
   }
+  async function rate(site: Location) {
+    if (site.difficulty) return site.difficulty
+    if (failure) throw failure
+    let request = ratings.get(site.id)
+    if (!request) {
+      request = deferred<number>()
+      ratings.set(site.id, request)
+      worker.postMessage({ rate: true, id: site.id })
+    }
+    site.difficulty = await request.promise
+    return site.difficulty
+  }
   async function district(site: Location) {
     const cached = cache.get(site.id)
     if (cached) {
@@ -171,7 +192,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     painter.postMessage(port2, [port2])
   }
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, capital: plan.capital, district, approach, openGround, border, connectPainter, ...campaign }
+  return { seed, plan, bounds, capital: plan.capital, rate, district, approach, openGround, border, connectPainter, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

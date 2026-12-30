@@ -120,9 +120,10 @@ export function constrainView(view: AtlasView, limits: CameraLimits, width: numb
 }
 
 export type CameraControls = Readonly<{ zoom: boolean, pan: boolean, confined: boolean, zoomLimited: boolean }>
+export type CameraAction = 'zoom' | 'pan' | 'home'
 export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   onHome: () => void, stopBrush: () => void, zoomLimits: () => CameraLimits,
-  onInput: (action: 'zoom' | 'pan') => void) {
+  onInput: (action: CameraAction) => void) {
   const center = { x: 0, y: 0 }
   const keys = new Set<string>()
   const homeButton = document.querySelector<HTMLButtonElement>('#home')!
@@ -366,6 +367,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   function home() {
     if (paused() || homeButton.disabled) return
     onHome()
+    onInput('home')
   }
   function fly(to: AtlasView) {
     if (!controls.zoom) return

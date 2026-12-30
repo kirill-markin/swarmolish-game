@@ -7,7 +7,7 @@ import { races } from './content/races.ts'
 import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import { worldGrid } from './generation/world-grid.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, fitAtlas, focusScale, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
@@ -40,7 +40,7 @@ campaign.innerHTML = `
   <div id="scout" class="panel" hidden></div>
   <div class="map-tools" hidden>
     <button id="home" class="panel" aria-label="Return home">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h2v3h6v6h3v2h-3v6h-6v3H9v-3H3v-6H0V9h3V3h6zM5 5v10h10V5zM8 8h4v4H8z"/></svg>
+      <svg class="home-icon" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h2v3h6v6h3v2h-3v6h-6v3H9v-3H3v-6H0V9h3V3h6zM5 5v10h10V5zM8 8h4v4H8z"/></svg>
     </button>
     <button id="farther" class="panel" aria-label="Zoom out">−</button>
     <button id="closer" class="panel" aria-label="Zoom in">+</button>
@@ -63,7 +63,7 @@ export type WorldMap = ReturnType<typeof bindCampaign>
 
 export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
-  stop: () => void, report: (error: Error) => void, onInput: (action: 'zoom' | 'pan') => void, send: (cmd: GameCommand) => void,
+  stop: () => void, report: (error: Error) => void, onInput: (action: CameraAction) => void, send: (cmd: GameCommand) => void,
   stats: KingdomStats, pause: () => void) {
   let world: Kingdom | undefined
   const grid = worldGrid(capital.seed, layout)
@@ -82,6 +82,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     stats.summon(name)
     updateKingdom()
   }, grid)
+  document.querySelector('#demo')!.append(home.querySelector('svg')!.cloneNode(true))
   bindLessonArrow()
   const updateKingdom = bindKingdomDialog(stats, () => owned.size,
     () => strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0), pause)
@@ -307,7 +308,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         center: () => ({ x: view.x, y: view.y / projection }),
       })
     },
-    updateKingdom, strays, projectBattle, createBattlefield, inspectLayers,
+    home, updateKingdom, strays, projectBattle, createBattlefield, inspectLayers,
     battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
     rememberBuildings: previews.present,
     showBattles(id: number, neighbors: readonly { id: number }[]) {

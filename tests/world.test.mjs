@@ -2128,10 +2128,10 @@ test('a peak outside the tile casts a continuous ground shadow without adding de
   ctx.drawImage(sheet, 0, 0)
   const rocks = ctx.getImageData(0, 0, sheet.width, sheet.height)
   for (const step of [32, 8, 2, 1, .5, .25]) {
-    const size = 64
-    function draw(offset) {
-      const left = ridge.x + ridge.radius - offset * step
-      const top = Math.floor(ridge.y * projection) + 128 - offset * step
+    const size = Math.max(64, 64 / step)
+    function draw(dx, dy, offset) {
+      const left = ridge.x + ridge.radius + dx - offset * step
+      const top = Math.floor(ridge.y * projection) + dy - offset * step
       const n = size + offset
       const image = ctx.createImageData(n, n)
       image.data.fill(255)
@@ -2146,9 +2146,22 @@ test('a peak outside the tile casts a continuous ground shadow without adding de
       ctx.putImageData(image, 0, 0)
       return { data: ctx.getImageData(offset, offset, size, size).data, depth: shade.depth }
     }
-    const tile = draw(0)
+    const tile = draw(0, 128, 0)
     assert.ok(tile.data.some(v => v < 255), 'shadow at step ' + step)
     assert.ok(tile.depth.every(v => v === -Infinity))
-    assert.deepEqual(tile.data, draw(64).data)
+    assert.deepEqual(tile.data, draw(0, 128, 64).data)
+    if (step > fineTerrainStep) continue
+    // Trace 2:1 light rays through the recessed right ledge and out onto the ground.
+    const rim = draw(-64, 28, 0)
+    assert.deepEqual(rim.data, draw(-64, 28, 64).data)
+    for (let x = 0; x < 8 / step; x++) {
+      let k = x
+      assert.ok(Number.isFinite(rim.depth[k]))
+      for (let y = 1; y <= 14 / step; y++) {
+        k += size + 2
+        assert.ok(rim.data[k * 4] < 255, 'detached shadow at ' + [step, x, y])
+      }
+      assert.equal(rim.depth[k], -Infinity)
+    }
   }
 })

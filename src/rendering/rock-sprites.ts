@@ -37,11 +37,11 @@ export function nearbyRidges(ridges: readonly Ridge[], x: number, y: number, hal
     const dx = x - r.x, dy = y - r.y * projection
     const side = half + r.radius
     if (dx < -side || Math.abs(dy) > half + r.rise + r.depth + Math.abs(r.lean) * projection) return false
-    return dx <= side || dx <= side + shadowReach(r) && dy + half >= -Math.abs(r.lean) * projection
+    return dx <= side + shadowReach(r)
   })
 }
 
-const contours = new WeakMap<ImageData, { top: Uint16Array, bottom: Int16Array }>()
+const contours = new WeakMap<ImageData, { top: Uint16Array, bottom: Int16Array, trim: number }>()
 
 function rockContours(sheet: ImageData) {
   const cached = contours.get(sheet)
@@ -50,6 +50,7 @@ function rockContours(sheet: ImageData) {
   const rows = height / 4
   const top = new Uint16Array(width * 4)
   const bottom = new Int16Array(width * 4)
+  let trim = 0
   for (let k = 0; k < top.length; k++) {
     const origin = Math.floor(k / width) * rows * width + k % width
     let high = 0, low = rows - 1
@@ -57,8 +58,9 @@ function rockContours(sheet: ImageData) {
     while (low >= high && !data[(origin + low * width) * 4 + 3]) low--
     top[k] = high
     bottom[k] = high === rows ? -1 : low
+    if (high < rows) trim = Math.max(trim, rows - low - 1)
   }
-  const result = { top, bottom }
+  const result = { top, bottom, trim: trim / rows }
   contours.set(sheet, result)
   return result
 }
@@ -79,11 +81,12 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
     const stone = biome === biomeId.inferno ? basalt : granite
     const frost = stone === granite && rise > 435 && seed % 4 === 0
     const parts = assembly(ridge)
-    const { first, last, cast } = shade.projectRidge(ridge, left, top, scale)
+    // Allow for rounding the setback, scaled cutout and last opaque row.
+    const lift = Math.max(...parts.map(p => p.setback * ridge.depth + p.height * contour.trim))
+    const { first, last, cast } = shade.projectRidge(ridge, left, top, scale, Math.ceil(lift * scale) + 3)
     for (let i = first; i < last; i++) {
       const px = left + i / scale, offset = px - x, u = offset / radius
-      // Off-tile columns need only the relative silhouette height.
-      const foot = i < 0 ? top : Math.fround(base + (lean * u + footDepth(ridge, u)) * projection)
+      const foot = Math.fround(base + (lean * u + footDepth(ridge, u)) * projection)
       const longitude = Math.imul(Math.floor(px * 2), 73856093)
       const edge = Math.min(1, (1 - Math.abs(u)) * 6)
       const bottom = Math.round((foot - top) * scale)
@@ -99,10 +102,11 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
         const low = contour.bottom[index]
         if (low < 0) continue
         const peak = b - span + Math.floor(contour.top[index] * span / rows)
-        crest = Math.min(crest, peak)
-        if (i < 0) continue
         const floor = b - Math.ceil((rows - low - 1) * span / rows)
+        if (floor <= peak) continue
+        crest = Math.min(crest, peak)
         rim = Math.max(rim, floor - 1)
+        if (i < 0) continue
         const end = Math.min(height, floor)
         for (let j = Math.max(0, peak); j < end; j++) {
           const v = (b - 1 - j) / span
@@ -118,13 +122,14 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
           depth[k] = foot
         }
       }
-      if (crest < bottom) cast(i, bottom - crest)
-      if (rim + extent <= 0 || rim >= height - 1) continue
+      if (rim < crest) continue
+      cast(i, rim + 1 - crest, rim)
+      if (i < 0 || rim + extent <= 0 || rim >= height - 1) continue
       const hash = mix(seed ^ Math.floor(px / 1.5))
       const pebble = mix(seed ^ Math.floor(px / 3))
       const skirt = scale * (.6 + (hash & 7) * .14)
-      // Small pockets between rocks leave sunlit ground between the ledges.
-      const pocket = (pebble & 7) < 3 ? skirt : 0
+      // Widen the contact strip in small pockets along the ledges.
+      const pocket = (pebble & 7) < 3 ? Math.max(1, skirt) : 1
       for (let j = Math.max(0, rim + 1); j < Math.min(height, rim + extent); j++) {
         const k = j * width + i
         const gap = j - rim

@@ -54,33 +54,35 @@ export function terrainShadows(image: ImageData) {
   const { width, height, data } = image
   const depth = new Float32Array(width * height).fill(-Infinity)
   let mask: Uint8Array | undefined
-  function projectRidge(ridge: Ridge, left: number, top: number, scale: number) {
+  function projectRidge(ridge: Ridge, left: number, top: number, scale: number, maxLift: number) {
     const cx = (ridge.x - left) * scale, cy = (ridge.y * projection - top) * scale
     const radius = ridge.radius * scale
     // Round the ray and its tip before translating to the tile's pixel grid.
     const origin = Math.floor(top * scale)
     const base = (cy + origin) * 2
-    // x - 2y is constant along each light ray. Clip the source columns
-    // against the bottom left corner, including peaks outside the tile.
+    // Clip against the bottom left corner, allowing for raised rims and the preceding column.
     const pitch = 1 - ridge.lean / ridge.radius
-    const west = cx + (2 * (cy - height) - cx) / pitch
-    const margin = Math.min(Math.ceil(shadowReach(ridge) * scale), Math.max(0, -Math.floor(west)))
+    const west = cx + (2 * (cy - maxLift - height) - cx) / pitch
+    const margin = Math.min(Math.ceil(shadowReach(ridge) * scale), Math.max(0, -Math.floor(west))) + 1
     const first = Math.max(Math.ceil(cx - radius), -margin)
     const last = Math.min(width, Math.ceil(cx + radius))
-    function axis(x: number) {
-      return base + (x - cx) * ridge.lean / ridge.radius
-    }
-    function cast(x: number, rise: number) {
-      const mid = axis(x)
+    let previousX = -Infinity, previousRay = 0
+    function cast(x: number, rise: number, rim: number) {
+      // Keep the projection inside the rock where a ledge ends above the ridge axis.
+      const axis = base + (x - cx) * ridge.lean / ridge.radius
+      const mid = Math.min(axis, (rim + origin) * 2)
       const tip = Math.ceil((mid + rise * castLength) * projection) - origin
+      // x - 2y is constant along the light. A step up the rim exposes more
+      // than one ray. Join adjacent columns before clipping to the tile.
+      const current = x - Math.round(mid) + origin * 2
+      const from = previousX === x - 1 ? Math.min(current, previousRay + 1) : current
+      previousX = x
+      previousRay = current
       if (mid >= (height + origin) * 2 || tip <= 0) return
-      // Start the inner third near the foot of the ridge. Use the unclipped ray
-      // so adjacent tiles keep the same transition even with an offscreen peak.
       const root = mid * projection - origin
-      const foot = root + Math.min((tip - root) / 2, ridge.depth * scale * .25)
+      const foot = Math.min(rim, (root + tip) / 2, root + ridge.depth * scale * .25)
       const inner = Math.round(foot + (tip - foot) / 3)
-      const next = x + 1 - Math.round(axis(x + 1)) + origin * 2
-      for (let ray = x - Math.round(mid) + origin * 2; ray < next; ray++) {
+      for (let ray = from; ray <= current; ray++) {
         const start = Math.max(0, Math.ceil((Math.max(0, x) - ray) / 2))
         const end = Math.min(height, Math.ceil((width - ray) / 2), tip)
         if (start >= end) continue

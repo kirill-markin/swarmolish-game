@@ -31,6 +31,10 @@ campaign.innerHTML = `
   <div id="atlas" hidden aria-label="Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or Mac trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Home shows all captured settlements or the capital before your first capture.">
     <div id="plane">
       <div id="lands" aria-hidden="true"></div>
+      <svg id="territory" aria-hidden="true">
+        <path id="perimeter"/>
+        <use href="#perimeter"/>
+      </svg>
       <div id="battle-layer"></div>
       <div id="settlements"></div>
     </div>
@@ -50,6 +54,7 @@ campaign.innerHTML = `
 const surface = campaign.querySelector<HTMLElement>('#atlas')!
 const plane = campaign.querySelector<HTMLElement>('#plane')!
 const terrain = campaign.querySelector('#lands')!
+const perimeter = campaign.querySelector('#perimeter')!
 const settlements = campaign.querySelector<HTMLElement>('#settlements')!
 const summary = campaign.querySelector<HTMLElement>('#scout')!
 const tools = campaign.querySelector<HTMLElement>('.map-tools')!
@@ -293,8 +298,13 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       : homeView(owned, capital, world?.bounds ?? getLevel, innerWidth, innerHeight))
   }
   const camera = bindAtlas(surface, draw, returnHome, stop, limits, onInput)
+  let outlined = 0
   function territory(site: Location) {
     last = site
+    if (world && owned.size !== outlined) {
+      outlined = owned.size
+      void world.border([...owned.keys()]).then(path => perimeter.setAttribute('d', path)).catch(report)
+    }
     targets = new Set(world ? [...world.frontier(owned)].map(s => s.id) : [capital.id])
     settlements.replaceChildren()
     buttons.clear()

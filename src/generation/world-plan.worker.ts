@@ -1,5 +1,6 @@
 import type { WorldLayout } from './campaign-base.ts'
 import type { Point } from '../world.ts'
+import { territoryPath } from '../rendering/territory.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
 import { approachGround, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
 
@@ -12,11 +13,15 @@ self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: nu
   let recorded: RecordedDistrict | undefined
   let openGround: ReturnType<typeof openCountryGround> | undefined
   const sites = new Map(plan.sites.map(site => [site.id, site]))
-  self.onmessage = ({ data }: MessageEvent<number | MessagePort | { recorded: RecordedDistrict }
+  self.onmessage = ({ data }: MessageEvent<number | MessagePort | { recorded: RecordedDistrict } | { border: number, owned: number[] }
     | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
       data.postMessage({ ...atlas, recorded })
       data.close()
+      return
+    }
+    if (typeof data !== 'number' && 'border' in data) {
+      self.postMessage({ border: data.border, path: territoryPath(plan.sites, new Set(data.owned)) })
       return
     }
     if (typeof data !== 'number' && 'recorded' in data) {

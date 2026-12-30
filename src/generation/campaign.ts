@@ -1,14 +1,13 @@
-import { savedRoadBounds, settlementEdge, type RoadCut } from './settlement-roads.ts'
 import type { CampaignProgress } from '../campaign-codec.ts'
 import { LoadError } from '../lazy.ts'
 import type { Level, Point } from '../world.ts'
 import { identity, worldLayout, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
 import type { BattleGround, RecordedDistrict } from './world-settlements.ts'
-import type { AtlasPlan, WorldPlan, WorldSite } from './world-network.ts'
+import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
 
 export type { Location }
-type Plan = Pick<AtlasPlan, 'sites' | 'roads'> & Pick<WorldPlan, 'capital' | 'crossings'>
+type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
 type Progress = Pick<CampaignProgress, 'layout' | 'owned' | 'battle'>
 
 // Older layouts had unrelated coordinates. Keep conquest order and replays
@@ -56,7 +55,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const worker = new Worker(new URL('./world-plan.worker.ts', import.meta.url), { type: 'module' })
   const pending = new Map<number, ReturnType<typeof deferred<Level>>>()
   const cache = new Map<number, Level>()
-  const ready = deferred<Plan & { cuts: RoadCut[] }>()
+  const ready = deferred<Plan>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
   let sequence = 0
@@ -87,9 +86,6 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     if (site) {
       sizes.set(site.id, { width: arena.width, height: arena.height })
       worker.postMessage({ recorded: { ...arena, id: site.id, terrain: arena.terrain } satisfies RecordedDistrict })
-      plan.cuts = plan.cuts.filter(cut => cut.origin !== site)
-      plan.cuts.push(arena.terrain.streets ? { origin: site, edge: settlementEdge(arena) }
-        : savedRoadBounds(seed, site, arena))
     }
   }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }

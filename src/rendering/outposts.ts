@@ -117,7 +117,7 @@ export function paintOutpost(brush: Brush, race: Race, kind: OutpostRecipe, mate
       stones(tile, 90, 124)
     },
     tile => {
-      cave(tile, 34, 72, 13)
+      cave(tile, 36, 76, 13)
       cave(tile, 82, 94, 6)
       crack(tile, 70, 98, 1)
     },

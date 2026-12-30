@@ -17,6 +17,10 @@ export function clipSettlementRoads(site: Point, edge: number, pieces: readonly 
   const roads: RoadPiece[] = []
   const approaches: Approach[] = []
   for (const piece of pieces) {
+    if (piece.local) {
+      roads.push(piece)
+      continue
+    }
     const { a, b, radius, surface } = piece
     const x = a.x - site.x, y = a.y - site.y
     const dx = b.x - a.x, dy = b.y - a.y

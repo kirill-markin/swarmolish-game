@@ -13,13 +13,13 @@ export function paintKeep(ctx: OffscreenCanvasRenderingContext2D, u: number, v: 
       stones(tile, 62, 131)
     },
     tile => {
-      breakTop(tile, 19, [75, 63, 67, 55])
+      breakTop(tile, 4, [64, 69, 72, 75, 63, 67, 55, 51])
       crack(tile, 36, 87, -1)
       stones(tile, 114, 125)
     },
     tile => {
-      breakTop(tile, 46, [46, 51, 60, 53, 65, 57, 55, 62, 48, 47])
-      breakTop(tile, 103, [72, 81, 76, 80])
+      breakTop(tile, 44, [46, 51, 60, 53, 65, 57, 55, 62, 48, 47, 54, 59])
+      breakTop(tile, 104, [72, 81, 76, 80, 71, 68, 72, 74])
       crack(tile, 85, 100, -1)
     },
   ])

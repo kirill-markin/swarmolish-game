@@ -5,7 +5,7 @@ import { fortPoses, slopeShadows } from '../src/rendering/fort-art.ts'
 import { shadowInk } from '../src/rendering/lighting.ts'
 import { ink, type Brush } from '../src/rendering/masonry.ts'
 import { pixels, random } from '../src/rendering/pixels.ts'
-import { gateHeight, gateY, rampartFrames, rubble, straightTile, wallSlope, wallTile } from '../src/rendering/rampart.ts'
+import { gateHeight, rampartFrames, rubble, straightTile, wallSlope, wallTile } from '../src/rendering/rampart.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
 import type { ArchitectureFrame } from './architecture.ts'
 
@@ -110,9 +110,7 @@ export function* defenseArt(walls: CanvasImageSource) {
   yield { name: 'panels', frames: panels }
 }
 
-export function paintDefenseExtras({ ctx, box }: Brush) {
-  box(72, gateY, 26, 5, ink)
-  box(72, gateY + 6, 24, 3, '#ffb52e')
+export function paintDefenseShadows({ ctx, box }: Brush) {
   ctx.save()
   ctx.globalAlpha = .32
   for (const [i, { u, v }] of slopeShadows.entries()) {

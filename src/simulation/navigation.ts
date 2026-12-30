@@ -148,7 +148,7 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
   const tileOnly = !geometry && !terrain?.moats
   let points = terrainPoints
   const fields = new Map<number, Map<string, Field>>()
-  const grids = new Map<number, { centers: readonly Point[], cells: NonNullable<Level['terrain']>['cells'] }>()
+  const grids = new Map<number, ReturnType<typeof buildGrid>>()
   const clear: SegmentClear = geometry
     ? (x, y, goal, size) => geometry.clear(x, y, goal, size) && clearTerrain(x, y, goal, size)
     : clearTerrain
@@ -166,14 +166,48 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
     return nearby
   }
 
-  function routeGrid(size: number) {
-    const cached = grids.get(size)
-    if (cached) return cached
+  function buildGrid(size: number) {
     const centers = points ??= Array.from({ length: cols * height / tile }, (_, i) => center(level, i))
-    const cells = terrain && tileOnly && size <= radius ? terrain.cells : centers.map(({ x, y }, i) =>
-      obstruction(level, x, y, size) || geometry?.blocked(x, y, size) ? ground.mountain : terrain?.cells[i] ?? ground.grass)
-    const grid = { centers, cells }
-    grids.set(size, grid)
+    const sample = ({ x, y }: Point, i: number) =>
+      obstruction(level, x, y, size) || geometry?.blocked(x, y, size) ? ground.mountain : terrain?.cells[i] ?? ground.grass
+    const cells = terrain && tileOnly && size <= radius ? undefined : centers.map(sample)
+    // Two bits per directed neighbor. Range, retreat and patrol constraints depend on the caller.
+    const edges = geometry ? new Uint16Array(centers.length) : undefined
+    function passable(from: number, to: number) {
+      const a = centers[from], b = centers[to]
+      if (!edges) return clear(a.x, a.y, b, size)
+      const delta = to - from
+      const slot = delta < -1 ? delta + cols + 1 : delta > 1 ? delta - cols + 6 : delta < 0 ? 3 : 4
+      const bit = 1 << (slot * 2)
+      if (!(edges[from] & bit)) {
+        edges[from] |= clear(a.x, a.y, b, size) ? bit * 3 : bit
+      }
+      return !!(edges[from] & (bit << 1))
+    }
+
+    function refresh(point: Point, reach: number) {
+      if (!edges || !cells) return
+      // An edge can cross the footprint with both endpoints outside it.
+      const margin = reach + size + 2 * tile
+      const left = Math.max(0, Math.floor((point.x - margin + width / 2) / tile))
+      const right = Math.min(cols - 1, Math.floor((point.x + margin + width / 2) / tile))
+      const top = Math.max(0, Math.floor((point.y - margin + height / 2) / tile))
+      const bottom = Math.min(height / tile - 1, Math.floor((point.y + margin + height / 2) / tile))
+      for (let row = top; row <= bottom; row++) {
+        const first = row * cols + left, end = row * cols + right + 1
+        edges.fill(0, first, end)
+        for (let i = first; i < end; i++) cells[i] = sample(centers[i], i)
+      }
+    }
+    return { centers, cells: cells ?? terrain!.cells, passable, refresh }
+  }
+
+  function routeGrid(size: number) {
+    let grid = grids.get(size)
+    if (!grid) {
+      grid = buildGrid(size)
+      grids.set(size, grid)
+    }
     return grid
   }
 
@@ -192,7 +226,7 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
         && step(start, stop) && (!geometry || geometry.visible(goal, stop.x, stop.y))) return stop
     }
     if (!terrain && (!Number.isInteger(cols) || height % tile)) return undefined
-    const { centers, cells } = routeGrid(size)
+    const { centers, cells, passable } = routeGrid(size)
     let routesByGoal = fields.get(size)
     if (!routesByGoal) {
       routesByGoal = new Map()
@@ -231,7 +265,8 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
           if (elevations(cells[i]) && clear(p.x, p.y, goal, size)) stops.set(i, goal)
         }
       }
-      const moves = (action || geometry) ? (from: number, to: number) => step(centers[from], centers[to]) : undefined
+      const moves = action ? (from: number, to: number) =>
+        actionStep(centers[from], centers[to], goal, action) && passable(from, to) : geometry ? passable : undefined
       field = { next: routes(cols, cells, range || geometry ? [...stops.keys()] : destination, moves), stops, goal: { ...goal } }
       if (!routesByGoal.has(key) && routesByGoal.size === 32) routesByGoal.delete(routesByGoal.keys().next().value!)
       routesByGoal.set(key, field)
@@ -281,9 +316,10 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
     return action ? best : follow(bestIndex)
   }
 
-  function invalidate(): void {
+  function invalidate(point: Point | undefined, reach: number): void {
     fields.clear()
-    grids.clear()
+    if (point) for (const grid of grids.values()) grid.refresh(point, reach)
+    else grids.clear()
   }
 
   return { reachableApproach, routeGrid, nearbyCells, followRoute, clear, invalidate }

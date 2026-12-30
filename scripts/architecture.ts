@@ -2,7 +2,7 @@ import type { Race } from '../src/content/races.ts'
 import { authoredSites, civilianSites } from '../src/content/building-art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import { paintBombard } from '../src/rendering/bombard.ts'
-import { crack, paintDamage, paintTowerCollapse, stones, towerFrames } from '../src/rendering/damage.ts'
+import { breakTop, crack, paintDamage, paintTowerCollapse, stones, towerFrames } from '../src/rendering/damage.ts'
 import { collapse, paintKeep } from '../src/rendering/keep.ts'
 import { paintOutpost } from '../src/rendering/outposts.ts'
 import { pixels } from '../src/rendering/pixels.ts'
@@ -72,7 +72,7 @@ export function* architecture(race: Race, { sites, civilian, props, walls }: Ori
     const damage = paintDamage(brush.ctx, source.canvas, siteDamageX, 0, [
       part => crack(part, 67, 93, -1),
       part => { crack(part, 78, 89, 1); stones(part, 70, 120) },
-      part => { part.ctx.clearRect(60, 55, 11, 36); crack(part, 65, 89, 1) },
+      part => { breakTop(part, 36, [86, 83, 87, 82, 85, 80, 74, 78]); crack(part, 65, 89, 1) },
     ])
     paintTowerCollapse(brush, damage, 0, ['#ab6a47', '#d99b41', '#643742', '#835368'], .95)
     yield { name: kind, frames: cells(brush.canvas, tile) }

@@ -73,7 +73,9 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     approaches.clear()
   }
   worker.onmessage = event => ready.resolve(event.data)
-  worker.postMessage(seed)
+  const preserved = arena && arena.version < 21 && progress.battle && progress.layout === latestLayout
+    ? identity(progress.battle.col, progress.battle.row) : undefined
+  worker.postMessage({ seed, preserved })
   const plan = await ready.promise
   const campaign = campaignSites(plan, progress)
   const sizes = new Map(plan.sites.map(site => [site.id, districtBounds(site)]))

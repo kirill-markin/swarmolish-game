@@ -74,7 +74,7 @@ export function composeFrame() {
   const starts: number[] = []
   const offsets: number[] = []
   const runs: number[] = []
-  return (layers: DistrictFrame[]) => {
+  return (layers: DistrictFrame[], labels: readonly number[]) => {
     let count = 0, actors = 0
     for (const [i, layer] of layers.entries()) {
       starts[i] = count
@@ -82,7 +82,8 @@ export function composeFrame() {
       actors += layer.end - layer.shadowStart
       count += layer.count
     }
-    if (upload.length < actors + count * 8) upload = new Float32Array(2 * (actors + count * 8))
+    const total = actors + count * 8 + labels.length
+    if (upload.length < total) upload = new Float32Array(2 * total)
     if (feet.length < count) {
       feet = new Float32Array(count * 2)
       owners = new Uint32Array(feet.length)
@@ -106,7 +107,8 @@ export function composeFrame() {
       }
       for (let j = 0; j < 8; j++) upload[end++] = layer.staged[from + j]
     }
-    return { layers, upload, offsets, actors, end, runs, order, owners, starts, count }
+    upload.set(labels, end)
+    return { layers, upload, offsets, actors, end, total, runs, order, owners, starts, count }
   }
 }
 

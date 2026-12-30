@@ -1,6 +1,7 @@
 import type { UnitSlot } from '../content/units.ts'
 import { backgroundDepth, type DistrictFrame } from '../rendering/frame.ts'
 import type { createScene } from '../rendering/scene.ts'
+import { wallDepthLimit } from '../rendering/rampart.ts'
 import { ridgeX } from '../rendering/landscape-layout.ts'
 import { landscapeY } from '../rendering/sheet.ts'
 import { unitPageWidth } from '../rendering/unit-sheet.ts'
@@ -67,7 +68,8 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
       if (feet === backgroundDepth) continue
       const style = instances[i + 7]
       const slope = 2 * (style - Math.round(style))
-      const row = depth(feet + slope * (x - instances[i] - instances[i + 4] / 2))
+      const dx = x - instances[i] - instances[i + 4] / 2
+      const row = depth(feet + slope * Math.max(-wallDepthLimit, Math.min(wallDepthLimit, dx)))
       if (row <= nearest || !covers(instances, i, layer)) continue
       nearest = row
       const target = siteTargets[(i - siteStart) / 8]

@@ -26,6 +26,7 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
         progress: { value: erased, goal: eraseGoal } }
     case 'capture': return { action: 'Capture a settlement', detail: 'Destroy every building and defeat every guard' }
     case 'zoom': return { action: 'Zoom all the way out', detail: touch ? 'Pinch inward or tap −' : 'Scroll down or press −' }
+    case 'home': return { action: 'Return home', detail: touch ? 'Tap Home at the bottom right' : 'Click Home at the bottom right' }
     case 'pan': return touch
       ? { action: 'Move the map', detail: 'Drag with two fingers' }
       : { action: 'Move with WASD', detail: 'Or use the arrow keys' }

@@ -32,17 +32,23 @@ export function bindLessonArrow() {
     const right = Math.max(...visible.map(rect => rect.right))
     const top = Math.max(upper, Math.min(...visible.map(rect => rect.top)))
     const bottom = Math.min(lower, Math.max(...visible.map(rect => rect.bottom)))
-    draw((left + right) / 2, top, bottom)
-  }
-
-  function draw(tip: number, top: number, bottom: number) {
+    // Approach Home from the side to clear the zoom buttons above it.
+    if (targets[0].id === 'home') {
+      const middle = (top + bottom) / 2
+      group.setAttribute('transform', `translate(${left} ${middle}) rotate(-90)`)
+      return draw(middle - innerHeight * .48, innerWidth * .45 - left)
+    }
+    const tip = (left + right) / 2
     const down = top + bottom >= innerHeight
     const edge = down ? top : bottom
     const dx = innerWidth * (tip < innerWidth / 2 ? .55 : .45) - tip
-    const x = Math.abs(dx)
-    const y = Math.min(innerHeight * .48 - (down ? edge : innerHeight - edge), -78)
-    const bend = y - Math.min(60, -y * .32, x * .4)
     group.setAttribute('transform', `translate(${tip} ${edge}) scale(${dx < 0 ? -1 : 1} ${down ? 1 : -1})`)
+    draw(Math.abs(dx), innerHeight * .48 - (down ? edge : innerHeight - edge))
+  }
+
+  function draw(x: number, offset: number) {
+    const y = Math.min(offset, -78)
+    const bend = y - Math.min(60, -y * .32, Math.abs(x) * .4)
     shaft.setAttribute('d', `M${x} ${y} C${x / 2} ${bend} -5 ${bend} -5 -26 h10 C5 ${bend + 12} ${x / 2} ${bend + 6} ${x} ${y}Z`)
     shine.setAttribute('d', `M${x} ${y} C${x / 2} ${bend} -3 ${bend} -3 -26 h3 C0 ${bend + 5} ${x / 2} ${bend + 3} ${x} ${y}Z`)
   }

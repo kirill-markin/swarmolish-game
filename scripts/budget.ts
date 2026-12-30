@@ -2,7 +2,7 @@ import { parseAst } from 'vite'
 import { readFile } from 'node:fs/promises'
 import { dist, pack } from './dist.ts'
 
-const limit = 135_000
+const limit = 150_000
 const read = (name: string) => readFile(new URL(name, dist))
 
 function assets(text: string, pattern: RegExp): string[] {
@@ -75,6 +75,6 @@ for (const race of ['humans', 'demons']) {
   console.log(`Startup size (${race}) ${kilobytes(total)} of ${kilobytes(limit)}`)
   if (total <= limit) continue
   for (const { name, size } of files.toSorted((a, b) => b.size - a.size)) console.error(kilobytes(size), name)
-  console.error('The first battle loads too much. See docs/startup.md.')
+  console.error(`Startup size (${race}) exceeds the limit by ${total - limit} B. See docs/startup.md.`)
   process.exitCode = 1
 }

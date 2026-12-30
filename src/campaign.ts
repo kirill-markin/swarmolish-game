@@ -18,6 +18,7 @@ import { projection, type Level, type View } from './world.ts'
 import { nearEnemy } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
 import { inspectLayers } from './input/inspect-field.ts'
+import { bindEraserArrow } from './input/eraser-arrow.ts'
 import { createBattlefield } from './world-battles.ts'
 import { bindDebug, type DebugActions } from './debug.ts'
 import './campaign.css'
@@ -80,6 +81,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     stats.summon(name)
     updateKingdom()
   }, grid)
+  bindEraserArrow(document.querySelector<HTMLElement>('#brushes')!)
   const updateKingdom = bindKingdomDialog(stats, () => owned.size,
     () => strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0), pause)
   home.setAttribute('aria-keyshortcuts', 'Home')

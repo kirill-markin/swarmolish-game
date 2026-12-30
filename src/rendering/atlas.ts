@@ -3,7 +3,7 @@ import { atlasOverlaps, type AtlasBounds, type AtlasView } from '../input/atlas.
 import { LoadError } from '../lazy.ts'
 
 import {
-  atlasTileLevel, atlasTileSize, coversScreen, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
+  atlasTileLevel, atlasTileSize, coversScreen, districtStep, overviewStep, tileBounds, tileKey, tileRange, tilesFor, tileStep, worldTileApron, type Tile,
 } from './atlas-tiles.ts'
 import type { View } from '../world.ts'
 import { approachDepth, terrainDepth } from './atlas-depth.ts'
@@ -122,8 +122,9 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
   let depth = terrainDepth(cache, depthSize)
   const changed = new Set<number>()
   function refreshDepth(added: Tile | undefined) {
-    const size = [...scales].find(([, scale]) => scale.classList.contains('ready'))?.[0] ?? primarySize
+    const size = [...scales].find(([, scale]) => scale.classList.contains('ready'))?.[0] ?? Math.max(primarySize, atlasTileSize)
     if (depthSize !== size) {
+      layer.classList.toggle('fine', size < atlasTileSize)
       depthSize = size
       for (const id of districts.keys()) changed.add(id)
     } else if (!changed.size && added?.size !== size) return
@@ -162,7 +163,6 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     if (size < primarySize || !coversScreen(screen, size, cache)) return
     if (size === primarySize) {
       for (const [other, layer] of scales) if (other < size) layer.classList.remove('ready')
-      layer.classList.toggle('fine', size < atlasTileSize)
     }
     if (scale.classList.contains('ready')) return
     scale.classList.add('ready')
@@ -265,8 +265,6 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
       left: primary.left * primary.size, top: primary.top * primary.size,
       right: (primary.right + 1) * primary.size, bottom: (primary.bottom + 1) * primary.size,
     }
-    if (level >= 0 || ![atlasTileSize / 4, atlasTileSize / 2].some(size =>
-      scales.get(size)!.classList.contains('ready') && coversScreen(screen, size, cache))) layer.classList.remove('fine')
     const detail = tileStep(primary.size) < overviewStep ? tilesFor(primary, view) : []
     const coarse = tileStep(backup.size) < overviewStep ? tilesFor(backup, view) : []
     const onScreen = (tile: Tile) => atlasOverlaps(tileBounds(tile), screen)
@@ -281,7 +279,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     }
     for (const entry of cache.values()) present(entry)
     for (const [size, scale] of scales) {
-      if (!detail.length) scale.classList.remove('ready')
+      if (!detail.length || size < atlasTileSize && size !== primarySize && !coversScreen(screen, size, cache)) scale.classList.remove('ready')
       else if (size === primarySize || !scale.classList.contains('ready')) showScale(size)
     }
     refreshDepth(undefined)
@@ -305,6 +303,7 @@ export function landscape(layer: Element, seed: number, onDistrict: (art: Distri
     request,
     districts,
     get depth() { return depth },
+    get density() { return 1 / Math.min(districtStep, tileStep(depthSize)) },
     approachDepth(x: number, y: number, frame: View, district: Pick<View, 'cx' | 'cy'>) {
       return approachDepth(cache, depthSize, x, y, frame, district)
     },

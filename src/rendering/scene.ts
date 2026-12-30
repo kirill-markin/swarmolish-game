@@ -1,7 +1,7 @@
 import { propHeight, propWidth, propX, visibleProps } from './prop-layout.ts'
 import type { DepthStrip } from './atlas-depth.ts'
-import { battleDensity, inspectionDensity, inspectionFade, prepareZoom } from './atlas-tiles.ts'
-import { closeArt } from './close-art.ts'
+import { battleDensity, prepareZoom } from './atlas-tiles.ts'
+import { closeArt, closeBatch } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
 import { wallSlope, wallTile } from './rampart.ts'
@@ -78,8 +78,9 @@ flat out vec2 selection;
 flat out vec4 region;
 flat out vec4 crop;
 uniform highp sampler2D detailFrames;
-uniform vec4 detailRect[4];
-uniform vec4 weights;
+uniform vec4 detailRect[${closeBatch}];
+uniform int pageCount;
+uniform vec2 weights[${closeBatch}];
 flat out float team;
 flat out float unitPage;
 flat out float opacity;
@@ -105,17 +106,18 @@ void main(){
   region = vec4(0.);
   crop = vec4(0.);
   if (page > 0.) {
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < pageCount; i++) {
       vec4 r = detailRect[i];
       vec2 at = source - r.xy;
-      if (weights[i] > 0. && all(greaterThanEqual(at,vec2(0.))) && all(lessThan(at,r.zw))) {
-        selection = vec2(float(i),weights[i]);
+      if (weights[i].x > 0. && all(greaterThanEqual(at,vec2(0.))) && all(lessThan(at,r.zw))) {
+        selection = vec2(float(i),weights[i].x);
         // Shadow strips follow the bodies and have a different row height.
         int row = int(round(at.y / size.y));
         if (row >= ${unitFrames}) row = ${2 * unitFrames} - int(round((r.w - at.y) / size.y));
         int index = (row * ${unitViews} + int(round(at.x / size.x))) * 2;
-        region = texelFetch(detailFrames, ivec2(index, i), 0);
-        crop = texelFetch(detailFrames, ivec2(index + 1, i), 0);
+        region = texelFetch(detailFrames, ivec2(index, int(weights[i].y)), 0);
+        crop = texelFetch(detailFrames, ivec2(index + 1, int(weights[i].y)), 0);
+        break;
       }
     }
   }
@@ -296,15 +298,14 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     gl.activeTexture(gl.TEXTURE0)
   }
 
-  let close: typeof CloseUnits | undefined
-  let prepare: ReturnType<typeof CloseUnits.closeTextures> | undefined
+  let close: ReturnType<typeof CloseUnits.closeTextures> | undefined
   let requested = false
   let inspecting = false
   let density = 1, scale = 1
   let left = 0, top = 0, right = 0, bottom = 0
-  function magnify(view: View, time: number, screen: View | undefined) {
+  function magnify(view: View, screen: View | undefined, target: number) {
     scale = screen ? innerWidth / screen.w : 1
-    inspecting = scale > prepareZoom
+    inspecting = scale > prepareZoom || target > 1
     if (screen && inspecting) {
       left = view.cx - screen.cx
       top = view.cy - screen.cy
@@ -314,26 +315,23 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     if (inspecting && !requested) {
       requested = true
       void import('./close-units.ts').then(module => {
-        close = module
-        prepare = close.closeTextures(gl, program)
+        close = module.closeTextures(gl, program)
       }).catch(error => console.warn('Cannot prepare inspection sprites', error))
     }
-    density = battleDensity(view) * inspectionDensity(scale)
-    while (density > 1 && Math.max(view.w, view.h) * density > 4096) density /= 2
+    density = battleDensity(view, target)
     if (canvas.width !== view.w * density || canvas.height !== view.h * density) {
       canvas.width = view.w * density
       canvas.height = view.h * density
       gl.viewport(0, 0, canvas.width, canvas.height)
     }
-    gl.uniform1f(detail, inspectionFade(scale))
-    prepare?.(time, scale, unitTextures.map(page => page.starter))
+    gl.uniform1f(detail, density > 1 ? 1 : 0)
   }
   const layers: DistrictFrame[] = []
   return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, compose: composeFrame(),
-    magnify, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
+    magnify, get close() { return close }, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
     inspectPose(race: Race, art: FieldArt, time: number, x: number, y: number, body: UnitFrame) {
       if (close && x + body.width - body.left > left && x - body.left < right &&
-        y + body.height - body.feet > top && y - body.feet < bottom) close.closeUnit(race, art, time)
+        y + body.height - body.feet > top && y - body.feet < bottom) close.visible(race, art, time)
     },
     unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
@@ -379,7 +377,7 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       units: unitTextures.map(page => page.shown?.sheet) }
   }
 
-  function batch(start: number, end: number) {
+  function drawBatch(start: number, end: number) {
     if (start === end) return
     for (let i = 0; i < 4; i++) {
       gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 32, start * 4 + i * 8)
@@ -478,10 +476,6 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
     battlefield = level
     if (!shownView || shownView.w !== view.w || shownView.h !== view.h) {
       fieldFrame = undefined
-      const density = battleDensity(view)
-      ground.width = view.w * density
-      ground.height = view.h * density
-      background.setTransform(density, 0, 0, density, 0, 0)
       gl.uniform2f(gl.getUniformLocation(program, 'viewport'), view.w, view.h)
     }
     pan(view)
@@ -534,6 +528,13 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
       if (opacity === 1) plain = undefined
       groundChanged = true
     }
+    const density = Math.min(1, shared.density)
+    if (ground.width !== view.w * density || ground.height !== view.h * density) {
+      ground.width = view.w * density
+      ground.height = view.h * density
+      background.setTransform(density, 0, 0, density, 0, 0)
+      groundChanged = true
+    }
     if (!groundChanged) return
     groundChanged = false
     if (!map && !outer) plain ??= sketch(battlefield)
@@ -549,15 +550,16 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, world?: {
-    district?: number, idleSince?: number, outer?: DepthStrip[], screen?: View, country?: OpenCountry, neighbors?: () => void
+    district?: number, idleSince?: number, outer?: DepthStrip[], density?: number, screen?: View, country?: OpenCountry, neighbors?: () => void
   }) {
-    shared.magnify(view, time, world?.screen)
+    shared.magnify(view, world?.screen, world?.screen ? world.density ?? 1 : 1)
     drawGround(view, time, world?.outer)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     shared.layers.length = 0
     stage(view, old, now, alpha, time, shared.sheet, now.district ?? world?.district, world?.idleSince, world?.outer, world?.country)
     world?.neighbors?.()
     fieldFrame = shared.compose(shared.layers)
+    shared.close?.prepare(time, shared.density, unitTextures)
     paint(fieldFrame)
   }
 
@@ -1053,6 +1055,10 @@ function layer(shared: ReturnType<typeof renderer>, support: typeof drawSupport,
   function paint({ layers, upload, offsets, actors, end, runs }: SceneFrame) {
     if (!end) return
     gl.bufferData(gl.ARRAY_BUFFER, upload, gl.STREAM_DRAW, 0, end)
+    function batch(start: number, end: number) {
+      if (shared.close?.overflow) shared.close.draw(upload, start, end, drawBatch)
+      else drawBatch(start, end)
+    }
     function pass(start: 'shadowStart' | 'terrainStart' | 'sceneryStart' | 'overlayStart',
       stop: 'terrainStart' | 'sceneryStart' | 'overlayStart' | 'end') {
       for (let i = 0; i < layers.length; i++) {

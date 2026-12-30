@@ -5,11 +5,12 @@ import type { Race } from '../content/races.ts'
 import { chimneys } from './outposts.ts'
 import { debris, embers, towerFrames } from './damage.ts'
 import { damageY, siteBase, siteFrames, siteFrameWidth, siteHeight, smoke } from './sheet.ts'
+import { siteShadow, type Shadow } from './shadows.ts'
 import { flame, keepFrames } from './soldier.ts'
 
 export type Site = Point & {
   base: number, tower: boolean, recipe: SiteRecipe | 'keep', art: MaterialRecipe, index: number, maxHp: number, barTop: number,
-  artRadius: number, artillery: boolean,
+  artRadius: number, artillery: boolean, shadow: Shadow,
 }
 
 export function projectSites(level: Level, view: View): Site[] {
@@ -20,9 +21,10 @@ export function projectSites(level: Level, view: View): Site[] {
     const spec = siteSpec(level, index)
     const { height } = siteFootprint(site, spec)
     const { radius: artRadius, art: recipe } = spec
+    const art = materialFor(siteMaterial(level, index)).art
     return {
       x: Math.round(view.cx + x), y: row, base: feet + siteBase, barTop: row - height - 12, maxHp, index, tower, recipe, artRadius, artillery: 'bombard' in spec && !!spec.bombard,
-      art: materialFor(siteMaterial(level, index)).art,
+      art, shadow: siteShadow(recipe, art),
     }
   })
 }

@@ -12,20 +12,23 @@ export const reach = { u: shellX + 24, size: 2 * bombard.range + 6 }
 
 // Only chip the parapet below the overhanging muzzle.
 function breach({ ctx, box }: Brush, edge: number, top: number, widths: number[]) {
-  for (const [i, width] of widths.entries()) {
-    const y = top + i * 2
-    ctx.clearRect(edge, y, width, 2)
-    box(edge + width + (width < 0 ? -2 : 0), y, 2, 2, ink)
+  for (let i = 0; i < widths.length * 2 * closeScale; i++) {
+    const y = top * closeScale + i, j = Math.floor(i / (2 * closeScale))
+    const width = widths[j], next = widths[Math.min(j + 1, widths.length - 1)]
+    const dx = width * closeScale + Math.round((next - width) * (i % (2 * closeScale)) / 2)
+    ctx.clearRect(edge * closeScale, y, dx, 1)
+    box(edge * closeScale + dx + (width < 0 ? -6 : 0), y, 6, 1, ink)
   }
 }
 
 function brokenMortar({ oval, box }: Brush) {
-  oval(3, 0, 10, 6, ink)
-  oval(3, -1, 9, 4, '#af5a32')
-  oval(3, -2, 8, 4, gold)
-  oval(3, -2, 6, 3, ink)
-  box(-6, 2, 6, 4, '#846679')
-  box(-6, 2, 5, 1, light)
+  oval(12, 0, 40, 24, ink)
+  oval(12, -4, 36, 16, '#af5a32')
+  oval(12, -8, 32, 16, gold)
+  oval(12, -8, 24, 12, ink)
+  oval(7, -21, 8, 1, light)
+  box(-24, 8, 24, 16, '#846679')
+  box(-24, 8, 20, 3, light)
 }
 
 export function paintBombard(brush: Brush, u: number, v: number, damageX: number, tower: OffscreenCanvas, material: Material) {
@@ -47,7 +50,7 @@ export function paintBombard(brush: Brush, u: number, v: number, damageX: number
       breach(copy, 98, 74, [-6, -7, -8, -9, -11, -9, -7, -6])
       // Sink the original barrel and its mount together into the broken wall.
       const mount = copy.ctx.getImageData(0, 0, tower.width, 93 * closeScale)
-      copy.ctx.clearRect(0, 0, 144, 93)
+      copy.ctx.clearRect(0, 0, tower.width, 93 * closeScale)
       copy.ctx.putImageData(mount, 0, 10 * closeScale)
       chip(copy, 91, 102)
       crack(copy, 69, 96, 1)
@@ -55,7 +58,7 @@ export function paintBombard(brush: Brush, u: number, v: number, damageX: number
   ])
   ctx.save()
   ctx.translate(u, 0)
-  paintTowerCollapse(brush, damaged, v, stone, 1, brokenMortar)
+  paintTowerCollapse(brush, damaged, v, stone, 1, 'bombard', brokenMortar)
   ctx.restore()
 }
 

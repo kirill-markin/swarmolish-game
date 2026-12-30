@@ -30,7 +30,7 @@ import { impact } from './soldier.ts'
 import { damageStage } from './damage.ts'
 import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
 import { castX, castY } from './lighting.ts'
-import { shade, siteShadow, type Shadow } from './shadows.ts'
+import { shade, type Shadow } from './shadows.ts'
 import { squash, vanishFrames, vanishRow } from './vanish.ts'
 import { groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
 import { requestGround, type Ground } from './grounds.ts'
@@ -620,10 +620,10 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         if (artillery && hp[index]) sprite(x - reach.size / 2, y - reach.size / 2, reach.u, towerY, reach.size, reach.size)
       }
     }
-    for (const { x, y, index, recipe, artRadius, art } of sites) {
+    for (const { x, y, index, recipe, shadow, art } of sites) {
       if (hp[index]) {
         fallen[index] = undefined
-        cast(x, y, siteShadow(recipe, artRadius))
+        cast(x, y, shadow)
         continue
       }
       const start = fallen[index] ??= demolitionTime
@@ -653,6 +653,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
           sails.size, sails.size, base)
       }
     }
+    const structureShadowStart = shadowStart
     let queued = 0
     function actor(x: number, y: number, u: number, v: number, w: number, h: number, feet: number,
       style?: number, depth?: number, target?: number) {
@@ -999,7 +1000,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     if (numbers && idleSince === undefined && now.damage.length) shared.hits.push({ view, damage: now.damage, time: now.tick + alpha })
 
-    shared.layers.push({ id, race: battlefield.race, sheet: page, mountains: map?.mountains, guards, instances, shadowStart, terrainStart: scenery,
+    shared.layers.push({ id, race: battlefield.race, sheet: page, mountains: map?.mountains, guards, instances, shadowStart, structureShadowStart, terrainStart: scenery,
       sceneryStart, siteStart, defenseEnd, overlayStart, end: used, siteTargets, staged, countryStart, feet: feetBuffer, targets: actorTargets, count: queued })
   }
 

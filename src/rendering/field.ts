@@ -8,6 +8,7 @@ import { grain, paint, type Grain } from './contour.ts'
 import { hillContour } from '../contour.ts'
 import { liquidPainters, paintRelief } from './relief.ts'
 import { groundCenter } from './landscape-layout.ts'
+import { treeShadows } from './world-understory.ts'
 import { paintLandscape } from './landscape.ts'
 import { pathWidth, roadDistances, trailWidth, vergeWidth } from '../terrain.ts'
 import { paintPlots } from './plots.ts'
@@ -143,7 +144,11 @@ export function field(level: Level, approachRadius?: number) {
     box(x, y, 1 + rand(4), 1, rand(2) ? fleck : '#3149201c')
   }
   function rock(x: number, y: number, size: number) {
-    oval(x + castX(size), y + castY(size), size + 1, Math.max(2, Math.round(size / 2)), shadowInk + '60')
+    const depth = Math.ceil(size * projection)
+    for (let j = -depth; j <= depth; j++) {
+      const edge = size + 1 - Math.abs(j) / projection
+      box(x + castX(size) - edge, y + castY(size) + j, 2 * edge + 1, 1, shadowInk + '60')
+    }
     oval(x, y - 1, size, Math.ceil(size * 0.66), '#42534c')
     oval(x, y - 2, size - 1, Math.floor(size * 0.58), '#829285')
     box(x - size + 2, y - Math.floor(size * 0.65) - 1, size, 2, '#c2c7a6')
@@ -179,7 +184,7 @@ export function field(level: Level, approachRadius?: number) {
   }
   const columns = hill ? paintRelief(brush, level, noise, hill) : []
   paintPlots(brush, view, level.terrain?.plots ?? [], level.race, random(seed ^ 0x16b92d51))
-  const landscape = paintLandscape(brush, level, noise, columns, distance)
+  const landscape = paintLandscape(brush, level, noise, columns, distance, treeShadows)
   if (fort) {
     const keep = level.buildings[fort.keep]
     const geometry = fortGeometry(fort)

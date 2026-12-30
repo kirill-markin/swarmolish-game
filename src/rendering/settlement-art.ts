@@ -1,10 +1,12 @@
+import type { PreviewDetail } from './preview-detail.ts'
+import { closeScale } from './unit-sheet.ts'
 import type { PropBlock } from '../generation/neighborhood.ts'
 import { propFrame, propHeight, propWidth } from './prop-layout.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
 import { wallDepthLimit, wallHalfWidth, wallSlope } from './rampart.ts'
 import { createDefenses } from './defenses.ts'
 import { materialFor } from '../content/materials.ts'
-import { projection, siteMaterial, siteSpec, type BuildingCondition, type GameSnapshot, type Level } from '../world.ts'
+import { projection, siteMaterial, siteSpec, type BuildingCondition, type GameSnapshot, type Level, type View } from '../world.ts'
 import { damageStage } from './damage.ts'
 import { siteBase, siteSails } from './sheet.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
@@ -49,7 +51,7 @@ export function settlementPreviews(owned: Iterable<number>, invalidate: (id: num
   return { present, capture: (id: number) => update(id, 'captured'), get: (id: number) => states.get(id) }
 }
 
-type Sprite = { u: number, v: number, w: number, h: number, x: number, y: number, depth: number, slope: number, order: number }
+type Sprite = { u: number, v: number, w: number, h: number, x: number, y: number, depth: number, slope: number, order: number, strip?: number }
 
 function depthAt(sprite: Sprite, x: number) {
   return sprite.depth + sprite.slope * (x - sprite.x - sprite.w / 2)
@@ -76,7 +78,9 @@ function wallStrips(sprites: Sprite[]) {
     if (!edges) return [sprite]
     let x = sprite.x
     return [...edges, x + sprite.w].sort((a, b) => a - b).map(end => {
-      const strip = { ...sprite, x, u: sprite.u + x - sprite.x, w: end - x, depth: depthAt(sprite, (x + end) / 2) }
+      const offset = x - sprite.x
+      const strip = { ...sprite, x, strip: (sprite.strip ?? 0) + offset, u: sprite.u + offset,
+        w: end - x, depth: depthAt(sprite, (x + end) / 2) }
       x = end
       return strip
     })
@@ -111,9 +115,9 @@ export function settlementSprites(level: Settlement, state: Preview) {
     const edge = w / 2 - wallHalfWidth
     const rise = slope * wallSlope * wallDepthLimit
     sprites.push(
-      { u, v, w: edge, h, x, y, depth: depth - rise, slope: 0, order },
-      { u: u + edge, v, w: w - 2 * edge, h, x: x + edge, y, depth, slope: slope * wallSlope, order },
-      { u: u + w - edge, v, w: edge, h, x: x + w - edge, y, depth: depth + rise, slope: 0, order },
+      { u, v, strip: 0, w: edge, h, x, y, depth: depth - rise, slope: 0, order },
+      { u: u + edge, v, strip: edge, w: w - 2 * edge, h, x: x + edge, y, depth, slope: slope * wallSlope, order },
+      { u: u + w - edge, v, strip: w - edge, w: edge, h, x: x + w - edge, y, depth: depth + rise, slope: 0, order },
     )
   }
   function shadow(x: number, y: number, { u, v, width, height, left, top }: Shadow) {
@@ -131,13 +135,13 @@ export function settlementSprites(level: Settlement, state: Preview) {
       (_, x, y, u, v, w, h, depth, slope) => add(u, v, w, h, x, y, depth ?? -Infinity, slope))
   }
   for (const [index, { x, y, maxHp }] of [...buildings, ...towers].entries()) {
-    const { art: recipe, radius } = siteSpec(level, index)
+    const { art: recipe } = siteSpec(level, index)
     const { art } = materialFor(siteMaterial(level, index))
     const hp = state === 'captured' ? 0 : state?.hp[index] ?? maxHp
     const at = row(y), base = y * projection + siteBase
     const stage = damageStage(hp, maxHp)
     const { u, v, w, h, top } = hp ? standingFrame(recipe, art, stage) : collapseFrame(recipe, art, Infinity)
-    if (hp) shadow(x, at, siteShadow(recipe, radius))
+    if (hp) shadow(x, at, siteShadow(recipe, art))
     add(u, v, w, h, x - w / 2, at - top, hp ? base : -Infinity)
     const sails = siteSails(recipe, level.race)
     if (sails && stage < 3) {
@@ -150,31 +154,88 @@ export function settlementSprites(level: Settlement, state: Preview) {
 
 export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Preview) {
   const sprites = settlementSprites(level, state)
-  // Most of a battlefield is empty. Allocate only the rectangle covered by sprites.
-  const left = Math.floor(Math.min(...sprites.map(s => s.x)))
-  const top = Math.floor(Math.min(...sprites.map(s => s.y)))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.ceil(Math.max(...sprites.map(s => s.x + s.w))) - left
-  canvas.height = Math.ceil(Math.max(...sprites.map(s => s.y + s.h))) - top
-  canvas.className = 'world-buildings'
-  canvas.style.left = level.x + left + 'px'
-  canvas.style.top = row(level.y) + top + 'px'
-  const ctx = canvas.getContext('2d')!
   const origin = row(level.y)
-  ctx.imageSmoothingEnabled = false
-  ctx.translate(-level.x - left, -origin - top)
-  function draw(terrain: TerrainDepth) {
-    ctx.clearRect(level.x + left, origin + top, canvas.width, canvas.height)
-    for (const { u, v, w, h, x, y, depth, slope } of sprites) {
+  const canvas = document.createElement('canvas')
+  canvas.className = 'world-buildings'
+  const ctx = canvas.getContext('2d')!
+  const bounds = {
+    left: Math.floor(Math.min(...sprites.map(s => s.x))), top: Math.floor(Math.min(...sprites.map(s => s.y))),
+    right: Math.ceil(Math.max(...sprites.map(s => s.x + s.w))), bottom: Math.ceil(Math.max(...sprites.map(s => s.y + s.h))),
+  }
+  let controller: AbortController | undefined
+  let detail: PreviewDetail | undefined
+  let visible = sprites
+  let terrain: TerrainDepth
+  let scale = 0, left = 0, top = 0, width = 0, height = 0
+  function paint() {
+    ctx.clearRect(level.x + left, origin + top, width, height)
+    for (const frame of visible) {
+      const { u, v, w, h, x, y, depth, slope, strip } = frame
       const px = level.x + x, py = origin + y
       const clip = terrain(px, py, w, h, origin + depth, slope)
-      if (clip) {
-        ctx.save()
-        ctx.clip(clip, 'evenodd')
+      const crop = detail?.(frame)
+      if (clip || strip !== undefined) ctx.save()
+      if (clip) ctx.clip(clip, 'evenodd')
+      if (strip !== undefined) {
+        ctx.beginPath()
+        ctx.rect(px, py, w, h)
+        ctx.clip()
       }
-      ctx.drawImage(sheet, u, v, w, h, px, py, w, h)
-      if (clip) ctx.restore()
+      if (crop) ctx.drawImage(crop.image, px + crop.x - (strip ?? 0), py + crop.y,
+        crop.image.width / closeScale, crop.image.height / closeScale)
+      else ctx.drawImage(sheet, u, v, w, h, px, py, w, h)
+      if (clip || strip !== undefined) ctx.restore()
     }
   }
-  return { canvas, draw }
+
+  function draw(depth: TerrainDepth, close?: { view: View, density: number }) {
+    const density = close?.density ?? 1
+    const view = close?.view
+    const x = view ? Math.max(bounds.left, -view.cx) : bounds.left
+    const y = view ? Math.max(bounds.top, -view.cy) : bounds.top
+    const w = Math.max(0, (view ? Math.min(bounds.right, view.w - view.cx) : bounds.right) - x)
+    const h = Math.max(0, (view ? Math.min(bounds.bottom, view.h - view.cy) : bounds.bottom) - y)
+    const changed = density !== scale || left !== x || top !== y || width !== w || height !== h
+    if (!changed && terrain === depth) return
+    terrain = depth
+    if (!changed) return paint()
+    controller?.abort()
+    detail = undefined
+    scale = density
+    left = x
+    top = y
+    width = w
+    height = h
+    canvas.width = w * scale
+    canvas.height = h * scale
+    canvas.style.width = w + 'px'
+    canvas.style.height = h + 'px'
+    canvas.style.left = level.x + x + 'px'
+    canvas.style.top = origin + y + 'px'
+    ctx.imageSmoothingEnabled = false
+    ctx.scale(scale, scale)
+    ctx.translate(-level.x - x, -origin - y)
+    visible = view ? sprites.filter(s => s.x < x + w && s.y < y + h && s.x + s.w > x && s.y + s.h > y) : sprites
+    paint()
+    if (!view || !visible.length) return
+    controller = new AbortController()
+    const { signal } = controller
+    let scheduled = false
+    function show(result: PreviewDetail) {
+      detail = result
+      if (scheduled) return
+      scheduled = true
+      requestAnimationFrame(() => {
+        scheduled = false
+        if (!signal.aborted) paint()
+      })
+    }
+    void import('./preview-detail.ts').then(module => module.previewDetail(level.race, visible, signal, show)).catch(error => {
+      if (!signal.aborted) {
+        controller?.abort()
+        console.warn('Cannot prepare settlement preview', { district: level.id, error })
+      }
+    })
+  }
+  return { canvas, draw, remove() { controller?.abort(); canvas.remove() } }
 }

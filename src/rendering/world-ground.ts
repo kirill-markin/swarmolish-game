@@ -16,6 +16,7 @@ import { grain, paint, tone } from './contour.ts'
 import { ash, basaltRim, fissure, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
 import { canopyTile, groundCenter } from './landscape-layout.ts'
+import { oceanPainter } from './ocean.ts'
 import { sampleTerrain } from './world-samples.ts'
 import { paintDetails, paintTrees, verge } from './world-understory.ts'
 import { biomeFor } from '../content/biomes.ts'
@@ -25,13 +26,11 @@ import { paintPropGround } from './prop-ground.ts'
 import { paintPlots } from './plots.ts'
 import { liquidPainters } from './relief.ts'
 import { pixels, random } from './pixels.ts'
-import { waterColor } from './relief.ts'
 import { bridgeRuns, paintWorldBridges } from './world-bridges.ts'
 import { legacyOpening, openingRoads, outsideRoadBounds, regionalLines, savedRoadBounds, type RoadCut } from '../generation/settlement-roads.ts'
 import { districtRoads, recordedBounds, roadColor } from './road-surface.ts'
 import { paintMountains } from './world-ridges.ts'
 
-const sea = [0x142f4b, 0x193d58, 0x1e4f6b, 0x236481, 0x287d97, 0x398f9e, 0x55aaa8, 0x87cdc0]
 const grass = [0x384323, 0x49612f, 0x608338, 0x79a541, 0x8db748, 0xa5cc53, 0xc3de74]
 const forest = [0x263e2b, 0x344c31, 0x416338, 0x57813e, 0x719b43, 0x90ad4a, 0xa4be54]
 const desert = [0x604836, 0x886945, 0xaa8954, 0xbd9e62, 0xcdb071, 0xdfc48a, 0xe9d39c]
@@ -87,6 +86,7 @@ function treeFrames(world: WorldSurface, west: number, north: number, east: numb
 function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
   bridges: ReturnType<typeof bridgeRuns>, crop: GroveCrop | undefined, battleRoads?: WorldBattle['roads']) {
   const noise = grain(world.seed ^ 0x85e2a5)
+  const ocean = oceanPainter(world.relief, noise)
   const decorations = [new Map<Level, OffscreenCanvas | null>(), new Map<Level, OffscreenCanvas | null>()]
   return (left: number, top: number, width: number, height: number, spacing: number,
     levels: readonly Level[], nearby?: ReturnType<typeof atlasDistricts>, routes?: readonly StreetNetwork[]) => {
@@ -115,18 +115,11 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
         const z = read(elevation), waterSample = read(water)
         const wet = fine && Math.abs(waterSample) < 9
           ? world.water.wetness(x, y, world.relief.elevation(x, y)) : waterSample
-        const roughness = step <= 8 ? .63 * noise(x / 27, py / 20) + .38 * noise(x, py) : 0
         let color: number
         if (wet > 0) {
-          const north = terrain.northSlope() * step
-          const shallow = Math.min(6.1, Math.sqrt(wet) / (z < 0 ? 3.9 : 2.7))
-          if (fine) color = waterColor(x, py, wet * .91, north / step, noise)
-          else {
-            const ripple = step <= 16 ? noise(x / 56, py / 8) * .81 + noise(x / 136, py / 40) * .55 : 0
-            color = tone(sea, 2.45 + 5.2 * Math.exp(-wet / (11 + step * .69)) + ripple
-              - Math.max(0, -north / step) * .75 - Math.max(0, shallow - 4.2))
-          }
+          color = ocean(x, py, z, wet, terrain.northSlope(), step)
         } else {
+          const roughness = step <= 8 ? .63 * noise(x / 27, py / 20) + .38 * noise(x, py) : 0
           const rain = read(moisture), warmth = read(temperature)
           const heat = read(heatMap)
           const fireSample = read(fireMap)

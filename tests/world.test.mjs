@@ -521,6 +521,40 @@ test('shifted worlds keep the opening central and preserve the zoom anchor at fu
   assert.ok(centers.size > 1)
 })
 
+test('new capitals use the middle half of each axis and start on connected land after lakes form', () => {
+  const positions = Array.from({ length: 512 }, (_, seed) => {
+    const grid = worldGrid(seed, 5)
+    return [-grid.left / grid.worldWidth, -grid.top / grid.worldHeight]
+  })
+  for (const axis of [0, 1]) {
+    const offsets = positions.map(p => p[axis])
+    assert.equal(Math.min(...offsets), .25)
+    assert.equal(Math.max(...offsets), .75)
+  }
+
+  for (const seed of [401, 6]) {
+    const generated = planWorld(seed, 5)
+    const atlas = materializeWorld(structuredClone(atlasPlan(generated)))
+    const { grid, elevation } = atlas.relief
+    const cells = new Set([grid.gridIndex(0, 0)])
+    let dry = 0
+    for (const cell of cells) {
+      const { x, y } = grid.gridPoint(cell)
+      const z = elevation(x, y)
+      assert.equal(Math.fround(z), generated.drainage.heights[cell])
+      if (z <= 0 || atlas.water.stillWater(x, y, z) >= 0) continue
+      if (++dry === 3072) break
+      grid.gridNeighbors(cell, (next, distance) => {
+        if (distance === 1) cells.add(next)
+      })
+    }
+    assert.equal(dry, 3072)
+    const village = atlas.sites[1]
+    assert.equal(village.difficulty, 2)
+    assert.deepEqual(worldDistrict(atlas, village), worldDistrict(materializeWorld(generated), village))
+  }
+})
+
 test('island and mainland campaigns keep the same terrain in the atlas and outlying battles', () => {
   const fractions = []
   for (const seed of [401, 64]) {

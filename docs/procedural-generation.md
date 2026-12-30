@@ -4,7 +4,9 @@
 
 ### Zoom across scales
 
-Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Existing layout 3 worlds retain their original bounds, addresses and terrain. Layout 4 shifts the [world bounds](../src/generation/world-grid.ts) around the opening so the capital stays near the center, including on islands.
+Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses and terrain of saved layouts 3 and 4.
+
+New campaigns use layout 5. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
 
 The [relief generator](../src/generation/world-relief.ts) varies landform scale, fragmentation, sea level, relief and rainfall continuously by seed. Keep the outer ocean, let drainage follow the terrain, and derive biomes and inhabitants from local conditions. Avoid map templates and population quotas. Regional clustering varies independently of local site suitability. Compare density per unit of dry land across seeds.
 

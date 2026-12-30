@@ -4,12 +4,12 @@ import { random } from '../random.ts'
 import type { Level, Point } from '../world.ts'
 
 export const legacyLayout = 1
-export const latestLayout = 4
-export type WorldLayout = 3 | typeof latestLayout
+export const latestLayout = 5
+export type WorldLayout = 3 | 4 | typeof latestLayout
 export type CampaignLayout = typeof legacyLayout | 2 | WorldLayout
 
 export function isCampaignLayout(value: unknown): value is CampaignLayout {
-  return value === legacyLayout || value === 2 || value === 3 || value === latestLayout
+  return value === legacyLayout || value === 2 || value === 3 || value === 4 || value === latestLayout
 }
 
 export function worldLayout(layout: CampaignLayout): WorldLayout {

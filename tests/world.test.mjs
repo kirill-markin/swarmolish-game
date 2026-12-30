@@ -34,7 +34,7 @@ import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, overviewZoom, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -469,7 +469,7 @@ test('the world seed reproduces the road network and every settlement stays reac
   assert.ok(crossings > 0)
 })
 
-test('shifted worlds keep the opening central and frame both coasts at full zoom out', () => {
+test('shifted worlds keep the opening central and preserve the zoom anchor at full zoom out', () => {
   const frame = { left: -1000, right: 1000, top: -577, bottom: 577 }
   const centers = new Set()
   for (const seed of [401, 64, 417, 1234]) {
@@ -479,9 +479,13 @@ test('shifted worlds keep the opening central and frame both coasts at full zoom
     assert.ok(Math.abs(centerX) < grid.worldWidth / 10 && Math.abs(centerY) < grid.worldHeight / 10)
     const bounds = { left, right, top: top * projection, bottom: bottom * projection }
     const fit = fitAtlas(bounds, frame, .03)
-    const view = overviewZoom({ x: 0, y: 0, zoom: fit.zoom }, { bounds, min: fit.zoom, max: 10 })
-    assert.deepEqual(view, fit)
     assert.ok(grid.worldHeight * projection * fit.zoom > 1100)
+    const cursor = { x: 250, y: -125 }
+    const start = { x: right - grid.worldWidth / 4, y: fit.y, zoom: fit.zoom * 2 }
+    const out = zoomAt(start, cursor, cursor, .5)
+    const view = constrainView(out, { bounds, min: fit.zoom, max: 10 }, 2000, 1154)
+    assert.equal(view.zoom, fit.zoom)
+    assert.deepEqual(zoomAt(view, cursor, cursor, 2), start)
   }
   assert.ok(centers.size > 1)
 })

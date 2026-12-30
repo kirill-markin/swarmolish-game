@@ -2,6 +2,7 @@ import { workerJob } from '../content/races.ts'
 import type { unitJob } from '../content/unit-jobs.ts'
 import { unitFor, type UnitSlot } from '../content/units.ts'
 import { lazy } from '../lazy.ts'
+import type { Onboardings } from '../onboarding.ts'
 import type { Spell } from '../progression.ts'
 import { bindDrag } from './hotbar-drag.ts'
 import { assign, isSpell, restoreSlots, saveBindings, shortcuts, type Action, type Army, type Bindings, type Slots } from './hotbar-layout.ts'
@@ -227,7 +228,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     if (active !== undefined) pickerButtons.get(active)?.scrollIntoView({ block: 'nearest' })
   }
 
-  function show(next: Army, site: number, icons: Portraits, jobs: typeof unitJob | undefined, ui: typeof spells) {
+  function show(next: Army, site: number, icons: Portraits, jobs: typeof unitJob | undefined, ui: typeof spells, pending: Onboardings) {
     const starter = next.roster[0]
     if (!jobs && next.roster.length > 1) throw new Error('Recruit descriptions must load before showing the roster.')
     if (!ui && next.spells.size) throw new Error('Spell details must load before showing learned spells.')
@@ -242,6 +243,10 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     if (recruit?.site !== site || !next.roster.includes(recruit.kind)) recruit = undefined
     for (const kind of next.roster) {
       if (kind !== starter && !army?.roster.includes(kind)) recruit = { kind, site }
+    }
+    if (pending.switch && recruit) {
+      selected = lastUnit
+      recruit = undefined
     }
     army = next
     slots = restoreSlots(army, bindings)

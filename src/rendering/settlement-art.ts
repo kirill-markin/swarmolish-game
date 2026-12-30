@@ -5,13 +5,12 @@ import { propFrame, propHeight, propWidth } from './prop-layout.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
 import { wallDepthLimit, wallHalfWidth, wallSlope } from './rampart.ts'
 import { createDefenses } from './defenses.ts'
-import type { SiteRecipe } from '../content/building-art.ts'
-import { materialFor, type MaterialRecipe } from '../content/materials.ts'
+import { materialFor } from '../content/materials.ts'
 import { projection, siteMaterial, siteSpec, type BuildingCondition, type GameSnapshot, type Level, type View } from '../world.ts'
-import { damageStage, towerFrames } from './damage.ts'
-import { siteBase, siteFrames, siteFrameWidth, siteHeight, siteSails } from './sheet.ts'
+import { damageStage } from './damage.ts'
+import { siteBase, siteSails } from './sheet.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
-import { keepFrames } from './soldier.ts'
+import { standingFrame, collapseFrame } from './site-art.ts'
 
 export type Settlement = Pick<Level, 'width' | 'height' | 'race' | 'buildings' | 'towers' | 'fort' | 'cityWall'> & {
   id: number, x: number, y: number, props?: readonly PropBlock[]
@@ -50,18 +49,6 @@ export function settlementPreviews(owned: Iterable<number>, invalidate: (id: num
   }
 
   return { present, capture: (id: number) => update(id, 'captured'), get: (id: number) => states.get(id) }
-}
-
-function previewFrame(recipe: SiteRecipe | 'keep', art: MaterialRecipe, hp: number, stage: number) {
-  if (recipe === 'keep') {
-    const keep = keepFrames(art)
-    const size = { w: siteFrameWidth, h: siteHeight, top: 115 }
-    if (!hp) return { ...size, ...keep.collapse.at(-1)! }
-    return { ...size, u: keep.u + (stage ? stage - 1 : 0) * siteFrameWidth, v: stage ? keep.damage : keep.v }
-  }
-  const frame = siteFrames(recipe, art)
-  const offset = !hp ? towerFrames - 1 : stage ? towerFrames + stage - 1 : 0
-  return { ...frame, u: frame.u + offset * frame.w }
 }
 
 type Sprite = { u: number, v: number, w: number, h: number, x: number, y: number, depth: number, slope: number, order: number, strip?: number }
@@ -153,7 +140,7 @@ export function settlementSprites(level: Settlement, state: Preview) {
     const hp = state === 'captured' ? 0 : state?.hp[index] ?? maxHp
     const at = row(y), base = y * projection + siteBase
     const stage = damageStage(hp, maxHp)
-    const { u, v, w, h, top } = previewFrame(recipe, art, hp, stage)
+    const { u, v, w, h, top } = hp ? standingFrame(recipe, art, stage) : collapseFrame(recipe, art, Infinity)
     if (hp) shadow(x, at, siteShadow(recipe, art))
     add(u, v, w, h, x - w / 2, at - top, hp ? base : -Infinity)
     const sails = siteSails(recipe, level.race)

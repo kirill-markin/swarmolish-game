@@ -28,6 +28,10 @@ For elite infantry, fast units, fliers, all three greatsword ranks and legendari
 | 13–18 | South and north steps, east passing and opposite step, southeast and northeast opposite steps |
 | 19–24 | Windup facing southeast, northeast, south, north and east, then fallen |
 
+## Residents
+
+Draw [Human](../art/units/humans-civilian.png) and [Demon](../art/units/demons-civilian.png) residents in the same style as the troops. Use one row per [resident pose](../src/rendering/residents.ts) and follow the [atlas view order](../scripts/unit-atlas.ts). Reflect the complete figure for the three western views. Match the sole line to the [civilian frame](../src/rendering/unit-sheet.ts). Keep the basket in front of the body and leave the mallet visible from behind. Check the transition from walking to fleeing at both resolutions.
+
 ## Sizing a pose
 
 Start with the [standing height in game pixels](../src/rendering/unit-sheet.ts). The [atlas builder](../scripts/unit-atlas.ts) converts it to a square cell using the standard 160/104 framing and rounds to an even width. Multiply by the detail scale, then apply the [idle percentage](../scripts/idle-scales.ts) for each resting pose and round to an even width again. For example, a 23 px Archer uses a 36 px action cell, 144 px at 4× and up to 188 px reclining. A 46 px guard needs 288 px at 4× before idle adjustments.

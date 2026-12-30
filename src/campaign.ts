@@ -315,6 +315,7 @@ export function bindCampaign(capital: Location, owned: ReadonlyMap<number, Locat
     },
     get zoomProgress() { return zoomOutProgress(view.zoom, limits()) },
     get visible() { return !field.hidden && !!active && (visible.has(active.id) || !!outer && inReach || strays.troops.length > 0) },
+    get density() { return tiles.density },
     get approachColumns() {
       if (!outer) return
       if (sampled !== tiles.depth) {

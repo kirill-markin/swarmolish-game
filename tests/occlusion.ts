@@ -45,7 +45,8 @@ async function show(battle: Level) {
   await requestGround(battle)
 }
 await show(level)
-const start = createHorde(level, 1).snapshot(undefined)
+// A resident can stand over the exact ground pixels sampled below.
+const start: GameSnapshot = { ...createHorde(level, 1).snapshot(undefined), civilians: [] }
 const empty: GameSnapshot = { ...start, guards: [] }
 const breached = { ...empty, wallHp: fort.walls.map(wall => wall.x === -72 && wall.y === -90 ? 0 : fort.maxHp) }
 
@@ -189,7 +190,21 @@ function shadow(name: string, frame: GameSnapshot, x: number, y: number, below: 
 shadow('troop', single, -141, 100, 3)
 if (pixel(single, -141, 100, -3)[3] !== pixel(pair, -141, 100, -3)[3]) failures.push('Stacked troop shadows darkened')
 if (pixel(single, -159, 100, -3)[3]) failures.push('Troop cast toward the light')
-shadow('guard', start, -136, 0, 9)
+
+// Sample below the feet on the lit scene's shadow side. Both actors stand on the same clear ground.
+function contactCoverage(frame: GameSnapshot, offset: number, width: number, height: number) {
+  const { x, y } = start.guards[0]
+  scene.draw(view, frame, frame, 1, 0)
+  const pixels = new Uint8Array(width * height * 4)
+  gl.readPixels(view.cx + x + offset, view.h - view.cy - Math.round(y * projection) - 1 - height,
+    width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  return pixels.filter((a, i) => i % 4 === 3 && a > 0 && a < 255).length / (width * height)
+}
+const resident: GameSnapshot = { ...empty, civilians: [{ ...start.guards[0], activity: 'idle' }] }
+if (contactCoverage(empty, 0, 13, 4)) failures.push('Unexpected shadow on empty ground')
+if (contactCoverage(start, 5, 8, 4) < .5) failures.push('Missing guard contact shadow')
+if (contactCoverage(resident, 0, 4, 2) < .5) failures.push('Missing resident contact shadow')
+
 shadow('front wall', empty, -40, 90, 9)
 shadow('side wall', empty, 102, 0, 4)
 shadow('tower', empty, 215, 0, 11)
@@ -384,6 +399,39 @@ for (const index of cityWall.gates) {
   check('arrow through breach ' + index, x, y - 8, null, 'arrow', 13, breach)
   pixel(breach, x, y, 9)
   if (pick()) failures.push('Rubble picked at ' + index)
+}
+
+// More than one batch of distinct close sheets must stay detailed together.
+await show({ ...level, fort: undefined, buildings: [], towers: [], guards: [] })
+const recruits = unitCatalogs.humans.order.slice(0, 10).map(({ slot }, i) =>
+  [-100 + 50 * (i % 5), i < 5 ? -25 : 60, 0, 0, -1, slot])
+const screen = { cx: 125, cy: 80, w: 250, h: 160 }
+function inspectRecruits(rows: number[][], time: number) {
+  const snapshot = { ...empty, count: rows.length, data: new Float32Array(rows.flat()) }
+  scene.draw(view, snapshot, snapshot, 1, time, { screen, density: 4 })
+}
+function sampleRecruit([x, y]: number[]) {
+  const pixels = new Uint8Array(64 * 64 * 4)
+  gl.readPixels(4 * (view.cx + x - 8), 4 * (view.h - view.cy - Math.round(y * projection) + 2),
+    64, 64, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+  return pixels
+}
+inspectRecruits(recruits, performance.now())
+const native = recruits.map(sampleRecruit)
+const deadline = performance.now() + 10000
+let pending = recruits.map((_, i) => i)
+while (pending.length && performance.now() < deadline) {
+  await new Promise(requestAnimationFrame)
+  inspectRecruits(recruits, performance.now())
+  pending = pending.filter(i => !sampleRecruit(recruits[i]).some((v, j) => v !== native[i][j]))
+}
+if (pending.length) failures.push('Missing close poses for recruits ' + pending.join(', '))
+const settled = performance.now() + 200
+inspectRecruits(recruits, settled)
+const together = recruits.map(sampleRecruit)
+for (const [i, recruit] of recruits.entries()) {
+  inspectRecruits([recruit], settled + i + 1)
+  if (sampleRecruit(recruit).some((v, j) => v !== together[i][j])) failures.push('Wrong close sheet for recruit ' + i)
 }
 
 const backdrop = new Array<Ground>(level.width * level.height / tile ** 2).fill(ground.grass)

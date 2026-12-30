@@ -55,7 +55,7 @@ test('drawing scale fits neighboring towns and keeps battles active just beyond 
     const frame = battleWindow(screen)
     const left = frame.cx - screen.cx, top = frame.cy - screen.cy
     assert.ok(left >= 0 && top >= 0 && left + screen.w <= frame.w && top + screen.h <= frame.h)
-    const density = battleDensity(frame)
+    const density = battleDensity(frame, 1 / 2 ** atlasTileLevel(zoom))
     assert.ok(density > 0 && frame.w * density <= 4096 && frame.h * density <= 3072)
     assert.ok(Number.isInteger(frame.w * density) && Number.isInteger(frame.h * density))
   }

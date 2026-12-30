@@ -1225,7 +1225,7 @@ function render(time: number) {
     const country = troops?.length ? { origin: site, race: army.playerRace, troops } : undefined
     const snapshot = current
     scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {
-      district: site.id, idleSince, outer: map?.approachColumns, screen: campaign.hidden ? undefined : screenView, country,
+      district: site.id, idleSince, outer: map?.approachColumns, density: map?.density, screen: campaign.hidden ? undefined : screenView, country,
       neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince),
     })
     if (!drawn) {

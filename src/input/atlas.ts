@@ -235,7 +235,11 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   function clearMotion() {
     keys.clear()
-    edgeX = edgeY = vx = vy = last = 0
+    stopNonKeyboardMotion()
+  }
+  function stopNonKeyboardMotion() {
+    edgeX = edgeY = 0
+    if (!keys.size) vx = vy = last = 0
     target = view.zoom
     flight = undefined
     zoomingOut = false
@@ -300,9 +304,11 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   surface.addEventListener('pointerdown', e => {
     if (paused() || (e.button !== 0 && e.button !== 1)) return
-    clearMotion()
     dragged = touches.size > 0
-    if (!dragged && e.target === game && e.button === 0 && (e.pointerType === 'touch' || !game.matches('.empty'))) {
+    const stroke = !dragged && e.target === game && e.button === 0 && (e.pointerType === 'touch' || !game.matches('.empty'))
+    if (stroke && e.pointerType === 'mouse') stopNonKeyboardMotion()
+    else clearMotion()
+    if (stroke) {
       if (e.pointerType === 'touch') {
         drawing = e.pointerId
         touches.set(e.pointerId, { point: pointer(e), capture: game })

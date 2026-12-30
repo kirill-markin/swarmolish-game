@@ -18,8 +18,8 @@ export function createDefenses(level: Layout) {
   const wall = fort && materialFor(fortMaterial(race, fort, 'rampart')).art
   const entry = fort && materialFor(fortMaterial(race, fort, 'gate')).art
   const pieces = fort && wall && entry ? fortArt(fort, level.buildings[fort.keep], wall, entry) : []
-  const material = cityWall && materialFor(cityWall.material).art
-  const city = cityWall && material ? citySections(cityWall).map(section => {
+  const city = cityWall ? citySections(cityWall).map(section => {
+    const material = materialFor(section.material).art
     const { vertical, side, post, gate } = section
     const direction = Number(vertical)
     const kind = direction + (gate ? 8 : Number(side === 'ne' || side === 'nw') * 2 + Number(post) * 4)
@@ -110,6 +110,13 @@ export function createDefenses(level: Layout) {
       const visible = !view || view.uncropped || (x + 32 > 0 && x - 32 < view.w && y + 16 > 0 && y - 48 < view.h)
       const stage = pose(target, hp, maxHp, x, visible ? y - (closed || section.post ? 47 : 36) : undefined)
       if (!visible) continue
+      if (section.straight) {
+        const row = rampartFrames(materialFor(section.material).art)
+        if (hp) cast(x, y, vertical ? shade.side : shade.wall)
+        sprite(target, x - 32, y - 40, row.u + wallTile * stage, row.wall + Number(vertical) * wallTile,
+          wallTile, wallTile, hp ? y + (vertical ? sideBase : wallBase) : undefined)
+        continue
+      }
       if (hp) cast(x, y, (open ? gateShadows : slopeShadows)[Number(vertical)])
       const { u, v } = hp && closed && !open ? closed[stage] : frames[stage]
       sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? y + wallBase : undefined, hp ? (vertical ? -1 : 1) : 0)

@@ -1,4 +1,4 @@
-import { cityClearance, cityGeometry, citySectionAt } from '../city-wall.ts'
+import { wardClearance, cityClearance, cityGeometry, citySections } from '../city-wall.ts'
 import { moatGeometry, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, obstruction, pathWidth, type Plot, type Street, type Terrain } from '../terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
@@ -69,6 +69,7 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     if (segmentDepth(px, py, roads(px, py)) > -size - 5 || segmentDepth(x, y, paths(x, y)) > -size - 5.25) return false
     if (cityWall) {
       const gap = cityClearance(cityWall, x, y)
+      if (wardClearance(cityWall, x, y) < size + 8) return false
       if (gap < size + 8 && gap > -size - 8 - cityGeometry.thickness) return false
     }
     if (plots.some(plot => Math.abs(x - plot.x) < plot.width / 2 + size + 3
@@ -97,7 +98,7 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     return false
   }
 
-  if (cityWall) for (const index of cityWall.gates) place('lamp', citySectionAt(cityWall, index), 28, 64)
+  if (cityWall) for (const gate of citySections(cityWall)) if (gate.gate) place('lamp', gate, 28, 64)
   if (fort) place('lamp', fort.gate, 28, 64)
   const corners = junctions(streets)
   for (const p of corners) {

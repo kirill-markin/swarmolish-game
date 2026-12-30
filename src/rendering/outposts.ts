@@ -1,4 +1,4 @@
-import { siteRecipes, type SiteRecipe } from '../content/building-art.ts'
+import { authoredSites, type SiteRecipe } from '../content/building-art.ts'
 import { materialRecipes, type MaterialRecipe as Material } from '../content/materials.ts'
 import type { Race } from '../content/races.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones } from './damage.ts'
@@ -27,7 +27,7 @@ const rubble: Record<OutpostRecipe, readonly string[]> = {
   menagerie: ['#9e7d72', '#ac6a43', '#c99a60', '#543b4b'],
 }
 // Chimney tops, relative to the ground point.
-export const chimneys: Record<Race, Partial<Record<OutpostRecipe, readonly (readonly [number, number])[]>>> = {
+export const chimneys: Record<Race, Partial<Record<SiteRecipe, readonly (readonly [number, number])[]>>> = {
   humans: { hut: [[-5, -51]], house: [[13, -51]], manor: [[21, -81]] },
   demons: { hut: [[6, -50]], house: [[23, -47]] },
 }
@@ -105,7 +105,7 @@ function cave(tile: Brush, from: number, to: number, depth: number) {
 
 export function paintOutposts(brush: Brush, race: Race, site: SitePainter) {
   const { ctx } = brush
-  for (const kind of siteRecipes) {
+  for (const kind of authoredSites) {
     if (kind === 'bombard') continue
     for (const material of materialRecipes) {
       const { u, v } = siteFrames(kind, material)

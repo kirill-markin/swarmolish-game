@@ -9,7 +9,7 @@ import { cellAt, tile } from '../terrain.ts'
 import { roadSamples } from './world-grid.ts'
 import { campaignRelief, capitalSite } from './campaign-base.ts'
 
-export const worldVersion = 19
+export const worldVersion = 20
 export const openingHealth = 1800
 
 export function openingKeep(race: Race, hut: StrongholdSpec) {

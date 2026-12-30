@@ -24,8 +24,9 @@ import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
-import { cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
-import { fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
+import { protectedBrush } from '../src/simulation/enclosures.ts'
+import { cityGeometry, outside, north, south, core, cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
+import { worldPoint, fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { roadSamples, segmentDepth, worldHeight, worldWidth } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
@@ -576,6 +577,56 @@ test('district streets reach the plaza through gates and leave dry, accessible b
   }
   assert.equal(scales.size, 5)
   assert.equal(materials.size, 3)
+})
+
+test('a split citadel keeps its irregular perimeter and protects each district until connected by breaches', () => {
+  const site = world.sites.find(s => s.id === 367152)
+  const campaign = { seed: world.seed, layout: 3, battle: site }
+  const arena = recordBattleArena(campaign, worldDistrict(world, site))
+  assert.equal(arena.version, 4)
+  const level = restoreBattleArena(arena)
+  assert.deepEqual(recordBattleArena(campaign, level), arena)
+  const { cityWall: city, fort } = level
+  assert.ok(city.ward.split && city.cuts.some(n => n < 0))
+  const walls = citySections(city)
+  const outer = walls.filter(w => w.zones & outside)
+  assert.equal(new Set(outer.map(w => [w.straight, w.vertical].join())).size, 4)
+  for (const [i, w] of outer.entries()) {
+    const next = outer[(i + 1) % outer.length]
+    const dx = w.straight ? w.vertical ? 0 : 18 : 12
+    const dy = w.straight ? w.vertical ? 18 : 0 : w.vertical ? -9 : 9
+    // Each end touches the following span, including both turns of the indentation.
+    assert.ok([-1, 1].some(sign => crossesCityWall([next], w, {
+      x: w.x + sign * dx, y: w.y + sign * dy,
+    }, .01)))
+    assert.ok(Math.abs(cityClearance(city, w.x, w.y)) <= 5)
+  }
+  const battle = createHorde(level, 1)
+  const barriers = battle.barriers
+  barriers.updateGates(true)
+  function breach(zones) {
+    const section = walls.find(w => w.zones === zones && w.gate)
+    barriers.damage(fort.walls.length + 1 + section.index, 1e6, undefined, () => {})
+  }
+  function check(expected) {
+    const frame = battle.snapshot()
+    assert.equal(frame.cityWall.access, expected)
+    for (const [zone, v] of [[north, -340], [south, 340], [core, 175]]) {
+      const { x, y } = worldPoint(city.center, 0, v, cityGeometry)
+      assert.equal(barriers.protectedArea(x, y, 3), !(zone & expected))
+      assert.equal(protectedBrush(level, frame, x, y, 3), !(zone & expected))
+    }
+    assert.ok(barriers.protectedArea(0, 0, 3))
+  }
+  check(outside)
+  breach(south | core)
+  check(outside)
+  breach(outside | north)
+  check(outside | north)
+  breach(north | south)
+  check(outside | north | south | core)
+  barriers.damage(fort.walls.length, 1e6, undefined, () => {})
+  assert.equal(barriers.protectedArea(0, 0, 3), false)
 })
 
 test('street furniture leaves gates, plots, frontages, crossing lanes and recruit aisles clear after reload', () => {
@@ -1648,7 +1699,7 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
   try {
     const { tile } = atlasPainter()
     const site = plan.sites.find(s => s.id === 185380)
-    const field = worldDistrict(world, site).terrain.plots.find(p => p.x === 175 && p.y === 13)
+    const field = worldDistrict(world, site).terrain.plots.find(p => p.x === 280 && p.y === -55)
     const x = site.x + field.x, y = Math.round(site.y * projection) + Math.round(field.y * projection)
     const size = atlasTileSize
     const left = Math.floor(x / size) * size, top = Math.floor(y / size) * size

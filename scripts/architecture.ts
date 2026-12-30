@@ -40,7 +40,7 @@ function cells(source: OffscreenCanvas, frame: ReturnType<typeof siteFrames>) {
   }))
 }
 
-export function* architecture(race: Race, { sites, civilian, props, walls }: Originals) {
+export function* architecture(race: Race, { sites, civilian, lodge, props, walls }: Originals) {
   for (const [col, material] of materialRecipes.entries()) {
     const tile = keepFrames(material)
     const source = projectArchitecture(crop(sites, col * w, 0, w, h), race, 'keep')
@@ -67,7 +67,8 @@ export function* architecture(race: Race, { sites, civilian, props, walls }: Ori
   for (const [i, kind] of civilianSites.entries()) {
     const tile = siteFrames(kind, 'wood')
     const source = pixels(w * scale, h * scale)
-    const intact = projectArchitecture(crop(civilian, i * tile.w, 0, tile.w, tile.h), race, kind)
+    const intact = kind === 'lodge' && lodge ? lodge
+      : projectArchitecture(crop(civilian, i * tile.w, 0, tile.w, tile.h), race, kind)
     source.ctx.drawImage(intact, (w - tile.w) * scale / 2, (115 - tile.top) * scale)
     const brush = strip()
     brush.ctx.drawImage(source.canvas, 0, 0, w, h)

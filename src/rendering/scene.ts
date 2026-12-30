@@ -304,10 +304,12 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
 
   let close: ReturnType<typeof CloseUnits.closeTextures> | undefined
   let requested = false
+  let atlasTerrain = false
   let inspecting = false
   let density = 1, scale = 1
   function magnify(view: View, screen: View | undefined, target: number) {
     scale = screen ? innerWidth / screen.w : 1
+    atlasTerrain = !!screen && target > 1
     inspecting = scale > prepareZoom || target > 1
     if (screen && inspecting) close?.begin(view, screen)
     if (inspecting && !requested) {
@@ -327,7 +329,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const layers: DistrictFrame[] = []
   const bars: BattleBar[] = [], labels: number[] = [], hits: DamageGroup[] = []
   return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, bars, labels, hits, compose: composeFrame(),
-    magnify, get close() { return close }, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
+    magnify, get atlasTerrain() { return atlasTerrain }, get close() { return close }, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
     unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
@@ -606,7 +608,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     shadowStart = scenery
     used = scenery
-    for (const { x, top, bottom, base } of columns) {
+    if (!shared.atlasTerrain) for (const { x, top, bottom, base } of columns) {
       sprite(view.cx + x, view.cy + top, 0, 0, 1, bottom - top, view.cy + base)
     }
     if (outer) for (const { x, width, top, bottom, base } of outer) {
@@ -616,7 +618,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     for (const { x, y, u, v, feet } of props) {
       sprite(view.cx + x, view.cy + y, u, v, propWidth, propHeight, view.cy + feet)
     }
-    for (const { x, y, u, v, width, top, height } of landmarks) {
+    if (!shared.atlasTerrain) for (const { x, y, u, v, width, top, height } of landmarks) {
       const feet = view.cy + y
       sprite(view.cx + x - width / 2, feet - top, u, landscapeY + v, width, height, feet)
     }

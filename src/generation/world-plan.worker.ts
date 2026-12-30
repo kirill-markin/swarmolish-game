@@ -2,7 +2,7 @@ import type { WorldLayout } from './campaign-base.ts'
 import type { Point } from '../world.ts'
 import { territoryPath } from '../rendering/territory.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
-import { approachGround, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
+import { approachGround, districtDifficulty, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
 
 self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: number, layout: WorldLayout, preserved?: number }>) => {
   const plan = planWorld(seed, layout, preserved)
@@ -14,6 +14,7 @@ self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: nu
   let openGround: ReturnType<typeof openCountryGround> | undefined
   const sites = new Map(plan.sites.map(site => [site.id, site]))
   self.onmessage = ({ data }: MessageEvent<number | MessagePort | { recorded: RecordedDistrict } | { border: number, owned: number[] }
+    | { rate: true, id: number }
     | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
       data.postMessage({ ...atlas, recorded })
@@ -38,6 +39,10 @@ self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: nu
     const id = typeof data === 'number' ? data : data.id
     const site = sites.get(id)
     if (!site) throw new RangeError('Settlement outside the generated world.')
+    if (typeof data !== 'number' && 'rate' in data) {
+      self.postMessage({ id, difficulty: districtDifficulty(world, site, recorded) })
+      return
+    }
     if (typeof data !== 'number') {
       self.postMessage({ approach: data.approach, ground: approachGround(world, site, data.arena, recorded) })
       return

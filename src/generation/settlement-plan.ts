@@ -7,7 +7,7 @@ import { tile, type Street } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
 import { resolveSettings } from './dimensions.ts'
 import { levelRoll, materialHp } from './level-recipe.ts'
-import { approachMargin, districtBounds, settlement } from './settlement-size.ts'
+import { approachMargin, defenseTier, districtBounds, settlement } from './settlement-size.ts'
 import { clipSettlementRoads, settlementEdge, type Approach } from './settlement-roads.ts'
 import { growth, growLots, openStreets } from './settlement-growth.ts'
 import { settlementLots } from './settlement-lots.ts'
@@ -54,7 +54,7 @@ function layout(site: WorldSite) {
   const { scale } = site.footprint
   const walled = site.kind === 'Village' ? roll(8) === 0
     : site.kind === 'Town' ? roll(3) === 0 : site.kind === 'City' ? roll(5) !== 0 : scale !== 'farm'
-  const catalog = !site.bank && !site.valley && walled && site.difficulty >= 3 ? buildingCatalogs[site.race].fortifications : undefined
+  const catalog = !site.bank && !site.valley && walled && defenseTier(site) >= 3 ? buildingCatalogs[site.race].fortifications : undefined
   const edge = !catalog && scale !== 'farm' && scale !== 'village'
     ? settlement(site.kind).footprint.radius + 132 : settlementEdge(districtBounds(site))
   return { roll, edge, catalog }
@@ -175,10 +175,11 @@ function perimeter(site: WorldSite, block: Block, entries: Entrance[]) {
 function defenses(site: WorldSite, block: Block, entries: Entrance[], { catalog, roll }: ReturnType<typeof layout>) {
   if (!catalog) return {}
   const { scale } = site.footprint
-  const { difficulty, seed } = site
-  const { wallHp, moat } = resolveSettings(difficulty, levelRoll(seed, difficulty))
+  const number = defenseTier(site)
+  const { seed } = site
+  const { wallHp, moat } = resolveSettings(number, levelRoll(seed, number))
   const rampart = catalog.rampart[0], gate = catalog.gate[0]
-  const tier = scale === 'village' || difficulty <= 5 ? 1 : scale === 'town' ? Math.min(9, difficulty) : difficulty
+  const tier = scale === 'village' ? 1 : scale === 'town' ? 9 : number
   const { outline, slots: gates } = perimeter(site, block, entries)
   const layered = layeredBlock(block)
   const split = layered && random(seed ^ 0x823c2)(2) === 0
@@ -202,7 +203,7 @@ function defenses(site: WorldSite, block: Block, entries: Entrance[], { catalog,
   const offset = entries[0].side < 2 ? span : -span
   const fort: Level['fort'] = {
     ...enclose(center, 0, offset, layered ? materialHp(Math.max(28, Math.floor(wallHp)), materialId.stone) : maxHp),
-    ...(moat && { moat: difficulty === 10 || roll(2) ? 'full' : offset > 0 ? 'left' : 'right' }),
+    ...(moat && { moat: roll(2) ? 'full' : offset > 0 ? 'left' : 'right' }),
     garrison: rampart.garrison,
     buildingIds: { rampart: rampart.contentId, gate: gate.contentId },
     materials: { rampart: layered ? materialId.stone : material, gate: layered ? materialId.stone : materialAt(gate.materialSchedule, tier) },
@@ -369,7 +370,7 @@ export function settlementRoutes(world: WorldSurface, site: WorldSite) {
     const edge = land.edge - inset * 2 * tile
     const block = { columns: columns - inset, rows: rows - inset }
     // Align the district dividers with seams in both the inner and outer wall.
-    if (!inset && block.columns === 24 && site.difficulty > 5) block.rows = 24
+    if (!inset && block.columns === 24) block.rows = 24
     const candidate = { ...land, edge, block }
     const design = inset ? layout(site) : initial
     const { roads, approaches } = clipSettlementRoads(site, edge, nearby)

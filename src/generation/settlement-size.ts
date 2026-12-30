@@ -1,4 +1,4 @@
-import type { Location } from './campaign-base.ts'
+import { identity, mix, type Location } from './campaign-base.ts'
 import { openingSize } from './opening-level.ts'
 
 type Kind = Location['kind']
@@ -14,6 +14,15 @@ export const approachMargin = 96
 export function settlement(kind: Kind) {
   const scale = scales[kind]
   return { kind, footprint: { scale, radius: radii[scale] } }
+}
+
+// Only local scale and seed select the defense mix. The map scores the resulting layout.
+const tiers = { farm: [3, 4], village: [5, 8], town: [9, 15], city: [18, 25], citadel: [25, 35] } as const
+
+export function defenseTier({ id, kind, seed }: Location) {
+  if (id === identity(-1, 0)) return 2
+  const [low, high] = tiers[scales[kind]]
+  return low + mix(seed ^ 0x7d13) % (high - low + 1)
 }
 
 // Survey may inset the streets on steep ground. Until then reserve the full crop.

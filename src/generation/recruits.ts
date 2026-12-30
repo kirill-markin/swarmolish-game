@@ -37,7 +37,9 @@ export function recruitPost(level: Level, tower: Tower, reserveFor: number,
     && !guards.some(g => Math.hypot(g.x - x, g.y - y) < postRadius(g.creature) + size + 8)
   if (!exits.every(({ point }) => clear(point))) return
   for (const [dx, dy] of [[0, 30], [-26, 22], [26, 22], [0, 18]]) {
-    const home = { x: door.x + dx, y: door.y + dy }
+    // Reserve enough aisle for a recruit at its post to clear the next deployment.
+    const scale = Math.max(1, (2 * size + 1) / Math.hypot(dx, dy))
+    const home = { x: door.x + dx * scale, y: door.y + dy * scale }
     if (clear(home) && (!clearApproach || exits.every(({ point }) => clearApproach(point, home, size)))
       && !protectedGround(level, home.x, home.y, apron)
       && !(moat && overlapsWater(moat, home.x, home.y, apron))

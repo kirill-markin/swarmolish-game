@@ -358,13 +358,10 @@ export function planWorld(seed: number, layout: WorldLayout, preserved?: number)
   sites.unshift(capital)
   routes.unshift({ a: capital, b: exit, points: westernTrail(seed) })
   const adjacent = neighbors(sites, [...routes, ...crossings])
+  // Legacy saves map addresses in breadth-first order.
   const reached = new Set([capital])
   for (const site of reached) {
-    for (const next of adjacent.get(site.id)!) {
-      if (reached.has(next)) continue
-      next.difficulty = site.difficulty + 1
-      reached.add(next)
-    }
+    for (const next of adjacent.get(site.id)!) reached.add(next)
   }
   for (const { site, kind, footprint } of rankSettlements(sites.slice(2), degree, spacing, relief, water)) {
     Object.assign(site, { kind, footprint })

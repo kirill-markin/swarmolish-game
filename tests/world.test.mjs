@@ -19,12 +19,11 @@ import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-groun
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
-import { atlasPlan, materializeWorld, neighbors, planWorld, worldSurface } from '../src/generation/world-network.ts'
-import { districtBounds } from '../src/generation/settlement-size.ts'
+import { atlasPlan, materializeWorld, planWorld, worldSurface } from '../src/generation/world-network.ts'
+import { defenseTier, districtBounds } from '../src/generation/settlement-size.ts'
 import { settlementEdge, settlementPlan } from '../src/generation/settlement-plan.ts'
 import { clipSettlementRoads, regionalLines } from '../src/generation/settlement-roads.ts'
-import { rankSettlements, settlement } from '../src/generation/settlement-rank.ts'
-import { waterways } from '../src/generation/world-relief.ts'
+import { settlement } from '../src/generation/settlement-rank.ts'
 import { ground } from '../src/content/ground.ts'
 import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
@@ -39,7 +38,7 @@ import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, constrainView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { trackpadScroll } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -571,7 +570,7 @@ test('island and mainland campaigns keep the same terrain in the atlas and outly
     assert.ok(site.y > worldHeight / 2)
     assert.equal(atlas.indexAt(site.x, site.y), site.cell)
     assert.deepEqual(worldDistrict(atlas, site), worldDistrict(materializeWorld(generated), site))
-    assert.ok(atlas.sites.every(s => s.difficulty > 0))
+    assert.equal(districtDifficulty(atlas, site), districtDifficulty(materializeWorld(generated), site))
     assert.equal(atlas.sites[1].difficulty, 2)
   }
   assert.ok(fractions[1] - fractions[0] > .3)
@@ -590,20 +589,26 @@ test('layout 3 keeps seeded road shoulders, bridge ends and roadside trees after
   assert.equal(cells(180528)[107], ground.tree)
 })
 
-test('changing battle difficulty fits the crop without changing settlement ranks', () => {
-  const sites = plan.sites.slice(2)
-  const degree = new Map([...neighbors(plan.sites, plan.roads)].map(([id, links]) => [id, links.size]))
-  const spacing = new Map(sites.map(s => [s.id, Math.min(...plan.sites.map(other =>
-    other === s ? Infinity : Math.hypot(s.x - other.x, s.y - other.y)))]))
-  const water = waterways(world.relief, plan.drainage, 0)
-  for (const [difficulty, limit] of [[3, 216], [4, 296]]) {
-    const changed = sites.map(site => ({ ...site, difficulty }))
-    for (const { site, kind, footprint } of rankSettlements(changed, degree, spacing, world.relief, water)) {
-      assert.equal(kind, site.kind)
-      assert.equal(footprint.scale, site.footprint.scale)
-      assert.ok(footprint.radius <= limit)
-      if (kind === 'Citadel') assert.equal(footprint.radius, limit)
-    }
+test('settlement ratings follow the occupied district and cannot change its defenses', () => {
+  const scores = new Map()
+  for (const site of plan.sites.slice(2)) {
+    const score = districtDifficulty(world, site)
+    assert.ok(score > 2)
+    assert.equal(defenseTier({ ...site, x: 0, y: 0, difficulty: 999 }), defenseTier(site))
+    const scale = site.footprint.scale
+    if (!scores.has(scale)) scores.set(scale, [])
+    scores.get(scale).push(score)
+  }
+  assert.ok(Math.max(...scores.get('farm')) < Math.min(...scores.get('town')))
+  assert.ok(Math.max(...scores.get('village')) < Math.min(...scores.get('city')))
+  assert.ok(Math.max(...scores.get('town')) < Math.min(...scores.get('citadel')))
+  const site = plan.sites.find(s => s.kind === 'Citadel')
+  const level = worldDistrict(world, site)
+  const recorded = { id: site.id, ...restoreBattleArena(recordBattleArena({ seed: plan.seed, layout: 3, battle: site }, level)) }
+  const score = districtDifficulty(world, site)
+  assert.equal(districtDifficulty(world, site, recorded), score)
+  for (const reduced of [{ guards: [] }, { towers: [] }, { cityWall: undefined }, { fort: undefined }]) {
+    assert.ok(districtDifficulty(world, site, { ...recorded, ...reduced }) < score)
   }
 })
 
@@ -817,7 +822,7 @@ test('a split citadel keeps its irregular perimeter and protects each district u
 
 test('street furniture leaves gates, plots, frontages, crossing lanes and recruit aisles clear after reload', () => {
   const district = cacheDistricts(world)
-  for (const id of [175876, 185372, 170928]) {
+  for (const id of [175876, 127488, 195284]) {
     const site = world.sites.find(s => s.id === id)
     const level = worldDistrict(world, site)
     const { terrain, cityWall, guards, towers } = level
@@ -999,8 +1004,9 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
   const starters = ['humans', 'demons'].map(race => unitFor(race, unit.worker))
   const footprint = Math.max(...starters.map(({ body }) => body.radius))
   for (const candidate of [world, materializeWorld(planWorld(0, 3)), materializeWorld(planWorld(0xffffffff, 3))]) {
-    const sites = candidate === world ? world.sites : candidate.sites.filter(site => site.difficulty <= 5 || site.id === 71008)
-    assert.deepEqual([...new Set(sites.filter(site => site.difficulty <= 5).map(site => site.difficulty))], [1, 2, 3, 4, 5])
+    const rated = candidate.sites.map(site => ({ ...site, difficulty: districtDifficulty(candidate, site) }))
+    const sites = candidate === world ? rated : rated.filter(site => site.difficulty <= 5 || site.id === 71008)
+    assert.deepEqual([...new Set(sites.filter(site => site.difficulty <= 5).map(site => site.difficulty))].sort(), [1, 2, 3, 4, 5])
     for (const site of sites) {
       const level = worldDistrict(candidate, site)
       const { fort, buildings, towers, guards } = level
@@ -1045,6 +1051,9 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
       for (const [index, home] of guards.entries()) {
         const { x, y, creature, reserveFor, patrol } = home
         const size = creature.body.radius
+        assert.equal(home.tuning, undefined)
+        assert.deepEqual(creature.body, unitFor(level.race, creature.id).body)
+        assert.deepEqual(creature.powers, unitFor(level.race, creature.id).powers)
         assert.ok(!crossesCityWall(sections, home, home, size), label)
         assert.ok(!fort || !initialFortOverlap(fort, moat, home, size), label)
         for (const other of guards.slice(0, index)) {
@@ -1103,7 +1112,7 @@ test('the city and moated citadel shelter their built-up streets behind gates on
 test('occupied parcels have clear attack space and remain individual objectives after reload', () => {
   const scales = ['farm', 'village', 'town', 'city', 'citadel']
   const sample = scales.map(scale => world.sites.find(s => s.id && s.footprint.scale === scale))
-  const constrained = [[0, 637160, 80], [8, 127488, 105]].map(([seed, id, count]) => {
+  const constrained = [[0, 637160, 81], [8, 170880, 110]].map(([seed, id, count]) => {
     const candidate = materializeWorld(planWorld(seed, 3))
     return { candidate, sites: [candidate.sites.find(s => s.id === id)], count }
   })
@@ -1170,7 +1179,7 @@ test('a restored pre-street fort owns its original terrain in adjacent arenas, a
   const site = world.sites.find(s => s.id === 161824)
   const neighbor = world.sites.find(s => s.id === 157308)
   const campaign = { seed: world.seed, layout: 3, battle: site }
-  const checkpoint = recordBattleArena(campaign, generateLevel(site.seed, site.difficulty, site))
+  const checkpoint = recordBattleArena(campaign, generateLevel(site.seed, 10, site))
   assert.equal(checkpoint.version, 2)
   const recorded = { id: site.id, ...restoreBattleArena(checkpoint) }
   const dx = site.x - neighbor.x, dy = site.y - neighbor.y
@@ -1195,7 +1204,7 @@ test('a legacy village overlapping a city leaves its new buildings, guard posts 
   const village = world.sites.find(s => s.id === 380992)
   const city = world.sites.find(s => s.id === 380984)
   const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: village },
-    generateLevel(village.seed, village.difficulty, village))
+    generateLevel(village.seed, 41, village))
   const recorded = { id: village.id, ...restoreBattleArena(checkpoint) }
   const level = worldDistrict(world, city, true, recorded)
   checkOverlap(level, recorded, village.x - city.x, village.y - city.y)
@@ -1215,7 +1224,7 @@ test('a legacy village overlapping a city leaves its new buildings, guard posts 
 test('a pre-street checkpoint keeps the paved approach and complete bridge crossing its corner', () => {
   const road = world.roads.find(r => r.a.id === 231664 && r.b.id === 231672)
   const site = road.a
-  const level = generateLevel(site.seed, site.difficulty, site)
+  const level = generateLevel(site.seed, 39, site)
   const trail = roadSamples(site, level, road.pieces)
   const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: site },
     { ...level, version: 18, terrain: { ...level.terrain, trail, paths: [{ x: 0, y: 90 }] } })
@@ -1234,7 +1243,7 @@ test('a pre-street checkpoint keeps the paved approach and complete bridge cross
 })
 
 function westernCheckpoint(site, version) {
-  const level = site.id ? generateLevel(site.seed, site.difficulty, site) : firstBattle(plan.seed, 3)
+  const level = site.id ? generateLevel(site.seed, 2, site) : firstBattle(plan.seed, 3)
   const trail = roadSamples(site, level, [{ a: { x: 0, y: 48 }, b: { x: site.id ? -1152 : -576, y: 48 } }])
   const cells = site.id ? level.terrain.cells : level.terrain.cells.map(() => ground.grass)
   // The village's single northern pine shares a patch with two rows beyond the saved edge.
@@ -1349,7 +1358,7 @@ for (const site of [plan.capital, plan.roads[0].b]) {
 
 test('pre-street samples own the recorded rectangle across regional, neighboring and frontage routes', () => {
   const site = world.sites.find(s => s.id === 161824)
-  const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: site }, generateLevel(site.seed, site.difficulty, site))
+  const checkpoint = recordBattleArena({ seed: world.seed, layout: 3, battle: site }, generateLevel(site.seed, 10, site))
   const recorded = { id: site.id, ...restoreBattleArena(checkpoint) }
   recorded.terrain = { ...recorded.terrain, trail: [{ x: 0, y: 90 }], paths: [] }
   const crop = worldDistrict(world, site, true, recorded).terrain.world
@@ -2203,7 +2212,7 @@ test('projected mountain columns match battle ground and survive regional tile s
   globalThis.OffscreenCanvas = Canvas
   try {
     const site = plan.sites.find(s => s.footprint.radius >= 228 && plan.ridges.some(r =>
-      s.difficulty > 10 && r.rise > 230 && Math.abs(r.x - s.x) < 450 && r.y < s.y && r.y > s.y - 760))
+      r.rise > 230 && Math.abs(r.x - s.x) < 450 && r.y < s.y && r.y > s.y - 760))
     const level = worldDistrict(world, site)
     const battle = worldBattleGround(level)
     const { cx, cy } = groundCenter(level)

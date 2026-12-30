@@ -28,7 +28,7 @@ Units, abilities, spells and training upgrades share a purchase ID namespace acr
 
 Add a unit to its faction’s [catalog](../src/content/units.ts) with a free faction-local runtime slot, an art recipe, ordered powers and a summon cooldown. For a player recruit, set its prerequisite and unlock rank in the catalog and connect it to the [faction tree](../src/upgrade-trees/index.ts).
 
-Select starting defenders by tier in the faction’s `guards` list. Set each [producer’s recruit schedule](../src/content/building-definitions.ts) by unit content ID and difficulty. A unit’s `post` pairs equivalent recruit roles across factions so a [producer exit and post](../src/generation/recruits.ts) leave room for both body sizes.
+Select starting defenders by tier in the faction’s `guards` list. Set each [producer’s recruit schedule](../src/content/building-definitions.ts) by unit content ID and defense tier. A unit’s `post` pairs equivalent recruit roles across factions so a [producer exit and post](../src/generation/recruits.ts) leave room for both body sizes.
 
 To retire a unit, retain its ID in the faction’s retired list, update recruit schedules and prerequisites, and check the [replacement or refund](../src/campaign-codec.ts) for paid unlocks. See [battlefield restore rules](procedural-generation.md#checkpoint-recovery) for recorded defenders.
 
@@ -75,7 +75,7 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 
 ## Settlement difficulty
 
-Geography sets [settlement size](procedural-generation.md#campaign-settlements). Difficulty follows the shortest route from the capital. The [difficulty director](../src/generation/dimensions.ts) varies defensive strength along each route. A large district can have many unarmed homes.
+Geography sets [settlement size](procedural-generation.md#campaign-settlements). The map rates each settlement by its original buildings, garrisons, guards, recruitment posts and fortifications. The clearing and western village keep ratings 1 and 2. Distance from the capital has no effect on strength or rating.
 
 ## Endless progression between sessions
 

@@ -199,13 +199,17 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   cursor: pointer;
   font-size: 12px;
 }
+.location[data-scale=farm] { --icon-size: 36px; }
+.location[data-scale=village] { --icon-size: 44px; }
+.location[data-scale=town] { --icon-size: 56px; }
+.location[data-scale=city] { --icon-size: 76px; }
+.location[data-scale=citadel] { --icon-size: 100px; }
 .location canvas {
   position: absolute;
   left: 50%;
   bottom: 17px;
-  translate: -50% 0;
-  pointer-events: none;
-  width: 44px;
+  translate: -50% calc((50% - 5px) * var(--pin-center));
+  width: var(--icon-size);
   filter: drop-shadow(0 1px #22172d);
 }
 .location > span {
@@ -233,7 +237,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 .captured strong { background: #4a3544; color: var(--player-color); }
 .captured > span { color: var(--player-color); }
 #settlements .reachable { z-index: 1; }
-.reachable canvas { width: 48px; filter: drop-shadow(0 0 3px #fff3ae); }
+.reachable canvas { filter: drop-shadow(0 0 3px #fff3ae); }
 .reachable > span {
   background: #ffce53;
   color: #3a2031;
@@ -243,7 +247,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 .reachable::before {
   content: '';
   position: absolute;
-  top: -22px;
+  bottom: calc(12px + var(--icon-size));
   width: 12px;
   height: 8px;
   background: #ffe478;
@@ -253,13 +257,13 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   .reachable::before { animation: rally .85s ease-in-out infinite alternate; }
 }
 @keyframes rally { to { translate: 0 3px; } }
+#settlements .location[data-scale=citadel] { z-index: 2; }
 #settlements .location:hover { z-index: 3; }
 .location:hover canvas { filter: drop-shadow(0 0 2px white); }
 .location:hover > span { outline: 1px solid white; }
 .overview .location > span { font-size: 14px; }
 .overview .location strong { min-width: 15px; }
 .regional .location > span, .regional .location::before { display: none; }
-.regional .location canvas { bottom: 3px; }
 #atlas.dragging, #atlas.dragging .location { cursor: grabbing; }
 #campaign > :is(.panel, .map-tools) { position: absolute; }
 #scout {

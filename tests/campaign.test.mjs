@@ -75,9 +75,7 @@ test('the fifth capture awards the faction engineer once, including when reopeni
   const owned = sites.slice(0, 5).map(coordinates)
   const captured = new Map(sites.slice(0, 4).map(site => [site.id, site]))
   const fifth = sites[4]
-  const peer = [...captured.values()].find(site => site.difficulty === fifth.difficulty)
-  assert.ok(peer)
-  assert.equal(victoryPoints(peer, captured), 0)
+  assert.equal(victoryPoints(sites[3], captured), 0)
   const points = victoryPoints(fifth, captured)
   assert.equal(points, 1)
   captured.set(fifth.id, fifth)

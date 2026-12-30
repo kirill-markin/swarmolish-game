@@ -37,19 +37,32 @@ function offshore({ grid, elevation }: WorldRelief) {
   }
 }
 
+function seabed(x: number, y: number, noise: Grain) {
+  const basin = noise((x + y * .4) / 8700, (y - x * .4) / 6900)
+  const fold = noise((x - y) / 6800, (x + y) / 3200 + basin * 2) + .32 * noise(x / 1420, y / 1270)
+  return 1.8 * basin + 1.7 * fold
+}
+
+function offshoreLight(edge: number, reliefLight: number) {
+  return 1.6 - .65 * unitInterval(-edge / 32000) + .85 * reliefLight
+}
+
+export function outerOcean(x: number, y: number, edge: number, noise: Grain) {
+  return tone(deep, offshoreLight(edge, seabed(x, y, noise)))
+}
+
 export function oceanPainter(relief: WorldRelief, noise: Grain) {
   const { left, right, top, bottom } = relief.grid
   let distance: ReturnType<typeof offshore> | undefined
   function floor(x: number, y: number, depth: number, ripple: number) {
     const edge = Math.min(x - left, right - x, y - top, bottom - y)
-    if (edge <= 0) return deep[1]
+    const reliefLight = seabed(x, y, noise) + ripple
+    const outer = offshoreLight(edge, reliefLight)
+    if (edge <= 0) return tone(deep, outer)
     distance ??= offshore(relief)
     const reach = distance(x, y)
-    const basin = noise((x + y * .4) / 8700, (y - x * .4) / 6900)
-    const fold = noise((x - y) / 6800, (x + y) / 3200 + basin * 2) + .32 * noise(x / 1420, y / 1270)
-    const light = 6.2 - 2.4 * unitInterval((depth - 200) / 900) - 2.5 * unitInterval(reach / 8)
-      + 1.8 * basin + 1.7 * fold + ripple
-    return tone(deep, 1.5 + (light - 1.5) * unitInterval(edge / 5400))
+    const light = 6.2 - 2.4 * unitInterval((depth - 200) / 900) - 2.5 * unitInterval(reach / 8) + reliefLight
+    return tone(deep, outer + (light - outer) * unitInterval(edge / 5400))
   }
 
   return (x: number, py: number, z: number, wet: number, slope: number, step: number) => {

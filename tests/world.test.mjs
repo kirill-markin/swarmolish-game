@@ -1806,7 +1806,7 @@ test('the permanent overview covers the projected world and aligns ocean shading
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas
   try {
-    const { overview, tile } = atlasPainter()
+    const { overview, tile, oceanTile } = atlasPainter()
     const base = overview()
     assert.ok(base.width * overviewStep >= worldWidth && base.height * overviewStep >= worldHeight * projection)
     const crop = (image, x, y) => image.getContext('2d').getImageData(x, y, 64, 64).data
@@ -1831,6 +1831,19 @@ test('the permanent overview covers the projected world and aligns ocean shading
     }
     assert.ok(deep.size >= 3)
     assert.ok(shelf.size && Math.max(...deep) < Math.min(...shelf))
+
+    const edge = world.relief.grid.right
+    const across = tile(edge - 32 * overviewStep, 0, 128, overviewStep)
+    const outside = oceanTile(edge + 32 * overviewStep, 0, 64, overviewStep)
+    const ocean = crop(outside, worldTileApron, worldTileApron)
+    assert.deepEqual(ocean, crop(across.canvas, worldTileApron + 64, worldTileApron))
+    const shades = new Set()
+    for (let k = 0; k < ocean.length; k += 4) {
+      const r = ocean[k], g = ocean[k + 1], b = ocean[k + 2]
+      assert.ok(r < g && g < b && ocean[k + 3] === 255)
+      shades.add(r + g + b)
+    }
+    assert.ok(shades.size >= 3 && Math.max(...shades) < Math.min(...shelf))
   } finally {
     globalThis.OffscreenCanvas = previous
   }

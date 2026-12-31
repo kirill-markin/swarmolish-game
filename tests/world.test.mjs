@@ -45,6 +45,7 @@ import { wizardLessonRoute, wizardRoute } from '../src/generation/wizard-route.t
 import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTargetRadius, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { savedCamera } from '../src/input/camera-save.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
 import { bindWheelGesture } from '../src/input/wheel.ts'
@@ -2463,6 +2464,20 @@ test('the opening uses close detail only when the clearing fits between the cont
   assert.equal(start(2160, 795), 1.5)
   assert.equal(start(390, 844), 390 / 284)
   assert.ok(start(2560, 1440) > zoom)
+})
+
+test('reload keeps the exact camera only for a valid view of the same campaign and layout', () => {
+  const bounds = { left: -50000, top: -25000, right: 50000, bottom: 25000 }
+  const restore = record => savedCamera(JSON.stringify(record), 'current', 5, bounds)
+  const position = { x: -12436.3, y: 8432.125 }
+  const saved = { runId: 'current', layout: 5, ...position, zoom: .08 }
+  for (const zoom of [.008, .08, 1.7365, 6]) {
+    assert.deepEqual(restore({ ...saved, zoom }), { ...position, zoom })
+  }
+  assert.equal(savedCamera(null, 'current', 5, bounds), undefined)
+  for (const invalid of [{ runId: 'previous' }, { layout: 4 }, { x: '1' }, { y: null }, { x: 50001 }, { zoom: 0 }, { zoom: 33 }]) {
+    assert.equal(restore({ ...saved, ...invalid }), undefined)
+  }
 })
 
 test('Home keeps the capital opening, then fits the full kingdom at icon scale', () => {

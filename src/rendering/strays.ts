@@ -47,9 +47,13 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     wizard = point
     for (const request of placements) if (!inWizardRange(point, request)) finish(request)
     const now = performance.now()
+    let dismissed = false
     for (const troop of troops) {
-      if (troop.erased === undefined && !inWizardRange(point, troop)) troop.erased = now
+      if (troop.erased !== undefined || inWizardRange(point, troop)) continue
+      troop.erased = now
+      dismissed = true
     }
+    if (!playing && dismissed) removeErased(now)
   }
   function reserve(placement: Placement) {
     return new Promise<boolean>(resolve => {
@@ -177,7 +181,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     for (const other of troop.neighbors) other.neighbors.delete(troop)
   }
 
-  let departing: (IdleTroop & { facing: number })[] = []
   let joining = false
   function regroup(near: (center: Point, margin: number) => boolean) {
     if (joining || !playing || !troops.length) return
@@ -199,7 +202,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     joining = false
     if (!ids.length) return
     const accepted = new Set(ids)
-    departing = departing.filter(troop => !accepted.has(troop.id))
     let kept = 0
     for (const troop of troops) {
       if (accepted.has(troop.id)) detach(troop)
@@ -208,15 +210,19 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     troops.length = kept
   }
 
-  function advance(time: number, paused: boolean) {
-    if (!troops.length) return
-    if (playing && !paused) wander(time)
+  function removeErased(through: number) {
     let kept = 0
     for (const troop of troops) {
-      if (troop.erased !== undefined && time - troop.erased >= vanishTicks * stepMs) detach(troop)
+      if (troop.erased !== undefined && troop.erased <= through) detach(troop)
       else troops[kept++] = troop
     }
     troops.length = kept
+  }
+
+  function advance(time: number, paused: boolean) {
+    if (!playing || !troops.length) return
+    if (!paused) wander(time)
+    removeErased(time - vanishTicks * stepMs)
   }
 
   return {
@@ -226,7 +232,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       pending = []
     },
     equip(next: Race) {
-      departing = []
       if (race && race !== next) {
         for (const request of placements) finish(request)
         for (const troop of troops) {
@@ -239,18 +244,9 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     move(active: boolean) {
       if (playing && !active) {
         cancelSpawns()
-        for (const { id, x, y, slot, facing, erased } of troops) {
-          if (erased === undefined) departing.push({ id, x, y, slot, facing })
-        }
-        troops.length = 0
+        removeErased(performance.now())
       }
       playing = active
-    },
-    // A pending join can still move a troop into combat before the zoom-out reply.
-    takeDepartures() {
-      const result = departing
-      departing = []
-      return result
     },
     get troops(): readonly Stray[] { return troops },
     recallAll() {

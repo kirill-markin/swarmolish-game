@@ -144,7 +144,6 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
   outline: none;
   z-index: -2;
 }
-#atlas > .departures { position: absolute; inset: 0; pointer-events: none; }
 #plane {
   position: absolute;
   left: 50%;

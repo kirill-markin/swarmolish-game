@@ -1,7 +1,7 @@
 import { addCount } from '../kingdom-stats.ts'
 import { wizardMaxHp } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
-import type { SimulationFrame } from './worker-client.ts'
+import type { GameSnapshot } from '../world.ts'
 import { createBattleHorde, extendField, recoveryDelay, type Summons } from './battle-horde.ts'
 import { needsDefenses, type GameCommand, type WorkerReply } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
@@ -23,8 +23,7 @@ let standaloneSession: number | undefined
 let stroke: ReturnType<typeof createStroke> | undefined
 const buffers: ArrayBuffer[] = []
 let pending = 0
-let initial: SimulationFrame | undefined
-let zoomOut: SimulationFrame['zoomOut']
+let initial: GameSnapshot | undefined
 let joined: number[] | undefined
 let dirty = false
 let paused = false
@@ -55,14 +54,10 @@ function flush(): void {
     horde = primary.battle
   } else if (!initial && horde?.cleared) standaloneSession = undefined
   if (!horde) return
-  const snapshot: SimulationFrame = initial ?? horde.snapshot(buffers.pop())
+  const snapshot: GameSnapshot = initial ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else {
     dirty = false
-    if (zoomOut) {
-      snapshot.zoomOut = zoomOut
-      zoomOut = undefined
-    }
     if (pause) {
       snapshot.pauseRequest = pause.request
       const inspected = region?.active.find(d => d.id === pause!.district)?.battle ?? horde
@@ -137,7 +132,6 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'restart':
     case 'load': {
       stroke?.stop()
-      zoomOut = undefined
       region?.disconnect()
       region = undefined
       horde?.clearErasures()
@@ -190,19 +184,6 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         if (!battle.count) continue
         battle.recallAll()
         if (sleeping(battle)) battle.clearErasures()
-      }
-      dirty = true
-      flush()
-      break
-    case 'zoom-out':
-      zoomOut ??= []
-      for (const [id, battle] of encounters) {
-        const troops = battle.zoomOut()
-        const district = region?.active.find(d => d.id === id)
-        if (troops.length && district) zoomOut.push({ origin: { x: district.x, y: district.y }, troops })
-        else if (troops.length && !region && battle === horde) zoomOut.push({ troops })
-        if (battle !== horde && !district) battle.clearErasures()
-        if (!region && battle.cleared) encounters.delete(id)
       }
       dirty = true
       flush()

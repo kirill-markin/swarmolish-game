@@ -462,7 +462,9 @@ let drawn = false
 let handbookRequest = 0
 let handbookSite: SiteInspection | undefined
 let answerHandbook: ((snapshot: GameSnapshot) => void) | undefined
-let playing = true
+// A restored checkpoint may be off screen or paused at settlement-icon scale.
+let playing = storage?.firstVisit ?? true
+if (!playing) actors.style.visibility = groundCanvas.style.visibility = 'hidden'
 let nearby: Location | undefined = site
 let changing = 0
 let idleSince: number | undefined
@@ -690,7 +692,7 @@ function battleBlocked() {
 }
 
 function togglePause() {
-  if (worldPaused() || picker.open) return
+  if (worldPaused() || picker.open || (!playing && campaign.hidden)) return
   resumeRequired = playing && !resumeRequired
   if (!playing) map!.zoomToBattle()
   syncBattlePause()
@@ -1357,15 +1359,11 @@ window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
   if (confirmation.open || handbook.open) return
   if (menu.open || e.shiftKey) return
-  if (e.code === 'Space' && !(e.target instanceof HTMLInputElement) && !document.querySelector('dialog[open]')) {
-    e.preventDefault()
-    return togglePause()
-  }
   if (picker.open && e.code === 'KeyB') return picker.close()
-  if (e.code === 'Escape') {
+  if (e.code === 'Escape' || e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
     if (document.querySelector('dialog[open]')) return
     e.preventDefault()
-    openMenu()
+    return e.code === 'Space' ? togglePause() : openMenu()
   }
   if (battleUnavailable()) return
   if (e.code === 'KeyB') hotbar.openPicker()
@@ -1522,7 +1520,7 @@ function openWorld() {
     const initial = screenView
     sizeField()
     atlas.strays.equip(army.playerRace)
-    atlas.show(site, initial, view, earlyWheels.splice(0))
+    atlas.show(site, initial, view, earlyWheels.splice(0), storage)
     startRaid()
     connectWorld()
     void background().then(queue => queue.restart(), warnInAdvance)

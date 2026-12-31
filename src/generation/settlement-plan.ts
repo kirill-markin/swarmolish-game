@@ -1,4 +1,7 @@
-import { cityWing, beltExtent, cityGeometry, citySectionAt, citySections, sideStart, wardExtent, wardGate, wardSections, wardWidth } from '../city-wall.ts'
+import {
+  annexDepth, belt, beltExtent, beltGates, cityGeometry, citySectionAt, citySections, cityWing, insideCity,
+  keepCenter, sideStart, wardExtent, wardGate, wardSections, wardWidth,
+} from '../city-wall.ts'
 import { buildingCatalogs } from '../content/buildings.ts'
 import { materialAt, materialId } from '../content/materials.ts'
 import { enclose, fortPoint, fortRadius, worldPoint, type CityWall } from '../fort.ts'
@@ -28,6 +31,13 @@ function onSide(side: Side, across: number, along: number): Point {
   const sign = side < 2 ? 1 : -1
   const u = side % 2 ? across : along, v = side % 2 ? along : -across
   return worldPoint(center, sign * u, sign * v, cityGeometry)
+}
+
+function sideCoordinates(side: Side, origin: Point, p: Point) {
+  const axes = fortPoint(origin, p.x, p.y, cityGeometry)
+  const sign = side < 2 ? 1 : -1
+  const u = sign * (axes.x - origin.x), v = sign * (axes.y - origin.y)
+  return side % 2 ? { along: v, across: u } : { along: u, across: -v }
 }
 
 function radial(p: Point, distance: number): Point {
@@ -147,7 +157,7 @@ function entrances(site: WorldSite, { block, gentlest, grade, wards }: Land, app
 
 type Entrance = ReturnType<typeof entrances>[number]
 
-function perimeter(site: WorldSite, block: Block, entries: Entrance[]) {
+function perimeter(site: WorldSite, { block, gentlest }: Land, entries: Entrance[]) {
   const shape = random(site.seed ^ 0x17975ac)
   const citadel = site.footprint.scale === 'citadel'
   const bastion = site.kind === 'Metropolis'
@@ -174,7 +184,11 @@ function perimeter(site: WorldSite, block: Block, entries: Entrance[]) {
     return layeredBlock(block) && room >= 6 && shape(2) ? 6 : room >= 3 ? 3 : 0
   })
   if (large && cuts[1] === cuts[3] && cuts[1] > 1) cuts[shape(2) ? 1 : 3]--
-  const outline = { ...block, center, ...(bastion && { bastion: true as const, expansion: 1 + shape(255) }), profile: 3 as const, ...(site.cliff && { cliff: true as const }), ...(cuts.some(Boolean) && { cuts }) }
+  const growthSide = gentlest.find(side => sideLength(block, side) === Math.min(block.columns, block.rows))!
+  const outline = {
+    ...block, center, profile: 3 as const, ...(site.cliff && { cliff: true as const }), ...(cuts.some(Boolean) && { cuts }),
+    ...(bastion && { bastion: true as const, expansion: 1 + shape(255), growthSide }),
+  }
   const slots = entries.map(e => {
     const start = sideStart(outline, e.side) - Math.abs(cuts[e.side])
     const offset = e.index - sectionStart(block, e.side)
@@ -186,15 +200,16 @@ function perimeter(site: WorldSite, block: Block, entries: Entrance[]) {
   return { outline, slots }
 }
 
-function defenses(site: WorldSite, block: Block, entries: Entrance[], { catalog, roll }: ReturnType<typeof layout>) {
+function defenses(site: WorldSite, land: Land, entries: Entrance[], { catalog, roll }: ReturnType<typeof layout>) {
   if (!catalog) return {}
+  const { block } = land
   const { scale } = site.footprint
   const number = defenseTier(site)
   const { seed } = site
   const { wallHp, moat } = resolveSettings(number, levelRoll(seed, number))
   const rampart = catalog.rampart[0], gate = catalog.gate[0]
   const tier = scale === 'village' ? 1 : scale === 'town' ? 9 : number
-  const { outline, slots: gates } = perimeter(site, block, entries)
+  const { outline, slots: gates } = perimeter(site, land, entries)
   const bastion = scale === 'metropolis'
   const layered = bastion || layeredBlock(block)
   const split = !bastion && layered && random(seed ^ 0x823c2)(2) === 0
@@ -202,7 +217,7 @@ function defenses(site: WorldSite, block: Block, entries: Entrance[], { catalog,
   const maxHp = materialHp(Math.max(28, Math.floor(wallHp)), material)
   const ward = layered ? {
     split, material: materialId.brick, maxHp: materialHp(Math.max(28, Math.floor(wallHp)), materialId.brick),
-    gates: entries.map(({ side, along }) => wardGate(split, side, along)),
+    gates: entries.map(({ side, along }) => wardGate(split, side, along, outline.growthSide)),
   } : undefined
   if (ward && split) {
     const length = (block.columns - wardWidth) / 2
@@ -225,8 +240,8 @@ function defenses(site: WorldSite, block: Block, entries: Entrance[], { catalog,
 
   const offset = entries[0].side < 2 ? span : -span
   const fort: Level['fort'] = {
-    ...enclose(center, 0, offset, layered ? materialHp(Math.max(28, Math.floor(wallHp)), materialId.stone) : maxHp),
-    ...(bastion ? { moat: roll(3) ? 'tiered' : 'full' } : moat && { moat: roll(2) ? 'full' : offset > 0 ? 'left' : 'right' }),
+    ...enclose(keepCenter(cityWall), 0, offset, layered ? materialHp(Math.max(28, Math.floor(wallHp)), materialId.stone) : maxHp),
+    ...(bastion ? { moat: 'tiered' } : moat && { moat: roll(2) ? 'full' : offset > 0 ? 'left' : 'right' }),
     garrison: rampart.garrison,
     buildingIds: { rampart: rampart.contentId, gate: gate.contentId },
     materials: { rampart: layered ? materialId.stone : material, gate: layered ? materialId.stone : materialAt(gate.materialSchedule, tier) },
@@ -237,11 +252,16 @@ function defenses(site: WorldSite, block: Block, entries: Entrance[], { catalog,
 function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: CityWall | undefined,
   fort: Level['fort'], roll: Roll) {
   const { edge, grade, wards } = land
-  // A lane and a row of houses fit between the gate junction and wall,
-  // including the wall setback in the diagonal ground axes.
-  const depth = cityWall?.bastion
-    ? Math.min(126, Math.min(cityWall.columns, cityWall.rows) * span / 2 - beltExtent - 48 - span)
-    : cityWall?.ward ? 126 : wards ? 101 : span
+  const keep = cityWall ? keepCenter(cityWall) : center
+  const middle = cityWall?.bastion ? belt(cityWall) : undefined
+  const gates = cityWall?.bastion ? beltGates(cityWall) : []
+  // Narrow the outer neighborhood where the moated wall approaches a corner.
+  function laneDepth(side: Side) {
+    if (!cityWall || !middle) return cityWall?.ward ? 126 : wards ? 101 : span
+    const width = sideLength(cityWall, sides[(side + 1) % 4]) * span / 2
+    const bank = beltExtent + sideCoordinates(side, center, middle.center).across
+    return Math.min(118 + (site.seed >>> (side * 4) & 15), width - bank - 88)
+  }
   const { scale } = site.footprint
   const rural = scale === 'farm' || scale === 'village'
   const fringe = random(site.seed ^ 0x7d09f2)
@@ -256,6 +276,7 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
 
   const front = cityWall && frontage(site, land.block)
   function laneEnd(side: Side, sign: number) {
+    const depth = laneDepth(side)
     const across = sideLength(land.block, sides[(side + 1) % 4]) * span / 2 - depth
     const extent = sideLength(land.block, side) * span / 2 - depth
     const corner = sign < 0 ? side : (side + 1) % 4
@@ -267,53 +288,86 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
     const inset = front?.corner === corner ? (front.length + 1) * span - 2 * depth : 0
     return onSide(side, across, sign * (extent - inset))
   }
+  function atKeep(side: Side, across: number, along: number) {
+    const p = onSide(side, across, along)
+    return { x: p.x + keep.x, y: p.y + keep.y }
+  }
   const ring = fort ? fort.moat ? 142 : 118 : rural || cityWall ? 76 : 84
-  const corners = sides.map(side => onSide(side, ring, -ring))
-  const plazaSide = fort ? fort.gate.x > 0 ? 1 : 2 : entries[0].side
+  const corners = sides.map(side => atKeep(side, ring, -ring))
+  const plazaSide = fort ? fort.gate.x > keep.x ? 1 : 2 : entries[0].side
   const plazaOffset = fort ? plazaSide === 1 ? span : -span : 0
-  const plaza = onSide(plazaSide, ring, plazaOffset)
+  const plaza = atKeep(plazaSide, ring, plazaOffset)
   if (fort) {
     // Stay on the gate axis through the moat and into the attack courtyard.
-    const door = onSide(plazaSide, 76, plazaOffset)
+    const door = atKeep(plazaSide, 76, plazaOffset)
     join(door, plaza, 'main')
   }
   const junctions = sides.map(() => [] as { along: number, point: Point }[])
   junctions[plazaSide].push({ along: plazaOffset, point: plaza })
+  const suburbs = cityWall?.bastion ? entries.filter(e => !cityWing(cityWall, e.side)).slice(0, 2) : []
 
   for (const [i, entry] of entries.entries()) {
     const { side, roads, along, across } = entry
+    const depth = laneDepth(side)
     const kind = i ? 'secondary' : 'main'
     const avenue = along < 0 ? -90 : 90
     const inset = cityWall?.ward ? avenue : rural ? 0 : Math.min(ring - 24, Math.max(24 - ring, along))
-    const inner = onSide(side, ring, inset)
+    const inner = atKeep(side, ring, inset)
     junctions[side].push({ along: inset, point: inner })
     let start = inner
     const wing = cityWall && cityWing(cityWall, side)
     if (cityWall) {
       const gate = citySectionAt(cityWall, cityWall.gates[i])
-      const axes = fortPoint(center, gate.x, gate.y, cityGeometry)
-      const entrance = (side % 2 ? axes.y : axes.x) * (side < 2 ? 1 : -1)
+      const entrance = sideCoordinates(side, center, gate).along
       const inside = onSide(side, across - depth, entrance)
       start = onSide(side, across + ((wing?.depth ?? 0) + 1) * span, entrance)
       if (cityWall.ward) {
-        const threshold = onSide(side, wardExtent, avenue)
-        const turn = onSide(side, across - depth, cityWall.bastion ? -avenue : avenue)
-        join(inner, threshold, kind)
-        if (cityWall.bastion) {
-          const mid = (wardExtent + beltExtent) / 2
-          const square = onSide(side, mid, avenue)
-          const far = onSide(side, mid, -avenue)
-          const crossing = onSide(side, beltExtent, -avenue)
-          join(threshold, square, kind)
-          streets.push(districtSquare(site, i, square, far))
-          join(far, crossing, kind)
-          join(crossing, turn, kind)
+        const annex = side === cityWall.growthSide
+        const reach = wardExtent + (annex ? annexDepth * span : 0)
+        const threshold = atKeep(side, reach, avenue)
+        if (annex) {
+          const market = atKeep(side, wardExtent + span, avenue)
+          const stalls = atKeep(side, wardExtent + span, -avenue)
+          join(inner, market, kind)
+          streets.push(districtSquare(market, stalls, 42))
+          join(market, threshold, kind)
+        } else join(inner, threshold, kind)
+        let turn = onSide(side, across - depth, avenue)
+        if (middle) {
+          const crossing = citySectionAt(middle, gates[side])
+          const { along: exit, across: distance } = sideCoordinates(side, keep, crossing)
           const branch = random(site.seed ^ (0x4ab3 + side))
-          for (const sign of [-1, 1]) {
-            const length = 215 + branch(110)
-            const corner = onSide(side, mid, sign * length)
-            join(sign * avenue > 0 ? square : far, corner, 'lane')
-            if (branch(2)) join(corner, onSide(side, mid - 42, sign * (length + 38)), 'lane')
+          const mid = reach + (distance - reach) * (.44 + branch(13) / 100)
+          const square = atKeep(side, mid, avenue)
+          const far = atKeep(side, mid, exit)
+          join(threshold, square, kind)
+          if ((side + 2) % 4 === cityWall.growthSide) streets.push(districtSquare(square, far, 30))
+          else join(square, far, kind)
+          const bridge = { x: crossing.x, y: crossing.y }
+          join(far, bridge, kind)
+          const { along: approach, across: wall } = sideCoordinates(side, center, crossing)
+          turn = onSide(side, across - depth, approach)
+          if (annex) {
+            // The broad forecourt beyond the bridge has space for a drill yard and barracks.
+            const aisle = wall + (across - depth - wall) * .68
+            const yard = onSide(side, aisle, approach)
+            const end = onSide(side, aisle, Math.sign(avenue) * (165 + branch(90)))
+            join(bridge, yard, kind)
+            join(yard, turn, kind)
+            streets.push(districtSquare(yard, end, 64))
+            join(yard, onSide(side, aisle, -Math.sign(avenue) * (310 + branch(110))), 'lane')
+            join(end, onSide(side, aisle, Math.sign(avenue) * (325 + branch(105))), 'lane')
+          } else join(bridge, turn, kind)
+          for (const flank of [-1, 1]) {
+            if (!branch(4)) continue
+            const length = 200 + branch(86)
+            const corner = atKeep(side, mid, flank * length)
+            if (!insideCity(middle, corner.x, corner.y, 10)) continue
+            join(flank * avenue > 0 ? square : far, corner, 'lane')
+            if (branch(2)) {
+              const bend = atKeep(side, mid + 46, flank * (length + 60))
+              if (insideCity(middle, bend.x, bend.y, 10)) join(corner, bend, 'lane')
+            }
           }
         } else join(threshold, turn, kind)
         join(turn, inside, kind)
@@ -325,7 +379,9 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
           const aisle = across + row * span
           const court = onSide(side, aisle, entrance)
           join(last, court, kind)
-          for (const end of [wing.from + 1, wing.to - 1]) join(court, onSide(side, aisle, end * span), 'secondary')
+          const wide = wing.step && row < wing.step
+          const ends = wide ? [wing.left + 1, wing.right - 1] : [wing.from + 1, wing.to - 1]
+          for (const end of ends) join(court, onSide(side, aisle, end * span), 'secondary')
           last = court
         }
         join(last, { x: gate.x, y: gate.y }, kind)
@@ -372,6 +428,26 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
       join(fork, { x: road.x, y: road.y }, j ? 'secondary' : kind)
     }
     if (scale === 'farm') continue
+    if (cityWall?.bastion) {
+      if (!suburbs.includes(entry)) continue
+      // Leave the projecting gate districts with an open field of fire.
+      const busy = entry === suburbs[0]
+      const position = heading(land.block, direction).position
+      const sign = Math.abs(position) > .2 ? -Math.sign(position) : fringe(2) ? 1 : -1
+      const half = sideLength(land.block, side) * span / 2
+      const lane = (part: number, inset: number) => outside(onSide(side, across, half * part), edge - inset)
+      const reach = sign * ((busy ? .53 : .22) + fringe(26) / 100)
+      const turn = position + (reach - position) * (.32 + fringe(31) / 100)
+      const bend = lane(turn, 160 + fringe(94))
+      const end = lane(reach, 70 + fringe(85))
+      join(fork, bend, 'lane')
+      join(bend, end, 'lane')
+      if (busy || fringe(2)) join(bend, lane(turn + sign * .07, 44 + fringe(38)), 'lane')
+      if (Math.abs(position) < .53 && (busy || fringe(2))) {
+        join(fork, lane(position - sign * (.18 + fringe(19) / 100), 142 + fringe(89)), 'lane')
+      }
+      continue
+    }
     for (const sign of [-1, 1]) {
       if (wards && i && scale === 'city' && (roads.length ? sign < 0 : !fort)) continue
       if (rural && !cityWall && (sign < 0 || roads.length > 1)) continue
@@ -445,14 +521,14 @@ export function settlementRoutes(world: WorldSurface, site: WorldSite) {
     const design = inset ? layout(site) : initial
     const { roads, approaches } = clipSettlementRoads(site, edge, nearby)
     const entries = entrances(site, candidate, approaches)
-    const { cityWall, fort } = defenses(site, block, entries, design)
+    const { cityWall, fort } = defenses(site, candidate, entries, design)
     const { streets, plaza, connections } = !cityWall && growth(site) !== 'compact'
       ? openStreets(site, edge, entries.flatMap(e => e.roads))
       : streetPlan(site, candidate, entries, cityWall, fort, design.roll)
     if (!clearGround(candidate, streets, cityWall)) continue
     if (streets.length > 2048) throw new RangeError(`Too many streets in ${site.name} on seed ${site.seed}`)
     const width = 2 * (edge + approachMargin)
-    return { width, height: width, edge, roads, connections, streets, plaza, keep: center, cityWall, fort, roll: design.roll, dry: land.dry }
+    return { width, height: width, edge, roads, connections, streets, plaza, keep: cityWall ? keepCenter(cityWall) : center, cityWall, fort, roll: design.roll, dry: land.dry }
   }
   throw new RangeError(`Insufficient dry ground for ${site.name} on seed ${site.seed}`)
 }
@@ -460,6 +536,6 @@ export function settlementRoutes(world: WorldSurface, site: WorldSite) {
 export function settlementPlan(world: WorldSurface, site: WorldSite) {
   const { roll, dry, ...routes } = settlementRoutes(world, site)
   const { streets, edge, plaza, cityWall, fort } = routes
-  const lots = settlementLots(site, streets, edge, plaza, cityWall, fort, roll, dry)
+  const lots = settlementLots(site, streets, edge, plaza, cityWall, fort, roll, dry, routes.keep)
   return { ...routes, lots: growLots(site, lots, streets, edge) }
 }

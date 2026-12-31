@@ -9,9 +9,7 @@ export function squareKind({ radius, surface }: Pick<Street, 'radius' | 'surface
   return radius >= 52 ? 'parade' : radius >= 40 ? 'market' : 'civic'
 }
 
-export function districtSquare(site: WorldSite, index: number, a: Point, b: Point): Street {
-  const side = (index + (site.seed >>> 8)) % 4
-  const radius = side === 0 ? 40 : side === 1 ? 32 : side === 2 || site.seed % 2 ? 64 : 34
+export function districtSquare(a: Point, b: Point, radius: number): Street {
   return { a, b, radius, kind: 'main', surface: 'paving' }
 }
 

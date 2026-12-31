@@ -28,6 +28,8 @@ Check troops, mounts and residents against a 2:1 ground diamond at the soles. A 
 
 Use the approved southeast wizard as the reference for all turns. Keep the pointed hat, beard, teal cape and short wand recognizable at battle size. The player wizard has a distinct view for each of the 16 headings and extra poses between steps, idle gestures and casts. Draw north through east to south in the [wizard layout](../src/rendering/wizard-frame.ts). Bake both resolutions and mirror bodies before projecting shadows so light stays on the upper left.
 
+For defeat, turn southeast and switch to the [separate fall poses](../scripts/wizard-atlas.ts) anchored at the same feet. Keep the wizard above the fading world. With reduced motion, cut to the resting pose.
+
 ## Residents
 
 Draw Human (`art/units/humans-civilian.png`) and Demon (`art/units/demons-civilian.png`) residents in the same style as the troops. Use one row per [resident pose](../src/rendering/residents.ts) and follow the [atlas view order](../scripts/unit-atlas.ts). Reflect the complete figure for the three western views. Match the sole line to the [civilian frame](../src/rendering/unit-sheet.ts). Keep the basket in front of the body and leave the mallet visible from behind. Check the transition from walking to fleeing at both resolutions.

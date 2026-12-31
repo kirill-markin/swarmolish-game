@@ -44,9 +44,10 @@ import { wizardRoute } from '../src/generation/wizard-route.ts'
 import { wizardStart, openingWizard, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { trackpadScroll } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { defeatScene } from '../src/rendering/defeat.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { cellAt, center, distanceToSegmentSquared, obstruction, tile, trailDistances, trailWidth } from '../src/terrain.ts'
@@ -2218,6 +2219,41 @@ test('Home keeps the capital opening, then fits the full kingdom at icon scale',
       assert.equal(view.y, (top + bottom) / 2)
       if (width === 2000 && owned.size <= 2) assert.ok(atDrawingScale(view.zoom + .001))
     }
+  }
+})
+
+test('defeat centers before the fall and holds the last pose on black before the message', () => {
+  const poses = new Set()
+  for (let ms = 0; ms < 2000; ms += 16) {
+    const stage = defeatScene(ms, false)
+    assert.equal(stage.done, false)
+    if (stage.frame < 0) continue
+    assert.equal(stage.focus, 1)
+    poses.add(stage.frame)
+  }
+  assert.deepEqual([...poses], [0, 1, 2, 3, 4, 5])
+  const still = defeatScene(1500, false)
+  assert.equal(still.shade, 1)
+  assert.equal(still.opacity, 1)
+  assert.equal(still.frame, 5)
+  assert.equal(defeatScene(0, true).frame, still.frame)
+  assert.equal(defeatScene(0, true).focus, 1)
+  assert.equal(defeatScene(2100, false).done, true)
+})
+
+test('defeat brings the wizard steadily into frame from distant battles and extreme close-ups', () => {
+  const wizard = { x: 1820, y: -654 }
+  for (const [width, height, zoom] of [[1440, 900, .224], [390, 844, 1], [844, 390, 32]]) {
+    const from = { x: -300, y: 120, zoom }
+    let distance = Infinity
+    for (let step = 0; step <= 20; step++) {
+      const view = defeatView(from, wizard, step / 20, width, height)
+      assert.ok(atDrawingScale(view.zoom))
+      const next = Math.hypot(wizard.x - view.x, wizard.y * projection - 34 - view.y) * view.zoom
+      assert.ok(next < distance)
+      distance = next
+    }
+    assert.equal(distance, 0)
   }
 })
 

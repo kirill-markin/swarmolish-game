@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { pixels } from '../src/rendering/pixels.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
-import { wizardFrame, wizardSourceView } from '../src/rendering/wizard-frame.ts'
+import { wizardFall, wizardFrame, wizardSourceView } from '../src/rendering/wizard-frame.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
 
 export async function wizardAtlas(scale: number): Promise<OffscreenCanvas> {
@@ -36,5 +36,30 @@ export async function wizardAtlas(scale: number): Promise<OffscreenCanvas> {
   }
   page.ctx.resetTransform()
   paintUnitShadows(page.canvas, 'humans', 'wizard', scale)
+  return page.canvas
+}
+
+// Keep the dropping knees and trailing boots registered to the same patch of ground.
+export async function wizardFallAtlas(): Promise<OffscreenCanvas> {
+  const source = sharp(fileURLToPath(new URL('../art/wizard-fall.png', import.meta.url)))
+  const { width, height } = await source.metadata()
+  if (width !== 1254 || height !== 1254) throw new RangeError('Expected two columns of three wizard fall poses')
+  const anchors = [[350, 414], [906, 411], [280, 373], [839, 375], [235, 305], [786, 300]]
+  const { scale } = wizardFall
+  const w = wizardFall.width * scale, h = wizardFrame.height * scale
+  const page = pixels(w * wizardFall.frames, h)
+  for (const [i, [x, feet]] of anchors.entries()) {
+    const left = i % 2 * 627, top = Math.floor(i / 2) * 418
+    const { data, info } = await source.clone().extract({ left, top, width: 627, height: 418 })
+      .resize(376).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const cell = pixels(info.width, info.height)
+    const image = cell.ctx.createImageData(info.width, info.height)
+    for (let a = 3; a < data.length; a += 4) data[a] = data[a] < 100 ? 0 : 255
+    image.data.set(data)
+    const origin = i * w + wizardFall.left * scale
+    page.oval(origin + Math.max(0, i - 1) * 14, wizardFrame.feet * scale - 12, 57 + i * 13, 22, '#100b2190')
+    cell.ctx.putImageData(image, 0, 0)
+    page.ctx.drawImage(cell.canvas, origin - Math.round((x - left) * .6), wizardFrame.feet * scale - Math.round(feet * .6))
+  }
   return page.canvas
 }

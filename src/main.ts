@@ -1,4 +1,5 @@
-import { createWand } from './input/wand.ts'
+import { bindFall, defeatScene } from './rendering/defeat.ts'
+import { createWand, type WizardPose } from './input/wand.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
 import { openingWizard, inWizardRange, wizardMaxHp } from './wizard.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
@@ -242,6 +243,7 @@ const startGround = holdGround()
 let preloadAudio = true
 const kingdomDialog = document.querySelector<HTMLDialogElement>('#kingdom')!
 const phoneNotice = document.querySelector<HTMLDialogElement>('#phone-notice')!
+const fall = document.querySelector<HTMLDialogElement>('#wizard-fall')!
 const defeat = document.querySelector<HTMLDialogElement>('#defeat')!
 const menu = document.querySelector<HTMLDialogElement>('#menu')!
 const menuBody = document.querySelector<HTMLElement>('#menu-body')!
@@ -255,9 +257,45 @@ const eraseProgress = campaignStore ? async () => {
   location.reload()
 } : undefined
 
-function showDefeat() {
+let fallArt: ImageBitmap | undefined
+function prepareFall() {
+  void loadSheet('wizard-fall').then(sheet => { fallArt = sheet }, warnInAdvance)
+}
+
+function beginFall() {
   cancelRequest()
   syncBattlePause()
+  field?.suspend()
+  const frozenAt = performance.now()
+  if (current) current.wizardHp = 0
+  const { initialFacing, columns } = wizardFrame
+  const heading = map?.wizard.tick(frozenAt, true).facing ?? initialFacing
+  const turn = (heading - initialFacing + 1.5 * columns) % columns - columns / 2
+  if (!fallArt) prepareFall()
+  const paintFall = bindFall(fall)
+  fall.showModal()
+  let elapsed = 0, last = 0
+  function renderFall(time: number) {
+    const active = !pageAway && !document.hidden && document.hasFocus()
+    if (active && last) elapsed += Math.min(80, time - last)
+    last = active ? time : 0
+    const stage = defeatScene(elapsed, reducedMotion.matches)
+    if (stage.done) {
+      fall.close()
+      return showDefeat()
+    }
+    const zoom = map?.focusWizard(wizard, stage.focus).zoom ?? Math.min(4, innerWidth / 160, innerHeight / 150)
+    const falling = paintFall(stage, zoom, fallArt)
+    if (stage.shade < 1) {
+      const facing = (initialFacing + Math.round(turn * (1 - stage.focus)) + columns) % columns
+      drawBattle(frozenAt, falling ? undefined : { ...wizard, facing, frame: 0, castPhase: 0 })
+    }
+    requestAnimationFrame(renderFall)
+  }
+  requestAnimationFrame(renderFall)
+}
+
+function showDefeat() {
   const restart = defeat.querySelector<HTMLButtonElement>('#start-over')!
   restart.onclick = async () => {
     if (!storage || !eraseProgress) return location.reload()
@@ -417,7 +455,10 @@ function advanceLesson(time: number) {
 function applyControls(next: typeof controls) {
   const changed = next.moveWizard !== controls.moveWizard
   controls = next
-  if (changed && sessionId) syncWizard()
+  if (changed && sessionId) {
+    syncWizard()
+    if (next.moveWizard && drawn) prepareFall()
+  }
   map?.setControls(controls)
 }
 
@@ -1022,7 +1063,7 @@ function showPoints() {
 let requestedPersistence = false
 let latestSave = 0
 function saveProgress(battle: Location | null) {
-  if (!storage || defeat.open) return
+  if (!storage || fall.open || defeat.open) return
   wizardDirty = false
   const saving = ++latestSave
   showSaveError('')
@@ -1070,6 +1111,11 @@ function checkpoint(destination: Location, arena: Level) {
 function moveCamera(near: Location | undefined, active: boolean, sites: Location[]) {
   refreshDebug?.()
   screenView = map!.relative(site)
+  if (!wizardHp) {
+    playing = true
+    resizePending = true
+    return
+  }
   audio.move()
   if (controls.step === 'zoom' && !transition) zoomProgress.value = map!.zoomProgress
   if (field && active && !changing && !queuedStroke && (field.connected || !controls.confined && controls.attack)) {
@@ -1262,7 +1308,7 @@ function receive(data: SimulationFrame) {
     wizardHp = data.wizardHp
     if (!wizardHp) {
       saveProgress(null)
-      showDefeat()
+      beginFall()
       return simulation.recycle(data)
     }
     wizardDirty = true
@@ -1336,12 +1382,20 @@ function render(time: number) {
   if (drawn && focused && preloadAudio) {
     preloadAudio = false
     void audio.preload().catch(warnInAdvance)
+    if (controls.moveWizard) prepareFall()
   }
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
   const base = map?.wizard.tick(time, worldPaused() || picker.open) ?? openingPose
   const pose = wand.pose(base, time, strokeArea !== undefined, reducedMotion.matches)
   map?.strays.advance(time, battleBlocked())
+  drawBattle(time, pose)
+  // A battle that is still opening comes first.
+  warmUp?.frame(time, !requested && (drawn || !campaign.hidden) && focused)
+  requestAnimationFrame(render)
+}
+
+function drawBattle(time: number, pose?: WizardPose) {
   const troops = map?.strays.troops
   const wizardVisible = !!current && playing && wizard.x - site.x + screenView.cx >= -80
     && wizard.x - site.x + screenView.cx < screenView.w + 80 && (wizard.y - site.y) * projection + screenView.cy >= -24
@@ -1357,12 +1411,12 @@ function render(time: number) {
     resizePending = false
     sizeField()
   }
-  if (current && (campaign.hidden || wizardVisible || map?.visible || scene.needsGroundFrame())) {
+  if (current && (!wizardHp || campaign.hidden || wizardVisible || map?.visible || scene.needsGroundFrame())) {
     if (current.neighbors) map!.showBattles(site.id, current.neighbors)
-    const alpha = frameAlpha(time)
+    const alpha = wizardHp ? frameAlpha(time) : 1
     const country = countryVisible || wizardVisible ? { origin: site, race: army.playerRace, troops: troops ?? [], wizard: wizardVisible ? pose : undefined } : undefined
     const snapshot = current
-    const inspection = handbook.open ? handbookSite : hoveredDefense()
+    const inspection = !wizardHp ? undefined : handbook.open ? handbookSite : hoveredDefense()
     scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {
       district: site.id, idleSince, outer: map?.approachColumns, density: map?.density, atlasTerrain: map?.atlasTerrain,
       hoveredSite: inspection?.district === undefined || inspection.district === site.id ? inspection?.site : undefined,
@@ -1376,9 +1430,6 @@ function render(time: number) {
       if (campaign.hidden) requestAnimationFrame(openWorld)
     }
   }
-  // A battle that is still opening comes first.
-  warmUp?.frame(time, !requested && (drawn || !campaign.hidden) && focused)
-  requestAnimationFrame(render)
 }
 
 function connectWorld() {
@@ -1388,7 +1439,7 @@ function connectWorld() {
 function openWorld() {
   startGround()
   void mapScreen().then(atlas => {
-    if (!campaign.hidden) return
+    if (!wizardHp || !campaign.hidden) return
     if (strokeArea !== undefined) {
       requestAnimationFrame(openWorld)
       return

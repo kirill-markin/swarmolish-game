@@ -80,7 +80,7 @@ Geography sets [settlement size](procedural-generation.md#campaign-settlements).
 ## Wizard and defeat
 
 - Once [wizard movement](brush.md#wizard) unlocks, defenders target the wizard like a light ground unit. Keep his HP bar visible at drawing scale. He slowly regains health outside combat.
-- Death ends the campaign. Keep defeat across reloads until **Start over** resets progress and begins the tutorial on a new map.
+- Death freezes the battle and saves defeat immediately. [Focus on the falling wizard](../src/rendering/defeat.ts) as the world fades to black, then show **You lost** after two seconds. Reloads go straight to the message until **Start over** resets progress and begins the tutorial on a new map.
 
 ## Endless progression between sessions
 

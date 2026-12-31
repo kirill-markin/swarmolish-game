@@ -62,7 +62,7 @@ Humans and Demons are [playable](../src/content/races.ts). Add the remaining fac
 | 5 | Undead | Win prolonged fights over the same ground. Draw a second wave of skeletons from fallen enemies, each body usable once. | Pull the fight away from the dead. A fresh front or an undefended wall offers no bodies to raise. |
 | 6 | Magical Creatures | Control when enemies reach a fight. Draw a short-lived time field across one approach to split a wave and fight it in parts. | Spread out, bait the field with a small wave and attack elsewhere while the casters recover. |
 
-Show named, inactive silhouettes for the four future factions. They reserve their sectors without granting any purchases or adding troops to the game.
+Give each future faction a named, inactive tree with muted square and circular nodes. Show question marks as the player zooms in. These branches follow the same spacing and connection rules and grant no purchases or troops.
 
 ## Human roster
 

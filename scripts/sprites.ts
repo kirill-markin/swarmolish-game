@@ -8,7 +8,7 @@ import { validateOpening } from '../src/generation/opening-level.ts'
 import { bakeGroveShadows } from './grove-shadows.ts'
 import { unitAtlas } from './unit-atlas.ts'
 import { wizardFrame } from '../src/rendering/wizard-frame.ts'
-import { wizardAtlas } from './wizard-atlas.ts'
+import { wizardAtlas, wizardFallAtlas } from './wizard-atlas.ts'
 import { packClose } from './pack-close.ts'
 import { buildArchitecture } from './architecture-atlas.ts'
 import { battleArt } from './battle-art.ts'
@@ -74,6 +74,7 @@ for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 export async function renderSprites(output: URL) {
   Object.assign(globalThis, { OffscreenCanvas: Canvas })
   const save = writeSheet.bind(null, output)
+  await save('wizard-fall', await wizardFallAtlas())
   const poses = await wizardAtlas(1)
   await save('wizard', poses)
   const wizard = packClose(await wizardAtlas(closeScale), 'wizard', closeScale)

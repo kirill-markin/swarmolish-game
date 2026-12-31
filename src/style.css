@@ -123,7 +123,24 @@ dialog.panel h2 { overflow-wrap: anywhere; }
 .notice p { margin: 12px 0; line-height: 1.1; }
 .notice button { width: 100%; }
 #defeat-title { color: #ff9580; }
-body:has(#defeat[open]) :is(.game-actions, .kingdom, #hint, #brushes) { visibility: hidden; }
+#defeat::backdrop { background: black; }
+#wizard-fall {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  cursor: none;
+}
+#wizard-fall, #wizard-fall::backdrop { background: transparent; }
+#wizard-fall canvas { position: absolute; left: 50%; top: 50%; }
+body:has(:is(#wizard-fall, #defeat)[open]) :is(header, #hint, #brushes, #magic, #wizard,
+  .map-tools, #scout, #upgrade-notice, #cursor, #saving, #notification, #lesson-arrow) { visibility: hidden; }
 #menu {
   --room: min(560px, 100dvh - 28px);
   inset-block: calc((100dvh - var(--room)) / 2) auto;

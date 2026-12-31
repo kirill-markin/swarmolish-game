@@ -408,7 +408,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     dragged = touches.size > 0
     const moveWizard = !dragged && (e.target as Element).closest('#wizard, #destination')
     const aiming = !dragged && e.button === 0 && (e.target as Element).id === 'spell-target'
-    const stroke = !dragged && e.target === game && e.button === 0 && !game.matches('.empty, .paused')
+    const stroke = !dragged && e.target === game && e.button === 0 && !game.classList.contains('empty')
     if (stroke && e.pointerType === 'mouse') stopNonKeyboardMotion()
     else clearMotion()
     if (stroke || moveWizard || aiming) {

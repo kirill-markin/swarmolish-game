@@ -86,7 +86,7 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
     const { first, last, cast } = shade.projectRidge(ridge, left, top, scale, Math.ceil(lift * scale) + 3)
     for (let i = first; i < last; i++) {
       const px = left + i / scale, offset = px - x, u = offset / radius
-      const foot = Math.fround(base + (lean * u + footDepth(ridge, u)) * projection)
+      const foot = base + (lean * u + footDepth(ridge, u)) * projection
       const longitude = Math.imul(Math.floor(px * 2), 73856093)
       const edge = Math.min(1, (1 - Math.abs(u)) * 6)
       const bottom = Math.round((foot - top) * scale)
@@ -95,31 +95,36 @@ export function rockFaces(image: ImageData, shade: TerrainShadows, sheet: ImageD
         const a = (offset - part.x) / part.width
         if (a < 0 || a >= 1) continue
         const col = Math.floor(a * stride)
-        const span = Math.max(1, Math.round(part.height * scale * edge))
-        const b = bottom - Math.round(part.setback * ridge.depth * scale)
+        const heightAtX = part.height * edge
+        const span = Math.max(1, Math.round(heightAtX * scale))
+        const setback = part.setback * ridge.depth
+        const b = bottom - Math.round(setback * scale)
         const row = part.frame * rows
         const index = part.frame * stride + col
         const low = contour.bottom[index]
         if (low < 0) continue
         const peak = b - span + Math.floor(contour.top[index] * span / rows)
-        const floor = b - Math.ceil((rows - low - 1) * span / rows)
+        const trim = (rows - low - 1) / rows
+        const floor = b - Math.ceil(trim * span)
         if (floor <= peak) continue
         crest = Math.min(crest, peak)
         rim = Math.max(rim, floor - 1)
         if (i < 0 || i >= width) continue
+        // Each ledge ends above the collision boundary, even when its foot is off tile.
+        const contact = Math.fround(foot - setback - trim * heightAtX)
         const end = Math.min(height, floor)
         for (let j = Math.max(0, peak); j < end; j++) {
           const v = (b - 1 - j) / span
           const at = ((row + rows - 1 - Math.floor(v * rows)) * stride + col) * 4
           if (!pixels[at + 3]) continue
           const k = j * width + i
-          if (depth[k] > foot) continue
+          if (depth[k] > contact) continue
           const value = Math.round(pixels[at] / 24)
           const chips = mix(longitude ^ Math.floor((top + j / scale) * 3) ^ seed)
           const light = value + ((chips & 63) === 0 ? 1 : (chips & 63) === 1 ? -1 : 0)
           target[k] = frost && (base - top - j / scale) / rise + value * .022 > .83
             ? tone(snow, light * .68) : tone(stone, light)
-          depth[k] = foot
+          depth[k] = contact
         }
       }
       if (rim < crest) continue

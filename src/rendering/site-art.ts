@@ -4,12 +4,13 @@ import { projection, siteFootprint, siteMaterial, siteSpec, type GameSnapshot, t
 import type { Race } from '../content/races.ts'
 import { chimneys } from './outposts.ts'
 import { debris, embers, towerFrames } from './damage.ts'
-import { damageY, siteBase, siteFrames, siteFrameWidth, siteHeight, smoke } from './sheet.ts'
+import { buildingProfile, frontOffset } from './foundations.ts'
+import { damageY, siteFrames, siteFrameWidth, siteHeight, smoke } from './sheet.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
 import { flame, keepFrames } from './soldier.ts'
 
 export type Site = Point & {
-  base: number, tower: boolean, recipe: SiteRecipe | 'keep', art: MaterialRecipe, index: number, maxHp: number, barTop: number,
+  base: number, profile: number, front: number, tower: boolean, recipe: SiteRecipe | 'keep', art: MaterialRecipe, index: number, maxHp: number, barTop: number,
   artRadius: number, artillery: boolean, explosive: boolean, shadow: Shadow,
 }
 
@@ -22,8 +23,9 @@ export function projectSites(level: Level, view: View): Site[] {
     const { height } = siteFootprint(site, spec)
     const { radius: artRadius, art: recipe } = spec
     const art = materialFor(siteMaterial(level, index)).art
+    const profile = buildingProfile(level.race, recipe, art)
     return {
-      x: Math.round(view.cx + x), y: row, base: feet + siteBase, barTop: row - height - 12, maxHp, index, tower, recipe, artRadius, artillery: 'bombard' in spec && !!spec.bombard,
+      x: Math.round(view.cx + x), y: row, base: feet, profile, front: feet + frontOffset(profile), barTop: row - height - 12, maxHp, index, tower, recipe, artRadius, artillery: 'bombard' in spec && !!spec.bombard,
       art, explosive: spec.tactic === 'explosive', shadow: siteShadow(recipe, art),
     }
   })
@@ -52,7 +54,7 @@ export function collapseFrame(recipe: SiteRecipe | 'keep', art: MaterialRecipe, 
 
 export function drawSiteEffects(site: Site, race: Race, now: GameSnapshot, stage: number, chippedAt: number,
   effects: boolean, reduced: boolean, draw: (x: number, y: number, u: number, v: number, w: number, h: number, base: number) => void) {
-  const { x, y, base, index, tower, recipe, artRadius } = site
+  const { x, y, front: base, index, tower, recipe, artRadius } = site
   if (effects && recipe !== 'keep' && recipe !== 'bombard' && !reduced) {
     const frame = Math.floor(now.tick / 7 + index * 2) % smoke.frames
     for (const [dx, dy] of chimneys[race][recipe] ?? []) {

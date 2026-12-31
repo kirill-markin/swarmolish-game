@@ -19,7 +19,7 @@ import { projectArchitecture } from './site-projection.ts'
 import type { artwork } from './art.ts'
 
 type Originals = Awaited<ReturnType<typeof artwork>>
-export type ArchitectureFrame = { u: number, v: number, canvas: OffscreenCanvas, translucent?: boolean }
+export type ArchitectureFrame = { u: number, v: number, canvas: OffscreenCanvas, translucent?: boolean, profile?: number[] }
 
 function crop(source: CanvasImageSource, left: number, top: number, width: number, height: number) {
   const tile = pixels(width * scale, height * scale)

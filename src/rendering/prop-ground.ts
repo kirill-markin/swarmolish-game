@@ -1,7 +1,7 @@
 import humans from '../generated/humans-contacts.json' with { type: 'json' }
 import demons from '../generated/demons-contacts.json' with { type: 'json' }
 import { closeScale } from './unit-sheet.ts'
-import { propWidth, propTop } from './prop-layout.ts'
+import { propWidth, propTop, propSupport } from './prop-layout.ts'
 import { propRadius, type Prop } from '../generation/neighborhood.ts'
 import { projection, type Level } from '../world.ts'
 import { districtStep } from './atlas-tiles.ts'
@@ -11,24 +11,6 @@ import { pixels } from './pixels.ts'
 
 const contacts: Record<string, Record<string, number[]>> = { humans, demons }
 const stamps = new Map<string, OffscreenCanvas>()
-
-// Measured from the painted ground anchor. Skip raised cloth, shafts and rails.
-function supports(kind: Prop['kind'], race: Level['race'], x: number, y: number) {
-  switch (kind) {
-    case 'stall':
-      if (race === 'demons') return y >= 0
-      return y >= 1 && (x < -7.5 || x > 7 || y >= 6)
-    case 'cart':
-      if (race === 'humans') return x > 0 && y >= 4
-      return x > 0 && (y >= 4 || x > 6 && y >= 2.5)
-    case 'fence':
-      return Math.abs(x - Math.round(x / 7) * 7) <= 2.25 && y + x / 2 >= 0
-    case 'yard':
-      return race === 'demons' ? y >= 1.25 : y >= -1
-    default:
-      return y >= -1
-  }
-}
 
 // In ground axes the sun casts toward +v. Keep the gaps between elevated
 // rails, beams and wheels, and darken only the faces that touch the ground.
@@ -106,7 +88,7 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
   for (let x = 0; x < rows.length; x++) {
     const column = (x + .5) * step
     const foot = source[Math.floor(column * scale)] / scale - propTop
-    if (!supports(kind, race, column - propWidth / 2, foot)) continue
+    if (!propSupport(kind, race, column - propWidth / 2, foot)) continue
     const row = Math.floor((16 + foot) / step)
     // At overview scale even one extra pixel would join fence posts.
     if (step > 1) mask[row * canvas.width + left + x] = 2

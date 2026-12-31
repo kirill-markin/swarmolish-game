@@ -3,12 +3,14 @@ import { closeScale } from './unit-sheet.ts'
 import type { PropBlock } from '../generation/neighborhood.ts'
 import { propFrame, propHeight, propWidth } from './prop-layout.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
-import { wallDepthLimit, wallHalfWidth, wallSlope } from './rampart.ts'
+import { wallDepthLimit, wallSlope, wallTile } from './rampart.ts'
+import { buildingProfile, profilePoints, propProfile, sailProfile } from './foundations.ts'
+import { contactOffset } from './contact-profile.ts'
 import { createDefenses } from './defenses.ts'
 import { materialFor } from '../content/materials.ts'
 import { projection, siteMaterial, siteSpec, type BuildingCondition, type GameSnapshot, type Level, type View } from '../world.ts'
 import { damageStage } from './damage.ts'
-import { siteBase, siteSails } from './sheet.ts'
+import { siteSails } from './sheet.ts'
 import { siteShadow, type Shadow } from './shadows.ts'
 import { standingFrame, collapseFrame } from './site-art.ts'
 
@@ -55,53 +57,101 @@ export function settlementPreviews(owned: Iterable<number>, invalidate: (id: num
   return { present, restore, capture: (id: number) => update(id, 'captured'), get: (id: number) => states.get(id) }
 }
 
-type Sprite = { u: number, v: number, w: number, h: number, x: number, y: number, depth: number, slope: number, order: number, strip?: number }
+type Profile = { rows: Float32Array, min: number, max: number }
+type Sprite = { u: number, v: number, w: number, h: number, x: number, y: number, depth: number, profile?: Profile, order: number, strip?: number }
 
-function depthAt(sprite: Sprite, x: number) {
-  return sprite.depth + sprite.slope * (x - sprite.x - sprite.w / 2)
+// Sample once per drawing on the native terrain grid. Most sprites remain one canvas draw.
+const foundations = new Map<number, Profile>()
+const walls = new Map<number, Profile>()
+
+function profile(rows: Float32Array) {
+  return { rows, min: Math.min(...rows), max: Math.max(...rows) }
 }
 
-// Split only walls whose projected bases exchange order inside an overlap.
-function wallStrips(sprites: Sprite[]) {
+function foundation(id: number) {
+  const cached = foundations.get(id)
+  if (cached) return cached
+  const points = profilePoints(id)
+  const rows = new Float32Array(points[points.length - 2])
+  for (let x = 0; x < rows.length; x++) rows[x] = contactOffset(points, x + .5)
+  const shape = profile(rows)
+  foundations.set(id, shape)
+  return shape
+}
+
+function wall(slope: number) {
+  const cached = walls.get(slope)
+  if (cached) return cached
+  const rows = new Float32Array(wallTile)
+  for (let x = 0; x < wallTile; x++) {
+    rows[x] = slope * wallSlope * Math.max(-wallDepthLimit, Math.min(wallDepthLimit, x + .5 - wallTile / 2))
+  }
+  const shape = profile(rows)
+  walls.set(slope, shape)
+  return shape
+}
+
+function depthAt(sprite: Sprite, x: number) {
+  return sprite.depth + (sprite.profile ? sprite.profile.rows[x - sprite.x + (sprite.strip ?? 0)] : 0)
+}
+
+function behind(a: Sprite, b: Sprite, x: number) {
+  return (depthAt(a, x) - depthAt(b, x) || a.order - b.order) < 0
+}
+
+// Split only where overlapping foundations exchange order, including at ties.
+function depthStrips(sprites: Sprite[]) {
   const solid = sprites.filter(s => s.depth !== -Infinity).sort((a, b) => a.x - b.x)
   const cuts = new Map<Sprite, Set<number>>()
   for (const [i, a] of solid.entries()) {
+    const min = a.depth + (a.profile?.min ?? 0), max = a.depth + (a.profile?.max ?? 0)
     for (let j = i + 1; j < solid.length && solid[j].x < a.x + a.w; j++) {
       const b = solid[j]
-      if (a.slope === b.slope) continue
-      const x = Math.round(b.x + (depthAt(b, b.x) - depthAt(a, b.x)) / (a.slope - b.slope))
-      if (x <= b.x || x >= Math.min(a.x + a.w, b.x + b.w)) continue
-      for (const wall of [a, b]) if (wall.slope) {
-        if (!cuts.has(wall)) cuts.set(wall, new Set())
-        cuts.get(wall)!.add(x)
+      if (max < b.depth + (b.profile?.min ?? 0) || min > b.depth + (b.profile?.max ?? 0)) continue
+      const end = Math.min(a.x + a.w, b.x + b.w)
+      let rear = behind(a, b, b.x)
+      for (let x = b.x + 1; x < end; x++) {
+        const next = behind(a, b, x)
+        if (rear === next) continue
+        // Reinsert just one sprite at a crossing, leaving the wider one whole.
+        const cut = a.w < b.w ? a : b
+        if (!cuts.has(cut)) cuts.set(cut, new Set())
+        cuts.get(cut)!.add(x)
+        rear = next
       }
     }
   }
-  const parts = solid.flatMap(sprite => {
+  const parts: Sprite[] = []
+  for (const sprite of solid) {
     const edges = cuts.get(sprite)
-    if (!edges) return [sprite]
+    if (!edges) {
+      parts.push(sprite)
+      continue
+    }
     let x = sprite.x
-    return [...edges, x + sprite.w].sort((a, b) => a - b).map(end => {
+    for (const end of [...edges, x + sprite.w].sort((a, b) => a - b)) {
       const offset = x - sprite.x
-      const strip = { ...sprite, x, strip: (sprite.strip ?? 0) + offset, u: sprite.u + offset,
-        w: end - x, depth: depthAt(sprite, (x + end) / 2) }
+      parts.push({ ...sprite, x, strip: offset, u: sprite.u + offset, w: end - x })
       x = end
-      return strip
-    })
-  })
+    }
+  }
 
   // Sweep left to right. Only strips touching this column constrain the
   // insertion point. Link each new strip after its nearest neighbor behind it.
   const next = new Map<Sprite | undefined, Sprite | undefined>()
-  let active: Sprite[] = []
+  const active: Sprite[] = []
   for (const part of parts.sort((a, b) => a.x - b.x)) {
-    const x = part.x + .5, depth = depthAt(part, x)
-    active = active.filter(s => s.x + s.w > part.x)
-    const i = active.findLastIndex(s => (depthAt(s, x) - depth || s.order - part.order) < 0)
-    const behind = active[i]
-    next.set(part, next.get(behind))
-    next.set(behind, part)
-    active.splice(i + 1, 0, part)
+    let count = 0, index = 0
+    for (const sprite of active) {
+      if (sprite.x + sprite.w <= part.x) continue
+      if (index === count && behind(sprite, part, part.x)) index++
+      active[count++] = sprite
+    }
+    active.length = count
+    const previous = active[index - 1]
+    next.set(part, next.get(previous))
+    next.set(previous, part)
+    active.splice(index, 0, part)
   }
   const ordered = sprites.filter(s => s.depth === -Infinity)
   for (let part = next.get(undefined); part; part = next.get(part)) ordered.push(part)
@@ -110,19 +160,8 @@ function wallStrips(sprites: Sprite[]) {
 
 export function settlementSprites(level: Settlement, state: Preview) {
   const sprites: Sprite[] = []
-  function add(u: number, v: number, w: number, h: number, x: number, y: number, depth: number, slope?: number) {
-    const order = sprites.length
-    if (!slope) {
-      sprites.push({ u, v, w, h, x, y, depth, slope: 0, order })
-      return
-    }
-    const edge = w / 2 - wallHalfWidth
-    const rise = slope * wallSlope * wallDepthLimit
-    sprites.push(
-      { u, v, strip: 0, w: edge, h, x, y, depth: depth - rise, slope: 0, order },
-      { u: u + edge, v, strip: edge, w: w - 2 * edge, h, x: x + edge, y, depth, slope: slope * wallSlope, order },
-      { u: u + w - edge, v, strip: w - edge, w: edge, h, x: x + w - edge, y, depth: depth + rise, slope: 0, order },
-    )
+  function add(u: number, v: number, w: number, h: number, x: number, y: number, depth: number, profile?: Profile) {
+    sprites.push({ u, v, w, h, x, y, depth, profile, order: sprites.length })
   }
   function shadow(x: number, y: number, { u, v, width, height, left, top }: Shadow) {
     add(u, v, width, height, x - left, y - top, -Infinity)
@@ -130,30 +169,31 @@ export function settlementSprites(level: Settlement, state: Preview) {
   for (const block of level.props ?? []) {
     for (const prop of block.props) {
       const { x, y, u, v, feet } = propFrame(prop)
-      add(u, v, propWidth, propHeight, x, y, feet)
+      add(u, v, propWidth, propHeight, x, y, feet, foundation(propProfile(level.race, prop.kind)))
     }
   }
   const { buildings, towers } = level
   if (level.fort || level.cityWall) {
     createDefenses(level).draw(undefined, state, 0, true, shadow,
-      (_, x, y, u, v, w, h, depth, slope) => add(u, v, w, h, x, y, depth ?? -Infinity, slope))
+      (_, x, y, u, v, w, h, depth, slope) => add(u, v, w, h, x, y, depth ?? -Infinity, slope ? wall(slope) : undefined))
   }
   for (const [index, { x, y, maxHp }] of [...buildings, ...towers].entries()) {
     const { art: recipe } = siteSpec(level, index)
     const { art } = materialFor(siteMaterial(level, index))
     const hp = state === 'captured' ? 0 : state?.hp[index] ?? maxHp
-    const at = row(y), base = y * projection + siteBase
+    const at = row(y), base = y * projection, center = Math.round(x)
     const stage = damageStage(hp, maxHp)
     const { u, v, w, h, top } = hp ? standingFrame(recipe, art, stage) : collapseFrame(recipe, art, Infinity)
-    if (hp) shadow(x, at, siteShadow(recipe, art))
-    add(u, v, w, h, x - w / 2, at - top, hp ? base : -Infinity)
+    if (hp) shadow(center, at, siteShadow(recipe, art))
+    add(u, v, w, h, center - w / 2, at - top, hp ? base : -Infinity,
+      hp ? foundation(buildingProfile(level.race, recipe, art)) : undefined)
     const sails = siteSails(recipe, level.race)
     if (sails && stage < 3) {
       const { u, v, size } = sails
-      add(u, v, size, size, x + sails.dx - size / 2, at + sails.dy - size / 2, base)
+      add(u, v, size, size, center + sails.dx - size / 2, at + sails.dy - size / 2, base, foundation(sailProfile(art)))
     }
   }
-  return sprites.some(s => s.slope) ? wallStrips(sprites) : sprites.sort((a, b) => a.depth - b.depth)
+  return sprites.some(s => s.profile) ? depthStrips(sprites) : sprites.sort((a, b) => a.depth - b.depth)
 }
 
 export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Preview) {
@@ -174,9 +214,9 @@ export function settlementArt(level: Settlement, sheet: ImageBitmap, state: Prev
   function paint() {
     ctx.clearRect(level.x + left, origin + top, width, height)
     for (const frame of visible) {
-      const { u, v, w, h, x, y, depth, slope, strip } = frame
+      const { u, v, w, h, x, y, depth, profile, strip } = frame
       const px = level.x + x, py = origin + y
-      const clip = terrain(px, py, w, h, origin + depth, slope)
+      const clip = terrain(px, py, w, h, origin + depth, profile?.rows, strip)
       const crop = detail?.(frame)
       if (clip || strip !== undefined) ctx.save()
       if (clip) ctx.clip(clip, 'evenodd')

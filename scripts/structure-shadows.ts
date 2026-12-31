@@ -1,3 +1,4 @@
+import { contactProfile } from './contact-profile.ts'
 import { projection } from '../src/world-core.ts'
 import { fortProfiles, originalFortProfile } from '../src/fort.ts'
 import type { Race } from '../src/content/races.ts'
@@ -61,13 +62,18 @@ export function buildingShadow(race: Race, kind: SiteRecipe | 'keep', material: 
   }
   const rows = bottomRows(source)
   const base = foundation(rows, feet, raisedDetailX[race][kind])
-  return shadowFrame(shape, rows, feet, contact, x => !!base[x], ({ ctx }) => {
+  const supports = Array.from({ length: rows.length / scale }, (_, i) => {
+    const x = i * scale + scale / 2
+    return base[x] ? rows[x] / scale - feet : NaN
+  })
+  const frame = shadowFrame(shape, rows, feet, contact, x => !!base[x], ({ ctx }) => {
     const depth = Math.round(source.width / 12)
     for (let x = 0; x <= depth; x += 2) {
       ctx.setTransform(.96, -.25, -.4, -.2, shape.left * scale + x, shape.top * scale + x * projection)
       ctx.drawImage(source, -source.width / 2, -feet * scale)
     }
   })
+  return { ...frame, profile: contactProfile(supports) }
 }
 
 type Support = 'span' | 'posts' | 'corner' | 'wall' | 'side' | 'gate' | 'closed'

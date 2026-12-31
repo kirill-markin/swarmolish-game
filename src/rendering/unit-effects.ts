@@ -1,6 +1,4 @@
 import { deathTicks, projection } from '../world.ts'
-import type { Race } from '../content/races.ts'
-import { poseHeight, type FieldArt } from './unit-sheet.ts'
 import { deathFrames } from './effects.ts'
 import { materialize } from './summon.ts'
 import { squash } from './vanish.ts'
@@ -15,7 +13,7 @@ function fall(frame: number, side: number): Transform {
   return [1, [1, .84, .60][frame], -side * frame / 14, 1]
 }
 
-const poses: readonly Transform[] = [
+export const unitTransforms: readonly Transform[] = [
   [1, 1, 0, 1],
   ...squash.map(([width, height], frame): Transform => [width / 32, height / 32, 0, 1 - frame / squash.length]),
   ...Array.from({ length: deathFrames }, (_, frame) => fall(frame, 1)),
@@ -27,20 +25,7 @@ const poses: readonly Transform[] = [
   ...Array.from({ length: 6 }, (_, i): Transform => [1.06 + i * .06, 1.02 + i * .02, 0, 1]),
 ]
 
-// Keep source rectangles in atlas pixels. Picking and drawing share the enlarged
-// transforms, including the shear that projects the Judge's wings onto the ground.
-const colossusScale = 2
-export const colossusOffset = poses.length
-export const unitTransforms: readonly Transform[] = [
-  ...poses,
-  ...poses.map(([w, h, shear, alpha]): Transform => [w * colossusScale, h * colossusScale, shear * colossusScale, alpha]),
-]
-
-export function fieldHeight(race: Race, art: FieldArt) {
-  return poseHeight[race][art] * (art === 'legendary' ? colossusScale : 1)
-}
-
-export const sentryTransform = poses.length - 7
+export const sentryTransform = unitTransforms.length - 7
 export const mealTransform = (meals: number) => sentryTransform + Math.min(meals, 6)
 export const shadowTransform = sentryTransform - 1
 export const summonTransform = (frame: number) => shadowTransform - materialize.length + frame

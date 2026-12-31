@@ -37,7 +37,7 @@ export async function wizardAtlas(scale: number): Promise<OffscreenCanvas> {
     page.ctx.drawImage(sheet.canvas, column * w, 0, w, h * rows, 0, 0, w, h * rows)
   }
   page.ctx.resetTransform()
-  paintUnitShadows(page.canvas, 'humans', 'wizard', scale)
+  paintUnitShadows(page.canvas, 'humans', 'wizard', scale, Array.from({ length: wizardFrame.rows }, (_, i) => i))
   return page.canvas
 }
 

@@ -1,5 +1,5 @@
 import { pixels } from '../src/rendering/pixels.ts'
-import { unitFrame, unitFrames, unitViews, unitPageWidth, type FieldArt } from '../src/rendering/unit-sheet.ts'
+import { unitFrame, unitPageWidth, type FieldArt } from '../src/rendering/unit-sheet.ts'
 import { wizardFrame } from '../src/rendering/wizard-frame.ts'
 
 type Crop = { x: number, y: number, width: number, height: number, u: number, v: number }
@@ -8,9 +8,8 @@ type Crop = { x: number, y: number, width: number, height: number, u: number, v:
 // sheet fits a 4096px texture. Shadows have their own asymmetric silhouettes.
 export function packClose(page: OffscreenCanvas, art: FieldArt | 'wizard', scale: number) {
   const tile = art === 'wizard' ? wizardFrame : unitFrame(art, 0, 0)
-  const frames = art === 'wizard' ? wizardFrame.rows : unitFrames
-  const views = art === 'wizard' ? wizardFrame.columns : unitViews
   const w = tile.width * scale, h = tile.height * scale, shadow = tile.shadowRows * scale
+  const views = page.width / w, frames = page.height / (h + shadow)
   const cells = Array.from({ length: views * frames * 2 }, (_, index) => {
     const row = Math.floor(index / views), view = index % views
     // The close shader reflects the eastern body crop. Shadows keep their own lighting.

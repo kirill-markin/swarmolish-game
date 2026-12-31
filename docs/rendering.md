@@ -54,7 +54,7 @@
 
 ## Large units and effects
 
-For [colossi](game-design.md#colossi), bake the poses and shadows at both detail levels and load their pages on demand. Double their field size with the same transforms for drawing and picking. Show them above roofs, with light beneath the Judge and dust at the Lord’s footfalls. Cull by the full visible extent, including wings and attached effects. At icon scale use only a map marker and keep battles paused.
+For [colossi](game-design.md#colossi), bake the poses and shadows at both detail levels and load their pages on demand. Draw and pick at native field size. Stream close poses by facing direction so walking, striking and recovering share a texture with their shadows. Use normal ground depth so nearer walls and buildings cover the overlapping parts even as colossi cross them. Keep light beneath the Judge and dust at the Lord’s footfalls. Cull by the full visible extent, including wings and attached effects. At icon scale use only a map marker and keep battles paused.
 
 Keep the strike line, folded wings, breath direction and recovery readable with decorative effects off. Use small, local effects for shafts of light, ash and glowing footprints. Bound their count and lifetime independently of the number of troops hit. Drop decoration first on slower devices. Avoid full-screen lighting passes and per-victim particles.
 

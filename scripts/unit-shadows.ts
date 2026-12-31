@@ -1,28 +1,28 @@
 import type { Race } from '../src/content/races.ts'
 import { ashContactInk, contactInk, contactStrip, supportRows } from '../src/rendering/contact.ts'
 import { projection } from '../src/world-core.ts'
-import { fallenFrame, lyingFrame, poseHeight, seatedFrame, unitFrame, unitFrames, unitViews, type FieldArt } from '../src/rendering/unit-sheet.ts'
+import { fallenFrame, lyingFrame, poseHeight, seatedFrame, unitFrame, type FieldArt } from '../src/rendering/unit-sheet.ts'
 import { wizardFrame } from '../src/rendering/wizard-frame.ts'
 import { shadowInk } from '../src/rendering/lighting.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 
 // Append one compact strip per pose. Grounded units use this at either resolution
 // with the same draw call and depth as the projected airborne silhouette.
-export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldArt | 'wizard', scale: number) {
+export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldArt | 'wizard', scale: number, poses: readonly number[]) {
   const contact = { thickness: Math.max(1, Math.round(scale * .75)), ink: race === 'demons' ? ashContactInk : contactInk }
   const tile = art === 'wizard' ? wizardFrame : unitFrame(art, 0, 0)
-  const frames = art === 'wizard' ? wizardFrame.rows : unitFrames
-  const views = art === 'wizard' ? wizardFrame.columns : unitViews
+  const frames = poses.length
   const w = tile.width * scale, h = tile.height * scale, feet = tile.feet * scale
+  const views = page.width / w
   const height = tile.shadowRows * scale, top = feet - tile.shadowOffset * scale
   const size = (art === 'wizard' ? 78 : poseHeight[race][art]) * scale
   const mask = pixels(w, height)
   const ctx = page.getContext('2d')!
   const source = ctx.getImageData(0, 0, page.width, h * frames)
-  for (let frame = 0; frame < frames; frame++) {
+  for (const [index, frame] of poses.entries()) {
     const low = art !== 'wizard' && (frame === fallenFrame || art !== 'civilian' && (frame === seatedFrame || frame === lyingFrame))
     for (let view = 0; view < views; view++) {
-      const left = view * w, start = frame * h
+      const left = view * w, start = index * h
       mask.ctx.clearRect(0, 0, w, height)
       const bottoms = supportRows(source, left, start, w, h)
       const ground = Math.min(0, Math.max(...bottoms) - feet)
@@ -60,7 +60,7 @@ export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldAr
       mask.ctx.fillRect(0, 0, w, height)
       mask.ctx.globalCompositeOperation = 'source-over'
       ctx.globalAlpha = .32
-      const row = h * frames + frame * height
+      const row = h * frames + index * height
       ctx.drawImage(mask.canvas, left, row)
       ctx.globalAlpha = 1
       ctx.save()

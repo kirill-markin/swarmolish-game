@@ -2,7 +2,7 @@ import { citySections } from '../src/city-wall.ts'
 import { materialId } from '../src/content/materials.ts'
 import { biomeId } from '../src/content/biomes.ts'
 import { ground } from '../src/content/ground.ts'
-import { unitCatalogs } from '../src/content/units.ts'
+import { unit as slot, unitCatalogs } from '../src/content/units.ts'
 import { inspectLayers } from '../src/input/inspect-field.ts'
 import { faction, settlementUnit, troop } from '../src/content/creatures.ts'
 import { buildingCatalogs, type Outpost } from '../src/content/buildings.ts'
@@ -69,7 +69,7 @@ function readPixel(x: number, y: number, height: number) {
 const failures: string[] = []
 const samples: number[] = []
 const friendly = [.24, .93, 1], enemy = [1, .42, .22]
-type Subject = 'infantry' | 'archer' | 'guard' | 'impact' | 'arrow'
+type Subject = 'infantry' | 'archer' | 'guard' | 'impact' | 'arrow' | 'judge'
 function check(name: string, x: number, y: number, tint: number[] | null, kind: Subject, height: number, frame?: GameSnapshot, offset?: number) {
   const background = frame ?? empty
   function actor(at: number): GameSnapshot {
@@ -82,7 +82,7 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
         damage: [{ x: at, y, tick: background.tick, amount: 11, kind: 'melee', flash: faction.player }],
       }
     }
-    const unit = [at, y, 0, 0, -1, troop[kind]]
+    const unit = kind === 'judge' ? [at, y, Math.PI / 2, 0, -1, slot.legendary] : [at, y, 0, 0, -1, troop[kind]]
     return { ...background, count: 1, data: new Float32Array(unit) }
   }
   // Compare the same opaque pixel against clear ground, allowing for GPU rounding.
@@ -112,6 +112,8 @@ check('rear wall', -72, -101, friendly, 'infantry', 6)
 check('exposed plume', -54, -105, null, 'infantry', 18)
 check('side wall', -90, -10, friendly, 'archer', 6)
 check('front wall', -36, 79, friendly, 'infantry', 6)
+check('Judge boot behind wall', -60, 79, friendly, 'judge', 6, empty, 24)
+check('Judge boot in front of wall', -60, 100, null, 'judge', 6, empty, 24)
 check('in front', -62, 100, null, 'infantry', 6)
 check('gatepost', 59, 79, friendly, 'infantry', 6)
 check('open gate', 36, 79, null, 'infantry', 6)
@@ -120,6 +122,7 @@ check('keep', 0, -50, friendly, 'archer', 6)
 check('keep entrance', 0, 32, friendly, 'archer', 12, empty)
 check('keep flank', 45, 32, null, 'archer', 12, empty)
 check('tower', 180, -30, friendly, 'infantry', 6)
+check('Judge behind tower', 180, -30, friendly, 'judge', 28, empty)
 checkShadow('tower', 215)
 check('guard', -36, 78, enemy, 'guard', 12)
 check('melee impact', 72, -101, friendly, 'impact', 13)

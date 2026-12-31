@@ -1,6 +1,6 @@
 {
-  "inputs": "a3e36267d6b0b4318b357fceedc091074e62ec004d193ed5d8b37b1e1f21ad9e",
-  "manifest": "ac673b9a5b73c1c712a9f77ebad0e3264e24d7894186aacd71a67fb47facc88c",
+  "inputs": "6e4eefd472041830c0b1edbe74549802fa95b452623f0e5bff18a9abf3d8b64c",
+  "manifest": "21e143814899ce2c55a917f1fb9a66de4a5df03ea67042e4c4f843091478c185",
   "sources": {
     "art/architecture/demons-civilian.png": "da08aeb321dfe210bd5b9b8ac1f8b48fc25b755564f9f7fa1b283b16b23c1bf2",
     "art/architecture/demons-props.png": "bd23f130a87b6ad5b16a7a5f72f1d9e74ca838666e0f544c1037bc58af7ea393",
@@ -58,12 +58,12 @@
     "art/units/demons-harpy.png": "8de56f755421800bffd21b36d33f54aeaa031ba54385e36804476853b136d9ec",
     "art/units/demons-hellhound.png": "662ccbc4acc9ec91fa115ece815b17174c701c128318d1efbf0a0451d5a3b3cf",
     "art/units/demons-imp.png": "6bb4515b47448e5a60f9159f032a29cb98b003fb531461bf47241dc2cd8c66e0",
-    "art/units/demons-lord-of-the-inferno.png": "4bc86eb90ea6899f4c9ab1546eff99acf4c8c3a904c0f403d5bc9369b46e044a",
+    "art/units/demons-lord-of-the-inferno.png": "f1c9632f682916304d3b558d0cc62f2bebece04c47e11595f0c0a34918ad1088",
     "art/units/demons-spinecaster.png": "5a9e1b8dcf6891038945a0a68209364594f242a92f1776ab544b632197cc17af",
     "art/units/humans-archer.png": "c3432a6dcfb5f2153d91361f8a742ee3fa6783eafc3a957ca98442941d73f365",
     "art/units/humans-battering-ram.png": "000d798f87943a09d2e443e135dd1522e8b973462cf2a25f1eeefe3f9f469611",
     "art/units/humans-catapult.png": "cd966124d0bcf8a5d9f420b1f48155a515c2fa12a2f0c1a36a052cfae3d270e2",
-    "art/units/humans-celestial-judge.png": "5c46a1058b95cccaf058ac9bbeec2ccad2ced675331f07e487350a3e8a77b801",
+    "art/units/humans-celestial-judge.png": "4cbe6db185dac783956cb8ab4e80088196d14b6fbfb2ad045d3374e4c650c84e",
     "art/units/humans-civilian.png": "8e662a2ec2cce671fea45e07bf39c3fc6ff9bc7dcaeb3eee5af56e13a014e7c1",
     "art/units/humans-knight.png": "6b3c411578468426162776e7fdbaad893a4d2191775ee7a0301cf2748ed98b37",
     "art/units/humans-lantern-medic.png": "a3065b27878be7900dde18939effa7690791c2d052b2ec5a3757a4802a239f7f",

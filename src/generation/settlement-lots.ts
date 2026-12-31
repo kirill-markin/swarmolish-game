@@ -7,13 +7,20 @@ import type { Point } from '../world.ts'
 import type { WorldSite } from './world-network.ts'
 import { squareKind, squarePoint, squareStalls } from './settlement-squares.ts'
 
+const squareTrades = {
+  market: ['market', 'bakery', 'inn'],
+  civic: ['chapel', 'inn'],
+  parade: ['smithy', 'granary'],
+} as const
+
 export type SettlementLot = Point & {
   radius: number
   street: number
   frontage: Point
   suburb: boolean
   farmLane?: boolean
-  trade?: 'market' | 'bakery' | 'inn' | 'chapel'
+  trade?: (typeof squareTrades)[keyof typeof squareTrades][number]
+  battery?: 'watchtower' | 'bombard'
 }
 
 export function settlementLots(site: WorldSite, streets: Street[], edge: number, plaza: Point,
@@ -37,12 +44,18 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   const furniture = streets.flatMap(s => squareKind(s) === 'market' ? squareStalls(s)
     : squareKind(s) === 'civic' ? [squarePoint(s, .5, s.radius + 20)] : [])
   const moat = fort && settlementMoat(fort, keep, city)
+  // Leave planting strips on the longer interior approaches before filling house rows.
+  const length = (s: Street) => Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y)
+  const avenues = city?.ward ? streets.filter(s => s.kind !== 'lane' && !squareKind(s) && length(s) >= 135
+    && insideCity(city, (s.a.x + s.b.x) / 2, (s.a.y + s.b.y) / 2, 45))
+    .sort((a, b) => length(b) - length(a)).slice(0, city.bastion ? 3 : 1) : []
   const large = { farm: 0, village: 0, town: 1, city: 2, citadel: 3, metropolis: 8 }[scale]
   const medium = { farm: 1, village: 2, town: 5, city: 8, citadel: 12, metropolis: 32 }[scale]
   const sides = streets.flatMap((s, street) => [-1, 1].map(sign => ({ s, street, sign, order: roll(65536) })))
     .sort((a, b) => (rows && Number(b.s.kind === 'lane') - Number(a.s.kind === 'lane')) || a.order - b.order)
 
   function available(p: Point, size: number, front: Point) {
+    if (avenues.some(s => distanceToSegmentSquared(p, s.a, s.b) < (size + s.radius + 40) ** 2)) return false
     if (furniture.some(q => distanceToSegmentSquared(q, p, front) < (size + 26) ** 2)) return false
     if (p.x ** 2 + p.y ** 2 > (edge - size - 20) ** 2
       || (p.x - keep.x) ** 2 + (p.y - keep.y) ** 2 < (43 + size + 22) ** 2
@@ -66,7 +79,6 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       const inside = access > 0
       if (inside ? access < 8 : access > -16) return false
       if (inside ? distance < size + 16 : distance > -size - 24) return false
-      if (!inside && suburbs && !suburbs.some(({ a, b }) => distanceToSegmentSquared(front, a, b) < 150 ** 2)) return false
       if (inside && gates?.some(gate => (gate.x - p.x) ** 2 + (gate.y - p.y) ** 2 < (size + 40) ** 2)) return false
     }
     for (const other of lots) {
@@ -86,7 +98,35 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     return dry(p, size + 8)
   }
 
+  // Reserve a detached checkpoint across a through road before filling the suburbs.
+  const checkpoints: Point[] = []
+  if (city?.winding) {
+    for (const [street, s] of streets.entries()) {
+      if (checkpoints.length >= 2) break
+      if (s.kind === 'lane' || cityClearance(city, s.a.x, s.a.y) >= 0 || cityClearance(city, s.b.x, s.b.y) > -260) continue
+      const reach = length(s)
+      for (let d = reach - 136; d >= 172; d -= 32) {
+        const center = squarePoint(s, d / reach, 0)
+        if (checkpoints.some(p => Math.hypot(p.x - center.x, p.y - center.y) < 480)) continue
+        function plot(along: number, offset: number) {
+          const t = (d + along) / reach
+          return { ...squarePoint(s, t, offset), street, frontage: squarePoint(s, t, 0), radius: 22, suburb: true }
+        }
+        const group: SettlementLot[] = [
+          { ...plot(0, 52), battery: 'watchtower' }, { ...plot(-26, -48), battery: 'bombard' },
+          { ...plot(-96, -48), trade: 'smithy' },
+        ]
+        if (!group.every(p => cityClearance(city, p.x, p.y) < -100 && available(p, p.radius, p.frontage))) continue
+        lots.push(...group)
+        checkpoints.push(center)
+        break
+      }
+    }
+  }
   function place(p: Point, radius: number, street: number, frontage: Point) {
+    if (city && suburbs && cityClearance(city, frontage.x, frontage.y) < 0
+      && !suburbs.some(({ a, b }) => distanceToSegmentSquared(frontage, a, b) < 150 ** 2)) return
+    if (checkpoints.some(q => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < 156 ** 2)) return
     if (available(p, radius, frontage)) {
       lots.push({ ...p, radius, street, frontage, ...(farmLanes.has(street) && { farmLane: true }), suburb: !!city && cityClearance(city, p.x, p.y) < 0 })
     }
@@ -95,7 +135,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   for (const [street, s] of streets.entries()) {
     const square = squareKind(s)
     if (!square || square === 'parade') continue
-    const shops = square === 'market' ? ['market', 'bakery', 'inn'] as const : ['chapel', 'inn'] as const
+    const shops = squareTrades[square]
     let placed = 0
     for (const t of [.5, .14, .86]) {
       if (placed === shops.length) break
@@ -156,6 +196,22 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       }
     }
   }
+  // When a square is hemmed in by gates or trees, extend its trades down the adjoining lanes.
+  if (city?.winding && sections) {
+    for (const [street, s] of streets.entries()) {
+      const kind = squareKind(s)
+      if (!kind) continue
+      const distance = (p: Point) => distanceToSegmentSquared(p, s.a, s.b)
+      const nearby = lots.filter(p => !p.suburb && !p.trade && p.radius <= 25 && distance(p) < (s.radius + 100) ** 2)
+        .sort((a, b) => distance(a) - distance(b))
+      const center = squarePoint(s, .5, 0)
+      for (const trade of squareTrades[kind]) {
+        if (lots.some(lot => lot.street === street && lot.trade === trade)) continue
+        const lot = nearby.find(p => !p.trade && !crossesCityWall(sections, p, center, 4))
+        if (lot) lot.trade = trade
+      }
+    }
+  }
   const farm = lots.filter(p => p.farmLane && p.radius === 25)
     .sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))[0]
   if (farm) {
@@ -167,7 +223,8 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   // Keep the first roadside hamlet together even on smaller building budgets.
   const bend = suburbs && suburbs[0]?.b
   const roadside = (p: SettlementLot) => !!bend && p.suburb && (p.x - bend.x) ** 2 + (p.y - bend.y) ** 2 < 156 ** 2
-  return lots.sort((a, b) => Number(b === farm) - Number(a === farm) || Number(!!b.trade) - Number(!!a.trade)
+  return lots.sort((a, b) => Number(b === farm) - Number(a === farm) || Number(!!b.battery) - Number(!!a.battery)
+    || Number(!!b.trade) - Number(!!a.trade)
     || Math.max(25, b.radius) - Math.max(25, a.radius) || Number(roadside(b)) - Number(roadside(a))
     || Number(a.suburb) - Number(b.suburb)
     || (a.suburb && a.radius === 25 ? a.street - b.street : 0))

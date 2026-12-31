@@ -50,14 +50,18 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
 
   // Count every threshold as closed. Samples at most four units apart cover the
   // swept footprint with two units of extra clearance, including the keep gate.
-  function clear(a: Point, b: Point, size: number, moving?: GuardHome) {
-    if (cityWall && (cityClearance(cityWall, a.x, a.y) < size || cityClearance(cityWall, b.x, b.y) < size)) return false
+  function passable(a: Point, b: Point, size: number, moving?: GuardHome) {
     if (guards.some(g => g !== moving && distanceToSegmentSquared(g, a, b) < (postRadius(g.creature) + size + idleRadius + 2) ** 2)) return false
     if (sites.some(({ p, size: r }) => distanceToSegmentSquared(p, a, b) < (r + size + 3) ** 2)) return false
     if (producers.some(({ path, size: r }) => path.some(p => distanceToSegmentSquared(p, a, b) < (r + size + idleRadius + 2) ** 2))) return false
     if (crossesCityWall(walls, a, b, size + 2) || (moat && crossesWater(moat, a.x, a.y, b.x, b.y, size + 2))) return false
     return (a === b ? [a] : roadBetween(a, b, 0)).every(p => !obstruction(level, p.x, p.y, size + 2)
       && !protectedGround(level, p.x, p.y, size + 2))
+  }
+
+  function clear(a: Point, b: Point, size: number, moving?: GuardHome) {
+    if (cityWall && (cityClearance(cityWall, a.x, a.y) < size || cityClearance(cityWall, b.x, b.y) < size)) return false
+    return passable(a, b, size, moving)
   }
 
   function supported() {
@@ -93,6 +97,18 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
       guards[i] = { ...home, ...p }
       if (supported()) break
       guards[i] = home
+    }
+  }
+
+  if (cityWall?.winding) {
+    for (const tower of towers) {
+      if (!towerSpec(race, tower).bombard || cityClearance(cityWall, tower.x, tower.y) > -100) continue
+      const road = points.filter(p => distance(p, tower) < 100).sort((a, b) => distance(a, tower) - distance(b, tower))
+      for (const id of [unit.greatswordElite, unit.archerElite, unit.infantry, unit.infantry]) {
+        const creature = settlementUnit(race, id)
+        const p = road.find(p => passable(p, p, postRadius(creature)))
+        if (p) guards.push({ ...p, creature })
+      }
     }
   }
 

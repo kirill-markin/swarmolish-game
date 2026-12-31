@@ -156,7 +156,7 @@ function defendGates(lots: SettlementLot[], gates: readonly Point[], towers: Tow
     const separation = batteries.reduce((gap, t) => Math.min(gap, Math.hypot(t.x - lot.x, t.y - lot.y)), range)
     return [lot, coverage + .2 * separation / range - Number(lot.suburb)]
   }))
-  lots.sort((a, b) => priority.get(b)! - priority.get(a)! || a.radius - b.radius)
+  lots.sort((a, b) => Number(!!b.battery) - Number(!!a.battery) || priority.get(b)! - priority.get(a)! || a.radius - b.radius)
 }
 
 export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number,
@@ -165,8 +165,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
   const { strongholds, outposts } = buildingCatalogs[race]
   const walls = cityWall ? citySections(cityWall) : []
   const gates: Point[] = walls.filter(w => w.gate)
-  const grounds = streets.filter(s => squareKind(s) === 'parade')
-  const toDrill = (p: Point) => Math.min(...grounds.map(({ a, b }) => distanceToSegmentSquared(p, a, b)))
+  const squares = streets.filter(s => squareKind(s))
   if (level.fort) gates.push(level.fort.gate, plaza)
   const buildings = [...level.buildings]
   const guards = [...level.guards]
@@ -182,9 +181,13 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
   for (const spec of choices) {
     const material = materialAt(spec.materialSchedule, tier)
     const producing = recruitAt(spec, number, race) !== undefined
-    const candidates = [...available].filter(lot => !lot.trade && lot.radius >= spec.radius)
-    if (grounds.length && (spec.art === 'barracks' || spec.art === 'arsenal' || spec.art === 'stables' || spec.art === 'menagerie')) {
-      candidates.sort((a, b) => toDrill(a) - toDrill(b))
+    const candidates = [...available].filter(lot => !lot.trade && (!lot.battery || lot.battery === spec.art) && lot.radius >= spec.radius)
+    const district = spec.art === 'barracks' || spec.art === 'arsenal' || spec.art === 'stables' || spec.art === 'menagerie' ? 'parade'
+      : cityWall?.winding && spec.art === 'hospital' ? 'civic' : cityWall?.winding && spec.art === 'workshop' ? 'market' : undefined
+    const grounds = squares.filter(s => squareKind(s) === district)
+    if (grounds.length) {
+      const gap = (p: Point) => Math.min(...grounds.map(({ a, b }) => distanceToSegmentSquared(p, a, b)))
+      candidates.sort((a, b) => gap(a) - gap(b))
     } else if ((cityWall?.bastion || site.kind === 'Outpost') && (spec.bombard || spec.countsAs === 'watchtower' && spec.garrison)) {
       defendGates(candidates, gates, towers, spec)
     } else if (spec.countsAs === 'watchtower' && (growth(site) === 'outlying' || bank?.crossing)) {

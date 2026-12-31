@@ -815,15 +815,26 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
   const level = restoreBattleArena(arena)
   assert.deepEqual(recordBattleArena(campaign, level), arena)
   const { cityWall: city, fort, guards, buildings, towers } = level
+  assert.deepEqual(city, fresh.cityWall)
   const weapons = towers.map((_, i) => siteSpec(level, buildings.length + i))
   assert.ok(weapons.filter(s => s.bombard).length >= 6)
   assert.ok(weapons.filter(s => s.countsAs === 'watchtower').length >= 9)
   assert.ok(guards.some(g => g.patrol && g.creature.id === unit.legendary))
   const squares = level.terrain.streets.filter(s => squareKind(s))
   assert.deepEqual(new Set(squares.map(squareKind)), new Set(['parade', 'market', 'civic']))
-  const parade = squares.find(s => squareKind(s) === 'parade')
-  const market = squares.find(s => squareKind(s) === 'market')
-  const civic = squares.find(s => squareKind(s) === 'civic')
+  const inDistrict = (kind, zone) => squares.find(s => squareKind(s) === kind && districtAt(city, s.a.x, s.a.y) === zone)
+  const parade = inDistrict('parade', north)
+  const market = inDistrict('market', core)
+  const civic = inDistrict('civic', south)
+  assert.ok(inDistrict('market', north))
+  assert.ok(fresh.terrain.world.streetTrees.some(p => insideCity(city, p.x, p.y, 10)))
+  const outposts = towers.filter((t, i) => weapons[i].bombard && cityClearance(city, t.x, t.y) < -100)
+  assert.ok(outposts.length >= 1)
+  for (const post of outposts) {
+    const distance = p => Math.hypot(p.x - post.x, p.y - post.y)
+    assert.ok(towers.some((t, i) => weapons[i].countsAs === 'watchtower' && distance(t) < 135))
+    assert.ok(guards.filter(g => g.reserveFor === undefined && distance(g) < 100).length >= 3)
+  }
   for (const [square, zone] of [[market, core], [civic, south], [parade, north]]) {
     for (const p of [square.a, square.b]) assert.equal(districtAt(city, p.x, p.y), zone)
   }
@@ -842,7 +853,16 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
   const dry = worldPoint(keep, keep.x, keep.y - 156, cityGeometry)
   const water = worldPoint(keep, keep.x, keep.y - 108, cityGeometry)
   assert.ok(wet(water, water) && !wet(dry, dry))
-  assert.equal(outer.length, 8)
+  const walls = citySections(city)
+  const middle = walls.filter(w => w.zones === (north | south))
+  assert.ok(outer.length > 8)
+  for (const w of middle) {
+    if (w.straight) continue
+    const dx = w.side === 'ne' || w.side === 'se' ? 23 : -23
+    const dy = w.side === 'se' || w.side === 'sw' ? 23 : -23
+    const bank = { x: w.x + dx, y: w.y + dy }
+    assert.equal(wet(bank, bank), !w.gate)
+  }
   for (const [i, p] of inner.entries()) {
     const bend = mid(p, outer[i])
     assert.ok(wet(bend, bend))
@@ -854,7 +874,6 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
     assert.ok(!wet(start, end))
     assert.ok(wet(a, d))
   }
-  const walls = citySections(city)
   const battle = createHorde(level, 1)
   battle.barriers.updateGates(true)
   let access = outside
@@ -1164,7 +1183,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
       const { fort, buildings, towers, guards } = level
       const label = `seed ${candidate.seed}, ${site.name}`
       if (site.id) {
-        const [low, high] = { farm: [1, 4], village: [5, 15], town: [15, 35], city: [35, 80], citadel: [80, 110], metropolis: [180, 250] }[site.footprint.scale]
+        const [low, high] = { farm: [1, 4], village: [5, 15], town: [15, 35], city: [35, 80], citadel: [80, 110], metropolis: [210, 250] }[site.footprint.scale]
         const count = buildings.length + towers.length
         assert.ok(count <= high, label)
         if (count < low) assert.equal(count, settlementPlan(candidate, site).lots.length + 1, label)
@@ -2362,8 +2381,8 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
   globalThis.Path2D = Path2D
   try {
     const { tile } = atlasPainter()
-    const site = plan.sites.find(s => s.id === 161832)
-    const field = worldDistrict(world, site).terrain.plots.find(p => p.x === -280 && p.y === -196)
+    const site = plan.sites.find(s => s.id === 1)
+    const field = worldDistrict(world, site).terrain.plots.find(p => p.x === -14 && p.y === 179)
     const x = site.x + field.x, y = Math.round(site.y * projection) + Math.round(field.y * projection)
     const size = atlasTileSize
     const left = Math.floor(x / size) * size, top = Math.floor(y / size) * size

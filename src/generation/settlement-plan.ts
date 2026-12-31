@@ -187,7 +187,7 @@ function perimeter(site: WorldSite, { block, gentlest }: Land, entries: Entrance
   const growthSide = gentlest.find(side => sideLength(block, side) === Math.min(block.columns, block.rows))!
   const outline = {
     ...block, center, profile: 3 as const, ...(site.cliff && { cliff: true as const }), ...(cuts.some(Boolean) && { cuts }),
-    ...(bastion && { bastion: true as const, expansion: 1 + shape(255), growthSide }),
+    ...(bastion && { bastion: true as const, winding: true as const, expansion: 1 + shape(255), growthSide }),
   }
   const slots = entries.map(e => {
     const start = sideStart(outline, e.side) - Math.abs(cuts[e.side])
@@ -259,8 +259,9 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
   function laneDepth(side: Side) {
     if (!cityWall || !middle) return cityWall?.ward ? 126 : wards ? 101 : span
     const width = sideLength(cityWall, sides[(side + 1) % 4]) * span / 2
-    const bank = beltExtent + sideCoordinates(side, center, middle.center).across
-    return Math.min(118 + (site.seed >>> (side * 4) & 15), width - bank - 88)
+    const bank = beltExtent + sideCoordinates(side, center, middle.center).across + (cityWing(middle, side)?.depth ?? 0) * span
+    const setback = cityWall.growthSide === side ? 144 : 88
+    return Math.min(118 + (site.seed >>> (side * 4) & 15), width - bank - setback)
   }
   const { scale } = site.footprint
   const rural = scale === 'farm' || scale === 'village'
@@ -337,19 +338,30 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
           const crossing = citySectionAt(middle, gates[side])
           const { along: exit, across: distance } = sideCoordinates(side, keep, crossing)
           const branch = random(site.seed ^ (0x4ab3 + side))
-          const mid = reach + (distance - reach) * (.44 + branch(13) / 100)
+          const projection = cityWing(middle, side)
+          const mouth = distance - (projection?.depth ?? 0) * span
+          const mid = reach + (mouth - reach) * (.38 + branch(25) / 100)
           const square = atKeep(side, mid, avenue)
           const far = atKeep(side, mid, exit)
           join(threshold, square, kind)
           if ((side + 2) % 4 === cityWall.growthSide) streets.push(districtSquare(square, far, 30))
           else join(square, far, kind)
           const bridge = { x: crossing.x, y: crossing.y }
-          join(far, bridge, kind)
+          if (projection && projection.depth >= 3) {
+            const row = distance - 1.5 * span
+            const cross = atKeep(side, row, exit)
+            join(far, cross, kind)
+            join(cross, bridge, kind)
+            const offset = sideCoordinates(side, keep, middle.center).along
+            for (const end of [projection.from + 1, projection.to - 1]) {
+              join(cross, atKeep(side, row, offset + end * span), 'lane')
+            }
+          } else join(far, bridge, kind)
           const { along: approach, across: wall } = sideCoordinates(side, center, crossing)
           turn = onSide(side, across - depth, approach)
           if (annex) {
             // The broad forecourt beyond the bridge has space for a drill yard and barracks.
-            const aisle = wall + (across - depth - wall) * .68
+            const aisle = wall + Math.max(132, (across - depth - wall) * .68)
             const yard = onSide(side, aisle, approach)
             const end = onSide(side, aisle, Math.sign(avenue) * (165 + branch(90)))
             join(bridge, yard, kind)
@@ -374,14 +386,25 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
       } else join(inner, inside, kind)
       if (wing) {
         let last = inside
-        const rows = wing.depth >= 6 ? [1.5, wing.depth - 1.5] : [wing.depth / 2]
+        const rows = wing.step && wing.depth >= 12 ? [1.5, wing.step - 2, wing.depth - 2]
+          : wing.depth >= 7 ? [1.5, wing.depth - 2] : [wing.depth / 2]
         for (const row of rows) {
           const aisle = across + row * span
           const court = onSide(side, aisle, entrance)
           join(last, court, kind)
           const wide = wing.step && row < wing.step
           const ends = wide ? [wing.left + 1, wing.right - 1] : [wing.from + 1, wing.to - 1]
-          for (const end of ends) join(court, onSide(side, aisle, end * span), 'secondary')
+          // Use the longer arm of the cross street as the heart of a gate district.
+          const longer = Math.abs(ends[0] * span - entrance) > Math.abs(ends[1] * span - entrance) ? 0 : 1
+          for (const [j, end] of ends.entries()) {
+            const point = onSide(side, aisle, end * span)
+            if (j === longer && row === wing.depth - 2) {
+              const reach = entrance + (end * span - entrance) * .66
+              const corner = onSide(side, aisle, reach)
+              streets.push(districtSquare(court, corner, side === cityWall.growthSide ? 46 : 32))
+              join(corner, point, 'secondary')
+            } else join(court, point, 'secondary')
+          }
           last = court
         }
         join(last, { x: gate.x, y: gate.y }, kind)
@@ -436,10 +459,10 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
       const sign = Math.abs(position) > .2 ? -Math.sign(position) : fringe(2) ? 1 : -1
       const half = sideLength(land.block, side) * span / 2
       const lane = (part: number, inset: number) => outside(onSide(side, across, half * part), edge - inset)
-      const reach = sign * ((busy ? .53 : .22) + fringe(26) / 100)
+      const reach = position + sign * ((busy ? .29 : .13) + fringe(16) / 100)
       const turn = position + (reach - position) * (.32 + fringe(31) / 100)
-      const bend = lane(turn, 160 + fringe(94))
-      const end = lane(reach, 70 + fringe(85))
+      const bend = lane(turn, 235 + fringe(120))
+      const end = lane(reach, 170 + fringe(135))
       join(fork, bend, 'lane')
       join(bend, end, 'lane')
       if (busy || fringe(2)) join(bend, lane(turn + sign * .07, 44 + fringe(38)), 'lane')

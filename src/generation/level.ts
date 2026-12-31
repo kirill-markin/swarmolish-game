@@ -381,7 +381,7 @@ const districtSizes = {
   town: { min: 15, max: 35, guards: 7, watches: 2 },
   city: { min: 35, max: 80, guards: 7, watches: 4 },
   citadel: { min: 80, max: 110, guards: 7, watches: 6 },
-  metropolis: { min: 180, max: 250, guards: 28, watches: 14 },
+  metropolis: { min: 210, max: 250, guards: 30, watches: 16 },
 }
 
 export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settlementPlan>) {
@@ -428,8 +428,8 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
     add('hospital', 2)
     add('workshop', 1)
     add(roll(2) ? 'aviary' : 'stables', 2)
-    add('bombard', Math.ceil(target / 30) + roll(2))
-    add('watchtower', Math.min(size.watches, Math.ceil(target / 19) + roll(2)))
+    add('bombard', 2 + Math.ceil(target / 30) + roll(2))
+    add('watchtower', Math.min(size.watches, 2 + Math.ceil(target / 19) + roll(2)))
   } else if (outpost) {
     add('bombard', 1)
     add('watchtower', size.watches)

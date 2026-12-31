@@ -114,7 +114,8 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       }
       if (saved === undefined && clearing <= 22) continue
       const room = Math.min(road, path + 9, -wet * 2, clearing + 8)
-      const maturity = forestMaturity(world, x, y, saved === undefined ? opening : era)
+      // A mature stand can straddle the recorded village edge.
+      const maturity = forestMaturity(world, x, y, crop?.version ?? opening)
       const variation = maturity < 1 ? groveHash(world.seed, cellX, cellY) / 2 ** 32 : 0
       const pine = maturity > variation && world.relief.smooth(x / 940, y / 750 + 33) + .64 - warmth > (roll(100) - 74) / 100
       const variant = roll(30)

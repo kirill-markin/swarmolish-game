@@ -56,6 +56,7 @@ export type CityWall = Readonly<{
   bastion?: true
   expansion?: number
   growthSide?: number
+  winding?: true
   ward?: InnerWard
   cliff?: true
   center: Point

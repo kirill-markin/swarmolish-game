@@ -1,4 +1,4 @@
-import { citySections, outside } from './city-wall.ts'
+import { citySections, outside, outwork } from './city-wall.ts'
 import { deployed } from './battle-counts.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { reserveTrainingTicks, type SiteTactic } from './content/buildings.ts'
@@ -257,7 +257,8 @@ function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
   const { gate, post, archer, straight, maxHp, material, zones } = citySections(cityWall)[slot]
   const { hp, open, breached, access } = snapshot.cityWall
   return {
-    name: archer || (cityWall.bastion && post && straight) ? 'Wall archers'
+    name: zones & outwork ? gate ? 'Outpost gate' : post ? 'Outpost archers' : 'Outpost wall'
+      : archer || (cityWall.bastion && post && straight) ? 'Wall archers'
       : !(zones & outside) ? gate ? 'Ward gate' : 'Ward wall' : gate === 'main' ? 'Main gate' : gate ? 'Side gate' : post ? 'Wall tower' : 'City wall',
     gate: !!gate, open: open[slot], breached: access === undefined ? breached : (access & zones) === zones, hp: hp[slot], max: maxHp,
     material, garrison: post && cityWall.garrison,

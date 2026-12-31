@@ -1,6 +1,6 @@
 import { settlementMoat } from './city-moat.ts'
 import { invalidSave, legacyArenaLimits, whole, type BattleArena } from './campaign-codec.ts'
-import { keepCenter, faceLength, perimeterGeometry, citySectionCount, sideStart, wardGate, wardCount, wardSections, wardWidth, citySections, crossesCityWall, insideCity, type CitySection } from './city-wall.ts'
+import { keepCenter, faceLength, perimeterGeometry, citySectionCount, sideStart, wardGate, wardCount, wardSections, wardWidth, citySections, crossesCityWall, insideCity, cityClearance, type CitySection } from './city-wall.ts'
 import { biomeFor } from './content/biomes.ts'
 import { buildingCatalogs, type Garrison } from './content/buildings.ts'
 import { settlementUnit } from './content/creatures.ts'
@@ -260,6 +260,14 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
   const design = { ...outline, ...(ward && { ward }), ...(bastion && { bastion: true as const }),
     ...(version >= 8 && { expansion: integer(expansion, 1, 255, 'city expansion') }),
     ...(annex !== undefined && { growthSide: annex }), ...(version >= 10 && { winding: true as const }) }
+  const defenses = readDefenses(design, entrances, sentries, material, hp, gateHp)
+  const garrison = readGarrison(archery)
+  if (!!defenses.posts.length !== !!garrison) invalid('city garrison')
+  return { ...design, ...defenses, ...(garrison && { garrison }) }
+}
+
+function readDefenses(design: Parameters<typeof sideStart>[0], entrances: unknown, sentries: unknown,
+  material: unknown, hp: unknown, gateHp: unknown) {
   const occupied = new Set<number>()
   function slots(value: unknown, min: number, max: number, sections: number, field: string) {
     return Array.from(list(value, min, max, field), slot => {
@@ -269,7 +277,7 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
       return index
     })
   }
-  const count = cliff ? citySectionCount(outline) : sideStart(design, 4)
+  const count = design.cliff ? citySectionCount(design) : sideStart(design, 4)
   const gates = slots(entrances, 1, 16, count, 'city gates')
   for (const index of gates) {
     const side = [3, 2, 1, 0].find(i => sideStart(design, i) <= index)!
@@ -277,13 +285,32 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
     const length = faceLength(design, side)
     if (!slot || slot >= length - 1 || occupied.has(index + 1)) invalid('city gate spacing')
   }
-  const spans = bastion ? citySectionCount(design) : count
-  const posts = slots(sentries, 0, bastion ? spans : 32, spans, 'city defensive posts')
-  const garrison = readGarrison(archery)
-  if (!!posts.length !== !!garrison) invalid('city garrison')
+  const spans = design.bastion ? citySectionCount(design) : count
+  const posts = slots(sentries, 0, design.bastion ? spans : 32, spans, 'city defensive posts')
   const maxHp = positive(hp, 'city wall health'), gateMaxHp = positive(gateHp, 'city gate health')
   if (gateMaxHp >= maxHp) invalid('city gate health')
-  return { ...design, material: readMaterial(material), maxHp, gateMaxHp, gates, posts, ...(garrison && { garrison }) }
+  return { material: readMaterial(material), maxHp, gateMaxHp, gates, posts }
+}
+
+function readFortifiedCity(perimeter: unknown, detached: unknown, area: Area): CityWall {
+  const [base, x, y, cols, rows, material, hp, gateHp, gates, posts, corners] = tuple(detached, 11, 'outwork')
+  if (base !== 6 && base !== 10) invalid('outwork city version')
+  const city = readCityWall(perimeter, area, base)
+  if (!city.garrison || city.cliff) invalid('outwork city')
+  const center = point(x, y, area, 0, 'outwork center')
+  if (!Number.isInteger(center.x) || !Number.isInteger(center.y) || insideCity(city, center.x, center.y, 0)) invalid('outwork center')
+  const outline = {
+    profile: 3 as const, center,
+    columns: integer(cols, 5, 14, 'outwork columns'), rows: integer(rows, 5, 14, 'outwork rows'),
+    cuts: tuple(corners, 4, 'outwork corners').map((n, i) => integer(n, 0, i % 2 ? 2 : 0, 'outwork trim')),
+  }
+  const outwork = { ...outline, ...readDefenses(outline, gates, posts, material, hp, gateHp) }
+  if (outwork.gates.length > 2 || !outwork.posts.length) invalid('outwork defenses')
+  for (const section of citySections(outwork)) {
+    point(section.x, section.y, area, -24, 'outwork bounds')
+    if (cityClearance(city, section.x, section.y) > -24) invalid('outwork separation')
+  }
+  return { ...city, outwork }
 }
 
 function validateCity(level: Level, city: CityWall, sections: readonly CitySection[], moat: Moat | undefined) {
@@ -395,8 +422,8 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined, walls: 
 export function restoreBattleArena(arena: BattleArena): Level {
   const extended = arena.version >= 3
   const limits = extended ? cityLimits : legacyArenaLimits
-  const [battleSeed, version, difficulty, factionId, biomeId, w, h, keeps, outposts, fortification, posts, ground, perimeter, streets] =
-    tuple(arena.level, extended ? 14 : 12, 'layout')
+  const [battleSeed, version, difficulty, factionId, biomeId, w, h, keeps, outposts, fortification, posts, ground, perimeter, streets, detached] =
+    tuple(arena.level, arena.version === 11 ? 15 : extended ? 14 : 12, 'layout')
   const seed = integer(battleSeed, 0, 0xffffffff, 'seed')
   const number = integer(difficulty, 1, Number.MAX_SAFE_INTEGER, 'difficulty')
   const race = (Object.keys(races) as Race[]).find(race => races[race].contentId === factionId)
@@ -414,7 +441,8 @@ export function restoreBattleArena(arena: BattleArena): Level {
     return site
   })
   const fort = fortification === null ? undefined : readFort(fortification, race, area, buildings)
-  const cityWall = extended && perimeter !== null ? readCityWall(perimeter, area, arena.version) : undefined
+  const cityWall = arena.version === 11 ? readFortifiedCity(perimeter, detached, area)
+    : extended && perimeter !== null ? readCityWall(perimeter, area, arena.version) : undefined
   const level: Level = {
     ...area, seed, version: integer(version, 1, Number.MAX_SAFE_INTEGER, 'generator version'), number, race,
     biome: catalogReference(biomeId, biomeFor, 'biome ID').id,
@@ -424,7 +452,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
   const sections = cityWall ? citySections(cityWall) : []
   if (arena.version === 5 && !cityWall?.cliff) invalid('missing cliff')
   if (arena.version >= 6 && !cityWall) invalid('missing city')
-  if (fort?.moat === 'tiered' && arena.version < 8) invalid('tiered moat')
+  if (fort?.moat === 'tiered' && !cityWall?.expansion) invalid('tiered moat')
   if (fort?.moat === 'double' && arena.version !== 7) invalid('double moat')
   if (cityWall?.bastion && (!fort || fort.profile !== 3 || sections.some(w => w.gate && w.post))) invalid('metropolis defenses')
   const moat = fort && settlementMoat(fort, buildings[fort.keep], cityWall)

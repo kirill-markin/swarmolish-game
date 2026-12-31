@@ -12,10 +12,10 @@ import {
 
 type SavedOnboardings = Partial<Record<Exclude<Lesson, 'draw'>, boolean>>
 type Settlement = Pick<Location, 'col' | 'row'>
-export const arenaVersion = 10
+export const arenaVersion = 11
 export const legacyArenaLimits = { side: 1536, keeps: 32, towers: 64, guards: 128, plots: 64 } as const
 export type BattleArena = Readonly<Settlement & {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | typeof arenaVersion
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | typeof arenaVersion
   campaignSeed: number
   layout: CampaignLayout
   level: readonly unknown[]

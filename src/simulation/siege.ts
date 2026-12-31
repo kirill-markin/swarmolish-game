@@ -1,5 +1,5 @@
-import { fortPoint, fortGeometry, fortRadius, protectedGround, worldPoint } from '../fort.ts'
-import { perimeterGeometry, cityZones, districtAt, north, south, core, outside as openCountry, insideCity } from '../city-wall.ts'
+import { fortPoint, fortGeometry, fortRadius, protectedGround, worldPoint, type CityWall } from '../fort.ts'
+import { perimeterGeometry, cityZones, districtAt, north, south, core, outwork, outside as openCountry, insideCity } from '../city-wall.ts'
 import { resolveDamage } from '../content/matchups.ts'
 import type { Power } from '../content/units.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -79,11 +79,21 @@ function createSiege(
 ) {
   const { cityWall, fort } = level
   const { sections, blocked, clearPath, solid, targets } = barriers
-  const center = cityWall?.center ?? level.buildings[fort!.keep]
+  const origin = cityWall?.center ?? level.buildings[fort!.keep]
   const cell = 6
   const cityGeometry = perimeterGeometry(cityWall)
   const extent = cityWall ? (cityWall.columns + cityWall.rows) * cityGeometry.span / 3 : 120
-  const half = Math.ceil((extent + 72) / cell)
+  // Extend the fine siege grid toward the detached perimeter, keeping the city's cell alignment.
+  const post = cityWall?.outwork
+  function shift(axis: 'x' | 'y') {
+    if (!post) return 0
+    const delta = post.center[axis] - origin[axis]
+    const extra = Math.abs(delta) + (post.columns + post.rows) * cityGeometry.span / 3 - extent
+    return Math.sign(delta) * Math.max(0, Math.ceil(extra / (2 * cell))) * cell
+  }
+  const sx = shift('x'), sy = shift('y')
+  const center = { x: origin.x + sx, y: origin.y + sy }
+  const half = Math.ceil((extent + Math.max(Math.abs(sx), Math.abs(sy)) + 72) / cell)
   const width = 2 * half + 1
   const edge = half * cell
   const directions = [1, -1, width, -width, width + 1, width - 1, -width + 1, -width - 1]
@@ -506,10 +516,28 @@ function createSiege(
     return -1
   }
 
+  function nextBorder(city: CityWall, from: number, to: number, reach: number, x: number, y: number) {
+    // The outwork connects only to open country, never directly to an inner ward.
+    if (reach === outwork || (to === outwork && reach & openCountry)) return openCountry | outwork
+    const start = from === outwork ? openCountry : from
+    const goal = to === outwork ? openCountry : to
+    const cityReach = reach & ~outwork
+    if (city.bastion) {
+      // Nested districts use consecutive bits from the countryside to the keep.
+      const near = start < goal ? 1 << (31 - Math.clz32(cityReach)) : cityReach & -cityReach
+      return near | (start < goal ? near << 1 : near >> 1)
+    }
+    if (city.ward && (start | goal) === (openCountry | core)) {
+      const flank = city.ward.split && fortPoint(city.center, x, y, cityGeometry).y > city.center.y ? south : north
+      return cityReach & (north | south) ? goal | (cityReach & flank ? flank : cityReach & (north | south)) : start | flank
+    }
+    return start | goal
+  }
+
   function sectionAhead(x: number, y: number, goal: Point, size: number, power: Power) {
     if (power.shape !== 'single' || !power.wallDamage) return -1
     for (const ring of ['city', 'keep'] as const) {
-      if (ring === 'city' && cityWall?.ward) {
+      if (ring === 'city' && (cityWall?.ward || cityWall?.outwork)) {
         const from = districtAt(cityWall, x, y), to = districtAt(cityWall, goal.x, goal.y)
         if (from === to) continue
         // The brush needs a breach, but troops need a gap wide enough for their bodies.
@@ -520,15 +548,7 @@ function createSiege(
           for (const w of gaps) if (reach & w.zones!) reach |= w.zones!
         } while (reach !== previous)
         if (reach & to) continue
-        let pair = from | to
-        if (cityWall.bastion) {
-          // Nested districts use consecutive bits from the countryside to the keep.
-          const near = from < to ? 1 << (31 - Math.clz32(reach)) : reach & -reach
-          pair = near | (from < to ? near << 1 : near >> 1)
-        } else if (pair === (openCountry | core)) {
-          const flank = cityWall.ward.split && fortPoint(center, x, y, cityGeometry).y > center.y ? south : north
-          pair = reach & (north | south) ? to | (reach & flank ? flank : reach & (north | south)) : from | flank
-        }
+        const pair = nextBorder(cityWall, from, to, reach, x, y)
         const flow = assault(ring, size, power, pair)
         const i = sourceCell(flow, x, y, size)
         if (i >= 0) return flow.labels[i]
@@ -551,7 +571,7 @@ function createSiege(
 
   function wallApproach(index: number, x: number, y: number, size: number, power: Power) {
     if (power.shape !== 'single') return
-    const flow = assault(sections[index].ring, size, power, cityWall?.ward ? sections[index].zones : undefined)
+    const flow = assault(sections[index].ring, size, power, cityWall?.ward || cityWall?.outwork ? sections[index].zones : undefined)
     let i = sourceCell(flow, x, y, size)
     const step = (p: Point) => lanes.clearPath(x, y, p, size) && clearTerrain(x, y, p, size)
     if (outside(x, y) && (i < 0 || !step(points[i]))) return entryRoute(flow, size, undefined, lanes)(x, y)

@@ -4,7 +4,7 @@ import { faction } from './content/creatures.ts'
 import type { Ground } from './content/ground.ts'
 import { races, type Race } from './content/races.ts'
 import { unitCatalogs } from './content/units.ts'
-import { originalFortProfile } from './fort.ts'
+import { originalFortProfile, type CityWall } from './fort.ts'
 import type { Terrain } from './terrain.ts'
 import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GuardHome, type Level, type Point } from './world.ts'
 
@@ -47,6 +47,11 @@ function writeFort(race: Race, fort: NonNullable<Level['fort']>) {
   ]
 }
 
+function writePerimeter(wall: CityWall) {
+  return [wall.center.x, wall.center.y, wall.columns, wall.rows, wall.material,
+    wall.maxHp, wall.gateMaxHp, [...wall.gates], [...wall.posts]]
+}
+
 function writeGuard(level: Level, { x, y, creature, reserveFor, patrol, tuning }: GuardHome) {
   const { race, towers, reserveTicks } = level
   if (!('id' in creature) || creature.race !== race || creature.faction !== faction.enemy) invalidSave('Cannot record a creature from outside the defending faction.')
@@ -84,15 +89,16 @@ export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, 
   const ward = cityWall?.ward
   if (extended) {
     data.push(cityWall ? [
-      cityWall.center.x, cityWall.center.y, cityWall.columns, cityWall.rows, cityWall.material,
-      cityWall.maxHp, cityWall.gateMaxHp, [...cityWall.gates], [...cityWall.posts], writeGarrison(cityWall.garrison),
+      ...writePerimeter(cityWall), writeGarrison(cityWall.garrison),
       ...(shaped ? [cityWall.cuts ?? null, ward ? [ward.split, ward.gates, ward.material, ward.maxHp] : null] : []),
       ...(current ? [!!cityWall.cliff] : []),
       ...(cityWall.expansion ? [cityWall.expansion] : []),
       ...(cityWall.growthSide === undefined ? [] : [cityWall.growthSide]),
     ] : null, terrain.streets?.map(({ a, b, radius, kind, surface }) => [a.x, a.y, b.x, b.y, radius, kind, surface]) ?? null)
   }
-  const version = cityWall?.winding ? arenaVersion : cityWall?.growthSide !== undefined ? 9 : cityWall?.expansion ? 8
+  const version = cityWall?.winding ? 10 : cityWall?.growthSide !== undefined ? 9 : cityWall?.expansion ? 8
     : cityWall?.bastion ? 7 : current ? 6 : cityWall?.cliff ? 5 : shaped ? 4 : extended ? 3 : guards.some(({ tuning }) => tuning?.areaRadius === null) ? 2 : 1
-  return { version, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: data }
+  const outwork = cityWall?.outwork
+  if (outwork) data.push([version, ...writePerimeter(outwork), [...outwork.cuts]])
+  return { version: outwork ? arenaVersion : version, campaignSeed: seed, layout, col: battle.col, row: battle.row, level: data }
 }

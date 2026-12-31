@@ -126,6 +126,7 @@ export function districtDifficulty(world: GeneratedWorld, site: WorldSite, recor
   const frontline = unitCatalogs[level.race].opening.frontline
   const posts = guards.filter(g => g.reserveFor !== undefined || !('id' in g.creature) || g.creature.id !== frontline)
   const defenses = (cityWall ? 3 + cityWall.posts.length : 0) + (cityWall?.ward ? 3 : 0)
+    + (cityWall?.outwork ? 3 + cityWall.outwork.posts.length : 0)
     + (cityWall?.bastion ? 3 : 0) + (fort ? 3 : 0) + (fort?.moat === 'double' || fort?.moat === 'tiered' ? 4 : fort?.moat ? 2 : 0)
   const garrisons = [...buildings, ...towers].filter(b => b.garrison).length
   return Math.max(3, buildings.length + towers.length + garrisons + posts.length + defenses)

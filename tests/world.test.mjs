@@ -39,7 +39,7 @@ import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { wizardRoute } from '../src/generation/wizard-route.ts'
-import { wizardStart, inWizardRange } from '../src/wizard.ts'
+import { wizardStart, openingWizard, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
@@ -1018,7 +1018,7 @@ test('the wizard walks around the opening trees and stops outside a distant cita
     return path.value
   }
   const field = approachGround(world, plan.capital, worldDistrict(world, plan.capital))
-  const clearing = { x: 0, y: 0 }
+  const clearing = { x: 180, y: 0 }
   let from = wizardStart
   for (const to of walk(clearing)) {
     const dx = to.x - from.x, dy = to.y - from.y
@@ -1035,6 +1035,19 @@ test('the wizard walks around the opening trees and stops outside a distant cita
   const { cityWall } = worldDistrict(world, citadel)
   assert.equal(cityClearance(cityWall, landing.x - citadel.x, landing.y - citadel.y) < -tile, true)
   assert.deepEqual(walk({ x: world.relief.grid.left, y: world.relief.grid.top }), [])
+})
+
+test('the wizard pocket leaves the rest of the opening grove intact', () => {
+  for (const seed of [0, plan.seed, 0xffffffff]) {
+    const trees = farmTrees(seed, worldVersion)
+    const previous = farmTrees(seed, 24)
+    assert.ok(trees.length < previous.length)
+    const outside = t => Math.hypot(t.x - wizardStart.x, t.y - wizardStart.y) >= 114
+    assert.deepEqual(trees.filter(outside), previous.filter(outside))
+    assert.ok(trees.every(t => Math.hypot(t.x - wizardStart.x, t.y - wizardStart.y) >= 72))
+    const old = openingWizard(1440, 900, 24)
+    assert.ok(previous.every(t => Math.hypot(t.x - old.x, t.y - old.y) > 16))
+  }
 })
 
 test('the opening clearing matches the planned world and leaves the winding western approach open', () => {
@@ -2118,9 +2131,12 @@ test('zoom lesson tracks the current scale in both directions up to the world ov
 test('the opening uses close detail only when the clearing fits between the controls', () => {
   const level = firstBattle(plan.seed, 4)
   const start = (width, height) => openingLimits(plan.capital, level, width, height, 32).start.zoom
-  for (const [width, height] of [[1728, 997], [390, 844], [844, 390], [1440, 900]]) {
-    const { cy, h } = levelViewport(width, height, level)
-    assert.ok(cy + wizardStart.y * projection >= 78 && h - cy > 100)
+  for (const [width, height] of [[1728, 997], [390, 844], [844, 390], [1440, 900], [1280, 800], [1580, 974], [320, 568]]) {
+    const { cx, cy, h } = levelViewport(width, height, level)
+    const { x, y } = openingWizard(width, height, level.version)
+    assert.ok(Math.abs(cy - h / 2) <= 28)
+    assert.ok(x < 0 && y < 0 && cx + x >= 30 && cy + y * projection >= 78)
+    assert.equal(obstruction(level, x, y, 12), undefined)
   }
   const zoom = start(1728, 997)
   assert.ok(Math.abs(zoom - 2.15) < .005)

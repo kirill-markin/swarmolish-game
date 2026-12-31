@@ -1,4 +1,5 @@
 import { worldGrid } from '../src/generation/world-grid.ts'
+import { createWand } from '../src/input/wand.ts'
 import { wizardRadius } from '../src/wizard.ts'
 import assert from 'node:assert/strict'
 import { on, once } from 'node:events'
@@ -1228,6 +1229,20 @@ async function handoffWorker(t, health) {
   return { worker, sites, send, next, recycle, visit, attack, level: entries[0].level, blockPublication, fight }
 }
 
+test('the wand follows an empty stroke until release and completes a tap without a worker reply', () => {
+  const wand = createWand()
+  const idle = { x: 10, y: 20, facing: 1, frame: 0, castPhase: 0 }
+  wand.cast({ x: 30, y: 20 }, 0)
+  assert.equal(wand.pose(idle, 25, false, false).frame, 3)
+  assert.equal(wand.pose(idle, 180, false, false).frame, 4)
+  assert.equal(wand.pose(idle, 400, false, false), idle)
+  wand.cast({ x: 10, y: 30 }, 500)
+  assert.equal(wand.pose(idle, 1300, true, false).frame, 4)
+  wand.cast({ x: -40, y: 20 }, 1310)
+  assert.equal(wand.pose(idle, 1320, true, false).facing, 4)
+  assert.equal(wand.pose(idle, 1700, false, false), idle)
+})
+
 test('the wizard limits strokes and dissolves departing troops even when their district sleeps', { timeout: 5000 }, async t => {
   const { send, next, recycle, visit, sites, attack, level } = await handoffWorker(t, [500, 500])
   const boundary = { x: sites[1].x + 55, y: 0 }
@@ -1242,11 +1257,10 @@ test('the wizard limits strokes and dissolves departing troops even when their d
   tap(54)
   const rejected = await next()
   assert.equal(rejected.count, 0)
-  assert.equal(rejected.wand, undefined)
   recycle(rejected)
   tap(55)
   const placed = await next()
-  assert.deepEqual(placed.wand, boundary)
+  assert.equal(placed.count, 1)
   recycle(placed)
   send({ type: 'select', tool: 'eraser' })
   tap(54)
@@ -1256,7 +1270,7 @@ test('the wizard limits strokes and dissolves departing troops even when their d
   send({ type: 'cast', spell: 'haste' })
   send({ type: 'tick' })
   const departed = await next()
-  assert.deepEqual(departed.wand, point)
+  assert.equal(departed.castAt.haste, 0)
   assert.equal(departed.count, 0)
   assert.equal(departed.erasures.length, 1)
   assert.equal(departed.erasedByBrush + departed.casualties, 0)
@@ -1266,7 +1280,7 @@ test('the wizard limits strokes and dissolves departing troops even when their d
   recycle(await next())
   attack(2)
   const world = await next()
-  assert.deepEqual(world.wand, boundary)
+  assert.equal(world.count, 1)
   recycle(world)
   visit([1])
   const other = await next()
@@ -1276,7 +1290,6 @@ test('the wizard limits strokes and dissolves departing troops even when their d
   send({ type: 'wizard', point: { ...point, x: point.x + 1 } })
   const dismissed = await next()
   assert.deepEqual(dismissed.changes, new Map([['army', -1]]))
-  assert.equal(dismissed.wand, undefined)
   recycle(dismissed)
   visit([2])
   assert.equal((await next()).count, 0)

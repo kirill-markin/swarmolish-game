@@ -71,8 +71,6 @@ function flush(): void {
   region?.frame(snapshot, buffers, transfer)
   snapshot.joined = joined
   joined = undefined
-  snapshot.wand = summons.wand
-  summons.wand = undefined
   if (summons.changes.size) snapshot.changes = summons.changes
   postMessage(snapshot, { transfer })
   summons.changes.clear()

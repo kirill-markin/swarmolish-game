@@ -42,6 +42,10 @@ import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFram
 import { deathTransform, eraseTransform, fallingElevation, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
+// Star centers in the extended-wand pose, clockwise from east in frame pixels.
+const wandTips = [
+  [105, 45.5], [108, 50], [89.75, 54.25], [20, 50], [23, 45.5], [29, 32.75], [38, 28.75], [99, 32.75],
+] as const
 
 type Defender = Point & { creature: SettlementUnit }
 type Texture = { handle: WebGLTexture, sheet: ImageBitmap, rows: number }
@@ -959,16 +963,32 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (country) {
       const { origin, race, troops } = country
       const cx = view.cx - origin.x, cy = view.cy - origin.y * projection
-      if (country.wizard && shared.prepareWizard(time)) {
-        const { x, y, facing, frame } = country.wizard
+      const playerPage = Number(race === 'demons')
+      const starter = unitTextures[playerPage].starter && openingFrames[playerPage]
+      const animated = country.wizard && shared.prepareWizard(time)
+      if (country.wizard && (animated || starter)) {
+        const { x, y, facing, frame, castPhase } = country.wizard
         const { width, height, feet, left, rows, shadowOffset, shadowRows } = wizardFrame
         const row = cy + y * projection
         const px = snap(cx + x) - left, py = snap(row) - feet
-        close?.wizard(time)
-        const u = wizardPage * unitPageWidth + facing * width
         shadowStart -= 8
-        write(instances, shadowStart, px, py + shadowOffset, u, rows * height + frame * shadowRows, width, shadowRows, row, faction.player)
-        actor(px, py, u, frame * height, width, height, row, faction.player)
+        if (!animated && starter) {
+          const base = (playerPage + 1) * unitPageWidth
+          write(instances, shadowStart, px, py + shadowOffset, base + starter.shadowU, starter.height, width, shadowRows, row, faction.player)
+          actor(px, py, base + starter.wizardU, starter.height, width, height, row, faction.player)
+        } else {
+          close?.wizard(time)
+          const u = wizardPage * unitPageWidth + facing * width
+          write(instances, shadowStart, px, py + shadowOffset, u, rows * height + frame * shadowRows, width, shadowRows, row, faction.player)
+          actor(px, py, u, frame * height, width, height, row, faction.player)
+        }
+        if (animated && animateSummons && frame === 4) {
+          // The last eraser frames contain only the starburst, centered at (16, 8).
+          const [tx, ty] = wandTips[facing]
+          const burst = squash.length + Math.floor(castPhase * (vanishFrames - squash.length))
+          actor(snap(px + tx) - 16, snap(py + ty) - 8, atlasWidth - (directions - facing * 2) * tile,
+            vanishRow(burst), tile, tile, row, untinted)
+        }
       }
       for (const unit of troops) {
         const x = snap(cx + unit.x), y = cy + unit.y * projection

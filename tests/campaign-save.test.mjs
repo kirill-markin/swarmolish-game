@@ -6,6 +6,7 @@ import { freshCampaign } from '../src/campaign-save.ts'
 import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings } from '../src/onboarding.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
 import { armySlot, defineUnitCatalogs, unit, unitCatalogs } from '../src/content/units.ts'
+import { campaignPlans, prepareUpgrades } from '../src/upgrade-draft.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { worldLayout } from '../src/generation/campaign-base.ts'
 import { planWorld } from '../src/generation/world-network.ts'
@@ -58,7 +59,20 @@ test('opening a single-faction save preserves points and can add the other army 
     const { campaign: loaded } = reopen(encoded, campaignCodec)
     assert.deepEqual(loaded.rewards, rewards)
     assert.deepEqual(restoreSlots(armyFor(plans[primary], loaded.rewards), loaded.hotbar), slots)
-    for (const invalid of [secondArcher, 13289, workerId, unitCatalogs[primary].bySlot.get(unit.worker).contentId]) {
+    const duplicate = [...encoded.rewards, secondArcher]
+    assert.throws(() => campaignCodec.decode({ ...encoded, catalogVersion: 3, rewards: duplicate }), InvalidCampaignSave)
+    const upgrade = prepareUpgrades(campaignPlans[primary], rewards, 1, [recruit(otherArcher)], campaign.openingMilestone)
+    assert.equal(upgrade.remaining, 0)
+    const ranked = campaignCodec.encode({ ...loaded, rewards: upgrade.draft })
+    assert.deepEqual(ranked.rewards, duplicate)
+    const trained = armyFor(plans[primary], campaignCodec.decode(ranked).campaign.rewards)
+    assert.deepEqual(trained.roster, army.roster)
+    assert.equal(trained.unitRanks[otherArcher], 2)
+    assert.equal(trained.unitRanks[unit.archer], 1)
+    const levels = unitCatalogs[other].bySlot.get(unit.archer).summonLimits.length
+    const excess = [...encoded.rewards, ...Array(levels).fill(secondArcher)]
+    assert.throws(() => campaignCodec.decode({ ...encoded, rewards: excess }), InvalidCampaignSave)
+    for (const invalid of [13289, workerId, unitCatalogs[primary].bySlot.get(unit.worker).contentId]) {
       assert.throws(() => campaignCodec.decode({ ...encoded, rewards: [...encoded.rewards, invalid] }), InvalidCampaignSave)
     }
   }

@@ -75,6 +75,7 @@ export type BattleUnit = Readonly<Pick<UnitDefinition, 'name' | 'combatRole' | '
   id: UnitSlot
   race: Race
   faction: Faction
+  summonLimit?: number
   structureRangeBonus?: number
 }>
 

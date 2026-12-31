@@ -63,6 +63,7 @@ export type Level = Readonly<{
   terrain?: Terrain
   playerRace?: Race // Omit to use the original human brush and training bonuses.
   roster?: readonly UnitSlot[]
+  unitRanks?: Readonly<Partial<Record<UnitSlot, number>>>
   abilities?: ReadonlySet<Ability>
   spells?: ReadonlySet<Spell>
   upgrades?: Ranks
@@ -216,6 +217,7 @@ export type GameSnapshot = Snapshot & {
   summonedAt?: ReadonlyMap<number, number> // Troop ID to local brush placement tick.
   impacts?: Impacts
   castAt: Readonly<Partial<Record<Spell, number>>>
+  deployed?: Readonly<Partial<Record<UnitSlot, number>>>
   spawnReadyAt?: Readonly<Partial<Record<UnitSlot, number>>>
   // Keeps followed by all towers, including zeroes for destroyed buildings.
   hp: readonly number[]

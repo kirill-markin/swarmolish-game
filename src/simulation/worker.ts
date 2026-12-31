@@ -1,4 +1,4 @@
-import { addCount } from '../kingdom-stats.ts'
+import type { UnitSlot } from '../content/units.ts'
 import { wizardMaxHp } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
 import type { GameSnapshot } from '../world.ts'
@@ -17,7 +17,23 @@ let defenseFailures = 0
 
 let horde: ReturnType<typeof createBattleHorde> | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
-const summons: Summons = { tick: 0, ready: {}, reserved: {}, castAt: {}, changes: new Map() }
+const summons: Summons = { tick: 0, ready: {}, reserved: {}, deployed: {}, castAt: {}, changes: new Map() }
+const reservations = new Set<number>()
+const country = new Map<number, UnitSlot>()
+
+function enterCountry(id: number, slot: UnitSlot) {
+  country.set(id, slot)
+  summons.deployed[slot] = (summons.deployed[slot] ?? 0) + 1
+}
+
+function leaveCountry(id: number) {
+  // A join can reach the worker before a recall of the same open-country sprite.
+  const slot = country.get(id)
+  if (slot === undefined) return
+  country.delete(id)
+  summons.deployed[slot]!--
+}
+
 let region: ReturnType<Defenses['battleRegion']> | undefined
 let site: number | undefined
 // Only an unfinished load can still owe the region a victory.
@@ -164,7 +180,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
         saved.equip(data.level, data.sessionId)
         horde = saved
       } else {
-        if (saved?.count) addCount(summons.changes, 'army', -saved.count)
+        if (saved?.count) saved.recallAll()
         if (site !== undefined && data.type === 'restart') saves?.restart(site)
         const level = data.field ? extendField(data.level, data.field) : data.level
         const defended = needsDefenses(level) || (site !== undefined && saves?.has(site))
@@ -217,8 +233,15 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       dirty = true
       flush()
       break
+    case 'restore-country':
+      for (const { id, slot } of data.troops) enterCountry(id, slot)
+      break
+    case 'leave-country':
+      leaveCountry(data.id)
+      break
     case 'join':
       joined = paused || !region ? [] : region.join(data.troops)
+      for (const id of joined) leaveCountry(id)
       dirty = true
       flush()
       break
@@ -230,16 +253,20 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     }
     case 'summon': {
       const { slot, request, reply } = data
-      const ready = !paused && summons.reserved[slot] === undefined && summons.tick >= (summons.ready[slot] ?? 0)
-      if (ready) summons.reserved[slot] = request
+      const ready = !paused && !!horde?.canSummon(slot)
+      if (ready) {
+        reservations.add(request)
+        summons.reserved[slot] = (summons.reserved[slot] ?? 0) + 1
+      }
       reply.postMessage(ready)
       reply.close()
       break
     }
     case 'finish-summon': {
       const { slot, request, ticks } = data
-      if (summons.reserved[slot] !== request) break
-      delete summons.reserved[slot]
+      if (!reservations.delete(request)) break
+      summons.reserved[slot]!--
+      if (data.placed !== undefined) enterCountry(data.placed, slot)
       if (ticks) summons.ready[slot] = summons.tick + ticks
       break
     }

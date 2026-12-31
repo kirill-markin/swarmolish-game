@@ -43,7 +43,7 @@ const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
 type Slots = Partial<Record<UnitSlot, number>>
 export type Summons = {
-  changes: Counts, tick: number, ready: Slots, reserved: Slots, castAt: Partial<Record<Spell, number>>
+  changes: Counts, tick: number, ready: Slots, reserved: Slots, deployed: Slots, castAt: Partial<Record<Spell, number>>
   wizard?: Point
   wizardLife?: { hp: number, vulnerable: boolean, recoverAt: number }
 }
@@ -185,6 +185,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (powerImpacts?.at(-3)?.tick !== impact.tick) (powerImpacts ??= []).push(impact)
   }
   const powers = createPowers(point, sizeOf, elevationOf, hit, impactArrow, reserveBirth, heal, sweep)
+  const deployed: Slots = summons?.deployed ?? {}
   const spawnReadyAt: Summons['ready'] = summons?.ready ?? {}
   let selected: UnitSlot | undefined = level.roster ? level.roster[0] : level.playerRace ? starter : troop.infantry
   let count = 0
@@ -476,11 +477,19 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
   }
 
+  function canSummon(slot: UnitSlot) {
+    const spec = level.unitSpecs.player[slot]
+    if (!spec) return false
+    const pending = summons?.reserved[slot] ?? 0
+    if (spec.summonLimit && (deployed[slot] ?? 0) + pending >= spec.summonLimit) return false
+    return !spec.spawnCooldownTicks || (!pending && (summons?.tick ?? tick) >= (spawnReadyAt[slot] ?? 0))
+  }
+
   function spawn(sample: SpawnPoint) {
     if (cleared || selected === undefined) return
     const spec = level.unitSpecs.player[selected]!
     const cooldown = spec.spawnCooldownTicks
-    if (cooldown && (summons?.reserved[selected] !== undefined || (summons?.tick ?? tick) < (spawnReadyAt[selected] ?? 0))) return
+    if (!canSummon(selected)) return
     const x = Math.fround(sample.x)
     const y = Math.fround(sample.y)
     if (!inRange(x, y)) return
@@ -558,6 +567,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     units[i + 2] = target ? Math.atan2(target.y - y, target.x - x) : 0
     units[i + 3] = level.playerRace && combatRole(spec) === role.archer ? -tick - 1 : (count * 5) % 12
     units[i + 4] = -1
+    deployed[slot] = (deployed[slot] ?? 0) + 1
     count++
     alarm?.arrive(tick, x, y, spec.body.radius)
     return i
@@ -781,6 +791,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       hurtUntil.delete(last)
     }
     const spec = specAt(i)
+    deployed[spec.id]!--
     if (combatRole(spec) === role.pavise) playerPavises--
     const size = spec.body.radius
     if (size !== radius) {
@@ -1946,7 +1957,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(summonedAt.size && { summonedAt: new Map(summonedAt) }),
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
-      castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
+      deployed: { ...deployed }, castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
       civilians: cleared ? undefined : civilians?.snapshot(),
       wartime: alarm?.wartime ?? false, warChangedAt: alarm?.changedAt,
       erasedByBrush, awaitingRaid, sessionId, rests, hp: hp.slice(), ...(barriers?.snapshot() ?? { wallHp: [] }), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: sounds,
@@ -1987,6 +1998,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     for (let k = 0; k < count; k++) {
       const i = k * stride
       const spec = specAt(i)
+      deployed[spec.id] = (deployed[spec.id] ?? 0) + 1
       registerBody(spec.body.radius)
       if (combatRole(spec) === role.pavise) playerPavises++
       grid.insert(units, i, units[i], units[i + 1])
@@ -1997,7 +2009,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   return { save, restore, get saveRevision() { return [tick, rosterRevision, count, cleared, awaitingRaid, level.playerRace].join(':') },
     military, advanceMilitary, deploy, advanceCivilians, connectNeighbors, get barriers() { return barriers },
-    spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, arrive, regroup, targetGap, targetBounds, dismissDistant,
+    canSummon, spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, arrive, regroup, targetGap, targetBounds, dismissDistant,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },
     get warChangedAt() { return alarm?.changedAt },

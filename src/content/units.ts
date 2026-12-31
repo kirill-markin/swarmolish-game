@@ -62,6 +62,7 @@ export type UnitEntry = Readonly<{
   rank: 1 | 2 | 3
   unlockRank: number
   requires: number | null
+  summonLimits?: readonly [number, ...number[]]
   spawnCooldownTicks: number
   name: string
   appearance: UnitAppearance
@@ -121,6 +122,9 @@ export function defineUnitCatalogs(definitions: Readonly<Record<Race, RosterDefi
         throw new RangeError(`Invalid or duplicated ${race} unit slot ${slot}`)
       }
       if (!unitArt.includes(art)) throw new RangeError(`Unknown artwork ${art} for ${race} unit slot ${slot}`)
+      if (entry.summonLimits?.some((n, i, ranks) => !Number.isSafeInteger(n) || n <= (i ? ranks[i - 1] : 0))) {
+        throw new RangeError(`Invalid summon limits for ${entry.name}`)
+      }
       const contentId = claim(entry.contentId)
       const runPhasePerUnit = entry.runFps * 3 * stepMs / (1000 * entry.body.speed)
       const spec = { ...entry, runPhasePerUnit, contentId, slot, requires: requires as UnitSlot | null }
@@ -173,6 +177,22 @@ const ground = { kind: 'ground' } as const
 const guardRadius = 3 * soldierRadius
 const guardHeight = 63
 
+const limits = {
+  archer: [100, 175, 250, 375, 500],
+  infantryVeteran: [60, 90, 130, 200],
+  archerVeteran: [50, 80, 120, 180],
+  medic: [20, 35, 60, 100],
+  infantryElite: [25, 40, 65, 100],
+  archerElite: [20, 30, 50, 80],
+  engineer: [80, 120, 175, 250],
+  fast: [30, 50, 80, 120],
+  flier: [15, 25, 40, 60],
+  greatsword: [8, 12, 18, 28],
+  greatswordVeteran: [5, 8, 12, 17, 25],
+  greatswordElite: [3, 4, 6, 8],
+  legendary: [2, 3, 4, 5],
+} as const
+
 const humans = {
   opening: { starter: unit.worker, frontline: unit.infantry, ranged: unit.archer },
   guards: [unit.greatsword, unit.greatswordVeteran, unit.greatswordElite],
@@ -198,7 +218,7 @@ const humans = {
     },
     {
       slot: unit.archer, contentId: 15602, art: 'archer', post: 'archer',
-      line: 'ranged', rank: 1, unlockRank: 3, requires: unit.infantry, spawnCooldownTicks: 0,
+      line: 'ranged', rank: 1, unlockRank: 3, requires: unit.infantry, summonLimits: limits.archer, spawnCooldownTicks: 0,
       name: 'Archer',
       appearance: { kind: 'archer', height: 21 },
       combatRole: role.archer,
@@ -210,7 +230,7 @@ const humans = {
     },
     {
       slot: unit.infantryVeteran, contentId: 25633, art: 'infantryVeteran', post: 'infantryVeteran',
-      line: 'infantry', rank: 2, unlockRank: 4, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'infantry', rank: 2, unlockRank: 4, requires: unit.archer, summonLimits: limits.infantryVeteran, spawnCooldownTicks: 0,
       name: 'Bridge Warden',
       appearance: { kind: 'infantry', height: 27 },
       combatRole: role.warden,
@@ -219,7 +239,7 @@ const humans = {
     },
     {
       slot: unit.archerVeteran, contentId: 22558, art: 'archerVeteran', post: 'archerVeteran',
-      line: 'ranged', rank: 2, unlockRank: 5, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'ranged', rank: 2, unlockRank: 5, requires: unit.archer, summonLimits: limits.archerVeteran, spawnCooldownTicks: 0,
       name: 'Yew Longbow',
       appearance: { kind: 'archer', height: 30 },
       combatRole: role.longbow,
@@ -231,7 +251,7 @@ const humans = {
     },
     {
       slot: unit.medic, contentId: 61883, art: 'medic', post: 'medic',
-      line: 'medic', rank: 1, unlockRank: 6, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'medic', rank: 1, unlockRank: 6, requires: unit.archer, summonLimits: limits.medic, spawnCooldownTicks: 0,
       name: 'Lantern Medic',
       appearance: { kind: 'medic', height: 28 },
       body: { radius: 5, speed: 1.92, maxHp: 52 }, runFps: 7.8, movement: ground,
@@ -239,7 +259,7 @@ const humans = {
     },
     {
       slot: unit.infantryElite, contentId: 34883, art: 'infantryElite', post: 'infantryElite',
-      line: 'infantry', rank: 3, unlockRank: 7, requires: unit.infantryVeteran, spawnCooldownTicks: 0,
+      line: 'infantry', rank: 3, unlockRank: 7, requires: unit.infantryVeteran, summonLimits: limits.infantryElite, spawnCooldownTicks: 0,
       name: 'Pavise Captain',
       appearance: { kind: 'infantry', height: 33 },
       combatRole: role.pavise,
@@ -248,7 +268,7 @@ const humans = {
     },
     {
       slot: unit.archerElite, contentId: 51580, art: 'archerElite', post: 'archerElite',
-      line: 'ranged', rank: 3, unlockRank: 8, requires: unit.archerVeteran, spawnCooldownTicks: 0,
+      line: 'ranged', rank: 3, unlockRank: 8, requires: unit.archerVeteran, summonLimits: limits.archerElite, spawnCooldownTicks: 0,
       name: 'Tower Arbalist',
       appearance: { kind: 'archer', height: 32 },
       combatRole: role.arbalist,
@@ -260,7 +280,7 @@ const humans = {
     },
     {
       slot: unit.engineer, contentId: 12834, art: 'engineer', post: 'engineer',
-      line: 'engineer', rank: 1, unlockRank: 9, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'engineer', rank: 1, unlockRank: 9, requires: unit.archer, summonLimits: limits.engineer, spawnCooldownTicks: 0,
       name: 'Wedgewright',
       appearance: { kind: 'engineer', height: 30 },
       body: { radius: 7, speed: 1.55, maxHp: 44 }, runFps: 6.2, movement: ground,
@@ -268,7 +288,7 @@ const humans = {
     },
     {
       slot: unit.fast, contentId: 27681, art: 'fast', post: 'fast',
-      line: 'fast', rank: 1, unlockRank: 10, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'fast', rank: 1, unlockRank: 10, requires: unit.archer, summonLimits: limits.fast, spawnCooldownTicks: 0,
       name: 'Reed Lancer',
       appearance: { kind: 'fast', height: 38 },
       combatRole: role.lancer,
@@ -277,7 +297,7 @@ const humans = {
     },
     {
       slot: unit.flier, contentId: 63995, art: 'flier', post: 'flier',
-      line: 'flier', rank: 1, unlockRank: 11, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'flier', rank: 1, unlockRank: 11, requires: unit.archer, summonLimits: limits.flier, spawnCooldownTicks: 0,
       name: 'Kite Skirmisher',
       appearance: { kind: 'flier', height: 23 },
       body: { radius: 7, speed: 2.56, maxHp: 100 }, runFps: 6.8, movement: { kind: 'flight', altitude: 34 },
@@ -288,7 +308,7 @@ const humans = {
     },
     {
       slot: unit.greatsword, contentId: 42086, art: 'guard0', post: 'greatsword',
-      line: 'greatsword', rank: 1, unlockRank: 12, requires: unit.infantryElite, spawnCooldownTicks: 300,
+      line: 'greatsword', rank: 1, unlockRank: 12, requires: unit.infantryElite, summonLimits: limits.greatsword, spawnCooldownTicks: 0,
       name: 'Squire',
       appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight },
       body: { radius: guardRadius, speed: 0.9, armor: 'armored', maxHp: 800 }, runFps: 6, movement: ground,
@@ -296,7 +316,7 @@ const humans = {
     },
     {
       slot: unit.greatswordVeteran, contentId: 10685, art: 'veteranGuard', post: 'greatswordVeteran',
-      line: 'greatsword', rank: 2, unlockRank: 13, requires: unit.greatsword, spawnCooldownTicks: 450,
+      line: 'greatsword', rank: 2, unlockRank: 13, requires: unit.greatsword, summonLimits: limits.greatswordVeteran, spawnCooldownTicks: 0,
       name: 'Knight',
       appearance: { kind: 'knight', tier: 1, height: 56 },
       body: { radius: guardRadius, speed: 2.08, armor: 'armored', maxHp: 1120 }, runFps: 7.2, movement: { kind: 'mounted' },
@@ -304,7 +324,7 @@ const humans = {
     },
     {
       slot: unit.greatswordElite, contentId: 54907, art: 'eliteGuard', post: 'greatswordElite',
-      line: 'greatsword', rank: 3, unlockRank: 14, requires: unit.greatswordVeteran, spawnCooldownTicks: 600,
+      line: 'greatsword', rank: 3, unlockRank: 14, requires: unit.greatswordVeteran, summonLimits: limits.greatswordElite, spawnCooldownTicks: 600,
       name: 'Archangel',
       appearance: { kind: 'archangel', tier: 2, height: 66 },
       body: { radius: guardRadius, speed: 2.32, maxHp: 760 }, runFps: 6, movement: { kind: 'flight', altitude: 46, airStrike: true },
@@ -312,7 +332,7 @@ const humans = {
     },
     {
       slot: unit.legendary, contentId: 23455, art: 'legendary', post: 'legendary',
-      line: 'legendary', rank: 1, unlockRank: 15, requires: unit.greatswordElite, spawnCooldownTicks: 1050,
+      line: 'legendary', rank: 1, unlockRank: 15, requires: unit.greatswordElite, summonLimits: limits.legendary, spawnCooldownTicks: 1050,
       name: 'Bridge Bell',
       appearance: { kind: 'legendary', height: 78 },
       combatRole: role.bell,
@@ -346,7 +366,7 @@ const demons = {
     },
     {
       slot: unit.archer, contentId: 9467, art: 'archer', post: 'archer',
-      line: 'ranged', rank: 1, unlockRank: 3, requires: unit.infantry, spawnCooldownTicks: 0,
+      line: 'ranged', rank: 1, unlockRank: 3, requires: unit.infantry, summonLimits: limits.archer, spawnCooldownTicks: 0,
       name: 'Ashbow',
       appearance: { kind: 'archer', height: 21 },
       combatRole: role.ashbow,
@@ -358,7 +378,7 @@ const demons = {
     },
     {
       slot: unit.infantryVeteran, contentId: 38723, art: 'infantryVeteran', post: 'infantryVeteran',
-      line: 'infantry', rank: 2, unlockRank: 4, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'infantry', rank: 2, unlockRank: 4, requires: unit.archer, summonLimits: limits.infantryVeteran, spawnCooldownTicks: 0,
       name: 'Clinker Mauler',
       appearance: { kind: 'infantry', height: 26 },
       combatRole: role.mauler,
@@ -367,7 +387,7 @@ const demons = {
     },
     {
       slot: unit.archerVeteran, contentId: 48734, art: 'archerVeteran', post: 'archerVeteran',
-      line: 'ranged', rank: 2, unlockRank: 5, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'ranged', rank: 2, unlockRank: 5, requires: unit.archer, summonLimits: limits.archerVeteran, spawnCooldownTicks: 0,
       name: 'Spinecaster',
       appearance: { kind: 'archer', height: 27 },
       combatRole: role.spinecaster,
@@ -379,7 +399,7 @@ const demons = {
     },
     {
       slot: unit.medic, contentId: 17978, art: 'medic', post: 'medic',
-      line: 'medic', rank: 1, unlockRank: 6, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'medic', rank: 1, unlockRank: 6, requires: unit.archer, summonLimits: limits.medic, spawnCooldownTicks: 0,
       name: 'Ember Stitcher',
       appearance: { kind: 'medic', height: 25 },
       body: { radius: 4.5, speed: 2.12, maxHp: 45 }, runFps: 8.4, movement: ground,
@@ -387,7 +407,7 @@ const demons = {
     },
     {
       slot: unit.infantryElite, contentId: 6804, art: 'infantryElite', post: 'infantryElite',
-      line: 'infantry', rank: 3, unlockRank: 7, requires: unit.infantryVeteran, spawnCooldownTicks: 0,
+      line: 'infantry', rank: 3, unlockRank: 7, requires: unit.infantryVeteran, summonLimits: limits.infantryElite, spawnCooldownTicks: 0,
       name: 'Kiln Breaker',
       appearance: { kind: 'infantry', height: 34 },
       combatRole: role.breaker,
@@ -396,7 +416,7 @@ const demons = {
     },
     {
       slot: unit.archerElite, contentId: 59492, art: 'archerElite', post: 'archerElite',
-      line: 'ranged', rank: 3, unlockRank: 8, requires: unit.archerVeteran, spawnCooldownTicks: 0,
+      line: 'ranged', rank: 3, unlockRank: 8, requires: unit.archerVeteran, summonLimits: limits.archerElite, spawnCooldownTicks: 0,
       name: 'Crucible Spitter',
       appearance: { kind: 'archer', height: 34 },
       combatRole: role.spitter,
@@ -408,7 +428,7 @@ const demons = {
     },
     {
       slot: unit.engineer, contentId: 32273, art: 'engineer', post: 'engineer',
-      line: 'engineer', rank: 1, unlockRank: 9, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'engineer', rank: 1, unlockRank: 9, requires: unit.archer, summonLimits: limits.engineer, spawnCooldownTicks: 0,
       name: 'Slag Auger',
       appearance: { kind: 'engineer', height: 29 },
       body: { radius: 6.5, speed: 1.61, maxHp: 40 }, runFps: 6.6, movement: ground,
@@ -416,7 +436,7 @@ const demons = {
     },
     {
       slot: unit.fast, contentId: 40609, art: 'fast', post: 'fast',
-      line: 'fast', rank: 1, unlockRank: 10, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'fast', rank: 1, unlockRank: 10, requires: unit.archer, summonLimits: limits.fast, spawnCooldownTicks: 0,
       name: 'Flint Jackal',
       appearance: { kind: 'fast', height: 24 },
       combatRole: role.jackal,
@@ -425,7 +445,7 @@ const demons = {
     },
     {
       slot: unit.flier, contentId: 40796, art: 'flier', post: 'flier',
-      line: 'flier', rank: 1, unlockRank: 11, requires: unit.archer, spawnCooldownTicks: 0,
+      line: 'flier', rank: 1, unlockRank: 11, requires: unit.archer, summonLimits: limits.flier, spawnCooldownTicks: 0,
       name: 'Hookwing',
       appearance: { kind: 'flier', height: 25 },
       body: { radius: 7, speed: 2.84, maxHp: 121 }, runFps: 7.5, movement: { kind: 'flight', altitude: 38 },
@@ -433,7 +453,7 @@ const demons = {
     },
     {
       slot: unit.greatsword, contentId: 49744, art: 'guard0', post: 'greatsword',
-      line: 'greatsword', rank: 1, unlockRank: 12, requires: unit.infantryElite, spawnCooldownTicks: 300,
+      line: 'greatsword', rank: 1, unlockRank: 12, requires: unit.infantryElite, summonLimits: limits.greatsword, spawnCooldownTicks: 0,
       name: 'Horn Squire',
       appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight },
       body: { radius: guardRadius, speed: 1.04, armor: 'armored', maxHp: 760 }, runFps: 6.4, movement: ground,
@@ -441,7 +461,7 @@ const demons = {
     },
     {
       slot: unit.greatswordVeteran, contentId: 20775, art: 'veteranGuard', post: 'greatswordVeteran',
-      line: 'greatsword', rank: 2, unlockRank: 13, requires: unit.greatsword, spawnCooldownTicks: 450,
+      line: 'greatsword', rank: 2, unlockRank: 13, requires: unit.greatsword, summonLimits: limits.greatswordVeteran, spawnCooldownTicks: 0,
       name: 'Hellguard',
       appearance: { kind: 'hellguard', tier: 1, height: 58 },
       body: { radius: guardRadius, speed: 1.14, armor: 'armored', maxHp: 1080 }, runFps: 6.1, movement: ground,
@@ -449,7 +469,7 @@ const demons = {
     },
     {
       slot: unit.greatswordElite, contentId: 62685, art: 'eliteGuard', post: 'greatswordElite',
-      line: 'greatsword', rank: 3, unlockRank: 14, requires: unit.greatswordVeteran, spawnCooldownTicks: 600,
+      line: 'greatsword', rank: 3, unlockRank: 14, requires: unit.greatswordVeteran, summonLimits: limits.greatswordElite, spawnCooldownTicks: 600,
       name: 'Pit Sovereign',
       appearance: { kind: 'sovereign', tier: 2, height: 48 },
       body: { radius: guardRadius, speed: 1.24, armor: 'armored', maxHp: 1380 }, runFps: 6, movement: ground,
@@ -457,7 +477,7 @@ const demons = {
     },
     {
       slot: unit.legendary, contentId: 10687, art: 'legendary', post: 'legendary',
-      line: 'legendary', rank: 1, unlockRank: 15, requires: unit.greatswordElite, spawnCooldownTicks: 1050,
+      line: 'legendary', rank: 1, unlockRank: 15, requires: unit.greatswordElite, summonLimits: limits.legendary, spawnCooldownTicks: 1050,
       name: 'Gorge Maw',
       appearance: { kind: 'legendary', height: 70 },
       combatRole: role.maw,

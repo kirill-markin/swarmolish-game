@@ -56,6 +56,8 @@ export function openUpgrade(primary: Race, purchased: Rewards, { reward, rank, l
     const army = armyFor(plans[primary], purchased)
     const troop = { race, id, side: 'player', stats: trainUnit(base, army.upgrades) } as const
     art.append(unitFigure(race, id))
+    rows.push(['World limit by rank', base.summonLimits?.join(' → ') ?? 'Unlimited'])
+    if (base.summonLimits && rank) rows.push(['Current limit', String(base.summonLimits[rank - 1])])
     rows.push(...unitRows(troop), ...contextualDamageRows(troop, { army }))
     renderCard(entry, { name: base.name, category: `${races[race].name} · ${status}`, description: unitJob(race, id), rows })
   } else {

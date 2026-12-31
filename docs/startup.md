@@ -38,6 +38,8 @@ To recalibrate, measure a fresh Demon opening and repeat with the simulation wor
 
 The startup code includes both factions’ unit rules, combat powers and shared terrain generation. Keep the ground painter, impact synthesis, map, defenses, upgrades and full unit sheets including residents out of the measured opening. The initial scenery sheet contains only clearing art and effects. Each starter uses one shared palette for its poses, contact shadows and portrait. Full and close sheets retain their own colors. Load the [full sprite URLs](../src/rendering/full-sheets.ts) with the first non-starter request, normally during portrait warm-up. Fetch [inspection sprites](rendering.md#close-zoom) only as the camera approaches close zoom.
 
+Load the pan, zoom and upgrade demonstrations with the map. Prepare the wizard defeat sequence with its art when the wizard becomes vulnerable.
+
 The hotbar has the starting troop’s tooltip from the first frame. Battles with unlocked recruits load their [role descriptions](../src/content/unit-jobs.ts) alongside the art, including capital replays and restored checkpoints. The **Army & Skills** dialog opens and pauses the battle immediately. Its [troop and skill list](../src/input/army-picker.ts) loads during warm-up or on demand.
 
 ## Measuring

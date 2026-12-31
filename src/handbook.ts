@@ -100,9 +100,11 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
     rows.unshift(['Current HP', number(live.hp)])
     if (stats.movement.kind === 'flight') rows.push(['Position', live.airborne ? 'Airborne' : 'On the ground'])
   }
+  const limit = base.summonLimits?.[(army.unitRanks[tool] ?? 1) - 1]
+  rows.push(['Deployed worldwide', limit ? `${snapshot.deployed?.[tool] ?? 0}/${limit}` : 'Unlimited'])
   if (base.spawnCooldownTicks) {
     const remaining = secondsLeft((snapshot.spawnReadyAt?.[tool] ?? 0) - (snapshot.summonTick ?? snapshot.tick))
-    rows.push(['Summon status', remaining ? `${remaining} s to ready` : 'Ready'])
+    rows.push(['Cooldown remaining', remaining ? `${remaining} s to ready` : 'Ready'])
   }
 
   const relevant: Ability[] = ['reserves']

@@ -1,4 +1,4 @@
-import { actionFrame, armyRaces, armySlot, unitCatalogs, type Power, type PowerList, type UnitCatalog, type UnitDefinition, type UnitSlot } from './content/units.ts'
+import { actionFrame, armyRaces, armySlot, armyUnit, unitCatalogs, type Power, type PowerList, type UnitCatalog, type UnitDefinition, type UnitSlot } from './content/units.ts'
 import type { Race } from './content/races.ts'
 import type { Location } from './generation/campaign.ts'
 
@@ -70,12 +70,12 @@ export const plans = {
 } satisfies Record<Race, ArmyPlan>
 
 export function armyFor(plan: ArmyPlan, rewards: Rewards) {
-  const recruits = new Set<UnitSlot>()
+  const unitRanks: Partial<Record<UnitSlot, number>> = { [plan.catalog.opening.starter]: 1 }
   const learned = new Set<Ability>()
   const spells = new Set<Spell>()
   const upgrades = { ...baseRanks }
   for (const reward of rewards) {
-    if (reward.kind === 'unit') recruits.add(reward.troop)
+    if (reward.kind === 'unit') unitRanks[reward.troop] = (unitRanks[reward.troop] ?? 0) + 1
     else if (reward.kind === 'ability') learned.add(reward.id)
     else if (reward.kind === 'spell') spells.add(reward.id)
     else upgrades[reward.id]++
@@ -84,10 +84,10 @@ export function armyFor(plan: ArmyPlan, rewards: Rewards) {
     const catalog = race === plan.race ? plan.catalog : unitCatalogs[race]
     return catalog.order.flatMap(({ slot }) => {
       const id = armySlot(plan.race, race, slot)
-      return id === plan.catalog.opening.starter || recruits.has(id) ? [id] : []
+      return unitRanks[id] ? [id] : []
     })
   })
-  return { playerRace: plan.race, roster, abilities: learned, upgrades, spells }
+  return { playerRace: plan.race, roster, unitRanks, abilities: learned, upgrades, spells }
 }
 
 export function openingRecruited(plan: ArmyPlan, roster: Roster): boolean {
@@ -109,13 +109,18 @@ export function upgradeTrees(plan: ArmyPlan, rewards: Rewards, points: number) {
   const army = armyFor(plan, rewards)
   function visit({ reward, children }: Node, unlocked: boolean): TreeNode {
     const rank = reward.kind === 'training' ? army.upgrades[reward.id]
-      : reward.kind === 'unit' ? Number(army.roster.includes(reward.troop))
+      : reward.kind === 'unit' ? army.unitRanks[reward.troop] ?? 0
       : reward.kind === 'ability' ? Number(army.abilities.has(reward.id))
       : Number(army.spells.has(reward.id))
-    const limit = reward.kind === 'training' ? maxRank : 1
+    let limit = reward.kind === 'training' ? maxRank : 1
+    if (reward.kind === 'unit') {
+      const { race, slot } = armyUnit(plan.race, reward.troop)
+      const catalog = race === plan.race ? plan.catalog : unitCatalogs[race]
+      limit = catalog.bySlot.get(slot)!.summonLimits?.length ?? 1
+    }
     return {
       reward, rank, limit,
-      available: points >= upgradeCost && unlocked && rank < limit,
+      available: points >= upgradeCost && (unlocked || rank > 0) && rank < limit,
       children: children.map(child => visit(child, rank > 0)),
     }
   }

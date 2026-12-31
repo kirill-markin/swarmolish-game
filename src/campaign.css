@@ -682,3 +682,69 @@ body:has(:is(#wizard-fall, #defeat)[open]) :is(#wizard-range, #wizard-target) { 
   background: radial-gradient(circle 11px at 50% 16px, #ffe36f99, transparent);
 }
 .drawing #wizard:enabled svg { top: -46px; }
+
+[data-demo=upgrade] #demo { width: 2em; }
+[data-demo=upgrade] #buy-demo { display: block; width: 1.3em; }
+[data-demo=upgrade] #demo img {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  top: .5em;
+  left: .85em;
+}
+[data-demo=switch] #recruits { display: flex; gap: .15em; }
+#recruits canvas, #move-keys span, #zoom-key {
+  background: #211b2b;
+  border: 2px solid #805955;
+  border-radius: 3px;
+  box-shadow: 0 2px #181725;
+}
+#recruits canvas:first-child { border-color: #ffcd55; }
+[data-demo=zoom] #zoom-progress { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-demo=upgrade] #demo img { animation: tap 1.8s infinite; }
+  #buy-demo { animation: stamp 1.8s .45s infinite; }
+  #recruits canvas { animation: select-unit 2s infinite; }
+  #recruits canvas + canvas { animation-delay: -1s; }
+}
+@keyframes tap { 0%, 80%, 100% { translate: .4em .2em; } 30%, 43% { translate: -.2em -.16em; } }
+@keyframes select-unit {
+  0%, 46%, 100% { border-color: #ffcd55; background: #704333; }
+  50%, 96% { border-color: #805955; background: #211b2b; }
+}
+:is([data-demo=zoom], [data-demo=closer]) #zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: .3em;
+}
+#zoom-controls svg { width: 1.65em; }
+[data-demo=closer] #wheel-arrow { transform-origin: center; scale: 1 -1; }
+#zoom-key {
+  display: grid;
+  place-items: center;
+  width: 1.35em;
+  height: .95em;
+  color: #ffda75;
+}
+#zoom-key::before { content: '−'; }
+[data-demo=closer] #zoom-key::before { content: '+'; }
+[data-demo=pan] #move-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1.15em);
+  font-size: .68em;
+  gap: 2px;
+  text-align: center;
+}
+#move-keys span:first-child { grid-column: 2; }
+#move-keys span:nth-child(2) { grid-column: 1; }
+@media (pointer: coarse) {
+  [data-demo] #demo :is(#move-keys, #zoom-controls) { display: none; }
+  :is([data-demo=pan], [data-demo=zoom], [data-demo=closer]) #fingers {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .32em;
+    width: 3.5em;
+    height: 1em;
+  }
+}

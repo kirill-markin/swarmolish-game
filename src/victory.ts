@@ -1,5 +1,5 @@
 import { races, type Race } from './content/races.ts'
-import { armyUnit } from './content/units.ts'
+import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem, handbookEmblem } from './emblems.ts'
 import { infoButton } from './input/info-button.ts'
@@ -58,7 +58,11 @@ close.onclick = () => training.close()
 function describe(race: Race, { reward, rank, limit }: TreeNode) {
   if (reward.kind === 'unit') {
     const unit = armyUnit(race, reward.troop)
-    return recruitDescription(unit.race, unit.slot, unitJob(unit.race, unit.slot))
+    const details = recruitDescription(unit.race, unit.slot, unitJob(unit.race, unit.slot))
+    const limits = unitFor(unit.race, unit.slot).summonLimits
+    if (!limits) return { ...details, effect: 'Unlimited. ' + details.effect }
+    const change = rank && rank < limit ? limits[rank - 1] + ' → ' + limits[rank] : limits[Math.max(0, rank - 1)]
+    return { ...details, effect: `World limit ${change} · ${details.effect}` }
   }
   if (reward.kind === 'ability') return abilityLabels[reward.id]
   if (reward.kind === 'spell') {
@@ -188,10 +192,12 @@ export function showTree(
     const owned = rank - Number(selected)
     const current = { ...node, rank: owned }
     const { name, effect } = describe(race, current)
-    const locked = parents.length > 0 && !parents.some(parent => parent.rank) && owned < limit
+    const locked = !owned && parents.length > 0 && !parents.some(parent => parent.rank)
     const cost = `${upgradeCost} ${upgradeCost === 1 ? 'point' : 'points'}`
     const starter = reward.kind === 'unit' && reward.troop === campaignPlans[race].catalog.opening.starter
+    const increasing = reward.kind === 'unit' && owned > 0 && owned < limit
     const status = starter ? 'Starter' : selected ? 'Selected · ' + cost
+      : increasing ? 'Raise limit · ' + cost
       : locked ? 'Requires ' + parents.map(parent => describe(race, parent).name).join(' or ')
       : owned === limit ? 'Learned' : available ? cost : 'Needs ' + cost
     const state = selected ? 'selected' : available ? 'available' : owned ? 'learned' : 'locked'
@@ -207,6 +213,10 @@ export function showTree(
     if (selected || available) button.ariaPressed = String(selected)
     addIcon(button, reward)
     if (ultimate) group.classList.add('ultimate')
+    if (reward.kind === 'unit' && owned && !selected) {
+      const limits = armyUnitFor(race, reward.troop).summonLimits
+      if (limits) button.insertAdjacentHTML('beforeend', `<strong class="unit-limit">${limits[rank - 1]}</strong>`)
+    }
     if (limit > 1) {
       button.insertAdjacentHTML('beforeend', `<div class="ranks">${'<b></b>'.repeat(owned)}${selected ? '<i class="pending"></i>' : ''}${'<i></i>'.repeat(limit - rank)}</div>`)
     }
@@ -269,8 +279,8 @@ export function showTree(
     drawSelection(inspectors)
     const available = [...pathsByKey.values()].filter(({ node }) => node.available)
     const ranged = campaignPlans[race].catalog.opening.ranged
-    const recruit = available.find(({ node }) => node.reward.kind === 'unit' && node.reward.troop === ranged)
-      ?? available.find(({ node }) => node.reward.kind === 'unit')
+    const recruit = available.find(({ node }) => !node.rank && node.reward.kind === 'unit' && node.reward.troop === ranged)
+      ?? available.find(({ node }) => !node.rank && node.reward.kind === 'unit')
     buy.disabled = cost === 0
     const teaching = training.classList.contains('teaching')
     buy.toggleAttribute('data-guide', teaching && !buy.disabled)

@@ -40,3 +40,33 @@ export function bindFall(dialog: HTMLDialogElement) {
     return true
   }
 }
+
+let fallArt: ImageBitmap | undefined
+
+export async function prepareFall(load: (name: 'wizard-fall') => Promise<ImageBitmap>) {
+  fallArt ??= await load('wizard-fall')
+}
+
+export function playFall(dialog: HTMLDialogElement, heading: number, visible: () => boolean,
+  focus: (progress: number) => number | undefined, draw: (facing?: number) => void, done: () => void) {
+  const { initialFacing, columns } = wizardFrame
+  const turn = (heading - initialFacing + 1.5 * columns) % columns - columns / 2
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  const paint = bindFall(dialog)
+  let elapsed = 0, last = 0
+  function render(time: number) {
+    const active = visible() && !document.hidden && document.hasFocus()
+    if (active && last) elapsed += Math.min(80, time - last)
+    last = active ? time : 0
+    const stage = defeatScene(elapsed, reducedMotion.matches)
+    if (stage.done) {
+      dialog.close()
+      return done()
+    }
+    const zoom = focus(stage.focus) ?? Math.min(4, innerWidth / 160, innerHeight / 150)
+    const falling = paint(stage, zoom, fallArt)
+    if (stage.shade < 1) draw(falling ? undefined : (initialFacing + Math.round(turn * (1 - stage.focus)) + columns) % columns)
+    requestAnimationFrame(render)
+  }
+  requestAnimationFrame(render)
+}

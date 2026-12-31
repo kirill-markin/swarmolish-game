@@ -13,7 +13,7 @@ import { metropolisCapacity, metropolisSize } from './generation/settlement-size
 import { sanctumRadius } from './generation/settlement-squares.ts'
 import { cellAt, obstruction, tile, type Street, type Terrain } from './terrain.ts'
 import {
-  radius, producerAt, producerDoor, producerSite, siteFootprint, siteSpec,
+  maxPatrolPoints, radius, producerAt, producerDoor, producerSite, siteFootprint, siteSpec,
   type DefenderTuning, type GuardHome, type Level, type Point,
 } from './world.ts'
 
@@ -376,8 +376,9 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined, walls: 
   const training = reserveFor === undefined ? 0 : integer(ticks, 1, Number.MAX_SAFE_INTEGER, 'recruit training time')
   let patrol: GuardHome['patrol']
   if (route !== null) {
-    const [ax, ay, bx, by] = tuple(route, 4, 'patrol')
-    patrol = [point(ax, ay, level, 0, 'patrol point'), point(bx, by, level, 0, 'patrol point')]
+    const [first, second, ...rest] = readPoints(route, level, maxPatrolPoints, 0, 'patrol')
+    if (!second) invalid('patrol')
+    patrol = [first, second, ...rest]
   }
 
   function footprintIssue(size: number): string | undefined {

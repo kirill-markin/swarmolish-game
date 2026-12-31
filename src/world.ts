@@ -45,11 +45,12 @@ type LevelFort = Fort & Readonly<{
   materials?: Readonly<Partial<Record<Fortification, RecordedMaterial>>>
 }>
 export type DefenderTuning = Readonly<{ maxHp: number, damage: number, areaRadius: number | null }>
+export const maxPatrolPoints = 16
 export type GuardHome = Readonly<Point & {
   creature: SettlementUnit
   tuning?: DefenderTuning
   reserveFor?: number // Index into towers, then buildings (Hell Portals).
-  patrol?: readonly [Point, Point]
+  patrol?: readonly [Point, Point, ...Point[]]
 }>
 export type Level = Readonly<{
   seed: number

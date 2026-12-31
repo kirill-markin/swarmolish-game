@@ -1002,7 +1002,7 @@ function assertClosedRing(ring) {
   }
 }
 
-test('expanded Metropolises save a clear ceremonial square and a patrol for each faction’s colossus', () => {
+test('expanded Metropolises save varied street patrols and a clear ceremonial square for each faction’s colossus', () => {
   const region = materializeWorld(planWorld(42, 6))
   const cities = region.sites.filter(site => site.kind === 'Metropolis')
   assert.deepEqual(new Set(cities.map(site => site.race)), new Set(['humans', 'demons']))
@@ -1024,6 +1024,10 @@ test('expanded Metropolises save a clear ceremonial square and a patrol for each
     for (const [i, p] of [...buildings, ...towers].entries()) {
       assert.ok(distanceToSegmentSquared(p, a, b) >= (radius + siteSpec(level, i).radius) ** 2)
     }
+    const routes = guards.filter(g => g.patrol && g.creature.id !== unit.legendary).map(g => g.patrol)
+    assert.ok(routes.some(route => route.length === 2))
+    assert.ok(routes.some(route => route.some(p => Math.hypot(p.x - route[0].x, p.y - route[0].y) > 120)))
+    assert.ok(routes.some(route => route.length > 2 && new Set(route.map(p => [p.x, p.y].join())).size === route.length))
     const guardian = guards.find(g => g.creature.id === unit.legendary)
     assert.deepEqual(guardian.patrol, [a, b])
     assert.equal(guardian.x, (a.x + b.x) / 2)
@@ -1500,6 +1504,11 @@ for (const version of [21, 22]) {
   })
 }
 
+function patrolLegs(home) {
+  const { patrol } = home
+  return [[home, patrol[0]], ...patrol.map((p, i) => [p, patrol[(i + 1) % patrol.length]])]
+}
+
 test('generated districts leave dry objectives, clear gates and recruit exits, and early damage counters', () => {
   const starters = ['humans', 'demons'].map(race => unitFor(race, unit.worker))
   const footprint = Math.max(...starters.map(({ body }) => body.radius))
@@ -1563,12 +1572,12 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
         }
         if (patrol) {
           assert.equal(reserveFor, undefined, label)
-          const [near, far] = patrol
-          for (const [a, b] of [[home, near], [near, far]]) {
-            assert.ok(Math.hypot(b.x - x, b.y - y) <= creature.behavior.leash, label)
-            assert.ok(level.terrain.streets.some(s => distanceToSegmentSquared(a, s.a, s.b) < 1e-8
-              && distanceToSegmentSquared(b, s.a, s.b) < 1e-8
-              && [s.a, s.b].some(p => p.x === near.x && p.y === near.y)), label)
+          for (const [a, b] of patrolLegs(home)) {
+            if (patrol.length === 2) assert.ok(Math.hypot(b.x - x, b.y - y) <= creature.behavior.leash, label)
+            assert.ok(level.terrain.streets.some(s => {
+              const width = squareKind(s) ? s.radius - size : 0
+              return [a, b].every(p => distanceToSegmentSquared(p, s.a, s.b) <= width ** 2 + 1e-8)
+            }), label)
             assert.ok(!crossesCityWall(sections, a, b, size), label)
             assert.ok(!moat || !crossesWater(moat, a.x, a.y, b.x, b.y, size), label)
           }
@@ -1581,8 +1590,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
             const gap = size + g.creature.body.radius
             assert.ok(distanceToSegmentSquared(g, door, home) >= gap ** 2, label)
             if (g.patrol) {
-              assert.ok(distanceToSegmentSquared(door, g, g.patrol[0]) >= gap ** 2, label)
-              assert.ok(distanceToSegmentSquared(door, ...g.patrol) >= gap ** 2, label)
+              for (const [a, b] of patrolLegs(g)) assert.ok(distanceToSegmentSquared(door, a, b) >= gap ** 2, label)
             }
           }
           assert.equal(obstruction(level, door.x, door.y, size), undefined, label)
@@ -1991,20 +1999,17 @@ test('mixed garrisons hold both gate flanks and patrol the same streets through 
         assert.ok(battle.spawn(approach))
         battle.erase(approach)
       }
-      const visited = new Set()
-      for (let tick = 0; tick < 110; tick++) {
+      const routes = patrols.map(i => ({ i, legs: patrolLegs(guards[i]), stops: [...guards[i].patrol] }))
+      for (let tick = 0; tick < 500 && routes.some(r => r.stops.length); tick++) {
         battle.advance()
         frame = battle.snapshot(frame.data.buffer)
-        for (const i of patrols) {
-          const g = frame.guards[i], home = guards[i]
-          assert.ok(distance(g, home) <= home.creature.behavior.leash)
-          const [a, b] = home.patrol
-          assert.ok(Math.min(distanceToSegmentSquared(g, home, a), distanceToSegmentSquared(g, a, b)) < .01)
-          if (distance(g, a) < .01) visited.add(a)
-          if (distance(g, b) < .01) visited.add(b)
+        for (const { i, legs, stops } of routes) {
+          const g = frame.guards[i]
+          assert.ok(legs.some(([a, b]) => distanceToSegmentSquared(g, a, b) < .01))
+          if (stops.length && distance(g, stops[0]) < .01) stops.shift()
         }
       }
-      assert.equal(visited.size, 2 * patrols.length)
+      for (const route of routes) assert.equal(route.stops.length, 0)
       assert.equal(frame.keepGate.open, !alarm)
       assert.ok(cityWall.gates.every(i => frame.cityWall.open[i] === !alarm))
       for (const home of sentries) assert.equal(distance(frame.guards[guards.indexOf(home)], home), 0)

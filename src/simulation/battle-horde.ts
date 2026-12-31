@@ -1515,6 +1515,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   function advanceMilitary(): void {
     resolveCombat()
+    routes?.finishTick()
     dismissDistant()
   }
 

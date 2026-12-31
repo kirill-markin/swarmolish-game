@@ -70,7 +70,11 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return (localRoutes()?.mixedApproach ?? sites.reachableApproach)(x, y, goal, size, action)
   }
 
-  return { clearSites, clear: sites.clear, approach, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate }
+  function finishTick() {
+    siege?.finishTick()
+  }
+
+  return { clearSites, clear: sites.clear, approach, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate, finishTick }
 }
 
 function createSiege(
@@ -266,26 +270,35 @@ function createSiege(
     next: Int32Array, edges: Int8Array, size: number, start: number, end: number, goal: Point, action: ActionRoute | undefined,
     clear: Routing['clearPath'], labels?: Int32Array,
   ): number {
-    for (let head = start; head < end; head++) {
-      const i = queue[head]
-      const point = points[i]
-      for (let direction = 0; direction < directions.length; direction++) {
-        const step = directions[direction]
-        const j = i + step
-        if (next[j] !== -1 || Math.abs(points[j].x - point.x) > cell) continue
-        const row = Math.round(step / width) * width
-        if (next[i + row] === -2 || next[j - row] === -2) continue
-        const index = i * directions.length + direction
-        if (!edges[index]) {
-          // Validate the direction a unit moves when it follows the reverse flood.
-          const { x, y } = points[j]
-          edges[index] = clear(x, y, point, size) && clearTerrain(x, y, point, size) ? 1 : -1
-        }
-        if (edges[index] < 0 || (action && !actionStep(points[j], point, goal, action))) continue
-        if (labels) labels[j] = labels[i]
-        next[j] = i
-        queue[end++] = j
+    function visit(i: number, j: number, direction: number) {
+      if (direction >= 4) {
+        const row = direction < 6 ? width : -width
+        if (next[i + row] === -2 || next[j - row] === -2) return
       }
+      const point = points[i]
+      const index = i * directions.length + direction
+      if (!edges[index]) {
+        // Validate the direction a unit moves when it follows the reverse flood.
+        const { x, y } = points[j]
+        edges[index] = clear(x, y, point, size) && clearTerrain(x, y, point, size) ? 1 : -1
+      }
+      if (edges[index] < 0 || (action && !actionStep(points[j], point, goal, action))) return
+      if (labels) labels[j] = labels[i]
+      next[j] = i
+      queue[end++] = j
+    }
+
+    // Match the directions array so equal-length paths keep the same tie-break order.
+    for (let head = start; head < end; head++) {
+      const i = queue[head], col = i % width
+      if (next[i + 1] === -1 && col < width - 1) visit(i, i + 1, 0)
+      if (next[i - 1] === -1 && col > 0) visit(i, i - 1, 1)
+      if (next[i + width] === -1) visit(i, i + width, 2)
+      if (next[i - width] === -1) visit(i, i - width, 3)
+      if (next[i + width + 1] === -1 && col < width - 1) visit(i, i + width + 1, 4)
+      if (next[i + width - 1] === -1 && col > 0) visit(i, i + width - 1, 5)
+      if (next[i - width + 1] === -1 && col < width - 1) visit(i, i - width + 1, 6)
+      if (next[i - width - 1] === -1 && col > 0) visit(i, i - width - 1, 7)
     }
     return end
   }
@@ -609,10 +622,18 @@ function createSiege(
     }
   }
 
+  let demolitions = 0
   function demolish(site: Point, radius: number) {
     refresh(lanes, site, radius)
-    assaults.clear()
+    // A fallen building only opens paths. After the first collapse, troops can
+    // follow the existing wall approach until this tick ends.
+    if (++demolitions === 1) assaults.clear()
     passages.clear()
+  }
+
+  function finishTick() {
+    if (demolitions > 1) assaults.clear()
+    demolitions = 0
   }
 
   function invalidate(section?: Point) {
@@ -628,5 +649,5 @@ function createSiege(
     exterior.invalidate(section, 32)
   }
 
-  return { sectionAhead, wallApproach, approach, mixedApproach, demolish, invalidate }
+  return { sectionAhead, wallApproach, approach, mixedApproach, demolish, invalidate, finishTick }
 }

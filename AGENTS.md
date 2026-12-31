@@ -10,7 +10,9 @@ Build a browser strategy game where the player draws hordes of friendly minions 
 
 **Before editing artwork, sprite inputs or deployment, read [Artwork and deployment](docs/art-deployment.md).** Restore originals from private R2. Generate and publish locally, then commit the updated release lock with the code. Verify `npm run build:hosted` before pushing. Keep heavy media and credentials out of Git.
 
-Use the [2:1 camera](docs/visual-style.md#one-camera-and-one-pixel-grid) for all world art, generation and rendering. Include its geometry in art prompts and check new assets in the game at both detail levels.
+**Before generating, drawing or editing any graphics, read [Visual style](docs/visual-style.md).** Use the [same isometric camera and pixel grid](docs/visual-style.md#one-camera-and-one-pixel-grid) for all world art and rendering. Include the full camera brief in every world art prompt (30° elevation, 2:1 ground diamond, ±26.565° on screen).
+
+**Verify the projection after generation and again after resizing, processing and atlas packing.** Measure grid-aligned edges on the finished sprites, checking foundations, horizontal eaves and ridges independently. Compare each asset with its surroundings in game at 1× and 4×. Fix mismatches and recheck before publishing.
 
 ## Gameplay and engineering
 

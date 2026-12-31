@@ -380,10 +380,9 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   refresh()
 }, () => stop(), tool => openHandbook(isSpell(tool) ? { kind: 'spell', spell: tool } : { kind: 'tool', tool }), spell => {
   syncBattlePause()
-  if (battleBlocked()) return
+  if (battleBlocked()) return false
   wand.cast(wizard, performance.now())
   if (spell === 'recallAll') {
-    stop()
     field?.cancel()
     if (queuedStroke) {
       // Keep terrain preparation running, but discard samples drawn before the recall.
@@ -391,13 +390,19 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
       if (selected !== undefined) simulation.send({ type: 'select', tool: selected })
     }
     map?.strays.recallAll()
-    return send({ type: 'recallAll' })
+    send({ type: 'recallAll' })
+    restartHeldStroke()
+    return true
   }
   const { w, h, cx, cy } = screenView
   const nearest = { x: Math.max(site.x - cx, Math.min(site.x - cx + w, wizard.x)),
     y: Math.max(site.y - cy / projection, Math.min(site.y + (h - cy) / projection, wizard.y)) }
-  if (!inWizardRange(wizard, nearest)) return notices.add(rangeError)
+  if (!inWizardRange(wizard, nearest)) {
+    notices.add(rangeError)
+    return false
+  }
   send({ type: 'cast', spell })
+  return true
 }, () => completeLesson('switch'))
 
 let level: Level
@@ -756,7 +761,7 @@ function brushCommand(cmd: BrushCommand) {
   }
 }
 
-const { stop, setTool, refresh, moved, hoveredDefense } = bindBrush(canvas,
+const { stop, restartHeldStroke, setTool, refresh, moved, hoveredDefense } = bindBrush(canvas,
   () => battleBlocked() || !current,
   () => screenView, preview, footprint, brushCommand, () => { lineDrawn = true })
 canvas.addEventListener('wheel', event => {

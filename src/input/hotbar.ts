@@ -15,7 +15,7 @@ export const armyPicker = lazy('Army & Skills', () => import('./army-picker.ts')
 
 export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   select: (tool: Tool | undefined) => void, stop: () => void, inspect: (action: Action) => void,
-  cast: (spell: Cast) => void, onSwitch: () => void) {
+  cast: (spell: Cast) => boolean, onSwitch: () => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const strip = bar.querySelector<HTMLElement>('#brush-slots')!
   const summary = bar.querySelector<HTMLElement>('#brush-selection')!
@@ -40,6 +40,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   let recruitJob: typeof unitJob
   let spells: typeof import('./spells.ts') | undefined
   let frame: GameSnapshot | undefined
+  let recallTimer: number | undefined
 
   const buttons = [...strip.querySelectorAll<HTMLButtonElement>('button[data-slot]')]
   const drag = bindDrag(picker, buttons, icon, (action, to) => {
@@ -115,7 +116,11 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     if (action !== undefined && isCast(action)) {
       if (readiness(action)?.seconds) return
       picker.close()
-      cast(action)
+      if (cast(action) && action === 'recallAll' && slots.includes(action)) {
+        clearTimeout(recallTimer)
+        strip.classList.add('recalling')
+        recallTimer = window.setTimeout(() => strip.classList.remove('recalling'), 220)
+      }
       return
     }
     recruit = undefined
@@ -192,6 +197,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   }
 
   function applySelection() {
+    strip.classList.remove('recalling')
     const tool = activeTool()
     if (tool !== undefined && tool !== 'eraser') lastUnit = tool
     updateLocks()

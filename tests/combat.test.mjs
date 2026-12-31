@@ -1418,7 +1418,7 @@ test('the wizard limits strokes and dissolves departing troops even when their d
   assert.equal((await next()).count, 0)
 })
 
-test('Recall All clears held strokes and sleeping armies without losses or brush credit', { timeout: 5000 }, async t => {
+test('Recall All clears sleeping armies and lets the held brush restart at the cursor without losses or brush credit', { timeout: 5000 }, async t => {
   const { send, next, recycle, visit, attack, sites } = await handoffWorker(t, [500, 500])
   visit([1, 2])
   recycle(await next())
@@ -1426,8 +1426,11 @@ test('Recall All clears held strokes and sleeping armies without losses or brush
   recycle(await next())
   visit([2])
   recycle(await next())
-  send({ type: 'down', x: sites[1].x + 55, y: 0 })
-  recycle(await next())
+  const cursor = { x: sites[1].x + 55, y: 0 }
+  send({ type: 'down', ...cursor })
+  const original = await next()
+  const id = original.troopIds[0], slot = original.data[5]
+  recycle(original)
   send({ type: 'recallAll' })
   const recalled = await next()
   assert.equal(recalled.count + recalled.erasedByBrush + recalled.casualties, 0)
@@ -1438,6 +1441,18 @@ test('Recall All clears held strokes and sleeping armies without losses or brush
   const released = await next()
   assert.equal(released.count, 0)
   recycle(released)
+  send({ type: 'down', ...cursor })
+  const resumed = await next()
+  assert.equal(resumed.count, 1)
+  assert.deepEqual([resumed.data[0], resumed.data[1], resumed.data[5]], [55, 0, slot])
+  recycle(resumed)
+  send({ type: 'move', x: cursor.x + troopSpacing, y: 0 })
+  send({ type: 'up', x: cursor.x + 2 * troopSpacing, y: 0 })
+  send({ type: 'tick' })
+  const drawn = await next()
+  assert.equal(drawn.count, 3)
+  assert.ok(!drawn.troopIds.includes(id))
+  recycle(drawn)
   visit([1])
   const awakened = await next()
   assert.equal(awakened.count + awakened.erasedByBrush + awakened.casualties + awakened.erasures.length, 0)

@@ -632,12 +632,20 @@ test('large districts cluster around connected citadels and smaller settlements 
     const cities = sites.filter(s => s.kind === 'Metropolis')
     assert.ok(cities.length >= 3 && cities.length <= 5)
     assert.equal(new Set(cities.map(s => s.race)).size, 2)
+    const aspects = []
     for (const city of cities) {
+      const { cityWall } = settlementPlan(candidate, city)
+      const perimeter = citySections(cityWall).filter(w => w.zones & outside)
+      assertClosedRing(perimeter)
+      const axes = perimeter.map(p => fortPoint(cityWall.center, p.x, p.y, cityGeometry))
+      const [width, height] = ['x', 'y'].map(k => Math.max(...axes.map(p => p[k])) - Math.min(...axes.map(p => p[k])))
+      aspects.push(Math.max(width, height) / Math.min(width, height))
       const approaches = roads.flatMap(({ a, b }) => a === city ? [b] : b === city ? [a] : [])
       const forts = approaches.filter(s => s.kind === 'Outpost')
       assert.ok(forts.length >= 2 && forts.length <= 4)
       assert.ok(forts.every(s => s.race === city.race && s.id !== city.id && settlementPlan(candidate, s).cityWall))
     }
+    assert.ok(Math.max(...aspects) > 1.4 && Math.min(...aspects) < 1.2)
     const centers = sites.filter(s => s.kind === 'Citadel')
     assert.ok(centers.length >= 8 && centers.length <= 12)
     assert.deepEqual(sites.slice(0, 2).map(s => s.kind), ['Farmstead', 'Village'])

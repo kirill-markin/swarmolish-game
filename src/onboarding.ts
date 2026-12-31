@@ -2,19 +2,21 @@ import type { Point } from './world.ts'
 import type { CampaignProgress } from './campaign-codec.ts'
 import { openingMilestones, type Rewards } from './progression.ts'
 
-export const lessons = ['draw', 'erase', 'capture', 'upgrade', 'switch', 'pan', 'zoom', 'home'] as const
+export const lessons = ['draw', 'erase', 'capture', 'upgrade', 'switch', 'pan', 'zoom', 'home', 'wizard'] as const
 export type Lesson = typeof lessons[number]
 export type Onboardings = Readonly<Record<Lesson, boolean>>
 export const skippedOnboardings: Onboardings = {
-  draw: false, erase: false, capture: false, upgrade: false, switch: false, pan: false, zoom: false, home: false,
+  draw: false, erase: false, capture: false, upgrade: false, switch: false, pan: false, zoom: false, home: false, wizard: false,
 }
 
 export function restoreOnboardings(progress: CampaignProgress): Onboardings {
+  const home = progress.onboardings?.home ?? progress.onboardings?.zoom ?? true
   return {
     erase: true,
     capture: !progress.owned.length,
     zoom: true,
-    home: progress.onboardings?.zoom ?? true,
+    home,
+    wizard: home,
     pan: true,
     upgrade: progress.openingMilestone === openingMilestones.factionChoice,
     switch: true,
@@ -28,11 +30,10 @@ export function saveOnboardings({ draw, ...onboardings }: Onboardings) {
 }
 
 export function onboardingControls(pending: Onboardings, captures: number, points: number, rewards: Rewards, eraserReady: boolean) {
-  const moveWizard = !pending.zoom
   const attack = !captures || !pending.upgrade || !points
   const opening = !captures && pending.capture
   if (attack && !pending.draw && pending.erase && eraserReady) {
-    return { step: 'erase' as const, moveWizard, confined: opening, zoomLimited: opening, zoom: opening, pan: opening, upgrade: false, switch: false, attack: true }
+    return { step: 'erase' as const, moveWizard: !pending.wizard, confined: opening, zoomLimited: opening, zoom: opening, pan: opening, upgrade: false, switch: false, attack: true }
   }
   // A replayed capture needs troops. Finish the purchase first if attacks are locked.
   const step = lessons.find(key => key !== 'erase' && pending[key] && (key !== 'capture' || attack))
@@ -42,7 +43,7 @@ export function onboardingControls(pending: Onboardings, captures: number, point
   const confined = opening || captures === 1 && preparingArmy && (pending.pan || pending.zoom)
   const camera = confined || step !== 'draw'
   return {
-    step, confined, moveWizard,
+    step, confined, moveWizard: available('wizard'),
     zoomLimited: confined || step === 'pan' && pending.zoom,
     zoom: camera || available('zoom'),
     pan: camera || available('pan'),

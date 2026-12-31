@@ -1,6 +1,8 @@
 import { ground, type Ground } from '../content/ground.ts'
 import { tile, walkable } from '../terrain.ts'
+import { wizardTargetRadius } from '../wizard.ts'
 import type { Point } from '../world.ts'
+import { identity } from './campaign-base.ts'
 import { minQueue, worldStep } from './world-grid.ts'
 import type { GeneratedWorld } from './world-network.ts'
 import { wizardGround, type RecordedDistrict } from './world-settlements.ts'
@@ -25,11 +27,48 @@ function shortcut(a: Point, b: Point, terrain: ReturnType<typeof wizardGround>) 
   return true
 }
 
+function blockedTargetTiles(terrain: ReturnType<typeof wizardGround>, x: number, y: number) {
+  const radius = wizardTargetRadius
+  let blocked = 0
+  for (let dx = -radius; dx <= radius; dx += tile) {
+    for (let dy = -radius; dy <= radius; dy += tile) {
+      if (dx * dx + dy * dy <= radius ** 2 && !walkable(terrain(x + dx, y + dy))) blocked++
+    }
+  }
+  return blocked
+}
+
+export function* wizardLessonRoute(world: GeneratedWorld, recorded: RecordedDistrict | undefined, from: Point): Generator<void, Point[]> {
+  const village = world.sites.find(site => site.id === identity(-1, 0))!
+  const terrain = wizardGround(world, recorded)
+  const candidates: { point: Point, blocked: number, distance: number }[] = []
+  for (let west = 210; west <= 570; west += 3 * tile) {
+    for (let north = 138; north <= 462; north += 3 * tile) {
+      const x = village.x - west, y = village.y - north
+      if (!walkable(terrain(x, y))) continue
+      const blocked = blockedTargetTiles(terrain, x, y)
+      candidates.push({ point: { x, y }, blocked, distance: Math.hypot(west - 390, north - 282) })
+    }
+    yield
+  }
+  // Keep the marker stable on reload, even after the wizard has started walking.
+  candidates.sort((a, b) => a.blocked - b.blocked || a.distance - b.distance)
+  for (const { point } of candidates) {
+    const path = yield* walk(world, terrain, from, point)
+    const end = path.at(-1)
+    if (end && end.x === point.x && end.y === point.y) return path
+  }
+  return []
+}
+
+export function wizardRoute(world: GeneratedWorld, recorded: RecordedDistrict | undefined, from: Point, to: Point) {
+  return walk(world, wizardGround(world, recorded), from, to)
+}
+
 // Weighted A* keeps an overview trip proportional to its length in open country.
 // Never allocate a world-sized battle grid. Yield between slices for brush probes.
-export function* wizardRoute(world: GeneratedWorld, recorded: RecordedDistrict | undefined, from: Point, to: Point): Generator<void, Point[]> {
+function* walk(world: GeneratedWorld, terrain: ReturnType<typeof wizardGround>, from: Point, to: Point): Generator<void, Point[]> {
   if (world.indexAt(to.x, to.y) < 0 || world.indexAt(from.x, from.y) < 0) return []
-  const terrain = wizardGround(world, recorded)
   const { left, top, worldWidth } = world.relief.grid
   const cols = worldWidth / tile
   const key = (x: number, y: number) => Math.floor((y - top) / tile) * cols + Math.floor((x - left) / tile)

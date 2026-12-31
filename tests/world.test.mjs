@@ -41,11 +41,11 @@ import { roadSamples, segmentDepth, worldGrid } from '../src/generation/world-gr
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
-import { wizardRoute } from '../src/generation/wizard-route.ts'
-import { compactWizardStart, wizardStart, openingWizard, wizardRadius, inWizardRange } from '../src/wizard.ts'
+import { wizardLessonRoute, wizardRoute } from '../src/generation/wizard-route.ts'
+import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTargetRadius, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { trackpadScroll } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { defeatScene } from '../src/rendering/defeat.ts'
@@ -1114,13 +1114,33 @@ test('road widths vary in ground space and the outer cobbles break the nominal e
   }
 })
 
-test('the wizard walks around the opening trees and stops outside a distant citadel', () => {
-  function walk(to) {
-    const search = wizardRoute(world, undefined, wizardStart, to)
-    let path = search.next()
-    while (!path.done) path = search.next()
-    return path.value
+function finishRoute(search) {
+  let path = search.next()
+  while (!path.done) path = search.next()
+  return path.value
+}
+
+test('the wizard lesson frames a reachable area northwest of the western village', () => {
+  const village = plan.sites.find(site => site.col === -1 && site.row === 0)
+  const target = finishRoute(wizardLessonRoute(world, undefined, wizardStart)).at(-1)
+  assert.ok(target.x < village.x && target.y < village.y)
+  assert.deepEqual(finishRoute(wizardLessonRoute(world, undefined, compactWizardStart)).at(-1), target)
+  for (const [width, height] of [[390, 844], [844, 390], [2000, 1154]]) {
+    const start = openingWizard(width, height, worldVersion)
+    const view = wizardLessonView(start, target, width, height)
+    const screen = districtView(target, view, width, height)
+    const drop = { x: view.x + screen.cx - screen.w / 2, y: (view.y + screen.cy - screen.h / 2) / projection }
+    assert.ok(Math.hypot(drop.x - target.x, drop.y - target.y) < 1e-8)
+    for (const p of [start, target]) {
+      assert.ok((Math.abs(p.x - view.x) + wizardTargetRadius) * view.zoom < width / 2)
+      assert.ok((Math.abs(p.y * projection - view.y) + 80) * view.zoom < height / 2)
+    }
+    assert.deepEqual(finishRoute(wizardRoute(world, undefined, start, target)).at(-1), target)
   }
+})
+
+test('the wizard walks around the opening trees and stops outside a distant citadel', () => {
+  const walk = to => finishRoute(wizardRoute(world, undefined, wizardStart, to))
   const field = approachGround(world, plan.capital, worldDistrict(world, plan.capital))
   const clearing = { x: 180, y: 0 }
   let from = wizardStart

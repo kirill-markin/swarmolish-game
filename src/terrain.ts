@@ -111,19 +111,22 @@ export function roadDistances(trail: readonly Point[], width: number, height: nu
   }
 }
 
+type ElevationGrid = { length: number, layers: (i: number) => number }
+
 export function routes(
-  cols: number, cells: readonly Ground[], destinations: number | readonly number[], moves?: (from: number, to: number) => boolean,
+  cols: number, cells: readonly Ground[] | ElevationGrid, destinations: number | readonly number[], moves?: (from: number, to: number) => boolean,
 ): Int32Array {
-  return expandRoutes(cols, cells, destinations, moves, new Int32Array(cells.length)).next
+  const grid = 'layers' in cells ? cells : { length: cells.length, layers: (i: number) => elevationsByGround[cells[i]] }
+  return expandRoutes(cols, grid, destinations, moves, new Int32Array(grid.length)).next
 }
 
 // Keep the outstanding queue in order so later requests make the same choices as a full flood.
 export function expandRoutes(
-  cols: number, cells: readonly Ground[], seeds: number | readonly number[] | Int32Array,
+  cols: number, { length, layers }: ElevationGrid, seeds: number | readonly number[] | Int32Array,
   moves: ((from: number, to: number) => boolean) | undefined, queue: Int32Array,
   source?: number, previous?: Int32Array,
 ) {
-  const next = previous ?? new Int32Array(cells.length).fill(-1)
+  const next = previous ?? new Int32Array(length).fill(-1)
   const pending = typeof seeds === 'number' ? [seeds] : seeds
   queue.set(pending)
   let end = pending.length
@@ -133,17 +136,17 @@ export function expandRoutes(
   for (; head < end; head++) {
     if (source !== undefined && next[source] >= 0) break
     const i = queue[head]
-    const layers = elevationsByGround[cells[i]]
+    const allowed = layers(i)
     const col = i % cols
     const edge = col === 0 || col === cols - 1
     for (let k = 0; k < steps.length; k++) {
       const j = i + steps[k]
       if (next[j] !== -1 || (edge && Math.abs(j % cols - col) > 1)) continue
-      const shared = layers & elevationsByGround[cells[j]]
+      const shared = allowed & layers(j)
       if (!shared) continue
       if (k >= 4) {
         const row = k < 6 ? cols : -cols
-        if (!(shared & elevationsByGround[cells[i + row]] & elevationsByGround[cells[j - row]])) continue
+        if (!(shared & layers(i + row) & layers(j - row))) continue
       }
       if (moves && !moves(j, i)) continue
       next[j] = i

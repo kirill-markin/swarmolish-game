@@ -4,7 +4,7 @@ import { races } from '../src/content/races.ts'
 import { distanceToSegmentSquared } from '../src/terrain.ts'
 import { plans, rewardKey, upgradeTree } from '../src/progression.ts'
 import { campaignPlans, routes } from '../src/upgrade-draft.ts'
-import { upgradeMap } from '../src/upgrade-layout.ts'
+import { sectors, upgradeMap, wheelRadius } from '../src/upgrade-layout.ts'
 
 function side(a, b, point) {
   return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
@@ -20,9 +20,19 @@ for (const race of Object.keys(races)) {
 
   test(`${race} upgrade nodes fit the map and paths meet only at shared endpoints`, () => {
     const { width, height, nodes, edges } = upgradeMap(race)
-    assert.ok(edges.length > 0, 'Missing upgrade paths')
+    const starter = rewardKey(campaignPlans[race].root.reward)
+    assert.deepEqual(edges.filter(edge => edge.from === 'player'), [{ from: 'player', to: starter }])
     const points = new Map()
     for (const { key, at: [x, y], radius } of nodes) {
+      if (key !== 'player') {
+        const dx = x - width / 2, dy = y - height / 2
+        const axis = sectors.indexOf(race) * 2 * Math.PI / 5
+        const outward = dx * Math.sin(axis) - dy * Math.cos(axis)
+        const across = dx * Math.cos(axis) + dy * Math.sin(axis)
+        const clearance = outward * Math.sin(Math.PI / 5) - Math.abs(across) * Math.cos(Math.PI / 5)
+        assert.ok(clearance >= radius, `${key} leaves its sector`)
+        assert.ok(Math.hypot(dx, dy) + radius <= wheelRadius, `${key} crosses the rim`)
+      }
       assert.ok(!points.has(key), `Duplicate node ${key}`)
       assert.ok(radius > 0 && Math.min(x, y, width - x, height - y) >= radius, `Clipped node ${key}`)
       for (const other of points.values()) {

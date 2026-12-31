@@ -5,13 +5,12 @@ import { paintShadows } from './shadows.ts'
 import { paintRange } from './bombard.ts'
 import { paintSummon } from './summon.ts'
 import { paintVanish } from './vanish.ts'
-import { paintAbilities } from './abilities.ts'
 import { paintRings } from './effects.ts'
 import { landscapeHeight, paintLandmarks } from './landscape.ts'
 import { pixels } from './pixels.ts'
 import { collapseFrames } from './keep.ts'
 import { paintOutpostEffects } from './outposts.ts'
-import { abilityY, atlasWidth, damageY, landscapeY } from './sheet.ts'
+import { atlasWidth, damageY, landscapeY } from './sheet.ts'
 import { castleY, directions } from './troop.ts'
 
 export { directions }
@@ -41,7 +40,6 @@ export function atlas(): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
   const { canvas, box } = brush
   paintRings(brush)
-  paintAbilities(brush, abilityY)
   paintLandmarks(brush, landscapeY)
   paintRange(brush)
   paintOutpostEffects(brush)

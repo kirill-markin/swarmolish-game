@@ -2348,7 +2348,7 @@ test('gate lamp marks use the inspection grid and match across shifted crops', (
       const chip = i => [...pixels.slice(i, i + 3)]
       const start = 4 * (8 - propRadius.lamp) * scale
       assert.notDeepEqual(chip(start), [214, 172, 104])
-      assert.deepEqual(chip(start + 4 * 32 * scale), [214, 172, 104])
+      assert.deepEqual(chip(start + 4 * 32 * scale * scale), [214, 172, 104])
     }
   } finally {
     globalThis.OffscreenCanvas = previous

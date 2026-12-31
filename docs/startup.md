@@ -18,7 +18,8 @@ A new player should be able to draw troops within these times.
 ## Optimizations
 
 - [Warm-up](../src/warm-up.ts) prepares the likely next battle and full sprite sheets in small steps. Each step waits until the game has focus and frames are steady.
-- [Settlement icons](../src/rendering/atlas-settlements.ts) share cached designs. Warm-up paints at most one new design per frame, spreading the work ahead of the first zoom out.
+- Use the small [Recall sheet](../scripts/emblem-atlas.ts) for the opening shortcuts and lesson. Share the full [emblem sheet](../src/emblems.ts) across spells, the upgrade tree and the handbook.
+- [Settlement icons](../src/rendering/atlas-settlements.ts) share one sheet decoded during idle time before the first zoom out. CSS selects each miniature and draws its pennant.
 
 ## Safari worker compatibility
 

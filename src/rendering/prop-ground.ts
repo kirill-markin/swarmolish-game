@@ -35,20 +35,22 @@ function stamp(kind: Prop['kind'], race: Level['race'], step: number) {
   }
   switch (kind) {
     case 'fence':
-      for (const u of [-8, -1, 6]) beam(u, 1, 2.4, 2.4, 0, 10)
+      for (const u of ash ? [-8, 6] : [-8, -1, 6]) beam(u, 1, 2.4, 2.4, 0, 10)
       for (const h of [2, 7]) beam(-1, 1, 14, .7, h, h + 1.8)
       break
     case 'lamp': {
-      const u = ash ? 1 : 2.5, v = ash ? -1 : .5
+      const u = 1, v = -1
       beam(u, v, 3.5, 3.5, 0, 2)
       beam(u, v, 1.5, 1.5, 0, 24)
+      beam(u - 3, v, 7, 1, 18, 19)
+      beam(u - 5, v, 4, 1, 10, 19)
       if (ash) {
         beam(u, v, 6, 5, 15, 20)
         beam(u, v, 2, 2, 20, 26)
       } else {
-        beam(u - 3, v, 8, 1, 19, 21)
-        beam(u - 6, v, 4, 3, 10, 18)
-        beam(u + 1, v, 1, 4, 9, 15)
+        beam(u + 3, v, 8, 1, 19, 21)
+        beam(u + 7, v, 4, 3, 6, 14)
+        beam(u + 7, v, 1, 1, 14, 21)
       }
       break
     }

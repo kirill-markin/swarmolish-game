@@ -76,8 +76,8 @@ const surfaces: Record<Race, Record<Kind, Surface | null>> = {
     chapel: aligned,
     cottage: aligned,
     lodge: aligned,
-    lamp: aligned, sign: aligned, well: aligned, stall: faces(19, .40, .42, 1),
-    fence: aligned, cart: faces(16, .51, .6, 0), yard: aligned,
+    lamp: aligned, sign: aligned, well: aligned, stall: aligned,
+    fence: aligned, cart: aligned, yard: aligned,
   },
   demons: {
     keep: foundation(82, .33, .42, 3, 104),
@@ -102,8 +102,8 @@ const surfaces: Record<Race, Record<Kind, Surface | null>> = {
     chapel: drum(36, 51, 25, 10),
     cottage: drum(36, 44, 21, 8),
     lodge: aligned,
-    lamp: aligned, sign: aligned, well: drum(14, 25, 8, 3), stall: faces(19, .36, .55, 1),
-    fence: faces(0, .5, .57, -1), cart: faces(16, .53, .62, -.5), yard: aligned,
+    lamp: aligned, sign: aligned, well: aligned, stall: aligned,
+    fence: aligned, cart: aligned, yard: aligned,
   },
 }
 

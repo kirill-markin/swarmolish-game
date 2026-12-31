@@ -16,17 +16,17 @@ type Campaign = {
   simulation: ReturnType<typeof bindSimulation>
   army: Army
   stats: KingdomStats
-  scenery: ImageBitmap
+  disasters: ImageBitmap
   frame: () => GameSnapshot
 }
 
 export async function resolveCatastrophe(spell: Spell, target: Point, radius: number, campaign: Campaign) {
   if (!isLegendary(spell)) throw new RangeError('Only legendary spells can reshape the world.')
-  const { world, atlas, field, simulation, army, stats, scenery, frame } = campaign
+  const { world, atlas, field, simulation, army, stats, disasters, frame } = campaign
   const impact: Scar = { spell, x: target.x, y: target.y, radius }
   const sites = world.plan.sites.filter(site => hitBy(impact, site.x, site.y))
   const refuge = await world.wizardRefuge(impact, atlas.wizard.point)
-  playDisaster(spell, target, radius, spellStats(spell, army.upgrades), scenery)
+  playDisaster(spell, target, radius, spellStats(spell, army.upgrades), disasters)
   field.detachRegion()
   const losses = atlas.strays.catastrophe(impact)
   simulation.send({ type: 'catastrophe', impact, sites: sites.map(site => site.id) })

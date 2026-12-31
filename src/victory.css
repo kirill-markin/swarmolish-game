@@ -120,7 +120,7 @@
 .constellation .jewel { fill: #a57650; stroke: #fed190; }
 .constellation g[data-sector] { stroke: var(--line); }
 .future-links { stroke-opacity: .45; }
-.future-nodes { color: var(--line); stroke-opacity: .74; stroke-width: 1; }
+.future-nodes { stroke-opacity: .74; stroke-width: 1; }
 .distant .future-links { stroke-width: 3; }
 .distant .future-nodes { fill: var(--line); opacity: .62; stroke: none; }
 .distant .future-nodes use, .overview .future-nodes circle + use { display: none; }

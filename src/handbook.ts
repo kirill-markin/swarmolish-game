@@ -294,9 +294,9 @@ function cardFor(subject: HandbookSubject, context: HandbookContext, extraDamage
 }
 
 export function recallCard(tool: keyof typeof recallSkills): Card {
-  const { name, effect, icon } = recallSkills[tool]
+  const { name, effect } = recallSkills[tool]
   return {
-    name, icon, category: 'Active skill · Learned', description: effect,
+    name, icon: emblem(tool), category: 'Active skill · Learned', description: effect,
     rows: [['Cooldown', 'None'], ['Casualties', 'Recalled troops do not count as losses.'],
       ['Summons', 'Recalling a deployed troop keeps its summon cooldown.']],
   }

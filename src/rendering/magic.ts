@@ -14,21 +14,26 @@ export function drawMagic(
   effects: boolean, labels: number[], upperRight: Point, origin: Point | undefined,
 ) {
   const tick = now.tick + alpha + idleTicks
-  const phase = reduced ? 0 : (now.summonTick === undefined ? tick : now.summonTick + alpha) / 7
   const ornaments = effects && !reduced
+  const phase = ornaments ? (now.summonTick === undefined ? tick : now.summonTick + alpha) / 7 : 0
+  // Signed screen dimensions mirror a painted streak without changing its atlas address.
   function stamp(kind: Sigil, x: number, y: number, width: number, height: number) {
     const left = Math.round(x - width / 2), top = Math.round(y - height / 2)
-    if (left >= view.w || top >= view.h || left + width <= 0 || top + height <= 0 || width < 1 || height < 1) return
+    if (Math.abs(width) < 1 || Math.abs(height) < 1 || Math.min(left, left + width) >= view.w ||
+      Math.min(top, top + height) >= view.h || Math.max(left, left + width) <= 0 || Math.max(top, top + height) <= 0) return
     labels.push(left, top, sigilX[kind], -abilityY, width, height, sigilSize, sigilSize)
   }
+  // Painted cells already contain the 2:1 projection. Only flatten the range indicators.
   function mark(kind: Sigil, x: number, y: number, radius: number) {
     const size = radius * sigilSize / 22
     stamp(kind, x, y, size, size * projection)
   }
-  function orbit(kind: Sigil, x: number, y: number, radius: number, size: number, count: number) {
+  function sparks(x: number, y: number, radius: number, count: number) {
+    if (!ornaments) return
     for (let i = 0; i < count; i++) {
-      const a = i * tau / count + phase * .3
-      stamp(kind, x + Math.cos(a) * radius, y + Math.sin(a) * radius * projection, size, size)
+      const a = i * tau / count + phase * .6
+      const size = 10 + 4 * Math.sin(phase * 2 + i)
+      stamp('star', x + Math.cos(a) * radius, y + Math.sin(a) * radius * projection, size, size)
     }
   }
 
@@ -51,51 +56,56 @@ export function drawMagic(
           const dy = end ? (end.y - field.y) * projection : Math.min(-r, upperRight.y - y - r / 2)
           const arc = end ? 3 * r : -dy * .3
           const back = clamp(-age / travel)
-          const spacing = Math.min(.05, .24 * r / Math.hypot(dx, dy))
-          for (let i = ornaments && !end ? 6 : 0; i >= 0; i--) {
-            const t = back + i * spacing
-            if (t > 1) continue
-            const size = r * (1 - i * .13)
-            stamp('spark', x + dx * t, y + dy * t - arc * t * (1 - t), size, size)
-          }
+          const width = dx < 0 ? -r : r
+          const height = dy - arc * (1 - 2 * back) > 0 ? -r : r
+          // The projectile head is in the lower left of the cell.
+          const px = x + dx * back, py = y + dy * back - arc * back * (1 - back)
+          stamp('flight', px + width * .26, py - height * .26, width, height)
+          if (ornaments) stamp('star', px, py, r * .42, r * .42)
           break
         }
+        if (field.burning) {
+          const size = r * (1.55 + Math.sin(phase * 2) * .1)
+          stamp('lava', x, y - size * .09, size, size)
+        }
+        mark('fire', x, y, r)
         if (age < 17) {
           const impact = reduced ? .43 : clamp(age / 17)
-          const size = r * 1.6 * Math.sin((.12 + impact * .88) * Math.PI)
-          mark('fire', x, y, r)
-          stamp('cloud', x, y - size * .42, size, size)
+          const size = r * 2.1 * Math.sin((.12 + impact * .88) * Math.PI)
+          stamp(kind, x, y - size * .28, size, size)
           if (ornaments && impact < .25) stamp('star', x, y, r, r)
-        }
-        if (field.burning) {
-          mark('magma', x, y, r)
-          orbit('flame', x, y - 10, r * .67, 25, ornaments ? 8 : 3)
         }
         break
       }
       case 'healing':
       case 'resurrection':
-        mark(kind === 'healing' ? 'grace' : 'void', x, y, r * wave)
-        orbit(kind === 'healing' ? 'heal' : 'soul', x, y - 22 * progress, r * wave * .78, 16, ornaments ? 8 : 3)
-        if (kind === 'resurrection') stamp('judgment', x, y - r / 2, r * .23, r)
+      case 'shockWave': {
+        const rise = kind === 'resurrection'
+        const size = r * wave * (rise ? 1 : 2)
+        mark(kind === 'healing' ? 'grace' : rise ? 'void' : 'ice', x, y, r * wave)
+        stamp(kind, x, y - size * (rise ? .32 : .15), size, size)
+        if (kind !== 'shockWave') sparks(x, y - 36 * progress, r * wave * .78, 6)
         break
-      case 'shockWave':
-        mark('ice', x, y, r * wave)
-        if (ornaments) orbit('shard', x, y - Math.sin(Math.PI * progress) * 18, r * wave, 15, 11)
-        break
-      case 'arrowStorm':
+      }
+      case 'arrowStorm': {
         mark('warn', x, y, r)
-        for (let i = 0; i < (ornaments ? 26 : 8); i++) {
-          const a = i * 2.4, d = r * Math.sqrt((i * 13 % 27) / 27)
-          const h = reduced ? 0 : 120 * (1 - (age / 10 + i * .38) % 1)
-          stamp('bolt', x + Math.cos(a) * d - h * .5, y + Math.sin(a) * d * projection - h, 22, 23)
+        // Each cell is an entire volley. Stagger its landing across the target area.
+        const count = ornaments ? 4 : 1
+        for (let i = 0; i < count; i++) {
+          const t = reduced ? 1 : (age / 10 + i / count) % 1
+          const h = 88 * (1 - t) ** 2
+          const a = i * tau / count + phase * .2
+          const d = count === 1 ? 0 : r * .57
+          const size = count === 1 ? r * 1.8 : r * .92
+          stamp(kind, x + Math.cos(a) * d + h * .6, y + Math.sin(a) * d * projection - h - size * .27, size, size)
         }
         break
+      }
       case 'giantsFist': {
         const drop = Math.max(0, 1 - progress * 4)
         const size = 2.1 * r * Math.min(1, 3 * (1 - progress))
-        mark(drop ? 'warn' : 'crack', x, y, r)
-        stamp('fist', x, y - size * .4 - drop ** 2 * 90, size, size)
+        mark(drop ? 'warn' : 'fire', x, y, r)
+        stamp(kind, x, y - size * .24 - drop ** 2 * 90, size, size)
         break
       }
       case 'iceWall': {
@@ -104,44 +114,42 @@ export function drawMagic(
         const n = Math.min(32, Math.max(1, Math.ceil(Math.hypot(dx, dy) / (r * 1.65))))
         for (let i = 0; i <= n; i++) {
           const t = dy < 0 ? 1 - i / n : i / n
-          const height = (32 + 7 * Math.sin(2.4 * i)) * (reduced ? 1 : .35 + .65 * clamp(age / 6))
-          stamp('glacier', x + dx * t, y + dy * t - height * .35, 3.2 * r, height)
+          const size = (3.4 + .4 * Math.sin(2.4 * i)) * r * (reduced ? 1 : .35 + .65 * clamp(age / 6))
+          stamp(kind, x + dx * t, y + dy * t - size * .19, dx * dy > 0 ? -size : size, size)
         }
         break
       }
-      case 'protectiveDome':
+      case 'protectiveDome': {
+        const size = r * 2.14 * (reduced ? 1 : .6 + .4 * clamp(age / 7))
         mark('ice', x, y, r)
-        stamp('dome', x, y - r * .32, r * 2.18, r * 2.18)
-        if (ornaments) orbit('star', x, y - r * .3, r * .9, 15, 5)
+        stamp(kind, x, y - size * .15, size, size)
+        sparks(x, y - r * .3, r * .9, 5)
         break
-      case 'tornado':
+      }
+      case 'tornado': {
+        const size = r * (2.12 + .12 * Math.sin(phase * 2))
         mark('ice', x, y, r)
-        for (let i = 0; i < 7; i++) {
-          const w = r * (.36 + i * .28)
-          const h = i * r * .32
-          const cx = x + Math.sin(phase * 2 - i) * i * 1.5
-          stamp('vortex', cx, y - h, w, w * .46)
-          if (ornaments) stamp('stone', cx + w * Math.cos(phase * 3 + i) * .54, y - h, 10, 10)
-        }
+        stamp(kind, x + 5 * Math.sin(phase * 3), y - size * .39, size, size)
+        sparks(x, y - size * .54, r * .78, 4)
         break
-      case 'earthquake':
-        mark('crack', x, y, r)
-        mark('fire', x, y, r * wave)
-        if (ornaments) for (let i = 0; i < 12; i++) {
-          const a = i * 2.4, d = r * (.25 + i * .06)
-          const size = 8 + (i * 7) % 12, lift = Math.abs(Math.sin(phase * 3 + i)) * size
-          stamp('stone', x + Math.cos(a) * d, y + Math.sin(a) * d * projection - lift, size, size)
-        }
+      }
+      case 'earthquake': {
+        mark('fire', x, y, r)
+        if (ornaments) mark('fire', x, y, r * wave)
+        const size = r * (.65 + .5 * wave)
+        stamp(kind, x + Math.sin(phase * 6) * 4, y - size * .1, size, size)
         break
+      }
       case 'portal':
-        mark('void', x, y, r)
-        stamp('gate', x, y - r * .63, r, r * 1.55)
-        if (ornaments) orbit('star', x, y, r, 13, 6)
+      case 'timeStop': {
+        // Leave the field open for aiming troops after the spell materializes.
+        const open = reduced ? 1 : clamp(age / 16)
+        const size = (kind === 'portal' ? 96 : 118) * (1 - .5 * open)
+        mark(kind === 'portal' ? 'void' : 'ice', x, y, r)
+        stamp(kind, x, y - r * projection * open - size * .3, size, size)
+        if (kind === 'portal') sparks(x, y, r, 6)
         break
-      case 'timeStop':
-        mark('clock', x, y, r)
-        orbit('pause', x, y, r * .79, 16, 4)
-        break
+      }
     }
   }
 
@@ -158,68 +166,71 @@ export function drawMagic(
     const x = view.cx + area.x, y = view.cy + area.y * projection
     const r = area.length, age = tick - area.tick
     const progress = reduced ? .7 : clamp(age / (area.until - area.tick))
-    switch (area.kind) {
+    const { kind } = area
+    switch (kind) {
       case 'presence':
         mark('gold', x, y, r)
-        if (ornaments) orbit('star', x, y, r, 14, 8)
+        sparks(x, y, r, 6)
         break
       case 'judgment':
       case 'sacredGround':
       case 'hellfire':
       case 'fireTrail': {
-        const { width, facing, kind } = area
+        const { width, facing } = area
         const dx = Math.cos(facing), dy = Math.sin(facing)
         const breath = kind === 'hellfire' || kind === 'fireTrail'
-        const n = Math.ceil(r / 12)
+        const n = Math.ceil(r / 14)
+        // Both flanks follow the exact rectangle or cone tested by the simulation.
         for (let i = 0; i <= n; i++) {
           const t = i / n
           const cx = x + dx * r * t, cy = y + dy * r * t * projection
           const half = breath ? t * width : width
-          if (breath) {
-            const jet = kind === 'hellfire'
-            const h = jet ? 45 * (1 - t) : 0
-            // Trace the edges, then scatter flames across the widening cone.
-            stamp('spark', cx + dy * half, cy - dx * half * projection, 14, 8)
-            stamp('spark', cx - dy * half, cy + dx * half * projection, 14, 8)
-            const lanes = 1 + Math.floor(half / 30)
-            for (let j = 0; j < lanes; j++) {
-              const pulse = Math.sin(phase * 3 + i * 2.4 + j)
-              const shift = half * ((2 * j + 1 + .6 * pulse) / lanes - 1)
-              const px = cx - dy * shift, py = cy + dx * shift * projection
-              if (!jet) mark('magma', px, py, Math.min(20, 7 + half / 2))
-              if (jet || ornaments) {
-                const size = (jet ? 24 : 12) + half * .23 + pulse * 5
-                stamp('flame', px, py - h - size * .4, size, size)
-              }
-            }
-          } else {
-            for (const sign of [-1, 1]) {
-              stamp(kind === 'judgment' ? 'spark' : 'soul', cx + sign * dy * half, cy - sign * dx * half * projection, 16, 8)
-            }
-            if (kind === 'judgment' && t <= progress) stamp('star', cx, cy, 17, 15)
-            if (kind === 'sacredGround') {
-              if (age < 10) stamp('judgment', cx, cy - 54, width, 108)
-              if (i % 3 === 0) stamp('heal', cx, cy - 8, 15, 15)
-            }
+          const edge = breath ? 'warn' : 'star'
+          stamp(edge, cx + dy * half, cy - dx * half * projection, 13, 8)
+          if (half) stamp(edge, cx - dy * half, cy + dx * half * projection, 13, 8)
+        }
+        // Paint short sections in depth order. The slash advances during windup.
+        const sections = Math.ceil(r / 32)
+        for (let i = 0; i < sections; i++) {
+          const t = (dy < 0 ? sections - i - .5 : i + .5) / sections
+          if (kind === 'judgment' && t > progress) continue
+          const half = breath ? t * width : width
+          const lanes = breath ? 1 + Math.floor(half / 32) : 1
+          for (let j = 0; j < lanes; j++) {
+            const shift = half * ((2 * j + 1) / lanes - 1)
+            const pulse = ornaments ? Math.sin(phase * 3 - t * 9 + j) : 0
+            const size = breath ? 32 + half * .28 + pulse * 5 : 46
+            const cx = x + dx * r * t - dy * shift
+            const cy = y + (dy * r * t + dx * shift) * projection
+            const lift = kind === 'hellfire' ? 45 * (1 - t) : 0
+            const mirror = breath ? dx < 0 : dx * dy > 0
+            stamp(kind, cx, cy - lift - size * .15, mirror ? -size : size, size)
           }
         }
         break
       }
-      case 'pillar':
+      case 'pillar': {
+        const size = 215 * (reduced ? 1 : Math.min(1, 5 * (1 - progress)))
         mark('gold', x, y, r)
-        stamp('judgment', x, y - 108, r, 216)
+        stamp(kind, x, y - size * .33, size, size)
         break
+      }
       case 'quake':
-      case 'fissures':
-        mark(area.kind === 'quake' ? 'fire' : 'crack', x, y, r)
-        break
-      case 'harvest':
-        stamp('blood', x, y - 20 - 25 * progress, r, r)
-        break
-      case 'infernalGate':
+      case 'fissures': {
+        const size = r * (kind === 'quake' ? 2 * (1 - (1 - progress) ** 3) : 1.5 + .08 * Math.sin(phase * 2))
+        stamp(kind, x, y - size * .07, size, size)
         mark('fire', x, y, r)
-        stamp('gate', x, y - r, 2 * r, 3 * r)
         break
+      }
+      case 'harvest':
+        stamp(kind, x, y - 15 - 25 * progress, 2 * r, 2 * r)
+        break
+      case 'infernalGate': {
+        const size = r * (2.8 + .16 * Math.sin(phase * 3))
+        mark('fire', x, y, r)
+        stamp(kind, x, y - size * .38, size, size)
+        break
+      }
     }
   }
   for (const effect of now.effects) {
@@ -229,10 +240,12 @@ export function drawMagic(
     const t = reduced ? .7 : age / effectTicks
     if (effect.kind === 'phoenix') {
       mark('fire', x, y, 120 * t)
-      orbit('flame', x, y - 12, 120 * t, 32, ornaments ? 16 : 6)
+      const size = 70 + 68 * t
+      stamp(effect.kind, x, y - size * .32 - 24 * t, size, size)
+      sparks(x, y - 12, 120 * t, 8)
     }
     if (effect.kind === 'soulHarvest' || effect.kind === 'bloodSacrifice') {
-      stamp(effect.kind === 'soulHarvest' ? 'soul' : 'heart', x, y - 68 - 24 * t, 25, 25)
+      stamp(effect.kind, x, y - 68 - 24 * t, 31, 31)
     }
   }
   for (const { kind, site, point, radius, until } of now.siteEffects ?? []) {
@@ -241,35 +254,37 @@ export function drawMagic(
     const source = sites[site]
     if (kind === 'beam') {
       const dx = x - source.x, dy = y - 10 - (source.y - 85)
-      const n = Math.min(62, Math.ceil(Math.hypot(dx, dy) / 3))
+      const size = 10 + 2 * radius
+      const n = Math.min(48, Math.ceil(Math.hypot(dx, dy) / (size * .32)))
       for (let i = 0; i < n; i++) {
-        stamp('beam', source.x + dx * i / n, source.y - 85 + dy * i / n, 7 + radius, 7 + radius)
+        const t = (i + .5) / n
+        stamp(kind, source.x + dx * t, source.y - 85 + dy * t, dx < 0 ? -size : size, dy < 0 ? -size : size)
       }
       stamp('star', x, y - 10, 10 + 3 * radius, 10 + 3 * radius)
     } else if (kind === 'lava') {
-      mark('magma', x, y, radius)
+      const size = radius * (1.85 + .1 * Math.sin(phase * 2))
+      stamp(kind, x, y - size * .1, size, size)
       mark('fire', x, y, radius)
-      if (ornaments) orbit('flame', x, y - 9, radius * .5, 17, 4)
     } else {
       mark('warn', x, y, radius)
       if (kind === 'fall') {
-        const t = reduced ? .8 : clamp(1 - (until - tick) / 27)
+        const t = reduced ? 1 : clamp(1 - (until - tick) / 27)
         const dx = source.x + (x - source.x) * t
         const dy = source.y + (y - source.y) * t - 65 * (1 - t ** 2)
-        stamp('stone', dx, dy, 29, 29)
+        stamp(kind, dx, dy - 14, 44, 44)
       } else {
-        const size = 24 + 14 * clamp(1 - (until - tick) / 12)
+        const size = reduced ? 36 : 24 + 14 * clamp(1 - (until - tick) / 12)
         stamp('powder', x, y - size / 2, size, size)
       }
     }
   }
   for (const site of sites) {
-    if (site.explosive && now.hp[site.index]) stamp('powder', site.x + 14, site.barTop + 10, 17, 17)
+    if (site.explosive && now.hp[site.index]) stamp('powder', site.x + 14, site.barTop + 10, 19, 19)
   }
   for (const { target, full } of now.meals ?? []) {
     const i = (-target - 1) * stride
     const x = target < 0 ? now.data[i] : now.guards[target].x
     const y = target < 0 ? now.data[i + 1] : now.guards[target].y
-    stamp(full ? 'pause' : 'gulp', view.cx + x, view.cy + y * projection - 57, 14, 14)
+    stamp(full ? 'pause' : 'gulp', view.cx + x, view.cy + y * projection - 57, 19, 19)
   }
 }

@@ -1,13 +1,12 @@
 import { writeFile } from 'node:fs/promises'
-import { sigils, sigilSize, sigilX } from '../src/rendering/magic-tiles.ts'
-import { paintAbilities, pulse, pulseTile } from '../src/rendering/abilities.ts'
+import { magicStrip } from './magic-strip.ts'
 import { paintRange, reach, towerY } from '../src/rendering/bombard.ts'
 import { paintRings, ring } from '../src/rendering/effects.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
 import { paintOutpostEffects } from '../src/rendering/outposts.ts'
 import { pixels, scaledBrushes } from '../src/rendering/pixels.ts'
 import { paintShadows, shade } from '../src/rendering/shadows.ts'
-import { abilityY, arrival, atlasWidth } from '../src/rendering/sheet.ts'
+import { arrival, atlasWidth } from '../src/rendering/sheet.ts'
 import { impact, paintFlashes } from '../src/rendering/soldier.ts'
 import { materialize, paintSummon, summon } from '../src/rendering/summon.ts'
 import { directions, tile } from '../src/rendering/troop.ts'
@@ -73,13 +72,8 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
     u: i % 6 * ring.width, v: ring.v + Math.floor(i / 6) * ring.height, width: ring.width, height: ring.height,
   }))
   await bake('strikes', [{ tiles: rings, paint: paintRings }])
-  const abilities = [
-    ...sigils.map(kind => ({ u: sigilX[kind], v: 0, width: sigilSize, height: sigilSize })),
-    ...(['wideBrush', 'sappers'] as const).flatMap(kind =>
-      Array.from({ length: pulse.frames }, (_, i) => ({ ...pulseTile(kind, i), width: pulse.size, height: pulse.size }))),
-  ]
   await bake('combat', [
-    { tiles: abilities.map(t => ({ ...t, v: abilityY + t.v })), paint: brush => paintAbilities(brush, abilityY) },
+    await magicStrip(scale),
     ...await battleArt(scale),
     { tiles: row(impact.u, impact.v, impact.size, impact.frames), paint: paintFlashes },
     { tiles: row(arrival.u, arrival.v, arrival.size, arrival.frames), paint: paintOutpostEffects },

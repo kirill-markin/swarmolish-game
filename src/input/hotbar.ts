@@ -3,6 +3,7 @@ import type { unitJob } from '../content/unit-jobs.ts'
 import { armyUnit, armyUnitFor, type UnitSlot } from '../content/units.ts'
 import { lazy } from '../lazy.ts'
 import type { Onboardings } from '../onboarding.ts'
+import type { Spell } from '../progression.ts'
 import { recallSkills } from '../recall.ts'
 import { bindDrag } from './hotbar-drag.ts'
 import {
@@ -27,6 +28,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   let pickerButtons: ReadonlyMap<Action, HTMLButtonElement> | undefined
   let slots: Slots = []
   let selected: Tool | undefined
+  let aiming: Spell | undefined
   let emptySlot: number | undefined
   let lastUnit: UnitSlot | undefined
   let switching = false
@@ -64,7 +66,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     drag.bind(button, () => slots[index], () => activateSlot(index), inspect)
   })
   info.onclick = () => {
-    const tool = activeTool()
+    const tool = displayedAction()
     if (tool !== undefined && !bar.inert) inspect(tool)
   }
   toggle.onclick = () => {
@@ -141,6 +143,10 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     return recruit?.kind ?? selected
   }
 
+  function displayedAction() {
+    return aiming ?? activeTool()
+  }
+
   function skill(action: ActiveSkill) {
     return isSpell(action) ? spells!.spellDetails(action, army.upgrades) : recallSkills[action]
   }
@@ -208,7 +214,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       button.disabled = !frame
       updateButton(button, spell, '')
     }
-    const tool = activeTool()
+    const tool = displayedAction()
     if (picker.open) {
       pickerButtons?.forEach((button, kind) => {
         updateButton(button, kind, '')
@@ -222,15 +228,21 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     }
   }
 
-  function applySelection() {
+  function aim(spell: Spell | undefined) {
+    aiming = spell
     strip.classList.remove('recalling')
-    const tool = activeTool()
-    if (tool !== undefined && tool !== 'eraser') lastUnit = tool
-    updateLocks()
+    const tool = displayedAction()
     info.disabled = tool === undefined
     const index = tool === undefined ? emptySlot : slots.indexOf(tool)
     buttons.forEach((button, i) => button.ariaPressed = String(i === index))
     update(frame)
+  }
+
+  function applySelection() {
+    const tool = activeTool()
+    if (tool !== undefined && tool !== 'eraser') lastUnit = tool
+    updateLocks()
+    aim(undefined)
     select(tool)
   }
 
@@ -275,7 +287,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     }
     update(frame)
     guide(lessonTool)
-    const active = lessonTool ?? activeTool()
+    const active = lessonTool ?? displayedAction()
     if (active !== undefined) pickerButtons.get(active)?.scrollIntoView({ block: 'nearest' })
   }
 
@@ -329,7 +341,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   }
 
   return {
-    show, update, guide, showSwitchDemo,
+    show, update, guide, showSwitchDemo, aim,
     get bindings() { return bindings },
     set bindings(next: Bindings | undefined) { bindings = next },
     allowTools(access: { switch: boolean, erase: boolean }) {

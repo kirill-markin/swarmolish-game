@@ -13,12 +13,13 @@ type Aim = {
   army: Army
   view: () => AtlasView
   wizard: () => Point
+  requiresPlay: () => boolean
   commit: (start: Point, end: Point | undefined, radius: number) => boolean
   focus: (range: number) => void
   dismiss: () => void
 }
 
-export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: Aim) {
+export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focus, dismiss }: Aim) {
   const legendary = isLegendary(spell)
   const { radius, distance } = spellStats(spell, army.upgrades)
   const range = magicRange(army.abilities) * (legendary ? 8 : 1)
@@ -58,7 +59,15 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
   let preview: Point | undefined
   let end: Point | undefined
   let previousHint: string | undefined
+  let showPauseHint = false
   let closed = false
+
+  function pauseChanged() {
+    pointer = undefined
+    showPauseHint = false
+    controls.classList.toggle('needs-play', requiresPlay())
+    paint()
+  }
 
   function paint() {
     if (closed) return
@@ -69,7 +78,8 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
     preview = anchor ?? point
     end = directional && anchor && point ? spellEnd(anchor, point, distance, spell) : undefined
     const valid = preview && spellInReach(center, range, preview, end)
-    const description = preview && !valid ? 'Out of range · Move closer'
+    const description = showPauseHint ? 'Press Play to use magic.'
+      : preview && !valid ? 'Out of range · Move closer'
       : legendary ? fixed ? 'Permanent impact · Allies at risk' : 'Choose impact site'
       : directional ? anchor ? 'Choose the end point' : 'Drag a line or tap twice'
       : 'Choose a target'
@@ -103,7 +113,6 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
     layer.remove()
     controls.remove()
     window.removeEventListener('keydown', key, true)
-    window.removeEventListener('blur', close)
     observer.disconnect()
     dismiss()
   }
@@ -112,6 +121,11 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
     if (!preview || !spellInReach(wizard(), range, preview, end)) return
     if (legendary && !fixed) return
     if (directional && !end) return
+    if (requiresPlay()) {
+      showPauseHint = true
+      paint()
+      return
+    }
     if (commit(preview, end, radius)) close()
   }
   function key(e: KeyboardEvent) {
@@ -138,7 +152,7 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
     }
     paint()
   }
-  layer.onpointermove = e => {
+  layer.onpointerenter = layer.onpointermove = e => {
     if (fixed || !e.isPrimary || (pointer !== undefined && pointer !== e.pointerId)) return
     hover = screen(e)
     paint()
@@ -172,8 +186,7 @@ export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: 
   })
   observer.observe(document.body, { subtree: true, attributeFilter: ['open'] })
   window.addEventListener('keydown', key, true)
-  window.addEventListener('blur', close)
   if (legendary) focus(range)
-  paint()
-  return { close, paint, legendary }
+  pauseChanged()
+  return { close, paint, pauseChanged, legendary }
 }

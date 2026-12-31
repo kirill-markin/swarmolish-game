@@ -91,10 +91,12 @@
     <dialog id="reset-confirmation" class="panel" aria-labelledby="reset-title" aria-describedby="reset-description" closedby="any"></dialog>
     <div id="brushes" hidden inert>
       <div id="brush-controls">
-        <div class="brush-selection">
+        <button id="brush-info" class="panel" aria-haspopup="dialog" aria-controls="handbook">
           <span id="brush-selection"></span>
-          <button id="brush-info" class="info-button" aria-haspopup="dialog" aria-controls="handbook" hidden>i</button>
-        </div>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path fill="currentColor" fill-rule="evenodd" d="M5 0h6v1h2v2h2v2h1v6h-1v2h-2v2h-2v1H5v-1H3v-2H1v-2H0V5h1V3h2V1h2zM7 3v2h2V3zm-1 4v1h1v4H6v1h4v-1H9V7z"/>
+          </svg>
+        </button>
         <button id="open-army" class="panel" aria-haspopup="dialog" aria-controls="army-picker" aria-keyshortcuts="B">Army &amp; Skills <kbd>B</kbd></button>
       </div>
       <div id="brush-slots" role="group" aria-label="Hotbar. Drag icons to change shortcuts.">

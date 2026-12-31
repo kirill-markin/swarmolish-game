@@ -380,21 +380,28 @@ body:has(#game:active) #cursor.tracking::before {
   justify-content: space-between;
   min-height: 34px;
 }
-.brush-selection { display: flex; align-items: center; gap: 4px; min-width: 0; }
-#brush-selection {
-  overflow-wrap: anywhere;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: #302734;
-  color: #ffda75;
-  font-size: 19px;
-}
-#open-army {
-  white-space: nowrap;
-  height: 32px;
+#brush-info, #open-army {
   gap: 8px;
-  padding: 0 8px;
+  padding: 3px 8px;
+  min-height: 32px;
+  height: auto;
 }
+#brush-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1;
+}
+#brush-info svg { flex: none; width: 16px; color: #ffda75; }
+#brush-info:focus-visible { border-color: #ffda75; }
+#brush-info:disabled {
+  cursor: default;
+  transform: none;
+  background: #302734;
+  border-color: #775451;
+  color: #caab91;
+}
+#brush-info:disabled svg { display: none; }
+#open-army { white-space: nowrap; }
 #open-army kbd { color: #e7bd82; font: inherit; }
 #brush-slots :is(button, [data-pan]) {
   position: relative;

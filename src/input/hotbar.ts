@@ -79,7 +79,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   })
 
   function locked(action: Action | undefined) {
-    if (action === 'eraser') return !eraserUnlocked
+    if (action === 'eraser' || action === 'recallAll') return !eraserUnlocked
     return !switching && typeof action === 'number' && action !== lastUnit
   }
 

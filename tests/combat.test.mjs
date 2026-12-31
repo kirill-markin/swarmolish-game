@@ -1602,7 +1602,7 @@ test('a newer capture supersedes saved defenses and Recall All keeps the restore
   assert.equal((await second.next()).count, 0)
 })
 
-test('the wand follows an empty stroke until release and completes a tap without a worker reply', () => {
+test('the wand follows an empty stroke and keeps the last cast direction until the wizard walks', () => {
   const wand = createWand()
   const idle = { x: 10, y: 20, facing: 2, frame: 0, castPhase: 0 }
   wand.cast({ x: 30, y: 28 }, 0)
@@ -1613,13 +1613,20 @@ test('the wand follows an empty stroke until release and completes a tap without
   assert.equal(wand.pose(idle, 280, false, false).frame, 11)
   assert.equal(wand.pose(idle, 280, false, true).frame, 4)
   assert.equal(wand.pose(idle, 370, false, false).frame, 12)
-  assert.equal(wand.pose(idle, 480, false, false), idle)
+  assert.deepEqual(wand.pose(idle, 480, false, false), { ...idle, facing: 1, frame: 0, castPhase: 0 })
   wand.cast({ x: 10, y: 30 }, 500)
   assert.equal(wand.pose(idle, 1300, true, false).frame, 11)
   wand.cast({ x: -40, y: 20 }, 1310)
   assert.equal(wand.pose(idle, 1320, true, false).facing, 8)
   assert.equal(wand.pose(idle, 1330, false, false).frame, 12)
-  assert.equal(wand.pose(idle, 1460, false, false), idle)
+  assert.deepEqual(wand.pose(idle, 1460, false, false), { ...idle, facing: 8, frame: 0, castPhase: 0 })
+  assert.equal(wand.pose(idle, 2000, false, false).facing, 8)
+  const walking = { ...idle, x: 11, facing: 0, frame: 1 }
+  assert.equal(wand.pose(walking, 2100, false, false).facing, 0)
+  const stopped = { ...walking, frame: 0 }
+  wand.cast({ x: stopped.x, y: stopped.y }, 2200)
+  assert.equal(wand.pose(stopped, 2300, false, true).facing, 0)
+  assert.equal(wand.pose(stopped, 2700, false, true).facing, 0)
 })
 
 test('the wand turns through every heading without flickering at boundaries', () => {

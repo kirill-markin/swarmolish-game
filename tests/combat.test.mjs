@@ -710,6 +710,32 @@ test('a shared detour reaches farther troops but only bodies that fit through th
   assert.deepEqual(detour(-96, 6), far)
 })
 
+test('a shared wall approach keeps its detour until the end of a multi-building demolition tick', () => {
+  const town = walledTown()
+  const buildings = [{ x: -240, y: -240 }, { x: 198, y: 156 }, { x: 0, y: 0 }].map(p => ({ ...town.buildings[0], ...p }))
+  const level = resolveBattleInput({ ...town, fort: undefined, buildings }, unitCatalogs.demons, [unit.worker])
+  const hp = buildings.map(b => b.maxHp)
+  const bodies = { grid: createGrid(), units: new Float32Array(), guards: [] }
+  const barriers = defenses.createBarriers(level, point => routes.invalidate(undefined, point), () => bodies)
+  const nav = navigation(level, (x, y, size) => !barriers.blocked(x, y, size), (p, x, y) => barriers.clearPath(x, y, p, 0))
+  const routes = defenses.createDefenseRoutes(level, hp, barriers, nav)
+  barriers.updateGates(true)
+  const { siege } = routes
+  const { body, powers } = level.unitSpecs.player[unit.worker]
+  const section = (x, y) => siege.sectionAhead(x, y, buildings[2], body.radius, powers[0])
+  const approach = () => siege.wallApproach(section(222, 204), 222, 204, body.radius, powers[0])
+  const detour = approach()
+  assert.ok(detour)
+  hp[0] = 0
+  routes.invalidate(0)
+  assert.ok(section(-180, -138) >= 0)
+  hp[1] = 0
+  routes.invalidate(1)
+  assert.deepEqual(approach(), detour)
+  routes.finishTick()
+  assert.ok(approach().y < detour.y)
+})
+
 test('a cached detour through the keep gate disappears when it closes and returns when it reopens', () => {
   const town = { ...walledTown(), cityWall: undefined }
   const level = resolveBattleInput(town, unitCatalogs.demons, [unit.worker])

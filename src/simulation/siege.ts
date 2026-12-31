@@ -4,21 +4,23 @@ import { resolveDamage } from '../content/matchups.ts'
 import type { Power } from '../content/units.ts'
 import type { BattleInput } from './battle-input.ts'
 import { segmentIndex, wallReach, type Barriers, type Section } from './enclosures.ts'
-import { cellAt, distanceToSegmentSquared, elevations, obstruction, routes, tile } from '../terrain.ts'
+import { cellAt, distanceToSegmentSquared, obstruction, routes, tile } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
 import { actionPosition, actionRouteKey, actionStep, attackPosition, inRange, neighboringSizes, type ActionRange, type ActionRoute, type RouteRange, type TileBounds, type navigation } from './navigation.ts'
 
 type ExitRoute = { next: Int32Array, stops: ReadonlyMap<number, Point> }
+type Mesh = { terrain: Int8Array, edges: Int8Array, open: (i: number) => boolean }
 type Field = {
   next: Int32Array
   goal: Point
-  edges: Int8Array
+  grid: Mesh
+  labels?: Int32Array
   frontier?: Int32Array
   exitRoute?: ExitRoute
   entryRoute?: (x: number, y: number) => Point | undefined
 }
 type Routing = {
-  fields: Map<number, { terrain: Int32Array, edges: Int8Array, routes: Map<string, Field> }>
+  fields: Map<number, Mesh & { routes: Map<string, Field> }>
   blocked: (x: number, y: number, size: number) => boolean
   clearPath: (x: number, y: number, goal: Point, size: number) => boolean
   exterior: ReturnType<ReturnType<typeof navigation>['routesAround']>
@@ -152,25 +154,25 @@ function createSiege(
     return clearPath(x, y, from, 0)
   }
 
-  function sample(routing: Routing, { x, y }: Point, size: number) {
-    return routing.blocked(x, y, size) || obstruction(level, x, y, size) ? -2 : -1
-  }
-
   function mesh(size: number, routing: Routing) {
     let field = routing.fields.get(size)
     if (!field) {
       const { smaller, larger } = neighboringSizes(routing.fields, size)
-      const terrain = new Int32Array(points.length)
-      for (let i = 0; i < terrain.length; i++) {
-        if (larger?.terrain[i] === -1) terrain[i] = -1
-        else if (smaller?.terrain[i] === -2) terrain[i] = -2
-        else terrain[i] = sample(routing, points[i], size)
+      const terrain = new Int8Array(points.length).fill(-1)
+      function open(i: number) {
+        if (terrain[i] < 0) {
+          const { x, y } = points[i]
+          if (larger?.terrain[i] === 1) terrain[i] = 1
+          else if (smaller?.terrain[i] === 0 || routing.blocked(x, y, size) || obstruction(level, x, y, size)) terrain[i] = 0
+          else terrain[i] = 1
+        }
+        return terrain[i] > 0
       }
       const edges = new Int8Array(points.length * directions.length)
       if (larger) {
         for (let i = 0; i < edges.length; i++) if (larger.edges[i] > 0) edges[i] = 1
       }
-      field = { terrain, edges, routes: new Map() }
+      field = { terrain, edges, open, routes: new Map() }
       routing.fields.set(size, field)
     }
     return field
@@ -190,7 +192,7 @@ function createSiege(
     const dx = goal.x - center.x, dy = goal.y - center.y
     const outsideX = Math.max(0, Math.abs(dx) - edge)
     const outsideY = Math.max(0, Math.abs(dy) - edge)
-    const next = field.terrain.slice()
+    const next = new Int32Array(points.length).fill(-1)
     let end = 0
     if (range) {
       if (outsideX ** 2 + outsideY ** 2 <= range.max ** 2) {
@@ -198,7 +200,7 @@ function createSiege(
         const bottom = coordinate(dy + range.max)
         for (let row = coordinate(dy - range.max); row <= bottom; row++) {
           for (let i = row * width + left; i <= row * width + right; i++) {
-            if (next[i] === -1 && firingPoint(points[i], goal, range)
+            if (field.open(i) && firingPoint(points[i], goal, range)
               && (!action?.post || action.post.contains(points[i]))) {
               next[i] = i
               queue[end++] = i
@@ -209,19 +211,19 @@ function createSiege(
     } else if (courtyard) {
       for (let i = 0; i < next.length; i++) {
         const { x, y } = points[i]
-        if (next[i] === -1 && protectedGround(level, x, y, -32)) {
+        if (protectedGround(level, x, y, -32) && field.open(i)) {
           next[i] = i
           queue[end++] = i
         }
       }
-    } else if (next[destination] === -1) {
+    } else if (field.open(destination)) {
       next[destination] = destination
       queue[end++] = destination
     }
-    const { frontier } = flood(next, field.edges, size, 0, end, goal, action, routing.clearPath, action ? undefined : source)
+    const { frontier } = flood(next, field, size, 0, end, goal, action, routing.clearPath, action ? undefined : source)
     // Keep enough routes for simultaneous attacks across a large city without rebuilding them each tick.
     if (!field.routes.has(key) && field.routes.size === 48) field.routes.delete(field.routes.keys().next().value!)
-    const result = { next, goal: { ...goal }, edges: field.edges, frontier }
+    const result = { next, goal: { ...goal }, grid: field, frontier }
     field.routes.set(key, result)
     return result
   }
@@ -235,7 +237,7 @@ function createSiege(
     let end = 0
 
     function seedExit(i: number): void {
-      if (next[i] !== -1) return
+      if (next[i] !== -1 || !field.grid.open(i)) return
       const { x, y } = points[i]
       const waypoint = routing.exterior.reachableApproach(x, y, goal, size, query)
       if (!waypoint) return
@@ -253,7 +255,7 @@ function createSiege(
       if (dy < -edge) seedExit(i)
       if (dy > edge) seedExit(next.length - width + i)
     }
-    end = flood(next, field.edges, size, 0, end, goal, action, routing.clearPath).end
+    end = flood(next, field.grid, size, 0, end, goal, action, routing.clearPath).end
     const filled = end
     for (let i = 0; i < width; i++) {
       if (dy >= -edge) seedExit(i)
@@ -261,7 +263,7 @@ function createSiege(
       if (dx >= -edge) seedExit(i * width)
       if (dx <= edge) seedExit(i * width + width - 1)
     }
-    flood(next, field.edges, size, filled, end, goal, action, routing.clearPath)
+    flood(next, field.grid, size, filled, end, goal, action, routing.clearPath)
     field.exitRoute = { next, stops }
     return field.exitRoute
   }
@@ -273,28 +275,31 @@ function createSiege(
     const { width, height, terrain } = level
     const cols = width / tile
     if (!entries.length || (!terrain && (!Number.isInteger(cols) || height % tile))) return () => undefined
-    const { centers, cells, passable } = routeGrid(size)
+    const grid = routeGrid(size)
+    const { centers, layers, passable } = grid
     const step = (from: Point, to: Point) => (!action || actionStep(from, to, goal, action)) && clear(from.x, from.y, to, size)
     const stops = new Map<number, Point>()
     // Keep the exact fine-mesh endpoint, which may sit between terrain tile centers.
     for (const entry of entries) {
       for (const i of nearbyCells(cellAt(level, entry.x, entry.y))) {
         const p = centers[i]
-        if (!elevations(cells[i]) || !outside(p.x, p.y) || !step(p, entry)) continue
+        if (!layers(i) || !outside(p.x, p.y) || !step(p, entry)) continue
         const current = stops.get(i)
         if (!current || (p.x - entry.x) ** 2 + (p.y - entry.y) ** 2 < (p.x - current.x) ** 2 + (p.y - current.y) ** 2) {
           stops.set(i, entry)
         }
       }
     }
-    const next = routes(cols, cells, [...stops.keys()], (from, to) =>
+    const next = routes(cols, grid, [...stops.keys()], (from, to) =>
       outside(centers[from].x, centers[from].y) && (!action || actionStep(centers[from], centers[to], goal, action)) && passable(from, to))
     const field = { next, stops }
     return (x, y) => followRoute({ x, y }, cellAt(level, x, y), centers, field, step, () => true, action)
   }
 
-  function entryRoute(field: Pick<Field, 'next' | 'entryRoute' | 'goal'>, size: number, action: ActionRoute | undefined, routing: Routing) {
+  function entryRoute(field: Field, size: number, action: ActionRoute | undefined, routing: Routing) {
     if (!field.entryRoute) {
+      // The exterior route needs every reachable point along the mesh boundary.
+      resume(field, size, routing)
       const entries: Point[] = []
       const add = (i: number) => {
         if (field.next[i] >= 0) entries.push(points[i])
@@ -313,20 +318,21 @@ function createSiege(
   }
 
   function resume(field: Field, size: number, routing: Routing, source?: number) {
-    const { next, edges, frontier, goal } = field
+    const { next, grid, frontier, goal, labels } = field
     if (!frontier) return
     queue.set(frontier)
-    field.frontier = flood(next, edges, size, 0, frontier.length, goal, undefined, routing.clearPath, source).frontier
+    field.frontier = flood(next, grid, size, 0, frontier.length, goal, undefined, routing.clearPath, source, labels).frontier
   }
 
   function flood(
-    next: Int32Array, edges: Int8Array, size: number, start: number, end: number, goal: Point, action: ActionRoute | undefined,
+    next: Int32Array, { edges, open }: Mesh, size: number, start: number, end: number, goal: Point, action: ActionRoute | undefined,
     clear: Routing['clearPath'], source?: number, labels?: Int32Array,
   ): { end: number, frontier?: Int32Array } {
     function visit(i: number, j: number, direction: number) {
+      if (!open(j)) return
       if (direction >= 4) {
         const row = direction < 6 ? width : -width
-        if (next[i + row] === -2 || next[j - row] === -2) return
+        if (!open(i + row) || !open(j - row)) return
       }
       const point = points[i]
       const index = i * directions.length + direction
@@ -494,7 +500,7 @@ function createSiege(
     return protectedGround(level, x, y, -geometry.thickness / 2 / fortRadius(geometry, 1))
   }
 
-  type Assault = Pick<Field, 'next' | 'entryRoute' | 'goal'> & { labels: Int32Array, stops: Map<number, Point> }
+  type Assault = Field & { labels: Int32Array, stops: Map<number, Point> }
   const assaults = new Map<string, Assault>()
   const passages = new Map<string, Section[]>()
   const lanes: Routing = {
@@ -531,7 +537,7 @@ function createSiege(
     const cached = assaults.get(key)
     if (cached) return cached
     const grid = mesh(size, lanes)
-    const next = grid.terrain.slice(), labels = new Int32Array(next.length).fill(-1)
+    const next = new Int32Array(points.length).fill(-1), labels = new Int32Array(next.length).fill(-1)
     const stops = new Map<number, Point>()
     let end = 0
     function seed(index: number) {
@@ -547,7 +553,7 @@ function createSiege(
           if (Math.hypot(aim.x - stop.x, aim.y - stop.y) > size + geometry.thickness / 2 + power.trigger) continue
           const source = cellOf(stop.x, stop.y)
           for (const i of [source, ...directions.map(d => source + d)]) {
-            if (next[i] !== -1) continue
+            if (next[i] !== -1 || !grid.open(i)) continue
             const { x, y } = points[i]
             if (!lanes.clearPath(x, y, stop, size) || !clearTerrain(x, y, stop, size)) continue
             labels[i] = index
@@ -566,7 +572,7 @@ function createSiege(
       if ((x - stop.x) ** 2 + (y - stop.y) ** 2 > 18 ** 2) continue
       for (const d of directions) {
         const neighbor = source + d
-        if (next[neighbor] !== -1) continue
+        if (next[neighbor] !== -1 || !grid.open(neighbor)) continue
         const p = points[neighbor]
         if (!lanes.clearPath(p.x, p.y, stop, size) || !clearTerrain(p.x, p.y, stop, size)) continue
         next[neighbor] = source
@@ -576,14 +582,17 @@ function createSiege(
       }
     }
     for (const [i, wall] of sections.entries()) if (!wall.gate) seed(i)
-    flood(next, grid.edges, size, 0, end, center, undefined, lanes.clearPath, undefined, labels)
-    const result = { next, labels, stops, goal: center }
+    // Further collapses this tick must not change a shared assault halfway through its search.
+    const frontier = demolitions ? flood(next, grid, size, 0, end, center, undefined, lanes.clearPath, undefined, labels).frontier
+      : queue.slice(0, end)
+    const result = { next, labels, stops, goal: center, grid, frontier }
     assaults.set(key, result)
     return result
   }
 
   function sourceCell(flow: Assault, x: number, y: number, size: number) {
     const source = cellOf(x, y)
+    if (flow.next[source] < 0) resume(flow, size, lanes, source)
     if (flow.next[source] >= 0) return source
     for (const d of directions) {
       const i = source + d
@@ -662,7 +671,7 @@ function createSiege(
     return points[i]
   }
 
-  // Routes can change everywhere. Resample the affected footprint and its incident edges.
+  // Routes can change everywhere, but only nearby cells and steps need a fresh check.
   function refresh(routing: Routing, site: Point, buildingRadius?: number) {
     for (const [size, field] of routing.fields) {
       field.routes.clear()
@@ -674,7 +683,7 @@ function createSiege(
         field.edges.fill(0, first * directions.length, end * directions.length)
         for (let i = first; i < end; i++) {
           // Demolition only opens cells. A gate can also close an existing path.
-          if (buildingRadius === undefined || field.terrain[i] === -2) field.terrain[i] = sample(routing, points[i], size)
+          if (buildingRadius === undefined || field.terrain[i] === 0) field.terrain[i] = -1
         }
       }
     }

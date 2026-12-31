@@ -1,4 +1,4 @@
-import { ground, type Ground } from '../content/ground.ts'
+import { ground } from '../content/ground.ts'
 import { bothElevations, cellAt, center, distanceToSegmentSquared, elevations, elevationsByGround, expandRoutes, pathWidth, tile, trailWidth, moatObstruction, obstruction } from '../terrain.ts'
 import { radius } from '../world-core.ts'
 import type { Level, Point } from '../world.ts'
@@ -149,7 +149,9 @@ type StepCache = {
 }
 type TerrainGrid = {
   centers: readonly Point[]
-  cells: readonly Ground[]
+  length: number
+  layers: (i: number) => number
+  sampled: Int8Array
   passable: Step
   cache?: StepCache
   routesByGoal: Map<string, Field>
@@ -197,23 +199,27 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
   function buildGrid(size: number): TerrainGrid {
     const routesByGoal = new Map<string, Field>()
     const centers = points ??= Array.from({ length: cols * height / tile }, (_, i) => center(level, i))
-    const sample = ({ x, y }: Point, i: number) =>
-      obstruction(level, x, y, size) || geometry?.blocked(x, y, size) ? ground.mountain : terrain?.cells[i] ?? ground.grass
     const { smaller, larger } = neighboringSizes(grids, size)
-    const cells = terrain && tileOnly && size <= radius ? undefined : new Array<Ground>(centers.length)
-    if (cells) for (let i = 0; i < cells.length; i++) {
-      if (larger && elevations(larger.cells[i])) cells[i] = larger.cells[i]
-      else if (smaller && !elevations(smaller.cells[i])) cells[i] = ground.mountain
-      else cells[i] = sample(centers[i], i)
+    const simple = terrain && tileOnly && size <= radius
+    // Zero is a known obstacle. Only inspect neighboring sizes that have already sampled this cell.
+    const sampled = new Int8Array(centers.length).fill(-1)
+    function layers(i: number): number {
+      if (sampled[i] < 0) {
+        const { x, y } = centers[i]
+        if (larger && larger.sampled[i] > 0) sampled[i] = larger.sampled[i]
+        else if (smaller?.sampled[i] === 0 || (!simple && (obstruction(level, x, y, size) || geometry?.blocked(x, y, size)))) sampled[i] = 0
+        else sampled[i] = elevations(terrain?.cells[i] ?? ground.grass)
+      }
+      return sampled[i]
     }
     function test(from: number, to: number) {
       const a = centers[from]
       return clear(a.x, a.y, centers[to], size)
     }
     const cache = geometry?.cacheSteps(cols, centers.length, test, i => {
-      cells![i] = sample(centers[i], i)
+      sampled[i] = -1
     }, larger?.cache?.edges)
-    return { centers, cells: cells ?? terrain!.cells, passable: cache?.passable ?? test, cache, routesByGoal }
+    return { centers, length: centers.length, layers, sampled, passable: cache?.passable ?? test, cache, routesByGoal }
   }
 
   function routeGrid(size: number) {
@@ -240,7 +246,8 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
         && step(start, stop) && (!geometry || geometry.visible(goal, stop.x, stop.y))) return stop
     }
     if (!terrain && (!Number.isInteger(cols) || height % tile)) return undefined
-    const { centers, cells, passable, routesByGoal } = routeGrid(size)
+    const grid = routeGrid(size)
+    const { centers, layers, passable, routesByGoal } = grid
     const destination = cellAt(level, goal.x, goal.y)
     const source = cellAt(level, x, y)
     const post = action?.post
@@ -249,7 +256,7 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
       : geometry ? `${goal.x}/${goal.y}` : String(destination)
     let field = routesByGoal.get(key)
     if (field?.frontier && !(field.next[source] >= 0)) {
-      field.frontier = expandRoutes(cols, cells, field.frontier, geometry ? passable : undefined, routeQueue, source, field.next).frontier
+      field.frontier = expandRoutes(cols, grid, field.frontier, geometry ? passable : undefined, routeQueue, source, field.next).frontier
     }
     const stop = field?.stops.get(source)
     if (!field || (range && (field.goal.x !== goal.x || field.goal.y !== goal.y)
@@ -262,7 +269,7 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
           for (let col = left; col <= right; col++) {
             const i = row * cols + col
             const p = centers[i]
-            if (!elevations(cells[i]) || (p.x - goal.x) ** 2 + (p.y - goal.y) ** 2 > extent ** 2) continue
+            if (!layers(i) || (p.x - goal.x) ** 2 + (p.y - goal.y) ** 2 > extent ** 2) continue
             const stop = action ? actionPosition(p, goal, range) : attackPosition(p, goal, range)
             if (firing(stop, goal, range) && (!post || post.contains(stop))
               && (!action || !obstruction(level, stop.x, stop.y, size)) && step(p, stop)) stops.set(i, stop)
@@ -271,13 +278,13 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
       } else if (geometry) {
         for (const i of nearbyCells(destination)) {
           const p = centers[i]
-          if (elevations(cells[i]) && clear(p.x, p.y, goal, size)) stops.set(i, goal)
+          if (layers(i) && clear(p.x, p.y, goal, size)) stops.set(i, goal)
         }
       }
       const moves = action ? (from: number, to: number) =>
         actionStep(centers[from], centers[to], goal, action) && passable(from, to) : geometry ? passable : undefined
-      if (routeQueue.length < cells.length) routeQueue = new Int32Array(cells.length)
-      const search = expandRoutes(cols, cells, range || geometry ? [...stops.keys()] : destination, moves, routeQueue, action ? undefined : source)
+      if (routeQueue.length < grid.length) routeQueue = new Int32Array(grid.length)
+      const search = expandRoutes(cols, grid, range || geometry ? [...stops.keys()] : destination, moves, routeQueue, action ? undefined : source)
       field = { ...search, stops, goal: { ...goal } }
       if (!routesByGoal.has(key) && routesByGoal.size === 32) routesByGoal.delete(routesByGoal.keys().next().value!)
       routesByGoal.set(key, field)

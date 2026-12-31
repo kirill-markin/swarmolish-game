@@ -207,7 +207,10 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       })
     }
     const label = tool === undefined ? 'Empty slot' : [describe(tool).name, statusLabel(readiness(tool))].filter(Boolean).join(' · ')
-    if (summary.textContent !== label) summary.textContent = label
+    if (summary.textContent !== label) {
+      summary.textContent = label
+      info.ariaLabel = tool === undefined ? null : `Inspect ${label}`
+    }
   }
 
   function applySelection() {
@@ -215,8 +218,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     const tool = activeTool()
     if (tool !== undefined && tool !== 'eraser') lastUnit = tool
     updateLocks()
-    info.hidden = tool === undefined
-    if (tool !== undefined) info.ariaLabel = `Inspect ${describe(tool).name}`
+    info.disabled = tool === undefined
     const index = tool === undefined ? emptySlot : slots.indexOf(tool)
     buttons.forEach((button, i) => button.ariaPressed = String(i === index))
     update(frame)

@@ -583,12 +583,15 @@ button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
   pointer-events: none;
   shape-rendering: geometricPrecision;
 }
-/* Leave the arrowhead room between the brush label, info button and Army & Skills. */
+/* Keep the controls clear of the lesson arrowhead. */
 #brushes:has(#brush-slots > div:first-child > :first-child[data-guide]) #brush-controls {
   padding-left: var(--slot);
 }
-#brushes:has(#brush-slots > div:first-child > :nth-child(2)[data-guide]) .brush-selection {
-  gap: var(--slot);
+#brushes:has(#brush-slots > div:first-child > :nth-child(2)[data-guide]) #brush-controls {
+  padding-left: calc(2 * var(--slot) + var(--slot-gap));
+}
+#brushes:has(#brush-slots > div:first-child > :nth-child(2)[data-guide]) #brush-controls button {
+  padding-inline: 4px;
 }
 @media (max-width: 700px), (max-height: 480px), (pointer: coarse) {
   body:has(#campaign:not([hidden])) #hint:is([data-demo="home"], [data-demo="wizard"]),

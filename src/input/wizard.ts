@@ -1,5 +1,6 @@
 import { projection, type Point } from '../world.ts'
 import { heading, type WizardPose } from './wand.ts'
+import { createWizardJourney } from './wizard-journey.ts'
 import { wizardTargetRadius } from '../wizard.ts'
 import type { AtlasView } from './atlas.ts'
 import icon from '../generated/wizard.webp.ts'
@@ -21,8 +22,10 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
       <ellipse/><ellipse/>
       <path d="M-12 -20H-5V-36H5V-20H12L0 -6Z"/>
     </g>
-    <g id="journey"><polyline id="trail"/><use href="#trail"/></g>
+    <g id="journey"><polyline id="trail"/><use href="#trail"/><g/></g>
     <g id="destination">
+      <title>Drag to change destination. Shift-drag to add a stop.</title>
+      <ellipse rx="20" ry="32" stroke="none" pointer-events="all"/>
       <circle id="arcs" r="14" pathLength="100"/>
       <use href="#arcs"/><use href="#arcs"/>
     </g>`
@@ -32,6 +35,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   const outlines = marker.querySelectorAll('ellipse')
   const journey = magic.querySelector<SVGGElement>('#journey')!
   const trail = magic.querySelector('polyline')!
+  const stops = journey.querySelector('g')!
   const destination = magic.querySelector<SVGGElement>('#destination')!
   const handle = document.createElement('button')
   handle.id = 'wizard'
@@ -59,10 +63,19 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   const stride = [1, 6, 0, 7, 2, 8, 0, 9]
   let view: AtlasView
   let detailed = false
-  let order = 0, index = 0
-  let path: Point[] = []
-  let drag: { id: number, startX: number, startY: number, x: number, y: number } | undefined
-  let goal: Point | undefined
+  const trip = createWizardJourney(() => point, route, drawTrail, notice)
+  function drawTrail() {
+    stops.replaceChildren(...trip.stops.slice(0, -1).map(p => {
+      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+      dot.setAttribute('cx', String(p.x))
+      dot.setAttribute('cy', String(p.y))
+      return dot
+    }))
+    if (trip.path.length) trail.setAttribute('points', [...trip.path, point].map(p => `${p.x},${p.y}`).join(' '))
+    else trail.points.clear()
+    position(view, detailed)
+  }
+  let drag: { id: number, append: boolean, startX: number, startY: number, x: number, y: number } | undefined
   let target: Point | undefined
   function inside(area: Point, p: Point) {
     return Math.hypot(p.x - area.x, p.y - area.y) <= wizardTargetRadius
@@ -99,8 +112,9 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
       journey.style.setProperty('--pin', String(1 / zoom))
       handle.style.setProperty('--spark', String(Math.max(0, Math.min(1, (1 - zoom) / .4))))
     }
-    journey.style.display = drag ? 'none' : ''
-    if (index < path.length) {
+    const goal = trip.goal
+    journey.style.display = drag && !drag.append ? 'none' : ''
+    if (trip.path.length) {
       journey.setAttribute('transform', `translate(${innerWidth / 2 - x * zoom} ${innerHeight / 2 - y * zoom}) scale(${zoom} ${zoom * projection})`)
     }
     destination.style.display = drag || goal ? '' : 'none'
@@ -116,14 +130,15 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     handle.classList.remove('moving')
     if (view) position(view, detailed)
   }
-  handle.onpointerdown = e => {
+  function beginDrag(e: PointerEvent) {
     if (handle.disabled || drag || e.button !== 0 || !e.isPrimary) return
     e.preventDefault()
     stop()
     handle.setPointerCapture(e.pointerId)
     handle.classList.add('moving')
-    drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY }
+    drag = { id: e.pointerId, append: e.shiftKey, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY }
   }
+  handle.onpointerdown = destination.onpointerdown = beginDrag
   handle.onpointermove = e => {
     if (drag?.id !== e.pointerId) return
     drag.x = e.clientX
@@ -135,57 +150,38 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   handle.onpointerup = e => {
     if (drag?.id !== e.pointerId) return
     if (Math.hypot(drag.startX - e.clientX, drag.startY - e.clientY) < 4) return cancel()
-    const id = ++order
-    index = 0
-    path = []
-    trail.points.clear()
     const to = { x: view.x + (e.clientX - innerWidth / 2) / view.zoom,
       y: (view.y + (e.clientY - innerHeight / 2) / view.zoom) / projection }
     // The center is reachable even when the edge of the ring clips a tree.
     const drop = target && inside(target, to) ? target : to
-    goal = drop
+    const request = drag.append ? trip.append(drop) : trip.replace(drop)
     cancel()
-    void route(point, drop).then(waypoints => {
-      if (id !== order) return
-      path = waypoints
-      goal = path.at(-1)
-      if (goal) {
-        // Anchor the dashes at the destination so only the end at the wizard's feet moves.
-        trail.setAttribute('points', [point, ...path].reverse().map(p => `${p.x},${p.y}`).join(' '))
-      } else notice('Your wizard needs a reachable spot on land.')
-      position(view, detailed)
-    }).catch(reason => {
-      if (id !== order) return
-      goal = undefined
-      position(view, detailed)
-      report(reason)
-    })
+    void request.catch(report)
   }
 
   function tick(time: number, paused: boolean) {
     const dt = paused || !last ? 0 : Math.min(64, time - last)
     last = time
-    if (dt && index < path.length) {
+    if (dt && trip.walking) {
       walking += dt
       let budget = dt * Math.min(.8, Math.max(.09, .08 / view.zoom))
-      while (budget > 0 && index < path.length) {
-        const next = path[index]
+      let arrived = false
+      while (budget > 0 && !arrived) {
+        const next = trip.path.at(-1)!
         const dx = next.x - point.x, dy = next.y - point.y
         const distance = Math.hypot(dx, dy)
         if (distance) facing = heading(dx, dy)
         if (distance <= budget) {
           point = next
-          trail.points.removeItem(path.length - index)
-          index++
+          trail.points.removeItem(trip.path.length)
+          arrived = trip.reachVertex()
         } else point = { x: point.x + dx * budget / distance, y: point.y + dy * budget / distance }
         budget -= distance
       }
-      const arrived = index === path.length
-      if (arrived) {
-        goal = undefined
-        trail.points.clear()
-      } else {
-        const tail = trail.points.getItem(path.length - index)
+      if (arrived) stops.firstChild?.remove()
+      if (!trip.path.length) trail.points.clear()
+      else {
+        const tail = trail.points.getItem(trip.path.length)
         tail.x = point.x
         tail.y = point.y
       }
@@ -196,7 +192,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     pose.x = point.x
     pose.y = point.y
     pose.facing = facing
-    pose.frame = !motion.matches && index < path.length ? stride[Math.floor(walking / 110) % stride.length] : 0
+    pose.frame = !motion.matches && trip.walking ? stride[Math.floor(walking / 110) % stride.length] : 0
     return pose
   }
   return {
@@ -211,10 +207,9 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     setMovable(allowed: boolean) {
       handle.disabled = !allowed
       handle.title = handle.ariaLabel = allowed ? 'Drag to move your wizard' : 'Wizard'
-      if (!allowed && (drag || goal)) {
-        order++
-        path = []
-        goal = undefined
+      if (!allowed && (drag || trip.goal)) {
+        trip.clear()
+        stops.replaceChildren()
         trail.points.clear()
         cancel()
       }

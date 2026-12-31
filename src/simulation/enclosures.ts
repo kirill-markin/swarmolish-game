@@ -107,12 +107,24 @@ export function createBarriers(level: BattleInput, invalidate: (breach?: Point) 
     return hp[i] > 0 && !open[i]
   }
 
+  // A guard scans nearby troops in spatial order. Try the last obstruction first,
+  // but test the current ray against the live wall even for the same viewer.
+  let lastViewer: Point | undefined
+  let lastWall = -1
   function intersects(start: Point, end: Point, size: number) {
+    const first = !size && end === lastViewer ? lastWall : -1
+    const radius = Math.max(size, 1e-8)
+    if (first >= 0 && solid(first) && crossesWall(sections[first], start, end, radius, sections[first].geometry)) return true
     // A projected half-module plus the wall thickness fits in 24 world units.
     return nearby(start, end, 24 + 2 * size, i => {
-      if (!solid(i)) return false
+      if (i === first || !solid(i)) return false
       const wall = sections[i]
-      return crossesWall(wall, start, end, Math.max(size, 1e-8), wall.geometry)
+      if (!crossesWall(wall, start, end, radius, wall.geometry)) return false
+      if (!size) {
+        lastViewer = end
+        lastWall = i
+      }
+      return true
     })
   }
 
@@ -237,16 +249,24 @@ export function segmentIndex(points: readonly Point[]) {
       || Math.max(start.y, end.y) < minY - margin || Math.min(start.y, end.y) > maxY + margin) return false
     const dx = end.x - start.x, dy = end.y - start.y
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 64))
+    // Both bin ranges move monotonically. On a shared row only the leading columns are new.
+    let previousTop = 0, previousBottom = -1, previousEdge = 0
     for (let k = 0; k < steps; k++) {
       const x = start.x + dx * k / steps, y = start.y + dy * k / steps
       const left = cell(x + Math.min(0, dx / steps) - margin), right = cell(x + Math.max(0, dx / steps) + margin)
       const top = cell(y + Math.min(0, dy / steps) - margin), bottom = cell(y + Math.max(0, dy / steps) + margin)
       for (let row = top; row <= bottom; row++) {
-        for (let col = left; col <= right; col++) {
+        const shared = row >= previousTop && row <= previousBottom
+        const from = shared && dx >= 0 ? previousEdge + 1 : left
+        const to = shared && dx < 0 ? previousEdge - 1 : right
+        for (let col = from; col <= to; col++) {
           const bucket = bins.get(col + row * 65536)
           if (bucket?.some(test)) return true
         }
       }
+      previousTop = top
+      previousBottom = bottom
+      previousEdge = dx >= 0 ? right : left
     }
     return false
   }

@@ -631,6 +631,24 @@ test('a Tower Arbalist shoots an exposed hut before a nearer one behind the city
   assert.ok(hp[1] < buildings[1].maxHp)
 })
 
+test('one observer sees nearby troops and regains sight across an opened or breached gate', () => {
+  const town = walledTown()
+  const { barriers } = createHorde(town, 1)
+  const main = town.cityWall.gates[0]
+  const gate = citySections(town.cityWall)[main]
+  const observer = { x: gate.x - 24, y: gate.y - 18 }
+  const across = () => barriers.clearPath(gate.x + 24, gate.y + 18, observer, 0)
+  barriers.updateGates(true)
+  assert.ok(!across())
+  assert.ok(barriers.clearPath(gate.x - 16, gate.y - 12, observer, 0))
+  barriers.updateGates(false)
+  assert.ok(across())
+  barriers.updateGates(true)
+  assert.ok(!across())
+  barriers.damage(town.fort.walls.length + 1 + main, gate.maxHp, undefined, assert.fail)
+  assert.ok(across())
+})
+
 test('learning Sappers mid-assault preserves damage and widens the next breach', () => {
   const level = walledTown()
   const battle = createHorde(level, 1)

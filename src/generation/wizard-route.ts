@@ -27,36 +27,20 @@ function shortcut(a: Point, b: Point, terrain: ReturnType<typeof wizardGround>) 
   return true
 }
 
-function blockedTargetTiles(terrain: ReturnType<typeof wizardGround>, x: number, y: number) {
-  const radius = wizardTargetRadius
-  let blocked = 0
-  for (let dx = -radius; dx <= radius; dx += tile) {
-    for (let dy = -radius; dy <= radius; dy += tile) {
-      if (dx * dx + dy * dy <= radius ** 2 && !walkable(terrain(x + dx, y + dy))) blocked++
-    }
-  }
-  return blocked
-}
-
-export function* wizardLessonRoute(world: GeneratedWorld, recorded: RecordedDistrict | undefined, from: Point): Generator<void, Point[]> {
+export function* wizardLessonRoute(world: GeneratedWorld, recorded: RecordedDistrict | undefined, from: Point, start: Point): Generator<void, Point[]> {
   const village = world.sites.find(site => site.id === identity(-1, 0))!
   const terrain = wizardGround(world, recorded)
-  const candidates: { point: Point, blocked: number, distance: number }[] = []
-  for (let west = 210; west <= 570; west += 3 * tile) {
-    for (let north = 138; north <= 462; north += 3 * tile) {
-      const x = village.x - west, y = village.y - north
+  // Anchor the marker to the original spawn even when a reload resumes partway through the walk.
+  const middle = (start.x + village.x) / 2
+  const y = village.y - 282
+  for (let offset = 0; offset <= 2 * wizardTargetRadius; offset += tile) {
+    for (const x of offset ? [middle - offset, middle + offset] : [middle]) {
       if (!walkable(terrain(x, y))) continue
-      const blocked = blockedTargetTiles(terrain, x, y)
-      candidates.push({ point: { x, y }, blocked, distance: Math.hypot(west - 390, north - 282) })
+      const path = yield* walk(world, terrain, from, { x, y })
+      const end = path.at(-1)
+      if (end && end.x === x && end.y === y) return path
     }
     yield
-  }
-  // Keep the marker stable on reload, even after the wizard has started walking.
-  candidates.sort((a, b) => a.blocked - b.blocked || a.distance - b.distance)
-  for (const { point } of candidates) {
-    const path = yield* walk(world, terrain, from, point)
-    const end = path.at(-1)
-    if (end && end.x === point.x && end.y === point.y) return path
   }
   return []
 }

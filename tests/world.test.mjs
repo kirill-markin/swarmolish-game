@@ -17,7 +17,7 @@ import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { pendingTerritoryBounds, territoryPath } from '../src/rendering/territory.ts'
-import { paintWizardRange } from '../src/rendering/wizard-range.ts'
+import { paintWizardRange, paintWizardTarget } from '../src/rendering/wizard-range.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
@@ -1141,18 +1141,20 @@ function finishRoute(search) {
   return path.value
 }
 
-test('the wizard lesson frames a reachable area northwest of the western village', () => {
+test('the wizard lesson frames a reachable midpoint between the starting wizard and the western village', () => {
   const village = plan.sites.find(site => site.col === -1 && site.row === 0)
-  const target = finishRoute(wizardLessonRoute(world, undefined, wizardStart)).at(-1)
-  assert.ok(target.x < village.x && target.y < village.y)
-  assert.deepEqual(finishRoute(wizardLessonRoute(world, undefined, compactWizardStart)).at(-1), target)
   for (const [width, height] of [[390, 844], [844, 390], [2000, 1154]]) {
     const start = openingWizard(width, height, worldVersion)
-    const view = wizardLessonView(start, target, width, height)
+    const route = finishRoute(wizardLessonRoute(world, undefined, start, start))
+    const target = route.at(-1)
+    assert.deepEqual(target, { x: (village.x + start.x) / 2, y: village.y - 282 })
+    const midway = route[Math.floor((route.length - 1) / 2)]
+    assert.deepEqual(finishRoute(wizardLessonRoute(world, undefined, midway, start)).at(-1), target)
+    const view = wizardLessonView(start, target, village, width, height)
     const screen = districtView(target, view, width, height)
     const drop = { x: view.x + screen.cx - screen.w / 2, y: (view.y + screen.cy - screen.h / 2) / projection }
     assert.ok(Math.hypot(drop.x - target.x, drop.y - target.y) < 1e-8)
-    for (const p of [start, target]) {
+    for (const p of [start, target, village]) {
       assert.ok((Math.abs(p.x - view.x) + wizardTargetRadius) * view.zoom < width / 2)
       assert.ok((Math.abs(p.y * projection - view.y) + 80) * view.zoom < height / 2)
     }
@@ -2499,16 +2501,19 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
       } else if (land[i] > land[i + 1]) grain++
     }
     assert.ok(leaves && grain)
-    const range = new Canvas(32, 12).getContext('2d')
-    const wizard = { x: x - wizardRadius, y: y / projection }
     const view = { x, y, zoom: 1 }
-    paintWizardRange(range, wizard, view)
-    const open = range.getImageData(0, 0, 32, 12).data
-    paintWizardRange(range, wizard, view, depth)
-    const clipped = range.getImageData(0, 0, 32, 12).data
-    assert.ok(clipped.some((alpha, i) => i % 4 === 3 && alpha))
-    assert.ok(open.some((alpha, i) => i % 4 === 3 && alpha && !visible[i]))
-    for (let i = 3; i < clipped.length; i += 4) if (!visible[i]) assert.equal(clipped[i], 0)
+    for (const [paint, radius] of [[paintWizardRange, wizardRadius], [paintWizardTarget, wizardTargetRadius]]) {
+      const range = new Canvas(32, 12).getContext('2d')
+      const center = { x: x - radius, y: y / projection }
+      paint(range, center, view)
+      const open = range.getImageData(0, 0, 32, 12).data
+      range.clearRect(0, 0, 32, 12)
+      paint(range, center, view, depth)
+      const clipped = range.getImageData(0, 0, 32, 12).data
+      assert.ok(clipped.some((alpha, i) => i % 4 === 3 && alpha))
+      assert.ok(open.some((alpha, i) => i % 4 === 3 && alpha && !visible[i]))
+      for (let i = 3; i < clipped.length; i += 4) if (!visible[i]) assert.equal(clipped[i], 0)
+    }
     assert.equal(depth(x - 16, y - 6, 32, 12, y + 120), undefined)
   } finally {
     globalThis.OffscreenCanvas = previous

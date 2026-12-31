@@ -144,6 +144,11 @@ export function capitalView(capital: Point, size: Pick<Level, 'width' | 'height'
 }
 
 const closestIconZoom = .223
+const widestBattleZoom = .224
+
+export function battleResumeView(view: AtlasView): AtlasView {
+  return atDrawingScale(view.zoom) ? view : { ...view, zoom: widestBattleZoom }
+}
 
 export function homeView(territory: AtlasBounds, width: number, height: number): AtlasView {
   // Keep the dashes clear of the header and map controls on small screens.

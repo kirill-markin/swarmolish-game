@@ -12,6 +12,7 @@ export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldAr
   const contact = { thickness: Math.max(1, Math.round(scale * .75)), ink: race === 'demons' ? ashContactInk : contactInk }
   const tile = art === 'wizard' ? wizardFrame : unitFrame(art, 0, 0)
   const frames = art === 'wizard' ? wizardFrame.rows : unitFrames
+  const views = art === 'wizard' ? wizardFrame.columns : unitViews
   const w = tile.width * scale, h = tile.height * scale, feet = tile.feet * scale
   const height = tile.shadowRows * scale, top = feet - tile.shadowOffset * scale
   const size = (art === 'wizard' ? 78 : poseHeight[art]) * scale
@@ -19,8 +20,8 @@ export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldAr
   const ctx = page.getContext('2d')!
   const source = ctx.getImageData(0, 0, page.width, h * frames)
   for (let frame = 0; frame < frames; frame++) {
-    const low = frame === fallenFrame || art !== 'civilian' && (frame === seatedFrame || frame === lyingFrame)
-    for (let view = 0; view < unitViews; view++) {
+    const low = art !== 'wizard' && (frame === fallenFrame || art !== 'civilian' && (frame === seatedFrame || frame === lyingFrame))
+    for (let view = 0; view < views; view++) {
       const left = view * w, start = frame * h
       mask.ctx.clearRect(0, 0, w, height)
       const bottoms = supportRows(source, left, start, w, h)

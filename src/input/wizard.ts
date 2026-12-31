@@ -44,11 +44,11 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   const pin = handle.firstElementChild as HTMLElement
   pin.style.backgroundImage = 'url("' + icon + '")'
   pin.style.backgroundSize = wizardFrame.columns * 100 + '% ' + (wizardFrame.height + wizardFrame.shadowRows) * wizardFrame.rows / wizardFrame.height * 100 + '%'
-  pin.style.backgroundPositionX = 100 / (wizardFrame.columns - 1) + '%'
+  pin.style.backgroundPositionX = 100 * wizardFrame.initialFacing / (wizardFrame.columns - 1) + '%'
   surface.append(handle)
 
   let point = initial
-  const stride = [1, 0, 2, 0]
+  const stride = [1, 6, 0, 7, 2, 8, 0, 9]
   let view: AtlasView
   let detailed = false
   let order = 0, index = 0
@@ -173,8 +173,11 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     pose.y = point.y
     pose.facing = facing
     if (motion.matches) pose.frame = 0
-    else if (index < path.length) pose.frame = stride[Math.floor(walking / 220) % 4]
-    else pose.frame = elapsed % 4200 > 3940 ? 5 : 0
+    else if (index < path.length) pose.frame = stride[Math.floor(walking / 110) % stride.length]
+    else {
+      const idle = Math.abs(elapsed % 4200 - 4070)
+      pose.frame = idle < 65 ? 5 : idle < 130 ? 12 : 0
+    }
     return pose
   }
   return {

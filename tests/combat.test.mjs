@@ -1231,15 +1231,19 @@ async function handoffWorker(t, health) {
 
 test('the wand follows an empty stroke until release and completes a tap without a worker reply', () => {
   const wand = createWand()
-  const idle = { x: 10, y: 20, facing: 1, frame: 0, castPhase: 0 }
-  wand.cast({ x: 30, y: 20 }, 0)
+  const idle = { x: 10, y: 20, facing: 2, frame: 0, castPhase: 0 }
+  wand.cast({ x: 30, y: 28 }, 0)
   assert.equal(wand.pose(idle, 25, false, false).frame, 3)
+  assert.deepEqual(wand.pose(idle, 80, false, false), { ...idle, facing: 1, frame: 10 })
+  assert.equal(wand.pose(idle, 105, false, false).frame, 4)
   assert.equal(wand.pose(idle, 180, false, false).frame, 4)
-  assert.equal(wand.pose(idle, 400, false, false), idle)
+  assert.equal(wand.pose(idle, 280, false, false).frame, 11)
+  assert.equal(wand.pose(idle, 280, false, true).frame, 4)
+  assert.equal(wand.pose(idle, 320, false, false), idle)
   wand.cast({ x: 10, y: 30 }, 500)
   assert.equal(wand.pose(idle, 1300, true, false).frame, 4)
   wand.cast({ x: -40, y: 20 }, 1310)
-  assert.equal(wand.pose(idle, 1320, true, false).facing, 4)
+  assert.equal(wand.pose(idle, 1320, true, false).facing, 8)
   assert.equal(wand.pose(idle, 1700, false, false), idle)
 })
 

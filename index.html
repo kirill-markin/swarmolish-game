@@ -220,7 +220,7 @@
       // Recovery must work even when the entry module itself fails to download.
       for (const button of document.querySelectorAll('#reload-game, #reload-campaign')) {
         button.onclick = () => {
-          if (confirm('Reload the game? The battle will restart and any unsaved progress will be lost.')) location.reload()
+          if (confirm('Reload the game from the last save? You may lose the last few seconds.')) location.reload()
         }
       }
       window.addEventListener('error', event => {

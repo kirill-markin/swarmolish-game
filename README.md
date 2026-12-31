@@ -55,7 +55,7 @@ Drag to explore the tree. Zoom with the wheel, pinch or **+** and **−**. Press
 
 Portraits unlock troops. Diamonds unlock active spells. Smaller circles improve your army. Dashed outlines mark previews you can inspect for free. Gold checkmarks show pending upgrades. Tap a selected node or its icon beside **Buy** to remove it. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
 
-Your campaign is saved in this browser. Wait for the writing quill in the bottom-right corner to disappear before reloading. The last unfinished checkpoint restarts from the beginning on reload. During the same session, panning far away or switching tabs pauses the fight and preserves damage and troop positions. Clearing site data removes the save.
+This browser saves your campaign and active battles automatically. Reloading resumes from the latest save, including soldiers, damaged buildings and ruins. Closing the page abruptly can lose the last few seconds. Battles pause while you are away. Clearing site data removes the save.
 
 ## Controls
 

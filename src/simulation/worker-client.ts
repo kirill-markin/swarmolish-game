@@ -1,10 +1,11 @@
 import { lazy } from '../lazy.ts'
 import type { GameSnapshot } from '../world.ts'
-import type { DefenseReply, GameCommand, WorkerReply } from './worker-protocol.ts'
+import type { DefenseReply } from './worker-protocol.ts'
+import type { SimulationCommand, SimulationReply, SimulationSave } from './worker-save.ts'
 
 export function bindSimulation(worker: Worker, receive: (snapshot: GameSnapshot) => void, fail: (event: ErrorEvent, failure: Error) => void) {
   let finishPreparation: ((reply: DefenseReply) => void) | undefined
-  const send = (command: GameCommand) => worker.postMessage(command, command.type === 'summon' ? [command.reply] : [])
+  const send = (command: SimulationCommand) => worker.postMessage(command, command.type === 'summon' ? [command.reply] : [])
   const prepareDefenses = lazy('battle defenses', () => new Promise<void>((resolve, reject) => {
     send({ type: 'prepare-defenses' })
     finishPreparation = reply => {
@@ -35,23 +36,40 @@ export function bindSimulation(worker: Worker, receive: (snapshot: GameSnapshot)
     })
   }
 
-  worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
+  let saving: { resolve: (save: SimulationSave) => void, reject: (error: Error) => void } | undefined
+  async function saveSimulation(): Promise<SimulationSave> {
+    if (failure) throw failure
+    await prepareDefenses()
+    if (failure) throw failure
+    if (saving) throw new Error('A battle save is already in progress.')
+    return new Promise((resolve, reject) => {
+      send({ type: 'save' })
+      saving = { resolve, reject }
+    })
+  }
+
+  worker.onmessage = ({ data }: MessageEvent<SimulationReply>) => {
     if (!('type' in data)) receive(data)
     else if (data.type === 'drained') finishDrain?.()
-    else prepared(data)
+    else if (data.type === 'saved') {
+      saving!.resolve(data.state)
+      saving = undefined
+    } else prepared(data)
   }
   worker.onerror = event => {
     failure = new Error((event.message || 'The simulation worker stopped.') + ' Reload the page to continue.')
     prepared({ type: 'defenses-failed', message: failure.message })
     finishDrain?.(failure)
+    saving?.reject(failure)
+    saving = undefined
     fail(event, failure)
   }
 
   function recycle({ data, neighbors }: GameSnapshot) {
     const buffer = data.buffer
     const others = neighbors?.map(({ frame }) => frame.data.buffer)
-    worker.postMessage({ type: 'recycle', buffer, others } satisfies GameCommand, [buffer, ...others ?? []])
+    worker.postMessage({ type: 'recycle', buffer, others } satisfies SimulationCommand, [buffer, ...others ?? []])
   }
 
-  return { send, recycle, prepareDefenses, drain }
+  return { send, recycle, prepareDefenses, drain, saveSimulation }
 }

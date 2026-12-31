@@ -45,6 +45,7 @@ export function createConditions() {
   const marked = new Map<number, number>()
 
   return {
+    timers: { stopped, slowed, marked },
     stop: (target: number, tick: number) => stopped.set(target, tick + 9),
     slow: (target: number, tick: number) => slowed.set(target, tick + 18),
     mark: (target: number, tick: number) => marked.set(target, tick + 36),

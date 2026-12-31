@@ -122,5 +122,20 @@ export function createSiteTactics(level: BattleInput, sites: readonly Site[], hp
     return visible
   }
 
-  return { gust, damaged, reprisal, ward, fallen, charge, recoveryBonus, cinders, cinderTicks, snapshot }
+  function save() {
+    return { effects: [...effects.values()], chargedBy: Int32Array.from(chargedBy) }
+  }
+
+  function restore(saved: ReturnType<typeof save>) {
+    if (saved.chargedBy.length !== chargedBy.length) throw new RangeError('Saved guard tactics do not match this settlement.')
+    effects.clear()
+    wards.clear()
+    for (const effect of saved.effects) {
+      effects.set(effect.site, effect)
+      if (effect.kind === 'ward') wards.set(effect.guard, effect.site)
+    }
+    for (const [i, site] of saved.chargedBy.entries()) chargedBy[i] = site
+  }
+
+  return { gust, damaged, reprisal, ward, fallen, charge, recoveryBonus, cinders, cinderTicks, snapshot, save, restore }
 }

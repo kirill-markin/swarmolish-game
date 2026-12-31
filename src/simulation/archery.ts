@@ -105,5 +105,21 @@ export function createArchery(
     post.suppressedUntil = until
     return true
   }
-  return { advance, bolts, suppress }
+  function save() {
+    const timers = new Float64Array(posts.length * 2)
+    for (const [i, post] of posts.entries()) {
+      timers[2 * i] = post.ready
+      timers[2 * i + 1] = post.suppressedUntil
+    }
+    return { timers, bolts: bolts.slice() }
+  }
+  function restore(saved: ReturnType<typeof save>) {
+    if (saved.timers.length !== posts.length * 2) throw new RangeError('Saved archery posts do not match this settlement.')
+    for (const [i, post] of posts.entries()) {
+      post.ready = saved.timers[2 * i]
+      post.suppressedUntil = saved.timers[2 * i + 1]
+    }
+    for (const shot of saved.bolts) bolts.push(shot)
+  }
+  return { advance, bolts, suppress, save, restore }
 }

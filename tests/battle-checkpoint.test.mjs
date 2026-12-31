@@ -161,17 +161,31 @@ test('large districts restore exact streets, plots, gates, posts and defenders w
 })
 
 function installCampaignStore(t, progress) {
-  let stored = progress && campaignCodec.encode(progress)
+  let data = new Map()
+  if (progress) data.set('current', campaignCodec.encode(progress))
   let transactions = 0
   const db = {
     transaction() {
       transactions++
-      const read = { result: stored ? { value: structuredClone(stored) } : null }
-      const put = value => { stored = structuredClone(value) }
-      const store = { openCursor: () => read, put, add: put }
-      const tx = { objectStore: () => store, abort: () => tx.onabort() }
+      const records = structuredClone(data)
+      const requests = []
+      const put = (value, key) => records.set(key, structuredClone(value))
+      function request(result) {
+        const read = { result }
+        requests.push(read)
+        return read
+      }
+      const store = {
+        openCursor: key => request(records.has(key) ? { value: records.get(key), update: value => put(value, key) } : null),
+        get: key => request(records.get(key)), put, add: put, delete: key => records.delete(key), clear: () => records.clear(),
+      }
+      let aborted = false
+      const tx = { objectStore: () => store, abort: () => { aborted = true } }
+      store.transaction = tx
       queueMicrotask(() => {
-        read.onsuccess()
+        for (const read of requests) if (!aborted) read.onsuccess?.()
+        if (aborted) return tx.onabort()
+        data = records
         tx.oncomplete()
       })
       return tx
@@ -193,7 +207,7 @@ function installCampaignStore(t, progress) {
     },
   })
   install('localStorage', { getItem() { return null }, setItem() {}, removeItem() {} })
-  return { get transactions() { return transactions }, get revision() { return stored.revision } }
+  return { get transactions() { return transactions }, get revision() { return data.get('current').revision } }
 }
 
 test('Free Play opens peacefully with unrestricted controls and keeps its mode on reload and reset', async t => {
@@ -221,6 +235,35 @@ test('Free Play opens peacefully with unrestricted controls and keeps its mode o
   assert.deepEqual(saved.progress, { ...progress, wizard: { x: 60, y: 30 } })
   await saved.reset(seed + 1)
   assert.deepEqual((await openCampaign(seed)).progress, { ...progress, seed: seed + 1 })
+})
+
+test('live districts survive campaign writes, replace only changed battles and cannot cross a reset', async t => {
+  installCampaignStore(t, record('demons'))
+  const first = await openCampaign(seed)
+  const stale = await openCampaign(seed)
+  const level = fortified('humans')
+  const army = armyFor(plans.demons, [])
+  const battle = startBattle(level, plans.demons, army)
+  const siege = battle.save()
+  const country = new Float64Array([1, 2, army.roster[0], 1, 2, 1])
+  const simulation = { tick: 40, ready: {}, castAt: {}, army: 0, sites: [5, 6], conditions: new Map(),
+    encounters: new Map([[5, siege], [6, siege]]) }
+  await first.saveBattle({ simulation, country, erased: 4 })
+  await assert.rejects(stale.saveBattle({ simulation, country, erased: 0 }), CampaignConflict)
+  await first.save(first.progress, level)
+  battle.advance()
+  simulation.encounters = new Map([[6, battle.save()]])
+  await first.saveBattle({ simulation, country, erased: 5 })
+  const restored = await openCampaign(seed)
+  assert.deepEqual(restored.live.country, country)
+  assert.equal(restored.live.erased, 5)
+  assert.deepEqual(restored.live.simulation.encounters.get(5), siege)
+  assert.deepEqual(restored.live.simulation.encounters.get(6), battle.save())
+  await restored.saveBattle({ simulation: { ...simulation, sites: [5], encounters: new Map() }, country, erased: 5 })
+  assert.deepEqual([...(await openCampaign(seed)).live.simulation.encounters.keys()], [5])
+  await restored.reset(seed + 1)
+  await assert.rejects(first.saveBattle({ simulation, country, erased: 5 }), CampaignConflict)
+  assert.equal((await openCampaign(seed)).live, undefined)
 })
 
 test('an oversized city cannot replace a working checkpoint or poison the next queued save', async t => {

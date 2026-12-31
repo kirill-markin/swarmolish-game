@@ -18,6 +18,7 @@ import { moatObstruction, obstruction } from '../terrain.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, navigation, retreatAxis, turns, type ActionRange, type Landing } from './navigation.ts'
 import type * as Defenses from './defenses.ts'
 import type { SpawnPoint } from './stroke.ts'
+import type { SavedHorde } from './resume-battle.ts'
 import { crowdGap, firstIdleTick, idleStep, nextActivity, restPose, type Activity } from './idle.ts'
 import { createGrid } from './grid.ts'
 import type { AllyFilter, GuardActions } from './guards.ts'
@@ -25,6 +26,8 @@ import { isClearing, needsDefenses } from './worker-protocol.ts'
 import { createPerimeter } from './perimeter.ts'
 import { repairAllowance, repairInterval } from './support-rules.ts'
 import { allyNotice, combatRole, createConditions, front, inLane, quickWindup, role, screens, slowedSpeed, targetBonus } from './tactics.ts'
+
+export type { SavedHorde }
 
 export const engagementRadius = 600
 export const recoveryDelay = Math.round(5000 / stepMs)
@@ -207,8 +210,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     civilians?.connect(districts)
   }
 
-  function raid(module: typeof Defenses, view: View) {
-    if (!awaitingRaid) return
+  function prepareRaid(module: typeof Defenses) {
     defenses = module
     barriers ??= attach(module)
     routes ??= module.createDefenseRoutes(level, hp, barriers, nav)
@@ -216,7 +218,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     guardState = module.createGuards(level, hp, grid, clearOfEnemies, releaseTarget)
     guards = guardState.guards
     objectives.push(...guards)
-    guardState.enterClearing(tick, units, view, nav.reachableApproach)
+  }
+
+  function raid(module: typeof Defenses, view: View) {
+    if (!awaitingRaid) return
+    prepareRaid(module)
+    guardState!.enterClearing(tick, units, view, nav.reachableApproach)
     rallyUntil = tick + 42
     awaitingRaid = false
   }
@@ -494,10 +501,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return true
   }
 
-  function freeOffset() {
-    const i = count * stride
-    if (i === units.length) {
-      const grown = new Float32Array(units.length * 2)
+  function reserve(size: number) {
+    if (size > targets.length) {
+      const grown = new Float32Array(Math.max(targets.length * 2, size) * stride)
       grown.set(units)
       units = grown
       const next = new Int32Array(units.length / stride)
@@ -525,7 +531,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       nextShields.set(shields)
       shields = nextShields
     }
-    return i
+  }
+
+  function freeOffset() {
+    reserve(count + 1)
+    return count * stride
   }
 
   function enlist(slot: UnitSlot, x: number, y: number) {
@@ -1940,7 +1950,39 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (level.unitSpecs.player[kind] && (!level.roster || level.roster.includes(kind))) selected = kind
   }
 
-  return { military, advanceMilitary, deploy, advanceCivilians, connectNeighbors, get barriers() { return barriers },
+  function liveBattle() {
+    return { level, home, count, units, troopIds, health, handles, shields, targets, movement, marchFacing, turnTicks,
+      airborne, landings, mixedPowers, idlePosts, hurtUntil, hp, repairBudget, healingBudget, burning, nextBurn, burns, ignitions,
+      timers: conditions.timers, flights: powers.flights, local: summons ? undefined : { castAt, ready: spawnReadyAt },
+      barriers, guards: guardState, alarm, civilians, tactics, archery, battery }
+  }
+
+  function save(module?: typeof Defenses): SavedHorde {
+    return (module ?? defenses)!.saveBattle(liveBattle(), {
+      tick, hits, casualties, rosterRevision, nextHandle, shieldCharge, awaitingRaid, rallyUntil, cleared,
+    })
+  }
+
+  function restore(saved: SavedHorde) {
+    if (!defenses) throw new Error('Prepare defenses before resuming a saved battle.')
+    if (awaitingRaid && saved.guards) prepareRaid(defenses)
+    reserve(saved.health.length)
+    defenses.resumeBattle(liveBattle(), saved)
+    ;({ tick, hits, casualties, rosterRevision, nextHandle, shieldCharge, awaitingRaid, rallyUntil, cleared } = saved)
+    count = saved.health.length
+    for (let k = 0; k < count; k++) {
+      const i = k * stride
+      const spec = specAt(i)
+      registerBody(spec.body.radius)
+      if (combatRole(spec) === role.pavise) playerPavises++
+      grid.insert(units, i, units[i], units[i + 1])
+      if (handles[k]) tracked.set(handles[k], i)
+    }
+    if (saved.dismissed) for (let k = count - 1; k >= 0; k--) if (!health[k]) remove(k * stride)
+  }
+
+  return { save, restore, get saveRevision() { return [tick, rosterRevision, count, cleared, awaitingRaid, level.playerRace].join(':') },
+    military, advanceMilitary, deploy, advanceCivilians, connectNeighbors, get barriers() { return barriers },
     spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, arrive, regroup, targetGap, dismissDistant,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },

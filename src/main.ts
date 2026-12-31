@@ -1,3 +1,4 @@
+import type { battleAutosave } from './battle-autosave.ts'
 import { bindFall, defeatScene } from './rendering/defeat.ts'
 import { createWand, type WizardPose } from './input/wand.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
@@ -37,6 +38,7 @@ import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
 import { bindSimulation } from './simulation/worker-client.ts'
 import { isClearing, needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
+import type { SimulationCommand } from './simulation/worker-save.ts'
 import { isVictory, levelViewport, projection, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
 const error = document.querySelector<HTMLElement>('#error')!
@@ -109,6 +111,8 @@ if (campaignStore?.status === 'invalid') {
   showSaveError('The saved campaign is unreadable. This session is temporary. Use Reset all progress to start over.')
 }
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
+let autosave: ReturnType<typeof battleAutosave> | undefined
+const live = storage?.live
 const stats = createKingdomStats(storage?.runId)
 window.addEventListener('pagehide', stats.flush)
 document.addEventListener('visibilitychange', () => { if (document.hidden) stats.flush() })
@@ -145,8 +149,8 @@ let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle && !unavailableArena ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
 let pending = restoreOnboardings(progress.layout === layout ? progress : { ...progress, owned: [...owned.values()] })
 const start = openingWizard(innerWidth, innerHeight, storage?.arena?.version ?? worldVersion)
-let wizard = pending.wizard && pending.capture && !owned.size ? start : progress.wizard ?? start
-let wizardHp = progress.wizardHp ?? wizardMaxHp
+let wizard = live?.simulation.wizard ?? (pending.wizard && pending.capture && !owned.size ? start : progress.wizard ?? start)
+let wizardHp = live?.simulation.wizardLife?.hp ?? progress.wizardHp ?? wizardMaxHp
 const wand = createWand()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const openingPose = { ...wizard, frame: 0, facing: wizardFrame.initialFacing, castPhase: 0 }
@@ -169,6 +173,7 @@ function walkWizard(point: Point, arrived: boolean) {
   map!.strays.setWizard(point)
   refresh()
   if (!arrived) return
+  autosave?.changed()
   if (map!.wizard.atTarget()) {
     map!.wizard.guide(undefined)
     completeLesson('wizard')
@@ -210,9 +215,25 @@ const gear = document.querySelector<HTMLButtonElement>('#gear')!
 let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy('map controls', async () => {
-  const { bindCampaign } = await import('./campaign.ts')
+  const { bindCampaign, battleAutosave } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause,
     { start, initial: wizard, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to), moved: walkWizard, notice: notices.add })
+  if (live) {
+    map.strays.equip(race)
+    map.strays.restore(live.country)
+    map.restoreBuildings(live.simulation.conditions)
+    live.country = new Float64Array()
+    live.simulation.conditions.clear()
+  }
+  if (storage) {
+    autosave = battleAutosave(simulation, map.strays, () => erasedTroops, storage.saveBattle, error => {
+      if (error instanceof CampaignConflict) autosave?.stop()
+      console.error('Cannot save live battles.', { error })
+      showSaveError(error instanceof CampaignConflict ? 'Campaign changed in another tab. Reload to continue saving.'
+        : 'Battle could not be saved. Check your browser’s site data settings.')
+    })
+    if (current) autosave.observe(current)
+  }
   map.setControls(controls)
   guideHome()
   refreshDebug = setupDebug(map)
@@ -259,6 +280,7 @@ const eraseProgress = campaignStore ? async () => {
   cancelRequest()
   const seed = newSeed()
   await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
+  autosave?.stop()
   stats.reset()
   location.reload()
 } : undefined
@@ -342,7 +364,7 @@ const lessonBar = document.createElement('progress')
 lessonBar.setAttribute('aria-labelledby', 'action')
 const approaches = new Map<number, Level>()
 let queuedStroke: GameCommand[] | undefined
-function send(cmd: GameCommand) {
+function send(cmd: SimulationCommand) {
   if (queuedStroke) {
     if (cmd.type === 'load' || cmd.type === 'restart' || cmd.type === 'pause') {
       queuedStroke = undefined
@@ -360,7 +382,7 @@ let army: ReturnType<typeof armyFor>
 let selected: Tool | undefined
 let lineDrawn = false
 let drawnTroops = 0
-let erasedTroops = 0
+let erasedTroops = live?.erased ?? 0
 let eraserReady = false
 
 let debugTravel = false
@@ -388,6 +410,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
       queuedStroke.length = 0
       if (selected !== undefined) simulation.send({ type: 'select', tool: selected })
     }
+    autosave?.changed()
     map?.strays.recallAll()
     send({ type: 'recallAll' })
     restartHeldStroke()
@@ -401,6 +424,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
     return false
   }
   send({ type: 'cast', spell })
+  autosave?.changed()
   return true
 }, () => completeLesson('switch'))
 
@@ -716,6 +740,7 @@ canvas.oncontextmenu = async event => {
 
 let strokeArea: 'battle' | 'country' | 'blocked' | undefined
 function brushCommand(cmd: BrushCommand) {
+  if ((cmd.type === 'up' || cmd.type === 'end') && strokeArea && strokeArea !== 'blocked') autosave?.changed()
   if (cmd.type === 'select') return field?.connected ? field.select(cmd.tool) : send(cmd)
   if (cmd.type === 'stop' || cmd.type === 'end') {
     strokeArea = undefined
@@ -810,6 +835,7 @@ function setupDebug(atlas: WorldMap) {
         site = destination
         approaches.delete(site.id)
         showBattle(next, prepared, 'restart')
+        autosave?.changed()
         if (checkpointSite?.id !== site.id) checkpoint(site, next)
         atlas.refresh()
       }).catch(reason => report(reason))
@@ -855,7 +881,8 @@ async function loadPortraits(faction: Race): Promise<Portraits> {
 async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Calm) {
   const { id, race: defender, biome } = kingdom.capital
   const openingArena = next === battles.get(id) || (activeBattle?.siteId === id && next === activeBattle.arena)
-  const clearing = openingArena && !needsDefenses(next)
+  const saved = live?.simulation.encounters.get(0)
+  const clearing = openingArena && !needsDefenses(next) && !(saved && !saved.awaitingRaid && !saved.cleared)
   const starter = clearing && !equipped.length
   const openingScenery = starter && next.race === defender && obstacleRow(next.biome) === obstacleRow(biome)
   const scenery = loadSheet(openingScenery ? 'first' : next.race)
@@ -864,7 +891,7 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
   if (openingScenery) void Promise.all([scenery, attacker]).then(loadKingdom).catch(warnInAdvance)
   const units = Promise.all([
     attacker,
-    needsDefenses(next) && next.race !== faction ? loadUnits(next.race, false) : undefined,
+    !clearing && next.race !== faction ? loadUnits(next.race, false) : undefined,
   ]).then(([player, enemy]) => enemy ? [player, enemy] : [player])
   const portraits = starter ? attacker.then(({ bitmap }): Portraits => ({
     race: faction, bitmap, starter: true,
@@ -984,7 +1011,7 @@ async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Le
       await new Promise(requestAnimationFrame)
       signal.throwIfAborted()
     })
-    const prepared = needsDefenses(input) ? Promise.all([art, worker.prepareDefenses()]).then(([art]) => art) : art
+    const prepared = needsDefenses(input) || live && !sessionId ? Promise.all([art, worker.prepareDefenses()]).then(([art]) => art) : art
     const ready = await Promise.race([cancelled, prepared])
     if (!ready || signal.aborted) return false
     commit(next, { art: ready, army: currentArmy, input })
@@ -1004,7 +1031,7 @@ async function restoreBattle(destination: Location, arena: Level | undefined, fa
   try {
     const source = settlementSource(destination)
     await requestBattle(async signal => {
-      if (!arena) return source(signal)
+      if (!arena) arena = await source(signal)
       if (arena.version >= 16 && arena.version <= worldVersion && arena.terrain && !arena.terrain.world) {
         const planned = await source(signal)
         signal.throwIfAborted()
@@ -1012,11 +1039,20 @@ async function restoreBattle(destination: Location, arena: Level | undefined, fa
         if (activeBattle?.arena === arena) activeBattle = { ...activeBattle, arena: restored, recorded: arena }
         arena = restored
       }
+      const saved = live?.simulation.encounters.get(destination.id)
+      if (saved && saved.width > arena.width && !owned.has(destination.id)) {
+        const field = await (await loadKingdom()).approach(destination, arena)
+        approaches.set(destination.id, { ...arena, ...field })
+      }
       return arena
     }, faction, (next, prepared) => {
-      if (arena) restoredLayouts.set(site.id, next)
+      if (storage?.arena) restoredLayouts.set(site.id, next)
+      if (live) {
+        simulation.send({ type: 'restore', state: live.simulation, captured: live.simulation.sites.filter(id => owned.has(id)) })
+        live.simulation.encounters.clear()
+      }
       showBattle(next, prepared, 'load')
-      if (!arena && !owned.has(site.id) && !unavailableArena) checkpoint(site, level)
+      if (!storage?.arena && !owned.has(site.id) && !unavailableArena) checkpoint(site, level)
     })
   } catch (reason) {
     if (!(reason instanceof LoadError)) throw reason
@@ -1056,7 +1092,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
     sizeField()
     screenView = map!.relative(site)
   }
-  lineDrawn = false
+  lineDrawn = !sessionId && !!live?.simulation.army
   drawnTroops = 0
   if (eraserReady) {
     eraserReady = false
@@ -1065,7 +1101,9 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   sessionId++
   workerPaused = battleBlocked() || nearby?.id !== site.id
   syncWizard(sessionId === 1 ? wizardHp : undefined)
+  const approach = sessionId === 1 ? approaches.get(site.id) : undefined
   send({ type, sessionId, origin: { x: site.x, y: site.y }, level: { ...input, roaming: true }, paused: workerPaused,
+    field: approach && { width: approach.width, height: approach.height, terrain: approach.terrain },
     site: site.id, captured: owned.has(site.id) })
   if (previous) simulation.recycle(previous)
   if (current) simulation.recycle(current)
@@ -1232,6 +1270,7 @@ function capture(site: Location) {
     checkpointSite = null
   }
   saveProgress(checkpointSite)
+  autosave?.changed()
   showPoints()
   if (recruit) equipArmy(race)
   map?.capture(site)
@@ -1326,6 +1365,7 @@ function receive(data: GameSnapshot) {
     const damaged = data.wizardHp < wizardHp
     wizardHp = data.wizardHp
     if (!wizardHp) {
+      autosave?.stop()
       saveProgress(null)
       beginFall()
       return simulation.recycle(data)
@@ -1349,6 +1389,7 @@ function receive(data: GameSnapshot) {
       moved()
     }
   }
+  autosave?.observe(data, previous)
   map?.rememberBuildings(site.id, data)
   if (!battleBlocked()) audio.damage(data, site)
   if (previous && previous.district !== data.district) {

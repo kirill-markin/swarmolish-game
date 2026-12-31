@@ -1,4 +1,4 @@
-import { direction } from '../facing.ts'
+import { direction, marchAngle } from '../facing.ts'
 import type { Point } from '../world.ts'
 
 export type WizardPose = Point & { facing: number, frame: number, castPhase: number }
@@ -8,6 +8,7 @@ export const heading = (dx: number, dy: number) => direction(Math.atan2(dy, dx))
 // A tap finishes one gesture. A held brush repeats even when no troop changes.
 export function createWand() {
   let target: Point | undefined
+  let angle = NaN
   let started = -Infinity
   const duration = 320, raise = 105
 
@@ -21,6 +22,7 @@ export function createWand() {
     const age = Math.max(0, time - started)
     if (!held && age >= duration) {
       target = undefined
+      angle = NaN
       return base
     }
     const phase = age % duration
@@ -29,7 +31,8 @@ export function createWand() {
       : phase < raise ? (phase < raise / 2 ? 3 : 10)
       : castPhase < .5 ? 4 : 11
     const dx = target.x - base.x, dy = target.y - base.y
-    return { ...base, facing: dx || dy ? heading(dx, dy) : base.facing, frame, castPhase }
+    if (dx || dy) angle = marchAngle(angle, dx, dy)
+    return { ...base, facing: Number.isNaN(angle) ? base.facing : direction(angle), frame, castPhase }
   }
   return { cast, pose }
 }

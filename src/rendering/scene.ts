@@ -46,8 +46,8 @@ const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCat
 const wizardPoseHeight = 79
 // The burst stays at the release point as the arm retracts. North through east to south.
 const wandTips = [
-  [38, 28.75], [100.25, 37.5], [99, 32.75], [109, 34.25], [105, 45.5],
-  [108, 48.25], [108, 50], [96.5, 63], [89.75, 54.25],
+  [38, 44], [94, 54], [88, 50], [94, 57], [95, 59],
+  [94, 63], [97, 65], [96, 69], [96, 75],
 ] as const
 
 type Defender = Point & { creature: SettlementUnit }

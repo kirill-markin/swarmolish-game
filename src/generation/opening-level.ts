@@ -11,7 +11,7 @@ import { westernTrail } from './western-trail.ts'
 import { roadSamples } from './world-grid.ts'
 import { campaignRelief, capitalSite, type WorldLayout } from './campaign-base.ts'
 
-export const naturalGroveVersion = 29
+export const naturalGroveVersion = 30
 export const worldVersion = naturalGroveVersion
 export const openingHealth = 1800
 

@@ -17,7 +17,8 @@ export type SettlementLot = Point & {
 }
 
 export function settlementLots(site: WorldSite, streets: Street[], edge: number, plaza: Point,
-  city: CityWall | undefined, fort: Fort | undefined, roll: ReturnType<typeof random>, dry: (p: Point, margin: number) => boolean) {
+  city: CityWall | undefined, fort: Fort | undefined, roll: ReturnType<typeof random>, dry: (p: Point, margin: number) => boolean,
+  keep: Point) {
   const scale = site.footprint.scale
   const rows = !!city && scale !== 'village'
   const lots: SettlementLot[] = []
@@ -32,9 +33,9 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   }
   const sections = city && citySections(city)
   const gates = sections?.filter(section => section.gate)
+  const suburbs = city?.bastion && streets.filter(s => s.kind === 'lane' && cityClearance(city, s.b.x, s.b.y) < 0)
   const furniture = streets.flatMap(s => squareKind(s) === 'market' ? squareStalls(s)
     : squareKind(s) === 'civic' ? [squarePoint(s, .5, s.radius + 20)] : [])
-  const keep = { x: 0, y: 0 }
   const moat = fort && settlementMoat(fort, keep, city)
   const large = { farm: 0, village: 0, town: 1, city: 2, citadel: 3, metropolis: 8 }[scale]
   const medium = { farm: 1, village: 2, town: 5, city: 8, citadel: 12, metropolis: 32 }[scale]
@@ -44,7 +45,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   function available(p: Point, size: number, front: Point) {
     if (furniture.some(q => distanceToSegmentSquared(q, p, front) < (size + 26) ** 2)) return false
     if (p.x ** 2 + p.y ** 2 > (edge - size - 20) ** 2
-      || p.x ** 2 + p.y ** 2 < (43 + size + 22) ** 2
+      || (p.x - keep.x) ** 2 + (p.y - keep.y) ** 2 < (43 + size + 22) ** 2
       || (p.x - plaza.x) ** 2 + (p.y - plaza.y) ** 2 < (size + 32) ** 2) return false
     if (site.bank) {
       // Front doors must open onto their own bank, never midway along the bridge.
@@ -56,7 +57,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       if (moat?.belt && overlapsWater(moat, p.x, p.y, size + 8)) return false
       const axes = fortPoint(keep, p.x, p.y, cityGeometry)
       const bank = moat ? moat.geometry.outerBank : cityGeometry.extent + cityGeometry.thickness / 2
-      if (Math.max(Math.abs(axes.x), Math.abs(axes.y)) < bank + fortRadius(cityGeometry, size + 16)) return false
+      if (Math.max(Math.abs(axes.x - keep.x), Math.abs(axes.y - keep.y)) < bank + fortRadius(cityGeometry, size + 16)) return false
     }
     if (city) {
       if (wardClearance(city, p.x, p.y) < size + 8) return false
@@ -65,6 +66,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       const inside = access > 0
       if (inside ? access < 8 : access > -16) return false
       if (inside ? distance < size + 16 : distance > -size - 24) return false
+      if (!inside && suburbs && !suburbs.some(({ a, b }) => distanceToSegmentSquared(front, a, b) < 150 ** 2)) return false
       if (inside && gates?.some(gate => (gate.x - p.x) ** 2 + (gate.y - p.y) ** 2 < (size + 40) ** 2)) return false
     }
     for (const other of lots) {
@@ -162,9 +164,11 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     lots.unshift(farm)
   }
   if (!city) return lots
-  // Keep the large plots for producers. Overflow homes grow along a
-  // gate road together instead of scattering all around the outside.
+  // Keep the first roadside hamlet together even on smaller building budgets.
+  const bend = suburbs && suburbs[0]?.b
+  const roadside = (p: SettlementLot) => !!bend && p.suburb && (p.x - bend.x) ** 2 + (p.y - bend.y) ** 2 < 156 ** 2
   return lots.sort((a, b) => Number(b === farm) - Number(a === farm) || Number(!!b.trade) - Number(!!a.trade)
-    || Math.max(25, b.radius) - Math.max(25, a.radius) || Number(a.suburb) - Number(b.suburb)
+    || Math.max(25, b.radius) - Math.max(25, a.radius) || Number(roadside(b)) - Number(roadside(a))
+    || Number(a.suburb) - Number(b.suburb)
     || (a.suburb && a.radius === 25 ? a.street - b.street : 0))
 }

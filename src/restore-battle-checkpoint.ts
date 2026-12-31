@@ -1,6 +1,6 @@
 import { settlementMoat } from './city-moat.ts'
 import { invalidSave, legacyArenaLimits, whole, type BattleArena } from './campaign-codec.ts'
-import { faceLength, perimeterGeometry, citySectionCount, sideStart, wardGate, wardSections, wardWidth, citySections, crossesCityWall, insideCity, type CitySection } from './city-wall.ts'
+import { keepCenter, faceLength, perimeterGeometry, citySectionCount, sideStart, wardGate, wardCount, wardSections, wardWidth, citySections, crossesCityWall, insideCity, type CitySection } from './city-wall.ts'
 import { biomeFor } from './content/biomes.ts'
 import { buildingCatalogs, type Garrison } from './content/buildings.ts'
 import { settlementUnit } from './content/creatures.ts'
@@ -211,7 +211,7 @@ function readFort(value: unknown, race: Race, area: Area, buildings: Level['buil
 }
 
 function readCityWall(value: unknown, area: Area, version: BattleArena['version']): CityWall {
-  const [x, y, cols, rows, material, hp, gateHp, entrances, sentries, archery, corners, inner, ridge, expansion] = tuple(value, version === 8 ? 14 : version >= 6 ? 13 : version >= 4 ? 12 : 10, 'city wall')
+  const [x, y, cols, rows, material, hp, gateHp, entrances, sentries, archery, corners, inner, ridge, expansion, growthSide] = tuple(value, version === 9 ? 15 : version === 8 ? 14 : version >= 6 ? 13 : version >= 4 ? 12 : 10, 'city wall')
   if (version >= 6 && typeof ridge !== 'boolean') invalid('cliff flag')
   const city = {
     center: point(x, y, area, 0, 'city center'),
@@ -232,6 +232,8 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
   const cliff = version === 5 || ridge === true
   if (cliff && (city.columns !== 14 || city.rows !== 14 || cuts?.[0] !== 6 || inner != null)) invalid('cliff perimeter')
   const outline = { ...city, ...(cuts && { cuts }), ...(cliff && { cliff: true as const }) }
+  const annex = version === 9 ? integer(growthSide, 0, 3, 'growth side') : undefined
+  if (annex !== undefined && (annex % 2 ? city.columns : city.rows) < Math.max(city.columns, city.rows)) invalid('metropolis orientation')
   function readWard() {
     if (inner == null) return
     const [split, doors, id, life] = tuple(inner, 4, 'inner ward')
@@ -240,9 +242,9 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
     const size = split ? 6 : 4
     const seen = new Set<number>()
     const gates = tuple(doors, size, 'ward gates').map((value, i) => {
-      const index = integer(value, 0, wardSections + 2 * length - 1, 'ward gate')
+      const index = integer(value, 0, wardCount(annex) + 2 * length - 1, 'ward gate')
       if (i < 4) {
-        const face = [0, 1, 2, 3].find(side => index === wardGate(split, side, -1) || index === wardGate(split, side, 1))
+        const face = [0, 1, 2, 3].find(side => index === wardGate(split, side, -1, annex) || index === wardGate(split, side, 1, annex))
         if (face === undefined || seen.has(face)) invalid('ward gate placement')
         seen.add(face)
       } else if (index !== wardSections + (i - 3) * length - 4) invalid('district gate')
@@ -253,10 +255,11 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
   const ward = readWard()
   if (version === 4 && !cuts && !ward) invalid('missing wall design')
   const bastion = version >= 7
-  if (version === 8 && (city.columns + city.rows !== 82 || !cuts)) invalid('expanded city dimensions')
-  if (bastion && (cliff || !ward || ward.split || Math.min(city.columns, city.rows) < (version === 8 ? 36 : 38))) invalid('metropolis walls')
+  if (version >= 8 && (city.columns + city.rows !== 82 || !cuts)) invalid('expanded city dimensions')
+  if (bastion && (cliff || !ward || ward.split || Math.min(city.columns, city.rows) < (version >= 8 ? 36 : 38))) invalid('metropolis walls')
   const design = { ...outline, ...(ward && { ward }), ...(bastion && { bastion: true as const }),
-    ...(version === 8 && { expansion: integer(expansion, 1, 255, 'city expansion') }) }
+    ...(version >= 8 && { expansion: integer(expansion, 1, 255, 'city expansion') }),
+    ...(annex !== undefined && { growthSide: annex }) }
   const occupied = new Set<number>()
   function slots(value: unknown, min: number, max: number, sections: number, field: string) {
     return Array.from(list(value, min, max, field), slot => {
@@ -297,6 +300,10 @@ function validateCity(level: Level, city: CityWall, sections: readonly CitySecti
   if (fort) {
     const geometry = fortGeometry(fort)
     const center = buildings[fort.keep]
+    if (city.growthSide !== undefined) {
+      const expected = keepCenter(city)
+      if (center.x !== expected.x || center.y !== expected.y) invalid('metropolis keep position')
+    }
     const reach = moat?.geometry.outerBank ?? geometry.extent + geometry.thickness / 2
     for (const dx of [-reach, reach]) {
       for (const dy of [-reach, reach]) {
@@ -417,7 +424,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
   const sections = cityWall ? citySections(cityWall) : []
   if (arena.version === 5 && !cityWall?.cliff) invalid('missing cliff')
   if (arena.version >= 6 && !cityWall) invalid('missing city')
-  if (fort?.moat === 'tiered' && arena.version !== 8) invalid('tiered moat')
+  if (fort?.moat === 'tiered' && arena.version < 8) invalid('tiered moat')
   if (fort?.moat === 'double' && arena.version !== 7) invalid('double moat')
   if (cityWall?.bastion && (!fort || fort.profile !== 3 || sections.some(w => w.gate && w.post))) invalid('metropolis defenses')
   const moat = fort && settlementMoat(fort, buildings[fort.keep], cityWall)

@@ -12,6 +12,7 @@ import { keepFrames } from '../src/rendering/soldier.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
 import { paintSails } from '../src/rendering/village.ts'
 import { normalizeOutline } from './building-outline.ts'
+import { registerSite } from './architecture-grid.ts'
 import { buildingShadow } from './structure-shadows.ts'
 import { damageEffects } from './damage-effects.ts'
 import { defenseArt } from './defense-art.ts'
@@ -60,6 +61,7 @@ export function* architecture(race: Race, { sites, siteRows, civilian, props, wa
     yield { name: 'keep-' + material, frames }
     for (const [row, kind] of siteRows.entries()) {
       const intact = normalizeOutline(crop(sites, col * w, (row + 1) * h, w, h))
+      registerSite(intact, race, kind, material)
       const brush = strip()
       if (kind === 'bombard') paintBombard(brush, 0, 0, siteDamageX, intact, material)
       else paintOutpost(brush, race, kind, material, intact)
@@ -75,6 +77,7 @@ export function* architecture(race: Race, { sites, siteRows, civilian, props, wa
     const source = pixels(w * scale, h * scale)
     const original = crop(civilian, i * tile.w, 0, tile.w, tile.h)
     const intact = normalizeOutline(original)
+    registerSite(intact, race, kind)
     source.ctx.drawImage(intact, (w - tile.w) * scale / 2, (115 - tile.top) * scale)
     const brush = strip()
     brush.ctx.drawImage(source.canvas, 0, 0, w, h)

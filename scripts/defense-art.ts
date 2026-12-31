@@ -12,6 +12,7 @@ import { gateHeight, rampartFrames, rubble, straightTile, wallSlope, wallTile } 
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
 import { parapet, placeGuard, wallGuards } from './parapet.ts'
 import type { ArchitectureFrame } from './architecture.ts'
+import { registerSpan } from './architecture-grid.ts'
 
 const cell = wallTile * scale
 
@@ -58,7 +59,13 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
       brush.ctx.drawImage(walls, left, top, cell, cell, 0, 0, cell, cell)
       return brush
     }
-    const tile = (slot: number) => sourceTile(slot, tier)
+    const tile = (slot: number) => {
+      const brush = sourceTile(slot, tier)
+      if (slot < 4 || (slot >= 11 && slot < 19)) {
+        registerSpan(brush.canvas, slot < 15 ? brush.canvas : sourceTile(slot - 4, tier).canvas)
+      }
+      return brush
+    }
     function pile(slot: number) {
       const debris = tile(slot)
       contactStrip(debris.ctx, bottomRows(debris.canvas), 0, 0, rubbleContact, () => true)

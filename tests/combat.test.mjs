@@ -24,7 +24,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { approachGround } from '../src/generation/world-settlements.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
-import { cellAt, distanceToSegmentSquared, obstruction } from '../src/terrain.ts'
+import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, trailDistances, trailWidth } from '../src/terrain.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
 import { openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
@@ -630,6 +630,22 @@ test('a Tower Arbalist shoots an exposed hut before a nearer one behind the city
   const { hp } = battle.snapshot()
   assert.equal(hp[0], buildings[0].maxHp)
   assert.ok(hp[1] < buildings[1].maxHp)
+})
+
+test('troops speed up exactly within the rounded edges of roads and footpaths', () => {
+  const width = 60, height = 36
+  const terrain = { cells: Array(width * height / 144).fill(ground.grass),
+    trail: [{ x: -29.2, y: -8.5 }, { x: 1.5, y: 0 }], paths: [{ x: 17.6, y: 0 }, { x: 30, y: 18 }] }
+  const level = { width, height, terrain }
+  const road = trailDistances(level)
+  const path = roadDistances(terrain.paths, width, height, pathWidth)
+  const { pace } = navigation(level, () => true, () => true)
+  for (let y = -height / 2 - .25; y <= height / 2 + 1; y++) {
+    for (let x = -width / 2 - .25; x <= width / 2 + 1; x++) {
+      const fast = road(x, y) <= trailWidth || path(x, y) <= pathWidth
+      assert.equal(pace(x, y), fast ? 1.4 : 1, `at ${x}, ${y}`)
+    }
+  }
 })
 
 test('a cached detour through the keep gate disappears when it closes and returns when it reopens', () => {

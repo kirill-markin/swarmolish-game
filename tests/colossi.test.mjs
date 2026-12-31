@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
+import { ground } from '../src/content/ground.ts'
+import { materialId } from '../src/content/materials.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { enclose } from '../src/fort.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -69,6 +71,62 @@ test('a defending Lord slowly turns to face a ground target, then commits to its
   assert.ok(hit.colossi.some(effect => effect.kind === 'hellfire'))
 })
 
+test('city guardians cross the keep for a distant wall attack and return to patrol when the raid ends', () => {
+  const center = { x: 0, y: 0 }
+  const cityWall = { center, profile: 3, columns: 26, rows: 26, gates: [13, 65], posts: [],
+    material: materialId.stone, maxHp: 500, gateMaxHp: 200 }
+  const keep = { x: 220, y: 0, kind: 'keep', maxHp: 2000 }
+  const hut = { x: 700, y: 0, kind: 'hut', maxHp: 1200 }
+  const patrol = [{ x: -54, y: 0 }, { x: 54, y: 0 }]
+  for (const race of ['humans', 'demons']) {
+    const creature = settlementUnit(race, unit.legendary)
+    const battle = createHorde({ ...arena('humans', {}), race, width: 1800, height: 1800, cityWall,
+      buildings: [keep, hut], fort: enclose(keep, 0, 36, 200), guards: [{ ...center, creature, patrol }] }, 1)
+    battle.select(unit.worker)
+    assert.ok(advance(battle, 25).guards[0].x < 0)
+    assert.ok(battle.spawn({ x: 668, y: 0 }))
+    const responder = advance(battle, Math.ceil(490 / creature.body.speed) + 38).guards[0]
+    assert.ok(responder.x > 450, race)
+    assert.equal(responder.y, 0)
+    assert.equal(!!responder.airborne, race === 'humans')
+    for (let i = 0; i < 120 && battle.count; i++) battle.advance()
+    assert.equal(battle.count, 0, race)
+    assert.ok(!battle.snapshot().guards[0].airborne)
+    const returned = advance(battle, Math.ceil(740 / creature.body.speed)).guards[0]
+    assert.ok(Math.abs(returned.x) <= 54, race)
+    assert.equal(!!returned.airborne, race === 'humans')
+  }
+})
+
+test('summoned colossi cross an intact city wall and mountains without blocking allies or losing their combat layer', () => {
+  const width = 840, height = 720
+  const cells = Array.from({ length: width * height / 144 }, (_, i) =>
+    i % 70 >= 18 && i % 70 <= 26 ? ground.mountain : ground.grass)
+  const center = { x: 0, y: 0 }
+  const cityWall = { center, columns: 13, rows: 13, gates: [19, 45], posts: [],
+    material: materialId.stone, maxHp: 1000, gateMaxHp: 600 }
+  const building = { ...center, kind: 'hut', maxHp: 5000 }
+  for (const race of ['humans', 'demons']) {
+    const level = { ...arena(race, {}), width, height, cityWall, terrain: { cells, trail: [] }, buildings: [building] }
+    const battle = createHorde(level, 1)
+    const start = { x: -360, y: 0 }
+    assert.ok(battle.spawn(start))
+    battle.select(unit.worker)
+    assert.ok(battle.spawn(start))
+    assert.equal(battle.count, 2)
+    const walls = battle.snapshot().cityWall.hp
+    const crossing = advance(battle, Math.ceil(175 / unitFor(race, unit.legendary).body.speed))
+    assert.ok(crossing.data[0] > -190)
+    assert.equal(crossing.data[1], 0)
+    assert.equal(crossing.airborne.includes(0), race === 'humans')
+    assert.deepEqual(crossing.cityWall.hp, walls)
+    const impact = advance(battle, 60)
+    assert.ok(impact.hp[0] < building.maxHp, race)
+    assert.deepEqual(impact.airborne, [])
+    if (race === 'demons') assert.ok(advance(battle, 60).data[0] > impact.data[0])
+  }
+})
+
 test('both colossi can breach intact walls and damage a keep without siege support', () => {
   const keep = { x: 0, y: 0, kind: 'keep', maxHp: 2000 }
   for (const race of ['humans', 'demons']) {
@@ -113,4 +171,28 @@ test('a rush of nearby deaths triggers one bounded gate and harvest, even across
   assert.ok(after.count > 1 && after.count <= 5)
   assert.equal(after.count, advance(battle, 50).count)
   assert.ok(!after.colossi?.some(effect => effect.kind === 'infernalGate'))
+})
+
+test('the Lord tramples during recovery on both sides, sparing his own buildings', () => {
+  const hut = { kind: 'hut', maxHp: 1200, x: 60, y: 0 }
+  const attacker = createHorde({ ...arena('demons', {}), buildings: [hut] }, 1)
+  assert.ok(attacker.spawn({ x: 0, y: 0 }))
+  const walking = advance(attacker, 65)
+  assert.ok(walking.data[0] > 0 && !walking.colossi?.some(effect => effect.kind === 'hellfire'))
+  const hit = advance(attacker, 10)
+  assert.ok(hit.damage.some(d => d.kind === 'melee' && d.x === hut.x && d.tick > walking.tick))
+
+  const creature = settlementUnit('demons', unit.legendary)
+  const defender = createHorde({ ...arena('humans', {}), race: 'demons',
+    buildings: [{ ...hut, x: 46, y: 20 }], guards: [{ creature, x: 0, y: 0 }] }, 2)
+  defender.select(unit.worker)
+  assert.ok(defender.spawn({ x: 0, y: 90 }))
+  const recovery = advance(defender, 56)
+  assert.equal(recovery.count, 0)
+  assert.ok(!recovery.colossi?.some(effect => effect.kind === 'hellfire'))
+  assert.ok(defender.spawn({ x: 0, y: 52 }))
+  const step = advance(defender, 30)
+  assert.equal(step.count, 0)
+  assert.ok(step.guards[0].y > 0 && step.guards[0].attackTick > recovery.guards[0].attackTick)
+  assert.deepEqual(step.hp, [hut.maxHp])
 })

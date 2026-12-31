@@ -39,8 +39,8 @@ import { grassColor, sketch } from './sketch.ts'
 import { loadSheet, type UnitSheet } from './sheets.ts'
 import { wizardMaxHp } from '../wizard.ts'
 import { wizardFrame, wizardSourceView } from './wizard-frame.ts'
-import { fallenFrame, lyingFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
-import { deathTransform, eraseTransform, fallingElevation, mealTransform, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
+import { fallenFrame, lyingFrame, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
+import { colossusOffset, deathTransform, eraseTransform, fallingElevation, fieldHeight, mealTransform, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
 const wizardPoseHeight = 79
@@ -58,7 +58,9 @@ const revealMs = 200
 const stripRows = 256
 
 // A visible sprite can have its feet outside the viewport. Keep those rows distinct.
-const depthMargin = 184
+const troopMargin = 184
+// Include the airborne Judge at full summon height, and its offset shadow.
+const depthMargin = 336
 const firstDeathPose = deathTransform(0, 0)
 const untinted = -1
 const exposed = 2
@@ -96,7 +98,7 @@ void main(){
   team = float(style % ${teamCount}) - 1.;
   vec4 transform = poses[pose];
   opacity = transform.w;
-  silhouette = float(pose == ${shadowTransform});
+  silhouette = float(pose == ${shadowTransform} || pose == ${shadowTransform + colossusOffset});
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   if (gl_VertexID >= 4) {
     float edge = .5 - ${wallDepthLimit} / size.x;
@@ -391,7 +393,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     prepareWizard, unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
-type BattleDrawing = () => Pick<typeof BattleUi, 'settlementMoat' | 'drawMagic' | 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects'>
+type BattleDrawing = () => Pick<typeof BattleUi, 'settlementMoat' | 'drawMagic' | 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects' | 'drawColossusAura'>
 
 export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, drawing: BattleDrawing) {
   const shared = renderer(canvas, ground)
@@ -621,6 +623,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (effects && hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
     const actorLimit = 2 * deflections.length + 3 * bodies + (now.summonedAt?.size ?? 0) + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
+      + 3 // Footfalls from the garrison, attacking army and open country.
     const capacity = scenery + (columns.length + landmarks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
       + 6 * sites.length + 16 * guards.length + (now.unitHeals?.length ?? 0) + now.repairs.length
       + now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites) * 8
@@ -708,31 +711,43 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const summoning = pose >= summonTransform(0) && pose < shadowTransform
       if (elevation > 0 && (pose === 0 || summoning) && frame >= 8) frame = 0
       const tile = unitFrame(art, d, frame)
-      close?.visible(race, art, time, x, y - elevation, tile)
+      const offset = art === 'legendary' ? colossusOffset : 0
+      const transform = pose + offset
       const page = Number(race === 'demons')
-      const [width, height, shear] = unitTransforms[pose]
+      const [width, height, shear] = unitTransforms[transform]
       // The attack lunge of a field archer would carry a sentry off the walkway.
       const anchor = pose === sentryTransform ? unitFrame(art, d, 0) : tile
       const left = snap(x - anchor.left * width - anchor.feet * shear)
       const lift = summoning ? materialize[pose - summonTransform(0)][2] : 0
       const top = snap(y - anchor.feet * height - elevation - lift)
+      close?.visible(race, art, time, left, top, tile.width * width, tile.height * height)
       const starter = unitTextures[page].starter && openingFrames[page]
       const u = starter ? tile.u - starter.body.u : tile.u
       const v = starter ? tile.v - starter.body.v : tile.v
       const source = u + (page + 1) * unitPageWidth
       if (elevation > 0 && (pose === 0 || falling)) {
-        const [wide, rise, slant] = unitTransforms[shadowTransform]
-        shadowStart -= 8
-        write(instances, shadowStart, x + castX(elevation) - tile.left * wide - tile.feet * slant,
-          y + castY(elevation) - tile.feet * rise, source, v, tile.width, tile.height, y, teamCount * shadowTransform)
+        const shadow = shadowTransform + offset
+        const [wide, rise, slant] = unitTransforms[shadow]
+        const sx = x + castX(elevation) - tile.left * wide - tile.feet * slant
+        const sy = y + castY(elevation) - tile.feet * rise
+        if (offset) {
+          // Project across roofs as well as streets, underneath the other actors.
+          close?.visible(race, art, time, sx + tile.height * slant, sy + tile.height * rise,
+            tile.width * wide - tile.height * slant, -tile.height * rise)
+          actor(sx, sy, source, v, tile.width, tile.height, -depthMargin, teamCount * shadow, view.h + depthMargin)
+        } else {
+          shadowStart -= 8
+          write(instances, shadowStart, sx, sy, source, v, tile.width, tile.height, y, teamCount * shadow)
+        }
       } else if (pose === 0 || summoning || falling || pose > sentryTransform) {
         const row = starter ? tile.shadowV - starter.body.v : tile.shadowV
         shadowStart -= 8
-        const shadowY = summoning || falling || pose > sentryTransform ? snap(y - (tile.feet - tile.shadowOffset) * height) : top + tile.shadowOffset
+        const shadowY = summoning || falling || pose > sentryTransform ? snap(y - (tile.feet - tile.shadowOffset) * height) : top + tile.shadowOffset * height
         write(instances, shadowStart, left + castX(elevation) + (falling ? tile.shadowOffset * shear : 0), shadowY + castY(elevation),
-          source, row, tile.width, tile.shadowRows, y, teamCount * pose)
+          source, row, tile.width, tile.shadowRows, y, teamCount * transform)
       }
-      actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)
+      actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * transform,
+        offset && !falling ? view.h + depthMargin : undefined, target)
     }
     // A strike upfield belongs above its victims but behind the guard. Use the
     // nearest depth so structures cannot hide the warning in the actor pass.
@@ -761,12 +776,17 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
           view.cy + effect.feetY * projection, effect.faction, effect.upfield)
       }
     }
-    const animateSummons = effects && !reducedMotion.matches
+    const animate = effects && !reducedMotion.matches
+    function aura(race: Race, x: number, feet: number, elevation: number, phase: number, facing: number) {
+      if (!animate || x < -depthMargin || x >= view.w + depthMargin || feet < -depthMargin || feet >= view.h + depthMargin) return
+      drawing().drawColossusAura(race, x, feet, elevation, idleSince === undefined ? phase : -1,
+        now.tick + alpha + extraTicks, shared.labels, facing, siteEffect)
+    }
     const stomachs = now.meals?.length ? new Map(now.meals.map(m => [m.target, mealTransform(m.count)])) : undefined
     const lifted = now.lifted?.length ? new Map(now.lifted.map(m => [m.index, m.height])) : undefined
     function drawTroop(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race,
       team: Faction | typeof reinforced, target: number | undefined, age: number, pose: number) {
-      if (!animateSummons || age >= summonTicks) {
+      if (!animate || age >= summonTicks) {
         drawBody(art, d, frame, x, y, elevation, race, team, pose, target)
         return
       }
@@ -818,7 +838,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     for (let i = 0; i < guards.length; i++) {
       const current = guards[i]
       if (current.hp === 0) continue
-      const prev = sameSession && current.attackTick < 0 && current.spawnedAt === old.guards[i]?.spawnedAt
+      const prev = sameSession && (current.attackTick < 0 || current.runPhase >= 0) && current.spawnedAt === old.guards[i]?.spawnedAt
         ? old.guards[i] : current
       const defender = defenders[i] ??= { ...defenders[current.template!] }
       defender.creature = now.unitSpecs?.settlement[i] ?? defender.creature
@@ -836,24 +856,27 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         : { ...current, attackTick: -1, runPhase: -1, idleTicks }, power)
       // The Judge's low rest pose kneels with folded wings through the exposed recovery.
       if (art === 'legendary' && race === 'humans' && !elevation && current.attackTick >= power.impactTick && frame === 0) frame = lyingFrame
+      if (art === 'legendary' && race === 'demons' && current.runPhase >= 0 && idleSince === undefined) frame = Math.floor(current.runPhase / 3)
       if (!count && !elevation && !battlefield.guards[current.template ?? i].patrol && current.runPhase < 0 && current.attackTick < 0) {
         frame = relaxedFrame(frame, current.rest)
       }
       drawBody(art, d, frame, x, feet, elevation, race, team, stomachs?.get(i) ?? 0, -i - 1)
+      if (art === 'legendary') aura(race, x, feet, elevation, current.runPhase, current.facing)
     }
     defenses?.drawSentries(view, now, (x, y, height, d, frame) =>
       drawBody('archer', d, frame, x, y, height, battlefield.race, untinted, sentryTransform, undefined))
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
-      const feet = view.cy + position(i, 1) * projection
-      const y = snap(feet)
-      if (y < -depthMargin || y >= view.h + depthMargin) continue
-      const center = view.cx + position(i, 0)
-      const x = snap(center)
-      if (x < -depthMargin || x >= view.w + depthMargin) continue
-      const angle = data[i + 2]
       const id = data[i + 5] as UnitSlot
       const spec = now.unitSpecs?.player[id]
+      const margin = spec?.art === 'legendary' ? depthMargin : troopMargin
+      const feet = view.cy + position(i, 1) * projection
+      const y = snap(feet)
+      if (y < -margin || y >= view.h + margin) continue
+      const center = view.cx + position(i, 0)
+      const x = snap(center)
+      if (x < -margin || x >= view.w + margin) continue
+      const angle = data[i + 2]
       const race = spec?.race ?? battlefield.playerRace ?? 'humans'
       const power = spec?.powers[now.playerPowerIndices?.[i] ?? 0] ?? (id === troop.archer ? archer : infantry).attacks[0]
       const team = spec?.faction ?? faction.player
@@ -870,6 +893,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         : unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power)
       const troopId = now.troopIds?.[i / stride]
       if (art === 'legendary' && race === 'humans' && !elevation && swing >= power.impactTick && frame === 0) frame = lyingFrame
+      if (art === 'legendary' && race === 'demons' && phase >= 0 && idleSince === undefined) frame = Math.floor(phase / 3)
       if ((victory || now.awaitingRaid) && !elevation && phase < 0 && swing === -1 && troopId !== undefined) {
         frame = relaxedFrame(frame, now.rests?.[i / stride])
       }
@@ -877,6 +901,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawTroop(art, d, frame, x, feet, elevation, race, spec?.reinforced ? reinforced : team, troopId,
         born === undefined ? Infinity : now.tick - born + alpha + extraTicks,
         stomachs?.get(-1 - i / stride) ?? 0)
+      if (art === 'legendary') aura(race, x, feet, elevation, phase, angle)
     }
     if (effects) for (const hit of now.damage) {
       const age = Math.floor(now.tick + extraTicks - hit.tick)
@@ -1007,7 +1032,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
           write(instances, shadowStart, px, py + shadowOffset, u, rows * height + frame * shadowRows, width, shadowRows, row, faction.player)
           actor(px, py, u, frame * height, width, height, row, faction.player)
         }
-        if (animated && animateSummons && castPhase !== undefined) {
+        if (animated && animate && castPhase !== undefined) {
           // The last eraser frames contain only the starburst, centered at (16, 8).
           const source = wizardSourceView(facing)
           const tips = country.wizard.strideTips ?? standingTips
@@ -1021,16 +1046,18 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         const x = snap(cx + unit.x), y = cy + unit.y * projection
         if (x < -depthMargin || x >= view.w + depthMargin || y < -depthMargin || y >= view.h + depthMargin) continue
         const troop = armyUnit(race, unit.slot)
-        const { art, powers } = unitFor(troop.race, troop.slot)
+        const { art, powers, movement } = unitFor(troop.race, troop.slot)
+        const elevation = unitElevation(movement, art === 'legendary')
         if (unit.erased !== undefined) {
-          vanish(x, y, unit.facing, Math.max(0, time - unit.erased) / stepMs, 0, troop.race, art)
+          vanish(x, y, unit.facing, Math.max(0, time - unit.erased) / stepMs, elevation, troop.race, art)
           continue
         }
         const age = (time - unit.born) / stepMs
         const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: Math.floor(age) }, powers[0])
         const pose = relaxedFrame(frame, unit.rest)
-        drawTroop(art, unit.facing, pose, x, y, 0, troop.race,
+        drawTroop(art, unit.facing, pose, x, y, elevation, troop.race,
           now.unitSpecs?.player[unit.slot]?.reinforced ? reinforced : faction.player, unit.slot + 1, age, 0)
+        if (art === 'legendary') aura(troop.race, x, y, elevation, unit.phase, unit.facing * 2 * Math.PI / directions)
       }
     }
     lastHp = hp
@@ -1073,7 +1100,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const spec = now.unitSpecs?.player[id]
       const race = spec?.race ?? battlefield.playerRace ?? 'humans'
       const art = spec?.art ?? unitFor(race, id).art
-      const height = poseHeight[race][art]
+      const height = fieldHeight(race, art)
       const elevation = unitElevation(spec?.movement, airborne?.has(offset))
       shared.bars.push({ kind: 'unit', x: view.cx + position(offset, 0),
         bottom: view.cy + position(offset, 1) * projection - elevation - unitTop(height),

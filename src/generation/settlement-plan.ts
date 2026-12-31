@@ -1,7 +1,8 @@
 import {
-  annexDepth, belt, beltExtent, beltGates, cityGeometry, citySectionAt, citySections, cityWing, insideCity,
+  annexDepth, belt, beltExtent, beltGates, cityGeometry, citySectionAt, citySections, cityWing, insideCity, isGrandMetropolis,
   keepCenter, sideStart, wardExtent, wardGate, wardSections, wardWidth,
 } from '../city-wall.ts'
+import { beltBank } from '../city-moat.ts'
 import { buildingCatalogs } from '../content/buildings.ts'
 import { ground } from '../content/ground.ts'
 import { materialAt, materialId } from '../content/materials.ts'
@@ -11,10 +12,10 @@ import { tile, type Street } from '../terrain.ts'
 import { projection, type Level, type Point } from '../world.ts'
 import { resolveSettings } from './dimensions.ts'
 import { levelRoll, materialHp } from './level-recipe.ts'
-import { approachMargin, defenseTier, districtBounds, settlement } from './settlement-size.ts'
+import { approachMargin, defenseTier, districtBounds, metropolisSize } from './settlement-size.ts'
 import { clipSettlementRoads, settlementEdge, type Approach } from './settlement-roads.ts'
 import { growth, growLots, openStreets } from './settlement-growth.ts'
-import { districtSquare, settlementSquares } from './settlement-squares.ts'
+import { districtSquare, sanctumRadius, settlementSquares } from './settlement-squares.ts'
 import { fortifiedSuburb } from './outwork.ts'
 import { settlementLots } from './settlement-lots.ts'
 import { worldCells } from './world-cells.ts'
@@ -70,13 +71,13 @@ function layout(site: WorldSite) {
     : site.kind === 'Town' ? roll(3) === 0 : site.kind === 'City' ? roll(5) !== 0 : scale !== 'farm'
   const catalog = !site.bank && !site.valley && walled && defenseTier(site) >= 3 ? buildingCatalogs[site.race].fortifications : undefined
   const edge = !catalog && scale !== 'farm' && scale !== 'village'
-    ? settlement(site.kind).footprint.radius + 132 : settlementEdge(districtBounds(site))
+    ? site.footprint.radius + 132 : settlementEdge(districtBounds(site))
   return { roll, edge, catalog }
 }
 
 function survey(world: WorldSurface, site: WorldSite, { edge, catalog }: ReturnType<typeof layout>) {
   const { scale } = site.footprint
-  const { radius } = settlement(site.kind).footprint
+  const { radius } = site.footprint
   const height = (p: Point) => world.relief.elevation(site.x + p.x, site.y + p.y)
   const base = height(center)
   const grade = (p: Point) => Math.abs(height(p) - base)
@@ -99,11 +100,12 @@ function survey(world: WorldSurface, site: WorldSite, { edge, catalog }: ReturnT
   const gentlest = sides.toSorted((a, b) => slopes[a] - slopes[b])
   // The long wall follows the gentler axis. Its far corners leave room
   // for a tangential road inside the circular cut.
+  const city = metropolisSize(world.relief.layout)
   const [long, short] = catalog
     ? { farm: [5, 3], village: [12, 10], town: [15, 13],
-      city: site.kind === 'City' ? [18, 16] : [19, 15], citadel: [24, 23], metropolis: [42, 40] }[scale]
-    : { farm: [5, 3], village: [11, 9], town: [13, 11], city: [17, 15], citadel: [21, 19], metropolis: [42, 40] }[scale]
-  const aspect = scale === 'metropolis' ? random(site.seed ^ 71239)(5)
+      city: site.kind === 'City' ? [18, 16] : [19, 15], citadel: [24, 23], metropolis: city.block }[scale]
+    : { farm: [5, 3], village: [11, 9], town: [13, 11], city: [17, 15], citadel: [21, 19], metropolis: city.block }[scale]
+  const aspect = scale === 'metropolis' ? random(site.seed ^ 71239)(city.aspects)
     : catalog && (scale === 'town' || scale === 'city') ? random(site.seed ^ 71239)(2) : 0
   const shape = growth(site)
   const narrow = catalog && (scale === 'town' || site.kind === 'City')
@@ -381,6 +383,14 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
             streets.push(districtSquare(yard, end, 64))
             join(yard, onSide(side, aisle, -Math.sign(avenue) * (310 + branch(110))), 'lane')
             join(end, onSide(side, aisle, Math.sign(avenue) * (325 + branch(105))), 'lane')
+          } else if (isGrandMetropolis(cityWall) && (side + 2) % 4 === cityWall.growthSide) {
+            // The unbroken bank opposite the drill yard leaves the whole plaza clear of the moat.
+            const aisle = (wall + beltBank + across) / 2
+            const court = onSide(side, aisle, approach)
+            const end = onSide(side, aisle, approach - Math.sign(approach) * 114)
+            join(bridge, court, kind)
+            streets.push(districtSquare(court, end, sanctumRadius))
+            join(court, turn, kind)
           } else join(bridge, turn, kind)
           for (const flank of [-1, 1]) {
             if (!branch(4)) continue

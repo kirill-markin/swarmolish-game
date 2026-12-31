@@ -1,6 +1,6 @@
 import { settlementMoat } from './city-moat.ts'
 import { invalidSave, compactArenaLimits, whole, type BattleArena } from './campaign-codec.ts'
-import { keepCenter, faceLength, perimeterGeometry, citySectionCount, sideStart, wardGate, wardCount, wardSections, wardWidth, citySections, crossesCityWall, insideCity, cityClearance, type CitySection } from './city-wall.ts'
+import { isGrandMetropolis, keepCenter, faceLength, perimeterGeometry, citySectionCount, sideStart, wardGate, wardCount, wardSections, wardWidth, citySections, crossesCityWall, insideCity, cityClearance, type CitySection } from './city-wall.ts'
 import { biomeFor } from './content/biomes.ts'
 import { buildingCatalogs, type Garrison } from './content/buildings.ts'
 import { settlementUnit } from './content/creatures.ts'
@@ -9,6 +9,8 @@ import { materialFor } from './content/materials.ts'
 import { races, type Race } from './content/races.ts'
 import { guardStrike, tuneStrike, unitCatalogs } from './content/units.ts'
 import { fortGeometry, fortPoint, worldPoint, fortProfiles, initialFortOverlap, moatGeometry, overlaps, crossesWater, type CityWall, type FortProfile, type Moat } from './fort.ts'
+import { metropolisCapacity, metropolisSize } from './generation/settlement-size.ts'
+import { sanctumRadius } from './generation/settlement-squares.ts'
 import { cellAt, obstruction, tile, type Street, type Terrain } from './terrain.ts'
 import {
   radius, producerAt, producerDoor, producerSite, siteFootprint, siteSpec,
@@ -17,6 +19,8 @@ import {
 
 type Area = Pick<Level, 'width' | 'height'>
 const cityLimits = { side: 3072, keeps: 256, towers: 256, guards: 512, plots: 1024 }
+const metropolis = metropolisSize(6)
+const metropolisLimits = { ...cityLimits, side: 2 * metropolis.reserve, keeps: metropolisCapacity, towers: metropolisCapacity }
 
 function invalid(field: string): never {
   return invalidSave(`The saved battlefield has invalid ${field}.`)
@@ -96,7 +100,8 @@ function readStreets(value: unknown, area: Area): Street[] {
     const a = point(x, y, area, 0, 'street start')
     const b = point(endX, endY, area, 0, 'street end')
     const radius = positive(halfWidth, 'street radius')
-    if (radius > 64 || (a.x === b.x && a.y === b.y)) invalid('street dimensions')
+    const plaza = area.width === metropolisLimits.side && radius === sanctumRadius && kind === 'main' && surface === 'paving'
+    if ((radius > 64 && !plaza) || (a.x === b.x && a.y === b.y)) invalid('street dimensions')
     if (kind !== 'main' && kind !== 'secondary' && kind !== 'lane') invalid('street hierarchy')
     if (surface !== 'trail' && surface !== 'dirt' && surface !== 'gravel' && surface !== 'paving') invalid('street surface')
     return { a, b, radius, kind, surface }
@@ -251,7 +256,12 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
   const ward = readWard()
   if (version === 4 && !cuts && !ward) invalid('missing wall design')
   const bastion = version >= 7
-  if (version >= 8 && (city.columns + city.rows !== 82 || !cuts)) invalid('expanded city dimensions')
+  if (version >= 8) {
+    const expanded = version === 10 && area.width === metropolisLimits.side
+    const validSize = expanded ? isGrandMetropolis(city) && Math.min(city.columns, city.rows) > metropolis.block[1] - metropolis.aspects
+      : city.columns + city.rows === 82
+    if (!validSize || !cuts) invalid('expanded city dimensions')
+  }
   if (bastion && (cliff || !ward || ward.split || Math.min(city.columns, city.rows) < (version >= 8 ? 36 : 38))) invalid('metropolis walls')
   const design = { ...outline, ...(ward && { ward }), ...(bastion && { bastion: true as const }),
     ...(version >= 8 && { expansion: integer(expansion, 1, 255, 'city expansion') }),
@@ -404,9 +414,10 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined, walls: 
 
 export function restoreBattleArena(arena: BattleArena): Level {
   const extended = arena.version >= 3
-  const limits = extended ? cityLimits : compactArenaLimits
   const [battleSeed, version, difficulty, factionId, biomeId, w, h, keeps, outposts, fortification, posts, ground, perimeter, streets, detached] =
     tuple(arena.level, arena.version === 11 ? 15 : extended ? 14 : 12, 'layout')
+  const grand = arena.layout >= 6 && arena.version >= 10 && w === metropolisLimits.side && h === metropolisLimits.side
+  const limits = grand ? metropolisLimits : extended ? cityLimits : compactArenaLimits
   const seed = integer(battleSeed, 0, 0xffffffff, 'seed')
   const number = integer(difficulty, 1, Number.MAX_SAFE_INTEGER, 'difficulty')
   const race = (Object.keys(races) as Race[]).find(race => races[race].contentId === factionId)
@@ -426,6 +437,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
   const fort = fortification === null ? undefined : readFort(fortification, race, area, buildings)
   const cityWall = arena.version === 11 ? readFortifiedCity(perimeter, detached, area)
     : extended && perimeter !== null ? readCityWall(perimeter, area, arena.version) : undefined
+  if (grand && (!cityWall?.bastion || buildings.length + towers.length > metropolisCapacity)) invalid('metropolis size')
   const level: Level = {
     ...area, seed, version: integer(version, 1, Number.MAX_SAFE_INTEGER, 'generator version'), number, race,
     biome: catalogReference(biomeId, biomeFor, 'biome ID').id,

@@ -4,7 +4,7 @@ import type { SceneFrame } from './frame.ts'
 import { wizardFrame } from './wizard-frame.ts'
 import { closeBatch, structurePage, wizardPage } from './close-art.ts'
 import { detailRows, inspectStructures, type Structure, type Tile } from './close-architecture.ts'
-import { closeScale, fieldArt, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt, type UnitFrame } from './unit-sheet.ts'
+import { closeScale, fieldArt, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
 
 const urls = import.meta.glob<string>('../generated/*-close.webp.ts', { eager: true, import: 'default' })
 const layouts = import.meta.glob<number[]>('../generated/*-close.json', { import: 'default' })
@@ -98,9 +98,8 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
     viewport.bottom = viewport.top + screen.h
   }
 
-  function visible(race: Race, art: FieldArt, time: number, x: number, y: number, body: UnitFrame) {
-    if (x + body.width - body.left <= viewport.left || x - body.left >= viewport.right ||
-      y + body.height - body.feet <= viewport.top || y - body.feet >= viewport.bottom) return
+  function visible(race: Race, art: FieldArt, time: number, x: number, y: number, width: number, height: number) {
+    if (x + width <= viewport.left || x >= viewport.right || y + height <= viewport.top || y >= viewport.bottom) return
     const row = fieldArt.indexOf(art) + (race === 'demons' ? fieldArt.length : 0)
     if (touch(row, time)) return
     const tile = unitFrame(art, 0, 0)

@@ -11,6 +11,7 @@ type UnitFootprints = Readonly<{
   maxRadius: () => number
   standardOnly: () => boolean
   airborne?: (offset: number) => boolean
+  transparent?: (offset: number) => boolean
 }>
 
 export function createGrid(footprints?: UnitFootprints) {
@@ -18,6 +19,8 @@ export function createGrid(footprints?: UnitFootprints) {
   const emptyBuckets: number[][] = []
   const nearby: number[] = []
   const inAir = (offset: number) => footprints?.airborne?.(offset) === true
+  // Colossi stay in the combat grid, but don't occupy a lane or a gate.
+  const transparent = (offset: number) => footprints?.transparent?.(offset) === true
 
   function remove(units: Float32Array, i: number): void {
     const row = rows[slot(units[i + 1])]
@@ -81,7 +84,7 @@ export function createGrid(footprints?: UnitFootprints) {
           const dx = x - units[i]
           const dy = y - units[i + 1]
           const contact = ordinary ? spacing : size + (footprints?.radiusAt(i) ?? radius)
-          if (dx * dx + dy * dy < contact * contact && inAir(i) === (layer === 'air')) return i
+          if (dx * dx + dy * dy < contact * contact && inAir(i) === (layer === 'air') && !transparent(i)) return i
         }
       }
     }
@@ -108,12 +111,12 @@ export function createGrid(footprints?: UnitFootprints) {
           const dy = y - units[i + 1]
           const contact = varied ? range + footprints.radiusAt(i) : base
           const squared = dx * dx + dy * dy
-          if (edge === 'placement' ? squared < contact * contact && !inAir(i) : squared <= contact * contact) nearby.push(i)
+          if (edge === 'placement' ? squared < contact * contact && !inAir(i) && !transparent(i) : squared <= contact * contact) nearby.push(i)
         }
       }
     }
     return nearby
   }
 
-  return { insert, move, remove, compact, blocker, within, inAir }
+  return { insert, move, remove, compact, blocker, within, inAir, transparent }
 }

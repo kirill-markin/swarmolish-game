@@ -451,7 +451,7 @@ export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = 
     && Math.abs(ridge.y - site.y) < height / 2 + 320 + ridge.rise / projection + ridge.depth)
   const geometry = districtGeometry(world, site, level, recorded)
   const { roads, lots, paths } = geometry
-  const margin = townReach + 256
+  const margin = townReach(world.relief.layout) + 256
   const towns = world.sites.filter(s => Math.abs(s.x - site.x) < width / 2 + margin && Math.abs(s.y - site.y) < height / 2 + margin)
   const water = districtWater(world.drainage, site.x, site.y, width, height, world.relief.grid)
   const shared: WorldBattle = {

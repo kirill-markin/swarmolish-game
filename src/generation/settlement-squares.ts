@@ -4,8 +4,11 @@ import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import type { WorldSite } from './world-network.ts'
 
+export const sanctumRadius = 120
+
 export function squareKind({ radius, surface }: Pick<Street, 'radius' | 'surface'>) {
   if (surface !== 'paving' || radius < 21) return
+  if (radius === sanctumRadius) return 'sanctum'
   return radius >= 52 ? 'parade' : radius >= 40 ? 'market' : 'civic'
 }
 

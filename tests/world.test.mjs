@@ -885,6 +885,36 @@ function assertClosedRing(ring) {
   }
 }
 
+test('expanded Metropolises save a clear ceremonial square and a patrol for each faction’s colossus', () => {
+  const region = materializeWorld(planWorld(42, 6))
+  const cities = region.sites.filter(site => site.kind === 'Metropolis')
+  assert.deepEqual(new Set(cities.map(site => site.race)), new Set(['humans', 'demons']))
+  let largest = 0
+  for (const site of cities) {
+    const campaign = { seed: region.seed, layout: 6, battle: site }
+    const arena = recordBattleArena(campaign, worldDistrict(region, site))
+    const level = restoreBattleArena(arena)
+    assert.deepEqual(recordBattleArena(campaign, level), arena)
+    const { cityWall, fort, buildings, towers, guards, terrain } = level
+    assert.equal(cityWall.columns + cityWall.rows, 100)
+    largest = Math.max(largest, buildings.length + towers.length)
+    const squares = terrain.streets.filter(s => squareKind(s) === 'sanctum')
+    assert.equal(squares.length, 1)
+    const [{ a, b, radius }] = squares
+    const moat = settlementMoat(fort, buildings[fort.keep], cityWall)
+    assert.ok(!crossesWater(moat, a.x, a.y, b.x, b.y, radius))
+    assert.ok(!crossesCityWall(citySections(cityWall), a, b, radius))
+    for (const [i, p] of [...buildings, ...towers].entries()) {
+      assert.ok(distanceToSegmentSquared(p, a, b) >= (radius + siteSpec(level, i).radius) ** 2)
+    }
+    const guardian = guards.find(g => g.creature.id === unit.legendary)
+    assert.deepEqual(guardian.patrol, [a, b])
+    assert.equal(guardian.x, (a.x + b.x) / 2)
+    assert.equal(guardian.y, (a.y + b.y) / 2)
+  }
+  assert.ok(largest > 250 && largest <= 320)
+})
+
 test('a Metropolis saves closed, manned districts and only unlocks the district beyond each breach', () => {
   const site = world.sites.find(s => s.kind === 'Metropolis' && settlementPlan(world, s).fort.moat === 'tiered')
   const campaign = { seed: world.seed, layout: 3, battle: site }

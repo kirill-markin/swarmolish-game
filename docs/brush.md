@@ -4,7 +4,7 @@ Use the unit brush in the original *Cossacks* map editor as the interaction refe
 
 ## Wizard
 
-Once the [zoom lesson](game-design.md#battle-guidance) is complete or skipped, drag the wizard or his overview icon and release to send him walking. His [range](../src/wizard.ts) moves with him, including while battles pause in the overview. The diamond marks the drop point. The dashed trail follows the remaining route around obstacles. The brush still works during travel.
+Once the [zoom lesson](game-design.md#battle-guidance) is complete or skipped, drag the wizard or his overview icon and release to send him walking. A golden spark above his hat fades as you zoom in. His [range](../src/wizard.ts) moves with him, including while battles pause in the overview. The dashed trail follows the remaining route around obstacles to four golden arcs marking the destination. The brush still works during travel.
 
 Summoning, erasing and active spells require the wizard’s magic. Show the projected circle and tell the player to move closer when a target is outside. A soldier who leaves the circle, even because the wizard walked away, vanishes like an erased unit. This gives no Eraser lesson credit and counts no death.
 

@@ -4,9 +4,9 @@ import { defenseShadow } from './structure-shadows.ts'
 import type { Race } from '../src/content/races.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import { cityTile, gatePanel, parapetTile } from '../src/rendering/city-art.ts'
-import { fragment, rubbleContact } from '../src/rendering/damage.ts'
+import { crack, fragment, rubbleContact } from '../src/rendering/damage.ts'
 import { fortPoses } from '../src/rendering/fort-art.ts'
-import { ink, type Brush } from '../src/rendering/masonry.ts'
+import type { Brush } from '../src/rendering/masonry.ts'
 import { pixels, random } from '../src/rendering/pixels.ts'
 import { gateHeight, rampartFrames, rubble, straightTile, wallSlope, wallTile } from '../src/rendering/rampart.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
@@ -15,15 +15,6 @@ import type { ArchitectureFrame } from './architecture.ts'
 import { registerSpan } from './architecture-offsets.ts'
 
 const cell = wallTile * scale
-
-function crack({ ctx, line }: Brush, x: number, y: number) {
-  ctx.globalCompositeOperation = 'source-atop'
-  for (const [dx, width, color] of [[0, 7, '#ffd18a'], [2, 6, ink]] as const) {
-    line(x + dx, y - 64, x + dx + 10, y - 42, color, width)
-    line(x + dx + 10, y - 42, x + dx - 7, y - 32, color, width)
-    line(x + dx - 7, y - 32, x + dx, y - 12, color, width - 2)
-  }
-}
 
 function breakApart(tile: Brush, tier: number, phase: number) {
   const rand = random(83)
@@ -84,7 +75,7 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
       for (let i = 0; i < stage; i++) {
         const x = (i ? -1 : 1) * (gate ? 14 : slot === 24 ? 3 : 5)
         const y = (slot === 23 || slot === 24 || slot === 31 ? 40 : 48) + Math.round(x * slope * wallSlope)
-        crack(brush, (32 + x) * scale, y * scale)
+        crack(brush, 32 + x, y - 16, i ? -1 : 1)
         if (slot < 4 || (slot >= 11 && slot < 15) || slot === 23 || slot === 31) {
           brush.ctx.clearRect((30 + x) * scale, 0, 4 * scale, (y - 16) * scale)
         }

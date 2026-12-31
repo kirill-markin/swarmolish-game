@@ -44,6 +44,8 @@ Keep transparent 4× originals for each faction in `art/architecture/`. Measure 
 |---|---:|---|
 | Sites | 576 × 608 | Keep followed by [authored sites](../src/content/building-art.ts) present in the [faction catalog](../src/content/building-definitions.ts), one column per [material](../src/content/materials.ts). Ground point (72, 115). |
 | Civilian | 288 × 304 | One row in civilian site order. Ground point (36, 59). |
+| Ruins | 512 × 256 | Four columns per faction sheet. Keep a recognizable part of the original building in each [rubble pile](../scripts/ruins.ts). |
+| Destruction | 384 × 288 | Three phases per row in the [shared sheet](../scripts/damage-effects.ts). Rows show collapse dust, impacts and chimney smoke. |
 | Props | 128 × 144 | One row in [street prop order](../src/rendering/prop-layout.ts). Ground point (16, 28). |
 | Walls | 256 × 256 | Four rows of eight per material in [defense frame order](../scripts/defense-art.ts). The three door panels occupy columns 5–7 in row 5. |
 

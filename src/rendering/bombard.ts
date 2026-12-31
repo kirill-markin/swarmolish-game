@@ -1,10 +1,9 @@
 import { closeScale } from './unit-sheet.ts'
-import type { MaterialRecipe as Material } from '../content/materials.ts'
 import { bombard } from '../content/bombard.ts'
 import { projection } from '../world.ts'
 import { arrowSize, arrowY } from './archer.ts'
-import { chip, crack, paintDamage, paintTowerCollapse, stones, towerFrames } from './damage.ts'
-import { gold, ink, light, type Brush } from './masonry.ts'
+import { chip, crack, paintDamage, stones, towerFrames } from './damage.ts'
+import { ink, type Brush } from './masonry.ts'
 
 export const towerY = arrowY + arrowSize
 export const shellX = towerFrames * 144
@@ -21,22 +20,10 @@ function breach({ ctx, box }: Brush, edge: number, top: number, widths: number[]
   }
 }
 
-function brokenMortar({ oval, box }: Brush) {
-  oval(12, 0, 40, 24, ink)
-  oval(12, -4, 36, 16, '#af5a32')
-  oval(12, -8, 32, 16, gold)
-  oval(12, -8, 24, 12, ink)
-  oval(7, -21, 8, 1, light)
-  box(-24, 8, 24, 16, '#846679')
-  box(-24, 8, 20, 3, light)
-}
-
-export function paintBombard(brush: Brush, u: number, v: number, damageX: number, tower: OffscreenCanvas, material: Material) {
+export function paintBombard(brush: Brush, u: number, v: number, damageX: number, tower: OffscreenCanvas) {
   const { ctx } = brush
-  const stone = material === 'wood' ? ['#936041', '#c68b51', '#ad7047']
-    : ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
   ctx.drawImage(tower, u, v, 144, 152)
-  const damaged = paintDamage(ctx, tower, u + damageX, v, [
+  return paintDamage(ctx, tower, u + damageX, v, [
     copy => {
       crack(copy, 58, 83, 1)
       stones(copy, 62, 124)
@@ -56,10 +43,6 @@ export function paintBombard(brush: Brush, u: number, v: number, damageX: number
       crack(copy, 69, 96, 1)
     },
   ])
-  ctx.save()
-  ctx.translate(u, 0)
-  paintTowerCollapse(brush, damaged, v, stone, 1, 'bombard', brokenMortar)
-  ctx.restore()
 }
 
 export function paintRange({ ctx }: Brush) {

@@ -428,11 +428,15 @@ button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
   height: 100%;
   pointer-events: none;
   fill: none;
-  stroke: #241633b3;
-  stroke-width: 4px;
 }
-#magic ellipse { vector-effect: non-scaling-stroke; }
-#magic ellipse + ellipse { stroke: #83fff2; stroke-width: 2px; }
+#wizard-range {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+#campaign:not(.drawing) #wizard-range { z-index: 1; }
+body:has(:is(#wizard-fall, #defeat)[open]) #wizard-range { visibility: hidden; }
 #journey {
   stroke: #392031d9;
   stroke-width: calc(8px * var(--pin));

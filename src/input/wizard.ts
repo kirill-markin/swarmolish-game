@@ -1,6 +1,5 @@
 import { projection, type Point } from '../world.ts'
 import { heading, type WizardPose } from './wand.ts'
-import { wizardRadius } from '../wizard.ts'
 import type { AtlasView } from './atlas.ts'
 import icon from '../generated/wizard.webp.ts'
 import { wizardFrame } from '../rendering/wizard-frame.ts'
@@ -13,19 +12,16 @@ export type WizardControls = {
 }
 
 export function bindWizard(surface: HTMLElement, { initial, route, moved, notice }: WizardControls,
-  stop: () => void, report: (error: Error) => void) {
+  stop: () => void, report: (error: Error) => void, range: (point: Point) => void) {
   const magic = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   magic.id = 'magic'
   magic.setAttribute('aria-hidden', 'true')
-  const circle = `<ellipse rx="${wizardRadius}" ry="${wizardRadius * projection}"/>`
-  magic.innerHTML = `<g>${circle}${circle}</g>
-    <g id="journey"><polyline id="trail"/><use href="#trail"/></g>
+  magic.innerHTML = `<g id="journey"><polyline id="trail"/><use href="#trail"/></g>
     <g id="destination">
       <circle id="arcs" r="14" pathLength="100"/>
       <use href="#arcs"/><use href="#arcs"/>
     </g>`
   surface.append(magic)
-  const ring = magic.querySelector('g')!
   const journey = magic.querySelector<SVGGElement>('#journey')!
   const trail = magic.querySelector('polyline')!
   const destination = magic.querySelector<SVGGElement>('#destination')!
@@ -72,7 +68,6 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     handle.style.height = height + 'px'
     handle.hidden = left < -width || left > innerWidth + width || top < -height || top > innerHeight + height
     handle.style.transform = 'translate(' + (left - width / 2) + 'px,' + (top - height * (battle ? .95 : .8)) + 'px)'
-    ring.setAttribute('transform', `translate(${left} ${top}) scale(${zoom})`)
     if (zooming) {
       journey.style.setProperty('--pin', String(1 / zoom))
       handle.style.setProperty('--spark', String(Math.max(0, Math.min(1, (1 - zoom) / .4))))
@@ -168,6 +163,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
       moved(point, arrived)
       position(view, detailed)
     }
+    if (view) range(point)
     pose.x = point.x
     pose.y = point.y
     pose.facing = facing

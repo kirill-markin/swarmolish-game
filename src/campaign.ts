@@ -1,4 +1,5 @@
 import { bindWizard, type WizardControls } from './input/wizard.ts'
+import { paintWizardRange } from './rendering/wizard-range.ts'
 import { bindKingdomDialog } from './kingdom-dialog.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
 import { biomeFor } from './content/biomes.ts'
@@ -38,6 +39,7 @@ campaign.innerHTML = `
         <path id="perimeter"/>
         <use href="#perimeter"/>
       </svg>
+      <canvas id="wizard-range" aria-hidden="true"></canvas>
       <div id="battle-layer"></div>
       <div id="settlements"></div>
     </div>
@@ -76,7 +78,9 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: CameraAction) => void, send: (cmd: GameCommand) => void,
   stats: KingdomStats, pause: () => void, wizardOptions: WizardControls) {
-  const wizard = bindWizard(surface, wizardOptions, stop, report)
+  const range = campaign.querySelector<HTMLCanvasElement>('#wizard-range')!
+  const brush = range.getContext('2d')!
+  const wizard = bindWizard(surface, wizardOptions, stop, report, drawRange)
   let world: Kingdom | undefined
   const grid = worldGrid(capital.seed, layout)
   const tiles = landscape(terrain, capital.seed, layout, detail)
@@ -220,6 +224,23 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let columns: ReturnType<typeof tiles.approachDepth> = []
   function atlasTerrain() {
     return !openingGround || tiles.terrainReady
+  }
+  let ring: { point: Point, view: AtlasView, depth?: typeof tiles.depth, opening?: typeof projected } | undefined
+  function drawRange(point: Point) {
+    const opening = detailed && !atlasTerrain() ? projected : undefined
+    const depth = detailed && !opening ? tiles.depth : undefined
+    if (ring?.point === point && ring.view === view && ring.depth === depth && ring.opening === opening
+      && range.width === innerWidth && range.height === innerHeight) return
+    ring = { point, view, depth, opening }
+    if (range.width !== innerWidth) range.width = innerWidth
+    if (range.height !== innerHeight) range.height = innerHeight
+    // Before the atlas is ready, the opening field has its own ground below WebGL trees.
+    if (opening && range.parentElement !== field) ground.after(range)
+    if (!opening && range.parentElement !== plane) terrain.after(range)
+    const x = opening ? opening.site.x - opening.frame.cx : 0
+    const y = opening ? Math.round(opening.site.y * projection) - opening.frame.cy : 0
+    range.style.transform = `translate(${view.x - x}px, ${view.y - y}px) scale(${1 / view.zoom}) translate(-50%, -50%)`
+    paintWizardRange(brush, point, view, depth)
   }
   function projectBattle(site: Location, frame: View, district: Pick<View, 'cx' | 'cy'>) {
     if (!active) live.add(site.id)

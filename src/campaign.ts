@@ -14,7 +14,8 @@ import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bi
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
-import { marker } from './rendering/atlas-settlements.ts'
+import { marker, warmMarkers } from './rendering/atlas-settlements.ts'
+import type { Calm } from './warm-up.ts'
 import { pendingTerritoryBounds } from './rendering/territory.ts'
 import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
@@ -430,6 +431,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       })
     },
     home, updateKingdom, strays, wizard, focusWizard, projectBattle, createBattlefield, inspectLayers,
+    warmMarkers: (calm: Calm) => warmMarkers(world!.plan.sites, owned, color, calm),
     battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
     rememberBuildings: previews.present, restoreBuildings: previews.restore,
     showBattles(id: number, neighbors: readonly { id: number }[]) {

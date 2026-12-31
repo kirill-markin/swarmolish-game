@@ -1,5 +1,6 @@
 import type { PlayerColor } from '../content/player-color.ts'
 import type { Location } from '../generation/campaign.ts'
+import type { Calm } from '../warm-up.ts'
 import { demonSettlement, embers } from './atlas-demon.ts'
 import { humanSettlement, humanStyles } from './atlas-human.ts'
 import { gold, ink } from './masonry.ts'
@@ -11,7 +12,7 @@ const footprints: Record<Location['kind'], number> = {
 }
 const icons = new Map<string, OffscreenCanvas>()
 
-export function marker({ id, kind, race, seed }: Location, color: PlayerColor | undefined) {
+function markerIcon({ id, kind, race, seed }: Location, color: PlayerColor | undefined) {
   const variant = seed & 1
   const clearing = id === 0
   const key = [clearing, kind, race, variant, color].join(':')
@@ -47,6 +48,21 @@ export function marker({ id, kind, race, seed }: Location, color: PlayerColor | 
     icon = tile.canvas
     icons.set(key, icon)
   }
+  return icon
+}
+
+export async function warmMarkers(sites: readonly Location[], owned: ReadonlyMap<number, Location>, color: PlayerColor, calm: Calm) {
+  for (let i = 0; i < sites.length; i++) {
+    const site = sites[i]
+    const before = icons.size
+    markerIcon(site, owned.has(site.id) ? color : undefined)
+    // Paint at most one new icon per frame and bound the scan through repeated designs.
+    if (icons.size !== before || i % 64 === 63) await calm()
+  }
+}
+
+export function marker(site: Location, color: PlayerColor | undefined) {
+  const icon = markerIcon(site, color)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height

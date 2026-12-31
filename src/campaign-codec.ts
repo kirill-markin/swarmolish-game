@@ -1,30 +1,32 @@
 import { recallAllId, shortcuts, type Bindings } from './input/hotbar-layout.ts'
 import { lessons, type Lesson } from './onboarding.ts'
-import { wizardMaxHp } from './wizard.ts'
+import { wizardHealthLimit } from './wizard.ts'
+import { validScars, type Scar } from './generation/scars.ts'
+import { isTrainingId } from './content/training-ids.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
 import { armySlot, armyUnit, unitCatalogs, type UnitCatalog } from './content/units.ts'
 import { gameModes, isGameMode, type GameMode } from './game-mode.ts'
-import { isCampaignLayout, type CampaignLayout, type Location } from './generation/campaign-base.ts'
+import { isCampaignLayout, type WorldLayout, type Location } from './generation/campaign-base.ts'
 import {
-  abilityIds, maxRank, openingMilestones, siegeRecruit, spellIds, upgradeCost, upgradeIds,
-  type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell, type Upgrade,
+  abilityIds, openingMilestones, siegeRecruit, spellIds,
+  type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell,
 } from './progression.ts'
 
 type SavedOnboardings = Partial<Record<Exclude<Lesson, 'draw'>, boolean>>
 type Settlement = Pick<Location, 'col' | 'row'>
 export const arenaVersion = 11
-export const legacyArenaLimits = { side: 1536, keeps: 32, towers: 64, guards: 128, plots: 64 } as const
+export const compactArenaLimits = { side: 1536, keeps: 32, towers: 64, guards: 128, plots: 64 } as const
 export type BattleArena = Readonly<Settlement & {
   version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | typeof arenaVersion
   campaignSeed: number
-  layout: CampaignLayout
+  layout: WorldLayout
   level: readonly unknown[]
 }>
 export type CampaignProgress = Readonly<{
   mode: GameMode
   seed: number
-  layout: CampaignLayout
+  layout: WorldLayout
   points: number
   rewards: Rewards
   race: Race | null
@@ -39,21 +41,20 @@ export type CampaignProgress = Readonly<{
   hotbar?: Bindings
   wizard?: { x: number, y: number }
   wizardHp?: number
+  phoenixUsed?: boolean
+  scars?: readonly Scar[]
 }>
 
 export type CampaignRecord = CampaignProgress & Readonly<{ runId: string, revision: number }>
 export type DecodedCampaign = Readonly<{ campaign: CampaignRecord, rewrite: boolean }>
-export const campaignVersion = 4
-export const firstCatalogVersion = 1
-// Bump when an older client cannot safely load or edit purchases, including additions, retirements and refund-only migrations.
-export const catalogVersion = 4
-const catalog2ExtraWorker = { humans: 18792, demons: 44593 } as const
+export const campaignVersion = 5
+export const catalogVersion = 5
 type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'race' | 'rewards'> & {
   mode?: GameMode
   version: typeof campaignVersion
   catalogVersion: number
   race: number | null
-  rewards: readonly number[]
+  rewards: readonly (number | string)[]
 }
 
 export class InvalidCampaignSave extends Error {}
@@ -88,17 +89,6 @@ function settlement(value: unknown): Settlement {
   return { col: value.col, row: value.row }
 }
 
-type Purchase = Readonly<{ reward: Reward, limit: number }>
-type Retirement = Readonly<{
-  race: Race | null
-  limit: number
-  replacement: number | null
-  refund: number
-}>
-
-// Refund the original price when the replacement is absent or already owned at its limit.
-const retiredPurchases: ReadonlyMap<number, Retirement> = new Map()
-
 const raceById = new Map<number, Race>()
 for (const race of Object.keys(races) as Race[]) {
   const { contentId } = races[race]
@@ -108,13 +98,11 @@ for (const race of Object.keys(races) as Race[]) {
   raceById.set(contentId, race)
 }
 
-export function createCampaignCodec(
-  catalogs: Readonly<Record<Race, UnitCatalog>>, retirements: ReadonlyMap<number, Retirement>, supportedCatalog: number,
-) {
+function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
   function assertCompatible(value: unknown): void {
     if (!object(value)) return
     if (whole(value.version, campaignVersion + 1, Number.MAX_SAFE_INTEGER)
-      || whole(value.catalogVersion, supportedCatalog + 1, Number.MAX_SAFE_INTEGER)
+      || whole(value.catalogVersion, catalogVersion + 1, Number.MAX_SAFE_INTEGER)
       || (object(value.battleArena) && whole(value.battleArena.version, arenaVersion + 1, Number.MAX_SAFE_INTEGER))) {
       throw new UnsupportedCampaignSave()
     }
@@ -122,50 +110,39 @@ export function createCampaignCodec(
 
   const owners = new Map<number, UnitCatalog>()
   for (const catalog of Object.values(catalogs)) {
-    for (const [id, entry] of catalog.content) {
-      if (entry.status === 'retired' && retirements.get(id)?.race !== catalog.race) {
-        throw new Error(`Missing purchase retirement policy for ${catalog.race} unit ${id}.`)
-      }
+    for (const id of catalog.content.keys()) {
+      if (owners.has(id)) throw new Error(`Duplicated unit content ID ${id}.`)
       owners.set(id, catalog)
     }
   }
-  const upgradesById = new Map<number, Purchase>()
-  function add(id: number, reward: Reward, limit: number) {
+  const upgradesById = new Map<number, Reward>()
+  function add(id: number, reward: Reward) {
     if (!whole(id, 1, Number.MAX_SAFE_INTEGER) || upgradesById.has(id) || owners.has(id)) {
       throw new Error(`Invalid or duplicated purchase content ID ${id}.`)
     }
-    upgradesById.set(id, { reward, limit })
+    upgradesById.set(id, reward)
   }
-  for (const id of Object.keys(abilityIds) as Ability[]) add(abilityIds[id], { kind: 'ability', id }, 1)
-  for (const id of Object.keys(spellIds) as Spell[]) add(spellIds[id], { kind: 'spell', id }, 1)
-  for (const id of Object.keys(upgradeIds) as Upgrade[]) add(upgradeIds[id], { kind: 'training', id }, maxRank)
+  for (const id of Object.keys(abilityIds) as Ability[]) add(abilityIds[id], { kind: 'ability', id })
+  for (const id of Object.keys(spellIds) as Spell[]) add(spellIds[id], { kind: 'spell', id })
 
-  function activePurchase(race: Race, id: number): Purchase | undefined {
+  function purchase(race: Race, id: number | string): Reward {
+    if (typeof id === 'string') {
+      if (!isTrainingId(id)) invalidSave('The saved campaign has an invalid training node.')
+      return { kind: 'training', id }
+    }
     const catalog = owners.get(id)
-    if (!catalog) return upgradesById.get(id)
-    const entry = catalog.content.get(id)
-    if (entry?.status === 'active') {
+    const entry = catalog?.content.get(id)
+    if (catalog && entry?.status === 'active') {
       const { slot } = entry.unit
-      const free = race === catalog.race && slot === catalog.opening.starter
-      return { reward: { kind: 'unit', troop: armySlot(race, catalog.race, slot) }, limit: free ? 0 : entry.unit.summonLimits?.length ?? 1 }
+      if (race === catalog.race && slot === catalog.opening.starter) invalidSave('Cannot purchase the free starter.')
+      return { kind: 'unit', troop: armySlot(race, catalog.race, slot) }
     }
-  }
-
-  for (const [id, { race, limit, replacement, refund }] of retirements) {
-    const unit = owners.get(id)
-    const eligible = race === null ? Object.keys(races) as Race[] : [race]
-    if (!whole(id, 1, Number.MAX_SAFE_INTEGER) || !whole(refund, 1, Number.MAX_SAFE_INTEGER)
-      || !whole(limit, 1, unit ? 1 : Number.MAX_SAFE_INTEGER)
-      || (unit && (race !== unit.race || unit.content.get(id)?.status !== 'retired'))
-      || eligible.some(faction => activePurchase(faction, id) !== undefined)
-      || (replacement !== null && eligible.some(faction => !activePurchase(faction, replacement)?.limit))) {
-      throw new Error(`Invalid purchase retirement policy for content ID ${id}.`)
-    }
+    return upgradesById.get(id) ?? invalidSave('The saved campaign contains an unknown purchase ID.')
   }
 
   function decode(value: unknown): DecodedCampaign {
     assertCompatible(value)
-    if (!object(value) || value.version !== campaignVersion || !whole(value.catalogVersion, firstCatalogVersion, supportedCatalog)) {
+    if (!object(value) || value.version !== campaignVersion || value.catalogVersion !== catalogVersion) {
       invalidSave('The saved campaign has invalid version fields.')
     }
     const { seed, layout, points, lineDrawn, runId, revision, playerColor, openingMilestone } = value
@@ -184,9 +161,12 @@ export function createCampaignCodec(
       || race === undefined || !Array.isArray(value.owned) || !Array.isArray(value.rewards)) {
       invalidSave('The saved campaign has invalid progress fields.')
     }
+    const { scars, phoenixUsed } = value
+    if (scars !== undefined && !validScars(scars)) invalidSave('The saved landscape changes are invalid.')
+    if (phoenixUsed !== undefined && typeof phoenixUsed !== 'boolean') invalidSave('The saved Phoenix state is invalid.')
     const location = value.wizard
     const wizardHp = value.wizardHp
-    if (wizardHp !== undefined && !whole(wizardHp, 0, wizardMaxHp)) invalidSave('The saved wizard health is invalid.')
+    if (wizardHp !== undefined && !whole(wizardHp, 0, wizardHealthLimit)) invalidSave('The saved wizard health is invalid.')
     const wizard = object(location) && typeof location.x === 'number' && typeof location.y === 'number'
       && Math.abs(location.x) < 150000 && Math.abs(location.y) < 150000 ? { x: location.x, y: location.y } : undefined
     const hotbar = value.hotbar
@@ -237,55 +217,20 @@ export function createCampaignCodec(
     }
 
     const rewards: Reward[] = []
-    const counts = new Map<number, number>()
-    const retired: Retirement[] = []
-    // Catalog 2 included both workers, even before the first purchase.
-    const extraWorker = race && catalog2ExtraWorker[race]
-    const purchases = value.catalogVersion === 2 && extraWorker ? [...value.rewards, extraWorker] : value.rewards
-    for (const id of purchases) {
-      if (!race || !whole(id, 1, Number.MAX_SAFE_INTEGER)) invalidSave('The saved campaign has an invalid purchase ID.')
-      const active = activePurchase(race, id)
-      const count = (counts.get(id) ?? 0) + 1
-      if (active) {
-        const duplicateRecruit = value.catalogVersion < 4 && active.reward.kind === 'unit' && count > 1
-        if (count > active.limit || duplicateRecruit) invalidSave('The saved campaign exceeds a purchase limit.')
-        rewards.push(active.reward)
-      } else {
-        const rule = retirements.get(id)
-        if (!rule) invalidSave('The saved campaign contains an unknown purchase ID.')
-        if (count > rule.limit) invalidSave('The saved campaign exceeds a retired purchase limit.')
-        retired.push(rule)
+    const purchases = new Set<number | string>()
+    for (const id of value.rewards) {
+      if (!race || (typeof id !== 'string' && !whole(id, 1, Number.MAX_SAFE_INTEGER))) {
+        invalidSave('The saved campaign has an invalid purchase ID.')
       }
-      counts.set(id, count)
+      if (purchases.has(id)) invalidSave('The saved campaign contains a duplicate purchase.')
+      purchases.add(id)
+      rewards.push(purchase(race, id))
     }
-
-    if (openingMilestone === openingMilestones.factionChoice && race) {
+    if (openingMilestone === openingMilestones.factionChoice && race && rewards.length) {
       const gift = siegeRecruit(catalogs[race], owned.length, [])
-      const engineer = gift && catalogs[race].bySlot.get(gift.troop)?.contentId
-      if ((engineer && (counts.get(engineer) ?? 0) > 1) || purchases.some(id => id !== extraWorker && id !== engineer)) {
+      if (rewards.some(reward => reward.kind !== 'unit' || reward.troop !== gift?.troop)) {
         invalidSave('The saved purchases are missing their opening milestone.')
       }
-    }
-    let balance = points
-    // Reserve already owned ranks before applying replacements, regardless of record order.
-    for (const { replacement, refund } of retired) {
-      const target = replacement !== null && race ? activePurchase(race, replacement) : undefined
-      const ownedRanks = replacement === null ? 0 : counts.get(replacement) ?? 0
-      // Replacing a retired recruit grants the unlock only. Refund a duplicate.
-      if (replacement !== null && target && ownedRanks < (target.reward.kind === 'unit' ? 1 : target.limit)) {
-        rewards.push(target.reward)
-        counts.set(replacement, ownedRanks + 1)
-      } else {
-        balance += refund
-        if (!Number.isSafeInteger(balance)) throw new RangeError('The campaign refund would exceed the saved point limit.')
-      }
-    }
-    const rewrite = value.catalogVersion !== supportedCatalog || retired.length > 0
-    if (retired.length && race && owned.length > 0 && openingMilestone === openingMilestones.factionLocked) {
-      // A redesigned opening can cost more to finish even after applying replacements and refunds.
-      const { frontline, ranged } = catalogs[race].opening
-      const missing = [frontline, ranged].filter(slot => !rewards.some(reward => reward.kind === 'unit' && reward.troop === slot))
-      balance = Math.max(balance, missing.length * upgradeCost)
     }
     const earned = race && siegeRecruit(catalogs[race], owned.length, rewards)
     if (earned) rewards.push(earned)
@@ -294,15 +239,17 @@ export function createCampaignCodec(
       ? openingMilestones.expeditionAvailable : openingMilestone
     return {
       campaign: {
-        runId, revision, mode, seed, layout, points: balance, race, playerColor: playerColor as PlayerColor,
+        runId, revision, mode, seed, layout, points, race, playerColor: playerColor as PlayerColor,
         openingMilestone: unlocked as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
         ...(onboardings && { onboardings }),
         ...(wizard && { wizard }),
+        ...(phoenixUsed !== undefined && { phoenixUsed }),
+        ...(scars && { scars }),
         ...(wizardHp !== undefined && { wizardHp }),
         ...(hotbar && { hotbar: hotbar as Bindings }),
         ...(battleArena && { battleArena }),
       },
-      rewrite: rewrite || !!earned || unlocked !== openingMilestone,
+      rewrite: !!earned || unlocked !== openingMilestone,
     }
   }
 
@@ -314,9 +261,11 @@ export function createCampaignCodec(
       return catalogs[owner.race].bySlot.get(owner.slot)?.contentId
     }
     const encoded: EncodedCampaign = {
-      version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, layout, points, playerColor, openingMilestone,
+      version: campaignVersion, catalogVersion, runId, revision, seed, layout, points, playerColor, openingMilestone,
       ...(campaign.mode !== 'campaign' && { mode: campaign.mode }),
       ...(campaign.wizard && { wizard: campaign.wizard }),
+      ...(campaign.phoenixUsed !== undefined && { phoenixUsed: campaign.phoenixUsed }),
+      ...(campaign.scars && { scars: campaign.scars }),
       ...(campaign.wizardHp !== undefined && { wizardHp: campaign.wizardHp }),
       ...(campaign.hotbar && { hotbar: campaign.hotbar }),
       ...(campaign.onboardings && { onboardings: campaign.onboardings }),
@@ -325,15 +274,15 @@ export function createCampaignCodec(
       rewards: rewards.map(reward => {
         const id = reward.kind === 'unit' ? recruitId(reward)
           : reward.kind === 'ability' ? abilityIds[reward.id]
-          : reward.kind === 'spell' ? spellIds[reward.id] : upgradeIds[reward.id]
+          : reward.kind === 'spell' ? spellIds[reward.id] : reward.id
         if (!id) invalidSave('Cannot save a purchase without a content ID.')
         return id
       }),
     }
-    if (decode(encoded).rewrite) invalidSave('Cannot save a retired purchase.')
+    if (decode(encoded).rewrite) invalidSave('Missing campaign milestone or free recruit.')
     return encoded
   }
   return { assertCompatible, decode, encode }
 }
 
-export const campaignCodec = createCampaignCodec(unitCatalogs, retiredPurchases, catalogVersion)
+export const campaignCodec = createCampaignCodec(unitCatalogs)

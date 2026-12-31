@@ -1,33 +1,21 @@
+import { hitBy, touches, type Scar } from './scars.ts'
+import { pursuitRadius } from '../world-core.ts'
 import type { CampaignProgress } from '../campaign-codec.ts'
 import { LoadError } from '../lazy.ts'
 import type { Territory } from '../rendering/territory.ts'
-import { inWizardRange } from '../wizard.ts'
 import type { Level, Point } from '../world.ts'
-import { identity, worldLayout, type Location } from './campaign-base.ts'
+import { identity, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
 import type { BattleGround, RecordedDistrict } from './world-settlements.ts'
 import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
 
 export type { Location }
 type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
-type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'owned' | 'battle'>
+type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'battle' | 'scars'>
 
-// Older layouts had unrelated coordinates. Keep conquest order and replays
-// together on a connected breadth-first prefix, then save the new addresses.
-export function campaignSites(plan: Plan, progress: Progress) {
+export function campaignSites(plan: Plan) {
   const { sites, capital } = plan
-  const restored = new Map<number, WorldSite>()
-  if (progress.layout === worldLayout(progress.layout)) {
-    for (const site of sites) restored.set(site.id, site)
-  } else {
-    restored.set(0, capital)
-    for (const { col, row } of [...progress.owned, ...(progress.battle ? [progress.battle] : [])]) {
-      const key = identity(col, row)
-      // The previous map was unbounded. A larger kingdom owns the entire
-      // new world, with its remaining addresses pointing at the final site.
-      if (!restored.has(key)) restored.set(key, sites[Math.min(restored.size, sites.length - 1)])
-    }
-  }
+  const restored = new Map(sites.map(site => [site.id, site]))
   const adjacent = new Map(sites.map(site => [site.id, new Set<WorldSite>()]))
   for (const { a, b } of [...plan.roads, ...plan.crossings]) {
     adjacent.get(a.id)!.add(b)
@@ -58,7 +46,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const pending = new Map<number, ReturnType<typeof deferred<Level>>>()
   const cache = new Map<number, Level>()
   const ratings = new Map<number, ReturnType<typeof deferred<number>>>()
-  const ready = deferred<Plan>()
+  const ready = deferred<Plan & { lost: Set<number> }>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
   const walks = new Map<number, ReturnType<typeof deferred<Point[]>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
@@ -84,12 +72,11 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     borders.clear()
   }
   worker.onmessage = event => ready.resolve(event.data)
-  const layout = worldLayout(progress.layout)
-  const preserved = arena && arena.version < 21 && progress.battle && progress.layout === layout
-    ? identity(progress.battle.col, progress.battle.row) : undefined
-  worker.postMessage({ seed, layout, mode: progress.mode, preserved })
-  const plan = await ready.promise
-  const campaign = campaignSites(plan, progress)
+  const { layout } = progress
+  const scars = [...(progress.scars ?? [])]
+  worker.postMessage({ seed, layout, mode: progress.mode, scars })
+  const { lost, ...plan } = await ready.promise
+  const campaign = campaignSites(plan)
   const sizes = new Map(plan.sites.map(site => [site.id, districtBounds(site)]))
   if (arena?.terrain && progress.battle) {
     const { col, row } = progress.battle
@@ -99,7 +86,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       worker.postMessage({ recorded: { ...arena, id: site.id, terrain: arena.terrain } satisfies RecordedDistrict })
     }
   }
-  worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level } | { probe: number, open: boolean }
+  worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level, revision: number } | { probe: number, open: boolean }
     | { id: number, difficulty: number } | { walk: number, path: Point[] }
     | { approach: number, ground: BattleGround } | { border: number, territory: Territory }>) => {
     if ('walk' in data) {
@@ -128,6 +115,10 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
       return
     }
     const { id, level } = data
+    if (data.revision !== scars.length) {
+      worker.postMessage(id)
+      return
+    }
     sizes.set(id, { width: level.width, height: level.height })
     if (cache.size >= 48) cache.delete(cache.keys().next().value!)
     cache.set(id, level)
@@ -158,7 +149,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage({ probe, point, radius })
     return response.promise
   }
-  async function requestWalk(from: Point, to: Point | { lessonStart: Point }) {
+  async function requestWalk(from: Point, to: Point | { lessonStart: Point } | { refuge: Scar }) {
     if (failure) throw failure
     const walk = ++sequence
     const response = deferred<Point[]>()
@@ -166,15 +157,13 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage({ walk, from, to })
     return response.promise
   }
-  const wizardRoute = (from: Point, to: Point) => requestWalk(from, to)
-  // Pre-wizard checkpoints can lock the camera and the wizard at different settlements.
-  async function checkpointWizard(start: Point, site: Point, notice: (message: string) => void) {
-    if (inWizardRange(start, site)) return start
-    const landing = (await wizardRoute(start, { x: site.x, y: site.y })).at(-1)
-    if (landing) return landing
-    notice('No route to the saved battle. Your wizard is at the capital.')
-    return start
+  async function wizardRefuge(impact: Scar, from: Point) {
+    if (impact.spell !== 'moonfall' || !hitBy(impact, from.x, from.y)) return from
+    const [safe] = await requestWalk(from, { refuge: impact })
+    if (!safe) throw new RangeError('There is no dry ground for the wizard near this impact.')
+    return safe
   }
+  const wizardRoute = (from: Point, to: Point) => requestWalk(from, to)
   async function wizardTarget(from: Point, start: Point) {
     const point = (await requestWalk(from, { lessonStart: start })).at(-1)
     if (!point) throw new RangeError(`No reachable wizard lesson target for campaign ${seed} from ${from.x}, ${from.y}.`)
@@ -223,8 +212,26 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage(port1, [port1])
     painter.postMessage(port2, [port2])
   }
+  function scar(impact: Scar) {
+    scars.push(impact)
+    const affected: number[] = []
+    for (const site of plan.sites) {
+      const { id, x, y } = site
+      if (hitBy(impact, x, y)) lost.add(id)
+      const { width, height } = sizes.get(id)!
+      const dx = width / 2 + pursuitRadius, dy = height / 2 + pursuitRadius
+      if (touches(impact, x - dx, y - dy, x + dx, y + dy)) {
+        affected.push(id)
+        cache.delete(id)
+        prepared.delete(id)
+      }
+    }
+    worker.postMessage({ scar: impact })
+    return affected
+  }
+  const scarred = (site: Pick<Location, 'id'>) => lost.has(site.id)
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, capital: plan.capital, rate, district, approach, openGround, wizardRoute, checkpointWizard, wizardTarget, border, connectPainter, ...campaign }
+  return { seed, plan, bounds, scars, scar, scarred, wizardRefuge, capital: plan.capital, rate, district, approach, openGround, wizardRoute, wizardTarget, border, connectPainter, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

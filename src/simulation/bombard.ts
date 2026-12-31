@@ -1,35 +1,55 @@
 import type { BattleInput } from './battle-input.ts'
-import { radius } from '../world-core.ts'
-import type { Shell } from '../world.ts'
+import type { Point, Shell } from '../world.ts'
 import type { createGrid } from './grid.ts'
+import type { TowerMagic } from './site-tactics.ts'
 
-export function createBattery(level: BattleInput, grid: ReturnType<typeof createGrid>, blast: (x: number, y: number) => void) {
-  const batteries = level.towerRules.map(rule => rule.bombard)
+export function createBattery(level: BattleInput, grid: ReturnType<typeof createGrid>, towerMagic: TowerMagic,
+  blast: (point: Point, radius: number, damage: number) => void,
+  lava: (site: number, tick: number, point: Point, radius: number) => void) {
+  const batteries = level.towers.map((_, i) => level.towerRules[i].bombard)
   const ready = level.towers.map(() => 0)
   const shells: Shell[] = []
 
-  function advance(tick: number, hp: readonly number[], units: Float32Array, hurt: (i: number, damage: number) => void) {
+  function advance(tick: number, hp: readonly number[], units: Float32Array) {
+    const magic = towerMagic()
+    let count = 0
     for (const shot of shells) {
-      if (shot.impact !== tick) continue
-      blast(shot.x, shot.y)
-      const bombard = batteries[shot.tower]!
-      const victims = grid.within(units, shot.x, shot.y, bombard.blastRadius - radius, 'body')
-      victims.sort((a, b) => b - a)
-      for (const i of victims) if (!grid.inAir(i)) hurt(i, bombard.damage)
+      const { tower, impact, x, y } = shot
+      const origin = level.towers[tower]
+      const bombard = batteries[tower]!
+      if (tick <= impact) {
+        const t = 1 - (impact - tick) / bombard.flightTicks
+        if (magic?.frozen({ x: origin.x + t * (x - origin.x), y: origin.y + t * (y - origin.y) })) {
+          shells[count++] = { ...shot, impact: impact + 1 }
+          continue
+        }
+        if (tick === impact) {
+          if (magic?.intercept(origin, shot)) continue
+          blast(shot, bombard.blastRadius, bombard.damage)
+          const site = level.buildings.length + tower
+          if (level.sites[site].tactic === 'magma') lava(site, tick, { x, y }, bombard.blastRadius)
+        }
+      }
+      // Retain landed shells for the impact animation, even after the tower falls.
+      if (tick - impact < 6) shells[count++] = shot
     }
-    // Keep landed shells for the impact animation, including after the tower falls.
-    while (shells.length && tick - shells[0].impact >= 6) shells.shift()
+    shells.length = count
 
     for (let tower = 0; tower < ready.length; tower++) {
       const bombard = batteries[tower]
-      if (!bombard || tick < ready[tower] || !hp[level.buildings.length + tower]) continue
+      if (!bombard || !hp[level.buildings.length + tower]) continue
+      if (magic?.frozen(level.towers[tower])) {
+        ready[tower]++
+        continue
+      }
+      if (tick < ready[tower]) continue
       const { x, y } = level.towers[tower]
       let target = -1
       let nearest = Infinity
       for (const i of grid.within(units, x, y, bombard.range)) {
         if (grid.inAir(i)) continue
         const d = (units[i] - x) ** 2 + (units[i + 1] - y) ** 2
-        if (d >= bombard.minRange ** 2 && d < nearest) {
+        if (d < nearest) {
           target = i
           nearest = d
         }
@@ -42,6 +62,12 @@ export function createBattery(level: BattleInput, grid: ReturnType<typeof create
       ready[tower] = tick + bombard.reloadTicks
     }
   }
+  function suppress(target: number, until: number) {
+    const tower = target - level.buildings.length
+    if (!batteries[tower] || ready[tower] >= until) return false
+    ready[tower] = until
+    return true
+  }
   function save() {
     return { ready: ready.slice(), shells: shells.slice() }
   }
@@ -52,5 +78,5 @@ export function createBattery(level: BattleInput, grid: ReturnType<typeof create
     for (const [i, tick] of saved.ready.entries()) ready[i] = tick
     for (const shot of saved.shells) shells.push(shot)
   }
-  return { advance, shells, save, restore }
+  return { advance, shells, suppress, save, restore }
 }

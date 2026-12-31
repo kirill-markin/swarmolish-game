@@ -31,15 +31,15 @@ function breakApart(tile: Brush, tier: number, phase: number) {
   for (let i = 0; i < 17; i++) {
     const x = 128 + (rand(100) - 50) * (1 + phase)
     const y = 158 + rand(26) - (40 + rand(95)) * 4 * phase * (1 - phase)
-    fragment(tile, Math.round(x), Math.round(y), 16, 8, ['#ab6938', '#bd9076', '#69708a'][tier])
+    fragment(tile, Math.round(x), Math.round(y), 16, 8, ['#ab6938', '#bd9076'][tier])
   }
 }
 
-// Source slopes measured along the two courtyard faces in wood, brick and stone.
+// Source slopes measured along the two courtyard faces in wood and stone.
 // Register columns at the section center so adjacent spans share a 2:1 baseline.
 const faces = {
-  humans: [[.55, .53], [.59, .52], [.57, .53]],
-  demons: [[.46, .47], [.5, .47], [.5, .49]],
+  humans: [[.55, .53], [.59, .52]],
+  demons: [[.46, .47], [.5, .47]],
 }
 
 function shiftPerColumn(race: Race, tier: number, slot: number) {
@@ -60,8 +60,9 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
     // Each material occupies four rows of eight cells. Columns wrap within the block.
     function sourceTile(slot: number, rowTier: number) {
       const brush = pixels(cell, cell)
-      const left = slot % 8 * cell
-      const top = (rowTier * 4 + Math.floor(slot / 8)) * cell
+      // All three door slopes occupy the free guard cells of the second material.
+      const left = (slot === 30 ? 4 + rowTier : slot % 8) * cell
+      const top = (slot === 30 ? 4 : rowTier * 4 + Math.floor(slot / 8)) * cell
       if (slot === 24) {
         // Match the diagonal parapet height while keeping the vertical wall's footing fixed.
         const base = 40 * scale
@@ -94,7 +95,7 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
     }
     function standing(slot: number, stage: number, slope: number) {
       const guard = guards[slot - 4]
-      const brush = tile(guard ? slot - 4 : slot)
+      const brush = slot === 30 ? sourceTile(slot, slope + 1) : tile(guard ? slot - 4 : slot)
       const gate = slot >= 19 && slot <= 22
       for (let i = 0; i < stage; i++) {
         const x = (i ? -1 : 1) * (gate ? 14 : slot === 24 ? 3 : 5)
@@ -128,9 +129,10 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
         }
       }
     }
-    for (let stage = 0; stage < 3; stage++) {
-      // The three panel cells hold the shared keep doors in slope order.
-      panels.push({ ...gatePanel(tier - 1, stage), canvas: standing(30, stage, tier - 1) })
+    if (tier === 0) {
+      for (const slope of [-1, 0, 1]) for (let stage = 0; stage < 3; stage++) {
+        panels.push({ ...gatePanel(slope, stage), canvas: standing(30, stage, slope) })
+      }
     }
 
     const { u, gate } = rampartFrames(material)

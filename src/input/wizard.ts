@@ -1,4 +1,6 @@
 import { projection, type Point } from '../world.ts'
+import { distanceToSegmentSquared } from '../terrain.ts'
+import type { Scar } from '../generation/scars.ts'
 import { heading, type WizardPose } from './wand.ts'
 import { createWizardJourney } from './wizard-journey.ts'
 import { wizardTargetRadius } from '../wizard.ts'
@@ -195,6 +197,18 @@ export function bindWizard(surface: HTMLElement, { pose, route, moved, notice }:
   }
   return {
     position, tick,
+    relocate(to: Point, lake: Scar) {
+      // The trail runs backwards from its destination. Keep routes clear of the new lake.
+      if (point === to && trip.goal === trip.stops.at(-1) && !trip.path.some((vertex, i, path) =>
+        distanceToSegmentSquared(lake, vertex, path[i + 1] ?? point) <= lake.radius ** 2)) return
+      trip.clear()
+      point = to
+      pose.x = to.x
+      pose.y = to.y
+      cancel()
+      drawTrail()
+      moved(to, false)
+    },
     get point() { return point },
     atTarget: () => !!target && inside(target, point),
     guide(area: Point | undefined) {

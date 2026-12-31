@@ -2,7 +2,7 @@ import { settlementMoat } from '../city-moat.ts'
 import { wardClearance, cityClearance, cityGeometry, citySections } from '../city-wall.ts'
 import { overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, obstruction, pathWidth, type Plot, type Street, type Terrain } from '../terrain.ts'
-import { projection, recruitDoor, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
+import { projection, producerDoor, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
 import { postRadius } from './recruits.ts'
 import { squareKind, squarePoint, squareStalls } from './settlement-squares.ts'
@@ -56,7 +56,7 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
   const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
   const exits = guards.map(home => {
     const size = postRadius(home.creature)
-    const door = home.reserveFor === undefined ? home : recruitDoor(level.race, towers[home.reserveFor], size)
+    const door = home.reserveFor === undefined ? home : producerDoor(level, home.reserveFor, size)
     return { home, size, door }
   })
   const roads = segmentIndex(world.roads, 24, 48)

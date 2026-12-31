@@ -1,7 +1,6 @@
 import { biomeFor, type Biome } from '../content/biomes.ts'
 import { grounds } from '../content/ground.ts'
-import { settlementMoat } from '../city-moat.ts'
-import { worldPoint } from '../fort.ts'
+import { worldPoint, type Moat } from '../fort.ts'
 import { woodland } from '../generation/woodland.ts'
 import { cellAt, tile, trailWidth, walkable, type Ground } from '../terrain.ts'
 import { projection, type Level } from '../world.ts'
@@ -13,8 +12,8 @@ const hex = (color: number) => '#' + color.toString(16).padStart(6, '0')
 export const grassColor = (biome: Biome) => hex(biomeFor(biome).sketch.lowland)
 
 // The ground to play on while the worker paints. One flat color per terrain cell.
-export function sketch(level: Level): OffscreenCanvas {
-  const { width, height, terrain, fort } = level
+export function sketch(level: Level, moat: Moat | undefined): OffscreenCanvas {
+  const { width, height, terrain } = level
   const { sketch: colors, landscape: { lowland, wooded: obstacle } } = biomeFor(level.biome)
   const { cx, cy } = groundCenter(level)
   const { canvas, ctx } = pixels(2 * cx, 2 * cy)
@@ -56,7 +55,7 @@ export function sketch(level: Level): OffscreenCanvas {
       ctx.fillRect(cx + Math.round(x) - 5, cy + Math.round(y * projection) - 3, 10, 7)
     }
   }
-  for (let moat = fort && settlementMoat(fort, level.buildings[fort.keep], level.cityWall); moat; moat = moat.inner) {
+  for (; moat; moat = moat.inner) {
     if (moat.belt) {
       ctx.beginPath()
       for (const polygon of [moat.belt.outer, moat.belt.inner]) {

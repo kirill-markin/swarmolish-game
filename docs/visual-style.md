@@ -2,7 +2,7 @@
 
 **All Swarmolish art uses one elevated isometric camera.** This applies to every faction, unit, mount, building, tree, terrain tile, prop, ruin, animation frame and handbook figure at every zoom. Only symbolic UI icons and portraits may use a flat view. Prefer an isometric view there too when it reads clearly.
 
-Use hand-directed pixel art. Give each material a broad base color, one shadow and a small lit plane. Reserve bright glints for polished edges and eyes. Keep roof courses, leaves and ground marks in quiet clusters. At close zoom add character through shapes, expressions and equipment. Avoid bands of highlights around every rounded surface.
+Use the [standing wizard](unit-art.md#player-wizard) as the primary style reference for new and redesigned units, buildings and effects. Keep the playful storybook proportions, expressive silhouettes and restrained highlights. Avoid anime faces, oversized eyes and glossy plastic surfaces. Use hand-directed pixel art. Give each material a broad base color, one shadow and a small lit plane. Reserve bright glints for polished edges and eyes. Keep roof courses, leaves and ground marks in quiet clusters. At close zoom add character through shapes, expressions and equipment. Avoid bands of highlights around every rounded surface.
 
 A player should recognize a building’s job, a unit’s role and a wall opening at normal battle zoom, even in a crowd.
 
@@ -13,7 +13,7 @@ Use this camera direction in every world art brief.
 > Orthographic pixel art, camera 30° above level ground. Align square footprints to a 2:1 diamond. Each 45° ground axis runs two pixels across per pixel up or down (±26.565° on screen). Keep verticals upright, parallel edges parallel, and level circles twice as wide as deep. Light from the upper left.
 
 - Check foundations, horizontal eaves and ridges against the same diamond. Roof pitches, slopes and free paths have their own angles. Round the contact edge of trunks, columns and rocks within the frame. Check inside corners, rims and shadows at native size and 4×.
-- Draw all three materials on the grid and mark the finished row `aligned` in the [site projection table](../scripts/site-projection.ts). Check roof and foundation angles separately from bells, chimneys, ball finials and tower rims. Shifting a whole facade can tilt or stretch these details. [Wall sheets](../scripts/defense-art.ts) register each span at its center before damage and detail passes.
+- Draw both wood and stone on the grid and mark the finished row `aligned` in the [site projection table](../scripts/site-projection.ts). Check roof and foundation angles separately from bells, chimneys, ball finials and tower rims. Shifting a whole facade can tilt or stretch these details. [Wall sheets](../scripts/defense-art.ts) register each span at its center before damage and detail passes.
 - **Outlines signal interaction.** Give units, buildings and destructible structures a distinct dark silhouette. Leave terrain, vegetation, rocks and decorative props unoutlined by default. Use local shadows and material edges for depth. Make exceptions rarely, for a specific readability need.
 - Follow sloping foundations to their corners. Mark low hanging signs and beams in the [shadow generator](../scripts/structure-shadows.ts) to keep them clear of the contact shadow.
 - Match building outlines to the Human Village house across both factions and all materials. The [sprite build](../scripts/building-outline.ts) adjusts the projected silhouette before damage, shadows and downsampling.
@@ -43,12 +43,12 @@ Keep transparent 4× originals for each faction in `art/architecture/`. Measure 
 
 | Sheet | Frame at 4× | Order and alignment |
 |---|---:|---|
-| Sites | 576 × 608 | Keep followed by [authored sites](../src/content/building-art.ts), one column per [material](../src/content/materials.ts). Ground point (72, 115). |
+| Sites | 576 × 608 | Keep followed by [authored sites](../src/content/building-art.ts) present in the [faction catalog](../src/content/building-definitions.ts), one column per [material](../src/content/materials.ts). Ground point (72, 115). |
 | Civilian | 288 × 304 | One row in civilian site order. Ground point (36, 59). |
 | Props | 128 × 144 | One row in [street prop order](../src/rendering/prop-layout.ts). Ground point (16, 28). |
-| Walls | 256 × 256 | Four rows of eight per material in [defense frame order](../scripts/defense-art.ts). Keep both slopes, courtyard faces and door panels aligned. |
+| Walls | 256 × 256 | Four rows of eight per material in [defense frame order](../scripts/defense-art.ts). The three door panels occupy columns 5–7 in row 5. |
 
-Leave the Human mill hub at (54, 72) for the rotating sails. Align [smoke offsets](../src/rendering/outposts.ts) with the chimney tops across materials. Check each opening with its gate shut, open and breached. Inspect damage, debris and shadows on grass and ash.
+Leave the Human mill hub at (54, 72) for the rotating sails. Align [smoke offsets](../src/rendering/outposts.ts) with the chimney tops across materials. Mark explosive sites with red powder kegs bearing gold stars. Check each opening with its gate shut, open and breached. Inspect damage, debris and shadows on grass and ash.
 
 Give [residents](unit-art.md#residents) baskets and a distinct silhouette, with a linen cap for Humans and horns for Demons. Show the difference between sorting goods, walking, running and swinging a repair mallet. A quick step to let a guard pass can happen at peace.
 
@@ -58,7 +58,6 @@ Avoid the generic AI-generated look. Remove stray pixels, floating props, imposs
 |---|---|
 | Wood | Exposed timber, planks, simple trim |
 | Stone | Masonry courses, heavier corners and sills |
-| Armored | Reinforced stone, metal bands, shields and protective caps that change the silhouette |
 
 ## Units and delivery
 
@@ -66,8 +65,8 @@ Make every troop visually distinct in the shared pixel art style. Compare it wit
 
 Even when a unit walks directly left or right, show the top of the head, shoulders, saddle and weapon. Stagger the near and far feet on the ground. Turn the whole figure with the facing direction, including the horse, wings, cloak and equipment. A mirrored side profile cannot represent a turn toward or away from the camera.
 
-Use [current field poses](unit-art.md) for proportions and camera angle. Use portraits for facial details. Keep the Imp crouched, the Peasant’s face visible under the brim and the Flint Jackal low on four clawed paws. Keep tools clear of the eyes in the resting pose. Carry the same face, headgear, signature weapon and colors through the field sprite, selection portrait and full-body handbook figure. Keep the face large in the selection slot. Check the moving silhouette from the front and back, through a full stride and at weapon contact.
+Use [current field poses](unit-art.md) for proportions and camera angle. Use portraits for facial details. Keep the Imp crouched, the Peasant’s face visible under the brim and the Hellhound low on four clawed paws. Keep tools clear of the eyes in the resting pose. Carry the same face, headgear, signature weapon and colors through the field sprite, selection portrait and full-body handbook figure. Keep the face large in the selection slot. Check the moving silhouette from the front and back, through a full stride and at weapon contact.
 
 Follow the [unit art workflow](unit-art.md) for reference selection, generation, cleanup and animation. Use the same drawings for the battlefield and handbook. Keep the same foot anchor, framing and pose timing at every resolution. Check the nearest zoom for clipped wing tips, blades, hooves and shadows. Add detail within the existing color ramps and silhouettes.
 
-Face columns and unit pose rows follow the [art lookup](../src/rendering/portrait-size.ts). Keep handbook figures separate from starter sheets.
+Face columns and handbook figures follow the [art lookup](../src/rendering/portrait-size.ts). Keep handbook figures separate from starter sheets.

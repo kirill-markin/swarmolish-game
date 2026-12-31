@@ -1,3 +1,4 @@
+import type { Scar } from './scars.ts'
 import { ground, type Ground } from '../content/ground.ts'
 import { tile, walkable } from '../terrain.ts'
 import { wizardTargetRadius } from '../wizard.ts'
@@ -39,6 +40,34 @@ export function* wizardLessonRoute(world: GeneratedWorld, recorded: RecordedDist
       const path = yield* walk(world, terrain, from, { x, y })
       const end = path.at(-1)
       if (end && end.x === x && end.y === y) return path
+    }
+    yield
+  }
+  return []
+}
+
+// Start on the near shore. Fan out around it if the nearest bank lies in ocean or mountains.
+export function* wizardRefuge(world: GeneratedWorld, recorded: RecordedDistrict | undefined, from: Point, scar: Scar): Generator<void, Point[]> {
+  const terrain = wizardGround(world, recorded)
+  const start = Math.atan2(from.y - scar.y, from.x - scar.x)
+  for (let inset = tile * 2; inset < 12 * worldStep; inset *= 2) {
+    const radius = scar.radius + inset
+    for (let i = 0; i < 64; i++) {
+      const angle = start + (i % 2 ? i + 1 : -i) * Math.PI / 64
+      const x = scar.x + Math.cos(angle) * radius, y = scar.y + Math.sin(angle) * radius
+      if (walkable(terrain(x, y))) return [{ x, y }]
+      if (i % 8 === 7) yield
+    }
+  }
+  // An island can disappear without leaving a single dry pixel on the impact rim.
+  const distance = (p: Point) => (p.x - from.x) ** 2 + (p.y - from.y) ** 2
+  const nearby = world.sites.filter(site => !world.impacts.lost.has(site.id)
+    && (site.x - scar.x) ** 2 + (site.y - scar.y) ** 2 > (scar.radius + tile) ** 2)
+  nearby.sort((a, b) => distance(a) - distance(b))
+  for (const site of nearby) {
+    for (const [dx, dy] of steps) {
+      const x = site.x + tile * 6 * dx, y = site.y + tile * 6 * dy
+      if ((x - scar.x) ** 2 + (y - scar.y) ** 2 > (scar.radius + tile) ** 2 && walkable(terrain(x, y))) return [{ x, y }]
     }
     yield
   }

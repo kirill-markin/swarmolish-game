@@ -1,141 +1,150 @@
-import { bombard } from '../content/bombard.ts'
-import { siteTactics } from '../content/battle-rules.ts'
-import { supportRange } from '../content/building-definitions.ts'
+import { materialBurn } from '../content/matchups.ts'
+import type { Point, Site, SiteEffect } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
-import type { GuardSnapshot, Point, Site, SiteEffect } from '../world.ts'
-import type { createGrid } from './grid.ts'
-import { inSupportRange } from './support-rules.ts'
+import type { Magic } from './spell-effects.ts'
+
+export type TowerMagic = () => Pick<Magic, 'frozen' | 'intercept'> | undefined
+
+type Fire = { source: Point, next: number, until: number, damage: number, interval: number }
+
+type Consequences = {
+  damage: (target: number, amount: number, source: Point, kind: 'fire' | 'blast') => void
+  crush: (point: Point, radius: number, damage: number) => void
+  scorch: (point: Point, radius: number) => void
+}
+
+const lavaTicks = 90
+const cellSize = 96
+const cell = (x: number) => Math.floor(x / cellSize)
+const key = (x: number, y: number) => y * 65536 + x
 
 export function createSiteTactics(level: BattleInput, sites: readonly Site[], hp: readonly number[]) {
-  const effects = new Map<number, SiteEffect>()
-  const wards = new Map<number, number>()
-  const chargedBy = level.guards.map(() => -1)
-  const firstTower = level.buildings.length
-  for (const [site, building] of sites.entries()) {
-    if (!hp[site] || level.sites[site].tactic !== 'ward') continue
-    let guard = -1, nearest = supportRange ** 2
-    for (const [i, home] of level.guards.entries()) {
-      if (home.reserveFor !== undefined || wards.has(i)) continue
-      const distance = (home.x - building.x) ** 2 + (home.y - building.y) ** 2
-      if (distance > nearest) continue
-      guard = i
-      nearest = distance
-    }
-    if (guard < 0) continue
-    wards.set(guard, site)
-    effects.set(site, { kind: 'ward', site, guard, until: Infinity })
-  }
-  const slowed = new Set<number>()
+  const effects: SiteEffect[] = []
+  const fires = new Map<number, Fire>()
+  const sparks = new Map<number, number>()
+  const kindled = new Set<number>()
+  const cells = new Map<number, number[]>()
+  let reach = 0
 
-  function gust(site: number, tick: number): boolean {
-    if (level.sites[site]?.tactic !== 'gust') return false
-    if (!effects.has(site)) effects.set(site, { kind: 'gust', site, until: tick + siteTactics.gustTicks })
-    return active(site, tick)
-  }
-
-  function damaged(site: number, tick: number, x: number, y: number, source: Point | undefined): void {
-    if (effects.has(site)) return
-    if (level.sites[site].tactic === 'volley' && level.sites[site].garrison) {
-      effects.set(site, { kind: 'volley', site, until: tick + siteTactics.volleyTicks })
-    } else if (level.sites[site].tactic === 'cinders') {
-      const mill = sites[site]
-      const dx = (source?.x ?? x) - mill.x, dy = (source?.y ?? y) - mill.y
-      const distance = Math.hypot(dx, dy)
-      const { radius } = level.sites[site]
-      const point = distance ? { x: mill.x + dx * radius / distance, y: mill.y + dy * radius / distance }
-        : { x: mill.x + radius, y: mill.y }
-      effects.set(site, { kind: 'cinders', site, point, until: tick + siteTactics.cinderTicks })
+  // Quiet settlements need no spatial index for fire and blast propagation.
+  function indexSites() {
+    for (const [i, site] of sites.entries()) {
+      reach = Math.max(reach, level.sites[i].radius)
+      const id = key(cell(site.x), cell(site.y))
+      const row = cells.get(id)
+      if (row) row.push(i)
+      else cells.set(id, [i])
     }
   }
 
-  function active(site: number, tick: number): boolean {
-    return !!hp[site] && (effects.get(site)?.until ?? 0) > tick
-  }
-
-  function reprisal(site: number, tick: number): boolean {
-    const effect = effects.get(site)
-    return effect?.kind === 'volley' && effect.until === tick
-  }
-
-  function ward(guard: number): boolean {
-    const site = wards.get(guard)
-    if (site === undefined) return false
-    wards.delete(guard)
-    effects.delete(site)
-    return !!hp[site]
-  }
-
-  function fallen(guard: number): void {
-    chargedBy[guard] = -1
-  }
-
-  function charge(guard: number, point: Point, tick: number): void {
-    if (recoveryBonus(guard, point, tick)) return
-    const tower = level.towers.findIndex((tower, i) => {
-      const site = firstTower + i
-      const support = level.towerRules[i].support
-      return level.sites[site].tactic === 'charge' && hp[site] && !effects.has(site)
-        && support?.kind === 'recovery' && inSupportRange(tower, point, support.range)
-    })
-    if (tower < 0) return
-    const site = firstTower + tower
-    chargedBy[guard] = site
-    effects.set(site, { kind: 'charge', site, guard, until: tick + siteTactics.chargeTicks })
-  }
-
-  function recoveryBonus(guard: number, point: Point, tick: number): number {
-    const site = chargedBy[guard]
-    const support = level.towerRules[site - firstTower]?.support
-    return support?.kind === 'recovery' && active(site, tick) && inSupportRange(sites[site], point, support.range) ? support.ticks : 0
-  }
-
-  function cinders(tick: number, units: Float32Array, grid: ReturnType<typeof createGrid>): ReadonlySet<number> {
-    slowed.clear()
-    for (const effect of effects.values()) {
-      if (effect.kind !== 'cinders' || !active(effect.site, tick)) continue
-      const { x, y } = effect.point
-      for (const i of grid.within(units, x, y, bombard.blastRadius)) slowed.add(i)
-    }
-    return slowed
-  }
-
-  function cinderTicks(tick: number, x: number, y: number): number {
-    let remaining = 0
-    for (const effect of effects.values()) {
-      if (effect.kind === 'cinders' && hp[effect.site] && effect.until - tick > remaining
-        && (effect.point.x - x) ** 2 + (effect.point.y - y) ** 2 <= bombard.blastRadius ** 2) {
-        remaining = effect.until - tick
+  function neighbors(source: number, radius: number, visit: (target: number) => void) {
+    if (!cells.size) indexSites()
+    const { x, y } = sites[source]
+    const search = radius + reach
+    for (let cy = cell(y - search); cy <= cell(y + search); cy++) {
+      for (let cx = cell(x - search); cx <= cell(x + search); cx++) {
+        const bucket = cells.get(key(cx, cy))
+        if (!bucket) continue
+        for (const target of bucket) {
+          if (target === source || !hp[target]) continue
+          const to = sites[target]
+          if ((to.x - x) ** 2 + (to.y - y) ** 2 <= (radius + level.sites[target].radius) ** 2) visit(target)
+        }
       }
     }
+  }
+
+  function burning(tick: number) {
+    const remaining = Array<number>(sites.length).fill(0)
+    for (const [site, fire] of fires) remaining[site] = fire.until - tick
     return remaining
   }
 
-  function snapshot(tick: number, guards: readonly GuardSnapshot[]): SiteEffect[] {
-    const visible: SiteEffect[] = []
-    for (const effect of effects.values()) {
-      if (!hp[effect.site]) continue
-      if (effect.kind === 'charge' && (chargedBy[effect.guard] !== effect.site
-        || !guards[effect.guard].hp || !recoveryBonus(effect.guard, guards[effect.guard], tick))) {
-        visible.push({ kind: 'spentCharge', site: effect.site, until: effect.until })
-      } else if (active(effect.site, tick)) visible.push(effect)
+  function ignite(site: number, tick: number, x: number, y: number) {
+    if (!hp[site]) return
+    const burn = materialBurn(level.sites[site].material)
+    if (!burn) return
+    const until = tick + burn.duration
+    const current = fires.get(site)
+    if (current) {
+      current.until = until
+      return
     }
-    return visible
+    const { damage, interval } = burn
+    fires.set(site, { source: { x, y }, next: tick + interval, until, damage, interval })
+    // Each roof propagates once per fire, even when two burning neighbors feed each other.
+    if (kindled.has(site)) return
+    kindled.add(site)
+    sparks.set(site, tick + 12)
+  }
+
+  function destroy(site: number, tick: number, sourceX: number, sourceY: number) {
+    fires.delete(site)
+    const { tactic, radius } = level.sites[site]
+    const { x, y } = sites[site]
+    if (tactic === 'explosive') {
+      effects.push({ site, kind: 'explosion', point: { x, y }, until: tick + 12, radius: 78 })
+    } else if (tactic === 'beam' || tactic === 'magma' || tactic === 'collapse') {
+      const angle = Math.atan2(sourceY - y, sourceX - x)
+      const point = { x: x + Math.cos(angle) * (radius + 12), y: y + Math.sin(angle) * (radius + 12) }
+      effects.push({ site, kind: 'fall', point, until: tick + 27, radius: 32 })
+    }
+  }
+
+  function beam(site: number, tick: number, point: Point, intensity: number) {
+    effects.push({ site, kind: 'beam', point, until: tick + 5, radius: intensity })
+  }
+
+  function lava(site: number, tick: number, point: Point, radius: number) {
+    effects.push({ site, kind: 'lava', point, until: tick + lavaTicks, radius })
+  }
+
+  function advance(tick: number, actions: Consequences) {
+    if (!fires.size && !sparks.size && !effects.length) return
+    for (const [site, fire] of fires) {
+      if (tick === fire.next) {
+        fire.next += fire.interval
+        actions.damage(site, fire.damage, fire.source, 'fire')
+      }
+      if (tick >= fire.until) fires.delete(site)
+    }
+    for (const [site, at] of sparks) {
+      if (tick < at) break
+      sparks.delete(site)
+      const { x, y } = sites[site]
+      neighbors(site, level.sites[site].radius + 25, target => {
+        if (!kindled.has(target)) ignite(target, tick, x, y)
+      })
+    }
+    if (!sparks.size && kindled.size) kindled.clear()
+    // New explosions started by these hits must wait for their own warning.
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const { site, kind, point, until, radius } = effects[i]
+      if (tick < until) {
+        if (kind === 'lava' && until - tick < lavaTicks && (until - tick) % 10 === 0) actions.scorch(point, radius)
+        continue
+      }
+      effects.splice(i, 1)
+      if (kind === 'explosion') {
+        neighbors(site, radius, target => {
+          actions.damage(target, level.sites[target].tactic === 'explosive' ? hp[target] : 480, point, 'blast')
+          ignite(target, tick, point.x, point.y)
+        })
+        actions.crush(point, radius, 80)
+      } else if (kind === 'fall') actions.crush(point, radius, 128)
+    }
   }
 
   function save() {
-    return { effects: [...effects.values()], chargedBy: Int32Array.from(chargedBy) }
+    return { fires: structuredClone(fires), effects: effects.slice(), sparks: [...sparks], kindled: [...kindled] }
   }
 
   function restore(saved: ReturnType<typeof save>) {
-    if (saved.chargedBy.length !== chargedBy.length) throw new RangeError('Saved guard tactics do not match this settlement.')
-    effects.clear()
-    wards.clear()
-    for (const effect of saved.effects) {
-      effects.set(effect.site, effect)
-      if (effect.kind === 'ward') wards.set(effect.guard, effect.site)
-    }
-    for (const [i, site] of saved.chargedBy.entries()) chargedBy[i] = site
+    for (const [site, fire] of saved.fires) fires.set(site, { ...fire })
+    for (const effect of saved.effects) effects.push(effect)
+    for (const [site, at] of saved.sparks) sparks.set(site, at)
+    for (const site of saved.kindled) kindled.add(site)
   }
 
-  return { gust, damaged, reprisal, ward, fallen, charge, recoveryBonus, cinders, cinderTicks, snapshot, save, restore }
+  return { ignite, burning, destroy, beam, lava, advance, snapshot: () => effects.slice(), save, restore }
 }

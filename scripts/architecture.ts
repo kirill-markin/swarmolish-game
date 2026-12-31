@@ -1,5 +1,5 @@
 import type { Race } from '../src/content/races.ts'
-import { authoredSites, civilianSites } from '../src/content/building-art.ts'
+import { civilianSites } from '../src/content/building-art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import { paintBombard } from '../src/rendering/bombard.ts'
 import { breakTop, crack, paintDamage, paintTowerCollapse, stones, towerFrames } from '../src/rendering/damage.ts'
@@ -43,7 +43,7 @@ function cells(source: OffscreenCanvas, frame: ReturnType<typeof siteFrames>) {
   }))
 }
 
-export function* architecture(race: Race, { sites, civilian, lodge, props, walls }: Originals) {
+export function* architecture(race: Race, { sites, siteRows, civilian, lodge, props, walls }: Originals) {
   for (const [col, material] of materialRecipes.entries()) {
     const tile = keepFrames(material)
     const source = normalizeOutline(projectArchitecture(crop(sites, col * w, 0, w, h), race, 'keep'))
@@ -59,7 +59,7 @@ export function* architecture(race: Race, { sites, civilian, lodge, props, walls
     }
     frames.push(buildingShadow(race, 'keep', material, source, 115))
     yield { name: 'keep-' + material, frames }
-    for (const [row, kind] of authoredSites.entries()) {
+    for (const [row, kind] of siteRows.entries()) {
       const intact = normalizeOutline(projectArchitecture(crop(sites, col * w, (row + 1) * h, w, h), race, kind))
       const brush = strip()
       if (kind === 'bombard') paintBombard(brush, 0, 0, siteDamageX, intact, material)

@@ -112,7 +112,7 @@ test('lower wall sections cover their neighbors on all four city faces and besid
 
 test('a straight wall archer stands between the deck and parapet until the section falls', () => {
   const cityWall = { profile: 3, bastion: true, center: { x: 0, y: 0 }, columns: 56, rows: 50, cuts: [6, 5, 6, 5],
-    gates: [], posts: [], material: materialId.brick, maxHp: 10, gateMaxHp: 6,
+    gates: [], posts: [], material: materialId.stone, maxHp: 10, gateMaxHp: 6,
     ward: { split: false, gates: [], material: materialId.stone, maxHp: 10 } }
   const sections = citySections(cityWall)
   const post = sections.find(s => s.straight && !s.vertical && s.y > 0)

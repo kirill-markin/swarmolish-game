@@ -8,7 +8,10 @@ function center(element: Element): Point {
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
 }
 
-export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement) {
+export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, callout: {
+  position: () => void
+  dismiss: () => void
+}) {
   const dialog = viewport.closest('dialog')!
   const plane = document.createElement('div')
   plane.className = 'tree-plane'
@@ -26,8 +29,19 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement) {
   viewport.after(controls)
   const [closer, out, home] = controls.querySelectorAll('button')
 
+  let labels: HTMLElement[] = []
   let scale = 1
   let fit = 1
+  let frame = 0
+  function notify() {
+    if (frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      callout.position()
+    })
+  }
+  viewport.addEventListener('scroll', notify)
+
   function setScale(value: number) {
     scale = Math.max(fit, Math.min(2, value))
     const { offsetWidth, offsetHeight } = tree
@@ -35,21 +49,37 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement) {
     plane.style.width = offsetWidth * scale + 'px'
     plane.style.height = offsetHeight * scale + 'px'
     tree.style.transform = `scale(${scale})`
-    tree.classList.toggle('overview', scale < .56)
-    tree.classList.toggle('distant', scale < .29)
+    const size = Math.min(viewport.clientWidth, viewport.clientHeight)
+    const font = Math.min(310, Math.max(12, Math.min(23, size * .032)) / scale) + 'px'
+    for (const label of labels) label.style.fontSize = font
+    tree.classList.toggle('distant', scale < .19)
+    tree.classList.toggle('overview', scale < .5)
+    tree.classList.toggle('detailed', scale >= .82)
+    notify()
     out.disabled = scale === fit
     closer.disabled = scale === 2
   }
 
-  function open(target: HTMLElement) {
-    const inset = parseFloat(getComputedStyle(viewport).paddingRight)
-    fit = Math.min((viewport.clientWidth - 2 * inset) / tree.offsetWidth, viewport.clientHeight / tree.offsetHeight)
-    const hub = Math.min(.62, (viewport.clientWidth - 36) / 1460)
-    const compact = target.hasAttribute('data-guide') ? .8 : hub
-    setScale(viewport.clientWidth < 900 ? compact : fit)
+  function focus(target: Element, value: number) {
+    setScale(value)
     const from = center(target)
     const to = center(viewport)
     viewport.scrollBy(from.x - to.x, from.y - to.y)
+  }
+
+  function open(target: HTMLElement) {
+    labels = [...tree.querySelectorAll<HTMLElement>('.rim-label')]
+    const inset = parseFloat(getComputedStyle(viewport).paddingRight)
+    fit = Math.min((viewport.clientWidth - 2 * inset) / tree.offsetWidth, viewport.clientHeight / tree.offsetHeight)
+    focus(target, target.hasAttribute('data-guide') ? .68 : fit)
+  }
+
+  function branch(target: HTMLElement) {
+    focus(target, Math.max(.24, Math.min(viewport.clientWidth, viewport.clientHeight) / 2170))
+  }
+
+  function inspect(target: HTMLElement) {
+    focus(target, Math.max(scale, target.closest('.training') ? 1 : .68))
   }
 
   function zoom(factor: number, from: Point, to: Point) {
@@ -68,7 +98,10 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement) {
     zoom(factor, anchor, anchor)
   }
   out.onclick = () => zoomCenter(1 / 1.3)
-  home.onclick = () => open(tree.querySelector('.player-seal')!)
+  home.onclick = () => {
+    callout.dismiss()
+    open(tree.querySelector('.player-seal')!)
+  }
   closer.onclick = () => zoomCenter(1.3)
   viewport.addEventListener('wheel', e => {
     e.preventDefault()
@@ -129,11 +162,14 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement) {
     pointers.clear()
     viewport.classList.remove('dragging')
   }
-  dialog.addEventListener('close', clear)
+  dialog.addEventListener('close', () => {
+    labels = []
+    clear()
+  })
   window.addEventListener('blur', clear)
 
   new ResizeObserver(() => {
     if (dialog.open) open(tree.querySelector<HTMLElement>('[data-guide]') ?? tree.querySelector('.player-seal')!)
   }).observe(viewport)
-  return { open }
+  return { open, branch, inspect }
 }

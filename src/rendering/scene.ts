@@ -14,7 +14,8 @@ import { armyUnit, unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlo
 import { bombard } from '../content/bombard.ts'
 import { bolt } from '../content/buildings.ts'
 import type { Site } from './site-art.ts'
-import { blast, cinderTile, fireArrow, fireTile, gustTile, pulse, pulseTile } from './abilities.ts'
+import { boulderX, spineX, spineSize } from './magic-tiles.ts'
+import { blast, fireArrow, fireTile, pulse, pulseTile } from './abilities.ts'
 import type * as BattleUi from '../later-battle-ui.ts'
 import {
   abilityY, atlasWidth, badgeSize, badgeTile, boltTiles, landscapeY, siteSails,
@@ -22,12 +23,12 @@ import {
 } from './sheet.ts'
 import { reach, shellX, towerY } from './bombard.ts'
 import { arrowSize, arrowY } from './archer.ts'
-import { archer, defenderUnit, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
+import { archer, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
 import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, stepMs, stride, summonTicks, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { direction, directions, tile } from './troop.ts'
 import { impact } from './soldier.ts'
 import { damageStage } from './damage.ts'
-import { deathFrames, guardDeath, infantryDeath, ring, ringFrame, ringRow } from './effects.ts'
+import { deathFrames, ring, ringFrame, ringRow } from './effects.ts'
 import { castX, castY } from './lighting.ts'
 import { shade, type Shadow } from './shadows.ts'
 import { materialize, summon } from './summon.ts'
@@ -38,8 +39,8 @@ import { grassColor, sketch } from './sketch.ts'
 import { loadSheet, type UnitSheet } from './sheets.ts'
 import { wizardMaxHp } from '../wizard.ts'
 import { wizardFrame, wizardSourceView } from './wizard-frame.ts'
-import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
-import { deathTransform, eraseTransform, fallingElevation, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
+import { fallenFrame, lyingFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
+import { deathTransform, eraseTransform, fallingElevation, mealTransform, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
 const wizardPoseHeight = 79
@@ -57,10 +58,12 @@ const revealMs = 200
 const stripRows = 256
 
 // A visible sprite can have its feet outside the viewport. Keep those rows distinct.
-const depthMargin = 144
+const depthMargin = 184
+const firstDeathPose = deathTransform(0, 0)
 const untinted = -1
 const exposed = 2
 const neutral = 3
+const reinforced = 4
 const transforms = unitTransforms.map(components => `vec4(${components.map(value => value.toFixed(5)).join(',')})`).join(',')
 const vertex = `#version 300 es
 layout(location=0) in vec2 position;
@@ -125,7 +128,7 @@ void main(){
           int views = wizard ? ${wizardFrame.columns} : ${unitViews};
           int view = int(round(at.x / size.x));
           if (row >= frames) row = 2 * frames - int(round((r.w - at.y) / size.y));
-          else if (wizard && view > views / 4 && view < 3 * views / 4) local.x = size.x - local.x;
+          else if (view > views / 4 && view < 3 * views / 4) local.x = size.x - local.x;
           index = row * views + view;
         }
         index *= 2;
@@ -173,13 +176,17 @@ void main(){
     color = vec4(vec3(41., 34., 60.) / 255., 1.) * (color.a * opacity);
     return;
   }
+  // The shield and roof use blue enamel. Keep their lighting when upgrading to gold.
+  if (team == ${reinforced}. && color.b > color.r + .075 && color.b > .24) {
+    color.rgb = vec3(1., .72, .24) * min(color.a, color.b * 1.2);
+  }
   if (team == ${exposed}.) color.rgb = mix(color.rgb, vec3(1., .22, .58) * color.a, .75);
   if (obscured) {
     if (team == ${untinted}.) discard;
     if (team == ${neutral}.) {
       color.rgb = vec3(dot(color.rgb, vec3(.299, .587, .114)));
     } else {
-      vec3 tint = team == 0. ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
+      vec3 tint = team == 0. || team == ${reinforced}. ? vec3(.24, .93, 1.) : vec3(1., .42, .22);
       color.rgb = mix(color.rgb, tint * color.a, .42);
     }
     color *= .52;
@@ -384,11 +391,11 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     prepareWizard, unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
-type BattleDrawing = () => Pick<typeof BattleUi, 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects'>
+type BattleDrawing = () => Pick<typeof BattleUi, 'settlementMoat' | 'drawMagic' | 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects'>
 
 export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, drawing: BattleDrawing) {
   const shared = renderer(canvas, ground)
-  return { ...layer(shared, drawing), prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
+  return { ...layer(shared, drawing), get scenery() { return shared.sheet }, prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
     prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared, drawing) }
 }
 
@@ -516,7 +523,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     props = visibleProps(level.terrain?.world?.props ?? [], view)
     sites = level.buildings.length || level.towers.length ? drawing().projectSites(level, view) : []
     towers = sites.slice(level.buildings.length)
-    defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature: defenderUnit(creature, level.race) }))
+    defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature }))
     if (level.fort || level.cityWall) defenses ??= drawing().createDefenses(level)
   }
 
@@ -536,7 +543,10 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     if (!groundChanged) return
     groundChanged = false
-    if (!map) plain ??= sketch(battlefield)
+    if (!map && !plain) {
+      const { fort, buildings, cityWall } = battlefield
+      plain = sketch(battlefield, fort && drawing().settlementMoat(fort, buildings[fort.keep], cityWall))
+    }
     ground.style.backgroundColor = biomeFor(battlefield.biome).sketch.edge
     gl.uniform1f(landscapeOpacity, opacity)
     const { cx, cy } = groundCenter(battlefield)
@@ -605,15 +615,14 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     const walls = defenses?.count ?? 0, wallSprites = defenses?.sprites ?? 0
     const scenery = (bodies + sites.length + wallSprites + shots) * 8
     const deflections = now.deflections ?? []
-    const siteEffects = now.siteEffects ?? []
     const { numbers, effects } = preferences
     let flashes = 0
     for (const hit of now.damage) {
       if (effects && hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
-    const actorLimit = 2 * deflections.length + siteEffects.length + 3 * bodies + (now.summonedAt?.size ?? 0) + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
+    const actorLimit = 2 * deflections.length + 3 * bodies + (now.summonedAt?.size ?? 0) + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
     const capacity = scenery + (columns.length + landmarks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
-      + 6 * sites.length + 16 * guards.length + siteEffects.length + (now.unitHeals?.length ?? 0) + now.repairs.length
+      + 6 * sites.length + 16 * guards.length + (now.unitHeals?.length ?? 0) + now.repairs.length
       + now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
     if (feetBuffer.length < actorLimit) {
@@ -694,7 +703,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     function siteEffect(x: number, y: number, u: number, v: number, w: number, h: number, base: number) {
       actor(x, y, u, v, w, h, base, untinted)
     }
-    function drawBody(art: FieldArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction | typeof untinted, pose: number, target: number | undefined) {
+    function drawBody(art: FieldArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race, team: Faction | typeof untinted | typeof reinforced, pose: number, target: number | undefined) {
+      const falling = pose >= firstDeathPose && pose < summonTransform(0)
       const summoning = pose >= summonTransform(0) && pose < shadowTransform
       if (elevation > 0 && (pose === 0 || summoning) && frame >= 8) frame = 0
       const tile = unitFrame(art, d, frame)
@@ -710,16 +720,16 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const u = starter ? tile.u - starter.body.u : tile.u
       const v = starter ? tile.v - starter.body.v : tile.v
       const source = u + (page + 1) * unitPageWidth
-      if (elevation > 0 && (pose === 0 || frame === fallenFrame)) {
+      if (elevation > 0 && (pose === 0 || falling)) {
         const [wide, rise, slant] = unitTransforms[shadowTransform]
         shadowStart -= 8
         write(instances, shadowStart, x + castX(elevation) - tile.left * wide - tile.feet * slant,
           y + castY(elevation) - tile.feet * rise, source, v, tile.width, tile.height, y, teamCount * shadowTransform)
-      } else if (pose === 0 || summoning || frame === fallenFrame) {
+      } else if (pose === 0 || summoning || falling || pose > sentryTransform) {
         const row = starter ? tile.shadowV - starter.body.v : tile.shadowV
         shadowStart -= 8
-        const shadowY = summoning ? snap(y - (tile.feet - tile.shadowOffset) * height) : top + tile.shadowOffset
-        write(instances, shadowStart, left + castX(elevation), shadowY + castY(elevation),
+        const shadowY = summoning || falling || pose > sentryTransform ? snap(y - (tile.feet - tile.shadowOffset) * height) : top + tile.shadowOffset
+        write(instances, shadowStart, left + castX(elevation) + (falling ? tile.shadowOffset * shear : 0), shadowY + castY(elevation),
           source, row, tile.width, tile.shadowRows, y, teamCount * pose)
       }
       actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)
@@ -752,10 +762,12 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       }
     }
     const animateSummons = effects && !reducedMotion.matches
+    const stomachs = now.meals?.length ? new Map(now.meals.map(m => [m.target, mealTransform(m.count)])) : undefined
+    const lifted = now.lifted?.length ? new Map(now.lifted.map(m => [m.index, m.height])) : undefined
     function drawTroop(art: UnitArt, d: number, frame: number, x: number, y: number, elevation: number, race: Race,
-      team: Faction, target: number | undefined, age: number) {
+      team: Faction | typeof reinforced, target: number | undefined, age: number, pose: number) {
       if (!animateSummons || age >= summonTicks) {
-        drawBody(art, d, frame, x, y, elevation, race, team, 0, target)
+        drawBody(art, d, frame, x, y, elevation, race, team, pose, target)
         return
       }
       const index = Math.floor(Math.max(0, age) * materialize.length / summonTicks)
@@ -791,17 +803,12 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const spec = unit === undefined ? undefined
         : enemy ? now.unitSpecs?.settlement[unit] : now.unitSpecs?.player[unit as UnitSlot]
       const art = spec && (spec.art ?? unitFor(spec.race, spec.id).art)
-      const armored = art ? poseHeight[art] >= poseHeight.guard0 : enemy
       const x = snap(view.cx + deaths[i]), y = view.cy + deaths[i + 1] * projection
       const facing = now.deathPoses?.[index * deathPoseStride] ?? Math.PI / 4
       const elevation = fallingElevation(now.deathPoses?.[index * deathPoseStride + 1] ?? 0, age)
-      if (!art || frame < 3) cast(x + castX(elevation), y + castY(elevation), (armored ? shade.fallenGuard : shade.fallenTroop)[frame], y)
       const team = deaths[i + 2] as Faction
       if (spec && art) {
-        drawBody(art, direction(facing), frame < 3 ? 0 : fallenFrame, x, y, elevation, spec.race, team, deathTransform(frame, facing), undefined)
-      } else {
-        const { v, width, height, feet } = armored ? guardDeath : infantryDeath
-        actor(x - width / 2, y - feet, frame * width, v, width, height, y, team)
+        drawBody(art, direction(facing), frame < 3 ? 0 : fallenFrame, x, y, elevation, spec.race, spec.reinforced ? reinforced : team, deathTransform(frame, facing), undefined)
       }
       if (effects && deaths[i + 4]) {
         const burst = reducedMotion.matches ? 3 : Math.floor(age * blast.frames / deathTicks)
@@ -821,16 +828,18 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const { x, y, creature } = defender
       const { id, race, powers, movement, faction: team } = creature
       const power = powers[current.powerIndex ?? 0]
-      const elevation = unitElevation(movement, current.airborne)
-      if (combat && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, feet, team, powers.length > 1)
+      const elevation = unitElevation(movement, current.airborne) + (lifted?.get(i) ?? 0)
+      if (combat && creature.art !== 'legendary' && power.shape === 'forwardCircle' && Math.sin(current.facing) < 0) drawStrike(current, current.attackTick, power, feet, team, powers.length > 1)
       const d = direction(current.facing)
       const art = creature.art ?? unitFor(race, id).art
       let frame = unitAnimationFrame(idleSince === undefined ? current
         : { ...current, attackTick: -1, runPhase: -1, idleTicks }, power)
+      // The Judge's low rest pose kneels with folded wings through the exposed recovery.
+      if (art === 'legendary' && race === 'humans' && !elevation && current.attackTick >= power.impactTick && frame === 0) frame = lyingFrame
       if (!count && !elevation && !battlefield.guards[current.template ?? i].patrol && current.runPhase < 0 && current.attackTick < 0) {
         frame = relaxedFrame(frame, current.rest)
       }
-      drawBody(art, d, frame, x, feet, elevation, race, team, 0, -i - 1)
+      drawBody(art, d, frame, x, feet, elevation, race, team, stomachs?.get(i) ?? 0, -i - 1)
     }
     defenses?.drawSentries(view, now, (x, y, height, d, frame) =>
       drawBody('archer', d, frame, x, y, height, battlefield.race, untinted, sentryTransform, undefined))
@@ -851,7 +860,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const elevation = unitElevation(spec?.movement, airborne?.has(i))
       const swing = data[i + 4]
       const mixed = !!spec && spec.powers.length > 1
-      if (combat && power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, feet, team, mixed)
+      if (combat && spec?.art !== 'legendary' && power.shape === 'forwardCircle') drawStrike({ x: data[i], y: data[i + 1], facing: angle }, swing, power, feet, team, mixed)
       const d = direction(angle)
       const art = spec?.art ?? unitFor(race, id).art
       const phase = data[i + 3]
@@ -860,12 +869,14 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         : swing < -1 ? Math.floor((now.tick + swing + 1) / 3) % 4
         : unitAnimationFrame({ x: data[i], y: data[i + 1], attackTick: swing, runPhase: phase, idleTicks: now.tick + phase }, power)
       const troopId = now.troopIds?.[i / stride]
+      if (art === 'legendary' && race === 'humans' && !elevation && swing >= power.impactTick && frame === 0) frame = lyingFrame
       if ((victory || now.awaitingRaid) && !elevation && phase < 0 && swing === -1 && troopId !== undefined) {
         frame = relaxedFrame(frame, now.rests?.[i / stride])
       }
       const born = troopId === undefined ? undefined : now.summonedAt?.get(troopId)
-      drawTroop(art, d, frame, x, feet, elevation, race, team, troopId,
-        born === undefined ? Infinity : now.tick - born + alpha + extraTicks)
+      drawTroop(art, d, frame, x, feet, elevation, race, spec?.reinforced ? reinforced : team, troopId,
+        born === undefined ? Infinity : now.tick - born + alpha + extraTicks,
+        stomachs?.get(-1 - i / stride) ?? 0)
     }
     if (effects) for (const hit of now.damage) {
       const age = Math.floor(now.tick + extraTicks - hit.tick)
@@ -878,15 +889,23 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (!combat) break
       const t = 1 - (shot.impact - now.tick - alpha) / (shot.flightTicks ?? archer.attacks[0].flightTicks)
       const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
-      const arc = Math.min(60, Math.hypot(dx, dy))
+      const stone = shot.projectile === 'boulder'
+      const arc = stone ? 240 : Math.min(60, Math.hypot(dx, dy))
       const x = view.cx + shot.x + dx * t
       const groundY = view.cy + shot.y * projection + dy * t
       const sourceElevation = shot.sourceElevation ?? 0
       const lift = (shot.elevation ?? 0) - sourceElevation
       const height = 9 + sourceElevation + lift * t + arc * t * (1 - t)
-      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height), shade.arrows[direction(Math.atan2(dy, dx))], Math.round(groundY))
+      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height),
+        stone ? shade.shell : shade.arrows[direction(Math.atan2(dy, dx))], Math.round(groundY))
       const dir = direction(Math.atan2(dy - lift + arc * (2 * t - 1), dx))
-      if (shot.flaming) {
+      if (stone) {
+        actor(Math.round(x) - 10, Math.round(groundY - height) - 10, shot.flaming ? shellX : boulderX,
+          shot.flaming ? towerY : abilityY, 20, 20, groundY, shot.faction)
+      } else if (shot.projectile === 'spine') {
+        actor(Math.round(x) - spineSize / 2, Math.round(groundY - height) - spineSize / 2,
+          spineX + dir * spineSize, abilityY, spineSize, spineSize, groundY, shot.faction)
+      } else if (shot.flaming) {
         const frame = reducedMotion.matches ? 0 : now.tick % fireArrow.frames
         const { u, v } = fireTile(dir, frame)
         const size = fireArrow.size
@@ -935,6 +954,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawing().drawSiteEffects(site, battlefield.race, now, stage, chippedAt[index], effects, reducedMotion.matches, siteEffect)
     }
     for (const effect of now.effects) {
+      if (effect.kind === 'phoenix' || effect.kind === 'bloodSacrifice' || effect.kind === 'soulHarvest') continue
       const age = now.tick - effect.tick + extraTicks
       if (age >= effectTicks) continue
       const frame = reducedMotion.matches ? 1 : Math.floor(age * pulse.frames / effectTicks)
@@ -943,12 +963,6 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const mark = effect.kind === 'expose'
       actor(x - pulse.size / 2, snap(y) - pulse.feet - (mark ? 12 : 0), u, abilityY + v, pulse.size, pulse.size, y, mark ? exposed : untinted,
         mark || effect.kind === 'rush' || effect.kind === 'cover' || effect.kind === 'disrupt' ? view.h + depthMargin : undefined)
-    }
-    for (const effect of siteEffects) {
-      if (effect.kind !== 'cinders') continue
-      const x = snap(view.cx + effect.point.x), y = view.cy + effect.point.y * projection
-      const { u, v, width, height } = cinderTile
-      actor(x - width / 2, snap(y) - height / 2, u, abilityY + v, width, height, y, untinted)
     }
     const blocked = pulseTile('shields', 1)
     for (const hit of deflections) {
@@ -980,7 +994,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         // The opening sheet can appear before the battle labels load.
         if (now.wizardHp && drawing()) {
           shared.bars.push({ kind: 'unit', x: cx + x, bottom: row - wizardPoseHeight - 3, poseHeight: wizardPoseHeight,
-            fraction: now.wizardHp / wizardMaxHp, team: faction.player })
+            fraction: now.wizardHp / (now.wizardHealthLimit ?? wizardMaxHp), team: faction.player })
         }
         shadowStart -= 8
         if (!animated && starter) {
@@ -1015,11 +1029,12 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         const age = (time - unit.born) / stepMs
         const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: Math.floor(age) }, powers[0])
         const pose = relaxedFrame(frame, unit.rest)
-        drawTroop(art, unit.facing, pose, x, y, 0, troop.race, faction.player, unit.slot + 1, age)
+        drawTroop(art, unit.facing, pose, x, y, 0, troop.race,
+          now.unitSpecs?.player[unit.slot]?.reinforced ? reinforced : faction.player, unit.slot + 1, age, 0)
       }
     }
     lastHp = hp
-    if (towers.length || now.civilians?.length) {
+    if (sites.length || now.civilians?.length) {
       drawing().drawSupport(battlefield, now, sites, towers, defenders, reducedMotion.matches, sprite, emblem, shared.bars, view, old, alpha,
         (d, frame, x, feet, pose) => drawBody('civilian', d, frame, snap(x), feet, 0, battlefield.race, untinted, pose, 0))
     }
@@ -1036,7 +1051,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (!state.hp) continue
       const { powers } = defenders[i].creature
       const power = powers[state.powerIndex ?? 0]
-      if (power.shape === 'forwardCircle' && Math.sin(state.facing) >= 0) {
+      if (defenders[i].creature.art !== 'legendary' && power.shape === 'forwardCircle' && Math.sin(state.facing) >= 0) {
         drawStrike(state, state.attackTick, power, defenders[i].y, faction.enemy, powers.length > 1)
       }
     }
@@ -1056,25 +1071,19 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (now.wounded) for (const { offset, fraction } of now.wounded) {
       const id = data[offset + 5] as UnitSlot
       const spec = now.unitSpecs?.player[id]
-      const art = spec?.art ?? unitFor(spec?.race ?? battlefield.playerRace ?? 'humans', id).art
+      const race = spec?.race ?? battlefield.playerRace ?? 'humans'
+      const art = spec?.art ?? unitFor(race, id).art
+      const height = poseHeight[race][art]
       const elevation = unitElevation(spec?.movement, airborne?.has(offset))
       shared.bars.push({ kind: 'unit', x: view.cx + position(offset, 0),
-        bottom: view.cy + position(offset, 1) * projection - elevation - unitTop(art),
-        fraction, team: spec?.faction ?? faction.player, poseHeight: poseHeight[art] })
+        bottom: view.cy + position(offset, 1) * projection - elevation - unitTop(height),
+        fraction, team: spec?.faction ?? faction.player, poseHeight: height })
     }
     if (sites.length || guards.length) {
-      drawing().drawHealth(battlefield, now, sites, defenders, barUntil, shared.bars, hoveredSite, combat && now.wartime)
+      drawing().drawHealth(now, sites, defenders, barUntil, shared.bars, hoveredSite, lifted)
     }
-    for (const effect of siteEffects) {
-      if (effect.kind !== 'gust' && effect.kind !== 'volley') continue
-      const site = sites[effect.site]
-      if (effect.kind === 'gust') {
-        const { u, v, width, height } = gustTile
-        sprite(site.x - width / 2, site.barTop - height - 4, u, abilityY + v, width, height)
-        continue
-      }
-      const { u, v } = pulseTile('sappers', reducedMotion.matches ? 2 : Math.floor(now.tick / 3) % 4)
-      sprite(site.x - pulse.size / 2, site.barTop - pulse.size, u, abilityY + v, pulse.size, pulse.size)
+    if (sites.length || now.effects.length || now.magic?.length || now.colossi?.length || now.meals?.length || now.siteEffects?.length) {
+      drawing().drawMagic(view, now, sites, now.tick + alpha + extraTicks, reducedMotion.matches, effects, shared.labels)
     }
     if (numbers && idleSince === undefined && now.damage.length) shared.hits.push({ view, damage: now.damage, time: now.tick + alpha })
 

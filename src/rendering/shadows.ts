@@ -1,7 +1,6 @@
 import { authoredSites, siteRecipes, type SiteRecipe } from '../content/building-art.ts'
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
 import { archerY, arrowSize, arrowY } from './archer.ts'
-import { deathFrames, guardDeath, infantryDeath } from './effects.ts'
 import { pixels, scaledBrushes } from './pixels.ts'
 import { gateY } from './rampart.ts'
 import { castleY, directions } from './troop.ts'
@@ -18,8 +17,6 @@ export const shade = {
   shell: tile(464, row, 14, 8, 7, 4),
   vanish: squash.map((_, i) => tile(104 + i * 20, gateY + 36, 20, 12, 6, 3)),
   arrows: Array.from({ length: directions }, (_, i) => tile((directions + i) * arrowSize, arrowY, arrowSize, arrowSize, 8, 8)),
-  fallenGuard: Array.from({ length: deathFrames }, (_, i) => tile(240 + i * 44, castleY + 110, 44, 18, 21, 7)),
-  fallenTroop: Array.from({ length: deathFrames }, (_, i) => tile(240 + i * 20, castleY + 128, 20, 10, 10, 3)),
 }
 
 // The strip beside the bombard range holds one shadow per intact defense drawing.
@@ -46,7 +43,7 @@ export function siteShadow(recipe: SiteRecipe | 'keep', material: MaterialRecipe
 
 export function paintShadows({ ctx, scale }: ReturnType<typeof pixels>) {
   // Union opaque shapes before applying opacity so the projected volumes meet without seams.
-  const mask = pixels(shade.fallenGuard[0].width * scale, shade.fallenGuard[0].height * scale)
+  const mask = pixels(shade.vanish[0].width * scale, arrowSize * scale)
   mask.ctx.scale(scale, scale)
   const brush = { ...mask, ...scaledBrushes(mask.ctx, scale) }
   function stamp(shape: Shadow, opacity: number, paint: (brush: ReturnType<typeof pixels>) => void) {
@@ -76,19 +73,5 @@ export function paintShadows({ ctx, scale }: ReturnType<typeof pixels>) {
     const angle = 2 * Math.PI * i / shade.arrows.length
     const x = 5 * Math.cos(angle), y = 5 * Math.sin(angle)
     stamp(arrow, .28, ({ line }) => line(-x, -y, x, y, shadowInk, 2))
-  }
-  // Only the native faction sheets contain the matching fallen bodies.
-  if (scale !== 1) return
-  for (let i = 0; i < deathFrames; i++) {
-    for (const [body, shape] of [[guardDeath, shade.fallenGuard[i]], [infantryDeath, shade.fallenTroop[i]]] as const) {
-      stamp(shape, .4 * Math.min(1, (deathFrames - i) / 3), mask => {
-        const { width, height, v, feet } = body
-        mask.ctx.transform(.65, 0, -.25, -.125, 0, 0)
-        mask.ctx.drawImage(ctx.canvas, i * width, v, width, height, -width / 2, -feet, width, height)
-        mask.ctx.resetTransform()
-        mask.ctx.globalCompositeOperation = 'source-in'
-        mask.box(0, 0, shape.width, shape.height, shadowInk)
-      })
-    }
   }
 }

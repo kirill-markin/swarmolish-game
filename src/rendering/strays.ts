@@ -1,13 +1,14 @@
 import { advanceRun, type Rest } from '../world-core.ts'
-import { inWizardRange } from '../wizard.ts'
+import { inWizardRange, magicRange } from '../wizard.ts'
 import { armyUnitFor, unitCatalogs, type UnitSlot } from '../content/units.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
+import { hitBy, type Scar } from '../generation/scars.ts'
 import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
 import type { Race } from '../content/races.ts'
 import { crowdGap, firstIdleTick, idleRadius, idleStep, nextActivity, restPose, type Activity } from '../simulation/idle.ts'
-import { createStroke } from '../simulation/stroke.ts'
-import { eraserRadius, stepMs, summonTicks, vanishTicks, type Brush, type Point, type Tool } from '../world.ts'
+import { brushSpread, createStroke } from '../simulation/stroke.ts'
+import { eraserRadius, stepMs, summonTicks, vanishTicks, type Brush, type Level, type Point, type Tool } from '../world.ts'
 import { direction } from './troop.ts'
 
 export type OpenCountry = {
@@ -28,6 +29,7 @@ type Stray = Point & {
 export function createStrays(report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void,
   summoned: (name: string) => void, grid: WorldGrid) {
   let world: Kingdom | undefined
+  let abilities: Level['abilities']
   let wizard: Point | undefined
   let playing = true
   let race: Race
@@ -36,6 +38,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   const idleAngles: number[] = []
   let nextId = 0, lastWalk = 0, tick = 0
   let nextRequest = 0
+  let shoreRevision = 0
   const placements = new Set<Placement>()
   let pending: (() => void)[] = []
   function finish(placement: Placement, placed?: number, ticks?: number) {
@@ -54,11 +57,11 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
   function setWizard(point: Point) {
     wizard = point
-    for (const request of placements) if (!inWizardRange(point, request)) finish(request)
+    for (const request of placements) if (!inWizardRange(point, request, abilities)) finish(request)
     const now = performance.now()
     let dismissed = false
     for (const troop of troops) {
-      if (troop.erased !== undefined || inWizardRange(point, troop)) continue
+      if (troop.erased !== undefined || inWizardRange(point, troop, abilities)) continue
       dismiss(troop, now)
       dismissed = true
     }
@@ -105,25 +108,36 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   function restore(data: Float64Array) {
     if (troops.length || data.length % 6) throw new Error('Invalid open-country formation.')
+    resettle(data)
+  }
+
+  function resettle(data: Float64Array) {
+    if (!data.length) return
     const largest = Math.max(...Object.values(unitCatalogs).flatMap(catalog => catalog.order.map(spec => spec.body.radius)))
     const side = 2 * (idleRadius + largest + 1)
     const cells = new Map<number, Stray[]>()
+    function index(troop: Stray) {
+      const { home } = troop
+      const key = Math.floor(home.x / side) * 65536 + Math.floor(home.y / side)
+      const cell = cells.get(key)
+      if (cell) cell.push(troop)
+      else cells.set(key, [troop])
+    }
+    for (const troop of troops) index(troop)
     const returning: Pick<IdleTroop, 'id' | 'slot'>[] = []
     const born = performance.now() - summonTicks * stepMs
     for (let i = 0; i < data.length; i += 6) {
       const slot = data[i + 2] as UnitSlot
       const home = { x: data[i + 3], y: data[i + 4] }
       const point = { x: data[i], y: data[i + 1] }
-      if (wizard && !inWizardRange(wizard, point)) continue
+      if (wizard && !inWizardRange(wizard, point, abilities)) continue
       const troop = place(point, home, slot, armyUnitFor(race, slot).body.radius, !!data[i + 5], born)
       const key = Math.floor(home.x / side) * 65536 + Math.floor(home.y / side)
       for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) {
         const nearby = cells.get(key + x * 65536 + y)
         if (nearby) for (const other of nearby) link(troop, other)
       }
-      const cell = cells.get(key)
-      if (cell) cell.push(troop)
-      else cells.set(key, [troop])
+      index(troop)
       troops.push(troop)
       if (restricted(slot)) returning.push({ id: troop.id, slot })
     }
@@ -131,7 +145,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   const stroke = createStroke(point => {
-    if (tool === undefined || tool === 'eraser' || (wizard && !inWizardRange(wizard, point))) return
+    if (tool === undefined || tool === 'eraser' || (wizard && !inWizardRange(wizard, point, abilities))) return
     const slot = tool
     const { name, body: { radius }, spawnCooldownTicks } = armyUnitFor(race, slot)
     const request = { x: point.x, y: point.y, slot, radius }
@@ -150,7 +164,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
           if (!await reserve(request) || !placements.has(request)) return
         }
         const replaced = troops.filter(t => t.erased === undefined && overlaps(t))
-        if (replaced.some(t => t.slot === slot)) return finish(request)
+        if (point.automatic && replaced.length || replaced.some(t => t.slot === slot)) return finish(request)
         // Only a successful placement supersedes earlier samples, regardless of reply order.
         for (const earlier of placements) {
           if (earlier === request) break
@@ -163,12 +177,15 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         troops.push(troop)
         finish(request, troop.id, spawnCooldownTicks)
         summoned(name)
-        void world!.openGround(point, radius + idleRadius + 1).then(room => { troop.room = room }).catch(report)
+        const revision = shoreRevision
+        void world!.openGround(point, radius + idleRadius + 1).then(room => {
+          if (revision === shoreRevision) troop.room = room
+        }).catch(report)
       }).finally(() => placements.delete(request)).catch(report)
     }
     if (world) probe()
     else pending.push(probe)
-  })
+  }, () => tool === undefined || tool === 'eraser' ? 0 : brushSpread(abilities, armyUnitFor(race, tool).body.radius))
   function cancelSpawns() {
     for (const request of placements) finish(request)
     pending = []
@@ -177,7 +194,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   let erasedByBrush = 0
   function erase(point: Point) {
-    if (wizard && !inWizardRange(wizard, point)) return
+    if (wizard && !inWizardRange(wizard, point, abilities)) return
     for (const request of placements) {
       if (Math.hypot(point.x - request.x, point.y - request.y) <= eraserRadius) finish(request)
     }
@@ -229,7 +246,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       troop.x = x
       troop.y = y
       troop.phase = advanceRun(phase, step.length, armyUnitFor(race, troop.slot).runPhasePerUnit)
-      if (wizard && !inWizardRange(wizard, troop)) dismiss(troop, time)
+      if (wizard && !inWizardRange(wizard, troop, abilities)) dismiss(troop, time)
     }
   }
 
@@ -282,12 +299,34 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   return {
+    resettle,
+    catastrophe(impact: Scar) {
+      cancelSpawns()
+      if (impact.spell === 'moonfall') shoreRevision++
+      const losses = new Map<UnitSlot, number>()
+      const now = performance.now()
+      for (const troop of troops) {
+        if (troop.erased !== undefined) continue
+        if (!hitBy(impact, troop.x, troop.y)) {
+          if (troop.room && impact.spell === 'moonfall' &&
+            (troop.home.x - impact.x) ** 2 + (troop.home.y - impact.y) ** 2 <=
+            (impact.radius + idleRadius + troop.radius + 1) ** 2) troop.room = false
+          continue
+        }
+        dismiss(troop, now)
+        losses.set(troop.slot, (losses.get(troop.slot) ?? 0) + 1)
+      }
+      removeErased(now)
+      return losses
+    },
     connect(kingdom: Kingdom) {
       world = kingdom
       for (const probe of pending) probe()
       pending = []
     },
-    equip(next: Race) {
+    get range() { return magicRange(abilities) },
+    equip(next: Race, learned?: Level['abilities']) {
+      abilities = learned
       if (race && race !== next) {
         for (const request of placements) finish(request)
         for (const troop of troops) {

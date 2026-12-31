@@ -398,11 +398,12 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     }
     dragged = touches.size > 0
     const moveWizard = !dragged && (e.target as Element).closest('#wizard, #destination')
+    const aiming = !dragged && e.button === 0 && (e.target as Element).id === 'spell-target'
     const stroke = !dragged && e.target === game && e.button === 0 && !game.matches('.empty, .paused')
     if (stroke && e.pointerType === 'mouse') stopNonKeyboardMotion()
     else clearMotion()
-    if (stroke || moveWizard) {
-      if (finger) touches.set(e.pointerId, { point: pointer(e), capture: moveWizard ? wizard : game })
+    if (stroke || moveWizard || aiming) {
+      if (finger) touches.set(e.pointerId, { point: pointer(e), capture: aiming ? e.target as Element : moveWizard ? wizard : game })
       return
     }
     stopBrush()
@@ -433,7 +434,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       }
       return
     }
-    if (touch.capture === game || touch.capture === wizard) {
+    if (touch.capture === game || touch.capture === wizard || touch.capture.id === 'spell-target') {
       touch.point = pointer(e)
       return
     }

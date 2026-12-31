@@ -15,16 +15,6 @@ const cell = 160
 const columns = 24
 const baseline = 128
 const referenceHeight = 104
-const largeCells: Partial<Record<UnitArt, number>> = {
-  infantryElite: 224, fast: 224, flier: 224, guard0: 288, veteranGuard: 384, eliteGuard: 384, legendary: 448,
-}
-const restCell = 512
-// Row order in rest.png, using one-based columns from the idle sheets.
-const restStudy: readonly [UnitCatalog['race'], UnitArt, number][] = [
-  ['demons', 'archerElite', 6], ['demons', 'archerElite', 8], ['demons', 'archerElite', 9],
-  ['demons', 'engineer', 9], ['humans', 'archerElite', 8], ['humans', 'archerElite', 9],
-]
-
 // Columns in the authored strips. Only the horizontal component is reflected.
 const east = { stand: 2, ready: 14, windup: 22, contact: 11 }
 const southeast = { stand: 1, ready: 0, windup: 18, contact: 2 }
@@ -74,7 +64,7 @@ async function strip(crop: Sharp, size: number, columns: number) {
 
 function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number) {
   const { width, height, feet } = unitFrame(art, 0, 0)
-  const step = Math.max(1, Math.round(poseHeight[art] / 24)) * scale
+  const step = Math.max(1, Math.round(poseHeight[race][art] / 24)) * scale
   for (const [view, index] of facing.entries()) {
     const rear = Number(view >= 5)
     const poses = { ...views[index], sit: 5 + rear, lie: 7 + rear, fallen: 23 }
@@ -101,21 +91,6 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
 }
 
 export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save: (name: string, page: OffscreenCanvas) => Promise<void>) {
-  const sheet = sharp(fileURLToPath(new URL(`../art/${race}-poses.png`, import.meta.url)))
-  const idle = sharp(fileURLToPath(new URL(`../art/${race}-idle.png`, import.meta.url)))
-  const study = sharp(fileURLToPath(new URL('../art/units/rest.png', import.meta.url)))
-  const studyMeta = await study.metadata()
-  if (studyMeta.width !== 3 * restCell || studyMeta.height !== 2 * restCell || !studyMeta.hasAlpha) {
-    throw new RangeError('Invalid rest study. Expected 3 × 2 transparent cells of 512px.')
-  }
-  const rest = await idle.metadata()
-  if (rest.width !== 9 * cell || rest.height !== order.length * cell || !rest.hasAlpha) {
-    throw new RangeError(`Invalid ${race} idle sheet`)
-  }
-  const meta = await sheet.metadata()
-  if (meta.width !== columns * cell || meta.height !== order.length * cell || !meta.hasAlpha) {
-    throw new RangeError(`Invalid ${race} pose sheet. Expected ${columns} × ${order.length} transparent cells of ${cell}px.`)
-  }
   const { canvas, ctx } = pixels(unitPageWidth, unitPageHeight)
   const figures = pixels(order.length * 112, 112)
   async function publish(art: FieldArt, bake: (scale: number) => Promise<OffscreenCanvas>) {
@@ -127,36 +102,29 @@ export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save:
     await writeFile(new URL(name + '.json', output), JSON.stringify(close.layout))
   }
 
-  for (const { art } of order) {
+  for (const { art, name } of order) {
     const { width } = unitFrame(art, 0, 0)
     const row = figureColumn[art]
-    const large = largeCells[art]
-    const side = large ?? cell
     const scales = idleScales[race][art]
-    const unit = large ? sharp(fileURLToPath(new URL(`../art/units/${race}-${art}.png`, import.meta.url))) : undefined
-    if (unit) {
-      const meta = await unit.metadata()
-      if (meta.width !== (columns + scales.length) * side || meta.height !== side || !meta.hasAlpha) {
-        throw new RangeError(`Invalid ${race} ${art} strip. Expected ${columns + scales.length} transparent ${side}px cells.`)
-      }
+    const path = name.toLowerCase().replaceAll(' ', '-')
+    const unit = sharp(fileURLToPath(new URL(`../art/units/${race}-${path}.png`, import.meta.url)))
+    const { width: sourceWidth, height: side, hasAlpha } = await unit.metadata()
+    if (sourceWidth !== (columns + scales.length) * side || !hasAlpha) {
+      throw new RangeError(`Invalid ${race} ${name} strip. Expected ${columns + scales.length} transparent square cells.`)
     }
-    const size = Math.round(poseHeight[art] * cell / referenceHeight / 2) * 2
-    const top = unit ? 0 : row * cell
-    const actions = (unit ?? sheet).clone().extract({ left: 0, top, width: columns * side, height: side })
+    const size = Math.round(poseHeight[race][art] * cell / referenceHeight / 2) * 2
+    const actions = unit.clone().extract({ left: 0, top: 0, width: columns * side, height: side })
     const region = { width: scales.length * side, height: side }
-    const data = await (unit ?? idle).clone().extract({ left: unit ? columns * side : 0, top, ...region }).ensureAlpha().raw().toBuffer()
+    const data = await unit.extract({ left: columns * side, top: 0, ...region }).ensureAlpha().raw().toBuffer()
     const idleRow = sharp(data, { raw: { ...region, channels: 4 } })
     async function bake(resolution: number) {
       checkUnitDensity(race, art, null, side, size * resolution)
       const page = pixels(width * unitViews * resolution, sheetHeight(art) * resolution)
       // Resize each drawing once from its source. Even cell widths keep the pivot on a pixel.
       const poses = await Promise.all(scales.map((percent, column) => {
-        const index = restStudy.findIndex(([faction, role, pose]) => faction === race && role === art && pose === column + 1)
         const target = 2 * Math.round(size * resolution * percent / 200)
-        checkUnitDensity(race, art, column + 1, index < 0 ? side : restCell, target)
-        const crop = index < 0
-          ? idleRow.clone().extract({ left: column * side, top: 0, width: side, height: side })
-          : study.clone().extract({ left: index % 3 * restCell, top: Math.floor(index / 3) * restCell, width: restCell, height: restCell })
+        checkUnitDensity(race, art, column + 1, side, target)
+        const crop = idleRow.clone().extract({ left: column * side, top: 0, width: side, height: side })
         return strip(crop, target, 1)
       }))
       paint(page.ctx, race, art, await strip(actions.clone(), size * resolution, columns), poses, resolution)

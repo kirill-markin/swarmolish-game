@@ -1,5 +1,4 @@
-import type { Guard, SettlementUnit } from '../content/creatures.ts'
-import { baseDamage, canAttack } from '../content/battle-rules.ts'
+import { baseDamage } from '../content/battle-rules.ts'
 import type { Support } from '../content/buildings.ts'
 import type { Level, Point, Site } from '../world.ts'
 
@@ -15,10 +14,6 @@ export function repairAllowance({ maxHp }: Site): number {
 
 export function inSupportRange(source: Point, target: Point, range: number): boolean {
   return source !== target && (source.x - target.x) ** 2 + (source.y - target.y) ** 2 <= range ** 2
-}
-
-export function guardReceivesSupport(kind: Exclude<Support['kind'], 'repair'>, creature: Guard | SettlementUnit): boolean {
-  return kind === 'heal' || canAttack('powers' in creature ? creature.powers : creature.attacks)
 }
 
 type Effect<K extends Support['kind']> = Extract<Support, { kind: K }>

@@ -3,6 +3,7 @@ import { citySectionAt, citySections, insideCity } from '../city-wall.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { squareKind } from '../generation/settlement-squares.ts'
 import { marchAngle } from './march.ts'
+import { judgeLanding, turnLord } from './colossi.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { District } from './civilians.ts'
@@ -12,7 +13,6 @@ import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pur
 import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, turns, type ActionRange, type ActionRoute, type Landing, type Post, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
-import { battleSupportingTower } from './defense-support.ts'
 import { idleRadius, idleStep, nextActivity, postWalk, restPose, type Activity, type Walk } from './idle.ts'
 import { canAttack } from '../content/battle-rules.ts'
 import { allyNotice, combatRole, front, quickWindup, role, screens } from './tactics.ts'
@@ -85,7 +85,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const sites = [...level.buildings, ...level.towers]
   const cells = new Map<number, { nearest: number, candidates: number[] }>()
 
-  const pavises = settlement.flatMap((spec, i) => combatRole(spec) === role.pavise ? [i] : [])
+  const shields = settlement.flatMap((spec, i) => combatRole(spec) === role.shieldbearer ? [i] : [])
   const locked = new Int32Array(guards.length).fill(noTarget)
   const backing = new Uint8Array(guards.length)
   const mixedPowers = new Map<number, PowerCycle>()
@@ -111,10 +111,10 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const marchFacing = new Float64Array(guards.length).fill(NaN)
   const turnTicks = new Int8Array(guards.length)
   const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
-  const reserves = new Map<number, { slots: number[], door: Point, duration: number, ready: number }>()
+  const reserves = new Map<number, { slots: number[], door: Point, duration: number, ready: number, source: number }>()
   for (const [index, { creature, reserveFor, template }] of level.guards.entries()) {
     if (reserveFor === undefined) {
-      if ('id' in creature && creature.powers.length > 1) mixedPowers.set(index, powerCycle(creature.powers))
+      if (creature.powers.length > 1) mixedPowers.set(index, powerCycle(creature.powers))
       continue
     }
     if (template !== undefined) {
@@ -122,22 +122,21 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       guards[index].template = template
       continue
     }
-    const tower = level.towers[reserveFor]
+    const site = reserveFor < level.towers.length ? level.buildings.length + reserveFor : reserveFor - level.towers.length
+    const tower = sites[site]
     const spec = level.towerRules[reserveFor]
     const production = spec?.recruitTicks
     if (!tower || production === undefined || reserves.has(reserveFor)) {
       throw new RangeError(`Guard ${index} needs a dedicated production site at tower ${reserveFor}`)
     }
-    const size = level.sites[level.buildings.length + reserveFor].radius
-    reserves.set(reserveFor, { slots: [index], duration: production, ready: 0, door: productionDoor(tower, size, creature.body.radius) })
+    const size = level.sites[site].radius
+    reserves.set(reserveFor, { source: site, slots: [index], duration: production, ready: 0, door: productionDoor(tower, size, creature.body.radius) })
   }
   const exits = [...reserves.values()].map(({ door, slots }) => ({ ...door, radius: settlement[slots[0]].body.radius }))
   function blockedExit(x: number, y: number, size: number) {
     return exits.find(p => (p.x - x) ** 2 + (p.y - y) ** 2 < (p.radius + size) ** 2)
   }
-  let maxRecoveryBonus = 0
   for (const [index, spec] of level.towerRules.entries()) {
-    if (spec.support?.kind === 'recovery') maxRecoveryBonus = Math.max(maxRecoveryBonus, spec.support.ticks)
     if (spec.standing && !reserves.has(index)) {
       throw new RangeError(`${spec.name} ${index} lacks a reserve guard`)
     }
@@ -169,14 +168,6 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     const candidates = targets.filter(i => i >= sites.length || distanceSquared(i) <= cutoff)
     cells.set(key, { nearest, candidates })
     return candidates
-  }
-
-  function pressure(px: number, py: number, x: number, y: number, visible: GuardActions['visible']): boolean {
-    for (const index of active) {
-      const ally = guards[index]
-      if (!ally.airborne && (ally.x - px) ** 2 + (ally.y - py) ** 2 <= 9 ** 2 && visible(ally, x, y)) return true
-    }
-    return false
   }
 
   function clearGuards(x: number, y: number, size: number, self: GuardSnapshot | null, layer: 'air' | undefined): boolean {
@@ -263,8 +254,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   function deploy(tick: number, units: Float32Array, neighbors: readonly District[]) {
-    for (const [tower, site] of reserves) {
-      if (!site.ready || tick < site.ready || !hp[level.buildings.length + tower]) continue
+    for (const site of reserves.values()) {
+      if (!site.ready || tick < site.ready || !hp[site.source]) continue
       const index = site.slots.find(i => !guards[i].hp)
       if (index === undefined) continue
       const { door } = site
@@ -312,22 +303,21 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
 
   function training(tick: number): number[] {
     const remaining = new Array<number>(posts).fill(0)
-    for (const [tower, { ready, slots }] of reserves) {
-      if (!ready || !hp[level.buildings.length + tower]) continue
+    for (const { ready, slots, source } of reserves.values()) {
+      if (!ready || !hp[source]) continue
       remaining[slots[0]] = ready > tick ? ready - tick : slots.every(i => guards[i].hp) ? -2 : -1
     }
     return remaining
   }
 
-  function screenGuard(target: number, x: number, y: number, excluded: number, sightline: Point | undefined, visible: GuardActions['visible']): number {
+  function screenGuard(target: number, x: number, y: number): number {
     const index = target - level.sites.length
     const goal = guards[index]
-    if (!pavises.length || goal.airborne || combatRole(settlement[index]) === role.pavise) return target
-    for (const j of pavises) {
+    if (!shields.length || goal.airborne || combatRole(settlement[index]) === role.shieldbearer) return target
+    for (const j of shields) {
       const cover = guards[j]
-      if (level.sites.length + j === excluded || !cover.hp || cover.airborne || (cover.x - goal.x) ** 2 + (cover.y - goal.y) ** 2 > 23 ** 2
-        || !screens(x, y, goal.x, goal.y, cover.x, cover.y)
-        || (sightline && !visible(sightline, cover.x, cover.y))) continue
+      if (!cover.hp || cover.airborne || (cover.x - goal.x) ** 2 + (cover.y - goal.y) ** 2 > 23 ** 2
+        || !screens(x, y, goal.x, goal.y, cover.x, cover.y, cover.facing, 7)) continue
       return level.sites.length + j
     }
     return target
@@ -400,11 +390,11 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
 
   return {
     guards, mobilized, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, fixedPosts, blockedExit, recruitPosts,
-    restUntil, marchFacing, turnTicks, maxRecoveryBonus,
+    restUntil, marchFacing, turnTicks,
     recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
     get raidWaypoint() { return raidWaypoint },
-    pressure, clearGuards, moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot, save, restore,
+    clearGuards, moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot, save, restore,
     meleeTargets, get active() { return active }, get targets() { return targets },
   }
 }
@@ -431,19 +421,19 @@ export type GuardActions = {
   flightLanding: ReturnType<typeof navigation>['flightLanding']
   dryLanding: ReturnType<typeof navigation>['dryLanding']
   pace: (x: number, y: number) => number
+  gallop: (index: number, x: number, y: number) => void
   priority: (role: number, gap: number, offset: number) => number
   paceFor: (index: number) => number
   cue: (x: number, y: number) => void
-  charge: (index: number, point: Point, tick: number) => void
-  recoveryBonus: (index: number, point: Point, tick: number) => number
+  engage: () => void
   apply: (index: number, power: Power, target: number, goal: Point | undefined) => void
 }
 
 export function advanceGuards(
-  level: BattleInput, hp: readonly number[], state: ReturnType<typeof createGuards>, specs: readonly SettlementUnit[],
+  level: BattleInput, state: ReturnType<typeof createGuards>, specs: readonly SettlementUnit[],
   units: Float32Array, grid: ReturnType<typeof createGrid>, actions: GuardActions, tick: number, attackers: number,
 ): void {
-  const { guards, locked, backing, landings, mixedPowers, patrolEnds, maxRecoveryBonus } = state
+  const { guards, locked, backing, landings, mixedPowers, patrolEnds } = state
   const { ground, clear, land, airborne, priority, paceFor, cue, visible, track, handle, troopRadius, healingBudget, point, size, wounded, approach, reachable, pace, flightLanding, dryLanding, apply } = actions
 
   // Fill the outside of the fan first so later recruits can still walk straight out.
@@ -490,13 +480,8 @@ export function advanceGuards(
     return target
   }
 
-  function recoveryAt(k: number, point: Point): number {
-    return actions.recoveryBonus(k, point, tick)
-      || (battleSupportingTower(level, hp, 'recovery', point, i => level.sites[level.buildings.length + i].tactic !== 'charge')?.effect.ticks ?? 0)
-  }
-
   function prefersTarget(kind: number): boolean {
-    return kind === role.infantry || kind === role.jackal
+    return kind === role.harpy || kind === role.hellhound || kind === role.demolition || kind === role.maw
   }
 
   function preferredTarget(kind: number, gap: number, target: number): boolean {
@@ -508,23 +493,22 @@ export function advanceGuards(
   ): number {
     if (!attackers) return noTarget
     const g = guards[k], home = level.guards[k], { behavior, body, movement } = specs[k]
-    const legacy = !('id' in home.creature)
     const kind = combatRole(specs[k])
     const prefers = prefersTarget(kind)
     const airStrike = strikesInFlight(movement)
     const canAimUp = reachesAir(power, movement)
     let best = Infinity, offset = -1, seen = false
     const extended = power.shape === 'arrow' ? power.trigger + body.radius + Math.hypot(g.x - home.x, g.y - home.y) : 0
-    for (const i of candidates ?? grid.within(units, home.x, home.y, Math.max(behavior.aggro, extended), legacy ? undefined : 'body')) {
+    for (const i of candidates ?? grid.within(units, home.x, home.y, Math.max(behavior.aggro, extended), 'body')) {
       const above = grid.inAir(i)
       if (above && !canAimUp) continue
       const dx = units[i] - g.x, dy = units[i + 1] - g.y
       const targetRadius = troopRadius(i)
       const gap = Math.sqrt(dx * dx + dy * dy) - targetRadius
       const score = gap - (prefers ? priority(kind, gap, i) : 0)
-      if ((legacy || seen) && score >= best) continue
+      if (seen && score >= best) continue
       const hasSight = (airStrike && g.airborne) || above || visible(g, units[i], units[i + 1])
-      if ((legacy || seen) && !hasSight) continue
+      if (seen && !hasSight) continue
       if (!hasSight && score >= best) continue
       if ((extended || candidates) && (units[i] - home.x) ** 2 + (units[i + 1] - home.y) ** 2 > (behavior.aggro + targetRadius) ** 2
         && (!extended || gap > power.trigger + body.radius || !hasSight)) continue
@@ -564,7 +548,6 @@ export function advanceGuards(
       g.attackTick = -1
     }
 
-    const bonus = recoveryAt(k, g)
     const search = searchPowers(cycle, k + tick - 1, current, frame)
     let enemies: readonly number[] | undefined
     const nearbyEnemies = () => {
@@ -587,7 +570,7 @@ export function advanceGuards(
       if (Math.hypot(x - home.x, y - home.y) > behavior.leash + range.max) return false
       return movement.kind === 'flight' || !!reachable(g.x, g.y, { x, y }, body.radius, { range, post })
     }
-    const choice = choosePower(cycle, powers, tick, bonus, search, (power, index) => {
+    const choice = choosePower(cycle, powers, tick, search, (power, index) => {
       if (g.airborne && (!airStrike || power.shape === 'heal')) return noTarget
       if (power.shape === 'heal') {
         return ally(k, g.x, g.y, (x, y, size, hurt) => hurt && Math.hypot(x - g.x, y - g.y) - size - body.radius <= power.trigger
@@ -617,14 +600,14 @@ export function advanceGuards(
       g.facing = Math.atan2(goal.y - g.y, goal.x - g.x)
       const gap = Math.hypot(goal.x - g.x, goal.y - g.y) - size(choice.target)
       const kind = combatRole(specs[k])
-      const quick = quickWindup(kind, gap - body.radius, g.runPhase >= 0)
+      const quick = quickWindup(kind, g.runPhase >= 0)
       g.idleTicks = 0
       g.runPhase = -1
       g.attackTick = Math.min(Math.max(0, actionFrame(power) - 1), quick)
       if (quick || (power.shape !== 'heal' && preferredTarget(kind, gap, choice.target))) cue(g.x, g.y)
       backing[k] = 0
       if (power.shape !== 'heal') {
-        actions.charge(k, g, tick)
+        actions.engage()
         if (airStrike && !g.airborne && clear(g.x, g.y, body.radius, g, 'air')
           && grid.blocker(units, g.x, g.y, -1, body.radius, 'air') < 0) g.airborne = true
       }
@@ -650,7 +633,6 @@ export function advanceGuards(
     state.turnTicks[k] = 0
     if (g.attackTick >= 0) state.marchFacing[k] = NaN
     const home = level.guards[k]
-    const legacy = !('id' in home.creature)
     const { body, behavior, appearance, movement, powers } = specs[k]
     const flying = movement.kind === 'flight'
     const speedFactor = paceFor(k)
@@ -683,17 +665,20 @@ export function advanceGuards(
         const above = goal && airborne(locked[k])
         if ((!g.airborne || attacksInAir) && (power.shape === 'forwardCircle' || (goal && (!above || canAimUp)
           && gap <= power.trigger && !retreating(power, gap, false) && sees(goal, !!above)))) {
-          if (airStrike && goal) g.facing = Math.atan2(goal.y - g.y, goal.x - g.x)
+          if (airStrike && goal && power.shape !== 'forwardCircle') g.facing = Math.atan2(goal.y - g.y, goal.x - g.x)
           apply(k, power, locked[k], goal)
+          if (kind === role.judge && g.airborne) {
+            const spot = judgeLanding(g.x, g.y, body.radius, (x, y) => withinPost(post, g, x, y) && freeGround(x, y))
+            if (spot) {
+              g.airborne = false
+              state.moveGuard(k, spot.x, spot.y)
+            }
+          }
         }
         if (!g.hp) continue
       }
       if (airStrike && g.airborne && g.attackTick >= power.impactTick + 5 && freeGround(g.x, g.y)) g.airborne = false
-      if (g.attackTick < power.ticks - maxRecoveryBonus) continue
-      if (g.attackTick < power.ticks) {
-        const boost = power.shape === 'heal' ? undefined : recoveryAt(k, g)
-        if (!boost || g.attackTick < Math.max(actionFrame(power) + 1, power.ticks - boost)) continue
-      }
+      if (g.attackTick < power.ticks) continue
       g.attackTick = -1
     }
 
@@ -786,11 +771,13 @@ export function advanceGuards(
     backing[k] = Number(retreat)
     if (goal && (attacksInAir || !g.airborne) && !retreat && gap <= power.trigger && sees(goal, airborne(target))) {
       if (mixed || (power.shape === 'heal' && !wounded(target))) continue
-      g.facing = Math.atan2(ty, tx)
+      const direction = Math.atan2(ty, tx)
+      g.facing = kind === role.lord ? turnLord(g.facing, direction) : direction
+      if (g.facing !== direction) continue
       g.idleTicks = 0
-      g.attackTick = Math.min(Math.max(0, actionFrame(power) - 1), quickWindup(kind, gap, phase >= 0))
+      g.attackTick = Math.min(Math.max(0, actionFrame(power) - 1), quickWindup(kind, phase >= 0))
       if (g.attackTick || (power.shape !== 'heal' && preferredTarget(kind, distance - size(target), target))) cue(g.x, g.y)
-      if (power.shape !== 'heal') actions.charge(k, g, tick)
+      if (power.shape !== 'heal') actions.engage()
       if (actionFrame(power) === 0) apply(k, power, target, goal)
       continue
     }
@@ -810,7 +797,7 @@ export function advanceGuards(
       const range = pursuitRange(power, contact, power.trigger, distance, retreat)
       waypoint = reachable(g.x, g.y, goal, body.radius, { range, post })
       if (!waypoint) continue
-    } else if (!legacy && !flying && !retreat) {
+    } else if (!flying && !retreat) {
       const trail = state.raidWaypoint?.(k, g, goal)
       waypoint = approach(g.x, g.y, trail ?? destination, body.radius, goal && !trail ? band : undefined)
       if (!waypoint) continue
@@ -858,7 +845,8 @@ export function advanceGuards(
         if (Math.abs(x - g.x) + Math.abs(y - g.y) < step / 2) continue
       }
       if (!withinPost(post, g, x, y)) continue
-      const above = flying && ((attacksInAir && !!goal) || !ground(x, y, body.radius)
+      const above = flying && ((attacksInAir && !!goal) || (kind === role.harpy && !!goal && gap > power.trigger)
+        || !ground(x, y, body.radius)
         || (!!g.airborne && ((!!landing && !(cos === 1 && step === distance)) || !freeGround(x, y))))
       const layer = above ? 'air' : 'ground'
       if (grid.blocker(units, x, y, -1, body.radius, above ? 'air' : undefined) >= 0
@@ -879,6 +867,7 @@ export function advanceGuards(
           if (mixed && inFlight) mixed.landingSearch = landingSearch()
         }
       }
+      if (kind === role.knight && goal && !retreat) actions.gallop(k, g.x, g.y)
       state.moveGuard(k, x, y)
       break
     }

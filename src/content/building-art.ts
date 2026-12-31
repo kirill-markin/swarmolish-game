@@ -1,5 +1,5 @@
 export const authoredSites = [
-  'hut', 'manor', 'abbey', 'house', 'mill', 'watchtower', 'barracks', 'hospital', 'workshop', 'arsenal',
+  'hut', 'manor', 'abbey', 'house', 'mill', 'watchtower', 'barracks', 'hospital', 'workshop',
   'stables', 'aviary', 'menagerie', 'bombard',
 ] as const
 export const civilianSites = ['market', 'inn', 'bakery', 'granary', 'smithy', 'chapel', 'cottage', 'lodge'] as const

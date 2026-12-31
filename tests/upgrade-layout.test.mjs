@@ -1,82 +1,82 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { races } from '../src/content/races.ts'
-import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
+import { armySlot, unitCatalogs } from '../src/content/units.ts'
 import { distanceToSegmentSquared } from '../src/terrain.ts'
-import { abilityIds, openingMilestones, rewardKey, spellIds, upgradeIds, upgradeTrees } from '../src/progression.ts'
-import { campaignPlans, prepareUpgrades, routes } from '../src/upgrade-draft.ts'
-import { sectors, upgradeMap, wheelRadius, wizardSkills } from '../src/upgrade-layout.ts'
+import { abilityIds, rewardKey, spellIds } from '../src/progression.ts'
+import { campaignPlans, routes, upgradeTrees } from '../src/upgrade-draft.ts'
+import { branches } from '../src/upgrade-trees/index.ts'
+import { upgradeMap, wheelRadius, wizardSkills, width, height, sectors, sectorBearing } from '../src/upgrade-layout.ts'
 
 function side(a, b, point) {
   return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
 }
 
-const branches = sectors.filter(Boolean)
 for (const primary of Object.keys(races)) {
-  test(`${primary} start offers every recruit and shared purchase exactly once`, () => {
+  test(`${primary} start offers every purchase exactly once with the same prerequisites as the map`, () => {
     const expected = Object.values(unitCatalogs).flatMap(({ race, order }) =>
       order.map(({ slot }) => rewardKey({ kind: 'unit', troop: armySlot(primary, race, slot) })))
-    expected.push(...Object.keys(abilityIds), ...Object.keys(upgradeIds), ...Object.keys(spellIds))
-    const roots = upgradeTrees(campaignPlans[primary], [], 1)
-    const live = branches.flatMap(sector => upgradeMap(primary, sector).nodes.filter(node => !node.preview && node.key !== 'player'))
-    assert.deepEqual(live.map(node => node.key).sort(), expected.sort())
-    assert.deepEqual([...routes(roots).keys()].sort(), expected)
-  })
-
-  test(`${primary} start can combine recruits and spells in one purchase with a single balance`, () => {
-    const archers = Object.keys(races).map(race => ({ kind: 'unit', troop: armySlot(primary, race, unit.archer) }))
-    const spells = ['haste', 'fury', 'aegis'].map(id => ({ kind: 'spell', id }))
-    const other = primary === 'demons' ? 'humans' : 'demons'
-    const choices = [{ kind: 'unit', troop: armySlot(primary, other, unit.worker) }, ...archers, ...spells]
-    const purchase = prepareUpgrades(campaignPlans[primary], [], choices.length, [...choices, { kind: 'ability', id: 'reserves' }], openingMilestones.factionChoice)
-    assert.deepEqual(purchase.draft, choices)
-    assert.equal(purchase.remaining, 0)
-    assert.equal([...routes(purchase.trees).values()].some(({ node }) => node.available), false)
+    expected.push(...Object.keys(abilityIds), ...Object.keys(spellIds))
+    const graph = routes(upgradeTrees(campaignPlans[primary], [], 1))
+    const maps = branches(primary).map(sector => upgradeMap(primary, sector))
+    const keys = maps.flatMap(({ nodes }) => nodes.slice(1).map(node => node.key))
+    assert.deepEqual(keys.sort(), [...graph.keys()].sort())
+    assert.deepEqual([...graph].filter(([, { node }]) => node.reward.kind !== 'training').map(([key]) => key).sort(), expected.sort())
+    for (const { from, to } of maps.flatMap(({ edges }) => edges)) {
+      const { parents } = graph.get(to)
+      assert.deepEqual(parents.map(parent => rewardKey(parent.reward)), from === 'player' ? [] : [from])
+    }
   })
 }
 
-for (const race of branches) {
-  test(`${race} upgrade nodes fit the map and paths meet only at shared endpoints`, () => {
-    const { width, height, nodes, edges } = upgradeMap('demons', race)
-    const roots = upgradeTrees(campaignPlans.demons, [], 1).map(node => rewardKey(node.reward))
-    assert.deepEqual(edges.filter(edge => edge.from === 'player').map(edge => edge.to).sort(),
-      nodes.filter(node => roots.includes(node.key)).map(node => node.key).sort())
-    const points = new Map()
-    for (const marker of [...nodes, ...wizardSkills]) {
-      const { key, at: [x, y], radius } = marker
-      if (key !== 'player' && !wizardSkills.includes(marker)) {
-        const dx = x - width / 2, dy = y - height / 2
-        const axis = sectors.indexOf(race) * 2 * Math.PI / 5
-        const outward = dx * Math.sin(axis) - dy * Math.cos(axis)
-        const across = dx * Math.cos(axis) + dy * Math.sin(axis)
-        const clearance = outward * Math.sin(Math.PI / 5) - Math.abs(across) * Math.cos(Math.PI / 5)
-        assert.ok(clearance >= radius, `${key} leaves its sector`)
-        assert.ok(Math.hypot(dx, dy) + radius <= wheelRadius, `${key} crosses the rim`)
-      }
-      assert.ok(!points.has(key), `Duplicate node ${key}`)
-      assert.ok(radius > 0 && Math.min(x, y, width - x, height - y) >= radius, `Clipped node ${key}`)
-      for (const other of points.values()) {
-        assert.ok(Math.hypot(x - other.x, y - other.y) >= radius + other.radius, `${key} overlaps ${other.key}`)
-      }
-      points.set(key, { key, x, y, radius })
-    }
+function polyline(a, b, via) {
+  if (via.length !== 1) return [a, ...via.map(([x, y]) => ({ x, y })), b]
+  const [[x, y]] = via
+  const path = [a]
+  for (let i = 1; i < 16; i++) {
+    const t = i / 16, u = 1 - t
+    path.push({ x: u * u * a.x + 2 * t * u * x + t * t * b.x, y: u * u * a.y + 2 * t * u * y + t * t * b.y })
+  }
+  return [...path, b]
+}
 
-    const segments = []
-    for (const { from, to } of edges) {
-      const a = points.get(from), b = points.get(to)
-      const path = `${from} → ${to}`
-      assert.ok(a && b && a !== b, `Invalid path ${path}`)
-      // Collinear overlaps put an unrelated endpoint on the path unless both endpoints match.
+test('the full wheel fits its rim and paths meet only at shared endpoints', () => {
+  const maps = branches('demons').map(sector => upgradeMap('demons', sector))
+  for (const [index, [sector]] of sectors.entries()) {
+    if (!branches('demons').includes(sector)) continue
+    const axis = sectorBearing(index) * Math.PI / 180
+    for (const { key, at: [x, y], radius } of upgradeMap('demons', sector).nodes.slice(1)) {
+      const dx = x - width / 2, dy = y - height / 2
+      const outward = dx * Math.cos(axis) + dy * Math.sin(axis)
+      const across = dy * Math.cos(axis) - dx * Math.sin(axis)
+      const half = Math.PI / sectors.length
+      assert.ok(outward * Math.sin(half) - Math.abs(across) * Math.cos(half) >= radius, `${key} leaves its sector`)
+    }
+  }
+  const points = new Map()
+  for (const marker of [maps[0].nodes[0], ...maps.flatMap(map => map.nodes.slice(1)), ...wizardSkills]) {
+    const { key, at: [x, y], radius } = marker
+    assert.ok(Math.hypot(x - width / 2, y - height / 2) + radius <= wheelRadius, `${key} crosses the rim`)
+    assert.ok(!points.has(key), `Duplicate node ${key}`)
+    for (const other of points.values()) {
+      assert.ok(Math.hypot(x - other.x, y - other.y) >= radius + other.radius, `${key} overlaps ${other.key}`)
+    }
+    points.set(key, { key, x, y, radius })
+  }
+  const segments = []
+  for (const { from, to, via } of maps.flatMap(map => map.edges)) {
+    const path = polyline(points.get(from), points.get(to), via)
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i]
       for (const point of points.values()) {
-        if (point === a || point === b) continue
-        assert.ok(distanceToSegmentSquared(point, a, b) >= point.radius ** 2, `${path} hits ${point.key}`)
+        if (point.key === from || point.key === to) continue
+        assert.ok(distanceToSegmentSquared(point, a, b) >= point.radius ** 2, `${from} → ${to} hits ${point.key}`)
       }
-      for (const [c, d] of segments) {
-        assert.ok(!(a === c && b === d || a === d && b === c), `Duplicate path ${path}`)
+      for (const [c, d, previous] of segments) {
         const crosses = side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
-        assert.ok(!crosses, `${path} crosses ${c.key} → ${d.key}`)
+        assert.ok(!crosses, `Path to ${to} crosses path to ${previous}`)
       }
-      segments.push([a, b])
+      segments.push([a, b, to])
     }
-  })
-}
+  }
+})

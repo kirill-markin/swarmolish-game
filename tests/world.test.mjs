@@ -32,7 +32,7 @@ import { ground } from '../src/content/ground.ts'
 import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { armySlot, unit, unitFor } from '../src/content/units.ts'
+import { armySlot, unit, unitCatalogs, unitFor } from '../src/content/units.ts'
 import { protectedBrush } from '../src/simulation/enclosures.ts'
 import { cityGeometry, outside, north, south, core, outwork, districtAt, cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
 import { worldPoint, fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
@@ -55,7 +55,7 @@ import { defeatScene } from '../src/rendering/defeat.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { cellAt, center, distanceToSegmentSquared, obstruction, tile, trailDistances, trailWidth } from '../src/terrain.ts'
-import { isVictory, levelViewport, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
+import { isVictory, levelViewport, producerDoor, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 
@@ -446,7 +446,16 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
 
 test('open-country troops survive zoom while pending summons, recalls and battle transfers stay distinct', async () => {
   const ground = Promise.withResolvers()
-  const strays = createStrays(assert.fail, () => false, assert.fail, () => {}, world.relief.grid)
+  const accepted = Promise.withResolvers()
+  let released
+  const strays = createStrays(assert.fail, () => false, cmd => {
+    if (cmd.type === 'summon') {
+      assert.equal(cmd.slot, unit.infantry)
+      cmd.reply.postMessage(true)
+    } else if (cmd.type === 'finish-summon') accepted.resolve(cmd.placed)
+    else if (cmd.type === 'leave-country') released = cmd.id
+    else assert.fail(cmd.type)
+  }, () => {}, world.relief.grid)
   strays.equip('demons')
   strays.connect({ openGround: () => ground.promise })
   const tap = (x, tool) => {
@@ -461,7 +470,8 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   tap(5, 'eraser')
   tap(0, unit.infantry)
   ground.resolve(true)
-  await setImmediate()
+  const reserved = await accepted.promise
+  assert.equal(reserved, strays.troops[1].id)
   assert.deepEqual(army(), [[100, unit.worker], [0, unit.infantry]])
   tap(100, 'eraser')
   assert.ok(strays.troops[0].erased !== undefined)
@@ -473,10 +483,12 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   const joining = strays.troops.find(t => t.x === 200)
   strays.move(false)
   strays.joined([joining.id])
-  const restored = createStrays(assert.fail, () => false, assert.fail, assert.fail, world.relief.grid)
+  let returning
+  const restored = createStrays(assert.fail, () => false, cmd => { returning = cmd }, assert.fail, world.relief.grid)
   restored.equip('demons')
   restored.restore(structuredClone(strays.save()))
   assert.deepEqual(restored.troops.map(t => [t.x, t.slot]), [[0, unit.infantry], [300, peasant]])
+  assert.deepEqual(returning, { type: 'restore-country', troops: [{ id: restored.troops[0].id, slot: unit.infantry }] })
   assert.deepEqual(restored.save(), strays.save())
   strays.advance(performance.now() + 1000, false)
   assert.deepEqual(army(), [[0, unit.infantry], [300, peasant]])
@@ -485,6 +497,7 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   strays.move(false)
   strays.setWizard({ x: wizardRadius + 1, y: 0 })
   strays.move(true)
+  assert.equal(released, reserved)
   assert.deepEqual(army(), [[300, peasant]])
 })
 
@@ -531,7 +544,7 @@ test('the world seed reproduces the road network and every settlement stays reac
   assert.deepEqual(worldDistrict(atlas, plan.sites[4]), worldDistrict(world, plan.sites[4]))
 
   const owned = new Map()
-  const { frontier } = campaignSites(plan, { layout: 3, owned: [], battle: null })
+  const { frontier } = campaignSites(plan)
   assert.deepEqual([...frontier(owned)], [plan.capital])
   while (owned.size < plan.sites.length) {
     const next = frontier(owned)
@@ -618,7 +631,7 @@ test('only the campaign gives the western village a lone hut, mill and small gua
     [['hut', 'wood'], ['mill', 'wood']])
   assert.ok(Math.hypot(towers[0].x - buildings[0].x, (towers[0].y - buildings[0].y) * projection) >= 128)
   assert.ok(terrain.plots.length >= 2)
-  assert.deepEqual(guards.map(g => g.creature.id), [unit.greatsword, ...Array(5).fill(unit.worker)])
+  assert.deepEqual(guards.map(g => g.creature.id), [unit.infantry, ...Array(5).fill(unit.worker)])
 
   const free = materializeWorld(planWorld(plan.seed, 3, { mode: 'freePlay' }))
   assert.equal(worldDistrict(free, free.sites[0]).guards.length, 0)
@@ -760,7 +773,7 @@ test('district streets reach the plaza through gates and leave dry, accessible b
   const scales = new Set(), materials = new Set()
   for (const site of world.sites.slice(1)) {
     const scale = site.footprint.scale
-    if (scales.has(scale) && materials.size === 3 && !['citadel', 'city', 'metropolis'].includes(scale)) continue
+    if (scales.has(scale) && materials.size === 2 && !['citadel', 'city', 'metropolis'].includes(scale)) continue
     const district = settlementPlan(world, site)
     const { keep, streets, edge, plaza, cityWall, fort, connections, lots } = district
     if (!scales.has(scale)) assert.deepEqual(district, settlementPlan(atlas, atlas.sites.find(s => s.id === site.id)))
@@ -816,7 +829,7 @@ test('district streets reach the plaza through gates and leave dry, accessible b
     }
   }
   assert.equal(scales.size, 6)
-  assert.equal(materials.size, 3)
+  assert.equal(materials.size, 2)
 })
 
 test('bridge towns connect occupied banks and cliff walls end in solid rock after reload', () => {
@@ -884,7 +897,7 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
   const weapons = towers.map((_, i) => siteSpec(level, buildings.length + i))
   assert.ok(weapons.filter(s => s.bombard).length >= 6)
   assert.ok(weapons.filter(s => s.countsAs === 'watchtower').length >= 9)
-  assert.ok(guards.some(g => g.patrol && g.creature.id === unit.legendary))
+  assert.equal(guards.filter(g => g.creature.id === unit.legendary && g.reserveFor === undefined).length, 1)
   const squares = level.terrain.streets.filter(s => squareKind(s))
   assert.deepEqual(new Set(squares.map(squareKind)), new Set(['parade', 'market', 'civic']))
   const inDistrict = (kind, zone) => squares.find(s => squareKind(s) === kind && districtAt(city, s.a.x, s.a.y) === zone)
@@ -1068,7 +1081,7 @@ test('street furniture leaves gates, plots, frontages, crossing lanes and recrui
       for (const guard of guards) {
         if (guard.reserveFor === undefined) continue
         const size = guard.creature.body.radius
-        const door = recruitDoor(level.race, towers[guard.reserveFor], size)
+        const door = producerDoor(level, guard.reserveFor, size)
         assert.ok(distanceToSegmentSquared(p, door, guard) >= (r + size) ** 2)
       }
     }
@@ -1351,6 +1364,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
       const level = worldDistrict(candidate, site)
       const { fort, buildings, towers, guards } = level
       const label = `seed ${candidate.seed}, ${site.name}`
+      assert.equal(guards.filter(g => g.creature.id === unit.legendary).length, Number(site.kind === 'Metropolis'), label)
       if (site.id) {
         const [low, high] = { farm: [1, 4], village: [5, 15], town: [15, 35], city: [35, 80], citadel: [80, 110], metropolis: [210, 250] }[site.footprint.scale]
         const count = buildings.length + towers.length
@@ -1365,11 +1379,11 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
       for (const [i, building] of [...buildings, ...towers].entries()) {
         const spec = siteSpec(level, i)
         assert.equal(obstruction(level, building.x, building.y, spec.radius), undefined, label)
-        if (spec.support) assert.ok(hasSupportTarget(level, building, spec, undefined), label)
+        if (spec.support) assert.ok(hasSupportTarget(level, building, spec), label)
         if (spec.plot) assert.ok(level.terrain.plots.length, label)
         if (site.difficulty <= 5) {
           const material = materialFor(siteMaterial(level, i))
-          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], material, {}) > 0, label)
+          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], material) > 0, label)
         }
       }
 
@@ -1414,7 +1428,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
         }
         assert.equal(obstruction(level, x, y, creature.body.radius), undefined, label)
         if (reserveFor !== undefined) {
-          const door = recruitDoor(level.race, towers[reserveFor], size)
+          const door = producerDoor(level, reserveFor, size)
           for (const g of guards) {
             if (g.reserveFor !== undefined) continue
             const gap = size + g.creature.body.radius
@@ -1428,7 +1442,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
           assert.ok(!fort || !initialFortOverlap(fort, moat, door, size), label)
         }
         if (site.difficulty <= 5) {
-          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], bodyClass(creature.body), {}) > 0, label)
+          for (const { powers } of starters) assert.ok(resolveDamage(powers[0], bodyClass(creature.body)) > 0, label)
         }
       }
     }
@@ -1486,9 +1500,11 @@ test('occupied parcels have clear attack space and remain individual objectives 
         for (let d = size + 5; d <= length; d += 4) {
           assert.equal(obstruction(restored, lot.x + d * dx / length, lot.y + d * dy / length, 4.5), undefined)
         }
-        if (!building.garrison) {
-          assert.ok(building.maxHp <= 120)
-          assert.ok(!restored.guards.some(g => g.reserveFor === i - restored.buildings.length))
+        const spec = siteSpec(restored, i)
+        if (spec.civilian || ['hut', 'manor', 'abbey', 'mill', 'house'].includes(spec.art)) {
+          assert.equal(building.garrison, undefined)
+          assert.equal(spec.recruit, undefined)
+          assert.equal(spec.tactic, undefined)
           assert.equal(isVictory({ guards: [], hp: frame.hp.map((hp, k) => k === i ? hp : 0) }), false)
         }
       }
@@ -1520,7 +1536,11 @@ test('a restored pre-street fort owns its original terrain in adjacent arenas, a
   const site = world.sites.find(s => s.id === 161824)
   const neighbor = world.sites.find(s => s.id === 157308)
   const campaign = { seed: world.seed, layout: 3, battle: site }
-  const checkpoint = recordBattleArena(campaign, generateLevel(site.seed, 10, site))
+  const arena = generateLevel(site.seed, 10, site)
+  // The saved crop owns both an interior tree and one touching its western edge.
+  arena.terrain.cells[cellAt(arena, -402, -450)] = ground.needle
+  arena.terrain.cells[cellAt(arena, -546, -390)] = ground.needle
+  const checkpoint = recordBattleArena(campaign, arena)
   assert.equal(checkpoint.version, 2)
   const recorded = { id: site.id, ...restoreBattleArena(checkpoint) }
   const dx = site.x - neighbor.x, dy = site.y - neighbor.y
@@ -1557,7 +1577,7 @@ test('a legacy village overlapping a city leaves its new buildings, guard posts 
     const size = g.creature.body.radius
     assert.equal(obstruction(level, g.x, g.y, size), undefined)
     if (g.reserveFor === undefined) continue
-    const door = recruitDoor(level.race, level.towers[g.reserveFor], size)
+    const door = producerDoor(level, g.reserveFor, size)
     assert.equal(obstruction(level, door.x, door.y, size), undefined)
   }
 })
@@ -1800,18 +1820,18 @@ test('mixed garrisons hold both gate flanks and patrol the same streets through 
     const { guards, cityWall, fort, buildings, towers } = level
     const walls = citySections(cityWall)
     const standing = guards.filter(g => g.reserveFor === undefined)
-    const sentries = standing.filter(g => g.creature.id === unit.infantry && !g.patrol)
+    const sentries = standing.filter(g => g.creature.id === unitCatalogs[race].opening.frontline && !g.patrol)
     for (const index of cityWall.gates.slice(0, 2)) {
       const gate = walls[index]
       const entry = level.terrain.streets.find(s => distance(s.b, gate) < .01)
       const sides = sentries.filter(g => distance(gate, g) < 80).map(g =>
         Math.sign((g.x - gate.x) * (entry.a.y - gate.y) - (g.y - gate.y) * (entry.a.x - gate.x)))
-      assert.deepEqual(new Set(sides), new Set([-1, 1]))
+      assert.ok(sides.includes(-1) && sides.includes(1))
     }
-    assert.ok(standing.some(g => g.creature.id === unit.greatswordElite && distance(g, fort.gate) < 80))
+    assert.ok(standing.some(g => g.creature.id === unitCatalogs[race].guards[2] && distance(g, fort.gate) < 80))
     assert.ok(standing.some(g => g.creature.appearance.kind === 'archer' && !g.patrol
       && walls.some(w => w.post && distance(w, g) < 80)))
-    assert.ok(standing.some(g => g.creature.id === unit.greatswordVeteran
+    assert.ok(standing.some(g => g.creature.id === unitCatalogs[race].guards[1]
       && towers.some((t, i) => level.reserveTicks[i] && distance(g, t) < g.creature.behavior.aggro)))
     const patrols = guards.flatMap((g, i) => g.patrol ? [i] : [])
     assert.ok(patrols.length)
@@ -1859,7 +1879,7 @@ test('an alarm outside the city mobilizes a recruit who walks from exit to post'
   const recruit = guards.findIndex(({ reserveFor }) => reserveFor !== undefined)
   assert.ok(recruit >= 0, 'The district must have a recruit')
   const home = guards[recruit]
-  const exit = recruitDoor(level.race, towers[home.reserveFor], home.creature.body.radius)
+  const exit = producerDoor(level, home.reserveFor, home.creature.body.radius)
   assert.equal(frame.training[recruit], 0)
   const sites = [...buildings, ...towers]
   const approach = level.terrain.trail.find(p => cityClearance(cityWall, p.x, p.y) < -25
@@ -1897,7 +1917,7 @@ function checkRecruitWaves(level, point, waves) {
       if (frame.tick !== tick) frame = battle.snapshot(frame.data.buffer)
       const home = level.guards[index]
       const { name, body } = home.creature
-      const door = recruitDoor(level.race, level.towers[home.reserveFor], body.radius)
+      const door = producerDoor(level, home.reserveFor, body.radius)
       const group = frame.guards.filter((g, i) => g.hp && (i === index || g.template === index))
       const label = `${name} at tower ${home.reserveFor}, wave ${wave}`
       assert.equal(group.length, wave, label)
@@ -1911,27 +1931,25 @@ function checkRecruitWaves(level, point, waves) {
   }
 }
 
-test('medics and large recruits clear every producer exit through the third wave', () => {
-  const candidate = materializeWorld(planWorld(0, 3))
-  const level = worldDistrict(candidate, candidate.sites.find(s => s.id === 360316))
+test('a Hell Portal deploys Imps inside its keep through the third wave', () => {
+  const level = worldDistrict(world, world.sites.find(s => s.id === 283484))
   const sites = [...level.buildings, ...level.towers]
   const point = level.terrain.trail.find(p => cityClearance(level.cityWall, p.x, p.y) < -25
     && sites.some(t => Math.hypot(p.x - t.x, p.y - t.y) < 90))
-  for (const slot of [unit.medic, unit.legendary]) {
-    assert.ok(level.guards.some(g => g.reserveFor !== undefined && g.creature.id === slot))
-  }
+  const portal = level.towers.length + level.fort.keep
+  const post = level.guards.find(g => g.reserveFor === portal)
+  assert.equal(post.creature.id, unit.worker)
+  assert.equal(post.creature.race, 'demons')
   checkRecruitWaves(level, point, 3)
 })
 
-test('Bridge Bells clear short and standard posts through the live cap', () => {
+test('Gorge Maws clear the Maw Pen exit through the live cap', () => {
   const tower = { kind: 'menagerie', x: 0, y: 0, maxHp: 2160 }
-  const creature = settlementUnit('humans', unit.legendary)
-  const door = recruitDoor('humans', tower, creature.body.radius)
-  for (const distance of [18, 30]) {
-    const guards = [{ x: door.x, y: door.y + distance, creature, reserveFor: 0 }]
-    const level = { ...generateLevel(417, 1), number: 40, terrain: undefined, buildings: [], towers: [tower], guards }
-    checkRecruitWaves(level, { x: -90, y: 0 }, 6)
-  }
+  const creature = settlementUnit('demons', unit.medic)
+  const door = recruitDoor('demons', tower, creature.body.radius)
+  const guards = [{ x: door.x, y: door.y + 2 * creature.body.radius + 1, creature, reserveFor: 0 }]
+  const level = { ...generateLevel(417, 1), race: 'demons', number: 40, terrain: undefined, buildings: [], towers: [tower], guards }
+  checkRecruitWaves(level, { x: -90, y: 0 }, 6)
 })
 
 test('the last moated keep is within attack reach from the bridge approach', () => {
@@ -1974,7 +1992,7 @@ test('the last moated keep is within attack reach from the bridge approach', () 
     }
   }
   assert.equal(frame.keepGate.hp, 0)
-  assert.ok(inReach(), 'An engineer must reach the keep from outside the moat')
+  assert.ok(inReach(), 'A Battering Ram must reach the keep from outside the moat')
   assert.ok(frame.wallHp.every(hp => hp === fort.maxHp), 'The bridge leads through the gate, away from adjacent walls')
 })
 

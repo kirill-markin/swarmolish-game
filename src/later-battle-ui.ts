@@ -3,15 +3,18 @@ import type { DefensePreview } from './input/brush.ts'
 import { biomeFor } from './content/biomes.ts'
 import { grounds } from './content/ground.ts'
 import { protectedBrush } from './simulation/enclosures.ts'
+import { distanceToSegmentSquared } from './terrain.ts'
 import { overlapsWater } from './fort.ts'
-import { defenderUnit } from './content/creatures.ts'
 import { deployed } from './battle-counts.ts'
 import { siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point } from './world.ts'
 
-export { spellDetails, spellStatus } from './input/spells.ts'
+export { settlementMoat }
+export { spellDetails, spellStatus, isLegendary } from './input/spells.ts'
+export { aimSpell } from './input/spell-aim.ts'
 export { createDefenses } from './rendering/defenses.ts'
 export { drawLabels } from './rendering/combat-labels.ts'
 export { projectSites, standingFrame, collapseFrame, drawSiteEffects } from './rendering/site-art.ts'
+export { drawMagic } from './rendering/magic.ts'
 export { drawHealth, drawSupport } from './rendering/support.ts'
 
 function trainingBucket(frame: GameSnapshot | undefined, reserve: number): number | undefined {
@@ -32,23 +35,27 @@ export function hoverChanged(current: GameSnapshot, previous: GameSnapshot | und
     current = next
     previous = prior
   }
-  return current.wallRevision !== previous?.wallRevision
+  return current.wallRevision !== previous?.wallRevision || current.magic?.length !== previous?.magic?.length
     || (reserve !== undefined && (trainingBucket(current, reserve) !== trainingBucket(previous, reserve)
       || deployed(current, reserve) !== deployed(previous, reserve)))
 }
 
 export function previewDefenses(level: Level, current: GameSnapshot | undefined, x: number, y: number, size: number) {
   const touches = (point: Point, targetRadius: number) => (point.x - x) ** 2 + (point.y - y) ** 2 < (targetRadius + size) ** 2
+  if (current?.magic?.some(zone => zone.kind === 'iceWall' && zone.end &&
+    distanceToSegmentSquared({ x, y }, zone, zone.end) < (zone.radius + size) ** 2)) return { action: 'Ice Wall · Draw nearby' }
+  const portal = current?.magic?.some(zone => zone.kind === 'portal' && (zone.x - x) ** 2 + (zone.y - y) ** 2 <= zone.radius ** 2)
   const siteIndex = [...level.buildings, ...level.towers].findIndex((p, i) => current?.hp[i] !== 0 && touches(p, siteFootprint(p, siteSpec(level, i)).radius))
   if (siteIndex >= 0) {
     const building = siteSpec(level, siteIndex).name
-    const protectedSite = protectedBrush(level, current, x, y, size)
-    const reserve = siteIndex < level.buildings.length ? -1 : level.guards.findIndex(home => home.reserveFor === siteIndex - level.buildings.length)
+    const protectedSite = !portal && protectedBrush(level, current, x, y, size)
+    const post = siteIndex < level.buildings.length ? level.towers.length + siteIndex : siteIndex - level.buildings.length
+    const reserve = level.guards.findIndex(home => home.reserveFor === post)
     if (reserve < 0) {
       const action = building + (protectedSite ? ' · Draw outside' : ' · Draw nearby')
       return { action, site: siteIndex }
     }
-    const name = defenderUnit(level.guards[reserve].creature, level.race).name
+    const name = level.guards[reserve].creature.name
     const bucket = trainingBucket(current, reserve)
     const count = deployed(current, reserve)
     const state = bucket === undefined ? 'idle' : bucket === -1 ? 'exit blocked'
@@ -57,7 +64,7 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
   }
   if (current) {
     const index = current.guards.findIndex((guard, i) => guard.hp && !guard.airborne && touches(guard, level.guards[guard.template ?? i].creature.body.radius))
-    if (index >= 0) return defenderUnit(level.guards[current.guards[index].template ?? index].creature, level.race).name + ' · Draw nearby'
+    if (index >= 0) return level.guards[current.guards[index].template ?? index].creature.name + ' · Draw nearby'
   }
   const { fort } = level
   if (fort) {
@@ -66,6 +73,8 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
       return grounds[biomeFor(level.biome).landscape.liquid].brushHint ?? 'Draw on open ground'
     }
   }
-  if (fort || level.cityWall) return { action: protectedBrush(level, current, x, y, size) ? 'Draw outside' : '' }
+  if (fort || level.cityWall) {
+    return { action: !portal && protectedBrush(level, current, x, y, size) ? 'Draw outside' : '' }
+  }
   return ''
 }

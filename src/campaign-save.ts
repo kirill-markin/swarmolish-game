@@ -1,32 +1,28 @@
 import type { Header, LiveBattle } from './live-save.ts'
 import {
-  campaignCodec, InvalidCampaignSave, UnsupportedCampaignSave, object,
+  campaignCodec, InvalidCampaignSave, UnsupportedCampaignSave,
   type BattleArena, type CampaignProgress, type CampaignRecord, type DecodedCampaign,
 } from './campaign-codec.ts'
 import { defaultPlayerColor } from './content/player-color.ts'
 import { defaultMode, gameModes, type GameMode } from './game-mode.ts'
-import { latestLayout, worldLayout } from './generation/campaign-base.ts'
-import { clearLegacyLesson, legacyLineDrawn } from './lesson.ts'
-import { openingMilestones, siegeUnlockCaptures } from './progression.ts'
-import type { UnavailableBattleArena } from './restore-battle-checkpoint.ts'
+import { latestLayout } from './generation/campaign-base.ts'
+import { openingMilestones } from './progression.ts'
 import type { Level } from './world.ts'
 
 export { InvalidCampaignSave, UnsupportedCampaignSave, type CampaignProgress } from './campaign-codec.ts'
 
 const storeName = 'campaign'
 const slot = 'current'
-type LegacyNormalizer = (value: unknown) => unknown
-type CampaignLoad = { needs: 'legacy' | 'arena' | 'live' } | {
+type CampaignLoad = { needs: 'arena' | 'live' } | {
   initial: CampaignRecord | InvalidCampaignSave
   malformed?: unknown
   arena?: Level
-  arenaUnavailable?: UnavailableBattleArena
   live?: LiveBattle
-  source: 'saved' | 'legacy-lesson' | 'new'
+  source: 'saved' | 'new'
 }
 
 // Tells the script in index.html what to paint before IndexedDB can be read. Never restore progress from it.
-export const nextScreenKey = 'swarmolish.next-screen'
+export const nextScreenKey = 'swarmolish.next-screen.6'
 
 function predictScreen({ battle, lineDrawn, race, owned }: CampaignProgress): void {
   if (!race) return forgetScreen()
@@ -70,22 +66,11 @@ function newRun(progress: CampaignProgress): CampaignRecord {
 }
 
 function resetRun(seed: number, mode: GameMode): CampaignRecord {
-  const update = newRun(freshCampaign(seed, false, mode))
-  // Abort before replacing the save if the legacy lesson could outlive the reset.
-  clearLegacyLesson()
-  return update
+  return newRun(freshCampaign(seed, false, mode))
 }
 
-function isLegacySave(value: unknown): boolean {
-  return object(value) && (value.version === 1 || value.version === 2 || value.version === 3)
-}
-
-function readSave(value: unknown, normalizeLegacy: LegacyNormalizer | undefined): DecodedCampaign | InvalidCampaignSave {
+function readSave(value: unknown): DecodedCampaign | InvalidCampaignSave {
   try {
-    if (normalizeLegacy && isLegacySave(value)) {
-      campaignCodec.assertCompatible(value)
-      return { campaign: campaignCodec.decode(normalizeLegacy(value)).campaign, rewrite: true }
-    }
     return campaignCodec.decode(value)
   } catch (error) {
     if (error instanceof InvalidCampaignSave) return error
@@ -143,10 +128,12 @@ function nextRevision(revision: number): number {
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     // Older clients must not open the database and reset a save format they cannot read.
-    const request = indexedDB.open('swarmolish', 5)
+    const request = indexedDB.open('swarmolish', 6)
     let blocked = false
     request.onupgradeneeded = event => {
-      if (event.oldVersion === 0) request.result.createObjectStore(storeName)
+      // Reset the pre-redesign campaign and its districts together, once per browser profile.
+      if (event.oldVersion > 0 && event.oldVersion < 6) request.result.deleteObjectStore(storeName)
+      if (event.oldVersion < 6) request.result.createObjectStore(storeName)
     }
     request.onblocked = () => {
       blocked = true
@@ -190,7 +177,6 @@ function transaction<T>(db: IDBDatabase, key: 'load' | 'current' | 'stamp',
 export async function openCampaign(seed: number, selectedMode?: GameMode) {
   const mode = selectedMode ?? defaultMode
   const db = await openDatabase()
-  let normalizeLegacy: LegacyNormalizer | undefined
   let arenas: typeof import('./restore-battle-checkpoint.ts') | undefined
   let liveCodec: typeof import('./live-save.ts') | undefined
   // The shared stamp protects both writers without reading the full arena on each autosave.
@@ -200,25 +186,21 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
       stamp = currentStamp
       if (record) {
         const value: unknown = record.value
-        const legacy = isLegacySave(value)
-        if (!normalizeLegacy && legacy) return { needs: 'legacy' }
         function malformed(error: InvalidCampaignSave): CampaignLoad {
           if (!sameCampaignSnapshot(value, value)) throw error
           return { initial: error, malformed: value, source: 'saved' }
         }
-        const decoded = readSave(value, normalizeLegacy)
+        const decoded = readSave(value)
         if (decoded instanceof InvalidCampaignSave) return malformed(decoded)
         const initial = decoded.campaign
         let arena: Level | undefined
-        let arenaUnavailable: UnavailableBattleArena | undefined
         if (initial.battleArena) {
           if (!arenas) return { needs: 'arena' }
           try {
             arena = arenas.restoreBattleArena(initial.battleArena)
           } catch (error) {
             if (error instanceof InvalidCampaignSave) return malformed(error)
-            if (!(error instanceof arenas.UnavailableBattleArena)) throw error
-            arenaUnavailable = error
+            throw error
           }
         }
         let live: LiveBattle | undefined
@@ -237,40 +219,27 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
           stamp = newId()
           store.put(stamp, 'stamp')
         }
-        return { initial, arena, arenaUnavailable, live, source: 'saved' }
+        return { initial, arena, live, source: 'saved' }
       }
-      const lineDrawn = gameModes[mode].onboarding && legacyLineDrawn()
-      const first = newRun(freshCampaign(seed, lineDrawn, mode))
+      const first = resetRun(seed, mode)
       store.add(campaignCodec.encode(first), slot)
-      return { initial: first, source: lineDrawn ? 'legacy-lesson' : 'new' }
+      return { initial: first, source: 'new' }
     })
   }
   async function loadProgress() {
     let loaded = await load()
-    // Load code outside IndexedDB and reread the current record before any migration.
+    // Await imports outside the transaction, then reread the latest record.
     while ('needs' in loaded) {
-      if (loaded.needs === 'legacy') normalizeLegacy = (await import('./legacy-campaign-save.ts')).normalizeLegacyCampaign
-      else if (loaded.needs === 'live') liveCodec = await import('./live-save.ts')
+      if (loaded.needs === 'live') liveCodec = await import('./live-save.ts')
       else arenas = await import('./restore-battle-checkpoint.ts')
       loaded = await load()
     }
-    const { initial, arena } = loaded
-    const siegeLoan = arena && !(initial instanceof InvalidCampaignSave)
-      && initial.owned.length > 0 && initial.owned.length < siegeUnlockCaptures
-      ? (await import('./battle-readiness.ts')).restoredSiegeRecruit(arena, initial) : undefined
-    return { ...loaded, siegeLoan }
+    return loaded
   }
-  const { initial, arena, arenaUnavailable, siegeLoan, malformed, source, live } = await loadProgress().catch(error => {
+  const { initial, arena, malformed, source, live } = await loadProgress().catch(error => {
     db.close()
     throw error
   })
-  if (source === 'legacy-lesson') {
-    try {
-      clearLegacyLesson()
-    } catch (error) {
-      console.warn('Cannot clear legacy lesson progress.', { error })
-    }
-  }
 
   if (initial instanceof InvalidCampaignSave) {
     forgetScreen()
@@ -293,6 +262,7 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
   let pending = Promise.resolve()
   let recordedLevel = arena
   let recordedArena = progress.battleArena
+  let sites = live?.simulation.sites ?? []
 
   // Finish earlier writes in this tab before checking the revision shared by all tabs.
   function enqueue(action: () => Promise<void>): Promise<void> {
@@ -301,31 +271,34 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
     return operation
   }
 
-  async function write(next: (current: CampaignRecord) => CampaignRecord) {
+  async function write(next: (current: CampaignRecord) => CampaignRecord, snapshot?: LiveBattle) {
+    if (snapshot) liveCodec ??= await import('./live-save.ts')
     const nextStamp = newId()
     const updated = await transaction(db, slot, (store, record, currentStamp) => {
       if (stamp !== currentStamp) changedCampaign()
-      const current = record && readSave(record.value, normalizeLegacy)
+      const current = record && readSave(record.value)
       if (!current || current instanceof InvalidCampaignSave || current.rewrite
         || current.campaign.runId !== runId || current.campaign.revision !== revision) changedCampaign()
       const update = next(current.campaign)
       if (update.runId !== runId || update.wizardHp === 0) store.clear()
+      else if (snapshot) liveCodec!.writeBattles(store, sites, snapshot, runId, update.revision)
       store.put(nextStamp, 'stamp')
       store.put(campaignCodec.encode(update), slot)
       return update
     })
+    if (snapshot) sites = snapshot.simulation.sites
     if (updated.runId === runId) stamp = nextStamp
     defeated = updated.wizardHp === 0
     revision = updated.revision
   }
 
   type Progress = Omit<CampaignProgress, 'battleArena'>
-  async function save(progress: Progress, level: Level | 'retain' | undefined) {
+  async function save(progress: Progress, level: Level | undefined, snapshot?: LiveBattle) {
     let candidate: BattleArena | undefined
-    if (level && level !== 'retain') {
+    if (level) {
       const cached = level === recordedLevel ? recordedArena : undefined
       candidate = cached ? { ...cached, ...progress.battle, layout: progress.layout } : (await import('./battle-checkpoint.ts')).recordBattleArena(progress, level)
-      // Only the capital can restore an opening without a stronghold.
+      // Keep the compact opening independent of the city validation bundle.
       if (candidate.version >= 3 && (!cached || candidate.col !== cached.col || candidate.row !== cached.row)) {
         arenas ??= await import('./restore-battle-checkpoint.ts')
         arenas.restoreBattleArena(candidate)
@@ -333,34 +306,26 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
     }
     await write(current => {
       if (current.wizardHp === 0) throw new InvalidCampaignSave('Start a new campaign after losing your wizard.')
-      if (progress.mode !== current.mode || progress.seed !== current.seed
-        || (progress.layout !== current.layout && progress.layout !== worldLayout(current.layout))) {
+      if (progress.mode !== current.mode || progress.seed !== current.seed || progress.layout !== current.layout) {
         throw new InvalidCampaignSave('Cannot transfer progress to another game mode, campaign seed or map layout.')
       }
       if (progress.openingMilestone < current.openingMilestone) {
         throw new InvalidCampaignSave('Cannot undo an earned opening milestone.')
       }
       const identity = { runId, revision: nextRevision(current.revision) }
-      if (level === 'retain') {
-        if (!arenaUnavailable || !current.battleArena || progress.battle) {
-          throw new InvalidCampaignSave('There is no unavailable battlefield to retain.')
-        }
-        return { ...progress, ...identity, layout: current.layout, owned: current.owned, lastVictory: current.lastVictory, battle: current.battle, battleArena: current.battleArena }
-      }
       const battle = progress.battle
       if (Boolean(level) !== Boolean(battle && progress.race)) {
         throw new InvalidCampaignSave('A saved battle needs a resolved battlefield and a player faction.')
       }
       return { ...progress, ...identity, ...(candidate && { battleArena: candidate }) }
-    })
-    if (level && level !== 'retain') {
+    }, snapshot)
+    if (level) {
       recordedLevel = level
       recordedArena = candidate
     }
     predictScreen(progress)
   }
 
-  let sites = live?.simulation.sites ?? []
   async function saveBattle(state: LiveBattle) {
     if (defeated) throw new InvalidCampaignSave('Start a new campaign after losing your wizard.')
     const codec = liveCodec ??= await import('./live-save.ts')
@@ -374,15 +339,13 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
     stamp = nextStamp
   }
 
-  predictScreen(arenaUnavailable ? { ...progress, battle: null } : progress)
+  predictScreen(progress)
   return {
     status: 'ready' as const, runId, firstVisit: source === 'new',
     progress, live,
     saveBattle: (state: LiveBattle) => enqueue(() => saveBattle(state)),
     arena,
-    arenaUnavailable,
-    siegeLoan,
-    save: (progress: Progress, level: Level | 'retain' | undefined) => enqueue(() => save(progress, level)),
+    save: (progress: Progress, level: Level | undefined, snapshot?: LiveBattle) => enqueue(() => save(progress, level, snapshot)),
     reset: (seed: number) => enqueue(() => write(current => resetRun(seed, current.mode)).then(forgetScreen)),
   }
 }

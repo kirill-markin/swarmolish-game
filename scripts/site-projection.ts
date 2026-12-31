@@ -9,13 +9,19 @@ import { projection } from '../src/world-core.ts'
 type Kind = 'keep' | SiteRecipe | Prop['kind']
 type Surface = (x: number, y: number) => number
 
-// Measurements of the original drawings in logical atlas pixels, shared by the three materials.
+// Measurements of the original drawings in logical atlas pixels, shared by both materials.
 // The two rises are positive magnitudes per pixel across each face. Drop registers the drawing
 // to its ground point or attachment. Use aligned for originals drawn directly on the world grid.
 const aligned = () => 0
 
 function faces(corner: number, left: number, right: number, drop: number): Surface {
   return x => drop + Math.abs(x - corner) * ((x < corner ? left : right) - projection)
+}
+
+// Keep the portal ring, eye, horns and nest upright above their sloping masonry.
+function foundation(corner: number, left: number, right: number, drop: number, base: number): Surface {
+  const shift = faces(corner, left, right, drop)
+  return (x, y) => shift(x, y) * Math.max(0, Math.min(1, (y - base + 40) / 40))
 }
 
 // A gable's apex and the corner directly below its eaves bound the sloping roof plane.
@@ -46,7 +52,7 @@ function drum(center: number, rim: number, radius: number, depth: number): Surfa
 const millRoof = drum(72, 53, 30, 17)
 const hubOffset = millRoof(72 + sailTiles.dx, 115 + sailTiles.dy)
 
-const surfaces: Record<Race, Record<Kind, Surface>> = {
+const surfaces: Record<Race, Record<Kind, Surface | null>> = {
   humans: {
     keep: aligned,
     hut: faces(77, .5, .57, 0),
@@ -58,11 +64,10 @@ const surfaces: Record<Race, Record<Kind, Surface>> = {
     barracks: gable(66, .41, .42, 3, 106, 43, 76),
     hospital: gable(78, .41, .53, 2, 101, 51, 70),
     workshop: aligned,
-    arsenal: aligned,
     stables: aligned,
-    aviary: aligned,
-    menagerie: aligned,
-    bombard: drum(75, 79, 27, 16),
+    aviary: null,
+    menagerie: null,
+    bombard: drum(71, 76, 24, 10),
     market: aligned,
     inn: aligned,
     bakery: aligned,
@@ -75,20 +80,19 @@ const surfaces: Record<Race, Record<Kind, Surface>> = {
     fence: aligned, cart: faces(16, .51, .6, 0), yard: aligned,
   },
   demons: {
-    keep: faces(85, .47, .48, 1),
+    keep: foundation(82, .33, .42, 3, 104),
     hut: aligned,
     manor: gable(60, .41, .46, 2, 89, 42, 64),
     abbey: aligned,
     house: gable(74, .54, .53, -1, 105, 54, 85),
     mill: drum(77, 70, 30, 18),
-    watchtower: drum(70, 56, 22, 9),
+    watchtower: foundation(77, .31, .46, 1, 84),
     barracks: faces(85, .4, .45, 2),
-    hospital: drum(72, 95, 34, 16),
-    workshop: aligned,
-    arsenal: aligned,
-    stables: aligned,
-    aviary: aligned,
-    menagerie: aligned,
+    hospital: null,
+    workshop: foundation(82, .23, .42, 2, 98),
+    stables: foundation(91, .25, .48, 3, 101),
+    aviary: foundation(74, .28, .4, 2, 95),
+    menagerie: foundation(96, .24, .45, 4, 94),
     bombard: drum(75, 82, 28, 16),
     market: faces(43, .37, .49, 2),
     inn: aligned,
@@ -105,6 +109,7 @@ const surfaces: Record<Race, Record<Kind, Surface>> = {
 
 export function projectArchitecture(tile: OffscreenCanvas, race: Race, kind: Kind): OffscreenCanvas {
   const shift = surfaces[race][kind]
+  if (!shift) throw new RangeError(`Unknown ${race} building art: ${kind}`)
   if (shift === aligned) return tile
   const { width, height } = tile
   const { ctx, canvas } = pixels(width, height)

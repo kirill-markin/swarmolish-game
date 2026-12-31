@@ -3,13 +3,13 @@ import test from 'node:test'
 import { campaignCodec, InvalidCampaignSave } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { armySlot, unit, unitFor } from '../src/content/units.ts'
-import { campaignPlans, prepareUpgrades, routes } from '../src/upgrade-draft.ts'
+import { campaignPlans, prepareUpgrades, routes, upgradeTrees } from '../src/upgrade-draft.ts'
 import { switchDebugFaction } from '../src/debug-faction.ts'
 import { restoreSlots, saveBindings } from '../src/input/hotbar-layout.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { worldDistrict } from '../src/generation/world-settlements.ts'
-import { armyFor, openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
+import { armyFor, openingMilestones, plans, siegeRecruit, trainUnit, victoryPoints } from '../src/progression.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction } from '../src/terrain.ts'
 
@@ -19,7 +19,7 @@ const coordinates = ({ col, row }) => ({ col, row })
 test('either faction can spend its capital reward on the first recruits and open the expedition', () => {
   const { capital, seed } = world
   const owned = new Map()
-  const { frontier } = campaignSites(world, { layout: world.drainage.layout, owned: [], battle: capital })
+  const { frontier } = campaignSites(world)
   assert.deepEqual([...frontier(owned)], [capital])
   const points = victoryPoints(capital, owned)
   assert.equal(points, 2)
@@ -36,19 +36,19 @@ test('either faction can spend its capital reward on the first recruits and open
     const worker = { kind: 'unit', troop: armySlot(plan.race, other, starter) }
     const archer = { kind: 'unit', troop: armySlot(plan.race, other, ranged) }
     assert.deepEqual(armyFor(plan, []).roster, [starter])
-    assert.deepEqual(prepareArmy(plan, [], points, [archer]).selected, [])
-    const mixed = prepareArmy(plan, [], 1, [worker])
+    assert.deepEqual(prepareUpgrades(plan, [], points, [archer]).selected, [])
+    const mixed = prepareUpgrades(plan, [], 1, [worker])
     assert.deepEqual(armyFor(plan, mixed.draft).roster, [starter, worker.troop])
     assert.equal(mixed.remaining, 0)
-    assert.deepEqual(prepareArmy(plan, mixed.draft, 1, [worker, archer]).selected, [archer])
-    const before = prepareArmy(plan, [], points, [bow])
+    assert.deepEqual(prepareUpgrades(plan, mixed.draft, 1, [worker, archer]).selected, [archer])
+    const before = prepareUpgrades(plan, [], points, [bow])
     assert.deepEqual(armyFor(plan, before.draft).roster, [starter, ranged])
     assert.equal(before.remaining, points - 1)
 
-    const first = prepareArmy(plan, [], points, [melee])
+    const first = prepareUpgrades(plan, [], points, [melee])
     assert.equal(first.remaining, 1)
     assert.equal(first.openingMilestone, openingMilestones.factionLocked)
-    const recruited = prepareArmy(plan, first.draft, first.remaining, [bow], first.openingMilestone)
+    const recruited = prepareUpgrades(plan, first.draft, first.remaining, [bow], first.openingMilestone)
     assert.equal(recruited.remaining, 0)
     assert.equal(recruited.openingMilestone, openingMilestones.expeditionAvailable)
     const saved = {
@@ -59,7 +59,7 @@ test('either faction can spend its capital reward on the first recruits and open
     const { campaign } = campaignCodec.decode(campaignCodec.encode(saved))
     assert.deepEqual(campaign, saved)
     const army = armyFor(plan, campaign.rewards)
-    assert.deepEqual(army.roster, [starter, frontline, ranged])
+    assert.deepEqual(army.roster, plan.catalog.order.slice(0, 3).map(unit => unit.slot))
 
     for (const recruit of [frontline, ranged]) {
       const battle = createHorde({ ...level, ...army }, 1)
@@ -79,7 +79,7 @@ test('either faction can spend its capital reward on the first recruits and open
   }
 })
 
-test('the fifth capture awards the faction engineer once, including when reopening older progress', () => {
+test('the fifth capture awards the siege specialist once, even across a reload', () => {
   const { seed, sites } = world
   const owned = sites.slice(0, 5).map(coordinates)
   const captured = new Map(sites.slice(0, 4).map(site => [site.id, site]))
@@ -103,14 +103,14 @@ test('the fifth capture awards the faction engineer once, including when reopeni
     assert.equal(siegeRecruit(plan.catalog, owned.length, [reward]), undefined)
 
     const after = { ...before, owned, lastVictory: owned.at(-1), battle: null }
-    const legacy = { ...campaignCodec.encode(before), owned, lastVictory: owned.at(-1), battle: coordinates(sites[5]) }
+    const interrupted = { ...campaignCodec.encode(before), owned, lastVictory: owned.at(-1), battle: coordinates(sites[5]) }
     const duplicate = [...before.owned, { ...before.lastVictory }]
-    assert.throws(() => campaignCodec.decode({ ...legacy, owned: duplicate, lastVictory: before.lastVictory }), InvalidCampaignSave)
-    const { campaign: migrated, rewrite } = campaignCodec.decode(legacy)
+    assert.throws(() => campaignCodec.decode({ ...interrupted, owned: duplicate, lastVictory: before.lastVictory }), InvalidCampaignSave)
+    const { campaign: migrated, rewrite } = campaignCodec.decode(interrupted)
     assert.ok(rewrite)
     assert.equal(migrated.points, 0)
     assert.deepEqual(migrated.rewards, [engineer])
-    assert.deepEqual(migrated.battle, legacy.battle)
+    assert.deepEqual(migrated.battle, interrupted.battle)
     assert.equal(migrated.openingMilestone, openingMilestones.factionChoice)
 
     const accepted = { ...after, points, rewards: [reward] }
@@ -134,9 +134,11 @@ test('the first checkpoint and first capture can both be away from the capital w
 
 test('debug faction switches round-trip learned spells, ranks, recruits and shortcuts through a save', () => {
   const recruits = [unit.infantry, unit.archer, unit.engineer].map(troop => ({ kind: 'unit', troop }))
-  const rewards = [...recruits, { kind: 'spell', id: 'fury' }, { kind: 'spell', id: 'haste' },
-    { kind: 'training', id: 'march' }, { kind: 'training', id: 'march' }]
-  const slots = ['eraser', unit.worker, unit.archer, unit.infantry, 'recallAll', 'haste', 'fury']
+  const rewards = [...recruits, { kind: 'spell', id: 'fireball' }, { kind: 'spell', id: 'healing' },
+    { kind: 'training', id: 'fireball.damage.1' }, { kind: 'training', id: 'fireball.damage.2' },
+    { kind: 'training', id: 'demons.archer.limit.1' }, { kind: 'training', id: 'demons.archer.firingRate.1' },
+    { kind: 'training', id: 'demons.archer.poison.1' }]
+  const slots = ['eraser', unit.worker, unit.archer, unit.infantry, 'recallAll', 'healing', 'fireball']
   const hotbar = saveBindings(armyFor(plans.demons, rewards), slots)
   const humans = switchDebugFaction('demons', rewards, hotbar)
   const record = {
@@ -146,26 +148,60 @@ test('debug faction switches round-trip learned spells, ranks, recruits and shor
   const { campaign } = campaignCodec.decode(campaignCodec.encode(record))
   assert.equal(campaign.race, 'humans')
   const army = armyFor(plans.humans, campaign.rewards)
-  assert.deepEqual(restoreSlots(army, campaign.hotbar).slice(4, 7), ['recallAll', 'haste', 'fury'])
+  assert.equal(army.unitRanks[unit.archer], 2)
+  assert.equal(army.upgrades['humans.archer.firingRate'], 1)
+  assert.equal(army.upgrades['demons.archer.poison'], 1)
+  assert.deepEqual(restoreSlots(army, campaign.hotbar).slice(4, 7), ['recallAll', 'healing', 'fireball'])
   assert.deepEqual(switchDebugFaction(campaign.race, campaign.rewards, campaign.hotbar), { race: 'demons', rewards, hotbar })
 })
 
-test('either parent unlocks a shared recruit and removing the last path cancels dependent choices', () => {
-  const [melee, veteran, medic, squire, champion, elite] = [
-    unit.infantry, unit.infantryVeteran, unit.medic, unit.greatsword, unit.greatswordVeteran, unit.greatswordElite,
-  ].map(troop => ({ kind: 'unit', troop }))
+test('unit limits, combat training and spells have independently priced one-time steps', () => {
+  const plan = campaignPlans.demons
+  const archer = armySlot('demons', 'humans', unit.archer)
+  const recruit = troop => ({ kind: 'unit', troop })
+  const train = id => ({ kind: 'training', id })
+  const opening = [recruit(armySlot('demons', 'humans', unit.worker)), recruit(archer), recruit(unit.archer)]
+  const draft = (points, choices) => prepareUpgrades(plan, opening, points, choices, openingMilestones.expeditionAvailable)
+  const caps = [1, 2, 3, 4].map(n => train('humans.archer.limit.' + n))
+  assert.deepEqual(draft(11, caps.slice(1)).selected, [])
+  assert.deepEqual(draft(10, caps).selected, caps.slice(0, 3))
+  const all = draft(11, [...caps, ...caps])
+  assert.equal(all.remaining, 0)
+  assert.deepEqual(all.selected, caps)
+  const army = armyFor(plan, all.draft)
+  assert.equal(army.unitRanks[archer], 5)
+  assert.equal(army.unitRanks[unit.archer], 1)
+  assert.equal(unitFor('humans', unit.archer).summonLimits[army.unitRanks[archer] - 1], 90)
+
+  const range = train('humans.archer.range.1')
+  const spell = { kind: 'spell', id: 'fireball' }
+  const split = train('fireball.split.1')
+  assert.deepEqual(draft(5, [range, spell, split]).selected, [range, spell, split])
+  const independent = draft(5, [range, split, range])
+  assert.deepEqual(independent.selected, [range])
+  const trained = armyFor(plan, independent.draft)
+  assert.equal(trained.unitRanks[archer], 1)
+  const bow = unitFor('humans', unit.archer)
+  const spines = unitFor('demons', unit.archer)
+  assert.ok(trainUnit(bow, trained.upgrades).powers[0].trigger > bow.powers[0].trigger)
+  assert.deepEqual(trainUnit(spines, trained.upgrades).powers, spines.powers)
+})
+
+test('one campaign can purchase the entire tree and restore every node', () => {
   for (const plan of Object.values(campaignPlans)) {
-    const draft = choices => prepareUpgrades(plan, [], 6, choices, openingMilestones.factionChoice)
-    const spell = { kind: 'spell', id: 'haste' }
-    const reserves = { kind: 'ability', id: 'reserves' }
-    assert.deepEqual(draft([spell, reserves]).selected, [spell, reserves])
-    assert.deepEqual(draft([elite, champion]).selected, [])
-    const both = draft([melee, veteran, squire, champion, elite, medic])
-    assert.equal(both.remaining, 0)
-    const alternative = draft(both.selected.filter(choice => choice !== veteran))
-    assert.equal(alternative.remaining, 1)
-    assert.equal([...routes(alternative.trees).values()].filter(({ node }) => node.rank).length, 6)
-    assert.deepEqual(draft(alternative.selected.filter(choice => choice !== medic)).selected, [melee])
-    assert.deepEqual(draft([reserves, medic, squire]).selected, [reserves])
+    const choices = [...routes(upgradeTrees(plan, [], 0)).values()].filter(({ node }) => !node.rank)
+    const budget = choices.reduce((sum, { node }) => sum + node.cost, 0)
+    const bought = prepareUpgrades(plan, [], budget, choices.map(({ node }) => node.reward), openingMilestones.factionChoice)
+    assert.equal(bought.complete, true)
+    assert.equal(bought.remaining, 0)
+    const save = {
+      ...freshCampaign(42, true), race: plan.race, runId: 'complete', revision: 1,
+      openingMilestone: bought.openingMilestone, rewards: bought.draft,
+    }
+    const { campaign } = campaignCodec.decode(campaignCodec.encode(save))
+    const reloaded = prepareUpgrades(plan, campaign.rewards, budget, campaign.rewards, campaign.openingMilestone)
+    assert.equal(reloaded.complete, true)
+    assert.equal(reloaded.remaining, budget)
+    assert.deepEqual(reloaded.selected, [])
   }
 })

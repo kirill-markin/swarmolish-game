@@ -1,3 +1,4 @@
+import { role as roles } from '../content/combat-roles.ts'
 import type { Faction } from '../content/creatures.ts'
 import { actionFrame } from '../content/battle-rules.ts'
 import type { Attack, Movement, Power, PowerList } from '../content/units.ts'
@@ -29,11 +30,6 @@ export function saveCycles(cycles: ReadonlyMap<number, PowerCycle>): Map<number,
   return saved
 }
 
-function readyFor(cycle: PowerCycle, index: number, power: Power, tick: number, recoveryBonus: number): boolean {
-  const bonus = power.shape === 'heal' ? 0 : Math.min(recoveryBonus, power.ticks - actionFrame(power) - 1)
-  return tick >= cycle.readyAt[index] - bonus
-}
-
 export function recordRelease(cycle: PowerCycle, power: Power, tick: number): void {
   cycle.readyAt[cycle.index] = tick - actionFrame(power) + power.ticks
 }
@@ -48,14 +44,14 @@ export function searchPowers(cycle: PowerCycle, phase: number, power: Power, fra
 }
 
 export function choosePower(
-  cycle: PowerCycle, powers: PowerList, tick: number, recoveryBonus: number,
+  cycle: PowerCycle, powers: PowerList, tick: number,
   search: boolean, inRange: (power: Power, index: number) => number, pursue: (power: Power, index: number) => number,
   valid: (power: Power, target: number) => boolean, canStart: (power: Power, index: number, target: number) => boolean,
 ): { index: number, target: number, start: boolean } {
   cycle.searched = true
   for (let index = 0; index < powers.length; index++) {
     const power = powers[index]
-    if (!readyFor(cycle, index, power, tick, recoveryBonus)) continue
+    if (tick < cycle.readyAt[index]) continue
     let target = cycle.actions[index]
     if (search) target = cycle.actions[index] = inRange(power, index)
     else if (!canStart(power, index, target)) {
@@ -71,7 +67,7 @@ export function choosePower(
     const power = powers[index]
     const target = search ? cycle.pursuits[index] = pursue(power, index) : cycle.pursuits[index]
     if (target === noTarget || !valid(power, target)) continue
-    if (readyFor(cycle, index, power, tick, recoveryBonus)) return { index, target, start: false }
+    if (tick >= cycle.readyAt[index]) return { index, target, start: false }
     waiting ??= { index, target, start: false }
   }
   return waiting ?? { index: 0, target: noTarget, start: false }
@@ -93,7 +89,7 @@ export function strikesInFlight(movement: Movement): boolean {
 }
 
 export function reachesAir(power: Power, movement: Movement): boolean {
-  return power.shape === 'arrow' || (power.shape === 'single' && strikesInFlight(movement))
+  return power.shape === 'arrow' ? power.profile !== 'siege' : power.shape !== 'heal' && strikesInFlight(movement)
 }
 
 type Bow = Extract<Attack, { shape: 'arrow' }>
@@ -107,17 +103,17 @@ export function boundFlightBowStep(bow: Bow, gap: number, reach: number, step: n
 }
 
 type Sweep = Extract<Attack, { shape: 'forwardCircle' }>
-export type Shot = Arrow & { faction: Faction, attack: Bow, boosted: number, role: number | undefined, targetBirth?: number }
+export type Shot = Arrow & { faction: Faction, attack: Bow, role: number | undefined, targetBirth?: number }
 
 export function createPowers(
   point: (target: number) => Point | undefined,
   sizeOf: (target: number) => number,
   elevationOf: (target: number) => number,
-  hit: (target: number, attack: Attack, x: number, y: number, boosted: number, role: number | undefined, sourceX: number, sourceY: number) => void,
+  hit: (target: number, attack: Attack, x: number, y: number, role: number | undefined, sourceX: number, sourceY: number) => void,
   impactArrow: (shot: Shot, contact: Point | undefined) => void,
   reserveBirth: (target: number) => number | undefined,
   heal: (target: number, amount: number) => void,
-  sweep: (owner: Faction, x: number, y: number, center: Point, attack: Sweep, boosted: number, edge: 'body' | undefined, role: number | undefined) => void,
+  sweep: (owner: Faction, x: number, y: number, center: Point, attack: Sweep, edge: 'body' | undefined, role: number | undefined) => void,
 ) {
   const flights = new Map<number, Shot[]>()
 
@@ -130,14 +126,14 @@ export function createPowers(
 
   function apply(
     owner: Faction, power: Power, x: number, y: number, facing: number, target: number,
-    goal: Point | undefined, tick: number, flaming: boolean, boosted: number, sourceElevation: number,
+    goal: Point | undefined, tick: number, flaming: boolean, sourceElevation: number,
     edge?: 'body', role?: number, recordImpact?: (impact: PowerImpact) => void,
   ): void {
     if (power.shape === 'forwardCircle') {
       const center = guardStrike({ x, y, facing }, power)
       recordImpact?.({ ...center, kind: power.shape, tick, faction: owner, feetY: y, radius: power.areaRadius,
         upfield: Math.sin(facing) < 0 })
-      sweep(owner, x, y, center, power, boosted, edge, role)
+      sweep(owner, x, y, center, power, edge, role)
       return
     }
     if (!goal || !point(target)) return
@@ -147,13 +143,14 @@ export function createPowers(
     }
     const { x: toX, y: toY } = contact(x, y, target, goal)
     if (power.shape === 'single') {
-      hit(target, power, toX, toY, boosted, role, x, y)
+      hit(target, power, toX, toY, role, x, y)
       return
     }
 
     const impact = tick + power.flightTicks
     const elevation = elevationOf(target)
-    const shot: Shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, attack: power, boosted, role,
+    const shot: Shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, attack: power, role,
+      projectile: role === roles.spinecaster ? 'spine' : role === roles.catapult ? 'boulder' : undefined,
       ...(sourceElevation ? { sourceElevation } : {}), ...(elevation ? { elevation } : {}) }
     const birth = reserveBirth(target)
     if (birth !== undefined) shot.targetBirth = birth
@@ -174,7 +171,7 @@ export function createPowers(
 
   function snapshot(): Arrow[] {
     return [...flights.values()].sort((a, b) => a[0].impact - b[0].impact).flatMap(batch => batch.map(shot => {
-      const { attack, boosted, role, targetBirth, ...arrow } = shot
+      const { attack, role, targetBirth, ...arrow } = shot
       const goal = targetBirth === undefined || reserveBirth(arrow.target) === targetBirth ? point(arrow.target) : undefined
       if (!goal) return arrow
       const { x: toX, y: toY } = contact(arrow.x, arrow.y, arrow.target, goal)

@@ -3,7 +3,6 @@ import { spellIds, type armyFor, type Spell } from '../progression.ts'
 import type { Tool } from '../world.ts'
 
 export const shortcuts = '12345QERFZXCV'
-const savedSlots = [...'12345RFZXCQEV'].map(key => shortcuts.indexOf(key))
 export type Army = ReturnType<typeof armyFor>
 export type Cast = Spell | 'recallAll'
 export type Action = Tool | Cast
@@ -43,7 +42,7 @@ function actions(army: Army): Action[] {
 
 export function saveBindings(army: Army, slots: Slots): Bindings {
   // A missing binding is a new unlock. An explicit -1 keeps a removed action off the bar.
-  return Object.fromEntries(actions(army).map(action => [contentId(army, action), savedSlots.indexOf(slots.indexOf(action))]))
+  return Object.fromEntries(actions(army).map(action => [contentId(army, action), slots.indexOf(action)]))
 }
 
 export function restoreSlots(army: Army, bindings: Bindings | undefined): Slots {
@@ -52,7 +51,7 @@ export function restoreSlots(army: Army, bindings: Bindings | undefined): Slots 
   for (const action of actions(army)) {
     const index = bindings?.[contentId(army, action)]
     if (index === undefined) added.push(action)
-    else if (index >= 0) slots[savedSlots[index]] = action
+    else if (index >= 0) slots[index] = action
   }
   for (const action of added) {
     const preferred = isCast(action) ? slots.indexOf(undefined, shortcuts.indexOf('Q')) : -1

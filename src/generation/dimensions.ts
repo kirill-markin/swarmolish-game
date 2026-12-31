@@ -1,4 +1,3 @@
-import { baseDamage, guard } from '../content/creatures.ts'
 import type { random } from '../random.ts'
 import { openingHealth } from './opening-level.ts'
 
@@ -20,8 +19,7 @@ function interpolate(points: Curve, x: number): number {
 const opening = {
   count: 1, bombardCount: 0, supportCount: 0, watchCount: 0, hospitalCount: 0, houseCount: 0,
   wallHp: 0, moat: 0, size: 0, variation: 0, health: openingHealth,
-  guardCount: 0, guardVariation: 0, guardHp: guard.body.maxHp / baseDamage,
-  damage: guard.attacks[0].damage / baseDamage, strikeRadius: guard.attacks[0].areaRadius,
+  guardCount: 0, guardVariation: 0, guardHp: 280, damage: 25, strikeRadius: 29,
 }
 type Settings = Record<keyof typeof opening, number>
 type Dimension = {

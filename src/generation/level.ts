@@ -8,7 +8,7 @@ import { random } from '../random.ts'
 import { keepOverhang, projection, radius, siteSpec, towerSpec, type DefenderTuning, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { tile } from '../terrain.ts'
 import { hasSupportTarget, outskirts, populateLots, streetPosts } from './outskirts.ts'
-import { recruitPost } from './recruits.ts'
+import { recruitPost, strongholdReserves } from './recruits.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
@@ -20,7 +20,7 @@ import { openingKeep, worldVersion } from './opening-level.ts'
 
 type Roll = ReturnType<typeof random>
 type Settings = ReturnType<typeof resolveSettings>
-type SupportJob = Extract<OutpostJob, 'barracks' | 'workshop' | 'arsenal'>
+type SupportJob = Extract<OutpostJob, 'barracks' | 'workshop'>
 
 function offsets(variation: number, roll: Roll) {
   return (min: number, max: number) => {
@@ -53,15 +53,12 @@ function layout({ count, size, variation, wallHp, moat, health, supportCount, gu
   return { width, height, rows, buildings }
 }
 
-function supports(number: number, { count, guardCount, supportCount }: Settings, roll: Roll): SupportJob[] {
+function supports(number: number, { supportCount }: Settings, roll: Roll): SupportJob[] {
   if (!supportCount) return []
   if (number === 8) return ['barracks']
   if (number === 9) return ['workshop']
-  if (number === 10) return ['arsenal', roll(2) ? 'barracks' : 'workshop']
-  const choices: SupportJob[] = ['workshop']
-  if (guardCount > 1) choices.push('barracks')
-  if (guardCount > count) choices.push('arsenal')
-  return Array.from({ length: supportCount }, () => choices.splice(roll(choices.length), 1)[0])
+  if (supportCount === 2 || number === 10) return ['barracks', 'workshop']
+  return [roll(2) ? 'barracks' : 'workshop']
 }
 
 function preferredFirst(specs: readonly OutpostSpec[], roll: Roll): readonly OutpostSpec[] {
@@ -73,12 +70,9 @@ function preferredFirst(specs: readonly OutpostSpec[], roll: Roll): readonly Out
 type CentralSite = Point & { choices: readonly OutpostSpec[] }
 
 function sites(rows: readonly number[], bombardCount: number, batteryChoices: readonly OutpostSpec[],
-  choices: readonly (readonly OutpostSpec[])[], start: number, roll: Roll): CentralSite[] {
-  // The first double-guarded keep always has an inward post in recovery range.
-  const recovery = choices.findIndex(([spec]) => spec.support?.kind === 'recovery')
-  const first = recovery < 0 ? roll(rows.length) : Math.floor(start / 2)
+  choices: readonly (readonly OutpostSpec[])[], roll: Roll): CentralSite[] {
+  const first = roll(rows.length)
   const slots = choices.map((_, i) => rows[(first + i) % rows.length])
-  if (recovery === 1) slots.reverse()
   const support = choices.map((choices, i) => ({ choices, x: 0, y: slots[i] + 64 + roll(9) }))
   const battery = batteryChoices.length ? rows.slice(0, bombardCount).map(row => {
     const choices = preferredFirst(batteryChoices, roll)
@@ -88,25 +82,21 @@ function sites(rows: readonly number[], bombardCount: number, batteryChoices: re
   return [...battery, ...support]
 }
 
-function selectDefender(race: Race, number: number, index: number, rangedPosts: readonly OutpostSpec[], roll: Roll) {
+function selectDefender(race: Race, number: number, index: number) {
   const tier: Tier = number === 2 ? 0 : number < 5 ? 1 : ([2, 1, 0] as const)[index % 3]
-  const rangedPost = number >= 11 && index % 3 === 2 ? choose(rangedPosts, roll) : undefined
-  const ranged = rangedPost && recruitAt(rangedPost, number, race)
-  const creature = settlementUnit(race, ranged ?? unitCatalogs[race].guards[tier])
+  const ranged = number >= 11 && index % 3 === 2
+  const creature = settlementUnit(race, ranged ? unit.archer : unitCatalogs[race].guards[tier])
   return { creature, tier, ranged }
 }
 
-function districtDefender(race: Race, number: number, index: number, settings: Settings,
-  rangedPosts: readonly OutpostSpec[], roll: Roll) {
+function districtDefender(race: Race, number: number, index: number, settings: Settings) {
   const { guardHp, damage, strikeRadius } = settings
-  const { creature, tier, ranged } = selectDefender(race, number, index, rangedPosts, roll)
-  const strike = ranged === undefined && guardStrike(creature.powers)
+  const { creature, tier, ranged } = selectDefender(race, number, index)
+  const strike = !ranged && guardStrike(creature.powers)
   const tuning: DefenderTuning | undefined = strike ? {
     maxHp: Math.floor(guardHp) * baseDamage,
     damage: Math.floor(damage) * baseDamage,
-    areaRadius: strike.shape !== 'forwardCircle' ? null
-      : strike.fixedRadius ? strike.areaRadius
-      : Math.floor(strikeRadius) + tier - 2 + (strike.radiusAdjustment ?? 0),
+    areaRadius: strike.shape === 'forwardCircle' ? Math.floor(strikeRadius) + tier - 2 : null,
   } : undefined
   return strike && tuning ? {
     creature: {
@@ -118,7 +108,7 @@ function districtDefender(race: Race, number: number, index: number, settings: S
   } : { creature }
 }
 
-function posts(race: Race, number: number, buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, rangedPosts: readonly OutpostSpec[], roll: Roll): GuardHome[] {
+function posts(race: Race, number: number, buildings: readonly Point[], towers: readonly Tower[], fort: Fort | undefined, start: number, settings: Settings, roll: Roll): GuardHome[] {
   const { guardCount, guardVariation } = settings
   if (!guardCount) return []
   const between = offsets(guardVariation, roll)
@@ -132,7 +122,7 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
       const side = fort ? -Math.sign(buildings[fort.keep].x) : (roll(2) ? 1 : -1)
       return { x: producer.x + side * 48, y: producer.y + 100, creature: settlementUnit(race, recruit), reserveFor }
     }
-    const defender = districtDefender(race, number, i, settings, rangedPosts, roll)
+    const defender = districtDefender(race, number, i, settings)
     const index = (start + i) % buildings.length
     const { x, y } = buildings[index]
     if (fort && index === fort.keep) {
@@ -141,7 +131,7 @@ function posts(race: Race, number: number, buildings: readonly Point[], towers: 
       return { x: x + flank * (fort.moat ? 92 : 64), y: fort.moat ? y + outerBank - 10 : fort.gate.y + 26, ...defender }
     }
     const side = i < buildings.length ? sides[index] : -sides[index]
-    return { x: x + side * between(46, 64), y: y + between(70, 90), ...defender }
+    return { x: x + side * between(50, 64), y: y + between(70, 90), ...defender }
   })
 }
 
@@ -232,7 +222,7 @@ function placeCentralReserves(level: Level): Level | number {
     guards.push(reserve)
   }
   for (const [i, tower] of level.towers.entries()) {
-    if (!hasSupportTarget(placed, tower, towerSpec(level.race, tower), undefined)) return i
+    if (!hasSupportTarget(placed, tower, towerSpec(level.race, tower))) return i
   }
   return placed
 }
@@ -251,8 +241,7 @@ function retryCentralPair(plots: CentralSite[], [later, earlier]: CentralConflic
   plots.splice(later, 1)
 }
 
-function centralLayout(floor: Omit<Level, 'towers' | 'guards'>, sites: readonly CentralSite[], start: number, settings: Settings,
-  rangedPosts: readonly OutpostSpec[], roll: Roll): Level {
+function centralLayout(floor: Omit<Level, 'towers' | 'guards'>, sites: readonly CentralSite[], start: number, settings: Settings, roll: Roll): Level {
   // A different producer can change the standing guard assignment. Reuse the post draws for that slot layout.
   const plots = [...sites]
   const draws: number[] = []
@@ -262,7 +251,7 @@ function centralLayout(floor: Omit<Level, 'towers' | 'guards'>, sites: readonly 
   for (;;) {
     const towers = plots.map(({ x, y, choices: [spec] }) => ({ x, y, buildingId: spec.contentId, maxHp: spec.maxHp }))
     let cursor = 0
-    const guards = posts(floor.race, floor.number, floor.buildings, towers, floor.fort, start, settings, rangedPosts, range => {
+    const guards = posts(floor.race, floor.number, floor.buildings, towers, floor.fort, start, settings, range => {
       const draw = draws[cursor] ?? roll(2 ** 32)
       draws[cursor++] = draw
       return Math.floor(draw / 2 ** 32 * range)
@@ -342,9 +331,9 @@ export function defenses(seed: number, number: number, { race, biome }: LevelSet
   }
   const supportSites = supports(number, settings, roll)
     .map(job => preferredFirst(outposts[job] ?? [], roll)).filter(choices => choices.length)
-  const central = sites(rows, bombardCount, outposts.bombard ?? [], supportSites, start, roll)
+  const central = sites(rows, bombardCount, outposts.bombard ?? [], supportSites, roll)
   const floor = { seed, version: levelVersion, number, race, biome, width, height, buildings, ...(fort && { fort }) }
-  const open = centralLayout(floor, central, start, settings, outposts.watchtower ?? [], roll)
+  const open = centralLayout(floor, central, start, settings, roll)
   const houses = outposts.house ?? []
   const mills = outposts.mill ?? []
   const housing = Array.from({ length: settings.houseCount }, () => {
@@ -372,7 +361,7 @@ export function defenses(seed: number, number: number, { race, biome }: LevelSet
   }
   const reserveTicks = level.towers.map((tower, i) => placed.guards.some(guard => guard.reserveFor === i)
     ? towerSpec(race, tower).recruit!.ticks : 0)
-  return { ...level, reserveTicks }
+  return strongholdReserves({ ...level, reserveTicks })
 }
 
 const districtSizes = {
@@ -399,7 +388,7 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const farm = scale === 'farm', village = scale === 'village'
   const metropolis = scale === 'metropolis'
   const outpost = site.kind === 'Outpost'
-  const guardFloor = metropolis ? Math.ceil(target / 11) : outpost ? 4 : cityWall?.outwork ? 2 : 0
+  const guardFloor = metropolis ? Math.ceil(target / 11) : outpost || scale === 'citadel' ? 4 : cityWall?.outwork ? 2 : 0
   const guardCount = Math.min(size.guards, metropolis ? guardFloor + settings.guardCount : Math.max(guardFloor, settings.guardCount))
   const church = guardCount > 0 && village && number >= 5 && strongholds.abbey.length > 0 && !roll(5)
   const seat = farm || number < 3 ? strongholds.hut : church ? strongholds.abbey
@@ -414,15 +403,20 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
     const mill = outposts.mill?.[0]
     if (!mill) throw new RangeError(`Missing windmill for ${site.name} on seed ${seed}`)
     const guards = streetPosts(plan, [
-      { creature: settlementUnit(race, unit.greatsword) },
+      { creature: settlementUnit(race, unit.infantry) },
       ...Array.from({ length: 5 }, () => ({ creature: settlementUnit(race, unit.worker) })),
-    ])
+    ], level)
     return { level: populateLots({ ...level, guards }, occupied, [mill], tier, site, plan), occupied }
   }
+  const { frontline, ranged } = unitCatalogs[race].opening
+  const rotation = farm ? [unit.worker] : village ? [frontline, ranged]
+    : race === 'humans' ? [unit.infantry, unit.fast, ranged, unit.medic, unit.infantry, ranged]
+    : [scale === 'town' ? frontline : unit.medic, unit.infantry, ranged, unit.flier, frontline, ranged]
   const defenders = Array.from({ length: guardCount }, (_, i) => ({
-    creature: selectDefender(race, number, i, outposts.watchtower ?? [], roll).creature,
+    creature: settlementUnit(race, rotation[i % rotation.length]),
   }))
-  const guards = streetPosts(plan, defenders)
+  if (metropolis) defenders.unshift({ creature: settlementUnit(race, unit.legendary) })
+  const guards = streetPosts(plan, defenders, level)
   const choices: OutpostSpec[] = []
   function add(job: OutpostJob, count: number) {
     for (let i = 0; i < count; i++) {
@@ -431,12 +425,13 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
     }
   }
   if (metropolis) {
-    add('menagerie', 1)
+    if (race === 'demons') {
+      add('menagerie', 1)
+      add('aviary', 2)
+    } else add('hospital', 2)
     add('barracks', 2 + roll(3))
-    add('arsenal', 1)
-    add('hospital', 2)
     add('workshop', 1)
-    add(roll(2) ? 'aviary' : 'stables', 2)
+    add('stables', 2)
     add('bombard', 2 + Math.ceil(target / 30) + roll(2))
     add('watchtower', Math.min(size.watches, 2 + Math.ceil(target / 19) + roll(2)))
   } else if (outpost) {
@@ -464,7 +459,7 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   }
   add('mill', 1)
   if (!farm) add('house', Math.min(settings.houseCount - 1, village || scale === 'town' ? 1 : 3))
-  return { level: populateLots({ ...level, guards }, occupied, choices, tier, site, plan), occupied }
+  return { level: strongholdReserves(populateLots({ ...level, guards }, occupied, choices, tier, site, plan)), occupied }
 }
 
 export function openingLevel(seed: number, { race, biome, bearings }: LevelSetting): Level {

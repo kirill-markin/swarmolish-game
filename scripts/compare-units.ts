@@ -1,46 +1,44 @@
-import { races, type Race } from '../src/content/races.ts'
+import { races } from '../src/content/races.ts'
+import { role, type CombatRole } from '../src/content/combat-roles.ts'
 import { resolveDamage } from '../src/content/matchups.ts'
 import { materialFor, materialId } from '../src/content/materials.ts'
 import { unitJob } from '../src/content/unit-jobs.ts'
-import { unitFor, type Power } from '../src/content/units.ts'
+import { unitCatalogs, unitFor, type Power } from '../src/content/units.ts'
 import { reachesAir } from '../src/simulation/powers.ts'
-import { trees } from '../src/upgrade-trees/index.ts'
 import { stepMs } from '../src/world-core.ts'
 
 const seconds = (ticks: number) => +(ticks * stepMs / 1000).toFixed(2) + 's'
-const wall = materialFor(materialId.stone)
+const wood = materialFor(materialId.wood)
+const stone = materialFor(materialId.stone)
 
-function action(power: Power): string {
+function action(power: Power, kind?: CombatRole): string {
   const { shape, trigger } = power
   if (shape === 'heal') return `Heal ${power.amount} at ${trigger}`
+  if (kind === role.judge) return `Sword line at ${trigger}`
+  if (kind === role.lord) return `Sustained fire cone at ${trigger}`
+  if (kind === role.demolition) return `Explosion at ${trigger}`
   const reach = shape === 'arrow' ? `${power.minRange}–${trigger}` : trigger
   const area = shape === 'forwardCircle' ? ` sweep r${power.areaRadius}` : ''
   return `${power.profile ?? shape}${area} at ${reach}`
 }
 
-const recruits = (Object.keys(races) as Race[]).flatMap(race =>
-  trees[race].sites.flatMap(({ reward, from }) => reward.kind === 'unit'
-    ? [{ race, spec: unitFor(race, reward.troop), from }] : []))
-recruits.sort((a, b) => a.spec.unlockRank - b.spec.unlockRank || a.spec.name.localeCompare(b.spec.name))
+const recruits = Object.values(unitCatalogs).flatMap(catalog => catalog.order)
+recruits.sort((a, b) => a.unlockRank - b.unlockRank || a.name.localeCompare(b.name))
 
 console.log('# Summonable units')
-console.log('\nBase stats before upgrades. Direct damage per hit against light troops / armored troops / an armored wall. Reach and height in world pixels, speed in pixels per second. Any listed parent opens the route.\n')
+console.log('\nBase stats before upgrades. Primary damage per target against light troops / armored troops / wooden buildings / stone buildings / stone walls. The fire cone counts all pulses. Reach and height in world pixels, speed in pixels per second.\n')
 console.log('| Faction | Unit | Parent | Height | HP | Movement · speed | Action · reach · interval | Damage | Hits air | World limits | Cooldown | Tactics |')
 console.log('|---|---|---|---:|---:|---|---|---|---|---|---|---|')
-for (const { race, spec, from } of recruits) {
-  const { name, appearance, body, movement, powers, summonLimits, spawnCooldownTicks } = spec
-  const parents = from.map(id => {
-    const parent = trees[race].sites.find(site => site.id === id)?.reward
-    if (parent?.kind !== 'unit') throw new Error(`Missing parent ${race}/${id} for ${name}`)
-    return unitFor(race, parent.troop).name
-  })
+for (const spec of recruits) {
+  const { race, name, appearance, body, movement, powers, summonLimits, spawnCooldownTicks } = spec
+  const parent = spec.requires === null ? '—' : unitFor(race, spec.requires).name
   const damage = powers.map(p => p.shape === 'heal' ? '—'
-    : [resolveDamage(p, 'light', {}), resolveDamage(p, 'armored', {}),
-      movement.kind === 'flight' ? 0 : resolveDamage(p, { wall }, {})].join(' / '))
+    : [resolveDamage(p, 'light'), resolveDamage(p, 'armored'),
+      resolveDamage(p, wood), resolveDamage(p, stone), resolveDamage(p, { wall: stone })].join(' / '))
   const cells = [
-    races[race].name, name, parents.join(' or ') || '—', appearance.height,
+    races[race].name, name, parent, appearance.height,
     body.maxHp + (body.armor ? ' armored' : ''), movement.kind + ' · ' + +(body.speed * 1000 / stepMs).toFixed(2),
-    powers.map(p => action(p) + ' · ' + seconds(p.ticks)).join(', '), damage.join(', '),
+    powers.map(p => action(p, spec.combatRole) + ' · ' + seconds(p.ticks)).join(', '), damage.join(', '),
     powers.some(p => reachesAir(p, movement)) ? 'Yes' : 'No',
     summonLimits?.join(' → ') ?? '∞', spawnCooldownTicks ? seconds(spawnCooldownTicks) : '—',
     unitJob(race, spec.slot),

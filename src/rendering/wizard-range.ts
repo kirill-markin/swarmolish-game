@@ -5,17 +5,17 @@ import type { TerrainDepth } from './atlas-depth.ts'
 
 // Query only blocks touching the stroke. Terrain depth already excludes ground shadows.
 function clipGround(ctx: CanvasRenderingContext2D, depth: TerrainDepth, x: number, y: number,
-  left: number, top: number, zoom: number) {
+  left: number, top: number, zoom: number, radius: number) {
   const block = 32
   const pad = 3 / zoom
   const reach = Math.hypot(block / 2, block / 2 / projection) + pad / projection
-  const right = Math.min(left + ctx.canvas.width / zoom, x + wizardRadius + pad)
-  const bottom = Math.min(top + ctx.canvas.height / zoom, y + wizardRadius * projection + pad)
+  const right = Math.min(left + ctx.canvas.width / zoom, x + radius + pad)
+  const bottom = Math.min(top + ctx.canvas.height / zoom, y + radius * projection + pad)
   const clip = new Path2D()
-  for (let b = Math.max(top, y - wizardRadius * projection - pad); b < bottom; b += block) {
-    for (let a = Math.max(left, x - wizardRadius - pad); a < right; a += block) {
+  for (let b = Math.max(top, y - radius * projection - pad); b < bottom; b += block) {
+    for (let a = Math.max(left, x - radius - pad); a < right; a += block) {
       const distance = Math.hypot(a + block / 2 - x, (b + block / 2 - y) / projection)
-      if (Math.abs(distance - wizardRadius) > reach) continue
+      if (Math.abs(distance - radius) > reach) continue
       const visible = depth(a, b, block, block, -Infinity)
       if (visible) clip.addPath(visible)
       else clip.rect(a, b, block, block)
@@ -24,19 +24,19 @@ function clipGround(ctx: CanvasRenderingContext2D, depth: TerrainDepth, x: numbe
   ctx.clip(clip, 'evenodd')
 }
 
-export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, view: AtlasView, depth?: TerrainDepth) {
+export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, view: AtlasView, depth?: TerrainDepth, reach?: number) {
   const { width, height } = ctx.canvas
   const { zoom } = view
   const left = view.x - width / (2 * zoom), top = view.y - height / (2 * zoom)
   const x = wizard.x, y = wizard.y * projection
   // At world scale the actual circle fits inside the wizard icon.
-  const radius = Math.max(wizardRadius, 32 / zoom)
+  const radius = Math.max(reach ?? wizardRadius, 32 / zoom)
   ctx.clearRect(0, 0, width, height)
   const distance = Math.hypot(x - view.x, (y - view.y) / projection)
   if (Math.abs(distance - radius) * zoom > Math.hypot(width / 2, height / (2 * projection)) + 6) return
   ctx.save()
   ctx.setTransform(zoom, 0, 0, zoom, -left * zoom, -top * zoom)
-  if (depth) clipGround(ctx, depth, x, y, left, top, zoom)
+  if (depth) clipGround(ctx, depth, x, y, left, top, zoom, radius)
   ctx.beginPath()
   ctx.ellipse(x, y, radius, radius * projection, 0, 0, 2 * Math.PI)
   strokeRing(ctx, radius, zoom, '#e6ceff', 2)

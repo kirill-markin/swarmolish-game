@@ -3,17 +3,11 @@ import { interpolate } from '../contour.ts'
 import { random } from '../random.ts'
 import type { Level, Point } from '../world.ts'
 
-export const legacyLayout = 1
 export const latestLayout = 5
 export type WorldLayout = 3 | 4 | typeof latestLayout
-export type CampaignLayout = typeof legacyLayout | 2 | WorldLayout
 
-export function isCampaignLayout(value: unknown): value is CampaignLayout {
-  return value === legacyLayout || value === 2 || value === 3 || value === 4 || value === latestLayout
-}
-
-export function worldLayout(layout: CampaignLayout): WorldLayout {
-  return layout === legacyLayout || layout === 2 ? 3 : layout
+export function isCampaignLayout(value: unknown): value is WorldLayout {
+  return value === 3 || value === 4 || value === latestLayout
 }
 
 export type Location = Pick<Level, 'seed' | 'race' | 'biome'> & Point & {

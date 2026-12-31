@@ -545,7 +545,7 @@ function createSiege(
 
   // Seed the same reverse flood from every viable attack position. Carry its section
   // index with each step so a crowd shares one route, even on a long perimeter.
-  function assault(ring: Section['ring'], size: number, power: Extract<Power, { shape: 'single' }>, zones?: number) {
+  function assault(ring: Section['ring'], size: number, power: Extract<Power, { wallDamage: number }>, zones?: number) {
     const key = [ring, zones, size, power.profile, power.trigger].join('/')
     const cached = assaults.get(key)
     if (cached) return cached
@@ -555,7 +555,7 @@ function createSiege(
     let end = 0
     function seed(index: number) {
       const wall = sections[index]
-      if (wall.ring !== ring || (zones && wall.zones !== zones) || !solid(index) || !resolveDamage(power, targets[index], {})) return
+      if (wall.ring !== ring || (zones && wall.zones !== zones) || !solid(index) || !resolveDamage(power, targets[index])) return
       const { geometry } = wall
       const reach = geometry.thickness / 2 + fortRadius(geometry, size) + .25
       for (const side of [-1, 1]) {
@@ -630,7 +630,7 @@ function createSiege(
   }
 
   function sectionAhead(x: number, y: number, goal: Point, size: number, power: Power) {
-    if (power.shape !== 'single' || !power.wallDamage) return -1
+    if (!('wallDamage' in power) || !power.wallDamage) return -1
     for (const ring of ['city', 'keep'] as const) {
       if (ring === 'city' && (cityWall?.ward || cityWall?.outwork)) {
         const from = districtAt(cityWall, x, y), to = districtAt(cityWall, goal.x, goal.y)
@@ -665,7 +665,7 @@ function createSiege(
   }
 
   function wallApproach(index: number, x: number, y: number, size: number, power: Power) {
-    if (power.shape !== 'single') return
+    if (!('wallDamage' in power)) return
     const flow = assault(sections[index].ring, size, power, cityWall?.ward || cityWall?.outwork ? sections[index].zones : undefined)
     let i = sourceCell(flow, x, y, size)
     const step = (p: Point) => lanes.clearPath(x, y, p, size) && clearTerrain(x, y, p, size)

@@ -4,8 +4,8 @@ import { biomeId } from '../src/content/biomes.ts'
 import { ground } from '../src/content/ground.ts'
 import { unitCatalogs } from '../src/content/units.ts'
 import { inspectLayers } from '../src/input/inspect-field.ts'
-import { faction, guard, infantry, troop } from '../src/content/creatures.ts'
-import { outposts, type Outpost } from '../src/content/buildings.ts'
+import { faction, settlementUnit, troop } from '../src/content/creatures.ts'
+import { buildingCatalogs, type Outpost } from '../src/content/buildings.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
 import { requestGround } from '../src/rendering/grounds.ts'
 import { closeBatch } from '../src/rendering/close-art.ts'
@@ -34,6 +34,7 @@ for (const units of [humanUnits, demonUnits]) {
 }
 const gl = canvas.getContext('webgl2')!
 const view = { w: 440, h: 320, cx: 190, cy: 165 }
+const guard = settlementUnit('humans', unitCatalogs.humans.guards[1])
 const keep = { x: 0, y: 0, maxHp: 500 }
 const tower = { x: 180, y: 0, maxHp: 120 }
 const fort = enclose(keep, 0, 36, 20, originalFortProfile)
@@ -85,7 +86,8 @@ function check(name: string, x: number, y: number, tint: number[] | null, kind: 
     return { ...background, count: 1, data: new Float32Array(unit) }
   }
   // Compare the same opaque pixel against clear ground, allowing for GPU rounding.
-  const dx = offset ?? 0
+  // The fletching stays opaque when a half-pixel ground row rounds the shaft up.
+  const dx = offset ?? (kind === 'arrow' ? -4 : 0)
   const base = pixel(background, x + dx, y, height)
   const control = background.cityWall ? -179 : -155
   const exposed = pixel(actor(control), control + dx, y, height)
@@ -199,9 +201,10 @@ function shadow(name: string, frame: GameSnapshot, x: number, y: number, below: 
   const alpha = pixel(frame, x, y, -below)[3]
   if (!alpha || alpha === 255) failures.push(`${name} expected translucent ground, got alpha ${alpha}`)
 }
-shadow('troop', single, -144, 100, 2)
-if (pixel(single, -144, 100, -2)[3] !== pixel(pair, -144, 100, -2)[3]) failures.push('Stacked troop shadows darkened')
-if (pixel(single, -156, 100, -2)[3]) failures.push('Troop cast toward the light')
+// Compare equal offsets beyond the Shieldbearer's contact shadow.
+shadow('troop', single, -140, 100, 2)
+if (pixel(single, -140, 100, -2)[3] !== pixel(pair, -140, 100, -2)[3]) failures.push('Stacked troop shadows darkened')
+if (pixel(single, -160, 100, -2)[3]) failures.push('Troop cast toward the light')
 
 // Sample below the feet on the lit scene's shadow side. Both actors stand on the same clear ground.
 function contactCoverage(frame: GameSnapshot, offset: number, width: number, height: number) {
@@ -217,10 +220,10 @@ if (contactCoverage(empty, 0, 13, 4)) failures.push('Unexpected shadow on empty 
 if (contactCoverage(start, 5, 8, 4) < .5) failures.push('Missing guard contact shadow')
 if (contactCoverage(resident, 0, 4, 2) < .5) failures.push('Missing resident contact shadow')
 
-shadow('front wall', empty, -40, 90, 9)
+shadow('front wall', empty, -40, 90, 7)
 shadow('side wall', empty, 102, 0, 4)
 shadow('tower', empty, 215, 0, 11)
-shadow('keep turret', empty, 72, 0, -6)
+shadow('keep turret', empty, 68, 0, -6)
 shadow('gatepost', empty, 24, 90, 6)
 if (pixel(empty, 36, 90, -2)[3]) failures.push('Gate shadow blocked the entrance')
 const shots = {
@@ -231,13 +234,13 @@ shadow('arrow', { ...empty, ...shots }, -145, 100, 4)
 shadow('shell', { ...empty, ...shots }, 166, 100, 13)
 
 const flaming = { ...shots.arrows[0], flaming: true }
-const plainTip = pixel({ ...empty, ...shots }, -148, 100, 17)
-const litTip = pixel({ ...empty, arrows: [flaming] }, -148, 100, 17)
+const plainTip = pixel({ ...empty, ...shots }, -150, 100, 22)
+const litTip = pixel({ ...empty, arrows: [flaming] }, -150, 100, 22)
 if (plainTip[3] || litTip[0] < 235 || litTip[1] < 100 || litTip[3] !== 255) failures.push('Missing flame around arrowhead')
 const blast = { ...empty, deaths: new Float64Array([-150, 100, 0, 0, 1]) }
 if (!pixel({ ...blast, tick: 4 }, -137, 100, 6)[3]) failures.push('Missing blast outside the fallen soldier')
 if (pixel({ ...blast, tick: deathTicks }, -137, 100, 6)[3]) failures.push('Blast did not fade')
-for (const kind of ['shieldWall', 'shields', 'reserves', 'sappers'] as const) {
+for (const kind of ['shieldWall', 'shields', 'wideBrush', 'sappers'] as const) {
   const pulse = { ...empty, effects: [{ x: -150, y: 100, tick: 0, kind }] }
   if (!pixel({ ...pulse, tick: 2 }, -150, 100, 10)[3]) failures.push('Missing effect for ' + kind)
   if (pixel({ ...pulse, tick: effectTicks }, -150, 100, 10)[3]) failures.push('Stale effect for ' + kind)
@@ -262,12 +265,13 @@ scene.draw(view, ruins, ruins, 1, 0)
 scene.draw(view, ruins, { ...ruins, tick: 30 }, 1, 1000)
 if (readPixel(102, 0, -4)[3] || readPixel(215, 0, -11)[3]) failures.push('Standing shadows remained after collapse')
 
-const reserve = { x: 125, y: 100, creature: guard, reserveFor: 0 }
+const reserve = { x: 125, y: 100, creature: settlementUnit('humans', troop.infantry), reserveFor: 0 }
+const { outposts } = buildingCatalogs.humans
 const kinds = Object.keys(outposts).filter(kind => kind !== 'bombard') as Outpost[]
 for (const kind of kinds) {
   await show({ ...level, towers: [{ ...tower, kind }], guards: kind === 'barracks' ? [reserve] : [] })
   // Halls keep a yard in front, so sample the shadow beyond it.
-  const hall = outposts[kind].radius >= 30
+  const hall = outposts[kind]![0].radius >= 30
   const shadowX = tower.x + (hall ? 52 : kind === 'house' ? 30 : 35)
   shadow(kind, empty, shadowX, 0, hall || kind === 'house' ? 8 : 14)
   check(kind, tower.x, -30, friendly, 'infantry', 6, empty)
@@ -297,14 +301,15 @@ await show({ ...woodland, terrain: { cells, trail: [] } })
 check('tree canopy', -114, -40, friendly, 'infantry', 6, empty)
 check('tree guard', -114, -40, enemy, 'guard', 12, empty)
 check('tree arrow', -114, -40, friendly, 'arrow', 13, empty)
-check('gap beside trunk', -108, -32, null, 'infantry', 3, empty)
+check('gap beside trunk', -106, -32, null, 'infantry', 3, empty, -2)
 check('above canopy', -114, -60, null, 'infantry', 18, empty)
 check('in front of tree', -114, -20, null, 'archer', 12, empty)
 check('mountain peak', 102, -106, friendly, 'archer', 6, empty)
 check('in front of peak', 102, -89, null, 'infantry', 12, empty)
 if (pixel(empty, -4, 175, 6)[3] !== 255) failures.push('Missing canopy at the map edge')
 for (const density of [2, 1]) {
-  scene.draw(view, empty, empty, 1, 0, { screen: view, density })
+  // Hold camera zoom at 1 so the inspection threshold cannot force a 2× actor canvas.
+  scene.draw(view, empty, empty, 1, 0, { screen: { ...view, w: innerWidth }, density, atlasTerrain: density > 1 })
   const tree = new Uint8Array(4)
   gl.readPixels((view.cx - 114) * density, (view.h - 1 - view.cy + Math.round(40 * projection) + 6) * density,
     1, 1, gl.RGBA, gl.UNSIGNED_BYTE, tree)
@@ -353,10 +358,10 @@ check('in front of basalt needles', -114, -20, null, 'archer', 12, empty)
 const humanGate = pixel(empty, 0, 0, 18)
 await setSheet(demons)
 await show({ ...inferno, race: 'demons' })
-const hellgate = pixel(empty, 0, 0, 18)
-if (hellgate[3] !== 255 || hellgate.join() === humanGate.join()) failures.push('Missing demon keep')
-check('behind Hellgate', 0, -30, friendly, 'infantry', 6, empty)
-check('in front of Hellgate', 0, 18, null, 'infantry', 6, empty)
+const hellPortal = pixel(empty, 0, 0, 18)
+if (hellPortal[3] !== 255 || hellPortal.join() === humanGate.join()) failures.push('Missing demon keep')
+check('behind Hell Portal', 0, -30, friendly, 'infantry', 6, empty)
+check('in front of Hell Portal', 0, 18, null, 'infantry', 6, empty)
 await setSheet(humans)
 await show({ ...inferno, race: 'humans' })
 if (pixel(empty, 0, 0, 18).join() !== humanGate.join()) failures.push('Human keep did not return')
@@ -375,7 +380,7 @@ check('above crest', -114, 18, null, 'infantry', 18, empty)
 check('on plateau', -114, 66, null, 'archer', 6, empty)
 check('below cliff', -114, 114, null, 'infantry', 6, empty)
 check('ramp', -90, 30, null, 'infantry', 6, empty)
-check('leaving the ramp', -90, 42, null, 'infantry', 3, empty)
+check('leaving the ramp', -88, 42, null, 'infantry', 3, empty, -2)
 const behind = { ...single, data: new Float32Array([-114, 18, 0, 0, -1, troop.infantry]) }
 if (pixel(behind, -108, 18, -2)[3]) failures.push('Troop shadow on the crest')
 const atop = { ...single, data: new Float32Array([-114, 66, 0, 0, -1, troop.infantry]) }
@@ -455,11 +460,12 @@ if (picked?.kind !== 'defense' || picked.index !== lower.index) failures.push('P
 // A close-up keep and more than a batch of recruits must keep their own pages.
 const citadel = { ...keep, y: -64 }
 await show({ ...level, fort: undefined, buildings: [citadel], towers: [], guards: [] })
-const recruits = unitCatalogs.humans.order.slice(0, 10).map(({ slot }, i) =>
-  [-100 + 50 * (i % 5), i < 5 ? 46 : 130, 0, 0, -1, slot])
+// Give the Judge a separate column so the wings cannot cover another sample.
+const recruits = unitCatalogs.humans.order.map(({ art, slot }, i) =>
+  [art === 'legendary' ? 185 : -150 + 80 * (i % 4), i < 4 ? 60 : 206, 0, 0, -1, slot])
 const keepPosition = [citadel.x, citadel.y]
 const subjects = [...recruits, keepPosition]
-const screen = { cx: 125, cy: 140, w: 250, h: 256 }
+const screen = { cx: 175, cy: 140, w: 400, h: 280 }
 function inspectRecruits(rows: number[][], time: number) {
   const snapshot = { ...empty, count: rows.length, data: new Float32Array(rows.flat()) }
   scene.draw(view, snapshot, snapshot, 1, time, { screen, density: 4 })
@@ -485,9 +491,11 @@ inspectRecruits(recruits, settled)
 const together = subjects.map(sampleClose)
 // Compare the overflowing scene against two views that each fit a single batch.
 const perBatch = closeBatch - 1
-for (const start of [0, recruits.length - perBatch]) {
+// Compare the Judge first. Its 4× page alone exceeds the idle texture budget
+// and is evicted as soon as a view leaves it out.
+for (const [step, start] of [recruits.length - perBatch, 0].entries()) {
   const subset = recruits.slice(start, start + perBatch)
-  inspectRecruits(subset, settled + start + 1)
+  inspectRecruits(subset, settled + step + 1)
   for (const subject of [...subset, keepPosition]) {
     const i = subjects.indexOf(subject)
     if (sampleClose(subject).some((v, j) => v !== together[i][j])) failures.push('Wrong close sheet for sprite ' + i)

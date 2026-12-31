@@ -25,7 +25,6 @@
   <button id="play">Pause</button>
   <select id="rate" aria-label="Playback"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select>
   <label><input id="road" type="checkbox">Road</label>
-  <label><input id="haste" type="checkbox">Haste</label>
   <label><input id="same" type="checkbox">Same speed</label>
   <label><input id="ground" type="checkbox">Ground guides</label>
 </nav>
@@ -34,7 +33,7 @@
 <p>B · Select a direction to compare it. Travel is in world units/s. The pose count includes skipped steps when the cycle exceeds the simulation rate.</p>
 <canvas id="views" width="720" height="210"></canvas>
 <script type="module">
-const pairs = /* pairs */
+const pairs = /* pairs */ []
 const get = id => document.getElementById(id)
 const directions = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE']
 const lanes = get('lanes').getContext('2d')
@@ -69,7 +68,7 @@ async function load(unit) {
 
 function pace(u, original) {
   const speed = (get('same').checked ? original.speed : u.speed)
-    * (get('road').checked && !u.altitude ? 1.4 : 1) * (get('haste').checked ? 1.5 : 1)
+    * (get('road').checked && !u.altitude ? 1.4 : 1)
   const change = Math.min(1, speed * u.phasePerUnit)
   return { distance: speed * 1000 / u.stepMs, poses: change * 1000 / (3 * u.stepMs),
     phase: Math.floor(elapsed / u.stepMs) * change / 3 }

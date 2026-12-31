@@ -35,7 +35,7 @@ export function openingScenery(source: OffscreenCanvas, biome: Biome): Offscreen
     { u: atlasWidth - directions * tile, v: vanishRow(0), width: directions * tile, height: vanishFrames * tile },
     { ...summon, width: materialize.length * summon.size, height: 2 * summon.size },
     digitSheet,
-    ...shade.vanish, ...shade.fallenTroop,
+    ...shade.vanish,
     obstacleStrip(biome),
   ]
   const canvas = new OffscreenCanvas(source.width, source.height)

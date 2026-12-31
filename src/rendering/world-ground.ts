@@ -1,3 +1,5 @@
+import { impactAt } from '../generation/impact-terrain.ts'
+import { lastCoveringImpact, paintImpacts } from './impact-ground.ts'
 import { terrainShadows } from './grove-shadows.ts'
 import { groveKey, paintInspection, patches, type Inspection, type Pages } from './inspection.ts'
 import { nearbyRidges, rockFaces } from './rock-sprites.ts'
@@ -559,12 +561,19 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
 
   const { worldWidth, worldHeight, centerX, centerY } = world.relief.grid
   const center = { x: centerX, y: centerY * projection }
+  let baseMap: OffscreenCanvas | undefined
   function overview() {
     const w = Math.ceil(worldWidth / (2 * overviewStep))
     const h = Math.ceil(worldHeight * projection / (2 * overviewStep))
     const left = center.x - w * overviewStep, top = center.y - h * overviewStep
-    const { canvas } = terrainTile(left, top, 2 * w, 2 * h, overviewStep, []).finish()
-    drawRoutes(canvas, left, top, overviewStep)
+    if (!baseMap) {
+      baseMap = terrainTile(left, top, 2 * w, 2 * h, overviewStep, []).finish().canvas
+      drawRoutes(baseMap, left, top, overviewStep)
+    }
+    const { canvas, ctx } = pixels(2 * w, 2 * h)
+    ctx.drawImage(baseMap, 0, 0)
+    const areas = world.impacts.crop(left, top / projection, left + canvas.width * overviewStep, (top + canvas.height * overviewStep) / projection)
+    paintImpacts(canvas, areas, left, top, overviewStep, noise)
     return canvas
   }
 
@@ -624,13 +633,26 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
         canvas: oceanTile(left, top, resolution, step), settlements: [], depth: undefined, glints: undefined,
       }) }
     }
+    const margin = worldTileApron * step
+    const west = left - margin, north = top - margin
+    const east = left + size + margin, south = top + size + margin
+    const areas = world.impacts.crop(west, north / projection, east, south / projection)
+    const covered = lastCoveringImpact(areas, west, north / projection, east, south / projection)
+    if (covered >= 0) {
+      return { needs: new Set<string>(), draw: () => {
+        const extent = resolution + 2 * worldTileApron
+        const { canvas } = pixels(extent, extent)
+        paintImpacts(canvas, areas.slice(covered), west, north, step, noise)
+        feather(canvas)
+        return { canvas, settlements: [], depth: undefined, glints: undefined }
+      } }
+    }
     const { nearby, sites, levels } = step > districtStep ? { nearby: [], sites: [], levels: [] } : sitesAround(x, y, half)
     const regional = step > districtStep && step <= 64 ? regions.filter(({ site, cx, cy }) =>
       Math.abs(site.x - x) <= half + cx + 128 && Math.abs(site.y * projection - y) <= half + cy + 128
     ).map(({ site }) => routes(site)) : undefined
     const ground = terrainTile(left - pad, top - pad, width, width, step, levels, nearby, regional)
     const scale = 1 / step
-    const margin = worldTileApron * step
     const trees = step < 1 ? treeFrames(world, left - pad - canopyTile.width, top - pad - canopyTile.height / 3,
       left + size + pad + canopyTile.height / 2, top + size + pad + canopyTile.height, nearby, levels, 1,
       nearby.length ? districtGrove(nearby) : crop, undefined).filter(t =>
@@ -649,21 +671,24 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       const detail = pages && (step < 1 || ridges.length) ? { trees, ridges, pages } : undefined
       const { canvas, depth, glints } = ground.finish(detail)
       if (step > 64) drawRoutes(canvas, left - pad, top - pad, step)
+      paintImpacts(canvas, areas, west, north, step, noise, depth)
       feather(canvas)
       // Send only the structures from the district that supplied this tile's paths and moat.
-      const settlements = levels.map((level, i) => {
+      const settlements = levels.flatMap((level, i) => {
         const { id, x, y } = sites[i]
+        if (world.impacts.lost.has(id)) return []
         const { width, height, race, buildings, towers, fort, cityWall } = level
         return { id, x, y, width, height, race, buildings, towers, fort, cityWall, props: level.terrain!.world!.props }
       })
-      return { canvas, settlements, glints, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
+      const lights = areas.length ? glints?.filter(g => !impactAt(areas, west + g.x * step, (north + g.y * step) / projection, 0)) : glints
+      return { canvas, settlements, glints: lights, depth: depth && step <= districtStep ? packDepth(depth, top, native) : undefined }
     }
     return { needs, draw }
   }
   function tile(left: number, top: number, resolution: number, step: number) {
     return prepareTile(left, top, resolution, step).draw()
   }
-  return { prepareTile, tile, oceanTile, overview, center }
+  return { prepareTile, tile, oceanTile, overview, center, scar: world.impacts.add }
 }
 
 export function worldBattleGround(level: Level) {

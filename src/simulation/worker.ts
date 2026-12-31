@@ -1,7 +1,7 @@
 import type { UnitSlot } from '../content/units.ts'
-import { wizardMaxHp } from '../wizard.ts'
+import { inWizardRange, wizardHealth } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
-import type { GameSnapshot } from '../world.ts'
+import type { GameSnapshot, Level, Point } from '../world.ts'
 import { createBattleHorde, extendField, recoveryDelay, type Summons } from './battle-horde.ts'
 import { needsDefenses, type GameCommand } from './worker-protocol.ts'
 import type { SimulationCommand, SimulationReply } from './worker-save.ts'
@@ -15,7 +15,9 @@ let saves: ReturnType<Defenses['battleSaves']> | undefined
 let preparing = false
 let defenseFailures = 0
 
+let abilities: Level['abilities']
 let horde: ReturnType<typeof createBattleHorde> | undefined
+let origin: Point | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
 const summons: Summons = { tick: 0, ready: {}, reserved: {}, deployed: {}, castAt: {}, changes: new Map() }
 const reservations = new Set<number>()
@@ -43,6 +45,7 @@ const buffers: ArrayBuffer[] = []
 let pending = 0
 let initial: GameSnapshot | undefined
 let joined: number[] | undefined
+let catastrophe: GameSnapshot['catastrophe']
 let dirty = false
 let paused = false
 let pause: Extract<GameCommand, { type: 'pause' }> | undefined
@@ -95,9 +98,18 @@ function flush(): void {
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
   if (region || site !== undefined) snapshot.summonTick = summons.tick
   region?.frame(snapshot, buffers, transfer)
-  if (summons.wizardLife?.vulnerable) snapshot.wizardHp = summons.wizardLife.hp
+  if (summons.wizardLife?.vulnerable) {
+    snapshot.wizardHp = summons.wizardLife.hp
+    snapshot.wizardHealthLimit = wizardHealth(abilities)
+    if (summons.wizardLife.phoenixUsed) snapshot.phoenixUsed = true
+  }
   snapshot.joined = joined
   joined = undefined
+  if (catastrophe) {
+    snapshot.catastrophe = catastrophe
+    transfer.push(catastrophe.survivors.buffer)
+    catastrophe = undefined
+  }
   if (summons.changes.size) snapshot.changes = summons.changes
   postMessage(snapshot, { transfer })
   summons.changes.clear()
@@ -151,6 +163,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       prepareDefenses()
       break
     case 'region': {
+      if (data.add.length) abilities = data.add[0].level.abilities
       if (!defenses) throw new Error('Prepare defenses before entering the world.')
       const { sessionId } = data
       region ??= defenses.battleRegion(encounters, ({ id, level, field }, origin) => {
@@ -171,6 +184,8 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     }
     case 'restart':
     case 'load': {
+      abilities = data.level.abilities
+      origin = data.origin
       stroke?.stop()
       region?.disconnect()
       region = undefined
@@ -193,7 +208,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       standaloneSession = data.captured || horde.cleared ? undefined : data.sessionId
       paused = data.paused || summons.wizardLife?.hp === 0
       pause = undefined
-      stroke = createStroke(horde.spawn, data.level)
+      stroke = createStroke(horde.spawn, horde.brushWidth)
       initial = horde.snapshot(buffers.pop())
       dirty = false
       flush()
@@ -201,6 +216,12 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     }
     case 'expand':
       horde?.expand(data.field)
+      break
+    case 'catastrophe':
+      catastrophe = saves!.catastrophe(data.impact, data.sites)
+      if (site !== undefined && data.sites.includes(site)) standaloneSession = undefined
+      dirty = true
+      flush()
       break
     case 'settle':
       if (site === data.site) standaloneSession = undefined
@@ -211,12 +232,14 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       break
     case 'wizard':
       if (summons.wizardLife?.hp === 0) return
+      if (data.abilities) abilities = data.abilities
       summons.wizard = data.point
-      summons.wizardLife ??= { hp: data.hp ?? wizardMaxHp, vulnerable: data.vulnerable, recoverAt: summons.tick + recoveryDelay }
+      summons.wizardLife ??= { hp: data.hp ?? wizardHealth(abilities), vulnerable: data.vulnerable, recoverAt: summons.tick + recoveryDelay }
       summons.wizardLife.vulnerable = data.vulnerable
-      if (saves?.dismiss(data.point)) dirty = true
+      if (data.phoenixUsed) summons.wizardLife.phoenixUsed = true
+      if (saves?.dismiss(data.point, abilities)) dirty = true
       for (const battle of encounters.values()) {
-        if (!battle.dismissDistant()) continue
+        if (!battle.dismissDistant(abilities)) continue
         if (sleeping(battle)) battle.clearErasures()
         dirty = true
       }
@@ -271,10 +294,18 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       if (ticks) summons.ready[slot] = summons.tick + ticks
       break
     }
-    case 'cast':
-      if (!paused && region) for (const d of region.active) d.battle.cast(data.spell)
-      else if (!paused) horde?.cast(data.spell)
+    case 'cast': {
+      if (paused || !horde) return
+      const { spell, target, end } = data
+      const wizard = summons.wizard
+      if (wizard && (!inWizardRange(wizard, target, abilities) || end && !inWizardRange(wizard, end, abilities))) return
+      if (region) region.cast(data)
+      else {
+        const local = (p: Point) => origin ? { x: p.x - origin.x, y: p.y - origin.y } : p
+        horde.cast(spell, local(target), end && local(end), data)
+      }
       break
+    }
     case 'select':
       if (region) return region.select(data.tool)
       stroke?.setEraser(data.tool === 'eraser' ? horde?.erase : undefined)
@@ -323,10 +354,7 @@ setInterval(() => {
     stroke?.hold()
     horde.advance()
   }
-  if (life?.vulnerable && life.hp > 0 && life.hp < wizardMaxHp && summons.tick >= life.recoverAt) {
-    life.hp++
-    life.recoverAt = summons.tick + Math.round(1000 / stepMs)
-  }
+  if (life && defenses) defenses.recoverWizard(life, abilities, summons.tick)
   if (life?.hp === 0) {
     paused = true
     stroke?.stop()

@@ -1,6 +1,5 @@
 import { lessons, type Lesson, type Onboardings } from './onboarding.ts'
 import { CampaignConflict, UnsupportedCampaignSave } from './campaign-save.ts'
-import { LegacyLessonCleanupError } from './lesson.ts'
 import { preferences, savePreferences } from './preferences.ts'
 import './game-menu.css'
 
@@ -131,9 +130,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
       resetError.textContent = error instanceof CampaignConflict
         ? 'Campaign data changed in another tab or was cleared. Reload before resetting.'
         : error instanceof UnsupportedCampaignSave ? error.message
-        : error instanceof LegacyLessonCleanupError
-          ? 'Tutorial progress could not be cleared. Check your browser’s site data settings and try again.'
-          : 'Campaign progress could not be erased. Try again.'
+        : 'Campaign progress could not be erased. Try again.'
       confirmReset.disabled = cancelReset.disabled = false
       cancelReset.focus()
     }

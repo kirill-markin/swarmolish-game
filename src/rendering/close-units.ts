@@ -206,7 +206,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
       function label(tile: Tile, i: number) {
         const { page, index, left, top, right, bottom } = tile
         const size = upload[i + 4]
-        if (size * density >= 8 || !canvas.parentElement || entries.get(page.row)?.ready === undefined) return false
+        if (upload[i + 6] > 32 || size * density >= 8 || !canvas.parentElement || entries.get(page.row)?.ready === undefined) return false
         const scale = size / (upload[i + 6] * closeScale)
         const x = upload[i] + left * scale * closeScale
         const y = upload[i + 1] + top * scale * closeScale

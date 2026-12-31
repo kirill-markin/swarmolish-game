@@ -276,7 +276,7 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
     revision = saved.revision
   }
 
-  return { sections, targets, hp, gates, breached, connectedZones, updateGates, snapshot, save, restore, solid, damage, collapse, aim, protectedArea,
+  return { sections, targets, hp, gates, breached, connectedZones, updateGates, snapshot, save, restore, solid, damage, collapse, aim, protectedArea, nearby,
     blocked, clearPath, intersects, connect, occupied, invalidate, localProtection, threatened, get connected() { return neighbors.length > 0 } }
 }
 

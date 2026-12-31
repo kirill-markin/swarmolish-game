@@ -1,3 +1,4 @@
+import type { Race } from '../content/races.ts'
 import type { GuardSnapshot } from '../world.ts'
 import { projection, rest } from '../world-core.ts'
 import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
@@ -17,29 +18,21 @@ export type FieldArt = typeof fieldArt[number]
 export type UnitFrame = Readonly<{ u: number, v: number, width: number, height: number, left: number, feet: number }>
 type UnitSize = Pick<UnitFrame, 'width' | 'height' | 'feet'>
 type Rect = Pick<UnitFrame, 'u' | 'v' | 'width' | 'height'>
-export const poseHeight: Record<FieldArt, number> = {
-  civilian: 17, worker: 19, infantry: 23, archer: 23, infantryVeteran: 29, infantryElite: 34,
-  archerVeteran: 29, archerElite: 31, medic: 28, engineer: 29, fast: 38, flier: 29,
-  guard0: 46, veteranGuard: 58, eliteGuard: 63, legendary: 73,
+export const poseHeight: Record<Race, Record<FieldArt, number>> = {
+  humans: { civilian: 17, worker: 19, infantry: 32, archer: 23, medic: 28, engineer: 44, fast: 44, flier: 50, legendary: 95 },
+  demons: { civilian: 17, worker: 19, infantry: 34, archer: 27, medic: 57, engineer: 29, fast: 38, flier: 29, legendary: 92 },
 }
 
 const sizes = {
   civilian: { width: 32, height: 32, feet: 24 },
   worker: { width: 40, height: 40, feet: 30 },
-  infantry: { width: 40, height: 42, feet: 32 },
-  archer: { width: 38, height: 42, feet: 32 },
-  infantryVeteran: { width: 56, height: 51, feet: 43 },
-  archerVeteran: { width: 52, height: 49, feet: 41 },
-  infantryElite: { width: 60, height: 56, feet: 49 },
-  archerElite: { width: 50, height: 53, feet: 44 },
-  medic: { width: 50, height: 47, feet: 39 },
-  engineer: { width: 52, height: 48, feet: 40 },
-  fast: { width: 66, height: 59, feet: 48 },
-  flier: { width: 66, height: 67, feet: 55 },
-  guard0: { width: 84, height: 74, feet: 59 },
-  veteranGuard: { width: 104, height: 96, feet: 79 },
-  eliteGuard: { width: 112, height: 99, feet: 80 },
-  legendary: { width: 132, height: 112, feet: 94 },
+  infantry: { width: 48, height: 46, feet: 42 },
+  archer: { width: 38, height: 36, feet: 32 },
+  medic: { width: 90, height: 80, feet: 71 },
+  engineer: { width: 74, height: 72, feet: 56 },
+  fast: { width: 62, height: 58, feet: 54 },
+  flier: { width: 84, height: 82, feet: 65 },
+  legendary: { width: 160, height: 152, feet: 120 },
 } as const satisfies Record<FieldArt, UnitSize>
 const blocks: Rect[] = []
 
@@ -58,7 +51,8 @@ function pack(width: number, height: number): Rect {
 }
 
 const animated = new Map<FieldArt, UnitFrame>()
-export const shadowHeight = (art: FieldArt) => Math.floor(poseHeight[art] * .45) + 1
+const tallest = (art: FieldArt) => Math.max(poseHeight.humans[art], poseHeight.demons[art])
+export const shadowHeight = (art: FieldArt) => Math.floor(tallest(art) * .45) + 1
 export const shadowTop = (art: FieldArt) => Math.round(shadowHeight(art) * .6)
 export const sheetHeight = (art: FieldArt) => (sizes[art].height + shadowHeight(art)) * unitFrames
 
@@ -68,7 +62,7 @@ function packFrames(art: FieldArt): UnitFrame {
   return { ...size, u, v, left: size.width / 2 }
 }
 
-for (const art of fieldArt) animated.set(art, packFrames(art))
+for (const art of fieldArt.toSorted((a, b) => sheetHeight(b) - sheetHeight(a))) animated.set(art, packFrames(art))
 export const unitPageHeight = Math.max(...blocks.map(({ v, height }) => v + height))
 
 export function unitAttackFrame(power: Power, tick: number) {
@@ -114,7 +108,7 @@ for (const [art, tile] of animated) {
   frames.set(art, Array.from({ length: unitFrames * directions }, (_, index) => {
     const d = index % directions, frame = Math.floor(index / directions)
     const { x, y, view } = headings[d]
-    const reach = art === 'civilian' ? 0 : poseHeight[art] * (frame === 6 ? .11 : frame === 7 ? .055 : 0)
+    const reach = art === 'civilian' ? 0 : tallest(art) * (frame === 6 ? .11 : frame === 7 ? .055 : 0)
     return { ...tile, u: tile.u + view * tile.width, v: tile.v + frame * tile.height,
       shadowV: tile.v + unitFrames * tile.height + frame * shadowHeight(art),
       shadowOffset: tile.feet - shadowTop(art), shadowRows: shadowHeight(art),
@@ -122,8 +116,8 @@ for (const [art, tile] of animated) {
   }))
 }
 
-export function unitTop(art: UnitArt): number {
-  return Math.ceil(poseHeight[art] * 1.16) + 2
+export function unitTop(height: number): number {
+  return Math.ceil(height * 1.16) + 2
 }
 
 export function unitFrame(art: FieldArt, direction: number, frame: number): Pose {

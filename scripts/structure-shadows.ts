@@ -29,7 +29,7 @@ function shadowFrame(shape: Shadow, rows: Int32Array, feet: number, contact: Con
 
 // One column inside each low hanging sign or crossbeam, in projected world pixels.
 const raisedDetailX: Record<Race, Partial<Record<SiteRecipe | 'keep', number>>> = {
-  humans: { barracks: 20, inn: 58, stables: 120, aviary: 75 },
+  humans: { barracks: 20, inn: 58, stables: 120 },
   demons: { house: 40, mill: 40 },
 }
 

@@ -1,5 +1,5 @@
 import { settlementMoat } from './city-moat.ts'
-import { invalidSave, legacyArenaLimits, whole, type BattleArena } from './campaign-codec.ts'
+import { invalidSave, compactArenaLimits, whole, type BattleArena } from './campaign-codec.ts'
 import { keepCenter, faceLength, perimeterGeometry, citySectionCount, sideStart, wardGate, wardCount, wardSections, wardWidth, citySections, crossesCityWall, insideCity, cityClearance, type CitySection } from './city-wall.ts'
 import { biomeFor } from './content/biomes.ts'
 import { buildingCatalogs, type Garrison } from './content/buildings.ts'
@@ -11,14 +11,12 @@ import { guardStrike, tuneStrike, unitCatalogs } from './content/units.ts'
 import { fortGeometry, fortPoint, worldPoint, fortProfiles, initialFortOverlap, moatGeometry, overlaps, crossesWater, type CityWall, type FortProfile, type Moat } from './fort.ts'
 import { cellAt, obstruction, tile, type Street, type Terrain } from './terrain.ts'
 import {
-  radius, recruitDoor, siteFootprint, siteSpec,
+  radius, producerAt, producerDoor, producerSite, siteFootprint, siteSpec,
   type DefenderTuning, type GuardHome, type Level, type Point,
 } from './world.ts'
 
 type Area = Pick<Level, 'width' | 'height'>
 const cityLimits = { side: 3072, keeps: 256, towers: 256, guards: 512, plots: 1024 }
-
-export class UnavailableBattleArena extends Error {}
 
 function invalid(field: string): never {
   return invalidSave(`The saved battlefield has invalid ${field}.`)
@@ -126,17 +124,15 @@ function readTerrain(value: unknown, area: Area, maxPlots: number, streets: unkn
 const readMaterial = (value: unknown) => catalogReference(value, materialFor, 'material ID').id
 
 function readSite(value: unknown, race: Race, area: Area) {
-  const row = list(value, 6, 8, 'structure')
-  if (row.length === 7) invalid('structure')
-  const [x, y, buildingId, material, maxHp, garrison, radius, height] = row
+  const [x, y, buildingId, material, maxHp, garrison, radius, height] = tuple(value, 8, 'structure')
   const spec = typeof buildingId === 'number' ? buildingCatalogs[race].byId.get(buildingId) : undefined
   if (!spec || !('radius' in spec)) invalid('structure ID for the defending faction')
-  const footprint = row.length === 8 ? {
+  const footprint = {
     radius: positive(radius, 'structure radius'), height: positive(height, 'structure height'),
-  } : undefined
-  return { spec, site: { ...point(x, y, area, -(footprint ?? spec).radius, 'structure coordinates'), buildingId: spec.contentId,
+  }
+  return { spec, site: { ...point(x, y, area, -footprint.radius, 'structure coordinates'), buildingId: spec.contentId,
     material: readMaterial(material), maxHp: positive(maxHp, 'structure health'), garrison: readGarrison(garrison),
-    ...(footprint && { footprint }) } }
+    footprint } }
 }
 
 function readFort(value: unknown, race: Race, area: Area, buildings: Level['buildings']): NonNullable<Level['fort']> {
@@ -354,21 +350,19 @@ function readTuning(value: unknown, version: BattleArena['version']): DefenderTu
   return { maxHp: positive(health, 'defender health'), damage: positive(damage, 'strike damage'), areaRadius }
 }
 
-type RecordedGuard = { reserveFor: number | undefined, training: number } & (
-  | { guard: GuardHome } | { retired: number }
-)
+type RecordedGuard = { reserveFor: number | undefined, training: number, guard: GuardHome }
 
 function readGuard(value: unknown, level: Level, moat: Moat | undefined, walls: readonly CitySection[], version: BattleArena['version']): RecordedGuard {
   const [x, y, id, producer, route, stats, ticks, size] = tuple(value, 8, 'defender')
   const { race, towers, buildings, fort } = level
   const { content } = unitCatalogs[race]
   const entry = typeof id === 'number' ? content.get(id) : undefined
-  if (!entry) invalid('defender ID for the defending faction')
+  if (entry?.status !== 'active') invalid('defender ID for the defending faction')
   const home = point(x, y, level, 0, 'defender coordinates')
   const tuning = readTuning(stats, version)
   const recordedSize = positive(size, 'defender footprint')
-  const reserveFor = producer === null ? undefined : integer(producer, 0, towers.length - 1, 'recruit link')
-  if (reserveFor === undefined ? ticks !== null : route !== null) invalid('recruit link')
+  const reserveFor = producer === null ? undefined : integer(producer, 0, towers.length + buildings.length - 1, 'recruit link')
+  if (reserveFor === undefined ? ticks !== null : route !== null || !producerAt(level, reserveFor).recruit) invalid('recruit link')
   const training = reserveFor === undefined ? 0 : integer(ticks, 1, Number.MAX_SAFE_INTEGER, 'recruit training time')
   let patrol: GuardHome['patrol']
   if (route !== null) {
@@ -385,30 +379,19 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined, walls: 
     if (blocked(home)) return 'defender footprint'
     if (patrol?.some(blocked)) return 'patrol footprint'
     if (reserveFor !== undefined) {
-      const door = recruitDoor(race, towers[reserveFor], size)
+      const door = producerDoor(level, reserveFor, size)
+      const source = producerSite(level, reserveFor)
       if (blocked(door)
-        || [...buildings, ...towers].some((site, i) => i !== buildings.length + reserveFor
+        || [...buildings, ...towers].some((site, i) => site !== source
           && Math.hypot(site.x - door.x, site.y - door.y) < siteFootprint(site, siteSpec(level, i)).radius + size)) return 'recruit exit footprint'
     }
   }
 
   const recordedIssue = footprintIssue(recordedSize)
   if (recordedIssue) invalid(recordedIssue)
-  const replacement = entry.status === 'retired' && entry.arenaReplacement !== undefined
-    ? content.get(entry.arenaReplacement) : entry
-  const spec = replacement?.status === 'active' ? replacement.unit : undefined
-  const link = { reserveFor, training }
-  if (!spec) {
-    if (entry.status === 'retired') return { ...link, retired: entry.id }
-    invalid('defender ID for the defending faction')
-  }
-  const creature = settlementUnit(race, spec.slot)
+  const creature = settlementUnit(race, entry.unit.slot)
   const strike = tuning && guardStrike(creature.powers)
-  const issue = entry.status === 'retired' && creature.body.radius !== recordedSize ? footprintIssue(creature.body.radius) : undefined
-  if (issue || (tuning && (!strike || (strike.shape === 'forwardCircle' && tuning.areaRadius === null)))) {
-    if (entry.status === 'retired') return { ...link, retired: entry.id }
-    invalid(issue ?? 'defender strike tuning')
-  }
+  if (tuning && (!strike || (strike.shape === 'forwardCircle' && tuning.areaRadius === null))) invalid('defender strike tuning')
   const guard: GuardHome = {
     ...home, ...(reserveFor !== undefined && { reserveFor }), ...(patrol && { patrol }), ...(tuning && { tuning }),
     creature: tuning && strike ? {
@@ -416,12 +399,12 @@ function readGuard(value: unknown, level: Level, moat: Moat | undefined, walls: 
       powers: tuneStrike(creature.powers, strike, tuning.damage, tuning.areaRadius),
     } : { ...creature, body: { ...creature.body, radius: recordedSize } },
   }
-  return { ...link, guard }
+  return { reserveFor, training, guard }
 }
 
 export function restoreBattleArena(arena: BattleArena): Level {
   const extended = arena.version >= 3
-  const limits = extended ? cityLimits : legacyArenaLimits
+  const limits = extended ? cityLimits : compactArenaLimits
   const [battleSeed, version, difficulty, factionId, biomeId, w, h, keeps, outposts, fortification, posts, ground, perimeter, streets, detached] =
     tuple(arena.level, arena.version === 11 ? 15 : extended ? 14 : 12, 'layout')
   const seed = integer(battleSeed, 0, 0xffffffff, 'seed')
@@ -458,8 +441,8 @@ export function restoreBattleArena(arena: BattleArena): Level {
   const moat = fort && settlementMoat(fort, buildings[fort.keep], cityWall)
   if (cityWall) validateCity(level, cityWall, sections, moat)
   const guards: GuardHome[] = []
-  const reserveTicks = towers.map(() => 0)
-  const retired = new Set<number>()
+  const keepRecruits = buildings.some((_, index) => producerAt(level, towers.length + index).recruit)
+  const reserveTicks = new Array<number>(towers.length + (keepRecruits ? buildings.length : 0)).fill(0)
   for (const post of list(posts, 0, limits.guards, 'defenders')) {
     const defender = readGuard(post, level, moat, sections, arena.version)
     const { reserveFor, training } = defender
@@ -467,11 +450,7 @@ export function restoreBattleArena(arena: BattleArena): Level {
       if (reserveTicks[reserveFor]) invalid('duplicate recruit link')
       reserveTicks[reserveFor] = training
     }
-    if ('guard' in defender) guards.push(defender.guard)
-    else retired.add(defender.retired)
-  }
-  if (retired.size) {
-    throw new UnavailableBattleArena(`The saved battlefield needs compatible ${race} defenders for retired IDs ${[...retired].join(', ')}.`)
+    guards.push(defender.guard)
   }
   if (!buildings.length && (!guards.length || towers.length || race !== 'humans'
     || guards.some(({ creature }) => !('id' in creature) || creature.id !== unitCatalogs.humans.opening.starter))) invalid('opening defenders')

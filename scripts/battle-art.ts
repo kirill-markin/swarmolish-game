@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { loadImage } from '@napi-rs/canvas'
 import sharp from 'sharp'
-import { lastBlast } from '../src/content/battle-rules.ts'
 import { projection } from '../src/world-core.ts'
 import { blast, fireArrow, fireTile, pulse, pulseTile } from '../src/rendering/abilities.ts'
+import { boulderX, spineX, spineSize } from '../src/rendering/magic-tiles.ts'
 import { arrowSize, arrowY } from '../src/rendering/archer.ts'
 import { shellX, towerY } from '../src/rendering/bombard.ts'
 import { embers } from '../src/rendering/damage.ts'
@@ -52,18 +52,18 @@ function strip(size: number, frames: Frame[]) {
 export async function battleArt(scale: number) {
   const shots = await source('projectiles', scale, 1254, 1254)
   const effects = await source('battle-effects', scale, 1254, 1254)
-  const symbols = await source('support', scale, 1536, 1024)
+  const symbols = await source('support', scale, 1536, 512)
   const icons = await Promise.all([
     symbols(74, 23, 422, 469, 15),
     symbols(586, 96, 364, 357, 16),
     symbols(1070, 73, 403, 392, 17),
-    symbols(69, 574, 380, 408, 15),
-    symbols(541, 558, 428, 423, 17),
-    symbols(1047, 543, 456, 451, 17),
   ])
   const arrow = await shots(45, 98, 544, 160, 15)
   const bolt = await shots(681, 98, 544, 160, 14)
+  const spine = await shots(397, 100, 191, 157, 12)
   const shell = await shots(170, 942, 286, 286, 16)
+  const rock = await loadImage(await sharp(fileURLToPath(new URL('../art/projectiles.png', import.meta.url)))
+    .extract({ left: 170, top: 942, width: 286, height: 286 }).resize(16 * scale).grayscale().png().toBuffer())
   const burning = await Promise.all(Array.from({ length: fireArrow.frames }, (_, i) =>
     shots(23 + i % 2 * 627, 338 + Math.floor(i / 2) * 303, 580, 292, 22)))
   const shield = await effects(32, 5, 252, 294, 14)
@@ -81,7 +81,7 @@ export async function battleArt(scale: number) {
   })))
   function paintExplosion(brush: Brush) {
     for (let i = 0; i < blast.frames; i++) {
-      const radius = lastBlast.radius * Math.min(1, (i + 1) / 3)
+      const radius = 25 * Math.min(1, (i + 1) / 3)
       brush.ctx.save()
       brush.ctx.globalAlpha = Math.min(1, 1.15 - i / (blast.frames - 1))
       brush.oval((i + .5) * blast.size, abilityY + blast.feet, radius, radius * projection, '#ff812641')
@@ -105,7 +105,8 @@ export async function battleArt(scale: number) {
       const { u, v } = fireTile(d, i)
       return flight(image, d, u, abilityY + v)
     }))),
-    strip(20, [flight(shell, 0, shellX, towerY)]),
+    strip(spineSize, bearings.map(d => flight(spine, d, spineX + d * spineSize, abilityY))),
+    strip(20, [flight(shell, 0, shellX, towerY), flight(rock, 0, boulderX, abilityY)]),
     { tiles: explosion.tiles, paint: paintExplosion },
     strip(pulse.size, (['shieldWall', 'shields'] as const).flatMap(kind =>
       Array.from({ length: pulse.frames }, (_, i) => {

@@ -6,12 +6,16 @@ import type { createGuards } from './guards.ts'
 import { repairInterval } from './support-rules.ts'
 import type { Barriers } from './enclosures.ts'
 
+export { createSpecialists } from './specialists.ts'
 export { createCivilians } from './civilians.ts'
+export { createColossi, judgeLanding, turnLord } from './colossi.ts'
 export { createBarriers } from './enclosures.ts'
 export { createDefenseRoutes } from './siege.ts'
 export { advanceGuards, createGuards, withRecruitSlots } from './guards.ts'
 export { createBattery } from './bombard.ts'
-export { battleSupportingTower, repairBuildings, healGuards } from './defense-support.ts'
+export { repairBuildings, healGuards } from './defense-support.ts'
+export { createMagic } from './spell-effects.ts'
+export { harvestDeaths, phoenixRadius, phoenixWard, reviveWizard, recoverWizard } from './wizard-passives.ts'
 export { createSiteTactics } from './site-tactics.ts'
 export { battleRegion } from './battle-region.ts'
 export { battleSaves } from './worker-save.ts'
@@ -58,8 +62,7 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
       const guard = state.guards[i]
       const range = level.unitSpecs.settlement[i].behavior.aggro
       const home = level.guards[i]
-      const edge = 'id' in home.creature ? 'body' : undefined
-      if (guard.hp && (near(home, range, edge) || near(guard, range, edge))) return true
+      if (guard.hp && (near(home, range, 'body') || near(guard, range, 'body'))) return true
     }
     return false
   }

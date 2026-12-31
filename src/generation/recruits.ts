@@ -4,10 +4,10 @@ import { settlementUnit } from '../content/creatures.ts'
 import { unitCatalogs } from '../content/units.ts'
 import { crossesWall, crossesWater, fortGeometry, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, pathWidth } from '../terrain.ts'
-import { radius, recruitDoor, siteSpec, towerSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { producerDoor, radius, recruitDoor, siteSpec, towerSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 
 function otherPostRadius(creature: GuardHome['creature']): number | undefined {
-  if (!('id' in creature) || !creature.post) return
+  if (!creature.post) return
   const otherRace = creature.race === 'humans' ? 'demons' : 'humans'
   return unitCatalogs[otherRace].posts[creature.post]?.body.radius
 }
@@ -52,4 +52,29 @@ export function recruitPost(level: Level, tower: Tower, reserveFor: number,
       return { ...home, creature, reserveFor }
     }
   }
+}
+
+// A portal's exit and first post sit together in the keep yard, inside its own walls.
+export function strongholdPost(level: Level, index: number) {
+  const spec = siteSpec(level, index)
+  if (!spec.recruit) return
+  const id = recruitAt(spec, level.number, level.race)
+  if (id === undefined) return
+  const reserveFor = level.towers.length + index
+  const creature = settlementUnit(level.race, id)
+  const size = postRadius(creature)
+  const door = producerDoor(level, reserveFor, size)
+  const side = level.fort?.keep === index && level.fort.gate.x < door.x ? -1 : 1
+  return { x: door.x + side * (2 * size + 4), y: door.y, creature, reserveFor }
+}
+
+export function strongholdReserves(level: Level & { reserveTicks: readonly number[] }): Level {
+  const extra: GuardHome[] = []
+  for (let i = 0; i < level.buildings.length; i++) {
+    const post = strongholdPost(level, i)
+    if (post) extra.push(post)
+  }
+  if (!extra.length) return level
+  const reserveTicks = [...level.reserveTicks, ...level.buildings.map((_, i) => siteSpec(level, i).recruit?.ticks ?? 0)]
+  return { ...level, guards: [...level.guards, ...extra], reserveTicks }
 }

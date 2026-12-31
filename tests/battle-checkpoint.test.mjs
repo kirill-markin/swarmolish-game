@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readinessWarning, restoredSiegeRecruit } from '../src/battle-readiness.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
-import { arenaVersion, campaignCodec, catalogVersion, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
+import { arenaVersion, campaignCodec, campaignVersion, catalogVersion, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
 import { assertCampaignReset, CampaignConflict, freshCampaign, openCampaign } from '../src/campaign-save.ts'
 import { cityClearance, citySectionAt, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
 import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { races } from '../src/content/races.ts'
-import { unit, unitFor } from '../src/content/units.ts'
+import { unit } from '../src/content/units.ts'
 import { crossesWall, enclose, fortGeometry, initialFortOverlap, moatGeometry, originalFortProfile, protectedGround } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
@@ -16,7 +15,7 @@ import { firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { productionPlots } from '../src/generation/settlement-ground.ts'
 import { planWorld } from '../src/generation/world-network.ts'
 import { onboardingControls, restoreOnboardings, skippedOnboardings } from '../src/onboarding.ts'
-import { armyFor, openingMilestones, plans, siegeRecruit } from '../src/progression.ts'
+import { armyFor, plans } from '../src/progression.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
@@ -139,7 +138,7 @@ test('city sections stay indexed across gates and protect a separate perimeter a
 test('large districts restore exact streets, plots, gates, posts and defenders without live siege state', () => {
   const campaign = record('humans')
   const level = cityLevel()
-  for (const material of [materialId.wood, materialId.brick, materialId.stone]) {
+  for (const material of [materialId.wood, materialId.stone]) {
     const cityWall = { ...level.cityWall, material }
     const original = { ...level, cityWall }
     const saved = reopened(campaign, { ...original, cityWall: { ...cityWall, hp: [0], open: [true] }, population: 50, alarmTicks: 30 })
@@ -160,11 +159,18 @@ test('large districts restore exact streets, plots, gates, posts and defenders w
   assert.deepEqual(restoreBattleArena(reopened(campaign, unwalled).battleArena), withFootprints(unwalled))
 })
 
-function installCampaignStore(t, progress) {
+function installCampaignStore(t, progress, version) {
   let data = new Map()
   if (progress) data.set('current', campaignCodec.encode(progress))
   let transactions = 0
   const db = {
+    deleteObjectStore(name) {
+      assert.equal(name, 'campaign')
+      data.clear()
+    },
+    createObjectStore(name) {
+      assert.equal(name, 'campaign')
+    },
     transaction() {
       transactions++
       const records = structuredClone(data)
@@ -200,15 +206,53 @@ function installCampaignStore(t, progress) {
     })
   }
   install('indexedDB', {
-    open() {
+    open(name, nextVersion) {
       const request = { result: db }
-      queueMicrotask(() => request.onsuccess())
+      queueMicrotask(() => {
+        if (version < nextVersion) {
+          request.onupgradeneeded({ oldVersion: version })
+          version = nextVersion
+        }
+        request.onsuccess()
+      })
       return request
     },
   })
   install('localStorage', { getItem() { return null }, setItem() {}, removeItem() {} })
   return { get transactions() { return transactions }, get revision() { return data.get('current').revision } }
 }
+
+test('the redesigned roster starts a new campaign exactly once per database', async t => {
+  installCampaignStore(t, record('humans'), 5)
+  const first = await openCampaign(456)
+  assert.deepEqual(first.progress, freshCampaign(456, false))
+  const second = await openCampaign(789)
+  assert.equal(second.runId, first.runId)
+  assert.deepEqual(second.progress, first.progress)
+})
+
+test('a crater, spell cooldowns and erased districts commit together, including after a rejected write', async t => {
+  const progress = record('demons')
+  installCampaignStore(t, progress)
+  const run = await openCampaign(seed)
+  const simulation = { tick: 40, ready: {}, castAt: { fireball: -20 }, army: 0, sites: [5], conditions: new Map(),
+    encounters: new Map([[5, startBattle(fortified('humans'), plans.demons, armyFor(plans.demons, [])).save()]]) }
+  const before = { simulation, country: new Float64Array(), erased: 0 }
+  await run.saveBattle(before)
+  const next = { ...progress, battle: null, points: 3, owned: [...progress.owned, destination], lastVictory: destination,
+    scars: [{ spell: 'moonfall', x: -650, y: 340, radius: 2500 }] }
+  const after = { ...before, simulation: { ...simulation, sites: [], encounters: new Map(), castAt: { fireball: -20, moonfall: 40 } } }
+  await assert.rejects(run.save({ ...next, points: -1 }, undefined, after), InvalidCampaignSave)
+  const failed = await openCampaign(seed)
+  assert.deepEqual(failed.live, before)
+  assert.equal(failed.progress.scars, undefined)
+  await run.save(next, undefined, after)
+  const restored = await openCampaign(seed)
+  assert.deepEqual(restored.live, after)
+  assert.deepEqual(restored.progress.scars, next.scars)
+  assert.deepEqual(restored.progress.owned, next.owned)
+  assert.equal(restored.progress.points, 3)
+})
 
 test('Free Play opens peacefully with unrestricted controls and keeps its mode on reload and reset', async t => {
   installCampaignStore(t)
@@ -379,7 +423,7 @@ test('both fortified battlefields keep their exact layout and occupants across g
     const changedGenerator = generateLevel(seed, 40, { race, biome: races[race].homeland, bearings: [{ x: 1, y: 1 }] })
     assert.notDeepEqual(changedGenerator.terrain.trail, original.terrain.trail)
     assert.deepEqual(saved.battle, destination)
-    assert.equal(campaignSites(world, saved).at(saved.battle.col, saved.battle.row), settlement)
+    assert.equal(campaignSites(world).at(saved.battle.col, saved.battle.row), settlement)
     const restarted = restoreBattleArena(saved.battleArena)
     assert.deepEqual(restarted, withFootprints(field))
     assert.equal(saved.playerColor, '#1234A9')
@@ -394,33 +438,43 @@ test('both fortified battlefields keep their exact layout and occupants across g
   }
 })
 
-test('single-strike defenders keep tuned health and damage in both current and older v4 arenas', () => {
-  for (const [race, id] of [['humans', 54907], ['demons', 62685]]) {
-    const original = fortified(race)
-    const post = original.guards.findIndex(({ creature }) => creature.contentId === id)
-    const { creature, tuning } = original.guards[post]
-    const recorded = reopened(record(race), original).battleArena
-    assert.equal(recorded.version, 2)
-    assert.deepEqual(tuning, { maxHp: creature.body.maxHp, damage: creature.powers[0].damage, areaRadius: null })
-    assert.deepEqual(recorded.level[10][post][5], [tuning.maxHp, tuning.damage, null])
-    assert.deepEqual(restoreBattleArena(recorded).guards[post], original.guards[post])
-
-    const older = { ...structuredClone(recorded), version: 1 }
-    for (const site of [...older.level[7], ...older.level[8]]) site.length = 6
-    for (const guard of older.level[10]) {
-      if (guard[5]?.[2] === null) guard[5][2] = 30
+test('reloading resumes an ice wall, queued echo, colossus and spell charges on the same tick', () => {
+  for (const race of ['humans', 'demons']) {
+    const plan = plans[race]
+    const army = armyFor(plan, [
+      { kind: 'spell', id: 'iceWall' }, { kind: 'spell', id: 'fireball' },
+      { kind: 'ability', id: 'magicReserve' }, { kind: 'ability', id: 'spellEcho' }, { kind: 'unit', troop: unit.legendary },
+    ])
+    const level = fortified(race)
+    const battle = startBattle(level, plan, army)
+    battle.select(unit.legendary)
+    assert.ok(level.terrain.trail.some(point => battle.spawn(point)))
+    for (let i = 0; i < 32; i++) battle.advance()
+    assert.ok(battle.cast('iceWall', { x: 0, y: 0 }, { x: 0, y: 65 }))
+    assert.ok(battle.cast('fireball', level.buildings[0]))
+    for (let i = 0; i < 3; i++) battle.advance()
+    const resumed = startBattle(level, plan, army)
+    resumed.restore(structuredClone(battle.save()))
+    for (let i = 0; i < 20; i++) {
+      resumed.advance()
+      battle.advance()
     }
-    older.level[10][post][5] = [tuning.maxHp + 4, tuning.damage + 4, 30]
-    const wire = campaignCodec.encode({ ...record(race), battleArena: older })
-    const restored = restoreBattleArena(campaignCodec.decode(structuredClone(wire)).campaign.battleArena)
-    assert.deepEqual(restored.buildings, original.buildings)
-    assert.deepEqual(restored.towers, original.towers)
-    const guard = restored.guards[post]
-    assert.equal(guard.creature.powers[0].shape, 'single')
-    assert.deepEqual([guard.creature.body.maxHp, guard.creature.powers[0].damage], [tuning.maxHp + 4, tuning.damage + 4])
-    assert.equal(guard.creature.body.radius, creature.body.radius)
-    assert.deepEqual(guard.tuning, { maxHp: tuning.maxHp + 4, damage: tuning.damage + 4, areaRadius: 30 })
-    assert.equal(recordBattleArena(record(race), restored).version, 1)
+    const restored = resumed.snapshot(), uninterrupted = battle.snapshot()
+    for (const key of ['hp', 'guards', 'magic', 'castAt', 'colossi', 'spawnReadyAt', 'count', 'tick']) {
+      assert.deepEqual(restored[key], uninterrupted[key])
+    }
+  }
+})
+
+test('a Hell Portal restores recruit links after the last tower and their training times', () => {
+  const level = fortified('demons')
+  const recruits = level.guards.filter(guard => guard.reserveFor >= level.towers.length)
+  assert.ok(recruits.length)
+  const restored = restoreBattleArena(reopened(record('demons'), level).battleArena)
+  for (const guard of recruits) {
+    const { reserveFor } = guard
+    assert.deepEqual(restored.guards.find(item => item.reserveFor === reserveFor), guard)
+    assert.ok(restored.reserveTicks[reserveFor] > 0)
   }
 })
 
@@ -432,7 +486,7 @@ test('future arena formats and stale confirmations cannot reset a saved battlefi
   const malformed = structuredClone(saved)
   malformed.battleArena.level[11][0][1] = -1
   const future = { ...malformed, battleArena: { version: arenaVersion + 1 } }
-  for (const wire of [future, { ...malformed, catalogVersion: catalogVersion + 1 }, { ...malformed, version: 5 }]) {
+  for (const wire of [future, { ...malformed, catalogVersion: catalogVersion + 1 }, { ...malformed, version: campaignVersion + 1 }]) {
     assert.throws(() => campaignCodec.decode(wire), UnsupportedCampaignSave)
     assert.throws(() => assertCampaignReset(malformed, wire), UnsupportedCampaignSave)
   }
@@ -448,73 +502,4 @@ test('future arena formats and stale confirmations cannot reset a saved battlefi
   const reset = campaignCodec.encode({ ...freshCampaign(seed + 1, false), runId: 'reset', revision: 0 })
   assert.ok(!Object.hasOwn(map, 'battleArena'))
   assert.ok(!Object.hasOwn(reset, 'battleArena'))
-})
-
-function drawAround(battle, { x, y }, distance) {
-  for (let i = 0; i < 24; i++) {
-    const angle = i * Math.PI / 12
-    battle.spawn({ x: x + distance * Math.cos(angle), y: y + distance * Math.sin(angle) })
-  }
-}
-
-test('an old stone fifth battle lends a working engineer to either faction without granting ownership', () => {
-  const current = generateLevel(seed, 5)
-  const old = {
-    ...current,
-    buildings: current.buildings.map(site => ({ ...site, material: materialId.stone })),
-    guards: current.guards.map(home => home.tuning?.areaRadius === null
-      ? { ...home, tuning: { ...home.tuning, areaRadius: 30 } } : home),
-  }
-  const owned = [capital, { col: 1, row: 1 }, { col: -6, row: 5 }, { col: -4, row: 7 }]
-  for (const plan of Object.values(plans)) {
-    const { frontline, ranged } = plan.catalog.opening
-    const rewards = [frontline, ranged].map(troop => ({ kind: 'unit', troop }))
-    const campaign = reopened({
-      ...record(plan.race), layout: 1, points: 0, owned, lastVictory: owned.at(-1),
-      openingMilestone: openingMilestones.expeditionAvailable, rewards,
-    }, old)
-    assert.equal(campaign.battleArena.version, 1)
-    assert.equal(campaignSites(world, campaign).at(campaign.battle.col, campaign.battle.row), world.sites[4])
-    const restored = restoreBattleArena(campaign.battleArena)
-    assert.deepEqual(recordBattleArena(campaign, restored), campaign.battleArena)
-    assert.ok(readinessWarning(restored, armyFor(plan, campaign.rewards)))
-    assert.equal(restoredSiegeRecruit(current, campaign), undefined)
-    const loan = restoredSiegeRecruit(restored, campaign)
-    assert.deepEqual(loan, { kind: 'unit', troop: unit.engineer })
-    const army = armyFor(plan, [...campaign.rewards, loan])
-    assert.equal(readinessWarning(restored, army), '')
-    assert.deepEqual(campaign.rewards, rewards)
-    assert.equal(siegeRecruit(plan.catalog, owned.length, campaign.rewards), undefined)
-
-    const battle = startBattle(restored, plan, army)
-    const engineer = unitFor(plan.race, loan.troop)
-    const sites = [...restored.buildings, ...restored.towers]
-    const targets = sites.map((_, i) => i).filter(i => i !== restored.fort.keep)
-    targets.push(restored.fort.keep)
-    let frame = battle.snapshot()
-    assert.equal(frame.tick, 0)
-    assert.equal(frame.count, 0)
-    assert.equal(frame.unitSpecs.player[loan.troop].contentId, engineer.contentId)
-    for (let tick = 0; tick < 5200 && !battle.cleared; tick++) {
-      if (tick % 20 === 0) {
-        const index = targets.find(i => frame.hp[i] > 0)
-        if (index !== undefined) {
-          battle.select(loan.troop)
-          const target = sites[index]
-          const contact = siteFootprint(target, siteSpec(restored, index)).radius + engineer.body.radius
-          for (const distance of [contact + 8, contact + 33, contact + 58, contact + 88]) {
-            drawAround(battle, target, distance)
-          }
-        } else {
-          battle.select(ranged)
-          for (const guard of frame.guards.filter(guard => guard.hp > 0)) drawAround(battle, guard, 80)
-        }
-      }
-      battle.advance()
-      frame = battle.snapshot(frame.data.buffer)
-    }
-    assert.ok(battle.cleared, `${engineer.name}: ${frame.hp} HP on structures, ${frame.guards.map(guard => guard.hp)} on defenders`)
-    assert.deepEqual(campaignCodec.encode(campaign).rewards,
-      rewards.map(({ troop }) => unitFor(plan.race, troop).contentId))
-  }
 })

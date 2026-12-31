@@ -225,10 +225,10 @@ function defenses(site: WorldSite, land: Land, entries: Entrance[], { catalog, r
   const bastion = scale === 'metropolis'
   const layered = bastion || layeredBlock(block)
   const split = !bastion && layered && random(seed ^ 0x823c2)(2) === 0
-  const material = bastion ? materialId.brick : layered ? materialId.wood : materialAt(rampart.materialSchedule, tier)
+  const material = bastion ? materialId.stone : layered ? materialId.wood : materialAt(rampart.materialSchedule, tier)
   const maxHp = materialHp(Math.max(28, Math.floor(wallHp)), material)
   const ward = layered ? {
-    split, material: materialId.brick, maxHp: materialHp(Math.max(28, Math.floor(wallHp)), materialId.brick),
+    split, material: materialId.stone, maxHp: materialHp(Math.max(28, Math.floor(wallHp)), materialId.stone),
     gates: entries.map(({ side, along }) => wardGate(split, side, along, outline.growthSide)),
   } : undefined
   if (ward && split) {

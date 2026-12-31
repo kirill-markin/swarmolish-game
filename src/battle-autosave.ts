@@ -1,8 +1,8 @@
-import { cooldown } from './content/battle-rules.ts'
+import { spellStatus, type Spell } from './content/spells.ts'
+import type { Army } from './input/hotbar-layout.ts'
 import type { LiveBattle } from './live-save.ts'
 import type { createStrays } from './rendering/strays.ts'
 import type { bindSimulation } from './simulation/worker-client.ts'
-import { stepMs } from './world-core.ts'
 import type { GameSnapshot } from './world.ts'
 
 function changedDistrict(frame: GameSnapshot, previous?: GameSnapshot) {
@@ -15,9 +15,10 @@ function changedDistrict(frame: GameSnapshot, previous?: GameSnapshot) {
 }
 
 export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays: ReturnType<typeof createStrays>,
-  erased: () => number, write: (state: LiveBattle) => Promise<void>, report: (error: unknown) => void) {
+  erased: () => number, army: () => Army, write: (state: LiveBattle) => Promise<void>, report: (error: unknown) => void) {
   let timer: number | undefined
-  let saving = false
+  let saving: Promise<void> | undefined
+  let held = false
   let pending = false
   let stopped = false
   let last = -Infinity
@@ -25,11 +26,11 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
   let cooldownUntil = -1
 
   function schedule(delay: number) {
-    if (stopped || timer !== undefined) return
+    if (stopped || timer !== undefined || held) return
     timer = window.setTimeout(flush, delay)
   }
 
-  async function flush() {
+  function flush() {
     if (stopped || timer === undefined) return
     clearTimeout(timer)
     timer = undefined
@@ -37,19 +38,22 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
       pending = true
       return
     }
-    saving = true
+    saving = persist()
+  }
+
+  async function persist() {
     last = performance.now()
     try {
       const simulation = await worker.saveSimulation()
       if (stopped || simulation.wizardLife?.hp === 0) return
-      trackCooldowns(simulation.ready, simulation.castAt)
+      trackCooldowns(simulation.ready, simulation.castAt, simulation.tick)
       await write({ simulation, country: strays.save(), erased: erased() })
     } catch (error) {
       worker.send({ type: 'invalidate-save' })
       report(error)
       schedule(5000)
     } finally {
-      saving = false
+      saving = undefined
       if (pending) {
         pending = false
         schedule(0)
@@ -63,13 +67,18 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
     schedule(Math.max(0, last + 1000 - performance.now()))
   }
 
-  function trackCooldowns(ready: GameSnapshot['spawnReadyAt'], castAt: GameSnapshot['castAt']) {
+  function trackCooldowns(ready: GameSnapshot['spawnReadyAt'], castAt: GameSnapshot['castAt'], tick: number) {
+    const { abilities, upgrades } = army()
+    const reserve = abilities.has('magicReserve')
+    cooldownUntil = -1
     for (const end of Object.values(ready ?? {})) cooldownUntil = Math.max(cooldownUntil, end!)
-    for (const start of Object.values(castAt)) cooldownUntil = Math.max(cooldownUntil, start! + cooldown * 1000 / stepMs)
+    for (const id of Object.keys(castAt) as Spell[]) {
+      cooldownUntil = Math.max(cooldownUntil, spellStatus(id, upgrades, reserve, castAt[id], tick).fullAt)
+    }
   }
 
   function observe(frame: GameSnapshot, previous?: GameSnapshot) {
-    if (!previous) trackCooldowns(frame.spawnReadyAt, frame.castAt)
+    if (!previous) trackCooldowns(frame.spawnReadyAt, frame.castAt, frame.summonTick ?? frame.tick)
     const count = strays.troops.length
     if (frame.changes?.has('army') || count !== countryCount) {
       countryCount = count
@@ -85,5 +94,18 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
   window.addEventListener('blur', () => void flush())
   window.addEventListener('pagehide', () => void flush())
   document.addEventListener('visibilitychange', () => { if (document.hidden) void flush() })
-  return { observe, changed, stop() { stopped = true; clearTimeout(timer) } }
+  // A catastrophe commits its landscape and the same tick's battle snapshot atomically.
+  async function hold() {
+    held = true
+    clearTimeout(timer)
+    timer = undefined
+    await saving
+  }
+
+  function release() {
+    held = false
+    changed()
+  }
+
+  return { observe, changed, hold, release, stop() { stopped = true; clearTimeout(timer) } }
 }

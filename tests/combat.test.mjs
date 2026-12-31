@@ -34,6 +34,8 @@ import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { needsDefenses } from '../src/simulation/worker-protocol.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { createGrid } from '../src/simulation/grid.ts'
+import { navigation } from '../src/simulation/navigation.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { lyingFrame, relaxedFrame, seatedFrame, unitAnimationFrame, unitFrame } from '../src/rendering/unit-sheet.ts'
 import { settlementPreviews } from '../src/rendering/settlement-art.ts'
@@ -629,6 +631,24 @@ test('a Tower Arbalist shoots an exposed hut before a nearer one behind the city
   const { hp } = battle.snapshot()
   assert.equal(hp[0], buildings[0].maxHp)
   assert.ok(hp[1] < buildings[1].maxHp)
+})
+
+test('a cached detour through the keep gate disappears when it closes and returns when it reopens', () => {
+  const town = { ...walledTown(), cityWall: undefined }
+  const level = resolveBattleInput(town, unitCatalogs.demons, [unit.worker])
+  const bodies = { grid: createGrid(), units: new Float32Array(), guards: [] }
+  const barriers = defenses.createBarriers(level, point => routes.invalidate(undefined, point), () => bodies)
+  const nav = navigation(level, (x, y, size) => !barriers.blocked(x, y, size), (p, x, y) => barriers.clearPath(x, y, p, 0))
+  const routes = defenses.createDefenseRoutes(level, level.buildings.map(b => b.maxHp), barriers, nav)
+  const goal = { x: 36, y: 36 }
+  const approach = () => routes.mixedApproach(-84, 90, goal, 4.5, { range: { min: 0, max: 6 } })
+  assert.ok(!barriers.clearPath(-84, 90, goal, 4.5))
+  const detour = approach()
+  assert.ok(detour)
+  barriers.updateGates(true)
+  assert.equal(approach(), undefined)
+  barriers.updateGates(false)
+  assert.deepEqual(approach(), detour)
 })
 
 test('one observer sees nearby troops and regains sight across an opened or breached gate', () => {

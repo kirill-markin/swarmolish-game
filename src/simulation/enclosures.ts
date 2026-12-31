@@ -15,6 +15,11 @@ type Bodies = {
 type Neighbor = Point & { barriers: Barriers }
 export type Barriers = ReturnType<typeof createBarriers>
 
+// A projected half-module plus the wall thickness fits in 24 world units.
+export function wallReach(size: number): number {
+  return 24 + 2 * size
+}
+
 function keepGate(level: Level): Wall {
   const fort = level.fort!
   const center = level.buildings[fort.keep]
@@ -41,7 +46,7 @@ export function protectedBrush(level: Level, frame: GameSnapshot | undefined, x:
   return false
 }
 
-export function createBarriers(level: BattleInput, invalidate: (breach?: Point) => void, bodies: () => Bodies) {
+export function createBarriers(level: BattleInput, invalidate: (section?: Point) => void, bodies: () => Bodies) {
   const { cityWall, fort } = level
   const keep = fort && level.buildings[fort.keep]
   const moat = fort && settlementMoat(fort, keep!, cityWall)
@@ -115,8 +120,7 @@ export function createBarriers(level: BattleInput, invalidate: (breach?: Point) 
     const first = !size && end === lastViewer ? lastWall : -1
     const radius = Math.max(size, 1e-8)
     if (first >= 0 && solid(first) && crossesWall(sections[first], start, end, radius, sections[first].geometry)) return true
-    // A projected half-module plus the wall thickness fits in 24 world units.
-    return nearby(start, end, 24 + 2 * size, i => {
+    return nearby(start, end, wallReach(size), i => {
       if (i === first || !solid(i)) return false
       const wall = sections[i]
       if (!crossesWall(wall, start, end, radius, wall.geometry)) return false
@@ -176,9 +180,12 @@ export function createBarriers(level: BattleInput, invalidate: (breach?: Point) 
       if (wartime && (occupied(w, w.geometry) || neighbors.some(n =>
         n.barriers.occupied({ ...w, x: w.x - n.x, y: w.y - n.y }, w.geometry)))) continue
       open[i] = !wartime
+      invalidate(w)
+      for (const n of neighbors) n.barriers.invalidate({ x: w.x - n.x, y: w.y - n.y })
       moved = true
     }
-    if (moved) changed()
+    // Gates change movement, but only breaches grant permanent district access.
+    if (moved) revision++
   }
 
   function damage(index: number, amount: number, abilities: BattleInput['abilities'], onSapped: (wall: Point, life: number) => void) {

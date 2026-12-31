@@ -3,7 +3,7 @@ import { perimeterGeometry, cityZones, districtAt, north, south, core, outwork, 
 import { resolveDamage } from '../content/matchups.ts'
 import type { Power } from '../content/units.ts'
 import type { BattleInput } from './battle-input.ts'
-import { segmentIndex, type Barriers, type Section } from './enclosures.ts'
+import { segmentIndex, wallReach, type Barriers, type Section } from './enclosures.ts'
 import { cellAt, distanceToSegmentSquared, elevations, obstruction, routes, tile } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
 import { actionPosition, actionRouteKey, actionStep, attackPosition, inRange, withinPost, type ActionRange, type ActionRoute, type RouteRange, type navigation } from './navigation.ts'
@@ -58,11 +58,11 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return sites.reachableApproach(x, y, goal, size, range)
   }
 
-  function invalidate(building?: number, breach?: Point) {
+  function invalidate(building?: number, section?: Point) {
     nav.clearLandings()
-    if (building === undefined) sites.invalidate(breach, 32)
+    if (building === undefined) sites.invalidate(section, 32)
     else sites.invalidate(buildings[building], level.sites[building].radius)
-    if (building === undefined) siege?.invalidate(breach)
+    if (building === undefined) siege?.invalidate(section)
     else siege?.demolish(buildings[building], level.sites[building].radius)
   }
 
@@ -110,11 +110,15 @@ function createSiege(
     return clearPath(x, y, from, 0)
   }
 
+  function sample(routing: Routing, { x, y }: Point, size: number) {
+    return routing.blocked(x, y, size) || obstruction(level, x, y, size) ? -2 : -1
+  }
+
   function mesh(size: number, routing: Routing) {
     let field = routing.fields.get(size)
     if (!field) {
       field = {
-        terrain: Int32Array.from(points, ({ x, y }) => routing.blocked(x, y, size) || obstruction(level, x, y, size) ? -2 : -1),
+        terrain: Int32Array.from(points, point => sample(routing, point, size)),
         edges: new Int8Array(points.length * directions.length),
         routes: new Map(),
       }
@@ -587,42 +591,41 @@ function createSiege(
     return points[i]
   }
 
-  // Routes may change everywhere, but only cells and edges touching the footprint can open.
-  function reopen(routing: Routing, site: Point, radius: number) {
+  // Routes can change everywhere. Resample the affected footprint and its incident edges.
+  function refresh(routing: Routing, site: Point, buildingRadius?: number) {
     for (const [size, field] of routing.fields) {
       field.routes.clear()
-      const reach = radius + size + cell
+      const reach = (buildingRadius === undefined ? wallReach(size) : buildingRadius + size) + cell
       const left = coordinate(site.x - center.x - reach), right = coordinate(site.x - center.x + reach)
       const top = coordinate(site.y - center.y - reach), bottom = coordinate(site.y - center.y + reach)
       for (let row = top; row <= bottom; row++) {
         const first = row * width + left, end = row * width + right + 1
         field.edges.fill(0, first * directions.length, end * directions.length)
         for (let i = first; i < end; i++) {
-          const { x, y } = points[i]
-          if (field.terrain[i] === -2 && !routing.blocked(x, y, size) && !obstruction(level, x, y, size)) field.terrain[i] = -1
+          // Demolition only opens cells. A gate can also close an existing path.
+          if (buildingRadius === undefined || field.terrain[i] === -2) field.terrain[i] = sample(routing, points[i], size)
         }
       }
     }
   }
 
   function demolish(site: Point, radius: number) {
-    reopen(lanes, site, radius)
+    refresh(lanes, site, radius)
     assaults.clear()
     passages.clear()
   }
 
-  function invalidate(breach?: Point) {
+  function invalidate(section?: Point) {
     links.clear()
-    if (breach) {
-      // Include the longest projection of a diagonal span and the neighboring edge.
-      for (const routing of [walls, lanes]) reopen(routing, breach, 32)
+    if (section) {
+      for (const routing of [walls, lanes]) refresh(routing, section)
     } else {
       walls.fields.clear()
       lanes.fields.clear()
     }
     assaults.clear()
     passages.clear()
-    exterior.invalidate(breach, 32)
+    exterior.invalidate(section, 32)
   }
 
   return { sectionAhead, wallApproach, approach, mixedApproach, demolish, invalidate }

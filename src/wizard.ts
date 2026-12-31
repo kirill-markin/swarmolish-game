@@ -11,6 +11,7 @@ export function openingWizard(width: number, height: number, version: number): P
   return compact ? compactWizardStart : wizardStart
 }
 
+export const wizardMaxHp = 16
 export const wizardRadius = 1536
 
 export function inWizardRange(wizard: Point, point: Point): boolean {

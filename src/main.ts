@@ -1,6 +1,6 @@
 import { createWand } from './input/wand.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
-import { openingWizard, inWizardRange } from './wizard.ts'
+import { openingWizard, inWizardRange, wizardMaxHp } from './wizard.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
 import { restorePreferences } from './preferences.ts'
 import { grounds } from './content/ground.ts'
@@ -143,6 +143,7 @@ let site = progress.battle && !unavailableArena ? restoreSite(progress.battle) :
 let pending = restoreOnboardings(progress)
 const start = openingWizard(innerWidth, innerHeight, storage?.arena?.version ?? worldVersion)
 let wizard = pending.zoom && !owned.size ? start : progress.wizard ?? start
+let wizardHp = progress.wizardHp ?? wizardMaxHp
 const wand = createWand()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const openingPose = { ...wizard, frame: 0, facing: wizardFrame.initialFacing, castPhase: 0 }
@@ -154,10 +155,14 @@ function saveWizard() {
 window.addEventListener('pagehide', saveWizard)
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveWizard() })
 
+function syncWizard(hp?: number) {
+  send({ type: 'wizard', point: wizard, vulnerable: controls.moveWizard, hp })
+}
+
 function walkWizard(point: Point, arrived: boolean) {
   wizard = point
   wizardDirty = true
-  send({ type: 'wizard', point })
+  syncWizard()
   map!.strays.setWizard(point)
   refresh()
   if (arrived) saveWizard()
@@ -232,21 +237,42 @@ const startGround = holdGround()
 let preloadAudio = true
 const kingdomDialog = document.querySelector<HTMLDialogElement>('#kingdom')!
 const phoneNotice = document.querySelector<HTMLDialogElement>('#phone-notice')!
+const defeat = document.querySelector<HTMLDialogElement>('#defeat')!
 const menu = document.querySelector<HTMLDialogElement>('#menu')!
 const menuBody = document.querySelector<HTMLElement>('#menu-body')!
 const menuStatus = document.querySelector<HTMLElement>('#menu-load')!
 const confirmation = document.querySelector<HTMLDialogElement>('#reset-confirmation')!
+const eraseProgress = campaignStore ? async () => {
+  cancelRequest()
+  const seed = newSeed()
+  await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
+  stats.reset()
+  location.reload()
+} : undefined
+
+function showDefeat() {
+  cancelRequest()
+  syncBattlePause()
+  const restart = defeat.querySelector<HTMLButtonElement>('#start-over')!
+  restart.onclick = async () => {
+    if (!storage || !eraseProgress) return location.reload()
+    restart.disabled = true
+    try {
+      await eraseProgress()
+    } catch (error) {
+      console.error('Cannot restart the campaign.', { error })
+      showSaveError(error instanceof CampaignConflict ? 'Campaign changed in another tab. Reload to continue.'
+        : 'Could not start over. Check your browser’s site data settings and try again.')
+      restart.disabled = false
+    }
+  }
+  defeat.oncancel = event => event.preventDefault()
+  defeat.showModal()
+}
+
 let gameMenu: ReturnType<typeof bindGameMenu> | undefined
 const menuScreen = lazy('game menu', async () => {
   const { bindGameMenu } = await import('./game-menu.ts')
-  const eraseProgress = campaignStore ? async () => {
-    // A battle still waiting for its art could save over the reset.
-    cancelRequest()
-    const seed = newSeed()
-    await campaignStore.reset(seed === kingdom.seed ? (seed + 1) >>> 0 : seed)
-    stats.reset()
-    location.reload()
-  } : undefined
   return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, eraseProgress, () => pending, setLesson)
 })
 const training = document.querySelector<HTMLDialogElement>('#training')!
@@ -355,8 +381,7 @@ function finishStep(key: Lesson) {
   const { attack, moveWizard } = lessonControls()
   if (controls.attack !== attack || controls.moveWizard !== moveWizard) {
     stop()
-    controls = { ...controls, attack, moveWizard }
-    map?.setControls(controls)
+    applyControls({ ...controls, attack, moveWizard })
   }
   transition = { elapsed: 0, last: 0 }
   hotbar.guide(undefined)
@@ -384,15 +409,21 @@ function advanceLesson(time: number) {
   }
 }
 
+function applyControls(next: typeof controls) {
+  const changed = next.moveWizard !== controls.moveWizard
+  controls = next
+  if (changed && sessionId) syncWizard()
+  map?.setControls(controls)
+}
+
 function updateOnboarding() {
   if (transition) return
   if (!pending.erase || pending.draw) eraserReady = false
   const next = lessonControls()
   if (controls.attack !== next.attack) stop()
-  controls = next
+  applyControls(next)
   upgrades.disabled = !controls.upgrade
   if (upgrades.disabled && training.open) training.close()
-  map?.setControls(controls)
   guideHome()
   hotbar.allowTools({ switch: controls.switch, erase: !pending.erase || eraserReady })
   if (level) showObjectives()
@@ -538,7 +569,7 @@ function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSna
 }
 
 function worldPaused() {
-  return !sessionId || pageAway || document.hidden || !document.hasFocus()
+  return !sessionId || wizardHp === 0 || pageAway || document.hidden || !document.hasFocus()
     || !!changing || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
 }
 
@@ -967,7 +998,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   }
   sessionId++
   workerPaused = battleBlocked() || nearby?.id !== site.id
-  send({ type: 'wizard', point: wizard })
+  syncWizard(sessionId === 1 ? wizardHp : undefined)
   send({ type, sessionId, origin: { x: site.x, y: site.y }, level: { ...input, roaming: true }, paused: workerPaused,
     site: site.id, captured: owned.has(site.id) })
   if (previous) simulation.recycle(previous)
@@ -986,7 +1017,7 @@ function showPoints() {
 let requestedPersistence = false
 let latestSave = 0
 function saveProgress(battle: Location | null) {
-  if (!storage) return
+  if (!storage || defeat.open) return
   wizardDirty = false
   const saving = ++latestSave
   showSaveError('')
@@ -995,13 +1026,13 @@ function saveProgress(battle: Location | null) {
   const checkpoint = battle && activeBattle?.siteId === battle.id ? activeBattle : undefined
   const arena = checkpoint?.recorded ?? checkpoint?.arena
   const saved = storage.save({
-    seed: kingdom.seed, layout, wizard, points: upgradePoints, rewards, race,
+    seed: kingdom.seed, layout, wizard, wizardHp, points: upgradePoints, rewards, race,
     playerColor: progress.playerColor, openingMilestone, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),
-  }, !battle && unavailableArena ? 'retain' : arena).then(() => {
+  }, !battle && unavailableArena && wizardHp ? 'retain' : arena).then(() => {
     if (saving === latestSave) {
-      if (unavailableArena) showUnavailableArena()
+      if (unavailableArena && wizardHp) showUnavailableArena()
       saveIndicator.finish()
     }
     return true
@@ -1096,7 +1127,7 @@ async function train() {
   const [{ showTree }, portraits] = await Promise.all([upgradesScreen(), loadPortraits(race)])
   try {
     await pauseForArmy()
-    if (portraits.race !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
+    if (!wizardHp || portraits.race !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
     training.classList.toggle('teaching', upgrades.hasAttribute('data-guide'))
     showTree(race, rewards, upgradePoints, openingMilestone, portraits, (purchased, balance, milestone) => {
       rewards = purchased
@@ -1214,10 +1245,22 @@ window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', resumeView)
 
 function receive(data: SimulationFrame) {
+  if (!wizardHp) return simulation.recycle(data)
   if (data.joined) map!.strays.joined(data.joined)
   if (data.changes) {
     stats.receive(data.changes)
     if (document.hidden || pageAway) stats.flush()
+  }
+  if (data.wizardHp !== undefined && data.wizardHp !== wizardHp) {
+    const damaged = data.wizardHp < wizardHp
+    wizardHp = data.wizardHp
+    if (!wizardHp) {
+      saveProgress(null)
+      showDefeat()
+      return simulation.recycle(data)
+    }
+    wizardDirty = true
+    if (damaged || wizardHp === wizardMaxHp) saveWizard()
   }
   if (data.sessionId !== sessionId) return simulation.recycle(data)
   if (previous) simulation.recycle(previous)
@@ -1282,6 +1325,7 @@ function frameAlpha(time: number): number {
 }
 
 function render(time: number) {
+  if (!wizardHp) return
   const focused = !document.hidden && document.hasFocus()
   if (drawn && focused && preloadAudio) {
     preloadAudio = false
@@ -1353,9 +1397,12 @@ function openWorld() {
   }).catch(reason => report(reason, openWorld))
 }
 
-showPoints()
-updateOnboarding()
-hint.hidden = !pending.draw
-startSimulation()
-void restoreBattle(site, storage?.arena, race)
-requestAnimationFrame(render)
+if (!wizardHp) showDefeat()
+else {
+  showPoints()
+  updateOnboarding()
+  hint.hidden = !pending.draw
+  startSimulation()
+  void restoreBattle(site, storage?.arena, race)
+  requestAnimationFrame(render)
+}

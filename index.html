@@ -54,13 +54,22 @@
         </button>
       </div>
     </header>
-    <dialog id="phone-notice" class="panel" aria-labelledby="phone-title" aria-describedby="phone-description">
+    <dialog id="phone-notice" class="panel notice" aria-labelledby="phone-title" aria-describedby="phone-description">
       <h2 id="phone-title">Give your army more room!</h2>
       <div id="phone-description">
         <p>You can play on your phone, but Swarmolish is much more fun on a bigger screen.</p>
         <p>We recommend playing on a desktop or laptop. A tablet works great too!</p>
       </div>
       <form method="dialog"><button class="panel" autofocus>OK</button></form>
+    </dialog>
+    <dialog id="defeat" class="panel notice" aria-labelledby="defeat-title" aria-describedby="defeat-description" closedby="none">
+      <h2 id="defeat-title">You lost</h2>
+      <div id="defeat-description">
+        <p>Your wizard has fallen.</p>
+        <p>Starting over resets all progress and statistics on a new map.</p>
+      </div>
+      <button id="start-over" class="panel" autofocus>Start over</button>
+      <p class="save-status" data-save-status role="status"></p>
     </dialog>
     <dialog id="kingdom" class="panel" aria-labelledby="kingdom-title" closedby="any"></dialog>
     <dialog id="menu" class="panel" aria-labelledby="menu-title" closedby="any">
@@ -165,7 +174,7 @@
     <script>
       document.addEventListener('contextmenu', event => event.preventDefault(), true)
       document.addEventListener('keydown', event => {
-        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('#phone-notice, #error, #save-status, #training')) return
+        if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('.notice, #error, #save-status, #training')) return
         if (event.key === 'Tab' && !document.querySelector('#error:not([hidden]), #reload-campaign:not([hidden])')) event.preventDefault()
         if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.preventDefault()
       })

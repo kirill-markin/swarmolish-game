@@ -36,7 +36,7 @@ import { holdGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
-import { bindSimulation } from './simulation/worker-client.ts'
+import { bindSimulation, openingAssets } from './simulation/worker-client.ts'
 import { isClearing, needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
 import type { SimulationCommand } from './simulation/worker-save.ts'
 import { isVictory, levelViewport, projection, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
@@ -954,9 +954,8 @@ async function loadPortraits(faction: Race): Promise<Portraits> {
 async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Calm) {
   const { id, race: defender, biome } = kingdom.capital
   const openingArena = next === battles.get(id) || (activeBattle?.siteId === id && next === activeBattle.arena)
-  const saved = live?.simulation.encounters.get(0)
-  const clearing = openingArena && !needsDefenses(next) && !(saved && !saved.awaitingRaid && !saved.cleared)
-  const starter = clearing && !equipped.length
+  const opening = openingArena && !equipped.length ? openingAssets(next, live?.simulation.encounters.get(id)) : undefined
+  const starter = opening?.starter ?? false
   const openingScenery = starter && next.race === defender && obstacleRow(next.biome) === obstacleRow(biome)
   const scenery = loadSheet(openingScenery ? 'first' : next.race)
   // The drawing lesson needs only the Imp. The raid prepares the Peasant after the first frame.
@@ -965,7 +964,7 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
   const units = Promise.all(rosters.map(race => loadUnits(race, starter)))
   if (openingScenery) void Promise.all([scenery, units]).then(loadKingdom).catch(warnInAdvance)
   const portraits = starter ? units : Promise.all(rosters.map(loadPortraits))
-  const laterUi = !clearing || equipped.length ? laterBattleUi() : undefined
+  const laterUi = !opening || opening.battleUi ? laterBattleUi() : undefined
   const jobs = equipped.some(reward => reward.kind === 'unit') ? recruitJobs() : undefined
 
   let preparing = true

@@ -12,7 +12,7 @@ import { brushAction } from '../src/input/brush.ts'
 import { districtView } from '../src/input/atlas.ts'
 import { campaignCodec } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
-import { bindSimulation } from '../src/simulation/worker-client.ts'
+import { bindSimulation, openingAssets } from '../src/simulation/worker-client.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { citySections, insideCity, crossesCityWall, wardGate } from '../src/city-wall.ts'
 import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeometry } from '../src/fort.ts'
@@ -2679,6 +2679,7 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   const width = 390, height = 844
   send({ type: 'wizard', point: openingWizard(width, height, arena.version) })
   const start = await frame({ type: 'load', sessionId: 1, site: 0, level, paused: false })
+  assert.deepEqual(openingAssets(arena, undefined), { starter: true, battleUi: false })
   assert.equal(start.guards.length, 0)
   assert.equal(isVictory(start), false)
   send({ type: 'prepare-defenses' })
@@ -2751,6 +2752,17 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   assert.equal(stats.totals().get('fallen:Imp'), fight.casualties)
   assert.equal(stats.totals().get('killed:Peasant'), attack.guards.length)
   assert.equal(stats.totals().get('hits:melee'), fight.hits)
+
+  send({ type: 'save' })
+  const { state } = await next()
+  const captured = state.encounters.get(0)
+  assert.ok(captured.cleared)
+  const restored = createBattleHorde(level, 2, defenses)
+  restored.restore(captured)
+  const snapshot = restored.snapshot()
+  assert.equal(snapshot.count, fight.count)
+  assert.equal(snapshot.guards.length, attack.guards.length)
+  assert.deepEqual(openingAssets(arena, captured), { starter: true, battleUi: true })
 })
 
 test('one world stroke fights in both towns, follows survivors, and pauses distant battles', { timeout: 5000 }, async t => {

@@ -1,7 +1,14 @@
 import { lazy } from '../lazy.ts'
-import type { GameSnapshot } from '../world.ts'
-import type { DefenseReply } from './worker-protocol.ts'
+import type { GameSnapshot, Level } from '../world.ts'
+import type { SavedHorde } from './battle-horde.ts'
+import { needsDefenses, type DefenseReply } from './worker-protocol.ts'
 import type { SimulationCommand, SimulationReply, SimulationSave } from './worker-save.ts'
+
+export function openingAssets(level: Level, saved: SavedHorde | undefined) {
+  const starter = !needsDefenses(level) && !(saved && !saved.awaitingRaid && !saved.cleared)
+  // Restored raids still emit guard slots after every Peasant has fallen.
+  return { starter, battleUi: !starter || !!saved?.guards }
+}
 
 export function bindSimulation(worker: Worker, receive: (snapshot: GameSnapshot) => void, fail: (event: ErrorEvent, failure: Error) => void) {
   let finishPreparation: ((reply: DefenseReply) => void) | undefined

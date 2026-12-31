@@ -4,14 +4,14 @@ import type { SceneFrame } from './frame.ts'
 import { wizardFrame } from './wizard-frame.ts'
 import { closeBatch, structurePage, wizardPage } from './close-art.ts'
 import { detailRows, inspectStructures, type Structure, type Tile } from './close-architecture.ts'
-import { closeScale, fieldArt, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
+import { closeScale, factionRows, unitFrames, unitFrame, sheetHeight, unitPageWidth, unitViews, type FieldArt, type UnitBand } from './unit-sheet.ts'
 
 const urls = import.meta.glob<string>('../generated/*-close.webp.ts', { eager: true, import: 'default' })
 const layouts = import.meta.glob<number[]>('../generated/*-close.json', { import: 'default' })
 const idleMs = 2500
 // Bound the cost of panning across many districts without limiting visible sheets.
 const spareBytes = 32 * 1024 * 1024
-type Unit = { art: FieldArt, race: Race, row: number } | { art: 'wizard', row: number }
+type Unit = { art: FieldArt, race: Race, row: number, band: UnitBand } | { art: 'wizard', row: number }
 type Entry = (Unit | Structure) & {
   last: number, failed?: number, pending?: AbortController,
   image?: ImageBitmap, texture?: WebGLTexture, rows: number, bytes: number, ready?: number,
@@ -23,11 +23,11 @@ const frameCount = unitFrames * unitViews * 2
 const wizardCount = wizardFrame.rows * wizardFrame.columns * 2
 async function unitPage(entry: Unit, signal: AbortSignal) {
   const wizard = entry.art === 'wizard'
-  const name = wizard ? '../generated/wizard-close' : '../generated/' + entry.race + '-' + entry.art + '-close'
+  const name = wizard ? '../generated/wizard-close' : '../generated/' + entry.race + '-' + entry.band.name
   const url = urls[name + '.webp.ts']
   if (!url || !layouts[name + '.json']) throw new Error('Missing close-up art for ' + name)
   const [response, frames] = await Promise.all([fetch(url, { signal }), layouts[name + '.json']()])
-  if (frames.length !== (wizard ? wizardCount : frameCount) * 6) throw new RangeError('Invalid close-up frame table ' + name)
+  if (frames.length !== (wizard ? wizardCount : entry.band.poses.length * entry.band.views * 2) * 6) throw new RangeError('Invalid close-up frame table ' + name)
   return { response, frames }
 }
 
@@ -98,13 +98,13 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
     viewport.bottom = viewport.top + screen.h
   }
 
-  function visible(race: Race, art: FieldArt, time: number, x: number, y: number, width: number, height: number) {
+  function visible(race: Race, art: FieldArt, band: UnitBand, time: number, x: number, y: number, width: number, height: number) {
     if (x + width <= viewport.left || x >= viewport.right || y + height <= viewport.top || y >= viewport.bottom) return
-    const row = fieldArt.indexOf(art) + (race === 'demons' ? fieldArt.length : 0)
+    const row = band.row + (race === 'demons' ? factionRows : 0)
     if (touch(row, time)) return
     const tile = unitFrame(art, 0, 0)
-    entries.set(row, { art, race, row, last: time, rows: 0, bytes: 0, x: 0, y: 0,
-      width: tile.width * unitViews, height: sheetHeight(art), weight: 0 })
+    entries.set(row, { art, race, row, band, last: time, rows: 0, bytes: 0, x: 0, y: 0,
+      width: tile.width * band.views, height: sheetHeight(art), weight: 0 })
   }
 
   function wizard(time: number) {
@@ -273,7 +273,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
         const starter = sheets[page].starter
         if (starter && entry.art !== 'worker') continue
         const tile = unitFrame(entry.art, 0, 0)
-        entry.x = (page + 1) * unitPageWidth + (starter ? 0 : tile.u)
+        entry.x = (page + 1) * unitPageWidth + (starter ? 0 : tile.u + tile.width * entry.band.first)
         entry.y = starter ? 0 : tile.v
         troops.push(entry)
       } else if (!visiblePages.has(entry.row)) continue

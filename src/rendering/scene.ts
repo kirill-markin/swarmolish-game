@@ -40,8 +40,8 @@ import { grassColor, sketch } from './sketch.ts'
 import { loadSheet, type UnitSheet } from './sheets.ts'
 import { wizardMaxHp } from '../wizard.ts'
 import { wizardFrame, wizardSourceView } from './wizard-frame.ts'
-import { fallenFrame, lyingFrame, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
-import { colossusOffset, deathTransform, eraseTransform, fallingElevation, fieldHeight, mealTransform, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
+import { colossusFrames, fallenFrame, poseHeight, lyingFrame, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, type FieldArt } from './unit-sheet.ts'
+import { deathTransform, eraseTransform, fallingElevation, mealTransform, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
 const wizardPoseHeight = 79
@@ -99,7 +99,7 @@ void main(){
   team = float(style % ${teamCount}) - 1.;
   vec4 transform = poses[pose];
   opacity = transform.w;
-  silhouette = float(pose == ${shadowTransform} || pose == ${shadowTransform + colossusOffset});
+  silhouette = float(pose == ${shadowTransform});
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   if (gl_VertexID >= 4) {
     float edge = .5 - ${wallDepthLimit} / size.x;
@@ -127,8 +127,8 @@ void main(){
           // Shadow strips follow the bodies and have a different row height.
           int row = int(round(at.y / size.y));
           bool wizard = page == ${wizardPage}.;
-          int frames = wizard ? ${wizardFrame.rows} : ${unitFrames};
-          int views = wizard ? ${wizardFrame.columns} : ${unitViews};
+          int views = int(round(r.z / size.x));
+          int frames = views == 1 ? ${colossusFrames} : wizard ? ${wizardFrame.rows} : ${unitFrames};
           int view = int(round(at.x / size.x));
           if (row >= frames) row = 2 * frames - int(round((r.w - at.y) / size.y));
           else if (view > views / 4 && view < 3 * views / 4) local.x = size.x - local.x;
@@ -716,43 +716,39 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const summoning = pose >= summonTransform(0) && pose < shadowTransform
       if (elevation > 0 && (pose === 0 || summoning) && frame >= 8) frame = 0
       const tile = unitFrame(art, d, frame)
-      const offset = art === 'legendary' ? colossusOffset : 0
-      const transform = pose + offset
       const page = Number(race === 'demons')
-      const [width, height, shear] = unitTransforms[transform]
+      const [width, height, shear] = unitTransforms[pose]
       // The attack lunge of a field archer would carry a sentry off the walkway.
       const anchor = pose === sentryTransform ? unitFrame(art, d, 0) : tile
       const left = snap(x - anchor.left * width - anchor.feet * shear)
       const lift = summoning ? materialize[pose - summonTransform(0)][2] : 0
       const top = snap(y - anchor.feet * height - elevation - lift)
-      close?.visible(race, art, time, left, top, tile.width * width, tile.height * height)
+      close?.visible(race, art, tile.band, time, left, top, tile.width * width, tile.height * height)
       const starter = unitTextures[page].starter && openingFrames[page]
       const u = starter ? tile.u - starter.body.u : tile.u
       const v = starter ? tile.v - starter.body.v : tile.v
       const source = u + (page + 1) * unitPageWidth
       if (elevation > 0 && (pose === 0 || falling)) {
-        const shadow = shadowTransform + offset
-        const [wide, rise, slant] = unitTransforms[shadow]
+        const [wide, rise, slant] = unitTransforms[shadowTransform]
         const sx = x + castX(elevation) - tile.left * wide - tile.feet * slant
         const sy = y + castY(elevation) - tile.feet * rise
-        if (offset) {
+        if (art === 'legendary') {
           // Project across roofs as well as streets, underneath the other actors.
-          close?.visible(race, art, time, sx + tile.height * slant, sy + tile.height * rise,
+          close?.visible(race, art, tile.band, time, sx + tile.height * slant, sy + tile.height * rise,
             tile.width * wide - tile.height * slant, -tile.height * rise)
-          actor(sx, sy, source, v, tile.width, tile.height, -depthMargin, teamCount * shadow, view.h + depthMargin)
+          actor(sx, sy, source, v, tile.width, tile.height, -depthMargin, teamCount * shadowTransform, view.h + depthMargin)
         } else {
           shadowStart -= 8
-          write(instances, shadowStart, sx, sy, source, v, tile.width, tile.height, y, teamCount * shadow)
+          write(instances, shadowStart, sx, sy, source, v, tile.width, tile.height, y, teamCount * shadowTransform)
         }
       } else if (pose === 0 || summoning || falling || pose > sentryTransform) {
         const row = starter ? tile.shadowV - starter.body.v : tile.shadowV
         shadowStart -= 8
         const shadowY = summoning || falling || pose > sentryTransform ? snap(y - (tile.feet - tile.shadowOffset) * height) : top + tile.shadowOffset * height
         write(instances, shadowStart, left + castX(elevation) + (falling ? tile.shadowOffset * shear : 0), shadowY + castY(elevation),
-          source, row, tile.width, tile.shadowRows, y, teamCount * transform)
+          source, row, tile.width, tile.shadowRows, y, teamCount * pose)
       }
-      actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * transform,
-        offset && !falling ? view.h + depthMargin : undefined, target)
+      actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)
     }
     // A strike upfield belongs above its victims but behind the guard. Use the
     // nearest depth so structures cannot hide the warning in the actor pass.
@@ -1119,7 +1115,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const spec = now.unitSpecs?.player[id]
       const race = spec?.race ?? battlefield.playerRace ?? 'humans'
       const art = spec?.art ?? unitFor(race, id).art
-      const height = fieldHeight(race, art)
+      const height = poseHeight[race][art]
       const elevation = unitElevation(spec?.movement, airborne?.has(offset))
       shared.bars.push({ kind: 'unit', x: view.cx + position(offset, 0),
         bottom: view.cy + position(offset, 1) * projection - elevation - unitTop(height),

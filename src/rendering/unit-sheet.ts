@@ -19,8 +19,8 @@ export type UnitFrame = Readonly<{ u: number, v: number, width: number, height: 
 type UnitSize = Pick<UnitFrame, 'width' | 'height' | 'feet'>
 type Rect = Pick<UnitFrame, 'u' | 'v' | 'width' | 'height'>
 export const poseHeight: Record<Race, Record<FieldArt, number>> = {
-  humans: { civilian: 17, worker: 19, infantry: 32, archer: 23, medic: 28, engineer: 44, fast: 44, flier: 50, legendary: 95 },
-  demons: { civilian: 17, worker: 19, infantry: 34, archer: 27, medic: 57, engineer: 29, fast: 38, flier: 29, legendary: 92 },
+  humans: { civilian: 17, worker: 19, infantry: 32, archer: 23, medic: 28, engineer: 44, fast: 44, flier: 50, legendary: 190 },
+  demons: { civilian: 17, worker: 19, infantry: 34, archer: 27, medic: 57, engineer: 29, fast: 38, flier: 29, legendary: 184 },
 }
 
 const sizes = {
@@ -32,7 +32,7 @@ const sizes = {
   engineer: { width: 74, height: 72, feet: 56 },
   fast: { width: 62, height: 58, feet: 54 },
   flier: { width: 84, height: 82, feet: 65 },
-  legendary: { width: 160, height: 152, feet: 120 },
+  legendary: { width: 304, height: 244, feet: 226 },
 } as const satisfies Record<FieldArt, UnitSize>
 const blocks: Rect[] = []
 
@@ -52,9 +52,27 @@ function pack(width: number, height: number): Rect {
 
 const animated = new Map<FieldArt, UnitFrame>()
 const tallest = (art: FieldArt) => Math.max(poseHeight.humans[art], poseHeight.demons[art])
-export const shadowHeight = (art: FieldArt) => Math.floor(tallest(art) * .45) + 1
-export const shadowTop = (art: FieldArt) => Math.round(shadowHeight(art) * .6)
-export const sheetHeight = (art: FieldArt) => (sizes[art].height + shadowHeight(art)) * unitFrames
+export const shadowHeight = (art: FieldArt) => art === 'legendary' ? 71 : Math.floor(tallest(art) * .45) + 1
+export const shadowTop = (art: FieldArt) => art === 'legendary' ? 37 : Math.round(shadowHeight(art) * .6)
+
+// One close page per colossus bearing keeps a whole attack and its shadows
+// resident. Both passing steps share a pose to fit the normal 4096px sheet.
+const poses = Array.from({ length: unitFrames }, (_, i) => i)
+const colossalPoses = poses.filter(frame => frame !== 2)
+export const factionRows = fieldArt.length + unitViews - 1
+const strips = new Map(fieldArt.map(art => {
+  const count = art === 'legendary' ? unitViews : 1
+  const views = unitViews / count
+  return [art, Array.from({ length: count }, (_, index) => ({
+    index, views, first: index * views, poses: art === 'legendary' ? colossalPoses : poses,
+    row: index ? fieldArt.length + index - 1 : fieldArt.indexOf(art),
+    name: art + (index ? '-' + index : '') + '-close',
+  }))]
+}))
+export const unitBands = (art: FieldArt) => strips.get(art)!
+export type UnitBand = ReturnType<typeof unitBands>[number]
+export const sheetHeight = (art: FieldArt) => (sizes[art].height + shadowHeight(art)) * unitBands(art)[0].poses.length
+export const colossusFrames = colossalPoses.length
 
 function packFrames(art: FieldArt): UnitFrame {
   const size = sizes[art]
@@ -102,15 +120,18 @@ const headings = Array.from({ length: directions }, (_, i) => {
   return { x, y, view }
 })
 
-type Pose = UnitFrame & { shadowV: number, shadowOffset: number, shadowRows: number }
+type Pose = UnitFrame & { band: UnitBand, shadowV: number, shadowOffset: number, shadowRows: number }
 const frames = new Map<FieldArt, readonly Pose[]>()
 for (const [art, tile] of animated) {
   frames.set(art, Array.from({ length: unitFrames * directions }, (_, index) => {
     const d = index % directions, frame = Math.floor(index / directions)
     const { x, y, view } = headings[d]
     const reach = art === 'civilian' ? 0 : tallest(art) * (frame === 6 ? .11 : frame === 7 ? .055 : 0)
-    return { ...tile, u: tile.u + view * tile.width, v: tile.v + frame * tile.height,
-      shadowV: tile.v + unitFrames * tile.height + frame * shadowHeight(art),
+    const pose = art === 'legendary' && frame === 2 ? 0 : frame
+    const band = unitBands(art)[art === 'legendary' ? view : 0]
+    const row = band.poses.indexOf(pose)
+    return { ...tile, band, u: tile.u + view * tile.width, v: tile.v + row * tile.height,
+      shadowV: tile.v + band.poses.length * tile.height + row * shadowHeight(art),
       shadowOffset: tile.feet - shadowTop(art), shadowRows: shadowHeight(art),
       left: tile.left - x * reach, feet: tile.feet - y * reach }
   }))

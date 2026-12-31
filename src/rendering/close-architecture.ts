@@ -3,12 +3,12 @@ import type { AtlasBounds } from '../input/atlas.ts'
 import type { SceneFrame } from './frame.ts'
 import { structurePage } from './close-art.ts'
 import { landscapeY } from './sheet.ts'
-import { closeScale, fieldArt, unitPageWidth } from './unit-sheet.ts'
+import { closeScale, factionRows, unitPageWidth } from './unit-sheet.ts'
 
 const layouts = import.meta.glob<Record<string, number[]>>('../generated/*-architecture.json', { import: 'default' })
 const urls = import.meta.glob<string>('../generated/*-architecture.webp.ts', { eager: true, import: 'default' })
-const rows = new Map(Object.keys(urls).map((key, index) => [key, fieldArt.length * 2 + index]))
-export const detailRows = fieldArt.length * 2 + rows.size
+const rows = new Map(Object.keys(urls).map((key, index) => [key, factionRows * 2 + index]))
+export const detailRows = factionRows * 2 + rows.size
 
 export type Structure = { row: number, url: string, frames: number[] }
 export type Tile = { page: Structure, index: number, left: number, top: number, right: number, bottom: number }

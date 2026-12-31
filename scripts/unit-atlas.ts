@@ -9,7 +9,7 @@ import { checkUnitDensity } from './art-density.ts'
 import { runSteps } from './run-steps.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
-import { closeScale, poseHeight, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, type FieldArt } from '../src/rendering/unit-sheet.ts'
+import { closeScale, poseHeight, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, unitBands, type UnitBand, type FieldArt } from '../src/rendering/unit-sheet.ts'
 
 const cell = 160
 const columns = 24
@@ -62,24 +62,26 @@ async function strip(crop: Sharp, size: number, columns: number) {
   return canvas
 }
 
-function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number) {
+function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number, band: UnitBand) {
   const { width, height, feet } = unitFrame(art, 0, 0)
   const step = Math.max(1, Math.round(poseHeight[race][art] / 24)) * scale
-  for (const [view, index] of facing.entries()) {
+  for (let columnView = 0; columnView < band.views; columnView++) {
+    const view = columnView + band.first, index = facing[view]
     const rear = Number(view >= 5)
     const poses = { ...views[index], sit: 5 + rear, lie: 7 + rear, fallen: 23 }
-    for (const [frame, [key, crouch, lean]] of sequence.entries()) {
+    for (const [row, frame] of band.poses.entries()) {
+      const [key, crouch, lean] = sequence[frame]
       const resting = key === 'stand' || key === 'sit' || key === 'lie'
       const [column, dx, dy] = key === 'stride'
         ? runSteps[race][art][index][frame === 1 ? 0 : 1]
-        : [poses[key], 0, frame < 4 && art === 'legendary' ? -2 : 0]
+        : [poses[key], 0, frame < 4 && art === 'legendary' ? -4 : 0]
       const image = resting ? idle[column] : source
       const size = image.height
       const base = Math.round(size * baseline / cell)
       const reverse = facesWest(view)
       const flip = reverse !== (!resting && (column < 0 || column === southeast.contact))
-      const x = (view + .5) * width * scale
-      const y = (frame * height + feet) * scale
+      const x = (columnView + .5) * width * scale
+      const y = (row * height + feet) * scale
       ctx.save()
       ctx.translate(x + (reverse ? -1 : 1) * Math.round(dx * scale / 4), y + Math.round(dy * scale / 4))
       ctx.scale(flip ? -1 : 1, 1)
@@ -93,13 +95,15 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
 export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save: (name: string, page: OffscreenCanvas) => Promise<void>) {
   const { canvas, ctx } = pixels(unitPageWidth, unitPageHeight)
   const figures = pixels(order.length * 112, 112)
-  async function publish(art: FieldArt, bake: (scale: number) => Promise<OffscreenCanvas>) {
-    const { u, v } = unitFrame(art, 0, 0)
-    ctx.drawImage(await bake(1), u, v)
-    const name = race + '-' + art + '-close'
-    const close = packClose(await bake(closeScale), art, closeScale)
-    await save(name, close.canvas)
-    await writeFile(new URL(name + '.json', output), JSON.stringify(close.layout))
+  async function publish(art: FieldArt, bake: (scale: number, band: UnitBand) => Promise<OffscreenCanvas>) {
+    const { u, v, width } = unitFrame(art, 0, 0)
+    for (const band of unitBands(art)) {
+      ctx.drawImage(await bake(1, band), u + band.first * width, v)
+      const name = race + '-' + band.name
+      const close = packClose(await bake(closeScale, band), art, closeScale)
+      await save(name, close.canvas)
+      await writeFile(new URL(name + '.json', output), JSON.stringify(close.layout))
+    }
   }
 
   for (const { art, name } of order) {
@@ -117,18 +121,23 @@ export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save:
     const region = { width: scales.length * side, height: side }
     const data = await unit.extract({ left: columns * side, top: 0, ...region }).ensureAlpha().raw().toBuffer()
     const idleRow = sharp(data, { raw: { ...region, channels: 4 } })
-    async function bake(resolution: number) {
+    async function drawings(resolution: number) {
       checkUnitDensity(race, art, null, side, size * resolution)
-      const page = pixels(width * unitViews * resolution, sheetHeight(art) * resolution)
-      // Resize each drawing once from its source. Even cell widths keep the pivot on a pixel.
       const poses = await Promise.all(scales.map((percent, column) => {
         const target = 2 * Math.round(size * resolution * percent / 200)
         checkUnitDensity(race, art, column + 1, side, target)
         const crop = idleRow.clone().extract({ left: column * side, top: 0, width: side, height: side })
         return strip(crop, target, 1)
       }))
-      paint(page.ctx, race, art, await strip(actions.clone(), size * resolution, columns), poses, resolution)
-      paintUnitShadows(page.canvas, race, art, resolution)
+      return { actions: await strip(actions.clone(), size * resolution, columns), poses }
+    }
+    const normal = await drawings(1)
+    const close = await drawings(closeScale)
+    async function bake(resolution: number, band: UnitBand) {
+      const page = pixels(width * band.views * resolution, sheetHeight(art) * resolution)
+      const images = resolution === 1 ? normal : close
+      paint(page.ctx, race, art, images.actions, images.poses, resolution, band)
+      paintUnitShadows(page.canvas, race, art, resolution, band.poses)
       return page.canvas
     }
     await publish(art, bake)
@@ -140,7 +149,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save:
   if (residentMeta.width !== views.length * cell || residentMeta.height !== unitFrames * cell || !residentMeta.hasAlpha) {
     throw new RangeError(`Invalid ${race} resident sheet. Expected ${views.length} × ${unitFrames} transparent cells of ${cell}px.`)
   }
-  await publish('civilian', async resolution => {
+  await publish('civilian', async (resolution, band) => {
     const size = unitFrame('civilian', 0, 0).width * resolution
     checkUnitDensity(race, 'civilian', null, cell, size)
     const page = pixels(size * unitViews, sheetHeight('civilian') * resolution)
@@ -155,7 +164,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save:
         page.ctx.restore()
       }
     }
-    paintUnitShadows(page.canvas, race, 'civilian', resolution)
+    paintUnitShadows(page.canvas, race, 'civilian', resolution, band.poses)
     return page.canvas
   })
   await save(race + '-figures', figures.canvas)

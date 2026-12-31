@@ -11,7 +11,7 @@ import { eraserRadius, stepMs, vanishTicks, type Brush, type Point, type Tool } 
 import { direction } from './troop.ts'
 
 export type OpenCountry = {
-  wizard?: import('../input/wizard.ts').WizardPose
+  wizard?: import('../input/wand.ts').WizardPose
   origin: Point
   race: Race
   troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'id' | 'rest' | 'erased' | 'slot' | 'facing' | 'phase'>[]
@@ -26,7 +26,7 @@ type Stray = Point & {
 
 // Open country has no combat grid. Store only accepted placements in absolute world coordinates.
 export function createStrays(report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void,
-  summoned: (name: string) => void, grid: WorldGrid, wand?: (point: Point) => void) {
+  summoned: (name: string) => void, grid: WorldGrid) {
   let world: Kingdom | undefined
   let wizard: Point | undefined
   let playing = true
@@ -103,7 +103,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         troops.push(troop)
         finish(request, spawnCooldownTicks)
         summoned(name)
-        wand?.(point)
         void world!.openGround(point, radius + idleRadius + 1).then(room => { troop.room = room }).catch(report)
       }).finally(() => placements.delete(request)).catch(report)
     }
@@ -119,7 +118,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let erasedByBrush = 0
   function erase(point: Point) {
     if (wizard && !inWizardRange(wizard, point)) return
-    const before = erasedByBrush
     for (const request of placements) {
       if (Math.hypot(point.x - request.x, point.y - request.y) <= eraserRadius) finish(request)
     }
@@ -128,7 +126,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       troop.erased = performance.now()
       erasedByBrush++
     }
-    if (erasedByBrush > before) wand?.(point)
   }
 
   function wander(time: number) {

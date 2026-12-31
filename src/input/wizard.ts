@@ -1,12 +1,9 @@
 import { projection, type Point } from '../world.ts'
+import { heading, type WizardPose } from './wand.ts'
 import { wizardRadius } from '../wizard.ts'
 import type { AtlasView } from './atlas.ts'
 import icon from '../generated/wizard.webp.ts'
 import { wizardFrame } from '../rendering/wizard-frame.ts'
-
-export type WizardPose = Point & { facing: number, frame: number }
-
-const heading = (dx: number, dy: number) => (Math.round(Math.atan2(dy, dx) * 4 / Math.PI) + 8) % 8
 
 export type WizardControls = {
   initial: Point
@@ -21,13 +18,17 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   magic.id = 'magic'
   magic.setAttribute('aria-hidden', 'true')
   const circle = `<ellipse rx="${wizardRadius}" ry="${wizardRadius * projection}"/>`
-  magic.innerHTML = `<g>${circle}${circle}<path id="destination"/></g>`
+  magic.innerHTML = `<g>${circle}${circle}</g>
+    <g id="journey"><polyline id="trail"/><use href="#trail"/></g>
+    <path id="destination" d="M-11 0L0 -11 11 0 0 11Z"/>`
   surface.append(magic)
   const ring = magic.querySelector('g')!
+  const journey = magic.querySelector<SVGGElement>('#journey')!
+  const trail = magic.querySelector('polyline')!
   const destination = magic.querySelector('path')!
   const handle = document.createElement('button')
   handle.id = 'wizard'
-  handle.title = handle.ariaLabel = 'Drag to move your wizard'
+  handle.disabled = true
   handle.innerHTML = '<span></span>'
   const pin = handle.firstElementChild as HTMLElement
   pin.style.backgroundImage = 'url("' + icon + '")'
@@ -43,11 +44,12 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   let path: Point[] = []
   let drag: { id: number, startX: number, startY: number, x: number, y: number } | undefined
   let goal: Point | undefined
-  let last = 0, elapsed = 0, walking = 0, facing = 1, casting = -Infinity, aim = 1
-  const pose: WizardPose = { ...point, frame: 0, facing }
+  let last = 0, elapsed = 0, walking = 0, facing: number = wizardFrame.initialFacing
+  const pose: WizardPose = { ...point, frame: 0, facing, castPhase: 0 }
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
 
   function position(next: AtlasView, battle: boolean) {
+    const zooming = next.zoom !== view?.zoom
     view = next
     detailed = battle
     const { x, y, zoom } = view
@@ -60,12 +62,17 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     handle.hidden = left < -width || left > innerWidth + width || top < -height || top > innerHeight + height
     handle.style.transform = 'translate(' + (left - width / 2) + 'px,' + (top - height * (battle ? .95 : .8)) + 'px)'
     ring.setAttribute('transform', `translate(${left} ${top}) scale(${zoom})`)
+    if (zooming) journey.style.setProperty('--pin', String(1 / zoom))
+    journey.style.display = drag ? 'none' : ''
+    if (index < path.length) {
+      journey.setAttribute('transform', `translate(${innerWidth / 2 - x * zoom} ${innerHeight / 2 - y * zoom}) scale(${zoom} ${zoom * projection})`)
+    }
+    destination.style.display = drag || goal ? '' : 'none'
     if (drag || goal) {
-      const dx = drag ? (drag.x - left) / zoom : goal!.x - point.x
-      const dy = drag ? (drag.y - top) / zoom : (goal!.y - point.y) * projection
-      const r = 6 / zoom
-      destination.setAttribute('d', `M0 0L${dx} ${dy}m${-r} 0l${r} ${-r/2} ${r} ${r/2} ${-r} ${r/2}z`)
-    } else destination.removeAttribute('d')
+      const tx = drag ? drag.x : left + (goal!.x - point.x) * zoom
+      const ty = drag ? drag.y : top + (goal!.y - point.y) * projection * zoom
+      destination.setAttribute('transform', `translate(${tx} ${ty}) scale(1 ${projection})`)
+    }
   }
 
   function cancel() {
@@ -74,7 +81,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     if (view) position(view, detailed)
   }
   handle.onpointerdown = e => {
-    if (drag || e.button !== 0 || !e.isPrimary) return
+    if (handle.disabled || drag || e.button !== 0 || !e.isPrimary) return
     e.preventDefault()
     stop()
     handle.setPointerCapture(e.pointerId)
@@ -95,6 +102,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     const id = ++order
     index = 0
     path = []
+    trail.points.clear()
     const to = { x: view.x + (e.clientX - innerWidth / 2) / view.zoom,
       y: (view.y + (e.clientY - innerHeight / 2) / view.zoom) / projection }
     goal = to
@@ -103,7 +111,10 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
       if (id !== order) return
       path = waypoints
       goal = path.at(-1)
-      if (!goal) notice('Your wizard needs a reachable spot on land.')
+      if (goal) {
+        // Anchor the dashes at the destination so only the end at the wizard's feet moves.
+        trail.setAttribute('points', [point, ...path].reverse().map(p => `${p.x},${p.y}`).join(' '))
+      } else notice('Your wizard needs a reachable spot on land.')
       position(view, detailed)
     }).catch(reason => {
       if (id !== order) return
@@ -119,7 +130,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     elapsed += dt
     if (dt && index < path.length) {
       walking += dt
-      let budget = dt * Math.min(1.6, Math.max(.18, .16 / view.zoom))
+      let budget = dt * Math.min(.8, Math.max(.09, .08 / view.zoom))
       while (budget > 0 && index < path.length) {
         const next = path[index]
         const dx = next.x - point.x, dy = next.y - point.y
@@ -127,31 +138,43 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
         if (distance) facing = heading(dx, dy)
         if (distance <= budget) {
           point = next
+          trail.points.removeItem(path.length - index)
           index++
         } else point = { x: point.x + dx * budget / distance, y: point.y + dy * budget / distance }
         budget -= distance
       }
       const arrived = index === path.length
-      if (arrived) goal = undefined
+      if (arrived) {
+        goal = undefined
+        trail.points.clear()
+      } else {
+        const tail = trail.points.getItem(path.length - index)
+        tail.x = point.x
+        tail.y = point.y
+      }
       moved(point, arrived)
       position(view, detailed)
     }
-    const age = elapsed - casting
     pose.x = point.x
     pose.y = point.y
-    pose.facing = age < 320 ? aim : facing
-    if (age < 320) pose.frame = age < 105 && !motion.matches ? 3 : 4
-    else if (motion.matches) pose.frame = 0
-    else if (index < path.length) pose.frame = stride[Math.floor(walking / 110) % 4]
+    pose.facing = facing
+    if (motion.matches) pose.frame = 0
+    else if (index < path.length) pose.frame = stride[Math.floor(walking / 220) % 4]
     else pose.frame = elapsed % 4200 > 3940 ? 5 : 0
     return pose
   }
   return {
     position, tick,
-    cast(target: Point) {
-      if (elapsed - casting < 280) return
-      casting = elapsed
-      aim = target.x === point.x && target.y === point.y ? facing : heading(target.x - point.x, target.y - point.y)
+    setMovable(allowed: boolean) {
+      handle.disabled = !allowed
+      handle.title = handle.ariaLabel = allowed ? 'Drag to move your wizard' : 'Wizard'
+      if (!allowed && (drag || goal)) {
+        order++
+        path = []
+        goal = undefined
+        trail.points.clear()
+        cancel()
+      }
     },
   }
 }

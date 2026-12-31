@@ -2,7 +2,6 @@ import { ground } from '../content/ground.ts'
 import { random } from '../random.ts'
 import { cellAt, tile, type Ground } from '../terrain.ts'
 import type { Point } from '../world.ts'
-import { wizardStart } from '../wizard.ts'
 import { mix } from './campaign-base.ts'
 import { clearingGrove, diagonalRaidPath, farmTrees } from './opening-level.ts'
 import { openingRoads, type RoadBounds } from './settlement-roads.ts'
@@ -75,7 +74,6 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       if (Math.abs(x) < 384 && Math.abs(y) < 264) continue
       const saved = crop && recordedCell(crop, x, y)
       if (saved !== undefined && saved !== ground.tree && saved !== ground.needle) continue
-      if (saved === undefined && Math.abs(x - wizardStart.x) < groveSpacing && Math.abs(y - wizardStart.y) < groveSpacing) continue
       const era = crop && saved !== undefined ? crop.version : version
       if (saved === undefined && opening === 22 && diagonalRaidPath(x, y)) continue
       if (era >= 18 && (x / clearingGrove.width) ** 2 + (y / clearingGrove.height) ** 2 < 1) continue

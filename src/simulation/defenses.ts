@@ -14,7 +14,9 @@ export { createBattery } from './bombard.ts'
 export { battleSupportingTower, repairBuildings, healGuards } from './defense-support.ts'
 export { createSiteTactics } from './site-tactics.ts'
 export { battleRegion } from './battle-region.ts'
+export { battleSaves } from './worker-save.ts'
 export { createArchery } from './archery.ts'
+export { saveBattle, resumeBattle, dismissSaved, savedCount } from './resume-battle.ts'
 
 const unguardedRange = 96
 const quietTicks = Math.round(120_000 / stepMs)
@@ -95,7 +97,15 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
     }
   }
 
-  return { alert, arrive, advance, peace, get wartime() { return wartime }, get changedAt() { return changedAt } }
+  function save() {
+    return { wartime, changedAt, lastHostility }
+  }
+  function restore(saved: ReturnType<typeof save>) {
+    wartime = saved.wartime
+    changedAt = saved.changedAt
+    lastHostility = saved.lastHostility
+  }
+  return { alert, arrive, advance, peace, save, restore, get wartime() { return wartime }, get changedAt() { return changedAt } }
 }
 
 function recover(hp: number, maxHp: number) {

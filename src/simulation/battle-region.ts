@@ -138,7 +138,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       let battle = encounters.get(id)
       if (!battle) {
         battle = create(entry, sites.find(site => site.id === id)!)
-        if (captured || cleared.has(id)) battle.settle()
+        if (!battle.cleared && (captured || cleared.has(id))) battle.settle()
         encounters.set(id, battle)
       } else {
         battle.equip(level, sessionId)

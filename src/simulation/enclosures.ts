@@ -231,7 +231,29 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
     return wallTargetPoint(wall, x, y, wall.geometry)
   }
 
-  return { sections, targets, hp, gates, breached, connectedZones, updateGates, snapshot, solid, damage, collapse, aim, protectedArea,
+  function save() {
+    const damage: number[] = []
+    for (let i = 0; i < hp.length; i++) if (hp[i] !== sections[i].maxHp) damage.push(i, hp[i])
+    return { revision, count: hp.length, damage, closed: gates.filter(i => !open[i]) }
+  }
+
+  function restore(saved: ReturnType<typeof save>) {
+    if (saved.count !== hp.length) throw new RangeError('Saved perimeter does not match this settlement.')
+    for (let i = 0; i < saved.damage.length; i += 2) {
+      const index = saved.damage[i], value = saved.damage[i + 1]
+      if (!sections[index] || !(value >= 0 && value <= sections[index].maxHp)) throw new RangeError('Invalid saved wall damage.')
+      hp[index] = value
+      if (!value && index < keepCount) breached.keep = true
+    }
+    for (const index of saved.closed) {
+      if (!sections[index]?.gate) throw new RangeError('Invalid saved gate.')
+      open[index] = false
+    }
+    changed()
+    revision = saved.revision
+  }
+
+  return { sections, targets, hp, gates, breached, connectedZones, updateGates, snapshot, save, restore, solid, damage, collapse, aim, protectedArea,
     blocked, clearPath, intersects, connect, occupied, invalidate, localProtection, threatened, get connected() { return neighbors.length > 0 } }
 }
 

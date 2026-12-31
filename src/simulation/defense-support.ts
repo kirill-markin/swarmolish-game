@@ -58,6 +58,18 @@ export function civilianRepairs(level: BattleInput, buildings: readonly Site[], 
       && (!job.faces || barriers.solid(index))
   }
 
+  function jobAt(slot: number): RepairJob {
+    if (slot < hp.length) return { site: buildings[slot], index: slot, hp, budget, radius: level.sites[slot].radius }
+    const index = slot - hp.length
+    const wall = barriers.sections[index]
+    // Aim just outside each solid face. A line to the center would hit the section itself.
+    const faces = [-1, 1].map(sign => {
+      const offset = sign * (wall.geometry.thickness / 2 + .5)
+      return worldPoint(wall, wall.x + (wall.vertical ? offset : 0), wall.y + (wall.vertical ? 0 : offset), wall.geometry)
+    })
+    return { site: wall, index, hp: barriers.hp, budget: sectionBudget, radius: 0, faces }
+  }
+
   // One shared work list per settlement. Keep claims stable while workers travel.
   function refresh() {
     for (let i = jobs.length - 1; i >= 0; i--) {
@@ -66,17 +78,12 @@ export function civilianRepairs(level: BattleInput, buildings: readonly Site[], 
     const listed = new Set(jobs.map(job => job.site))
     for (let i = 0; i < hp.length; i++) {
       if (!hp[i] || hp[i] >= buildings[i].maxHp || !budget[i] || listed.has(buildings[i])) continue
-      jobs.push({ site: buildings[i], index: i, hp, budget, radius: level.sites[i].radius })
+      jobs.push(jobAt(i))
     }
     for (let i = 0; i < barriers.hp.length; i++) {
       const wall = barriers.sections[i]
       if (!barriers.solid(i) || barriers.hp[i] >= wall.maxHp || !sectionBudget[i] || listed.has(wall)) continue
-      // Aim just outside each solid face. A line to the center would hit the section itself.
-      const faces = [-1, 1].map(sign => {
-        const offset = sign * (wall.geometry.thickness / 2 + .5)
-        return worldPoint(wall, wall.x + (wall.vertical ? offset : 0), wall.y + (wall.vertical ? 0 : offset), wall.geometry)
-      })
-      jobs.push({ site: wall, index: i, hp: barriers.hp, budget: sectionBudget, radius: 0, faces })
+      jobs.push(jobAt(hp.length + i))
     }
   }
 
@@ -92,5 +99,25 @@ export function civilianRepairs(level: BattleInput, buildings: readonly Site[], 
     job.budget[index] -= amount
   }
 
-  return { refresh, next, damaged, pulse }
+  function save() {
+    const spent: number[] = []
+    for (const [i, remaining] of sectionBudget.entries()) {
+      if (remaining !== Math.ceil(barriers.sections[i].maxHp / 4)) spent.push(i, remaining)
+    }
+    return { spent, jobs: jobs.map(job => job.hp === hp ? job.index : hp.length + job.index) }
+  }
+
+  function restore(saved: ReturnType<typeof save>) {
+    for (let i = 0; i < saved.spent.length; i += 2) {
+      const index = saved.spent[i], remaining = saved.spent[i + 1]
+      if (!(remaining >= 0 && remaining <= sectionBudget[index])) throw new RangeError('Invalid saved wall repair budget.')
+      sectionBudget[index] = remaining
+    }
+    for (const slot of saved.jobs) {
+      if (!Number.isInteger(slot) || slot < 0 || slot >= hp.length + barriers.hp.length) throw new RangeError('Invalid saved repair job.')
+      jobs.push(jobAt(slot))
+    }
+  }
+
+  return { refresh, next, damaged, pulse, save, restore, jobs }
 }

@@ -3,13 +3,15 @@ import { wizardMaxHp } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
 import type { GameSnapshot } from '../world.ts'
 import { createBattleHorde, extendField, recoveryDelay, type Summons } from './battle-horde.ts'
-import { needsDefenses, type GameCommand, type WorkerReply } from './worker-protocol.ts'
+import { needsDefenses, type GameCommand } from './worker-protocol.ts'
+import type { SimulationCommand, SimulationReply } from './worker-save.ts'
 import { createStroke } from './stroke.ts'
 
 // The Vite worker build supplies the hashed module path.
 declare const __SWARMOLISH_DEFENSE_CHUNK__: string
 type Defenses = typeof import('./defenses.ts')
 let defenses: Defenses | undefined
+let saves: ReturnType<Defenses['battleSaves']> | undefined
 let preparing = false
 let defenseFailures = 0
 
@@ -29,6 +31,7 @@ let dirty = false
 let paused = false
 let pause: Extract<GameCommand, { type: 'pause' }> | undefined
 let draining = false
+let saving = false
 
 function framePending(): boolean {
   return !!(initial || dirty || pause)
@@ -41,7 +44,13 @@ function sleeping(battle: ReturnType<typeof createBattleHorde>) {
 // Use the snapshot channel so the acknowledgement follows the last pre-pause frame.
 function drain(): void {
   draining = framePending()
-  if (!draining) postMessage({ type: 'drained' } satisfies WorkerReply)
+  if (!draining) postMessage({ type: 'drained' } satisfies SimulationReply)
+}
+
+// Pending captures and open-country transfers must reach the page before the save.
+function save(): void {
+  saving = framePending()
+  if (!saving) postMessage({ type: 'saved', state: saves!.save() } satisfies SimulationReply)
 }
 
 // Keep the load frame and coalesce later ticks, including victory, until a buffer returns.
@@ -77,12 +86,13 @@ function flush(): void {
   summons.changes.clear()
   pending++
   if (draining) drain()
+  if (saving) save()
 }
 
 function prepareDefenses(): void {
   if (preparing) return
   if (defenses) {
-    postMessage({ type: 'defenses-ready' } satisfies WorkerReply)
+    postMessage({ type: 'defenses-ready' } satisfies SimulationReply)
     return
   }
   preparing = true
@@ -94,16 +104,26 @@ function prepareDefenses(): void {
   void pendingModule.then(module => {
     preparing = false
     defenses = module
-    postMessage({ type: 'defenses-ready' } satisfies WorkerReply)
+    saves = module.battleSaves(module, encounters, summons)
+    postMessage({ type: 'defenses-ready' } satisfies SimulationReply)
   }, reason => {
     preparing = false
     defenseFailures++
-    postMessage({ type: 'defenses-failed', message: String(reason) } satisfies WorkerReply)
+    postMessage({ type: 'defenses-failed', message: String(reason) } satisfies SimulationReply)
   })
 }
 
-self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
+self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
   switch (data.type) {
+    case 'restore':
+      saves!.restore(data.state, data.captured)
+      break
+    case 'save':
+      save()
+      break
+    case 'invalidate-save':
+      saves?.invalidate()
+      break
     case 'recycle':
       pending--
       // Pop the primary buffer first, then each neighbor in snapshot order.
@@ -116,8 +136,11 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
     case 'region': {
       if (!defenses) throw new Error('Prepare defenses before entering the world.')
       const { sessionId } = data
-      region ??= defenses.battleRegion(encounters, ({ level, field }, origin) =>
-        createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin), summons, horde?.cleared ? site : undefined)
+      region ??= defenses.battleRegion(encounters, ({ id, level, field }, origin) => {
+        const battle = createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin)
+        saves!.resume(id, battle)
+        return battle
+      }, summons, horde?.cleared ? site : undefined)
       const standalone = standaloneSession === sessionId && site !== undefined && horde ? { id: site, battle: horde } : undefined
       region.update(data, standalone)
       standaloneSession = undefined
@@ -142,8 +165,12 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
         horde = saved
       } else {
         if (saved?.count) addCount(summons.changes, 'army', -saved.count)
-        horde = createBattleHorde(data.level, data.sessionId, needsDefenses(data.level) ? defenses : undefined, site === undefined ? undefined : summons, data.origin)
-        if (data.captured) horde.settle()
+        if (site !== undefined && data.type === 'restart') saves?.restart(site)
+        const level = data.field ? extendField(data.level, data.field) : data.level
+        const defended = needsDefenses(level) || (site !== undefined && saves?.has(site))
+        horde = createBattleHorde(level, data.sessionId, defended ? defenses : undefined, site === undefined ? undefined : summons, data.origin)
+        if (site !== undefined) saves?.resume(site, horde)
+        if (data.captured && !horde.cleared) horde.settle()
       }
       if (site !== undefined) encounters.set(site, horde)
       standaloneSession = data.captured || horde.cleared ? undefined : data.sessionId
@@ -160,6 +187,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       break
     case 'settle':
       if (site === data.site) standaloneSession = undefined
+      saves?.settle(data.site)
       encounters.get(data.site)?.settle()
       dirty = true
       flush()
@@ -170,6 +198,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       summons.wizardLife ??= { hp: data.hp ?? wizardMaxHp, vulnerable: data.vulnerable, recoverAt: summons.tick + recoveryDelay }
       summons.wizardLife.vulnerable = data.vulnerable
       // Walking at overview zoom still dismisses troops in sleeping districts.
+      if (saves?.dismiss(data.point)) dirty = true
       for (const battle of encounters.values()) {
         if (!battle.dismissDistant()) continue
         if (sleeping(battle)) battle.clearErasures()
@@ -179,6 +208,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       break
     case 'recallAll':
       stroke?.stop()
+      saves?.dismiss()
       if (site === undefined) horde?.recallAll()
       for (const battle of encounters.values()) {
         if (!battle.count) continue

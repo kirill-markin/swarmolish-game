@@ -71,6 +71,8 @@ const field = campaign.querySelector<HTMLElement>('#battle-layer')!
 const ground = document.querySelector<HTMLCanvasElement>('#ground')!
 const actors = document.querySelector<HTMLCanvasElement>('#actors')!
 
+export { battleAutosave } from './battle-autosave.ts'
+
 export type WorldMap = ReturnType<typeof bindCampaign>
 
 export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
@@ -424,7 +426,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     },
     home, updateKingdom, strays, wizard, focusWizard, projectBattle, createBattlefield, inspectLayers,
     battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
-    rememberBuildings: previews.present,
+    rememberBuildings: previews.present, restoreBuildings: previews.restore,
     showBattles(id: number, neighbors: readonly { id: number }[]) {
       if (!previewsChanged && live.size === 1 + neighbors.length && live.has(id) && neighbors.every(d => live.has(d.id))) return
       previewsChanged = false

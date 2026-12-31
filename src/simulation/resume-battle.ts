@@ -1,0 +1,173 @@
+import type { ArrowBurn } from '../content/matchups.ts'
+import type { UnitSlot } from '../content/units.ts'
+import type { Point } from '../world.ts'
+import { stride } from '../world-core.ts'
+import { inWizardRange } from '../wizard.ts'
+import type { Summons } from './battle-horde.ts'
+import type { BattleInput } from './battle-input.ts'
+import type * as Defenses from './defenses.ts'
+import type { Activity, Walk } from './idle.ts'
+import type { Landing } from './navigation.ts'
+import { saveCycles, type PowerCycle, type Shot } from './powers.ts'
+import type { createConditions } from './tactics.ts'
+
+type LiveBattle = {
+  level: BattleInput, home: Point, count: number
+  units: Float32Array, troopIds: Int32Array, health: Float32Array, handles: Int32Array, shields: Uint8Array
+  targets: Int32Array, movement: Int8Array, marchFacing: Float32Array, turnTicks: Int8Array
+  airborne: Set<number>, landings: Map<number, Landing>, mixedPowers: Map<number, PowerCycle>
+  idlePosts: Map<number, Point & { first: number, activity?: Activity }>, hurtUntil: Map<number, number>
+  hp: number[], repairBudget: number[], healingBudget: number[], burning: number[], nextBurn: number[]
+  burns: (ArrowBurn | undefined)[], ignitions: Point[], timers: ReturnType<typeof createConditions>['timers']
+  flights: Map<number, Shot[]>, local?: Pick<Summons, 'castAt' | 'ready'>
+  barriers?: ReturnType<typeof Defenses.createBarriers>
+  guards?: ReturnType<typeof Defenses.createGuards>
+  alarm?: ReturnType<typeof Defenses.createAlarm>
+  civilians?: ReturnType<typeof Defenses.createCivilians>
+  tactics?: ReturnType<typeof Defenses.createSiteTactics>
+  archery?: ReturnType<typeof Defenses.createArchery>
+  battery?: ReturnType<typeof Defenses.createBattery>
+}
+
+type Counters = {
+  tick: number, hits: number, casualties: number, rosterRevision: number, nextHandle: number, shieldCharge: number
+  awaitingRaid: boolean, rallyUntil: number, cleared: boolean
+}
+
+// Most soldiers can be idle at once. Pack the common timers and keep only walking destinations sparse.
+function savePosts(posts: LiveBattle['idlePosts']) {
+  const positions = new Float32Array(posts.size * 2)
+  const times = new Int32Array(posts.size * 6)
+  const poses = new Uint8Array(posts.size * 2)
+  const walks = new Map<number, Walk>()
+  let k = 0
+  for (const [id, { x, y, first, activity }] of posts) {
+    positions[k * 2] = x
+    positions[k * 2 + 1] = y
+    times[k * 6] = id
+    times[k * 6 + 1] = first
+    if (activity) {
+      poses[k * 2] = activity.choice + 1
+      poses[k * 2 + 1] = activity.pose
+      times.set([activity.start, activity.until, activity.sitFrom, activity.sitUntil], k * 6 + 2)
+      if (activity.walk) walks.set(id, activity.walk)
+    }
+    k++
+  }
+  return { positions, times, poses, walks }
+}
+
+function restorePosts(posts: LiveBattle['idlePosts'], { positions, times, poses, walks }: ReturnType<typeof savePosts>) {
+  for (let i = 0; i < positions.length; i += 2) {
+    const j = i * 3, id = times[j], pose = poses[i + 1]
+    if (pose !== 0 && pose !== 1 && pose !== 2) throw new RangeError('Invalid saved rest pose.')
+    const activity: Activity | undefined = poses[i] ? { choice: poses[i] - 1, pose, start: times[j + 2], until: times[j + 3],
+      sitFrom: times[j + 4], sitUntil: times[j + 5], walk: walks.get(id) } : undefined
+    posts.set(id, { x: positions[i], y: positions[i + 1], first: times[j + 1], activity })
+  }
+}
+
+export function saveBattle(state: LiveBattle, counters: Counters) {
+  const { count, level, home, timers, local } = state
+  const fire = state.burning.flatMap((left, i) => left
+    ? [{ i, left, next: state.nextBurn[i], burn: state.burns[i]!, source: state.ignitions[i] }] : [])
+  return {
+    ...counters, seed: level.seed, version: level.version, width: level.width, race: level.playerRace, home: { x: home.x, y: home.y }, dismissed: 0,
+    starter: level.starter, maxHp: Object.fromEntries(Object.values(level.unitSpecs.player).flatMap(spec => spec ? [[spec.id, spec.body.maxHp]] : [])),
+    units: state.units.slice(0, count * stride), troopIds: state.troopIds.slice(0, count), health: state.health.slice(0, count),
+    handles: state.handles.slice(0, count), shields: state.shields.slice(0, count), targets: state.targets.slice(0, count),
+    movement: state.movement.slice(0, count), marchFacing: state.marchFacing.slice(0, count), turnTicks: state.turnTicks.slice(0, count),
+    airborne: [...state.airborne], landings: new Map(state.landings), mixedPowers: saveCycles(state.mixedPowers),
+    idlePosts: savePosts(state.idlePosts), hurtUntil: new Map(state.hurtUntil),
+    hp: state.hp.slice(), repairBudget: state.repairBudget.slice(), healingBudget: state.healingBudget.slice(), fire,
+    timers: structuredClone(timers), flights: structuredClone(state.flights), local: local && structuredClone(local),
+    barriers: state.barriers?.save(), guards: state.guards?.save(), alarm: state.alarm?.save(),
+    civilians: state.civilians?.save(), tactics: state.tactics?.save(), archery: state.archery?.save(), battery: state.battery?.save(),
+  }
+}
+
+export type SavedHorde = ReturnType<typeof saveBattle>
+
+export function savedCount(saved: SavedHorde): number {
+  return saved.health.length - saved.dismissed
+}
+
+// Tombstone sleeping troops until the grid is rebuilt. This keeps targeting handles stable across repeated dismissals.
+export function dismissSaved(saved: SavedHorde, wizard?: Point): number {
+  if (!savedCount(saved)) return 0
+  const before = saved.dismissed
+  for (let k = 0; k < saved.health.length; k++) {
+    if (!saved.health[k]) continue
+    const i = k * stride
+    if (wizard && inWizardRange(wizard, { x: saved.home.x + saved.units[i], y: saved.home.y + saved.units[i + 1] })) continue
+    saved.health[k] = 0
+    saved.dismissed++
+  }
+  return saved.dismissed - before
+}
+
+function copyMap<T>(dest: Map<number, T>, saved: Map<number, T>) {
+  for (const [k, value] of saved) dest.set(k, value)
+}
+
+export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
+  const { level, hp, home } = state
+  const count = saved.health.length
+  if (state.count || saved.seed !== level.seed || saved.version !== level.version
+    || saved.home.x !== home.x || saved.home.y !== home.y || !Number.isSafeInteger(saved.tick) || saved.tick < 0
+    || saved.hp.length !== hp.length || saved.healingBudget.length !== state.healingBudget.length
+    || saved.repairBudget.length !== hp.length || saved.units.length !== count * stride
+    || saved.awaitingRaid && !state.level.guards.length) throw new RangeError('Saved battle does not match the battlefield.')
+  state.units.set(saved.units)
+  for (const key of ['troopIds', 'health', 'handles', 'shields', 'targets', 'movement', 'marchFacing', 'turnTicks'] as const) {
+    if (saved[key].length !== count) throw new RangeError('Invalid saved army length.')
+    state[key].set(saved[key])
+  }
+  const switched = saved.race !== level.playerRace
+  for (let k = 0; k < count; k++) {
+    const i = k * stride
+    const slot = saved.units[i + 5] as UnitSlot
+    const spec = level.unitSpecs.player[switched && slot === saved.starter ? level.starter : slot]
+    const powers = saved.mixedPowers.get(i)
+    if (!spec || !(saved.health[k] >= 0 && saved.health[k] <= saved.maxHp[slot])
+      || !Number.isFinite(saved.units[i]) || !Number.isFinite(saved.units[i + 1])
+      || (spec.powers.length > 1 && (!powers || powers.readyAt.length !== spec.powers.length || !spec.powers[powers.index]))) {
+      throw new RangeError('Invalid saved soldier or unavailable unit.')
+    }
+    if (switched) {
+      state.health[k] = Math.ceil(saved.health[k] * spec.body.maxHp / saved.maxHp[slot])
+      state.units[i + 5] = spec.id
+      state.units[i + 4] = -1
+    }
+  }
+  for (let i = 0; i < hp.length; i++) {
+    if (!(saved.hp[i] >= 0 && saved.hp[i] <= hp[i])) throw new RangeError('Invalid saved building health.')
+    hp[i] = saved.hp[i]
+    state.repairBudget[i] = saved.repairBudget[i]
+  }
+  for (const [i, budget] of saved.healingBudget.entries()) state.healingBudget[i] = budget
+  for (const { i, left, next, burn, source } of saved.fire) {
+    state.burning[i] = left
+    state.nextBurn[i] = next
+    state.burns[i] = burn
+    state.ignitions[i] = source
+  }
+  for (const i of saved.airborne) state.airborne.add(i)
+  copyMap(state.landings, saved.landings)
+  copyMap(state.mixedPowers, saved.mixedPowers)
+  restorePosts(state.idlePosts, saved.idlePosts)
+  copyMap(state.hurtUntil, saved.hurtUntil)
+  copyMap(state.flights, saved.flights)
+  for (const key of ['stopped', 'slowed', 'marked'] as const) copyMap(state.timers[key], saved.timers[key])
+  if (state.local && saved.local) {
+    Object.assign(state.local.castAt, saved.local.castAt)
+    Object.assign(state.local.ready, saved.local.ready)
+  }
+  if (saved.barriers) state.barriers!.restore(saved.barriers)
+  if (saved.guards) state.guards!.restore(saved.guards)
+  if (saved.alarm) state.alarm!.restore(saved.alarm)
+  if (saved.civilians) state.civilians!.restore(saved.civilians)
+  if (saved.tactics) state.tactics!.restore(saved.tactics)
+  if (saved.archery) state.archery!.restore(saved.archery)
+  if (saved.battery) state.battery!.restore(saved.battery)
+}

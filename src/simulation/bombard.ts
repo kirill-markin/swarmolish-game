@@ -42,5 +42,15 @@ export function createBattery(level: BattleInput, grid: ReturnType<typeof create
       ready[tower] = tick + bombard.reloadTicks
     }
   }
-  return { advance, shells }
+  function save() {
+    return { ready: ready.slice(), shells: shells.slice() }
+  }
+  function restore(saved: ReturnType<typeof save>) {
+    if (saved.ready.length !== ready.length || saved.shells.some(shot => !batteries[shot.tower])) {
+      throw new RangeError('Saved bombard towers do not match this settlement.')
+    }
+    for (const [i, tick] of saved.ready.entries()) ready[i] = tick
+    for (const shot of saved.shells) shells.push(shot)
+  }
+  return { advance, shells, save, restore }
 }

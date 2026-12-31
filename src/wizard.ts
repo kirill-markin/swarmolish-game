@@ -1,12 +1,14 @@
 import type { Point } from './world.ts'
 
-export const wizardStart: Point = { x: -234, y: -198 }
-export const wizardGroveVersion = 25
+export const wizardStart: Point = { x: -234, y: -246 }
+export const compactWizardStart: Point = { x: -102, y: -234 }
+export const wizardGroveVersion = 27
+export const oldWizardStart: Point = { x: -234, y: -198 }
 
 export function openingWizard(width: number, height: number, version: number): Point {
-  // On narrow screens and older checkpoints use the open edge inside the same grove.
-  return width < 560 || height < 510 || height > width || version < wizardGroveVersion
-    ? { x: -102, y: -90 } : wizardStart
+  const compact = width < 560 || height < 510 || height > width
+  if (version < wizardGroveVersion) return version >= 25 && !compact ? oldWizardStart : { x: -102, y: -90 }
+  return compact ? compactWizardStart : wizardStart
 }
 
 export const wizardRadius = 3072

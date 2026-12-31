@@ -1037,16 +1037,22 @@ test('the wizard walks around the opening trees and stops outside a distant cita
   assert.deepEqual(walk({ x: world.relief.grid.left, y: world.relief.grid.top }), [])
 })
 
-test('the wizard pocket leaves the rest of the opening grove intact', () => {
+test('trees screen the wizard from the clearing without moving the surrounding forest', () => {
   for (const seed of [0, plan.seed, 0xffffffff]) {
     const trees = farmTrees(seed, worldVersion)
-    const previous = farmTrees(seed, 24)
-    assert.ok(trees.length < previous.length)
-    const outside = t => Math.hypot(t.x - wizardStart.x, t.y - wizardStart.y) >= 114
-    assert.deepEqual(trees.filter(outside), previous.filter(outside))
-    assert.ok(trees.every(t => Math.hypot(t.x - wizardStart.x, t.y - wizardStart.y) >= 72))
-    const old = openingWizard(1440, 900, 24)
-    assert.ok(previous.every(t => Math.hypot(t.x - old.x, t.y - old.y) > 16))
+    const outside = t => t.x < -306 || t.x > -30 || t.y < -342 || t.y > -114
+    assert.deepEqual(trees.filter(outside), farmTrees(seed, 24).filter(outside))
+    for (const width of [1440, 390]) {
+      const start = openingWizard(width, 900, worldVersion)
+      assert.ok(trees.every(t => Math.hypot(t.x - start.x, t.y - start.y) >= 54))
+      for (const x of [-54, 0, 54]) {
+        assert.ok(trees.some(t => distanceToSegmentSquared(t, start, { x, y: 0 }) <= 14 ** 2))
+      }
+      for (const version of [24, 25, 26]) {
+        const old = openingWizard(width, 900, version)
+        assert.ok(farmTrees(seed, version).every(t => Math.hypot(t.x - old.x, t.y - old.y) > 16))
+      }
+    }
   }
 })
 

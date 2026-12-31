@@ -10,7 +10,7 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 Start as **Demons** with the **Imp** brush ready. Drag across the clearing with your mouse or finger. Draw at least 40 soldiers in one or more lines and watch them spread out. Hold still on a clear patch to keep sending troops as space opens.
 
-The wizard casts from the upper left of the clearing. **Drag the wizard** to move him once you complete the zoom-out lesson or skip onboarding. His magic circle moves with him. Summon, erase and cast spells inside the circle. Troops outside it vanish, even when the wizard walks away. Zoom out to drag his icon across the world.
+The wizard casts from behind the trees in the upper left. **Drag the wizard** to move him once you complete the zoom-out lesson or skip onboarding. His magic circle moves with him. Summon, erase and cast spells inside the circle. Troops outside it vanish, even when the wizard walks away. Zoom out to drag his icon across the world.
 
 Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every remaining defender** to claim a settlement automatically. Check the outskirts for stray houses. You can leave civilians and standing walls alone. If your army falls, keep drawing.
 

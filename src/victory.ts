@@ -303,5 +303,5 @@ export function showTree(
   render()
   training.showModal()
   arrangeCaptions(tree)
-  camera.open(tree.querySelector<HTMLElement>('[data-guide]') ?? tree.querySelector('.player-seal')!)
+  camera.overview()
 }

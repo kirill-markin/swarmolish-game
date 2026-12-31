@@ -24,7 +24,6 @@
 .tree-heading { padding: 13px 20px; }
 #upgrade-title { font-size: 44px; }
 #training button:focus-visible { outline: 3px solid #fff1ce; outline-offset: 3px; }
-#army-name { color: #ebc08a; border-left: 2px solid #684851; padding-left: 18px; }
 .tree-key { margin-inline: auto; font-size: 19px; color: #e3cfc6; }
 .tree-key span { gap: 8px; }
 .tree-key span::before {
@@ -83,6 +82,7 @@
   overflow: hidden;
   background:
     radial-gradient(circle at center, #b37ae989, transparent 14%),
+    radial-gradient(ellipse 22% 26% at 50% 20%, #7a48a677, transparent),
     radial-gradient(ellipse 22% 26% at 23% 41%, #a03b2b70, transparent),
     radial-gradient(ellipse 22% 26% at 77% 41%, #275b9d80, transparent),
     radial-gradient(circle closest-side, #54356750, transparent);
@@ -103,6 +103,7 @@
 .constellation .unknown { fill: #251f32; stroke: #96809f; stroke-width: 4; }
 .constellation text { font-size: 128px; fill: #baa3c4; stroke: none; }
 .constellation .halo { stroke: #e9af76; stroke-width: 4; }
+[data-sector=army] { --line: #ba93de; --accent: #e2bbff; --shade: #613b87; }
 [data-sector=demons] { --line: #c38469; --accent: #ff916b; --shade: #73323b; }
 [data-sector=humans] { --line: #7999c7; --accent: #83ceff; --shade: #26487b; }
 .branches > path { stroke: var(--line); stroke-width: 4; }
@@ -134,7 +135,7 @@
   translate: -50% -50%;
   filter: drop-shadow(0 6px 3px #24173277);
 }
-.starter strong {
+.starter strong, [data-sector=army] > strong {
   position: absolute;
   top: calc(50% + 154px);
   left: 50%;
@@ -147,6 +148,8 @@
   font-weight: normal;
   pointer-events: none;
 }
+[data-sector=army] > strong { top: calc(50% - 552px); background: #291a38; padding-inline: 12px; }
+.distant [data-sector=army] > strong { font-size: 92px; }
 .overview .minor { display: none; }
 .overview .upgrade-tile.starter { width: 200px; }
 .overview .unit:not(.starter) { width: 164px; }
@@ -210,7 +213,6 @@
   color: var(--ink);
   text-shadow: inherit;
 }
-.node.foreign { cursor: help; border-style: dashed; }
 .unit .node { outline: 2px solid var(--edge); outline-offset: 4px; }
 .ultimate .node.locked { --edge: #dc9853; --core: #743849; --ink: #ffce91; }
 .ultimate .node::before {
@@ -367,7 +369,6 @@
 }
 @media (max-width: 680px) {
   .tree-heading { flex-wrap: wrap; }
-  #army-name { padding-left: 8px; }
   #close-training { width: 36px; height: 36px; }
   #training { width: calc(100vw - 18px); font-size: 18px; --tree-height: calc(100dvh - 224px); }
   #upgrade-title { font-size: 27px; }
@@ -384,14 +385,12 @@
   #buy-upgrades { grid-column: 3; min-width: 80px; padding-inline: 6px; }
 }
 @media (max-width: 470px) {
-  #army-name { position: absolute; top: 34px; left: 9px; font-size: 15px; border: 0; padding: 0; }
   #upgrade-title { align-self: flex-start; }
   .upgrade-balance { font-size: 16px; }
   #training .tree-heading { gap: 10px; }
 }
 @media (max-width: 345px) {
   #upgrade-title { font-size: 22px; }
-  #army-name { top: 30px; }
   #training .tree-heading { gap: 7px; }
 }
 .upgrade-art {

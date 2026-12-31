@@ -1,18 +1,20 @@
 import { races, type Race } from './content/races.ts'
+import { armyUnit } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem, handbookEmblem } from './emblems.ts'
 import { infoButton } from './input/info-button.ts'
 import { openRecall, openUpgrade } from './upgrade-handbook.ts'
 import {
-  cooldown, duration, rewardKey, upgradeCost, upgradeTree,
+  cooldown, duration, rewardKey, upgradeCost,
   type OpeningMilestone, type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
 import { abilityLabels, spells, upgrades } from './progression-labels.ts'
 import { recallSkills } from './recall.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
-import { campaignPlans, prepareUpgrades, routes } from './upgrade-draft.ts'
+import { campaignPlans, prepareUpgrades, routes, type Route } from './upgrade-draft.ts'
 import { bindUpgradeCamera } from './input/upgrade-camera.ts'
 import { height, upgradeMap, width, wizardSkills, type Marker } from './upgrade-layout.ts'
+import { branches } from './upgrade-trees/index.ts'
 import type { Point } from './upgrade-trees/definition.ts'
 import { seal } from './upgrade-seal.ts'
 import './victory.css'
@@ -22,7 +24,6 @@ training.insertAdjacentHTML('afterbegin', `
   <section id="preparation">
     <div class="tree-heading">
       <h2 id="upgrade-title" tabindex="-1" autofocus>Upgrades</h2>
-      <span id="army-name"></span>
       <div class="tree-key">
         <span>Learned</span><span>Available</span><span class="selection-key">${emblem('owned')}Selected</span>
         <span>Locked</span><span>Preview</span>
@@ -55,7 +56,10 @@ const checkmark = '<i>' + emblem('owned') + '</i>'
 close.onclick = () => training.close()
 
 function describe(race: Race, { reward, rank, limit }: TreeNode) {
-  if (reward.kind === 'unit') return recruitDescription(race, reward.troop, unitJob(race, reward.troop))
+  if (reward.kind === 'unit') {
+    const unit = armyUnit(race, reward.troop)
+    return recruitDescription(unit.race, unit.slot, unitJob(unit.race, unit.slot))
+  }
   if (reward.kind === 'ability') return abilityLabels[reward.id]
   if (reward.kind === 'spell') {
     const { name, effect } = spells[reward.id]
@@ -117,7 +121,6 @@ export function showTree(
   portraits: Record<Race, Portraits>, starter: ImageBitmap,
   savePurchase: (purchased: Rewards, balance: number, milestone: OpeningMilestone) => void,
 ) {
-  training.querySelector('#army-name')!.textContent = 'Playing as ' + races[race].name
   tree.replaceChildren(seal(race, starter))
   for (const { key, at } of wizardSkills) {
     const { name, effect, icon } = recallSkills[key]
@@ -126,16 +129,15 @@ export function showTree(
     button.insertAdjacentHTML('afterbegin', icon + checkmark)
     handbook(() => openRecall(key))
   }
-  const other = race === 'demons' ? 'humans' : 'demons'
-  const maps = { demons: upgradeMap('demons'), humans: upgradeMap('humans') }
-  const sectors = { demons: document.createElement('div'), humans: document.createElement('div') }
-  for (const faction of [race, other] as const) {
-    const sector = sectors[faction]
-    sector.dataset.sector = faction
+  const sectors = branches(race).map(branch => {
+    const sector = document.createElement('div')
+    sector.dataset.sector = branch
     sector.setAttribute('role', 'group')
-    sector.ariaLabel = races[faction].name
+    sector.ariaLabel = branch === 'army' ? 'Army' : races[branch].name
     tree.append(sector)
-  }
+    const { nodes, edges } = upgradeMap(race, branch)
+    return { sector, nodes, edges, markers: new Map(nodes.map(node => [node.key, node])) }
+  })
   tree.style.width = width + 'px'
   tree.style.height = height + 'px'
 
@@ -144,9 +146,11 @@ export function showTree(
   let openingMilestone = milestone
   let choices: Reward[] = []
 
-  function addIcon(faction: Race, button: HTMLButtonElement, reward: Reward) {
-    if (reward.kind === 'unit') button.prepend(portrait(portraits[faction], reward.troop))
-    else button.insertAdjacentHTML('afterbegin', handbookEmblem(reward.id))
+  function addIcon(button: HTMLButtonElement, reward: Reward) {
+    if (reward.kind === 'unit') {
+      const unit = armyUnit(race, reward.troop)
+      button.prepend(portrait(portraits[unit.race], unit.slot))
+    } else button.insertAdjacentHTML('afterbegin', handbookEmblem(reward.id))
   }
 
   function deselect(key: string) {
@@ -159,7 +163,7 @@ export function showTree(
       const remove = document.createElement('button')
       remove.dataset.remove = key
       remove.title = remove.ariaLabel = 'Remove ' + inspectors.get(key)!.name + ' from selection'
-      addIcon(race, remove, reward)
+      addIcon(remove, reward)
       const { inspect } = inspectors.get(key)!
       remove.onpointerenter = event => {
         if (event.pointerType === 'mouse' && !event.buttons) inspect()
@@ -176,42 +180,40 @@ export function showTree(
     }))
   }
 
-  function drawNode(faction: Race, { node, parents }: ReturnType<typeof routes>[number], marker: Marker) {
-    const sector = sectors[faction]
-    const playing = faction === race
+  function drawNode(sector: HTMLElement, { node, parents }: Route, marker: Marker) {
     const { reward, rank, limit, available } = node
     const key = rewardKey(reward)
     const { at, ultimate } = marker
-    const selected = playing && choices.some(choice => rewardKey(choice) === key)
+    const selected = choices.some(choice => rewardKey(choice) === key)
     const owned = rank - Number(selected)
     const current = { ...node, rank: owned }
-    const { name, effect } = describe(faction, current)
+    const { name, effect } = describe(race, current)
     const locked = parents.length > 0 && !parents.some(parent => parent.rank) && owned < limit
     const cost = `${upgradeCost} ${upgradeCost === 1 ? 'point' : 'points'}`
-    const status = !playing ? 'Preview only' : !parents.length ? 'Starter' : selected ? 'Selected · ' + cost
-      : locked ? 'Requires ' + parents.map(parent => describe(faction, parent).name).join(' or ')
+    const starter = reward.kind === 'unit' && !parents.length
+    const status = starter ? 'Starter' : selected ? 'Selected · ' + cost
+      : locked ? 'Requires ' + parents.map(parent => describe(race, parent).name).join(' or ')
       : owned === limit ? 'Learned' : available ? cost : 'Needs ' + cost
-    const state = !playing ? 'foreign' : selected ? 'selected' : available ? 'available' : owned ? 'learned' : 'locked'
-    const { button, group, inspect, handbook } = tile(sector, at, reward.kind, state, name, playing ? status : races[faction].name + ' · ' + status, effect)
+    const state = selected ? 'selected' : available ? 'available' : owned ? 'learned' : 'locked'
+    const { button, group, inspect, handbook } = tile(sector, at, reward.kind, state, name, status, effect)
     button.dataset.node = key
-    if (!parents.length) {
+    if (starter) {
       group.classList.add('starter')
-      group.insertAdjacentHTML('beforeend', `<strong>${races[faction].name}</strong>`)
+      group.insertAdjacentHTML('beforeend', `<strong>${sector.ariaLabel}</strong>`)
     }
-    if (!playing) button.ariaDisabled = 'true'
     if (locked) {
       button.dataset.requires = parents.map(parent => rewardKey(parent.reward)).join(' ')
     }
     if (selected || available) button.ariaPressed = String(selected)
-    addIcon(faction, button, reward)
+    addIcon(button, reward)
     if (ultimate) group.classList.add('ultimate')
     if (limit > 1) {
       button.insertAdjacentHTML('beforeend', `<div class="ranks">${'<b></b>'.repeat(owned)}${selected ? '<i class="pending"></i>' : ''}${'<i></i>'.repeat(limit - rank)}</div>`)
     }
-    if (selected || (playing && owned && limit === 1)) {
+    if (selected || (owned && limit === 1)) {
       button.insertAdjacentHTML('beforeend', checkmark)
     }
-    handbook(() => openUpgrade(faction, playing ? purchased : [], current, status))
+    handbook(() => openUpgrade(race, purchased, current, status))
     if (selected || available) button.onclick = () => {
       if (selected) deselect(key)
       else choices.push(reward)
@@ -222,30 +224,18 @@ export function showTree(
     return { button, inspect, state, name }
   }
 
-  function drawTree(faction: Race, root: TreeNode) {
-    const { nodes, edges } = maps[faction]
-    const sector = sectors[faction]
+  function drawTree({ sector, nodes, edges, markers }: typeof sectors[number], pathsByKey: ReadonlyMap<string, Route>,
+    inspectors: Map<string, ReturnType<typeof drawNode>>) {
     sector.replaceChildren()
-    const markers = new Map(nodes.map(node => [node.key, node]))
     const active = new Set(['player'])
-    const states = new Map<string, string>()
-    const inspectors = new Map<string, ReturnType<typeof drawNode>>()
-    let first: ReturnType<typeof drawNode> | undefined
-    let recruit: typeof first
-    for (const route of routes(root)) {
-      const { reward, available } = route.node
-      const key = rewardKey(reward)
-      const entry = drawNode(faction, route, markers.get(key)!)
-      states.set(key, entry.state)
-      if (entry.state === 'selected') inspectors.set(key, entry)
-      if (route.node.rank) active.add(key)
-      if (!available) continue
-      first ??= entry
-      if (reward.kind === 'unit' && (!recruit || reward.troop === campaignPlans[race].catalog.opening.ranged)) {
-        recruit = entry
-      }
+    for (const marker of nodes) {
+      if (marker.preview || marker.key === 'player') continue
+      const route = pathsByKey.get(marker.key)!
+      const entry = drawNode(sector, route, marker)
+      inspectors.set(marker.key, entry)
+      if (route.node.rank) active.add(marker.key)
     }
-    if (faction === race) drawSelection(inspectors)
+    if (sector.dataset.sector === 'army') sector.insertAdjacentHTML('beforeend', '<strong>Army</strong>')
     for (const { at, label, preview } of nodes) {
       if (!preview) continue
       const { kind, icon, effect } = preview
@@ -257,13 +247,13 @@ export function showTree(
     const paths = edges.map(({ from, to }) => {
       const [x, y] = markers.get(from)!.at
       const [endX, endY] = markers.get(to)!.at
-      const state = !states.has(to) ? 'preview' : active.has(from) ? states.get(to) : 'locked'
+      const target = inspectors.get(to)
+      const state = !target ? 'preview' : active.has(from) ? target.state : 'locked'
       const minor = markers.get(to)!.preview?.kind === 'minor'
       const arrow = state !== 'preview' && from !== 'player' ? ' marker-mid="url(#route-tip)"' : ''
       return `<path class="${state}${minor ? ' minor' : ''}"${arrow} d="M${x} ${y}L${(x + endX) / 2} ${(y + endY) / 2} ${endX} ${endY}"/>`
     })
     sector.insertAdjacentHTML('afterbegin', `<svg class="branches" viewBox="0 0 ${width} ${height}" aria-hidden="true">${paths.join('')}</svg>`)
-    return { first, recruit }
   }
 
   function render() {
@@ -273,15 +263,24 @@ export function showTree(
     counter.classList.toggle('has-points', army.remaining > 0)
     balance.textContent = String(army.remaining)
     training.querySelector('#point-label')!.textContent = army.remaining === 1 ? 'Upgrade point' : 'Upgrade points'
-    const { first, recruit } = drawTree(race, army.tree)
+    const pathsByKey = routes(army.trees)
+    const inspectors = new Map<string, ReturnType<typeof drawNode>>()
+    for (const sector of sectors) drawTree(sector, pathsByKey, inspectors)
+    drawSelection(inspectors)
+    const available = [...pathsByKey.values()].filter(({ node }) => node.available)
+    const ranged = campaignPlans[race].catalog.opening.ranged
+    const recruit = available.find(({ node }) => node.reward.kind === 'unit' && node.reward.troop === ranged)
+      ?? available.find(({ node }) => node.reward.kind === 'unit')
     buy.disabled = cost === 0
     const teaching = training.classList.contains('teaching')
     buy.toggleAttribute('data-guide', teaching && !buy.disabled)
-    const guide = teaching && buy.disabled ? recruit ?? first : undefined
-    guide?.button.setAttribute('data-guide', '')
-    const initial = guide ?? first
-    if (initial) initial.inspect()
-    else details.innerHTML = '<b>' + races[race].name + '</b><span>Inspect a unit, spell or upgrade to see its effects.</span>'
+    const guiding = teaching && buy.disabled
+    const first = guiding && recruit ? recruit : available[0]
+    if (first) {
+      const initial = inspectors.get(rewardKey(first.node.reward))!
+      if (guiding) initial.button.setAttribute('data-guide', '')
+      initial.inspect()
+    } else details.innerHTML = '<b>Army</b><span>Inspect a unit, spell or upgrade to see its effects.</span>'
     buy.textContent = cost ? `Buy · ${cost} ${cost === 1 ? 'pt' : 'pts'}` : 'Buy'
     buy.onclick = () => {
       if (!training.open || buy.disabled) return
@@ -298,7 +297,6 @@ export function showTree(
       : !teaching ? ''
       : cost ? 'Press Buy to confirm.' : 'Choose a recruit or skill.'
   }
-  drawTree(other, upgradeTree(campaignPlans[other], [], 0))
   render()
   training.showModal()
   camera.open(tree.querySelector<HTMLElement>('[data-guide]') ?? tree.querySelector('.player-seal')!)

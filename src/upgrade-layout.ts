@@ -2,7 +2,7 @@ import type { Race } from './content/races.ts'
 import { unitFor } from './content/units.ts'
 import { abilityLabels, spells, upgrades } from './progression-labels.ts'
 import { rewardKey, type Reward } from './progression.ts'
-import { trees } from './upgrade-trees/index.ts'
+import { campaignReward, trees, type Sector } from './upgrade-trees/index.ts'
 import type { Point } from './upgrade-trees/definition.ts'
 import { mastery, skillPerks, spellPerks, unitPerks, type Perk } from './upgrade-previews.ts'
 
@@ -30,7 +30,7 @@ function contents(race: Race, reward: Reward): [string, readonly Perk[]] {
 }
 
 // Clockwise from twelve o'clock. Empty slots reserve a full faction's share of the wheel.
-export const sectors = [null, 'humans', null, null, 'demons'] as const
+export const sectors = ['army', 'humans', null, null, 'demons'] as const
 export const sectorAngle = 360 / sectors.length
 export const wheelRadius = 2320
 export const width = 2 * (wheelRadius + 64)
@@ -41,11 +41,11 @@ export const wizardSkills = [
   { key: 'recallAll', at: offset(center, 72, 404), radius: 68 },
 ] as const
 
-export function upgradeMap(race: Race) {
-  const { sites, previews } = trees[race]
+export function upgradeMap(primary: Race, sector: Sector) {
+  const { sites, previews } = trees[sector]
   const nodes: Marker[] = [{ key: 'player', at: [0, 0], radius: 328 }]
   const edges: { from: string, to: string }[] = []
-  const keys = new Map(sites.map(site => [site.id, rewardKey(site.reward)]))
+  const keys = new Map(sites.map(site => [site.id, rewardKey(campaignReward(primary, sector, site.reward))]))
   function perk(parent: Marker, angle: number, distance: number, [icon, effect]: Perk) {
     const key = 'perk-' + nodes.length
     const node = { key, at: offset(parent.at, angle, distance), radius: 21, label: parent.label,
@@ -55,7 +55,7 @@ export function upgradeMap(race: Race) {
     return node
   }
   for (const { id, at, reward, from, angles, mastery: forks } of sites) {
-    const [label, bonuses] = contents(race, reward)
+    const [label, bonuses] = contents(sector === 'army' ? primary : sector, reward)
     const radius = reward.kind === 'unit' ? 100 : reward.kind === 'spell' ? 68 : 35
     const spacing = reward.kind === 'unit' ? 136 : reward.kind === 'spell' ? 116 : 72
     const key = keys.get(id)!
@@ -77,12 +77,12 @@ export function upgradeMap(race: Race) {
     for (const parent of from) edges.push({ from: keys.get(parent)!, to: name })
     spellPerks(icon, '+20% impact radius').forEach((bonus, i) => perk(node, angles[i], 116, bonus))
   }
-  const angle = sectors.indexOf(race) * sectorAngle * Math.PI / 180
+  const angle = sectors.indexOf(sector) * sectorAngle * Math.PI / 180
   const sin = Math.sin(angle), cos = Math.cos(angle)
   const projected = nodes.map(node => {
     const [x, y] = node.at
     const distance = node.key === 'player' ? 0 : x + 210
-    const lateral = race === 'demons' ? -y : y
+    const lateral = sector === 'demons' ? -y : y
     const at: Point = [width / 2 + distance * sin + lateral * cos, height / 2 - distance * cos + lateral * sin]
     return { ...node, at }
   })

@@ -1,7 +1,7 @@
 import { lastBlast } from './content/battle-rules.ts'
 import { races, type Race } from './content/races.ts'
 import { unitJob } from './content/unit-jobs.ts'
-import { unit, unitFor, type UnitSlot } from './content/units.ts'
+import { armyUnit, unit, unitFor, type UnitSlot } from './content/units.ts'
 import { handbookEmblem } from './emblems.ts'
 import { contextualDamageRows, recallCard, renderCard, unitFigure, unitRows } from './handbook.ts'
 import type { Row } from './handbook-damage.ts'
@@ -45,23 +45,22 @@ export function openRecall(tool: keyof typeof recallSkills) {
   showEntry()
 }
 
-export function openUpgrade(race: Race, purchased: Rewards, { reward, rank, limit }: TreeNode, status: string) {
-  const faction = races[race].name
+export function openUpgrade(primary: Race, purchased: Rewards, { reward, rank, limit }: TreeNode, status: string) {
   const rows: Row[] = []
   const art = document.createElement('div')
   art.className = 'upgrade-art'
   art.ariaHidden = 'true'
   if (reward.kind === 'unit') {
-    const id = reward.troop
+    const { race, slot: id } = armyUnit(primary, reward.troop)
     const base = unitFor(race, id)
-    const army = armyFor(plans[race], purchased)
+    const army = armyFor(plans[primary], purchased)
     const troop = { race, id, side: 'player', stats: trainUnit(base, army.upgrades) } as const
     art.append(unitFigure(race, id))
     rows.push(...unitRows(troop), ...contextualDamageRows(troop, { army }))
-    renderCard(entry, { name: base.name, category: `${faction} · ${status}`, description: unitJob(race, id), rows })
+    renderCard(entry, { name: base.name, category: `${races[race].name} · ${status}`, description: unitJob(race, id), rows })
   } else {
     const [example, tip] = lessons[reward.id]
-    art.append(unitFigure(race, example))
+    art.append(unitFigure(primary, example))
     art.insertAdjacentHTML('beforeend', handbookEmblem(reward.id))
     const { name, effect } = reward.kind === 'spell' ? spells[reward.id]
       : reward.kind === 'ability' ? abilityLabels[reward.id] : upgrades[reward.id]
@@ -76,7 +75,7 @@ export function openUpgrade(race: Race, purchased: Rewards, { reward, rank, limi
     }
     rows.push(['Tactics', tip])
     const kind = reward.kind === 'ability' ? 'Passive ability' : reward.kind
-    renderCard(entry, { name, category: `${faction} · ${kind} · ${status}`, description: effect, rows })
+    renderCard(entry, { name, category: `Army · ${kind} · ${status}`, description: effect, rows })
   }
   entry.prepend(art)
   showEntry()

@@ -1,7 +1,7 @@
 import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpec, type SiteTactic } from '../content/buildings.ts'
 import { defenderUnit, faction, infantry, troop, type BattleUnit } from '../content/creatures.ts'
 import { materialFor, type MaterialCombat } from '../content/materials.ts'
-import type { UnitCatalog, UnitSlot } from '../content/units.ts'
+import { armyUnit, unitCatalogs, type UnitCatalog, type UnitSlot } from '../content/units.ts'
 import { isClearing } from './worker-protocol.ts'
 import { baseRanks, blockPercent, trainUnit } from '../progression.ts'
 import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GameSnapshot, type GuardHome, type Level } from '../world.ts'
@@ -40,11 +40,12 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
   const infantryLine = new Set<UnitSlot>()
   const player: Partial<Record<UnitSlot, BattleUnit>> = {}
   for (const id of slots) {
-    const spec = catalog.bySlot.get(id)
-    if (!spec) throw new RangeError(`The battle roster has an unknown ${playerRace} unit slot ${id}`)
+    const { race, slot } = armyUnit(playerRace, id)
+    const spec = (race === playerRace ? catalog : unitCatalogs[race]).bySlot.get(slot)
+    if (!spec) throw new RangeError(`The battle roster has an unknown ${race} unit slot ${slot}`)
     if (spec.line === 'infantry') infantryLine.add(id)
     const stats = level.playerRace || id === troop.infantry || id === troop.archer ? trainUnit(spec, ranks) : spec
-    player[id] = { ...stats, id, race: playerRace, faction: faction.player }
+    player[id] = { ...stats, id, race, faction: faction.player }
   }
   if (level.roster?.some(id => !player[id])) throw new RangeError(`The battle roster has an unresolved ${playerRace} unit slot`)
   const race = level.race ?? 'humans'

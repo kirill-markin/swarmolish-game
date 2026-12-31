@@ -6,7 +6,7 @@ import { materialFor, materialNames } from './content/materials.ts'
 import { defenderUnit, type BattleUnit } from './content/creatures.ts'
 import { bodyClass } from './content/matchups.ts'
 import { races, type Race } from './content/races.ts'
-import { unitFor, wallAttack, type UnitSlot } from './content/units.ts'
+import { armyUnit, unitFor, wallAttack, type UnitSlot } from './content/units.ts'
 import { emblem } from './emblems.ts'
 import { buildingEffectivenessRow, garrisonDamageRows, type Row } from './handbook-damage.ts'
 import type { FieldSubject } from './input/inspect-field.ts'
@@ -91,10 +91,10 @@ export function unitRows(entry: UnitEntry): Row[] {
 
 function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: ContextualDamageRows | undefined, live?: InspectedTroop): Card {
   const { army, snapshot } = context
-  const race = army.playerRace
-  const base = unitFor(race, tool)
+  const { race, slot } = armyUnit(army.playerRace, tool)
+  const base = unitFor(race, slot)
   const stats = snapshot.unitSpecs?.player[tool] ?? trainUnit(base, army.upgrades)
-  const entry: UnitEntry = { id: tool, race, side: 'player', stats }
+  const entry: UnitEntry = { id: slot, race, side: 'player', stats }
   const rows = unitRows(entry)
   if (live) {
     rows.unshift(['Current HP', number(live.hp)])
@@ -118,7 +118,7 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
     if (army.abilities.has(id)) rows.push([abilityLabels[id].name, abilityLabels[id].effect])
   }
 
-  return { name: base.name, category: `${races[race].name} · Your army`, description: unitJob(race, tool), figure: entry, rows }
+  return { name: base.name, category: `${races[race].name} · Your army`, description: unitJob(race, slot), figure: entry, rows }
 }
 
 function defenderCard(index: number, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {

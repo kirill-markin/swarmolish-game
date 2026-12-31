@@ -1,4 +1,4 @@
-import { unitFor } from '../content/units.ts'
+import { armyUnitFor } from '../content/units.ts'
 import { spellIds, type armyFor, type Spell } from '../progression.ts'
 import type { Tool } from '../world.ts'
 
@@ -30,7 +30,7 @@ function contentId(army: Army, action: Action) {
   if (action === 'eraser') return 0
   if (action === 'recallAll') return recallAllId
   if (isSpell(action)) return spellIds[action]
-  return action === army.roster[0] ? -1 : unitFor(army.playerRace, action).contentId
+  return action === army.roster[0] ? -1 : armyUnitFor(army.playerRace, action).contentId
 }
 
 export function activeSkills(army: Army): ActiveSkill[] {

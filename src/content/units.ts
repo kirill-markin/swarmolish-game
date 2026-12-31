@@ -472,6 +472,28 @@ export type RecruitContentId = Exclude<CatalogEntry, { requires: null }>['conten
 
 export const unitCatalogs = /* @__PURE__ */ defineUnitCatalogs({ humans, demons })
 
+// Keep legacy battle slots for the starting faction. Each additional roster owns a separate 16-bit range.
+const rosterWidth = 0x10000
+export const armyRaces = {
+  humans: ['humans', 'demons'],
+  demons: ['demons', 'humans'],
+} as const satisfies Record<Race, readonly Race[]>
+
+export function armySlot(primary: Race, race: Race, slot: UnitSlot): UnitSlot {
+  return (armyRaces[primary].indexOf(race) * rosterWidth + slot) as UnitSlot
+}
+
+export function armyUnit(primary: Race, id: UnitSlot) {
+  const race = armyRaces[primary][Math.floor(id / rosterWidth)]
+  if (!race) throw new RangeError(`Invalid army slot ${id}`)
+  return { race, slot: (id % rosterWidth) as UnitSlot }
+}
+
+export function armyUnitFor(primary: Race, id: UnitSlot): UnitDefinition {
+  const { race, slot } = armyUnit(primary, id)
+  return unitFor(race, slot)
+}
+
 export function unitFor(race: Race, slot: UnitSlot): UnitDefinition {
   const spec = unitCatalogs[race].bySlot.get(slot)
   if (!spec) throw new RangeError(`No ${race} unit at slot ${slot}`)

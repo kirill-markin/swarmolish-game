@@ -10,7 +10,7 @@ import { biomeFor } from '../content/biomes.ts'
 import { backgroundDepth, composeFrame, type DistrictFrame, type SceneFrame } from './frame.ts'
 import type { OpenCountry } from './strays.ts'
 import type { Race } from '../content/races.ts'
-import { unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
+import { armyUnit, unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
 import { bolt } from '../content/buildings.ts'
 import type { Site } from './site-art.ts'
@@ -1005,15 +1005,16 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       for (const unit of troops) {
         const x = snap(cx + unit.x), y = cy + unit.y * projection
         if (x < -depthMargin || x >= view.w + depthMargin || y < -depthMargin || y >= view.h + depthMargin) continue
-        const { art, powers } = unitFor(race, unit.slot)
+        const troop = armyUnit(race, unit.slot)
+        const { art, powers } = unitFor(troop.race, troop.slot)
         if (unit.erased !== undefined) {
-          vanish(x, y, unit.facing, Math.max(0, time - unit.erased) / stepMs, 0, race, art)
+          vanish(x, y, unit.facing, Math.max(0, time - unit.erased) / stepMs, 0, troop.race, art)
           continue
         }
         const age = (time - unit.born) / stepMs
         const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: Math.floor(age) }, powers[0])
         const pose = relaxedFrame(frame, unit.rest)
-        drawTroop(art, unit.facing, pose, x, y, 0, race, faction.player, unit.slot + 1, age)
+        drawTroop(art, unit.facing, pose, x, y, 0, troop.race, faction.player, unit.slot + 1, age)
       }
     }
     lastHp = hp

@@ -25,7 +25,7 @@ export type Snapshot = {
   tick: number
   hits: number
   count: number
-  // Per soldier: x, y, facing angle, run phase, attack tick, faction-local unit slot.
+  // Per soldier: x, y, facing angle, run phase, attack tick, mixed army slot.
   // Outside attacks (attack tick -1), a negative run phase is the negated tick when the unit stopped.
   // While passing, attack tick is -1 minus the start tick and run phase holds the crossing distance.
   data: Float32Array<ArrayBuffer>

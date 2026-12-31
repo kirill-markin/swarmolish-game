@@ -1,5 +1,6 @@
 import { addCount, type Counts, type Stat } from '../kingdom-stats.ts'
 import { rank } from '../content/training.ts'
+import { fireballScatter } from '../fireball.ts'
 import type { Spell } from '../progression.ts'
 import { marchAngle } from './march.ts'
 import { inWizardRange, magicRange, wizardMaxHp } from '../wizard.ts'
@@ -47,6 +48,7 @@ export type Summons = {
   changes: Counts, tick: number, ready: Slots, reserved: Slots, deployed: Slots, castAt: Partial<Record<Spell, number>>
   wizard?: Point
   wizardLife?: WizardLife
+  onFireball?(point: Point, radius: number, damage: number, knockback: number): void
 }
 type Traveller = {
   slot: UnitSlot, hp: number, hurtTicks: number, shield: number, flying: boolean, facing: number
@@ -321,7 +323,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     awaitingRaid = false
   }
 
-  function equip(next: BattleInput, session: number) {
+  function equip(next: BattleInput, session: number, module?: typeof Defenses) {
+    // A captured clearing can be loaded without the combat module before the first purchase.
+    if (!defenses && module && needsDefenses(next)) {
+      defenses = module
+      specialists = specialAttacks(module)
+    }
     impacts = undefined
     const switched = level.playerRace !== next.playerRace
     if (switched || level.upgrades !== next.upgrades) {
@@ -376,7 +383,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       },
       get guards() { return guards },
       get barriers() { return barriers },
-      buildings, hp, clock: castAt, knockBack, stun: stunGuard,
+      buildings, hp, clock: castAt, knockBack, fireball, stun: stunGuard,
       ignite,
       hit: (k, damage, kind, p, source) => strike(k, damage, kind, p.x, p.y, source.x, source.y, faction.player),
       heal: (center, reach, amount) => {
@@ -593,6 +600,26 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return ground(x, y, size) && clearObjectives(x, y, size, null) && grid.blocker(units, x, y, self, size) < 0
   }
 
+  function fireball(center: Point, radius: number, damage: number, force: number, silent?: boolean) {
+    if (!silent) summons?.onFireball?.(worldPoint(center.x, center.y), radius, damage, force)
+    const scatter = force ? center : undefined
+    const survivors: { target: number, distance: number }[] = []
+    // Both grids return stable handles, even when a death compacts the army.
+    for (const player of [true, false]) {
+      for (const target of combatNearby(player, center, radius)) {
+        if (target === wizardHandle || targetAirborne(target)) continue
+        const p = point(target)
+        if (!p) continue
+        if (player) hurt(tracked.get(target)!, damage, undefined, scatter)
+        else strike(target, damage, 'fire', p.x, p.y, center.x, center.y, faction.player, scatter)
+        if (force && alive(target)) survivors.push({ target, distance: (p.x - center.x) ** 2 + (p.y - center.y) ** 2 })
+      }
+    }
+    // Clear the outer ring first so the inner ranks have room to move.
+    survivors.sort((a, b) => b.distance - a.distance)
+    for (const { target } of survivors) knockBack(target, center, force)
+  }
+
   function knockBack(target: number, from: Point, distance: number) {
     if (target === wizardHandle || targetAirborne(target)) return
     const body = point(target)
@@ -600,6 +627,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const radius = sizeOf(target)
     const self = target < 0 ? tracked.get(target)! : -1
     const guard = target < 0 ? null : guards[target - buildings.length]
+    const colossal = (self >= 0 ? specAt(self) : settlementSpecs[target - buildings.length]).art === 'legendary'
     const angle = Math.atan2(body.y - from.y, body.x - from.x)
     const dx = Math.cos(angle), dy = Math.sin(angle)
     const step = Math.max(1, Math.min(radius, 5))
@@ -607,14 +635,17 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     for (let d = 0; d < distance;) {
       d = Math.min(d + step, distance)
       const nx = Math.fround(body.x + dx * d), ny = Math.fround(body.y + dy * d)
-      if (!flightStep(nx, ny, radius) || crossesBarrier(x, y, nx, ny, radius)
+      if (!flightStep(nx, ny, radius)) break
+      if (!colossal && (crossesBarrier(x, y, nx, ny, radius)
         || !ground(nx, ny, radius) || !clearObjectives(nx, ny, radius, guard)
-        || grid.blocker(units, nx, ny, self, radius) >= 0) break
+        || grid.blocker(units, nx, ny, self, radius) >= 0)) break
       x = nx
       y = ny
     }
-    if (self >= 0) grid.move(units, self, x, y)
-    else guardState!.moveGuard(target - buildings.length, x, y)
+    if (self >= 0) {
+      idlePosts.delete(troopIds[self / stride])
+      grid.move(units, self, x, y)
+    } else guardState!.moveGuard(target - buildings.length, x, y)
   }
 
   function registerBody(size: number) {
@@ -725,7 +756,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   // Local target handles belong to the old grid. Carry the soldier, then acquire a new target.
-  function arrive(x: number, y: number, soldier: Traveller | { slot: UnitSlot, flying: false }) {
+  function arrive(x: number, y: number, soldier: Traveller | { slot: UnitSlot, flying: false, damage?: number }) {
     const spec = level.unitSpecs.player[soldier.slot]
     if (!spec || !inRange(x, y)) return false
     const size = spec.body.radius
@@ -737,7 +768,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (grid.blocker(units, x, y, -1, size, soldier.flying ? 'air' : undefined) >= 0) return false
     }
     const i = enlist(soldier.slot, x, y)
-    if (!('hp' in soldier)) return true
+    if (!('hp' in soldier)) {
+      health[i / stride] -= soldier.damage ?? 0
+      return true
+    }
     health[i / stride] = soldier.hp
     if (soldier.hurtTicks > 0) hurtUntil.set(i, tick + soldier.hurtTicks)
     shields[i / stride] = soldier.shield
@@ -788,7 +822,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
   }
 
-  function recordDeath({ x, y, facing }: Point & { facing: number }, faction: Faction, unit: number, elevation: number, blast: boolean): void {
+  function recordDeath({ x, y, facing }: Point & { facing: number }, faction: Faction, unit: number, elevation: number, blast: boolean, scatter?: Point): void {
     if (deathLength === deaths.length) {
       deaths.copyWithin(0, deathStride)
       deathUnits.copyWithin(0, 1)
@@ -799,10 +833,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     deaths[deathLength + 1] = y
     deaths[deathLength + 2] = faction
     deaths[deathLength + 3] = tick
-    deaths[deathLength + 4] = Number(blast)
+    deaths[deathLength + 4] = Number(blast) | (scatter ? fireballScatter : 0)
     const index = deathLength / deathStride
     deathUnits[index] = unit
-    deathPoses[index * deathPoseStride] = facing
+    deathPoses[index * deathPoseStride] = scatter ? Math.atan2(y - scatter.y, x - scatter.x) : facing
     deathPoses[index * deathPoseStride + 1] = elevation
     deathLength += deathStride
   }
@@ -832,7 +866,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(amount && flash !== undefined ? { flash } : {}) })
   }
 
-  function hurt(i: number, damage: number, contact?: Point): void {
+  function hurt(i: number, damage: number, contact?: Point, scatter?: Point): void {
     engage()
     if (i === wizardOffset && defenses!.phoenixWard(summons!.wizardLife!, summons!.tick)) return
     const index = i / stride
@@ -872,7 +906,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if ((blast || combatRole(spec) === role.medic) && !magic?.raised(troopIds[index])) {
       specialists?.death(track(i), combatRole(spec), units[i], units[i + 1], spec.powers[0])
     }
-    recordDeath(removalPose(i), faction.player, spec.id, elevation, blast)
+    recordDeath(removalPose(i), faction.player, spec.id, elevation, blast, scatter)
     remove(i)
   }
 
@@ -1021,7 +1055,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   function strike(k: number, damage: number, kind: Exclude<Damage['kind'], 'incoming' | 'sappers'>,
-    x: number, y: number, sourceX: number, sourceY: number, flash?: Faction,
+    x: number, y: number, sourceX: number, sourceY: number, flash?: Faction, scatter?: Point,
   ): void {
     const life = enemyHp(k)
     if (k >= buildings.length && k < objectives.length && colossi?.shielded(k, objectives[k].x, objectives[k].y)) damage = Math.ceil(damage / 2)
@@ -1061,7 +1095,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         if (level.abilities?.has('soulHarvest')) harvestedKills++
         const blast = combatRole(spec) === role.demolition
         if (blast) specialists!.death(k, role.demolition, g.x, g.y, spec.powers[0])
-        recordDeath(g, faction.enemy, index, unitElevation(spec.movement, g.airborne), blast)
+        recordDeath(g, faction.enemy, index, unitElevation(spec.movement, g.airborne), blast, scatter)
         retireGuard(index)
       }
     }

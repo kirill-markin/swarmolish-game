@@ -48,10 +48,10 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     return best
   }
 
-  function nearestSite(x: number, y: number) {
+  function nearestSite(x: number, y: number, includeCleared = false) {
     let best: District | undefined, distance = Infinity
     for (const other of active) {
-      if (other.battle.cleared) continue
+      if (!includeCleared && other.battle.cleared) continue
       const squared = (x - other.x) ** 2 + (y - other.y) ** 2
       if (squared < distance) {
         best = other
@@ -64,23 +64,24 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
   function cast(command: Extract<GameCommand, { type: 'cast' }>) {
     const { spell, target, end } = command
     const enemy = spell === 'giantsFist' ? closest(target.x, target.y, Infinity) : undefined
-    const primary = enemy ?? nearestSite(target.x, target.y)
-    if (!primary) return
+    const primary = enemy ?? nearestSite(target.x, target.y, spell === 'fireball')
+    if (!primary) return false
     const stats = spellStats(spell, training)
     const reach = pursuitRadius + stats.distance + stats.radius * (stats.split ? 1.6 : 1)
     function affect(d: District) {
       const local = (p: Point) => ({ x: p.x - d.x, y: p.y - d.y })
-      d.battle.cast(spell, local(target), end && local(end), command)
+      return d.battle.cast(spell, local(target), end && local(end), command)
     }
     // The first district supplies the animation. Share the cast with adjoining
     // approaches so that troops still take damage across settlement boundaries.
-    affect(primary)
-    if (spell === 'giantsFist') return
+    if (!affect(primary)) return false
+    if (spell === 'giantsFist') return true
     for (const d of active) {
       if (d === primary) continue
       const size = extents.get(d.battle)!
       if (Math.abs(d.x - target.x) <= size.x + reach && Math.abs(d.y - target.y) <= size.y + reach) affect(d)
     }
+    return true
   }
 
   // A cell shares a destination only if every corner is in range and no other site
@@ -116,9 +117,9 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
   function join(troops: IdleTroop[]) {
     const destination = idleTargets()
     const joined: number[] = []
-    for (const { id, slot, x, y } of troops) {
+    for (const { id, slot, x, y, damage } of troops) {
       const next = destination(x, y)
-      if (!next || !next.battle.arrive(x - next.x, y - next.y, { slot, flying: false })) continue
+      if (!next || !next.battle.arrive(x - next.x, y - next.y, { slot, flying: false, damage })) continue
       joined.push(id)
       checkpoint = next.id
     }

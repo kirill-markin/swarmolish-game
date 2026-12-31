@@ -350,7 +350,7 @@
   #reward-prompt { font-size: 16px; }
   #upgrade-selection { max-width: 62%; margin-right: auto; }
   #upgrade-selection:not(:empty) ~ #buy-upgrades { margin-left: auto; }
-  .training-footer:has(#upgrade-selection:not(:empty)) #reward-prompt { display: none; }
+  #training:not(.teaching) .training-footer:has(#upgrade-selection:not(:empty)) #reward-prompt { display: none; }
   #buy-upgrades { min-width: 80px; padding-inline: 6px; }
   .upgrade-callout { font-size: 18px; padding: 7px 9px; }
   .upgrade-callout strong { font-size: 21px; }

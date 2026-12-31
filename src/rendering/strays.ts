@@ -1,6 +1,8 @@
 import { advanceRun, type Rest } from '../world-core.ts'
 import { inWizardRange, magicRange } from '../wizard.ts'
 import { armyUnitFor, unitCatalogs, type UnitDefinition, type UnitSlot } from '../content/units.ts'
+import { addCount, type Counts } from '../kingdom-stats.ts'
+import { trainUnit } from '../progression.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import { hitBy, type Scar } from '../generation/scars.ts'
@@ -8,24 +10,27 @@ import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
 import type { Race } from '../content/races.ts'
 import { crowdGap, firstIdleTick, idleRadius, idleStep, nextActivity, restPose, type Activity } from '../simulation/idle.ts'
 import { brushSpread, createStroke } from '../simulation/stroke.ts'
-import { eraserRadius, stepMs, summonTicks, vanishTicks, type Brush, type Level, type Point, type Tool } from '../world.ts'
+import { deathTicks, eraserRadius, stepMs, summonTicks, vanishTicks, type Brush, type Level, type Point, type Tool } from '../world.ts'
 import { direction } from './troop.ts'
 
 export type OpenCountry = {
   wizard?: import('../input/wand.ts').WizardPose
   origin: Point
   race: Race
-  troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'id' | 'rest' | 'erased' | 'slot' | 'facing' | 'phase'>[]
+  troops: readonly Pick<Stray, 'x' | 'y' | 'born' | 'id' | 'rest' | 'erased' | 'blastAngle' | 'slot' | 'facing' | 'phase'>[]
 }
 
 type Placement = Point & { slot: UnitSlot, radius: number, reservation?: number }
 
 type Stray = Point & {
-  slot: UnitSlot, radius: number, colossus: boolean, born: number, erased?: number, first: number
+  slot: UnitSlot, radius: number, colossus: boolean, born: number, erased?: number, blastAngle?: number, damage: number, first: number
   id: number, activity?: Activity, rest?: Rest, home: Point, neighbors: Set<Stray>, room: boolean, facing: number, phase: number
 }
 
-// Open country has no combat grid. Store only accepted placements in absolute world coordinates.
+const largest = Math.max(...Object.values(unitCatalogs).flatMap(catalog => catalog.order.map(spec => spec.body.radius)))
+const side = 2 * (idleRadius + largest + 1)
+
+// Index fixed homes in world coordinates. Wandering and knockback stay inside the same clear circle.
 export function createStrays(report: (error: Error) => void, blocked: (point: Point) => boolean, send: (cmd: GameCommand) => void,
   summoned: (name: string) => void, grid: WorldGrid) {
   let world: Kingdom | undefined
@@ -33,8 +38,11 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let wizard: Point | undefined
   let playing = true
   let race: Race
+  let upgrades: Level['upgrades']
+  let health = new Map<UnitSlot, number>()
   let tool: Tool | undefined
   const troops: Stray[] = []
+  const cells = new Map<number, Set<Stray>>()
   const idleAngles: number[] = []
   let nextId = 0, lastWalk = 0, tick = 0
   let nextRequest = 0
@@ -65,7 +73,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       dismiss(troop, now)
       dismissed = true
     }
-    if (!playing && dismissed) removeErased(now)
+    if (!playing && dismissed) removeErased(now, now)
   }
   function reserve(placement: Placement) {
     return new Promise<boolean>(resolve => {
@@ -78,11 +86,40 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       send({ type: 'summon', slot: placement.slot, request: placement.reservation, reply: port2 })
     })
   }
-  function place(point: Point, home: Point, slot: UnitSlot, spec: UnitDefinition, room: boolean, born: number): Stray {
+  function maxHp(slot: UnitSlot) {
+    let hp = health.get(slot)
+    if (hp === undefined) {
+      hp = trainUnit(armyUnitFor(race, slot), upgrades).body.maxHp
+      health.set(slot, hp)
+    }
+    return hp
+  }
+
+  function key(home: Point) {
+    return Math.floor(home.x / side) * 65536 + Math.floor(home.y / side)
+  }
+
+  function* nearbyHomes(point: Point, reach: number) {
+    const right = Math.floor((point.x + reach) / side), bottom = Math.floor((point.y + reach) / side)
+    const top = Math.floor((point.y - reach) / side)
+    for (let x = Math.floor((point.x - reach) / side); x <= right; x++) for (let y = top; y <= bottom; y++) {
+      const cell = cells.get(x * 65536 + y)
+      if (cell) yield* cell
+    }
+  }
+
+  function place(point: Point, home: Point, slot: UnitSlot, spec: UnitDefinition, room: boolean, born: number, damage: number): Stray {
     const id = ++nextId
-    return { ...point, born, radius: spec.body.radius, slot, id, colossus: spec.art === 'legendary',
+    const troop: Stray = { ...point, born, radius: spec.body.radius, slot, id, damage, colossus: spec.art === 'legendary',
       first: firstIdleTick(id, tick), home: { ...home }, neighbors: new Set(),
       room, facing: 3, phase: -1 }
+    for (const other of nearbyHomes(home, side)) link(troop, other)
+    const index = key(home)
+    const cell = cells.get(index)
+    if (cell) cell.add(troop)
+    else cells.set(index, new Set([troop]))
+    troops.push(troop)
+    return troop
   }
 
   function link(troop: Stray, other: Stray) {
@@ -103,7 +140,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       data[i++] = troop.slot
       data[i++] = troop.home.x
       data[i++] = troop.home.y
-      data[i++] = Number(troop.room)
+      // Keep the six-number format. Old saves and evacuated troops have zero wounds.
+      data[i++] = troop.damage * 2 + Number(troop.room)
     }
     return data
   }
@@ -115,17 +153,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   function resettle(data: Float64Array) {
     if (!data.length) return
-    const largest = Math.max(...Object.values(unitCatalogs).flatMap(catalog => catalog.order.map(spec => spec.body.radius)))
-    const side = 2 * (idleRadius + largest + 1)
-    const cells = new Map<number, Stray[]>()
-    function index(troop: Stray) {
-      const { home } = troop
-      const key = Math.floor(home.x / side) * 65536 + Math.floor(home.y / side)
-      const cell = cells.get(key)
-      if (cell) cell.push(troop)
-      else cells.set(key, [troop])
-    }
-    for (const troop of troops) index(troop)
     const returning: Pick<IdleTroop, 'id' | 'slot'>[] = []
     const born = performance.now() - summonTicks * stepMs
     for (let i = 0; i < data.length; i += 6) {
@@ -133,14 +160,9 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       const home = { x: data[i + 3], y: data[i + 4] }
       const point = { x: data[i], y: data[i + 1] }
       if (wizard && !inWizardRange(wizard, point, abilities)) continue
-      const troop = place(point, home, slot, armyUnitFor(race, slot), !!data[i + 5], born)
-      const key = Math.floor(home.x / side) * 65536 + Math.floor(home.y / side)
-      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) {
-        const nearby = cells.get(key + x * 65536 + y)
-        if (nearby) for (const other of nearby) link(troop, other)
-      }
-      index(troop)
-      troops.push(troop)
+      const flags = data[i + 5]
+      const damage = flags > 1 ? Math.min(Math.floor(flags / 2), maxHp(slot) - 1) : 0
+      const troop = place(point, home, slot, armyUnitFor(race, slot), !!(flags & 1), born, damage)
       if (restricted(slot)) returning.push({ id: troop.id, slot })
     }
     if (returning.length) send({ type: 'restore-country', troops: returning })
@@ -163,10 +185,15 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       void world!.openGround(point, radius).then(async open => {
         if (!open || !placements.has(request)) return
         if (restricted(slot)) {
-          if (troops.some(t => t.erased === undefined && t.slot === slot && overlaps(t))) return
+          for (const t of nearbyHomes(point, 2 * radius + idleRadius)) {
+            if (t.erased === undefined && t.slot === slot && overlaps(t)) return
+          }
           if (!await reserve(request) || !placements.has(request)) return
         }
-        const replaced = troops.filter(t => t.erased === undefined && overlaps(t))
+        const replaced: Stray[] = []
+        for (const t of nearbyHomes(point, radius + largest + idleRadius)) {
+          if (t.erased === undefined && overlaps(t)) replaced.push(t)
+        }
         if (point.automatic && replaced.length || replaced.some(t => t.slot === slot)) return finish(request)
         // Only a successful placement supersedes earlier samples, regardless of reply order.
         for (const earlier of placements) {
@@ -175,9 +202,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         }
         const born = performance.now()
         for (const troop of replaced) dismiss(troop, born)
-        const troop = place(point, point, slot, spec, false, born)
-        for (const other of troops) link(troop, other)
-        troops.push(troop)
+        const troop = place(point, point, slot, spec, false, born, 0)
         finish(request, troop.id, spawnCooldownTicks)
         summoned(name)
         if (troop.colossus) return
@@ -202,11 +227,57 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     for (const request of placements) {
       if (Math.hypot(point.x - request.x, point.y - request.y) <= eraserRadius) finish(request)
     }
-    for (const troop of troops) {
+    for (const troop of nearbyHomes(point, eraserRadius + idleRadius)) {
       if (troop.erased !== undefined || Math.hypot(point.x - troop.x, point.y - troop.y) > eraserRadius) continue
       dismiss(troop, performance.now())
       erasedByBrush++
     }
+  }
+
+  function blockedStep(troop: Stray, x: number, y: number) {
+    if (troop.colossus) return grid.gridIndex(x, y) < 0
+    for (const other of troop.neighbors) {
+      if (other.erased === undefined && (x - other.x) ** 2 + (y - other.y) ** 2 < (troop.radius + other.radius) ** 2) return true
+    }
+    return false
+  }
+
+  function fireball(center: Point, radius: number, damage: number, knockback: number): Counts {
+    const losses: Counts = new Map()
+    if (!cells.size) return losses
+    const now = performance.now()
+    const survivors: { troop: Stray, distance: number }[] = []
+    for (const troop of nearbyHomes(center, radius + largest + idleRadius)) {
+      if (troop.erased !== undefined) continue
+      const dx = troop.x - center.x, dy = troop.y - center.y
+      const distance = dx * dx + dy * dy
+      if (distance > (radius + troop.radius) ** 2) continue
+      if (troop.colossus && armyUnitFor(race, troop.slot).movement.kind === 'flight') continue
+      troop.damage += damage
+      if (troop.damage >= maxHp(troop.slot)) {
+        if (knockback) troop.blastAngle = Math.atan2(dy, dx)
+        dismiss(troop, now)
+        addCount(losses, 'fallen:' + armyUnitFor(race, troop.slot).name, 1)
+      } else if (knockback && (troop.room || troop.colossus)) survivors.push({ troop, distance })
+    }
+    // Let the outer ranks move first. Stay inside the indexed idle circle.
+    survivors.sort((a, b) => b.distance - a.distance)
+    for (const { troop } of survivors) {
+      const { x, y, home } = troop
+      const angle = Math.atan2(y - center.y, x - center.x)
+      const dx = Math.cos(angle), dy = Math.sin(angle), step = Math.min(troop.radius, 5)
+      for (let d = 0; d < knockback;) {
+        d = Math.min(d + step, knockback)
+        const nx = x + d * dx, ny = y + d * dy
+        if ((nx - home.x) ** 2 + (ny - home.y) ** 2 > idleRadius ** 2 || blockedStep(troop, nx, ny)) break
+        troop.x = nx
+        troop.y = ny
+      }
+      troop.activity = troop.rest = undefined
+      troop.phase = -1
+      if (wizard && !inWizardRange(wizard, troop, abilities)) dismiss(troop, now)
+    }
+    return losses
   }
 
   function wander(time: number) {
@@ -235,15 +306,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       const step = idleStep(troop.x, troop.y, goal)
       if (!step) continue
       const { x, y } = step
-      if (troop.colossus && grid.gridIndex(x, y) < 0) continue
-      let blocked = false
-      for (const other of troop.neighbors) {
-        if (other.erased === undefined && (x - other.x) ** 2 + (y - other.y) ** 2 < (troop.radius + other.radius) ** 2) {
-          blocked = true
-          break
-        }
-      }
-      if (blocked) {
+      if (blockedStep(troop, x, y)) {
         activity.walk = undefined
         continue
       }
@@ -256,6 +319,10 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   function detach(troop: Stray) {
+    const index = key(troop.home)
+    const cell = cells.get(index)!
+    cell.delete(troop)
+    if (!cell.size) cells.delete(index)
     for (const other of troop.neighbors) other.neighbors.delete(troop)
   }
 
@@ -264,12 +331,12 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     if (joining || !playing || !troops.length) return
     const nearby = new Map<number, boolean>()
     const candidates: IdleTroop[] = []
-    for (const { id, slot, x, y, erased } of troops) {
+    for (const { id, slot, x, y, erased, damage } of troops) {
       if (erased !== undefined) continue
       const cell = grid.gridIndex(x, y)
       if (!nearby.has(cell)) nearby.set(cell, near(grid.gridPoint(cell), worldStep / 2))
       if (!nearby.get(cell)) continue
-      candidates.push({ id, slot, x, y })
+      candidates.push(damage ? { id, slot, x, y, damage } : { id, slot, x, y })
     }
     if (!candidates.length) return
     joining = true
@@ -288,10 +355,10 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     troops.length = kept
   }
 
-  function removeErased(through: number) {
+  function removeErased(through: number, blastThrough: number) {
     let kept = 0
     for (const troop of troops) {
-      if (troop.erased !== undefined && troop.erased <= through) detach(troop)
+      if (troop.erased !== undefined && troop.erased <= (troop.blastAngle === undefined ? through : blastThrough)) detach(troop)
       else troops[kept++] = troop
     }
     troops.length = kept
@@ -300,11 +367,11 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   function advance(time: number, paused: boolean) {
     if (!playing || !troops.length) return
     if (!paused) wander(time)
-    removeErased(time - vanishTicks * stepMs)
+    removeErased(time - vanishTicks * stepMs, time - deathTicks * stepMs)
   }
 
   return {
-    resettle,
+    resettle, fireball,
     catastrophe(impact: Scar) {
       cancelSpawns()
       if (impact.spell === 'moonfall') shoreRevision++
@@ -321,7 +388,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         dismiss(troop, now)
         losses.set(troop.slot, (losses.get(troop.slot) ?? 0) + 1)
       }
-      removeErased(now)
+      removeErased(now, now)
       return losses
     },
     connect(kingdom: Kingdom) {
@@ -330,21 +397,30 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       pending = []
     },
     get range() { return magicRange(abilities) },
-    equip(next: Race, learned?: Level['abilities']) {
+    equip(next: Race, learned?: Level['abilities'], ranks?: Level['upgrades']) {
       abilities = learned
-      if (race && race !== next) {
-        for (const request of placements) finish(request)
-        for (const troop of troops) {
-          if (troop.slot === unitCatalogs[race].opening.starter) troop.slot = unitCatalogs[next].opening.starter
+      if (race === next && ranks === upgrades) return
+      const previous = race, priorHealth = health
+      race = next
+      upgrades = ranks
+      health = new Map()
+      if (previous !== next) for (const request of placements) finish(request)
+      for (const troop of troops) {
+        const slot = troop.slot
+        if (previous !== next) {
+          if (slot === unitCatalogs[previous].opening.starter) troop.slot = unitCatalogs[next].opening.starter
           troop.radius = armyUnitFor(next, troop.slot).body.radius
         }
+        if (troop.damage && troop.erased === undefined) {
+          troop.damage = Math.floor(troop.damage * maxHp(troop.slot) / priorHealth.get(slot)!)
+        }
       }
-      race = next
     },
     move(active: boolean) {
       if (playing && !active) {
         cancelSpawns()
-        removeErased(performance.now())
+        const now = performance.now()
+        removeErased(now, now)
       }
       playing = active
     },

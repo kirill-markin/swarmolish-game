@@ -3,6 +3,7 @@ import { actorDensity, prepareZoom } from './atlas-tiles.ts'
 import { closeArt, closeBatch, structurePage, wizardPage } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
 import { preferences } from '../preferences.ts'
+import { fireballScatter } from '../fireball.ts'
 import { wallDepthLimit, wallSlope } from './rampart.ts'
 import type { createDefenses } from './defenses.ts'
 import type { BattleBar, DamageGroup } from './combat-labels.ts'
@@ -369,8 +370,12 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   let atlasTerrain = false
   let inspecting = false
   let density = 1, scale = 1
+  const upperRight = { x: 0, y: 0 }
   function magnify(view: View, screen: View | undefined, target: number, useAtlas: boolean) {
     scale = screen ? innerWidth / screen.w : 1
+    // The canvas extends beyond the visible screen. All districts share this corner.
+    upperRight.x = screen ? view.cx - screen.cx + screen.w : view.w
+    upperRight.y = screen ? view.cy - screen.cy : 0
     atlasTerrain = !!screen && useAtlas
     // The district ground has shadows but no crowns. Switch it with the WebGL trees in this frame.
     if (ground.hidden !== atlasTerrain) ground.hidden = atlasTerrain
@@ -389,7 +394,7 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const layers: DistrictFrame[] = []
   const bars: BattleBar[] = [], labels: number[] = [], hits: DamageGroup[] = []
   return { canvas, ground, gl, program, background, dynamicBuffer, terrainBuffer, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, bars, labels, hits, compose: composeFrame(),
-    magnify, get atlasTerrain() { return atlasTerrain }, get close() { return close }, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
+    magnify, upperRight, get atlasTerrain() { return atlasTerrain }, get close() { return close }, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
     prepareWizard, unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
@@ -813,10 +818,22 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       vanish(snap(view.cx + effect.x), view.cy + effect.y * projection, direction(effect.facing),
         now.tick - effect.tick + alpha + extraTicks, effect.elevation ?? 0, race, spec?.art ?? unitFor(race, effect.kind).art)
     }
+    function drawDeath(art: UnitArt, race: Race, team: Faction | typeof reinforced, x: number, y: number,
+      facing: number, elevation: number, age: number, scatter: boolean) {
+      if (age >= deathTicks) return
+      const frame = Math.floor(age * deathFrames / deathTicks)
+      if (scatter && !reducedMotion.matches) {
+        // Land two thirds of the way through the fall, then fade at the landing point.
+        const t = Math.min(1, age * 1.5 / deathTicks)
+        x += 54 * t * Math.cos(facing)
+        y += 54 * t * Math.sin(facing) * projection
+        elevation += 104 * t * (1 - t)
+      }
+      drawBody(art, direction(facing), frame < 3 ? 0 : fallenFrame, x, y, elevation, race, team, deathTransform(frame, facing), undefined)
+    }
     for (let i = 0; i < deaths.length; i += deathStride) {
       const age = now.tick - deaths[i + 3] + (idleSince !== undefined ? extraTicks : alpha)
       if (age >= deathTicks) continue
-      const frame = Math.floor(age * deathFrames / deathTicks)
       const enemy = deaths[i + 2] === faction.enemy
       const index = i / deathStride
       const unit = now.deathUnits?.[index]
@@ -828,9 +845,9 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const elevation = fallingElevation(now.deathPoses?.[index * deathPoseStride + 1] ?? 0, age)
       const team = deaths[i + 2] as Faction
       if (spec && art) {
-        drawBody(art, direction(facing), frame < 3 ? 0 : fallenFrame, x, y, elevation, spec.race, spec.reinforced ? reinforced : team, deathTransform(frame, facing), undefined)
+        drawDeath(art, spec.race, spec.reinforced ? reinforced : team, x, y, facing, elevation, age, !!(deaths[i + 4] & fireballScatter))
       }
-      if (effects && deaths[i + 4]) {
+      if (effects && (deaths[i + 4] & 1)) {
         const burst = reducedMotion.matches ? 3 : Math.floor(age * blast.frames / deathTicks)
         actor(x - blast.size / 2, y - blast.feet, burst * blast.size, abilityY, blast.size, blast.size, y, untinted)
       }
@@ -1048,15 +1065,17 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         const troop = armyUnit(race, unit.slot)
         const { art, powers, movement } = unitFor(troop.race, troop.slot)
         const elevation = unitElevation(movement, art === 'legendary')
+        const team = now.unitSpecs?.player[unit.slot]?.reinforced ? reinforced : faction.player
         if (unit.erased !== undefined) {
-          vanish(x, y, unit.facing, Math.max(0, time - unit.erased) / stepMs, elevation, troop.race, art)
+          const age = Math.max(0, time - unit.erased) / stepMs
+          if (unit.blastAngle !== undefined) drawDeath(art, troop.race, team, x, y, unit.blastAngle, elevation, age, true)
+          else vanish(x, y, unit.facing, age, elevation, troop.race, art)
           continue
         }
         const age = (time - unit.born) / stepMs
         const frame = unitAnimationFrame({ x: unit.x, y: unit.y, attackTick: -1, runPhase: unit.phase, idleTicks: Math.floor(age) }, powers[0])
         const pose = relaxedFrame(frame, unit.rest)
-        drawTroop(art, unit.facing, pose, x, y, elevation, troop.race,
-          now.unitSpecs?.player[unit.slot]?.reinforced ? reinforced : faction.player, unit.slot + 1, age, 0)
+        drawTroop(art, unit.facing, pose, x, y, elevation, troop.race, team, unit.slot + 1, age, 0)
         if (art === 'legendary') aura(troop.race, x, y, elevation, unit.phase, unit.facing * 2 * Math.PI / directions)
       }
     }
@@ -1110,7 +1129,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawing().drawHealth(now, sites, defenders, barUntil, shared.bars, hoveredSite, lifted)
     }
     if (sites.length || now.effects.length || now.magic?.length || now.colossi?.length || now.meals?.length || now.siteEffects?.length) {
-      drawing().drawMagic(view, now, sites, now.tick + alpha + extraTicks, reducedMotion.matches, effects, shared.labels)
+      drawing().drawMagic(view, now, sites, now.tick + alpha + extraTicks, reducedMotion.matches, effects, shared.labels, shared.upperRight)
     }
     if (numbers && idleSince === undefined && now.damage.length) shared.hits.push({ view, damage: now.damage, time: now.tick + alpha })
 

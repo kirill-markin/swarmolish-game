@@ -8,9 +8,9 @@ export type Hint = {
   progress?: { value: number, goal: number }
 }
 
-type LessonContext = { playing: boolean, drawing: boolean, erasing: boolean, points: number, units: number, drawn: number, erased: number }
+type LessonContext = { playing: boolean, drawing: boolean, erasing: boolean, points: number, aimingFireball: boolean, drawn: number, erased: number }
 
-export function onboardingHint(step: Lesson, { playing, drawing, erasing, points, units, drawn, erased }: LessonContext): Hint {
+export function onboardingHint(step: Lesson, { playing, drawing, erasing, points, aimingFireball, drawn, erased }: LessonContext): Hint {
   const touch = matchMedia('(pointer: coarse)').matches
   switch (step) {
     case 'draw':
@@ -32,11 +32,14 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
       ? { action: 'Move the map', detail: 'Drag with two fingers' }
       : { action: 'Move with WASD', detail: 'Or slide two fingers on the trackpad' }
     case 'upgrade': return points
-      ? { action: 'Buy your first upgrade', detail: 'Tap the highlighted Upgrades button at the top right' }
+      ? { action: 'Buy Fireball', detail: 'Open Upgrades at the top right' }
       : { demo: 'capture', action: 'Capture a settlement to earn points', detail: '' }
-    case 'switch':
-      if (units < 2) return { demo: points ? 'upgrade' : 'capture', action: 'Unlock a second unit', detail: points ? 'Choose a unit in Upgrades and press Buy' : 'Capture a settlement to earn points' }
-      if (!playing) return { demo: 'closer', action: 'Zoom in to switch units', detail: touch ? 'Spread fingers or tap +' : 'Spread fingers, wheel up or press +' }
-      return { demo: 'switch', action: 'Switch between units', detail: 'Choose a different unit on the bar or in Army & Skills' }
+    case 'selectFireball':
+    case 'castFireball':
+      if (!playing) return { demo: 'closer', action: 'Zoom in to use Fireball', detail: touch ? 'Spread fingers or tap +' : 'Spread fingers, wheel up or press +' }
+      if (step === 'selectFireball' || !aimingFireball) {
+        return { demo: 'selectFireball', action: 'Select Fireball', detail: 'Use the bar or Army & Skills' }
+      }
+      return { action: 'Cast Fireball', detail: `${touch ? 'Tap' : 'Click'} inside the circle. Allies take damage too!` }
   }
 }

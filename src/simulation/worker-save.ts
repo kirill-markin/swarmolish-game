@@ -8,7 +8,7 @@ import type { GameCommand, WorkerReply } from './worker-protocol.ts'
 import { hitBy, type Scar } from '../generation/scars.ts'
 
 // Saves carry changed districts only. Restore receives the complete set from storage.
-export type SimulationSave = Omit<Summons, 'changes' | 'reserved' | 'deployed'> & {
+export type SimulationSave = Omit<Summons, 'changes' | 'reserved' | 'deployed' | 'onFireball'> & {
   army: number
   sites: number[]
   encounters: Map<number, SavedHorde>

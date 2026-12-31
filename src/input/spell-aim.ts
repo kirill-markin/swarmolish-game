@@ -16,7 +16,7 @@ type Aim = {
   requiresPlay: () => boolean
   commit: (start: Point, end: Point | undefined, radius: number) => boolean
   focus: (range: number) => void
-  dismiss: () => void
+  dismiss: (cast: boolean) => void
 }
 
 export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focus, dismiss }: Aim) {
@@ -107,14 +107,14 @@ export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focu
     if (directional) cross.setAttribute('d', `M-6 0H6M0 -6V6M0 0L${dx * zoom} ${dy * zoom * projection}`)
   }
 
-  function close() {
+  function close(cast = false) {
     if (closed) return
     closed = true
     layer.remove()
     controls.remove()
     window.removeEventListener('keydown', key, true)
     observer.disconnect()
-    dismiss()
+    dismiss(cast)
   }
   function cast() {
     paint()
@@ -126,7 +126,7 @@ export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focu
       paint()
       return
     }
-    if (commit(preview, end, radius)) close()
+    if (commit(preview, end, radius)) close(true)
   }
   function key(e: KeyboardEvent) {
     if (e.code !== 'Escape' && e.code !== 'Enter') return
@@ -179,7 +179,7 @@ export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focu
     e.preventDefault()
     close()
   }
-  cancel.onclick = close
+  cancel.onclick = () => close()
   confirm.onclick = cast
   const observer = new MutationObserver(() => {
     if (document.querySelector('dialog[open]')) close()
@@ -188,5 +188,5 @@ export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focu
   window.addEventListener('keydown', key, true)
   if (legendary) focus(range)
   pauseChanged()
-  return { close, paint, pauseChanged, legendary }
+  return { close, paint, pauseChanged, legendary, spell }
 }

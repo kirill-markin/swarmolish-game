@@ -14,12 +14,13 @@ const walkingSpeed = 90
 export type WizardControls = {
   start: Point
   pose: WizardPose
+  order: () => void
   route: (from: Point, to: Point) => Promise<Point[]>
   moved: (point: Point, arrived: boolean) => void
   notice: (message: string) => void
 }
 
-export function bindWizard(surface: HTMLElement, { pose, route, moved, notice }: WizardControls,
+export function bindWizard(surface: HTMLElement, { pose, order, route, moved, notice }: WizardControls,
   stop: () => void, report: (error: Error) => void, range: (point: Point, target: Point | undefined) => void) {
   const magic = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   magic.id = 'magic'
@@ -156,6 +157,7 @@ export function bindWizard(surface: HTMLElement, { pose, route, moved, notice }:
       y: (view.y + (e.clientY - innerHeight / 2) / view.zoom) / projection }
     // The center is reachable even when the edge of the ring clips a tree.
     const drop = target && inside(target, to) ? target : to
+    order()
     const request = drag.append ? trip.append(drop) : trip.replace(drop)
     cancel()
     void request.catch(report)

@@ -48,10 +48,7 @@ body:has(#campaign:not([hidden], .drawing)):not(:has(#spell-aim, #defeat[open], 
 }
 #map-spells small { position: absolute; bottom: 1px; background: #201d2b; color: #ffda75; }
 #map-spells .cooling svg { opacity: .48; }
-body:has(#spell-aim.legendary:not(.needs-play)) #pause-game { visibility: hidden; }
-@media (max-width: 1000px) {
-  #spell-aim.legendary.needs-play { bottom: calc(max(var(--bar-bottom), env(safe-area-inset-bottom)) + var(--map-button) + 10px); }
-}
+body:has(#spell-aim.legendary) #pause-game { visibility: hidden; }
 @media (max-width: 480px) {
   #spell-aim svg { display: none; }
   #map-spells button { width: min(11vw, var(--map-button)); }

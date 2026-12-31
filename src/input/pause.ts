@@ -7,7 +7,6 @@ export function bindPause(toggle: () => void) {
       </svg>
     </button>
     <div id="pause-banner" class="panel" role="status" hidden>Paused</div>`)
-  const game = document.querySelector<HTMLElement>('#game')!
   const button = document.querySelector<HTMLButtonElement>('#pause-game')!
   const banner = document.querySelector<HTMLElement>('#pause-banner')!
   button.onclick = toggle
@@ -15,7 +14,6 @@ export function bindPause(toggle: () => void) {
   return (paused: boolean) => {
     if (paused === current) return
     current = paused
-    game.classList.toggle('paused', paused)
     button.hidden = false
     banner.hidden = !paused
     button.dataset.paused = String(paused)

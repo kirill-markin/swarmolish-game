@@ -579,19 +579,9 @@ button[data-guide]:not([data-slot], #home), :where(#training:not(.teaching)) #bu
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 4;
+  z-index: 8;
   pointer-events: none;
   shape-rendering: geometricPrecision;
-}
-/* Keep the controls clear of the lesson arrowhead. */
-#brushes:has(#brush-slots > div:first-child > :first-child[data-guide]) #brush-controls {
-  padding-left: var(--slot);
-}
-#brushes:has(#brush-slots > div:first-child > :nth-child(2)[data-guide]) #brush-controls {
-  padding-left: calc(2 * var(--slot) + var(--slot-gap));
-}
-#brushes:has(#brush-slots > div:first-child > :nth-child(2)[data-guide]) #brush-controls button {
-  padding-inline: 4px;
 }
 @media (max-width: 700px), (max-height: 480px), (pointer: coarse) {
   body:has(#campaign:not([hidden])) #hint:is([data-demo="home"], [data-demo="wizard"]),

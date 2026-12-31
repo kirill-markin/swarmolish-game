@@ -14,7 +14,8 @@ export function groveKey(tree: Tree, scale: number) {
   return species + '-' + tree.growth + '-' + scale
 }
 
-const projections = new WeakMap<ImageData, Map<number, number[]>>()
+type Projection = { runs: number[], rim?: Float32Array }
+const projections = new WeakMap<ImageData, Map<number, Projection>>()
 
 export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, left: number, top: number, scale: number) {
   const { width, height } = canvas
@@ -42,21 +43,27 @@ export function paintInspection(canvas: OffscreenCanvas, detail: Inspection, lef
     const origin = index % columns * w + Math.floor(index / columns) * h * stride
     let shadows = projections.get(sheet)
     if (!shadows) projections.set(sheet, shadows = new Map())
-    let runs = shadows.get(origin)
-    if (!runs) shadows.set(origin, runs = groveShadow(sheet, origin, w, h, anchor, scale, tree.inferno ? 'rock' : 'trunk'))
-    shade.stamp(x, y, runs, 1)
-    return { tree, source, pixels, stride, origin, x, y, w, h, anchor }
+    let shadow = shadows.get(origin)
+    if (!shadow) {
+      const { runs, feet } = groveShadow(sheet, origin, w, h, anchor, scale, tree.inferno ? 'rock' : 'trunk')
+      const rim = tree.inferno ? Float32Array.from(feet, row => (row - 1 - anchor) / scale) : undefined
+      shadows.set(origin, shadow = { runs, rim })
+    }
+    shade.stamp(x, y, shadow.runs, 1)
+    return { tree, source, pixels, stride, origin, x, y, w, h, anchor, rim: shadow.rim }
   })
   shade.apply()
-  for (const { tree, source, pixels, stride, origin, x, y, w, h, anchor } of frames) {
+  for (const { tree, source, pixels, stride, origin, x, y, w, h, anchor, rim } of frames) {
     const l = x - w / 2, t = y - anchor
     for (let j = Math.max(0, -t); j < Math.min(h, height - t); j++) {
       const row = origin + j * stride
       for (let i = Math.max(0, -l); i < Math.min(w, width - l); i++) {
         const k = (j + t) * width + i + l
-        if (pixels[4 * (row + i) + 3] < 128 || depth[k] > tree.y) continue
+        if (pixels[4 * (row + i) + 3] < 128) continue
+        const foot = rim ? tree.y + rim[i] : tree.y
+        if (depth[k] > foot) continue
         data[k] = source[row + i]
-        depth[k] = tree.y
+        depth[k] = foot
       }
     }
   }

@@ -41,7 +41,7 @@ export function groveShadow(sheet: ImageData, origin: number, w: number, h: numb
   for (const [x, y, length, strength] of contactRuns(feet, scale, () => true)) {
     runs.push(y - anchor, x - w / 2, x - w / 2 + length, strength)
   }
-  return runs
+  return { runs, feet }
 }
 
 const castLength = .8

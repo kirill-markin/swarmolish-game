@@ -9,7 +9,7 @@ import { citySections } from '../src/city-wall.ts'
 import { createDefenses } from '../src/rendering/defenses.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { materialId } from '../src/content/materials.ts'
-import { terrainDepth } from '../src/rendering/atlas-depth.ts'
+import { depthScale, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { tileKey } from '../src/rendering/atlas-tiles.ts'
 import { previewState, settlementArt, settlementSprites } from '../src/rendering/settlement-art.ts'
 import { sailTiles, siteDamageX, siteFrames, siteFrameWidth } from '../src/rendering/sheet.ts'
@@ -78,11 +78,16 @@ test('district previews keep siege damage and show only rubble after capture, wi
 })
 
 test('building and prop contacts keep their depth within a single pixel row', () => {
-  const level = { race: 'humans', buildings: [{ x: 0, y: -1, maxHp: 32, material: 'wood' }], towers: [],
-    props: [{ props: [{ kind: 'stall', x: 0, y: 16 }, { kind: 'lamp', x: 0, y: 15 }] }] }
+  const keep = { x: 0, y: 0, maxHp: 32, material: 'wood' }
+  const stall = { kind: 'stall', x: 200, y: 16 }
+  const level = { race: 'humans', buildings: [keep, { ...keep, y: -1 }], towers: [],
+    props: [{ props: [stall, { ...stall, y: 15 }] }] }
   const solid = settlementSprites(level, undefined).filter(s => Number.isFinite(s.depth))
-  assert.deepEqual(solid.map(s => s.depth), [7.5, 7.5, 8])
-  assert.equal(solid[1].w, siteFrameWidth)
+  for (const width of [siteFrameWidth, propWidth]) {
+    const [back, front] = solid.filter(s => s.w === width)
+    assert.equal(back.y, front.y)
+    assert.equal(front.depth - back.depth, .5)
+  }
 })
 
 test('lower wall sections cover their neighbors on all four city faces and beside the keep gate', async () => {
@@ -142,8 +147,8 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   const cityWall = { profile: 3, center: { x: 68, y: 145 }, columns: 5, rows: 5, gates: [2, 7], posts: [],
     material: materialId.stone, maxHp: 6, gateMaxHp: 6 }
   const level = { race: 'humans', x: 16, y: 50, cityWall, towers: [],
-    buildings: [{ x: 128, y: 78, maxHp: 32, material: 'stone' }],
-    props: [{ props: [{ kind: 'stall', x: 128, y: 214 }] }] }
+    buildings: [{ x: 128, y: 42, maxHp: 32, material: 'stone' }],
+    props: [{ props: [{ kind: 'stall', x: 128, y: 206 }] }] }
   const state = { hp: [32], cityWall: { hp: Array(20).fill(6), open: [] } }
   function preview(layout) {
     const art = settlementArt(layout, sheet, state)
@@ -155,13 +160,17 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   const town = preview({ ...level, cityWall: undefined })
   const pixel = ({ canvas }, x, y) => canvas.getContext('2d').getImageData(
     x - parseInt(canvas.style.left), y - parseInt(canvas.style.top), 1, 1).data
-  for (const [x, y, front] of [[138, 57, town], [152, 57, walls], [138, 120, walls], [152, 120, town]]) {
+  for (const [x, y, front] of [[138, 57, town], [152, 57, walls], [138, 116, walls], [152, 116, town]]) {
     assert.notDeepEqual(pixel(town, x, y), pixel(walls, x, y))
     assert.deepEqual(pixel(together, x, y), pixel(front, x, y))
   }
   // Both pixels fall inside one 4×4 terrain sample, just above the keep's base.
   const key = tileKey({ left: 0, top: 0, size: 1024 })
-  together.draw(terrainDepth(new Map([[key, { depth: new Int16Array(256 * 256).fill(73) }]]), 1024))
+  const ridge = y => terrainDepth(new Map([[key, { depth: new Int16Array(256 * 256).fill(y * depthScale) }]]), 1024)
+  town.draw(ridge(71))
+  assert.equal(pixel(town, 138, 57)[3], 0)
+  assert.ok(pixel(town, 152, 57)[3])
+  together.draw(ridge(73))
   assert.equal(pixel(together, 146, 57)[3], 0)
   assert.ok(pixel(together, 147, 57)[3])
 })

@@ -1,4 +1,6 @@
 import baked from '../generated/grove-shadows.json' with { type: 'json' }
+import basalt from '../generated/basalt-depth.json' with { type: 'json' }
+import { contactOffset } from './contact-profile.ts'
 import type { TerrainShadows } from './grove-shadows.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { paint, type Grain } from './contour.ts'
@@ -8,6 +10,20 @@ import type { treeFrame } from './landscape.ts'
 export const treeShadows: Record<string, number[]> = baked
 
 export type Tree = ReturnType<typeof treeFrame> & { x: number, y: number, inferno: boolean, pine: boolean, variant: number, growth: number }
+
+const profiles: Record<string, number[]> = basalt
+const rims = new Map<string, Float32Array>()
+
+function basaltRimDepth(tree: Tree) {
+  const key = tree.v + ',' + tree.u
+  const cached = rims.get(key)
+  if (cached) return cached
+  const profile = profiles[key]
+  const rim = new Float32Array(tree.width)
+  for (let i = 0; i < tree.width; i++) rim[i] = contactOffset(profile, i + .5)
+  rims.set(key, rim)
+  return rim
+}
 
 // Scale the canopy at map scale without moving the trunk. At ground level the
 // battle renderer takes over the same sprite so that troops can walk behind it.
@@ -25,17 +41,21 @@ export function paintTrees(image: ImageData, trees: Tree[], sheet: ImageData | u
   const source = new Uint32Array(sheet.data.buffer, sheet.data.byteOffset, sheet.data.length / 4)
   const target = new Uint32Array(data.buffer, data.byteOffset, data.length / 4)
   for (const tree of trees.sort((a, b) => a.y - b.y)) {
+    const rim = tree.inferno ? basaltRimDepth(tree) : undefined
     const x = Math.round((tree.x - left) / step), y = Math.round((tree.y - top) / step)
     const w = Math.round(tree.width * factor), h = Math.round(tree.height * factor)
     const l = x - Math.round(w / 2), t = y - Math.round(tree.top * factor)
     for (let j = Math.max(0, -t); j < Math.min(height - t, h); j++) {
       const row = (tree.v + Math.floor((j + .5) * tree.height / h)) * sheet.width + tree.u
       for (let i = Math.max(0, -l); i < Math.min(width - l, w); i++) {
-        const from = row + Math.floor((i + .5) * tree.width / w)
+        const col = Math.floor((i + .5) * tree.width / w)
+        const from = row + col
+        if (!sheet.data[4 * from + 3]) continue
         const k = (j + t) * width + i + l
-        if (!sheet.data[4 * from + 3] || depth[k] > tree.y) continue
+        const foot = rim ? tree.y + rim[col] : tree.y
+        if (depth[k] > foot) continue
         target[k] = source[from]
-        depth[k] = tree.y
+        depth[k] = foot
       }
     }
   }

@@ -18,6 +18,7 @@ export type DistrictFrame = {
   structureShadowStart: number
   terrainStart: number
   sceneryStart: number
+  profileEnd: number
   siteStart: number
   defenseEnd: number
   overlayStart: number

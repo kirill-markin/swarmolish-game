@@ -1,11 +1,12 @@
 import { writeFile } from 'node:fs/promises'
 import type { Race } from '../src/content/races.ts'
 import { bottomRows, supportRows } from '../src/rendering/contact.ts'
-import { propKinds, propWidth, propHeight } from '../src/rendering/prop-layout.ts'
+import { propKinds, propWidth, propHeight, propTop, propSupport } from '../src/rendering/prop-layout.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { architecture, type ArchitectureFrame } from './architecture.ts'
 import type { artwork } from './art.ts'
+import { contactProfile } from './contact-profile.ts'
 import { packCells } from './pack-close.ts'
 
 // Limit the blended colors introduced by downsampling. Even a nearly transparent
@@ -46,6 +47,7 @@ export async function buildArchitecture(race: Race, art: Awaited<ReturnType<type
   const ctx = scenery.getContext('2d')!
   const layout: Record<string, number[]> = {}
   const contacts: Record<string, number[]> = {}
+  const profiles: Record<string, number[]> = {}
   const addresses = new Set<number>()
   ctx.save()
   ctx.imageSmoothingEnabled = true
@@ -59,15 +61,24 @@ export async function buildArchitecture(race: Race, art: Awaited<ReturnType<type
     }
     const { canvas, table } = page(name, frames, ctx)
     layout[name] = table
-    if (propKinds.some(kind => kind === name)) {
+    const profile = frames.at(-1)?.profile
+    if (profile) profiles[name] = profile
+    const prop = propKinds.find(kind => kind === name)
+    if (prop) {
       const frame = frames[0]
       const native = ctx.getImageData(frame.u, frame.v, propWidth, propHeight)
       contacts[name] = Array.from(supportRows(native, 0, 0, propWidth, propHeight))
-      contacts[name + closeScale] = Array.from(bottomRows(frame.canvas))
+      const rows = bottomRows(frame.canvas)
+      contacts[name + closeScale] = Array.from(rows)
+      profiles[name] = contactProfile(Array.from({ length: propWidth }, (_, i) => {
+        const y = rows[i * closeScale + closeScale / 2] / closeScale - propTop
+        return propSupport(prop, race, i + .5 - propWidth / 2, y) ? y : NaN
+      }))
     }
     await save(race + '-' + name + '-architecture', canvas)
   }
   ctx.restore()
+  await writeFile(new URL(race + '-foundations.json', output), JSON.stringify(profiles))
   await writeFile(new URL(race + '-contacts.json', output), JSON.stringify(contacts))
   await writeFile(new URL(race + '-architecture.json', output), JSON.stringify(layout))
 }

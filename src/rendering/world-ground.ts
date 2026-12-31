@@ -104,12 +104,12 @@ function treeFrames(world: WorldSurface, west: number, north: number, east: numb
       return spacing === groveSpacing || world.roadAt(x, y) < -spacing * .87 && world.water.riverAt(x, y) < -spacing * .62
     })
     .map(({ x, y, inferno, pine, variant, growth }) => ({
-      x, y: Math.round(y * projection), inferno, pine, variant, growth, ...treeFrame(inferno, pine, variant, growth),
+      x, y: y * projection, inferno, pine, variant, growth, ...treeFrame(inferno, pine, variant, growth),
     }))
   for (const level of levels) {
     const { origin, streetTrees } = level.terrain!.world!
     for (const tree of streetTrees ?? []) {
-      const x = origin.x + tree.x, y = Math.round((origin.y + tree.y) * projection)
+      const x = origin.x + tree.x, y = (origin.y + tree.y) * projection
       if (x < west || x >= east || y < north || y >= south) continue
       const { pine, variant } = tree
       trees.push({ x, y, inferno: false, pine, variant, growth: 0, ...treeFrame(false, pine, variant, 0) })
@@ -421,7 +421,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
           if (fine) for (let j = pad; j < height - pad; j++) {
             const row = (pad + (j - pad) * s + s / 2) * close.width
             for (let i = pad; i < width - pad; i++)
-              depth[j * width + i] = Math.round(fine[row + pad + (i - pad) * s + s / 2])
+              depth[j * width + i] = fine[row + pad + (i - pad) * s + s / 2]
           }
         }
         paintSanctums(close, levels, left, top, spacing, depth, width)

@@ -26,7 +26,7 @@ Check troops, mounts and residents against a 2:1 ground diamond at the soles. A 
 
 ## Player wizard
 
-Use the approved southeast wizard as the reference for all turns. Keep the pointed hat, beard, teal cape and short wand recognizable at battle size. The player wizard has a distinct view for each of the 16 headings and extra poses between steps, idle gestures and casts. Draw north through east to south in the [wizard layout](../src/rendering/wizard-frame.ts). Bake both resolutions and mirror bodies before projecting shadows so light stays on the upper left.
+Use the approved southeast wizard as the reference for all turns. Keep the pointed hat, beard, teal cape and short wand recognizable at battle size. Draw all 16 headings with extra poses for steps and casts. Hold the standing pose while idle. Draw north through east to south in the [wizard layout](../src/rendering/wizard-frame.ts). Bake both resolutions and mirror bodies before projecting shadows so light stays on the upper left.
 
 ## Residents
 

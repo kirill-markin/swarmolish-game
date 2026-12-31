@@ -36,6 +36,52 @@ body:has(#campaign:not([hidden])) #save-status {
   top: auto;
   bottom: calc(var(--bar-bottom) + var(--rows) + 54px);
 }
+#pause-game {
+  position: fixed;
+  z-index: 3;
+  right: calc(max(var(--map-edge), env(safe-area-inset-right)) + 36px);
+  bottom: var(--bar-bottom);
+  width: var(--gear-size);
+}
+#pause-game svg { width: 64%; filter: drop-shadow(0 2px #181925); }
+#pause-banner {
+  position: fixed;
+  z-index: 3;
+  pointer-events: none;
+  top: var(--map-edge);
+  left: 50%;
+  translate: -50% 0;
+  height: var(--gear-size);
+  padding: 0 20px;
+  color: #ffcd55;
+  font-size: clamp(28px, 2.5vw, 36px);
+  text-transform: uppercase;
+}
+#pause-game[hidden], #pause-banner[hidden],
+#pause-game[data-paused=true] path:first-child, #pause-game:not([data-paused=true]) path:last-child { display: none; }
+body:has(:is(#wizard-fall, #defeat)[open]) :is(#pause-game, #pause-banner) { visibility: hidden; }
+body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--gear-size) + 26px); }
+@media (min-width: 701px) and (min-height: 481px) and (pointer: fine) {
+  body:has(#campaign.drawing) #hint { right: clamp(114px, 100vw - 940px, 330px); }
+}
+@media (max-width: 580px) {
+  /* The two-row hotbar has a free fourteenth slot. */
+  #pause-game {
+    right: calc(50% - 3.5 * var(--slot) - 3 * var(--slot-gap));
+    width: var(--slot);
+    height: var(--slot);
+  }
+}
+@media (max-width: 500px) {
+  #pause-banner {
+    left: clamp(102px, 100vw - 240px, 50%);
+    padding-inline: 6px;
+    font-size: 22px;
+  }
+}
+@media (max-width: 460px) {
+  body:has(#pause-game:not([hidden])) #saving { bottom: calc(var(--bar-bottom) + var(--rows) + 48px); }
+}
 .kingdom { gap: 12px; padding: 0 16px; margin-right: auto; }
 .kingdom svg { width: 1.4em; }
 #upgrades { padding: 0 14px; gap: 9px; }
@@ -295,7 +341,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #scout {
   padding: 10px 18px;
   width: max-content;
-  max-width: calc(100vw - 28px);
+  max-width: calc(100vw - 240px);
   justify-content: center;
   text-align: center;
   font-size: .9em;
@@ -303,6 +349,13 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   left: 50%;
   bottom: var(--edge);
   translate: -50% 0;
+}
+@media (max-width: 580px) {
+  #scout {
+    left: var(--edge);
+    translate: none;
+    max-width: calc(50vw + 2.5 * var(--slot) - 24px);
+  }
 }
 .map-tools {
   right: var(--edge);
@@ -437,6 +490,8 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #battle-layer #ground { background: transparent !important; }
 
 #atlas #game { position: absolute; inset: 0; }
+#game.paused { cursor: grab; }
+body:has(#game.paused) #cursor.tracking { display: none; }
 #atlas.dragging #game { cursor: grabbing; }
 
 #upgrade-notice:not([hidden]) {

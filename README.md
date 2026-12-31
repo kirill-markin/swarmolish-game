@@ -20,7 +20,7 @@ Select the glowing **Recall** brush and sweep over 20 soldiers at your own pace.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. A dashed border marks your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw within the wizard’s reach. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
-While you can see individual buildings, troops keep moving and fighting, and you can draw reinforcements. When buildings turn into settlement icons, troops and brushes hide and combat pauses. Zoom back in to resume the fight. Even idle troops stay where you left them as long as they remain inside the wizard’s circle.
+When buildings turn into settlement icons, troops and brushes hide and the game pauses. You can still explore and set a route for the wizard. Zoom back in to resume, or press **Play** to zoom in at the center of the map view. If you paused manually or switched tabs or apps, only **Play** or `Space` resumes the game. Even idle troops stay where you left them as long as they remain inside the wizard’s circle.
 
 The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit, army bonus or spell and press **Buy**. Try recruiting the **Peasant** and then the **Archer**. Draw the front line close to a guard and put ranged troops behind it.
 
@@ -55,12 +55,13 @@ Drag to explore the tree. Zoom with the wheel, pinch or **+** and **−**. Press
 
 Portraits unlock troops. Diamonds unlock active spells. Smaller circles improve your army. Dashed outlines mark previews you can inspect for free. Gold checkmarks show pending upgrades. Tap a selected node or its icon beside **Buy** to remove it. **Buy** spends points and applies the selection. Closing Upgrades discards unpurchased selections.
 
-This browser saves your campaign and active battles automatically. Reloading resumes from the latest save, including soldiers, damaged buildings and ruins. Closing the page abruptly can lose the last few seconds. Battles pause while you are away. Clearing site data removes the save.
+This browser saves your campaign and active battles automatically. Reloading resumes from the latest save, including soldiers, damaged buildings and ruins. Closing the page abruptly can lose the last few seconds. Clearing site data removes the save.
 
 ## Controls
 
 | Action | Mouse, keyboard or touch |
 | --- | --- |
+| Pause or resume | Press `Space` or tap the Pause or Play button near the bottom right. |
 | Move the wizard | After unlocking movement, drag him or his map icon to a destination and release. |
 | Summon troops | Draw with one finger or the left mouse button. Hold to summon as space and cooldowns allow. |
 | Replace friendly troops | Click or drag over your troops with another unit. A larger unit replaces everyone it overlaps. If any of them match the brush, everyone stays. |

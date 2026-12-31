@@ -197,7 +197,6 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       summons.wizard = data.point
       summons.wizardLife ??= { hp: data.hp ?? wizardMaxHp, vulnerable: data.vulnerable, recoverAt: summons.tick + recoveryDelay }
       summons.wizardLife.vulnerable = data.vulnerable
-      // Walking at overview zoom still dismisses troops in sleeping districts.
       if (saves?.dismiss(data.point)) dirty = true
       for (const battle of encounters.values()) {
         if (!battle.dismissDistant()) continue

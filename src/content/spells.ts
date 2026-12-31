@@ -14,7 +14,7 @@ type SpellDefinition = Readonly<{
 }>
 
 export const spellCatalog = {
-  fireball: { name: 'Fireball', effect: 'Blast a tight group on the ground and set wooden buildings alight.',
+  fireball: { name: 'Fireball', effect: 'Blast and scatter friendly and enemy ground troops. Ignite wooden buildings.',
     tier: 'common', cooldown: 8, duration: 0, radius: 36 },
   healing: { name: 'Healing', effect: 'Restore health to allied troops in a green wave.',
     tier: 'common', cooldown: 10, duration: 0, radius: 75 },

@@ -28,14 +28,15 @@ const lessonNames: Record<Lesson, string> = {
   wizard: 'Move your wizard',
   village: 'Capture the village',
   pan: 'Move the map',
-  upgrade: 'Make an upgrade',
-  switch: 'Switch between units',
+  upgrade: 'Buy Fireball',
+  selectFireball: 'Select Fireball',
+  castFireball: 'Cast Fireball',
 }
 
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
   bindMute: (mute: HTMLInputElement) => void,
   eraseProgress: (() => Promise<void>) | undefined,
-  onboarding: () => { pending: Onboardings, villageOwned: boolean }, setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined) {
+  onboarding: () => { pending: Onboardings, villageOwned: boolean, fireballOwned: boolean }, setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined) {
   const template = document.createElement('template')
   template.innerHTML = menuMarkup
   const body = template.content
@@ -88,10 +89,10 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   const openAdvanced = body.querySelector<HTMLButtonElement>('#open-advanced')!
   openAdvanced.hidden = !setLesson
   openAdvanced.onclick = () => {
-    const { pending, villageOwned } = onboarding()
+    const { pending, villageOwned, fireballOwned } = onboarding()
     for (const { key, input } of settings) {
       input.checked = pending[key]
-      input.disabled = key === 'village' && villageOwned
+      input.disabled = key === 'village' && villageOwned || key === 'upgrade' && fireballOwned
     }
     advanced.showModal()
   }

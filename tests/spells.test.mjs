@@ -3,6 +3,8 @@ import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { spellIds, spellStatus } from '../src/content/spells.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
+import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballScatter, fireballSplitTicks } from '../src/fireball.ts'
+import { deathPoseStride, deathStride } from '../src/world-core.ts'
 import { enclose } from '../src/fort.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
@@ -23,6 +25,47 @@ function advance(horde, count) {
   return horde.snapshot()
 }
 
+test('a Fireball strikes both armies at impact, scattering the dead and sparing airborne troops', () => {
+  const battle = createHorde(level, 1)
+  const target = { x: 120, y: 0 }
+  assert.ok(battle.cast('fireball', target))
+  const before = advance(battle, fireballFlightTicks - 1)
+  assert.equal(before.magic[0].tick, before.tick + 1)
+  assert.equal(before.guards[0].hp, peasant.creature.body.maxHp)
+  assert.ok(battle.spawn({ x: 100, y: 0 }))
+  assert.ok(battle.spawn({ x: 120, y: -17 }))
+  assert.ok(battle.arrive(120, 20, { slot: unit.flier, flying: true, hp: 88, shield: 0, hurtTicks: 0, facing: 0 }))
+  const frame = advance(battle, 1)
+  assert.equal(frame.guards[0].hp, 0)
+  assert.equal(frame.casualties, 2)
+  assert.equal(frame.count, 1)
+  assert.equal(battle.inspect(frame.troopIds[0]).hp, 88)
+  assert.equal(frame.deaths.length, 3 * deathStride)
+  for (let i = 0; i < frame.deaths.length; i += deathStride) {
+    assert.ok(frame.deaths[i + 4] & fireballScatter)
+    const outward = Math.atan2(frame.deaths[i + 1] - target.y, frame.deaths[i] - target.x)
+    assert.equal(frame.deathPoses[i / deathStride * deathPoseStride], Math.fround(outward))
+  }
+})
+
+test('Fireball pushes survivors up to a wall and burning ground hurts both armies without a second push', () => {
+  const guard = { ...post, creature: settlementUnit('humans', unit.infantry) }
+  const battle = createHorde({ ...level, guards: [guard], upgrades: { 'fireball.burningGround': 1 } }, 1)
+  assert.ok(battle.cast('iceWall', { x: 162, y: -50 }, { x: 162, y: 50 }))
+  assert.ok(battle.cast('fireball', { x: 104, y: 0 }))
+  const before = advance(battle, fireballFlightTicks - 1)
+  assert.ok(battle.arrive(82, 0, { slot: unit.infantry, flying: false, damage: 5 }))
+  const impact = advance(battle, 1)
+  assert.ok(impact.data[0] < 60)
+  assert.ok(impact.guards[0].x > before.guards[0].x && impact.guards[0].x < 162)
+  const id = impact.troopIds[0]
+  assert.equal(battle.inspect(id).hp, 175 - 5 - 75)
+  const burning = advance(battle, fireballBurnTicks)
+  assert.equal(battle.inspect(id).hp, 175 - 5 - 75 - 8)
+  assert.equal(burning.guards[0].hp, impact.guards[0].hp - 8)
+  assert.ok(burning.data[0] > impact.data[0] && burning.guards[0].x < impact.guards[0].x)
+})
+
 test('charged fireballs echo once and persist their pending impacts', () => {
   const local = { ...level, abilities: new Set(['spellEcho', 'magicReserve']),
     upgrades: { 'fireball.cooldown': 3, 'fireball.split': 1, 'fireball.burningGround': 1 } }
@@ -34,11 +77,18 @@ test('charged fireballs echo once and persist their pending impacts', () => {
   const saved = first.save()
   const restored = createHorde(local, 2)
   restored.restore(structuredClone(saved))
-  const state = advance(restored, 16)
+  const approach = advance(restored, fireballFlightTicks - 1)
+  assert.equal(approach.magic.length, 2)
+  assert.equal(approach.hp[0], hall.maxHp)
+  const impact = advance(restored, 1)
+  const splits = impact.magic.filter(f => f.end)
+  assert.equal(splits.length, 6)
+  assert.ok(splits.every(f => f.tick === impact.tick + fireballSplitTicks))
+  const state = advance(restored, fireballSplitTicks)
   assert.equal(state.guards[0].hp, 0)
   assert.ok(state.burning[0] > 0)
   assert.equal(state.magic.filter(field => field.burning).length, 4)
-  assert.deepEqual(state.magic, advance(first, 16).magic)
+  assert.deepEqual(state.magic, advance(first, state.tick).magic)
   assert.equal(spellStatus('fireball', local.upgrades, true, state.castAt.fireball, 149).charges, 0)
   assert.equal(spellStatus('fireball', local.upgrades, true, state.castAt.fireball, 150).charges, 1)
 })
@@ -82,20 +132,29 @@ test('shock wave displaces, time stop holds, resurrection consumes a body and it
 })
 
 test('one cast crossing a boundary spends one charge and awards both victories', () => {
-  const summons = { tick: 100, ready: {}, castAt: {}, reserved: {}, deployed: {}, changes: new Map() }
+  const pulses = []
+  const summons = { tick: 100, ready: {}, castAt: {}, reserved: {}, deployed: {}, changes: new Map(),
+    wizard: center, wizardLife: { hp: 100, vulnerable: true, recoverAt: 0 },
+    onFireball: (...pulse) => pulses.push(pulse) }
   const sites = [{ id: 1, x: -100, y: 0 }, { id: 2, x: 100, y: 0 }]
   const add = sites.map(({ id, x }) => ({
-    id, level: resolveBattleInput({ ...level, guards: [], abilities: new Set(['magicReserve']),
+    id, level: resolveBattleInput({ ...level, guards: [], abilities: new Set(['magicReserve']), upgrades: { 'fireball.burningGround': 1 },
       buildings: [{ ...hall, x: -.8 * x, maxHp: 10 }] }, unitCatalogs.demons, [unit.worker]),
   }))
   const region = defenses.battleRegion(new Map(), (entry, origin) =>
     createBattleHorde(entry.level, 1, defenses, summons, origin), summons)
   const primary = region.update({ revision: 1, sessionId: 1, sites, add })
   region.cast({ type: 'cast', spell: 'fireball', target: center })
+  for (let i = 1; i < fireballFlightTicks; i++) region.advance()
+  assert.deepEqual(pulses, [])
   region.advance()
+  assert.deepEqual(pulses, [[center, 36, 75, fireballKnockback]])
   const frame = primary.snapshot()
   region.frame(frame, [], [])
   assert.deepEqual(frame.captures, [1, 2])
   assert.equal(spellStatus('fireball', undefined, true, frame.castAt.fireball, summons.tick).charges, 1)
   assert.equal(frame.neighbors[0].frame.magic[0].silent, true)
+  for (let i = 0; i < fireballBurnTicks; i++) region.advance()
+  assert.deepEqual(pulses, [[center, 36, 75, fireballKnockback], [center, 36, 8, 0]])
+  assert.equal(summons.wizardLife.hp, 100)
 })

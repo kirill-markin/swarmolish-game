@@ -215,6 +215,8 @@ export type GameSnapshot = Snapshot & {
   neighbors?: { id: number, frame: GameSnapshot }[]
   captures?: number[]
   joined?: number[]
+  fireballCast?: boolean
+  fireballs?: (Point & { radius: number, damage: number, knockback: number })[]
   catastrophe?: { survivors: Float64Array<ArrayBuffer>, losses: Map<UnitSlot, number> }
   checkpoint?: number
   wizardHp?: number

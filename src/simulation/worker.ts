@@ -19,7 +19,14 @@ let abilities: Level['abilities']
 let horde: ReturnType<typeof createBattleHorde> | undefined
 let origin: Point | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
-const summons: Summons = { tick: 0, ready: {}, reserved: {}, deployed: {}, castAt: {}, changes: new Map() }
+let fireballs: GameSnapshot['fireballs']
+let fireballCast = false
+const summons: Summons = {
+  tick: 0, ready: {}, reserved: {}, deployed: {}, castAt: {}, changes: new Map(),
+  onFireball(point, radius, damage, knockback) {
+    (fireballs ??= []).push({ ...point, radius, damage, knockback })
+  },
+}
 const reservations = new Set<number>()
 const country = new Map<number, UnitSlot>()
 
@@ -103,6 +110,10 @@ function flush(): void {
     snapshot.wizardHealthLimit = wizardHealth(abilities)
     if (summons.wizardLife.phoenixUsed) snapshot.phoenixUsed = true
   }
+  if (fireballs) snapshot.fireballs = fireballs
+  if (fireballCast) snapshot.fireballCast = true
+  fireballs = undefined
+  fireballCast = false
   snapshot.joined = joined
   joined = undefined
   if (catastrophe) {
@@ -193,7 +204,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       site = data.site
       const saved = site === undefined ? undefined : encounters.get(site)
       if (saved && data.type !== 'restart') {
-        saved.equip(data.level, data.sessionId)
+        saved.equip(data.level, data.sessionId, defenses)
         horde = saved
       } else {
         if (saved?.count) saved.recallAll()
@@ -299,10 +310,12 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       const { spell, target, end } = data
       const wizard = summons.wizard
       if (wizard && (!inWizardRange(wizard, target, abilities) || end && !inWizardRange(wizard, end, abilities))) return
-      if (region) region.cast(data)
-      else {
-        const local = (p: Point) => origin ? { x: p.x - origin.x, y: p.y - origin.y } : p
-        horde.cast(spell, local(target), end && local(end), data)
+      const local = (p: Point) => origin ? { x: p.x - origin.x, y: p.y - origin.y } : p
+      const accepted = region ? region.cast(data) : horde.cast(spell, local(target), end && local(end), data)
+      if (accepted && spell === 'fireball') {
+        fireballCast = true
+        dirty = true
+        flush()
       }
       break
     }

@@ -2550,6 +2550,38 @@ test('crowded Peasants hold their facing when an idle walk is blocked', () => {
   assert.ok(resumed)
 })
 
+test('a captured clearing accepts the first Fireball without a raid or reload', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const catalog = unitCatalogs.demons, roster = [catalog.opening.starter]
+  const level = resolveBattleInput({ ...firstBattle(42, 4), roaming: true, playerRace: catalog.race, roster }, catalog, roster)
+  const origin = { x: 120, y: 180 }
+  const load = { type: 'load', sessionId: 1, site: 0, level, origin, captured: true, paused: false }
+  const send = command => worker.postMessage(command)
+  async function frame(command) {
+    send(command)
+    const snapshot = await next()
+    recycle(snapshot)
+    return snapshot
+  }
+  await frame(load)
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  await frame({ ...load, sessionId: 2, level: { ...level, spells: new Set(['fireball']) } })
+  send({ type: 'wizard', point: origin })
+  const cast = { type: 'cast', spell: 'fireball', target: origin }
+  send({ ...cast, target: { x: 1e6, y: 0 } })
+  assert.ok(!(await frame({ type: 'tick' })).fireballCast)
+  const shot = await frame(cast)
+  assert.equal(shot.fireballCast, true)
+  assert.equal(shot.fireballs, undefined)
+  let impact
+  for (let i = shot.tick; i < shot.magic[0].tick; i++) impact = await frame({ type: 'tick' })
+  assert.equal(impact.fireballCast, undefined)
+  assert.equal(impact.fireballs.length, 1)
+  assert.equal(impact.fireballs[0].x, origin.x)
+  assert.equal(impact.fireballs[0].y, origin.y)
+})
+
 test('the clearing stays live through drawing and erasing, then the raid needs reinforcements', { timeout: 8000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons

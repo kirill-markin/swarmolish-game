@@ -539,13 +539,13 @@ body:has(#game.paused) #cursor.tracking { display: none; }
   z-index: 4;
 }
 #upgrade-notice[hidden] { display: none; }
-button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
+button[data-guide]:not([data-slot], #home), :where(#training:not(.teaching)) #buy-upgrades:enabled {
   outline: 2px solid #ffda75;
   outline-offset: 3px;
   filter: drop-shadow(0 0 5px #ffb738aa);
 }
 @media (prefers-reduced-motion: no-preference) {
-  button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
+  button[data-guide]:not([data-slot], #home), :where(#training:not(.teaching)) #buy-upgrades:enabled {
     animation: guide-pulse .75s ease-in-out infinite alternate;
   }
   #upgrade-notice { animation: unfurl .2s backwards; }
@@ -595,7 +595,8 @@ button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
 }
 @media (max-width: 700px), (max-height: 480px), (pointer: coarse) {
   body:has(#campaign:not([hidden])) #hint:is([data-demo="home"], [data-demo="wizard"]),
-  body:has(#campaign.drawing) #hint:is([data-demo="erase"], [data-demo="capture"], [data-demo="switch"]) {
+  body:has(#campaign.drawing) #hint:is([data-demo="erase"], [data-demo="capture"]),
+  body:has(#campaign.drawing):not(:has(#spell-aim)) #hint[data-demo=selectFireball] {
     top: calc(var(--map-edge) + var(--gear-size) + 12px);
     bottom: auto;
     margin-left: 0;
@@ -686,35 +687,37 @@ body:has(:is(#wizard-fall, #defeat)[open]) :is(#wizard-range, #wizard-target) { 
 }
 .drawing #wizard:enabled svg { top: -46px; }
 
-[data-demo=upgrade] #demo { width: 2em; }
+:is([data-demo=upgrade], [data-demo=selectFireball], [data-demo=castFireball]) #demo { width: 2em; }
 [data-demo=upgrade] #buy-demo { display: block; width: 1.3em; }
-[data-demo=upgrade] #demo img {
+:is([data-demo=upgrade], [data-demo=selectFireball], [data-demo=castFireball]) #demo img {
   display: block;
   position: absolute;
   z-index: 1;
   top: .5em;
   left: .85em;
 }
-[data-demo=switch] #recruits { display: flex; gap: .15em; }
-#recruits canvas, #move-keys span, #zoom-key {
+[data-demo=selectFireball] #fireball-demo { display: block; width: 1.4em; border: 2px solid #ffcd55; }
+#fireball-demo svg { display: block; width: 100%; }
+[data-demo=castFireball] #demo::before {
+  content: '';
+  width: 1.7em;
+  height: .85em;
+  border: 2px solid #ffcd55;
+  border-radius: 50%;
+  background: #e5512e88;
+}
+#move-keys span, #zoom-key {
   background: #211b2b;
   border: 2px solid #805955;
   border-radius: 3px;
   box-shadow: 0 2px #181725;
 }
-#recruits canvas:first-child { border-color: #ffcd55; }
 [data-demo=zoom] #zoom-progress { display: block; }
 @media (prefers-reduced-motion: no-preference) {
-  [data-demo=upgrade] #demo img { animation: tap 1.8s infinite; }
-  #buy-demo { animation: stamp 1.8s .45s infinite; }
-  #recruits canvas { animation: select-unit 2s infinite; }
-  #recruits canvas + canvas { animation-delay: -1s; }
+  :is([data-demo=upgrade], [data-demo=selectFireball], [data-demo=castFireball]) #demo img { animation: tap 1.8s infinite; }
+  #buy-demo, #fireball-demo, [data-demo=castFireball] #demo::before { animation: stamp 1.8s .45s infinite; }
 }
 @keyframes tap { 0%, 80%, 100% { translate: .4em .2em; } 30%, 43% { translate: -.2em -.16em; } }
-@keyframes select-unit {
-  0%, 46%, 100% { border-color: #ffcd55; background: #704333; }
-  50%, 96% { border-color: #805955; background: #211b2b; }
-}
 :is([data-demo=zoom], [data-demo=closer]) #zoom-controls {
   display: flex;
   align-items: center;

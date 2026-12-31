@@ -4,7 +4,8 @@ import { faction, type SettlementUnit } from '../content/creatures.ts'
 import { unitFor } from '../content/units.ts'
 import { producerAt, unitElevation, type GameSnapshot, type Level, type Point } from '../world.ts'
 import { drawResidents, type DrawResident } from './residents.ts'
-import { poseHeight, unitTop } from './unit-sheet.ts'
+import { unitTop } from './unit-sheet.ts'
+import { fieldHeight } from './unit-effects.ts'
 import type { Site as ProjectedSite } from './site-art.ts'
 import type { BattleBar } from './combat-labels.ts'
 import { arrival, type Badge } from './sheet.ts'
@@ -72,7 +73,7 @@ export function drawHealth(
     const { x, y, creature } = defenders[i]
     if (guard.hp >= creature.body.maxHp) continue
     const art = creature.art ?? unitFor(creature.race, creature.id).art
-    const height = poseHeight[creature.race][art]
+    const height = fieldHeight(creature.race, art)
     const lift = lifted?.get(i) ?? 0
     const bottom = y - unitElevation(creature.movement, guard.airborne) - lift - unitTop(height)
     bars.push({ kind: 'unit', x, bottom, fraction: guard.hp / creature.body.maxHp, team: creature.faction, poseHeight: height })

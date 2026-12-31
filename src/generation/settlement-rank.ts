@@ -1,4 +1,4 @@
-import { metropolisReserve, metropolisSpacing, radii, settlement } from './settlement-size.ts'
+import { metropolisSize, radii, settlement } from './settlement-size.ts'
 import { mix, type Location } from './campaign-base.ts'
 import { segmentDepth, segmentIndex } from './world-grid.ts'
 import type { WorldSite } from './world-network.ts'
@@ -66,17 +66,18 @@ export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap
   })
   const cities: WorldSite[] = []
   const outposts = new Set<WorldSite>()
-  const rivers = segmentIndex(water.rivers, metropolisReserve, metropolisReserve)
-  const mountains = segmentIndex(ridges.map(a => ({ a, b: a, radius: a.radius })), metropolisReserve, metropolisReserve)
+  const { reserve, spacing: minSpacing, radius } = metropolisSize(relief.layout)
+  const rivers = segmentIndex(water.rivers, reserve, reserve)
+  const mountains = segmentIndex(ridges.map(a => ({ a, b: a, radius: a.radius })), reserve, reserve)
   const small = new Set(ranked.filter(({ footprint }) => footprint.radius <= radii.town).map(r => r.site))
   const distanceTo = (a: WorldSite, b: WorldSite) => Math.hypot(a.x - b.x, a.y - b.y)
   const options = candidates.flatMap(({ site, score }) => {
     const { x, y } = site
-    if (!small.has(site) || spacing.get(site.id)! < metropolisSpacing) return []
+    if (!small.has(site) || spacing.get(site.id)! < minSpacing) return []
     const approaches = [...routes.get(site.id)!].filter(b => b.race === site.race && distanceTo(site, b) <= 3200
       && small.has(b)).sort((a, b) => distanceTo(site, a) - distanceTo(site, b))
-    if (approaches.length < 2 || segmentDepth(x, y, rivers(x, y)) > -metropolisReserve) return []
-    const rocks = mountains(x, y).filter(({ a }) => blocksMetropolis(a, site)).length
+    if (approaches.length < 2 || segmentDepth(x, y, rivers(x, y)) > -reserve) return []
+    const rocks = mountains(x, y).filter(({ a }) => blocksMetropolis(a, site, reserve)).length
     return [{ site, approaches, score: score - rocks * 2 - distanceTo(site, approaches[1]) / 10000 }]
   }).sort((a, b) => b.score - a.score || a.site.id - b.site.id)
 
@@ -91,12 +92,12 @@ export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap
   }
   return ranked.map(rank => {
     const { site } = rank
-    if (cities.includes(site)) return { site, ...settlement('Metropolis') }
+    if (cities.includes(site)) return { site, kind: 'Metropolis' as const, footprint: { scale: 'metropolis' as const, radius } }
     if (outposts.has(site)) return { site, ...settlement('Outpost') }
     return rank
   })
 }
 
-export function blocksMetropolis(ridge: Ridge, site: WorldSite) {
-  return Math.hypot(site.x - ridge.x, site.y - ridge.y) < metropolisReserve + ridge.radius
+export function blocksMetropolis(ridge: Ridge, site: WorldSite, reserve: number) {
+  return Math.hypot(site.x - ridge.x, site.y - ridge.y) < reserve + ridge.radius
 }

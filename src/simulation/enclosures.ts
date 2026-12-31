@@ -189,9 +189,10 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
     const { grid, units, guards, radius, civilians } = bodies()
     if (civilians?.occupies(wall, geometry)) return true
     for (const i of grid.within(units, wall.x, wall.y, 48, 'body')) {
-      if (!grid.inAir(i) && overlaps(wall, units[i], units[i + 1], radius(i), geometry)) return true
+      if (!grid.inAir(i) && !grid.transparent(i) && overlaps(wall, units[i], units[i + 1], radius(i), geometry)) return true
     }
-    return guards.some((g, i) => g.hp && !g.airborne && overlaps(wall, g.x, g.y, level.guards[i].creature.body.radius, geometry))
+    return guards.some((g, i) => g.hp && !g.airborne && level.guards[i].creature.art !== 'legendary'
+      && overlaps(wall, g.x, g.y, level.guards[i].creature.body.radius, geometry))
   }
 
   // A body already on the threshold may finish crossing. Retry until its entire footprint clears.

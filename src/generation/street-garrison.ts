@@ -27,6 +27,7 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
   const gates = cityWall?.bastion ? walls.filter(w => w.gate && !(w.zones & outwork)) : cityWall?.gates.map(index => walls[index])
   const post = cityWall?.outwork
+  const sanctum = cityWall?.bastion ? streets.find(s => squareKind(s) === 'sanctum') : undefined
   const inPost = (p: Point) => !!post && insideCity(post, p.x, p.y, 0)
   const strongpoints = cityWall?.bastion && fort && gates ? [fort.gate, ...gates] : []
   const sites = [...buildings, ...towers].map((p, i) => ({ p, size: siteFootprint(p, siteSpec(level, i)).radius }))
@@ -55,7 +56,9 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
     if (sites.some(({ p, size: r }) => distanceToSegmentSquared(p, a, b) < (r + size + 3) ** 2)) return false
     if (producers.some(({ path, size: r }) => path.some(p => distanceToSegmentSquared(p, a, b) < (r + size + idleRadius + 2) ** 2))) return false
     if (crossesCityWall(walls, a, b, size + 2) || (moat && crossesWater(moat, a.x, a.y, b.x, b.y, size + 2))) return false
-    return (a === b ? [a] : roadBetween(a, b, 0)).every(p => !obstruction(level, p.x, p.y, size + 2)
+    return (a === b ? [a] : roadBetween(a, b, 0)).every(p =>
+      (!sanctum || distanceToSegmentSquared(p, sanctum.a, sanctum.b) >= (sanctum.radius + size) ** 2)
+      && !obstruction(level, p.x, p.y, size + 2)
       && !protectedGround(level, p.x, p.y, size + 2))
   }
 
@@ -77,7 +80,7 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   let archer = 0, escort = 0, champion = 0
   for (const [i, home] of guards.entries()) {
     const { creature } = home
-    if (home.reserveFor !== undefined) continue
+    if (home.reserveFor !== undefined || home.patrol) continue
     const ranged = creature.powers.some(p => p.shape === 'arrow')
     const elite = creature.id === unit.legendary || creature.id === unitCatalogs[race].guards[2]
     const target = elite ? strongpoints[champion++] ?? fort?.gate ?? buildings[0]

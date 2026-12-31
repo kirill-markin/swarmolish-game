@@ -24,7 +24,7 @@ function hasMainland(grid: WorldGrid, inland: (x: number, y: number, cell: numbe
 }
 
 export function campaignTerrain(seed: number, layout: WorldLayout) {
-  if (layout !== 5) {
+  if (layout < 5) {
     const relief = worldRelief(seed, layout, seed)
     return { relief, grid: drainage(relief) }
   }
@@ -45,6 +45,6 @@ export function campaignTerrain(seed: number, layout: WorldLayout) {
 
 // The opening sketch can precede the planner. Later crops carry its selection.
 export function campaignSurface(seed: number, grid: WaterGrid) {
-  if (grid.layout === 5 && grid.terrainSeed === undefined) return campaignTerrain(seed, grid.layout).relief
+  if (grid.layout >= 5 && grid.terrainSeed === undefined) return campaignTerrain(seed, grid.layout).relief
   return worldRelief(seed, grid.layout, grid.terrainSeed ?? seed)
 }

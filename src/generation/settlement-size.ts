@@ -1,4 +1,5 @@
-import { identity, mix, type Location } from './campaign-base.ts'
+import { grandBlock } from '../city-wall.ts'
+import { identity, mix, type Location, type WorldLayout } from './campaign-base.ts'
 import { openingSize } from './opening-level.ts'
 
 type Kind = Location['kind']
@@ -7,11 +8,20 @@ const scales = {
   City: 'city', Fortress: 'city', Citadel: 'citadel', Metropolis: 'metropolis', Outpost: 'town',
 } as const satisfies Record<Kind, string>
 
-export const radii = { farm: 96, village: 156, town: 228, city: 300, citadel: 408, metropolis: 1128 }
+export const radii = { farm: 96, village: 156, town: 228, city: 300, citadel: 408, metropolis: 1368 }
 const outskirts = { farm: 72, village: 144, town: 144, city: 144, citadel: 192, metropolis: 264 }
 export const approachMargin = 96
-export const metropolisReserve = radii.metropolis + outskirts.metropolis + approachMargin
-export const metropolisSpacing = radii.metropolis + outskirts.metropolis + radii.citadel + outskirts.citadel
+export const metropolisCapacity = 320
+
+export function metropolisSize(layout: WorldLayout) {
+  const radius = layout >= 6 ? radii.metropolis : 1128
+  const edge = radius + outskirts.metropolis
+  return {
+    radius, reserve: edge + approachMargin, spacing: edge + radii.citadel + outskirts.citadel,
+    block: layout >= 6 ? grandBlock : [42, 40] as const,
+    aspects: layout >= 6 ? 6 : 5,
+  }
+}
 
 export function settlement(kind: Kind) {
   const scale = scales[kind]
@@ -33,9 +43,10 @@ export function wantsOutwork({ kind, seed }: Pick<Location, 'kind' | 'seed'>) {
 }
 
 // Survey may inset the streets on steep ground. Until then reserve the full crop.
-export function districtBounds({ id, kind, outworkReserve }: Pick<Location, 'id' | 'kind'> & { outworkReserve?: number }) {
+export function districtBounds({ id, kind, footprint, outworkReserve }: Pick<Location, 'id' | 'kind'> & { footprint?: { radius: number }, outworkReserve?: number }) {
   if (!id) return openingSize
-  const { scale, radius } = settlement(kind).footprint
+  const scale = scales[kind]
+  const radius = footprint?.radius ?? radii[scale]
   const width = 2 * (radius + outskirts[scale] + (outworkReserve ?? 0) + approachMargin)
   return { width, height: width }
 }

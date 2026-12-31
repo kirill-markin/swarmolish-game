@@ -1,14 +1,16 @@
 import { settlementMoat } from '../city-moat.ts'
-import { insideCity, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
+import { insideCity, isGrandMetropolis, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
 import { crossesWater, overlapsWater, fortPoint, fortRadius, type CityWall, type Fort } from '../fort.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
+import { metropolisCapacity } from './settlement-size.ts'
 import type { WorldSite } from './world-network.ts'
 import { outworkLots } from './outwork.ts'
 import { squareKind, squarePoint, squareStalls } from './settlement-squares.ts'
 
 const squareTrades = {
+  sanctum: [],
   market: ['market', 'bakery', 'inn'],
   civic: ['chapel', 'inn'],
   parade: ['smithy', 'granary'],
@@ -155,8 +157,9 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       for (const sign of [-1, 1]) place(squarePoint(s, .5, sign * 44), 30, street, frontage)
     }
   }
+  const capacity = city && isGrandMetropolis(city) ? metropolisCapacity - 1 : 255
   const compact = city && scale === 'citadel' && Math.min(city.columns, city.rows) < 21
-  for (const [radius, limit] of [[43, lots.length + large], [30, shops + large + medium], [compact ? 22 : 25, 255]]) {
+  for (const [radius, limit] of [[43, lots.length + large], [30, shops + large + medium], [compact ? 22 : 25, capacity]]) {
     for (const extra of city?.ward ? [0, 9, 20, 42, 60] : [0, 20, 42, 60]) {
       for (const { s, street, sign } of sides) {
         if (lots.length >= limit) break
@@ -176,7 +179,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   // Corners and the ends of short lanes have frontage beyond both straight rows.
   for (const setback of [30, 50, 70]) {
     for (const [street, { b: frontage, radius }] of streets.entries()) {
-      for (let i = 0; i < 12 && lots.length < 255; i++) {
+      for (let i = 0; i < 12 && lots.length < capacity; i++) {
         const angle = i * Math.PI / 6
         const depth = setback + radius
         place({ x: frontage.x + depth * Math.cos(angle), y: frontage.y + depth * Math.sin(angle) }, 25, street, frontage)

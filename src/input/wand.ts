@@ -1,7 +1,12 @@
 import { direction, marchAngle } from '../facing.ts'
 import type { Point } from '../world.ts'
 
-export type WizardPose = Point & { facing: number, frame: number, castPhase: number }
+export type WizardPose = Point & {
+  facing: number
+  frame: number
+  strideTips?: readonly (readonly [number, number])[]
+  castPhase?: number
+}
 
 export const heading = (dx: number, dy: number) => direction(Math.atan2(dy, dx))
 
@@ -28,7 +33,11 @@ export function createWand() {
     const phase = age % duration
     // Finish the current cycle on release, even after a long, stationary hold.
     if (held && age >= duration) started = time - phase
-    const castPhase = phase >= release && phase < recover ? (phase - release) / (recover - release) : 0
+    const castPhase = phase >= release && phase < recover ? (phase - release) / (recover - release) : undefined
+    if (base.strideTips) {
+      angle = NaN
+      return castPhase === undefined ? base : { ...base, castPhase }
+    }
     const frame = reduced ? 4
       : phase < 50 ? 3
       : phase < 110 ? 10

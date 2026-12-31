@@ -165,7 +165,7 @@ if (!live && !progress.wizard && pending.wizard && existingKingdom && progress.b
 let wizardHp = live?.simulation.wizardLife?.hp ?? progress.wizardHp ?? wizardMaxHp
 const wand = createWand()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-const openingPose = { ...wizard, frame: 0, facing: wizardFrame.initialFacing, castPhase: 0 }
+const openingPose = { ...wizard, frame: 0, facing: wizardFrame.initialFacing }
 const rangeError = 'Out of range. Move your wizard closer.'
 let wizardDirty = false
 function saveWizard() {
@@ -328,7 +328,7 @@ function beginFall() {
     const falling = paintFall(stage, zoom, fallArt)
     if (stage.shade < 1) {
       const facing = (initialFacing + Math.round(turn * (1 - stage.focus)) + columns) % columns
-      drawBattle(frozenAt, falling ? undefined : { ...wizard, facing, frame: 0, castPhase: 0 })
+      drawBattle(frozenAt, falling ? undefined : { ...wizard, facing, frame: 0 })
     }
     requestAnimationFrame(renderFall)
   }

@@ -83,7 +83,7 @@ function report(error: Error) {
   setTimeout(() => { throw error }, 0)
 }
 
-self.onmessage = ({ data }: MessageEvent<MessagePort | Tile | { seed: number, layout: WorldLayout } | 'cancel'>) => {
+self.onmessage = ({ data }: MessageEvent<MessagePort | (Tile & { zooming?: boolean }) | { seed: number, layout: WorldLayout } | 'cancel'>) => {
   if (data === 'cancel') {
     painting?.abort()
     return
@@ -112,6 +112,8 @@ self.onmessage = ({ data }: MessageEvent<MessagePort | Tile | { seed: number, la
       return
     }
     const job = prepareTile(left, top, size / step, step)
+    // Distant tiles never await a fetch. Yield to queued cancellations before painting trees and roads.
+    if (data.zooming) await new Promise<void>(resolve => setTimeout(resolve, 0))
     const pages = await assets(job.needs, signal)
     if (signal.aborted) return self.postMessage('cancelled')
     const { canvas, ...result } = job.draw(pages)

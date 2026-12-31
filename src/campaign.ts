@@ -224,7 +224,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let extended = false
   let projected: { site: Location, frame: View } | undefined
   let sampled: typeof tiles.depth | undefined
-  let columns: ReturnType<typeof tiles.approachDepth> = []
+  let columns: ReturnType<typeof tiles.approachDepth>
   function atlasTerrain() {
     return !openingGround || tiles.terrainReady
   }
@@ -277,7 +277,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let defeat: { from: AtlasView, progress: number, width: number, height: number } | undefined
   function draw(next: AtlasView) {
     if (campaign.hidden) return
-    const zooming = next.zoom !== view.zoom
+    const previousZoom = view.zoom
     view = next
     const { x, y, zoom } = view
     plane.style.transform = 'scale(' + zoom + ') translate(' + -x + 'px,' + -y + 'px)'
@@ -338,12 +338,12 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       sites.sort((a, b) => Number(b === selected) - Number(a === selected)
         || Number(visible.has(b.id)) - Number(visible.has(a.id)) || distance(a) - distance(b))
     }
-    tiles.updateScreen(view, innerWidth, innerHeight)
+    tiles.updateScreen(view, innerWidth, innerHeight, previousZoom)
     move(selected, detailed, sites)
     clearTimeout(refine)
     if (defeat?.progress === 1) return tiles.pause()
     if (previous !== detailed || !painting || performance.now() - requestedAt >= 120) {
-      if (detailed || !zooming) return paint(tiles.request)
+      if (zoom === previousZoom) return paint(tiles.request)
       paint(tiles.preview)
     }
     refine = window.setTimeout(() => paint(tiles.request), 64)

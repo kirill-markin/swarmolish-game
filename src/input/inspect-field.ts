@@ -88,5 +88,11 @@ export function inspectLayers(x: number, y: number, scene: Scene): { subject: Fi
       if (row > terrain && covers(instances, i)) terrain = row
     }
   }
+  const { terrainInstances } = view
+  if (terrainInstances && hit) {
+    for (let i = 0; i < terrainInstances.length; i += 8) {
+      if (depth(terrainInstances[i + 6]) > nearest && covers(terrainInstances, i)) return
+    }
+  }
   return terrain > nearest ? undefined : hit
 }

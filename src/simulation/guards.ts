@@ -140,6 +140,24 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
   }
 
+  function pressure(px: number, py: number, x: number, y: number, visible: GuardActions['visible']): boolean {
+    for (const index of active) {
+      const ally = guards[index]
+      if (!ally.airborne && (ally.x - px) ** 2 + (ally.y - py) ** 2 <= 9 ** 2 && visible(ally, x, y)) return true
+    }
+    return false
+  }
+
+  function clearGuards(x: number, y: number, size: number, self: GuardSnapshot | null, layer: 'air' | undefined): boolean {
+    for (const i of active) {
+      const guard = guards[i]
+      if (guard === self || !guard.hp || !!guard.airborne !== (layer === 'air')) continue
+      const contact = size + settlement[i].body.radius
+      if ((guard.x - x) ** 2 + (guard.y - y) ** 2 < contact * contact) return false
+    }
+    return true
+  }
+
   function indexGuards() {
     const units = new Float32Array(2 * guards.length)
     const largest = Math.max(radius, ...settlement.map(s => s.body.radius))
@@ -352,7 +370,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
     get raidWaypoint() { return raidWaypoint },
-    moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot, save, restore,
+    pressure, clearGuards, moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot, save, restore,
     get active() { return active }, get targets() { return targets },
   }
 }

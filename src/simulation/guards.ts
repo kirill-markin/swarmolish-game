@@ -2,7 +2,7 @@ import { advanceRun, keepOverhang, projection, radius, productionDoor } from '..
 import { citySectionAt, citySections } from '../city-wall.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { squareKind } from '../generation/settlement-squares.ts'
-import { marchAngle } from '../facing.ts'
+import { marchAngle } from './march.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { District } from './civilians.ts'
@@ -78,6 +78,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       || drillGrounds?.some(s => distanceToSegmentSquared(home, s.a, s.b) <= s.radius ** 2)))
   const restUntil = new Int32Array(guards.length)
   const marchFacing = new Float64Array(guards.length).fill(NaN)
+  const turnTicks = new Int8Array(guards.length)
   const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
   const reserves = new Map<number, { slots: number[], door: Point, duration: number, ready: number }>()
   for (const [index, { creature, reserveFor, template }] of level.guards.entries()) {
@@ -269,7 +270,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
 
   return {
     guards, mobilized, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, fixedPosts, blockedExit, recruitPosts,
-    restUntil, marchFacing, maxRecoveryBonus,
+    restUntil, marchFacing, turnTicks, maxRecoveryBonus,
     recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
     get raidWaypoint() { return raidWaypoint },
@@ -515,6 +516,8 @@ export function advanceGuards(
     const g = guards[k]
     if (!g.hp) continue
     g.rest = undefined
+    const pendingTurn = state.turnTicks[k]
+    state.turnTicks[k] = 0
     if (g.attackTick >= 0) state.marchFacing[k] = NaN
     const home = level.guards[k]
     const legacy = !('id' in home.creature)
@@ -732,7 +735,8 @@ export function advanceGuards(
         || !(flying && !above && g.airborne ? freeGround(x, y) : clear(x, y, body.radius, g, layer))) continue
       if (coincidentRetreat) g.facing = Math.atan2(g.y - y, g.x - x)
       else if (!retreat) {
-        state.marchFacing[k] = marchAngle(state.marchFacing[k], dx, dy)
+        state.turnTicks[k] = pendingTurn
+        state.marchFacing[k] = marchAngle(state.marchFacing[k], dx, dy, state.turnTicks, k)
         g.facing = Math.atan2(y - g.y, x - g.x)
       }
       g.idleTicks = 0

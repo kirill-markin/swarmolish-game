@@ -25,7 +25,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { approachGround } from '../src/generation/world-settlements.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
-import { distanceToSegmentSquared } from '../src/terrain.ts'
+import { cellAt, distanceToSegmentSquared, obstruction } from '../src/terrain.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
 import { openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
@@ -194,6 +194,51 @@ test('the fastest ground runner on a road shows every stride in order for at lea
   }
   assert.deepEqual(frames, Array.from({ length: 36 }, (_, tick) => Math.floor(tick / 3) % 4))
   assert.ok(Math.abs(battle.snapshot().data[0] - (320 - 36 * jackal.body.speed * 1.4)) < .01)
+})
+
+test('a Flint Jackal turns gradually around trees even when its starting tile center is blocked', () => {
+  const level = hutBattle()
+  const hut = { ...level.buildings[0], garrison: undefined }
+  const terrain = streetTerrain(level, [])
+  for (const x of [-6, 6]) terrain.cells[cellAt(level, x, -66)] = ground.tree
+  const field = { ...level, playerRace: 'demons', buildings: [hut], terrain }
+  const battle = createHorde(field, 1)
+  battle.select(unit.fast)
+  battle.spawn({ x: 1, y: -79 })
+  const radius = unitCatalogs.demons.bySlot.get(unit.fast).body.radius
+  let heading, lastTurn
+  for (let tick = 0; tick < 90; tick++) {
+    battle.advance()
+    const { data: [x, y, angle, , attack], hp } = battle.snapshot()
+    assert.equal(obstruction(field, x, y, radius), undefined)
+    if (hp[0] < hut.maxHp) return
+    if (attack >= 0) continue
+    const next = direction(angle)
+    if (next === heading) continue
+    if (heading !== undefined) {
+      const change = Math.abs(next - heading)
+      assert.ok(Math.min(change, directions - change) <= directions / 8)
+      assert.ok(tick - lastTurn >= 3)
+    }
+    heading = next
+    lastTurn = tick
+  }
+  assert.fail('The Jackal never damaged the hut')
+})
+
+test('a blocked Jackal rests briefly and resumes pursuit when the front rank clears', () => {
+  const battle = createHorde({ ...hutBattle(), playerRace: 'demons', terrain: undefined }, 1)
+  battle.select(unit.fast)
+  battle.spawn({ x: 82, y: 0 })
+  battle.spawn({ x: 70, y: 7 })
+  battle.spawn({ x: 70, y: -7 })
+  battle.advance()
+  battle.erase({ x: 45, y: 0 })
+  assert.equal(battle.count, 1)
+  battle.advance()
+  assert.equal(battle.snapshot().data[0], 82)
+  for (let tick = 0; tick < 3; tick++) battle.advance()
+  assert.ok(battle.snapshot().data[0] < 82)
 })
 
 test('a lone Imp attacks straight ahead and reinforcements spread around the hut', () => {

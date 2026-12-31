@@ -16,7 +16,7 @@
 - Share the healing allowance for a defender across hospitals and medics. Share each building's repair allowance across workshops and residents. [Building support](../src/simulation/support.ts)
 - Resolve [body and material matchups](../src/content/matchups.ts) before applying live circumstances such as exposure and protection. Sample Fury at impact and the Barracks bonus when the defender swings or releases its shot. Fire Arrows ignite wood buildings separately from direct damage. An isolated ignition runs for its full set of pulses. Hits on an already burning building refresh the duration and keep the pulse cadence.
 - Keep site charges and their timers in the live battle. Resolve [site tactics](../src/simulation/site-tactics.ts) on impact or windup and query active cinder patches through the unit grid.
-- Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit.
+- Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit. When a single-attack ground melee troop in the player's army cannot step, retry movement on its next target check. Attack immediately if the enemy comes within reach.
 
 ## Residents and repairs
 
@@ -27,7 +27,7 @@
 ## Horde movement
 
 - Share [flow fields](https://www.redblobgames.com/pathfinding/tower-defense/) across units with compatible movement and attack rules. Compute distances outward from valid attack positions. Point each cell toward a closer reachable neighbor so new units can move without a separate path search.
-- Use [terrain routes](../src/simulation/navigation.ts) to bypass trees, mountains, water, ravines and cliff faces. Follow a clear line when possible. Crossing a slope connects low and high ground. Ground troops on both sides move 40% faster on roads and footpaths.
+- Use [terrain routes](../src/simulation/navigation.ts) to bypass trees, mountains, water, ravines and cliff faces. Follow a clear line when possible. If a body fits beside a blocked tile center, rejoin the shared route through a reachable neighbor or wait if none is available. Crossing a slope connects low and high ground. Ground troops on both sides move 40% faster on roads and footpaths.
 - Troops without a target take short walks around the point where they lost it. Capture ends combat but survivors keep walking until another target comes within pursuit range. Idle defenders wander around their posts or walk between two nearby patrol points. On short walks both armies step straight toward their destination, checking spacing and terrain. Blocked defenders keep their facing and rest until the next walk or a new target. Patrols and the return to a post use navigation. Recruits start at the producer's exit and have their own posts.
 - [Idle activities](../src/simulation/idle.ts) have separate timers. In the clearing, after capture and in open country, the baseline choices are a short walk (25%, 0.5–1.5 s), standing (35%, 2–5 s), sitting (25%, 4–8 s) and reclining (15%, 7–12 s). Unit identity shifts the odds toward movement or rest. Durations favor the middle of each range. Allow extra time to stand between walking and sitting and to sit on the way down and back up. Blocked walkers wait for their next choice.
 - Stagger the first idle choices of nearby troops so a brush stroke has time to form. When choosing an activity near home, troops with several close neighbors favor a short walk into a wide gap. A line can spread to either side. Isolated or surrounded troops keep their normal odds.

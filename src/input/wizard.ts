@@ -7,6 +7,7 @@ import icon from '../generated/wizard.webp.ts'
 import { wizardFrame } from '../rendering/wizard-frame.ts'
 
 export type WizardControls = {
+  start: Point
   initial: Point
   route: (from: Point, to: Point) => Promise<Point[]>
   moved: (point: Point, arrived: boolean) => void
@@ -14,14 +15,11 @@ export type WizardControls = {
 }
 
 export function bindWizard(surface: HTMLElement, { initial, route, moved, notice }: WizardControls,
-  stop: () => void, report: (error: Error) => void, range: (point: Point) => void) {
+  stop: () => void, report: (error: Error) => void, range: (point: Point, target: Point | undefined) => void) {
   const magic = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   magic.id = 'magic'
   magic.setAttribute('aria-hidden', 'true')
-  magic.innerHTML = `<g id="wizard-target" display="none">
-      <ellipse/><ellipse/>
-      <path d="M-12 -20H-5V-36H5V-20H12L0 -6Z"/>
-    </g>
+  magic.innerHTML = `<path id="wizard-target-arrow" display="none" d="M-12 -20H-5V-36H5V-20H12L0 -6Z"/>
     <g id="journey"><polyline id="trail"/><use href="#trail"/><g/></g>
     <g id="destination">
       <title>Drag to change destination. Shift-drag to add a stop.</title>
@@ -30,9 +28,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
       <use href="#arcs"/><use href="#arcs"/>
     </g>`
   surface.append(magic)
-  const marker = magic.querySelector<SVGGElement>('#wizard-target')!
-  const arrow = marker.querySelector('path')!
-  const outlines = marker.querySelectorAll('ellipse')
+  const arrow = magic.querySelector<SVGPathElement>('#wizard-target-arrow')!
   const journey = magic.querySelector<SVGGElement>('#journey')!
   const trail = magic.querySelector('polyline')!
   const stops = journey.querySelector('g')!
@@ -99,14 +95,8 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     handle.style.transform = 'translate(' + (left - width / 2) + 'px,' + (top - height * (battle ? .95 : .8)) + 'px)'
     if (target) {
       const tx = innerWidth / 2 + (target.x - x) * zoom
-      const ty = innerHeight / 2 + (target.y * projection - y) * zoom
-      const radius = wizardTargetRadius * zoom
-      marker.setAttribute('transform', `translate(${tx} ${ty})`)
-      for (const outline of outlines) {
-        outline.setAttribute('rx', String(radius))
-        outline.setAttribute('ry', String(radius * projection))
-      }
-      arrow.setAttribute('transform', `translate(0 ${-radius * projection})`)
+      const ty = innerHeight / 2 + ((target.y - wizardTargetRadius) * projection - y) * zoom
+      arrow.setAttribute('transform', `translate(${tx} ${ty})`)
     }
     if (zooming) {
       journey.style.setProperty('--pin', String(1 / zoom))
@@ -188,7 +178,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
       moved(point, arrived)
       position(view, detailed)
     }
-    if (view) range(point)
+    if (view) range(point, target)
     pose.x = point.x
     pose.y = point.y
     pose.facing = facing
@@ -201,7 +191,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     atTarget: () => !!target && inside(target, point),
     guide(area: Point | undefined) {
       target = area
-      marker.style.display = area ? 'inline' : 'none'
+      arrow.style.display = area ? 'inline' : 'none'
       if (view) position(view, detailed)
     },
     setMovable(allowed: boolean) {

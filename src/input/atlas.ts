@@ -78,11 +78,12 @@ export function focusScale(width: number, height: number) {
   return Math.max(1.25, Math.min(2.4, fit * .78) * 1.15)
 }
 
-export function wizardLessonView(wizard: Point, target: Point, width: number, height: number) {
+export function wizardLessonView(wizard: Point, target: Point, village: Point, width: number, height: number) {
   const pad = wizardTargetRadius
+  const rise = (village.y - target.y) * projection
   return fitAtlas({
-    left: Math.min(wizard.x, target.x) - pad, right: Math.max(wizard.x, target.x) + pad,
-    top: Math.min(wizard.y, target.y) * projection - 80, bottom: Math.max(wizard.y, target.y) * projection + pad,
+    left: Math.min(wizard.x, target.x, village.x) - 2 * pad, right: Math.max(wizard.x, target.x, village.x) + 2 * pad,
+    top: Math.min(wizard.y, target.y) * projection - 80 - rise, bottom: Math.max(wizard.y, target.y) * projection + pad + rise,
   }, { left: -width * .4, right: width * .4, top: -height * .25, bottom: height * .25 }, 1.5)
 }
 

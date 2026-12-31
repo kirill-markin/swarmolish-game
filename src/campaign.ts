@@ -1,5 +1,5 @@
 import { bindWizard, type WizardControls } from './input/wizard.ts'
-import { paintWizardRange } from './rendering/wizard-range.ts'
+import { paintWizardRange, paintWizardTarget } from './rendering/wizard-range.ts'
 import { bindKingdomDialog } from './kingdom-dialog.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
 import { biomeFor } from './content/biomes.ts'
@@ -19,6 +19,7 @@ import { pendingTerritoryBounds } from './rendering/territory.ts'
 import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
 import { projection, type Level, type Point, type View } from './world.ts'
+import { wizardTargetRadius } from './wizard.ts'
 import { nearEnemy, type Lesson } from './onboarding.ts'
 import { playDepartures } from './rendering/departures.ts'
 import type { UnitSheet } from './rendering/sheets.ts'
@@ -40,6 +41,7 @@ campaign.innerHTML = `
         <use href="#perimeter"/>
       </svg>
       <canvas id="wizard-range" aria-hidden="true"></canvas>
+      <canvas id="wizard-target" aria-hidden="true" hidden></canvas>
       <div id="battle-layer"></div>
       <div id="settlements"></div>
     </div>
@@ -80,6 +82,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   stats: KingdomStats, pause: () => void, wizardOptions: WizardControls) {
   const range = campaign.querySelector<HTMLCanvasElement>('#wizard-range')!
   const brush = range.getContext('2d')!
+  const targetCanvas = campaign.querySelector<HTMLCanvasElement>('#wizard-target')!
   const wizard = bindWizard(surface, wizardOptions, stop, report, drawRange)
   let world: Kingdom | undefined
   const grid = worldGrid(capital.seed, layout)
@@ -225,22 +228,34 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   function atlasTerrain() {
     return !openingGround || tiles.terrainReady
   }
-  let ring: { point: Point, view: AtlasView, depth?: typeof tiles.depth, opening?: typeof projected } | undefined
-  function drawRange(point: Point) {
+  let ring: { point: Point, target: Point | undefined, view: AtlasView, depth?: typeof tiles.depth, opening?: typeof projected } | undefined
+  function drawRange(point: Point, target: Point | undefined) {
     const opening = detailed && !atlasTerrain() ? projected : undefined
     const depth = detailed && !opening ? tiles.depth : undefined
-    if (ring?.point === point && ring.view === view && ring.depth === depth && ring.opening === opening
+    if (ring?.point === point && ring.target === target && ring.view === view && ring.depth === depth && ring.opening === opening
       && range.width === innerWidth && range.height === innerHeight) return
-    ring = { point, view, depth, opening }
     if (range.width !== innerWidth) range.width = innerWidth
     if (range.height !== innerHeight) range.height = innerHeight
     // Before the atlas is ready, the opening field has its own ground below WebGL trees.
-    if (opening && range.parentElement !== field) ground.after(range)
-    if (!opening && range.parentElement !== plane) terrain.after(range)
+    if (opening && range.parentElement !== field) ground.after(range, targetCanvas)
+    if (!opening && range.parentElement !== plane) terrain.after(range, targetCanvas)
     const x = opening ? opening.site.x - opening.frame.cx : 0
     const y = opening ? Math.round(opening.site.y * projection) - opening.frame.cy : 0
     range.style.transform = `translate(${view.x - x}px, ${view.y - y}px) scale(${1 / view.zoom}) translate(-50%, -50%)`
     paintWizardRange(brush, point, view, depth)
+    if (ring?.target !== target) {
+      targetCanvas.hidden = !target
+      if (!target) targetCanvas.width = targetCanvas.height = 0
+    }
+    if (target && (ring?.target !== target || ring.view.zoom !== view.zoom || ring.depth !== depth || ring.opening !== opening)) {
+      const row = target.y * projection
+      const radius = wizardTargetRadius * view.zoom
+      targetCanvas.width = Math.ceil(2 * radius) + 8
+      targetCanvas.height = Math.ceil(2 * radius * projection) + 8
+      targetCanvas.style.transform = `translate(${target.x - x}px, ${row - y}px) scale(${1 / view.zoom}) translate(-50%, -50%)`
+      paintWizardTarget(targetCanvas.getContext('2d')!, target, { x: target.x, y: row, zoom: view.zoom }, depth)
+    }
+    ring = { point, target, view, depth, opening }
   }
   function projectBattle(site: Location, frame: View, district: Pick<View, 'cx' | 'cy'>) {
     if (!active) live.add(site.id)
@@ -359,10 +374,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let guidingWizard = false
   function showWizardTarget() {
     if (!world || !guidingWizard) return
-    void world.wizardTarget(wizard.point).then(target => {
+    const village = world.plan.sites.find(site => site.col === -1 && site.row === 0)!
+    void world.wizardTarget(wizard.point, wizardOptions.start).then(target => {
       if (!guidingWizard || defeat) return
       wizard.guide(target)
-      const view = wizardLessonView(wizard.point, target, innerWidth, innerHeight)
+      const view = wizardLessonView(wizard.point, target, village, innerWidth, innerHeight)
       if (document.querySelector('dialog[open]')) camera.jump(view)
       else camera.fly(view)
     }).catch(report)

@@ -1,5 +1,5 @@
 import { projection, type Point } from '../world.ts'
-import { wizardRadius } from '../wizard.ts'
+import { wizardRadius, wizardTargetRadius } from '../wizard.ts'
 import type { AtlasView } from '../input/atlas.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
 
@@ -39,17 +39,40 @@ export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, v
   if (depth) clipGround(ctx, depth, x, y, left, top, zoom)
   ctx.beginPath()
   ctx.ellipse(x, y, radius, radius * projection, 0, 0, 2 * Math.PI)
+  strokeRing(ctx, radius, zoom, '#e6ceff', 2)
+  ctx.restore()
+}
+
+export function paintWizardTarget(ctx: CanvasRenderingContext2D, target: Point, view: AtlasView, depth?: TerrainDepth) {
+  const { width, height } = ctx.canvas
+  const { zoom } = view
+  const x = target.x, y = target.y * projection
+  const radius = wizardTargetRadius
+  const rx = radius + 4 / zoom, ry = radius * projection + 4 / zoom
+  if (Math.abs(x - view.x) > rx + width / (2 * zoom) || Math.abs(y - view.y) > ry + height / (2 * zoom)) return
+  ctx.save()
+  ctx.setTransform(zoom, 0, 0, zoom, width / 2 - view.x * zoom, height / 2 - view.y * zoom)
+  const visible = depth?.(x - rx, y - ry, rx * 2, ry * 2, -Infinity)
+  if (visible) ctx.clip(visible, 'evenodd')
+  ctx.beginPath()
+  ctx.ellipse(x, y, radius, radius * projection, 0, 0, 2 * Math.PI)
+  ctx.fillStyle = '#ffdf6799'
+  ctx.fill()
+  strokeRing(ctx, radius, zoom, '#ffe478', 4)
+  ctx.restore()
+}
+
+function strokeRing(ctx: CanvasRenderingContext2D, radius: number, zoom: number, color: string, width: number) {
   ctx.lineCap = 'round'
   // Fit whole dashes around the 2:1 ellipse so the ends meet without a long dash.
   const perimeter = 4.84422 * radius
-  const period = perimeter / Math.round(perimeter * zoom / 18)
+  const period = perimeter / Math.max(1, Math.round(perimeter * zoom / (14 + 2 * width)))
   ctx.setLineDash([period * .56, period * .44])
   ctx.lineDashOffset = period * .28
   ctx.strokeStyle = '#392031d9'
-  ctx.lineWidth = 4 / zoom
+  ctx.lineWidth = (width + 2) / zoom
   ctx.stroke()
-  ctx.strokeStyle = '#e6ceff'
-  ctx.lineWidth = 2 / zoom
+  ctx.strokeStyle = color
+  ctx.lineWidth = width / zoom
   ctx.stroke()
-  ctx.restore()
 }

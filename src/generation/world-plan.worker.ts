@@ -17,7 +17,7 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
   let latestWalk = 0
   const sites = new Map(plan.sites.map(site => [site.id, site]))
   self.onmessage = ({ data }: MessageEvent<number | MessagePort | { recorded: RecordedDistrict } | { border: number, owned: number[] }
-    | { rate: true, id: number } | { walk: number, from: Point, to: Point | 'lesson' }
+    | { rate: true, id: number } | { walk: number, from: Point, to: Point | { lessonStart: Point } }
     | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
       data.postMessage({ ...atlas, recorded })
@@ -35,10 +35,11 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
     }
     if (typeof data !== 'number' && 'walk' in data) {
       const { walk, from, to } = data
-      if (to !== 'lesson') latestWalk = walk
-      const route = to === 'lesson' ? wizardLessonRoute(world, recorded, from) : wizardRoute(world, recorded, from, to)
+      const lesson = 'lessonStart' in to
+      if (!lesson) latestWalk = walk
+      const route = lesson ? wizardLessonRoute(world, recorded, from, to.lessonStart) : wizardRoute(world, recorded, from, to)
       function advance() {
-        if (to !== 'lesson' && walk !== latestWalk) return self.postMessage({ walk, path: [] })
+        if (!lesson && walk !== latestWalk) return self.postMessage({ walk, path: [] })
         const deadline = performance.now() + 8
         do {
           const result = route.next()

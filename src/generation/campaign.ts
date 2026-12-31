@@ -157,7 +157,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage({ probe, point, radius })
     return response.promise
   }
-  async function requestWalk(from: Point, to: Point | 'lesson') {
+  async function requestWalk(from: Point, to: Point | { lessonStart: Point }) {
     if (failure) throw failure
     const walk = ++sequence
     const response = deferred<Point[]>()
@@ -166,8 +166,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     return response.promise
   }
   const wizardRoute = (from: Point, to: Point) => requestWalk(from, to)
-  async function wizardTarget(from: Point) {
-    const point = (await requestWalk(from, 'lesson')).at(-1)
+  async function wizardTarget(from: Point, start: Point) {
+    const point = (await requestWalk(from, { lessonStart: start })).at(-1)
     if (!point) throw new RangeError(`No reachable wizard lesson target for campaign ${seed} from ${from.x}, ${from.y}.`)
     return point
   }

@@ -361,7 +361,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     // All guard targeting bonuses apply within the priority range.
     const guardReach = Math.max(guardPriorityRange, spec.body.radius + power.trigger)
     const kind = level.playerRace ? combatRole(spec) : -1
-    for (const k of activeObjectives()) {
+    const candidates = !accept && power.shape === 'single' && tick >= rallyUntil && guardState
+      ? guardState.meleeTargets(x, y, engagementRadius) : activeObjectives()
+    for (const k of candidates) {
       if (!enemyHp(k)) continue
       const dx = objectives[k].x - x
       const dy = objectives[k].y - y
@@ -1868,8 +1870,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
             airborne.add(i)
           }
         } else {
+          // The swept barrier test already covers the destination footprint.
           if (crossesBarrier(x, y, nx, ny, radius)) continue
-          if (!clearOfEnemies(nx, ny, radius, null)) continue
+          if (obstruction(level, nx, ny, radius) || !clearObjectives(nx, ny, radius, null)) continue
         }
         grid.move(units, i, nx, ny)
         if (coincidentRetreat) units[i + 2] = Math.atan2(y - ny, x - nx)

@@ -140,7 +140,7 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
     const first = !size && end === lastViewer ? lastWall : -1
     const radius = Math.max(size, 1e-8)
     if (first >= 0 && solid(first) && crossesWall(sections[first], start, end, radius, sections[first].geometry)) return true
-    return nearby(start, end, wallReach(size), i => {
+    return nearby(start, end, wallReach(radius), i => {
       if (i === first || !solid(i)) return false
       const wall = sections[i]
       if (!crossesWall(wall, start, end, radius, wall.geometry)) return false
@@ -297,8 +297,10 @@ export function segmentIndex(points: readonly Point[]) {
     else bins.set(key, [i])
   }
   return (start: Point, end: Point, margin: number, test: (i: number) => boolean) => {
-    if (Math.max(start.x, end.x) < minX - margin || Math.min(start.x, end.x) > maxX + margin
-      || Math.max(start.y, end.y) < minY - margin || Math.min(start.y, end.y) > maxY + margin) return false
+    const xMin = Math.min(start.x, end.x) - margin, xMax = Math.max(start.x, end.x) + margin
+    if (xMax < minX || xMin > maxX) return false
+    const yMin = Math.min(start.y, end.y) - margin, yMax = Math.max(start.y, end.y) + margin
+    if (yMax < minY || yMin > maxY) return false
     const dx = end.x - start.x, dy = end.y - start.y
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 64))
     // Both bin ranges move monotonically. On a shared row only the leading columns are new.
@@ -313,7 +315,12 @@ export function segmentIndex(points: readonly Point[]) {
         const to = shared && dx < 0 ? previousEdge - 1 : right
         for (let col = from; col <= to; col++) {
           const bucket = bins.get(col + row * 65536)
-          if (bucket?.some(test)) return true
+          if (!bucket) continue
+          // Most siege steps cover only a small fraction of a bin.
+          for (const i of bucket) {
+            const p = points[i]
+            if (p.x >= xMin && p.x <= xMax && p.y >= yMin && p.y <= yMax && test(i)) return true
+          }
         }
       }
       previousTop = top

@@ -16,7 +16,7 @@ export type IdleTroop = Point & { id: number, slot: Exclude<Tool, 'eraser'> }
 
 export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
   | { type: 'wizard', point: Point, vulnerable: boolean, hp?: number }
-  | { type: 'stop' | 'resume' | 'suppress-hold' | 'prepare-defenses' | 'zoom-out' | 'drain' | 'recallAll' }
+  | { type: 'stop' | 'resume' | 'suppress-hold' | 'prepare-defenses' | 'drain' | 'recallAll' }
   | { type: 'settle', site: number }
   | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }

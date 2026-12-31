@@ -731,24 +731,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return before !== count
   }
 
-  function isolated(x: number, y: number) {
-    if (!level.roaming) return false
-    for (const k of activeObjectives()) {
-      if (!enemyHp(k)) continue
-      const target = objectives[k]
-      if (inPursuitRange(k, (target.x - x) ** 2 + (target.y - y) ** 2)) return false
-    }
-    return true
-  }
-
-  function zoomOut() {
-    const start = erasures.length
-    for (let i = (count - 1) * stride; i >= 0; i -= stride) {
-      if (isolated(units[i], units[i + 1])) vanish(i)
-    }
-    return erasures.splice(start)
-  }
-
   function settle() {
     awaitingRaid = false
     alarm?.peace(tick)
@@ -1954,7 +1936,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   return { military, advanceMilitary, deploy, advanceCivilians, connectNeighbors, get barriers() { return barriers },
-    spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap, dismissDistant,
+    spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, arrive, regroup, targetGap, dismissDistant,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },
     get warChangedAt() { return alarm?.changedAt },

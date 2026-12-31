@@ -21,9 +21,6 @@ import { grassColor } from './rendering/sketch.ts'
 import { projection, type Level, type Point, type View } from './world.ts'
 import { wizardTargetRadius } from './wizard.ts'
 import { nearEnemy, westernVillageId, type Lesson } from './onboarding.ts'
-import { playDepartures } from './rendering/departures.ts'
-import type { UnitSheet } from './rendering/sheets.ts'
-import type { DepartureGroup } from './simulation/worker-client.ts'
 import { createStrays } from './rendering/strays.ts'
 import { inspectLayers } from './input/inspect-field.ts'
 import { bindLessonArrow } from './input/lesson-arrow.ts'
@@ -428,9 +425,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     home, updateKingdom, strays, wizard, focusWizard, projectBattle, createBattlefield, inspectLayers,
     battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
     rememberBuildings: previews.present,
-    vanish(groups: DepartureGroup[], site: Location, units: UnitSheet, scenery: ImageBitmap) {
-      playDepartures(surface, () => view, groups, site, strays.takeDepartures(), units, scenery)
-    },
     showBattles(id: number, neighbors: readonly { id: number }[]) {
       if (!previewsChanged && live.size === 1 + neighbors.length && live.has(id) && neighbors.every(d => live.has(d.id))) return
       previewsChanged = false

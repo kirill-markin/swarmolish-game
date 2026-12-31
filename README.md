@@ -20,7 +20,7 @@ Select the glowing **Recall** brush and sweep over 20 soldiers at your own pace.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. A dashed border marks your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw within the wizard’s reach. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
-While you can see individual buildings, troops keep moving and fighting, and you can draw reinforcements. When buildings turn into settlement icons, troops and brushes disappear and combat pauses. Isolated troops without nearby targets leave the map. Zoom back in to resume the fight.
+While you can see individual buildings, troops keep moving and fighting, and you can draw reinforcements. When buildings turn into settlement icons, troops and brushes hide and combat pauses. Zoom back in to resume the fight. Even idle troops stay where you left them as long as they remain inside the wizard’s circle.
 
 The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit, army bonus or spell and press **Buy**. Try **Cinderblade** and **Ashbow** for Demons or **Infantry** and **Archer** for Humans. Draw the front line close to a guard and put ranged troops behind it.
 

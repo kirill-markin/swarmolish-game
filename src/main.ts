@@ -35,7 +35,7 @@ import { holdGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
 import { loadSheet, loadUnits } from './rendering/sheets.ts'
 import { resolveBattleInput, type BattleInput } from './simulation/battle-input.ts'
-import { bindSimulation, type SimulationFrame } from './simulation/worker-client.ts'
+import { bindSimulation } from './simulation/worker-client.ts'
 import { isClearing, needsDefenses, type GameCommand } from './simulation/worker-protocol.ts'
 import { isVictory, levelViewport, projection, pursuitRadius, radius, stepMs, type GameSnapshot, type Level, type Point, type Tool, type View } from './world.ts'
 
@@ -344,7 +344,7 @@ const approaches = new Map<number, Level>()
 let queuedStroke: GameCommand[] | undefined
 function send(cmd: GameCommand) {
   if (queuedStroke) {
-    if (cmd.type === 'load' || cmd.type === 'restart' || cmd.type === 'pause' || cmd.type === 'zoom-out') {
+    if (cmd.type === 'load' || cmd.type === 'restart' || cmd.type === 'pause') {
       queuedStroke = undefined
       if (selected !== undefined) simulation.send({ type: 'select', tool: selected })
     } else if (cmd.type === 'down' || cmd.type === 'move' || cmd.type === 'up' || cmd.type === 'stop' || cmd.type === 'select') {
@@ -357,7 +357,6 @@ function send(cmd: GameCommand) {
 
 let race: Race = progress.race ?? 'demons'
 let army: ReturnType<typeof armyFor>
-let battleScenery: ImageBitmap
 let selected: Tool | undefined
 let lineDrawn = false
 let drawnTroops = 0
@@ -1042,7 +1041,6 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
     }))
   }
   army = currentArmy
-  battleScenery = scenery
   level = next
   if (!campaign.hidden && !owned.has(site.id) && !approaches.has(site.id)) {
     const destination = site
@@ -1156,7 +1154,6 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
     idleSince = performance.now()
     stop()
     field?.suspend()
-    send({ type: 'zoom-out' })
     for (const id of approaches.keys()) if (owned.has(id)) approaches.delete(id)
     if (owned.has(site.id)) resizePending = true
   }
@@ -1318,7 +1315,7 @@ document.addEventListener('visibilitychange', syncBattlePause)
 window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', resumeView)
 
-function receive(data: SimulationFrame) {
+function receive(data: GameSnapshot) {
   if (!wizardHp) return simulation.recycle(data)
   if (data.joined) map!.strays.joined(data.joined)
   if (data.changes) {
@@ -1345,15 +1342,13 @@ function receive(data: SimulationFrame) {
     if (site.id !== data.district || previous?.district === undefined) {
       site = focus.site
       level = focus.level
-      battleScenery = focus.scenery
-      scene.setSheet(battleScenery)
+      scene.setSheet(focus.scenery)
       screenView = map!.relative(site)
       resizePending = true
       raidSent = false
       moved()
     }
   }
-  if (data.zoomOut) map!.vanish(data.zoomOut, site, scene.units(army.playerRace), battleScenery)
   map?.rememberBuildings(site.id, data)
   if (!battleBlocked()) audio.damage(data, site)
   if (previous && previous.district !== data.district) {
@@ -1414,7 +1409,7 @@ function render(time: number) {
 }
 
 function drawBattle(time: number, pose?: WizardPose) {
-  const troops = map?.strays.troops
+  const troops = playing ? map?.strays.troops : undefined
   const wizardVisible = !!current && playing && wizard.x - site.x + screenView.cx >= -80
     && wizard.x - site.x + screenView.cx < screenView.w + 80 && (wizard.y - site.y) * projection + screenView.cy >= -24
     && (wizard.y - site.y) * projection + screenView.cy < screenView.h + 100

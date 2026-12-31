@@ -389,11 +389,7 @@ type BattleDrawing = () => Pick<typeof BattleUi, 'drawSupport' | 'drawHealth' | 
 export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, drawing: BattleDrawing) {
   const shared = renderer(canvas, ground)
   return { ...layer(shared, drawing), prepareSheet: shared.prepareSheet, setSheet: shared.setSheet,
-    prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared, drawing),
-    units(race: Race): UnitSheet {
-      const { shown, starter } = shared.unitTextures[Number(race === 'demons')]
-      return { race, bitmap: shown!.sheet, starter }
-    } }
+    prepareUnits: shared.prepareUnits, setUnits: shared.setUnits, district: () => layer(shared, drawing) }
 }
 
 function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {

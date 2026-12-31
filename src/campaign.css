@@ -280,16 +280,24 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 .location[data-scale=farm] { --icon-size: 36px; }
 .location[data-scale=village] { --icon-size: 44px; }
 .location[data-scale=town] { --icon-size: 56px; }
-.location[data-scale=city] { --icon-size: 76px; }
-.location[data-scale=citadel] { --icon-size: 100px; }
-.location[data-scale=metropolis] { --icon-size: 136px; }
+.location[data-scale=city] { --icon-size: 76px; --icon-min: 26px; }
+.location[data-scale=citadel] { --icon-size: 100px; --icon-min: 36px; }
+.location[data-scale=metropolis] { --icon-size: 136px; --icon-min: 48px; }
 .location canvas {
   position: absolute;
   left: 50%;
   bottom: 17px;
   translate: -50% calc((50% - 5px) * var(--pin-center));
   width: var(--icon-size);
-  filter: drop-shadow(0 1px #22172d);
+  filter: var(--marker-shadow, drop-shadow(0 1px #22172d));
+}
+.regional .location:is([data-scale=city], [data-scale=citadel], [data-scale=metropolis]) canvas {
+  width: max(var(--icon-size), var(--icon-min) / var(--pin-scale));
+  --rim: calc(2px * var(--pin-center) / var(--pin-scale));
+  --ink: #1c1225;
+  filter: drop-shadow(var(--rim) 0 var(--ink)) drop-shadow(calc(-1 * var(--rim)) 0 var(--ink))
+    drop-shadow(0 var(--rim) var(--ink)) drop-shadow(0 calc(-1 * var(--rim)) var(--ink))
+    var(--marker-shadow,);
 }
 .location > span {
   position: absolute;
@@ -316,7 +324,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 .captured strong { background: #4a3544; color: var(--player-color); }
 .captured > span { color: var(--player-color); }
 #settlements .reachable { z-index: 1; }
-.reachable canvas { filter: drop-shadow(0 0 3px #fff3ae); }
+.reachable canvas { --marker-shadow: drop-shadow(0 0 3px #fff3ae); }
 .reachable > span {
   background: #ffce53;
   color: #3a2031;
@@ -339,7 +347,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #settlements .location[data-scale=citadel] { z-index: 2; }
 #settlements .location[data-scale=metropolis] { z-index: 3; }
 #settlements .location.hovered { z-index: 4; }
-.location.hovered canvas { filter: drop-shadow(0 0 2px white); }
+.location.hovered canvas { --marker-shadow: drop-shadow(0 0 2px white); }
 .location.hovered > span { outline: 1px solid white; }
 .overview .location > span { font-size: 14px; }
 .overview .location strong { min-width: 15px; }

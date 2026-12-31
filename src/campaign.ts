@@ -10,7 +10,7 @@ import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import { settlement } from './generation/settlement-size.ts'
 import { worldGrid } from './generation/world-grid.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, capitalView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, zoomOutProgress, type AtlasBounds, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, capitalView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, wizardLessonView, zoomOutProgress, type AtlasBounds, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
@@ -19,7 +19,7 @@ import { pendingTerritoryBounds } from './rendering/territory.ts'
 import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
 import { projection, type Level, type Point, type View } from './world.ts'
-import { nearEnemy } from './onboarding.ts'
+import { nearEnemy, type Lesson } from './onboarding.ts'
 import { playDepartures } from './rendering/departures.ts'
 import type { UnitSheet } from './rendering/sheets.ts'
 import type { DepartureGroup } from './simulation/worker-client.ts'
@@ -356,6 +356,17 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       : capitalView(capital, world?.bounds(capital) ?? getLevel(), innerWidth, innerHeight))
   }
   const camera = bindAtlas(surface, draw, returnHome, stop, limits, onInput)
+  let guidingWizard = false
+  function showWizardTarget() {
+    if (!world || !guidingWizard) return
+    void world.wizardTarget(wizard.point).then(target => {
+      if (!guidingWizard || defeat) return
+      wizard.guide(target)
+      const view = wizardLessonView(wizard.point, target, innerWidth, innerHeight)
+      if (document.querySelector('dialog[open]')) camera.jump(view)
+      else camera.fly(view)
+    }).catch(report)
+  }
   function focusWizard(point: Point, progress: number) {
     if (!defeat) {
       camera.freeze()
@@ -412,7 +423,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       for (const other of neighbors) live.add(other.id)
       syncBuildings()
     },
-    setControls(next: CameraControls & { attack: boolean, moveWizard: boolean }) {
+    setControls(next: CameraControls & { attack: boolean, moveWizard: boolean, step: Lesson | undefined }) {
       wizard.setMovable(next.moveWizard)
       const changed = attack !== next.attack || confined !== next.confined
       attack = next.attack
@@ -423,6 +434,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       confined = next.confined
       zoomLimited = next.zoomLimited
       camera.setControls(next)
+      if (guidingWizard !== (next.step === 'wizard')) {
+        guidingWizard = next.step === 'wizard'
+        if (guidingWizard) showWizardTarget()
+        else wizard.guide(undefined)
+      }
       settlements.inert = confined || !next.pan || !next.zoom
       if (changed && !campaign.hidden) draw(view)
       if (!next.zoom && active && !detailed) camera.jump(focus(active))
@@ -444,6 +460,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     refresh: () => draw(view),
     connect(kingdom: Kingdom) {
       world = kingdom
+      showWizardTarget()
       tiles.connect(world.connectPainter)
       strays.connect(world)
       territory(last)

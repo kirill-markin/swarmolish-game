@@ -143,7 +143,7 @@ let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle && !unavailableArena ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
 let pending = restoreOnboardings(progress)
 const start = openingWizard(innerWidth, innerHeight, storage?.arena?.version ?? worldVersion)
-let wizard = pending.zoom && !owned.size ? start : progress.wizard ?? start
+let wizard = pending.wizard && pending.capture && !owned.size ? start : progress.wizard ?? start
 let wizardHp = progress.wizardHp ?? wizardMaxHp
 const wand = createWand()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -166,7 +166,11 @@ function walkWizard(point: Point, arrived: boolean) {
   syncWizard()
   map!.strays.setWizard(point)
   refresh()
-  if (arrived) saveWizard()
+  if (!arrived) return
+  if (map!.wizard.atTarget()) {
+    map!.wizard.guide(undefined)
+    completeLesson('wizard')
+  } else saveWizard()
 }
 
 let checkpointSite = progress.battle && !unavailableArena ? site : null
@@ -421,10 +425,10 @@ function finishStep(key: Lesson) {
   pending = { ...pending, [key]: false }
   refreshDebug?.()
   if (controls.step !== key || transition) return updateOnboarding()
-  const { attack, moveWizard } = lessonControls()
-  if (controls.attack !== attack || controls.moveWizard !== moveWizard) {
+  const { attack } = lessonControls()
+  if (controls.attack !== attack) {
     stop()
-    applyControls({ ...controls, attack, moveWizard })
+    applyControls({ ...controls, attack })
   }
   transition = { elapsed: 0, last: 0 }
   hotbar.guide(undefined)

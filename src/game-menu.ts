@@ -26,6 +26,7 @@ const lessonNames: Record<Lesson, string> = {
   capture: 'Capture a settlement',
   zoom: 'Zoom all the way out',
   home: 'Return home',
+  wizard: 'Move your wizard',
   pan: 'Move the map',
   upgrade: 'Make an upgrade',
   switch: 'Switch between units',

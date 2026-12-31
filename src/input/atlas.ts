@@ -1,5 +1,6 @@
 import { atlasTileLevel, battleBlock, districtStep } from '../rendering/atlas-tiles.ts'
 import { levelViewport, projection, pursuitRadius, type Level, type Point, type View } from '../world.ts'
+import { wizardTargetRadius } from '../wizard.ts'
 import { bindHomeHint } from './home-hint.ts'
 import { isMac, trackpadScroll } from './wheel.ts'
 
@@ -75,6 +76,14 @@ export function inBattleReach(site: Point, bounds: AtlasBounds, crop?: Pick<Leve
 export function focusScale(width: number, height: number) {
   const fit = Math.min(width / 792, (height - 156) / 426)
   return Math.max(1.25, Math.min(2.4, fit * .78) * 1.15)
+}
+
+export function wizardLessonView(wizard: Point, target: Point, width: number, height: number) {
+  const pad = wizardTargetRadius
+  return fitAtlas({
+    left: Math.min(wizard.x, target.x) - pad, right: Math.max(wizard.x, target.x) + pad,
+    top: Math.min(wizard.y, target.y) * projection - 80, bottom: Math.max(wizard.y, target.y) * projection + pad,
+  }, { left: -width * .4, right: width * .4, top: -height * .25, bottom: height * .25 }, 1.5)
 }
 
 export function defeatView(from: AtlasView, wizard: Point, progress: number, width: number, height: number): AtlasView {

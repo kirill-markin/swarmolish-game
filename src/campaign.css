@@ -36,12 +36,21 @@ body:has(#campaign:not([hidden])) #save-status {
   top: auto;
   bottom: calc(var(--bar-bottom) + var(--rows) + 54px);
 }
+body {
+  --map-button: 48px;
+  --home-bottom: calc(var(--bar-bottom) + var(--rows) + 60px);
+  --pause-right: var(--home-bottom);
+  --pause-space: calc(var(--pause-right) + var(--map-button) + 12px);
+}
+.map-tools button, #pause-game {
+  width: var(--map-button);
+  height: var(--map-button);
+}
 #pause-game {
   position: fixed;
   z-index: 3;
-  right: calc(max(var(--map-edge), env(safe-area-inset-right)) + 36px);
-  bottom: var(--bar-bottom);
-  width: var(--gear-size);
+  right: var(--pause-right);
+  bottom: max(var(--map-edge), env(safe-area-inset-bottom));
 }
 #pause-game svg { width: 64%; filter: drop-shadow(0 2px #181925); }
 #pause-banner {
@@ -61,16 +70,16 @@ body:has(#campaign:not([hidden])) #save-status {
 #pause-game[data-paused=true] path:first-child, #pause-game:not([data-paused=true]) path:last-child { display: none; }
 body:has(:is(#wizard-fall, #defeat)[open]) :is(#pause-game, #pause-banner) { visibility: hidden; }
 body:has(#pause-banner:not([hidden])) > #notification { --notice-top: calc(var(--map-edge) + var(--gear-size) + 26px); }
-@media (min-width: 701px) and (min-height: 481px) and (pointer: fine) {
-  body:has(#campaign.drawing) #hint { right: clamp(114px, 100vw - 940px, 330px); }
+@media (min-width: 900px) and (min-height: 481px) and (pointer: fine) {
+  body:has(#campaign.drawing) #hint { right: clamp(var(--pause-space), 100vw - 940px, 330px); }
 }
-@media (max-width: 580px) {
-  /* The two-row hotbar has a free fourteenth slot. */
-  #pause-game {
-    right: calc(50% - 3.5 * var(--slot) - 3 * var(--slot-gap));
-    width: var(--slot);
-    height: var(--slot);
-  }
+@media (min-width: 701px) and (max-width: 899px) and (min-height: 481px) and (pointer: fine) {
+  body:has(#campaign.drawing) #hint { bottom: calc(var(--map-edge) + var(--map-button) + 14px); }
+}
+@media (max-width: 700px), (max-height: 480px), (pointer: coarse) {
+  /* Keep the button within or to the right of the two-row hotbar's empty last slot. */
+  body { --pause-right: min(var(--home-bottom), 50vw - 2.5 * var(--slot) - 3 * var(--slot-gap) - var(--map-button)); }
+  #pause-game { bottom: var(--bar-bottom); }
 }
 @media (max-width: 500px) {
   #pause-banner {
@@ -341,7 +350,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #scout {
   padding: 10px 18px;
   width: max-content;
-  max-width: calc(100vw - 240px);
+  max-width: calc(100vw - 2 * var(--pause-space));
   justify-content: center;
   text-align: center;
   font-size: .9em;
@@ -350,21 +359,21 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   bottom: var(--edge);
   translate: -50% 0;
 }
-@media (max-width: 580px) {
+@media (max-width: 900px) {
   #scout {
     left: var(--edge);
     translate: none;
-    max-width: calc(50vw + 2.5 * var(--slot) - 24px);
+    max-width: calc(100vw - var(--edge) - var(--pause-space));
   }
 }
 .map-tools {
   right: var(--edge);
-  bottom: calc(var(--bar-bottom) + var(--rows) + 60px);
+  bottom: var(--home-bottom);
   display: flex;
   flex-direction: column-reverse;
   gap: 10px;
 }
-.map-tools button { width: 48px; height: 48px; font-size: 34px; }
+.map-tools button { font-size: 34px; }
 #home { position: relative; }
 #home svg { width: 24px; }
 [data-demo=home] #demo .home-icon {
@@ -465,11 +474,11 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   75%, to { opacity: 0; scale: 1.42; }
 }
 @media (max-width: 850px) {
-  .map-tools button { width: 44px; height: 44px; }
+  body { --map-button: 44px; }
 }
 @media (max-height: 480px) {
-  .map-tools { bottom: 30%; gap: 4px; }
-  .map-tools button { width: 34px; height: 34px; }
+  body { --map-button: 34px; --home-bottom: 30vh; }
+  .map-tools { gap: 4px; }
 }
 @media (max-height: 440px) {
   #scout { max-width: 36vw; padding: 6px; font-size: 16px; }

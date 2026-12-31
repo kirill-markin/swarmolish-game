@@ -377,7 +377,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         continue
       }
       if (site) {
-        const candidate = wallAhead(k, x, y, spec, power)
+        // Only a target filter can reject a nearer building because of its intervening wall.
+        const candidate = accept ? wallAhead(k, x, y, spec, power) : k
         if (!accept || accept(candidate)) {
           buildingDistance = squared
           building = candidate
@@ -395,6 +396,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         }
       }
     }
+    if (!accept && building >= 0) building = wallAhead(building, x, y, spec, power)
     if (building < 0 && guard < 0 && hidden >= 0) {
       const candidate = wallAhead(hidden, x, y, spec, power)
       return !accept || accept(candidate) ? candidate : noTarget

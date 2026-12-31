@@ -153,7 +153,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       button.dataset.difficulty = String(value)
       button.ariaLabel = title + ' · Difficulty ' + value + info
       label.firstElementChild!.textContent = String(value)
-      if (button.matches(':hover')) summary.textContent = button.ariaLabel
+      if (button.isConnected && button.classList.contains('hovered')) summary.textContent = button.ariaLabel
     }
     let requested = false
     function rate() {
@@ -166,10 +166,15 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     button.onpointerenter = e => {
       if (e.buttons || e.pointerType !== 'mouse') return
       rate()
+      button.classList.add('hovered')
       summary.textContent = button.ariaLabel
       summary.hidden = false
     }
-    button.onpointerleave = () => { summary.hidden = true }
+    button.onpointerleave = e => {
+      if (e.pointerType !== 'mouse') return
+      button.classList.remove('hovered')
+      summary.hidden = true
+    }
     button.onclick = () => {
       summary.hidden = true
       camera.fly(focus(site))

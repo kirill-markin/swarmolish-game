@@ -87,9 +87,19 @@ function tile(sector: HTMLElement, [x, y]: Point, kind: Reward['kind'] | 'minor'
     details.innerHTML = `<b>${name}</b> <em>${status}</em><span>${effect}</span>`
     details.scrollTop = 0
   }
-  group.onpointerenter = inspect
+  group.onpointerenter = event => {
+    if (event.pointerType !== 'mouse' || event.buttons) return
+    group.classList.add('hovered')
+    inspect()
+  }
+  group.onpointerleave = event => {
+    if (event.pointerType === 'mouse') group.classList.remove('hovered')
+  }
   group.addEventListener('focusin', inspect)
-  button.onclick = inspect
+  button.onclick = () => {
+    if (document.activeElement === button) inspect()
+    else button.focus({ preventScroll: true })
+  }
   group.append(button)
   sector.append(group)
   function handbook(open: () => void) {
@@ -150,7 +160,11 @@ export function showTree(
       remove.dataset.remove = key
       remove.title = remove.ariaLabel = 'Remove ' + inspectors.get(key)!.name + ' from selection'
       addIcon(race, remove, reward)
-      remove.onpointerenter = remove.onfocus = inspectors.get(key)!.inspect
+      const { inspect } = inspectors.get(key)!
+      remove.onpointerenter = event => {
+        if (event.pointerType === 'mouse' && !event.buttons) inspect()
+      }
+      remove.onfocus = inspect
       remove.onclick = () => {
         deselect(key)
         render()
@@ -198,10 +212,9 @@ export function showTree(
       button.insertAdjacentHTML('beforeend', checkmark)
     }
     handbook(() => openUpgrade(faction, playing ? purchased : [], current, status))
-    button.onclick = () => {
+    if (selected || available) button.onclick = () => {
       if (selected) deselect(key)
-      else if (available) choices.push(reward)
-      else return inspect()
+      else choices.push(reward)
       render()
       if (!selected) selection.scrollLeft = selection.scrollWidth
       sector.querySelector<HTMLButtonElement>(`[data-node="${key}"]`)!.focus({ preventScroll: true })

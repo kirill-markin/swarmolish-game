@@ -4,6 +4,7 @@ import { campaignCodec, InvalidCampaignSave } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { armySlot, unit, unitFor } from '../src/content/units.ts'
 import { campaignPlans, prepareUpgrades, routes, upgradeTrees } from '../src/upgrade-draft.ts'
+import { maxSkillRewards } from '../src/upgrade-trees/index.ts'
 import { switchDebugFaction } from '../src/debug-faction.ts'
 import { restoreSlots, saveBindings } from '../src/input/hotbar-layout.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
@@ -187,16 +188,18 @@ test('unit limits, combat training and spells have independently priced one-time
   assert.deepEqual(trainUnit(spines, trained.upgrades).powers, spines.powers)
 })
 
-test('one campaign can purchase the entire tree and restore every node', () => {
+test('Max all skills grants exactly the full purchased tree and restores every node', () => {
   for (const plan of Object.values(campaignPlans)) {
     const choices = [...routes(upgradeTrees(plan, [], 0)).values()].filter(({ node }) => !node.rank)
     const budget = choices.reduce((sum, { node }) => sum + node.cost, 0)
     const bought = prepareUpgrades(plan, [], budget, choices.map(({ node }) => node.reward), openingMilestones.factionChoice)
     assert.equal(bought.complete, true)
     assert.equal(bought.remaining, 0)
+    const rewards = maxSkillRewards(plan.race)
+    assert.deepEqual(new Set(rewards), new Set(bought.draft))
     const save = {
       ...freshCampaign(42, true), race: plan.race, runId: 'complete', revision: 1,
-      openingMilestone: bought.openingMilestone, rewards: bought.draft,
+      openingMilestone: bought.openingMilestone, rewards,
     }
     const { campaign } = campaignCodec.decode(campaignCodec.encode(save))
     const reloaded = prepareUpgrades(plan, campaign.rewards, budget, campaign.rewards, campaign.openingMilestone)

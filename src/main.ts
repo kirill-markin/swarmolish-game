@@ -72,18 +72,19 @@ let pageAway = false
 let resumeRequired = false
 let workerPaused: boolean | undefined
 let aim: ReturnType<typeof import('./input/spell-aim.ts').aimSpell> | undefined
-function pauseOnLeave() {
+function pauseGame() {
   resumeRequired = true
-  aim?.pauseChanged()
+  if (workerPaused !== undefined && holding()) stop()
+  aim?.cancelPress()
   syncBattlePause()
 }
 window.addEventListener('pagehide', () => {
   pageAway = true
-  pauseOnLeave()
+  pauseGame()
 })
-window.addEventListener('blur', pauseOnLeave)
+window.addEventListener('blur', pauseGame)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pauseOnLeave()
+  if (document.hidden) pauseGame()
 })
 window.addEventListener('pageshow', () => {
   pageAway = false
@@ -224,7 +225,8 @@ let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign, battleAutosave } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, togglePause,
-    { start, pose: wizardPose, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to), moved: walkWizard, notice: notices.add })
+    { start, pose: wizardPose, order: resumeForCommand, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to),
+      moved: walkWizard, notice: notices.add })
   if (live) {
     const savedArmy = armyFor(plans[race], rewards)
     map.strays.equip(race, savedArmy.abilities, savedArmy.upgrades)
@@ -402,11 +404,8 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   syncBattlePause()
   if (worldPaused() || picker.open || pendingCatastrophe) return false
   if (spell === 'recallAll') {
-    if (resumeRequired) {
-      notices.add('Press Play to use magic.')
-      return false
-    }
     if (!playing) return false
+    resumeForCommand()
     wand.cast(wizard, performance.now())
     field?.cancel()
     if (queuedStroke) {
@@ -434,7 +433,6 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   stop()
   aim = ui.aimSpell({
     spell, army, wizard: () => wizard, view: () => atlas.spellView, focus: atlas.focusSpell,
-    requiresPlay: () => resumeRequired,
     dismiss(cast) {
       aim = undefined
       hotbar.aim(undefined)
@@ -448,9 +446,12 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
           notices.add('Zoom out to cast on the world map.')
           return false
         }
+        resumeForCommand()
         void castLegendary(spell, target, radius).catch(report)
       } else {
-        if (!playing || workerPaused) return false
+        if (!playing) return false
+        resumeForCommand()
+        if (workerPaused) return false
         wand.cast(target, performance.now())
         send({ type: 'cast', spell, target, end })
         autosave?.changed()
@@ -725,10 +726,17 @@ function battleBlocked() {
   return resumeRequired || battleUnavailable() || picker.open
 }
 
+function resumeForCommand() {
+  if (!resumeRequired || worldPaused() || picker.open) return
+  resumeRequired = false
+  syncBattlePause()
+}
+
 function togglePause() {
   if (worldPaused() || picker.open || (!playing && campaign.hidden)) return
-  resumeRequired = playing && !resumeRequired
-  aim?.pauseChanged()
+  if (playing && !resumeRequired) return pauseGame()
+  resumeRequired = false
+  aim?.cancelPress()
   if (!playing && !aim?.legendary) map!.zoomToBattle()
   syncBattlePause()
 }
@@ -799,6 +807,7 @@ canvas.oncontextmenu = async event => {
 
 let strokeArea: 'battle' | 'country' | 'blocked' | undefined
 function brushCommand(cmd: BrushCommand) {
+  if (cmd.type === 'down') resumeForCommand()
   if ((cmd.type === 'up' || cmd.type === 'end') && strokeArea && strokeArea !== 'blocked') autosave?.changed()
   if (cmd.type === 'select') return field?.connected ? field.select(cmd.tool) : send(cmd)
   if (cmd.type === 'stop' || cmd.type === 'end') {
@@ -849,7 +858,7 @@ function brushCommand(cmd: BrushCommand) {
 }
 
 const { stop, restartHeldStroke, setTool, refresh, moved, holding, hoveredDefense } = bindBrush(canvas,
-  () => battleBlocked() || !current,
+  () => battleUnavailable() || picker.open || !current,
   () => screenView, preview, footprint, brushCommand, () => { lineDrawn = true })
 canvas.addEventListener('wheel', event => {
   if (!campaign.hidden) return

@@ -13,13 +13,12 @@ type Aim = {
   army: Army
   view: () => AtlasView
   wizard: () => Point
-  requiresPlay: () => boolean
   commit: (start: Point, end: Point | undefined, radius: number) => boolean
   focus: (range: number) => void
   dismiss: (cast: boolean) => void
 }
 
-export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focus, dismiss }: Aim) {
+export function aimSpell({ spell, army, view, wizard, commit, focus, dismiss }: Aim) {
   const legendary = isLegendary(spell)
   const { radius, distance } = spellStats(spell, army.upgrades)
   const range = magicRange(army.abilities) * (legendary ? 8 : 1)
@@ -59,14 +58,10 @@ export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focu
   let preview: Point | undefined
   let end: Point | undefined
   let previousHint: string | undefined
-  let showPauseHint = false
   let closed = false
 
-  function pauseChanged() {
+  function cancelPress() {
     pointer = undefined
-    showPauseHint = false
-    controls.classList.toggle('needs-play', requiresPlay())
-    paint()
   }
 
   function paint() {
@@ -78,8 +73,7 @@ export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focu
     preview = anchor ?? point
     end = directional && anchor && point ? spellEnd(anchor, point, distance, spell) : undefined
     const valid = preview && spellInReach(center, range, preview, end)
-    const description = showPauseHint ? 'Press Play to use magic.'
-      : preview && !valid ? 'Out of range · Move closer'
+    const description = preview && !valid ? 'Out of range · Move closer'
       : legendary ? fixed ? 'Permanent impact · Allies at risk' : 'Choose impact site'
       : directional ? anchor ? 'Choose the end point' : 'Drag a line or tap twice'
       : 'Choose a target'
@@ -121,11 +115,6 @@ export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focu
     if (!preview || !spellInReach(wizard(), range, preview, end)) return
     if (legendary && !fixed) return
     if (directional && !end) return
-    if (requiresPlay()) {
-      showPauseHint = true
-      paint()
-      return
-    }
     if (commit(preview, end, radius)) close(true)
   }
   function key(e: KeyboardEvent) {
@@ -187,6 +176,6 @@ export function aimSpell({ spell, army, view, wizard, requiresPlay, commit, focu
   observer.observe(document.body, { subtree: true, attributeFilter: ['open'] })
   window.addEventListener('keydown', key, true)
   if (legendary) focus(range)
-  pauseChanged()
-  return { close, paint, pauseChanged, legendary, spell }
+  paint()
+  return { close, paint, cancelPress, legendary, spell }
 }

@@ -521,8 +521,6 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 #battle-layer #ground { background: transparent !important; }
 
 #atlas #game { position: absolute; inset: 0; }
-#game.paused { cursor: grab; }
-body:has(#game.paused) #cursor.tracking { display: none; }
 #atlas.dragging #game { cursor: grabbing; }
 
 #upgrade-notice:not([hidden]) {

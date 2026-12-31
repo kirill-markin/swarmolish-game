@@ -2568,6 +2568,20 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(stats.alive, alive)
 })
 
+test('a marching soldier switches towns when only the edge of the next hut is close enough', () => {
+  const level = { ...hutBattle(), terrain: undefined, roaming: true, width: 1200 }
+  const sites = [{ id: 1, x: 0, y: 0 }, { id: 2, x: 600, y: 0 }]
+  const encounters = new Map()
+  const region = defenses.battleRegion(encounters, ({ level }) => createHorde(level, 1),
+    { tick: 0, changes: new Map(), ready: {} })
+  const home = region.update({ sites, sessionId: 1, add: sites.map(({ id }) => ({ id, level })) })
+  // The other hut's edge beats the 24-unit switching margin, but its center does not.
+  assert.ok(home.spawn({ x: 318, y: 0 }))
+  region.advance()
+  assert.equal(home.count, 0)
+  assert.equal(encounters.get(2).count, 1)
+})
+
 test('idle survivors and open-country troops join a newly loaded battle only within pursuit range', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons, slot = catalog.opening.starter

@@ -43,6 +43,7 @@
 
 ## Optimizations
 
+- **Nearby districts.** During [troop transfers](../src/simulation/battle-region.ts), skip districts whose live targets are too far away to win, including their footprint. Check [neighboring walls](../src/simulation/enclosures.ts) only when the path and troop size could reach them.
 - **Shared routes.** One search expands outward from valid attack positions to build a [flow field](https://www.redblobgames.com/pathfinding/tower-defense/). Troops with compatible movement and attack rules follow it toward those positions without searching individually.
 - **Changing defenses.** [Siege navigation](../src/simulation/siege.ts) caches passable steps by direction and body size. Refresh nearby cells and edges immediately on gate changes, breaches and demolition. After the first building falls in a tick, further demolitions can share routes to walls until that tick ends. Gates and breaches always update those routes immediately. When active districts change, keep routes if all added and removed walls lie outside the area checked so far. Firing range, retreat and patrol rules still depend on the current order.
 - **Terrain.** [Navigation](../src/simulation/navigation.ts) skips cell checks on long paths only when all blocks touched by the troop’s footprint along the way share a walkable elevation. Roads and footpaths share one bit per pixel to record whether the speed bonus applies.

@@ -582,6 +582,19 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return true
   }
 
+  function targetBounds() {
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+    for (const k of activeObjectives()) {
+      if (!enemyHp(k)) continue
+      const { x, y } = objectives[k], size = sizes[k]
+      left = Math.min(left, x - size)
+      right = Math.max(right, x + size)
+      top = Math.min(top, y - size)
+      bottom = Math.max(bottom, y + size)
+    }
+    return { left, top, right, bottom }
+  }
+
   function targetGap(x: number, y: number, margin?: number) {
     let best = Infinity
     for (const k of activeObjectives()) {
@@ -1984,7 +1997,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   return { save, restore, get saveRevision() { return [tick, rosterRevision, count, cleared, awaitingRaid, level.playerRace].join(':') },
     military, advanceMilitary, deploy, advanceCivilians, connectNeighbors, get barriers() { return barriers },
-    spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, arrive, regroup, targetGap, dismissDistant,
+    spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, arrive, regroup, targetGap, targetBounds, dismissDistant,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },
     get warChangedAt() { return alarm?.changedAt },

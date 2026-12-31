@@ -103,15 +103,24 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
   // Include both ends and the same footprint margin as the wall index. The
   // envelope may overestimate which cached queries depend on another district.
   let reach = 0
+  let nearestWall = Infinity
+
+  function wallDistance(n: Neighbor, w: Point): number {
+    return Math.max(Math.abs(n.x + w.x), Math.abs(n.y + w.y))
+  }
 
   function changedWalls(previous: Neighbor[], current: Neighbor[]) {
     return previous.some(n => !current.some(other => other.barriers === n.barriers && other.x === n.x && other.y === n.y)
-      && n.barriers.sections.some(w => Math.abs(n.x + w.x) <= reach && Math.abs(n.y + w.y) <= reach))
+      && n.barriers.sections.some(w => wallDistance(n, w) <= reach))
   }
 
   function connect(next: Neighbor[]) {
     const reset = changedWalls(neighbors, next) || changedWalls(next, neighbors)
     neighbors = next
+    nearestWall = Infinity
+    for (const n of next) for (const w of n.barriers.sections) {
+      nearestWall = Math.min(nearestWall, wallDistance(n, w))
+    }
     if (reset) {
       reach = 0
       invalidate()
@@ -154,7 +163,9 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
   function clearPath(x: number, y: number, goal: Point, size: number): boolean {
     if (size && moat && crossesWater(moat, x, y, goal.x, goal.y, size)) return false
     if (intersects({ x, y }, goal, size)) return false
-    reach = Math.max(reach, Math.max(Math.abs(x), Math.abs(y), Math.abs(goal.x), Math.abs(goal.y)) + wallReach(size))
+    const extent = Math.max(Math.abs(x), Math.abs(y), Math.abs(goal.x), Math.abs(goal.y)) + wallReach(size)
+    reach = Math.max(reach, extent)
+    if (extent + 1e-6 < nearestWall) return true
     for (const other of neighbors) {
       if (other.barriers.intersects({ x: x - other.x, y: y - other.y }, { x: goal.x - other.x, y: goal.y - other.y }, size)) return false
     }

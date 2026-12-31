@@ -20,7 +20,7 @@ import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts
 import { grassColor } from './rendering/sketch.ts'
 import { projection, type Level, type Point, type View } from './world.ts'
 import { wizardTargetRadius } from './wizard.ts'
-import { nearEnemy, type Lesson } from './onboarding.ts'
+import { nearEnemy, westernVillageId, type Lesson } from './onboarding.ts'
 import { playDepartures } from './rendering/departures.ts'
 import type { UnitSheet } from './rendering/sheets.ts'
 import type { DepartureGroup } from './simulation/worker-client.ts'
@@ -374,7 +374,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let guidingWizard = false
   function showWizardTarget() {
     if (!world || !guidingWizard) return
-    const village = world.plan.sites.find(site => site.col === -1 && site.row === 0)!
+    const village = world.plan.sites.find(site => site.id === westernVillageId)!
     void world.wizardTarget(wizard.point, wizardOptions.start).then(target => {
       if (!guidingWizard || defeat) return
       wizard.guide(target)

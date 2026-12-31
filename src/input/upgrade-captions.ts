@@ -6,7 +6,7 @@ export function arrangeCaptions(tree: HTMLElement) {
   const tiles = Array.from(tree.querySelectorAll<HTMLElement>('.upgrade-tile'), tile => {
     const text = tile.querySelector<HTMLElement>('span')!
     return {
-      x: parseFloat(tile.style.left), y: parseFloat(tile.style.top),
+      x: Number(tile.dataset.x), y: Number(tile.dataset.y),
       r: parseFloat(tile.style.getPropertyValue('--diameter')) / 2,
       text, w: text.offsetWidth / 2 + 3, h: text.offsetHeight / 2 + 2,
     }

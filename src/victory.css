@@ -71,7 +71,7 @@
   to { filter: drop-shadow(0 0 5px #ffb738aa); }
 }
 #tree-scroll {
-  overflow: auto;
+  overflow: clip;
   max-height: var(--tree-height);
   overscroll-behavior: contain;
   border-block: 2px solid #705052;
@@ -86,17 +86,28 @@
     radial-gradient(ellipse at 50% 100%, #482c614d, transparent 38%), #201a2a;
 }
 #rewards {
-  position: relative;
+  position: absolute;
+  inset: 0;
   isolation: isolate;
-  overflow: hidden;
+  overflow: clip;
   --line: #cea3e2;
   --shade: #54346b;
+}
+.tree-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
   background:
-    radial-gradient(circle at center, #b37ae978, transparent 12%),
-    radial-gradient(ellipse 20% 27% at 39% 23%, #ef623b26, transparent),
-    radial-gradient(ellipse 20% 27% at 61% 23%, #508bc934, transparent),
-    radial-gradient(ellipse 23% 22% at 23% 39%, #db365532, transparent),
-    radial-gradient(ellipse 23% 22% at 77% 39%, #dfab3b27, transparent);
+    radial-gradient(circle calc(.085 * var(--size)) at var(--cx) var(--cy), #b37ae978, transparent),
+    radial-gradient(ellipse var(--spell-glow) at calc(var(--cx) - .11 * var(--size)) var(--spells-y), #ef623b26, transparent),
+    radial-gradient(ellipse var(--spell-glow) at calc(var(--cx) + .11 * var(--size)) var(--spells-y), #508bc934, transparent),
+    radial-gradient(ellipse var(--army-glow) at calc(var(--cx) - .27 * var(--size)) var(--armies-y), #db365532, transparent),
+    radial-gradient(ellipse var(--army-glow) at calc(var(--cx) + .27 * var(--size)) var(--armies-y), #dfab3b27, transparent);
+  --spell-glow: calc(.2 * var(--size)) calc(.27 * var(--size));
+  --army-glow: calc(.23 * var(--size)) calc(.22 * var(--size));
+  --spells-y: calc(var(--cy) - .27 * var(--size));
+  --armies-y: calc(var(--cy) - .11 * var(--size));
 }
 [data-sector=army] { --line: #edbeff; --shade: #613b87; }
 [data-sector=demons] { --line: #ff8291; --shade: #853644; }
@@ -111,6 +122,7 @@
   position: absolute;
   inset: 0;
   width: 100%;
+  height: 100%;
   fill: none;
   shape-rendering: geometricPrecision;
   pointer-events: none;
@@ -130,10 +142,16 @@
 .branches .learned { stroke: #70deb0; }
 .branches .available { stroke: #ffcd55; }
 .branches .selected, .branches .required { stroke: #fff3a5; stroke-width: 10; opacity: 1; }
-.player-seal, .upgrade-tile, .rim-label, .sector-center {
+.player-seal, .upgrade-tile, .rim-label {
   position: absolute;
+  left: 0;
+  top: 0;
   translate: -50% -50%;
 }
+/* Offscreen controls stay in the tab order without painting icons or effects. */
+#rewards .outside { transform: translate(-1000px, -1000px); }
+.outside .node > *, .outside .node::after, .outside > span, .outside > canvas { display: none; }
+#rewards .outside .node { animation: none; filter: none; box-shadow: none; }
 .rim-label {
   width: max-content;
   max-width: 8em;
@@ -152,8 +170,6 @@
 .rim-label.future { border: .055em dashed var(--line); }
 .rim-label:is(:hover, :focus-visible) { background: #48354c; border-color: var(--line); }
 .player-seal {
-  left: 50%;
-  top: 50%;
   width: 490px;
   aspect-ratio: 1;
   border-radius: 50%;

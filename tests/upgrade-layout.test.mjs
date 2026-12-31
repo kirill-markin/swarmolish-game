@@ -8,6 +8,23 @@ import { campaignPlans, routes, upgradeTrees } from '../src/upgrade-draft.ts'
 import { branches } from '../src/upgrade-trees/index.ts'
 import { upgradeMap, wheelRadius, wizardSkills, width, height, sectors, sectorBearing } from '../src/upgrade-layout.ts'
 import { futureBranch } from '../src/future-branches.ts'
+import { fitTree, moveTree, zoomTree } from '../src/input/upgrade-view.ts'
+
+test('a phone pinch follows its moving midpoint until the wheel reaches a boundary', () => {
+  const frame = { width: 370, height: 640, inset: 5 }
+  const fit = fitTree(frame)
+  assert.equal(fit.x, frame.inset)
+  assert.equal(fit.y + height * fit.scale / 2, frame.height / 2)
+  const from = { x: 120, y: 295 }, to = { x: 140, y: 320 }
+  const close = zoomTree(frame, fit, 4, from, to)
+  assert.equal(close.scale, fit.scale * 4)
+  assert.equal(close.x + (from.x - fit.x) * 4, to.x)
+  assert.equal(close.y + (from.y - fit.y) * 4, to.y)
+  const limit = zoomTree(frame, close, 100, to, to)
+  assert.equal(limit.scale, 2)
+  assert.deepEqual(moveTree(frame, { ...limit, x: -1e6, y: 1e6 }), { x: frame.width - frame.inset - 2 * width, y: 0, scale: 2 })
+  assert.deepEqual(zoomTree(frame, limit, .001, to, from), fit)
+})
 
 function side(a, b, point) {
   return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)

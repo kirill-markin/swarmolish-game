@@ -5,25 +5,19 @@
   --tool-inset: calc(var(--map-edge) + var(--tool-size) + 8px);
 }
 #tree-scroll {
-  display: flex;
+  position: relative;
   height: var(--tree-height);
   min-height: calc(3 * var(--tool-size) + 2 * var(--tool-gap) + 2 * var(--map-edge));
   padding-inline: var(--tool-inset);
-  scroll-padding-right: var(--tool-inset);
   box-sizing: border-box;
   touch-action: none;
-  overflow-anchor: none;
-  scrollbar-width: none;
   cursor: grab;
 }
 #tree-scroll, #tree-scroll * {
   -webkit-user-select: none;
   user-select: none;
 }
-#tree-scroll::-webkit-scrollbar { display: none; }
 #tree-scroll.dragging { cursor: grabbing; }
-.tree-plane { flex: none; margin: auto; overflow: clip; }
-.tree-plane #rewards { transform-origin: top left; }
 .tree-camera {
   position: absolute;
   right: var(--map-edge);

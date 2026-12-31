@@ -437,11 +437,20 @@ button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
   stroke: #392031d9;
   stroke-width: calc(8px * var(--pin));
   stroke-dasharray: calc(10px * var(--pin)) calc(14px * var(--pin));
+  stroke-dashoffset: calc(-14px * var(--pin));
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 #journey use { stroke: #ffdf79; stroke-width: calc(5px * var(--pin)); }
-#destination { fill: #ffdf79; stroke: #392031; stroke-linejoin: round; }
+#destination {
+  stroke: #392031;
+  stroke-width: 7;
+  stroke-dasharray: 14 11;
+  stroke-dashoffset: -5.5;
+  stroke-linecap: round;
+}
+#destination use { stroke: #ffca4c; stroke-width: 4; }
+#destination use:last-child { stroke: #fff2a6; stroke-width: 1.5; }
 #atlas #wizard {
   position: absolute;
   top: 0;
@@ -466,3 +475,14 @@ button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
   pointer-events: none;
 }
 .drawing #wizard span { display: none; }
+#wizard svg {
+  position: absolute;
+  left: 50%;
+  top: -36px;
+  margin-left: -28px;
+  width: 56px;
+  height: 64px;
+  pointer-events: none;
+  opacity: var(--spark);
+  background: radial-gradient(ellipse at 50% 43%, #ffe36f99, transparent 70%);
+}

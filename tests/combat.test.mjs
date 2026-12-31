@@ -1,6 +1,6 @@
 import { worldGrid } from '../src/generation/world-grid.ts'
 import { createWand } from '../src/input/wand.ts'
-import { wizardRadius } from '../src/wizard.ts'
+import { openingWizard, wizardRadius } from '../src/wizard.ts'
 import assert from 'node:assert/strict'
 import { on, once } from 'node:events'
 import { registerHooks } from 'node:module'
@@ -1883,6 +1883,8 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
     return result
   }
   const tick = () => frame({ type: 'tick' })
+  const width = 390, height = 844
+  send({ type: 'wizard', point: openingWizard(width, height, arena.version) })
   const start = await frame({ type: 'load', sessionId: 1, site: 0, level, paused: false })
   assert.equal(start.guards.length, 0)
   assert.equal(isVictory(start), false)
@@ -1926,7 +1928,7 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   assert.deepEqual([...stats.totals()], [['summoned:Imp', drawGoal + 1]])
   assert.equal(isVictory(erased), false)
   const plan = planWorld(42, 4)
-  const view = levelViewport(390, 844, arena)
+  const view = levelViewport(width, height, arena)
   send({ type: 'expand', field: approachGround(materializeWorld(atlasPlan(plan)), plan.capital, arena) })
   send({ type: 'raid', view })
   const attack = await tick()

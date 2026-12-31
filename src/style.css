@@ -452,12 +452,16 @@ body:has(#game:active) #cursor.tracking::before {
   font-size: max(12px, var(--slot) * .32);
   letter-spacing: 0;
 }
-#brush-slots [aria-pressed="true"] {
+#brush-slots:where(:not(.recalling)) [aria-pressed="true"],
+#brush-slots.recalling [data-tool="recallAll"] {
   z-index: 1;
   color: #ffeb9e;
   background: #684035;
   border-color: #fff1ae;
   box-shadow: inset 0 3px #a6653d, inset 0 -4px #402631, 0 0 0 2px #ffbd38, 0 0 0 4px #201d2b, 0 5px 0 4px #15172577;
+}
+#brush-slots.recalling [data-tool="recallAll"] svg {
+  filter: brightness(1.45) drop-shadow(0 0 4px #ffbd38);
 }
 #brush-slots button.drop { background: #805331; border-color: #ffda69; }
 @media (max-height: 380px) {

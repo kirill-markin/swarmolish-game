@@ -71,6 +71,11 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     start = undefined
     measure(origin)
   }
+  function restartHeldStroke() {
+    if (active === null || tool === undefined || !hovered || pending) return
+    if (paused() || !canvas.hasPointerCapture(active)) return stop()
+    begin(hovered)
+  }
   function setTool(next: Tool | undefined) {
     const previous = tool
     tool = next
@@ -86,9 +91,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
       (previous === undefined || previous === 'eraser' || tool === 'eraser')
     if (resume && previous !== undefined) send({ type: 'end' })
     send({ type: 'select', tool })
-    if (!resume || active === null || !hovered) return
-    if (paused() || !canvas.hasPointerCapture(active)) return stop()
-    begin(hovered)
+    if (resume) restartHeldStroke()
   }
   function commitTouch() {
     if (!pending) return
@@ -146,5 +149,5 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
       measure(hovered)
     }
   }
-  return { stop, setTool, refresh, moved, hoveredDefense: () => defense }
+  return { stop, restartHeldStroke, setTool, refresh, moved, hoveredDefense: () => defense }
 }

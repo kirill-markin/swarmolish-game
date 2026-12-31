@@ -1794,6 +1794,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const checkPass = check && !flying && (attack.shape === 'single'
         || (attack.shape === 'arrow' && gap > range && gap < range + 2 * radius + speed))
       const side = turn || (index % 2 ? 1 : -1)
+      let lastBlocker = -1, contactSquared = 0
       for (const [cos, sin] of coincidentRetreat ? coincidentRetreatTurns : turns) {
         let nx = Math.fround(x + dx * cos - dy * sin * side)
         let ny = Math.fround(y + dy * cos + dx * sin * side)
@@ -1811,6 +1812,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         }
         const above = flying && ((attacksInAir && !!goal) || !ground(nx, ny, radius) || (inFlight
           && ((!!landing && !(cos === 1 && speed === distance)) || !canLand(nx, ny, radius, i))))
+        if (lastBlocker >= 0 && (nx - units[lastBlocker]) ** 2 + (ny - units[lastBlocker + 1]) ** 2 < contactSquared) continue
         const blocker = grid.blocker(units, nx, ny, i, radius, above ? 'air' : undefined)
         if (blocker >= 0) {
           if (checkPass && cos === 1) {
@@ -1818,6 +1820,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
               ? tryPass(i, blocker, dx, dy, speed)
               : attack.shape === 'arrow' && joinRank(i, blocker, target, range, attack)
             if (passed) break
+          }
+          // A flier can switch occupancy layers between candidate steps.
+          if (!flying) {
+            lastBlocker = blocker
+            contactSquared = (radius + targetSpec(blocker).body.radius) ** 2
           }
           continue
         }

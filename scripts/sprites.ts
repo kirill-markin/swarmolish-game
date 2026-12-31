@@ -1,3 +1,7 @@
+import { emblemAtlas, recallAtlas } from './emblem-atlas.ts'
+import { settlementAtlas } from './settlement-atlas.ts'
+import { disasterAtlas } from './disaster-atlas.ts'
+import { magicStrip } from './magic-strip.ts'
 import { writeFile } from 'node:fs/promises'
 import { Canvas } from '@napi-rs/canvas'
 import sharp from 'sharp'
@@ -87,6 +91,10 @@ for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 export async function renderSprites(output: URL) {
   Object.assign(globalThis, { OffscreenCanvas: Canvas })
   const save = writeSheet.bind(null, output)
+  await save('emblems', await emblemAtlas())
+  await save('recall', await recallAtlas())
+  await save('settlements', await settlementAtlas())
+  await save('disasters', await disasterAtlas())
   await save('wizard-fall', await wizardFallAtlas())
   const poses = await wizardAtlas(1)
   await save('wizard', poses)
@@ -94,7 +102,7 @@ export async function renderSprites(output: URL) {
   await save('wizard-close', wizard.canvas)
   await writeFile(new URL('wizard-close.json', output), JSON.stringify(wizard.layout))
   await buildEffects(output, save)
-  const battle = await battleArt(1)
+  const battle = [await magicStrip(1), ...await battleArt(1)]
   for (const catalog of Object.values(unitCatalogs)) {
     const { race } = catalog
     const art = await artwork(catalog)

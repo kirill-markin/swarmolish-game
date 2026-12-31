@@ -92,7 +92,9 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
   // Scaled labels store their original tile dimensions and negate the source row.
   for (let i = end; i < frame.total; i += 8) {
     const x = upload[i], y = upload[i + 1]
-    if (x >= right || x + upload[i + 4] <= left || y >= bottom || y + upload[i + 5] <= top) continue
+    const x2 = x + upload[i + 4], y2 = y + upload[i + 5]
+    if (Math.min(x, x2) >= right || Math.max(x, x2) <= left ||
+        Math.min(y, y2) >= bottom || Math.max(y, y2) <= top) continue
     const tile = effects.tiles.get(-upload[i + 3] * unitPageWidth + upload[i + 2])
     if (!tile || label(tile, i)) continue
     visible(tile.page, time)

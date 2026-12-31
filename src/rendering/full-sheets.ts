@@ -6,8 +6,10 @@ import humansPortraits from '../generated/humans-portraits.webp.ts'
 import demonsPortraits from '../generated/demons-portraits.webp.ts'
 import wizard from '../generated/wizard.webp.ts'
 import fall from '../generated/wizard-fall.webp.ts'
+import disasters from '../generated/disasters.webp.ts'
 
 export const urls = {
+  disasters,
   wizard, 'wizard-fall': fall,
   humans, demons,
   'humans-units': humansUnits, 'demons-units': demonsUnits,

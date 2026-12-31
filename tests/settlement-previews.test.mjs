@@ -250,7 +250,7 @@ test('street furniture touches its dark ground strip and gate openings stay clea
   const close = new Canvas(256, 256).getContext('2d')
   for (const race of ['humans', 'demons']) {
     const sheet = await sheetImage(race)
-    const feet = race === 'humans' ? { stall: 3, fence: 3 } : { fence: 3, cart: 2, yard: 3 }
+    const feet = race === 'humans' ? { stall: 3, fence: 3 } : { fence: 2, cart: 1, yard: 3 }
     for (const kind of propKinds) {
       const prop = { x: 0, y: 0, kind }
       const { u, v } = propFrame(prop)

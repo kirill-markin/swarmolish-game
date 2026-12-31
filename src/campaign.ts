@@ -17,8 +17,7 @@ import { atDrawingScale, atlasWindow, battleResumeView, battleView, battleWindow
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
-import { marker, warmMarkers } from './rendering/atlas-settlements.ts'
-import type { Calm } from './warm-up.ts'
+import { marker, settlementSheet, warmMarkers } from './rendering/atlas-settlements.ts'
 import { pendingTerritoryBounds } from './rendering/territory.ts'
 import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
@@ -163,6 +162,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let painting: Promise<void> | undefined
   let last: Location = capital
   surface.style.setProperty('--player-color', color)
+  settlements.style.setProperty('--settlement-sheet', settlementSheet)
   function spot(site: Location, scale: keyof typeof markerZoom) {
     const taken = owned.has(site.id)
     const open = targets.has(site.id)
@@ -177,7 +177,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const info = ' · ' + races[site.race].name + ' · ' + biomeFor(site.biome).name + ' · ' + state
     const label = document.createElement('span')
     label.innerHTML = `<strong>…</strong><span>${site.name}</span>`
-    button.append(marker(site, taken ? color : undefined), label)
+    button.append(marker(site), label)
     button.ariaLabel = title + info
     function showRating(value: number) {
       button.dataset.difficulty = String(value)
@@ -486,7 +486,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       })
     },
     home, updateKingdom, strays, wizard, focusWizard, projectBattle, createBattlefield, inspectLayers,
-    warmMarkers: (calm: Calm) => warmMarkers(world!.plan.sites, owned, color, calm),
+    warmMarkers,
     battleWindow: (site: Location) => battleWindow(districtView(site, view, innerWidth, innerHeight)),
     rememberBuildings: previews.present, restoreBuildings: previews.restore,
     showBattles(id: number, neighbors: readonly { id: number }[]) {

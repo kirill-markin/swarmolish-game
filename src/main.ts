@@ -1357,13 +1357,14 @@ function capture(site: Location) {
 async function castLegendary(spell: import('./content/spells.ts').Spell, target: Point, radius: number) {
   pendingCatastrophe = true
   try {
-    const [world, atlas, { resolveCatastrophe }] = await Promise.all([
-      loadKingdom(), worldMap(), import('./world-catastrophe.ts'), pauseForArmy(), simulation.prepareDefenses(),
+    const [world, atlas, { resolveCatastrophe }, disasters] = await Promise.all([
+      loadKingdom(), worldMap(), import('./world-catastrophe.ts'), loadSheet('disasters'),
+      pauseForArmy(), simulation.prepareDefenses(),
     ])
     if (!wizardHp) return
     await autosave?.hold()
     const { sites, affected } = await resolveCatastrophe(spell, target, radius, {
-      world, atlas, field: field!, simulation, army, stats, scenery: scene.scenery, frame: () => current!,
+      world, atlas, field: field!, simulation, army, stats, disasters, frame: () => current!,
     })
     unsavedTerrain = !!storage
     scars = world.scars.slice()

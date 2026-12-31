@@ -13,11 +13,11 @@ export function propSupport(kind: Prop['kind'], race: Race, x: number, y: number
   switch (kind) {
     case 'stall':
       if (race === 'demons') return y >= 0
-      return y >= 1 && (x < -7.5 || x > 7 || y >= 6)
+      return y >= 1 && (x < -7.5 || x > 7 || y >= 5.25)
     case 'cart':
-      if (race === 'humans') return x > 0 && y >= 4
-      return x > 0 && (y >= 4 || x > 6 && y >= 2.5)
+      return x > 0 && y >= 4
     case 'fence':
+      if (race === 'demons') return Math.abs(x) >= 5 && y + x / 2 >= 0
       return Math.abs(x - Math.round(x / 7) * 7) <= 2.25 && y + x / 2 >= 0
     case 'yard':
       return race === 'demons' ? y >= 1.25 : y >= -1

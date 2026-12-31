@@ -15,19 +15,17 @@ import { directions } from '../src/rendering/troop.ts'
 type Picture = Awaited<ReturnType<typeof loadImage>>
 type Frame = { u: number, v: number, image: Picture, angle: number, dy: number, opacity: number }
 
-// Sample both densities directly from the transparent originals. Crop around the
-// shaft, so a change in flame height doesn't move the arrow between frames.
-async function source(name: string, scale: number, expectedWidth: number, expectedHeight: number) {
+// Transparent square cells keep the pivot fixed as a missile turns or a flame flickers.
+async function source(name: string, scale: number, columns: number, rows: number) {
   const sheet = sharp(fileURLToPath(new URL('../art/' + name + '.png', import.meta.url)))
   const { width, height, hasAlpha } = await sheet.metadata()
-  if (!hasAlpha || width !== expectedWidth || height !== expectedHeight) {
-    throw new RangeError(`Expected transparent ${expectedWidth}×${expectedHeight} sheet for ${name}`)
+  const side = width / columns
+  if (!hasAlpha || !Number.isInteger(side) || height !== side * rows) {
+    throw new RangeError('Expected transparent ' + columns + ' × ' + rows + ' cells for ' + name)
   }
-  return async (left: number, top: number, w: number, h: number, target: number) => {
-    const sprite = sheet.clone().extract({ left, top, width: w, height: h })
-    // Keep a one-pixel shaft visible against the ground at battle scale.
-    if (scale === 1 && w > 3 * h) sprite.resize({ width: target, height: 5, fit: 'fill', kernel: 'nearest' })
-    else sprite.resize(target * scale)
+  return async (frame: number, target: number) => {
+    const left = frame % columns * side, top = Math.floor(frame / columns) * side
+    const sprite = sheet.clone().extract({ left, top, width: side, height: side }).resize(target * scale)
     if (scale === 1) sprite.linear([1.2, 1.2, 1.2, 4], [-14, -14, -14, -225])
     return loadImage(await sprite.png(scale === 1 ? { palette: true, colours: 16, dither: 0 } : {}).toBuffer())
   }
@@ -50,30 +48,18 @@ function strip(size: number, frames: Frame[]) {
 }
 
 export async function battleArt(scale: number) {
-  const shots = await source('projectiles', scale, 1254, 1254)
-  const effects = await source('battle-effects', scale, 1254, 1254)
-  const symbols = await source('support', scale, 1536, 512)
-  const icons = await Promise.all([
-    symbols(74, 23, 422, 469, 15),
-    symbols(586, 96, 364, 357, 16),
-    symbols(1070, 73, 403, 392, 17),
+  const shots = await source('projectiles', scale, 3, 3)
+  const effects = await source('battle-effects', scale, 5, 3)
+  const symbols = await source('support', scale, 3, 1)
+  const icons = await Promise.all([symbols(0, 17), symbols(1, 16), symbols(2, 17)])
+
+  const [arrow, bolt, spine, rock, shell] = await Promise.all([
+    shots(0, 15), shots(1, 14), shots(2, 14), shots(3, 16), shots(4, 16),
   ])
-  const arrow = await shots(45, 98, 544, 160, 15)
-  const bolt = await shots(681, 98, 544, 160, 14)
-  const spine = await shots(397, 100, 191, 157, 12)
-  const shell = await shots(170, 942, 286, 286, 16)
-  const rock = await loadImage(await sharp(fileURLToPath(new URL('../art/projectiles.png', import.meta.url)))
-    .extract({ left: 170, top: 942, width: 286, height: 286 }).resize(16 * scale).grayscale().png().toBuffer())
-  const burning = await Promise.all(Array.from({ length: fireArrow.frames }, (_, i) =>
-    shots(23 + i % 2 * 627, 338 + Math.floor(i / 2) * 303, 580, 292, 22)))
-  const shield = await effects(32, 5, 252, 294, 14)
-  const ward = await effects(346, 5, 252, 294, 14)
-  const flames = await Promise.all(Array.from({ length: embers.frames }, (_, i) => effects(i * 313, 311, 313, 300, 22)))
-  const bursts = await Promise.all([
-    effects(639, 8, 288, 288, 10),
-    ...[25, 34, 43, 52, 52, 50, 47, 43].map((size, i) =>
-      effects(i % 4 * 313, 625 + Math.floor(i / 4) * 313, 313, 313, size)),
-  ])
+  const burning = await Promise.all(Array.from({ length: fireArrow.frames }, (_, i) => shots(5 + i, 22)))
+  const [shield, ward] = await Promise.all([effects(0, 16), effects(1, 14)])
+  const flames = await Promise.all(Array.from({ length: embers.frames }, (_, i) => effects(2 + i, 22)))
+  const bursts = await Promise.all([10, 25, 34, 43, 52, 52, 50, 47, 43].map((size, i) => effects(6 + i, size)))
   if (bursts.length !== blast.frames) throw new RangeError('Blast artwork must cover every animation frame')
 
   const explosion = strip(blast.size, bursts.map((image, i) => ({

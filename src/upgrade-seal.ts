@@ -1,5 +1,6 @@
 import { unitCatalogs } from './content/units.ts'
 import type { Race } from './content/races.ts'
+import { futureSymbols } from './emblems.ts'
 import { futureBranch } from './future-branches.ts'
 import wizard from './generated/wizard-close.webp.ts'
 import { closeScale, starterFrames } from './rendering/unit-sheet.ts'
@@ -19,7 +20,7 @@ function preview(id: string, bearing: number) {
          <rect x="${-r - 2}" y="${-r - 2}" width="${2 * r + 4}" height="${2 * r + 4}" rx="3" fill="none" stroke-dasharray="3 2"/>`
       : `<circle r="${r}"/>`
     return `<g transform="translate(${at}) rotate(${-bearing})">${shape}
-      <use href="#future-mark" transform="scale(${r / 8})"/></g>`
+      <use href="#future-${square ? id : 'mark'}" x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}"/></g>`
   }).join('')
   return `<radialGradient id="gem-${id}" cy="75%" r="80%">
       <stop stop-color="var(--shade)"/><stop offset="1" stop-color="#231c30"/>
@@ -62,10 +63,7 @@ export function seal(race: Race, starter: ImageBitmap) {
   hub.className = 'constellation'
   hub.ariaHidden = 'true'
   hub.innerHTML = `<svg viewBox="0 0 ${width} ${height}">
-    <defs>
-      <path id="future-mark" transform="translate(-4 -5)" stroke="none" fill="currentColor"
-        d="M1 0H7V1H8V4H7V5H6V6H5V7H3V5H4V4H5V3H6V2H2V3H0V1H1ZM3 8H5V10H3Z"/>
-    </defs>
+    <defs>${futureSymbols()}</defs>
     <g transform="translate(${width / 2} ${height / 2}) scale(${wheelRadius / 900})">
       ${sectors.map(([id], index) => rim(id, index)).join('')}
       <circle r="185" stroke-dasharray="2 7"/>

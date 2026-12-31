@@ -15,7 +15,6 @@ import { normalizeOutline } from './building-outline.ts'
 import { buildingShadow } from './structure-shadows.ts'
 import { damageEffects } from './damage-effects.ts'
 import { defenseArt } from './defense-art.ts'
-import { projectProp } from './site-projection.ts'
 import type { artwork } from './art.ts'
 
 type Originals = Awaited<ReturnType<typeof artwork>>
@@ -91,7 +90,7 @@ export function* architecture(race: Race, { sites, siteRows, civilian, props, wa
   }
   for (const [i, kind] of propKinds.entries()) {
     const { u, v } = propFrame({ x: 0, y: 0, kind })
-    const canvas = projectProp(crop(props, i * propWidth, 0, propWidth, propHeight), race, kind)
+    const canvas = crop(props, i * propWidth, 0, propWidth, propHeight)
     yield { name: kind, frames: [{ u, v, canvas }] }
   }
   if (race === 'humans') {

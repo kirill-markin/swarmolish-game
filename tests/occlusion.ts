@@ -240,9 +240,9 @@ shadow('arrow', { ...empty, ...shots }, -145, 100, 4)
 shadow('shell', { ...empty, ...shots }, 166, 100, 13)
 
 const flaming = { ...shots.arrows[0], flaming: true }
-const plainTip = pixel({ ...empty, ...shots }, -150, 100, 22)
-const litTip = pixel({ ...empty, arrows: [flaming] }, -150, 100, 22)
-if (plainTip[3] || litTip[0] < 235 || litTip[1] < 100 || litTip[3] !== 255) failures.push('Missing flame around arrowhead')
+const plainShaft = pixel({ ...empty, ...shots }, -154, 100, 22)
+const litShaft = pixel({ ...empty, arrows: [flaming] }, -154, 100, 22)
+if (plainShaft[3] || litShaft[0] < 235 || litShaft[1] < 100 || litShaft[3] !== 255) failures.push('Missing flame along arrow shaft')
 const blast = { ...empty, deaths: new Float64Array([-150, 100, 0, 0, 1]) }
 if (!pixel({ ...blast, tick: 4 }, -137, 100, 6)[3]) failures.push('Missing blast outside the fallen soldier')
 if (pixel({ ...blast, tick: deathTicks }, -137, 100, 6)[3]) failures.push('Blast did not fade')

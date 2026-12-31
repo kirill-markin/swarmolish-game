@@ -9,7 +9,7 @@ import type { District } from './civilians.ts'
 import { createGrid } from './grid.ts'
 import { raidEntrance } from './raid.ts'
 import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, saveCycles, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
-import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, turns, withinPost, type ActionRange, type ActionRoute, type Landing, type PostBounds, type navigation } from './navigation.ts'
+import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, turns, type ActionRange, type ActionRoute, type Landing, type Post, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
 import { battleSupportingTower } from './defense-support.ts'
@@ -18,6 +18,30 @@ import { canAttack } from '../content/battle-rules.ts'
 import { allyNotice, combatRole, front, quickWindup, role, screens } from './tactics.ts'
 
 export { reserveTicks } from '../content/battle-rules.ts'
+
+type PostBounds = Post & Readonly<{ home: Point, leash: number, right: number, top: number, bottom: number }>
+
+function withinPost(post: PostBounds, from: Point, x: number, y: number): boolean {
+  const { home, leash, right, top, bottom } = post
+  if (Math.abs(x) > right || y < top || y > bottom) return false
+  const stray = (x - home.x) ** 2 + (y - home.y) ** 2
+  return stray <= leash ** 2 || stray < (from.x - home.x) ** 2 + (from.y - home.y) ** 2
+}
+
+function postKey(this: PostBounds) {
+  return `/${this.home.x}/${this.home.y}/${this.leash}/${this.right}/${this.top}/${this.bottom}`
+}
+
+function contains(this: PostBounds, point: Point) {
+  return withinPost(this, this.home, point.x, point.y)
+}
+
+function allows(this: PostBounds, from: Point, to: Point) {
+  if (!withinPost(this, from, to.x, to.y)) return false
+  const { home, leash } = this
+  return (to.x - home.x) ** 2 + (to.y - home.y) ** 2 <= leash ** 2
+    || (to.x - home.x) * (to.x - from.x) + (to.y - home.y) * (to.y - from.y) <= 0
+}
 
 const recruitsPerSite = 6
 const responseRadius = 480
@@ -584,7 +608,7 @@ export function advanceGuards(
     const right = level.width / 2 - edge
     const top = Math.max(edge, (appearance.height + 16 - keepOverhang) / projection) - level.height / 2
     const bottom = level.height / 2 - edge
-    const post = { home, leash: behavior.leash, right, top, bottom }
+    const post = { home, leash: behavior.leash, right, top, bottom, key: postKey, contains, allows }
     const recruit = home.reserveFor !== undefined
     // Reserve a return destination before combat can draw a new recruit away from its door.
     if (recruit && tick === g.spawnedAt + 1) state.recruitPosts[k] = recruitPost(k, post, home.reserveFor)

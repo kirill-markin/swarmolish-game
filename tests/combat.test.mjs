@@ -696,6 +696,19 @@ test('troops speed up exactly within the rounded edges of roads and footpaths', 
   }
 })
 
+test('a shared detour reaches farther troops but only bodies that fit through the gap', () => {
+  const cells = Array(19 * 11).fill(ground.grass)
+  for (let row = 0; row < 11; row++) if (row !== 3) cells[row * 19 + 9] = ground.mountain
+  const level = { width: 228, height: 132, terrain: { cells, trail: [] } }
+  const nav = navigation(level, assert.fail, assert.fail)
+  const detour = (x, size) => nav.reachableApproach(x, 0, { x: 48, y: 0 }, size)
+  assert.ok(detour(-24, 4).y < 0)
+  const far = detour(-96, 4)
+  assert.ok(far.x > -96 && far.y < 0)
+  assert.equal(detour(-96, 7), undefined)
+  assert.deepEqual(detour(-96, 6), far)
+})
+
 test('a cached detour through the keep gate disappears when it closes and returns when it reopens', () => {
   const town = { ...walledTown(), cityWall: undefined }
   const level = resolveBattleInput(town, unitCatalogs.demons, [unit.worker])

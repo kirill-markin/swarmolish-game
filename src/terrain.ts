@@ -111,19 +111,27 @@ export function roadDistances(trail: readonly Point[], width: number, height: nu
   }
 }
 
-// Reverse flood. A diagonal must have room for both shoulders of the moving unit.
 export function routes(
   cols: number, cells: readonly Ground[], destinations: number | readonly number[], moves?: (from: number, to: number) => boolean,
 ): Int32Array {
-  const next = new Int32Array(cells.length).fill(-1)
-  const queue = new Int32Array(cells.length)
-  let end = 0
-  for (const destination of typeof destinations === 'number' ? [destinations] : destinations) {
-    next[destination] = destination
-    queue[end++] = destination
-  }
+  return expandRoutes(cols, cells, destinations, moves, new Int32Array(cells.length)).next
+}
+
+// Keep the outstanding queue in order so later requests make the same choices as a full flood.
+export function expandRoutes(
+  cols: number, cells: readonly Ground[], seeds: number | readonly number[] | Int32Array,
+  moves: ((from: number, to: number) => boolean) | undefined, queue: Int32Array,
+  source?: number, previous?: Int32Array,
+) {
+  const next = previous ?? new Int32Array(cells.length).fill(-1)
+  const pending = typeof seeds === 'number' ? [seeds] : seeds
+  queue.set(pending)
+  let end = pending.length
+  if (!previous) for (const i of pending) next[i] = i
   const steps = [1, -1, cols, -cols, cols + 1, cols - 1, 1 - cols, -1 - cols]
-  for (let head = 0; head < end; head++) {
+  let head = 0
+  for (; head < end; head++) {
+    if (source !== undefined && next[source] >= 0) break
     const i = queue[head]
     const layers = elevationsByGround[cells[i]]
     const col = i % cols
@@ -142,7 +150,7 @@ export function routes(
       queue[end++] = j
     }
   }
-  return next
+  return { next, frontier: head < end ? queue.slice(head, end) : undefined }
 }
 
 export function distanceToSegmentSquared(p: Point, a: Point, b: Point): number {

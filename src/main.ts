@@ -218,7 +218,12 @@ const worldMap = lazy('world map', async () => {
   if (level && !owned.has(site.id)) void world.approach(site, level).catch(warnInAdvance)
   return atlas
 })
-const upgradesScreen = lazy('upgrades', () => import('./victory.ts'))
+const upgradesScreen = lazy('upgrades', async () => {
+  const [{ showTree }, demons, humans] = await Promise.all([
+    import('./victory.ts'), loadPortraits('demons'), loadPortraits('humans'),
+  ])
+  return { showTree, portraits: { demons, humans } }
+})
 const handbookScreen = lazy('field handbook', () => import('./handbook.ts'))
 const laterBattleUi = lazy('battle controls and guidance', () => import('./later-battle-ui.ts'))
 const recruitJobs = lazy('recruit descriptions', () => import('./content/unit-jobs.ts'))
@@ -1093,12 +1098,13 @@ function equipArmy(faction: Race) {
 
 async function train() {
   if (training.open || !level) return
-  const [{ showTree }, portraits] = await Promise.all([upgradesScreen(), loadPortraits(race)])
+  const faction = race
+  const [{ showTree, portraits }, starter] = await Promise.all([upgradesScreen(), loadSheet(`${faction}-start`)])
   try {
     await pauseForArmy()
-    if (portraits.race !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
+    if (faction !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
     training.classList.toggle('teaching', upgrades.hasAttribute('data-guide'))
-    showTree(race, rewards, upgradePoints, openingMilestone, portraits, (purchased, balance, milestone) => {
+    showTree(race, rewards, upgradePoints, openingMilestone, portraits, starter, (purchased, balance, milestone) => {
       rewards = purchased
       openingMilestone = owned.size >= siegeUnlockCaptures ? openingMilestones.expeditionAvailable : milestone
       upgradePoints = balance

@@ -35,6 +35,8 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement) {
     plane.style.width = offsetWidth * scale + 'px'
     plane.style.height = offsetHeight * scale + 'px'
     tree.style.transform = `scale(${scale})`
+    tree.classList.toggle('overview', scale < .56)
+    tree.classList.toggle('distant', scale < .29)
     out.disabled = scale === fit
     closer.disabled = scale === 2
   }
@@ -42,7 +44,9 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement) {
   function open(target: HTMLElement) {
     const inset = parseFloat(getComputedStyle(viewport).paddingRight)
     fit = Math.min((viewport.clientWidth - 2 * inset) / tree.offsetWidth, viewport.clientHeight / tree.offsetHeight)
-    setScale(viewport.clientWidth < 900 ? Math.max(fit, .8) : fit)
+    const hub = Math.min(.62, (viewport.clientWidth - 36) / 1460)
+    const compact = target.hasAttribute('data-guide') ? .8 : hub
+    setScale(viewport.clientWidth < 900 ? compact : fit)
     const from = center(target)
     const to = center(viewport)
     viewport.scrollBy(from.x - to.x, from.y - to.y)

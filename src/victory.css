@@ -1,9 +1,4 @@
 #training {
-  --cape: #a22d36;
-  --lit: #fc6541;
-  --eye: #ff7b32;
-  --aura: #a23927;
-  --tint: #542635;
   --tree-height: calc(100dvh - 194px);
   width: min(1680px, 100vw - 32px);
   max-width: none;
@@ -18,13 +13,6 @@
   text-align: center;
   font-size: 24px;
   line-height: 1;
-}
-#training[data-race=humans] {
-  --cape: #315599;
-  --lit: #5da8e9;
-  --eye: #4df4ff;
-  --aura: #245c9e;
-  --tint: #283756;
 }
 #training > .save-status { position: static; clip-path: none; margin: 0 10px 8px; font-size: 18px; }
 #training > .save-status:empty { display: none; }
@@ -94,16 +82,33 @@
   isolation: isolate;
   overflow: hidden;
   background:
-    radial-gradient(circle at 50% 50%, var(--aura), transparent 19%),
-    radial-gradient(ellipse closest-side, var(--tint), transparent);
+    radial-gradient(circle at center, #b37ae989, transparent 14%),
+    radial-gradient(ellipse 22% 26% at 23% 41%, #a03b2b70, transparent),
+    radial-gradient(ellipse 22% 26% at 77% 41%, #275b9d80, transparent),
+    radial-gradient(circle closest-side, #54356750, transparent);
 }
-.branches { position: absolute; inset: 0; width: 100%; fill: none; shape-rendering: geometricPrecision; }
-.branches g { stroke: #f5bb6e40; stroke-width: 1.5; }
-.branches g path { fill: #99583f; stroke: #deab67; }
-.branches > path { stroke: #a47d61; stroke-width: 3; }
+.constellation svg, .branches {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  fill: none;
+  shape-rendering: geometricPrecision;
+  pointer-events: none;
+}
+.constellation svg { stroke: #f5bb6e38; stroke-width: 2; }
+.constellation .jewel { fill: #a57650; stroke: #fed190; }
+.constellation .dormant { stroke: #c6aad688; stroke-width: 6; stroke-dasharray: 8 12; }
+.constellation .stardust { stroke: #bca4d466; stroke-width: 5; fill: #30243f; }
+.constellation .stardust path:first-child { fill: none; stroke-dasharray: 8 20; }
+.constellation .unknown { fill: #251f32; stroke: #96809f; stroke-width: 4; }
+.constellation text { font-size: 128px; fill: #baa3c4; stroke: none; }
+.constellation .halo { stroke: #e9af76; stroke-width: 4; }
+[data-sector=demons] { --line: #c38469; --accent: #ff916b; --shade: #73323b; }
+[data-sector=humans] { --line: #7999c7; --accent: #83ceff; --shade: #26487b; }
+.branches > path { stroke: var(--line); stroke-width: 4; }
 .branches .preview { stroke: #b99893; stroke-width: 2; stroke-dasharray: 4 5; }
-.branches .learned { stroke: #70deb0; stroke-width: 4; }
-.branches .available { stroke: #ffcd55; stroke-width: 4; }
+.branches .learned { stroke: #70deb0; stroke-width: 6; }
+.branches .available { stroke: #ffcd55; stroke-width: 5; }
 .branches .selected { stroke: #fff3a5; stroke-width: 7; filter: drop-shadow(0 0 5px #ffad21); }
 .player-seal, .upgrade-tile {
   position: absolute;
@@ -112,35 +117,58 @@
 .player-seal {
   left: 50%;
   top: 50%;
-  width: 224px;
+  width: 564px;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 75%, var(--lit), var(--aura) 36%, #1c1425 72%);
-  box-shadow: inset 0 0 0 4px #f5b84f, 0 0 0 5px #321a29, 0 0 0 9px #f5b84f,
-    0 0 0 13px #78432c, 0 0 0 15px #f8c46c, 0 0 45px var(--lit);
+  background: radial-gradient(ellipse 40% 8% at 50% 88%, #211430, transparent),
+    radial-gradient(circle at 50% 66%, #bd8ad2, #58356f 49%, #241830 74%);
+  box-shadow: inset 0 0 0 5px #ffc769, 0 0 70px #eda85b99;
+  pointer-events: none;
+  z-index: 1;
 }
-.player-seal svg { width: 90%; margin-top: 2%; filter: drop-shadow(0 4px #2b1624); }
-.player-seal span {
+.player-seal canvas {
   position: absolute;
+  width: 768px;
   left: 50%;
-  bottom: -6%;
-  translate: -50%;
-  min-width: 55%;
-  padding: 2px 14px;
-  border: 3px solid #ffcb67;
-  background: #432637;
-  color: #ffdc7a;
-  box-shadow: 0 0 0 4px #251322;
-  font-size: 36px;
-  text-transform: uppercase;
-  letter-spacing: 2px;
+  top: 50%;
+  translate: -50% -50%;
+  filter: drop-shadow(0 6px 3px #24173277);
 }
+.starter strong {
+  position: absolute;
+  top: calc(50% + 154px);
+  left: 50%;
+  translate: -50%;
+  font-size: 72px;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-shadow: 0 5px #180f24, 0 0 26px var(--shade);
+  letter-spacing: 3px;
+  font-weight: normal;
+  pointer-events: none;
+}
+.overview .minor { display: none; }
+.overview .upgrade-tile.starter { width: 200px; }
+.overview .unit:not(.starter) { width: 164px; }
+.overview .upgrade-tile:is(.training, .ability) { width: 80px; }
+.overview .node > span { font-size: 35px; }
+.overview .spell .node > span { font-size: 32px; }
+.overview .upgrade-tile .info-button { width: 52px; height: 52px; font-size: 40px; }
+.distant .upgrade-tile:not(.starter) .node:not(:hover, :focus-visible) > span { display: none; }
+.distant .branches > path { stroke-width: 7; }
+.distant .node { border-width: 6px; }
+.distant .upgrade-tile.starter { width: 232px; }
+.distant .starter .node > span { font-size: 54px; }
+.distant .starter strong { top: calc(50% + 178px); font-size: 92px; }
+.distant .unit:not(.starter) { width: 186px; }
+.distant .upgrade-tile:is(.training, .ability) { width: 104px; }
+.distant .upgrade-tile.spell { width: 108px; }
 .upgrade-tile {
   width: 56px;
   aspect-ratio: 1;
   border-radius: 50%;
 }
-.upgrade-tile.unit { width: 110px; }
+.upgrade-tile.unit { width: 132px; border-radius: 8px; }
 .upgrade-tile.spell { width: 84px; }
 .upgrade-tile.minor { width: 38px; }
 .upgrade-tile:is(:hover, :has(:focus-visible)) { z-index: 1; }
@@ -164,9 +192,9 @@
 .upgrade-tile.unit .info-button { right: -12px; top: -12px; }
 .upgrade-tile:is(:hover, :has(:focus-visible)) .info-button { opacity: 1; pointer-events: auto; }
 .node {
-  --edge: #aa856d;
+  --edge: var(--line);
   --halo: transparent;
-  --core: #5a404b;
+  --core: var(--shade);
   --ink: #e7cdc0;
   position: relative;
   display: grid;
@@ -182,6 +210,7 @@
   color: var(--ink);
   text-shadow: inherit;
 }
+.node.foreign { cursor: help; border-style: dashed; }
 .unit .node { outline: 2px solid var(--edge); outline-offset: 4px; }
 .ultimate .node.locked { --edge: #dc9853; --core: #743849; --ink: #ffce91; }
 .ultimate .node::before {
@@ -196,7 +225,7 @@
 .node.learned { --edge: #69efc4; --core: #205953; --ink: #99ffdb; --halo: #69f1bf55; }
 .node.available { --edge: #ffca53; --core: #8d5337; --ink: #ffe28c; --halo: #ffad34a1; }
 .node > canvas, .node > svg { width: 61%; filter: drop-shadow(0 3px #181525); }
-.node > canvas { width: 87%; }
+.node > canvas { width: 96%; }
 .node > span {
   position: absolute;
   top: 94%;

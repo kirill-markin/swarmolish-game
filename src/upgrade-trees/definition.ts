@@ -23,13 +23,11 @@ type PreviewSpell = {
   angles: Four
 }
 export type UpgradeTree = {
-  width: number
-  height: number
   sites: readonly Site[]
   previews: readonly PreviewSpell[]
 }
 
-// Parents are alternatives, listed before their children. Perk angles run clockwise from east.
+// Parents are alternatives, listed before their children. Coordinates and clockwise perk angles face right from the wizard before mirroring.
 export const recruit = (id: PostRole, at: Point, from: Id[], angles: Four, mastery?: Pair): Site =>
   ({ id, at, from, angles, mastery, reward: { kind: 'unit', troop: unit[id] } })
 export const skill = (id: Ability, at: Point, from: Id[], angles: Pair): Site =>

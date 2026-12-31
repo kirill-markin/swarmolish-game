@@ -154,7 +154,7 @@
 .overview .node > span { font-size: 35px; }
 .overview .spell .node > span { font-size: 32px; }
 .overview .upgrade-tile .info-button { width: 52px; height: 52px; font-size: 40px; }
-.distant .upgrade-tile:not(.starter) .node:not(:hover, :focus-visible) > span { display: none; }
+.distant .upgrade-tile:not(.starter, .hovered, :focus-within) .node > span { display: none; }
 .distant .branches > path { stroke-width: 7; }
 .distant .node { border-width: 6px; }
 .distant .upgrade-tile.starter { width: 232px; }
@@ -171,9 +171,9 @@
 .upgrade-tile.unit { width: 132px; border-radius: 8px; }
 .upgrade-tile.spell { width: 84px; }
 .upgrade-tile.minor { width: 38px; }
-.upgrade-tile:is(:hover, :has(:focus-visible)) { z-index: 1; }
+.upgrade-tile:is(.hovered, :focus-within) { z-index: 1; }
 /* Bridge the corner outside the circular and diamond hit areas on the way to Inspect. */
-.upgrade-tile:hover:has(.info-button)::before {
+.upgrade-tile.hovered:has(.info-button)::before {
   content: '';
   position: absolute;
   inset: -18px -18px 50% 50%;
@@ -190,7 +190,7 @@
   pointer-events: none;
 }
 .upgrade-tile.unit .info-button { right: -12px; top: -12px; }
-.upgrade-tile:is(:hover, :has(:focus-visible)) .info-button { opacity: 1; pointer-events: auto; }
+.upgrade-tile:is(.hovered, :focus-within) .info-button { opacity: 1; pointer-events: auto; }
 .node {
   --edge: var(--line);
   --halo: transparent;
@@ -307,8 +307,8 @@
 :is(.unit, .spell) .node.selected > i { width: 42px; height: 42px; }
 .spell .node.selected > i { top: calc(50% - 21px); left: -38px; }
 .node.required { outline: 4px dashed #ffd284; outline-offset: 7px; }
-.node:is(:hover, :focus-visible) { outline: 4px solid #fff1ce; outline-offset: 5px; color: #fff1ce; }
-.node:is(:hover, :focus-visible) > :is(canvas, svg) { scale: 1.1; }
+.hovered > .node, .node:focus-visible { outline: 4px solid #fff1ce; outline-offset: 5px; color: #fff1ce; }
+.hovered > .node > :is(canvas, svg), .node:focus-visible > :is(canvas, svg) { scale: 1.1; }
 .training-footer { padding: 12px 20px 16px; }
 #reward-prompt { color: #ffe294; max-width: 24%; font-size: 21px; }
 #reward-prompt:empty { display: none; }

@@ -257,7 +257,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
   background: #8c423e;
 }
 .location span span { padding: 0 4px; }
-.remote:not(:hover) span span, .overview .captured:not(:hover) span span { display: none; }
+.remote:not(.hovered) span span, .overview .captured:not(.hovered) span span { display: none; }
 .captured strong { background: #4a3544; color: var(--player-color); }
 .captured > span { color: var(--player-color); }
 #settlements .reachable { z-index: 1; }
@@ -283,9 +283,9 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 @keyframes rally { to { translate: 0 3px; } }
 #settlements .location[data-scale=citadel] { z-index: 2; }
 #settlements .location[data-scale=metropolis] { z-index: 3; }
-#settlements .location:hover { z-index: 4; }
-.location:hover canvas { filter: drop-shadow(0 0 2px white); }
-.location:hover > span { outline: 1px solid white; }
+#settlements .location.hovered { z-index: 4; }
+.location.hovered canvas { filter: drop-shadow(0 0 2px white); }
+.location.hovered > span { outline: 1px solid white; }
 .overview .location > span { font-size: 14px; }
 .overview .location strong { min-width: 15px; }
 .regional #settlements .location { will-change: transform; }

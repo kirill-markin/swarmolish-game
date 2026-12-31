@@ -8,6 +8,7 @@ import { createStroke } from './stroke.ts'
 type Horde = ReturnType<typeof createBattleHorde>
 type Encounter = { id: number, battle: Horde }
 type District = Point & Encounter
+type TransferSearch = { source: District, bounds: ReturnType<Horde['targetBounds']>[] }
 type Entry = Region['add'][number]
 
 export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry, origin: Point) => Horde, summons: Summons, clearedSite?: number) {
@@ -25,11 +26,18 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
   let departed = new Map<number, BuildingCondition>()
   let expanded = false
 
-  function closest(x: number, y: number, gap: number, source?: District) {
+  function closest(x: number, y: number, gap: number, transfer?: TransferSearch) {
     let best: District | undefined
-    for (const other of active) {
-      if (other === source || other.battle.cleared) continue
+    for (let i = 0; i < active.length; i++) {
+      const other = active[i]
+      if (other === transfer?.source || other.battle.cleared) continue
       const dx = x - other.x, dy = y - other.y
+      if (transfer) {
+        const b = transfer.bounds[i]
+        // A negative gap can still win inside a target's footprint.
+        const reach = Math.max(0, gap) + 1e-6
+        if (dx < b.left - reach || dx > b.right + reach || dy < b.top - reach || dy > b.bottom + reach) continue
+      }
       const distance = other.battle.targetGap(dx, dy)
       if (distance < gap) {
         best = other
@@ -195,15 +203,17 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     // Check doors after movement everywhere, then let residents yield to new recruits.
     for (const { battle } of active) battle.deploy()
     for (const { battle } of active) battle.advanceCivilians()
-    if (active.length < 2 || active.every(d => d.battle.cleared)) return
+    if (active.length < 2 || active.every(d => d.battle.cleared) || !active.some(d => d.battle.count)) return
     const idle = idleTargets()
+    const bounds = active.map(d => d.battle.targetBounds())
     for (const source of active) {
       if (!source.battle.count) continue
       if (source.battle.cleared && !refresh && !won.has(source.id) && summons.tick % 8) continue
+      const transfer = { source, bounds }
       source.battle.regroup((x, y, gap) => {
         const wx = source.x + x, wy = source.y + y
         // Keep a moving column committed when two targets are almost equidistant.
-        const next = gap === Infinity ? idle(wx, wy) : closest(wx, wy, gap - 24, source)
+        const next = gap === Infinity ? idle(wx, wy) : closest(wx, wy, gap - 24, transfer)
         if (!next) return
         return soldier => {
           if (!next.battle.arrive(wx - next.x, wy - next.y, soldier)) return false

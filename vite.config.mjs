@@ -1,6 +1,8 @@
 import { posix } from 'node:path'
 import { defineConfig } from 'vite'
 
+const simulationEntry = '/src/simulation/worker.ts'
+
 function isolateWorkerEntry() {
   return {
     name: 'isolate-worker-entry',
@@ -51,9 +53,17 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+    rolldownOptions: {
+      output: {
+        // Compress the simulation together behind a single-import worker entry.
+        codeSplitting: {
+          groups: [{ name: 'simulation', test: id => id.endsWith(simulationEntry) }],
+        },
+      },
+    },
     plugins: () => [
       isolateWorkerEntry(),
-      retryChunkUrl('/src/simulation/worker.ts', 'defenses', '__SWARMOLISH_DEFENSE_CHUNK__'),
+      retryChunkUrl(simulationEntry, 'defenses', '__SWARMOLISH_DEFENSE_CHUNK__'),
     ],
   },
 })

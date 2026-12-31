@@ -1,11 +1,7 @@
 import { ground } from '../content/ground.ts'
-import { bothElevations, cellAt, center, distanceToSegmentSquared, elevations, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, moatObstruction, obstruction } from '../terrain.ts'
+import { bothElevations, cellAt, center, distanceToSegmentSquared, elevations, elevationsByGround, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, moatObstruction, obstruction } from '../terrain.ts'
 import { radius } from '../world-core.ts'
 import type { Level, Point } from '../world.ts'
-
-const groundIds = Object.values(ground)
-const elevationsByGround = new Uint8Array(Math.max(...groundIds) + 1)
-for (const id of groundIds) elevationsByGround[id] = elevations(id)
 
 export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
 
@@ -329,6 +325,8 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
   return { reachableApproach, routeGrid, nearbyCells, followRoute, clear, invalidate }
 }
 
+const blockSize = 8
+
 export function navigation(
   level: Level, ground: (x: number, y: number, size: number) => boolean, visible: (goal: Point, x: number, y: number) => boolean,
 ) {
@@ -337,6 +335,17 @@ export function navigation(
   const paths = terrain?.paths?.length ? roadDistances(terrain.paths, width, height, pathWidth) : undefined
   const points = terrain?.cells.map((_, i) => center(level, i))
   const cols = width / tile
+  const rows = height / tile
+  const blockCols = Math.ceil(cols / blockSize)
+  const blocks = new Uint8Array(terrain ? blockCols * Math.ceil(rows / blockSize) : 0).fill(bothElevations)
+  if (terrain) {
+    for (let row = 0; row < rows; row++) {
+      const base = Math.floor(row / blockSize) * blockCols
+      for (let col = 0; col < cols; col++) {
+        blocks[base + Math.floor(col / blockSize)] &= elevationsByGround[terrain.cells[row * cols + col]]
+      }
+    }
+  }
   const { reachableApproach } = terrainRoutes(level, points, clear, undefined)
   const landingCols = Math.floor(width / landingStep) + 1
   const landingRows = Math.floor(height / landingStep) + 1
@@ -347,7 +356,22 @@ export function navigation(
     return (road && road(x, y) <= trailWidth) || (paths && paths(x, y) <= pathWidth) ? 1.4 : 1
   }
 
-  // Sweep the footprint through each row touched by the segment, including corners.
+  // A shared elevation across the bounding rectangle proves the whole sweep is clear.
+  // A blocked corner outside the sweep still needs the exact row test.
+  function clearBlocks(first: number, last: number, left: number, right: number): boolean {
+    if (first < 0 || last > rows || left < 0 || right > width) return false
+    const from = Math.floor(left / (tile * blockSize)), to = Math.ceil(right / (tile * blockSize))
+    const end = Math.ceil(last / blockSize)
+    let shared = bothElevations
+    for (let row = Math.floor(first / blockSize); row < end; row++) {
+      for (let col = from; col < to; col++) {
+        shared &= blocks[row * blockCols + col]
+        if (!shared) return false
+      }
+    }
+    return true
+  }
+
   function clear(x: number, y: number, p: Point, radius: number): boolean {
     if (!terrain) return true
     if (Math.abs(p.x) + radius > width / 2 || Math.abs(p.y) + radius > height / 2) return false
@@ -356,6 +380,7 @@ export function navigation(
     const left = x + width / 2, top = y + height / 2
     const first = Math.floor((top + Math.min(0, dy) - radius) / tile)
     const last = Math.ceil((top + Math.max(0, dy) + radius) / tile)
+    if (last - first >= 6 && clearBlocks(first, last, left + Math.min(0, dx) - radius, left + Math.max(0, dx) + radius)) return true
     let allowed = bothElevations
     for (let row = first; row < last; row++) {
       const a = row * tile - radius - top, b = a + tile + radius * 2

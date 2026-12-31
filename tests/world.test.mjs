@@ -49,6 +49,7 @@ import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, con
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
 import { trackpadScroll } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
+import { navigation } from '../src/simulation/navigation.ts'
 import { defeatScene } from '../src/rendering/defeat.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
@@ -460,6 +461,22 @@ test('open-country erasure cancels only nearby pending summons, including across
   strays.joined([joining.id])
   assert.deepEqual(strays.takeDepartures().map(t => t.x), [0])
   assert.deepEqual(strays.troops, [])
+})
+
+test('long approaches respect body width and cannot cut a corner between a tree and high ground', () => {
+  const cols = 10, rows = 18
+  const cells = Array(cols * rows).fill(ground.grass)
+  const corner = cells.length - 1
+  cells[corner - 1] = ground.tree
+  cells[corner - cols] = ground.high
+  const level = { width: cols * tile, height: rows * tile, terrain: { cells, trail: [] } }
+  const nav = navigation(level, (x, y, size) => !obstruction(level, x, y, size), () => true)
+  const { x, y } = center(level, cols + 7)
+  const end = { x, y: level.height / 2 - tile }
+  assert.ok(nav.clear(x, y, end, tile / 2))
+  assert.ok(!nav.clear(x, y, end, tile / 2 + .5))
+  const goal = center(level, corner)
+  assert.equal(nav.reachableApproach(goal.x, y, goal, 4.5, undefined), undefined)
 })
 
 test('distant Imps cross the farm boundary and damage the hut without walking through trees', () => {

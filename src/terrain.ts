@@ -5,6 +5,10 @@ import type { RoadSurface } from './generation/world-network.ts'
 import type { WorldBattle } from './generation/world-settlements.ts'
 
 export const tile = 12
+const groundIds = Object.values(ground)
+export const elevationsByGround = new Uint8Array(Math.max(...groundIds) + 1)
+for (const id of groundIds) elevationsByGround[id] = grounds[id].elevations
+
 export type { Ground } from './content/ground.ts'
 export { bothElevations } from './content/ground.ts'
 export type Plot = Readonly<Point & { width: number, height: number }>
@@ -28,7 +32,7 @@ export type Terrain = Readonly<{
 
 // A footprint must share one elevation across all touched cells. Ramps accept either.
 export function elevations(cell: Ground | undefined): number {
-  return cell === undefined ? 0 : grounds[cell].elevations
+  return cell === undefined ? 0 : elevationsByGround[cell]
 }
 
 export function walkable(cell: Ground): boolean {
@@ -121,12 +125,19 @@ export function routes(
   const steps = [1, -1, cols, -cols, cols + 1, cols - 1, 1 - cols, -1 - cols]
   for (let head = 0; head < end; head++) {
     const i = queue[head]
-    for (const step of steps) {
-      const j = i + step
-      if (next[j] !== -1 || Math.abs(j % cols - i % cols) > 1) continue
-      const row = Math.round(step / cols) * cols
-      const shared = elevations(cells[i]) & elevations(cells[j])
-      if (!(shared & elevations(cells[i + row]) & elevations(cells[j - row])) || (moves && !moves(j, i))) continue
+    const layers = elevationsByGround[cells[i]]
+    const col = i % cols
+    const edge = col === 0 || col === cols - 1
+    for (let k = 0; k < steps.length; k++) {
+      const j = i + steps[k]
+      if (next[j] !== -1 || (edge && Math.abs(j % cols - col) > 1)) continue
+      const shared = layers & elevationsByGround[cells[j]]
+      if (!shared) continue
+      if (k >= 4) {
+        const row = k < 6 ? cols : -cols
+        if (!(shared & elevationsByGround[cells[i + row]] & elevationsByGround[cells[j - row]])) continue
+      }
+      if (moves && !moves(j, i)) continue
       next[j] = i
       queue[end++] = j
     }

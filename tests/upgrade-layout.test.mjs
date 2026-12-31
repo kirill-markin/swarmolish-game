@@ -7,6 +7,7 @@ import { abilityIds, rewardKey, spellIds } from '../src/progression.ts'
 import { campaignPlans, routes, upgradeTrees } from '../src/upgrade-draft.ts'
 import { branches } from '../src/upgrade-trees/index.ts'
 import { upgradeMap, wheelRadius, wizardSkills, width, height, sectors, sectorBearing } from '../src/upgrade-layout.ts'
+import { futureBranch } from '../src/future-branches.ts'
 
 function side(a, b, point) {
   return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
@@ -40,12 +41,40 @@ function polyline(a, b, via) {
   return [...path, b]
 }
 
+function sectorMap(sector, axis) {
+  if (branches('demons').includes(sector)) {
+    const { nodes, edges } = upgradeMap('demons', sector)
+    return { nodes: nodes.slice(1), edges }
+  }
+  const { nodes, edges } = futureBranch(sector)
+  const neighbors = nodes.map(() => [])
+  for (const { from, to } of edges) {
+    assert.ok(from !== to && !neighbors[from].includes(to), `${sector} repeats a connection`)
+    neighbors[from].push(to)
+    neighbors[to].push(from)
+  }
+  const connected = new Set([0])
+  for (const i of connected) for (const next of neighbors[i]) connected.add(next)
+  assert.equal(connected.size, nodes.length, `${sector} has disconnected nodes`)
+
+  const scale = wheelRadius / 900
+  const cos = scale * Math.cos(axis), sin = scale * Math.sin(axis)
+  const key = i => `${sector}.${i}`
+  return {
+    nodes: nodes.map(({ at: [x, y], radius }, i) => ({
+      key: key(i), at: [width / 2 + x * cos - y * sin, height / 2 + x * sin + y * cos], radius: radius * scale,
+    })),
+    edges: edges.map(({ from, to }) => ({ from: key(from), to: key(to), via: [] })),
+  }
+}
+
 test('the full wheel fits its rim and paths meet only at shared endpoints', () => {
-  const maps = branches('demons').map(sector => upgradeMap('demons', sector))
+  const maps = [upgradeMap('demons', 'army')]
   for (const [index, [sector]] of sectors.entries()) {
-    if (!branches('demons').includes(sector)) continue
     const axis = sectorBearing(index) * Math.PI / 180
-    for (const { key, at: [x, y], radius } of upgradeMap('demons', sector).nodes.slice(1)) {
+    const map = sectorMap(sector, axis)
+    maps.push(map)
+    for (const { key, at: [x, y], radius } of map.nodes) {
       const dx = x - width / 2, dy = y - height / 2
       const outward = dx * Math.cos(axis) + dy * Math.sin(axis)
       const across = dy * Math.cos(axis) - dx * Math.sin(axis)
@@ -54,7 +83,7 @@ test('the full wheel fits its rim and paths meet only at shared endpoints', () =
     }
   }
   const points = new Map()
-  for (const marker of [maps[0].nodes[0], ...maps.flatMap(map => map.nodes.slice(1)), ...wizardSkills]) {
+  for (const marker of [...maps.flatMap(map => map.nodes), ...wizardSkills]) {
     const { key, at: [x, y], radius } = marker
     assert.ok(Math.hypot(x - width / 2, y - height / 2) + radius <= wheelRadius, `${key} crosses the rim`)
     assert.ok(!points.has(key), `Duplicate node ${key}`)

@@ -37,7 +37,7 @@ training.insertAdjacentHTML('afterbegin', `
     <div class="training-footer">
       <div id="reward-prompt" aria-live="polite"></div>
       <div id="upgrade-selection" role="group" aria-label="Selected upgrades"></div>
-      <button id="buy-upgrades" class="panel" disabled>Buy</button>
+      <button id="buy-upgrades" class="panel" aria-describedby="reward-prompt" disabled>Buy</button>
     </div>
   </section>`)
 const close = training.querySelector<HTMLButtonElement>('#close-training')!
@@ -57,6 +57,7 @@ training.addEventListener('close', () => {
   if (training.open) return
   tree.replaceChildren()
   selection.replaceChildren()
+  buy.removeAttribute('data-guide')
   buy.onclick = null
 })
 
@@ -122,6 +123,7 @@ function tile(sector: HTMLElement, marker: Pick<Marker, 'at' | 'radius' | 'key'>
 export function showTree(
   race: Race, rewards: Rewards, points: number, milestone: OpeningMilestone,
   portraits: Record<Race, Portraits>, starter: ImageBitmap,
+  notify: (message: string, dialog: HTMLDialogElement) => void,
   savePurchase: (purchased: Rewards, balance: number, milestone: OpeningMilestone) => void,
 ) {
   tree.replaceChildren(seal(race, starter))
@@ -240,7 +242,6 @@ export function showTree(
     training.querySelector('#point-label')!.textContent = army.remaining === 1 ? 'Upgrade point' : 'Upgrade points'
     const byKey = routes(army.trees)
     const selected = new Set(choices.map(rewardKey))
-    tree.querySelector('[data-guide]')?.removeAttribute('data-guide')
     for (const [key, { node, parents }] of byKey) {
       const entry = entries.get(key)!
       const { button, name, effect } = entry
@@ -271,20 +272,24 @@ export function showTree(
       }
     }
     drawSelection()
-    buy.disabled = cost === 0
     const teaching = training.classList.contains('teaching')
-    buy.toggleAttribute('data-guide', teaching && !buy.disabled)
-    if (teaching && buy.disabled) {
-      const available = [...byKey.values()].filter(({ node }) => node.available)
-      const recruit = available.find(({ node }) => node.reward.kind === 'unit' && node.reward.troop === plan.catalog.opening.ranged)
-        ?? available.find(({ node }) => node.reward.kind === 'unit') ?? available[0]
-      if (recruit) entries.get(rewardKey(recruit.node.reward))!.button.setAttribute('data-guide', '')
-    }
+    const fireball = entries.get('fireball')!.button
+    const needsFireball = teaching && !selected.has('fireball')
+    fireball.toggleAttribute('data-guide', needsFireball)
+    buy.toggleAttribute('data-guide', teaching && !needsFireball)
+    buy.disabled = !teaching && cost === 0
     buy.textContent = cost ? `Buy · ${cost} ${cost === 1 ? 'pt' : 'pts'}` : 'Buy'
     buy.onclick = () => {
       if (!training.open || buy.disabled) return
       callout.dismiss()
+      if (needsFireball) {
+        camera.inspect(fireball)
+        notify(army.remaining ? 'Please buy Fireball to continue the tutorial.'
+          : 'Please buy Fireball for the tutorial. Remove a selection below to free a point.', training)
+        return
+      }
       savePurchase(army.draft, army.remaining, army.openingMilestone)
+      if (teaching) return training.close()
       openingMilestone = army.openingMilestone
       purchased = army.draft
       unspent = army.remaining
@@ -292,8 +297,8 @@ export function showTree(
       render()
       close.focus({ preventScroll: true })
     }
-    prompt.textContent = army.complete ? 'All upgrades mastered'
-      : cost ? 'Press Buy to confirm.' : teaching ? 'Choose a recruit or skill.' : 'Select an upgrade to see its path.'
+    prompt.textContent = teaching ? 'Buy Fireball.' : army.complete ? 'All upgrades mastered'
+      : cost ? 'Press Buy to confirm.' : 'Select an upgrade to see its path.'
   }
   render()
   training.showModal()

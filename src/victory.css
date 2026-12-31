@@ -39,7 +39,16 @@
 .selection-key svg { width: 15px; padding: 1px; border-radius: 50%; background: #ffda61; }
 .selection-key path { fill: #381e29; }
 .tree-key span:nth-child(4)::before { background: #a08a88; }
-.tree-key span:last-child::before { background: none; outline: 1px dashed #aa9fb5; box-shadow: none; }
+.tree-key span:last-child::before {
+  content: '?';
+  width: 13px;
+  height: 13px;
+  line-height: 13px;
+  transform: none;
+  background: #352b43;
+  outline: 1px dashed #aa9fb5;
+  box-shadow: none;
+}
 .upgrade-balance { color: #baa7a1; white-space: nowrap; }
 .upgrade-balance strong { font-size: 1.25em; font-weight: normal; }
 .upgrade-balance.has-points {
@@ -94,10 +103,10 @@
 [data-sector=humans] { --line: #f5c779; --shade: #845338; }
 [data-sector=destruction] { --line: #ff975c; --shade: #9f3f39; }
 [data-sector=support] { --line: #76dbfa; --shade: #225990; }
-[data-sector=technocrats] { --line: #81b9ff; }
-[data-sector=insects] { --line: #bcdf81; }
-[data-sector=undead] { --line: #67d8b8; }
-[data-sector=magic] { --line: #c29cff; }
+[data-sector=technocrats] { --line: #81b9ff; --shade: #314e72; }
+[data-sector=insects] { --line: #bcdf81; --shade: #495c36; }
+[data-sector=undead] { --line: #67d8b8; --shade: #25594e; }
+[data-sector=magic] { --line: #c29cff; --shade: #553b72; }
 .constellation svg, .branches {
   position: absolute;
   inset: 0;
@@ -110,7 +119,11 @@
 .constellation svg { stroke: #f5bb6e70; stroke-width: 2; }
 .constellation .jewel { fill: #a57650; stroke: #fed190; }
 .constellation g[data-sector] { stroke: var(--line); }
-.constellation .silhouette { opacity: .44; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.future-links { stroke-opacity: .45; }
+.future-nodes { color: var(--line); stroke-opacity: .74; stroke-width: 1; }
+.distant .future-links { stroke-width: 3; }
+.distant .future-nodes { fill: var(--line); opacity: .62; stroke: none; }
+.distant .future-nodes use, .overview .future-nodes circle + use { display: none; }
 .constellation .halo { stroke: #e9af76; }
 .branches > path { stroke: var(--line); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
 .branches .locked { opacity: .63; }
@@ -337,7 +350,7 @@
   #reward-prompt { font-size: 16px; }
   #upgrade-selection { max-width: 62%; margin-right: auto; }
   #upgrade-selection:not(:empty) ~ #buy-upgrades { margin-left: auto; }
-  .training-footer:has(#upgrade-selection:not(:empty)) #reward-prompt { display: none; }
+  #training:not(.teaching) .training-footer:has(#upgrade-selection:not(:empty)) #reward-prompt { display: none; }
   #buy-upgrades { min-width: 80px; padding-inline: 6px; }
   .upgrade-callout { font-size: 18px; padding: 7px 9px; }
   .upgrade-callout strong { font-size: 21px; }

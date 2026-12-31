@@ -49,7 +49,7 @@ campaign.innerHTML = `
     </div>
   </div>
   <div id="upgrade-notice" class="panel" role="status" hidden>
-    Buy an upgrade before drawing soldiers near enemy settlements.
+    Buy Fireball before drawing soldiers near enemy settlements.
   </div>
   <div id="scout" class="panel" hidden></div>
   <div class="map-tools" hidden>

@@ -226,7 +226,8 @@ const mapScreen = lazy('map controls', async () => {
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, togglePause,
     { start, pose: wizardPose, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to), moved: walkWizard, notice: notices.add })
   if (live) {
-    map.strays.equip(race, armyFor(plans[race], rewards).abilities)
+    const savedArmy = armyFor(plans[race], rewards)
+    map.strays.equip(race, savedArmy.abilities, savedArmy.upgrades)
     map.strays.restore(live.country)
     map.restoreBuildings(live.simulation.conditions)
     live.country = new Float64Array()
@@ -341,7 +342,7 @@ let gameMenu: ReturnType<typeof bindGameMenu> | undefined
 const menuScreen = lazy('game menu', async () => {
   const { bindGameMenu } = await import('./game-menu.ts')
   return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, eraseProgress,
-    () => ({ pending, villageOwned: owned.has(westernVillageId) }),
+    () => ({ pending, fireballOwned: army?.spells.has('fireball') ?? false, villageOwned: owned.has(westernVillageId) }),
     gameModes[progress.mode].onboarding ? setLesson : undefined)
 })
 const training = document.querySelector<HTMLDialogElement>('#training')!
@@ -434,9 +435,10 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   aim = ui.aimSpell({
     spell, army, wizard: () => wizard, view: () => atlas.spellView, focus: atlas.focusSpell,
     requiresPlay: () => resumeRequired,
-    dismiss() {
+    dismiss(cast) {
       aim = undefined
       hotbar.aim(undefined)
+      if (!cast && controls.step === 'castFireball') showLesson()
     },
     commit(target, end, radius) {
       if (worldPaused() || picker.open || pendingCatastrophe || !current ||
@@ -449,7 +451,8 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
         void castLegendary(spell, target, radius).catch(report)
       } else {
         const destination = field?.connected && field.nearest(target)
-        if (workerPaused || !playing || field?.connected && (!destination || !field.frame(current, destination.id))) {
+        if (workerPaused || !playing || field?.connected && (destination
+          ? !field.frame(current, destination.id) : spell !== 'fireball' || current.district === undefined)) {
           notices.add('Aim at an active battlefield.')
           return false
         }
@@ -461,8 +464,19 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
     },
   })
   hotbar.aim(spell)
+  if (spell === 'fireball') {
+    spellLesson('selectFireball')
+    if (controls.step === 'castFireball') showLesson()
+  }
   return true
-}, () => completeLesson('switch'))
+})
+
+// A quick selection or cast can arrive while the previous checkmark is still animating.
+function spellLesson(key: 'selectFireball' | 'castFireball') {
+  if (!pending[key] || lessonControls().step !== key) return
+  finishStep(key)
+  saveProgress(checkpointSite)
+}
 
 let level: Level
 let requested: AbortController | undefined
@@ -559,7 +573,7 @@ function updateOnboarding() {
   upgrades.disabled = !controls.upgrade
   if (upgrades.disabled && training.open) training.close()
   guideHome()
-  hotbar.allowTools({ switch: controls.switch, erase: !pending.erase || eraserReady })
+  hotbar.allowErase(!pending.erase || eraserReady)
   if (level) showLesson()
   startRaid()
 }
@@ -1011,11 +1025,10 @@ function showLesson() {
     detail: guideBack ? 'Select a unit and draw reinforcements' : 'Draw reinforcements to help your troops' }
     : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: 'Draw soldiers to recall', detail: 'Drag across open ground' }
     : onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',
-      points: upgradePoints, units: army.roster.length, drawn: drawnTroops, erased: erasedTroops })
-  const switchTarget = tip.demo === 'switch' ? hotbar.showSwitchDemo() : undefined
+      points: upgradePoints, aimingFireball: aim?.spell === 'fireball', drawn: drawnTroops, erased: erasedTroops })
   hotbar.guide(transition ? undefined : guideBack ? army.roster[0]
-    : step === 'erase' && selected !== 'eraser' ? 'eraser' : switchTarget)
-  const needsUpgrade = step === 'upgrade' || step === 'switch' && army.roster.length < 2
+    : step === 'erase' && selected !== 'eraser' ? 'eraser' : tip.demo === 'selectFireball' ? 'fireball' : undefined)
+  const needsUpgrade = step === 'upgrade'
   upgrades.toggleAttribute('data-guide', !transition && needsUpgrade && upgradePoints > 0)
   hint.dataset.demo = tip.demo ?? step
   if (step === 'zoom') zoomProgress.value = map?.zoomProgress ?? 0
@@ -1111,7 +1124,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   for (const page of units) scene.setUnits(page)
   audio.stop()
   stop()
-  map?.strays.equip(faction, currentArmy.abilities)
+  map?.strays.equip(faction, currentArmy.abilities, currentArmy.upgrades)
   if (army?.playerRace !== faction) {
     const { starter } = unitCatalogs[faction].opening
     document.querySelector('#soldiers')!.replaceChildren(...Array.from({ length: demoTroops }, (_, i) => {
@@ -1153,7 +1166,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   if (current) simulation.recycle(current)
   previous = current = undefined
   raidSent = false
-  hotbar.show(army, site.id, portraits, descriptions?.unitJob, ui, pending)
+  hotbar.show(army, site.id, portraits, descriptions?.unitJob, ui)
 }
 
 function showPoints() {
@@ -1283,13 +1296,13 @@ async function train() {
   try {
     await pauseForArmy()
     if (!wizardHp || faction !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
-    training.classList.toggle('teaching', upgrades.hasAttribute('data-guide'))
-    showTree(race, rewards, upgradePoints, openingMilestone, portraits, starter, (purchased, balance, milestone) => {
+    training.classList.toggle('teaching', pending.upgrade && upgradePoints > 0 && !army.spells.has('fireball'))
+    showTree(race, rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, (purchased, balance, milestone) => {
       rewards = purchased
       openingMilestone = owned.size >= siegeUnlockCaptures ? openingMilestones.expeditionAvailable : milestone
       upgradePoints = balance
       training.classList.remove('teaching')
-      finishStep('upgrade')
+      if (pending.upgrade && purchased.some(r => r.kind === 'spell' && r.id === 'fireball')) finishStep('upgrade')
       showPoints()
       changeArmy(race)
     })
@@ -1456,6 +1469,13 @@ window.addEventListener('focus', resumeView)
 function receive(data: GameSnapshot) {
   if (!wizardHp) return simulation.recycle(data)
   if (data.joined) map!.strays.joined(data.joined)
+  if (data.fireballs && map) {
+    for (const hit of data.fireballs) {
+      const losses = map.strays.fireball(hit, hit.radius, hit.damage, hit.knockback)
+      if (losses.size) stats.receive(losses)
+    }
+    autosave?.changed()
+  }
   if (data.changes) {
     stats.receive(data.changes)
     if (document.hidden || pageAway) stats.flush()
@@ -1481,6 +1501,7 @@ function receive(data: GameSnapshot) {
   if (previous) simulation.recycle(previous)
   previous = current
   current = data
+  if (data.fireballCast) spellLesson('castFireball')
   if (field && data.district !== undefined) {
     const focus = field.districts.get(data.district)!
     if (site.id !== data.district || previous?.district === undefined) {
@@ -1605,7 +1626,7 @@ function openWorld() {
     }
     const initial = screenView
     sizeField()
-    atlas.strays.equip(army.playerRace, army.abilities)
+    atlas.strays.equip(army.playerRace, army.abilities, army.upgrades)
     atlas.show(site, initial, view, earlyWheels.splice(0), storage)
     startRaid()
     connectWorld()

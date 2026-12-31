@@ -39,9 +39,14 @@ export function bindNotifications(panel: HTMLElement) {
   }
 
   return {
-    add(message: string) {
+    add(message: string, dialog?: HTMLDialogElement) {
       if (messages.includes(message)) return
       messages.push(message)
+      dialog?.addEventListener('close', () => {
+        const index = messages.indexOf(message)
+        if (!index) dismiss()
+        else if (index > 0) messages.splice(index, 1)
+      }, { once: true })
       if (messages.length === 1) showNext()
     },
   }

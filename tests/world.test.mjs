@@ -46,7 +46,7 @@ import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTar
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { savedCamera } from '../src/input/camera-save.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleResumeView, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
 import { bindWheelGesture } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
@@ -118,6 +118,16 @@ test('tree roots and volcanic footholds stay rounded and touch their darkest sha
       }
     }
   }
+})
+
+test('resuming from the overview keeps the center and stops at the widest battle scale', () => {
+  const center = { x: 127, y: -51 }
+  const resumed = battleResumeView({ ...center, zoom: .01 })
+  assert.deepEqual(resumed, { ...center, zoom: .224 })
+  assert.ok(atDrawingScale(resumed.zoom))
+  assert.ok(!atDrawingScale(resumed.zoom - .001))
+  const close = { ...center, zoom: 2 }
+  assert.deepEqual(battleResumeView(close), close)
 })
 
 test('drawing scale fits neighboring towns and keeps battles active just beyond the viewport', () => {

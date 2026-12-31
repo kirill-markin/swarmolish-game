@@ -692,7 +692,7 @@ function battleBlocked() {
 }
 
 function togglePause() {
-  if (worldPaused() || picker.open) return
+  if (worldPaused() || picker.open || (!playing && campaign.hidden)) return
   resumeRequired = playing && !resumeRequired
   if (!playing) map!.zoomToBattle()
   syncBattlePause()
@@ -1359,15 +1359,11 @@ window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
   if (confirmation.open || handbook.open) return
   if (menu.open || e.shiftKey) return
-  if (e.code === 'Space' && !(e.target instanceof HTMLInputElement) && !document.querySelector('dialog[open]')) {
-    e.preventDefault()
-    return togglePause()
-  }
   if (picker.open && e.code === 'KeyB') return picker.close()
-  if (e.code === 'Escape') {
+  if (e.code === 'Escape' || e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
     if (document.querySelector('dialog[open]')) return
     e.preventDefault()
-    openMenu()
+    return e.code === 'Space' ? togglePause() : openMenu()
   }
   if (battleUnavailable()) return
   if (e.code === 'KeyB') hotbar.openPicker()

@@ -3,13 +3,13 @@ import test from 'node:test'
 import { registerHooks } from 'node:module'
 import { setImmediate } from 'node:timers/promises'
 import { armyFor, plans } from '../src/progression.ts'
-import { basaltRow, canopyWidth, landscapeHeight, paintLandmarks, pineRow } from '../src/rendering/landscape.ts'
+import { basaltRow, canopyWidth, landscapeHeight, paintLandmarks, pineRow, treeFrame } from '../src/rendering/landscape.ts'
 import { propRadius } from '../src/generation/neighborhood.ts'
 import { districtRoads, roadColor } from '../src/rendering/road-surface.ts'
 import { paintWorldBridges } from '../src/rendering/world-bridges.ts'
 import { grain } from '../src/rendering/contour.ts'
 import { terrainShadows } from '../src/rendering/grove-shadows.ts'
-import { treeShadows } from '../src/rendering/world-understory.ts'
+import { paintTrees, treeShadows } from '../src/rendering/world-understory.ts'
 import { nearbyRidges, rockFaces } from '../src/rendering/rock-sprites.ts'
 import { paintMountains } from '../src/rendering/world-ridges.ts'
 import { brushes, pixels } from '../src/rendering/pixels.ts'
@@ -18,7 +18,7 @@ import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { pendingTerritoryBounds, territoryPath } from '../src/rendering/territory.ts'
 import { paintWizardRange, paintWizardTarget } from '../src/rendering/wizard-range.ts'
-import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
+import { approachDepth, depthScale, packDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld, worldSurface } from '../src/generation/world-network.ts'
@@ -121,6 +121,25 @@ test('tree roots and volcanic footholds stay rounded and touch their darkest sha
       }
     }
   }
+})
+
+test('atlas strips retain half-pixel roots and the sloped basalt rim', t => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  t.after(() => { globalThis.OffscreenCanvas = previous })
+  const size = atlasTileSize, pad = worldTileApron
+  const width = size + 2 * pad
+  const image = new Canvas(width, width).getContext('2d').createImageData(width, width)
+  const shade = terrainShadows(image)
+  const trees = [false, true].map(inferno => ({
+    x: inferno ? 192 : 64, y: 120.5, inferno, pine: false, variant: 0, growth: 4, ...treeFrame(inferno, false, 0, 4),
+  }))
+  paintTrees(image, trees, groveSheet(), shade, -pad, -pad, 1, 1)
+  const cache = new Map([[tileKey({ left: 0, top: 0, size }), { depth: packDepth(shade.depth, 0, size) }]])
+  const strips = approachDepth(cache, size, 0, 0, { cx: 0, cy: 0, w: size, h: size })
+  const bases = x => strips.filter((_, i) => i % 8 === 6 && strips[i - 6] === x)
+  assert.deepEqual([...bases(64)], [120.5])
+  assert.ok(bases(192)[0] > bases(162)[0] + 4)
 })
 
 test('resuming from the overview keeps the center and stops at the widest battle scale', () => {
@@ -1765,9 +1784,9 @@ for (const site of [plan.capital, plan.roads[0].b]) {
         const open = openCountryGround(world, recorded)
         if (site.id) {
           const rootAt = (x, y) => landmarks.find(t => t.x === x - site.x
-            && t.y === Math.round(y * projection) - Math.round(site.y * projection))
+            && t.y === y * projection - Math.round(site.y * projection))
           assert.equal(rootAt(-762, -42), undefined)
-          assert.ok(!tile(-778, Math.round(-42 * projection) - 16, 32, 1).depth?.includes(16))
+          assert.ok(!tile(-778, Math.round(-42 * projection) - 16, 32, 1).depth?.includes(16 * depthScale))
           assert.ok(open(-762, -42, 4))
           if (version === 16) {
             assert.equal(rootAt(-942, -198).growth, 0)
@@ -1777,7 +1796,7 @@ for (const site of [plan.capital, plan.roads[0].b]) {
           const inside = landmarks.filter(t => Math.abs(t.x) < 384 && Math.abs(t.y) < 264 * projection)
           assert.equal(inside.length, 14)
           const outside = farmTrees(plan.seed, worldVersion).find(t => t.x > 384)
-          assert.ok(landmarks.some(t => t.x === outside.x && t.y === Math.round(outside.y * projection)))
+          assert.ok(landmarks.some(t => t.x === outside.x && t.y === outside.y * projection))
           // Even this small crown crosses the seam at drawing, native and inspection scales.
           const root = inside.find(t => t.x === -258)
           for (const step of [2 ** atlasTileLevel(.224), 1, .25]) {
@@ -1785,7 +1804,7 @@ for (const site of [plan.capital, plan.roads[0].b]) {
             const top = Math.floor(root.y / size) * size
             for (const left of [-256 - size, -256]) {
               const { depth } = tile(left, top, atlasTileSize, step)
-              assert.ok(depth.includes(root.y - top))
+              assert.ok(depth.includes((root.y - top) * depthScale))
             }
           }
         }
@@ -2892,7 +2911,7 @@ test('a peak outside the tile casts a continuous ground shadow without adding de
       }
       shade.apply()
       ctx.putImageData(image, 0, 0)
-      return { data: ctx.getImageData(offset, offset, size, size).data, depth: shade.depth }
+      return { data: ctx.getImageData(offset, offset, size, size).data, depth: shade.depth, top }
     }
     const tile = draw(0, 128, 0)
     assert.ok(tile.data.some(v => v < 255), 'shadow at step ' + step)
@@ -2903,6 +2922,11 @@ test('a peak outside the tile casts a continuous ground shadow without adding de
     const rim = draw(-64, 28, 0)
     assert.deepEqual(rim.data, draw(-64, 28, 64).data)
     for (let x = 0; x < 8 / step; x++) {
+      // The setback, sampled cutout and projected position round independently.
+      let end = size
+      while (end && rim.depth[(end - 1) * size + x] === -Infinity) end--
+      const base = rim.depth[(end - 1) * size + x]
+      assert.ok(Math.abs(base - rim.top - end * step) <= 2 * step, 'invisible rock hiding the foreground')
       let k = x
       assert.ok(Number.isFinite(rim.depth[k]))
       for (let y = 1; y <= 14 / step; y++) {

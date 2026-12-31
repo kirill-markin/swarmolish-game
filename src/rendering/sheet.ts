@@ -9,7 +9,6 @@ import { vanishBottom } from './vanish.ts'
 export type OutpostRecipe = Exclude<typeof authoredSites[number], 'bombard'>
 
 // Each variant has an intact frame, five collapse frames and three damage stages.
-export const siteBase = 8
 export const siteFrameWidth = 144
 export const siteDamageX = towerFrames * siteFrameWidth
 const siteWidth = siteDamageX + 3 * siteFrameWidth

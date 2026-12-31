@@ -1,4 +1,5 @@
 import { propHeight, propWidth, visibleProps } from './prop-layout.ts'
+import { profileColumns } from './contact-profile.ts'
 import { actorDensity, prepareZoom } from './atlas-tiles.ts'
 import { closeArt, closeBatch, structurePage, wizardPage } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
@@ -84,6 +85,7 @@ flat out vec2 selection;
 flat out vec4 region;
 flat out vec4 crop;
 uniform highp sampler2D detailFrames;
+uniform highp sampler2D foundations;
 uniform vec4 detailRect[${closeBatch}];
 uniform int pageCount;
 uniform vec2 weights[${closeBatch}];
@@ -94,14 +96,19 @@ flat out float silhouette;
 const vec4 poses[${unitTransforms.length}] = vec4[](${transforms});
 void main(){
   bool label = source.y < 0.;
-  int style = label ? 0 : int(round(depthAndTeam.y)) + 1;
+  int style = label ? 0 : max(0, int(round(depthAndTeam.y)) + 1);
   int pose = style / ${teamCount};
   team = float(style % ${teamCount}) - 1.;
   vec4 transform = poses[pose];
   opacity = transform.w;
   silhouette = float(pose == ${shadowTransform} || pose == ${shadowTransform + colossusOffset});
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  if (gl_VertexID >= 4) {
+  float base = depthAndTeam.x;
+  if (gl_VertexID >= 12) {
+    vec2 point = texelFetch(foundations, ivec2((gl_VertexID - 12) >> 1, -2 - int(depthAndTeam.y)), 0).rg;
+    corner = vec2(point.x / size.x, gl_VertexID & 1);
+    base += point.y;
+  } else if (gl_VertexID >= 4) {
     float edge = .5 - ${wallDepthLimit} / size.x;
     vec4 columns = vec4(0., edge, 1. - edge, 1.);
     corner = vec2(columns[(gl_VertexID - 4) >> 1], gl_VertexID & 1);
@@ -147,7 +154,7 @@ void main(){
   foliage = float(landscape);
   opacity *= landscape ? landscapeOpacity : 1.;
   float slope = 2. * (depthAndTeam.y - round(depthAndTeam.y));
-  float row = (depthAndTeam.x + slope * clamp(local.x - size.x * .5, -${wallDepthLimit}, ${wallDepthLimit}) + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
+  float row = (base + slope * clamp(local.x - size.x * .5, -${wallDepthLimit}, ${wallDepthLimit}) + ${depthMargin}.) / (viewport.y + ${2 * depthMargin}.);
   float depth = clamp(1. - 2. * row, -1., 1.);
   vec2 p = pixel / viewport;
   gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., depth, 1.);
@@ -365,6 +372,13 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
     return !!wizardSheet
   }
 
+  let foundationsReady = false
+  function prepareFoundations(ui: ReturnType<BattleDrawing>) {
+    if (foundationsReady) return
+    ui.uploadFoundations(gl, program)
+    foundationsReady = true
+  }
+
   let close: ReturnType<typeof CloseUnits.closeTextures> | undefined
   let requested = false
   let atlasTerrain = false
@@ -395,10 +409,10 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const bars: BattleBar[] = [], labels: number[] = [], hits: DamageGroup[] = []
   return { canvas, ground, gl, program, background, dynamicBuffer, terrainBuffer, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, bars, labels, hits, compose: composeFrame(),
     magnify, upperRight, get atlasTerrain() { return atlasTerrain }, get close() { return close }, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
-    prepareWizard, unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
+    prepareFoundations, prepareWizard, unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
 
-type BattleDrawing = () => Pick<typeof BattleUi, 'settlementMoat' | 'drawMagic' | 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects' | 'drawColossusAura'>
+type BattleDrawing = () => Pick<typeof BattleUi, 'uploadFoundations' | 'propProfile' | 'basaltProfile' | 'sailProfile' | 'settlementMoat' | 'drawMagic' | 'drawSupport' | 'drawHealth' | 'createDefenses' | 'drawLabels' | 'projectSites' | 'standingFrame' | 'collapseFrame' | 'drawSiteEffects' | 'drawColossusAura'>
 
 export function createScene(canvas: HTMLCanvasElement, ground: HTMLCanvasElement, drawing: BattleDrawing) {
   const shared = renderer(canvas, ground)
@@ -417,6 +431,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   let revealedAt: number | undefined
   let groundChanged = false
   let landmarks: Ground['landmarks'] = []
+  let rocks: (Ground['landmarks'][number] & { profile: number })[] = []
   let props: ReturnType<typeof visibleProps> = []
   let columns: Ground['columns'] = []
   let defenses: ReturnType<typeof createDefenses> | undefined
@@ -452,6 +467,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   const drawBatch = (start: number, end: number) => drawStrip(start, end, 0, 4)
   // Vertices 4–11 add a column at each end of the ground span without splitting atlas frames.
   const drawDefenses = (start: number, end: number) => drawStrip(start, end, 4, 8)
+
+  const drawProfiles = (start: number, end: number) => drawStrip(start, end, 12, 2 * profileColumns)
 
   function write(buffer: Float32Array, offset: number, x: number, y: number, u: number, v: number, w: number, h: number, feet: number, style: number) {
     buffer[offset++] = x
@@ -524,11 +541,20 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     groundChanged = true
     columns = (map?.columns ?? []).filter(({ x, top, bottom }) =>
       view.cx + x >= 0 && view.cx + x < view.w && view.cy + bottom > 0 && view.cy + top < view.h)
-    landmarks = (map?.landmarks ?? []).filter(({ x, y, width, top, height }) =>
-      view.cx + x + width / 2 > 0 && view.cx + x - width / 2 < view.w &&
-      view.cy + y - top + height > 0 && view.cy + y - top < view.h)
-    props = visibleProps(level.terrain?.world?.props ?? [], view)
+    landmarks = []
+    rocks = []
+    const ui = drawing()
+    for (const tree of map?.landmarks ?? []) {
+      const { x, y, width, top, height, u, v } = tree
+      if (view.cx + x + width / 2 <= 0 || view.cx + x - width / 2 >= view.w ||
+        view.cy + y - top + height <= 0 || view.cy + y - top >= view.h) continue
+      const profile = v && ui ? ui.basaltProfile(u, v) : undefined
+      if (profile === undefined) landmarks.push(tree)
+      else rocks.push({ ...tree, profile })
+    }
+    props = visibleProps(level.terrain?.world?.props ?? [], view, kind => ui.propProfile(level.race, kind))
     sites = level.buildings.length || level.towers.length ? drawing().projectSites(level, view) : []
+    if (sites.length || props.length || rocks.length) shared.prepareFoundations(ui)
     towers = sites.slice(level.buildings.length)
     defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature }))
     if (level.fort || level.cityWall) defenses ??= drawing().createDefenses(level)
@@ -629,7 +655,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     const actorLimit = 2 * deflections.length + 3 * bodies + (now.summonedAt?.size ?? 0) + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
       + 3 // Footfalls from the garrison, attacking army and open country.
-    const capacity = scenery + (columns.length + landmarks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
+    const capacity = scenery + (columns.length + landmarks.length + rocks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
       + 6 * sites.length + 16 * guards.length + (now.unitHeals?.length ?? 0) + now.repairs.length
       + now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
@@ -653,12 +679,18 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       sprite(view.cx + x, view.cy + top, 0, 0, 1, bottom - top, view.cy + base)
     }
     const sceneryStart = used
-    for (const { x, y, u, v, feet } of props) {
-      sprite(view.cx + x, view.cy + y, u, v, propWidth, propHeight, view.cy + feet)
+    // Negative styles below the untinted actor reserve one row per baked contact profile.
+    for (const { x, y, u, v, feet, profile } of props) {
+      used = write(instances, used, view.cx + x, view.cy + y, u, v, propWidth, propHeight, view.cy + feet, -2 - profile)
     }
+    if (!shared.atlasTerrain) for (const { x, y, u, v, width, top, height, profile } of rocks) {
+      used = write(instances, used, view.cx + x - width / 2, Math.round(view.cy + y) - top, u, landscapeY + v,
+        width, height, view.cy + y, -2 - profile)
+    }
+    const profileEnd = used
     if (!shared.atlasTerrain) for (const { x, y, u, v, width, top, height } of landmarks) {
       const feet = view.cy + y
-      sprite(view.cx + x - width / 2, feet - top, u, landscapeY + v, width, height, feet)
+      sprite(view.cx + x - width / 2, Math.round(feet) - top, u, landscapeY + v, width, height, feet)
     }
     if (!count) {
       for (const { x, y, index, artillery } of towers) {
@@ -686,16 +718,18 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     defenses?.draw(view, now, demolitionTime, reducedMotion.matches, cast,
       (i, x, y, u, v, w, h, depth, slope) => siteSprite(-1 - i, x, y, u, v, w, h, depth, slope))
     const defenseEnd = used
-    for (const { x, y, base, index, recipe, maxHp, art } of sites) {
+    for (const { x, y, base, profile, index, recipe, maxHp, art } of sites) {
       if (!hp[index]) continue
       const stage = damageStage(hp[index], maxHp)
       const { u, v, w, h, top } = drawing().standingFrame(recipe, art, stage)
-      siteSprite(index, x - w / 2, y - top, u, v, w, h, base)
+      siteTargets[(used - siteStart) / 8] = index
+      used = write(instances, used, x - w / 2, y - top, u, v, w, h, base, -2 - profile)
       const sails = siteSails(recipe, battlefield.race)
       if (sails && stage < 3) {
         const frame = reducedMotion.matches ? 0 : Math.floor(now.tick / 4) % sails.frames
-        siteSprite(index, x + sails.dx - sails.size / 2, y + sails.dy - sails.size / 2, sails.u + frame * sails.size, sails.v,
-          sails.size, sails.size, base)
+        siteTargets[(used - siteStart) / 8] = index
+        used = write(instances, used, x + sails.dx - sails.size / 2, y + sails.dy - sails.size / 2, sails.u + frame * sails.size, sails.v,
+          sails.size, sails.size, base, -2 - drawing().sailProfile(art))
       }
     }
     const structureShadowStart = shadowStart
@@ -1134,7 +1168,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (numbers && idleSince === undefined && now.damage.length) shared.hits.push({ view, damage: now.damage, time: now.tick + alpha })
 
     shared.layers.push({ id, race: battlefield.race, sheet: page, mountains: map?.mountains, guards, instances, shadowStart, structureShadowStart, terrainStart: scenery,
-      sceneryStart, siteStart, defenseEnd, overlayStart, end: used, siteTargets, staged, countryStart, feet: feetBuffer, targets: actorTargets, count: queued })
+      sceneryStart, profileEnd, siteStart, defenseEnd, overlayStart, end: used, siteTargets, staged, countryStart, feet: feetBuffer, targets: actorTargets, count: queued })
   }
 
   function paint({ layers, upload, offsets, actors, end, total, runs }: SceneFrame, outer: Float32Array | undefined) {
@@ -1143,6 +1177,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (!total && !outer?.length) return
     if (total) gl.bufferData(gl.ARRAY_BUFFER, upload, gl.STREAM_DRAW, 0, total)
     function batch(start: number, end: number, draw: typeof drawBatch) {
+      if (start === end) return
       if (shared.close?.overflow) shared.close.draw(upload, start, end, draw)
       else draw(start, end)
     }
@@ -1153,11 +1188,13 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         if (layer[start] === layer[stop]) continue
         shared.setSheet(layer.sheet)
         const from = offsets[i] + layer[start], to = offsets[i] + layer[stop]
-        if (start === 'sceneryStart' && layer.defenseEnd > layer.siteStart) {
+        if (start === 'sceneryStart') {
           const left = offsets[i] + layer.siteStart, right = offsets[i] + layer.defenseEnd
-          batch(from, left, drawBatch)
+          const propsEnd = offsets[i] + layer.profileEnd
+          batch(from, propsEnd, drawProfiles)
+          batch(propsEnd, left, drawBatch)
           batch(left, right, drawDefenses)
-          batch(right, to, drawBatch)
+          batch(right, to, drawProfiles)
         } else batch(from, to, drawBatch)
       }
     }

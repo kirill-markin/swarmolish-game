@@ -7,7 +7,7 @@ import { pixels } from './pixels.ts'
 
 const width = 56, height = 52
 const footprints: Record<Location['kind'], number> = {
-  Farmstead: 13, Village: 19, Town: 20, City: 22, Castle: 23, Stronghold: 24, Fortress: 25, Citadel: 26,
+  Farmstead: 13, Village: 19, Town: 20, City: 22, Castle: 23, Stronghold: 24, Fortress: 25, Citadel: 26, Metropolis: 26, Outpost: 23,
 }
 const icons = new Map<string, OffscreenCanvas>()
 

@@ -48,7 +48,8 @@ export function createBarriers(level: BattleInput, invalidate: (breach?: Point) 
   if (fort) {
     const geometry = fortGeometry(fort)
     for (const w of fort.walls) sections.push({ ...w, geometry, ring: 'keep', gate: false, maxHp: fort.maxHp, post: true })
-    sections.push({ ...keepGate(level), geometry, ring: 'keep', gate: true, maxHp: Math.min(fort.maxHp / 2, Math.ceil(fort.maxHp / 3)), post: false })
+    const gateHp = cityWall?.bastion ? fort.maxHp : Math.min(fort.maxHp / 2, Math.ceil(fort.maxHp / 3))
+    sections.push({ ...keepGate(level), geometry, ring: 'keep', gate: true, maxHp: gateHp, post: false })
     if (moat) {
       for (const [i, home] of level.guards.entries()) {
         if (initialFortOverlap(fort, moat, home, home.creature.body.radius)) {
@@ -65,7 +66,7 @@ export function createBarriers(level: BattleInput, invalidate: (breach?: Point) 
   const open = sections.map(w => w.gate)
   const gates = sections.flatMap((w, i) => w.gate ? [i] : [])
   const breached = { city: false, keep: false }
-  const targets = sections.map(w => ({ wall: w.gate ? { resistance: 'wood' as const, ignition: null }
+  const targets = sections.map(w => ({ wall: w.gate && !(w.ring === 'keep' && cityWall?.bastion) ? { resistance: 'wood' as const, ignition: null }
     : w.ring === 'keep' ? level.rampart!.material : w.zones! & outside ? level.cityMaterial! : level.wardMaterial! }))
   const breaches = new Set<number>()
   function connectedZones(start: number) {

@@ -24,7 +24,7 @@ export type WorldBattle = {
   seed: number
   water: ReturnType<typeof districtWater>
   origin: Point
-  towns: readonly Point[]
+  towns: readonly Pick<WorldSite, 'x' | 'y' | 'kind'>[]
   environment: string
   // Trees and shorelines use the original road clearances, just as in districtCells.
   regional?: ReturnType<WorldSurface['nearbyRoads']>
@@ -89,7 +89,7 @@ function districtLots(site: WorldSite, level: Level) {
   const lot = (p: Point, radius: number) => ({ x: p.x + site.x, y: p.y + site.y, radius })
   const lots = [...buildings, ...towers].map((p, i) => lot(p, siteFootprint(p, siteSpec(level, i)).radius + 18))
   for (const guard of guards) lots.push(lot(guard, 36))
-  if (fort) lots.push(lot(buildings[fort.keep], 194))
+  if (fort) lots.push(lot(buildings[fort.keep], fort.moat === 'double' ? 258 : 194))
   if (cityWall) {
     for (const section of citySections(cityWall)) lots.push(lot(section, 24))
   }
@@ -121,7 +121,7 @@ export function districtDifficulty(world: GeneratedWorld, site: WorldSite, recor
   const frontline = unitCatalogs[level.race].opening.frontline
   const posts = guards.filter(g => g.reserveFor !== undefined || !('id' in g.creature) || g.creature.id !== frontline)
   const defenses = (cityWall ? 3 + cityWall.posts.length : 0) + (cityWall?.ward ? 3 : 0)
-    + (fort ? 3 : 0) + (fort?.moat ? 2 : 0)
+    + (cityWall?.bastion ? 3 : 0) + (fort ? 3 : 0) + (fort?.moat === 'double' ? 4 : fort?.moat ? 2 : 0)
   const garrisons = [...buildings, ...towers].filter(b => b.garrison).length
   return Math.max(3, buildings.length + towers.length + garrisons + posts.length + defenses)
 }

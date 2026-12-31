@@ -9,6 +9,7 @@ import { closeGround } from './close-ground.ts'
 import type { WorldLayout } from '../generation/campaign-base.ts'
 import { segmentDepth, segmentIndex } from '../generation/world-grid.ts'
 import { materializeWorld, worldSurface, type AtlasPlan, type WorldSurface } from '../generation/world-network.ts'
+import { districtBounds } from '../generation/settlement-size.ts'
 import { unitInterval } from '../generation/world-relief.ts'
 import { groveClearance, groveSpacing, worldTrees, type GroveCrop } from '../generation/world-trees.ts'
 import { firstBattle, worldVersion } from '../generation/opening-level.ts'
@@ -474,6 +475,10 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   const district = cacheDistricts(world)
   const routes = atlasNetworks(world)
   const connected = plan.sites.filter(site => site.id || site.id === plan.recorded?.id)
+  const regions = connected.map(site => {
+    const bounds = site.id === plan.recorded?.id ? plan.recorded : districtBounds(site)
+    return { site, ...groundCenter(bounds) }
+  })
   function distantLines() {
     const networks = connected.map(routes)
     const cuts: RoadCut[] = networks.map(n => recordedBounds(n) ?? { origin: n.origin, edge: n.edge })
@@ -598,11 +603,9 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
       }) }
     }
     const { nearby, sites, levels } = step > districtStep ? { nearby: [], sites: [], levels: [] } : sitesAround(x, y, half)
-    const regional = step > districtStep && step <= 64 ? connected.filter(site => {
-      const saved = site.id === plan.recorded?.id ? plan.recorded : undefined
-      return Math.abs(site.x - x) <= half + (saved ? saved.width / 2 + 256 : 900) &&
-        Math.abs(site.y * projection - y) <= half + (saved ? saved.height * projection / 2 + 256 : 800)
-    }).map(routes) : undefined
+    const regional = step > districtStep && step <= 64 ? regions.filter(({ site, cx, cy }) =>
+      Math.abs(site.x - x) <= half + cx + 128 && Math.abs(site.y * projection - y) <= half + cy + 128
+    ).map(({ site }) => routes(site)) : undefined
     const ground = step <= 64 ? terrainTile(left - pad, top - pad, width, width, step, levels, nearby, regional) : undefined
     const scale = 1 / step
     const margin = worldTileApron * step

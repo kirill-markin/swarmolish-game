@@ -82,6 +82,7 @@ export function humanSettlement(tile: Brush, kind: Location['kind'], style: type
       house(-20, -1, 10, 6, 7, roofs.slate)
       house(4, -1, 11, 6, 8, cottageRoof)
       break
+    case 'Outpost':
     case 'Castle':
       tower(-11, -10, 14, 23)
       banner(-6, -20)
@@ -97,13 +98,14 @@ export function humanSettlement(tile: Brush, kind: Location['kind'], style: type
       tower(-22, -2, 8, 15)
       tower(10, 0, 8, 17)
       break
+    case 'Metropolis':
     case 'Citadel':
     case 'Fortress':
       tower(-14, -15, 8, 20)
       tower(6, -15, 8, 20)
       tower(-8, -7, 13, 26)
       banner(-2, -24)
-      if (kind === 'Citadel') {
+      if (kind !== 'Fortress') {
         banner(-13, -28)
         banner(9, -28)
       }

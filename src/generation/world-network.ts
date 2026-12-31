@@ -1,6 +1,7 @@
 import { settlementLand, townBridge, type Riverfront } from './settlement-land.ts'
 import { climateBands } from '../content/biomes.ts'
-import { rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
+import { metropolisReserve } from './settlement-size.ts'
+import { blocksMetropolis, rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
 import { westernTrail } from './western-trail.ts'
 import { capitalSite, identity, mix, namingRoll, siteName, type Location, type WorldLayout } from './campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
@@ -262,7 +263,7 @@ function roadNetwork(relief: WorldRelief, water: Waters, sites: WorldSite[], rid
     degree.set(b.id, db + 1)
     routes.push({ a, b, points: soften(nodes, traverse) })
   }
-  return { routes, degree, spacing }
+  return { routes, spacing }
 }
 
 function soften(points: Point[], dry: (a: Point, b: Point) => boolean) {
@@ -353,23 +354,29 @@ export function planWorld(seed: number, layout: WorldLayout, preserved?: number)
     x: -1152, y: 48, cell: gridIndex(-1152, 48), roadRadius: 15, name: 'Little ' + capital.name, ...settlement('Village'), difficulty: 2 }
   sites.unshift(exit)
   const ridges = worldRidges(relief, water, sites)
-  const { routes, degree, spacing } = roadNetwork(relief, water, sites, ridges)
+  const { routes, spacing } = roadNetwork(relief, water, sites, ridges)
   const crossings = connectIslands(sites, routes)
   sites.unshift(capital)
   routes.unshift({ a: capital, b: exit, points: westernTrail(seed) })
-  const adjacent = neighbors(sites, [...routes, ...crossings])
+  const adjacent = neighbors(sites, routes)
+  for (const { site, kind, footprint } of rankSettlements(sites.slice(2), adjacent, spacing, relief, water, ridges)) {
+    Object.assign(site, { kind, footprint })
+  }
+  for (const { a, b } of crossings) {
+    adjacent.get(a.id)!.add(b)
+    adjacent.get(b.id)!.add(a)
+  }
   // Legacy saves map addresses in breadth-first order.
   const reached = new Set([capital])
   for (const site of reached) {
     for (const next of adjacent.get(site.id)!) reached.add(next)
   }
-  for (const { site, kind, footprint } of rankSettlements(sites.slice(2), degree, spacing, relief, water)) {
-    Object.assign(site, { kind, footprint })
-  }
-  const tributaries = settlementLand(sites, routes, grid.rivers, ridges, relief, preserved)
+  const cities = sites.filter(s => s.kind === 'Metropolis')
+  const terrain = ridges.filter(r => !cities.some(site => blocksMetropolis(r, site)))
+  const tributaries = settlementLand(sites, routes, grid.rivers, terrain, relief, preserved)
   const channels = waterways(relief, { ...grid, rivers: grid.rivers.concat(tributaries) }, 0)
   const roads = routes.map(({ a, b, points }) => ({ a, b, points, pieces: roadPieces(points, channels, a, b) }))
-  return { seed, tributaries, drainage: grid, sites: [...reached], roads, ridges, capital, crossings }
+  return { seed, tributaries, drainage: grid, sites: [...reached], roads, ridges: terrain, capital, crossings }
 }
 
 type Crossing = Pick<WorldRoad, 'a' | 'b'>
@@ -428,12 +435,12 @@ const townBlend = 440
 const bankWidth = 80
 const shallows = 128
 const shoreReach = 4 * bankWidth + shallows
-export const townReach = townRadius + shoreReach + townBlend
+export const townReach = metropolisReserve + shoreReach + townBlend
 
-export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Point[]) {
+export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Pick<WorldSite, 'x' | 'y' | 'kind'>[]) {
   const relief = campaignSurface(seed, grid)
   // Keep lakes and the coast outside the clearing. River channels can enter it.
-  const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: townRadius })), shoreReach + townBlend)
+  const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: a.kind === 'Metropolis' ? metropolisReserve : townRadius })), shoreReach + townBlend)
   function clearance(x: number, y: number) {
     let land = -Infinity
     for (const { a, radius } of towns(x, y)) {

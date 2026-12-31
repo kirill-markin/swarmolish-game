@@ -64,7 +64,7 @@ const tools = campaign.querySelector<HTMLElement>('.map-tools')!
 const home = campaign.querySelector<HTMLButtonElement>('#home')!
 
 const labelZoom = .075
-const markerZoom = { farm: .035, village: .035, town: .025, city: 0, citadel: 0 }
+const markerZoom = { farm: .035, village: .035, town: .025, city: 0, citadel: 0, metropolis: 0 }
 
 const field = campaign.querySelector<HTMLElement>('#battle-layer')!
 const ground = document.querySelector<HTMLCanvasElement>('#ground')!

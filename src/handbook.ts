@@ -246,7 +246,7 @@ function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
     const state = snapshot.keepGate!
     const spec = fortSpec(race, fort, 'rampart')
     return {
-      name: gate ? 'Keep gate' : 'Rampart', gate, open: state.open, breached: state.breached,
+      name: gate ? 'Keep gate' : 'Rampart', gate, armoredDoor: gate && cityWall?.bastion, open: state.open, breached: state.breached,
       hp: gate ? state.hp : snapshot.wallHp[index], max: gate ? state.maxHp : fort.maxHp,
       material: fortMaterial(race, fort, gate ? 'gate' : 'rampart'),
       garrison: !gate && (fort.buildingIds && !('garrison' in fort) ? spec.garrison : fort.garrison),
@@ -254,26 +254,28 @@ function defenseInfo(index: number, { level, snapshot }: HandbookContext) {
   }
   if (!cityWall || !snapshot.cityWall) throw new RangeError(`Missing city defense ${index}`)
   const slot = index - keepCount
-  const { gate, post, maxHp, material, zones } = citySections(cityWall)[slot]
+  const { gate, post, archer, straight, maxHp, material, zones } = citySections(cityWall)[slot]
   const { hp, open, breached, access } = snapshot.cityWall
   return {
-    name: !(zones & outside) ? gate ? 'Ward gate' : 'Ward wall' : gate === 'main' ? 'Main gate' : gate ? 'Side gate' : post ? 'Wall tower' : 'City wall',
+    name: archer || (cityWall.bastion && post && straight) ? 'Wall archers'
+      : !(zones & outside) ? gate ? 'Ward gate' : 'Ward wall' : gate === 'main' ? 'Main gate' : gate ? 'Side gate' : post ? 'Wall tower' : 'City wall',
     gate: !!gate, open: open[slot], breached: access === undefined ? breached : (access & zones) === zones, hp: hp[slot], max: maxHp,
     material, garrison: post && cityWall.garrison,
   }
 }
 
 function defenseCard(index: number, context: HandbookContext): Card {
-  const { name, gate, open, breached, hp, max, material, garrison } = defenseInfo(index, context)
+  const { name, gate, armoredDoor, open, breached, hp, max, material, garrison } = defenseInfo(index, context)
   const rows: Row[] = [
     ['HP', number(hp) + ' / ' + number(max)],
     [gate ? 'Gateposts' : 'Material', materialNames[materialFor(material).art]],
     ['Enclosure', breached ? 'Breached' : 'Protected from drawing'],
   ]
-  if (gate) rows.push(['Wooden doors', !hp ? 'Destroyed' : open ? 'Open' : 'Closed'])
+  if (gate) rows.push([armoredDoor ? 'Armored doors' : 'Wooden doors', !hp ? 'Destroyed' : open ? 'Open' : 'Closed'])
   if (hp && garrison) rows.push(['Garrison', `${garrison.shots} per volley · ${distance(garrison.range)} range · every ${interval(garrison.reloadTicks)}`],
     ...garrisonDamageRows())
   const description = !hp ? 'This section has fallen. Troops can pass through the gap.'
+    : armoredDoor ? 'The armored doors close during an attack. Use siege troops to breach them.'
     : gate ? 'The doors close during an attack once the passage is clear. Break them to force a way in.'
       : 'Ground troops and arrows need a gap to get through. Breach a section from accessible ground to draw in the adjoining district.'
   return { name, category: races[context.level.race].name + ' · Defense', description, rows }

@@ -150,11 +150,20 @@ export function battleResumeView(view: AtlasView): AtlasView {
   return atDrawingScale(view.zoom) ? view : { ...view, zoom: widestBattleZoom }
 }
 
-export function homeView(territory: AtlasBounds, width: number, height: number): AtlasView {
+export function homeView(territory: AtlasBounds, width: number, height: number, opening?: { city: Point, village: Point }): AtlasView {
   // Keep the dashes clear of the header and map controls on small screens.
   const halfSpan = (size: number) => Math.min(size * .35, Math.max(size * .25, size / 2 - 70))
   const x = halfSpan(width), y = halfSpan(height)
-  return fitAtlas(territory, { left: -x, right: x, top: -y, bottom: y }, closestIconZoom)
+  const view = fitAtlas(territory, { left: -x, right: x, top: -y, bottom: y }, closestIconZoom)
+  if (!opening) return view
+  // The castle rises above its anchor. Keep it between the header and
+  // lesson panel without moving the kingdom away from the screen center.
+  const { city, village } = opening
+  const dy = city.y * projection - view.y
+  const vertical = Math.max(height * .14, height / 2 - (dy < 0 ? 200 : 170))
+  const zoom = Math.min(view.zoom, vertical / Math.abs(dy), x / Math.abs(village.x - view.x),
+    (width / 2 - Math.min(width * .2, 100)) / Math.abs(city.x - view.x))
+  return { ...view, zoom }
 }
 
 export function openingLimits(site: Point, level: Level, width: number, height: number, max: number) {

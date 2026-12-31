@@ -378,7 +378,14 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
   function homeDestination() {
     if (zoomLimited) return limits().start ?? focus(last)
-    if (kingdomBounds) return homeView(kingdomBounds, innerWidth, innerHeight)
+    if (kingdomBounds) {
+      const opening = owned.has(capital.id) && (owned.size === 1 || owned.size === 2 && owned.has(westernVillageId))
+      if (opening && world) {
+        const city = world.at(-2, 0), village = world.at(-1, 0)
+        if (city && village && !world.scarred(city)) return homeView(kingdomBounds, innerWidth, innerHeight, { city, village })
+      }
+      return homeView(kingdomBounds, innerWidth, innerHeight)
+    }
     const size = world?.bounds(capital) ?? (last.id === capital.id ? getLevel() : districtBounds(capital))
     return capitalView(capital, size, innerWidth, innerHeight)
   }

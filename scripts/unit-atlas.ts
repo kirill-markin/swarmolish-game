@@ -4,34 +4,39 @@ import sharp, { type Sharp } from 'sharp'
 import { packClose } from './pack-close.ts'
 import type { UnitCatalog, UnitArt } from '../src/content/units.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
-import { idleScales } from './idle-scales.ts'
-import { checkUnitDensity } from './art-density.ts'
-import { runSteps } from './run-steps.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
 import { closeScale, poseHeight, sheetHeight, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, unitBands, type UnitBand, type FieldArt } from '../src/rendering/unit-sheet.ts'
 
 const cell = 160
 const columns = 24
+const idleColumns = 9
 const baseline = 128
 const referenceHeight = 104
 // Columns in the authored strips. Only the horizontal component is reflected.
-const east = { stand: 2, ready: 14, windup: 22, contact: 11 }
-const southeast = { stand: 1, ready: 0, windup: 18, contact: 2 }
-const south = { stand: 0, ready: 6, windup: 20, contact: 7 }
-const north = { stand: 4, ready: 8, windup: 21, contact: 9 }
-const northeast = { stand: 3, ready: 4, windup: 19, contact: 5 }
+const east = { stride: 10, opposite: 15, stand: 2, ready: 14, windup: 22, contact: 11 }
+const southeast = { stride: 3, opposite: 16, stand: 1, ready: 0, windup: 18, contact: 2 }
+const south = { stride: 12, opposite: 12, stand: 0, ready: 6, windup: 20, contact: 7 }
+const north = { stride: 13, opposite: 13, stand: 4, ready: 8, windup: 21, contact: 9 }
+const northeast = { stride: 1, opposite: 17, stand: 3, ready: 4, windup: 19, contact: 5 }
 const views = [east, southeast, south, north, northeast]
 const facing = [0, 1, 2, 1, 0, 4, 3, 4] as const
 const facesWest = (view: number) => view >= 3 && view <= 5
 
-// Passing poses, attack, idle gestures and fall. Both strides use per-unit anchors.
+// Passing poses, attack, idle gestures and fall.
 const sequence = [
-  ['ready', 0, 0], ['stride', 0, 0], ['ready', 0, 0], ['stride', 0, 0],
+  ['ready', 0, 0], ['stride', 0, 0], ['ready', 0, 0], ['opposite', 0, 0],
   ['ready', 1, -1], ['windup', 0, 0], ['contact', 0, 0], ['contact', 1, 0],
   ['stand', 0, 0], ['stand', 1, 1], ['stand', -1, -1], ['sit', 0, 0],
   ['fallen', 0, 0], ['lie', 0, 0],
 ] as const
+
+function checkUnitDensity(race: UnitCatalog['race'], art: FieldArt, source: number, target: number): void {
+  const maxScale = 1.2
+  if (target / source > maxScale) {
+    throw new RangeError(`${race} ${art} enlarges ${source}px to ${target}px. Draw at least ${Math.ceil(target / maxScale)}px per cell.`)
+  }
+}
 
 async function strip(crop: Sharp, size: number, columns: number) {
   const width = columns * size
@@ -64,6 +69,8 @@ async function strip(crop: Sharp, size: number, columns: number) {
 
 function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number, band: UnitBand) {
   const { width, height, feet } = unitFrame(art, 0, 0)
+  const fixed = race === 'humans' && (art === 'engineer' || art === 'flier' || art === 'legendary')
+  const asymmetric = race === 'humans' || art === 'archer'
   const step = Math.max(1, Math.round(poseHeight[race][art] / 24)) * scale
   for (let columnView = 0; columnView < band.views; columnView++) {
     const view = columnView + band.first, index = facing[view]
@@ -72,21 +79,24 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
     for (const [row, frame] of band.poses.entries()) {
       const [key, crouch, lean] = sequence[frame]
       const resting = key === 'stand' || key === 'sit' || key === 'lie'
-      const [column, dx, dy] = key === 'stride'
-        ? runSteps[race][art][index][frame === 1 ? 0 : 1]
-        : [poses[key], 0, frame < 4 && art === 'legendary' ? -4 : 0]
+      const column = poses[key]
       const image = resting ? idle[column] : source
       const size = image.height
       const base = Math.round(size * baseline / cell)
       const reverse = facesWest(view)
-      const flip = reverse !== (!resting && (column < 0 || column === southeast.contact))
+      // Shift asymmetric gear with the stride instead of swapping the weapon hand.
+      const straight = poses.stride === poses.opposite && (key === 'stride' || key === 'opposite')
+      const shift = straight && asymmetric && !fixed ? (key === 'stride' ? step : -step) : 0
+      const mirrorStep = straight && key === 'opposite' && !asymmetric
+      const flip = reverse !== (mirrorStep || (key === 'contact' && column === southeast.contact))
       const x = (columnView + .5) * width * scale
       const y = (row * height + feet) * scale
+      const lift = key === 'ready' && frame < 4 && art === 'legendary' ? scale : 0
       ctx.save()
-      ctx.translate(x + (reverse ? -1 : 1) * Math.round(dx * scale / 4), y + Math.round(dy * scale / 4))
+      ctx.translate(x + shift, y - lift)
       ctx.scale(flip ? -1 : 1, 1)
       ctx.transform(1, 0, -lean * step / base, 1 - crouch * step / base, 0, 0)
-      ctx.drawImage(image, resting ? 0 : Math.abs(column) * size, 0, size, size, -size / 2, -base, size, size)
+      ctx.drawImage(image, resting ? 0 : column * size, 0, size, size, -size / 2, -base, size, size)
       ctx.restore()
     }
   }
@@ -109,27 +119,25 @@ export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save:
   for (const { art, name } of order) {
     const { width } = unitFrame(art, 0, 0)
     const row = figureColumn[art]
-    const scales = idleScales[race][art]
     const path = name.toLowerCase().replaceAll(' ', '-')
     const unit = sharp(fileURLToPath(new URL(`../art/units/${race}-${path}.png`, import.meta.url)))
     const { width: sourceWidth, height: side, hasAlpha } = await unit.metadata()
-    if (sourceWidth !== (columns + scales.length) * side || !hasAlpha) {
-      throw new RangeError(`Invalid ${race} ${name} strip. Expected ${columns + scales.length} transparent square cells.`)
+    if (sourceWidth !== (columns + idleColumns) * side || !hasAlpha) {
+      throw new RangeError(`Invalid ${race} ${name} strip. Expected ${columns + idleColumns} transparent square cells.`)
     }
     const size = Math.round(poseHeight[race][art] * cell / referenceHeight / 2) * 2
     const actions = unit.clone().extract({ left: 0, top: 0, width: columns * side, height: side })
-    const region = { width: scales.length * side, height: side }
+    const region = { width: idleColumns * side, height: side }
     const data = await unit.extract({ left: columns * side, top: 0, ...region }).ensureAlpha().raw().toBuffer()
     const idleRow = sharp(data, { raw: { ...region, channels: 4 } })
     async function drawings(resolution: number) {
-      checkUnitDensity(race, art, null, side, size * resolution)
-      const poses = await Promise.all(scales.map((percent, column) => {
-        const target = 2 * Math.round(size * resolution * percent / 200)
-        checkUnitDensity(race, art, column + 1, side, target)
+      const target = size * resolution
+      checkUnitDensity(race, art, side, target)
+      const poses = await Promise.all(Array.from({ length: idleColumns }, (_, column) => {
         const crop = idleRow.clone().extract({ left: column * side, top: 0, width: side, height: side })
         return strip(crop, target, 1)
       }))
-      return { actions: await strip(actions.clone(), size * resolution, columns), poses }
+      return { actions: await strip(actions.clone(), target, columns), poses }
     }
     const normal = await drawings(1)
     const close = await drawings(closeScale)
@@ -151,7 +159,7 @@ export async function unitAtlas({ race, order }: UnitCatalog, output: URL, save:
   }
   await publish('civilian', async (resolution, band) => {
     const size = unitFrame('civilian', 0, 0).width * resolution
-    checkUnitDensity(race, 'civilian', null, cell, size)
+    checkUnitDensity(race, 'civilian', cell, size)
     const page = pixels(size * unitViews, sheetHeight('civilian') * resolution)
     for (let frame = 0; frame < unitFrames; frame++) {
       const row = residents.clone().extract({ left: 0, top: frame * cell, width: views.length * cell, height: cell })

@@ -38,9 +38,9 @@ Draw Human (`art/units/humans-civilian.png`) and Demon (`art/units/demons-civili
 
 ## Sizing a pose
 
-Start with the [standing height in game pixels](../src/rendering/unit-sheet.ts). The [atlas builder](../scripts/unit-atlas.ts) converts it to a square cell using the standard 160/104 framing and rounds to an even width. Multiply by the detail scale, then apply the [idle percentage](../scripts/idle-scales.ts) for each resting pose and round to an even width again. For example, a 23 px Archer uses a 36 px action cell, 144 px at 4× and up to 188 px reclining.
+Start with the [standing height in game pixels](../src/rendering/unit-sheet.ts). The [atlas builder](../scripts/unit-atlas.ts) converts it to a square cell using the standard 160/104 framing and rounds to an even width. Multiply by the detail scale for all 33 poses. For example, a 23 px Archer uses a 36 px cell at normal zoom and 144 px at 4×.
 
-Run `npm run sprites` to check both resolutions. New drawings may enlarge by at most 20% per axis, allowing the Archer's 17.5% variation. The [existing exceptions](../scripts/art-density.ts) list the output and source widths for individual idle columns. Remove the corresponding limit when redrawing one. Prefer splitting a study into fewer poses per generation over shrinking a character or changing its foot anchor to pass the check.
+Run `npm run sprites` to check both resolutions. The [atlas builder](../scripts/unit-atlas.ts) allows at most 20% enlargement per axis. Prefer splitting a study into fewer poses per generation over shrinking a character or changing its foot anchor to pass the check.
 
 ## Standing and resting
 
@@ -48,7 +48,7 @@ Use the approved action drawings as ImageGen references, up to three characters 
 
 Columns 25–29 face south, southeast, east, northeast and north. Columns 30–31 sit facing southeast and northeast. Columns 32–33 recline in the same two views. The builder reflects these to cover eight standing and four resting directions. The fallen pose remains separate.
 
-To check proportions, line up the four running frames, standing, sitting and reclining at the same zoom and ground line. Repeat facing southeast and northeast, then compare the other standing views with their runs. Look for changes in head size, shoulder width, gear and mount size. Counting opaque pixels without the shadow helps spot jumps. A folded wing or a tucked leg naturally changes the silhouette. Adjust the [scale for that source drawing](../scripts/idle-scales.ts) as a percentage of its original size. The builder resizes around the sole line before producing the contact shadow at each resolution.
+To check proportions, line up the four running frames, standing, sitting and reclining at the same zoom and ground line. Repeat facing southeast and northeast, then compare the other standing views with their runs. Look for changes in head size, shoulder width, gear and mount size. Counting opaque pixels without the shadow helps spot jumps. A folded wing or a tucked leg naturally changes the silhouette. Match the body size and sole line in each source cell before packing the strip.
 
 An optional contact check is to lay out one row per unit on grass. Use the southeast passing, stride and impact frames, south and northeast standing, southeast seated, southwest reclining and south fallen. For each [frame](../src/rendering/unit-sheet.ts), draw its shadow strip at the same left edge and `shadowOffset` below the top, then the body. Restore the [trimmed margins](rendering.md#close-zoom) for close frames. Check the near and far boots, paws, hooves and low body edge at normal and close sizes. A weapon tip can extend lower than the feet. Check that the shadow still joins the body and stays flat where silhouettes overlap.
 
@@ -62,4 +62,4 @@ A useful way to investigate flicker is to replay the same runner from two builds
 
 Use a separate trusted checkout with the baseline's matching [restored originals](art-deployment.md). Run `npm run sprites` there and in the current checkout. Pass the baseline directory to `node scripts/run-study.ts /path/to/baseline > /tmp/swarmolish-runs.html`. Open the resulting HTML locally.
 
-Check the feet, equipment, shadows and heading through both strides and the wrap back to the first passing pose. The [step pairs](../scripts/run-steps.ts) hold per-direction offsets. Check movement timing against the [simulation](../tests/combat.test.mjs).
+Check the feet, equipment, shadows and heading through both strides and the wrap back to the first passing pose. The [atlas builder](../scripts/unit-atlas.ts) reflects whole north and south strides for symmetric creatures and shifts armed figures to keep their weapon hand consistent. Keep both diagonal strides facing right. Check movement timing against the [simulation](../tests/combat.test.mjs).

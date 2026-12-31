@@ -69,10 +69,19 @@ window.addEventListener('error', event => report(event.message))
 window.addEventListener('unhandledrejection', ({ reason }) => report(reason instanceof Error ? reason : String(reason)))
 
 let pageAway = false
+let resumeRequired = false
 let workerPaused: boolean | undefined
+function pauseOnLeave() {
+  resumeRequired = true
+  syncBattlePause()
+}
 window.addEventListener('pagehide', () => {
   pageAway = true
-  syncBattlePause()
+  pauseOnLeave()
+})
+window.addEventListener('blur', pauseOnLeave)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseOnLeave()
 })
 window.addEventListener('pageshow', () => {
   pageAway = false
@@ -219,7 +228,7 @@ let map: WorldMap | undefined
 let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign, battleAutosave } = await import('./campaign.ts')
-  map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause,
+  map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, togglePause,
     { start, initial: wizard, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to), moved: walkWizard, notice: notices.add })
   if (live) {
     map.strays.equip(race)
@@ -677,7 +686,14 @@ function battleUnavailable() {
 }
 
 function battleBlocked() {
-  return battleUnavailable() || picker.open
+  return resumeRequired || battleUnavailable() || picker.open
+}
+
+function togglePause() {
+  if (worldPaused() || picker.open) return
+  resumeRequired = playing && !resumeRequired
+  if (!playing) map!.zoomToBattle()
+  syncBattlePause()
 }
 
 function pauseBattle(request: number | undefined, troop?: number, district?: number) {
@@ -692,7 +708,9 @@ function pauseBattle(request: number | undefined, troop?: number, district?: num
 
 function syncBattlePause() {
   if (workerPaused === undefined) return
-  const paused = battleBlocked() || (!field?.connected && nearby?.id !== site.id)
+  const blocked = battleBlocked()
+  map?.setPaused(blocked)
+  const paused = blocked || (!field?.connected && nearby?.id !== site.id)
   if (paused === workerPaused) return
   if (paused) pauseBattle(undefined)
   else {
@@ -711,6 +729,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   handbookStatus.textContent = 'Loading entry…'
   const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
   handbook.showModal()
+  map?.setPaused(true)
   pauseBattle(request, subject.kind === 'troop' ? subject.id : undefined, district)
 
   const stillOpen = () => handbook.open && sessionId === battle && handbookRequest === request
@@ -1338,6 +1357,10 @@ window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
   if (confirmation.open || handbook.open) return
   if (menu.open || e.shiftKey) return
+  if (e.code === 'Space' && !(e.target instanceof HTMLInputElement) && !document.querySelector('dialog[open]')) {
+    e.preventDefault()
+    return togglePause()
+  }
   if (picker.open && e.code === 'KeyB') return picker.close()
   if (e.code === 'Escape') {
     if (document.querySelector('dialog[open]')) return
@@ -1349,8 +1372,6 @@ window.addEventListener('keydown', e => {
   const key = shortcutForCode(e.code)
   if (key) hotbar.activate(key)
 })
-document.addEventListener('visibilitychange', syncBattlePause)
-window.addEventListener('blur', syncBattlePause)
 window.addEventListener('focus', resumeView)
 
 function receive(data: GameSnapshot) {
@@ -1439,9 +1460,10 @@ function render(time: number) {
   }
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
-  const base = map?.wizard.tick(time, worldPaused() || picker.open) ?? openingPose
+  const paused = battleBlocked()
+  const base = map?.wizard.tick(time, paused) ?? openingPose
   const pose = wand.pose(base, time, strokeArea !== undefined, reducedMotion.matches)
-  map?.strays.advance(time, battleBlocked())
+  map?.strays.advance(time, paused)
   drawBattle(time, pose)
   // A battle that is still opening comes first.
   warmUp?.frame(time, !requested && (drawn || !campaign.hidden) && focused)

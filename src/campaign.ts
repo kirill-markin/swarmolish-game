@@ -1,4 +1,5 @@
 import { bindWizard, type WizardControls } from './input/wizard.ts'
+import { bindPause } from './input/pause.ts'
 import { paintWizardRange, paintWizardTarget } from './rendering/wizard-range.ts'
 import { bindKingdomDialog } from './kingdom-dialog.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
@@ -79,11 +80,12 @@ export type WorldMap = ReturnType<typeof bindCampaign>
 export function bindCampaign(capital: Location, layout: WorldLayout, owned: ReadonlyMap<number, Location>, color: PlayerColor, getLevel: () => Level,
   move: (near: Location | undefined, playing: boolean, sites: Location[]) => void,
   stop: () => void, report: (error: Error) => void, onInput: (action: CameraAction) => void, send: (cmd: GameCommand) => void,
-  stats: KingdomStats, pause: () => void, wizardOptions: WizardControls) {
+  stats: KingdomStats, pause: () => void, togglePause: () => void, wizardOptions: WizardControls) {
   const range = campaign.querySelector<HTMLCanvasElement>('#wizard-range')!
   const brush = range.getContext('2d')!
   const targetCanvas = campaign.querySelector<HTMLCanvasElement>('#wizard-target')!
   const wizard = bindWizard(surface, wizardOptions, stop, report, drawRange)
+  const showPause = bindPause(togglePause)
   let world: Kingdom | undefined
   const grid = worldGrid(capital.seed, layout)
   const tiles = landscape(terrain, capital.seed, layout, detail)
@@ -295,7 +297,6 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     campaign.classList.toggle('drawing', detailed)
     wizard.position(view, detailed)
     field.hidden = !detailed
-    strays.move(detailed)
     summary.hidden = true
     const viewport = atlasWindow(view, frame())
     const { left, top, right, bottom } = viewport
@@ -420,6 +421,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
 
   return {
     jump: (site: Location) => camera.jump(focus(site)),
+    setPaused(paused: boolean) {
+      strays.move(!paused)
+      showPause(paused)
+    },
+    zoomToBattle: () => camera.fly({ ...view, zoom: focusScale(innerWidth, innerHeight) }),
     bindDebug(actions: DebugActions) {
       return bindDebug({
         ...actions, worldSeed: capital.seed, sites: () => world?.plan.sites, report,

@@ -4,7 +4,7 @@ Use the unit brush in the original *Cossacks* map editor as the interaction refe
 
 ## Wizard
 
-From the start of [Move your wizard](game-design.md#battle-guidance), or after skipping it, drag the wizard or his overview icon and release to send him walking. A golden spark above his hat fades as you zoom in. His [range](../src/wizard.ts) moves with him, including while battles pause in the overview. The dashed trail follows the remaining route around obstacles to four golden arcs marking the destination. The brush still works during travel.
+From the start of [Move your wizard](game-design.md#battle-guidance), or after skipping it, drag the wizard or his overview icon and release to send him walking. A golden spark above his hat fades as you zoom in. His [range](../src/wizard.ts) moves with him. You can set his route while paused. He walks only while the game is running. The dashed trail follows the remaining route around obstacles to four golden arcs marking the destination. The brush still works during travel.
 
 Shift-drag the golden destination to add a stop. Dragging the wizard or destination without Shift replaces the route. An unreachable drop leaves the current walk intact. Save the wizard’s position at each stop and keep future stops in memory.
 
@@ -14,6 +14,7 @@ If an older checkpoint has no wizard position and movement is still locked, plac
 
 ## Controls
 
+- Press `Space` or tap [Pause or Play](../src/input/pause.ts) to stop or resume play. Keep the camera available. Play from the overview zooms in at the current center. Zooming in by hand resumes only a pause caused by zooming out. Manual and focus-loss pauses last until explicit resume in the current page session.
 - [Onboarding](game-design.md#battle-guidance) unlocks these controls in stages. Pan with WASD, arrows, the screen edges or a middle-button drag. On a touchscreen or trackpad, slide two fingers to pan and pinch to zoom. Lock the first clear action until the fingers lift or trackpad input pauses. Panning holds the scale steady. Zoom around the initial midpoint on touchscreens and the cursor on trackpads. Mouse wheel steps always zoom around the cursor, including during rapid reversals. Keep the same anchor all the way out unless the camera center reaches a world boundary. The widest view fits the whole map when centered and still allows panning. One finger draws on touchscreens. When the brushes disappear, a single finger or left-button drag also pans. At drawing scale, one stroke can cross multiple settlements and open ground.
 - Hold the left mouse button and WASD or the arrow keys in either order to draw while panning. Even with the mouse still, the brush draws across the ground passing under the cursor.
 - The bottom-left hotbar mirrors four staggered keyboard rows (`12345`, `QWER`, `ASDF`, `ZXCV`). The gray WASD arrows stay static while panning. Dropping an icon on an arrow leaves its binding unchanged. Touch and small screens show the 13 assignable slots in two rows at the bottom center. Hide keyboard labels on touchscreens. Tap a slot or press its key. Recall starts on `1`, the starting troop on `2` and Recall All on `Q`. New spells prefer free letter keys. Other assignments fill the first free slot. Selecting an empty slot moves the yellow frame there and puts the wand away.

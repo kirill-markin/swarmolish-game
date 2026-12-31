@@ -22,7 +22,7 @@ Start with the Imp brush selected. The wizard can recruit and summon every facti
 
 Use TypeScript and Vite. Keep the simulation runnable without a canvas and the renderer testable with recorded world snapshots. Add or extend tests only for critical behavior, using the smallest set that covers it.
 
-When adding or changing a mechanic, decide what state must survive a reload, keep older saves loadable, and write compact saves only when durable progress changes. On reload in the same browser profile, restore the campaign, surviving troops and unfinished battles from the latest save. Never advance the simulation offline. Keep the live battle in memory, pause it when the player switches away from the game tab or window, and automatically resume from the same moment when they return. Clear saved progress on a full reset.
+When adding or changing a mechanic, decide what state must survive a reload, keep older saves loadable, and write compact saves only when durable progress changes. On reload in the same browser profile, restore the campaign, surviving troops and unfinished battles from the latest save. Never advance the simulation offline. Keep the live battle in memory, pause it when the player switches away from the game tab or window, and keep it paused on return until the player presses Play or Space. Clear saved progress on a full reset.
 
 **Keep the first battle instant.** Before the first frame, load only what the first battle needs. Every screen prepares the next likely one in the background. Paint battle sprites at build time and detailed terrain in a worker, never on the main thread, and never let a transition block it. Reserve space for late content so nothing shifts. Measure startup before and after changes to loading.
 

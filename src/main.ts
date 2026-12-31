@@ -165,7 +165,7 @@ if (!live && !progress.wizard && pending.wizard && existingKingdom && progress.b
 let wizardHp = live?.simulation.wizardLife?.hp ?? progress.wizardHp ?? wizardMaxHp
 const wand = createWand()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-const openingPose = { ...wizard, frame: 0, facing: wizardFrame.initialFacing }
+const wizardPose: WizardPose = { ...wizard, frame: 0, facing: wizardFrame.initialFacing }
 const rangeError = 'Out of range. Move your wizard closer.'
 let wizardDirty = false
 function saveWizard() {
@@ -229,7 +229,7 @@ let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy('map controls', async () => {
   const { bindCampaign, battleAutosave } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, togglePause,
-    { start, initial: wizard, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to), moved: walkWizard, notice: notices.add })
+    { start, pose: wizardPose, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to), moved: walkWizard, notice: notices.add })
   if (live) {
     map.strays.equip(race)
     map.strays.restore(live.country)
@@ -309,7 +309,7 @@ function beginFall() {
   const frozenAt = performance.now()
   if (current) current.wizardHp = 0
   const { initialFacing, columns } = wizardFrame
-  const heading = map?.wizard.tick(frozenAt, true).facing ?? initialFacing
+  const heading = wizardPose.facing
   const turn = (heading - initialFacing + 1.5 * columns) % columns - columns / 2
   if (!fallArt) prepareFall()
   const paintFall = bindFall(fall)
@@ -1459,8 +1459,8 @@ function render(time: number) {
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
   const paused = battleBlocked()
-  const base = map?.wizard.tick(time, paused) ?? openingPose
-  const pose = wand.pose(base, time, strokeArea !== undefined, reducedMotion.matches)
+  map?.wizard.tick(time, paused)
+  const pose = wand.pose(wizardPose, time, strokeArea !== undefined, reducedMotion.matches)
   map?.strays.advance(time, paused)
   drawBattle(time, pose)
   // A battle that is still opening comes first.

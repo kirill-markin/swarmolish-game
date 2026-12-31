@@ -9,13 +9,13 @@ import { wizardFrame } from '../rendering/wizard-frame.ts'
 
 export type WizardControls = {
   start: Point
-  initial: Point
+  pose: WizardPose
   route: (from: Point, to: Point) => Promise<Point[]>
   moved: (point: Point, arrived: boolean) => void
   notice: (message: string) => void
 }
 
-export function bindWizard(surface: HTMLElement, { initial, route, moved, notice }: WizardControls,
+export function bindWizard(surface: HTMLElement, { pose, route, moved, notice }: WizardControls,
   stop: () => void, report: (error: Error) => void, range: (point: Point, target: Point | undefined) => void) {
   const magic = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   magic.id = 'magic'
@@ -56,7 +56,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   document.querySelector('#demo')!.append(demo)
   surface.append(handle)
 
-  let point = initial
+  let point: Point = { x: pose.x, y: pose.y }
   let view: AtlasView
   let detailed = false
   const trip = createWizardJourney(() => point, route, drawTrail, notice)
@@ -76,8 +76,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   function inside(area: Point, p: Point) {
     return Math.hypot(p.x - area.x, p.y - area.y) <= wizardTargetRadius
   }
-  let last = 0, walking = 0, facing: number = wizardFrame.initialFacing
-  const pose: WizardPose = { ...point, frame: 0, facing }
+  let last = 0, walking = 0
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
 
   function position(next: AtlasView, battle: boolean) {
@@ -164,7 +163,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
         const next = trip.path.at(-1)!
         const dx = next.x - point.x, dy = next.y - point.y
         const distance = Math.hypot(dx, dy)
-        if (distance) facing = heading(dx, dy)
+        if (distance) pose.facing = heading(dx, dy)
         if (distance <= budget) {
           point = next
           trail.points.removeItem(trip.path.length)
@@ -185,11 +184,9 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     if (view) range(point, target)
     pose.x = point.x
     pose.y = point.y
-    pose.facing = facing
     const frame = !motion.matches && trip.walking ? wizardStride[Math.floor(walking / 110) % wizardStride.length] : 0
     pose.frame = frame
     pose.strideTips = trip.walking ? strideTips[frame] : undefined
-    return pose
   }
   return {
     position, tick,

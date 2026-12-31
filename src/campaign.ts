@@ -104,7 +104,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     stats.summon(name)
     updateKingdom()
   }, grid)
-  strays.setWizard(wizardOptions.initial)
+  strays.setWizard(wizard.point)
   document.querySelector('#demo')!.append(home.querySelector('svg')!.cloneNode(true))
   bindLessonArrow()
   const updateKingdom = bindKingdomDialog(stats, () => owned.size,

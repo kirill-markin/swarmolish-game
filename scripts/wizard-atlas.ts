@@ -4,6 +4,7 @@ import { pixels } from '../src/rendering/pixels.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { wizardFall, wizardFrame, wizardSourceView } from '../src/rendering/wizard-frame.ts'
 import { paintUnitShadows } from './unit-shadows.ts'
+import { bakeCasts } from './wizard-cast.ts'
 
 export async function wizardAtlas(scale: number): Promise<OffscreenCanvas> {
   const { columns, rows, width, height, shadowRows } = wizardFrame
@@ -25,6 +26,7 @@ export async function wizardAtlas(scale: number): Promise<OffscreenCanvas> {
     image.data.set(await sharp(indexed).ensureAlpha().raw().toBuffer())
   }
   sheet.ctx.putImageData(image, 0, 0)
+  bakeCasts(sheet.canvas, scale)
   const page = pixels(w * columns, (h + shadowRows * scale) * rows)
   // Originals run from north through east to south. Mirror before baking shadows.
   for (let view = 0; view < columns; view++) {

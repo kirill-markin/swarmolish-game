@@ -18,6 +18,29 @@ import { propFrame, propKinds, propTop, propWidth, propHeight } from '../src/ren
 import { bottomRows, contactStrip, contactInk } from '../src/rendering/contact.ts'
 import { defenseShadows, siteShadow } from '../src/rendering/shadows.ts'
 import { keepFrames } from '../src/rendering/soldier.ts'
+import { wizardFrame } from '../src/rendering/wizard-frame.ts'
+
+test('every wizard casting gesture keeps the standing feet in all directions', async () => {
+  const sheet = await sheetImage('wizard')
+  const { width, height, feet, columns } = wizardFrame
+  const ctx = new Canvas(width, height).getContext('2d')
+  function pose(view, row) {
+    ctx.clearRect(0, 0, width, height)
+    ctx.drawImage(sheet, view * width, row * height, width, height, 0, 0, width, height)
+    return ctx.getImageData(0, 0, width, height).data
+  }
+  const boots = (feet - 16) * width * 4
+  for (let view = 0; view < columns; view++) {
+    const standing = pose(view, 0)
+    let previous = standing
+    for (const row of [3, 10, 4, 11]) {
+      const cast = pose(view, row)
+      assert.deepEqual(cast.subarray(boots), standing.subarray(boots), `feet moved in view ${view}, row ${row}`)
+      assert.notDeepEqual(cast, previous, `missing gesture in view ${view}, row ${row}`)
+      previous = cast
+    }
+  }
+})
 
 test('district previews keep siege damage and show only rubble after capture, with or without walls', () => {
   const keep = { x: 0, y: 0, maxHp: 32, material: 'stone' }

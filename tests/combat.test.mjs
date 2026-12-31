@@ -1317,6 +1317,27 @@ test('the wand follows an empty stroke until release and completes a tap without
   assert.equal(wand.pose(idle, 1700, false, false), idle)
 })
 
+test('the wand turns through every heading without flickering at boundaries', () => {
+  const wand = createWand()
+  const idle = { x: 0, y: 0, facing: 2, frame: 0, castPhase: 0 }
+  let time = 0
+  function aim(sectors) {
+    const angle = sectors * 2 * Math.PI / directions
+    time += 100
+    wand.cast({ x: Math.cos(angle), y: Math.sin(angle) }, time)
+    return wand.pose(idle, time, true, false).facing
+  }
+  for (let i = 0; i < directions; i++) {
+    assert.equal(aim(i), i)
+    assert.equal(aim(i + .55), i)
+    assert.equal(aim(i + 1), (i + 1) % directions)
+    assert.equal(aim(i + .45), (i + 1) % directions)
+  }
+  assert.equal(wand.pose(idle, time + 320, false, false), idle)
+  time += 320
+  assert.equal(aim(.55), 1)
+})
+
 test('a lone wizard can draw pursuit, retreat to recover and die without losing a summoned troop', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const send = command => worker.postMessage(command)

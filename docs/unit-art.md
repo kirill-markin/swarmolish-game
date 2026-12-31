@@ -26,7 +26,9 @@ Check troops, mounts and residents against a 2:1 ground diamond at the soles. A 
 
 ## Player wizard
 
-Use the approved southeast wizard as the reference for all turns. Keep the pointed hat, beard, teal cape and short wand recognizable at battle size. Draw all 16 headings with extra poses for steps and casts. Hold the standing pose while idle. Draw north through east to south in the [wizard layout](../src/rendering/wizard-frame.ts). Bake both resolutions and mirror bodies before projecting shadows so light stays on the upper left.
+Use the approved southeast wizard as the reference for all 16 headings. Keep the pointed hat, beard, teal cape and short wand recognizable at battle size. Draw north through east to south in the [wizard layout](../src/rendering/wizard-frame.ts). Bake both resolutions and mirror bodies before projecting shadows so light stays on the upper left.
+
+Hold the standing pose while idle. [Bake each cast](../scripts/wizard-cast.ts) onto that same stance so only the wand arm moves until the wizard turns. Keep the [release flash](../src/rendering/scene.ts) at the wand tip and [hold the heading](../src/input/wand.ts) through small aim changes near a turn.
 
 For defeat, turn southeast and switch to the [separate fall poses](../scripts/wizard-atlas.ts) anchored at the same feet. Keep the wizard above the fading world. With reduced motion, cut to the resting pose.
 

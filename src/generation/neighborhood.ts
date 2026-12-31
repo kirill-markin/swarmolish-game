@@ -1,9 +1,11 @@
+import { settlementMoat } from '../city-moat.ts'
 import { wardClearance, cityClearance, cityGeometry, citySections } from '../city-wall.ts'
-import { moatGeometry, overlapsWater, protectedGround } from '../fort.ts'
+import { overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, obstruction, pathWidth, type Plot, type Street, type Terrain } from '../terrain.ts'
 import { projection, recruitDoor, siteFootprint, siteSpec, type Level, type Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
 import { postRadius } from './recruits.ts'
+import { squareKind, squarePoint, squareStalls } from './settlement-squares.ts'
 import { segmentDepth, segmentIndex } from './world-grid.ts'
 import type { WorldBattle } from './world-settlements.ts'
 
@@ -50,7 +52,7 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     const spec = siteSpec(level, index)
     return { ...p, ...siteFootprint(p, spec), art: spec.art }
   })
-  const moat = fort && moatGeometry(fort, buildings[fort.keep])
+  const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
   const exits = guards.map(home => {
     const size = postRadius(home.creature)
     const door = home.reserveFor === undefined ? home : recruitDoor(level.race, towers[home.reserveFor], size)
@@ -100,6 +102,18 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
 
   if (cityWall) for (const gate of citySections(cityWall)) if (gate.gate) place('lamp', gate, 28, 64)
   if (fort) place('lamp', fort.gate, 28, 64)
+  for (const s of streets) {
+    const square = squareKind(s)
+    if (square === 'market') {
+      for (const p of squareStalls(s)) {
+        if (fits(p, 'stall')) props.push({ ...p, kind: 'stall' })
+        else place('stall', p, 8, 40)
+      }
+    } else if (square === 'civic') place('well', squarePoint(s, .5, s.radius + 20), 0, 40)
+    else if (square === 'parade') {
+      for (const side of [-1, 1]) place('lamp', squarePoint(s, .5, side * (s.radius + 14)), 0, 20)
+    }
+  }
   const corners = junctions(streets)
   for (const p of corners) {
     if (!props.some(q => q.kind === 'lamp' && Math.hypot(p.x - q.x, p.y - q.y) < 70)) place('lamp', p, 20, 44)
@@ -122,8 +136,10 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     const edge = Math.ceil(Math.min(plot.width, plot.height) / 2)
     place('fence', plot, edge + 16, edge + 32)
   }
+  const urban = streets.some(s => squareKind(s))
   for (const [i, site] of sites.entries()) {
-    if ((site.art === 'house' || site.art === 'hut') && mix(seed ^ i) % 3 === 0) {
+    const home = site.art === 'house' || site.art === 'hut' || urban && (site.art === 'cottage' || site.art === 'lodge')
+    if (home && mix(seed ^ i) % 3 === 0) {
       place('yard', site, site.radius + 20, site.radius + 42)
     }
   }

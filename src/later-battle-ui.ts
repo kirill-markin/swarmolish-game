@@ -1,8 +1,9 @@
+import { settlementMoat } from './city-moat.ts'
 import type { DefensePreview } from './input/brush.ts'
 import { biomeFor } from './content/biomes.ts'
 import { grounds } from './content/ground.ts'
 import { protectedBrush } from './simulation/enclosures.ts'
-import { moatGeometry, overlapsWater } from './fort.ts'
+import { overlapsWater } from './fort.ts'
 import { defenderUnit } from './content/creatures.ts'
 import { deployed, objectives } from './battle-counts.ts'
 import { battleHint } from './guidance.ts'
@@ -76,7 +77,7 @@ export function previewDefenses(level: Level, current: GameSnapshot | undefined,
   }
   const { fort } = level
   if (fort) {
-    const moat = moatGeometry(fort, level.buildings[fort.keep])
+    const moat = settlementMoat(fort, level.buildings[fort.keep], level.cityWall)
     if (moat && overlapsWater(moat, x, y, size)) {
       return grounds[biomeFor(level.biome).landscape.liquid].brushHint ?? 'Draw on open ground'
     }

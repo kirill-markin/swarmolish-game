@@ -1,11 +1,13 @@
+import { settlementMoat } from '../city-moat.ts'
 import type { CivilianSite } from '../content/building-art.ts'
 import { growth } from './settlement-growth.ts'
+import { squareKind } from './settlement-squares.ts'
 import { mix } from './campaign-base.ts'
 import { citySections, crossesCityWall, insideCity } from '../city-wall.ts'
 import { baseDamage } from '../content/creatures.ts'
 import { materialAt, materialId } from '../content/materials.ts'
 import { buildingCatalogs, recruitAt, supportRange, type OutpostSpec } from '../content/buildings.ts'
-import { extent, protectedGround, fortGeometry, moatGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
+import { extent, protectedGround, fortGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
 import { guardReceivesSupport, inSupportRange } from '../simulation/support.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
@@ -46,7 +48,7 @@ function fits(level: Level, p: Point, { radius: size, height: roof }: { radius: 
   }
   if (!fort) return true
   if (protectedGround(level, p.x, p.y, size + ranks)) return false
-  const moat = moatGeometry(fort, buildings[fort.keep])
+  const moat = settlementMoat(fort, buildings[fort.keep], level.cityWall)
   if (fort.walls.some(w => overlaps(w, p.x, p.y, size + ranks, fortGeometry(fort))) || (moat && overlapsWater(moat, p.x, p.y, size + ranks))) return false
   // Leave the road to the gate open.
   return Math.abs(p.x - fort.gate.x) > size + 2 * ranks || p.y < fort.gate.y || p.y > fort.gate.y + 200
@@ -118,7 +120,7 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   const { streets, plaza, fort, cityWall, keep } = plan
   const homes: GuardHome[] = []
   const walls = cityWall ? citySections(cityWall) : []
-  const moat = fort && moatGeometry(fort, keep)
+  const moat = fort && settlementMoat(fort, keep, cityWall)
   const candidates = [plaza, ...streets.flatMap(({ a, b }) => {
     const steps = Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 16)
     return Array.from({ length: steps }, (_, i) => ({ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }))
@@ -158,11 +160,13 @@ function defendGates(lots: SettlementLot[], gates: readonly Point[], towers: Tow
 }
 
 export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number,
-  site: WorldSite, plaza: Point): Level {
+  site: WorldSite, { plaza, streets }: ReturnType<typeof settlementPlan>): Level {
   const { race, number, cityWall } = level
   const { strongholds, outposts } = buildingCatalogs[race]
   const walls = cityWall ? citySections(cityWall) : []
   const gates: Point[] = walls.filter(w => w.gate)
+  const grounds = streets.filter(s => squareKind(s) === 'parade')
+  const toDrill = (p: Point) => Math.min(...grounds.map(({ a, b }) => distanceToSegmentSquared(p, a, b)))
   if (level.fort) gates.push(level.fort.gate, plaza)
   const buildings = [...level.buildings]
   const guards = [...level.guards]
@@ -178,8 +182,10 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
   for (const spec of choices) {
     const material = materialAt(spec.materialSchedule, tier)
     const producing = recruitAt(spec, number, race) !== undefined
-    const candidates = [...available].filter(lot => lot.radius >= spec.radius)
-    if ((cityWall?.bastion || site.kind === 'Outpost') && (spec.bombard || spec.countsAs === 'watchtower' && spec.garrison)) {
+    const candidates = [...available].filter(lot => !lot.trade && lot.radius >= spec.radius)
+    if (grounds.length && (spec.art === 'barracks' || spec.art === 'arsenal' || spec.art === 'stables' || spec.art === 'menagerie')) {
+      candidates.sort((a, b) => toDrill(a) - toDrill(b))
+    } else if ((cityWall?.bastion || site.kind === 'Outpost') && (spec.bombard || spec.countsAs === 'watchtower' && spec.garrison)) {
       defendGates(candidates, gates, towers, spec)
     } else if (spec.countsAs === 'watchtower' && (growth(site) === 'outlying' || bank?.crossing)) {
       const vantage = (p: Point) => bank ? p.x * bank.normal.x + p.y * bank.normal.y : p.x ** 2 + p.y ** 2
@@ -250,6 +256,13 @@ function civilianLots(level: Level, lots: SettlementLot[], towers: Tower[], home
   const order = lots.map(lot => ({ lot, key: mix(level.seed ^ Math.imul(Math.round(lot.x), 317) ^ Math.round(lot.y)) }))
     .sort((a, b) => a.key - b.key)
   for (const [i, { lot, key }] of order.entries()) {
+    if (lot.trade) {
+      const shop = designs.get(lot.trade)
+      if (shop) {
+        chosen.set(lot, shop)
+        continue
+      }
+    }
     const { x, y } = lot
     const farm = mill && Math.hypot(x - mill.x, y - mill.y) < 160
     const choices: CivilianSite[] = i >= total ? ['cottage', 'lodge']

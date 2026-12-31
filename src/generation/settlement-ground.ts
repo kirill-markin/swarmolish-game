@@ -1,7 +1,8 @@
+import { settlementMoat } from '../city-moat.ts'
 import { wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
 import { supportRange } from '../content/building-definitions.ts'
 import { biomeFor } from '../content/biomes.ts'
-import { crossesWall, crossesWater, fortGeometry, moatGeometry, protectedGround } from '../fort.ts'
+import { crossesWall, crossesWater, fortGeometry, protectedGround } from '../fort.ts'
 import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, tile, trailWidth, type Plot, type Terrain } from '../terrain.ts'
 import { keepOverhang, projection, radius, recruitDoor, siteFootprint, siteSpec, towerRadius, towerSpec, type GuardHome, type Level, type Point } from '../world.ts'
 import { roadBetween } from './battle-roads.ts'
@@ -33,7 +34,7 @@ export function productionPlots(level: Lands): Plot[] {
     return plot ? [{ tower, i, radius }] : []
   })
   if (!plotsBySite.length) return []
-  const moat = fort && moatGeometry(fort, buildings[fort.keep])
+  const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
   const onRoad = plotRoads(level)
   const sites = [...buildings, ...towers]
   const doors = guards.flatMap(home => home.reserveFor === undefined ? []
@@ -133,7 +134,7 @@ export function assignPatrols(level: Lands): readonly GuardHome[] {
   if (!limit) return guards
   if (terrain.streets) return streetGarrison(level, terrain.streets)
   const sections = level.cityWall ? citySections(level.cityWall) : []
-  const moat = fort && moatGeometry(fort, buildings[fort.keep])
+  const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
   const sites = [...buildings, ...towers]
   const road = roadDistances([...terrain.trail, ...(terrain.paths ?? [])], level.width, level.height, trailWidth)
   const network = [...terrain.trail, ...(terrain.paths ?? [])].filter((_, i) => i % 3 === 0)

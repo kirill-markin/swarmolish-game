@@ -1,6 +1,7 @@
 import { advanceRun, keepOverhang, projection, radius, productionDoor } from '../world-core.ts'
 import { citySectionAt, citySections } from '../city-wall.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
+import { squareKind } from '../generation/settlement-squares.ts'
 import { marchAngle } from '../facing.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -71,8 +72,10 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const entrances: Point[] = cityWall?.bastion ? citySections(cityWall).filter(w => w.gate)
     : cityWall?.gates.map(index => citySectionAt(cityWall, index)) ?? []
   if (level.fort && level.terrain?.streets) entrances.push(level.fort.gate)
-  const gatePosts = level.guards.map(home => home.reserveFor === undefined && !home.patrol
-    && entrances.some(p => Math.hypot(p.x - home.x, p.y - home.y) < 84))
+  const drillGrounds = level.terrain?.streets?.filter(s => squareKind(s) === 'parade')
+  const fixedPosts = level.guards.map(home => home.reserveFor === undefined && !home.patrol
+    && (entrances.some(p => Math.hypot(p.x - home.x, p.y - home.y) < 84)
+      || drillGrounds?.some(s => distanceToSegmentSquared(home, s.a, s.b) <= s.radius ** 2)))
   const restUntil = new Int32Array(guards.length)
   const marchFacing = new Float64Array(guards.length).fill(NaN)
   const landings: ({ target: number, choice: Landing } | undefined)[] = guards.map(() => undefined)
@@ -265,7 +268,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   return {
-    guards, mobilized, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, gatePosts, blockedExit, recruitPosts,
+    guards, mobilized, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, fixedPosts, blockedExit, recruitPosts,
     restUntil, marchFacing, maxRecoveryBonus,
     recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
@@ -599,7 +602,7 @@ export function advanceGuards(
       if (!assigned) continue
       destination = assigned
     }
-    const wandering = !recruit && !goal && !home.patrol && !state.gatePosts[k] && !g.airborne
+    const wandering = !recruit && !goal && !home.patrol && !state.fixedPosts[k] && !g.airborne
     if (wandering && tick < state.restUntil[k]) continue
     const distanceHome = wandering ? Math.hypot(home.x - g.x, home.y - g.y) : Infinity
     const nearby = distanceHome < 32 && visible(g, home.x, home.y)

@@ -31,7 +31,7 @@ import './campaign.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 campaign.innerHTML = `
-  <div id="atlas" hidden aria-label="Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or Mac trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Home shows all captured settlements or the capital before your first capture.">
+  <div id="atlas" hidden aria-label="Use WASD, arrow keys or a middle mouse drag to pan. On a touchscreen or trackpad, slide two fingers to pan. Pinch or use the mouse wheel to zoom. Home shows all captured settlements or the capital before your first capture.">
     <div id="plane">
       <div id="lands" aria-hidden="true"></div>
       <svg id="territory" aria-hidden="true">

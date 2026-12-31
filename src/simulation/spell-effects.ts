@@ -1,18 +1,18 @@
-import { isLegendary, spellCatalog, spellStats, spellStatus, type Spell } from '../content/spells.ts'
+import type { Spell } from '../content/spells.ts'
+import { fireballPulse, moveTornado, schedule, visibleFields, type SpellField } from './world-magic.ts'
 import type { UnitSlot } from '../content/units.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import { faction } from '../content/battle-rules.ts'
-import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballSplitTicks } from '../fireball.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
-import { stepMs } from '../world-core.ts'
-import type { GuardSnapshot, MagicEffect, Point, Site } from '../world.ts'
+import { stepMs, pursuitRadius } from '../world-core.ts'
+import type { GuardSnapshot, Point, Site } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import { wallReach, type Barriers } from './enclosures.ts'
 import type { Shot } from './powers.ts'
 
-type Stats = ReturnType<typeof spellStats>
+type Stats = SpellField['stats']
 type Corpse = Point & { slot: UnitSlot, tick: number }
-type Field = MagicEffect & { stats: Stats, power: number, origin: Point, strength: number }
+type Field = SpellField & { source?: SpellField }
 type SpellBattle = {
   tick: number
   now: number
@@ -37,9 +37,6 @@ type SpellBattle = {
 const ticks = (seconds: number) => Math.round(seconds * 1000 / stepMs)
 const inside = (a: Point, b: Point, radius: number) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= radius * radius
 
-// The worker dispatches one command object across the active districts. Share
-// charge consumption and the resurrection allowance, but resolve local targets.
-const casts = new WeakMap<object, { remaining: number }>()
 const recentDeaths = ticks(10)
 const maxCorpses = 128
 
@@ -158,10 +155,8 @@ export function createMagic(battle: SpellBattle) {
     const age = battle.tick - field.tick
     switch (field.kind) {
       case 'fireball':
-        if (!age || field.burning && age % fireballBurnTicks === 0) {
-          const damage = Math.ceil((age ? 8 : field.stats.damage) * field.power)
-          battle.fireball(field, field.radius, damage, age ? 0 : fireballKnockback * field.power, field.silent)
-        }
+        fireballPulse(field, age, (center, radius, damage, force) =>
+          battle.fireball(center, radius, damage, force, field.silent))
         if (!age) structures(field)
         break
       case 'healing':
@@ -183,9 +178,7 @@ export function createMagic(battle: SpellBattle) {
         if (!age) stopped = field
         break
       case 'tornado': {
-        const t = age / (field.until - field.tick - 1)
-        field.x = field.origin.x + (field.end!.x - field.origin.x) * t
-        field.y = field.origin.y + (field.end!.y - field.origin.y) * t
+        moveTornado(field, age)
         if (age % 6 === 0) {
           soldiers(field)
           structures(field)
@@ -198,51 +191,53 @@ export function createMagic(battle: SpellBattle) {
     }
   }
 
-  function cast(kind: Spell, target: Point, end?: Point, command?: object) {
+  function apply(field: Field, pool: { remaining: number }) {
+    if (field.kind === 'resurrection') resurrect(field, field.stats, pool)
+    fields.push(field)
+    if (field.tick === battle.tick) pulse(field)
+    revision++
+  }
+
+  function cast(kind: Spell, target: Point, end?: Point) {
     const { level, clock, now, tick } = battle
-    if (!level.spells?.has(kind) || isLegendary(kind)) return false
-    const stats = spellStats(kind, level.upgrades)
-    let pool = command && casts.get(command)
-    const silent = !!pool
+    const created = schedule(level, clock, now, kind, target, end)
+    if (!created) return false
+    const pool = { remaining: created[0].stats.count }
+    for (const field of created) {
+      field.tick += tick - now
+      field.until += tick - now
+      apply(field, pool)
+    }
+    return true
+  }
+
+  // Local coordinates keep the combat grids cheap. Rebuild projections on entry
+  // without replaying instant hits, spending another charge or duplicating saves.
+  function project(sources: readonly SpellField[], home: Point, id: number, pool?: { remaining: number }) {
     if (!pool) {
-      const status = spellStatus(kind, level.upgrades, !!level.abilities?.has('magicReserve'), clock[kind], now)
-      if (status.charges <= 0) return false
-      clock[kind] = status.spentAt
-      pool = { remaining: stats.count }
-      if (command) casts.set(command, pool)
+      fields = fields.filter(f => !f.source)
+      walls = walls.filter(f => !f.source)
+      if (stopped?.source) stopped = undefined
     }
-    if (stats.distance) {
-      const dx = (end?.x ?? target.x) - target.x, dy = (end?.y ?? target.y) - target.y
-      const distance = Math.hypot(dx, dy)
-      const length = kind === 'iceWall' && distance ? Math.min(distance, stats.distance) : stats.distance
-      end = { x: target.x + (distance ? dx / distance : 1) * length, y: target.y + (distance ? dy / distance : 0) * length }
-    }
-    if (kind === 'resurrection') resurrect(target, stats, pool)
-    function add(p: Point, at: number, power: number, radius: number, end?: Point) {
-      const burning = stats.burning && power >= .5 ? true : undefined
-      const duration = kind === 'resurrection' ? 1 : burning ? 4 : stats.duration || .6
-      const field: Field = { x: p.x, y: p.y, origin: p, end, kind, stats, power, tick: at, until: at + ticks(duration),
-        radius, strength: Math.ceil(stats.strength * power), burning, silent: silent || undefined }
-      fields.push(field)
-      if (at === tick) pulse(field)
-    }
-    function release(at: number, power: number) {
-      add(target, at, power, stats.radius, kind === 'fireball' ? undefined : end)
-      if (!stats.split) return
-      for (let j = 0; j < 3; j++) {
-        const a = j * Math.PI * 2 / 3
-        add({ x: target.x + Math.cos(a) * stats.radius, y: target.y + Math.sin(a) * stats.radius },
-          at + fireballSplitTicks, power * .4, stats.radius * .6, target)
+    const local = (p: Point) => ({ x: p.x - home.x, y: p.y - home.y })
+    const offset = battle.tick - battle.now
+    for (const source of sources) {
+      if (!source.strength || source.district !== undefined && source.district !== id) continue
+      const { x, y } = local(source)
+      const reach = source.radius + source.stats.distance + pursuitRadius
+      if (Math.abs(x) > battle.level.width / 2 + reach || Math.abs(y) > battle.level.height / 2 + reach) continue
+      const field: Field = { ...source, source, x, y, origin: local(source.origin), end: source.end && local(source.end),
+        tick: source.tick + offset, until: source.until + offset, silent: true,
+        get strength() { return source.strength },
+        set strength(value) { source.strength = value } }
+      if (pool) apply(field, pool)
+      else {
+        fields.push(field)
+        if (field.tick > battle.tick) continue
+        if (field.kind === 'iceWall') walls.push(field)
+        if (field.kind === 'timeStop') stopped = field
       }
     }
-    // Finish lethal impacts during the military tick so the world observes
-    // transitions to victory and awards each newly cleared district once.
-    revision++
-    const instant = kind === 'portal' || kind === 'iceWall' || kind === 'protectiveDome' || kind === 'resurrection'
-    const flight = kind === 'fireball' ? fireballFlightTicks : 0
-    release(tick + (instant ? 0 : flight || 1), 1)
-    if (level.abilities?.has('spellEcho') && spellCatalog[kind].tier === 'common') release(tick + 12 + flight, .5)
-    return true
   }
 
   function advance() {
@@ -268,7 +263,7 @@ export function createMagic(battle: SpellBattle) {
   function blocked(x: number, y: number, size: number) {
     if (!walls.length) return false
     for (const wall of walls) {
-      if (distanceToSegmentSquared({ x, y }, wall, wall.end!) < (wall.radius + size) ** 2) return true
+      if (wall.strength && distanceToSegmentSquared({ x, y }, wall, wall.end!) < (wall.radius + size) ** 2) return true
     }
     return false
   }
@@ -317,20 +312,14 @@ export function createMagic(battle: SpellBattle) {
   }
 
   function snapshot() {
-    const result: MagicEffect[] = []
-    for (const field of fields) {
-      const flight = field.kind === 'fireball' ? field.end ? fireballSplitTicks : fireballFlightTicks : 0
-      if (!field.strength || field.tick - flight > battle.tick) continue
-      const { kind, x, y, radius, tick, until, end, burning, silent } = field
-      result.push({ kind, x, y, radius, tick, until, end, burning, silent })
-    }
-    return result
+    return visibleFields(fields, battle.tick)
   }
 
   function save() {
     const recent = corpses.filter(c => battle.tick - c.tick <= recentDeaths)
-    if (!fields.length && !recent.length && !revived.size) return
-    return structuredClone({ fields, corpses: recent, revived, tick: battle.tick })
+    const local = fields.filter(field => !field.source)
+    if (!local.length && !recent.length && !revived.size) return
+    return structuredClone({ fields: local, corpses: recent, revived, tick: battle.tick })
   }
   function restore(saved: NonNullable<ReturnType<typeof save>>) {
     ;({ fields, corpses, revived } = saved)
@@ -338,7 +327,7 @@ export function createMagic(battle: SpellBattle) {
     stopped = fields.find(f => f.kind === 'timeStop' && f.tick <= saved.tick)
   }
   return {
-    cast, advance, remember, rememberEnemy, blocked, freezeArrows, intercept, snapshot, save, restore,
+    cast, project, advance, remember, rememberEnemy, blocked, freezeArrows, intercept, snapshot, save, restore,
     portal: (x: number, y: number) => fields.some(f => f.kind === 'portal' && inside(f, { x, y }, f.radius)),
     raised: (id: number) => revived.has(id),
     lifespan: (id: number) => {

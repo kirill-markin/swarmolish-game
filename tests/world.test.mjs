@@ -445,6 +445,15 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   match()
   checkReleased([])
   assert.deepEqual(errors, [])
+
+  const caster = armyFor(plans.demons, [{ kind: 'spell', id: 'arrowStorm' }])
+  const count = regions().length
+  field.move([], 2, caster)
+  field.move([], 2, caster)
+  assert.ok(field.connected)
+  assert.equal(regions().length, count + 1)
+  assert.deepEqual(regions().at(-1).sites, [])
+  assert.deepEqual(regions().at(-1).add, [])
 })
 
 test('open-country troops survive zoom while pending summons, recalls and battle transfers stay distinct', async () => {
@@ -472,10 +481,13 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   tap(100, unit.worker)
   tap(5, 'eraser')
   tap(0, unit.infantry)
+  tap(-200, unit.worker)
+  strays.setMagic([{ kind: 'iceWall', x: -210, y: -50, end: { x: -190, y: 50 }, radius: 7 }])
   ground.resolve(true)
   const reserved = await accepted.promise
   assert.equal(reserved, strays.troops[1].id)
   assert.deepEqual(army(), [[100, unit.worker], [0, unit.infantry]])
+  strays.setMagic(undefined)
   tap(100, 'eraser')
   assert.ok(strays.troops[0].erased !== undefined)
   assert.equal(strays.troops[1].erased, undefined)
@@ -538,6 +550,25 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   assert.deepEqual(join.troops.map(t => [t.slot, t.damage]), [[unit.infantry, 108], [unit.worker, undefined]])
   restored.joined(join.troops.map(t => t.id))
   assert.equal(restored.fireball(center, 200, 200, fireballKnockback).size, 0)
+})
+
+test('open-country ice stops knockback and healing reaches only wounded troops inside the wave', () => {
+  const strays = createStrays(assert.fail, () => false, assert.fail, assert.fail, world.relief.grid)
+  strays.equip('demons')
+  strays.restore(new Float64Array([15, 0, unit.worker, 15, 0, 1, -15, 0, unit.worker, -15, 0, 1]))
+  const [east, west] = strays.troops
+  const x = east.x + east.radius + 8
+  strays.setMagic([{ kind: 'iceWall', x, y: -50, end: { x, y: 50 }, radius: 7 }])
+  strays.fireball({ x: 0, y: 0 }, 36, 4, fireballKnockback)
+  assert.equal(east.x, 15)
+  assert.ok(west.x < -15)
+  strays.heal(east, 10, 3)
+  assert.deepEqual([east.damage, west.damage], [1, 4])
+  strays.setMagic(undefined)
+  strays.fireball({ x: 0, y: 0 }, 36, 1, fireballKnockback)
+  assert.ok(east.x > 15)
+  strays.heal(east, 10, 50)
+  assert.equal(east.damage, 0)
 })
 
 test('long approaches respect body width and cannot cut a corner between a tree and high ground', () => {

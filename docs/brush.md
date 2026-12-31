@@ -14,7 +14,7 @@ From the start of [Move your wizard](game-design.md#battle-guidance), or after s
 
 Shift-drag the golden destination to add a stop. Dragging the wizard or destination without Shift replaces the route. An unreachable drop leaves the current walk intact. Save the wizard’s position at each stop and keep future stops in memory.
 
-Summoning, the Recall brush and local spells require the wizard’s magic. Show the projected circle and tell the player to move closer when a target is outside. Aim [legendary spells](game-design.md#lasting-consequences) on the overview within a larger circle. A soldier who leaves the circle, even because the wizard walked away, vanishes like a recalled unit. This gives no Recall lesson credit and counts no death.
+At drawing scale, summon, recall and aim [local spells](game-design.md#active-spells) within the wizard’s circle. Show the projected circle and tell the player to move closer when a target is outside. Check both ends of a directional spell. Aim [legendary spells](game-design.md#lasting-consequences) on the overview within a larger circle. A soldier who leaves the summoning circle, even because the wizard walked away, vanishes like a recalled unit. This gives no Recall lesson credit and counts no death.
 
 If an older checkpoint has no wizard position and movement is still locked, place the wizard on reachable ground near an out-of-range battle.
 

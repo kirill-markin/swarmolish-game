@@ -19,12 +19,15 @@ let abilities: Level['abilities']
 let horde: ReturnType<typeof createBattleHorde> | undefined
 let origin: Point | undefined
 const encounters = new Map<number, ReturnType<typeof createBattleHorde>>()
-let fireballs: GameSnapshot['fireballs']
+let countryHits: GameSnapshot['countryHits']
 let fireballCast = false
 const summons: Summons = {
   tick: 0, ready: {}, reserved: {}, deployed: {}, castAt: {}, changes: new Map(),
+  onHeal({ x, y }, radius, amount) {
+    (countryHits ??= []).push({ kind: 'healing', x, y, radius, amount })
+  },
   onFireball(point, radius, damage, knockback) {
-    (fireballs ??= []).push({ ...point, radius, damage, knockback })
+    (countryHits ??= []).push({ kind: 'fireball', ...point, radius, damage, knockback })
   },
 }
 const reservations = new Set<number>()
@@ -110,9 +113,10 @@ function flush(): void {
     snapshot.wizardHealthLimit = wizardHealth(abilities)
     if (summons.wizardLife.phoenixUsed) snapshot.phoenixUsed = true
   }
-  if (fireballs) snapshot.fireballs = fireballs
+  if (summons.worldMagic?.length) snapshot.worldMagic = defenses!.visibleFields(summons.worldMagic, summons.tick)
+  if (countryHits) snapshot.countryHits = countryHits
+  countryHits = undefined
   if (fireballCast) snapshot.fireballCast = true
-  fireballs = undefined
   fireballCast = false
   snapshot.joined = joined
   joined = undefined
@@ -181,7 +185,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
         const battle = createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin)
         saves!.resume(id, battle)
         return battle
-      }, summons, horde?.cleared ? site : undefined)
+      }, summons, horde?.cleared ? site : undefined, horde?.loadout)
       const standalone = standaloneSession === sessionId && site !== undefined && horde ? { id: site, battle: horde } : undefined
       region.update(data, standalone)
       standaloneSession = undefined
@@ -215,7 +219,10 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
         if (site !== undefined) saves?.resume(site, horde)
         if (data.captured && !horde.cleared) horde.settle()
       }
-      if (site !== undefined) encounters.set(site, horde)
+      if (site !== undefined) {
+        encounters.set(site, horde)
+        horde.magic?.project(summons.worldMagic ?? [], origin ?? { x: 0, y: 0 }, site)
+      }
       standaloneSession = data.captured || horde.cleared ? undefined : data.sessionId
       paused = data.paused || summons.wizardLife?.hp === 0
       pause = undefined
@@ -311,7 +318,9 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       const wizard = summons.wizard
       if (wizard && (!inWizardRange(wizard, target, abilities) || end && !inWizardRange(wizard, end, abilities))) return
       const local = (p: Point) => origin ? { x: p.x - origin.x, y: p.y - origin.y } : p
-      const accepted = region ? region.cast(data) : horde.cast(spell, local(target), end && local(end), data)
+      const accepted = region ? region.cast(data)
+        : site === undefined ? horde.cast(spell, local(target), end && local(end))
+        : defenses?.castWorld(summons, horde.loadout, data, [{ x: origin?.x ?? 0, y: origin?.y ?? 0, id: site, battle: horde }], site)
       if (accepted && spell === 'fireball') {
         fireballCast = true
         dirty = true
@@ -364,6 +373,7 @@ setInterval(() => {
   summons.tick++
   if (region) region.advance()
   else {
+    if (summons.worldMagic?.length) defenses!.advanceWorldMagic(summons)
     stroke?.hold()
     horde.advance()
   }

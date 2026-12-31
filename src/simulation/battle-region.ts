@@ -3,7 +3,7 @@ import { engagementRadius, type createBattleHorde, type Summons } from './battle
 import { addCount } from '../kingdom-stats.ts'
 import { pursuitRadius } from '../world-core.ts'
 import type { GameCommand, IdleTroop, Region } from './worker-protocol.ts'
-import { spellStats } from '../content/spells.ts'
+import { advanceWorldMagic, castWorld, type Loadout } from './world-magic.ts'
 import { createStroke } from './stroke.ts'
 
 type Horde = ReturnType<typeof createBattleHorde>
@@ -12,7 +12,7 @@ type District = Point & Encounter
 type TransferSearch = { source: District, bounds: ReturnType<Horde['targetBounds']>[] }
 type Entry = Region['add'][number]
 
-export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry, origin: Point) => Horde, summons: Summons, clearedSite?: number) {
+export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry, origin: Point) => Horde, summons: Summons, clearedSite?: number, loadout?: Loadout) {
   let active: District[] = []
   let regionRevision = 0
   const extents = new WeakMap<Horde, Point>()
@@ -48,10 +48,10 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     return best
   }
 
-  function nearestSite(x: number, y: number, includeCleared = false) {
+  function nearestSite(x: number, y: number) {
     let best: District | undefined, distance = Infinity
     for (const other of active) {
-      if (!includeCleared && other.battle.cleared) continue
+      if (other.battle.cleared) continue
       const squared = (x - other.x) ** 2 + (y - other.y) ** 2
       if (squared < distance) {
         best = other
@@ -62,26 +62,10 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
   }
 
   function cast(command: Extract<GameCommand, { type: 'cast' }>) {
-    const { spell, target, end } = command
-    const enemy = spell === 'giantsFist' ? closest(target.x, target.y, Infinity) : undefined
-    const primary = enemy ?? nearestSite(target.x, target.y, spell === 'fireball')
-    if (!primary) return false
-    const stats = spellStats(spell, training)
-    const reach = pursuitRadius + stats.distance + stats.radius * (stats.split ? 1.6 : 1)
-    function affect(d: District) {
-      const local = (p: Point) => ({ x: p.x - d.x, y: p.y - d.y })
-      return d.battle.cast(spell, local(target), end && local(end), command)
-    }
-    // The first district supplies the animation. Share the cast with adjoining
-    // approaches so that troops still take damage across settlement boundaries.
-    if (!affect(primary)) return false
-    if (spell === 'giantsFist') return true
-    for (const d of active) {
-      if (d === primary) continue
-      const size = extents.get(d.battle)!
-      if (Math.abs(d.x - target.x) <= size.x + reach && Math.abs(d.y - target.y) <= size.y + reach) affect(d)
-    }
-    return true
+    if (!loadout) return false
+    const { spell, target } = command
+    const victim = spell === 'giantsFist' ? closest(target.x, target.y, Infinity)?.id : undefined
+    return castWorld(summons, loadout, command, active, victim)
   }
 
   // A cell shares a destination only if every corner is in range and no other site
@@ -146,7 +130,6 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     for (const { battle } of active) detach(battle)
   }
 
-  let training: Entry['level']['upgrades']
   function update({ sites, add, sessionId, revision }: Region, standalone?: Encounter) {
     regionRevision = revision
     function depart({ id, battle }: Encounter) {
@@ -164,16 +147,18 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     if (departed.size) for (const { id } of sites) departed.delete(id)
     for (const entry of add) {
       const { id, level, captured } = entry
-      training = level.upgrades
+      loadout = { spells: level.spells, abilities: level.abilities, upgrades: level.upgrades }
       let battle = encounters.get(id)
+      const location = sites.find(site => site.id === id)!
       if (!battle) {
-        battle = create(entry, sites.find(site => site.id === id)!)
+        battle = create(entry, location)
         if (!battle.cleared && (captured || cleared.has(id))) battle.settle()
         encounters.set(id, battle)
       } else {
         battle.equip(level, sessionId)
         if (entry.field) battle.expand(entry.field)
       }
+      battle.magic?.project(summons.worldMagic ?? [], location, id)
       extents.set(battle, { x: level.width / 2, y: level.height / 2 })
       stroke ??= createStroke(point => {
         const { x, y } = point
@@ -215,6 +200,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
   }
 
   function advance() {
+    advanceWorldMagic(summons)
     stroke?.hold()
     const refresh = expanded
     expanded = false

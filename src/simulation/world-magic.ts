@@ -1,0 +1,112 @@
+import { isLegendary, spellCatalog, spellStats, spellStatus, type Spell } from '../content/spells.ts'
+import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballSplitTicks } from '../fireball.ts'
+import type { MagicEffect, Point, Level } from '../world.ts'
+import { stepMs } from '../world-core.ts'
+import type { GameCommand } from './worker-protocol.ts'
+import type { Summons, createBattleHorde } from './battle-horde.ts'
+
+export type Loadout = Pick<Level, 'spells' | 'abilities' | 'upgrades'>
+export type SpellField = MagicEffect & {
+  stats: ReturnType<typeof spellStats>, power: number, origin: Point, strength: number, district?: number
+}
+
+// One charge schedules the entire effect, including delayed echoes and split impacts.
+export function schedule(level: Loadout, clock: Summons['castAt'], now: number,
+  kind: Spell, target: Point, end?: Point) {
+  if (!level.spells?.has(kind) || isLegendary(kind)) return
+  const status = spellStatus(kind, level.upgrades, !!level.abilities?.has('magicReserve'), clock[kind], now)
+  if (status.charges <= 0) return
+  clock[kind] = status.spentAt
+  const stats = spellStats(kind, level.upgrades)
+  if (stats.distance) {
+    const dx = (end?.x ?? target.x) - target.x, dy = (end?.y ?? target.y) - target.y
+    const distance = Math.hypot(dx, dy)
+    const length = kind === 'iceWall' && distance ? Math.min(distance, stats.distance) : stats.distance
+    end = { x: target.x + (distance ? dx / distance : 1) * length, y: target.y + (distance ? dy / distance : 0) * length }
+  }
+  const fields: SpellField[] = []
+  function add(p: Point, tick: number, power: number, radius: number, end?: Point) {
+    const burning = stats.burning && power >= .5 ? true : undefined
+    const duration = kind === 'resurrection' ? 1 : burning ? 4 : stats.duration || .6
+    fields.push({ x: p.x, y: p.y, origin: p, end, kind, stats, power, tick, until: tick + Math.round(duration * 1000 / stepMs),
+      radius, strength: Math.ceil(stats.strength * power), burning })
+  }
+  function release(at: number, power: number) {
+    add(target, at, power, stats.radius, kind === 'fireball' ? undefined : end)
+    if (!stats.split) return
+    for (let j = 0; j < 3; j++) {
+      const a = j * Math.PI * 2 / 3
+      add({ x: target.x + Math.cos(a) * stats.radius, y: target.y + Math.sin(a) * stats.radius },
+        at + fireballSplitTicks, power * .4, stats.radius * .6, target)
+    }
+  }
+  const instant = kind === 'portal' || kind === 'iceWall' || kind === 'protectiveDome' || kind === 'resurrection'
+  const flight = kind === 'fireball' ? fireballFlightTicks : 0
+  release(now + (instant ? 0 : flight || 1), 1)
+  if (level.abilities?.has('spellEcho') && spellCatalog[kind].tier === 'common') release(now + 12 + flight, .5)
+  return fields
+}
+
+export function visibleFields(fields: readonly SpellField[], now: number) {
+  const result: MagicEffect[] = []
+  for (const field of fields) {
+    const flight = field.kind === 'fireball' ? field.end ? fireballSplitTicks : fireballFlightTicks : 0
+    if (!field.strength || field.tick - flight > now) continue
+    // District brush previews only need local geometry for walls and portals.
+    if (field.silent && field.kind !== 'portal' && field.kind !== 'iceWall') continue
+    const { kind, x, y, radius, tick, until, end, burning, silent } = field
+    result.push({ kind, x, y, radius, tick, until, end, burning, silent })
+  }
+  return result
+}
+
+export function moveTornado(field: SpellField, age: number) {
+  const t = age / (field.until - field.tick - 1)
+  field.x = field.origin.x + (field.end!.x - field.origin.x) * t
+  field.y = field.origin.y + (field.end!.y - field.origin.y) * t
+}
+
+export function fireballPulse(field: SpellField, age: number, hit: NonNullable<Summons['onFireball']>) {
+  if (!age || field.burning && age % fireballBurnTicks === 0) {
+    const damage = Math.ceil((age ? 8 : field.stats.damage) * field.power)
+    hit({ x: field.x, y: field.y }, field.radius, damage, age ? 0 : fireballKnockback * field.power)
+  }
+}
+
+// The world clock keeps running between settlements. Only effects that interact with
+// open-country troops need to send a pulse to the page. Districts resolve their own hits.
+export function advanceWorldMagic(summons: Summons) {
+  const fields = summons.worldMagic
+  if (!fields?.length) return
+  let write = 0
+  for (const field of fields) {
+    if (summons.tick >= field.until || !field.strength) continue
+    fields[write++] = field
+    const age = summons.tick - field.tick
+    if (age < 0) continue
+    if (field.kind === 'tornado') moveTornado(field, age)
+    if (field.kind === 'fireball' && summons.onFireball) fireballPulse(field, age, summons.onFireball)
+    if (field.kind === 'healing' && !age) summons.onHeal?.(field, field.radius, Math.ceil(field.stats.healing * field.power))
+  }
+  fields.length = write
+}
+
+type District = Point & { id: number, battle: ReturnType<typeof createBattleHorde> }
+
+export function castWorld(summons: Summons, level: Loadout, command: Extract<GameCommand, { type: 'cast' }>,
+  districts: readonly District[], victim?: number) {
+  const { spell, target, end } = command
+  const created = schedule(level, summons.castAt, summons.tick, spell, target, end)
+  if (!created) return false
+  const pool = { remaining: created[0].stats.count }
+  // Giant's Fist picks a single victim. Even a miss still lands at the selected point.
+  if (spell === 'giantsFist') {
+    for (const field of created) field.district = victim
+  }
+  summons.worldMagic ??= []
+  summons.worldMagic.push(...created)
+  for (const district of districts) {
+    district.battle.magic?.project(created, district, district.id, pool)
+  }
+  return true
+}

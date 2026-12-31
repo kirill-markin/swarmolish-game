@@ -1128,8 +1128,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     if (sites.length || guards.length) {
       drawing().drawHealth(now, sites, defenders, barUntil, shared.bars, hoveredSite, lifted)
     }
-    if (sites.length || now.effects.length || now.magic?.length || now.colossi?.length || now.meals?.length || now.siteEffects?.length) {
-      drawing().drawMagic(view, now, sites, now.tick + alpha + extraTicks, reducedMotion.matches, effects, shared.labels, shared.upperRight)
+    if (sites.length || now.effects.length || now.magic?.length || now.worldMagic?.length || now.colossi?.length || now.meals?.length || now.siteEffects?.length) {
+      drawing().drawMagic(view, now, sites, alpha, extraTicks, reducedMotion.matches, effects, shared.labels, shared.upperRight, country?.origin)
     }
     if (numbers && idleSince === undefined && now.damage.length) shared.hits.push({ view, damage: now.damage, time: now.tick + alpha })
 

@@ -1,6 +1,7 @@
 import type { CampaignProgress } from '../campaign-codec.ts'
 import { LoadError } from '../lazy.ts'
 import type { Territory } from '../rendering/territory.ts'
+import { inWizardRange } from '../wizard.ts'
 import type { Level, Point } from '../world.ts'
 import { identity, worldLayout, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
@@ -166,6 +167,14 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     return response.promise
   }
   const wizardRoute = (from: Point, to: Point) => requestWalk(from, to)
+  // Pre-wizard checkpoints can lock the camera and the wizard at different settlements.
+  async function checkpointWizard(start: Point, site: Point, notice: (message: string) => void) {
+    if (inWizardRange(start, site)) return start
+    const landing = (await wizardRoute(start, { x: site.x, y: site.y })).at(-1)
+    if (landing) return landing
+    notice('No route to the saved battle. Your wizard is at the capital.')
+    return start
+  }
   async function wizardTarget(from: Point, start: Point) {
     const point = (await requestWalk(from, { lessonStart: start })).at(-1)
     if (!point) throw new RangeError(`No reachable wizard lesson target for campaign ${seed} from ${from.x}, ${from.y}.`)
@@ -215,7 +224,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     painter.postMessage(port2, [port2])
   }
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, capital: plan.capital, rate, district, approach, openGround, wizardRoute, wizardTarget, border, connectPainter, ...campaign }
+  return { seed, plan, bounds, capital: plan.capital, rate, district, approach, openGround, wizardRoute, checkpointWizard, wizardTarget, border, connectPainter, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

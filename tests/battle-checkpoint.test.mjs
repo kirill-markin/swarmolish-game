@@ -21,7 +21,7 @@ import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { tile } from '../src/terrain.ts'
-import { siteFootprint, siteSpec, towerSpec } from '../src/world.ts'
+import { maxPatrolPoints, siteFootprint, siteSpec, towerSpec } from '../src/world.ts'
 
 const seed = 42
 const world = planWorld(seed, 4)
@@ -351,6 +351,7 @@ test('defeat supersedes the battle checkpoint and survives queued saves until a 
 test('city checkpoints reject malformed geometry, invalid links and excess counts', () => {
   const city = cityLevel()
   const arena = reopened(record('humans'), city).battleArena
+  const patrol = city.guards.findIndex(g => g.patrol)
   const gate = citySectionAt(city.cityWall, city.cityWall.gates[0])
   const displaced = structuredClone(arena)
   displaced.level[12].splice(0, 4, 0, -250, 15, 15)
@@ -379,6 +380,10 @@ test('city checkpoints reject malformed geometry, invalid links and excess count
     data => { data[11][3].length = 1025 },
     data => { data[7].length = 257 },
     data => { data[10][0].splice(0, 2, gate.x, gate.y) },
+    data => { data[10][patrol][4].length = 2 },
+    data => { data[10][patrol][4].push(0) },
+    data => { data[10][patrol][4].push(gate.x, gate.y) },
+    data => { data[10][patrol][4] = Array(maxPatrolPoints / 2 + 1).fill(data[10][patrol][4]).flat() },
     data => { data[10].push(data[10].find(row => row[3] !== null)) },
   ]) {
     const malformed = structuredClone(arena)

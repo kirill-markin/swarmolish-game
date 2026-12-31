@@ -21,11 +21,33 @@ Give every faction a cheap swarm from its first brush. In the planned rosters on
 
 Start a redesign by naming a tactic missing from the battlefield. Explore beyond the current roster and beyond fantasy while keeping one [visual style](visual-style.md#units-and-delivery).
 
-### Planned unit progression
+## Planned upgrade tree
 
-Rank one unlocks the recruit at the first limit in the [Human](#planned-human-training) or [Demon](#planned-demon-training) table. For ranks two through five, try charging **1, 2, 3 and 5 points** respectively on that unit's square (11 points beyond unlock). Each purchase raises only that unit's cap. These are playtest targets. [Live purchases](#endless-progression-between-sessions) still cost one point each.
+Use the *Path of Exile 2* passive skill tree as inspiration for exploring a dense, connected map at several zoom levels. Keep Swarmolish's own layout, art and progression rules.
 
-Give each unit three to five [training nodes](#visible-unit-upgrades) independent of its cap. Small circles improve one stat over three to five ranks. Larger circles unlock a trait once. Keep the unit's weakness even at full training.
+### One circle with asymmetric branches
+
+Put the wizard at the center, surrounded by [shared passives](#wizard-passives). Give the [shared spellbook](#planned-active-spells) the two sectors at the top, Destruction on the left and Support and Control on the right. Both start at the wizard and require no recruits. Continue clockwise from the upper right through Humans, Technocrats, Insects, Undead, Magical Creatures and Demons. Keep basic choices close to the center and place colossi and legendary spells near the rim.
+
+Make each [faction](#faction-roadmap) recognizable by the shape of its paths even with colors and labels hidden.
+
+| Faction | Branch shape |
+|---|---|
+| Humans | Orderly ranks of short, evenly spaced chains |
+| Demons | Sharp forks with long, uneven spurs |
+| Technocrats | Stepped lines with clipped corners like circuit traces |
+| Insects | Tight clusters of short chains like honeycomb cells |
+| Undead | Curved spines with smaller branches sweeping off like ribs |
+| Magical Creatures | Broad, nested arcs that curl back around smaller chains |
+
+Let spell paths sweep around their diamonds in open arcs. Vary branch length and density to fit the choices each faction offers. Leave empty space where it helps the eye follow a path. Every line represents a prerequisite. Keep nodes apart and lines clear of unrelated nodes and other paths. Paths may meet only at a shared node.
+
+### Purchase and navigation
+
+- **One purchase per node.** The unit square unlocks the recruit at the first limit in the [Human](#planned-human-training) or [Demon](#planned-demon-training) table. Give each further increase its own circle in a chain. Each step requires the preceding one. For the Archer, start at 20 and add 10, 15, 20 and 25 to reach 90. Try costs of **1, 2, 3 and 5 points** (11 beyond unlock). Unlimited starters and unique colossi have no limit chain.
+- **Separate training paths.** Each unit has three to five [upgrades](#visible-unit-upgrades) independent of its cap. Give each stat its own chain of three to five small circles and each unique trait one larger node. Apply the same one-node-per-step rule to spells and passives. Preserve the unit's weakness at full training.
+- **Keep the whole network visible.** At overview scale draw every node in view as a simple dot with its connections and purchase state. Label sectors along the rim and let players tap a name to zoom to that branch. Reveal icons, then labels and values as the player zooms in. Keep positions fixed and distant dots cheap to draw.
+- **Inspect in place.** Selecting a node highlights its prerequisite path and opens a brief callout anchored to it. Show the effect, cost, missing steps and an **i** button at the upper right for details. Keep the target visible near screen edges. Selecting another node moves the callout. Tapping empty space or pressing Escape dismisses it without spending points.
 
 ## Faction roadmap
 
@@ -40,7 +62,7 @@ Humans and Demons are [playable](../src/content/races.ts). Add the remaining fac
 | 5 | Undead | Win prolonged fights over the same ground. Draw a second wave of skeletons from fallen enemies, each body usable once. | Pull the fight away from the dead. A fresh front or an undefended wall offers no bodies to raise. |
 | 6 | Magical Creatures | Control when enemies reach a fight. Draw a short-lived time field across one approach to split a wave and fight it in parts. | Spread out, bait the field with a small wave and attack elsewhere while the casters recover. |
 
-The [upgrade map](#endless-progression-between-sessions) has room for the next two factions. Revisit its layout before adding the Undead.
+Move from the [live upgrade map](#endless-progression-between-sessions) to the [eight-sector layout](#one-circle-with-asymmetric-branches) before adding the Undead. The four future factions have a place on the map, but their rosters and upgrade counts are still open.
 
 ## Planned Human roster
 
@@ -182,7 +204,7 @@ Candidates in increasing order of power. Keep Arrow Storm only if hitting a spre
 
 ## Planned passive upgrades
 
-Put each passive beside what it changes on the [upgrade map](#endless-progression-between-sessions). A large circle near the wizard should open a new way to draw, fight or cast with any faction. Use small circles for stat gains and individual traits around the wizard, a recruit or a [spell](#planned-active-spells). Keep each recruit's [world limit](brush.md#summon-limits) on its own square. Passives work automatically and take no hotbar slot.
+Put each passive beside what it changes on the [planned upgrade tree](#planned-upgrade-tree). A large circle near the wizard should open a new way to draw, fight or cast with any faction. Group smaller upgrades around the wizard, a recruit or a [spell](#planned-active-spells). Passives work automatically and take no hotbar slot.
 
 ### Visible unit upgrades
 
@@ -357,10 +379,10 @@ Geography sets [settlement size](procedural-generation.md#campaign-settlements).
 - Start with only the Imp unlocked and selected. Spend one point on the Peasant to open the Human branch. Campaigns that started with both workers keep them. Mix troops from any faction in one battle. Debug swaps matching troop slots between rosters and preserves learned spells and shortcuts. Roads suggest routes. With onboarding off, the wizard can lead the first attack at any settlement.
 - On [capture](#war-and-peace), keep the camera in place. Award two points at the capital and one elsewhere, once per settlement.
 - The fifth capture grants the starting faction’s engineer for free.
-- One [upgrade map](../src/upgrade-layout.ts) surrounds the standing wizard with five equal 72° sectors defined by the branches alone. Use large squares for units, circles for passive upgrades and diamonds for active spells. The Demon and Human sectors unlock their own troops. The Army sector above the wizard holds shared abilities, training and spells. Each applies to all eligible troops across factions. Reserve two sectors for future factions.
+- The [live upgrade map](../src/upgrade-layout.ts) surrounds the standing wizard with five equal 72° sectors defined by the branches alone. Use large squares for units, circles for passive upgrades and diamonds for active spells. The Demon and Human sectors unlock their own troops. The Army sector above the wizard holds shared abilities, training and spells. Each applies to all eligible troops across factions. Reserve two sectors for future factions.
 - Show Recall and Recall All as learned diamonds beside the wizard. Both skills belong to the wizard and cost no points in either faction.
 - Each [sector](../src/upgrade-trees/index.ts) has its own prerequisites and draws from one shared point balance. [Layout tests](../tests/upgrade-layout.test.mjs) check sector boundaries, purchase coverage and clear paths. Mouse hover or keyboard focus shows effects and prerequisites. One tap shows details and toggles the choice if available. Open **i** for the handbook without losing pending choices.
-- Each purchase costs one point. Rank one of a troop unlocks it and opens its routes. Buy further ranks on that same square to raise only its world limit. A free recruit also starts at rank one. Store each rank as one occurrence of its permanent unit ID.
+- The live tree charges one point per purchase. A troop starts at rank one on unlock, including free recruits. Further ranks on the same square raise only its [world limit](brush.md#summon-limits). Saves store each rank as one occurrence of its permanent unit ID. Preserve those purchases when migrating to [individual nodes](#planned-upgrade-tree).
 - Start with a choice of basic recruits, army bonuses and a spell. On [converging routes](../src/upgrade-draft.ts), one rank in either parent is enough. **Buy** applies the selection. Unspent points carry forward and closing Upgrades discards pending selections.
 - Save the campaign when progress changes, including wizard health and position on arrival. Preserve live encounters in memory while navigating. On reload, [resume saved fights](procedural-generation.md#checkpoint-recovery) with survivors, cooldowns, damage and ruins intact. Time away never advances combat or repairs. Confirm **Reset all progress** to start with a fresh seed and tutorial.
 - Loading preserves earned purchases across changes to prerequisites, along with the starting faction and expedition access. When content retires, the [save codec](../src/campaign-codec.ts) applies its replacement or refund policy.

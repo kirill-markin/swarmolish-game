@@ -5,7 +5,7 @@ type Step = (calm: Calm) => Promise<unknown>
 type Steps = Readonly<{
   currentArt: Step
   laterScreens: readonly Step[]
-  victoryMap: Step
+  victoryMap: () => Promise<{ warmMarkers: Step }>
   nextBattle: Step
   laterArt: Step
   extras: readonly Step[]
@@ -42,7 +42,8 @@ export function createWarmUp(steps: Steps, report: (reason: unknown) => void) {
     const { currentArt, laterScreens, victoryMap, nextBattle, laterArt, extras } = steps
     const current = ++pass
     proceed = undefined
-    void run([currentArt, ...laterScreens, victoryMap, nextBattle, laterArt, ...extras],
+    const markers: Step = async calm => (await victoryMap()).warmMarkers(calm)
+    void run([currentArt, ...laterScreens, victoryMap, nextBattle, laterArt, ...extras, markers],
       () => new Promise(resolve => { if (current === pass) proceed = resolve }))
   }
 

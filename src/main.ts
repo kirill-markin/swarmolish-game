@@ -873,7 +873,7 @@ const background = lazy('background preparation', async () => {
       }
     },
     laterArt: () => loadSheet('demons'),
-    extras: [audio.prepare, menuScreen, async calm => (await worldMap()).warmMarkers(calm)],
+    extras: [audio.prepare, menuScreen],
   }, warnInAdvance)
 })
 

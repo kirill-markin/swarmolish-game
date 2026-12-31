@@ -14,7 +14,7 @@ export const rest = { stand: 0, sit: 1, lie: 2 } as const
 export type Rest = typeof rest[keyof typeof rest]
 
 // Four poses occupy three phase units each. Keep a pose for at least three
-// ticks even when roads, march upgrades and haste stack. Retreat runs in reverse.
+// ticks even on roads with trained speed. Retreat runs in reverse.
 export function advanceRun(phase: number, distance: number, phasePerUnit: number): number {
   const change = Math.max(-1, Math.min(1, distance * phasePerUnit))
   return Math.fround(Math.max(0, phase) + change + 12) % 12
@@ -38,7 +38,7 @@ export function passingPosition(data: Float32Array, i: number, axis: 0 | 1, tick
 }
 
 export function guardStrike({ x, y, facing }: Point & { facing: number }, attack: Extract<Attack, { shape: 'forwardCircle' }>): Point {
-  const offset = attack.offset ?? attack.areaRadius
+  const offset = attack.areaRadius
   return { x: x + Math.cos(facing) * offset, y: y + Math.sin(facing) * offset }
 }
 

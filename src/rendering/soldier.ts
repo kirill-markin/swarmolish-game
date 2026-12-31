@@ -1,5 +1,4 @@
 import type { MaterialRecipe } from '../content/materials.ts'
-import type { Race } from '../content/races.ts'
 import { powerImpactTicks } from '../world.ts'
 import { paintNumbers, unitBar } from './numbers.ts'
 import { paintShadows } from './shadows.ts'
@@ -7,13 +6,13 @@ import { paintRange } from './bombard.ts'
 import { paintSummon } from './summon.ts'
 import { paintVanish } from './vanish.ts'
 import { paintAbilities } from './abilities.ts'
-import { paintEffects } from './effects.ts'
+import { paintRings } from './effects.ts'
 import { landscapeHeight, paintLandmarks } from './landscape.ts'
 import { pixels } from './pixels.ts'
 import { collapseFrames } from './keep.ts'
 import { paintOutpostEffects } from './outposts.ts'
 import { abilityY, atlasWidth, damageY, landscapeY } from './sheet.ts'
-import { castleY, directions, troopFrames } from './troop.ts'
+import { castleY, directions } from './troop.ts'
 
 export { directions }
 const atlasHeight = landscapeY + landscapeHeight
@@ -28,7 +27,6 @@ function sideKeepFrames(v: number) {
 
 const keepVariants = {
   wood: sideKeepFrames(0),
-  brick: sideKeepFrames(5 * 152),
   stone: { u: 0, v: castleY, damage: damageY, collapse: collapseTiles },
 } satisfies Record<MaterialRecipe, ReturnType<typeof sideKeepFrames>>
 
@@ -39,10 +37,10 @@ export function keepFrames(recipe: MaterialRecipe) {
 export const impact = { u: 144, v: castleY, size: 16, frames: powerImpactTicks.single }
 export const flame = { u: 144, v: castleY + 110, size: 24 }
 
-export function atlas(race: Race): OffscreenCanvas {
+export function atlas(): OffscreenCanvas {
   const brush = pixels(atlasWidth, atlasHeight)
   const { canvas, box } = brush
-  paintEffects(brush, race)
+  paintRings(brush)
   paintAbilities(brush, abilityY)
   paintLandmarks(brush, landscapeY)
   paintRange(brush)
@@ -81,70 +79,6 @@ export function paintFlashes({ box, oval }: ReturnType<typeof pixels>) {
     for (const sign of [-1, 1]) {
       box(x + sign * r, y - r, 2, 2, color)
       box(x - sign * r, y + r, 1, 1, color)
-    }
-  }
-}
-
-export function paintInfantry({ ctx, box, line, oval }: ReturnType<typeof pixels>, u: number, v: number, width: number, height: number, feet: number) {
-  const ink = '#152035'
-  for (let d = 0; d < directions; d++) {
-    const angle = d * Math.PI * 2 / directions
-    const dx = Math.cos(angle), dy = Math.sin(angle)
-    for (let frame = 0; frame < troopFrames; frame++) {
-      ctx.save()
-      ctx.translate(u + (d + .5) * width, v + frame * height + feet)
-      const glance = frame === 8 ? 1 : frame === 9 ? 2 : 0
-      const relax = frame === 10 ? 1 : frame === 11 ? 2 : 0
-      const stride = [0, 2, 0, -2, 0, 0, 1, 0, 0, 0, 0, 0][frame]
-      const y = -6 - (stride ? 1 : 0) + Math.floor(relax / 2)
-      const x = frame === 6 ? Math.round(dx * 2) : 0
-      for (const s of [-1, 1]) {
-        const foot = s * (dx * stride - dy * 2)
-        box(foot - 1, -3 + s * dy * stride * 0.6, 3, 4, ink)
-        box(foot - 1, -2 + s * dy * stride * 0.6, 2, 1, '#904930')
-      }
-
-      function sword() {
-        const sx = x + dx * 3 - dy * 3
-        const sy = y + dy * 2 + dx
-        const extension = [4, 4, 4, 4, 2, 4, 8, 6, 4, 4, 5, 6][frame]
-        const lift = [5, 4, 5, 4, 8, 7, 0, 2, 5, 5, 3, 1][frame]
-        const tx = sx + dx * extension
-        const ty = sy + dy * extension * 0.7 - lift
-        line(sx - 1, sy - 1, tx - 1, ty - 1, ink, 3)
-        line(sx, sy, tx, ty, '#d7f3ff', 2)
-        line(sx, sy, tx, ty, '#ffffff', 1)
-        box(sx - 1, sy - 1, 3, 3, '#ffb733')
-      }
-      if (dy < 0) sword()
-      box(x - 4, y - 3, 9, 7, ink)
-      box(x - 3, y - 2, 7, 5, '#126696')
-      box(x - 2, y - 2, 3, 4, '#14c5dc')
-      box(x - 3, y + 1, 7, 1, '#563533')
-      box(x, y + 1, 2, 1, '#ffe14d')
-      line(x, y - 1, x - dx * 6, y - dy * 4 + 1, '#10436c', 3)
-      line(x, y - 1, x - dx * 6, y - dy * 4, '#00e9ed', 2)
-      const look = angle + glance * Math.PI / 6
-      const hx = Math.cos(look), hy = Math.sin(look)
-      ctx.save()
-      ctx.translate(Math.round(hx * glance), Math.round(hy * glance / 2) + Math.ceil(relax / 2))
-      oval(x, y - 5, 5, 5, ink)
-      oval(x, y - 5, 4, 4, '#72869e')
-      oval(x - 1, y - 6, 3, 3, '#c6e1ea')
-      box(x - 2, y - 8, 3, 1, 'white')
-      if (hy > -0.5) {
-        box(x + hx * 2 - 3, y - 5, 7, 3, ink)
-        box(x + hx * 2 - 2, y - 5, 1, 2, '#fdf6ce')
-        box(x + hx * 2 + 1, y - 5, 1, 2, '#fdf6ce')
-        box(x + hx * 2 - 3, y - 6, 7, 1, '#f3ffff')
-      }
-      box(x - 2, y - 11, 5, 3, ink)
-      box(x - 1, y - 12, 3, 4, '#009acf')
-      line(x, y - 12, x - hx * 4, y - 12 - hy, '#114371', 3)
-      line(x, y - 12, x - hx * 4, y - 12 - hy, '#32f4fa', 2)
-      ctx.restore()
-      if (dy >= 0) sword()
-      ctx.restore()
     }
   }
 }

@@ -1,5 +1,5 @@
 import { biomeId } from '../src/content/biomes.ts'
-import { guard } from '../src/content/creatures.ts'
+import { settlementUnit } from '../src/content/creatures.ts'
 import { unitCatalogs } from '../src/content/units.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import { bindSimulation } from '../src/simulation/worker-client.ts'
@@ -23,11 +23,14 @@ async function run(target: number) {
   const result = document.querySelector(`#result-${target}`)!
   const columns = target / 50
   const front = columns * 8 - 80
+  const catalog = unitCatalogs.humans
+  const roster = [catalog.opening.starter]
   const level: Level = {
+    playerRace: catalog.race, roster,
     seed: 42, version: 2, race: 'humans', biome: biomeId.grassland, number: 2, width: 2 * (front + 240), height: 800,
     towers: [],
     buildings: [{ x: front + 135, y: 0, maxHp: 1000 }],
-    guards: [{ x: front + 30, y: 0, creature: guard }],
+    guards: [{ x: front + 30, y: 0, creature: settlementUnit(catalog.race, catalog.guards[1]) }],
   }
   result.textContent = 'Warming up…'
   const view = levelViewport(canvas.clientWidth, canvas.clientHeight, level)
@@ -79,11 +82,10 @@ async function run(target: number) {
     return
   }
   if (finished) return
-  const catalog = unitCatalogs.humans
-  const input = resolveBattleInput(level, catalog, [catalog.opening.frontline])
+  const input = resolveBattleInput(level, catalog, roster)
   send({ type: 'load', sessionId: ++sessionId, level: input, paused: false })
   // Each vertical sweep places 50 soldiers. Leave the lower strip empty for the probe.
-  for (let column = 0; column <= columns; column++) {
+  for (let column = 0; column < columns; column++) {
     const x = front - column * 16
     send({ type: 'down', x, y: -228 })
     send({ type: 'up', x, y: 228 })

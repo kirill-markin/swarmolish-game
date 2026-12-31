@@ -34,7 +34,7 @@ function brokenMortar({ oval, box }: Brush) {
 export function paintBombard(brush: Brush, u: number, v: number, damageX: number, tower: OffscreenCanvas, material: Material) {
   const { ctx } = brush
   const stone = material === 'wood' ? ['#936041', '#c68b51', '#ad7047']
-    : material === 'stone' ? ['#757e95', '#bec6d0', '#4b536b'] : ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
+    : ['#b49284', '#e3c69d', '#cfad8f', '#edd2a6']
   ctx.drawImage(tower, u, v, 144, 152)
   const damaged = paintDamage(ctx, tower, u + damageX, v, [
     copy => {
@@ -66,15 +66,13 @@ export function paintRange({ ctx }: Brush) {
   ctx.save()
   ctx.translate(reach.u + reach.size / 2, towerY + reach.size / 2)
   ctx.setLineDash([6, 6])
-  for (const r of [bombard.minRange, bombard.range]) {
-    ctx.beginPath()
-    ctx.ellipse(0, 0, r, r * projection, 0, 0, Math.PI * 2)
-    ctx.lineWidth = 4
-    ctx.strokeStyle = '#42213766'
-    ctx.stroke()
-    ctx.lineWidth = 2
-    ctx.strokeStyle = r === bombard.range ? '#ff7755de' : '#fffbea'
-    ctx.stroke()
-  }
+  ctx.beginPath()
+  ctx.ellipse(0, 0, bombard.range, bombard.range * projection, 0, 0, Math.PI * 2)
+  ctx.lineWidth = 4
+  ctx.strokeStyle = '#42213766'
+  ctx.stroke()
+  ctx.lineWidth = 2
+  ctx.strokeStyle = '#ff7755de'
+  ctx.stroke()
   ctx.restore()
 }

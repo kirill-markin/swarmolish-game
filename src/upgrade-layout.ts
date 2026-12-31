@@ -1,90 +1,101 @@
+import { isLegendary } from './content/spells.ts'
 import type { Race } from './content/races.ts'
-import { unitFor } from './content/units.ts'
-import { abilityLabels, spells, upgrades } from './progression-labels.ts'
-import { rewardKey, type Reward } from './progression.ts'
+import { rewardKey, type Ability } from './progression.ts'
 import { campaignReward, trees, type Sector } from './upgrade-trees/index.ts'
 import type { Point } from './upgrade-trees/definition.ts'
-import { mastery, skillPerks, spellPerks, unitPerks, type Perk } from './upgrade-previews.ts'
+import { clusters, type Placement } from './upgrade-coordinates.ts'
 
-export type Marker = {
-  key: string
-  at: Point
-  radius: number
-  label?: string
-  ultimate?: boolean
-  preview?: { kind: 'minor' | 'spell', icon: Perk[0], effect: string }
-}
-
-function offset([x, y]: Point, degrees: number, distance: number): Point {
-  const angle = degrees * Math.PI / 180
-  return [Math.round(x + distance * Math.cos(angle)), Math.round(y + distance * Math.sin(angle))]
-}
-
-function contents(race: Race, reward: Reward): [string, readonly Perk[]] {
-  switch (reward.kind) {
-    case 'unit': return [unitFor(race, reward.troop).name, unitPerks(race, reward.troop)]
-    case 'spell': return [spells[reward.id].name, spellPerks(reward.id, 'Extend duration by 1s')]
-    case 'training': return [upgrades[reward.id].name, skillPerks[reward.id]]
-    case 'ability': return [abilityLabels[reward.id].name, skillPerks[reward.id]]
-  }
-}
-
-// Clockwise from twelve o'clock. Empty slots reserve a full faction's share of the wheel.
-export const sectors = ['army', 'humans', null, null, 'demons'] as const
+export type Marker = { key: string, at: Point, radius: number, ultimate: boolean }
+export type Edge = { from: string, to: string, via: Point[] }
+export const sectors = [
+  ['destruction', 'Destruction'], ['support', 'Support & Control'], ['humans', 'Humans'],
+  ['technocrats', 'Technocrats'], ['insects', 'Insects'], ['undead', 'Undead'], ['magic', 'Magical Creatures'],
+  ['demons', 'Demons'],
+] as const
 export const sectorAngle = 360 / sectors.length
-export const wheelRadius = 2320
-export const width = 2 * (wheelRadius + 64)
+export const sectorBearing = (index: number) => (index - .5) * sectorAngle - 90
+const scale = 3
+export const wheelRadius = scale * 900
+export const width = 2 * scale * 1100
 export const height = width
 const center: Point = [width / 2, height / 2]
+const project = (x: number, y: number): Point => [center[0] + x * scale, center[1] + y * scale]
+
+function polar(degrees: number, radius: number): Point {
+  const angle = degrees * Math.PI / 180
+  return project(Math.cos(angle) * radius, Math.sin(angle) * radius)
+}
+
+export const sectorLabel = (index: number) => polar(sectorBearing(index), 969)
 export const wizardSkills = [
-  { key: 'eraser', at: offset(center, 108, 404), radius: 68 },
-  { key: 'recallAll', at: offset(center, 72, 404), radius: 68 },
+  { key: 'eraser', at: polar(64, 135), radius: 14 * scale },
+  { key: 'recallAll', at: polar(116, 135), radius: 14 * scale },
 ] as const
 
+const passiveAngles: Record<Ability, number> = {
+  wideBrush: -101, magicalPresence: -45, vitality: 0, regeneration: 45, sappers: 79,
+  magicReserve: 101, soulHarvest: 135, bloodSacrifice: 180, spellEcho: 225, phoenix: -79,
+}
+
+function corners([x, y]: Point, [u, v]: Point, bend: Placement[2]): Point[] {
+  if (!bend) return []
+  if (typeof bend !== 'number') return [project(bend[0], bend[1]), project(bend[2], bend[3])]
+  const normal = bend * scale / Math.hypot(x - u, y - v)
+  return [[(x + u) / 2 + (y - v) * normal, (y + v) / 2 + (u - x) * normal]]
+}
+
 export function upgradeMap(primary: Race, sector: Sector) {
-  const { sites, previews } = trees[sector]
-  const nodes: Marker[] = [{ key: 'player', at: [0, 0], radius: 328 }]
-  const edges: { from: string, to: string }[] = []
-  const keys = new Map(sites.map(site => [site.id, rewardKey(campaignReward(primary, sector, site.reward))]))
-  function perk(parent: Marker, angle: number, distance: number, [icon, effect]: Perk) {
-    const key = 'perk-' + nodes.length
-    const node = { key, at: offset(parent.at, angle, distance), radius: 21, label: parent.label,
-      preview: { kind: 'minor', icon, effect: effect + '.' } } as const
-    nodes.push(node)
-    edges.push({ from: parent.key, to: key })
-    return node
+  const wizard: Marker = { key: 'player', at: center, radius: 89 * scale, ultimate: false }
+  const nodes: Marker[] = [wizard]
+  const edges: Edge[] = []
+  const { sites } = trees[sector]
+  type Site = typeof sites[number]
+  const anchors = new Map<string, Marker>()
+  const steps = new Map<string, Site[]>()
+  for (const site of sites) {
+    if (site.reward.kind !== 'training') continue
+    const parent = site.from[0]
+    const children = steps.get(parent) ?? []
+    children.push(site)
+    steps.set(parent, children)
   }
-  for (const { id, at, reward, from, angles, mastery: forks } of sites) {
-    const [label, bonuses] = contents(sector === 'army' ? primary : sector, reward)
-    const radius = reward.kind === 'unit' ? 100 : reward.kind === 'spell' ? 68 : 35
-    const spacing = reward.kind === 'unit' ? 136 : reward.kind === 'spell' ? 116 : 72
-    const key = keys.get(id)!
-    const node = { key, at, label, radius, ultimate: !!forks }
-    nodes.push(node)
-    if (!from.length) edges.push({ from: 'player', to: key })
-    for (const parent of from) edges.push({ from: keys.get(parent)!, to: key })
-    bonuses.forEach((bonus, i) => perk(node, angles[i], spacing, bonus))
-    forks?.forEach((angle, i) => {
-      const [start, left, right] = mastery[i]
-      const fork = perk(node, angle, spacing, start)
-      perk(fork, angle - 48, 72, left)
-      perk(fork, angle + 48, 72, right)
+
+  function place(site: Site, parent: Marker, at: Point, radius: number, bend?: Placement[2]) {
+    const key = rewardKey(campaignReward(primary, sector, site.reward))
+    const marker = { key, at, radius: radius * scale, ultimate: radius === 34 }
+    edges.push({ from: parent.key, to: key, via: corners(parent.at, at, bend) })
+    nodes.push(marker)
+    return marker
+  }
+
+  for (const site of sites) {
+    const { id, reward, from } = site
+    if (reward.kind === 'training') continue
+    if (reward.kind === 'ability') {
+      place(site, wizard, polar(passiveAngles[reward.id], 147), 16)
+      continue
+    }
+    const parent = from.length ? anchors.get(from[0])! : wizard
+    const [[x, y, bend], ...spurs] = clusters[sector][id]
+    const ultimate = reward.kind === 'spell' ? isLegendary(reward.id) : id === 'legendary'
+    const anchor = place(site, parent, project(x, y), ultimate ? 34 : 23, bend)
+    anchors.set(id, anchor)
+    // Fit each independent chain into a spur of the same length, longest first.
+    const chains = (steps.get(id) ?? []).map(first => {
+      const chain = [first]
+      while (steps.has(chain.at(-1)!.id)) chain.push(steps.get(chain.at(-1)!.id)![0])
+      return chain
+    }).sort((a, b) => b.length - a.length)
+    if (chains.length !== spurs.length || chains.some((chain, i) => chain.length !== spurs[i].length)) {
+      throw new RangeError(`Training paths do not fit the upgrade layout for ${sector}.${id}`)
+    }
+    chains.forEach((chain, i) => {
+      let previous = anchor
+      chain.forEach((step, j) => {
+        const [u, v, curve] = spurs[i][j]
+        previous = place(step, previous, project(u, v), chain.length === 1 ? 10 : 7, curve)
+      })
     })
   }
-  for (const { at, angles, name, icon, effect, from } of previews) {
-    const node: Marker = { key: name, at, radius: 68, label: name, preview: { kind: 'spell', icon, effect } }
-    nodes.push(node)
-    for (const parent of from) edges.push({ from: keys.get(parent)!, to: name })
-    spellPerks(icon, '+20% impact radius').forEach((bonus, i) => perk(node, angles[i], 116, bonus))
-  }
-  const angle = sectors.indexOf(sector) * sectorAngle * Math.PI / 180
-  const sin = Math.sin(angle), cos = Math.cos(angle)
-  const projected = nodes.map(node => {
-    const [x, y] = node.at
-    const distance = node.key === 'player' ? 0 : x + 210
-    const lateral = sector === 'demons' ? -y : y
-    const at: Point = [width / 2 + distance * sin + lateral * cos, height / 2 - distance * cos + lateral * sin]
-    return { ...node, at }
-  })
-  return { width, height, nodes: projected, edges }
+  return { width, height, nodes, edges }
 }

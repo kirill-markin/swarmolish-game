@@ -1,0 +1,55 @@
+#spell-target {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  cursor: crosshair;
+  touch-action: none;
+}
+#spell-target svg {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  shape-rendering: geometricPrecision;
+  stroke-width: 2;
+}
+#spell-aim {
+  position: fixed;
+  z-index: 4;
+  inset: calc(var(--map-edge) + var(--gear-size) + 10px) auto auto 50%;
+  translate: -50% 0;
+  width: min(390px, 100vw - 24px);
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 22px;
+  line-height: 1;
+}
+#spell-aim.legendary { top: auto; bottom: max(var(--bar-bottom), env(safe-area-inset-bottom)); }
+#spell-aim svg { flex: none; width: 32px; }
+#spell-aim div { flex: 1; }
+#spell-aim span { display: block; font-size: 17px; }
+#spell-aim button { height: 42px; min-width: 42px; padding-inline: 8px; }
+#spell-aim button[hidden] { display: none; }
+#spell-aim button:disabled { opacity: .46; cursor: default; }
+#spell-aim button:first-of-type:not(:disabled) { background: #972e29; border-color: #ffcd55; }
+#spell-aim button:focus-visible { outline: 2px solid #ffda75; }
+#map-spells {
+  display: none;
+  position: fixed;
+  z-index: 3;
+  left: var(--map-edge);
+  bottom: var(--bar-bottom);
+  gap: 6px;
+}
+body:has(#campaign:not([hidden], .drawing)):not(:has(#spell-aim, #defeat[open], #wizard-fall[open])) #map-spells { display: flex; }
+#map-spells button {
+  position: relative;
+  width: var(--map-button);
+  height: var(--map-button);
+}
+#map-spells small { position: absolute; bottom: 1px; background: #201d2b; color: #ffda75; }
+#map-spells .cooling svg { opacity: .48; }
+body:has(#spell-aim.legendary) #pause-game { visibility: hidden; }
+@media (max-width: 480px) {
+  #spell-aim svg { display: none; }
+  #map-spells button { width: min(11vw, var(--map-button)); }
+}

@@ -1,19 +1,15 @@
-import type { Race } from '../content/races.ts'
 import { bombard } from '../content/bombard.ts'
 import type { Attack } from '../content/creatures.ts'
 import { powerImpactTicks, projection } from '../world.ts'
 import { castleY } from './troop.ts'
-import { fallenGuard } from './guard.ts'
 import type { pixels } from './pixels.ts'
 
 type Brush = ReturnType<typeof pixels>
 
 export const deathFrames = 6
-export const guardDeath = { v: castleY + 4 * 152, width: 80, height: 80, feet: 64 }
-export const infantryDeath = { v: guardDeath.v + guardDeath.height, width: 32, height: 32, feet: 25 }
 const firstRadius = 24
 const lastRadius = bombard.blastRadius
-export const ring = { v: infantryDeath.v + infantryDeath.height, width: 80, height: 60, rows: lastRadius - firstRadius + 1 }
+export const ring = { v: castleY + 4 * 152 + 112, width: 80, height: 60, rows: lastRadius - firstRadius + 1 }
 
 export function ringRow(radius: number) {
   if (!Number.isInteger(radius) || radius < firstRadius || radius > lastRadius) {
@@ -51,35 +47,6 @@ function strike({ ctx, box, line, scale }: Brush, r: number, frame: number) {
     const length = (6 - frame) * (i % 2 ? 3 : 6)
     line((r - length) * dx, (r - length) * dy, r * dx, r * dy, rim, 2)
   }
-}
-
-function fallenSoldier({ box, oval, line }: Brush, frame: number) {
-  const ink = '#152035', y = [-13, -16, -12, -6, -8, -5][frame]
-  const x = -frame * 1.6
-  line(-4, -5, 5, -4, ink, 5)
-  line(-4, -5, 4, -4, '#14c5dc', 3)
-  line(5, -4, 8 + frame, y - 5, ink, 3)
-  line(6, -4, 9 + frame, y - 4, '#d7f3ff', 1)
-  box(4, -5, 4, 2, '#ffb733')
-  oval(x, y, 5, 5, ink)
-  oval(x, y - 1, 4, 3, '#c6e1ea')
-  box(x - 4, y, 8, 2, ink)
-  line(x, y - 5, x - 5, y - 7, '#32f4fa', 2)
-}
-
-export function paintEffects(brush: Brush, race: Race) {
-  const { ctx } = brush
-  for (let frame = 0; frame < deathFrames; frame++) {
-    for (const tile of [guardDeath, infantryDeath]) {
-      ctx.save()
-      ctx.translate((frame + 0.5) * tile.width, tile.v + tile.feet)
-      ctx.globalAlpha = Math.min(1, (deathFrames - frame) / 3)
-      if (tile === guardDeath) fallenGuard(brush, frame, race, 1)
-      else fallenSoldier(brush, frame)
-      ctx.restore()
-    }
-  }
-  paintRings(brush)
 }
 
 export function paintRings(brush: Brush) {

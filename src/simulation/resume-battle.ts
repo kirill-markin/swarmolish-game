@@ -1,4 +1,4 @@
-import type { ArrowBurn } from '../content/matchups.ts'
+import type { Magic } from './spell-effects.ts'
 import type { UnitSlot } from '../content/units.ts'
 import type { Point } from '../world.ts'
 import { stride } from '../world-core.ts'
@@ -12,25 +12,27 @@ import { saveCycles, type PowerCycle, type Shot } from './powers.ts'
 import type { createConditions } from './tactics.ts'
 
 type LiveBattle = {
+  colossi?: ReturnType<typeof Defenses.createColossi>
   level: BattleInput, home: Point, count: number
   units: Float32Array, troopIds: Int32Array, health: Float32Array, handles: Int32Array, shields: Uint8Array
   targets: Int32Array, movement: Int8Array, marchFacing: Float32Array, turnTicks: Int8Array
   airborne: Set<number>, landings: Map<number, Landing>, mixedPowers: Map<number, PowerCycle>
   idlePosts: Map<number, Point & { first: number, activity?: Activity }>, hurtUntil: Map<number, number>
-  hp: number[], repairBudget: number[], healingBudget: number[], burning: number[], nextBurn: number[]
-  burns: (ArrowBurn | undefined)[], ignitions: Point[], timers: ReturnType<typeof createConditions>['timers']
+  hp: number[], repairBudget: number[], healingBudget: number[]
+  timers: ReturnType<typeof createConditions>['timers']
   flights: Map<number, Shot[]>, local?: Pick<Summons, 'castAt' | 'ready'>
   barriers?: ReturnType<typeof Defenses.createBarriers>
   guards?: ReturnType<typeof Defenses.createGuards>
   alarm?: ReturnType<typeof Defenses.createAlarm>
   civilians?: ReturnType<typeof Defenses.createCivilians>
   tactics?: ReturnType<typeof Defenses.createSiteTactics>
+  magic?: Magic
   archery?: ReturnType<typeof Defenses.createArchery>
   battery?: ReturnType<typeof Defenses.createBattery>
 }
 
 type Counters = {
-  tick: number, hits: number, casualties: number, rosterRevision: number, nextHandle: number, shieldCharge: number
+  tick: number, hits: number, casualties: number, rosterRevision: number, nextHandle: number
   awaitingRaid: boolean, rallyUntil: number, cleared: boolean
 }
 
@@ -69,9 +71,8 @@ function restorePosts(posts: LiveBattle['idlePosts'], { positions, times, poses,
 
 export function saveBattle(state: LiveBattle, counters: Counters) {
   const { count, level, home, timers, local } = state
-  const fire = state.burning.flatMap((left, i) => left
-    ? [{ i, left, next: state.nextBurn[i], burn: state.burns[i]!, source: state.ignitions[i] }] : [])
   return {
+    colossi: state.colossi?.save(),
     ...counters, seed: level.seed, version: level.version, width: level.width, race: level.playerRace, home: { x: home.x, y: home.y }, dismissed: 0,
     starter: level.starter, maxHp: Object.fromEntries(Object.values(level.unitSpecs.player).flatMap(spec => spec ? [[spec.id, spec.body.maxHp]] : [])),
     units: state.units.slice(0, count * stride), troopIds: state.troopIds.slice(0, count), health: state.health.slice(0, count),
@@ -79,8 +80,9 @@ export function saveBattle(state: LiveBattle, counters: Counters) {
     movement: state.movement.slice(0, count), marchFacing: state.marchFacing.slice(0, count), turnTicks: state.turnTicks.slice(0, count),
     airborne: [...state.airborne], landings: new Map(state.landings), mixedPowers: saveCycles(state.mixedPowers),
     idlePosts: savePosts(state.idlePosts), hurtUntil: new Map(state.hurtUntil),
-    hp: state.hp.slice(), repairBudget: state.repairBudget.slice(), healingBudget: state.healingBudget.slice(), fire,
+    hp: state.hp.slice(), repairBudget: state.repairBudget.slice(), healingBudget: state.healingBudget.slice(),
     timers: structuredClone(timers), flights: structuredClone(state.flights), local: local && structuredClone(local),
+    magic: state.magic?.save(),
     barriers: state.barriers?.save(), guards: state.guards?.save(), alarm: state.alarm?.save(),
     civilians: state.civilians?.save(), tactics: state.tactics?.save(), archery: state.archery?.save(), battery: state.battery?.save(),
   }
@@ -93,13 +95,13 @@ export function savedCount(saved: SavedHorde): number {
 }
 
 // Tombstone sleeping troops until the grid is rebuilt. This keeps targeting handles stable across repeated dismissals.
-export function dismissSaved(saved: SavedHorde, wizard?: Point, deployed?: Summons['deployed']): number {
+export function dismissSaved(saved: SavedHorde, wizard?: Point, deployed?: Summons['deployed'], abilities?: BattleInput['abilities']): number {
   if (!savedCount(saved)) return 0
   const before = saved.dismissed
   for (let k = 0; k < saved.health.length; k++) {
     if (!saved.health[k]) continue
     const i = k * stride
-    if (wizard && inWizardRange(wizard, { x: saved.home.x + saved.units[i], y: saved.home.y + saved.units[i + 1] })) continue
+    if (wizard && inWizardRange(wizard, { x: saved.home.x + saved.units[i], y: saved.home.y + saved.units[i + 1] }, abilities)) continue
     if (deployed) deployed[saved.units[i + 5] as UnitSlot]!--
     saved.health[k] = 0
     saved.dismissed++
@@ -135,8 +137,11 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
       || (spec.powers.length > 1 && (!powers || powers.readyAt.length !== spec.powers.length || !spec.powers[powers.index]))) {
       throw new RangeError('Invalid saved soldier or unavailable unit.')
     }
-    if (switched) {
+    if (spec.body.maxHp !== saved.maxHp[slot]) {
       state.health[k] = Math.ceil(saved.health[k] * spec.body.maxHp / saved.maxHp[slot])
+    }
+    if (switched) {
+      state.shields[k] = 0
       state.units[i + 5] = spec.id
       state.units[i + 4] = -1
     }
@@ -147,23 +152,20 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
     state.repairBudget[i] = saved.repairBudget[i]
   }
   for (const [i, budget] of saved.healingBudget.entries()) state.healingBudget[i] = budget
-  for (const { i, left, next, burn, source } of saved.fire) {
-    state.burning[i] = left
-    state.nextBurn[i] = next
-    state.burns[i] = burn
-    state.ignitions[i] = source
-  }
   for (const i of saved.airborne) state.airborne.add(i)
   copyMap(state.landings, saved.landings)
   copyMap(state.mixedPowers, saved.mixedPowers)
   restorePosts(state.idlePosts, saved.idlePosts)
   copyMap(state.hurtUntil, saved.hurtUntil)
   copyMap(state.flights, saved.flights)
-  for (const key of ['stopped', 'slowed', 'marked'] as const) copyMap(state.timers[key], saved.timers[key])
+  for (const key of ['stopped', 'marked', 'poisoned', 'lifted', 'dives'] as const) copyMap(state.timers[key], saved.timers[key])
+  copyMap(state.timers.meals, saved.timers.meals)
+  copyMap(state.timers.runs, saved.timers.runs)
   if (state.local && saved.local) {
     Object.assign(state.local.castAt, saved.local.castAt)
     Object.assign(state.local.ready, saved.local.ready)
   }
+  if (saved.magic) state.magic!.restore(saved.magic)
   if (saved.barriers) state.barriers!.restore(saved.barriers)
   if (saved.guards) state.guards!.restore(saved.guards)
   if (saved.alarm) state.alarm!.restore(saved.alarm)
@@ -171,4 +173,5 @@ export function resumeBattle(state: LiveBattle, saved: SavedHorde) {
   if (saved.tactics) state.tactics!.restore(saved.tactics)
   if (saved.archery) state.archery!.restore(saved.archery)
   if (saved.battery) state.battery!.restore(saved.battery)
+  if (saved.colossi) state.colossi!.restore(saved.colossi)
 }

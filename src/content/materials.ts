@@ -1,7 +1,7 @@
-export const materialRecipes = ['wood', 'brick', 'stone'] as const
+export const materialRecipes = ['wood', 'stone'] as const
 export type MaterialRecipe = typeof materialRecipes[number]
 
-export const materialNames = { wood: 'Wood', brick: 'Stone', stone: 'Armored' } as const
+export const materialNames = { wood: 'Wood', stone: 'Stone' } as const
 
 declare const materialBrand: unique symbol
 export type MaterialId = number & { readonly [materialBrand]: true }
@@ -17,10 +17,11 @@ export type MaterialCombat = Pick<MaterialDefinition, 'resistance' | 'ignition'>
 
 type Material = MaterialDefinition & { readonly id: MaterialId }
 const materials = new Map<number, Material>()
+const retiredMaterialId = 311
 
 export function registerMaterial(definition: MaterialDefinition): MaterialId {
   const { id, hpScale, ignition, art, resistance } = definition
-  if (!Number.isInteger(id) || id <= 0 || id > 0xffffffff || materials.has(id)) {
+  if (!Number.isInteger(id) || id <= 0 || id > 0xffffffff || id === retiredMaterialId || materials.has(id)) {
     throw new RangeError(`Invalid or duplicate material ID ${id}`)
   }
   if (!materialRecipes.includes(art)) throw new RangeError(`Unknown art recipe ${art} for material ${id}`)
@@ -47,7 +48,6 @@ export function materialFor(id: number): Material {
 // Keep these IDs permanent across edits to aliases, stats and art recipes.
 export const materialId = {
   wood: registerMaterial({ id: 307, hpScale: 0.8, ignition: { pulseScale: 1, damageScale: 1 }, art: 'wood', resistance: 'wood' }),
-  brick: registerMaterial({ id: 311, hpScale: 0.9, ignition: null, art: 'brick', resistance: 'brick' }),
   stone: registerMaterial({ id: 313, hpScale: 1, ignition: null, art: 'stone', resistance: 'stone' }),
 } as const
 

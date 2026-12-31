@@ -2,7 +2,8 @@ import type { BuildingCondition, GameSnapshot, Point, Tool } from '../world.ts'
 import { engagementRadius, type createBattleHorde, type Summons } from './battle-horde.ts'
 import { addCount } from '../kingdom-stats.ts'
 import { pursuitRadius } from '../world-core.ts'
-import type { IdleTroop, Region } from './worker-protocol.ts'
+import type { GameCommand, IdleTroop, Region } from './worker-protocol.ts'
+import { spellStats } from '../content/spells.ts'
 import { createStroke } from './stroke.ts'
 
 type Horde = ReturnType<typeof createBattleHorde>
@@ -58,6 +59,28 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       }
     }
     return best
+  }
+
+  function cast(command: Extract<GameCommand, { type: 'cast' }>) {
+    const { spell, target, end } = command
+    const enemy = spell === 'giantsFist' ? closest(target.x, target.y, Infinity) : undefined
+    const primary = enemy ?? nearestSite(target.x, target.y)
+    if (!primary) return
+    const stats = spellStats(spell, training)
+    const reach = pursuitRadius + stats.distance + stats.radius * (stats.split ? 1.6 : 1)
+    function affect(d: District) {
+      const local = (p: Point) => ({ x: p.x - d.x, y: p.y - d.y })
+      d.battle.cast(spell, local(target), end && local(end), command)
+    }
+    // The first district supplies the animation. Share the cast with adjoining
+    // approaches so that troops still take damage across settlement boundaries.
+    affect(primary)
+    if (spell === 'giantsFist') return
+    for (const d of active) {
+      if (d === primary) continue
+      const size = extents.get(d.battle)!
+      if (Math.abs(d.x - target.x) <= size.x + reach && Math.abs(d.y - target.y) <= size.y + reach) affect(d)
+    }
   }
 
   // A cell shares a destination only if every corner is in range and no other site
@@ -122,6 +145,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     for (const { battle } of active) detach(battle)
   }
 
+  let training: Entry['level']['upgrades']
   function update({ sites, add, sessionId, revision }: Region, standalone?: Encounter) {
     regionRevision = revision
     function depart({ id, battle }: Encounter) {
@@ -139,6 +163,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     if (departed.size) for (const { id } of sites) departed.delete(id)
     for (const entry of add) {
       const { id, level, captured } = entry
+      training = level.upgrades
       let battle = encounters.get(id)
       if (!battle) {
         battle = create(entry, sites.find(site => site.id === id)!)
@@ -155,7 +180,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
         if (!destination) return
         const { battle, id } = destination
         if (battle.spawn({ ...point, x: x - destination.x, y: y - destination.y })) checkpoint = id
-      }, level)
+      }, () => active[0]?.battle.brushWidth() ?? 0)
     }
     if (add.length) expanded = true
     active = sites.map(site => ({ ...site, battle: encounters.get(site.id)! }))
@@ -196,6 +221,13 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       const wasCleared = battle.cleared
       battle.advanceMilitary()
       if (!wasCleared && battle.cleared) recordVictory(id)
+    }
+    if (summons.wizardLife?.revivedAt === summons.tick) {
+      for (const { id, battle } of active) {
+        if (battle.cleared) continue
+        battle.phoenix()
+        if (battle.cleared) recordVictory(id)
+      }
     }
     // Check doors after movement everywhere, then let residents yield to new recruits.
     for (const { battle } of active) battle.deploy()
@@ -243,6 +275,6 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     checkpoint = undefined
   }
 
-  return { update, disconnect, advance, frame, select, join, get stroke() { return stroke },
+  return { update, disconnect, advance, frame, select, join, cast, get stroke() { return stroke },
     get active() { return active } }
 }

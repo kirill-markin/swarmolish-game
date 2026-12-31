@@ -1,13 +1,12 @@
 import type { StagingView } from './frame.ts'
 import { reserveTrainingTicks } from '../content/buildings.ts'
 import { faction, type SettlementUnit } from '../content/creatures.ts'
-import { canAttack, unitFor } from '../content/units.ts'
-import { supportingTower } from '../simulation/support.ts'
-import { towerSpec, unitElevation, type GameSnapshot, type Level, type Point } from '../world.ts'
+import { unitFor } from '../content/units.ts'
+import { producerAt, unitElevation, type GameSnapshot, type Level, type Point } from '../world.ts'
 import { drawResidents, type DrawResident } from './residents.ts'
 import { poseHeight, unitTop } from './unit-sheet.ts'
 import type { Site as ProjectedSite } from './site-art.ts'
-import type { BattleBar, Buff } from './combat-labels.ts'
+import type { BattleBar } from './combat-labels.ts'
 import { arrival, type Badge } from './sheet.ts'
 
 type Defender = Point & { creature: SettlementUnit }
@@ -21,7 +20,7 @@ export function drawSupport(
   view: StagingView, old: GameSnapshot, alpha: number, resident: DrawResident,
 ) {
   drawResidents(view, old, now, alpha, reducedMotion, resident)
-  if (!towers.length) return
+  if (!sites.length) return
   const { guards, hp, tick, repairs, heals, training } = now
 
   function flash(target: Point, kind: Badge, age: number) {
@@ -44,8 +43,8 @@ export function drawSupport(
     if (!training[i]) continue
     const { reserveFor } = battlefield.guards[i]
     if (reserveFor === undefined) continue
-    const post = towers[reserveFor]
-    const spec = towerSpec(battlefield.race, battlefield.towers[reserveFor])
+    const post = reserveFor < towers.length ? towers[reserveFor] : sites[reserveFor - towers.length]
+    const spec = producerAt(battlefield, reserveFor)
     const duration = reserveTrainingTicks(spec, battlefield.reserveTicks?.[reserveFor])
     if (!duration) continue
     bars.push({ kind: 'training', x: post.x, bottom: post.barTop + 8, fraction: 1 - Math.max(0, training[i]) / duration })
@@ -59,52 +58,23 @@ export function drawSupport(
 }
 
 export function drawHealth(
-  level: Level, now: GameSnapshot, sites: readonly ProjectedSite[], defenders: readonly Defender[],
-  barUntil: readonly number[], bars: BattleBar[], inspected: number | undefined, combat: boolean,
+  now: GameSnapshot, sites: readonly ProjectedSite[], defenders: readonly Defender[],
+  barUntil: readonly number[], bars: BattleBar[], inspected: number | undefined, lifted: ReadonlyMap<number, number> | undefined,
 ) {
-  const { guards, hp, tick, siteEffects } = now
-  const source = inspected !== undefined && hp[inspected] && (sites[inspected].recipe === 'barracks'
-    || siteEffects?.some(effect => effect.site === inspected && (effect.kind === 'ward' || effect.kind === 'charge')))
-    ? inspected : undefined
-  for (const { x, barTop, index, maxHp, artRadius, recipe } of sites) {
-    const visible = tick < barUntil[index]
-    if (!visible && source !== index) continue
-    const buffs: Buff[] = []
-    if (source === index || (combat && source === undefined)) {
-      if (recipe === 'barracks') buffs.push('barracks')
-      for (const effect of siteEffects ?? []) {
-        if (effect.site !== index) continue
-        if (effect.kind === 'ward') buffs.push('ward')
-        if (effect.kind === 'charge') buffs.push('arsenal')
-      }
-    }
-    const bottom = barTop + 8
-    if (visible) bars.push({ kind: 'building', x, bottom, fraction: hp[index] / maxHp, team: faction.enemy, radius: artRadius, buffs })
-    else if (buffs.length) bars.push({ kind: 'inspection', x, bottom, buffs })
+  const { guards, hp, tick } = now
+  for (const { x, barTop, index, maxHp, artRadius } of sites) {
+    if (!hp[index] || tick >= barUntil[index] && inspected !== index) continue
+    bars.push({ kind: 'building', x, bottom: barTop + 8, fraction: hp[index] / maxHp, team: faction.enemy, radius: artRadius })
   }
   for (let i = 0; i < guards.length; i++) {
     const guard = guards[i]
-    if (!guard.hp) continue
+    if (!guard.hp || tick >= (guard.hurtUntil ?? 0)) continue
     const { x, y, creature } = defenders[i]
-    const visible = tick < (guard.hurtUntil ?? 0) && guard.hp < creature.body.maxHp
-    if (!visible && source === undefined) continue
-    const buffs: Buff[] = []
-    if (source !== undefined || combat) {
-      if (canAttack(creature.powers)) {
-        const boost = supportingTower(level, hp, 'attack', guard)
-        if (boost && (source === undefined || source === level.buildings.length + boost.index)) buffs.push('barracks')
-      }
-      for (const effect of siteEffects ?? []) {
-        if (source !== undefined && source !== effect.site) continue
-        if (effect.kind === 'ward' && effect.guard === i) buffs.push('ward')
-        if (effect.kind === 'charge' && effect.guard === i) buffs.push('arsenal')
-      }
-    }
-    if (!visible && !buffs.length) continue
+    if (guard.hp >= creature.body.maxHp) continue
     const art = creature.art ?? unitFor(creature.race, creature.id).art
-    const bottom = y - unitElevation(creature.movement, guard.airborne) - unitTop(art)
-    if (visible) bars.push({ kind: 'unit', x, bottom, fraction: guard.hp / creature.body.maxHp,
-      team: creature.faction, poseHeight: poseHeight[art], buffs })
-    else bars.push({ kind: 'inspection', x, bottom, buffs })
+    const height = poseHeight[creature.race][art]
+    const lift = lifted?.get(i) ?? 0
+    const bottom = y - unitElevation(creature.movement, guard.airborne) - lift - unitTop(height)
+    bars.push({ kind: 'unit', x, bottom, fraction: guard.hp / creature.body.maxHp, team: creature.faction, poseHeight: height })
   }
 }

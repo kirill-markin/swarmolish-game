@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { unit, unitCatalogs } from '../src/content/units.ts'
+import { generateLevel } from '../src/generation/level.ts'
+import { firstBattle } from '../src/generation/opening-level.ts'
+import { spellEnd, spellInReach, spellPoint } from '../src/input/spell-geometry.ts'
+import { spellStatus } from '../src/input/spells.ts'
+import { createBattleHorde } from '../src/simulation/battle-horde.ts'
+import { resolveBattleInput } from '../src/simulation/battle-input.ts'
+import * as defenses from '../src/simulation/defenses.ts'
+
+test('spell preview uses the projected map, trained length and the full tornado path', () => {
+  const view = { x: 1200, y: 200, zoom: .5 }
+  const start = spellPoint({ x: 450, y: 350 }, view, 800, 600)
+  assert.deepEqual(start, { x: 1300, y: 600 })
+  const drag = { x: start.x + 30, y: start.y + 40 }
+  assert.equal(spellEnd(start, start, 100, 'iceWall'), undefined)
+  assert.deepEqual(spellEnd(start, drag, 100, 'iceWall'), drag)
+  assert.deepEqual(spellEnd(start, drag, 25, 'iceWall'), { x: 1315, y: 620 })
+  const path = spellEnd(start, drag, 100, 'tornado')
+  assert.deepEqual(path, { x: 1360, y: 680 })
+  assert.equal(spellInReach(start, 100, start, path), true)
+  assert.equal(spellInReach(start, 99, start, path), false)
+})
+
+test('one world stroke covers adjoining districts, spends one charge and draws one wall', () => {
+  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {}, wizard: { x: 4000, y: -70 } }
+  const sites = [{ id: 1, x: 3800, y: -70 }, { id: 2, x: 4000, y: -70 }]
+  const army = { spells: new Set(['iceWall', 'giantsFist']), abilities: new Set(['magicReserve']) }
+  const level = resolveBattleInput({ ...firstBattle(42, 5), ...army, buildings: generateLevel(42, 1).buildings,
+    guards: [], playerRace: 'humans' }, unitCatalogs.humans, [unit.worker])
+  const region = defenses.battleRegion(new Map(), ({ level }, origin) => createBattleHorde(level, 1, defenses, summons, origin), summons)
+  region.update({ type: 'region', sites, add: sites.map(({ id }) => ({ id, level, captured: false })), sessionId: 1, revision: 1 })
+  const [west, east] = region.active.map(d => d.battle)
+  const wall = { type: 'cast', spell: 'iceWall', target: { x: 3900, y: -95 }, end: { x: 3900, y: -45 } }
+  region.cast(wall)
+  assert.equal(spellStatus('iceWall', west.snapshot(), army).capacity, '1/2')
+  assert.deepEqual(west.snapshot().magic[0].end, { x: 100, y: 25 })
+  assert.deepEqual(east.snapshot().magic[0].end, { x: -100, y: 25 })
+  assert.equal([west, east].filter(b => !b.snapshot().magic[0].silent).length, 1)
+  region.cast({ ...wall })
+  region.cast({ ...wall })
+  assert.equal(spellStatus('iceWall', west.snapshot(), army).seconds, 6)
+  assert.equal(spellStatus('iceWall', east.snapshot(), army).seconds, 15)
+  assert.equal(west.snapshot().magic.length, 2)
+  region.cast({ type: 'cast', spell: 'giantsFist', target: sites[1] })
+  summons.tick++
+  region.advance()
+  assert.equal(west.snapshot().hp[0], level.buildings[0].maxHp)
+  assert.ok(east.snapshot().hp[0] < level.buildings[0].maxHp)
+})

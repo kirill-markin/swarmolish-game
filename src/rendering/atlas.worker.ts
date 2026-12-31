@@ -1,3 +1,4 @@
+import type { Scar } from '../generation/scars.ts'
 import { overviewStep, tileStep, type Tile } from './atlas-tiles.ts'
 import type { WorldLayout } from '../generation/campaign-base.ts'
 import type { AtlasPlan } from '../generation/world-network.ts'
@@ -83,9 +84,22 @@ function report(error: Error) {
   setTimeout(() => { throw error }, 0)
 }
 
-self.onmessage = ({ data }: MessageEvent<MessagePort | (Tile & { zooming?: boolean }) | { seed: number, layout: WorldLayout } | 'cancel'>) => {
+function sendOverview({ overview, center }: ReturnType<typeof paintWorldAtlas>) {
+  const bitmap = overview().transferToImageBitmap()
+  self.postMessage({ bitmap, step: overviewStep, ...center }, { transfer: [bitmap] })
+}
+
+self.onmessage = ({ data }: MessageEvent<MessagePort | (Tile & { zooming?: boolean }) | { seed: number, layout: WorldLayout }
+  | { scar: Scar, overview: boolean } | 'cancel'>) => {
   if (data === 'cancel') {
     painting?.abort()
+    return
+  }
+  if ('scar' in data) {
+    void ready.then(atlas => {
+      atlas.scar(data.scar)
+      if (data.overview) sendOverview(atlas)
+    }).catch(report)
     return
   }
   if ('seed' in data) {
@@ -95,10 +109,7 @@ self.onmessage = ({ data }: MessageEvent<MessagePort | (Tile & { zooming?: boole
   }
   if (data instanceof MessagePort) {
     ready = atlas(data)
-    if (sketches) void ready.then(({ overview, center }) => {
-      const bitmap = overview().transferToImageBitmap()
-      self.postMessage({ bitmap, step: overviewStep, ...center }, { transfer: [bitmap] })
-    }).catch(report)
+    if (sketches) void ready.then(sendOverview).catch(report)
     return
   }
   const { left, top, size } = data

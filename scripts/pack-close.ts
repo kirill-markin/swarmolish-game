@@ -1,6 +1,6 @@
 import { pixels } from '../src/rendering/pixels.ts'
 import { unitFrame, unitFrames, unitViews, unitPageWidth, type FieldArt } from '../src/rendering/unit-sheet.ts'
-import { wizardFrame, wizardSourceView } from '../src/rendering/wizard-frame.ts'
+import { wizardFrame } from '../src/rendering/wizard-frame.ts'
 
 type Crop = { x: number, y: number, width: number, height: number, u: number, v: number }
 
@@ -14,7 +14,8 @@ export function packClose(page: OffscreenCanvas, art: FieldArt | 'wizard', scale
   const cells = Array.from({ length: views * frames * 2 }, (_, index) => {
     const row = Math.floor(index / views), view = index % views
     // The close shader reflects the eastern body crop. Shadows keep their own lighting.
-    const x = (art === 'wizard' && row < frames ? wizardSourceView(view) : view) * w
+    const mirror = row < frames && view > views / 4 && view < 3 * views / 4
+    const x = (mirror ? (3 * views / 2 - view) % views : view) * w
     const y = row < frames ? row * h : frames * h + (row - frames) * shadow
     const height = row < frames ? h : shadow
     return { x, y, width: w, height }

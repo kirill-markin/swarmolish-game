@@ -39,8 +39,7 @@ export function collapse(parts: ReturnType<typeof paintKeep>, frame: number, mat
   const rand = random(83)
   const ink = '#392d3e'
   const stone = material === 'wood' ? ['#9f6b49', '#d5a064', '#ac7752', '#8e6050']
-    : material === 'stone' ? ['#63647d', '#a0aac4', '#81879e', '#524f67']
-      : race === 'demons' ? ['#523b54', '#76556b', '#a47a82', '#61465e'] : ['#89737a', '#b39886', '#d2b798', '#a28b86']
+    : race === 'demons' ? ['#523b54', '#76556b', '#a47a82', '#61465e'] : ['#89737a', '#b39886', '#d2b798', '#a28b86']
   const blocks: Block[] = []
   function brick(x: number, y: number, w: number, h: number) {
     blocks.push({ x: Math.round(x * closeScale), y: Math.round(y * closeScale), w: w * closeScale,

@@ -1,10 +1,11 @@
 import type { UnitSlot } from '../content/units.ts'
 import { stride } from '../world-core.ts'
 import { addCount } from '../kingdom-stats.ts'
-import type { BuildingCondition, Point } from '../world.ts'
+import type { BuildingCondition, Level, Point } from '../world.ts'
 import type { createBattleHorde, SavedHorde, Summons } from './battle-horde.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
 import type { GameCommand, WorkerReply } from './worker-protocol.ts'
+import { hitBy, type Scar } from '../generation/scars.ts'
 
 // Saves carry changed districts only. Restore receives the complete set from storage.
 export type SimulationSave = Omit<Summons, 'changes' | 'reserved' | 'deployed'> & {
@@ -116,10 +117,10 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     previews.delete(id)
   }
 
-  function dismiss(wizard?: Point) {
+  function dismiss(wizard?: Point, abilities?: Level['abilities']) {
     let removed = 0
     for (const [id, state] of dormant) {
-      const count = defenses.dismissSaved(state, wizard, summons.deployed)
+      const count = defenses.dismissSaved(state, wizard, summons.deployed, abilities)
       if (!count) continue
       removed += count
       unchanged.delete(id)
@@ -127,6 +128,61 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     }
     if (removed) addCount(summons.changes, 'army', -removed)
     return removed
+  }
+
+  function catastrophe(impact: Scar, sites: number[]) {
+    const razed = new Set(sites)
+    const survivors: number[] = []
+    const losses = new Map<UnitSlot, number>()
+    let removed = 0
+    // A stroke can straddle two towns. Resolve each soldier at its actual position,
+    // returning survivors without a home district to open country.
+    function strike(id: number) {
+      const evacuate = razed.has(id)
+      return (slot: UnitSlot, x: number, y: number, raised: boolean) => {
+        if (hitBy(impact, x, y)) {
+          removed++
+          losses.set(slot, (losses.get(slot) ?? 0) + 1)
+          return 'fallen' as const
+        }
+        if (!evacuate) return
+        removed++
+        // A temporary resurrection ends with the district rather than becoming a permanent recruit.
+        if (!raised) survivors.push(x, y, slot, x, y, 0)
+        return 'evacuate' as const
+      }
+    }
+    for (const [id, battle] of live) {
+      if (battle.count) battle.strikeAllies(strike(id))
+      if (razed.has(id)) {
+        battle.settle()
+        live.delete(id)
+      }
+    }
+    for (const [id, state] of dormant) {
+      if (!defenses.savedCount(state)) continue
+      const hit = strike(id)
+      for (let k = 0; k < state.health.length; k++) {
+        if (!state.health[k]) continue
+        const i = k * stride
+        const slot = state.units[i + 5] as UnitSlot
+        const result = hit(slot, state.home.x + state.units[i], state.home.y + state.units[i + 1],
+          !!state.magic?.revived.has(state.troopIds[k]))
+        if (!result) continue
+        if (result === 'fallen') state.casualties++
+        summons.deployed[slot]!--
+        state.health[k] = 0
+        state.dismissed++
+        unchanged.delete(id)
+      }
+    }
+    for (const id of sites) {
+      settled.add(id)
+      forget(id)
+    }
+    if (removed) addCount(summons.changes, 'army', -removed)
+    summons.castAt[impact.spell] = summons.tick
+    return { survivors: new Float64Array(survivors), losses }
   }
 
   function save(): SimulationSave {
@@ -164,5 +220,5 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     unchanged.clear()
   }
 
-  return { save, restore, invalidate, compact, resume, restart, settle, dismiss, has: (id: number) => dormant.has(id) }
+  return { save, restore, invalidate, compact, resume, restart, settle, dismiss, catastrophe, has: (id: number) => dormant.has(id) }
 }

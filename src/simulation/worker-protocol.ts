@@ -14,10 +14,11 @@ export type Region = {
 
 export type IdleTroop = Point & { id: number, slot: Exclude<Tool, 'eraser'> }
 
-export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell } | { type: 'select', tool: Tool }
-  | { type: 'wizard', point: Point, vulnerable: boolean, hp?: number }
+export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, target: Point, end?: Point } | { type: 'select', tool: Tool }
+  | { type: 'wizard', point: Point, vulnerable: boolean, hp?: number, abilities?: Level['abilities'], phoenixUsed?: boolean }
   | { type: 'stop' | 'resume' | 'suppress-hold' | 'prepare-defenses' | 'drain' | 'recallAll' }
   | { type: 'settle', site: number }
+  | { type: 'catastrophe', impact: import('../generation/scars.ts').Scar, sites: number[] }
   | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }
   | { type: 'summon', slot: Exclude<Tool, 'eraser'>, request: number, reply: MessagePort }
@@ -37,5 +38,6 @@ export function isClearing(level: Level): boolean {
 }
 
 export function needsDefenses(level: Level): boolean {
-  return !!level.fort || !!level.cityWall || level.buildings.length > 0 || level.towers.length > 0 || (level.guards.length > 0 && !isClearing(level))
+  return !!level.spells?.size || !!level.abilities?.size || (level.roster?.length ?? 0) > 1
+    || !!level.fort || !!level.cityWall || level.buildings.length > 0 || level.towers.length > 0 || (level.guards.length > 0 && !isClearing(level))
 }

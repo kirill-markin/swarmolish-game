@@ -17,6 +17,7 @@ import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { citySections, insideCity, crossesCityWall, wardGate } from '../src/city-wall.ts'
 import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeometry } from '../src/fort.ts'
 import { ground } from '../src/content/ground.ts'
+import { buildingCatalogs } from '../src/content/buildings.ts'
 import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { drawHealth, drawLabels, hoverChanged, previewDefenses, projectSites } from '../src/later-battle-ui.ts'
@@ -27,7 +28,8 @@ import { approachGround } from '../src/generation/world-settlements.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
 import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, trailDistances, trailWidth } from '../src/terrain.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
-import { baseRanks, openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
+import { campaignPlans, prepareUpgrades } from '../src/upgrade-draft.ts'
+import { openingMilestones, siegeRecruit, victoryPoints } from '../src/progression.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
@@ -49,9 +51,9 @@ function hutBattle() {
   return { ...firstBattle(42, 4), buildings: generateLevel(42, 1).buildings, guards: [] }
 }
 
-test('mixed armies share training and keep separate summons, identities and cooldowns across reload', () => {
+test('mixed armies keep separate summons, identities and cooldowns across reload', () => {
   const roster = ['demons', 'humans'].map(race => armySlot('demons', race, unit.legendary))
-  const level = { ...hutBattle(), terrain: undefined, playerRace: 'demons', roster, upgrades: { ...baseRanks, march: 1 } }
+  const level = { ...hutBattle(), terrain: undefined, playerRace: 'demons', roster }
   const battle = createHorde(level, 1)
   for (const [i, slot] of roster.entries()) {
     battle.select(slot)
@@ -66,16 +68,16 @@ test('mixed armies share training and keep separate summons, identities and cool
     const original = unitCatalogs[race].bySlot.get(unit.legendary)
     const spec = frame.unitSpecs.player[slot]
     assert.equal(spec.race, race)
-    assert.equal(spec.body.speed, original.body.speed * 1.08)
+    assert.equal(spec.body.speed, original.body.speed)
     assert.equal(frame.spawnReadyAt[slot], original.spawnCooldownTicks)
     assert.equal(resumed.inspect(frame.troopIds[i]).tool, slot)
   }
 })
 
 test('unit limits keep excess survivors, block replacements and free space on recall', () => {
-  const knight = unit.greatswordVeteran
-  const hellguard = armySlot('humans', 'demons', knight)
-  const roster = [unit.worker, knight, hellguard]
+  const knight = unit.fast
+  const hellhound = armySlot('humans', 'demons', knight)
+  const roster = [unit.worker, knight, hellhound]
   const level = { ...hutBattle(), terrain: undefined, playerRace: 'humans', roster }
   const upgraded = { ...level, unitRanks: { [knight]: 2 } }
   const before = createHorde(upgraded, 1)
@@ -86,11 +88,11 @@ test('unit limits keep excess survivors, block replacements and free space on re
   const battle = createHorde(level, 2)
   battle.restore(before.save())
   assert.equal(battle.count, raised)
-  battle.select(hellguard)
+  battle.select(hellhound)
   assert.ok(battle.spawn({ x: 100, y: 120 }))
   battle.select(knight)
   assert.ok(!battle.spawn({ x: 100, y: 120 }))
-  assert.equal(battle.snapshot().deployed[hellguard], 1)
+  assert.equal(battle.snapshot().deployed[hellhound], 1)
   for (let i = 0; i < raised - cap; i++) battle.erase({ x: -250 + i * 36, y: 120 })
   assert.equal(battle.snapshot().deployed[knight], cap)
   assert.ok(!battle.spawn({ x: 150, y: 120 }))
@@ -103,7 +105,7 @@ test('unit limits keep excess survivors, block replacements and free space on re
 test('resuming a siege preserves ruins, fire, arrows in flight and soldiers mid-attack', () => {
   const arena = hutBattle()
   const [hut] = arena.buildings
-  const level = { ...arena, terrain: undefined, playerRace: 'demons', abilities: new Set(['fireArrows']),
+  const level = { ...arena, terrain: undefined, playerRace: 'humans', upgrades: { 'humans.archer.fireArrows': 1 },
     buildings: [{ ...hut, maxHp: 5 }, { ...hut, x: 200, maxHp: 200 }] }
   const siege = createHorde(level, 1)
   for (const x of [50, 62, 74, 86]) siege.spawn({ x, y: 0 })
@@ -156,7 +158,7 @@ test('only fresh brush summons sparkle while troops move from the first tick', (
 })
 
 test('a brush stroke replaces other troops but skips a whole placement if one ally matches', () => {
-  const battle = createHorde({ ...hutBattle(), playerRace: 'demons' }, 1)
+  const battle = createHorde({ ...hutBattle(), playerRace: 'humans' }, 1)
   const stroke = createStroke(battle.spawn)
   const start = { x: 100, y: 0 }
   const end = { x: start.x + troopSpacing, y: 0 }
@@ -182,10 +184,10 @@ test('a brush stroke replaces other troops but skips a whole placement if one al
 
 test('a large summon removes only overlapping allies and a blocked summon removes none', () => {
   const battle = createHorde({ ...hutBattle(), playerRace: 'humans' }, 1)
-  for (const x of [85, 100, 110, 117, 180, 375]) battle.spawn({ x, y: 0 })
+  for (const x of [85, 100, 110, 123, 180, 375]) battle.spawn({ x, y: 0 })
   const before = battle.snapshot()
   assert.equal(before.count, 6)
-  battle.select(unit.greatswordElite)
+  battle.select(unit.legendary)
   battle.spawn({ x: 375, y: 0 })
   battle.spawn({ x: 100, y: 0 })
   battle.spawn({ x: 180, y: 0 })
@@ -195,12 +197,12 @@ test('a large summon removes only overlapping allies and a blocked summon remove
   assert.equal(after.casualties, 0)
   assert.equal(after.deaths.length, 0)
   for (const id of before.troopIds.slice(3)) assert.ok(after.troopIds.includes(id))
-  assert.equal(battle.inspect(after.troopIds.at(-1)).tool, unit.greatswordElite)
+  assert.equal(battle.inspect(after.troopIds.at(-1)).tool, unit.legendary)
 })
 
-test('idle Cinderblades break up a brush line on both sides while some stay put', () => {
+test('idle Imps break up a brush line on both sides while some stay put', () => {
   const battle = createHorde({ ...firstBattle(42, 4), playerRace: 'demons' }, 1)
-  battle.select(unit.infantry)
+  battle.select(unit.worker)
   const stroke = createStroke(battle.spawn)
   stroke.sample({ type: 'down', x: -180, y: 0 })
   stroke.sample({ type: 'up', x: -180 + 39 * troopSpacing, y: 0 })
@@ -269,26 +271,26 @@ test('marching and resident views follow the projected route while lunges keep t
 test('the fastest ground runner on a road shows every stride in order for at least three ticks', () => {
   const level = hutBattle()
   const catalog = unitCatalogs.demons
-  const jackal = catalog.order.find(spec => spec.art === 'fast')
+  const hellhound = catalog.order.find(spec => spec.art === 'fast')
   const trail = Array.from({ length: 330 }, (_, x) => ({ x, y: 0 }))
   const battle = createHorde({
     ...level, playerRace: catalog.race, buildings: [{ ...level.buildings[0], garrison: undefined }],
     terrain: { ...level.terrain, trail },
   }, 1)
-  battle.select(jackal.slot)
+  battle.select(hellhound.slot)
   battle.spawn({ x: 320, y: 0 })
   const frames = []
   for (let tick = 0; tick < 36; tick++) {
     const { data } = battle.snapshot()
     const [x, y, , runPhase, attackTick] = data
-    frames.push(unitAnimationFrame({ x, y, runPhase, attackTick, idleTicks: 0 }, jackal.powers[0]))
+    frames.push(unitAnimationFrame({ x, y, runPhase, attackTick, idleTicks: 0 }, hellhound.powers[0]))
     battle.advance()
   }
   assert.deepEqual(frames, Array.from({ length: 36 }, (_, tick) => Math.floor(tick / 3) % 4))
-  assert.ok(Math.abs(battle.snapshot().data[0] - (320 - 36 * jackal.body.speed * 1.4)) < .01)
+  assert.ok(Math.abs(battle.snapshot().data[0] - (320 - 36 * hellhound.body.speed * 1.4)) < .01)
 })
 
-test('a Flint Jackal turns gradually around trees even when its starting tile center is blocked', () => {
+test('a Hellhound turns gradually around trees even when its starting tile center is blocked', () => {
   const level = hutBattle()
   const hut = { ...level.buildings[0], garrison: undefined }
   const terrain = streetTerrain(level, [])
@@ -315,10 +317,10 @@ test('a Flint Jackal turns gradually around trees even when its starting tile ce
     heading = next
     lastTurn = tick
   }
-  assert.fail('The Jackal never damaged the hut')
+  assert.fail('The Hellhound never damaged the hut')
 })
 
-test('a blocked Jackal rests briefly and resumes pursuit when the front rank clears', () => {
+test('a blocked Hellhound rests briefly and resumes pursuit when the front rank clears', () => {
   const battle = createHorde({ ...hutBattle(), playerRace: 'demons', terrain: undefined }, 1)
   battle.select(unit.fast)
   battle.spawn({ x: 82, y: 0 })
@@ -381,7 +383,10 @@ test('battle sounds follow the projected camera and only audible impacts compete
 
 test('drawing a horde wins generated battles only after the structures and defenders fall', () => {
   for (const number of [2, 5]) {
-    const level = generateLevel(42, number)
+    const arena = generateLevel(42, number)
+    const level = number === 2 ? arena : { ...arena, playerRace: 'humans',
+      unitRanks: { [unit.infantry]: 5, [unit.flier]: 5, [unit.engineer]: 5, [unit.fast]: 5, [unit.archer]: 5 },
+      upgrades: { 'humans.flier.burningShots': 1, 'humans.archer.fireArrows': 1, 'humans.flier.damage': 3 } }
     const battle = createHorde(level, number)
     const stroke = createStroke(battle.spawn)
     const gateStroke = createStroke(battle.spawn)
@@ -391,10 +396,12 @@ test('drawing a horde wins generated battles only after the structures and defen
       const x = (level.width / 2 - 20) * (1 - Math.abs(tick % 60 - 30) / 15)
       const side = number === 5 && tick >= 3400 ? -1 : 1
       const y = side * (level.height / 2 - 28 - 25 * Math.sin(tick / 23))
+      if (number === 5) battle.select([unit.infantry, unit.fast, unit.archer, unit.flier][Math.floor(tick / 60) % 4])
       stroke.sample({ type: tick ? 'move' : 'down', x, y })
       stroke.hold()
       if (level.fort && frame.hp[level.fort.keep] && tick % 8 === 0) {
         const { x, y } = level.fort.gate
+        battle.select(unit.engineer)
         gateStroke.sample({ type: 'down', x: x - 13, y: y + 13 })
         gateStroke.sample({ type: 'up', x: x + 13, y: y + 13 })
       }
@@ -427,11 +434,11 @@ function walledTown() {
     cityWall, fort: enclose(center, 0, 36, 6), buildings: [{ ...level.buildings[0], ...center, garrison: undefined, maxHp: 1000 }] }
 }
 
-test('residents wander deterministically, flee a Squire, die in its sweep and return at peace without counting as troops', () => {
+test('residents wander deterministically, flee a Gorge Maw, die in its sweep and return at peace without counting as troops', () => {
   assert.equal(createHorde(firstBattle(42, 4), 1).snapshot().civilians, undefined)
   for (const race of ['humans', 'demons']) {
     const hut = { x: 0, y: 0, kind: 'hut', maxHp: 1000 }
-    const level = { ...hutBattle(), terrain: undefined, race, seed: 8, playerRace: 'humans', buildings: [hut] }
+    const level = { ...hutBattle(), terrain: undefined, race, seed: 8, playerRace: 'demons', buildings: [hut] }
     const battle = createHorde(level, 1)
     const start = battle.snapshot()
     assert.ok(start.civilians.length)
@@ -440,7 +447,7 @@ test('residents wander deterministically, flee a Squire, die in its sweep and re
     for (let i = 0; i < 45; i++) peaceful.advance()
     assert.ok(peaceful.snapshot().civilians.some((p, i) => p.x !== start.civilians[i].x))
 
-    battle.select(unit.greatsword)
+    battle.select(unit.medic)
     assert.ok(battle.spawn({ x: 52, y: 0 }))
     for (let i = 0; i < 10; i++) battle.advance()
     const fleeing = battle.snapshot()
@@ -693,10 +700,10 @@ test('an Imp breaches each gate separately and only unlocks the corresponding br
   assert.equal(brushAction(captured), '')
 })
 
-test('only siege troops can break through the armored Metropolis keep gate', () => {
+test('only siege troops can break through the stone Metropolis keep gate', () => {
   const town = walledTown()
   const fort = { ...town.fort, maxHp: 24, materials: { rampart: materialId.stone, gate: materialId.stone } }
-  const ward = { split: false, gates: [0, 1, 2, 3].map(side => wardGate(false, side, 1)), material: materialId.brick, maxHp: 28 }
+  const ward = { split: false, gates: [0, 1, 2, 3].map(side => wardGate(false, side, 1)), material: materialId.stone, maxHp: 28 }
   const cityWall = { ...town.cityWall, profile: 3, bastion: true, ward, columns: 36, rows: 36, gates: [18, 54, 90, 126] }
   const level = { ...town, fort, cityWall, width: 1920, height: 1920 }
   for (const slot of [unit.worker, unit.engineer]) {
@@ -712,16 +719,34 @@ test('only siege troops can break through the armored Metropolis keep gate', () 
   }
 })
 
-test('a Tower Arbalist shoots an exposed hut before a nearer one behind the city wall', () => {
+test('an Archer with fire arrows shoots an exposed hut before a nearer one behind the city wall', () => {
   const town = walledTown()
   const buildings = [{ x: 250, y: 0 }, { x: 336, y: 96 }].map(p => ({ ...town.buildings[0], ...p }))
-  const battle = createHorde({ ...town, fort: undefined, playerRace: 'humans', buildings }, 1)
-  battle.select(unit.archerElite)
+  const battle = createHorde({ ...town, fort: undefined, playerRace: 'humans', buildings, upgrades: { 'humans.archer.fireArrows': 1 } }, 1)
+  battle.select(unit.archer)
   assert.ok(battle.spawn({ x: 336, y: 0 }))
   for (let i = 0; i < 60; i++) battle.advance()
   const { hp } = battle.snapshot()
   assert.equal(hp[0], buildings[0].maxHp)
   assert.ok(hp[1] < buildings[1].maxHp)
+})
+
+test('a Catapult bombards a cluster of buildings over an intact wall without hitting the wall', () => {
+  const town = walledTown()
+  const buildings = [0, 42].map(y => ({ ...town.buildings[0], x: 172, y }))
+  const level = { ...town, fort: undefined, playerRace: 'humans', buildings,
+    upgrades: { 'humans.flier.fragments': 1, 'humans.flier.burningShots': 1 } }
+  const battle = createHorde(level, 1)
+  battle.select(unit.flier)
+  const position = { x: 380, y: 0 }
+  assert.ok(battle.spawn(position))
+  assert.ok(!battle.barriers.clearPath(position.x, position.y, buildings[0], 0))
+  const initial = battle.snapshot()
+  for (let i = 0; i < 60; i++) battle.advance()
+  const frame = battle.snapshot()
+  assert.ok(frame.hp[0] < frame.hp[1] && frame.hp[1] < initial.hp[1])
+  assert.ok(frame.burning.every(ticks => ticks > 0))
+  assert.deepEqual(frame.cityWall.hp, initial.cityWall.hp)
 })
 
 test('troops speed up exactly within the rounded edges of roads and footpaths', () => {
@@ -851,7 +876,6 @@ test('peace reopens and repairs surviving gates but never replaces a destroyed s
   const damaged = battle.snapshot()
   assert.equal(damaged.cityWall.hp[23], 0)
   assert.ok(damaged.cityWall.hp[main])
-  battle.erase({ x: damaged.data[0], y: damaged.data[1] })
   assert.equal(battle.count, 0)
   for (let i = 0; i < quietTicks - 1; i++) battle.advance()
   assert.equal(battle.snapshot().cityWall.open[main], false)
@@ -931,14 +955,24 @@ test('a neighboring army can leave an occupied gate before it shuts and use it a
   assert.ok(other.arrive(x, y, troop))
 })
 
-test('Bridge Bell widens a single breach before entering, keeping its entire footprint clear', () => {
+// An ordinary Ram fits the gate. Exercise the widening path with an oversized chassis.
+const oversizedRadius = 19
+function oversizedRam(level) {
+  const catalog = unitCatalogs.humans
+  const bySlot = new Map(catalog.bySlot)
+  const ram = bySlot.get(unit.engineer)
+  bySlot.set(unit.engineer, { ...ram, body: { ...ram.body, radius: oversizedRadius } })
+  return createHorde(level, 1, { ...catalog, bySlot })
+}
+
+test('an oversized Battering Ram widens a single breach before entering, keeping its entire footprint clear', () => {
   const level = { ...walledTown(), playerRace: 'humans' }
-  const battle = createHorde(level, 1)
+  const battle = oversizedRam(level)
   const walls = citySections(level.cityWall)
   const main = level.cityWall.gates[0]
-  const size = unitCatalogs.humans.bySlot.get(unit.legendary).body.radius
+  const size = oversizedRadius
   let position = { x: walls[main].x + 24, y: walls[main].y + 18 }
-  battle.select(unit.legendary)
+  battle.select(unit.engineer)
   assert.ok(battle.spawn(position))
   let frame = battle.snapshot()
   for (let i = 0; i < 400 && frame.hp[0] === level.buildings[0].maxHp; i++) {
@@ -954,17 +988,17 @@ test('Bridge Bell widens a single breach before entering, keeping its entire foo
   assert.ok(frame.hp[0] < level.buildings[0].maxHp)
 })
 
-test('Bridge Bell breaches the flared side of either full-moat bridge and reaches the keep without Sappers', () => {
+test('an oversized Battering Ram breaches the flared side of either full-moat bridge and reaches the keep without Sappers', () => {
   const town = walledTown()
   const keep = town.buildings[0]
-  const size = unitCatalogs.humans.bySlot.get(unit.legendary).body.radius
+  const size = oversizedRadius
   for (const offset of [-36, 36]) {
     const fort = { ...enclose(keep, 0, offset, 60), moat: 'full' }
     const moat = moatGeometry(fort, keep)
     const geometry = fortGeometry(fort)
     const gate = { ...fort.gate, vertical: offset > 0 }
-    const battle = createHorde({ ...town, playerRace: 'humans', cityWall: undefined, fort }, 1)
-    battle.select(unit.legendary)
+    const battle = oversizedRam({ ...town, playerRace: 'humans', cityWall: undefined, fort })
+    battle.select(unit.engineer)
     let position = { x: gate.x, y: moat.bridge.bottom + 36 }
     assert.ok(battle.spawn(position))
     let frame = battle.snapshot()
@@ -1181,7 +1215,7 @@ test('a neighboring army entering a recruit exit blocks deployment in either dis
   const town = barracks()
   const { radius } = town.guards[0].creature.body
   const door = recruitDoor(town.race, town.towers[0], radius)
-  const contact = radius + unitCatalogs.humans.bySlot.get(unit.greatsword).body.radius
+  const contact = radius + unitCatalogs.humans.bySlot.get(unit.engineer).body.radius
   const home = { id: 1, x: 120, y: -70 }, east = { id: 2, x: home.x + 300, y: home.y + door.y }
   for (const sites of [[home, east], [east, home]]) {
     const encounters = new Map()
@@ -1196,7 +1230,7 @@ test('a neighboring army entering a recruit exit blocks deployment in either dis
     region.update({ sites, sessionId: 1, add: [{ id: east.id, level: barracks() }] })
     const other = encounters.get(east.id)
     const x = home.x + door.x - east.x
-    assert.ok(other.arrive(x - contact, 0, { slot: unit.greatsword, flying: false }))
+    assert.ok(other.arrive(x - contact, 0, { slot: unit.engineer, flying: false }))
     region.advance()
     const [px, py] = other.snapshot().data
     assert.ok(Math.hypot(px - x, py) < contact)
@@ -1244,7 +1278,7 @@ test('recruits return to separate posts when pursuit starts before or at the sec
 })
 
 test('losing a recruit frees its slot without restarting training or replacing a survivor', () => {
-  const level = barracks()
+  const level = { ...barracks(), spells: new Set(['giantsFist']) }
   const battle = createHorde(level, 1)
   const point = { x: -75, y: 0 }
   assert.ok(battle.spawn(point))
@@ -1252,7 +1286,7 @@ test('losing a recruit frees its slot without restarting training or replacing a
   const duration = battle.snapshot().training[0]
   for (let i = 0; i < 2 * duration; i++) battle.advance()
   const pair = battle.snapshot()
-  for (let x = -50; x <= 50; x += 10) assert.ok(battle.spawn({ x, y: 105 }))
+  assert.ok(battle.cast('giantsFist', pair.guards[0]))
   let loss = pair
   while (!loss.deaths.length && loss.tick < 3 * duration) {
     battle.advance()
@@ -1261,7 +1295,6 @@ test('losing a recruit frees its slot without restarting training or replacing a
   assert.equal(loss.deathUnits.length, 1)
   assert.equal(livingGuardCount(loss), 1)
   assert.equal(loss.training[0], 3 * duration - loss.tick)
-  for (let i = 0; i < loss.data.length; i += stride) battle.erase({ x: loss.data[i], y: loss.data[i + 1] })
   for (let i = 0; i < loss.training[0]; i++) battle.advance()
   const next = battle.snapshot()
   const slot = loss.deathUnits[0]
@@ -1272,13 +1305,13 @@ test('losing a recruit frees its slot without restarting training or replacing a
   assert.equal(next.training[0], duration)
 })
 
-test('a guard raises the alarm when the edge of a Squire enters its watch radius', () => {
+test('a guard raises the alarm when the edge of a ram enters its watch radius', () => {
   const creature = settlementUnit('humans', unit.infantry)
   const level = { ...hutBattle(), terrain: undefined, playerRace: 'humans', width: 1200, height: 800,
     guards: [{ creature, x: 220, y: 0 }] }
   const battle = createHorde(level, 1)
-  battle.select(unit.greatsword)
-  assert.ok(battle.spawn({ x: 344, y: 0 }))
+  battle.select(unit.engineer)
+  assert.ok(battle.spawn({ x: 343, y: 0 }))
   assert.equal(battle.wartime, true)
 })
 
@@ -1287,9 +1320,10 @@ test('a melee guard leaves its post to fight an attacker damaging a distant hut'
   const hut = { ...level.buildings[0], garrison: undefined }
   const guard = { creature: settlementUnit('humans', unit.infantry), x: 300, y: 0 }
   const battle = createHorde({ ...level, terrain: undefined, buildings: [hut], guards: [guard] }, 1)
+  battle.select(unit.infantry)
   assert.ok(battle.spawn({ x: 50, y: 0 }))
   assert.equal(battle.wartime, true)
-  for (let i = 0; i < 150; i++) battle.advance()
+  for (let i = 0; i < 260 && !battle.snapshot().wounded?.length; i++) battle.advance()
   const frame = battle.snapshot()
   assert.ok(frame.hp[0] < hut.maxHp)
   assert.ok(frame.guards[0].x < 100)
@@ -1299,7 +1333,7 @@ test('a melee guard leaves its post to fight an attacker damaging a distant hut'
 test('a distant approach triggers the alarm only on reaching the local defense range', () => {
   const level = hutBattle()
   const battle = createHorde({ ...level, terrain: undefined, roaming: true }, 1)
-  const { range } = level.buildings[0].garrison
+  const range = 28 + 96
   assert.ok(battle.spawn({ x: range + 40, y: 0 }))
   assert.equal(battle.wartime, false)
   for (let i = 0; i < 80 && !battle.wartime; i++) {
@@ -1335,8 +1369,8 @@ test('arrows show zero on a hut before any separate fire damage', () => {
   const level = hutBattle()
   const hut = { ...level.buildings[0], garrison: undefined }
   for (const flaming of [false, true]) {
-    const abilities = new Set(flaming ? ['fireArrows'] : [])
-    const battle = createHorde({ ...level, terrain: undefined, playerRace: 'humans', buildings: [hut], abilities }, 1)
+    const upgrades = { 'humans.archer.fireArrows': Number(flaming) }
+    const battle = createHorde({ ...level, terrain: undefined, playerRace: 'humans', buildings: [hut], upgrades }, 1)
     battle.select(unit.archer)
     battle.spawn({ x: 100, y: 0 })
     for (let i = 0; i < 30 && !battle.snapshot().arrows.length; i++) battle.advance()
@@ -1355,26 +1389,26 @@ test('arrows show zero on a hut before any separate fire damage', () => {
   }
 })
 
-test('a garrison bolt shows zero against Aegis and nothing on a miss', () => {
-  for (const miss of [false, true]) {
-    const battle = createHorde({ ...hutBattle(), terrain: undefined, playerRace: 'humans', spells: new Set(['aegis']) }, 1)
-    const point = { x: 100, y: 0 }
-    battle.spawn(point)
-    battle.cast('aegis')
-    battle.advance()
-    const [shot] = battle.snapshot().bolts
-    if (miss) battle.erase(point)
-    for (let tick = 1; tick < shot.impact; tick++) battle.advance()
-    const hit = battle.snapshot()
-    assert.deepEqual(hit.damage.map(d => [d.kind, d.amount]), miss ? [] : [['incoming', 0]])
-    assert.equal(hit.casualties, 0)
-  }
+test('a protective dome intercepts an incoming bolt without hurting the troop', () => {
+  const post = { x: 0, y: 0, maxHp: 1800, garrison: { range: 220, shots: 1, reloadTicks: 30 } }
+  const battle = createHorde({ ...hutBattle(), terrain: undefined, buildings: [post],
+    playerRace: 'humans', spells: new Set(['protectiveDome']) }, 1)
+  const point = { x: 150, y: 0 }
+  battle.spawn(point)
+  battle.advance()
+  const [shot] = battle.snapshot().bolts
+  assert.ok(battle.cast('protectiveDome', point))
+  for (let tick = 1; tick < shot.impact; tick++) battle.advance()
+  const hit = battle.snapshot()
+  assert.equal(hit.bolts.length, 0)
+  assert.equal(hit.damage.length, 0)
+  assert.equal(hit.casualties, 0)
 })
 
 test('fire after a retreat delays peace and only surviving buildings recover gradually', () => {
   const level = hutBattle()
   const hut = { ...level.buildings[0], maxHp: 128, garrison: undefined }
-  const battle = createHorde({ ...level, terrain: undefined, playerRace: 'humans', abilities: new Set(['fireArrows']),
+  const battle = createHorde({ ...level, terrain: undefined, playerRace: 'humans', upgrades: { 'humans.archer.fireArrows': 1 },
     buildings: [hut, { ...hut, x: -240, maxHp: 1 }] }, 1)
   battle.select(unit.archer)
   const positions = [{ x: 100, y: 0 }, { x: -140, y: 0 }]
@@ -1430,7 +1464,7 @@ function simulationWorker(t) {
 
 test('open-country reservations and sleeping troops share a limit with the current district', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
-  const catalog = unitCatalogs.humans, slot = unit.greatswordVeteran
+  const catalog = unitCatalogs.humans, slot = unit.fast
   const roster = [unit.worker, slot]
   const level = resolveBattleInput({ ...hutBattle(), terrain: undefined, playerRace: catalog.race, roster }, catalog, roster)
   const cap = level.unitSpecs.player[slot].summonLimit
@@ -1567,7 +1601,7 @@ test('replacing or recalling a pending legendary summon releases its reservation
   assert.deepEqual(live(), [])
 })
 
-async function handoffWorker(t, health) {
+async function handoffWorker(t, health, spells) {
   const { worker, next, recycle } = simulationWorker(t)
   const send = command => worker.postMessage(command)
   const catalog = unitCatalogs.humans
@@ -1576,7 +1610,7 @@ async function handoffWorker(t, health) {
   const sites = health.map((_, i) => ({ id: i + 1, x: i * 4000, y: 0 }))
   const entries = sites.map(({ id }) => {
     const buildings = arena.buildings.map(b => ({ ...b, maxHp: health[id - 1], garrison: undefined }))
-    const level = resolveBattleInput({ ...arena, buildings, terrain: undefined, playerRace: catalog.race, roster }, catalog, roster)
+    const level = resolveBattleInput({ ...arena, buildings, terrain: undefined, playerRace: catalog.race, roster, spells }, catalog, roster)
     return { id, level: { ...level, roaming: true }, captured: false }
   })
   const visit = ids => send({ type: 'region', sites: ids.map(id => sites[id - 1]),
@@ -1707,14 +1741,14 @@ test('a newer capture supersedes saved defenses and Recall All keeps the restore
   const first = await handoffWorker(t, [500, 500])
   const catalog = unitCatalogs.humans
   const roster = [catalog.opening.starter, unit.legendary]
-  const level = resolveBattleInput({ ...hutBattle(), playerRace: catalog.race, roster, spells: new Set(['haste']) }, catalog, roster)
+  const level = resolveBattleInput({ ...hutBattle(), playerRace: catalog.race, roster, spells: new Set(['healing']) }, catalog, roster)
   const load = { type: 'load', site: 1, sessionId: 7, level, paused: false }
   first.send(load)
   first.recycle(await first.next())
   first.send({ type: 'select', tool: unit.legendary })
   first.attack(1)
   first.recycle(await first.next())
-  first.send({ type: 'cast', spell: 'haste' })
+  first.send({ type: 'cast', spell: 'healing', target: { x: 55, y: 0 } })
   first.send({ type: 'tick' })
   first.recycle(await first.next())
   first.visit([2])
@@ -1742,7 +1776,7 @@ test('a newer capture supersedes saved defenses and Recall All keeps the restore
   assert.deepEqual(recalled.changes, new Map([['army', -2]]))
   assert.equal(recalled.deployed[unit.legendary], 0)
   assert.equal(recalled.deployed[unit.worker], 0)
-  assert.equal(recalled.castAt.haste, 0)
+  assert.equal(recalled.castAt.healing, 0)
   assert.equal(recalled.spawnReadyAt[unit.legendary], catalog.bySlot.get(unit.legendary).spawnCooldownTicks)
   second.recycle(recalled)
   second.send({ type: 'save' })
@@ -1863,9 +1897,9 @@ test('a lone wizard can draw pursuit, retreat to recover and die without losing 
   assert.equal((await next()).type, 'drained')
 })
 
-test('a garrison and a bombard tower can each aim at and hit the wizard alone', () => {
-  const hut = hutBattle()
-  for (const arena of [hut, { ...hut, buildings: [], towers: [{ x: 0, y: 0, maxHp: 100 }] }]) {
+test('a castle and a bombard tower can each aim at and hit the wizard alone', () => {
+  const castle = { ...hutBattle(), buildings: [{ x: 0, y: 0, maxHp: 100, buildingId: buildingCatalogs.humans.strongholds.keep[0].contentId }] }
+  for (const arena of [castle, { ...castle, buildings: [], towers: [{ x: 0, y: 0, maxHp: 100 }] }]) {
     const level = resolveBattleInput({ ...arena, terrain: undefined, playerRace: 'demons' }, unitCatalogs.demons, [unit.worker])
     const wizardLife = { hp: wizardMaxHp, vulnerable: true, recoverAt: 0 }
     const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {}, wizard: { x: 90, y: 0 }, wizardLife }
@@ -1882,11 +1916,11 @@ test('a garrison and a bombard tower can each aim at and hit the wizard alone', 
 })
 
 test('the wizard limits strokes and dissolves departing troops even when their district sleeps', { timeout: 5000 }, async t => {
-  const { send, next, recycle, visit, sites, attack, level } = await handoffWorker(t, [500, 500])
+  const { send, next, recycle, visit, sites, attack, level } = await handoffWorker(t, [500, 500], new Set(['healing']))
   const boundary = { x: sites[1].x + 55, y: 0 }
   const point = { x: boundary.x + wizardRadius, y: 0 }
   send({ type: 'wizard', point })
-  send({ type: 'load', site: 2, origin: sites[1], sessionId: 7, level: { ...level, spells: new Set(['haste']) }, paused: false })
+  send({ type: 'load', site: 2, origin: sites[1], sessionId: 7, level, paused: false })
   recycle(await next())
   function tap(x) {
     send({ type: 'down', x, y: 0 })
@@ -1905,10 +1939,10 @@ test('the wizard limits strokes and dissolves departing troops even when their d
   const guarded = await next()
   assert.equal(guarded.count, 1)
   recycle(guarded)
-  send({ type: 'cast', spell: 'haste' })
+  send({ type: 'cast', spell: 'healing', target: boundary })
   send({ type: 'tick' })
   const departed = await next()
-  assert.equal(departed.castAt.haste, 0)
+  assert.equal(departed.castAt.healing, 0)
   assert.equal(departed.count, 0)
   assert.equal(departed.erasures.length, 1)
   assert.equal(departed.erasedByBrush + departed.casualties, 0)
@@ -1922,7 +1956,7 @@ test('the wizard limits strokes and dissolves departing troops even when their d
   recycle(world)
   visit([1])
   const other = await next()
-  assert.equal(other.castAt.haste, 0)
+  assert.equal(other.castAt.healing, 0)
   recycle(other)
   send({ type: 'pause' })
   send({ type: 'wizard', point: { ...point, x: point.x + 1 } })
@@ -2122,7 +2156,7 @@ for (const blocked of [false, true]) {
     async function openUpgrades() {
       send({ type: 'pause' })
       await client.drain()
-      return prepareArmy(plans.humans, rewards, points, [infantry], openingMilestones.factionChoice)
+      return prepareUpgrades(campaignPlans.humans, rewards, points, [infantry], openingMilestones.factionChoice)
     }
     const field = createBattlefield({
       world: { plan: { sites } }, owned,
@@ -2374,36 +2408,6 @@ function openingRaid() {
   return { battle, view, roads: arena.terrain.world.roads }
 }
 
-test('passive buffs follow recent HP bars or the inspected source without marking idle defenders', () => {
-  const level = barracks()
-  const { creature } = level.guards[0]
-  level.guards.push({ x: 65, y: 0, creature }, { x: 240, y: 0, creature })
-  const frame = createHorde(level, 1).snapshot()
-  const sites = projectSites(level, { cx: 0, cy: 0 })
-  const inspection = previewDefenses(level, frame, 0, 0, 3).site
-  assert.equal(inspection, 0)
-  function bars(snapshot, site, combat) {
-    const labels = []
-    drawHealth(level, snapshot, sites, level.guards, [0], labels, site, combat)
-    return labels
-  }
-  assert.deepEqual(bars(frame, undefined, false), [])
-  assert.deepEqual(bars(frame, inspection, false).map(b => b.x), [0, 65])
-  const guards = frame.guards.map(g => g.hp ? { ...g, hp: g.hp - 1, hurtUntil: healthBarTicks } : g)
-  const hit = { ...frame, guards, tick: healthBarTicks - 1 }
-  const visible = bars(hit, undefined, true)
-  assert.deepEqual(visible.map(b => b.buffs), [['barracks'], []])
-  assert.deepEqual(bars({ ...hit, tick: healthBarTicks }, undefined, true), [])
-  assert.deepEqual(bars({ ...hit, hp: [0] }, inspection, true).map(b => b.buffs), [[], []])
-  for (const [zoom, density] of [[.6, 1], [1, 1], [4, 2], [8, 4], [32, 4]]) {
-    const labels = []
-    drawLabels([visible[0]], [], zoom, density, false, labels)
-    const [x, , , , width] = labels.slice(24)
-    assert.ok(x >= labels[0] + labels[4])
-    assert.ok(width * zoom > 0 && width * zoom <= 14)
-  }
-})
-
 test('health bars retain a visible last HP and move capped damage digits aside across zoom levels', () => {
   const view = { cx: 100, cy: 100, w: 240, h: 200 }
   const hit = { view, time: 0, damage: [{ tick: 0, amount: 0, kind: 'melee', x: 0, y: 0 }] }
@@ -2646,7 +2650,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   const { worker, next } = simulationWorker(t)
   const send = command => worker.postMessage(command)
   const catalog = unitCatalogs.humans
-  const roster = [catalog.opening.starter, unit.greatswordElite]
+  const roster = [catalog.opening.starter, unit.legendary]
   const arena = hutBattle()
   const west = { id: 8, x: -2200, y: 120 }
   const east = { id: 9, x: -1600, y: 120 }
@@ -2671,7 +2675,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal((await next()).type, 'defenses-ready')
   send({ type: 'wizard', point: west, vulnerable: false })
   await frame(region)
-  send({ type: 'select', tool: unit.greatswordElite })
+  send({ type: 'select', tool: unit.legendary })
   const first = await frame({ type: 'down', x: west.x + 95, y: west.y })
   assert.equal(first.count, 1)
   const cooling = await frame({ type: 'down', x: east.x - 95, y: east.y })
@@ -2700,7 +2704,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(paused.wartime, true)
   assert.equal(paused.warChangedAt, other.warChangedAt)
   assert.equal(paused.summonTick, back.summonTick)
-  assert.ok(paused.spawnReadyAt[unit.greatswordElite] > paused.summonTick)
+  assert.ok(paused.spawnReadyAt[unit.legendary] > paused.summonTick)
   assert.deepEqual(paused.spawnReadyAt, back.spawnReadyAt)
   for (const [before, after] of [[back, paused], [back.neighbors[0].frame, paused.neighbors[0].frame]]) {
     assert.equal(after.tick, before.tick)

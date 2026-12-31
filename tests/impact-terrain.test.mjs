@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Canvas } from '@napi-rs/canvas'
+import { ground } from '../src/content/ground.ts'
+import { hitBy, validScars } from '../src/generation/scars.ts'
+import { wizardRefuge } from '../src/generation/wizard-route.ts'
+import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
+import { approachGround, openCountryGround, wizardGround, worldDistrict } from '../src/generation/world-settlements.ts'
+import { overviewStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
+import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/landscape.ts'
+import { pixels } from '../src/rendering/pixels.ts'
+import { paintWorldAtlas } from '../src/rendering/world-ground.ts'
+import { cellAt, walkable } from '../src/terrain.ts'
+
+test('Moonfall cuts roads, submerges three sites and persists at every zoom without flooding neighboring towns', t => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  t.after(() => { globalThis.OffscreenCanvas = previous })
+  const plan = planWorld(417, 5)
+  const cast = { spell: 'moonfall', x: 0, y: 0, radius: 1825 }
+  const world = materializeWorld(plan)
+  const move = wizardRefuge(world, undefined, { x: 0, y: 0 }, cast)
+  let result
+  do { result = move.next() } while (!result.done)
+  const [refuge] = result.value
+  assert.ok(!hitBy(cast, refuge.x, refuge.y))
+  const summon = openCountryGround(world, undefined)
+  const neighbor = plan.sites.find(s => s.id === 108100)
+  const district = worldDistrict(world, neighbor)
+  const before = approachGround(world, neighbor, district)
+  const submerged = p => Math.hypot(p.x + neighbor.x, p.y + neighbor.y) < 1500
+  assert.ok(before.terrain.trail.some(submerged))
+  world.impacts.add(cast)
+  assert.equal(world.impacts.lost.size, 3)
+  assert.ok(!world.impacts.lost.has(neighbor.id))
+  assert.ok(walkable(wizardGround(world, undefined)(refuge.x, refuge.y)))
+  assert.equal(summon(0, 0, 5), false)
+  const after = approachGround(world, neighbor, district)
+  assert.ok(!after.terrain.trail.some(submerged))
+  const wetCell = cellAt(after, -1100 - neighbor.x, 720 - neighbor.y)
+  assert.equal(after.terrain.cells[wetCell], ground.water)
+
+  const scars = JSON.parse(JSON.stringify([cast]))
+  assert.ok(validScars(scars))
+  assert.ok(!validScars([{ ...cast, radius: -1 }]))
+  const restored = materializeWorld({ ...plan, scars })
+  assert.equal(wizardGround(restored, undefined)(-1100, 720), ground.water)
+  assert.deepEqual(restored.impacts.lost, world.impacts.lost)
+  const groves = pixels(canopyWidth, landscapeHeight)
+  paintLandmarks(groves, 0)
+  const image = groves.ctx.getImageData(0, 0, canopyWidth, landscapeHeight)
+  const atlas = paintWorldAtlas({ ...atlasPlan(plan), scars }, image)
+  function blue(canvas, x, y) {
+    const [red, , blue] = canvas.getContext('2d').getImageData(x, y, 1, 1).data
+    return blue > red + 20
+  }
+  const overview = atlas.overview()
+  assert.ok(blue(overview, overview.width / 2 - atlas.center.x / overviewStep, overview.height / 2 - atlas.center.y / overviewStep))
+  for (const step of [.25, 1, 8]) {
+    const { canvas, settlements } = atlas.tile(0, 0, 256, step)
+    assert.ok(blue(canvas, worldTileApron, worldTileApron))
+    assert.ok(!settlements.some(s => restored.impacts.lost.has(s.id)))
+  }
+
+  const crater = { spell: 'cataclysm', x: 0, y: 0, radius: 850 }
+  atlas.scar(crater)
+  restored.impacts.add(crater)
+  assert.equal(blue(atlas.tile(0, 0, 256, 1).canvas, worldTileApron, worldTileApron), false)
+  assert.ok(openCountryGround(restored, undefined)(0, 0, 5))
+  assert.equal(wizardGround(restored, undefined)(0, 0), ground.ash)
+})

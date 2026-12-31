@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
-import { cinderTile, gustTile, paintAbilities, pulse, pulseTile } from '../src/rendering/abilities.ts'
+import { sigils, sigilSize, sigilX } from '../src/rendering/magic-tiles.ts'
+import { paintAbilities, pulse, pulseTile } from '../src/rendering/abilities.ts'
 import { paintRange, reach, towerY } from '../src/rendering/bombard.ts'
 import { paintRings, ring } from '../src/rendering/effects.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
@@ -73,8 +74,8 @@ export async function buildEffects(output: URL, save: (name: string, canvas: Off
   }))
   await bake('strikes', [{ tiles: rings, paint: paintRings }])
   const abilities = [
-    cinderTile, gustTile,
-    ...(['reserves', 'sappers'] as const).flatMap(kind =>
+    ...sigils.map(kind => ({ u: sigilX[kind], v: 0, width: sigilSize, height: sigilSize })),
+    ...(['wideBrush', 'sappers'] as const).flatMap(kind =>
       Array.from({ length: pulse.frames }, (_, i) => ({ ...pulseTile(kind, i), width: pulse.size, height: pulse.size }))),
   ]
   await bake('combat', [

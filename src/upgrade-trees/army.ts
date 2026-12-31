@@ -1,35 +1,45 @@
-import { skill, spell, train, type UpgradeTree } from './definition.ts'
+import { spellTracks } from '../content/training-ids.ts'
+import type { Ability, Spell } from '../progression.ts'
+import { training, type Site, type UpgradeTree } from './definition.ts'
+
+const costs = {
+  wideBrush: 1, magicalPresence: 3, vitality: 2, regeneration: 3, sappers: 2,
+  magicReserve: 5, soulHarvest: 8, bloodSacrifice: 5, spellEcho: 10, phoenix: 50,
+} as const satisfies Record<Ability, number>
 
 export const army: UpgradeTree = {
-  sites: [
-    skill('shieldWall', [565, -420], [], [75, 255]),
-    skill('siegecraft', [615, -220], [], [75, 255]),
-    spell('haste', [650, 0], [], [75, 135, 225, 285]),
-    skill('reserves', [615, 220], [], [105, 285]),
-    skill('fireArrows', [565, 420], [], [105, 285]),
+  sites: (Object.keys(costs) as Ability[]).map(id => ({
+    id, from: [], reward: { kind: 'ability', id }, cost: costs[id],
+  })),
+}
 
-    train('shields', [965, -680], ['shieldWall'], [60, 240]),
-    train('swords', [965, -475], ['shieldWall'], [90, 270]),
-    skill('lastBlast', [1390, -855], ['shields', 'swords'], [60, 240]),
-    skill('sappers', [1195, -340], ['siegecraft'], [90, 270]),
-    spell('fury', [1060, -145], ['haste'], [45, 115, 200, 295]),
-    spell('aegis', [1060, 145], ['haste'], [65, 160, 245, 315]),
-    train('march', [1195, 340], ['reserves'], [90, 270]),
-    train('longbows', [965, 475], ['fireArrows'], [90, 270]),
-    train('volley', [965, 680], ['fireArrows'], [120, 300]),
-    skill('deadeye', [1390, 855], ['volley', 'longbows'], [120, 300]),
-    skill('multishot', [1390, 570], ['longbows'], [90, 270]),
+function spell(id: Spell, cost: number, parent?: Spell): Site[] {
+  const site: Site = { id, cost, from: parent ? [parent] : [], reward: { kind: 'spell', id } }
+  return [site, ...training(site, id, spellTracks[id])]
+}
+
+export const destruction: UpgradeTree = {
+  sites: [
+    ...spell('fireball', 1),
+    ...spell('arrowStorm', 1, 'fireball'),
+    ...spell('giantsFist', 2, 'fireball'),
+    ...spell('earthquake', 5, 'giantsFist'),
+    ...spell('tornado', 4, 'arrowStorm'),
+    ...spell('armageddon', 48, 'arrowStorm'),
+    ...spell('cataclysm', 92, 'earthquake'),
+    ...spell('moonfall', 100, 'armageddon'),
   ],
-  previews: [
-    { name: 'Aftershock', icon: 'lastBlast', effect: 'Stun nearby defenders with a shock wave.',
-      at: [1710, -655], from: ['lastBlast', 'sappers'], angles: [45, 105, 225, 300] },
-    { name: 'Ash storm', icon: 'multishot', effect: 'Rain burning ash on defenders.',
-      at: [1630, -320], from: ['sappers', 'fury'], angles: [45, 105, 225, 300] },
-    { name: 'Fireball', icon: 'fireArrows', effect: 'Blast a target area with fire.',
-      at: [1820, 0], from: ['fury', 'aegis'], angles: [45, 120, 240, 315] },
-    { name: 'Rally', icon: 'reserves', effect: 'Call reinforcements to a wounded ally.',
-      at: [1630, 320], from: ['aegis', 'march'], angles: [60, 135, 255, 315] },
-    { name: 'Arrow storm', icon: 'multishot', effect: 'Rain arrows on a group of enemies.',
-      at: [1710, 655], from: ['multishot', 'deadeye'], angles: [60, 135, 255, 315] },
+}
+
+export const support: UpgradeTree = {
+  sites: [
+    ...spell('healing', 1),
+    ...spell('iceWall', 2, 'healing'),
+    ...spell('shockWave', 1, 'healing'),
+    ...spell('protectiveDome', 3, 'iceWall'),
+    ...spell('resurrection', 6, 'iceWall'),
+    ...spell('portal', 6, 'shockWave'),
+    ...spell('timeStop', 6, 'resurrection'),
+    ...spell('blackHole', 69, 'protectiveDome'),
   ],
 }

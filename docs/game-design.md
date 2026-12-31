@@ -2,7 +2,7 @@
 
 ## The joy of changing the world
 
-Drawing a horde, watching a city fall and reshaping the world are reasons to play in their own right. A player may spend their most powerful spell just to see what happens, even when a conventional siege would win faster or earn more. Judge [world-changing magic](#planned-active-spells) by the pleasure of the impact and the memory it leaves. Hours later, a player should be able to zoom out, point to a lake and remember the three towns they buried there.
+Drawing a horde, watching a city fall and reshaping the world are reasons to play in their own right. A player may spend their most powerful spell just to see what happens, even when a conventional siege would win faster or earn more. Judge [world-changing magic](#active-spells) by the pleasure of the impact and the memory it leaves. Hours later, a player should be able to zoom out, point to a lake and remember the three towns they buried there.
 
 ## Quality over quantity
 
@@ -17,17 +17,17 @@ Try existing mechanics together before adding a rule. Possible experiments inclu
 
 ## Every faction fields a horde
 
-Give every faction a cheap swarm from its first brush. In the planned rosters only the starter is unlimited (Peasant or Imp). Even a faction known for powerful mages should fill the screen with long, continuous waves alongside its strongest units. Every recruit from the second onward has its own [worldwide limit](brush.md#summon-limits). Start low enough that placement matters and let players invest in larger groups of their favorites. Keep each [colossus](#planned-colossi) unique at every rank.
+Give every faction a cheap swarm from its first brush. Only the starter is unlimited (Peasant or Imp). Even a faction known for powerful mages should fill the screen with long, continuous waves alongside its strongest units. Every recruit from the second onward has its own [worldwide limit](brush.md#summon-limits). Start low enough that placement matters and let players invest in larger groups of their favorites. Keep each [colossus](#colossi) unique at every rank.
 
 Start a redesign by naming a tactic missing from the battlefield. Explore beyond the current roster and beyond fantasy while keeping one [visual style](visual-style.md#units-and-delivery).
 
-## Planned upgrade tree
+## Upgrade tree
 
 Use the *Path of Exile 2* passive skill tree as inspiration for exploring a dense, connected map at several zoom levels. Keep Swarmolish's own layout, art and progression rules.
 
 ### One circle with asymmetric branches
 
-Put the wizard at the center, surrounded by [shared passives](#wizard-passives). Give the [shared spellbook](#planned-active-spells) the two sectors at the top, Destruction on the left and Support and Control on the right. Both start at the wizard and require no recruits. Continue clockwise from the upper right through Humans, Technocrats, Insects, Undead, Magical Creatures and Demons. Keep basic choices close to the center and place colossi and legendary spells near the rim.
+Put the wizard at the center, surrounded by [shared passives](#wizard-passives). Give the [shared spellbook](#active-spells) the two sectors at the top, Destruction on the left and Support and Control on the right. Both start at the wizard and require no recruits. Continue clockwise from the upper right through Humans, Technocrats, Insects, Undead, Magical Creatures and Demons. Keep basic choices close to the center and place colossi and legendary spells near the rim.
 
 Make each [faction](#faction-roadmap) recognizable by the shape of its paths even with colors and labels hidden.
 
@@ -44,7 +44,7 @@ Let spell paths sweep around their diamonds in open arcs. Vary branch length and
 
 ### Purchase and navigation
 
-- **One purchase per node.** The unit square unlocks the recruit at the first limit in the [Human](#planned-human-training) or [Demon](#planned-demon-training) table. Give each further increase its own circle in a chain. Each step requires the preceding one. For the Archer, start at 20 and add 10, 15, 20 and 25 to reach 90. Try costs of **1, 2, 3 and 5 points** (11 beyond unlock). Unlimited starters and unique colossi have no limit chain.
+- **One purchase per node.** The unit square unlocks the recruit at the first limit in the [Human](#human-training) or [Demon](#demon-training) table. Give each further increase its own circle in a chain. Each step requires the preceding one. For the Archer, start at 20 and add 10, 15, 20 and 25 to reach 90. Try costs of **1, 2, 3 and 5 points** (11 beyond unlock). Unlimited starters and unique colossi have no limit chain.
 - **Separate training paths.** Each unit has three to five [upgrades](#visible-unit-upgrades) independent of its cap. Give each stat its own chain of three to five small circles and each unique trait one larger node. Apply the same one-node-per-step rule to spells and passives. Preserve the unit's weakness at full training.
 - **Keep the whole network visible.** At overview scale draw every node in view as a simple dot with its connections and purchase state. Label sectors along the rim and let players tap a name to zoom to that branch. Reveal icons, then labels and values as the player zooms in. Keep positions fixed and distant dots cheap to draw.
 - **Inspect in place.** Selecting a node highlights its prerequisite path and opens a brief callout anchored to it. Show the effect, cost, missing steps and an **i** button at the upper right for details. Keep the target visible near screen edges. Selecting another node moves the callout. Tapping empty space or pressing Escape dismisses it without spending points.
@@ -62,11 +62,11 @@ Humans and Demons are [playable](../src/content/races.ts). Add the remaining fac
 | 5 | Undead | Win prolonged fights over the same ground. Draw a second wave of skeletons from fallen enemies, each body usable once. | Pull the fight away from the dead. A fresh front or an undefended wall offers no bodies to raise. |
 | 6 | Magical Creatures | Control when enemies reach a fight. Draw a short-lived time field across one approach to split a wave and fight it in parts. | Spread out, bait the field with a small wave and attack elsewhere while the casters recover. |
 
-Move from the [live upgrade map](#endless-progression-between-sessions) to the [eight-sector layout](#one-circle-with-asymmetric-branches) before adding the Undead. The four future factions have a place on the map, but their rosters and upgrade counts are still open.
+Show named, inactive silhouettes for the four future factions. They reserve their sectors without granting any purchases or adding troops to the game.
 
-## Planned Human roster
+## Human roster
 
-Reduce the [current Human tree](../src/upgrade-trees/humans.ts) from fifteen recruits to eight including the colossus. Only the Celestial Judge flies. Archers defend the sky from the ground. Humans must breach walls or lob shots over them, so leave out the Kite Skirmisher, Archangel and proposed griffin rider.
+Only the Celestial Judge flies. Archers defend the sky from the ground. Humans must breach walls or lob shots over them.
 
 | Unit | When to draw it | Weakness |
 |---|---|---|
@@ -77,13 +77,11 @@ Reduce the [current Human tree](../src/upgrade-trees/humans.ts) from fifteen rec
 | Knight | Leave a run-up for a mounted charge through armored troops on a flank. | Crowds and tight gates deny the charge. |
 | Battering Ram | Break a gate or stone wall under arrow fire to let the horde in. | Slow, exposed on the sides and helpless against infantry. |
 | Catapult | Bombard buildings over an intact wall while the army protects the crew. | Long reload, slow shots and a blind spot at close range. |
-| Celestial Judge | Shield a decisive push, strike a line and heal survivors on [sacred ground](#planned-colossi). The Judge can also target fliers. | Landing exposes the Judge to archers. |
+| Celestial Judge | Shield a decisive push, strike a line and heal survivors on [sacred ground](#colossi). The Judge can also target fliers. | Landing exposes the Judge to archers. |
 
-Merge Infantry, Bridge Warden and Pavise Captain into the Shieldbearer. Fold Yew Longbow into Archer training and Reed Lancer into Knight. Combine Wedgewright and Bridge Bell in the Ram. Retire the Squire and Tower Arbalist.
+Test a narrow gate held by armored troops where Knights cannot charge. A shield line must still leave the flanks exposed.
 
-Test a narrow gate held by armored troops where Knights cannot charge. Until the [two-material redesign](#planned-settlement-defenses) ships, the Ram and Catapult must also handle armored structures.
-
-### Planned Human training
+### Human training
 
 | Unit | Limit by rank | Stat upgrades | One-time traits |
 |---|---|---|---|
@@ -98,9 +96,9 @@ Test a narrow gate held by armored troops where Knights cannot charge. Until the
 
 Keep the [Judge](#humans--celestial-judge) exposed after landing. The blind lasts less than the recovery and leaves distant archers free to shoot. Recall and replacement never trigger death effects.
 
-## Planned Demon roster
+## Demon roster
 
-Reduce the [current Demon tree](../src/upgrade-trees/demons.ts) from fifteen recruits to eight including the colossus. Demons can fly over defenses early and sacrifice troops to open a breach. They lack shield lines, dedicated healers and long-range artillery. A stalled attack gives defenders time to regroup.
+Demons can fly over defenses early and sacrifice troops to open a breach. They lack shield lines, dedicated healers and long-range artillery. A stalled attack gives defenders time to regroup.
 
 | Unit | When to draw it | Weakness |
 |---|---|---|
@@ -111,15 +109,13 @@ Reduce the [current Demon tree](../src/upgrade-trees/demons.ts) from fifteen rec
 | Harpy | Fly over walls and dive onto exposed archers, healers and artillery. | Vulnerable to arrows, lands to attack and cannot break stone. |
 | Demolition Demon | Distract defenders, then send a wave to detonate against walls, gates or buildings, including armored ones. | Each dies on impact. Killing it early greatly reduces the blast. Recall never triggers it. |
 | Gorge Maw | Swallow small enemies massed at a choke point. | Large enemies are immune to swallowing. A full Maw is vulnerable while digesting. |
-| Lord of the Inferno | [Break a crowded front](#planned-colossi) with fire and feed on nearby enemy deaths. | Grounded, slow to turn and unable to redirect its breath mid-attack. |
+| Lord of the Inferno | [Break a crowded front](#colossi) with fire and feed on nearby enemy deaths. | Grounded, slow to turn and unable to redirect its breath mid-attack. |
 
-**Gorge Maw** stays a regular recruit below the colossus tier. Replace its slowing bite with devouring. Each small enemy swallowed dies immediately. The belly visibly swells with each meal. At capacity the Maw stops swallowing until digestion ends. Opponents can send cheap troops first, then commit heavy hitters when the belly is full.
-
-Fold Cinderblade into Imp training. Combine Clinker Mauler, Kiln Breaker and Pit Sovereign into the Crusher. Rework Flint Jackal as the Hellhound, Hookwing as the Harpy and Slag Auger as the Demolition Demon. Retire Ashbow, Ember Stitcher, Crucible Spitter, Horn Squire and Hellguard.
+**Gorge Maw** stays a regular recruit below the colossus tier. Each small enemy swallowed dies immediately. The belly visibly swells with each meal. At capacity the Maw stops swallowing until digestion ends. Opponents can send cheap troops first, then commit heavy hitters when the belly is full.
 
 Keep the Spinecaster available early for air defense. Test that enough Demolition Demons can reach a defended stone wall to breach it without the colossus.
 
-### Planned Demon training
+### Demon training
 
 | Unit | Limit by rank | Stat upgrades | One-time traits |
 |---|---|---|---|
@@ -136,9 +132,9 @@ Test repeated Demolition Demon waves because each detonation immediately frees a
 
 Use one poison timer per target and a prepared flight animation with a simple drop trajectory for abductions. Process Blood Harvest on death events and bound the number of visible souls independently of the casualty count.
 
-## Planned colossi
+## Colossi
 
-Allow the wizard [one of each kind worldwide](brush.md#summon-limits), including both in a mixed army. Aim for a colossus that can level a small village alone yet fall to well-placed basic troops. Its strongest attack should reveal its weakness. Keep [that moment legible](rendering.md#large-units-and-effects) at both detail levels under the [crowd stress test](performance.md#crowd-stress-test).
+Allow the wizard [one of each kind worldwide](brush.md#summon-limits), including both in a mixed army. Each Metropolis has one defending colossus of its own faction. Producers cannot replace it. Aim for a colossus that can level a small village alone yet fall to well-placed basic troops. Its strongest attack should reveal its weakness. Keep [that moment legible](rendering.md#large-units-and-effects) at both detail levels under the [crowd stress test](performance.md#crowd-stress-test).
 
 ### Humans — Celestial Judge
 
@@ -163,9 +159,9 @@ A ground giant with a crown of horns, black volcanic plates split by glowing fis
 - Cap the strength and duration of stacking effects. Define what another hit refreshes. Prevent self-sustaining loops. Recall and replacement never earn death rewards, and raised troops cannot supply an endless chain of resurrections.
 - Keep effects cheap at [horde scale](simulation.md#horde-movement). Use combat events for hits and deaths, nearby cells for auras and periodic checks for persistent conditions. Avoid scanning every troop for each effect on every tick.
 
-## Planned active spells
+## Active spells
 
-The wizard shares one spellbook across factions. Replace Haste, Fury and Aegis in the [live Army tree](../src/upgrade-trees/army.ts) with spells whose effects players can see in a crowded battle. Give each cast a distinct purpose, a recognizable shape and a visible consequence. Leave small percentage bonuses to passive upgrades. Keep cheap, precise casts worth using after the player can destroy a city.
+The wizard shares one spellbook across factions. The [spell paths](../src/upgrade-trees/army.ts) open directly from the wizard. Make their effects visible in a crowded battle. Give each cast a distinct purpose, a recognizable shape and a visible consequence. Leave small percentage bonuses to passive upgrades. Keep cheap, precise casts worth using after the player can destroy a city.
 
 Surround each large spell diamond with small round upgrades specific to that spell. Let players change how a spell behaves as well as its power. For Fireball, try five ranks each of damage and blast radius, three of shorter cooldown, plus burning ground and a split into three smaller fireballs on impact.
 
@@ -175,7 +171,7 @@ Use three tiers. Spend most of the variety on frequent casts and local battles. 
 - **Epic** can decide a battle across a district. Try 5–15 points and 30–90 seconds.
 - **Legendary** can erase a city or reshape a region. Try 50–150 points and 5–15 minutes.
 
-Candidates in increasing order of power. Keep Arrow Storm only if hitting a spread of fliers gives it a distinct use alongside Fireball.
+See the [spell catalog](../src/content/spells.ts) for targeting, cooldowns and upgrade effects. Arrow Storm reaches scattered fliers that a ground blast misses.
 
 | Spell | Tier | What the player sees and does | Upgrade ideas |
 |---|---|---|---|
@@ -198,13 +194,14 @@ Candidates in increasing order of power. Keep Arrow Storm only if hitting a spre
 
 ### Lasting consequences
 
-- Show the footprint before the player commits. Catastrophes can destroy friendly troops too. Test whether a ruined settlement should yield fewer rewards than a conventional capture. Keep ordinary conquest viable without magic.
+- Aim legendary spells on the world map within extended wizard range. Show the footprint before committing. Friendly troops can die. The wizard survives his own magic. Award full capture points once for every settlement destroyed, even when one impact takes several cities.
+- Keep permanent changes compact. Store the [impact footprints](../src/generation/scars.ts) with the seed. Rebuild only affected areas. Check warm and cold loads after repeated casts as well as a fresh world. The animation and resulting terrain can gain detail later without changing the saved geometry.
 - Make the aftermath playable. A new shoreline cuts roads and changes where armies can cross or deploy. Keep surviving settlements reachable. Save permanent changes with the [seeded world](procedural-generation.md#zoom-across-scales) so the overview, close terrain, settlement state and movement agree after travel and reload.
 - Test Moonfall by revisiting the shore after a reload and zooming out to see the same lake across all three sites. Keep [large effects](rendering.md#large-units-and-effects) readable with decoration off. Bound debris and particle counts independently of the destruction area and avoid simulating every fragment or drop of water.
 
-## Planned passive upgrades
+## Passive upgrades
 
-Put each passive beside what it changes on the [planned upgrade tree](#planned-upgrade-tree). A large circle near the wizard should open a new way to draw, fight or cast with any faction. Group smaller upgrades around the wizard, a recruit or a [spell](#planned-active-spells). Passives work automatically and take no hotbar slot.
+Put each passive beside what it changes on the [upgrade tree](#upgrade-tree). A large circle near the wizard should open a new way to draw, fight or cast with any faction. Group smaller upgrades around the wizard, a recruit or a [spell](#active-spells). Passives work automatically and take no hotbar slot.
 
 ### Visible unit upgrades
 
@@ -218,7 +215,7 @@ Compare the same army before and after upgrades with a cold cache and during a l
 
 | Passive | Effect and limits |
 |---|---|
-| Wide Brush | Replace Reserves with several rows of troops in one moving stroke. Respect placement, unit limits and cooldowns. |
+| Wide Brush | Draw several rows of troops in one moving stroke. Respect placement, unit limits and cooldowns. |
 | Magical Presence | Expand the [wizard's circle](brush.md#wizard) so the player can summon and sustain an army farther away. Intact walls still restrict placement. |
 | Vitality | Raise the wizard's maximum health. |
 | Regeneration | Speed up the wizard's recovery outside combat. |
@@ -227,17 +224,11 @@ Compare the same army before and after upgrades with a cold cache and during a l
 | Soul Harvest | Enemy deaths shave time off spell cooldowns. Cap the reduction so one wave cannot instantly recharge a catastrophe. |
 | Blood Sacrifice | Heavy losses among summoned allies heal the wizard. Limit healing from a continuous stream of cheap troops. |
 | Spell Echo | A common spell can repeat once at reduced power. An echo cannot trigger another echo. |
-| Phoenix | Legendary candidate. Save the wizard from a fatal hit before [defeat](#wizard-and-defeat) and destroy nearby enemies in a ring of fire. Test one rescue per campaign, remembered across reloads. |
+| Phoenix | Save the wizard from a fatal hit before [defeat](#wizard-and-defeat) and destroy nearby enemies in a ring of fire. One rescue per campaign, remembered across reloads. |
 
 Use the [death reward rules](#buffs-and-debuffs) for both Soul Harvest and Blood Sacrifice. Count combat deaths once, exclude recalled, replaced and resurrected troops, and show when a reward triggers. Aggregate deaths during large battles.
 
-### Changes to the shared Army tree
-
-Of the thirteen [live passives and training upgrades](../src/progression-labels.ts), keep Sappers and rework Reserves as above. Move five effects to specific recruits and retire six. Preserve paid ranks through [replacement or refund](../src/campaign-codec.ts).
-
-- **[Humans](#planned-human-roster)** — Move Shield Wall to the Shieldbearer so it can survive one lethal hit. Give the Archer Fire Arrows and Longbows as ignition and range upgrades.
-- **[Demons](#planned-demon-roster)** — Fold Multishot into the Spinecaster's fan of spines and Last Blast into the Demolition Demon's detonation. Keep the weaker blast on early death.
-- **Retire** Deadeye, Siegecraft, Sword Drill, Iron Shields, Quick Draw and Forced March. Tune individual recruits if testing exposes a gap.
+See [training tracks](../src/content/training-ids.ts) for individual unit and spell upgrades. A trained trait belongs to its owner even in a mixed army.
 
 ## Race references
 
@@ -245,15 +236,15 @@ Of the thirteen [live passives and training upgrades](../src/progression-labels.
 
 Each faction has one roster for both armies. [Starting guards](../src/generation/level.ts) and [reinforcements](../src/generation/recruits.ts) use the same [unit definitions](../src/content/units.ts) as the player. Defenders get patrols, home posts and [local training limits](#war-and-peace). Hover over a producer to see its recruit, status and deployed count. Inspect it in the handbook for the full training time. [Faction names](../src/content/races.ts)
 
-## Planned settlement defenses
+## Settlement defenses
 
 Make the target priority readable from the skyline. Give each building one primary job and a distinct silhouette at battle zoom. Concentrate firepower in towers, fortified walls and strongholds. A player who takes out the towers should be able to exploit the gap. Keep cities dense and satisfying to demolish.
 
-Use **wood and stone** for new buildings and fortifications. Wood burns and falls to basic troops. Stone resists fire and ordinary weapons. Use siege attacks or destructive magic against it. Give important stone structures more health. Preserve [older materials and building IDs](procedural-generation.md#checkpoint-recovery) for saved battles. Keep gates, wall towers, multiple rings, moats and bridges as separate obstacles with distinct approaches.
+Use **wood and stone** for new buildings and fortifications. Wood burns and falls to basic troops. Stone resists fire and ordinary weapons. Use siege attacks or destructive magic against it. Give important stone structures more health. Keep gates, wall towers, multiple rings, moats and bridges as separate obstacles with distinct approaches.
 
 ### Seven Human and eight Demon buildings
 
-Use only the [planned Human](#planned-human-roster) and [Demon](#planned-demon-roster) recruits below for production. Other roster members can start on guard duty. Keep colossi out of ordinary production. The lists describe the whole faction, so a small village can have just homes and a few posted defenders.
+Use only the [Human](#human-roster) and [Demon](#demon-roster) recruits below for production. Other roster members can start on guard duty. Keep colossi out of ordinary production. The lists describe the whole faction, so a small village can have just homes and a few posted defenders.
 
 | Humans | Role and weakness |
 |---|---|
@@ -276,67 +267,45 @@ Use only the [planned Human](#planned-human-roster) and [Demon](#planned-demon-r
 | Infernal Forge | Train Demolition Demons. Its destruction can blow up neighboring defenses. |
 | Maw Pen | Release a Gorge Maw after a long training time. Strike before it emerges. |
 
-Test the Infernal Forge against an attacking army with no buildings. Can the same Demolition Demon threaten a siege engine at the breach? Resolve its targets in the shared unit design before enabling production.
+A defending Demolition Demon needs a target even when the attackers bring no buildings. Test it against protected siege equipment and an unsupported swarm.
 
-Keep the eight [civilian designs per faction](../src/content/building-definitions.ts) and reuse huts, houses, mills, manors, abbeys and their Demon equivalents as civilian landmarks. Remove their combat tricks, garrisons and recruitment. Keep civilian buildings destructible and part of [capture](#war-and-peace). Retire the Arsenal and Wrath Vault bonuses, Human flier and Bell production, and Demon healing and repair sites.
+Keep the eight [civilian designs per faction](../src/content/building-definitions.ts) and reuse huts, houses, mills, manors, abbeys and their Demon equivalents as civilian landmarks. They lack combat tricks, garrisons and recruits. They remain destructible and count toward [capture](#war-and-peace).
 
 ### Stronger fortified settlements
 
-Castles fall too quickly and closing on a [bombard](../src/simulation/bombard.ts) bypasses its shells. Strengthen dedicated defenses as civilian garrisons disappear. Test these starting values separately against the live [garrisons](../src/content/building-definitions.ts) and [artillery](../src/content/bombard.ts) before combining them.
+Concentrate volleys in [castles and watchtowers](../src/content/building-definitions.ts). [Bombard towers](../src/content/bombard.ts) can fire at their own base. Keep the impact point fixed and marked for the entire flight. Preserve the Catapult’s separate close-range weakness.
 
-- Give the Castle about 50% more health and shorten volley intervals from 1 to 0.8 seconds. Test 25% more tower health and Watchtower volleys every 0.6 seconds instead of 0.8. Keep overlapping fields of fire escapable.
-- Remove the Bombard Tower's minimum range and inner safe ring. Allow shells against attackers touching the tower. Try a 1.4-second reload instead of 1.8. Keep the impact point fixed and marked for the full 0.6-second flight, even at point-blank range. Preserve the Catapult's separate close-range weakness.
 - Compare a dense frontal rush, a split assault and escorted siege on the same map. Test both factions without a colossus or legendary magic. Keep the opening village approachable. A fortified city should reward killing the right tower first, and a breach should still be possible under fire.
 
 ### Chain reactions
 
 - **Fire** spreads between nearby wooden roofs in visible steps. A single Fireball can ignite a district. Stone buildings and wide streets break the chain so the player can predict where it will stop.
-- **Explosions** from a destroyed Infernal Forge or a Human powder store can damage nearby buildings, ignite wood and set off the next explosive site. Mark volatile stores clearly on existing structures. Each can detonate only once. Leave gaps so one hit cannot routinely erase a fortress.
+- **Explosions** from a destroyed Infernal Forge or the powder store in a Human Bombard Tower can damage nearby buildings, ignite wood and set off the next explosive site. Mark volatile stores clearly on existing structures. Each can detonate only once. Leave gaps so one hit cannot routinely erase a fortress.
 - **Collapsing towers** can crush troops on either side. Show where the tower will fall before impact.
 
 Use nearby targets and staggered events for [large battles](performance.md#crowd-stress-test). Limit decorative debris and smoke independently of damage. Preserve active fires and pending impacts across reloads without repeating hits or advancing offline.
 
 ## Creatures
 
-The [live catalog](../src/content/units.ts) still includes veteran and elite infantry and archers, medics, engineers, fast troops and fliers in both factions. Ranged troops back away inside their minimum range. Longbows extend their reach against structures. A bow unit just out of range can slip through up to three ranks to an open firing position. Bows give way to infantry pushing through the ranks. Both soldiers pause their attacks while swapping places. Ranged troops move to shoot through gates and gaps. Troops with a forward sweep commit to the marked circle during windup. Draw from behind to escape the blow. Losing every soldier leaves the brush available for reinforcements.
-
-The Human Squire sweeps a broad circle in front on foot. The mounted Knight reaches farther ahead and does more damage to enemies that are already attacking. The Archangel flies over the front line to strike a single target. Its light body takes full damage from ordinary bows. The Demon Horn Squire sweeps through packed light troops. The Hellguard reaches farther with a narrower sweep that doubles damage against enemies already attacking. The Pit Sovereign takes a long windup to strike one grounded target and is strongest against armor. Read the [troop roles](../src/content/unit-jobs.ts) for conditions such as the Pavise Captain’s arrow cover and the Kiln Breaker’s exposure mark.
-
-For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
+Ranged troops back away inside minimum range. A bow unit can slip through up to three ranks to an open firing position. Bows give way to advancing infantry. Both soldiers pause their attacks while swapping places. Follow the [handbook tactics](../src/content/unit-jobs.ts) when balancing individual abilities.
 
 ### Adding a unit
 
 Give each unit, building, biome and ground type an unused opaque numeric ID within its catalog. Treat it like a UUID. Assign it once, keep it through renames and reordering, and reserve it after retirement.
 
-Units, abilities, spells and training upgrades share a purchase ID namespace across factions. Check active IDs, retained unit IDs and retired purchase keys in the [save codec](../src/campaign-codec.ts) before assigning a new ID. The sprite build validates the registry.
+Keep numeric purchase IDs unique across factions. Give each training step a stable key including its owner, track and rank. Check the [save codec](../src/campaign-codec.ts) before assigning new keys.
 
 Add a unit to its faction’s [catalog](../src/content/units.ts) with a free faction-local runtime slot, an art recipe, ordered powers and [summon rules](brush.md#summon-limits). For a player recruit, set its prerequisite and unlock rank in the catalog and connect it to the [faction tree](../src/upgrade-trees/index.ts).
 
 Select starting defenders by tier in the faction’s `guards` list. Set each [producer’s recruit schedule](../src/content/building-definitions.ts) by unit content ID and defense tier. A unit’s `post` pairs equivalent recruit roles across factions so a [producer exit and post](../src/generation/recruits.ts) leave room for both body sizes.
 
-To retire a unit, retain its ID in the faction’s retired list, update recruit schedules and prerequisites, and check the [replacement or refund](../src/campaign-codec.ts) for paid unlocks. See [battlefield restore rules](procedural-generation.md#checkpoint-recovery) for recorded defenders.
+When retiring a unit, reserve its ID, update recruitment and prerequisites, remove unused art and arrange [save compatibility](procedural-generation.md#checkpoint-recovery).
 
 ## Sessions
 
-These are the live rules before the [settlement redesign](#planned-settlement-defenses).
+[Campaign](../src/game-mode.ts) is the only mode in the UI. Skipping lessons leaves the Peasant raid and [western village](procedural-generation.md#campaign-settlements) in place. Free Play is available only in code and starts in a peaceful, owned clearing.
 
-[Campaign](../src/game-mode.ts) is the only mode available in the UI. It includes the opening lessons, Peasant raid and [western village](procedural-generation.md#campaign-settlements). Skipping lessons leaves the campaign encounters in place.
-
-Free Play is available only in code. The wizard starts in a peaceful, owned clearing with no bonus points. Movement, zoom and attacks are available immediately. Reload and reset keep the mode. Older saves use Campaign.
-
-- Fight across neighboring settlements on one map. Each settlement has its own [alarm and defenders](#war-and-peace).
-- Infantry can break closed wooden doors or attack a wooden wall on a dry approach. Wedgewrights and Slag Augers breach masonry. The Human Bridge Bell rams walls and suppresses new garrison shots. The Demon Gorge Maw sweeps crowded approaches and slows survivors. Troops that can fly ignore the slow even after landing. Sappers can bring down neighboring sections on the same side of the same ring. A [breach](brush.md) changes where the player can draw.
-- Buildings and fortifications share a material ladder. Each role has its own schedule for wood, stone and armored construction. The [material registry](../src/content/materials.ts) maps permanent save IDs and combat recipes to those display names. Keep gateposts can upgrade independently of the ramparts. Only the Metropolis keep has armored doors as strong as its ramparts. All other doors are wooden. Heavier materials increase durability for the same role. Blades damage wood, ordinary arrows need learned Fire Arrows to burn it, and elite bolts can chip it. Siege attacks are effective against stone and armored defenses. [Structure catalog](../src/content/buildings.ts) · [Damage rules](../src/content/matchups.ts)
-- Armored troops resist ordinary blades and bows. Breaker strikes and elite bolts are effective against armor, while siege tools deal little damage to light troops and none to armored troops. Ground melee and shell blasts pass beneath airborne troops. Bows, garrisons and the Archangel can hit them.
-- Garrisoned buildings, keep ramparts and city wall towers shoot back at troops in range. One garrison arrow can kill an ordinary soldier or a siege crew. Armed huts and village houses shoot slowly, while castles loose whole volleys. Arrows lead runners, so troops that change course can dodge.
-- Watchtowers have the longest garrison bow range. Take them down first to open a safer approach.
-- [Bombard towers](../src/content/bombard.ts) lob shells over walls at the nearest ground target between the white and red rings. Troops on the ground in the marked area take splash damage at impact, including landed fliers. Draw melee or siege troops inside the white ring, or attack a keep from beyond the tower’s reach. Towers survive the loss of nearby keeps and must be destroyed.
-- Barracks train infantry and strengthen nearby defenders' attacks. Watchtowers add ranged defenders as settlements grow. Some houses and mills field workers. Ordinary homes without a garrison or recruit still count toward capture. Stables, aviaries and menageries field fast troops, fliers and legendary units respectively.
-- Hospitals and Soul wells heal locally and train medics who can follow wounded allies. Each defender can recover at most one full health bar per life across all sources. Workshops and Ember forges train engineers and repair nearby buildings against a shared allowance for each structure.
-- The first arrow that could damage or ignite a Windmill starts a short gust that deflects incoming arrows. Draw beside the mill with a troop that can damage its material, or wait out the gust. A Field cauldron's first damage marks a temporary patch of cinders. Cinders slow troops on the ground, including landed fliers. Slowed troops may fail to clear a Magma cannon's marked impact. Draw on the other flank.
-- A Manor or Horn hall warns of an extra garrison volley after its first damaging hit. Ram the building with Bridge Bell to suppress the volley, or bait it with a small force and send the main group once the warning clears. An Abbey or Ash shrine wards a nearby starting defender against one lethal blow. Destroy the shrine first, or spend the ward and follow through.
-- An Arsenal or Wrath vault charges one nearby defender when it starts an attack. Double chevrons mark faster recovery for a short window while the defender is in range and the site stands. Delay reinforcements or destroy the source.
-- Let the player solve the puzzle by choosing what to spawn, where to draw each stroke and when to concentrate or split the horde. Units choose targets, move and fight automatically.
+Draw on the same map across neighboring settlements. Units choose targets, move and fight automatically. Troops can attack across settlement boundaries. Only a breach or a temporary Portal permits [drawing](brush.md) behind a closed perimeter.
 
 ## War and peace
 
@@ -349,7 +318,7 @@ Free Play is available only in code. The wizard starts in a peaceful, owned clea
 ## Battle guidance
 
 - On a phone’s first visit, recommend a larger screen and let the player continue with **OK**. Skip the notice on tablets, computers, return visits and campaign resets.
-- **Settings → Advanced → Onboardings** lists the [ordered lessons](../src/onboarding.ts). Each hint slides up and fades in with an empty checkbox and a looping demonstration. Save completion immediately. Animate the checkmark when the hint is visible, then slide the hint down as it fades out. Pause briefly and reveal the next hint before enabling its controls. With reduced motion, use only fades and show static demonstrations and checkmarks. Finishing a lesson or switching it off skips it on subsequent loads. Full reset turns all lessons on. Older campaigns get credit for a recorded line, capture and purchase.
+- **Settings → Advanced → Onboardings** lists the [ordered lessons](../src/onboarding.ts). Each hint slides up and fades in with an empty checkbox and a looping demonstration. Save completion immediately. Animate the checkmark when the hint is visible, then slide the hint down as it fades out. Pause briefly and reveal the next hint before enabling its controls. With reduced motion, use only fades and show static demonstrations and checkmarks. Finishing a lesson or switching it off skips it on subsequent loads. Full reset turns all lessons on.
 - Start the [clearing](../src/world.ts) just inside [close zoom](rendering.md#close-zoom) when the arena fits between the controls. Keep the existing fit on smaller screens and any closer view on larger ones.
 - Keep the camera within the opening view through the first purchase and unit switch. Allow zooming in and local panning. Home and full zoom-out restore the opening view. Allow travel if the player needs another capture to earn points.
 - Start with the [wizard](brush.md#wizard) in the upper-left grove, visible to the player but screened from the clearing by trees. Keep the clearing centered. Loop the drawing demonstration until the player drags a [line](../src/lesson.ts) and fields at least 40 soldiers across one or more strokes.
@@ -358,10 +327,10 @@ Free Play is available only in code. The wizard starts in a peaceful, owned clea
 - After the Recall transition, 50 Human Peasants run in from beyond the left edge, following the bends of the western trail in a loose crowd. Give the player time to see the raid before the army charges. Leave Recall selected and highlight the starter unit until the player selects a soldier. The usual 20 survivors need reinforcements. A player who drew extra soldiers earlier can win with that army.
 - After capture, highlight Upgrades at the top right, then all available choices in the tree. Suggest the opening archer when available, otherwise another available recruit. Keep every available choice selectable. Once the player selects an upgrade, move the highlight and arrow to Buy. Until the player buys an upgrade or skips the lesson, allow drawing at home and in open country but prevent attacks near enemy settlements and explain why. If the player spends all points without recruiting, continue to movement and return to unit switching when another point is earned. Only a deliberate change to another troop finishes unit switching.
 - Unlock free panning for the movement lesson. Earlier pans do not count. Keep the opening scale as the widest view until the zoom lesson, then allow free movement and zoom together. The zoom bar follows the current scale in both directions. Reaching the full world overview through a zoom gesture or control completes zoom. The Home button or keyboard shortcut starts the return flight and completes **Return home**.
-- For **Move your wizard**, frame the wizard and the western village. Mark a [reachable spot](../src/generation/wizard-route.ts) halfway between them horizontally and slightly above the village. Dropping inside the highlighted area sends him to its center. Complete the lesson on arrival inside the area. Older saves with Home finished or disabled keep wizard movement.
-- Finish with **Capture the village**. Only the [western village](procedural-generation.md#campaign-settlements) counts, even if captured earlier. Older saves with wizard movement finished or disabled skip this lesson.
+- For **Move your wizard**, frame the wizard and the western village. Mark a [reachable spot](../src/generation/wizard-route.ts) halfway between them horizontally and slightly above the village. Dropping inside the highlighted area sends him to its center. Complete the lesson on arrival inside the area.
+- Finish with **Capture the village**. Only the [western village](procedural-generation.md#campaign-settlements) counts, even if captured earlier.
 - Show the bottom panel only during an active onboarding lesson. The cursor suggests free ground over enemies, protected enclosures and water.
-- On outposts, a helmet marks training, deployment and the barracks attack boost. A green cross marks healing, a hammer marks a repair and double chevrons mark an active arsenal charge. Bombard towers show minimum and maximum range rings.
+- Show recruitment status at producer exits, healing and repairs on support buildings, and the full reach of bombard towers.
 - Open the paused handbook with the **i** button on the selected tool, a troop or active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier, building, gate or wall. Defense cards show section HP, door state where applicable and whether the enclosure still blocks drawing. Troop cards show direct damage by body class or material before shields, overkill and situational effects. Inspecting a soldier shows their current HP and, for fliers, whether they are airborne. Defender damage uses the local troop’s stats. Spell cards show the active time or the cooldown remaining.
 - Open **My Kingdom** with the crown at any zoom. Show captured settlements and living troops across the whole map, including distant troops and open-ground summons. Expand all-time summons, losses, hits, enemies defeated and buildings destroyed by type. Restoring troops never counts as summoning them. Full reset clears the totals.
 
@@ -376,17 +345,13 @@ Geography sets [settlement size](procedural-generation.md#campaign-settlements).
 
 ## Endless progression between sessions
 
-- Start with only the Imp unlocked and selected. Spend one point on the Peasant to open the Human branch. Campaigns that started with both workers keep them. Mix troops from any faction in one battle. Debug swaps matching troop slots between rosters and preserves learned spells and shortcuts. Roads suggest routes. With onboarding off, the wizard can lead the first attack at any settlement.
+- Start with only the Imp unlocked and selected. Spend one point on the Peasant to open the Human branch. Mix troops from any faction in one battle. Debug swaps matching troop slots, limits and common stat tracks between rosters. Unique traits stay with their owners. Spells and shortcuts remain available. Roads suggest routes. With onboarding off, the wizard can lead the first attack at any settlement.
 - On [capture](#war-and-peace), keep the camera in place. Award two points at the capital and one elsewhere, once per settlement.
-- The fifth capture grants the starting faction’s engineer for free.
-- The [live upgrade map](../src/upgrade-layout.ts) surrounds the standing wizard with five equal 72° sectors defined by the branches alone. Use large squares for units, circles for passive upgrades and diamonds for active spells. The Demon and Human sectors unlock their own troops. The Army sector above the wizard holds shared abilities, training and spells. Each applies to all eligible troops across factions. Reserve two sectors for future factions.
-- Show Recall and Recall All as learned diamonds beside the wizard. Both skills belong to the wizard and cost no points in either faction.
-- Each [sector](../src/upgrade-trees/index.ts) has its own prerequisites and draws from one shared point balance. [Layout tests](../tests/upgrade-layout.test.mjs) check sector boundaries, purchase coverage and clear paths. Mouse hover or keyboard focus shows effects and prerequisites. One tap shows details and toggles the choice if available. Open **i** for the handbook without losing pending choices.
-- The live tree charges one point per purchase. A troop starts at rank one on unlock, including free recruits. Further ranks on the same square raise only its [world limit](brush.md#summon-limits). Saves store each rank as one occurrence of its permanent unit ID. Preserve those purchases when migrating to [individual nodes](#planned-upgrade-tree).
-- Start with a choice of basic recruits, army bonuses and a spell. On [converging routes](../src/upgrade-draft.ts), one rank in either parent is enough. **Buy** applies the selection. Unspent points carry forward and closing Upgrades discards pending selections.
-- Save the campaign when progress changes, including wizard health and position on arrival. Preserve live encounters in memory while navigating. On reload, [resume saved fights](procedural-generation.md#checkpoint-recovery) with survivors, cooldowns, damage and ruins intact. Time away never advances combat or repairs. Confirm **Reset all progress** to start with a fresh seed and tutorial.
-- Loading preserves earned purchases across changes to prerequisites, along with the starting faction and expedition access. When content retires, the [save codec](../src/campaign-codec.ts) applies its replacement or refund policy.
-- The [IndexedDB save](../src/campaign-save.ts) stores the layout version with the seed. Layout 3 uses the shared world plan. Map older captures in conquest order onto connected sites starting at the capital. The last victory and pending battle follow their mapped addresses. A kingdom larger than the new map owns all sites and any excess addresses resolve to the last site. Save new coordinates on the next progress change. The v1 migration credits the extra capital point once. It adds the front-line recruit for players who bought the ranged recruit and adds an unspent point for players who captured the capital without buying troops. An untouched v1 Human opening preserves its seed and opens directly on the map.
+- The fifth capture grants the starting faction’s siege specialist for free if still locked.
+- [Upgrades](#upgrade-tree) share one point balance. No purchase permanently closes another path. A player with enough points can own the entire tree. Calibrate total available rewards separately from prerequisites.
+- Recall and Recall All are free wizard skills. Select upgrades to preview the result. **Buy** applies the selection. Closing the tree discards pending choices. Unspent points carry forward.
+- Save the campaign when progress changes. [Resume saved fights](procedural-generation.md#checkpoint-recovery) with survivors, cooldowns, damage and ruins intact. Time away never advances combat or repairs. Confirm **Reset all progress** to start with a fresh seed and tutorial.
+- The roster and tree overhaul resets earlier campaigns once. Preserve saves written under the new rules, including permanent landscape changes and Phoenix use.
 
 ## Future modes
 

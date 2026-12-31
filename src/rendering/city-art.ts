@@ -10,6 +10,7 @@ const top = Math.floor(vanishTop / siteHeight) * siteHeight
 const tile = (i: number) => ({ u: origin + i % 12 * fortTile, v: top + Math.floor(i / 12) * fortTile })
 export const cityTile = (material: MaterialRecipe, kind: number, damage: number) =>
   tile(materialRecipes.indexOf(material) * 36 + kind * 3 + damage)
-export const gatePanel = (slope: number, damage: number) => tile(108 + (slope + 1) * 3 + damage)
+const doors = materialRecipes.length * 36
+export const gatePanel = (slope: number, damage: number) => tile(doors + (slope + 1) * 3 + damage)
 export const parapetTile = (material: MaterialRecipe, damage: number) =>
-  tile(117 + materialRecipes.indexOf(material) * 3 + damage)
+  tile(doors + 9 + materialRecipes.indexOf(material) * 3 + damage)

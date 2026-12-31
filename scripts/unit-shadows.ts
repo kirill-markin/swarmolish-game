@@ -15,7 +15,7 @@ export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldAr
   const views = art === 'wizard' ? wizardFrame.columns : unitViews
   const w = tile.width * scale, h = tile.height * scale, feet = tile.feet * scale
   const height = tile.shadowRows * scale, top = feet - tile.shadowOffset * scale
-  const size = (art === 'wizard' ? 78 : poseHeight[art]) * scale
+  const size = (art === 'wizard' ? 78 : poseHeight[race][art]) * scale
   const mask = pixels(w, height)
   const ctx = page.getContext('2d')!
   const source = ctx.getImageData(0, 0, page.width, h * frames)
@@ -41,7 +41,7 @@ export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldAr
         mask.ctx.restore()
         // Keep a stepped core between the feet. Join each supporting edge to it
         // independently so the far boot can sit higher than the near one.
-        const span = art === 'fast' || art === 'veteranGuard' ? .29 : .22
+        const span = art === 'fast' ? .29 : .22
         for (let j = -Math.ceil(.12 * size); j <= .07 * size; j++) {
           const radius = Math.round(size * span - Math.max(0, Math.abs(j) - size * .05) * 1.5)
           mask.box(w / 2 + j * .45 - radius, floor + j, 2 * radius, 1, shadowInk)
@@ -70,7 +70,7 @@ export function paintUnitShadows(page: OffscreenCanvas, race: Race, art: FieldAr
       // Only the low band of a pose bears weight. Exclude outstretched weapons
       // and the upper portions of a lifted boot, even on a long stride.
       const reach = size * (low ? .17 : art === 'wizard' ? .14 : frame < 4 ? .065 : .105)
-      const spread = size * (art === 'fast' || art === 'veteranGuard' ? .61 : .48)
+      const spread = size * (art === 'fast' ? .61 : .48)
       contactStrip(ctx, bottoms, left, row + top - feet, contact, (x, y) =>
         y >= feet + ground - reach && top + y - feet + contact.thickness <= height &&
         (low || Math.abs(x - w / 2) <= spread))

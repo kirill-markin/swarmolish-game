@@ -18,7 +18,6 @@ const rubble: Record<OutpostRecipe, readonly string[]> = {
   barracks: ['#e4483c', '#c98445', '#dcb58c', '#892338'],
   hospital: ['#fffaf0', '#2fae83', '#a8683f', '#bcb0b6'],
   workshop: ['#a8643c', '#c98445', '#8a4d30', '#e8a662'],
-  arsenal: ['#efd09c', '#8560cf', '#a08180', '#dcb58c'],
   stables: ['#b88d5a', '#7da99d', '#a8683f', '#865b47'],
   aviary: ['#c5a176', '#6fa09e', '#e4cb93', '#547097'],
   menagerie: ['#9e7d72', '#ac6a43', '#c99a60', '#543b4b'],
@@ -51,6 +50,7 @@ function cave(tile: Brush, from: number, to: number, depth: number) {
 
 export function paintOutpost(brush: Brush, race: Race, kind: OutpostRecipe, material: Material, intact: OffscreenCanvas) {
   const { ctx } = brush
+  const eye = race === 'demons' && kind === 'watchtower'
   const wide = kind === 'manor' || kind === 'abbey' || kind === 'menagerie' ? 1.5 : kind === 'watchtower' || kind === 'mill' ? 1 : 1.25
   ctx.drawImage(intact, 0, 0, 144, 152)
   const damaged = paintDamage(ctx, intact, siteDamageX, 0, [
@@ -59,19 +59,23 @@ export function paintOutpost(brush: Brush, race: Race, kind: OutpostRecipe, mate
       stones(tile, 61, 126)
     },
     tile => {
-      cave(tile, 76, 104, 7)
+      // The beam still leaves the pupil after both horns break.
+      if (eye) breakTop(tile, 76, [14, 18, 24, 27, 30, 30])
+      else cave(tile, 76, 104, 7)
       crack(tile, 84, 96, -1)
       stones(tile, 90, 124)
     },
     tile => {
-      cave(tile, 36, 76, 13)
-      cave(tile, 82, 94, 6)
+      if (eye) breakTop(tile, 40, [31, 30, 29, 24, 19, 15])
+      else {
+        cave(tile, 36, 76, 13)
+        cave(tile, 82, 94, 6)
+      }
       crack(tile, 70, 98, 1)
     },
   ])
-  const scraps = material === 'stone' ? ['#6c7898', '#bcc5d5', '#53586d', '#42425b']
-    : material === 'wood' ? ['#a76847', '#d3a264', '#834944', '#734035']
-      : race === 'demons' ? ['#442640', '#d23727', '#93546a', '#56384c'] : rubble[kind]
+  const scraps = material === 'wood' ? ['#a76847', '#d3a264', '#834944', '#734035']
+    : race === 'demons' ? ['#442640', '#d23727', '#93546a', '#56384c'] : rubble[kind]
   paintTowerCollapse(brush, damaged, 0, scraps, wide, kind)
 }
 

@@ -2,7 +2,7 @@ import { stepMs } from '../world-core.ts'
 import { role, type CombatRole } from './combat-roles.ts'
 import type { BodyClass, DamageProfile } from './matchups.ts'
 import { baseDamage, actionFrame, canAttack, soldierRadius } from './battle-rules.ts'
-import type { Race, Tier } from './races.ts'
+import type { Race } from './races.ts'
 
 export { baseDamage, actionFrame, canAttack } from './battle-rules.ts'
 
@@ -11,12 +11,10 @@ declare const contentIdBrand: unique symbol
 export type UnitSlot = number & { readonly [slotBrand]: true }
 export type UnitContentId = number & { readonly [contentIdBrand]: true }
 
-// These shipped slots are also used by recorded battle fixtures.
 export const unit = {
   infantry: 0 as UnitSlot, archer: 1 as UnitSlot, worker: 2 as UnitSlot,
-  infantryVeteran: 3 as UnitSlot, archerVeteran: 4 as UnitSlot, infantryElite: 5 as UnitSlot, archerElite: 6 as UnitSlot,
   medic: 7 as UnitSlot, engineer: 8 as UnitSlot, fast: 9 as UnitSlot, flier: 10 as UnitSlot,
-  greatsword: 11 as UnitSlot, greatswordVeteran: 12 as UnitSlot, greatswordElite: 13 as UnitSlot, legendary: 14 as UnitSlot,
+  legendary: 14 as UnitSlot,
 } as const
 
 export type Body = Readonly<{ radius: number, speed: number, maxHp: number, armor?: BodyClass }>
@@ -28,7 +26,7 @@ type ActionTiming = Readonly<{ trigger: number, ticks: number, impactTick: numbe
 export type Attack = Readonly<ActionTiming & { damage: number, profile?: DamageProfile } & (
   | { shape: 'single', wallDamage: number }
   | { shape: 'arrow', flightTicks: number, minRange: number, resumeRange: number, retreatSpeed: number }
-  | { shape: 'forwardCircle', areaRadius: number, offset?: number, counter?: number, fixedRadius?: true, radiusAdjustment?: number }
+  | { shape: 'forwardCircle', areaRadius: number, wallDamage: number }
 )>
 export type HealPower = Readonly<ActionTiming & { shape: 'heal', amount: number }>
 export type Power = Attack | HealPower
@@ -40,16 +38,10 @@ export function tuneStrike(powers: PowerList, strike: Attack, damage: number, ar
   return [first === strike ? tuned : first, ...others.map(power => power === strike ? tuned : power)]
 }
 
-type Line = 'worker' | 'infantry' | 'ranged' | 'medic' | 'engineer' | 'fast' | 'flier' | 'greatsword' | 'legendary'
-export type UnitAppearance = Readonly<{ height: number } & (
-  | { kind: Exclude<Line, 'ranged' | 'greatsword'> | 'archer' }
-  | { kind: 'armoredGuard' | 'knight' | 'archangel' | 'hellguard' | 'sovereign', tier: Tier }
-)>
+type Line = 'worker' | 'infantry' | 'ranged' | 'medic' | 'engineer' | 'fast' | 'flier' | 'legendary'
+export type UnitAppearance = Readonly<{ height: number, kind: UnitArt }>
 
-export const unitArt = [
-  'worker', 'infantry', 'archer', 'infantryVeteran', 'archerVeteran', 'medic',
-  'infantryElite', 'archerElite', 'engineer', 'fast', 'flier', 'guard0', 'legendary', 'veteranGuard', 'eliteGuard',
-] as const
+export const unitArt = ['worker', 'infantry', 'archer', 'medic', 'engineer', 'fast', 'flier', 'legendary'] as const
 export type UnitArt = typeof unitArt[number]
 export type PostRole = keyof typeof unit
 
@@ -59,7 +51,6 @@ export type UnitEntry = Readonly<{
   art: UnitArt
   post?: PostRole
   line: Line
-  rank: 1 | 2 | 3
   unlockRank: number
   requires: number | null
   summonLimits?: readonly [number, ...number[]]
@@ -73,6 +64,7 @@ export type UnitEntry = Readonly<{
   powers: PowerList // Highest priority first among ready powers with a valid target in range.
 }>
 export type UnitDefinition = UnitEntry & Readonly<{
+  race: Race
   runPhasePerUnit: number
   slot: UnitSlot
   contentId: UnitContentId
@@ -85,12 +77,12 @@ type RosterDefinition = Readonly<{
   opening: Opening<number>
   guards: Guards<number>
   entries: readonly UnitEntry[]
-  retired: readonly (number | Readonly<{ id: number, arenaReplacement: number }>)[]
+  retired: readonly number[]
 }>
 
 type ContentLookup =
   | { status: 'active', unit: UnitDefinition }
-  | { status: 'retired', id: UnitContentId, arenaReplacement?: UnitContentId }
+  | { status: 'retired', id: UnitContentId }
 
 export type UnitCatalog = Readonly<{
   race: Race
@@ -127,7 +119,7 @@ export function defineUnitCatalogs(definitions: Readonly<Record<Race, RosterDefi
       }
       const contentId = claim(entry.contentId)
       const runPhasePerUnit = entry.runFps * 3 * stepMs / (1000 * entry.body.speed)
-      const spec = { ...entry, runPhasePerUnit, contentId, slot, requires: requires as UnitSlot | null }
+      const spec = { ...entry, race, runPhasePerUnit, contentId, slot, requires: requires as UnitSlot | null }
       if (post) {
         if (posts[post]) throw new RangeError(`Duplicated ${race} post role ${post}`)
         posts[post] = spec
@@ -137,23 +129,18 @@ export function defineUnitCatalogs(definitions: Readonly<Record<Race, RosterDefi
     }
     // A retired ID stays reserved for this faction. Missing IDs have never belonged to it.
     for (const value of retired) {
-      const id = claim(typeof value === 'number' ? value : value.id)
-      if (typeof value === 'number') content.set(id, { status: 'retired', id })
-      else {
-        const replacement = content.get(value.arenaReplacement)
-        if (replacement?.status !== 'active') throw new RangeError(`Invalid ${race} arena replacement for retired unit ${id}`)
-        content.set(id, { status: 'retired', id, arenaReplacement: replacement.unit.contentId })
-      }
+      const id = claim(value)
+      content.set(id, { status: 'retired', id })
     }
-    if (!bySlot.has(opening.starter) || bySlot.get(opening.starter)?.requires !== null
+    if (bySlot.get(opening.starter)?.requires !== null
       || bySlot.get(opening.frontline)?.requires !== opening.starter
-      || bySlot.get(opening.ranged)?.requires !== opening.frontline) {
+      || bySlot.get(opening.ranged)?.requires !== opening.starter) {
       throw new RangeError(`Invalid ${race} opening recruitment path`)
     }
     for (const slot of guards) {
       const spec = bySlot.get(slot)
-      if (!spec || !('tier' in spec.appearance) || !canAttack(spec.powers)) {
-        throw new RangeError(`Invalid ${race} armored guard slot ${slot}`)
+      if (!spec || !canAttack(spec.powers)) {
+        throw new RangeError(`Invalid ${race} guard slot ${slot}`)
       }
     }
     for (const spec of bySlot.values()) {
@@ -174,315 +161,141 @@ export function defineUnitCatalogs(definitions: Readonly<Record<Race, RosterDefi
 }
 
 const ground = { kind: 'ground' } as const
-const guardRadius = 3 * soldierRadius
-const guardHeight = 63
-
-const limits = {
-  archer: [100, 175, 250, 375, 500],
-  infantryVeteran: [60, 90, 130, 200],
-  archerVeteran: [50, 80, 120, 180],
-  medic: [20, 35, 60, 100],
-  infantryElite: [25, 40, 65, 100],
-  archerElite: [20, 30, 50, 80],
-  engineer: [80, 120, 175, 250],
-  fast: [30, 50, 80, 120],
-  flier: [15, 25, 40, 60],
-  greatsword: [8, 12, 18, 28],
-  greatswordVeteran: [5, 8, 12, 17, 25],
-  greatswordElite: [3, 4, 6, 8],
-  legendary: [2, 3, 4, 5],
-} as const
+const opening = { starter: unit.worker, frontline: unit.infantry, ranged: unit.archer }
 
 const humans = {
-  opening: { starter: unit.worker, frontline: unit.infantry, ranged: unit.archer },
-  guards: [unit.greatsword, unit.greatswordVeteran, unit.greatswordElite],
-  retired: [],
+  opening,
+  guards: [unit.infantry, unit.fast, unit.infantry],
+  retired: [25633, 22558, 34883, 51580, 27681, 63995, 42086, 54907, 23455],
   entries: [
     {
       slot: unit.worker, contentId: 44593, art: 'worker', post: 'worker',
-      line: 'worker', rank: 1, unlockRank: 1, requires: null, spawnCooldownTicks: 0,
-      name: 'Peasant',
-      appearance: { kind: 'worker', height: 17 },
-      combatRole: role.peasant,
+      line: 'worker', unlockRank: 1, requires: null, spawnCooldownTicks: 0,
+      name: 'Peasant', appearance: { kind: 'worker', height: 17 }, combatRole: role.peasant,
       body: { radius: 3.5, speed: 1.8, maxHp: 14 }, runFps: 8.5, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: 2, wallDamage: 1, ticks: 32, impactTick: 10 }],
     },
     {
       slot: unit.infantry, contentId: 10863, art: 'infantry', post: 'infantry',
-      line: 'infantry', rank: 1, unlockRank: 2, requires: unit.worker, spawnCooldownTicks: 0,
-      name: 'Infantry',
-      appearance: { kind: 'infantry', height: 21 },
-      combatRole: role.infantry,
-      body: { radius: soldierRadius, speed: 2.1, maxHp: 40 }, runFps: 8, movement: ground,
-      powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: baseDamage, wallDamage: 1, ticks: 23, impactTick: 7 }],
+      line: 'infantry', unlockRank: 2, requires: unit.worker, summonLimits: [50, 75, 110, 150, 200], spawnCooldownTicks: 0,
+      name: 'Shieldbearer', appearance: { kind: 'infantry', height: 30 }, combatRole: role.shieldbearer,
+      body: { radius: soldierRadius, speed: 1.45, armor: 'armored', maxHp: 98 }, runFps: 6.6, movement: ground,
+      powers: [{ shape: 'single', profile: 'blade', trigger: 4, damage: baseDamage, wallDamage: 1, ticks: 29, impactTick: 9 }],
     },
     {
       slot: unit.archer, contentId: 15602, art: 'archer', post: 'archer',
-      line: 'ranged', rank: 1, unlockRank: 3, requires: unit.infantry, summonLimits: limits.archer, spawnCooldownTicks: 0,
-      name: 'Archer',
-      appearance: { kind: 'archer', height: 21 },
-      combatRole: role.archer,
+      line: 'ranged', unlockRank: 3, requires: unit.worker, summonLimits: [20, 30, 45, 65, 90], spawnCooldownTicks: 0,
+      name: 'Archer', appearance: { kind: 'archer', height: 21 }, combatRole: role.archer,
       body: { radius: soldierRadius, speed: 1.88, maxHp: 24 }, runFps: 8, movement: ground,
       powers: [{
-        shape: 'arrow', profile: 'bow', minRange: 25, resumeRange: 40, trigger: 72, retreatSpeed: 0.6,
-        damage: baseDamage, ticks: 42, impactTick: 21, flightTicks: 9,
-      }],
-    },
-    {
-      slot: unit.infantryVeteran, contentId: 25633, art: 'infantryVeteran', post: 'infantryVeteran',
-      line: 'infantry', rank: 2, unlockRank: 4, requires: unit.archer, summonLimits: limits.infantryVeteran, spawnCooldownTicks: 0,
-      name: 'Bridge Warden',
-      appearance: { kind: 'infantry', height: 27 },
-      combatRole: role.warden,
-      body: { radius: 5.5, speed: 1.78, armor: 'armored', maxHp: 76 }, runFps: 7.2, movement: ground,
-      powers: [{ shape: 'single', profile: 'blade', trigger: 6, damage: 7, wallDamage: 2, ticks: 26, impactTick: 9 }],
-    },
-    {
-      slot: unit.archerVeteran, contentId: 22558, art: 'archerVeteran', post: 'archerVeteran',
-      line: 'ranged', rank: 2, unlockRank: 5, requires: unit.archer, summonLimits: limits.archerVeteran, spawnCooldownTicks: 0,
-      name: 'Yew Longbow',
-      appearance: { kind: 'archer', height: 30 },
-      combatRole: role.longbow,
-      body: { radius: 5, speed: 1.68, maxHp: 38 }, runFps: 7.5, movement: ground,
-      powers: [{
-        shape: 'arrow', profile: 'bow', trigger: 94, damage: 8, ticks: 45, impactTick: 22,
-        flightTicks: 10, minRange: 27, resumeRange: 43, retreatSpeed: 0.6,
+        shape: 'arrow', profile: 'bow', minRange: 25, resumeRange: 40, trigger: 96, retreatSpeed: 0.6,
+        damage: 9, ticks: 38, impactTick: 21, flightTicks: 9,
       }],
     },
     {
       slot: unit.medic, contentId: 61883, art: 'medic', post: 'medic',
-      line: 'medic', rank: 1, unlockRank: 6, requires: unit.archer, summonLimits: limits.medic, spawnCooldownTicks: 0,
-      name: 'Lantern Medic',
-      appearance: { kind: 'medic', height: 28 },
+      line: 'medic', unlockRank: 4, requires: unit.archer, summonLimits: [5, 8, 12, 16, 20], spawnCooldownTicks: 0,
+      name: 'Lantern Medic', appearance: { kind: 'medic', height: 28 }, combatRole: role.medic,
       body: { radius: 5, speed: 1.92, maxHp: 52 }, runFps: 7.8, movement: ground,
       powers: [{ shape: 'heal', trigger: 45, amount: 24, ticks: 44, impactTick: 16 }],
     },
     {
-      slot: unit.infantryElite, contentId: 34883, art: 'infantryElite', post: 'infantryElite',
-      line: 'infantry', rank: 3, unlockRank: 7, requires: unit.infantryVeteran, summonLimits: limits.infantryElite, spawnCooldownTicks: 0,
-      name: 'Pavise Captain',
-      appearance: { kind: 'infantry', height: 33 },
-      combatRole: role.pavise,
-      body: { radius: 6.5, speed: 1.55, armor: 'armored', maxHp: 128 }, runFps: 6.6, movement: ground,
-      powers: [{ shape: 'single', profile: 'breaker', trigger: 9, damage: 12, wallDamage: 3, ticks: 27, impactTick: 10 }],
-    },
-    {
-      slot: unit.archerElite, contentId: 51580, art: 'archerElite', post: 'archerElite',
-      line: 'ranged', rank: 3, unlockRank: 8, requires: unit.archerVeteran, summonLimits: limits.archerElite, spawnCooldownTicks: 0,
-      name: 'Tower Arbalist',
-      appearance: { kind: 'archer', height: 32 },
-      combatRole: role.arbalist,
-      body: { radius: 6, speed: 1.49, maxHp: 65 }, runFps: 6.5, movement: ground,
-      powers: [{
-        shape: 'arrow', profile: 'bolt', trigger: 112, damage: 19, ticks: 52, impactTick: 25,
-        flightTicks: 9, minRange: 31, resumeRange: 49, retreatSpeed: 0.55,
-      }],
+      slot: unit.fast, contentId: 10685, art: 'fast', post: 'fast',
+      line: 'fast', unlockRank: 5, requires: unit.infantry, summonLimits: [3, 5, 8, 12, 16], spawnCooldownTicks: 0,
+      name: 'Knight', appearance: { kind: 'fast', height: 43 }, combatRole: role.knight,
+      body: { radius: 9, speed: 3.05, armor: 'armored', maxHp: 235 }, runFps: 8.5, movement: { kind: 'mounted' },
+      powers: [{ shape: 'single', profile: 'breaker', trigger: 12, damage: 24, wallDamage: 3, ticks: 34, impactTick: 10 }],
     },
     {
       slot: unit.engineer, contentId: 12834, art: 'engineer', post: 'engineer',
-      line: 'engineer', rank: 1, unlockRank: 9, requires: unit.archer, summonLimits: limits.engineer, spawnCooldownTicks: 0,
-      name: 'Wedgewright',
-      appearance: { kind: 'engineer', height: 30 },
-      body: { radius: 7, speed: 1.55, maxHp: 44 }, runFps: 6.2, movement: ground,
-      powers: [{ shape: 'single', profile: 'siege', trigger: 5, damage: 28, wallDamage: 28, ticks: 40, impactTick: 23 }],
+      line: 'engineer', unlockRank: 6, requires: unit.infantry, summonLimits: [2, 3, 4, 6, 8], spawnCooldownTicks: 0,
+      name: 'Battering Ram', appearance: { kind: 'engineer', height: 44 }, combatRole: role.ram,
+      body: { radius: 12, speed: 1.12, maxHp: 510 }, runFps: 5.5, movement: ground,
+      powers: [{ shape: 'single', profile: 'siege', trigger: 10, damage: 72, wallDamage: 100, ticks: 52, impactTick: 23 }],
     },
     {
-      slot: unit.fast, contentId: 27681, art: 'fast', post: 'fast',
-      line: 'fast', rank: 1, unlockRank: 10, requires: unit.archer, summonLimits: limits.fast, spawnCooldownTicks: 0,
-      name: 'Reed Lancer',
-      appearance: { kind: 'fast', height: 38 },
-      combatRole: role.lancer,
-      body: { radius: 9, speed: 3.05, maxHp: 148 }, runFps: 8.5, movement: { kind: 'mounted' },
-      powers: [{ shape: 'single', profile: 'breaker', trigger: 12, damage: 21, wallDamage: 3, ticks: 34, impactTick: 10 }],
-    },
-    {
-      slot: unit.flier, contentId: 63995, art: 'flier', post: 'flier',
-      line: 'flier', rank: 1, unlockRank: 11, requires: unit.archer, summonLimits: limits.flier, spawnCooldownTicks: 0,
-      name: 'Kite Skirmisher',
-      appearance: { kind: 'flier', height: 23 },
-      body: { radius: 7, speed: 2.56, maxHp: 100 }, runFps: 6.8, movement: { kind: 'flight', altitude: 34 },
+      slot: unit.flier, contentId: 70341, art: 'flier', post: 'flier',
+      line: 'engineer', unlockRank: 7, requires: unit.engineer, summonLimits: [1, 2, 3, 4, 5], spawnCooldownTicks: 0,
+      name: 'Catapult', appearance: { kind: 'flier', height: 50 }, combatRole: role.catapult,
+      body: { radius: 13, speed: 1.04, maxHp: 220 }, runFps: 5.5, movement: ground,
       powers: [{
-        shape: 'arrow', profile: 'bow', trigger: 84, damage: 14, ticks: 39, impactTick: 18,
-        flightTicks: 9, minRange: 23, resumeRange: 37, retreatSpeed: 0.75,
+        shape: 'arrow', profile: 'siege', minRange: 72, resumeRange: 90, trigger: 245, retreatSpeed: 0.35,
+        damage: 135, ticks: 108, impactTick: 53, flightTicks: 30,
       }],
     },
     {
-      slot: unit.greatsword, contentId: 42086, art: 'guard0', post: 'greatsword',
-      line: 'greatsword', rank: 1, unlockRank: 12, requires: unit.infantryElite, summonLimits: limits.greatsword, spawnCooldownTicks: 0,
-      name: 'Squire',
-      appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight },
-      body: { radius: guardRadius, speed: 0.9, armor: 'armored', maxHp: 800 }, runFps: 6, movement: ground,
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 26, damage: 72, ticks: 52, impactTick: 21 }],
-    },
-    {
-      slot: unit.greatswordVeteran, contentId: 10685, art: 'veteranGuard', post: 'greatswordVeteran',
-      line: 'greatsword', rank: 2, unlockRank: 13, requires: unit.greatsword, summonLimits: limits.greatswordVeteran, spawnCooldownTicks: 0,
-      name: 'Knight',
-      appearance: { kind: 'knight', tier: 1, height: 56 },
-      body: { radius: guardRadius, speed: 2.08, armor: 'armored', maxHp: 1120 }, runFps: 7.2, movement: { kind: 'mounted' },
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 23, areaRadius: 26, offset: 40, counter: 1.65, fixedRadius: true, damage: 78, ticks: 43, impactTick: 16 }],
-    },
-    {
-      slot: unit.greatswordElite, contentId: 54907, art: 'eliteGuard', post: 'greatswordElite',
-      line: 'greatsword', rank: 3, unlockRank: 14, requires: unit.greatswordVeteran, summonLimits: limits.greatswordElite, spawnCooldownTicks: 600,
-      name: 'Archangel',
-      appearance: { kind: 'archangel', tier: 2, height: 66 },
-      body: { radius: guardRadius, speed: 2.32, maxHp: 760 }, runFps: 6, movement: { kind: 'flight', altitude: 46, airStrike: true },
-      powers: [{ shape: 'single', profile: 'breaker', trigger: 17, damage: 144, wallDamage: 0, ticks: 42, impactTick: 14 }],
-    },
-    {
-      slot: unit.legendary, contentId: 23455, art: 'legendary', post: 'legendary',
-      line: 'legendary', rank: 1, unlockRank: 15, requires: unit.greatswordElite, summonLimits: limits.legendary, spawnCooldownTicks: 1050,
-      name: 'Bridge Bell',
-      appearance: { kind: 'legendary', height: 78 },
-      combatRole: role.bell,
-      body: { radius: 19, speed: 1.06, maxHp: 120 }, runFps: 5.5, movement: ground,
-      powers: [{ shape: 'single', profile: 'siege', trigger: 15, damage: 152, wallDamage: 100, ticks: 57, impactTick: 27 }],
+      slot: unit.legendary, contentId: 70342, art: 'legendary', post: 'legendary',
+      line: 'legendary', unlockRank: 8, requires: unit.fast, summonLimits: [1], spawnCooldownTicks: 1050,
+      name: 'Celestial Judge', appearance: { kind: 'legendary', height: 95 }, combatRole: role.judge,
+      body: { radius: 19, speed: 1.65, maxHp: 2100 }, runFps: 5.5, movement: { kind: 'flight', altitude: 54, airStrike: true },
+      powers: [{ shape: 'forwardCircle', trigger: 125, areaRadius: 28, damage: 400, wallDamage: 400, ticks: 85, impactTick: 36 }],
     },
   ],
 } as const satisfies RosterDefinition
 
 const demons = {
-  opening: { starter: unit.worker, frontline: unit.infantry, ranged: unit.archer },
-  guards: [unit.greatsword, unit.greatswordVeteran, unit.greatswordElite],
-  retired: [],
+  opening: { ...opening, frontline: unit.fast },
+  guards: [unit.fast, unit.infantry, unit.medic],
+  retired: [2172, 9467, 38723, 17978, 59492, 49744, 20775, 62685],
   entries: [
     {
       slot: unit.worker, contentId: 18792, art: 'worker', post: 'worker',
-      line: 'worker', rank: 1, unlockRank: 1, requires: null, spawnCooldownTicks: 0,
-      name: 'Imp',
-      appearance: { kind: 'worker', height: 10 },
+      line: 'worker', unlockRank: 1, requires: null, spawnCooldownTicks: 0,
+      name: 'Imp', appearance: { kind: 'worker', height: 10 }, combatRole: role.imp,
       body: { radius: 2.5, speed: 2.14, maxHp: 10 }, runFps: 9.5, movement: ground,
       powers: [{ shape: 'single', profile: 'blade', trigger: 2, damage: 1, wallDamage: 1, ticks: 27, impactTick: 8 }],
     },
     {
-      slot: unit.infantry, contentId: 2172, art: 'infantry', post: 'infantry',
-      line: 'infantry', rank: 1, unlockRank: 2, requires: unit.worker, spawnCooldownTicks: 0,
-      name: 'Cinderblade',
-      appearance: { kind: 'infantry', height: 21 },
-      combatRole: role.cinderblade,
-      body: { radius: soldierRadius, speed: 2.26, maxHp: 36 }, runFps: 9, movement: ground,
-      powers: [{ shape: 'single', profile: 'blade', trigger: 3, damage: baseDamage, wallDamage: 1, ticks: 22, impactTick: 7 }],
-    },
-    {
-      slot: unit.archer, contentId: 9467, art: 'archer', post: 'archer',
-      line: 'ranged', rank: 1, unlockRank: 3, requires: unit.infantry, summonLimits: limits.archer, spawnCooldownTicks: 0,
-      name: 'Ashbow',
-      appearance: { kind: 'archer', height: 21 },
-      combatRole: role.ashbow,
-      body: { radius: soldierRadius, speed: 1.99, maxHp: 22 }, runFps: 8.6, movement: ground,
-      powers: [{
-        shape: 'arrow', profile: 'bow', trigger: 68, damage: baseDamage, ticks: 38, impactTick: 18,
-        flightTicks: 9, minRange: 23, resumeRange: 37, retreatSpeed: 0.65,
-      }],
-    },
-    {
-      slot: unit.infantryVeteran, contentId: 38723, art: 'infantryVeteran', post: 'infantryVeteran',
-      line: 'infantry', rank: 2, unlockRank: 4, requires: unit.archer, summonLimits: limits.infantryVeteran, spawnCooldownTicks: 0,
-      name: 'Clinker Mauler',
-      appearance: { kind: 'infantry', height: 26 },
-      combatRole: role.mauler,
-      body: { radius: 5.5, speed: 1.93, armor: 'armored', maxHp: 65 }, runFps: 7.8, movement: ground,
-      powers: [{ shape: 'single', profile: 'breaker', trigger: 4, damage: 9, wallDamage: 3, ticks: 26, impactTick: 9 }],
-    },
-    {
-      slot: unit.archerVeteran, contentId: 48734, art: 'archerVeteran', post: 'archerVeteran',
-      line: 'ranged', rank: 2, unlockRank: 5, requires: unit.archer, summonLimits: limits.archerVeteran, spawnCooldownTicks: 0,
-      name: 'Spinecaster',
-      appearance: { kind: 'archer', height: 27 },
-      combatRole: role.spinecaster,
+      slot: unit.archer, contentId: 48734, art: 'archer', post: 'archer',
+      line: 'ranged', unlockRank: 2, requires: unit.worker, summonLimits: [30, 45, 70, 100, 150], spawnCooldownTicks: 0,
+      name: 'Spinecaster', appearance: { kind: 'archer', height: 27 }, combatRole: role.spinecaster,
       body: { radius: 5, speed: 2.04, maxHp: 34 }, runFps: 8.2, movement: ground,
       powers: [{
-        shape: 'arrow', profile: 'bow', trigger: 82, damage: 7, ticks: 32, impactTick: 14,
+        shape: 'arrow', profile: 'bow', trigger: 68, damage: 6, ticks: 32, impactTick: 14,
         flightTicks: 8, minRange: 23, resumeRange: 36, retreatSpeed: 0.7,
       }],
     },
     {
-      slot: unit.medic, contentId: 17978, art: 'medic', post: 'medic',
-      line: 'medic', rank: 1, unlockRank: 6, requires: unit.archer, summonLimits: limits.medic, spawnCooldownTicks: 0,
-      name: 'Ember Stitcher',
-      appearance: { kind: 'medic', height: 25 },
-      body: { radius: 4.5, speed: 2.12, maxHp: 45 }, runFps: 8.4, movement: ground,
-      powers: [{ shape: 'heal', trigger: 31, amount: 20, ticks: 32, impactTick: 12 }],
-    },
-    {
-      slot: unit.infantryElite, contentId: 6804, art: 'infantryElite', post: 'infantryElite',
-      line: 'infantry', rank: 3, unlockRank: 7, requires: unit.infantryVeteran, summonLimits: limits.infantryElite, spawnCooldownTicks: 0,
-      name: 'Kiln Breaker',
-      appearance: { kind: 'infantry', height: 34 },
-      combatRole: role.breaker,
-      body: { radius: 6.5, speed: 1.76, armor: 'armored', maxHp: 104 }, runFps: 6.9, movement: ground,
-      powers: [{ shape: 'single', profile: 'breaker', trigger: 6, damage: 16, wallDamage: 5, ticks: 25, impactTick: 8 }],
-    },
-    {
-      slot: unit.archerElite, contentId: 59492, art: 'archerElite', post: 'archerElite',
-      line: 'ranged', rank: 3, unlockRank: 8, requires: unit.archerVeteran, summonLimits: limits.archerElite, spawnCooldownTicks: 0,
-      name: 'Crucible Spitter',
-      appearance: { kind: 'archer', height: 34 },
-      combatRole: role.spitter,
-      body: { radius: 6, speed: 1.64, maxHp: 58 }, runFps: 7, movement: ground,
-      powers: [{
-        shape: 'arrow', profile: 'bolt', trigger: 98, damage: 15, ticks: 35, impactTick: 15,
-        flightTicks: 8, minRange: 26, resumeRange: 42, retreatSpeed: 0.65,
-      }],
-    },
-    {
-      slot: unit.engineer, contentId: 32273, art: 'engineer', post: 'engineer',
-      line: 'engineer', rank: 1, unlockRank: 9, requires: unit.archer, summonLimits: limits.engineer, spawnCooldownTicks: 0,
-      name: 'Slag Auger',
-      appearance: { kind: 'engineer', height: 29 },
-      body: { radius: 6.5, speed: 1.61, maxHp: 40 }, runFps: 6.6, movement: ground,
-      powers: [{ shape: 'single', profile: 'siege', trigger: 4, damage: 22, wallDamage: 22, ticks: 30, impactTick: 14 }],
-    },
-    {
       slot: unit.fast, contentId: 40609, art: 'fast', post: 'fast',
-      line: 'fast', rank: 1, unlockRank: 10, requires: unit.archer, summonLimits: limits.fast, spawnCooldownTicks: 0,
-      name: 'Flint Jackal',
-      appearance: { kind: 'fast', height: 24 },
-      combatRole: role.jackal,
-      body: { radius: 6.5, speed: 3.28, maxHp: 98 }, runFps: 9.6, movement: ground,
-      powers: [{ shape: 'single', profile: 'blade', trigger: 4, damage: 17, wallDamage: 2, ticks: 21, impactTick: 6 }],
+      line: 'fast', unlockRank: 3, requires: unit.worker, summonLimits: [15, 25, 40, 60, 90], spawnCooldownTicks: 0,
+      name: 'Hellhound', appearance: { kind: 'fast', height: 24 }, combatRole: role.hellhound,
+      body: { radius: 6.5, speed: 3.28, maxHp: 76 }, runFps: 9.6, movement: ground,
+      powers: [{ shape: 'single', profile: 'blade', trigger: 4, damage: 13, wallDamage: 2, ticks: 21, impactTick: 6 }],
+    },
+    {
+      slot: unit.infantry, contentId: 6804, art: 'infantry', post: 'infantry',
+      line: 'infantry', unlockRank: 4, requires: unit.fast, summonLimits: [8, 12, 18, 25, 35], spawnCooldownTicks: 0,
+      name: 'Crusher', appearance: { kind: 'infantry', height: 34 }, combatRole: role.crusher,
+      body: { radius: 7.5, speed: 1.38, armor: 'armored', maxHp: 175 }, runFps: 6.9, movement: ground,
+      powers: [{ shape: 'single', profile: 'breaker', trigger: 7, damage: 24, wallDamage: 5, ticks: 34, impactTick: 12 }],
     },
     {
       slot: unit.flier, contentId: 40796, art: 'flier', post: 'flier',
-      line: 'flier', rank: 1, unlockRank: 11, requires: unit.archer, summonLimits: limits.flier, spawnCooldownTicks: 0,
-      name: 'Hookwing',
-      appearance: { kind: 'flier', height: 25 },
-      body: { radius: 7, speed: 2.84, maxHp: 121 }, runFps: 7.5, movement: { kind: 'flight', altitude: 38 },
-      powers: [{ shape: 'single', profile: 'blade', trigger: 7, damage: 23, wallDamage: 3, ticks: 27, impactTick: 9 }],
+      line: 'flier', unlockRank: 5, requires: unit.archer, summonLimits: [5, 8, 12, 18, 25], spawnCooldownTicks: 0,
+      name: 'Harpy', appearance: { kind: 'flier', height: 25 }, combatRole: role.harpy,
+      body: { radius: 7, speed: 2.84, maxHp: 88 }, runFps: 7.5, movement: { kind: 'flight', altitude: 38 },
+      powers: [{ shape: 'single', profile: 'blade', trigger: 7, damage: 23, wallDamage: 0, ticks: 27, impactTick: 9 }],
     },
     {
-      slot: unit.greatsword, contentId: 49744, art: 'guard0', post: 'greatsword',
-      line: 'greatsword', rank: 1, unlockRank: 12, requires: unit.infantryElite, summonLimits: limits.greatsword, spawnCooldownTicks: 0,
-      name: 'Horn Squire',
-      appearance: { kind: 'armoredGuard', tier: 0, height: guardHeight },
-      body: { radius: guardRadius, speed: 1.04, armor: 'armored', maxHp: 760 }, runFps: 6.4, movement: ground,
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 10, areaRadius: 29, damage: 80, ticks: 54, impactTick: 21 }],
+      slot: unit.engineer, contentId: 32273, art: 'engineer', post: 'engineer',
+      line: 'engineer', unlockRank: 6, requires: unit.fast, summonLimits: [5, 8, 12, 16, 20], spawnCooldownTicks: 0,
+      name: 'Demolition Demon', appearance: { kind: 'engineer', height: 29 }, combatRole: role.demolition,
+      body: { radius: 6.5, speed: 2.15, maxHp: 65 }, runFps: 7.6, movement: ground,
+      powers: [{ shape: 'single', trigger: 5, damage: 90, wallDamage: 90, ticks: 30, impactTick: 6 }],
     },
     {
-      slot: unit.greatswordVeteran, contentId: 20775, art: 'veteranGuard', post: 'greatswordVeteran',
-      line: 'greatsword', rank: 2, unlockRank: 13, requires: unit.greatsword, summonLimits: limits.greatswordVeteran, spawnCooldownTicks: 0,
-      name: 'Hellguard',
-      appearance: { kind: 'hellguard', tier: 1, height: 58 },
-      body: { radius: guardRadius, speed: 1.14, armor: 'armored', maxHp: 1080 }, runFps: 6.1, movement: ground,
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 17, areaRadius: 26, offset: 38, counter: 2, radiusAdjustment: -4, damage: 62, ticks: 47, impactTick: 16 }],
+      slot: unit.medic, contentId: 10687, art: 'medic', post: 'medic',
+      line: 'infantry', unlockRank: 7, requires: unit.infantry, summonLimits: [2, 3, 4, 5, 7], spawnCooldownTicks: 0,
+      name: 'Gorge Maw', appearance: { kind: 'medic', height: 57 }, combatRole: role.maw,
+      body: { radius: 15, speed: 1.32, maxHp: 690 }, runFps: 5.8, movement: ground,
+      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 12, areaRadius: 26, damage: 25, wallDamage: 0, ticks: 49, impactTick: 19 }],
     },
     {
-      slot: unit.greatswordElite, contentId: 62685, art: 'eliteGuard', post: 'greatswordElite',
-      line: 'greatsword', rank: 3, unlockRank: 14, requires: unit.greatswordVeteran, summonLimits: limits.greatswordElite, spawnCooldownTicks: 600,
-      name: 'Pit Sovereign',
-      appearance: { kind: 'sovereign', tier: 2, height: 48 },
-      body: { radius: guardRadius, speed: 1.24, armor: 'armored', maxHp: 1380 }, runFps: 6, movement: ground,
-      powers: [{ shape: 'single', profile: 'duel', trigger: 13, damage: 120, wallDamage: 0, ticks: 64, impactTick: 30 }],
-    },
-    {
-      slot: unit.legendary, contentId: 10687, art: 'legendary', post: 'legendary',
-      line: 'legendary', rank: 1, unlockRank: 15, requires: unit.greatswordElite, summonLimits: limits.legendary, spawnCooldownTicks: 1050,
-      name: 'Gorge Maw',
-      appearance: { kind: 'legendary', height: 70 },
-      combatRole: role.maw,
-      body: { radius: 18, speed: 1.32, maxHp: 1650 }, runFps: 5.8, movement: ground,
-      powers: [{ shape: 'forwardCircle', profile: 'cleave', trigger: 15, areaRadius: 36, damage: 195, ticks: 55, impactTick: 25 }],
+      slot: unit.legendary, contentId: 70343, art: 'legendary', post: 'legendary',
+      line: 'legendary', unlockRank: 8, requires: unit.medic, summonLimits: [1], spawnCooldownTicks: 1050,
+      name: 'Lord of the Inferno', appearance: { kind: 'legendary', height: 92 }, combatRole: role.lord,
+      body: { radius: 19, speed: 1.12, maxHp: 2600 }, runFps: 5.5, movement: ground,
+      powers: [{ shape: 'forwardCircle', trigger: 100, areaRadius: 42, damage: 300, wallDamage: 300, ticks: 95, impactTick: 18 }],
     },
   ],
 } as const satisfies RosterDefinition
@@ -492,7 +305,7 @@ export type RecruitContentId = Exclude<CatalogEntry, { requires: null }>['conten
 
 export const unitCatalogs = /* @__PURE__ */ defineUnitCatalogs({ humans, demons })
 
-// Keep legacy battle slots for the starting faction. Each additional roster owns a separate 16-bit range.
+// Each roster owns a separate 16-bit range, starting with the selected faction.
 const rosterWidth = 0x10000
 export const armyRaces = {
   humans: ['humans', 'demons'],
@@ -520,19 +333,10 @@ export function unitFor(race: Race, slot: UnitSlot): UnitDefinition {
   return spec
 }
 
-export function guardSpec(race: Race, tier: Tier) {
-  const spec = unitFor(race, unitCatalogs[race].guards[tier])
-  const strike = guardStrike(spec.powers)
-  if (!strike || !('tier' in spec.appearance)) {
-    throw new RangeError(`Invalid ${race} armored guard tier ${tier}`)
-  }
-  return { name: spec.name, body: spec.body, appearance: spec.appearance, strike }
-}
-
 export function guardStrike(powers: PowerList): Attack | undefined {
   return powers.find(power => power.shape === 'forwardCircle') ?? powers.find(power => power.shape !== 'heal')
 }
 
-export function wallAttack(spec: Pick<UnitDefinition, 'movement' | 'powers'>) {
-  return spec.movement.kind === 'flight' ? undefined : spec.powers.find((power): power is Extract<Power, { shape: 'single' }> => power.shape === 'single' && power.wallDamage > 0)
+export function wallAttack(spec: Pick<UnitDefinition, 'powers'>) {
+  return spec.powers.find(power => 'wallDamage' in power && power.wallDamage > 0)
 }

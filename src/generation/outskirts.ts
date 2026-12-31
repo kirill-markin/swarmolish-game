@@ -6,17 +6,17 @@ import { mix } from './campaign-base.ts'
 import { citySections, crossesCityWall, insideCity } from '../city-wall.ts'
 import { baseDamage } from '../content/creatures.ts'
 import { materialAt, materialId } from '../content/materials.ts'
-import { buildingCatalogs, recruitAt, supportRange, type OutpostSpec } from '../content/buildings.ts'
+import { buildingCatalogs, recruitAt, type OutpostSpec } from '../content/buildings.ts'
 import { extent, protectedGround, fortGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
-import { guardReceivesSupport, inSupportRange } from '../simulation/support.ts'
+import { inSupportRange } from '../simulation/support.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
-import { projection, radius, recruitDoor, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
+import { producerDoor, projection, radius, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { materialHp, settle } from './level-recipe.ts'
 import type { WorldSite } from './world-network.ts'
 import type { SettlementLot } from './settlement-lots.ts'
 import type { settlementPlan } from './settlement-plan.ts'
-import { postRadius, recruitPost } from './recruits.ts'
+import { postRadius, recruitPost, strongholdPost } from './recruits.ts'
 
 const grid = 16
 // Two ranks of attackers fit between any building and its neighbors.
@@ -43,7 +43,7 @@ function fits(level: Level, p: Point, { radius: size, height: roof }: { radius: 
     const { x, y, reserveFor } = guard
     const space = postRadius(guard.creature) + size + ranks
     if (Math.hypot(x - p.x, y - p.y) < space) return false
-    if (reserveFor !== undefined && distanceToSegmentSquared(p, recruitDoor(level.race, towers[reserveFor], postRadius(guard.creature)), guard)
+    if (reserveFor !== undefined && distanceToSegmentSquared(p, producerDoor(level, reserveFor, postRadius(guard.creature)), guard)
       < space ** 2) return false
   }
   if (!fort) return true
@@ -54,25 +54,12 @@ function fits(level: Level, p: Point, { radius: size, height: roof }: { radius: 
   return Math.abs(p.x - fort.gate.x) > size + 2 * ranks || p.y < fort.gate.y || p.y > fort.gate.y + 200
 }
 
-export function hasSupportTarget(level: Level, source: Point, spec: OutpostSpec, reserve: GuardHome | undefined): boolean {
+export function hasSupportTarget(level: Level, source: Point, spec: OutpostSpec): boolean {
   const { support } = spec
   if (!support) return true
   const inRange = (point: Point) => inSupportRange(source, point, support.range)
   if (support.kind === 'repair') return level.buildings.some(inRange) || level.towers.some(inRange)
-  const kind = support.kind
-  const eligible = (guard: GuardHome) => guardReceivesSupport(kind, guard.creature) && inRange(guard)
-  return level.guards.some(eligible) || (reserve !== undefined && eligible(reserve))
-}
-
-function prefersSupportTarget(guards: readonly GuardHome[], source: Point, spec: OutpostSpec,
-  reserve: GuardHome | undefined): boolean {
-  const { support, guardBuffer } = spec
-  if (!support || support.kind === 'repair') return true
-  const kind = support.kind
-  const nearby = (guard: GuardHome) => guardReceivesSupport(kind, guard.creature)
-    && inSupportRange(source, guard, support.range - (guardBuffer ?? 0))
-  return guards.some(guard => guard.reserveFor === undefined && nearby(guard))
-    || (kind === 'attack' && reserve !== undefined && nearby(reserve))
+  return level.guards.some(guard => guard.reserveFor === undefined && inRange(guard))
 }
 
 function placements(level: Level, spec: OutpostSpec, host: Point, reach: number) {
@@ -87,8 +74,11 @@ function placements(level: Level, spec: OutpostSpec, host: Point, reach: number)
       if (!fits(level, tower, spec)) continue
       const reserve = producing ? recruitPost(level, tower, towers.length) : undefined
       if (producing && !reserve) continue
-      if (!hasSupportTarget(level, tower, spec, reserve)) continue
-      const spots = prefersSupportTarget(guards, tower, spec, reserve) ? preferred : alternatives
+      if (!hasSupportTarget(level, tower, spec)) continue
+      const { support, guardBuffer } = spec
+      const nearby = !support || !guardBuffer || guards.some(g => g.reserveFor === undefined
+        && inSupportRange(tower, g, support.range - guardBuffer))
+      const spots = nearby ? preferred : alternatives
       spots.push({ tower, reserve })
     }
   }
@@ -116,9 +106,11 @@ export function outskirts(level: Level, sites: readonly (readonly OutpostSpec[])
 }
 
 export function streetPosts(plan: ReturnType<typeof settlementPlan>,
-  defenders: readonly Pick<GuardHome, 'creature' | 'tuning'>[]): GuardHome[] {
+  defenders: readonly Pick<GuardHome, 'creature' | 'tuning'>[], level: Level): GuardHome[] {
   const { streets, plaza, fort, cityWall, keep } = plan
   const homes: GuardHome[] = []
+  const portal = strongholdPost(level, 0)
+  const door = portal && producerDoor(level, portal.reserveFor, postRadius(portal.creature))
   const walls = cityWall ? citySections(cityWall) : []
   const moat = fort && settlementMoat(fort, keep, cityWall)
   const candidates = [plaza, ...streets.flatMap(({ a, b }) => {
@@ -131,7 +123,8 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
       && (!cityWall?.outwork || !insideCity(cityWall.outwork, p.x, p.y, 0))
       && (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x - keep.x, p.y - keep.y) >= 43 + size + 4
       && (!fort || Math.hypot(p.x - fort.gate.x, p.y - fort.gate.y) > 85)
-      && !homes.some(home => Math.hypot(p.x - home.x, p.y - home.y) < 36)
+      && !(portal && door && distanceToSegmentSquared(p, door, portal) < (postRadius(portal.creature) + size + 8) ** 2)
+      && !homes.some(home => Math.hypot(p.x - home.x, p.y - home.y) < Math.max(36, size + postRadius(home.creature) + 8))
       && !plan.lots.some(lot => Math.hypot(p.x - lot.x, p.y - lot.y) < lot.radius + size + 2)
       && !crossesCityWall(walls, p, p, size + 6)
       && !fort?.walls.some(w => overlaps(w, p.x, p.y, size + 6, fortGeometry(fort)))
@@ -143,13 +136,13 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   return homes
 }
 
-// Prefer uncovered thresholds, keeping bombard blind spots clear of the approach.
+// Prefer uncovered thresholds.
 function defendGates(lots: SettlementLot[], gates: readonly Point[], towers: Tower[], spec: OutpostSpec) {
-  const { range, minRange } = spec.bombard ?? { range: spec.garrison!.range, minRange: 0 }
+  const range = (spec.bombard ?? spec.garrison!).range
   const batteries = towers.filter(t => t.buildingId === spec.contentId)
   const covers = (p: Point, gate: Point) => {
     const gap = Math.hypot(p.x - gate.x, p.y - gate.y)
-    return gap > minRange && gap <= range
+    return gap <= range
   }
   const weights = gates.map(gate => 1 / (1 + batteries.filter(t => covers(t, gate)).length) ** 2)
   const priority = new Map(lots.map(lot => {
@@ -161,7 +154,7 @@ function defendGates(lots: SettlementLot[], gates: readonly Point[], towers: Tow
 }
 
 export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number,
-  site: WorldSite, { plaza, streets }: ReturnType<typeof settlementPlan>): Level {
+  site: WorldSite, { plaza, streets }: ReturnType<typeof settlementPlan>) {
   const { race, number, cityWall } = level
   const { strongholds, outposts } = buildingCatalogs[race]
   const walls = cityWall ? citySections(cityWall) : []
@@ -183,7 +176,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     const material = materialAt(spec.materialSchedule, tier)
     const producing = recruitAt(spec, number, race) !== undefined
     const candidates = [...available].filter(lot => !lot.trade && (!lot.battery || lot.battery === spec.art) && lot.radius >= spec.radius)
-    const district = spec.art === 'barracks' || spec.art === 'arsenal' || spec.art === 'stables' || spec.art === 'menagerie' ? 'parade'
+    const district = spec.art === 'barracks' || spec.art === 'stables' || spec.art === 'menagerie' ? 'parade'
       : cityWall?.winding && spec.art === 'hospital' ? 'civic' : cityWall?.winding && spec.art === 'workshop' ? 'market' : undefined
     const grounds = squares.filter(s => squareKind(s) === district)
     if (grounds.length) {
@@ -207,10 +200,10 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
         clearPost(exit, size) && clearPost(home, size) && !crossesCityWall(walls, exit, home, size + 2)
         && !lots.some(other => other !== lot && distanceToSegmentSquared(other, exit, home) < (other.radius + size + 4) ** 2)
         && !guards.some(g => g.reserveFor !== undefined && distanceToSegmentSquared(
-          recruitDoor(race, towers[g.reserveFor], postRadius(g.creature)), exit, home) < (postRadius(g.creature) + size + 4) ** 2)
+          producerDoor(map, g.reserveFor, postRadius(g.creature)), exit, home) < (postRadius(g.creature) + size + 4) ** 2)
       ) : undefined
       if (producing && !reserve) continue
-      if (!hasSupportTarget(map, tower, spec, lot.battery ? reserve : undefined)) continue
+      if (!hasSupportTarget(map, tower, spec)) continue
       if (reserve) guards.push(reserve)
       towers.push(tower)
       reserveTicks.push(reserve ? spec.recruit!.ticks : 0)
@@ -222,9 +215,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
   const landmark = [...available].find(lot => !lot.suburb && lot.radius >= strongholds.manor[0].radius)
   if (landmark && number >= 5) {
     const abbey = strongholds.abbey[0]
-    const shrine = abbey && landmark.radius >= abbey.radius && guards.some(g => g.reserveFor === undefined
-      && Math.hypot(landmark.x - g.x, landmark.y - g.y) <= supportRange)
-    const spec = shrine ? abbey : strongholds.manor[0]
+    const spec = abbey && landmark.radius >= abbey.radius && site.seed % 2 ? abbey : strongholds.manor[0]
     buildings.push(settle({ ...landmark, hits: 240 }, spec, tier, level, [spec]))
     available.delete(landmark)
   }

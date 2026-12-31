@@ -37,3 +37,8 @@
 @media (max-height: 480px) {
   .tree-view { --tool-size: 34px; --tool-gap: 4px; }
 }
+@media (max-width: 680px) {
+  #tree-scroll { padding-inline: 5px; }
+  .tree-view { --tool-size: 34px; --tool-gap: 6px; }
+  .tree-camera { right: 6px; bottom: 8px; }
+}

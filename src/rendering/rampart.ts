@@ -20,7 +20,6 @@ export const gateHeight = 40 + wallBase
 
 const rampartVariants = {
   wood: { u: 520, wall: wallY - 3 * wallTile, gate: gateY - 3 * wallTile },
-  brick: { u: 520, wall: wallY, gate: gateY },
   stone: { u: 0, wall: wallY, gate: gateY },
 } as const satisfies Record<Material, { u: number, wall: number, gate: number }>
 

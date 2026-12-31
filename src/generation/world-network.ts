@@ -1,3 +1,5 @@
+import { impactTerrain } from './impact-terrain.ts'
+import type { Scar } from './scars.ts'
 import { settlementLand, townBridge, type Riverfront } from './settlement-land.ts'
 import { climateBands } from '../content/biomes.ts'
 import { defaultMode, gameModes, type GameMode } from '../game-mode.ts'
@@ -540,7 +542,7 @@ export function atlasPlan({ seed, mode, sites, ridges, drainage, tributaries, ro
     roads: roads.map(({ a, b, points }) => ({ a, b, points })) }
 }
 
-export type AtlasPlan = ReturnType<typeof atlasPlan> & { recorded?: RecordedDistrict }
+export type AtlasPlan = ReturnType<typeof atlasPlan> & { recorded?: RecordedDistrict, scars?: readonly Scar[] }
 
 export function materializeWorld(plan: AtlasPlan & { tributaries?: Segment[] }) {
   const drainage = plan.tributaries ? { ...plan.drainage, rivers: plan.drainage.rivers.concat(plan.tributaries) } : plan.drainage
@@ -553,7 +555,7 @@ export function materializeWorld(plan: AtlasPlan & { tributaries?: Segment[] }) 
   })
   const pieces = roads.flatMap(road => road.pieces)
   for (const site of plan.sites) if (site.bank?.crossing) pieces.push(townBridge(site, site.bank))
-  return { ...worldSurface(plan.seed, pieces, plan.ridges, drainage, plan.sites), ...plan, drainage, roads }
+  return { ...worldSurface(plan.seed, pieces, plan.ridges, drainage, plan.sites), ...plan, drainage, roads, impacts: impactTerrain(plan.sites, plan.scars ?? []) }
 }
 
 export type GeneratedWorld = ReturnType<typeof materializeWorld>

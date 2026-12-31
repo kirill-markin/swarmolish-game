@@ -1,3 +1,4 @@
+import type { Scar } from './generation/scars.ts'
 import { restoreCamera, saveCamera } from './input/camera-save.ts'
 import { bindWizard, type WizardControls } from './input/wizard.ts'
 import { bindPause } from './input/pause.ts'
@@ -30,6 +31,7 @@ import { bindLessonArrow } from './input/lesson-arrow.ts'
 import { createBattlefield } from './world-battles.ts'
 import { bindDebug, type DebugActions } from './debug.ts'
 import './campaign.css'
+import './input/spell-aim.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 campaign.innerHTML = `
@@ -236,11 +238,12 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   function atlasTerrain() {
     return !openingGround || tiles.terrainReady
   }
-  let ring: { point: Point, target: Point | undefined, view: AtlasView, depth?: typeof tiles.depth, opening?: typeof projected } | undefined
+  let ring: { point: Point, reach: number, target: Point | undefined, view: AtlasView, depth?: typeof tiles.depth, opening?: typeof projected } | undefined
   function drawRange(point: Point, target: Point | undefined) {
     const opening = detailed && !atlasTerrain() ? projected : undefined
     const depth = detailed && !opening ? tiles.depth : undefined
-    if (ring?.point === point && ring.target === target && ring.view === view && ring.depth === depth && ring.opening === opening
+    const reach = strays.range
+    if (ring?.point === point && ring.reach === reach && ring.target === target && ring.view === view && ring.depth === depth && ring.opening === opening
       && range.width === innerWidth && range.height === innerHeight) return
     if (range.width !== innerWidth) range.width = innerWidth
     if (range.height !== innerHeight) range.height = innerHeight
@@ -250,7 +253,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const x = opening ? opening.site.x - opening.frame.cx : 0
     const y = opening ? Math.round(opening.site.y * projection) - opening.frame.cy : 0
     range.style.transform = `translate(${view.x - x}px, ${view.y - y}px) scale(${1 / view.zoom}) translate(-50%, -50%)`
-    paintWizardRange(brush, point, view, depth)
+    paintWizardRange(brush, point, view, depth, reach)
     if (ring?.target !== target) {
       targetCanvas.hidden = !target
       if (!target) targetCanvas.width = targetCanvas.height = 0
@@ -263,7 +266,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       targetCanvas.style.transform = `translate(${target.x - x}px, ${row - y}px) scale(${1 / view.zoom}) translate(-50%, -50%)`
       paintWizardTarget(targetCanvas.getContext('2d')!, target, { x: target.x, y: row, zoom: view.zoom }, depth)
     }
-    ring = { point, target, view, depth, opening }
+    ring = { point, reach, target, view, depth, opening }
   }
   function projectBattle(site: Location, frame: View, district: Pick<View, 'cx' | 'cy'>) {
     if (!active) live.add(site.id)
@@ -307,6 +310,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const sites: Location[] = []
     let nearest = Infinity
     for (const site of world?.plan.sites ?? [{ ...last, ...settlement(last.kind) }]) {
+      if (world?.scarred(site)) continue
       const row = site.y * projection
       if (detailed) {
         const crop = world ? world.bounds(site) : getLevel()
@@ -433,6 +437,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       showPause(paused)
     },
     zoomToBattle: () => camera.fly(battleResumeView(view)),
+    get spellView() { return view },
+    focusSpell(reach: number) {
+      camera.jump({ x: wizard.point.x, y: wizard.point.y * projection,
+        zoom: Math.min(.2, innerWidth * .42 / reach, innerHeight * .7 / reach) })
+    },
     bindDebug(actions: DebugActions) {
       return bindDebug({
         ...actions, worldSeed: capital.seed, sites: () => world?.plan.sites, report,
@@ -491,16 +500,27 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     },
     relative: (site: Location) => districtView(site, view, innerWidth, innerHeight),
     refresh: () => draw(view),
+    scar(impact: Scar) {
+      openingGround = false
+      tiles.scar(impact)
+      draw(view)
+    },
     connect(kingdom: Kingdom) {
       world = kingdom
+      if (world.scars.length) openingGround = false
       showWizardTarget()
-      tiles.connect(world.connectPainter)
+      tiles.connect(world.connectPainter, world.scars.length > 0)
       strays.connect(world)
       territory(last)
     },
     capture(site: Location) {
       previews.capture(site.id)
       territory(site)
+    },
+    captureRegion(sites: Location[]) {
+      for (const site of sites) previews.capture(site.id)
+      if (sites.length) territory(sites[sites.length - 1])
+      updateKingdom()
     },
     show(site: Location, initial: View, district: View, wheels: WheelEvent[], storage: { runId: string, firstVisit: boolean } | undefined) {
       territory(site)

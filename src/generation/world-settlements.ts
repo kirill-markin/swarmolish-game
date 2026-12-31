@@ -1,5 +1,7 @@
+import { impactAt } from './impact-terrain.ts'
 import { beltBank, settlementMoat } from '../city-moat.ts'
 import { ground as terrainId } from '../content/ground.ts'
+import { materialId } from '../content/materials.ts'
 import { unitCatalogs } from '../content/units.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { overlapsWater, protectedGround } from '../fort.ts'
@@ -124,12 +126,14 @@ export function districtDifficulty(world: GeneratedWorld, site: WorldSite, recor
   const { level } = districtSource(world, site, recorded)
   const { buildings, towers, guards, cityWall, fort } = level
   const frontline = unitCatalogs[level.race].opening.frontline
-  const posts = guards.filter(g => g.reserveFor !== undefined || !('id' in g.creature) || g.creature.id !== frontline)
+  const posts = guards.filter(g => g.reserveFor !== undefined || g.creature.id !== frontline)
   const defenses = (cityWall ? 3 + cityWall.posts.length : 0) + (cityWall?.ward ? 3 : 0)
     + (cityWall?.outwork ? 3 + cityWall.outwork.posts.length : 0)
     + (cityWall?.bastion ? 3 : 0) + (fort ? 3 : 0) + (fort?.moat === 'double' || fort?.moat === 'tiered' ? 4 : fort?.moat ? 2 : 0)
-  const garrisons = [...buildings, ...towers].filter(b => b.garrison).length
-  return Math.max(3, buildings.length + towers.length + garrisons + posts.length + defenses)
+  const structures = [...buildings, ...towers]
+  const garrisons = structures.filter(b => b.garrison).length
+  const siege = structures.some(b => b.material === materialId.stone) ? 2 : 0
+  return Math.max(3, structures.length + garrisons + posts.length + defenses + siege)
 }
 
 function recordedNetwork(seed: number, site: WorldSite, level: RecordedDistrict): StreetNetwork {
@@ -283,6 +287,7 @@ export function wizardGround(world: GeneratedWorld, recorded: RecordedDistrict |
     const cells = districtCells(world, { x, y, biome: world.sites[0].biome }, bounds, lots, paths, sample, movementGrove(districts))
     for (const { site, level, moat, lots } of districts) {
       const dx = site.x - x, dy = site.y - y
+      if (world.impacts.lost.has(site.id)) continue
       if (site.id === recorded?.id) overlayCells(bounds, cells, recorded, recorded.terrain, dx, dy)
       if (Math.abs(dx) > level.width / 2 + side || Math.abs(dy) > level.height / 2 + side) continue
       const structures = lots.slice(0, level.buildings.length + level.towers.length)
@@ -294,6 +299,7 @@ export function wizardGround(world: GeneratedWorld, recorded: RecordedDistrict |
           || structures.some(p => (p.x - x - px) ** 2 + (p.y - y - py) ** 2 < p.radius ** 2)) cells[i] = terrainId.cliff
       }
     }
+    world.impacts.apply({ x, y }, bounds, cells)
     return cells
   }
   return (x: number, y: number) => {
@@ -314,9 +320,13 @@ export function openCountryGround(world: GeneratedWorld, recorded: RecordedDistr
   const { nearby, sample } = districtsFor(world, recorded)
   return (x: number, y: number, radius: number) => {
     if (world.indexAt(x, y) < 0) return false
+    const impact = world.impacts.at(x, y, radius)
+    if (impact?.spell === 'moonfall') return false
+    if (impact && world.impacts.at(x, y, -radius) === impact) return true
     const districts = nearby(x, y, radius, radius)
     let boundary: WorldSite | undefined
     for (const { site, moat } of districts) {
+      if (world.impacts.lost.has(site.id)) continue
       if (moat && overlapsWater(moat, x - site.x, y - site.y, radius)) return false
       if (recorded?.id === site.id) {
         const dx = Math.abs(x - site.x) - recorded.width / 2, dy = Math.abs(y - site.y) - recorded.height / 2
@@ -376,7 +386,7 @@ function districtGeometry(world: GeneratedWorld, site: WorldSite, bounds: Bounds
     if (district.streets) roads = clipSettlementRoads(other, settlementEdge(level), roads).roads
     if (other.id === site.id) continue
     if (other.id === recorded?.id) saved = { site: other, level: recorded }
-    if (!moat) continue
+    if (!moat || world.impacts.lost.has(other.id)) continue
     const { center, geometry } = moat
     const reach = moat.belt?.reach ?? 2 * geometry.outerBank
     if (Math.abs(x + center.x) < width / 2 + reach && Math.abs(y + center.y) < height / 2 + reach) {
@@ -415,6 +425,12 @@ function movementTerrain(world: GeneratedWorld, site: WorldSite, bounds: Bounds,
   }
   if (arena) overlay(arena, 0, 0)
   if (saved) overlay(saved.level, saved.site.x - site.x, saved.site.y - site.y)
+  const scars = world.impacts.apply(site, bounds, cells)
+  if (scars.length) {
+    const intact = (p: Point) => !impactAt(scars, site.x + p.x, site.y + p.y, 0)
+    trail = trail.filter(intact)
+    local = local.filter(intact)
+  }
   return { cells, trail, paths: local, moats }
 }
 

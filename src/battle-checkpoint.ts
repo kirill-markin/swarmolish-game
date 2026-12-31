@@ -1,4 +1,4 @@
-import { arenaVersion, invalidSave, legacyArenaLimits, type BattleArena, type CampaignProgress } from './campaign-codec.ts'
+import { arenaVersion, invalidSave, compactArenaLimits, type BattleArena, type CampaignProgress } from './campaign-codec.ts'
 import type { Garrison } from './content/buildings.ts'
 import { faction } from './content/creatures.ts'
 import type { Ground } from './content/ground.ts'
@@ -6,7 +6,7 @@ import { races, type Race } from './content/races.ts'
 import { unitCatalogs } from './content/units.ts'
 import { originalFortProfile, type CityWall } from './fort.ts'
 import type { Terrain } from './terrain.ts'
-import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, towerSpec, type GuardHome, type Level, type Point } from './world.ts'
+import { fortMaterial, fortSpec, producerAt, siteFootprint, siteMaterial, siteSpec, type GuardHome, type Level, type Point } from './world.ts'
 
 type CheckpointCampaign = Pick<CampaignProgress, 'seed' | 'layout' | 'battle'>
 
@@ -53,13 +53,12 @@ function writePerimeter(wall: CityWall) {
 }
 
 function writeGuard(level: Level, { x, y, creature, reserveFor, patrol, tuning }: GuardHome) {
-  const { race, towers, reserveTicks } = level
+  const { race, reserveTicks } = level
   if (!('id' in creature) || creature.race !== race || creature.faction !== faction.enemy) invalidSave('Cannot record a creature from outside the defending faction.')
   const spec = unitCatalogs[race].bySlot.get(creature.id)
   if (!spec) invalidSave('Cannot record a defender without its faction catalog ID.')
-  const tower = reserveFor === undefined ? undefined : towers[reserveFor]
   const ticks = reserveFor === undefined ? null
-    : reserveTicks?.[reserveFor] ?? (tower && towerSpec(race, tower).recruit?.ticks)
+    : reserveTicks?.[reserveFor] ?? producerAt(level, reserveFor).recruit?.ticks
   if (reserveFor !== undefined && !ticks) invalidSave('Cannot record a reserve without its training time.')
   return [x, y, spec.contentId, reserveFor ?? null, patrol ? writePoints(patrol) : null,
     tuning ? [tuning.maxHp, tuning.damage, tuning.areaRadius] : null, ticks, creature.body.radius]
@@ -80,7 +79,7 @@ export function recordBattleArena({ seed, layout, battle }: CheckpointCampaign, 
     sites.slice(0, buildings.length), sites.slice(buildings.length), fort ? writeFort(race, fort) : null,
     guards.map(guard => writeGuard(level, guard)), writeTerrain(terrain),
   ]
-  const limits = legacyArenaLimits
+  const limits = compactArenaLimits
   const extended = cityWall !== undefined || terrain.streets !== undefined || (terrain.plots?.length ?? 0) > limits.plots
     || level.width > limits.side || level.height > limits.side || buildings.length > limits.keeps
     || towers.length > limits.towers || guards.length > limits.guards

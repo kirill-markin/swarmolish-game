@@ -1,4 +1,5 @@
-import { InvalidCampaignSave, UnsupportedCampaignSave, whole, type CampaignRecord } from './campaign-codec.ts'
+import { spellIds } from './content/spells.ts'
+import { InvalidCampaignSave, UnsupportedCampaignSave, object, whole, type CampaignRecord } from './campaign-codec.ts'
 import type { SimulationSave } from './simulation/worker-save.ts'
 import type { SavedHorde } from './simulation/battle-horde.ts'
 import type { BuildingCondition } from './world.ts'
@@ -25,10 +26,16 @@ export function readBattles(store: IDBObjectStore, header: Header, campaign: Cam
     || !whole(simulation.tick, 0, Number.MAX_SAFE_INTEGER) || !whole(simulation.army, 0, Number.MAX_SAFE_INTEGER)) {
     throw new InvalidCampaignSave('Invalid saved battle state.')
   }
+  // A stored charge or Soul Harvest can move a spell's starting tick below zero.
+  if (!object(simulation.castAt) || Object.entries(simulation.castAt).some(([id, tick]) =>
+    !Object.hasOwn(spellIds, id) || !whole(tick, Number.MIN_SAFE_INTEGER, simulation.tick))) {
+    throw new InvalidCampaignSave('Invalid saved spell cooldown.')
+  }
   if (campaign.revision !== header.revision) {
     simulation.wizard = campaign.wizard
     if (simulation.wizardLife && campaign.wizardHp !== undefined) simulation.wizardLife.hp = campaign.wizardHp
   }
+  if (simulation.wizardLife && campaign.phoenixUsed) simulation.wizardLife.phoenixUsed = true
   const encounters: SimulationSave['encounters'] = new Map()
   const conditions: SimulationSave['conditions'] = new Map()
   for (const id of simulation.sites) {

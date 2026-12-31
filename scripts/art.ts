@@ -1,6 +1,7 @@
 import { loadImage } from '@napi-rs/canvas'
 import { fileURLToPath } from 'node:url'
 import { authoredSites, civilianSites } from '../src/content/building-art.ts'
+import { buildingDefinitions } from '../src/content/building-definitions.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import type { UnitCatalog } from '../src/content/units.ts'
 import { portraitSize, figureColumn } from '../src/rendering/portrait-size.ts'
@@ -15,7 +16,7 @@ export async function artwork({ race, order }: UnitCatalog) {
     if (image.width !== width || image.height !== height) throw new RangeError(`Expected ${width}×${height} for ${path}`)
     return image as unknown as CanvasImageSource
   }
-  const faces = await strip(race + '-faces.png', portraitSize * 15, portraitSize)
+  const faces = await strip(race + '-faces.png', portraitSize * order.length, portraitSize)
   const portraits = new OffscreenCanvas(order.length * portraitSize, portraitSize)
   const ctx = portraits.getContext('2d')!
   for (const [i, { art }] of order.entries()) {
@@ -24,12 +25,13 @@ export async function artwork({ race, order }: UnitCatalog) {
   }
   const prefix = 'architecture/' + race + '-'
   const w = siteFrameWidth * closeScale, h = siteHeight * closeScale
-  const sites = await strip(prefix + 'sites.png', w * materialRecipes.length, h * (1 + authoredSites.length))
+  const siteRows = authoredSites.filter(kind => buildingDefinitions[race].some(site => site.art === kind))
+  const sites = await strip(prefix + 'sites.png', w * materialRecipes.length, h * (1 + siteRows.length))
   const civilian = await strip(prefix + 'civilian.png', w / 2 * civilianSites.length, h / 2)
   const lodge = race === 'humans'
     ? await strip('environment/lodge.webp', w / 2, h / 2)
     : undefined
   const props = await strip(prefix + 'props.png', propWidth * closeScale * propKinds.length, propHeight * closeScale)
-  const walls = await strip(prefix + 'walls.png', 8 * 256, 12 * 256)
-  return { portraits, sites, civilian, lodge, props, walls }
+  const walls = await strip(prefix + 'walls.png', 8 * 256, materialRecipes.length * 4 * 256)
+  return { portraits, sites, siteRows, civilian, lodge, props, walls }
 }

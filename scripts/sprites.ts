@@ -85,7 +85,7 @@ export async function renderSprites(output: URL) {
   for (const catalog of Object.values(unitCatalogs)) {
     const { race } = catalog
     const art = await artwork(catalog)
-    const scenery = atlas(race)
+    const scenery = atlas()
     const ctx = scenery.getContext('2d')!
     const brush = { ctx, canvas: scenery, ...brushes(ctx) }
     for (const strip of battle) strip.paint(brush)

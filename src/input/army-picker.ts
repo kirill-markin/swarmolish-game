@@ -2,7 +2,7 @@ import { races } from '../content/races.ts'
 import { armyRaces, armyUnit } from '../content/units.ts'
 import { emblem } from '../emblems.ts'
 import type { Ability, Upgrade } from '../progression.ts'
-import { abilityLabels, upgrades } from '../progression-labels.ts'
+import { abilityLabels, learnedTraining, upgrades } from '../progression-labels.ts'
 import { activeSkills, type Action, type Army } from './hotbar-layout.ts'
 import { infoButton } from './info-button.ts'
 import './army-picker.css'
@@ -52,7 +52,7 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
   }
   group('Active skills', activeSkills(army))
 
-  const training = (Object.keys(upgrades) as Upgrade[]).filter(id => army.upgrades[id] > 0)
+  const training = learnedTraining(army.upgrades)
   if (army.abilities.size || training.length) {
     const grid = section('Passive skills', 'Always active. No shortcut needed.')
     function passive(id: Ability | Upgrade, name: string, effect: string) {
@@ -66,8 +66,8 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
       passive(id, name, effect)
     }
     for (const id of training) {
-      const { name, effect, value } = upgrades[id]
-      passive(id, name, effect + ' · ' + value(army.upgrades[id]))
+      const { owner, name, effect, step, value, trait } = upgrades[id]
+      passive(id, owner + ' · ' + name, trait ? effect : value(step))
     }
   }
   return buttons

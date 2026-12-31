@@ -44,7 +44,7 @@ export function fortifiedSuburb(site: WorldSite, city: CityWall, streets: Street
   for (let spans = size; spans >= 5; spans -= 2) {
     const half = diagonalStep * spans / 2
     const cuts = [0, 1 + roll(spans === 5 ? 1 : 2), 0, roll(2)]
-    const material = spans === 5 ? materialId.wood : materialId.brick
+    const material = spans === 5 ? materialId.wood : materialId.stone
     const maxHp = Math.round(city.maxHp * materialFor(material).hpScale / materialFor(city.material).hpScale)
     // The farthest corner must stay inside the regional road cut.
     for (let i = 0; i < 64; i++) {

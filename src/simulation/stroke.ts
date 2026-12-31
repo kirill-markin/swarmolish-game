@@ -2,13 +2,16 @@ import { troopSpacing } from '../world-core.ts'
 import type { Brush, Level, Point } from '../world.ts'
 
 export type StrokeSample = Brush & { suppressHold?: true }
-export type SpawnPoint = Point & { automatic?: 'hold' | 'reserve' }
+export type SpawnPoint = Point & { automatic?: 'hold' | 'flank' }
 
-export function createStroke(spawn: (point: SpawnPoint) => void, level?: Level) {
+export function brushSpread(abilities: Level['abilities'], radius: number): number {
+  return abilities?.has('wideBrush') ? Math.max(troopSpacing, 2 * radius + .25) : 0
+}
+
+export function createStroke(spawn: (point: SpawnPoint) => void, spread?: () => number) {
   let erase: ((point: Point) => void) | undefined
   let last: Point | null = null
   let remaining = troopSpacing
-  let held = 0
   let suppressed = false
 
   function sample(point: StrokeSample): void {
@@ -16,8 +19,7 @@ export function createStroke(spawn: (point: SpawnPoint) => void, level?: Level) 
     const apply = erase ?? spawn
     if (point.type === 'down') {
       last = point
-      held = 0
-      remaining = troopSpacing
+      remaining = erase ? troopSpacing : spread?.() || troopSpacing
       apply(point)
       return
     }
@@ -25,10 +27,16 @@ export function createStroke(spawn: (point: SpawnPoint) => void, level?: Level) 
     const dx = point.x - last.x
     const dy = point.y - last.y
     const length = Math.hypot(dx, dy)
-    if (length) held = 0
+    const width = erase || !length ? 0 : spread?.() ?? 0
+    const offsetX = width && -dy * width / length, offsetY = width && dx * width / length
     while (remaining <= length) {
-      apply({ x: last.x + dx * remaining / length, y: last.y + dy * remaining / length })
-      remaining += troopSpacing
+      const x = last.x + dx * remaining / length, y = last.y + dy * remaining / length
+      apply({ x, y })
+      if (width) {
+        spawn({ x: x - offsetX, y: y - offsetY, automatic: 'flank' })
+        spawn({ x: x + offsetX, y: y + offsetY, automatic: 'flank' })
+      }
+      remaining += width || troopSpacing
     }
     remaining -= length
     if (erase && point.type === 'up') erase(point)
@@ -37,24 +45,13 @@ export function createStroke(spawn: (point: SpawnPoint) => void, level?: Level) 
 
   return {
     sample,
-    setEraser(tool: typeof erase) {
-      if (erase !== tool) held = 0
-      erase = tool
-    },
+    setEraser(tool: typeof erase) { erase = tool },
     stop() { last = null },
     suppressHold() { suppressed = true },
     hold() {
       if (!last || suppressed) return
       if (erase) return erase(last)
       spawn({ x: last.x, y: last.y, automatic: 'hold' })
-      if (!level?.abilities?.has('reserves')) return
-      held++
-      for (let lane = 1; lane <= 2 && held >= lane * 15; lane++) {
-        for (const sign of [-1, 1]) {
-          const x = last.x + sign * lane * troopSpacing
-          spawn({ x, y: last.y, automatic: 'reserve' })
-        }
-      }
     },
   }
 }

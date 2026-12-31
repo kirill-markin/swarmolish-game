@@ -46,6 +46,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
   let active: District[] = []
   let session = 0
   let revision = 0
+  let generation = 0
   let equipped: ReturnType<typeof armyFor>
   let connected = false
   let checkIdleAt = 0
@@ -238,10 +239,11 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
 
   async function load(site: Location) {
     const { id } = site
+    const started = generation
     pending.add(id)
     try {
       const level = staged.get(id) ?? (await Promise.all([source(site), prepare()]))[0]
-      if (!wanted.includes(site)) return
+      if (generation !== started || !wanted.includes(site)) return
       if (failedSheets.has(level.race)) {
         failed.add(id)
         return discardFailed()
@@ -257,7 +259,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
       const { scenery, units } = art
       while (wanted.includes(site)) {
         await new Promise(requestAnimationFrame)
-        if (!wanted.includes(site)) return
+        if (generation !== started || !wanted.includes(site)) return
         if (!scene.prepareSheet(scenery) || !scene.prepareUnits(units)) continue
         scene.setUnits(units)
         districts.set(id, { site, level, ground: field ? { ...level, ...field } : level, scenery })
@@ -304,6 +306,13 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     inFlight.clear()
     connected = false
     workerTool = undefined
+    layers.clear()
+  }
+
+  function detachRegion() {
+    generation++
+    suspend()
+    sync()
     layers.clear()
   }
 
@@ -374,6 +383,6 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     }
   }
 
-  return { move, suspend, disconnect, draw, nearest, sample, select, endStroke, cancelStroke, cancel, record, present, districts, frame: districtFrame,
+  return { move, suspend, disconnect, detachRegion, draw, nearest, sample, select, endStroke, cancelStroke, cancel, record, present, districts, frame: districtFrame,
     get connected() { return connected || wanted.length > 0 } }
 }

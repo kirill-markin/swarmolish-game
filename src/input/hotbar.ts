@@ -41,6 +41,11 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   let spells: typeof import('./spells.ts') | undefined
   let frame: GameSnapshot | undefined
   let recallTimer: number | undefined
+  const mapSpells = document.createElement('div')
+  mapSpells.id = 'map-spells'
+  mapSpells.setAttribute('role', 'group')
+  mapSpells.ariaLabel = 'Legendary spells'
+  const legendary = new Map<Cast, HTMLButtonElement>()
 
   const buttons = [...strip.querySelectorAll<HTMLButtonElement>('button[data-slot]')]
   const drag = bindDrag(picker, buttons, icon, (action, to) => {
@@ -137,7 +142,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   }
 
   function skill(action: ActiveSkill) {
-    return isSpell(action) ? spells!.spellDetails(action) : recallSkills[action]
+    return isSpell(action) ? spells!.spellDetails(action, army.upgrades) : recallSkills[action]
   }
 
   function describe(action: Action) {
@@ -158,7 +163,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
 
   type Status = { active: boolean, seconds: number, capacity?: string, full?: boolean }
   function readiness(tool: Action): Status | undefined {
-    if (isSpell(tool)) return spells!.spellStatus(tool, frame)
+    if (isSpell(tool)) return spells!.spellStatus(tool, frame, army)
     if (typeof tool !== 'number') return
     const spec = armyUnitFor(army.playerRace, tool)
     const limit = spec.summonLimits?.[army.unitRanks[tool]! - 1]
@@ -185,7 +190,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     const full = status?.full
     button.classList.toggle('cooling', cooling || !!full)
     const timer = status?.seconds ? status.seconds + 's' : ''
-    button.querySelector('small')!.textContent = button.dataset.slot
+    button.querySelector('small')!.textContent = button.dataset.spell ? timer : button.dataset.slot
       ? [timer, status?.capacity].filter(Boolean).join('\n') : text
     const { name, effect } = describe(tool)
     const label = full ? text + ' · Limit reached' : cooling ? `${text} to ready` : text
@@ -199,6 +204,10 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     slots.forEach((tool, i) => {
       if (tool !== undefined) updateButton(buttons[i], tool, ` (${shortcuts[i]})`)
     })
+    for (const [spell, button] of legendary) {
+      button.disabled = !frame
+      updateButton(button, spell, '')
+    }
     const tool = activeTool()
     if (picker.open) {
       pickerButtons?.forEach((button, kind) => {
@@ -296,6 +305,20 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     bindings = saveBindings(army, slots)
     portraits = icons
     spells = ui
+    legendary.clear()
+    mapSpells.replaceChildren()
+    for (const id of next.spells) {
+      if (!ui!.isLegendary(id)) continue
+      const button = document.createElement('button')
+      button.className = 'panel'
+      button.dataset.spell = id
+      button.append(icon(id), document.createElement('small'))
+      button.onclick = () => activate(id)
+      legendary.set(id, button)
+      mapSpells.append(button)
+    }
+    if (legendary.size) document.body.append(mapSpells)
+    else mapSpells.remove()
     recruitJob = jobs ?? workerJob
     frame = undefined
     pickerButtons = undefined
@@ -318,6 +341,10 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       } else updateLocks()
     },
     activate(key: string) { activateSlot(shortcuts.indexOf(key)) },
+    activateMap(key: string) {
+      const action = slots[shortcuts.indexOf(key)]
+      if (action !== undefined && isCast(action)) legendary.get(action)?.click()
+    },
     openPicker() { toggle.click() },
   }
 }

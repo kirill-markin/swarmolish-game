@@ -1,3 +1,5 @@
+import { touches, type Scar } from '../generation/scars.ts'
+import { projection } from '../world-core.ts'
 import { mix, type WorldLayout } from '../generation/campaign-base.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import { atlasOverlaps, minAtlasZoom, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
@@ -54,6 +56,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     addScale(step)
   }
   let overviewReady = false
+  let altered = false
+  const invalidated = new WeakSet<Worker>()
   let wanted: Tile[] = []
   let wantedKeys = new Set<string>()
   let key = ''
@@ -162,13 +166,16 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
         + (event.message || 'the painter failed to load. Check your connection and reload the page.')))
     }
     started.onmessage = ({ data }: MessageEvent<TileResult | Sketch | 'cancelled'>) => {
-      if (data === 'cancelled') {
+      if (data === 'cancelled' || !('step' in data) && invalidated.has(started)) {
+        invalidated.delete(started)
+        if (data !== 'cancelled') data.bitmap.close()
         workers.set(started, undefined)
         paintNext()
         return
       }
       if ('step' in data) {
         const { bitmap, step } = data
+        if (step === 16 && altered) return bitmap.close()
         const canvas = document.createElement('canvas')
         canvas.className = step === 16 ? 'atlas-sketch capital' : 'atlas-sketch'
         canvas.width = bitmap.width
@@ -178,6 +185,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
         canvas.style.transform = 'translate(-50%, -50%) scale(' + step + ')'
         canvas.getContext('bitmaprenderer')!.transferFromImageBitmap(bitmap)
         if (step === overviewStep) {
+          layer.querySelector('.atlas-sketch.overview')?.remove()
           canvas.classList.add('overview')
           layer.append(canvas)
           fadeIn(canvas)
@@ -523,9 +531,47 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     return promise
   }
 
+  function hideOpening() {
+    altered = true
+    layer.querySelector('.atlas-sketch.capital')?.remove()
+  }
+
+  function scar(impact: Scar) {
+    hideOpening()
+    function affected({ size, left, top }: Tile) {
+      const step = tileStep(size)
+      if (step >= overviewStep) return false
+      const pad = worldTileApron * step
+      return touches(impact, left - pad, (top - pad) / projection, left + size + pad, (top + size + pad) / projection)
+    }
+    const first = workers.keys().next().value
+    for (const [worker, tile] of workers) {
+      if (tile && affected(tile)) {
+        invalidated.add(worker)
+        worker.postMessage('cancel')
+      }
+      worker.postMessage({ scar: impact, overview: worker === first })
+    }
+    for (const [id, { tile, result }] of waiting) {
+      if (!affected(tile)) continue
+      result.bitmap.close()
+      waiting.delete(id)
+    }
+    for (const [id, { tile, canvas }] of cache) {
+      if (!affected(tile)) continue
+      canvas.remove()
+      cache.delete(id)
+    }
+    syncGlints()
+    key = ''
+    depth = visibleDepth ? terrainDepth(cache, depthSize) : () => undefined
+  }
+
   workers.set(startWorker(), undefined)
   return {
-    connect(connect: Kingdom['connectPainter']) {
+    scar,
+    connect(connect: Kingdom['connectPainter'], hasImpacts: boolean) {
+      if (hasImpacts) hideOpening()
       connectPainter = connect
       for (const worker of workers.keys()) connect(worker)
       paintNext()

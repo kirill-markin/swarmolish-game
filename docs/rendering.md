@@ -19,7 +19,7 @@
 - Give every upright obstacle a sprite in the scenery depth pass, including [trees, the border forest and mountain peaks](../src/rendering/landscape.ts), buildings, walls and gateposts. At inspection zoom, use the visible atlas silhouettes as depth strips for trees and peaks. Keep ground detail and static shadows out of the depth pass.
 - Dim and tint only the pixels of units, projectiles and impacts behind solid scenery. Use the same team colors everywhere. Leave gaps, openings, rubble and shadows clear. Draw health bars and attack warnings above the scenery.
 - A shield marks a blocked hit and a small ricochet follows a deflected arrow. Keep the shield at the hit depth and elevation, with a dimmed neutral badge where scenery covers it. Reduced motion keeps the shield still and skips the ricochet.
-- Use [battle effects](../src/rendering/abilities.ts) to mark tactical changes. A shield flash marks arrow cover, orange bursts mark disruptions and a pink flash marks exposure. Pale streaks mark a Windmill gust, glowing sparks on dark ground mark a cinder patch, and an orange burst above a roof warns of a reprisal. Mark wards with shields and charges with double chevrons.
+- Use [battle effects](../src/rendering/abilities.ts) to mark cover, disruptions and exposure. Show beam targets, lava patches and the landing zone of a falling tower even in a crowd.
 - For each new obstacle, check a unit behind it, in front of it and partly exposed in the [visibility scene](../tests/occlusion.ts). Also overlap two obstacles in reverse draw order and pan until their bases leave the screen.
 - Settings toggles damage numbers and decorative effects independently. Keep projectiles, hazards and tactical warnings visible even with effects off.
 - Show [damage numbers](../src/rendering/combat-labels.ts) on every hit, gold for outgoing and coral for incoming attacks. Show whole HP lost after protection and overkill, including 0 for blocked hits and arrows that only ignite a building. Show burn damage separately. Misses show nothing. Start melee contact flashes at the resolved point and elevation. Let numbers overlap as they fan upward from the impact and slow down. Cap digit size at 2× and shift numbers sideways around health and training bars across all districts. Draw newer hits over older hits, behind bars. With reduced motion, fade without rising.
@@ -53,7 +53,7 @@
 
 ## Large units and effects
 
-For [colossi](game-design.md#planned-colossi), bake the poses and shadows at both detail levels and load their pages on demand. Cull by the full visible extent, including wings and attached effects. At icon scale use only a map marker and keep battles paused.
+For [colossi](game-design.md#colossi), bake the poses and shadows at both detail levels and load their pages on demand. Cull by the full visible extent, including wings and attached effects. At icon scale use only a map marker and keep battles paused.
 
 Keep the strike line, folded wings, breath direction and recovery readable with decorative effects off. Use small, local effects for shafts of light, ash and glowing footprints. Bound their count and lifetime independently of the number of troops hit. Drop decoration first on slower devices. Avoid full-screen lighting passes and per-victim particles.
 

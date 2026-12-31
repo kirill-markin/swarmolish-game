@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { settlementUnit } from '../src/content/creatures.ts'
+import { unit } from '../src/content/units.ts'
+import { materialId } from '../src/content/materials.ts'
+import { createHorde } from '../src/simulation/horde.ts'
+
+const town = { seed: 54, width: 1200, height: 800, race: 'humans', playerRace: 'humans',
+  number: 12, buildings: [], guards: [], towers: [], spells: new Set(['fireball', 'giantsFist']) }
+
+function advance(battle, ticks) {
+  for (let i = 0; i < ticks; i++) battle.advance()
+  return battle.snapshot()
+}
+
+function resume(level, battle) {
+  const restored = createHorde(level, 2)
+  restored.restore(structuredClone(battle.save()))
+  return restored
+}
+
+test('fire crosses neighboring wooden roofs in steps, stops at stone and does not cycle after a reload', () => {
+  const buildings = [0, 70, 140, 210, 280].map(x => ({ buildingId: 1723, x, y: 0, maxHp: 512 }))
+  buildings[3].material = materialId.stone
+  const level = { ...town, buildings }
+  const battle = createHorde(level, 1)
+  assert.ok(battle.cast('fireball', { x: -20, y: 0 }))
+  assert.deepEqual(advance(battle, 1).burning.map(Boolean), [true, false, false, false, false])
+  assert.deepEqual(advance(battle, 12).burning.map(Boolean), [true, true, false, false, false])
+  const restored = resume(level, battle)
+  assert.deepEqual(advance(restored, 12).burning.map(Boolean), [true, true, true, false, false])
+  const after = advance(restored, 65)
+  assert.ok(!after.burning.some(Boolean))
+  assert.ok(after.hp[0] < after.hp[1] && after.hp[1] < 512)
+  assert.deepEqual(after.hp.slice(1), [after.hp[1], after.hp[1], 512, 512])
+})
+
+test('powder stores explode once each after a warning and ignite neighboring roofs', () => {
+  const towers = [0, 80].map(x => ({ buildingId: 3511, x, y: 0, maxHp: 400 }))
+  const level = { ...town, towers, buildings: [{ buildingId: 1723, x: 150, y: 0, maxHp: 960 }] }
+  const battle = createHorde(level, 1)
+  assert.ok(battle.cast('giantsFist', { x: 0, y: 0 }))
+  const warning = advance(battle, 1).siteEffects[0]
+  assert.equal(warning.kind, 'explosion')
+  assert.deepEqual(advance(battle, warning.until - battle.snapshot().tick - 1).hp, [960, 0, 400])
+  const restored = resume(level, battle)
+  const frame = advance(restored, 1)
+  assert.deepEqual(frame.hp, [960, 0, 0])
+  assert.equal(frame.siteEffects[0].site, 2)
+  const end = advance(restored, frame.siteEffects[0].until - frame.tick)
+  assert.ok(end.burning[0] > 0 && end.hp[0] < 960)
+  assert.deepEqual(end.siteEffects, [])
+})
+
+test('a toppling Watchtower warns both armies, then crushes troops under the fall', () => {
+  const level = { ...town, towers: [{ buildingId: 2411, x: 0, y: 0, maxHp: 400 }],
+    guards: [{ creature: settlementUnit('humans', unit.infantry), x: 50, y: 10 }] }
+  const battle = createHorde(level, 1)
+  battle.select(unit.infantry)
+  assert.ok(battle.spawn({ x: 48, y: -10 }))
+  assert.ok(battle.cast('giantsFist', { x: 1, y: 0 }))
+  const warning = advance(battle, 1).siteEffects[0]
+  assert.equal(warning.kind, 'fall')
+  assert.ok(warning.point.x > 0)
+  const before = advance(battle, warning.until - battle.snapshot().tick - 1)
+  assert.ok(before.data.length && before.guards[0].hp)
+  const after = advance(resume(level, battle), 1)
+  assert.equal(after.data.length, 0)
+  assert.equal(after.guards[0].hp, 0)
+  assert.deepEqual(after.siteEffects, [])
+})
+
+test('an Evil Eye intensifies on a tracked target, then resets on replacement', () => {
+  const level = { ...town, race: 'demons', towers: [{ buildingId: 3191, x: 0, y: 0, maxHp: 3000 }] }
+  const battle = createHorde(level, 1)
+  battle.select(unit.engineer)
+  assert.ok(battle.spawn({ x: 110, y: 0 }))
+  assert.equal(advance(battle, 1).siteEffects[0].radius, 1)
+  assert.equal(advance(battle, 5).siteEffects[0].radius, 2)
+  const restored = resume(level, battle)
+  assert.equal(advance(restored, 5).siteEffects[0].radius, 3)
+  restored.recallAll()
+  assert.ok(restored.spawn({ x: 100, y: 0 }))
+  assert.equal(advance(restored, 5).siteEffects[0].radius, 1)
+})
+
+test('a Magma Cannon strikes at its base and leaves damaging lava through a reload', () => {
+  const level = { ...town, race: 'demons', towers: [{ buildingId: 4441, x: 0, y: 0, maxHp: 3000 }] }
+  const battle = createHorde(level, 1)
+  battle.select(unit.engineer)
+  const target = { x: 38, y: 0 }
+  assert.ok(battle.spawn(target))
+  const { shells: [shell], tick } = advance(battle, 1)
+  assert.equal(shell.x, target.x)
+  assert.equal(shell.impact - tick, 18)
+  const hit = advance(battle, shell.impact - tick)
+  assert.equal(hit.siteEffects[0].kind, 'lava')
+  const restored = resume(level, battle)
+  assert.ok(advance(restored, 10).damage.some(d => d.tick > hit.tick && d.kind === 'incoming'))
+})
+
+test('a Hell Portal trains Imps through the stronghold slot until destroyed', () => {
+  const level = { ...town, race: 'demons', buildings: [{ buildingId: 8231, x: 0, y: 0, maxHp: 140 }],
+    towers: [{ buildingId: 3491, x: 240, y: 0, maxHp: 960 }],
+    guards: [{ creature: settlementUnit('demons', unit.worker), x: 0, y: 100, reserveFor: 1 }] }
+  const battle = createHorde(level, 1)
+  assert.ok(battle.spawn({ x: 110, y: 0 }))
+  battle.recallAll()
+  const ticks = battle.snapshot().training[0]
+  assert.ok(advance(battle, ticks).guards[0].hp > 0)
+  assert.ok(battle.cast('giantsFist', { x: 0, y: 0 }))
+  assert.equal(advance(battle, ticks).training[0], 0)
+  assert.equal(battle.snapshot().guards.length, 1)
+})

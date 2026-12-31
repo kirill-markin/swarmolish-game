@@ -11,11 +11,22 @@ async function unpack(sheet: Sharp, layout: number[], width: number, height: num
     const row = Math.floor(index / views)
     if (row % frames >= 4) continue
     const [u, v, left, top, right, bottom] = layout.slice(index * 6, index * 6 + 6)
-    const x = index % views * width / views
+    const view = index % views
+    const x = view * width / views
+    const source = (row * views + (3 * views / 2 - view) % views) * 6
+    // A mirrored body shares the exact crop of its opposite view. Older builds stored both.
+    const flip = row < frames && view > views / 4 && view < 3 * views / 4 &&
+      layout[source] === u && layout[source + 1] === v
     const y = row < frames ? row * body : frames * body + (row - frames) * shadow
     for (let j = top; j < bottom; j++) {
       const start = ((v + j - top) * info.width + u) * 4
-      data.copy(rgba, ((y + j) * width + x + left) * 4, start, start + (right - left) * 4)
+      const base = (y + j) * width + x
+      if (flip) {
+        for (let i = left; i < right; i++) {
+          const pixel = start + (i - left) * 4
+          data.copy(rgba, (base + width / views - 1 - i) * 4, pixel, pixel + 4)
+        }
+      } else data.copy(rgba, (base + left) * 4, start, start + (right - left) * 4)
     }
   }
   return sharp(rgba, { raw: { width, height, channels: 4 } })
@@ -73,4 +84,4 @@ const pairs = after.map(unit => {
   return [match, unit]
 })
 const template = await readFile(new URL('run-study.html', import.meta.url), 'utf8')
-process.stdout.write(template.replace('/* pairs */', () => JSON.stringify(pairs).replaceAll('<', '\\u003c')))
+process.stdout.write(template.replace('/* pairs */ []', () => JSON.stringify(pairs).replaceAll('<', '\\u003c')))

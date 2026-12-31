@@ -1,0 +1,222 @@
+import { role } from '../content/combat-roles.ts'
+import type { Body, Power } from '../content/units.ts'
+import { guardStrike } from '../world-core.ts'
+import type { GameSnapshot, Point } from '../world.ts'
+import type { createConditions } from './tactics.ts'
+
+type Bow = Extract<Power, { shape: 'arrow' }>
+type Field = {
+  tick: number
+  wizard: number
+  buildings: readonly Point[]
+  trained: (key: string) => number
+  point: (target: number) => Point | undefined
+  sizeOf: (target: number) => number
+  body: (target: number) => Body | undefined
+  health: (target: number) => number
+  airborne: (target: number) => boolean
+  stoneWall: (target: number) => boolean
+  visible: (from: Point, x: number, y: number) => boolean
+  nearby: (player: boolean, source: Point, range: number) => number[]
+  hit: (target: number, amount: number, from: Point, kind: 'melee' | 'blast' | 'arrow') => void
+  shoot: (owner: number, power: Bow, from: Point, target: number, goal: Point) => void
+  ignite: (target: number, sourceX: number, sourceY: number) => void
+  heal: (target: number, amount: number) => void
+  knockBack: (target: number, from: Point, distance: number) => void
+  index: (target: number) => number
+  cue: (kind: 'rush' | 'cover' | 'disrupt' | 'expose', x: number, y: number) => void
+  blast: (point: Point, radius: number) => void
+  timers: ReturnType<typeof createConditions>['timers']
+}
+
+type Explosion = Point & { damage: number, player: boolean, target: number | undefined }
+
+// Handles survive the dense troop array's slot swaps. A defender keeps its objective index until death.
+export function createSpecialists(field: Field) {
+  const { trained, point, sizeOf, visible, nearby, cue, timers } = field
+  const explosions: Explosion[] = []
+  const detonating = new Map<number, number>()
+
+  function gallop(owner: number, x: number, y: number) {
+    const run = timers.runs.get(owner)
+    if (!run || run.tick + 1 !== field.tick) timers.runs.set(owner, { x, y, tick: field.tick })
+    else run.tick = field.tick
+  }
+
+  function charge(owner: number, target: number, from: Point, facing: number, power: Extract<Power, { shape: 'single' }>) {
+    const run = timers.runs.get(owner)
+    timers.runs.delete(owner)
+    if (!run || field.tick - run.tick > power.impactTick + 1 || !field.body(target)) return power
+    const dx = Math.cos(facing), dy = Math.sin(facing)
+    const x = from.x - run.x, y = from.y - run.y
+    if (dx * x + dy * y < 28 || Math.abs(dx * y - dy * x) > 10) return power
+    cue('rush', from.x, from.y)
+    const damage = Math.round(power.damage * 2 * (1 + (owner < 0 ? trained('humans.fast.chargeDamage') * .15 : 0)))
+    if (owner < 0 && trained('humans.fast.pierce')) {
+      for (const other of nearby(false, from, 54)) {
+        const p = point(other)
+        if (!p || other === target || field.airborne(other) || !visible(from, p.x, p.y)) continue
+        const ox = p.x - from.x, oy = p.y - from.y
+        if (dx * ox + dy * oy > 0 && Math.abs(dx * oy - dy * ox) <= 5 + sizeOf(other)) {
+          field.hit(other, Math.ceil(damage / 2), from, 'melee')
+        }
+      }
+    }
+    const foe = field.body(target)
+    if (foe && !foe.armor && owner < 0 && trained('humans.fast.knockback')) field.knockBack(target, from, 14)
+    return { ...power, damage }
+  }
+
+  function fan(owner: number, target: number, from: Point, facing: number, bow: Bow) {
+    let count = 2 + (owner < 0 ? trained('demons.archer.spines') * 2 : 0)
+    const dx = Math.cos(facing), dy = Math.sin(facing)
+    for (const other of nearby(owner >= 0, from, bow.trigger + sizeOf(owner))) {
+      if (other === target) continue
+      const p = point(other)
+      if (!p) continue
+      const x = p.x - from.x, y = p.y - from.y
+      const distance = Math.hypot(x, y)
+      if (distance - sizeOf(owner) - sizeOf(other) < bow.minRange || dx * x + dy * y < .82 * distance
+        || !field.airborne(other) && !visible(from, p.x, p.y)) continue
+      field.shoot(owner, bow, from, other, p)
+      if (!--count) break
+    }
+  }
+
+  function medicate(owner: number, exclude: number, from: Point, power: Extract<Power, { shape: 'heal' }>, pulse: boolean) {
+    for (const other of nearby(true, from, power.trigger)) {
+      if (other === owner || other === exclude || other === field.wizard) continue
+      const p = point(other)
+      if (!p || field.health(other) >= field.body(other)!.maxHp || !visible(from, p.x, p.y)) continue
+      field.heal(other, power.amount)
+      if (!pulse) break
+    }
+  }
+
+  function devour(owner: number, from: Point, facing: number, power: Extract<Power, { shape: 'forwardCircle' }>) {
+    const center = guardStrike({ ...from, facing }, power)
+    const belly = timers.meals.get(owner) ?? { count: 0, ready: 0 }
+    const capacity = 3 + (owner < 0 ? trained('demons.medic.capacity') : 0)
+    let bites = owner < 0 && trained('demons.medic.swallow') ? 3 : 1
+    for (const target of nearby(owner >= 0, center, power.areaRadius)) {
+      if (target === field.wizard || field.airborne(target) || sizeOf(target) > 6) continue
+      const p = point(target)
+      if (!p || !visible(from, p.x, p.y)) continue
+      field.hit(target, 2 * field.health(target), from, 'melee')
+      if (field.health(target)) continue
+      cue('disrupt', p.x, p.y)
+      belly.count++
+      timers.meals.set(owner, belly)
+      if (belly.count >= capacity) {
+        belly.ready = field.tick + 120 - (owner < 0 ? 15 * trained('demons.medic.digestion') : 0)
+        timers.stopped.set(owner, belly.ready)
+        break
+      }
+      if (!--bites) break
+    }
+  }
+
+  function release(owner: number, kind: number, target: number, from: Point, facing: number, power: Power): Power | undefined {
+    if (kind === role.maw && power.shape === 'forwardCircle') devour(owner, from, facing, power)
+    if (kind === role.spinecaster && power.shape === 'arrow') fan(owner, target, from, facing, power)
+    if (owner < 0 && power.shape === 'heal' && trained('humans.medic.secondAlly')) medicate(owner, target, from, power, false)
+    if (power.shape !== 'single') return power
+    if (kind === role.knight) return charge(owner, target, from, facing, power)
+    if (kind === role.demolition) {
+      detonating.set(owner, target)
+      field.hit(owner, 2 * field.health(owner), from, 'blast')
+      detonating.delete(owner)
+      return
+    }
+    if (owner >= 0 || !field.body(target)) return power
+    if (kind === role.harpy) {
+      const first = (timers.dives.get(owner) ?? 0) >= field.tick
+      timers.dives.delete(owner)
+      if (trained('demons.flier.abduction') && sizeOf(target) <= 6 && !field.body(target)!.armor && !timers.lifted.has(target)) {
+        timers.lifted.set(target, field.tick + 21)
+        timers.stopped.set(target, Math.max(field.tick + 21, timers.stopped.get(target) ?? 0))
+      }
+      if (first && trained('demons.flier.firstHit')) return { ...power, damage: power.damage * 2 }
+    }
+    if (kind === role.crusher && trained('demons.infantry.sweep')) {
+      for (const other of nearby(false, point(target)!, 12)) {
+        const p = point(other)
+        if (other !== target && p && !field.airborne(other) && visible(from, p.x, p.y)) field.hit(other, Math.round(power.damage / 2), from, 'melee')
+      }
+    }
+    return power
+  }
+
+  function death(owner: number, kind: number, x: number, y: number, power: Power) {
+    if (kind === role.demolition && power.shape === 'single') {
+      explosions.push({ x, y, damage: power.damage, player: owner < 0, target: detonating.get(owner) })
+    } else if (owner < 0 && power.shape === 'heal' && trained('humans.medic.deathPulse')) {
+      medicate(owner, owner, { x, y }, power, true)
+    }
+  }
+
+  function scatter(impact: Point, direct: number, damage: number) {
+    const fragments = trained('humans.flier.fragments')
+    const burning = trained('humans.flier.burningShots')
+    if (!fragments && !burning) return
+    for (const [k, site] of field.buildings.entries()) {
+      if ((site.x - impact.x) ** 2 + (site.y - impact.y) ** 2 > (46 + sizeOf(k)) ** 2 || !field.health(k)) continue
+      if (fragments && k !== direct) field.hit(k, Math.ceil(damage * .35), impact, 'blast')
+      if (burning) field.ignite(k, impact.x, impact.y)
+    }
+  }
+
+  // Delay splash until after slot compaction. A blast can kill a second Demolition Demon.
+  function detonate() {
+    for (const burst of explosions) {
+      const { x, y, damage, target, player } = burst
+      const radius = 25 + (player ? 5 * trained('demons.engineer.blastRadius') : 0)
+      field.blast(burst, radius)
+      if (player) {
+        if (target !== undefined && field.health(target)) {
+          const direct = field.stoneWall(target) && trained('demons.engineer.stone') ? damage * 2 : damage
+          field.hit(target, direct, burst, 'blast')
+        }
+        for (const [k, site] of field.buildings.entries()) {
+          if (!field.health(k) || (site.x - x) ** 2 + (site.y - y) ** 2 > (radius + sizeOf(k)) ** 2) continue
+          if (target !== k) field.hit(k, Math.ceil(damage * (target === undefined ? .12 : .5)), burst, 'blast')
+          if (trained('demons.engineer.ignite')) field.ignite(k, x, y)
+        }
+      }
+      for (const other of nearby(!player, burst, radius)) {
+        const p = point(other)
+        if (!p || field.airborne(other) || !visible(burst, p.x, p.y)) continue
+        field.hit(other, Math.round(damage * (target === undefined ? .1 : target === other ? 1 : .35)), burst, 'blast')
+      }
+    }
+    explosions.length = 0
+  }
+
+  function advance() {
+    const tick = field.tick
+    for (const [target, until] of timers.poisoned) {
+      if (tick >= until) timers.poisoned.delete(target)
+      if (tick % 12 === 0 && point(target)) field.hit(target, 2, point(target)!, 'arrow')
+    }
+    for (const [target, until] of timers.lifted) {
+      if (tick < until) continue
+      timers.lifted.delete(target)
+      const goal = point(target)
+      if (goal) field.hit(target, 18, goal, 'melee')
+    }
+    for (const [target, belly] of timers.meals) {
+      if (!belly.ready || tick < belly.ready) continue
+      if (target < 0 && trained('demons.medic.feast') && point(target)) field.heal(target, 30 * belly.count)
+      timers.meals.delete(target)
+    }
+  }
+
+  function snapshot(): Pick<GameSnapshot, 'meals' | 'lifted'> {
+    if (!timers.meals.size && !timers.lifted.size) return {}
+    const meals = Array.from(timers.meals, ([target, belly]) => ({ target: field.index(target), count: belly.count, full: !!belly.ready }))
+    const lifted = Array.from(timers.lifted, ([target, until]) => ({ index: field.index(target), height: 35 * Math.sin(Math.PI * (until - field.tick) / 21) }))
+    return { meals, lifted }
+  }
+
+  return { release, death, scatter, gallop, advance, detonate, snapshot }
+}

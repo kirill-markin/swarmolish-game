@@ -3,8 +3,8 @@ import { deathFrames } from './effects.ts'
 import { materialize } from './summon.ts'
 import { squash } from './vanish.ts'
 
-// The instance style packs the team (-1 through 3) below the transform index.
-export const teamCount = 5
+// The instance style packs the team and equipment palette (-1 through 4) below the transform index.
+export const teamCount = 6
 
 // Width, height, horizontal shear and opacity, relative to the feet.
 type Transform = readonly [number, number, number, number]
@@ -22,9 +22,11 @@ export const unitTransforms: readonly Transform[] = [
   // Project the same pose from the feet onto the ground, including headgear and weapons.
   [.82, -.48 * projection, -.48, .32],
   [.72, .72, 0, 1],
+  ...Array.from({ length: 6 }, (_, i): Transform => [1.06 + i * .06, 1.02 + i * .02, 0, 1]),
 ]
 
-export const sentryTransform = unitTransforms.length - 1
+export const sentryTransform = unitTransforms.length - 7
+export const mealTransform = (meals: number) => sentryTransform + Math.min(meals, 6)
 export const shadowTransform = sentryTransform - 1
 export const summonTransform = (frame: number) => shadowTransform - materialize.length + frame
 export const eraseTransform = (frame: number) => frame + 1

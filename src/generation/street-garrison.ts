@@ -1,12 +1,11 @@
 import { settlementMoat } from '../city-moat.ts'
 import { cityClearance, citySections, crossesCityWall, insideCity, outwork } from '../city-wall.ts'
-import { supportRange } from '../content/building-definitions.ts'
 import { settlementUnit } from '../content/creatures.ts'
 import { unit, unitCatalogs } from '../content/units.ts'
 import { crossesWater, protectedGround } from '../fort.ts'
 import { idleRadius } from '../simulation/idle.ts'
 import { distanceToSegmentSquared, obstruction, type Street } from '../terrain.ts'
-import { recruitDoor, siteFootprint, siteSpec, towerSpec, type GuardHome, type Level, type Point } from '../world.ts'
+import { producerDoor, producerSite, siteFootprint, siteSpec, towerSpec, type GuardHome, type Level, type Point } from '../world.ts'
 import { roadBetween } from './battle-roads.ts'
 import { hasSupportTarget } from './outskirts.ts'
 import { postRadius } from './recruits.ts'
@@ -31,16 +30,15 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   const inPost = (p: Point) => !!post && insideCity(post, p.x, p.y, 0)
   const strongpoints = cityWall?.bastion && fort && gates ? [fort.gate, ...gates] : []
   const sites = [...buildings, ...towers].map((p, i) => ({ p, size: siteFootprint(p, siteSpec(level, i)).radius }))
-  const wards = buildings.filter((_, i) => siteSpec(level, i).tactic === 'ward')
-  const sources = towers.flatMap((tower, i) => {
+  const sources = towers.flatMap(tower => {
     const spec = towerSpec(race, tower)
     return spec.support && spec.support.kind !== 'repair' ? [{ tower, spec }] : []
   })
   const producers = guards.flatMap(home => {
     if (home.reserveFor === undefined) return []
-    const tower = towers[home.reserveFor]
+    const tower = producerSite(level, home.reserveFor)
     const size = postRadius(home.creature)
-    const door = recruitDoor(race, tower, home.creature.body.radius)
+    const door = producerDoor(level, home.reserveFor, home.creature.body.radius)
     return [{ tower, size, path: roadBetween(door, home, 0) }]
   })
   const infantry = settlementUnit(race, unitCatalogs[race].opening.frontline)
@@ -67,23 +65,21 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   }
 
   function supported() {
-    return sources.every(({ tower, spec }) => hasSupportTarget(map, tower, spec, undefined))
-      && wards.every(ward => guards.some(g => g.reserveFor === undefined && distance(ward, g) <= supportRange))
+    return sources.every(({ tower, spec }) => hasSupportTarget(map, tower, spec))
   }
 
   // The original posts determined the occupied lots. Move only the defenders,
   // keeping each support building useful and each reserve at its saved index.
-  const production = producers.map(p => p.tower).filter(t => !inPost(t)).sort((a, b) =>
-    Number(!!towerSpec(race, b).support) - Number(!!towerSpec(race, a).support))
+  const production = producers.map(p => p.tower).filter(t => !inPost(t))
   const posts = [...walls.filter(w => w.post && !(w.zones & outwork)),
     ...towers.filter(t => !inPost(t) && towerSpec(race, t).countsAs === 'watchtower')]
   const spacing = cityWall?.bastion ? Math.max(1, Math.floor(posts.length / Math.ceil(standing / 3))) : 1
   let archer = 0, escort = 0, champion = 0
   for (const [i, home] of guards.entries()) {
     const { creature } = home
-    if (home.reserveFor !== undefined || !('id' in creature)) continue
+    if (home.reserveFor !== undefined) continue
     const ranged = creature.powers.some(p => p.shape === 'arrow')
-    const elite = creature.id === unitCatalogs[race].guards[2]
+    const elite = creature.id === unit.legendary || creature.id === unitCatalogs[race].guards[2]
     const target = elite ? strongpoints[champion++] ?? fort?.gate ?? buildings[0]
       : ranged ? posts[archer++ * spacing] ?? buildings[0]
       : production[escort++] ?? buildings[0]
@@ -105,7 +101,7 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
 
   const assigned: (Point & { size: number })[] = []
   function station(candidates: Point[]) {
-    for (const id of [unit.greatswordElite, unit.archerElite, unit.infantry, unit.infantry]) {
+    for (const id of [unit.fast, unit.archer, unit.infantry, unit.infantry]) {
       const creature = settlementUnit(race, id)
       const size = postRadius(creature)
       const p = candidates.find(p => assigned.every(q => distance(p, q) >= size + q.size + 8) && passable(p, p, size))
@@ -172,15 +168,13 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   const free = (a: Point, b: Point, size: number, home?: GuardHome) => clear(a, b, size, home)
     && assigned.every(p => distanceToSegmentSquared(p, a, b) >= (p.size + size + 8) ** 2)
   const patrols = cityWall?.bastion ? standing : Math.min(2, Math.floor(standing / 2))
-  const legendary = cityWall?.bastion ? Math.ceil(standing / 10) : 0
   for (let i = 0; i < patrols; i++) {
     const target = strongpoints[i] ?? production[i - strongpoints.length] ?? buildings[0]
     const index = level.number < 7 ? guards.findIndex(g => g.reserveFor === undefined
-      && 'id' in g.creature && g.creature.id === unitCatalogs[race].guards[1] && !g.patrol) : guards.length
+      && g.creature.id === unitCatalogs[race].guards[1] && !g.patrol) : guards.length
     if (index < 0) break
     const home = guards[index]
-    const creature = home?.creature ?? (i < legendary ? settlementUnit(race, unit.legendary)
-      : cityWall?.bastion && i % 2 === 0 ? settlementUnit(race, unitCatalogs[race].guards[2]) : infantry)
+    const creature = home?.creature ?? (cityWall?.bastion && i % 2 === 0 ? settlementUnit(race, unit.fast) : infantry)
     const size = postRadius(creature)
     const candidates = routes.filter(({ a, b }) => distance(a, b) >= 32)
       .sort((u, v) => distance(u.a, target) - distance(v.a, target))

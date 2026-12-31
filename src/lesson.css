@@ -9,18 +9,16 @@
 #lesson-check path { visibility: hidden; }
 .checked #lesson-check { border-color: #73ffbb; background: #183e37; }
 .checked #lesson-check path { visibility: visible; }
-#hint:not([data-demo]) #lesson-check, #demo > * { display: none; }
-#demo { position: relative; flex: none; }
-#hint:not([data-demo]) #demo { order: -1; }
-#demo img { display: block; width: 1.1em; }
-#hint:has(#signal:not([hidden])) #demo, #hint.onboarding:not([data-demo]) #demo { display: none; }
-[data-demo] #demo {
+#demo > * { display: none; }
+#demo {
+  position: relative;
+  flex: none;
   display: grid;
   justify-items: center;
   align-items: center;
   gap: .16em;
 }
-[data-demo] #demo img { display: none; }
+#demo img { width: 1.1em; }
 #demo canvas { width: 1.3em; }
 :is([data-demo=draw], [data-demo=erase], [data-demo=capture]) #soldiers {
   display: flex;

@@ -5,10 +5,7 @@ import { grounds } from './content/ground.ts'
 import { protectedBrush } from './simulation/enclosures.ts'
 import { overlapsWater } from './fort.ts'
 import { defenderUnit } from './content/creatures.ts'
-import { deployed, objectives } from './battle-counts.ts'
-import { battleHint } from './guidance.ts'
-import type { armyFor } from './progression.ts'
-import { badgeSize, badgeTile } from './rendering/sheet.ts'
+import { deployed } from './battle-counts.ts'
 import { siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point } from './world.ts'
 
 export { spellDetails, spellStatus } from './input/spells.ts'
@@ -16,19 +13,6 @@ export { createDefenses } from './rendering/defenses.ts'
 export { drawLabels } from './rendering/combat-labels.ts'
 export { projectSites, standingFrame, collapseFrame, drawSiteEffects } from './rendering/site-art.ts'
 export { drawHealth, drawSupport } from './rendering/support.ts'
-export { supportAdviceChanged } from './guidance.ts'
-
-export function showTacticalHint(level: Level, frame: GameSnapshot | undefined, army: ReturnType<typeof armyFor>,
-  scenery: ImageBitmap, signal: HTMLCanvasElement) {
-  const tip = battleHint(level, frame, army, objectives(level, frame))
-  if (tip?.kind) {
-    const { u, v } = badgeTile(tip.kind)
-    const ctx = signal.getContext('2d')!
-    ctx.clearRect(0, 0, badgeSize, badgeSize)
-    ctx.drawImage(scenery, u, v, badgeSize, badgeSize, 0, 0, badgeSize, badgeSize)
-  }
-  return tip
-}
 
 function trainingBucket(frame: GameSnapshot | undefined, reserve: number): number | undefined {
   const ticks = frame?.training[reserve]

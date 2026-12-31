@@ -1,13 +1,10 @@
 import { drawGoal, eraseGoal } from './lesson.ts'
 import { isMac } from './input/wheel.ts'
 import type { Lesson } from './onboarding.ts'
-import type { Badge } from './rendering/sheet.ts'
-import type { GameSnapshot } from './world.ts'
 
 export type Hint = {
   action: string
   detail: string
-  kind?: Badge
   demo?: Lesson | 'closer'
   progress?: { value: number, goal: number }
 }
@@ -40,10 +37,4 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
       if (!playing) return { demo: 'closer', action: 'Zoom in to switch units', detail: touch ? 'Spread fingers or tap +' : isMac ? 'Spread fingers or press +' : 'Scroll up or press +' }
       return { demo: 'switch', action: 'Switch between units', detail: 'Choose a different unit on the bar or in Army & Skills' }
   }
-}
-
-export const eraserHint: Hint = { action: 'Drag to recall troops', detail: 'Select a troop to summon again' }
-
-export function drawHint(frame: GameSnapshot | undefined): Hint {
-  return { action: frame?.casualties ? 'Draw reinforcements' : 'Draw your army', detail: 'Destroy every building' }
 }

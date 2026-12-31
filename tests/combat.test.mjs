@@ -789,6 +789,29 @@ test('peace reopens and repairs surviving gates but never replaces a destroyed s
   assert.ok(battle.spawn({ x: 130, y: 30 }))
 })
 
+test('only neighboring walls within reach of checked paths invalidate routes', () => {
+  const field = { ...walledTown(), fort: undefined, cityWall: undefined }
+  const level = resolveBattleInput(field, unitCatalogs.demons, [unit.worker])
+  let resets = 0
+  const local = defenses.createBarriers(level, () => resets++, assert.fail)
+  const town = createHorde(walledTown(), 1).barriers
+  const wall = town.sections.find((_, i) => town.solid(i))
+  const at = x => ({ x: x - wall.x, y: -wall.y, barriers: town })
+  const clear = x => local.clearPath(0, 0, { x, y: 0 }, 4.5)
+  assert.ok(clear(60))
+  local.connect([{ x: 0, y: 0, barriers: createHorde(field, 2).barriers }, at(1000)])
+  assert.equal(resets, 0)
+  local.connect([at(30)])
+  assert.equal(resets, 1)
+  assert.ok(!clear(60))
+  local.connect([at(1000)])
+  assert.equal(resets, 2)
+  assert.ok(clear(60))
+  assert.ok(!clear(1020))
+  local.connect([])
+  assert.equal(resets, 3)
+})
+
 test('a neighboring army can leave an occupied gate before it shuts and use it again after a breach', () => {
   const town = { ...walledTown(), fort: undefined }
   const neighbor = { ...town, cityWall: undefined, width: 1200 }

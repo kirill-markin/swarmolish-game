@@ -478,11 +478,12 @@ button[data-guide]:not([data-slot], #home), #buy-upgrades:enabled {
 #wizard svg {
   position: absolute;
   left: 50%;
-  top: -36px;
-  margin-left: -28px;
-  width: 56px;
-  height: 64px;
+  top: -34px;
+  margin-left: -21px;
+  width: 42px;
+  height: 48px;
   pointer-events: none;
   opacity: var(--spark);
-  background: radial-gradient(ellipse at 50% 43%, #ffe36f99, transparent 70%);
+  background: radial-gradient(circle 11px at 50% 16px, #ffe36f99, transparent);
 }
+.drawing #wizard:enabled svg { top: -46px; }

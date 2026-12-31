@@ -119,9 +119,11 @@ dialog.panel {
   line-height: 1;
 }
 dialog.panel h2 { overflow-wrap: anywhere; }
-#phone-notice { text-align: center; text-wrap: balance; }
-#phone-notice p { margin: 12px 0; line-height: 1.1; }
-#phone-notice button { width: 100%; }
+.notice { text-align: center; text-wrap: balance; }
+.notice p { margin: 12px 0; line-height: 1.1; }
+.notice button { width: 100%; }
+#defeat-title { color: #ff9580; }
+body:has(#defeat[open]) :is(.game-actions, .kingdom, #hint, #brushes) { visibility: hidden; }
 #menu {
   --room: min(560px, 100dvh - 28px);
   inset-block: calc((100dvh - var(--room)) / 2) auto;
@@ -210,14 +212,14 @@ body:has(dialog[open]) > #save-status { display: none; }
 }
 .save-status:empty, #save-status:has([data-save-status]:empty) { position: absolute; margin: 0; clip-path: inset(50%); }
 #reload-campaign { flex-shrink: 0; padding: 0 10px; }
-#buy-upgrades:enabled, #phone-notice button {
+#buy-upgrades:enabled, .notice button {
   color: #44242e;
   background: #ffcd55;
   border-color: #ffe797;
   box-shadow: inset 0 3px #fff3ae, inset 0 -5px #da842a, 0 0 0 3px #201d2b, 0 4px 0 3px #15172577;
   text-shadow: 0 2px #fff3ae;
 }
-#buy-upgrades:enabled:hover, #phone-notice button:hover { background: #ffe47d; }
+#buy-upgrades:enabled:hover, .notice button:hover { background: #ffe47d; }
 #cursor {
   display: none;
   border: 2px dashed #fff6cf;

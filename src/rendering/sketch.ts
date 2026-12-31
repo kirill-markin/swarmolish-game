@@ -1,6 +1,7 @@
 import { biomeFor, type Biome } from '../content/biomes.ts'
 import { grounds } from '../content/ground.ts'
-import { moatGeometry, worldPoint } from '../fort.ts'
+import { settlementMoat } from '../city-moat.ts'
+import { worldPoint } from '../fort.ts'
 import { woodland } from '../generation/woodland.ts'
 import { cellAt, tile, trailWidth, walkable, type Ground } from '../terrain.ts'
 import { projection, type Level } from '../world.ts'
@@ -55,7 +56,23 @@ export function sketch(level: Level): OffscreenCanvas {
       ctx.fillRect(cx + Math.round(x) - 5, cy + Math.round(y * projection) - 3, 10, 7)
     }
   }
-  for (let moat = fort && moatGeometry(fort, level.buildings[fort.keep]); moat; moat = moat.inner) {
+  for (let moat = fort && settlementMoat(fort, level.buildings[fort.keep], level.cityWall); moat; moat = moat.inner) {
+    if (moat.belt) {
+      ctx.beginPath()
+      for (const polygon of [moat.belt.outer, moat.belt.inner]) {
+        ctx.moveTo(cx + polygon[0].x, cy + polygon[0].y * projection)
+        for (const p of polygon) ctx.lineTo(cx + p.x, cy + p.y * projection)
+        ctx.closePath()
+      }
+      ctx.fillStyle = hex(colors.liquid)
+      ctx.fill('evenodd')
+      ctx.fillStyle = '#bc7039'
+      for (const bridge of moat.belt.bridges) {
+        ctx.beginPath()
+        for (const p of bridge) ctx.lineTo(cx + p.x, cy + p.y * projection)
+        ctx.fill()
+      }
+    }
     const banks = [...moat.water.map(bank => ({ ...bank, color: hex(colors.liquid) })), { ...moat.deck, color: '#bc7039' }]
     for (const { left, right, top, bottom, color } of banks) {
       ctx.fillStyle = color

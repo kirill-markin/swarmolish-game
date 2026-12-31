@@ -21,9 +21,11 @@ export const unitTransforms: readonly Transform[] = [
   ...materialize.map(([width, height, , alpha]): Transform => [width, height, 0, alpha]),
   // Project the same pose from the feet onto the ground, including headgear and weapons.
   [.82, -.48 * projection, -.48, .32],
+  [.72, .72, 0, 1],
 ]
 
-export const shadowTransform = unitTransforms.length - 1
+export const sentryTransform = unitTransforms.length - 1
+export const shadowTransform = sentryTransform - 1
 export const summonTransform = (frame: number) => shadowTransform - materialize.length + frame
 export const eraseTransform = (frame: number) => frame + 1
 export const deathTransform = (frame: number, facing: number) =>

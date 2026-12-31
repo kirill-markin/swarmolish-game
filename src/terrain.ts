@@ -48,7 +48,7 @@ export function center({ width, height }: Bounds, i: number): Point {
 export function moatObstruction(moats: readonly DistrictMoat[], x: number, y: number, toX: number, toY: number, size: number) {
   for (const { x: dx, y: dy, moat, liquid } of moats) {
     // Reject distant channels before projecting the segment into the fort's axes.
-    const reach = 2 * (moat.geometry.outerBank + size)
+    const reach = (moat.belt?.reach ?? 2 * moat.geometry.outerBank) + 2 * size
     const cx = dx + moat.center.x, cy = dy + moat.center.y
     if (Math.min(x, toX) > cx + reach || Math.max(x, toX) < cx - reach
       || Math.min(y, toY) > cy + reach || Math.max(y, toY) < cy - reach) continue

@@ -1,5 +1,6 @@
+import { settlementMoat } from '../city-moat.ts'
 import { citySections, cityZones, outside, north, sectionGeometry, wardClearance, insideCity } from '../city-wall.ts'
-import { crossesWall, crossesWater, fortGeometry, fortPoint, fortRadius, initialFortOverlap, moatGeometry, overlaps, protectedGround, wallTargetPoint, type Wall } from '../fort.ts'
+import { crossesWall, crossesWater, fortGeometry, fortPoint, fortRadius, initialFortOverlap, overlaps, protectedGround, wallTargetPoint, type Wall } from '../fort.ts'
 import type { GameSnapshot, GuardSnapshot, Level, Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -43,7 +44,7 @@ export function protectedBrush(level: Level, frame: GameSnapshot | undefined, x:
 export function createBarriers(level: BattleInput, invalidate: (breach?: Point) => void, bodies: () => Bodies) {
   const { cityWall, fort } = level
   const keep = fort && level.buildings[fort.keep]
-  const moat = fort && moatGeometry(fort, keep!)
+  const moat = fort && settlementMoat(fort, keep!, cityWall)
   const sections: Section[] = []
   if (fort) {
     const geometry = fortGeometry(fort)

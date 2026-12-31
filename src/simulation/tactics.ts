@@ -5,7 +5,7 @@ export { role }
 
 export const allyNotice = 150
 
-export function combatRole(spec: BattleUnit): number {
+export function combatRole(spec: Pick<BattleUnit, 'combatRole'>): number {
   return spec.combatRole ?? 0
 }
 

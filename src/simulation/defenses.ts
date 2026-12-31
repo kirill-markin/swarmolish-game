@@ -63,9 +63,11 @@ export function createAlarm(level: BattleInput, buildings: readonly Site[], hp: 
   }
 
   function arrive(tick: number, x: number, y: number, radius: number) {
-    if (lastHostility === tick) return
-    if (threatened((p, range, edge) => (x - p.x) ** 2 + (y - p.y) ** 2 <= (edge ? range + radius : range) ** 2)
-      || barriers.threatened(x, y, reach, wallRanges)) alert(tick)
+    if (lastHostility === tick) return false
+    const danger = threatened((p, range, edge) => (x - p.x) ** 2 + (y - p.y) ** 2 <= (edge ? range + radius : range) ** 2)
+      || barriers.threatened(x, y, reach, wallRanges)
+    if (danger) alert(tick)
+    return danger
   }
 
   function nearWalls(units: Float32Array, count: number) {

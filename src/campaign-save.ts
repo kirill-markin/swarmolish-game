@@ -291,6 +291,7 @@ export async function openCampaign(seed: number) {
       }
     }
     await write(current => {
+      if (current.wizardHp === 0) throw new InvalidCampaignSave('Start a new campaign after losing your wizard.')
       if (progress.seed !== current.seed || (progress.layout !== current.layout && progress.layout !== worldLayout(current.layout))) {
         throw new InvalidCampaignSave('Cannot transfer progress to another campaign seed or map layout.')
       }

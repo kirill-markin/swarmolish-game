@@ -1,3 +1,4 @@
+import { squareKind } from '../generation/settlement-squares.ts'
 import { mix } from '../generation/campaign-base.ts'
 import type { RoadPiece, WorldSurface } from '../generation/world-network.ts'
 import { roadSamples, segmentDepth, segmentIndex, type Segment } from '../generation/world-grid.ts'
@@ -170,10 +171,46 @@ function pebble(x: number, y: number) {
   return bed[((y * 4) & 511) * 1024 + ((x * 4) & 1023)] / 32
 }
 
+const courts = {
+  civic: [0x655a54, 0x857469, 0xa69b8c, 0xc3b9a2, 0xe7d9b8],
+  parade: [0x534a49, 0x716261, 0x8e8079, 0xaa9b8b, 0xddc395],
+  market: [0x704739, 0x8b5a44, 0xb47c55, 0xcf9b6b, 0xf0cd91],
+}
+
+// Lay stone in the axes of the plaza, leaving the gate approaches open.
+function squarePaving(piece: PaintedRoad, x: number, y: number, step: number, soil: number) {
+  const role = squareKind(piece)
+  if (!role) return
+  const { a, b, radius } = piece
+  const dx = b.x - a.x, dy = b.y - a.y
+  const length = Math.hypot(dx, dy)
+  const u = ((x - a.x) * dx + (y - a.y) * dy) / length - length / 2
+  const v = ((y - a.y) * dx - (x - a.x) * dy) / length
+  const across = radius - Math.abs(v)
+  const along = length / 2 + radius * .55 - Math.abs(u)
+  const edge = Math.min(across, along, (across + along - radius * .26) * Math.SQRT1_2)
+  if (edge < 0) return
+  const palette = courts[role]
+  const diamond = Math.abs(u) + Math.abs(v)
+  const band = role === 'parade' ? Math.min(edge, Math.abs(Math.abs(v) - radius * .48) + 2.5) : edge
+  const inset = role === 'civic' ? Math.abs(diamond - radius * .57) : Infinity
+  if (band < 1.5 || inset < 1.4) return palette[0]
+  if (band < 4 || inset < 3) return palette[4]
+  if (edge < 6) return palette[1]
+  const pitch = role === 'market' ? 10 : 14
+  const row = Math.floor(v / pitch)
+  const column = u / pitch + (row & 1) / 2
+  const joint = Math.min(column - Math.floor(column), v / pitch - row)
+  const light = (mix(row ^ Math.imul(Math.floor(column), 7411)) & 255) / 256
+  const relief = step > 2 ? 0 : joint < .09 ? -1.4 : joint < .17 ? .85 : 0
+  return tone(palette, 2.45 + light + soil * .4 + relief)
+}
+
 // Wear changes the painted edges. Keep the movement and bridge clearances independent.
 export function roadColor(x: number, y: number, py: number, step: number, roads: readonly PaintedRoad[],
   footpath: number, soil: number, broad: number, noise: Grain) {
   let nearest: PaintedRoad | undefined
+  let entrance: PaintedRoad | undefined
   let junction = 0
   let depth = footpath - 1.5
   let distance = 6 - footpath
@@ -188,6 +225,7 @@ export function roadColor(x: number, y: number, py: number, step: number, roads:
     const d = Math.sqrt(distanceToSegmentSquared(p, a, b))
     const width = piece.street && piece.surface === 'trail' ? .8 : surfaces[piece.surface].width
     const inside = piece.radius * width - d
+    if (piece.street && piece.surface === 'paving' && !squareKind(piece) && inside >= 0) entrance = piece
     if (nearest?.street && piece.street && inside > -2 && depth > -2) {
       const dx = b.x - a.x, dy = b.y - a.y
       const u = nearest.b.x - nearest.a.x, v = nearest.b.y - nearest.a.y
@@ -200,10 +238,20 @@ export function roadColor(x: number, y: number, py: number, step: number, roads:
     nearest = piece
     distance = d
   }
+  // Keep the gateway road continuous where it enters a wider market or plaza.
+  if (entrance && nearest?.street && squareKind(nearest)) {
+    nearest = entrance
+    distance = Math.sqrt(distanceToSegmentSquared(p, entrance.a, entrance.b))
+    depth = entrance.radius - distance
+  }
   const surface = nearest?.surface ?? 'trail'
   const { colors, wear, variation } = surfaces[surface]
   if (step >= 8) return depth > -step * .84 ? colors[3] : undefined
   if (depth < -reach) return
+  if (nearest?.street && nearest.radius >= 21) {
+    const paving = squarePaving(nearest, x, y, step, soil)
+    if (paving !== undefined) return paving
+  }
   // Broad changes in width are shared by both sides. Smaller patches erode each edge independently.
   const radius = (depth + distance) * (1 + variation * Math.max(-1, Math.min(1, broad * 1.5)))
   const patch = noise(x / 39 + 29, py / 28)

@@ -1,6 +1,6 @@
 {
-  "inputs": "fe1e7e2319d62056bda9265a3265a13b411141f6173ef41f9167ab4a83da3ec6",
-  "manifest": "167128fd6d07e72bfae406f5896c3c1ccf06e8a25cd7b750f881eb43ab07614b",
+  "inputs": "4ae62ff9baf14b3b4f20efda12d6d64f6fd9bad56423992891f26a5a3f4d13b3",
+  "manifest": "41de9c20adf6591456a92ca456ca310073b2ca7a7c9657fe48c266a1ab443365",
   "sources": {
     "art/architecture/demons-civilian.png": "da08aeb321dfe210bd5b9b8ac1f8b48fc25b755564f9f7fa1b283b16b23c1bf2",
     "art/architecture/demons-props.png": "bd23f130a87b6ad5b16a7a5f72f1d9e74ca838666e0f544c1037bc58af7ea393",
@@ -72,6 +72,6 @@
     "art/units/humans-legendary.png": "a576d49f0dd1da2dc5836826f8da52bd3390cb817b3a453fbdda2ae8bf3ca5a2",
     "art/units/humans-veteranGuard.png": "6b3c411578468426162776e7fdbaad893a4d2191775ee7a0301cf2748ed98b37",
     "art/units/rest.png": "159a7ceeefb393e706ea70ec1c06fddd81e4b96a30f24c7c278f9845d84e5049",
-    "art/wizard.png": "d974bde1fa4a631138f538dae521a7f13a98e966925822785830d6c79e29568f"
+    "art/wizard.png": "034907cb7ff102e7021b12d1c91ab51f2c619a036e7cc90ac8250872a0311524"
   }
 }

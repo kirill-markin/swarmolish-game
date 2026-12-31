@@ -1,5 +1,6 @@
 import { shortcuts, type Bindings } from './input/hotbar-layout.ts'
 import { lessons, type Lesson } from './onboarding.ts'
+import { wizardMaxHp } from './wizard.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
 import { unitCatalogs, type UnitCatalog } from './content/units.ts'
@@ -11,10 +12,10 @@ import {
 
 type SavedOnboardings = Partial<Record<Exclude<Lesson, 'draw'>, boolean>>
 type Settlement = Pick<Location, 'col' | 'row'>
-export const arenaVersion = 7
+export const arenaVersion = 8
 export const legacyArenaLimits = { side: 1536, keeps: 32, towers: 64, guards: 128, plots: 64 } as const
 export type BattleArena = Readonly<Settlement & {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | typeof arenaVersion
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | typeof arenaVersion
   campaignSeed: number
   layout: CampaignLayout
   level: readonly unknown[]
@@ -35,6 +36,7 @@ export type CampaignProgress = Readonly<{
   onboardings?: SavedOnboardings
   hotbar?: Bindings
   wizard?: { x: number, y: number }
+  wizardHp?: number
 }>
 
 export type CampaignRecord = CampaignProgress & Readonly<{ runId: string, revision: number }>
@@ -172,6 +174,8 @@ export function createCampaignCodec(
       invalidSave('The saved campaign has invalid progress fields.')
     }
     const location = value.wizard
+    const wizardHp = value.wizardHp
+    if (wizardHp !== undefined && !whole(wizardHp, 0, wizardMaxHp)) invalidSave('The saved wizard health is invalid.')
     const wizard = object(location) && typeof location.x === 'number' && typeof location.y === 'number'
       && Math.abs(location.x) < 150000 && Math.abs(location.y) < 150000 ? { x: location.x, y: location.y } : undefined
     const hotbar = value.hotbar
@@ -212,7 +216,7 @@ export function createCampaignCodec(
     let battleArena: BattleArena | undefined
     if (Object.hasOwn(value, 'battleArena')) {
       const arena = value.battleArena
-      if (!object(arena) || (arena.version !== 1 && arena.version !== 2 && arena.version !== 3 && arena.version !== 4 && arena.version !== 5 && arena.version !== 6 && arena.version !== arenaVersion) || !Array.isArray(arena.level)
+      if (!object(arena) || (arena.version !== 1 && arena.version !== 2 && arena.version !== 3 && arena.version !== 4 && arena.version !== 5 && arena.version !== 6 && arena.version !== 7 && arena.version !== arenaVersion) || !Array.isArray(arena.level)
         || !battle || !race || arena.col !== battle.col || arena.row !== battle.row
         || arena.campaignSeed !== seed || arena.layout !== layout) {
         invalidSave('The saved battlefield does not match the campaign checkpoint.')
@@ -275,6 +279,7 @@ export function createCampaignCodec(
         openingMilestone: unlocked as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
         ...(onboardings && { onboardings }),
         ...(wizard && { wizard }),
+        ...(wizardHp !== undefined && { wizardHp }),
         ...(hotbar && { hotbar: hotbar as Bindings }),
         ...(battleArena && { battleArena }),
       },
@@ -287,6 +292,7 @@ export function createCampaignCodec(
     const encoded: EncodedCampaign = {
       version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, layout, points, playerColor, openingMilestone,
       ...(campaign.wizard && { wizard: campaign.wizard }),
+      ...(campaign.wizardHp !== undefined && { wizardHp: campaign.wizardHp }),
       ...(campaign.hotbar && { hotbar: campaign.hotbar }),
       ...(campaign.onboardings && { onboardings: campaign.onboardings }),
       owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),

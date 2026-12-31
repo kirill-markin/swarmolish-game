@@ -127,7 +127,7 @@ export function battleHint(level: Level, frame: GameSnapshot | undefined, army: 
     const wall = { wall: materialFor(fortMaterial(level.race, fort, 'rampart')) }
     const breacher = troops.find(spec => spec.movement.kind !== 'flight'
       && spec.powers.some(power => power.shape === 'single' && resolveDamage(power, wall, modifiers) > 0))
-    if (fort.moat && fort.moat !== 'full' && breacher) return {
+    if ((fort.moat === 'left' || fort.moat === 'right') && breacher) return {
       action: 'Cross the bridge', detail: `${breacher.name} can also breach the ${fort.moat} flank`,
     }
     if (!fort.moat && breacher) return {

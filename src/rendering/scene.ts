@@ -37,14 +37,17 @@ import { groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import { loadSheet, type UnitSheet } from './sheets.ts'
-import { wizardFrame } from './wizard-frame.ts'
+import { wizardMaxHp } from '../wizard.ts'
+import { wizardFrame, wizardSourceView } from './wizard-frame.ts'
 import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
-import { deathTransform, eraseTransform, fallingElevation, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
+import { deathTransform, eraseTransform, fallingElevation, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
-// Star centers in the extended-wand pose, clockwise from east in frame pixels.
+const wizardPoseHeight = 79
+// The burst stays at the release point as the arm retracts. North through east to south.
 const wandTips = [
-  [105, 45.5], [108, 50], [89.75, 54.25], [20, 50], [23, 45.5], [29, 32.75], [38, 28.75], [99, 32.75],
+  [38, 28.75], [100.25, 37.5], [99, 32.75], [109, 34.25], [105, 45.5],
+  [108, 48.25], [108, 50], [96.5, 63], [89.75, 54.25],
 ] as const
 
 type Defender = Point & { creature: SettlementUnit }
@@ -118,9 +121,13 @@ void main(){
         if (!structure) {
           // Shadow strips follow the bodies and have a different row height.
           int row = int(round(at.y / size.y));
-          int frames = page == ${wizardPage}. ? ${wizardFrame.rows} : ${unitFrames};
+          bool wizard = page == ${wizardPage}.;
+          int frames = wizard ? ${wizardFrame.rows} : ${unitFrames};
+          int views = wizard ? ${wizardFrame.columns} : ${unitViews};
+          int view = int(round(at.x / size.x));
           if (row >= frames) row = 2 * frames - int(round((r.w - at.y) / size.y));
-          index = row * ${unitViews} + int(round(at.x / size.x));
+          else if (wizard && view > views / 4 && view < 3 * views / 4) local.x = size.x - local.x;
+          index = row * views + view;
         }
         index *= 2;
         region = texelFetch(detailFrames, ivec2(index, int(weights[i].y)), 0);
@@ -697,9 +704,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       close?.visible(race, art, time, x, y - elevation, tile)
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
-      const left = snap(x - tile.left * width - tile.feet * shear)
+      // The attack lunge of a field archer would carry a sentry off the walkway.
+      const anchor = pose === sentryTransform ? unitFrame(art, d, 0) : tile
+      const left = snap(x - anchor.left * width - anchor.feet * shear)
       const lift = summoning ? materialize[pose - summonTransform(0)][2] : 0
-      const top = snap(y - tile.feet * height - elevation - lift)
+      const top = snap(y - anchor.feet * height - elevation - lift)
       const starter = unitTextures[page].starter && openingFrames[page]
       const u = starter ? tile.u - starter.body.u : tile.u
       const v = starter ? tile.v - starter.body.v : tile.v
@@ -827,7 +836,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, -i - 1)
     }
     defenses?.drawSentries(view, now, (x, y, height, d, frame) =>
-      drawBody('archer', d, frame, snap(x), y, height, battlefield.race, faction.enemy, 0, undefined))
+      drawBody('archer', d, frame, x, y, height, battlefield.race, untinted, sentryTransform, undefined))
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
       const feet = view.cy + position(i, 1) * projection
@@ -971,6 +980,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         const { width, height, feet, left, rows, shadowOffset, shadowRows } = wizardFrame
         const row = cy + y * projection
         const px = snap(cx + x) - left, py = snap(row) - feet
+        // The opening sheet can appear before the battle labels load.
+        if (now.wizardHp && drawing()) {
+          shared.bars.push({ kind: 'unit', x: cx + x, bottom: row - wizardPoseHeight - 3, poseHeight: wizardPoseHeight,
+            fraction: now.wizardHp / wizardMaxHp, team: faction.player })
+        }
         shadowStart -= 8
         if (!animated && starter) {
           const base = (playerPage + 1) * unitPageWidth
@@ -982,11 +996,12 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
           write(instances, shadowStart, px, py + shadowOffset, u, rows * height + frame * shadowRows, width, shadowRows, row, faction.player)
           actor(px, py, u, frame * height, width, height, row, faction.player)
         }
-        if (animated && animateSummons && frame === 4) {
+        if (animated && animateSummons && (frame === 4 || frame === 11)) {
           // The last eraser frames contain only the starburst, centered at (16, 8).
-          const [tx, ty] = wandTips[facing]
+          const source = wizardSourceView(facing)
+          const [tx, ty] = wandTips[(source + directions / 4) % directions]
           const burst = squash.length + Math.floor(castPhase * (vanishFrames - squash.length))
-          actor(snap(px + tx) - 16, snap(py + ty) - 8, atlasWidth - (directions - facing * 2) * tile,
+          actor(snap(px + (source === facing ? tx : width - tx)) - 16, snap(py + ty) - 8, atlasWidth - (directions - facing) * tile,
             vanishRow(burst), tile, tile, row, untinted)
         }
       }

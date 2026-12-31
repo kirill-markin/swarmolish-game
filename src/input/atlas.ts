@@ -323,7 +323,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   surface.addEventListener('pointerdown', e => {
     if (paused() || (e.button !== 0 && e.button !== 1)) return
-    if (e.target === document.getElementById('wizard')) {
+    if ((e.target as Element).closest('#wizard, #destination')) {
       clearMotion()
       return
     }

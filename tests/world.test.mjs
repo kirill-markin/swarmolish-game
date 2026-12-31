@@ -46,6 +46,7 @@ import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTar
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { createWizardJourney } from '../src/input/wizard-journey.ts'
 import { trackpadScroll } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { defeatScene } from '../src/rendering/defeat.ts'
@@ -1159,6 +1160,47 @@ test('the wizard walks around the opening trees and stops outside a distant cita
   const { cityWall } = worldDistrict(world, citadel)
   assert.equal(cityClearance(cityWall, landing.x - citadel.x, landing.y - citadel.y) < -tile, true)
   assert.deepEqual(walk({ x: world.relief.grid.left, y: world.relief.grid.top }), [])
+})
+
+test('queued wizard stops follow reachable landings in order and survive invalid drops', async () => {
+  const walk = async (from, to) => finishRoute(wizardRoute(world, undefined, from, to))
+  const notices = []
+  let point = wizardStart
+  const trip = createWizardJourney(() => point, walk, () => {}, message => notices.push(message))
+  const citadel = plan.sites.find(s => s.id === 175876)
+  const clearing = { x: 180, y: 0 }
+  const first = await walk(point, citadel)
+  const second = await walk(first.at(-1), clearing)
+  await Promise.all([trip.replace(citadel), trip.append(clearing)])
+  assert.deepEqual(trip.path.toReversed(), [...first, ...second])
+  const outside = { x: world.relief.grid.left, y: world.relief.grid.top }
+  await trip.append(outside)
+  await trip.replace(outside)
+  assert.equal(notices.length, 2)
+  const arrivals = []
+  while (trip.walking) {
+    point = trip.path.at(-1)
+    if (trip.reachVertex()) arrivals.push(point)
+  }
+  assert.deepEqual(arrivals, [first.at(-1), clearing])
+  assert.equal(trip.goal, undefined)
+})
+
+test('wizard orders count pending stops, discard superseded searches and clear on defeat', async () => {
+  const notices = []
+  const walk = async (from, to) => finishRoute(wizardRoute(world, undefined, from, to))
+  const trip = createWizardJourney(() => wizardStart, walk, () => {}, message => notices.push(message))
+  const clearing = { x: 180, y: 0 }
+  await Promise.all(Array.from({ length: 33 }, (_, i) => trip.append(i % 2 ? wizardStart : clearing)))
+  assert.equal(trip.stops.length, 32)
+  assert.equal(notices.length, 1)
+  await Promise.all([trip.replace(wizardStart), trip.append(wizardStart), trip.replace(clearing)])
+  assert.deepEqual(trip.stops, [clearing])
+  const pending = trip.append(wizardStart)
+  trip.clear()
+  await pending
+  assert.equal(trip.walking, false)
+  assert.equal(trip.goal, undefined)
 })
 
 test('both wizard starts share one screened glade without moving the surrounding forest', () => {

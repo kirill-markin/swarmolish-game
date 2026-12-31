@@ -307,7 +307,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     } : { anchor: a, span: 1 }
   }
   const game = document.querySelector<HTMLElement>('#game')!
-  let drawing: number | undefined
+  const wizard = surface.querySelector<HTMLElement>('#wizard')!
   function startGesture() {
     return { ...gesture(), view, pan: controls.pan, reported: false }
   }
@@ -324,22 +324,21 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   surface.addEventListener('pointerdown', e => {
     if (paused() || (e.button !== 0 && e.button !== 1)) return
-    if ((e.target as Element).closest('#wizard, #destination')) {
-      clearMotion()
-      return
+    const finger = e.pointerType === 'touch'
+    // A new primary touch cannot belong to an unfinished pair.
+    if (finger && e.isPrimary && touches.size) {
+      stopBrush()
+      clear()
     }
     dragged = touches.size > 0
-    const stroke = !dragged && e.target === game && e.button === 0 && (e.pointerType === 'touch' || !game.matches('.empty'))
+    const moveWizard = !dragged && (e.target as Element).closest('#wizard, #destination')
+    const stroke = !dragged && e.target === game && e.button === 0 && !game.matches('.empty')
     if (stroke && e.pointerType === 'mouse') stopNonKeyboardMotion()
     else clearMotion()
-    if (stroke) {
-      if (e.pointerType === 'touch') {
-        drawing = e.pointerId
-        touches.set(e.pointerId, { point: pointer(e), capture: game })
-      }
+    if (stroke || moveWizard) {
+      if (finger) touches.set(e.pointerId, { point: pointer(e), capture: moveWizard ? wizard : game })
       return
     }
-    drawing = undefined
     stopBrush()
     e.stopPropagation()
     // Capture on the pressed button so a stationary tap still activates it.
@@ -368,13 +367,16 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       }
       return
     }
-    if (drawing === e.pointerId) {
+    if (touch.capture === game || touch.capture === wizard) {
       touch.point = pointer(e)
       return
     }
     e.stopPropagation()
     // Lifting one finger ends the gesture. The other must not drag the map or draw.
-    if (pairStart && touches.size === 1) return
+    if (pairStart && touches.size === 1) {
+      touch.point = pointer(e)
+      return
+    }
     const p = pointer(e)
     if (!dragged && Math.hypot(touch.point.x - p.x, touch.point.y - p.y) < 5) return
     if (!controls.pan && !(controls.zoom && touches.size > 1)) return
@@ -396,8 +398,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     target = view.zoom
     navigate()
   }, true)
-  surface.onpointerup = surface.onpointercancel = e => {
-    if (drawing === e.pointerId) drawing = undefined
+  surface.onpointerup = surface.onpointercancel = surface.onlostpointercapture = e => {
+    // A transfer to the camera also fires lostpointercapture on the old owner.
+    if (e.type === 'lostpointercapture' && touches.get(e.pointerId)?.capture !== e.target) return
+    if (!touches.has(e.pointerId)) return
     if (e.type === 'pointerup') reportGesture()
     touches.delete(e.pointerId)
     if (!touches.size) {
@@ -411,7 +415,6 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
 
   function clear() {
     hint.stop()
-    drawing = undefined
     pairStart = undefined
     clearMotion()
     if (touches.size) dragged = true

@@ -440,6 +440,10 @@ body:has(#game:active) #cursor.tracking::before {
   line-height: 1;
   z-index: 1;
 }
+@media (pointer: coarse) {
+  #brushes kbd { display: none; }
+  #brush-slots :is(canvas, svg) { margin: 0; }
+}
 #brush-slots small:not(:empty) {
   position: absolute;
   right: 0;

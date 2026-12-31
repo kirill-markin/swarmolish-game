@@ -146,6 +146,12 @@ let site = progress.battle && !unavailableArena ? restoreSite(progress.battle) :
 let pending = restoreOnboardings(progress.layout === layout ? progress : { ...progress, owned: [...owned.values()] })
 const start = openingWizard(innerWidth, innerHeight, storage?.arena?.version ?? worldVersion)
 let wizard = pending.wizard && pending.capture && !owned.size ? start : progress.wizard ?? start
+// Pre-wizard checkpoints can lock the camera and the wizard at different settlements.
+if (!progress.wizard && pending.wizard && existingKingdom && progress.battle && !unavailableArena && !inWizardRange(start, site)) {
+  const landing = (await existingKingdom.wizardRoute(start, { x: site.x, y: site.y })).at(-1)
+  if (landing) wizard = landing
+  else notices.add('No route to the saved battle. Your wizard is at the capital.')
+}
 let wizardHp = progress.wizardHp ?? wizardMaxHp
 const wand = createWand()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -764,7 +770,7 @@ function brushCommand(cmd: BrushCommand) {
   }
 }
 
-const { stop, restartHeldStroke, setTool, refresh, moved, hoveredDefense } = bindBrush(canvas,
+const { stop, restartHeldStroke, setTool, refresh, moved, holding, hoveredDefense } = bindBrush(canvas,
   () => battleBlocked() || !current,
   () => screenView, preview, footprint, brushCommand, () => { lineDrawn = true })
 canvas.addEventListener('wheel', event => {
@@ -1453,7 +1459,7 @@ function openWorld() {
   startGround()
   void mapScreen().then(atlas => {
     if (!wizardHp || !campaign.hidden) return
-    if (strokeArea !== undefined) {
+    if (holding()) {
       requestAnimationFrame(openWorld)
       return
     }

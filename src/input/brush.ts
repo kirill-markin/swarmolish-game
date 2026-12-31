@@ -102,6 +102,8 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     begin(origin)
   }
   canvas.onpointerdown = e => {
+    // Before the world camera attaches, both fingers reach the battlefield directly.
+    if (e.pointerType === 'touch' && !e.isPrimary) return stop()
     if (tool === undefined || paused() || active !== null || e.button !== 0 || e.ctrlKey || !inside(e)) return
     const origin = track(e)
     canvas.setPointerCapture(e.pointerId)
@@ -149,5 +151,5 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
       measure(hovered)
     }
   }
-  return { stop, restartHeldStroke, setTool, refresh, moved, hoveredDefense: () => defense }
+  return { stop, restartHeldStroke, setTool, refresh, moved, holding: () => active !== null, hoveredDefense: () => defense }
 }

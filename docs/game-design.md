@@ -7,7 +7,7 @@ Protect the fun of drawing an army. Before adding a unit or mechanic, run `npm r
 1. Name a battle where the player would change the shape, location or timing of a stroke. What would they lose if we cut this unit? If the same plan still works, improve or merge an existing unit first.
 2. Pair every strength of a faction, unit or mechanic with a weakness the opponent can see and exploit. Name a battle where the strength wins and one where the opponent can punish it. Test both in mixed armies too. Show how the unit works with allies, terrain or defenses and when a cheaper troop is still preferable.
 3. Check the [silhouette](visual-style.md#units-and-delivery) beside its closest rivals. Span a wide range of sizes, numbers and tactics, from a continuous stream of tiny bodies to a single towering commitment that changes how the army fights.
-4. Give each faction its own way to fight. Share familiar roles where useful, without matching roster sizes or filling every combination. A building should change target priority, the safe approach or the forces to bring.
+4. Leave deliberate gaps in each faction. A missing class can make the player solve a problem differently or recruit an ally. Check that the faction can still defeat defenders and demolish every building material before unlocking its colossus. Roster sizes can differ. A building should change target priority, the safe approach or the forces to bring.
 
 Try existing mechanics together before adding a rule. Possible experiments include a concealed ambusher drawn behind an enemy formation and a specialist allowed inside an intact wall. Consider either only when a specific encounter benefits, defenders have a readable response and ordinary scouting or breaching still matters. Normal placement rules apply today.
 
@@ -15,7 +15,7 @@ Try existing mechanics together before adding a rule. Possible experiments inclu
 
 Give every faction a cheap swarm from its first brush. Keep the starter unlimited and set [limits](brush.md#summon-limits) on other basic troops high enough to draw long, continuous waves. Keep a reason to draw them alongside the strongest units. Even a faction known for powerful mages should fill the screen. Let later recruits reveal how much each army relies on numbers, specialists or a few giants.
 
-Start a redesign by naming a tactic missing from the battlefield. Explore beyond the current roster and beyond fantasy while keeping one [visual style](visual-style.md#units-and-delivery). A Human catapult, for example, could trade mobility and close defense for long-range demolition.
+Start a redesign by naming a tactic missing from the battlefield. Explore beyond the current roster and beyond fantasy while keeping one [visual style](visual-style.md#units-and-delivery).
 
 ## Faction roadmap
 
@@ -31,6 +31,46 @@ Humans and Demons are [playable](../src/content/races.ts). Add the remaining fac
 | 6 | Magical Creatures | Control when enemies reach a fight. Draw a short-lived time field across one approach to split a wave and fight it in parts. | Spread out, bait the field with a small wave and attack elsewhere while the casters recover. |
 
 The [upgrade map](#endless-progression-between-sessions) has room for the next two factions. Revisit its layout before adding the Undead.
+
+## Planned Human roster
+
+Reduce the [current Human tree](../src/upgrade-trees/humans.ts) from fifteen recruits to eight including the colossus. Only the Celestial Judge flies. Archers defend the sky from the ground. Humans must breach walls or lob shots over them, so leave out the Kite Skirmisher, Archangel and proposed griffin rider.
+
+| Unit | When to draw it | Weakness |
+|---|---|---|
+| Peasant | Flood gaps with an unlimited swarm and surround wooden buildings to tear them down. | Soldiers cut them down quickly. They cannot damage stone. |
+| Shieldbearer | Draw a front rank to intercept arrows aimed at allies behind it. | Slow, low damage and vulnerable from behind. |
+| Archer | Shoot light troops and fliers from behind the shields. Upgrade range and learn Fire Arrows to burn wood. | Armor resists arrows. Enemies inside minimum range force a retreat. |
+| Lantern Medic | Keep wounded troops fighting through a long siege. | Fragile, unarmed and dependent on cover. |
+| Knight | Leave a run-up for a mounted charge through armored troops on a flank. | Crowds and tight gates deny the charge. |
+| Battering Ram | Break a gate or stone wall under arrow fire to let the horde in. | Slow, exposed on the sides and helpless against infantry. |
+| Catapult | Bombard buildings over an intact wall while the army protects the crew. | Long reload, slow shots and a blind spot at close range. |
+| Celestial Judge | Shield a decisive push, strike a line and heal survivors on [sacred ground](#planned-colossi). The Judge can also target fliers. | Landing exposes the Judge to archers. |
+
+Merge Infantry, Bridge Warden and Pavise Captain into the Shieldbearer. Fold Yew Longbow into Archer training and Reed Lancer into Knight. Combine Wedgewright and Bridge Bell in the Ram. Retire the Squire and Tower Arbalist.
+
+Test a narrow gate held by armored troops where Knights cannot charge. A switch to just wood and stone is still under consideration. Until then, the Ram and Catapult must also handle armored structures.
+
+## Planned Demon roster
+
+Reduce the [current Demon tree](../src/upgrade-trees/demons.ts) from fifteen recruits to eight including the colossus. Demons can fly over defenses early and sacrifice troops to open a breach. They lack shield lines, dedicated healers and long-range artillery. A stalled attack gives defenders time to regroup.
+
+| Unit | When to draw it | Weakness |
+|---|---|---|
+| Imp | Flood gaps with an unlimited swarm, surround enemies and tear down wooden buildings. Unlock backstabs through training. | Fragile and weak against armor. |
+| Spinecaster | Fire a fan of spines into packed troops or intercept fliers. | Shorter reach than Human archers and poor armor penetration. |
+| Hellhound | Release the pack after the first wave wounds defenders. | Struggles against fresh armored troops. |
+| Crusher | Crack armor and briefly expose a target to the next wave of Imps. | Slow enough for ranged troops to keep their distance. |
+| Harpy | Fly over walls and dive onto exposed archers, healers and artillery. | Vulnerable to arrows, lands to attack and cannot break stone. |
+| Demolition Demon | Distract defenders, then send a wave to detonate against walls, gates or buildings, including armored ones. | Each dies on impact. Killing it early greatly reduces the blast. Recall never triggers it. |
+| Gorge Maw | Swallow small enemies massed at a choke point. | Large enemies are immune to swallowing. A full Maw is vulnerable while digesting. |
+| Lord of the Inferno | [Break a crowded front](#planned-colossi) with fire and feed on nearby enemy deaths. | Grounded, slow to turn and unable to redirect its breath mid-attack. |
+
+**Gorge Maw** stays a regular recruit below the colossus tier. Replace its slowing bite with devouring. Each small enemy swallowed dies immediately. The belly visibly swells with each meal. At capacity the Maw stops swallowing until digestion ends. Opponents can send cheap troops first, then commit heavy hitters when the belly is full.
+
+Fold Cinderblade into Imp training. Combine Clinker Mauler, Kiln Breaker and Pit Sovereign into the Crusher. Rework Flint Jackal as the Hellhound, Hookwing as the Harpy and Slag Auger as the Demolition Demon. Retire Ashbow, Ember Stitcher, Crucible Spitter, Horn Squire and Hellguard.
+
+Keep the Spinecaster available early for air defense. Test that enough Demolition Demons can reach a defended stone wall to breach it without the colossus.
 
 ## Planned colossi
 
@@ -67,7 +107,7 @@ Each faction has one roster for both armies. The defending settlement fields its
 
 ## Creatures
 
-Players can add infantry and ranged troops with veteran and elite ranks to their worker swarms, then recruit medics, engineers, fast troops and fliers. Ranged troops back away inside their minimum range. Longbows extend their reach against structures. A bow unit just out of range can slip through up to three ranks to an open firing position. Bows give way to infantry pushing through the ranks. Both soldiers pause their attacks while swapping places. Ranged troops move to shoot through gates and gaps. Troops with a forward sweep commit to the marked circle during windup. Draw from behind to escape the blow. Losing every soldier leaves the brush available for reinforcements.
+The [live catalog](../src/content/units.ts) still includes veteran and elite infantry and archers, medics, engineers, fast troops and fliers in both factions. Ranged troops back away inside their minimum range. Longbows extend their reach against structures. A bow unit just out of range can slip through up to three ranks to an open firing position. Bows give way to infantry pushing through the ranks. Both soldiers pause their attacks while swapping places. Ranged troops move to shoot through gates and gaps. Troops with a forward sweep commit to the marked circle during windup. Draw from behind to escape the blow. Losing every soldier leaves the brush available for reinforcements.
 
 The Human Squire sweeps a broad circle in front on foot. The mounted Knight reaches farther ahead and does more damage to enemies that are already attacking. The Archangel flies over the front line to strike a single target. Its light body takes full damage from ordinary bows. The Demon Horn Squire sweeps through packed light troops. The Hellguard reaches farther with a narrower sweep that doubles damage against enemies already attacking. The Pit Sovereign takes a long windup to strike one grounded target and is strongest against armor. Read the [troop roles](../src/content/unit-jobs.ts) for conditions such as the Pavise Captain’s arrow cover and the Kiln Breaker’s exposure mark.
 

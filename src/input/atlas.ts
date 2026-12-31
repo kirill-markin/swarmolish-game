@@ -221,7 +221,9 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   function schedule() {
     if (!frame) frame = requestAnimationFrame(tick)
   }
+  let navigated = false
   function navigate() {
+    navigated = true
     schedule()
     if (!flight && controls.zoom && !controls.zoomLimited && !homeButton.hasAttribute('data-guide')) hint.start()
   }
@@ -488,12 +490,16 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     frozen = true
     clear()
   }
-  function jump(next: AtlasView) {
+  function start(next: AtlasView) {
     clear()
     view = next
     target = view.zoom
     anchor = center
     schedule()
+  }
+  function jump(next: AtlasView) {
+    navigated = true
+    start(next)
   }
   function home() {
     if (paused() || homeButton.disabled) return
@@ -502,6 +508,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   function fly(to: AtlasView) {
     if (!controls.zoom) return
+    navigated = true
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return jump(to)
     clear()
     const distance = Math.hypot(view.x - to.x, view.y - to.y)
@@ -536,5 +543,5 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   })
   window.addEventListener('keyup', e => keys.delete(e.code))
   window.addEventListener('resize', schedule)
-  return { jump, fly, wheel, setControls, freeze }
+  return { start, jump, fly, wheel, setControls, freeze, get navigated() { return navigated } }
 }

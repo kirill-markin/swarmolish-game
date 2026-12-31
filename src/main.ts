@@ -462,7 +462,9 @@ let drawn = false
 let handbookRequest = 0
 let handbookSite: SiteInspection | undefined
 let answerHandbook: ((snapshot: GameSnapshot) => void) | undefined
-let playing = true
+// A restored checkpoint may be off screen or paused at settlement-icon scale.
+let playing = storage?.firstVisit ?? true
+if (!playing) actors.style.visibility = groundCanvas.style.visibility = 'hidden'
 let nearby: Location | undefined = site
 let changing = 0
 let idleSince: number | undefined
@@ -1522,7 +1524,7 @@ function openWorld() {
     const initial = screenView
     sizeField()
     atlas.strays.equip(army.playerRace)
-    atlas.show(site, initial, view, earlyWheels.splice(0))
+    atlas.show(site, initial, view, earlyWheels.splice(0), storage)
     startRaid()
     connectWorld()
     void background().then(queue => queue.restart(), warnInAdvance)

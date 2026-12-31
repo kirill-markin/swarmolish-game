@@ -16,6 +16,8 @@ Keep both wizard starts in one glade behind the treeline, with space to walk out
 
 Zoom and pan continuously across [detail levels](rendering.md#zoom-and-detail-levels). The first [tile level with individual buildings](../src/rendering/atlas-tiles.ts) enables the brush bar, animated troops and live battles together. Once [zoom unlocks](game-design.md#battle-guidance), Home centers the full [dashed kingdom border](../src/rendering/territory.ts), including separate holdings, at the closest settlement-icon zoom that leaves room around it. Before the first capture, use the capital.
 
+On reload, restore the tab’s [camera position and zoom](../src/input/camera-save.ts) within current tutorial and screen limits. If the view is missing, invalid or from another campaign, use the Home destination without completing the Home lesson. The battle checkpoint is independent of the camera.
+
 Outside its lesson, pulse Home briefly only after the player pans or zooms rapidly back and forth for several seconds. Stop when movement slows or stops. Leave a long pause between reminders.
 
 The [world plan](../src/generation/world-network.ts) links a coast and drainage network to biomes, ridge footprints and settlements. Roads route around lake shores, lava and ridge bases. The [atlas painter](../src/rendering/world-ground.ts) and [settlement district](../src/generation/world-settlements.ts) use the same seeded scenery. Mountain silhouettes rise above the movement plane, and their foothills supply the depth order in battle.

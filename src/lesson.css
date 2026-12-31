@@ -112,29 +112,6 @@
     width: 3.5em;
     height: 1em;
   }
-  #fingers::before, #fingers::after {
-    content: '';
-    width: .55em;
-    height: .55em;
-    border-radius: 50%;
-    background: #fff1ce;
-    box-shadow: 0 0 0 2px #d99242;
-  }
-}
-@media (pointer: coarse) and (prefers-reduced-motion: reduce) {
-  :is([data-demo=zoom], [data-demo=closer]) #demo::before,
-  :is([data-demo=zoom], [data-demo=closer]) #demo::after {
-    content: '';
-    position: absolute;
-    top: .2em;
-    width: .75em;
-    height: .6em;
-    background: #ffcd55;
-    clip-path: polygon(0 35%, 50% 35%, 50% 0, 100% 50%, 50% 100%, 50% 65%, 0 65%);
-  }
-  #demo::before { left: 0; }
-  #demo::after { right: 0; }
-  [data-demo=zoom] #demo::after, [data-demo=closer] #demo::before { scale: -1 1; }
 }
 @media (max-width: 500px), (min-width: 701px) and (max-width: 800px) {
   [data-demo] #demo { font-size: 16px; }

@@ -150,6 +150,9 @@ let site = progress.battle && !unavailableArena ? restoreSite(progress.battle) :
 let pending = restoreOnboardings(progress.layout === layout ? progress : { ...progress, owned: [...owned.values()] })
 const start = openingWizard(innerWidth, innerHeight, storage?.arena?.version ?? worldVersion)
 let wizard = live?.simulation.wizard ?? (pending.wizard && pending.capture && !owned.size ? start : progress.wizard ?? start)
+if (!live && !progress.wizard && pending.wizard && existingKingdom && progress.battle && !unavailableArena) {
+  wizard = await existingKingdom.checkpointWizard(start, site, notices.add)
+}
 let wizardHp = live?.simulation.wizardLife?.hp ?? progress.wizardHp ?? wizardMaxHp
 const wand = createWand()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -789,7 +792,7 @@ function brushCommand(cmd: BrushCommand) {
   }
 }
 
-const { stop, restartHeldStroke, setTool, refresh, moved, hoveredDefense } = bindBrush(canvas,
+const { stop, restartHeldStroke, setTool, refresh, moved, holding, hoveredDefense } = bindBrush(canvas,
   () => battleBlocked() || !current,
   () => screenView, preview, footprint, brushCommand, () => { lineDrawn = true })
 canvas.addEventListener('wheel', event => {
@@ -1494,7 +1497,7 @@ function openWorld() {
   startGround()
   void mapScreen().then(atlas => {
     if (!wizardHp || !campaign.hidden) return
-    if (strokeArea !== undefined) {
+    if (holding()) {
       requestAnimationFrame(openWorld)
       return
     }

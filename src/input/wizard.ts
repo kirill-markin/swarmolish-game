@@ -128,6 +128,10 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     handle.classList.add('moving')
     drag = { id: e.pointerId, append: e.shiftKey, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY }
   }
+  // Both fingers can land before the browser delivers the first capture event.
+  surface.addEventListener('pointerdown', e => {
+    if (drag && e.pointerType === 'touch') cancel()
+  }, true)
   handle.onpointerdown = destination.onpointerdown = beginDrag
   handle.onpointermove = e => {
     if (drag?.id !== e.pointerId) return

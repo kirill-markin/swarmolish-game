@@ -71,8 +71,10 @@ window.addEventListener('unhandledrejection', ({ reason }) => report(reason inst
 let pageAway = false
 let resumeRequired = false
 let workerPaused: boolean | undefined
+let aim: ReturnType<typeof import('./input/spell-aim.ts').aimSpell> | undefined
 function pauseOnLeave() {
   resumeRequired = true
+  aim?.pauseChanged()
   syncBattlePause()
 }
 window.addEventListener('pagehide', () => {
@@ -387,7 +389,6 @@ function lessonControls() {
 
 let controls = lessonControls()
 const upgrades = document.querySelector<HTMLButtonElement>('#upgrades')!
-let aim: ReturnType<typeof import('./input/spell-aim.ts').aimSpell> | undefined
 
 const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), tool => {
   aim?.close()
@@ -399,11 +400,11 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   aim?.close()
   syncBattlePause()
   if (worldPaused() || picker.open || pendingCatastrophe) return false
-  if (resumeRequired) {
-    notices.add('Press Play to use magic.')
-    return false
-  }
   if (spell === 'recallAll') {
+    if (resumeRequired) {
+      notices.add('Press Play to use magic.')
+      return false
+    }
     if (!playing) return false
     wand.cast(wizard, performance.now())
     field?.cancel()
@@ -431,9 +432,14 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   }
   stop()
   aim = ui.aimSpell({
-    spell, army, wizard: () => wizard, view: () => atlas.spellView, focus: atlas.focusSpell, dismiss: () => { aim = undefined },
+    spell, army, wizard: () => wizard, view: () => atlas.spellView, focus: atlas.focusSpell,
+    requiresPlay: () => resumeRequired,
+    dismiss() {
+      aim = undefined
+      hotbar.aim(undefined)
+    },
     commit(target, end, radius) {
-      if (worldPaused() || resumeRequired || picker.open || pendingCatastrophe || !current ||
+      if (worldPaused() || picker.open || pendingCatastrophe || !current ||
         !army.spells.has(spell) || ui.spellStatus(spell, current, army).seconds) return false
       if (legendary) {
         if (playing) {
@@ -454,6 +460,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
       return true
     },
   })
+  hotbar.aim(spell)
   return true
 }, () => completeLesson('switch'))
 
@@ -710,9 +717,9 @@ function battleBlocked() {
 
 function togglePause() {
   if (worldPaused() || picker.open || (!playing && campaign.hidden)) return
-  aim?.close()
   resumeRequired = playing && !resumeRequired
-  if (!playing) map!.zoomToBattle()
+  aim?.pauseChanged()
+  if (!playing && !aim?.legendary) map!.zoomToBattle()
   syncBattlePause()
 }
 

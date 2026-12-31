@@ -34,7 +34,9 @@ const fieldPalettes = {
 
 const postShadow = contactRuns(new Int32Array(5).fill(2), 1, () => true)
 
-export function paintMoat({ ctx, box }: ReturnType<typeof pixels>, { cx, cy }: View, moat: Moat, noise: Grain, liquid: typeof liquidPainters.water) {
+export function paintMoat(brush: ReturnType<typeof pixels>, view: View, moat: Moat, noise: Grain, liquid: typeof liquidPainters.water) {
+  if (moat.inner) paintMoat(brush, view, moat.inner, noise, liquid)
+  const { ctx, box } = brush, { cx, cy } = view
   const { center, geometry, deck } = moat
   const { outerBank, diagonal } = geometry
   const halfWidth = Math.ceil(outerBank / (diagonal ? geometry.scaleX : 1)) + 6

@@ -2,12 +2,12 @@ import type { Point } from './world.ts'
 
 export const wizardStart: Point = { x: -234, y: -246 }
 export const compactWizardStart: Point = { x: -102, y: -234 }
-export const wizardGroveVersion = 26
+export const wizardGroveVersion = 27
 export const oldWizardStart: Point = { x: -234, y: -198 }
 
 export function openingWizard(width: number, height: number, version: number): Point {
   const compact = width < 560 || height < 510 || height > width
-  if (version < wizardGroveVersion) return version === 25 && !compact ? oldWizardStart : { x: -102, y: -90 }
+  if (version < wizardGroveVersion) return version >= 25 && !compact ? oldWizardStart : { x: -102, y: -90 }
   return compact ? compactWizardStart : wizardStart
 }
 

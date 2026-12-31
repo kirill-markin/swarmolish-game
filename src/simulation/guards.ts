@@ -1,5 +1,5 @@
 import { advanceRun, keepOverhang, projection, radius, productionDoor } from '../world-core.ts'
-import { citySectionAt } from '../city-wall.ts'
+import { citySectionAt, citySections } from '../city-wall.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { marchAngle } from '../facing.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
@@ -68,7 +68,8 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const sentries = level.guards.map((home, k) =>
     !!gate && Math.hypot(home.x - gate.x, home.y - gate.y) <= settlement[k].behavior.aggro)
   const { cityWall } = level
-  const entrances: Point[] = cityWall?.gates.map(index => citySectionAt(cityWall, index)) ?? []
+  const entrances: Point[] = cityWall?.bastion ? citySections(cityWall).filter(w => w.gate)
+    : cityWall?.gates.map(index => citySectionAt(cityWall, index)) ?? []
   if (level.fort && level.terrain?.streets) entrances.push(level.fort.gate)
   const gatePosts = level.guards.map(home => home.reserveFor === undefined && !home.patrol
     && entrances.some(p => Math.hypot(p.x - home.x, p.y - home.y) < 84))

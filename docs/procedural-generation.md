@@ -39,20 +39,25 @@ After ranking, [reserve local landforms](../src/generation/settlement-land.ts) w
 
 [Settlement growth](../src/generation/settlement-growth.ts) varies by seed and scale. Most farmsteads stay compact. Long streets follow a trade route, valley or river. Other plans group lots around two centers or extend a lane to outlying homes and lookouts. A shorter perimeter can protect just the core. Choose these patterns during generation and share the street plan with the atlas.
 
-A ten-seed sample gave these **observed building counts**, including the central stronghold and suburbs. Terrain and available parcels constrain each roll.
+Metropolises grow on widely spaced road hubs with room for an extended gate district. Promote smaller sites along their approaches into separate Outposts with their own alarm, capture and reward. Keep existing cities, fortresses and citadels. Favor both factions when the seed permits.
+
+Building counts include the central stronghold and suburbs. Terrain and available parcels constrain each roll. See the [placement budgets](../src/generation/level.ts).
 
 | Scale | Map labels | Buildings |
 |---|---|---:|
 | Farm | Farmstead | 1–4 |
 | Village | Village | 5–15 |
-| Town | Town, Castle, Stronghold | 15–35 |
-| City | City, Fortress | 35–66 |
+| Town | Town, Castle, Stronghold, Outpost | 15–35 |
+| City | City, Fortress | 35–80 |
 | Citadel | Citadel | 80–110 |
+| Metropolis | Metropolis | 180–250 |
 
 1. [Survey the terrain](../src/generation/settlement-plan.ts). Walls surround castles, strongholds, fortresses and citadels, plus some villages, towns and cities. Walled citadels and some fortresses also enclose the keep, sometimes with a moat. Align the long wall with gentler slopes and inset the plan if necessary for dry ground. Reserve broad frontages before choosing gate positions. [Perimeter geometry](../src/city-wall.ts) mixes diagonal, horizontal and vertical spans with unequal corners and recessed flanks. Full-size citadels can have a stone ward inside a wooden perimeter, with an armored keep. Some divide the outer neighborhoods with two gated walls.
 2. [Cut regional roads](../src/generation/settlement-roads.ts) at the district edge. Retain both ends of a through road and its paving alignment. Group approaches by side and favor the best road for the main entrance. One to four exterior gates lead to the plaza, secondary streets and lanes. Bend the lane around a broad frontage and route each avenue through the matching ward gate. Use the same survey for atlas roads and battle terrain.
 3. [Lay out parcels](../src/generation/settlement-lots.ts) along streets, leaving gate approaches and attack space clear. Favor interior rows with grouped suburbs outside. Leave room between successive walls for smaller civilian lots. On some maps a winding side lane ends at a mill yard with fields.
 4. [Populate the selected lots](../src/generation/outskirts.ts) using the [defense budget](../src/generation/level.ts). Fit support sites near beneficiaries and producers beside a clear [exit and post](../src/generation/recruits.ts). Connect occupied frontages to the streets. Homes remain the most common buildings. Favor markets near the plaza, inns beside gate roads and granaries near mills. Extra civilian buildings add objectives without adding garrisons or recruits.
+
+In a Metropolis every defensive line closes on itself. The outer wall wraps around a projecting district. Stagger the next two gates across paved squares, then lead the road over one or two bridged moats to the armored keep. Share the same walls and banks across rendering, pathfinding and [breach access](brush.md). Spread archers along each wall, cover gates with watchtowers and bombard fire, and leave the squares open for [formations and patrols](../src/generation/street-garrison.ts).
 
 ## Battle difficulty
 
@@ -92,7 +97,7 @@ Reserve up to four walkable [grain fields or cinder beds](../src/generation/sett
 
 The [campaign](../src/generation/opening-level.ts) and [standalone](../src/generation/level-recipe.ts) generator versions are separate from world layout 3 and the [arena format](../src/battle-checkpoint.ts). Save one resolved starting arena with the campaign when durable progress changes. Keep the larger pursuit grid, residents, live recruits, alarm, timers, damage and breaches in memory. Reload starts at tick zero. Preserve the original raid direction and grove for saved openings. A checkpoint without an arena uses the migrated site.
 
-Read arena v1 and v2 with their original limits. All formats preserve terrain runs, road samples, fields, building footprints, materials, garrisons, posts, patrols and reserve links. Use v3 for larger layouts, streets or plain city walls. Arena v4 adds four signed corner trims and an optional inner ward with gate indices, material, health and a district split flag. Arena v5 uses the shaped perimeter with a cliff in place of its northern face. Arena v6 records a profile 3 city and an explicit cliff flag. Earlier city walls retain profile 2. Verify continuous mountain cells across any missing face. Suppress new landforms at a recorded pre-21 site while preserving the reservations used to generate neighboring sites. Record street endpoints, widths, kinds and surfaces along with perimeter geometry, gate and tower indices and defenses.
+Read arena v1 and v2 with their original limits. All formats preserve terrain runs, road samples, fields, building footprints, materials, garrisons, posts, patrols and reserve links. Use v3 for larger layouts, streets or plain city walls. Arena v4 adds four signed corner trims and an optional inner ward with gate indices, material, health and a district split flag. Arena v5 uses the shaped perimeter with a cliff in place of its northern face. Arena v6 records a profile 3 city and an explicit cliff flag. Arena v7 identifies Metropolis defenses and preserves the extended post list and moat layout. Walls before v6 retain profile 2. Verify continuous mountain cells across any missing face. Suppress new landforms at a recorded pre-21 site while preserving the reservations used to generate neighboring sites. Record street endpoints, widths, kinds and surfaces along with perimeter geometry, gate and tower indices and defenses.
 
 [Validate](../src/restore-battle-checkpoint.ts) sizes, clearances and links before accepting a new checkpoint. A rejected write leaves the previous save intact. Keep unreadable saves intact during temporary play. Require explicit confirmation to reset a malformed save and reject unsupported future formats. [Queued writes and resets](../src/campaign-save.ts) check the campaign and revision so a stale tab cannot overwrite a reset.
 

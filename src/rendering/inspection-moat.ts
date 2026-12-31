@@ -22,6 +22,7 @@ const stakeShadows = new WeakMap<ImageData, ReturnType<typeof contactRuns>>()
 
 export function closeMoat(ctx: OffscreenCanvasRenderingContext2D, moat: Moat, cx: number, cy: number,
   scale: number, noise: Grain, liquid: typeof waterColor, stake: ImageData) {
+  if (moat.inner) closeMoat(ctx, moat.inner, cx, cy, scale, noise, liquid, stake)
   const { center, geometry, deck } = moat
   const { outerBank, innerBank, diagonal } = geometry
   const { width, height } = ctx.canvas

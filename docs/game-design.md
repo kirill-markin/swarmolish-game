@@ -1,5 +1,9 @@
 # Game design
 
+## The joy of changing the world
+
+Drawing a horde, watching a city fall and reshaping the world are reasons to play in their own right. A player may spend their most powerful spell just to see what happens, even when a conventional siege would win faster or earn more. Judge [world-changing magic](#planned-active-spells) by the pleasure of the impact and the memory it leaves. Hours later, a player should be able to zoom out, point to a lake and remember the three towns they buried there.
+
 ## Quality over quantity
 
 Protect the fun of drawing an army. Before adding a unit or mechanic, run `npm run --silent units` for a [comparison](../scripts/compare-units.ts) of the actual upgrade trees. Compare the nearest alternatives across **all** factions, since players can mix them. Keep balance values in the [catalog](../src/content/units.ts) and tactics in the [handbook descriptions](../src/content/unit-jobs.ts).
@@ -98,6 +102,45 @@ A ground giant with a crown of horns, black volcanic plates split by glowing fis
 - Let compatible effects work across factions. A Human shield can cover a drone. Check that flanking still works when the two fight together.
 - Cap the strength and duration of stacking effects. Define what another hit refreshes. Prevent self-sustaining loops. Recall and replacement never earn death rewards, and raised troops cannot supply an endless chain of resurrections.
 - Keep effects cheap at [horde scale](simulation.md#horde-movement). Use combat events for hits and deaths, nearby cells for auras and periodic checks for persistent conditions. Avoid scanning every troop for each effect on every tick.
+
+## Planned active spells
+
+The wizard shares one spellbook across factions. Replace Haste, Fury and Aegis in the [live Army tree](../src/upgrade-trees/army.ts) with spells whose effects players can see in a crowded battle. Give each cast a distinct purpose, a recognizable shape and a visible consequence. Leave small percentage bonuses to passive upgrades. Keep cheap, precise casts worth using after the player can destroy a city.
+
+Surround each large spell diamond with small round upgrades specific to that spell. Let players change how a spell behaves as well as its power. For Fireball, try five ranks each of damage and blast radius, three of shorter cooldown, plus burning ground and a split into three smaller fireballs on impact.
+
+Use three tiers. Spend most of the variety on frequent casts and local battles. These are playtest estimates for the total [upgrade path](#endless-progression-between-sessions) and the cooldown of each spell.
+
+- **Common** affects a squad or building. Try 1–3 points and 5–15 seconds.
+- **Epic** can decide a battle across a district. Try 5–15 points and 30–90 seconds.
+- **Legendary** can erase a city or reshape a region. Try 50–150 points and 5–15 minutes.
+
+Candidates in increasing order of power. Keep Arrow Storm only if hitting a spread of fliers gives it a distinct use alongside Fireball.
+
+| Spell | Tier | What the player sees and does | Upgrade ideas |
+|---|---|---|---|
+| Fireball | Common | Blast a tight group and set wooden buildings alight. | See the example above |
+| Healing | Common | Send a green wave through wounded allies to restore health. | Radius, healing |
+| Shock Wave | Common | Scatter enemies around a point and stun them on landing. | Radius, knockback |
+| Arrow Storm | Common | Rain arrows across scattered troops on the ground and in the air. | Density, area |
+| Giant's Fist | Common | Drop a huge stone fist on one heavy enemy or building. | Damage, size |
+| Ice Wall | Common | Draw a temporary barrier that blocks both armies on the ground. | Length, strength, duration |
+| Protective Dome | Epic | Cover a push with a hemisphere that stops incoming projectiles. | Radius, strength |
+| Tornado | Epic | Aim a moving vortex that lifts troops and tears through wooden buildings. | Size, travel distance |
+| Earthquake | Epic | Crack the ground beneath stone walls and towers while leaving troops largely unharmed. | Area, structural damage |
+| Portal | Epic | Open a brief window to draw troops behind intact enemy walls. | Summoning radius, duration |
+| Resurrection | Epic | Raise the recent dead of both armies to fight for the wizard, [once per body](#buffs-and-debuffs). | Radius, count, lifetime |
+| Time Stop | Epic | Freeze enemies, towers and projectiles in a district while allied troops keep fighting. | Radius, duration |
+| Armageddon | Legendary | Darken the sky and rain meteors across a city, leaving burning ruins and scattered craters. | Meteor count, area |
+| Black Hole | Legendary | Pull armies, trees and buildings inward before the vortex collapses. | Reach, duration |
+| Cataclysm | Legendary | A flash, a shock front and a towering mushroom cloud leave one vast, permanent crater in place of a city. | Destruction radius |
+| Moonfall | Legendary | Drop a moon across a region large enough to engulf three neighboring settlements. The land caves in and water rushes into the basin, leaving a permanent lake. | Basin size |
+
+### Lasting consequences
+
+- Show the footprint before the player commits. Catastrophes can destroy friendly troops too. Test whether a ruined settlement should yield fewer rewards than a conventional capture. Keep ordinary conquest viable without magic.
+- Make the aftermath playable. A new shoreline cuts roads and changes where armies can cross or deploy. Keep surviving settlements reachable. Save permanent changes with the [seeded world](procedural-generation.md#zoom-across-scales) so the overview, close terrain, settlement state and movement agree after travel and reload.
+- Test Moonfall by revisiting the shore after a reload and zooming out to see the same lake across all three sites. Keep [large effects](rendering.md#large-units-and-effects) readable with decoration off. Bound debris and particle counts independently of the destruction area and avoid simulating every fragment or drop of water.
 
 ## Race references
 

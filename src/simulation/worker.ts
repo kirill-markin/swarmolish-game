@@ -79,6 +79,7 @@ function flush(): void {
     horde = primary.battle
   } else if (!initial && horde?.cleared) standaloneSession = undefined
   if (!horde) return
+  saves?.compact(horde, region?.active)
   const snapshot: GameSnapshot = initial ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else {

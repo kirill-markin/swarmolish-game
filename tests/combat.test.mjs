@@ -1602,6 +1602,42 @@ async function handoffWorker(t, health) {
   return { worker, sites, send, next, recycle, visit, attack, level: entries[0].level, blockPublication, fight }
 }
 
+test('the last recall frees sleeping districts and preserves unfinished fights across saves', () => {
+  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} }
+  const input = resolveBattleInput(barracks(), unitCatalogs.humans, [unit.worker, unit.infantry])
+  const create = () => createBattleHorde(input, 1, defenses, summons)
+  const primary = create(), fight = create(), captured = create()
+  const live = new Map([[1, primary], [2, fight], [3, captured]])
+  const saves = defenses.battleSaves(defenses, live, summons)
+  for (const battle of [fight, captured]) assert.ok(battle.spawn({ x: -75, y: 0 }))
+  captured.settle()
+  fight.advance()
+  saves.compact(primary, [{ battle: primary }])
+  assert.equal(live.size, 3)
+  assert.equal(saves.save().army, 2)
+  fight.recallAll()
+  captured.recallAll()
+  saves.compact(primary, [{ battle: primary }])
+  assert.deepEqual([...live.keys()], [1])
+  const saved = saves.save()
+  assert.deepEqual(saved.sites, [2])
+  assert.equal(saved.army, 0)
+  assert.deepEqual(saved.encounters.get(2), fight.save())
+  const conquered = create()
+  saves.resume(3, conquered)
+  assert.ok(conquered.cleared)
+  const resumed = create()
+  saves.resume(2, resumed)
+  live.set(2, resumed)
+  assert.equal(saves.save().encounters.size, 0)
+  for (let i = 0; i < input.towerRules[0].recruitTicks; i++) {
+    resumed.advance()
+    fight.advance()
+  }
+  assert.equal(livingGuardCount(resumed.snapshot()), 1)
+  assert.deepEqual(resumed.save(), fight.save())
+})
+
 test('a fresh worker restores active and sleeping armies and exports only changed districts', { timeout: 5000 }, async t => {
   const first = await handoffWorker(t, [500, 500, 500])
   first.visit([1, 2, 3])

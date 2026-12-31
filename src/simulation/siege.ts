@@ -98,12 +98,24 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return sites.reachableApproach(x, y, goal, size, range)
   }
 
+  // Open the first shortcut immediately. Further collapses can share the
+  // resulting detours until movement ends because they only open paths.
+  const demolished: number[] = []
+  function reopen(index: number) {
+    const site = buildings[index], radius = level.sites[index].radius
+    refreshTerrain(sites, site, radius)
+    siege?.demolish(site, radius)
+  }
+
   function invalidate(building?: number, section?: Point) {
     nav.clearLandings()
-    if (building === undefined) refreshTerrain(sites, section, 32)
-    else refreshTerrain(sites, buildings[building], level.sites[building].radius)
-    if (building === undefined) siege?.invalidate(section)
-    else siege?.demolish(buildings[building], level.sites[building].radius)
+    if (building !== undefined) {
+      if (demolished.push(building) === 1) reopen(building)
+      return
+    }
+    if (!section) demolished.length = 0
+    refreshTerrain(sites, section, 32)
+    siege?.invalidate(section)
   }
 
   function mixedApproach(x: number, y: number, goal: Point, size: number, action: ActionRoute) {
@@ -111,7 +123,8 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
   }
 
   function finishTick() {
-    siege?.finishTick()
+    for (let i = 1; i < demolished.length; i++) reopen(demolished[i])
+    demolished.length = 0
   }
 
   return { clearSites, clear: sites.clear, approach, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate, finishTick }
@@ -582,10 +595,7 @@ function createSiege(
       }
     }
     for (const [i, wall] of sections.entries()) if (!wall.gate) seed(i)
-    // Further collapses this tick must not change a shared assault halfway through its search.
-    const frontier = demolitions ? flood(next, grid, size, 0, end, center, undefined, lanes.clearPath, undefined, labels).frontier
-      : queue.slice(0, end)
-    const result = { next, labels, stops, goal: center, grid, frontier }
+    const result = { next, labels, stops, goal: center, grid, frontier: queue.slice(0, end) }
     assaults.set(key, result)
     return result
   }
@@ -689,18 +699,10 @@ function createSiege(
     }
   }
 
-  let demolitions = 0
   function demolish(site: Point, radius: number) {
     refresh(lanes, site, radius)
-    // A fallen building only opens paths. After the first collapse, troops can
-    // follow the existing wall approach until this tick ends.
-    if (++demolitions === 1) assaults.clear()
+    assaults.clear()
     passages.clear()
-  }
-
-  function finishTick() {
-    if (demolitions > 1) assaults.clear()
-    demolitions = 0
   }
 
   function invalidate(section?: Point) {
@@ -716,5 +718,5 @@ function createSiege(
     refreshTerrain(exterior, section, 32)
   }
 
-  return { sectionAhead, wallApproach, approach, mixedApproach, demolish, invalidate, finishTick }
+  return { sectionAhead, wallApproach, approach, mixedApproach, demolish, invalidate }
 }

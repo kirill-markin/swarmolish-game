@@ -283,18 +283,17 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
 // Index static centers once. Walk long segments in bin-sized steps so diagonal
 // queries visit a narrow band rather than every site in the bounding rectangle.
 export function segmentIndex(points: readonly Point[]) {
-  const bins = new Map<number, number[]>()
-  const cell = (n: number) => Math.floor(n / 64)
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  if (!points.length) return () => false
+  const side = 64
+  const cell = (n: number) => Math.floor(n / side)
+  const xs = points.map(p => p.x), ys = points.map(p => p.y)
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
+  const firstCol = cell(minX), firstRow = cell(minY)
+  const width = cell(maxX) - firstCol + 1
+  const bins: number[][] = []
   for (const [i, { x, y }] of points.entries()) {
-    minX = Math.min(minX, x)
-    minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x)
-    maxY = Math.max(maxY, y)
-    const key = cell(x) + cell(y) * 65536
-    const bucket = bins.get(key)
-    if (bucket) bucket.push(i)
-    else bins.set(key, [i])
+    const key = cell(x) - firstCol + (cell(y) - firstRow) * width
+    ;(bins[key] ??= []).push(i)
   }
   return (start: Point, end: Point, margin: number, test: (i: number) => boolean) => {
     const xMin = Math.min(start.x, end.x) - margin, xMax = Math.max(start.x, end.x) + margin
@@ -302,7 +301,22 @@ export function segmentIndex(points: readonly Point[]) {
     const yMin = Math.min(start.y, end.y) - margin, yMax = Math.max(start.y, end.y) + margin
     if (yMax < minY || yMin > maxY) return false
     const dx = end.x - start.x, dy = end.y - start.y
-    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 64))
+    // Most movement probes fit in one step and need no subdivision or overlap tracking.
+    if (Math.abs(dx) <= side && Math.abs(dy) <= side) {
+      const left = cell(Math.max(minX, xMin)) - firstCol, right = cell(Math.min(maxX, xMax)) - firstCol
+      const top = cell(Math.max(minY, yMin)) - firstRow, bottom = cell(Math.min(maxY, yMax)) - firstRow
+      for (let row = top; row <= bottom; row++) {
+        for (let col = left; col <= right; col++) {
+          const bucket = bins[col + row * width]
+          if (!bucket) continue
+          for (const i of bucket) {
+            if (xs[i] >= xMin && xs[i] <= xMax && ys[i] >= yMin && ys[i] <= yMax && test(i)) return true
+          }
+        }
+      }
+      return false
+    }
+    const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / side)
     // Both bin ranges move monotonically. On a shared row only the leading columns are new.
     let previousTop = 0, previousBottom = -1, previousEdge = 0
     for (let k = 0; k < steps; k++) {
@@ -311,15 +325,13 @@ export function segmentIndex(points: readonly Point[]) {
       const top = cell(y + Math.min(0, dy / steps) - margin), bottom = cell(y + Math.max(0, dy / steps) + margin)
       for (let row = top; row <= bottom; row++) {
         const shared = row >= previousTop && row <= previousBottom
-        const from = shared && dx >= 0 ? previousEdge + 1 : left
-        const to = shared && dx < 0 ? previousEdge - 1 : right
+        const from = Math.max(firstCol, shared && dx >= 0 ? previousEdge + 1 : left)
+        const to = Math.min(firstCol + width - 1, shared && dx < 0 ? previousEdge - 1 : right)
         for (let col = from; col <= to; col++) {
-          const bucket = bins.get(col + row * 65536)
+          const bucket = bins[col - firstCol + (row - firstRow) * width]
           if (!bucket) continue
-          // Most siege steps cover only a small fraction of a bin.
           for (const i of bucket) {
-            const p = points[i]
-            if (p.x >= xMin && p.x <= xMax && p.y >= yMin && p.y <= yMax && test(i)) return true
+            if (xs[i] >= xMin && xs[i] <= xMax && ys[i] >= yMin && ys[i] <= yMax && test(i)) return true
           }
         }
       }

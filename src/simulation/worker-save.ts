@@ -27,6 +27,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   let dormant = new Map<number, SavedHorde>()
   let previews = new Map<number, BuildingCondition>()
   const unchanged = new Set<number>()
+  const settled = new Set<number>()
   let revisions = new WeakMap<Horde, string>()
 
   function countSleeping(state: SavedHorde, delta: number) {
@@ -58,9 +59,34 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     unchanged.delete(id)
   }
 
+  function pack(id: number, battle: Horde, encounters: Map<number, SavedHorde>, conditions: Map<number, BuildingCondition>) {
+    const state = battle.save(defenses)
+    encounters.set(id, state)
+    const preview = battle.condition()
+    if (preview) conditions.set(id, { ...preview, hp: state.hp })
+  }
+
+  // The wizard bounds the districts with troops. Keep their grids ready for
+  // a quick pan back, and pack distant fights once the last soldier leaves.
+  function compact(primary: Horde, active?: readonly { battle: Horde }[]) {
+    if (live.size === active?.length) return
+    for (const [id, battle] of live) {
+      if (battle === primary || battle.count || active?.some(d => d.battle === battle)) continue
+      if (battle.cleared) settled.add(id)
+      else if (battle.touched) {
+        pack(id, battle, dormant, previews)
+        if (revisions.get(battle) === battle.saveRevision) unchanged.add(id)
+      }
+      live.delete(id)
+    }
+  }
+
   function resume(id: number, battle: Horde) {
     const state = dormant.get(id)
-    if (!state) return
+    if (!state) {
+      if (settled.has(id)) battle.settle()
+      return
+    }
     countSleeping(state, -1)
     battle.restore(state)
     if (state.cleared) battle.settle()
@@ -71,6 +97,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   }
 
   function restart(id: number) {
+    settled.delete(id)
     const state = dormant.get(id)
     if (!state) return
     countSleeping(state, -1)
@@ -80,6 +107,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   }
 
   function settle(id: number) {
+    settled.add(id)
     const state = dormant.get(id)
     if (!state || state.cleared) return
     if (!defenses.savedCount(state)) return forget(id)
@@ -124,11 +152,8 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       sites.push(id)
       const revision = battle.saveRevision
       if (revisions.get(battle) === revision) continue
-      const state = battle.save(defenses)
-      encounters.set(id, state)
+      pack(id, battle, encounters, conditions)
       revisions.set(battle, revision)
-      const preview = battle.condition()
-      if (preview) conditions.set(id, { ...preview, hp: state.hp })
     }
     const { tick, ready, castAt, wizard, wizardLife } = summons
     return { tick, ready, castAt, wizard, wizardLife, encounters, conditions, sites, army }
@@ -139,5 +164,5 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     unchanged.clear()
   }
 
-  return { save, restore, invalidate, resume, restart, settle, dismiss, has: (id: number) => dormant.has(id) }
+  return { save, restore, invalidate, compact, resume, restart, settle, dismiss, has: (id: number) => dormant.has(id) }
 }

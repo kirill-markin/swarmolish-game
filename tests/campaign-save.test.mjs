@@ -39,10 +39,14 @@ function reopen(wire, codec) {
   return { campaign, canonical }
 }
 
-test('the wizard position survives a campaign save without changing old checkpoints', () => {
+test('wizard location, damage and defeat survive reloads without changing old checkpoints', () => {
   const wizard = { x: -405.5, y: 617 }
-  assert.equal(reopen(opening, campaignCodec).campaign.wizard, undefined)
-  assert.deepEqual(reopen({ ...opening, wizard }, campaignCodec).canonical.wizard, wizard)
+  assert.deepEqual(reopen(opening, campaignCodec).canonical, opening)
+  const wounded = { ...opening, wizard, wizardHp: 1 }
+  assert.deepEqual(reopen(wounded, campaignCodec).canonical, wounded)
+  const lost = { ...wounded, wizardHp: 0, battle: null }
+  assert.deepEqual(reopen(lost, campaignCodec).canonical, lost)
+  assert.throws(() => campaignCodec.decode({ ...lost, wizardHp: -1 }), InvalidCampaignSave)
 })
 
 test('published v1 Human and Demon purchases keep their points and gain the purchased bow’s frontline across reopen', () => {

@@ -37,11 +37,13 @@ import { groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import { loadSheet, type UnitSheet } from './sheets.ts'
+import { wizardMaxHp } from '../wizard.ts'
 import { wizardFrame, wizardSourceView } from './wizard-frame.ts'
 import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
+const wizardPoseHeight = 79
 // The burst stays at the release point as the arm retracts. North through east to south.
 const wandTips = [
   [38, 28.75], [100.25, 37.5], [99, 32.75], [109, 34.25], [105, 45.5],
@@ -978,6 +980,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         const { width, height, feet, left, rows, shadowOffset, shadowRows } = wizardFrame
         const row = cy + y * projection
         const px = snap(cx + x) - left, py = snap(row) - feet
+        // The opening sheet can appear before the battle labels load.
+        if (now.wizardHp && drawing()) {
+          shared.bars.push({ kind: 'unit', x: cx + x, bottom: row - wizardPoseHeight - 3, poseHeight: wizardPoseHeight,
+            fraction: now.wizardHp / wizardMaxHp, team: faction.player })
+        }
         shadowStart -= 8
         if (!animated && starter) {
           const base = (playerPage + 1) * unitPageWidth

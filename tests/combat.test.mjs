@@ -1,6 +1,6 @@
 import { worldGrid } from '../src/generation/world-grid.ts'
 import { createWand } from '../src/input/wand.ts'
-import { openingWizard, wizardRadius } from '../src/wizard.ts'
+import { openingWizard, wizardMaxHp, wizardRadius } from '../src/wizard.ts'
 import assert from 'node:assert/strict'
 import { on, once } from 'node:events'
 import { registerHooks } from 'node:module'
@@ -1245,6 +1245,73 @@ test('the wand follows an empty stroke until release and completes a tap without
   wand.cast({ x: -40, y: 20 }, 1310)
   assert.equal(wand.pose(idle, 1320, true, false).facing, 8)
   assert.equal(wand.pose(idle, 1700, false, false), idle)
+})
+
+test('a lone wizard can draw pursuit, retreat to recover and die without losing a summoned troop', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const send = command => worker.postMessage(command)
+  const origin = { x: 4000, y: -2000 }
+  const move = (x, vulnerable) => send({ type: 'wizard', point: { x: origin.x + x, y: origin.y }, vulnerable })
+  const arena = hutBattle()
+  const level = resolveBattleInput({ ...arena, terrain: undefined, playerRace: 'demons',
+    buildings: [{ ...arena.buildings[0], x: -250, garrison: undefined }],
+    guards: [{ creature: settlementUnit('humans', unit.infantry), x: 0, y: 0 }],
+  }, unitCatalogs.demons, [unit.worker])
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  move(80, false)
+  send({ type: 'load', site: 1, sessionId: 1, origin, level, paused: false })
+  recycle(await next())
+  async function advance(ticks) {
+    let frame
+    for (let i = 0; i < ticks; i++) {
+      send({ type: 'tick' })
+      frame = await next()
+      recycle(frame)
+      if (frame.wizardHp === 0) break
+    }
+    return frame
+  }
+  assert.equal((await advance(60)).wartime, false)
+  move(600, true)
+  assert.equal((await advance(10)).wartime, false)
+  move(80, true)
+  const pursuit = await advance(20)
+  assert.equal(pursuit.wartime, true)
+  assert.ok(pursuit.guards[0].x > 20)
+  assert.equal(pursuit.wizardHp, wizardMaxHp)
+  const wounded = await advance(40)
+  assert.ok(wounded.wizardHp > 0 && wounded.wizardHp < wizardMaxHp)
+  move(600, true)
+  assert.equal((await advance(30)).wizardHp, wounded.wizardHp)
+  assert.ok((await advance(210)).wizardHp > wounded.wizardHp)
+  move(80, true)
+  const lost = await advance(240)
+  assert.equal(lost.wizardHp, 0)
+  assert.equal(lost.count + lost.casualties, 0)
+  send({ type: 'resume' })
+  send({ type: 'down', x: 120, y: 0 })
+  send({ type: 'tick' })
+  send({ type: 'drain' })
+  assert.equal((await next()).type, 'drained')
+})
+
+test('a garrison and a bombard tower can each aim at and hit the wizard alone', () => {
+  const hut = hutBattle()
+  for (const arena of [hut, { ...hut, buildings: [], towers: [{ x: 0, y: 0, maxHp: 100 }] }]) {
+    const level = resolveBattleInput({ ...arena, terrain: undefined, playerRace: 'demons' }, unitCatalogs.demons, [unit.worker])
+    const wizardLife = { hp: wizardMaxHp, vulnerable: true, recoverAt: 0 }
+    const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, castAt: {}, wizard: { x: 90, y: 0 }, wizardLife }
+    const battle = createBattleHorde(level, 1, defenses, summons)
+    battle.advance()
+    const { shells, bolts } = battle.snapshot()
+    const [shot] = arena.towers.length ? shells : bolts
+    assert.ok(shot)
+    if (shells.length) summons.wizard = { x: 110, y: 0 }
+    for (let tick = 1; tick < shot.impact; tick++) battle.advance()
+    assert.ok(wizardLife.hp < wizardMaxHp)
+    assert.equal(battle.count, 0)
+  }
 })
 
 test('the wizard limits strokes and dissolves departing troops even when their district sleeps', { timeout: 5000 }, async t => {

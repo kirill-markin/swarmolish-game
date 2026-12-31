@@ -77,6 +77,11 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 
 Geography sets [settlement size](procedural-generation.md#campaign-settlements). The map rates each settlement by its original buildings, garrisons, guards, recruitment posts and fortifications. The clearing and western village keep ratings 1 and 2. Distance from the capital has no effect on strength or rating.
 
+## Wizard and defeat
+
+- Once [wizard movement](brush.md#wizard) unlocks, defenders target the wizard like a light ground unit. Keep his HP bar visible at drawing scale. He slowly regains health outside combat.
+- Death ends the campaign. Keep defeat across reloads until **Start over** resets progress and begins the tutorial on a new map.
+
 ## Endless progression between sessions
 
 - Begin with Imps ready at the capital. Only Debug can switch factions. Match recruits by slot and spells by branch position, preserving hotbar assignments. Roads suggest routes. With onboarding off, the wizard can lead the first attack at any settlement.
@@ -85,13 +90,13 @@ Geography sets [settlement size](procedural-generation.md#campaign-settlements).
 - Register one [tree per faction](../src/upgrade-trees/index.ts). Each file owns its map, unlock paths and preview spells. List the starter first, then each reward after its prerequisites. [Layout tests](../tests/upgrade-layout.test.mjs) check purchase coverage, clear paths and non-overlapping nodes.
 - The [upgrade tree](../src/upgrade-layout.ts) surrounds the player with unit portraits, diamond-shaped active spells and smaller upgrades. Dashed previews cannot be bought. Hover or focus to see effects and prerequisites. Open **i** for the handbook without losing pending choices.
 - Each purchase or training rank costs one point. Start with a choice of basic recruits, army bonuses and a spell. On [converging routes](../src/upgrade-draft.ts), one rank in either parent is enough. **Buy** applies the selection. Unspent points carry forward and closing Upgrades discards pending selections.
-- Save the campaign when progress changes. Preserve live encounters in memory while navigating. On reload, restart the [saved unfinished checkpoint](procedural-generation.md#checkpoint-recovery) from the beginning, or return to the latest capture. Confirm **Reset all progress** to start with a fresh seed and tutorial.
+- Save the campaign when progress changes, including wizard health and position on arrival. Preserve live encounters in memory while navigating. On reload, restart the [saved unfinished checkpoint](procedural-generation.md#checkpoint-recovery) from the beginning, or return to the latest capture. Confirm **Reset all progress** to start with a fresh seed and tutorial.
 - Campaign purchases use permanent content IDs. Loading preserves earned purchases across changes to prerequisites, along with the faction lock and expedition access. When content retires, the [save codec](../src/campaign-codec.ts) applies its replacement or refund policy.
 - The [IndexedDB save](../src/campaign-save.ts) stores the layout version with the seed. Layout 3 uses the shared world plan. Map older captures in conquest order onto connected sites starting at the capital. The last victory and pending battle follow their mapped addresses. A kingdom larger than the new map owns all sites and any excess addresses resolve to the last site. Save new coordinates on the next progress change. The v1 migration credits the extra capital point once. It adds the front-line recruit for players who bought the ranged recruit and adds an unspent point for players who captured the capital without buying troops. An untouched v1 Human opening preserves its seed and opens directly on the map.
 
 ## Future modes
 
-The invulnerable [wizard](brush.md#wizard) sustains the player’s army. Save his location with campaign progress and on arrival. Buildings and fortifications belong to the defending settlement. Player-controlled defense of captured tiles and a temporary siege building mode are deferred.
+Buildings and fortifications belong to the defending settlement. Player-controlled defense of captured tiles and a temporary siege building mode are deferred.
 
 Procedurally generated bosses and ways to keep late-game play varied are open design questions.
 

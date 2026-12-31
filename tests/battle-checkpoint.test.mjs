@@ -159,8 +159,7 @@ test('large districts restore exact streets, plots, gates, posts and defenders w
   assert.deepEqual(restoreBattleArena(reopened(campaign, unwalled).battleArena), withFootprints(unwalled))
 })
 
-test('an oversized city cannot replace a working checkpoint or poison the next queued save', async t => {
-  const progress = record('humans')
+function installCampaignStore(t, progress) {
   let stored = campaignCodec.encode(progress)
   let transactions = 0
   const db = {
@@ -191,8 +190,13 @@ test('an oversized city cannot replace a working checkpoint or poison the next q
       return request
     },
   })
-  install('localStorage', { setItem() {}, removeItem() {} })
+  install('localStorage', { getItem() { return null }, setItem() {}, removeItem() {} })
+  return { get transactions() { return transactions }, get revision() { return stored.revision } }
+}
 
+test('an oversized city cannot replace a working checkpoint or poison the next queued save', async t => {
+  const progress = record('humans')
+  const store = installCampaignStore(t, progress)
   const campaign = await openCampaign(seed)
   const city = cityLevel()
   const streets = Array(2049).fill(city.terrain.streets[0])
@@ -200,14 +204,32 @@ test('an oversized city cannot replace a working checkpoint or poison the next q
   const first = campaign.save(progress, city)
   const invalid = assert.rejects(campaign.save(progress, oversized), /invalid streets/)
   await Promise.all([first, invalid])
-  assert.equal(transactions, 2)
-  assert.equal(stored.revision, progress.revision + 1)
+  assert.equal(store.transactions, 2)
+  assert.equal(store.revision, progress.revision + 1)
   assert.deepEqual((await openCampaign(seed)).arena, withFootprints(city))
 
   streets.pop()
   await campaign.save(progress, oversized)
-  assert.equal(stored.revision, progress.revision + 2)
+  assert.equal(store.revision, progress.revision + 2)
   assert.equal((await openCampaign(seed)).arena.terrain.streets.length, 2048)
+})
+
+test('defeat supersedes the battle checkpoint and survives queued saves until a full reset', async t => {
+  const progress = record('humans')
+  installCampaignStore(t, progress)
+  const campaign = await openCampaign(seed)
+  const city = cityLevel()
+  await campaign.save(progress, city)
+  const defeat = campaign.save({ ...progress, wizardHp: 0, battle: null })
+  await assert.rejects(campaign.save(progress, city), InvalidCampaignSave)
+  await defeat
+  const lost = await openCampaign(seed)
+  assert.equal(lost.progress.wizardHp, 0)
+  assert.equal(lost.arena, undefined)
+  await lost.reset(seed + 1)
+  const restarted = await openCampaign(seed)
+  assert.notEqual(restarted.runId, lost.runId)
+  assert.deepEqual(restarted.progress, freshCampaign(seed + 1, false))
 })
 
 test('city checkpoints reject malformed geometry, invalid links and excess counts', () => {

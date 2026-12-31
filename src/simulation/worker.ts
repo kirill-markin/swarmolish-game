@@ -1,7 +1,8 @@
 import { addCount } from '../kingdom-stats.ts'
+import { wizardMaxHp } from '../wizard.ts'
 import { stepMs } from '../world-core.ts'
 import type { SimulationFrame } from './worker-client.ts'
-import { createBattleHorde, extendField, type Summons } from './battle-horde.ts'
+import { createBattleHorde, extendField, recoveryDelay, type Summons } from './battle-horde.ts'
 import { needsDefenses, type GameCommand, type WorkerReply } from './worker-protocol.ts'
 import { createStroke } from './stroke.ts'
 
@@ -69,6 +70,7 @@ function flush(): void {
   if (snapshot.deathPoses?.length) transfer.push(snapshot.deathPoses.buffer)
   if (region || site !== undefined) snapshot.summonTick = summons.tick
   region?.frame(snapshot, buffers, transfer)
+  if (summons.wizardLife?.vulnerable) snapshot.wizardHp = summons.wizardLife.hp
   snapshot.joined = joined
   joined = undefined
   if (summons.changes.size) snapshot.changes = summons.changes
@@ -147,7 +149,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       }
       if (site !== undefined) encounters.set(site, horde)
       standaloneSession = data.captured || horde.cleared ? undefined : data.sessionId
-      paused = data.paused
+      paused = data.paused || summons.wizardLife?.hp === 0
       pause = undefined
       stroke = createStroke(horde.spawn, data.level)
       initial = horde.snapshot(buffers.pop())
@@ -165,7 +167,10 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       flush()
       break
     case 'wizard':
+      if (summons.wizardLife?.hp === 0) return
       summons.wizard = data.point
+      summons.wizardLife ??= { hp: data.hp ?? wizardMaxHp, vulnerable: data.vulnerable, recoverAt: summons.tick + recoveryDelay }
+      summons.wizardLife.vulnerable = data.vulnerable
       // Walking at overview zoom still dismisses troops in sleeping districts.
       for (const battle of encounters.values()) {
         if (!battle.dismissDistant()) continue
@@ -240,6 +245,7 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       drain()
       break
     case 'resume':
+      if (summons.wizardLife?.hp === 0) return
       horde?.clearErasures()
       if (region) for (const d of region.active) d.battle.clearErasures()
       paused = false
@@ -256,12 +262,21 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
 }
 
 setInterval(() => {
-  if (paused || !horde) return
+  const life = summons.wizardLife
+  if (paused || !horde || life?.hp === 0) return
   summons.tick++
   if (region) region.advance()
   else {
     stroke?.hold()
     horde.advance()
+  }
+  if (life?.vulnerable && life.hp > 0 && life.hp < wizardMaxHp && summons.tick >= life.recoverAt) {
+    life.hp++
+    life.recoverAt = summons.tick + Math.round(1000 / stepMs)
+  }
+  if (life?.hp === 0) {
+    paused = true
+    stroke?.stop()
   }
   dirty = true
   flush()

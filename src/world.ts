@@ -201,6 +201,7 @@ export type GameSnapshot = Snapshot & {
   captures?: number[]
   joined?: number[]
   checkpoint?: number
+  wizardHp?: number
   summonTick?: number
   sessionId: number
   pauseRequest?: number

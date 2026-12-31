@@ -44,7 +44,6 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   const pin = handle.firstElementChild as HTMLElement
   pin.style.backgroundImage = 'url("' + icon + '")'
   pin.style.backgroundSize = wizardFrame.columns * 100 + '% ' + (wizardFrame.height + wizardFrame.shadowRows) * wizardFrame.rows / wizardFrame.height * 100 + '%'
-  pin.style.backgroundPositionX = 100 * wizardFrame.initialFacing / (wizardFrame.columns - 1) + '%'
   surface.append(handle)
 
   let point = initial
@@ -53,11 +52,28 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   let detailed = false
   let order = 0, index = 0
   let path: Point[] = []
+  let mouse: Point | undefined
   let drag: { id: number, startX: number, startY: number, x: number, y: number } | undefined
   let goal: Point | undefined
   let last = 0, elapsed = 0, walking = 0, facing: number = wizardFrame.initialFacing
   const pose: WizardPose = { ...point, frame: 0, facing, castPhase: 0 }
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  let pinFacing: number | undefined
+
+  function groundPoint(x: number, y: number): Point {
+    return { x: view.x + (x - innerWidth / 2) / view.zoom,
+      y: (view.y + (y - innerHeight / 2) / view.zoom) / projection }
+  }
+
+  function clearMouse() {
+    mouse = undefined
+  }
+  surface.addEventListener('pointermove', e => {
+    mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : undefined
+  }, true)
+  surface.addEventListener('pointerleave', clearMouse)
+  surface.addEventListener('pointercancel', clearMouse)
+  window.addEventListener('blur', clearMouse)
 
   function position(next: AtlasView, battle: boolean) {
     const zooming = next.zoom !== view?.zoom
@@ -117,8 +133,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     index = 0
     path = []
     trail.points.clear()
-    const to = { x: view.x + (e.clientX - innerWidth / 2) / view.zoom,
-      y: (view.y + (e.clientY - innerHeight / 2) / view.zoom) / projection }
+    const to = groundPoint(e.clientX, e.clientY)
     goal = to
     cancel()
     void route(point, to).then(waypoints => {
@@ -168,6 +183,15 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
       }
       moved(point, arrived)
       position(view, detailed)
+    }
+    if (!paused && index === path.length && mouse) {
+      const target = groundPoint(mouse.x, mouse.y)
+      const dx = target.x - point.x, dy = target.y - point.y
+      if (dx || dy) facing = heading(dx, dy)
+    }
+    if (!detailed && pinFacing !== facing) {
+      pinFacing = facing
+      pin.style.backgroundPositionX = 100 * facing / (wizardFrame.columns - 1) + '%'
     }
     pose.x = point.x
     pose.y = point.y

@@ -45,9 +45,9 @@ import { wizardLessonRoute, wizardRoute } from '../src/generation/wizard-route.t
 import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTargetRadius, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, pinchSpan, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, touchGesture, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
-import { bindTrackpadScroll } from '../src/input/wheel.ts'
+import { bindWheelGesture } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
 import { defeatScene } from '../src/rendering/defeat.ts'
@@ -2353,47 +2353,82 @@ test('the permanent overview covers the projected world and aligns ocean shading
   }
 })
 
-test('continuous scrolling stays a pan through wheel-sized deltas and interleaved pinches', () => {
-  const pan = bindTrackpadScroll()
-  const pixel = { deltaMode: 0, ctrlKey: false, deltaX: 0, deltaY: 120, timeStamp: 0 }
-  assert.ok(!pan(pixel))
-  assert.ok(!pan({ ...pixel, deltaY: -100 }))
-  assert.ok(!pan({ ...pixel, deltaY: 4, wheelDeltaY: -120 }))
-  assert.ok(pan({ ...pixel, deltaY: 40, wheelDeltaY: -120 }))
-  assert.ok(!pan({ ...pixel, timeStamp: 8, ctrlKey: true }))
-  assert.ok(pan({ ...pixel, timeStamp: 16, wheelDeltaY: -120 }))
-  assert.ok(!pan({ ...pixel, timeStamp: 24, deltaMode: 1 }))
-  assert.ok(!pan({ ...pixel, timeStamp: 200, wheelDeltaY: -120 }))
-  assert.ok(pan({ ...pixel, timeStamp: 300, deltaX: -16, deltaY: 0 }))
-  assert.ok(pan({ ...pixel, timeStamp: 500, deltaY: -12.5 }))
+test('fast mouse wheel reversals only zoom, even at a Mac trackpad notch boundary', () => {
+  const { read } = bindWheelGesture()
+  const step = { deltaMode: 0, ctrlKey: false, deltaX: 0 }
+  for (const [i, deltaY] of [100, 40, -100, 100, -100, 40, -40, 4].entries()) {
+    assert.equal(read({ ...step, deltaY, wheelDeltaY: -120 * Math.sign(deltaY), timeStamp: i * 25 }), 'wheel')
+  }
+  assert.equal(read({ ...step, deltaY: 40, wheelDeltaY: -120, timeStamp: 500 }), 'wheel')
+  assert.equal(read({ ...step, deltaY: -39.9, wheelDeltaY: 120, timeStamp: 650 }), 'wheel')
+  assert.equal(read({ ...step, deltaY: -100, timeStamp: 700 }), 'wheel')
+  assert.equal(read({ ...step, deltaY: 3, deltaMode: 1, timeStamp: 900 }), 'wheel')
 })
 
-test('sliding fingers hold the scale steady and slow pinches cross the tolerance without jumping', () => {
-  let span = 100
-  for (const distance of [101, 98, 103, 99]) {
-    span = pinchSpan(span, distance)
-    assert.equal(span, 100)
-  }
-  for (let distance = 100; distance <= 150; distance++) {
-    const next = pinchSpan(span, distance)
-    assert.ok(next >= span && next <= span + 1)
-    span = next
-  }
-  assert.ok(span > 140)
-  assert.equal(pinchSpan(span, 148), span)
-  assert.ok(pinchSpan(span, 125) < span)
+test('trackpad gestures ignore the other motion until a pause or reset', () => {
+  const { read, reset } = bindWheelGesture()
+  const pan = { deltaMode: 0, ctrlKey: false, deltaX: 0, deltaY: 12, wheelDeltaY: -36 }
+  const pinch = { ...pan, ctrlKey: true }
+  assert.equal(read({ ...pan, timeStamp: 0 }), 'pan')
+  assert.equal(read({ ...pinch, timeStamp: 8 }), undefined)
+  assert.equal(read({ ...pan, deltaY: 40, wheelDeltaY: -120, timeStamp: 16 }), 'pan')
+  assert.equal(read({ ...pan, deltaY: -80, wheelDeltaY: 240, timeStamp: 24 }), 'pan')
+  assert.equal(read({ ...pan, deltaY: 120, wheelDeltaY: -120, timeStamp: 32 }), 'pan')
+  assert.equal(read({ ...pinch, timeStamp: 200 }), 'pinch')
+  assert.equal(read({ ...pan, deltaX: -16, timeStamp: 210 }), undefined)
+  assert.equal(read({ ...pan, timeStamp: 220 }), undefined)
+  reset()
+  assert.equal(read({ ...pan, deltaX: -16, timeStamp: 230 }), 'pan')
+  assert.equal(read({ ...pan, deltaY: 100, wheelDeltaY: -120, timeStamp: 240 }), 'wheel')
 })
 
-test('wheel zoom and a moving pinch keep the same settlement under the gesture', () => {
-  const { x, y } = plan.sites[4]
-  const settlement = { x, y: Math.round(y * projection) }
-  const cursor = { x: -72, y: 48 }
+test('a two-finger pan ignores noise and stays at the same scale even if the fingers spread', () => {
+  const view = { x: 0, y: 0, zoom: 1 }
+  const limits = { min: .25, max: 4 }
+  const start = { anchor: { x: 0, y: 0 }, span: 100 }
+  assert.equal(touchGesture(view, start, { anchor: { x: -2, y: 3 }, span: 106 }, limits), undefined)
+  const pan = touchGesture(view, start, { anchor: { x: 3, y: 4 }, span: 102 }, limits)
+  assert.equal(pan.mode, 'pan')
+  assert.ok(Math.hypot(pan.view.x, pan.view.y) <= 1.01)
+  const slide = touchGesture(pan.view, pan, { anchor: { x: -7, y: 14 }, span: 180 }, limits)
+  assert.equal(slide.view.zoom, view.zoom)
+  assert.equal(slide.view.x, pan.view.x + 10)
+  assert.equal(slide.view.y, pan.view.y - 10)
+})
+
+test('a leading finger gives its partner one frame to follow before locking a pinch', () => {
+  const limits = { min: .25, max: 4 }
+  const view = { x: 0, y: 0, zoom: 1 }
+  const start = { anchor: { x: 0, y: 0 }, span: 100 }
+  const leading = { anchor: { x: 5, y: 0 }, span: 110 }
+  const wait = touchGesture(view, start, leading, limits)
+  assert.equal(wait.mode, undefined)
+  assert.deepEqual(wait.view, view)
+  const pan = touchGesture(view, wait, { anchor: { x: 10, y: 0 }, span: 100 }, limits)
+  assert.equal(pan.mode, 'pan')
+  assert.equal(pan.view.zoom, view.zoom)
+  const pinch = touchGesture(view, wait, leading, limits)
+  assert.equal(pinch.mode, 'zoom')
+  assert.ok(pinch.view.zoom > view.zoom)
+})
+
+test('a pinch holds its initial midpoint through lateral movement, scale limits and reversal', () => {
+  const limits = { min: .25, max: 2 }
+  const view = { x: 87, y: 92, zoom: 1 }
+  const anchor = { x: -72, y: 48 }
   const moved = { x: 96, y: 24 }
-  let view = { x: settlement.x - cursor.x / .125, y: settlement.y - cursor.y / .125, zoom: .125 }
-  for (const [from, to, factor, zoom] of [[cursor, cursor, 4, .5], [cursor, moved, 2, 1], [moved, moved, .125, .125]]) {
-    view = zoomAt(view, from, to, factor)
-    assert.equal(view.zoom, zoom)
-    assert.deepEqual({ x: view.x + to.x / zoom, y: view.y + to.y / zoom }, settlement)
+  const pinch = touchGesture(view, { anchor, span: 100 }, { anchor, span: 109 }, limits)
+  assert.equal(pinch.mode, 'zoom')
+  assert.ok(pinch.view.zoom > 1 && pinch.view.zoom < 1.01)
+  const slide = touchGesture(pinch.view, pinch, { anchor: moved, span: 109 }, limits)
+  assert.deepEqual(slide.view, pinch.view)
+  const spread = touchGesture(slide.view, slide, { anchor: moved, span: 300 }, limits)
+  assert.equal(spread.view.zoom, limits.max)
+  const reverse = touchGesture(spread.view, spread, { anchor: moved, span: 260 }, limits)
+  assert.ok(reverse.view.zoom < limits.max)
+  for (const { x, y, zoom } of [pinch.view, spread.view, reverse.view, zoomAt(view, anchor, anchor, .5)]) {
+    assert.ok(Math.abs(x + anchor.x / zoom - (view.x + anchor.x)) < 1e-10)
+    assert.ok(Math.abs(y + anchor.y / zoom - (view.y + anchor.y)) < 1e-10)
   }
 })
 

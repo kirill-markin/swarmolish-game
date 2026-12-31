@@ -2,7 +2,7 @@ import { atlasTileLevel, battleBlock, districtStep } from '../rendering/atlas-ti
 import { levelViewport, projection, pursuitRadius, type Level, type Point, type View } from '../world.ts'
 import { wizardTargetRadius } from '../wizard.ts'
 import { bindHomeHint } from './home-hint.ts'
-import { bindTrackpadScroll } from './wheel.ts'
+import { bindWheelGesture } from './wheel.ts'
 
 export type AtlasView = Point & { zoom: number }
 export type AtlasBounds = { left: number, top: number, right: number, bottom: number }
@@ -47,10 +47,31 @@ export function zoomAt(view: AtlasView, from: Point, to: Point, factor: number):
   }
 }
 
-// Slide the tolerance along with a pinch so small fluctuations stay quiet even after zooming.
-export function pinchSpan(previous: number, span: number): number {
-  const tolerance = Math.max(4, span * .02)
-  return Math.max(span - tolerance, Math.min(previous, span + tolerance))
+type FingerPair = { anchor: Point, span: number }
+type TouchGesture = FingerPair & { mode?: 'pan' | 'zoom', waiting?: boolean }
+
+export function touchGesture(view: AtlasView, previous: TouchGesture, current: FingerPair, limits: CameraLimits) {
+  let { mode, anchor, span } = previous
+  const tolerance = 4
+  if (!mode) {
+    const shift = Math.hypot(current.anchor.x - anchor.x, current.anchor.y - anchor.y)
+    // Both fingers contribute to the change in span. Compare movement per finger.
+    const spread = Math.abs(current.span - span) / 2
+    const motion = Math.max(shift, spread)
+    if (motion <= tolerance) return
+    // One finger may arrive a frame late, or stay still for an asymmetric pinch.
+    const tied = Math.abs(shift - spread) < motion * .15
+    if (tied && !previous.waiting) return { ...previous, waiting: true, mode: undefined, view }
+    mode = !tied && shift > spread ? 'pan' : 'zoom'
+    // Start at the threshold so the first frame applies only the excess movement.
+    if (mode === 'pan') {
+      anchor = { x: mix(anchor.x, current.anchor.x, tolerance / shift), y: mix(anchor.y, current.anchor.y, tolerance / shift) }
+    } else span += Math.sign(current.span - span) * tolerance
+  }
+  if (mode === 'pan') return { mode, anchor: current.anchor, span, view: zoomAt(view, anchor, current.anchor, 1) }
+  const next = Math.max(current.span - tolerance, Math.min(span, current.span + tolerance))
+  const zoom = boundZoom(view.zoom * (next / span), limits)
+  return { mode, anchor, span: next, view: zoomAt(view, anchor, anchor, zoom / view.zoom) }
 }
 
 export function battleView(site: Point, { cx, cy, w, h }: View, width: number): AtlasView {
@@ -288,27 +309,30 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     navigate()
   }
   const pointer = (e: MouseEvent) => ({ x: e.clientX - innerWidth / 2, y: e.clientY - innerHeight / 2 })
-  const trackpadScroll = bindTrackpadScroll()
+  const wheelGesture = bindWheelGesture()
   function wheel(e: WheelEvent) {
     if (paused()) return
     const { deltaMode, deltaX, deltaY } = e
     if (!deltaX && !deltaY) return
-    if (trackpadScroll(e)) {
-      if (!controls.pan) return
-      stopBrush()
+    const motion = wheelGesture.read(e)
+    if (!motion) return
+    if (motion === 'pan' ? !controls.pan : !controls.zoom || !deltaY) return
+    stopBrush()
+    edgeX = edgeY = 0
+    if (!keys.size) vx = vy = 0
+    if (motion === 'pan') {
       if (flight) clearMotion()
-      edgeX = edgeY = 0
-      if (!keys.size) vx = vy = 0
+      target = view.zoom
+      zoomingOut = false
       scrollX += deltaX
       scrollY += deltaY
       onInput('pan')
       navigate()
       return
     }
-    if (!controls.zoom) return
-    stopBrush()
+    scrollX = scrollY = 0
     const delta = deltaY * (deltaMode === 0 ? 1 : 16)
-    zoom(Math.exp(-delta * (e.ctrlKey ? .009 : .0016)), pointer(e))
+    zoom(Math.exp(-delta * (motion === 'pinch' ? .009 : .0016)), pointer(e))
   }
   surface.addEventListener('wheel', e => {
     e.preventDefault()
@@ -328,8 +352,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   const game = document.querySelector<HTMLElement>('#game')!
   const wizard = surface.querySelector<HTMLElement>('#wizard')!
   function startGesture() {
-    const start = gesture()
-    return { start, previous: start, zoom: view.zoom, pan: controls.pan, pending: false, reported: false }
+    const previous: TouchGesture = gesture()
+    return { previous, pan: controls.pan, pending: false }
   }
   let pairStart: ReturnType<typeof startGesture> | undefined
   // Finger events arrive separately. Apply both together at paint time or before the pair breaks up.
@@ -337,22 +361,21 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     const pair = pairStart
     if (!pair?.pending || touches.size < 2) return
     pair.pending = false
-    const { start, previous } = pair
-    const current = gesture()
-    const span = pinchSpan(previous.span, current.span)
-    const pan = pair.pan && controls.pan
-    const zoom = controls.zoom ? boundZoom(view.zoom * (span / previous.span), limits) : view.zoom
-    anchor = pan ? current.anchor : start.anchor
-    if (zoom !== view.zoom) zoomingOut = zoom < view.zoom
-    view = zoomAt(view, previous.anchor, anchor, zoom / view.zoom)
+    const next = touchGesture(view, pair.previous, gesture(), limits)
+    if (!next) return
+    const started = !pair.previous.mode
+    pair.previous = next
+    if (!next.mode) {
+      pair.pending = true
+      schedule()
+      return
+    }
+    if (!controls[next.mode] || (next.mode === 'pan' && !pair.pan)) return
+    anchor = next.anchor
+    if (next.view.zoom !== view.zoom) zoomingOut = next.view.zoom < view.zoom
+    view = next.view
     target = view.zoom
-    pair.previous = { anchor, span }
-    if (pair.reported) return
-    const shift = Math.hypot(current.anchor.x - start.anchor.x, current.anchor.y - start.anchor.y)
-    const spread = Math.abs(current.span - start.span)
-    if (shift > 8 && shift > spread / 2 && pan) onInput('pan')
-    else if (spread <= 8 || view.zoom === pair.zoom || !controls.zoom) return
-    pair.reported = true
+    if (started && next.mode === 'pan') onInput('pan')
   }
   surface.addEventListener('pointerdown', e => {
     if (paused() || (e.button !== 0 && e.button !== 1)) return
@@ -361,6 +384,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (finger && e.isPrimary && touches.size) {
       stopBrush()
       clear()
+    }
+    if (touches.size >= 2) {
+      e.stopPropagation()
+      return
     }
     dragged = touches.size > 0
     const moveWizard = !dragged && (e.target as Element).closest('#wizard, #destination')
@@ -435,7 +462,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (!touches.size) {
       pairStart = undefined
       surface.classList.remove('dragging')
-    } else if (touches.size >= 2) pairStart = startGesture()
+    }
   }
   surface.addEventListener('click', e => {
     if (paused() || (dragged && e.detail)) e.stopPropagation()
@@ -443,6 +470,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
 
   function clear() {
     hint.stop()
+    wheelGesture.reset()
     pairStart = undefined
     clearMotion()
     if (touches.size) dragged = true

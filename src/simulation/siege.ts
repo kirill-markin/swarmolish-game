@@ -165,7 +165,8 @@ function createSiege(
       queue[end++] = destination
     }
     flood(next, field.edges, size, 0, end, goal, action, routing.clearPath)
-    if (!field.routes.has(key) && field.routes.size === 32) field.routes.delete(field.routes.keys().next().value!)
+    // Keep enough routes for simultaneous attacks across a large city without rebuilding them each tick.
+    if (!field.routes.has(key) && field.routes.size === 48) field.routes.delete(field.routes.keys().next().value!)
     const result = { next, goal: { ...goal }, edges: field.edges }
     field.routes.set(key, result)
     return result

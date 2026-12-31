@@ -39,7 +39,7 @@ import { grassColor, sketch } from './sketch.ts'
 import { loadSheet, type UnitSheet } from './sheets.ts'
 import { wizardFrame } from './wizard-frame.ts'
 import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
-import { deathTransform, eraseTransform, fallingElevation, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
+import { deathTransform, eraseTransform, fallingElevation, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
 // Star centers in the extended-wand pose, clockwise from east in frame pixels.
@@ -697,9 +697,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       close?.visible(race, art, time, x, y - elevation, tile)
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
-      const left = snap(x - tile.left * width - tile.feet * shear)
+      // The attack lunge of a field archer would carry a sentry off the walkway.
+      const anchor = pose === sentryTransform ? unitFrame(art, d, 0) : tile
+      const left = snap(x - anchor.left * width - anchor.feet * shear)
       const lift = summoning ? materialize[pose - summonTransform(0)][2] : 0
-      const top = snap(y - tile.feet * height - elevation - lift)
+      const top = snap(y - anchor.feet * height - elevation - lift)
       const starter = unitTextures[page].starter && openingFrames[page]
       const u = starter ? tile.u - starter.body.u : tile.u
       const v = starter ? tile.v - starter.body.v : tile.v
@@ -827,7 +829,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, -i - 1)
     }
     defenses?.drawSentries(view, now, (x, y, height, d, frame) =>
-      drawBody('archer', d, frame, snap(x), y, height, battlefield.race, faction.enemy, 0, undefined))
+      drawBody('archer', d, frame, x, y, height, battlefield.race, untinted, sentryTransform, undefined))
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
       const feet = view.cy + position(i, 1) * projection

@@ -5,6 +5,8 @@ import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { buildingShadow } from '../scripts/structure-shadows.ts'
 import { enclose, originalFortProfile } from '../src/fort.ts'
+import { citySections } from '../src/city-wall.ts'
+import { createDefenses } from '../src/rendering/defenses.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { materialId } from '../src/content/materials.ts'
 import { terrainDepth } from '../src/rendering/atlas-depth.ts'
@@ -80,6 +82,29 @@ test('lower wall sections cover their neighbors on all four city faces and besid
     const castle = settlementSprites({ race: 'humans', buildings: [keep], towers: [], fort }, undefined)
     for (const x of [-96, 96]) for (const y of [-4 * rise, 4 * rise]) checkJoin(city, x, y - 8)
     checkJoin(castle, -48, 3 * rise - 8)
+  }
+})
+
+test('a straight wall archer stands between the deck and parapet until the section falls', () => {
+  const cityWall = { profile: 3, bastion: true, center: { x: 0, y: 0 }, columns: 56, rows: 50, cuts: [6, 5, 6, 5],
+    gates: [], posts: [], material: materialId.brick, maxHp: 10, gateMaxHp: 6,
+    ward: { split: false, gates: [], material: materialId.stone, maxHp: 10 } }
+  const sections = citySections(cityWall)
+  const post = sections.find(s => s.straight && !s.vertical && s.y > 0)
+  cityWall.posts.push(post.index)
+  const defenses = createDefenses({ race: 'humans', cityWall })
+  const view = { cx: 40 - post.x, cy: 40 - post.y / 2, w: 80, h: 60 }
+  for (const life of [10, 5, 1, 0]) {
+    const hp = sections.map(s => s === post ? life : s.maxHp)
+    const now = { tick: 0, bolts: [], cityWall: { hp, open: [] } }
+    const layers = [], guards = []
+    defenses.draw(view, now, 0, true, () => {}, (index, x, y, u, v, w, h, depth) => {
+      if (index === post.index && depth !== undefined) layers.push(depth)
+    })
+    defenses.drawSentries(view, now, (x, depth) => guards.push(depth))
+    assert.equal(guards.length, life ? 1 : 0)
+    assert.equal(layers.length, life ? 2 : 0)
+    if (life) assert.ok(layers[0] < guards[0] && guards[0] < layers[1])
   }
 })
 

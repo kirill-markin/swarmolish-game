@@ -17,6 +17,7 @@ import { sheetImage } from './artwork.mjs'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 import { paintWorldAtlas, worldBattleGround } from '../src/rendering/world-ground.ts'
 import { pendingTerritoryBounds, territoryPath } from '../src/rendering/territory.ts'
+import { paintWizardRange } from '../src/rendering/wizard-range.ts'
 import { approachDepth, terrainDepth } from '../src/rendering/atlas-depth.ts'
 import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, coversScreen, fineTerrainStep, overviewStep, tileKey, tileRange, tileStep, worldTileApron } from '../src/rendering/atlas-tiles.ts'
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
@@ -41,7 +42,7 @@ import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { wizardRoute } from '../src/generation/wizard-route.ts'
-import { compactWizardStart, wizardStart, openingWizard, inWizardRange } from '../src/wizard.ts'
+import { compactWizardStart, wizardStart, openingWizard, wizardRadius, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
@@ -2415,6 +2416,16 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
       } else if (land[i] > land[i + 1]) grain++
     }
     assert.ok(leaves && grain)
+    const range = new Canvas(32, 12).getContext('2d')
+    const wizard = { x: x - wizardRadius, y: y / projection }
+    const view = { x, y, zoom: 1 }
+    paintWizardRange(range, wizard, view)
+    const open = range.getImageData(0, 0, 32, 12).data
+    paintWizardRange(range, wizard, view, depth)
+    const clipped = range.getImageData(0, 0, 32, 12).data
+    assert.ok(clipped.some((alpha, i) => i % 4 === 3 && alpha))
+    assert.ok(open.some((alpha, i) => i % 4 === 3 && alpha && !visible[i]))
+    for (let i = 3; i < clipped.length; i += 4) if (!visible[i]) assert.equal(clipped[i], 0)
     assert.equal(depth(x - 16, y - 6, 32, 12, y + 120), undefined)
   } finally {
     globalThis.OffscreenCanvas = previous

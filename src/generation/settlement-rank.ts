@@ -27,7 +27,8 @@ function landQuality(site: WorldSite, relief: WorldRelief, water: Waters) {
 
 export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap<number, ReadonlySet<WorldSite>>,
   spacing: ReadonlyMap<number, number>, relief: WorldRelief, water: Waters, ridges: readonly Ridge[]) {
-  const candidates = sites.map(site => {
+  // Negative columns are reserved for the campaign opening.
+  const candidates = sites.filter(site => site.col >= 0).map(site => {
     const roads = routes.get(site.id)!.size
     const room = spacing.get(site.id)! / 2 - 144
     const land = landQuality(site, relief, water)
@@ -64,18 +65,22 @@ export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap
     }
     return { site, ...settlement(kind) }
   })
-  const cities: WorldSite[] = []
+  const cities = sites.filter(site => site.kind === 'Metropolis')
   const outposts = new Set<WorldSite>()
   const { reserve, spacing: minSpacing, radius } = metropolisSize(relief.layout)
   const rivers = segmentIndex(water.rivers, reserve, reserve)
   const mountains = segmentIndex(ridges.map(a => ({ a, b: a, radius: a.radius })), reserve, reserve)
   const small = new Set(ranked.filter(({ footprint }) => footprint.radius <= radii.town).map(r => r.site))
   const distanceTo = (a: WorldSite, b: WorldSite) => Math.hypot(a.x - b.x, a.y - b.y)
+  const approachesTo = (site: WorldSite) => [...routes.get(site.id)!].filter(b =>
+    b.race === site.race && distanceTo(site, b) <= 3200 && small.has(b)).sort((a, b) => distanceTo(site, a) - distanceTo(site, b))
+  for (const city of cities) {
+    for (const fort of approachesTo(city).slice(0, 4)) outposts.add(fort)
+  }
   const options = candidates.flatMap(({ site, score }) => {
     const { x, y } = site
     if (!small.has(site) || spacing.get(site.id)! < minSpacing) return []
-    const approaches = [...routes.get(site.id)!].filter(b => b.race === site.race && distanceTo(site, b) <= 3200
-      && small.has(b)).sort((a, b) => distanceTo(site, a) - distanceTo(site, b))
+    const approaches = approachesTo(site)
     if (approaches.length < 2 || segmentDepth(x, y, rivers(x, y)) > -reserve) return []
     const rocks = mountains(x, y).filter(({ a }) => blocksMetropolis(a, site, reserve)).length
     return [{ site, approaches, score: score - rocks * 2 - distanceTo(site, approaches[1]) / 10000 }]

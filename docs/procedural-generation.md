@@ -4,9 +4,9 @@
 
 ### Zoom across scales
 
-Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–5 so unfinished battles in those campaigns still match their defenders and buildings.
+Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–6 so unfinished battles in those campaigns still match their defenders and buildings.
 
-New campaigns use layout 6 with larger metropolises. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
+New campaigns use layout 7. Free Play uses layout 6. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
 
 The [relief generator](../src/generation/world-relief.ts) varies landform scale, fragmentation, sea level, relief and rainfall continuously by seed. Keep the outer ocean, let drainage follow the terrain, and derive biomes and inhabitants from local conditions. Avoid map templates and population quotas. Regional clustering varies independently of local site suitability. Compare density per unit of dry land across seeds.
 
@@ -35,7 +35,9 @@ The planner builds the drainage graph and roads once, then prepares battle grids
 
 ## Campaign settlements
 
-Keep the capital clearing and the village at the end of its western trail fixed. Elsewhere, [rank sites](../src/generation/settlement-rank.ts) by road connections, dry land, relief, spacing and seeded variation. Widely spaced citadels favor well-connected sites. Larger neighbors are more likely near them. The [defense tier](../src/generation/settlement-size.ts) depends on local size and seed. The planner [scores the occupied district](../src/generation/world-settlements.ts) on demand for labels, inspection and Debug. Use the recorded layout for a saved battle. Keep patrols, live damage and reinforcements out of the rating.
+Keep the capital clearing and the village at the end of its western trail fixed. In new campaigns, reserve one Human Metropolis nearby and a Farmstead in the opposite direction. Keep the city and village in the Home view through the first two missions. The city is a goal to return to later. Its ordinary defenses repel the starting army. Players can attempt the siege at any time under the usual attack rules.
+
+Elsewhere, [rank sites](../src/generation/settlement-rank.ts) by road connections, dry land, relief, spacing and seeded variation. Widely spaced citadels favor well-connected sites. Larger neighbors are more likely near them. The [defense tier](../src/generation/settlement-size.ts) depends on local size and seed. The planner [scores the occupied district](../src/generation/world-settlements.ts) on demand for labels, inspection and Debug. Use the recorded layout for a saved battle. Keep patrols, live damage and reinforcements out of the rating.
 
 After ranking, [reserve local landforms](../src/generation/settlement-land.ts) without moving campaign sites. A tributary joins an existing river where roads can reach the home bank. A cross-river district has one bridge shared by the atlas, roads and collision grid. Keep lots and their entrances on the same bank. In high country a pair of ridges can frame a valley. At some castles and strongholds an impassable ridge replaces the northern wall.
 

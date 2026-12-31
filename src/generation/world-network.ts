@@ -1,7 +1,7 @@
 import { impactTerrain } from './impact-terrain.ts'
 import type { Scar } from './scars.ts'
 import { settlementLand, townBridge, type Riverfront } from './settlement-land.ts'
-import { climateBands } from '../content/biomes.ts'
+import { biomeFor, biomeId, climateBands } from '../content/biomes.ts'
 import { defaultMode, gameModes, type GameMode } from '../game-mode.ts'
 import { approachMargin, districtBounds, metropolisSize, wantsOutwork } from './settlement-size.ts'
 import { blocksMetropolis, rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
@@ -11,7 +11,7 @@ import { distanceToSegmentSquared } from '../terrain.ts'
 import { random } from '../random.ts'
 import { groveClearance } from './world-trees.ts'
 import { minQueue, segmentDepth, segmentIndex, worldCols, worldStep, type Segment } from './world-grid.ts'
-import { campaignSurface, campaignTerrain } from './campaign-start.ts'
+import { campaignSurface, campaignTerrain, westernVillage, type OpeningSites } from './campaign-start.ts'
 import { type drainage, unitInterval, waterways, type WaterGrid, type WorldRelief } from './world-relief.ts'
 import { lavaDepth, ridgeTerrain, worldRidges, type Ridge } from './world-scenery.ts'
 import type { Point } from '../world.ts'
@@ -40,7 +40,7 @@ function environment(relief: WorldRelief, river: number, x: number, y: number, z
   return rain > .61 ? 'Woodlands' : 'Grasslands'
 }
 
-function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array) {
+function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array, opening: OpeningSites | undefined) {
   const { gridPoint, worldRows } = relief.grid
   const sites: WorldSite[] = []
   const occupied = new Uint8Array(heightsAt.length)
@@ -62,6 +62,37 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
       }
     }
   }
+  function place(cell: number, col: number, row: number, kind: WorldSite['kind'], roadRadius: WorldSite['roadRadius']) {
+    const id = identity(col, row), seed = mix(relief.seed ^ id)
+    const { x, y } = gridPoint(cell), z = heightsAt[cell]
+    // Mark the exclusion disc once instead of searching all earlier sites per probe.
+    const spacing = kind === 'Metropolis' ? metropolisSize(relief.layout).spacing : 1000
+    const reach = Math.floor(spacing / worldStep)
+    for (let j = -reach; j <= reach; j++) {
+      for (let i = -reach; i <= reach; i++) {
+        const c = cell % worldCols + i
+        if (c >= 0 && c < worldCols && Math.hypot(i, j) * worldStep < spacing) occupied[cell + j * worldCols + i] = 1
+      }
+    }
+    const land = environment(relief, streams[cell], x, y, z)
+    const heat = relief.inferno(x, y) - .57
+    const { id: biome, occupant: race, placeNames } = kind === 'Metropolis'
+      ? biomeFor(biomeId.grassland) : bands.find(b => heat >= b.heatAbove)!
+    const nameRoll = namingRoll(seed)
+    let name = siteName(placeNames, nameRoll)
+    if (usedNames.has(name)) {
+      const qualifiers = ['North', 'South', 'East', 'West', 'High', 'Lower', 'Old', 'Upper']
+      for (let i = 0; i < 16 && usedNames.has(name); i++) name = qualifiers[nameRoll(qualifiers.length)] + ' ' + siteName(placeNames, nameRoll)
+      if (usedNames.has(name)) name += ` ${id}`
+    }
+    usedNames.add(name)
+    sites.push({ id, cell, col, row, x, y, seed, environment: land, name,
+      race, biome, roadRadius, difficulty: 0, ...settlement(kind) })
+  }
+  if (opening) {
+    place(opening.city, -2, 0, 'Metropolis', 15)
+    place(opening.farm, -3, 0, 'Farmstead', 11)
+  }
   const stride = 4
   const regionSize = 6500 + mix(relief.seed ^ 0xc9519) % 9500
   for (let row = 2; row < worldRows - stride; row += stride) {
@@ -80,7 +111,7 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
           if (occupied[cell]) continue
           const { x, y } = gridPoint(cell), z = heightsAt[cell]
           const wet = water.wetness(x, y, z)
-          if (Math.hypot(x, y) < 1150 || Math.hypot(x + 1152, y - 48) < 1000 || z < 72 || z > 3730 || wet > -24 || lavaDepth(relief, x, y, relief.inferno(x, y), wet) > -10) continue
+          if (Math.hypot(x, y) < 1150 || Math.hypot(x - westernVillage.x, y - westernVillage.y) < 1000 || z < 72 || z > 3730 || wet > -24 || lavaDepth(relief, x, y, relief.inferno(x, y), wet) > -10) continue
           if (streams[cell] > -614) continue
           const probes = [[-152, -125], [-152, 125], [152, -125], [152, 125]]
           const heights = probes.map(([dx, dy]) => relief.elevation(x + dx, y + dy))
@@ -94,30 +125,7 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
         }
       }
       if (!best) continue
-      const { cell } = best, { x, y } = gridPoint(cell), z = heightsAt[cell]
-      // Mark the exclusion disc once instead of searching all earlier sites per probe.
-      const reach = Math.floor(1000 / worldStep)
-      for (let j = -reach; j <= reach; j++) {
-        for (let i = -reach; i <= reach; i++) {
-          const c = cell % worldCols + i
-          if (c >= 0 && c < worldCols && Math.hypot(i, j) * worldStep < 1000) occupied[cell + j * worldCols + i] = 1
-        }
-      }
-      const land = environment(relief, streams[cell], x, y, z)
-      const heat = relief.inferno(x, y) - .57
-      const { id: biome, occupant: race, placeNames } = bands.find(b => heat >= b.heatAbove)!
-      // Reserve road widths independently of the visible surface.
-      const roadRadius = roll(100) <= 28 ? 11 : 15
-      const nameRoll = namingRoll(seed)
-      let name = siteName(placeNames, nameRoll)
-      if (usedNames.has(name)) {
-        const qualifiers = ['North', 'South', 'East', 'West', 'High', 'Lower', 'Old', 'Upper']
-        for (let i = 0; i < 16 && usedNames.has(name); i++) name = qualifiers[nameRoll(qualifiers.length)] + ' ' + siteName(placeNames, nameRoll)
-        if (usedNames.has(name)) name += ` ${id}`
-      }
-      usedNames.add(name)
-      sites.push({ id, cell, col, row, x, y, seed, environment: land, name,
-        race, biome, roadRadius, difficulty: 0, ...settlement('Farmstead') })
+      place(best.cell, col, row, 'Farmstead', roll(100) <= 28 ? 11 : 15)
     }
   }
   if (!sites.length) throw new RangeError('The world seed has no dry settlement sites')
@@ -352,14 +360,14 @@ export type WorldPlan = { seed: number, mode: GameMode, tributaries: Segment[], 
 
 export function planWorld(seed: number, layout: WorldLayout, options?: { mode: GameMode, preserved?: number }): WorldPlan {
   const mode = options?.mode ?? defaultMode
-  const { relief, grid } = campaignTerrain(seed, layout)
+  const { relief, grid, opening } = campaignTerrain(seed, layout)
   const { gridIndex } = relief.grid
   const water = waterways(relief, grid, 0)
-  const sites = settlements(relief, water, grid.heights)
+  const sites = settlements(relief, water, grid.heights, mode === 'campaign' ? opening : undefined)
   const capital: WorldSite = { ...capitalSite(seed), ...settlement('Farmstead'), cell: gridIndex(0, 0), roadRadius: 11, environment: 'Grasslands' }
   const exit: WorldSite = { ...capital, id: identity(-1, 0), col: -1, seed: mix(seed ^ 1),
     ...(gameModes[mode].starterVillage && { starterVillage: true }),
-    x: -1152, y: 48, cell: gridIndex(-1152, 48), roadRadius: 15, name: 'Little ' + capital.name, ...settlement('Village'), difficulty: 2 }
+    ...westernVillage, cell: gridIndex(westernVillage.x, westernVillage.y), roadRadius: 15, name: 'Little ' + capital.name, ...settlement('Village'), difficulty: 2 }
   sites.unshift(exit)
   const ridges = worldRidges(relief, water, sites)
   const { routes, spacing } = roadNetwork(relief, water, sites, ridges)

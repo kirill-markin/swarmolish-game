@@ -1,6 +1,41 @@
 import { mix, type WorldLayout } from './campaign-base.ts'
-import { worldCols, type WorldGrid } from './world-grid.ts'
-import { drainage, waterways, worldRelief, type WaterGrid } from './world-relief.ts'
+import { metropolisSize } from './settlement-size.ts'
+import { segmentDepth, worldCols, worldStep, type WorldGrid } from './world-grid.ts'
+import { drainage, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
+
+export const westernVillage = { x: -1152, y: 48 }
+export type OpeningSites = { city: number, farm: number }
+
+// Keep both landmarks in the first local overview. The farm gives the player
+// a way to grow away from the city even on sparsely populated coasts.
+function openingSites(relief: WorldRelief, grid: WaterGrid, stillWater: ReturnType<typeof waterways>['stillWater']): OpeningSites | undefined {
+  const { reserve, spacing } = metropolisSize(relief.layout)
+  const reach = 7 * worldStep
+  const rivers = grid.rivers.filter(({ a }) => Math.hypot(a.x, a.y) < reach + reserve + worldStep)
+  const candidates = []
+  const origin = relief.grid.gridIndex(0, 0)
+  for (let i = -6; i < 6; i++) {
+    for (let j = -7; j < 7; j++) {
+      const cell = origin + j * worldCols + i
+      const { x, y } = relief.grid.gridPoint(cell)
+      const radius = Math.hypot(x, y)
+      const village = Math.hypot(x - westernVillage.x, y - westernVillage.y)
+      if (radius < 1400 || radius > reach || village < 1000) continue
+      const z = relief.elevation(x, y)
+      if (z < 72 || stillWater(x, y, z) > -15) continue
+      const bank = -segmentDepth(x, y, rivers)
+      if (bank < 614) continue
+      const score = mix(relief.seed ^ cell) / 2 ** 32 - relief.inferno(x, y)
+      candidates.push({ x, y, cell, bank, score, space: Math.min(radius, village) })
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score)
+  for (const city of candidates) {
+    if (city.space < spacing || city.bank < reserve) continue
+    const farm = candidates.find(p => p.x * city.x + p.y * city.y < 0)
+    if (farm) return { city: city.cell, farm: farm.cell }
+  }
+}
 
 // Count inland cells sharing an edge. A sandbar or diagonal touch on the
 // planning grid can disappear at battle scale.
@@ -35,12 +70,15 @@ export function campaignTerrain(seed: number, layout: WorldLayout) {
     if (!hasMainland(relief.grid, (x, y) => relief.elevation(x, y) >= shoreMargin)) continue
     const grid = drainage(relief)
     const { stillWater } = waterways(relief, { ...grid, rivers: [] }, 0)
-    if (hasMainland(relief.grid, (x, y, cell) => {
+    if (!hasMainland(relief.grid, (x, y, cell) => {
       const z = grid.heights[cell]
       return z >= shoreMargin && stillWater(x, y, z) < 0
-    })) return { relief, grid }
+    })) continue
+    if (layout <= 6) return { relief, grid }
+    const opening = openingSites(relief, grid, stillWater)
+    if (opening) return { relief, grid, opening }
   }
-  throw new Error(`Cannot find a large starting landmass for campaign ${seed}`)
+  throw new Error(`Cannot fit the campaign opening on a large landmass for seed ${seed}`)
 }
 
 // The opening sketch can precede the planner. Later crops carry its selection.

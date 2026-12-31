@@ -37,6 +37,7 @@ import { protectedBrush } from '../src/simulation/enclosures.ts'
 import { cityGeometry, outside, north, south, core, outwork, districtAt, cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
 import { worldPoint, fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
+import { freshCampaign } from '../src/campaign-save.ts'
 import { roadSamples, segmentDepth, worldGrid } from '../src/generation/world-grid.ts'
 import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
@@ -657,6 +658,34 @@ test('new capitals use the middle half of each axis and start on connected land 
     const village = atlas.sites[1]
     assert.equal(village.difficulty, 2)
     assert.deepEqual(worldDistrict(atlas, village), worldDistrict(materializeWorld(generated), village))
+  }
+})
+
+test('new campaigns show a defended Human Metropolis and leave an easier route away from it', () => {
+  for (const seed of [18, 72, 417]) {
+    const { layout, mode } = freshCampaign(seed, false)
+    const world = materializeWorld(planWorld(seed, layout, { mode }))
+    const [capital, village] = world.sites
+    const city = campaignSites(world).at(-2, 0)
+    assert.equal(city.kind, 'Metropolis')
+    assert.equal(city.race, 'humans')
+    assert.ok(Math.hypot(city.x, city.y) < 2700)
+    assert.ok(world.sites.some(s => s.kind === 'Farmstead' && Math.hypot(s.x, s.y) < 2700 && s.x * city.x + s.y * city.y < 0))
+    const district = worldDistrict(world, city)
+    assert.equal(district.fort.moat, 'tiered')
+    assert.equal(materialFor(siteMaterial(district, 0)).art, 'stone')
+    assert.ok(district.guards.some(g => g.creature.id === unit.legendary))
+    assert.deepEqual([capital.difficulty, village.difficulty], [1, 2])
+    for (const owned of [[capital.id], [capital.id, village.id]]) {
+      const { bounds } = territoryPath(world.sites, new Set(owned))
+      for (const [width, height] of [[390, 844], [844, 390], [1280, 720], [2000, 1154]]) {
+        const view = homeView(bounds, width, height, { city, village })
+        for (const site of [capital, village, city]) {
+          assert.ok(Math.abs(site.x - view.x) * view.zoom < width / 2 - 40)
+          assert.ok(Math.abs(site.y * projection - view.y) * view.zoom < height / 2 - 70)
+        }
+      }
+    }
   }
 })
 

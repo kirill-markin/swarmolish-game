@@ -16,6 +16,7 @@ import { registerSite } from './architecture-grid.ts'
 import { buildingShadow } from './structure-shadows.ts'
 import { damageEffects } from './damage-effects.ts'
 import { defenseArt } from './defense-art.ts'
+import { projectProp } from './prop-projection.ts'
 import type { artwork } from './art.ts'
 
 type Originals = Awaited<ReturnType<typeof artwork>>
@@ -93,7 +94,7 @@ export function* architecture(race: Race, { sites, siteRows, civilian, props, wa
   }
   for (const [i, kind] of propKinds.entries()) {
     const { u, v } = propFrame({ x: 0, y: 0, kind })
-    const canvas = crop(props, i * propWidth, 0, propWidth, propHeight)
+    const canvas = projectProp(crop(props, i * propWidth, 0, propWidth, propHeight), race, kind)
     yield { name: kind, frames: [{ u, v, canvas }] }
   }
   if (race === 'humans') {

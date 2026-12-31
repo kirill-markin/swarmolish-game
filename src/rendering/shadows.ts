@@ -1,6 +1,7 @@
+import { projection } from '../world-core.ts'
 import { authoredSites, siteRecipes, type SiteRecipe } from '../content/building-art.ts'
 import { materialRecipes, type MaterialRecipe } from '../content/materials.ts'
-import { archerY, arrowSize, arrowY } from './archer.ts'
+import { archerY, arrowSize, arrowY, shotAngle } from './archer.ts'
 import { pixels, scaledBrushes } from './pixels.ts'
 import { gateY } from './rampart.ts'
 import { castleY, directions } from './troop.ts'
@@ -68,10 +69,13 @@ export function paintShadows({ ctx, scale }: ReturnType<typeof pixels>) {
       }
     })
   }
-  stamp(shade.shell, .32, ({ oval }) => oval(0, 0, 6, 3, shadowInk))
+  stamp(shade.shell, .32, ({ oval }) => oval(0, 0, 6, 6 * projection, shadowInk))
   for (const [i, arrow] of shade.arrows.entries()) {
-    const angle = 2 * Math.PI * i / shade.arrows.length
-    const x = 5 * Math.cos(angle), y = 5 * Math.sin(angle)
+    const angle = shotAngle(i)
+    const dx = Math.cos(angle), dy = Math.sin(angle)
+    // An arrow's shadow spans the same ground distance at every bearing.
+    const half = 5 / Math.hypot(dx, dy / projection)
+    const x = half * dx, y = half * dy
     stamp(arrow, .28, ({ line }) => line(-x, -y, x, y, shadowInk, 2))
   }
 }

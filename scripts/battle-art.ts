@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import { projection } from '../src/world-core.ts'
 import { blast, fireArrow, fireTile, pulse, pulseTile } from '../src/rendering/abilities.ts'
 import { boulderX, spineX, spineSize } from '../src/rendering/magic-tiles.ts'
-import { arrowSize, arrowY } from '../src/rendering/archer.ts'
+import { arrowSize, arrowY, shotAngle } from '../src/rendering/archer.ts'
 import { shellX, towerY } from '../src/rendering/bombard.ts'
 import { embers } from '../src/rendering/damage.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
@@ -77,7 +77,7 @@ export async function battleArt(scale: number) {
   }
 
   function flight(image: Picture, dir: number, u: number, v: number) {
-    return { image, u, v, angle: dir * Math.PI * 2 / directions, dy: 0, opacity: 1 }
+    return { image, u, v, angle: shotAngle(dir), dy: 0, opacity: 1 }
   }
   const bearings = Array.from({ length: directions }, (_, i) => i)
   return [

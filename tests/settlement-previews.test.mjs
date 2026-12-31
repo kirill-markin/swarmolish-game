@@ -19,6 +19,37 @@ import { bottomRows, contactStrip, contactInk } from '../src/rendering/contact.t
 import { defenseShadows, siteShadow } from '../src/rendering/shadows.ts'
 import { keepFrames } from '../src/rendering/soldier.ts'
 import { wizardFrame } from '../src/rendering/wizard-frame.ts'
+import { projection } from '../src/world-core.ts'
+import { shotAngle, shotDirection } from '../src/rendering/archer.ts'
+
+test('diagonal shots follow all four projected ground axes', () => {
+  for (const x of [-1, 1]) for (const y of [-projection, projection]) {
+    const angle = shotAngle(shotDirection(x, y))
+    assert.ok(Math.abs(Math.cos(angle) * y - Math.sin(angle) * x) < 1e-8)
+    assert.equal(Math.sign(Math.cos(angle)), x)
+  }
+})
+
+test('dust and water rings on the published disaster sheet follow the ground projection', async () => {
+  const page = await sheetImage('disasters')
+  const side = page.width / 4
+  const ctx = new Canvas(side, side).getContext('2d')
+  for (const row of [6, 7]) {
+    ctx.clearRect(0, 0, side, side)
+    ctx.drawImage(page, -3 * side, -row * side)
+    const { data } = ctx.getImageData(0, 0, side, side)
+    let left = side, right = 0, top = side, bottom = 0
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+      if (data[(y * side + x) * 4 + 3] < 100) continue
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      top = Math.min(top, y)
+      bottom = Math.max(bottom, y)
+    }
+    const width = right - left + 1, height = bottom - top + 1
+    assert.ok(width > side / 2 && Math.abs(width * projection - height) <= 2, width + ' × ' + height)
+  }
+})
 
 test('every wizard casting gesture keeps the standing feet in all directions', async () => {
   const sheet = await sheetImage('wizard')
@@ -160,7 +191,8 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   const town = preview({ ...level, cityWall: undefined })
   const pixel = ({ canvas }, x, y) => canvas.getContext('2d').getImageData(
     x - parseInt(canvas.style.left), y - parseInt(canvas.style.top), 1, 1).data
-  for (const [x, y, front] of [[138, 57, town], [152, 57, walls], [138, 116, walls], [152, 116, town]]) {
+  for (const [x, y, front] of [[138, 57, town], [152, 57, walls], [138, 115, walls], [152, 115, town]]) {
+    assert.ok(pixel(town, x, y)[3] && pixel(walls, x, y)[3], `No overlap at ${x}, ${y}`)
     assert.notDeepEqual(pixel(town, x, y), pixel(walls, x, y))
     assert.deepEqual(pixel(together, x, y), pixel(front, x, y))
   }

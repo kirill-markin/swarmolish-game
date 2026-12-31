@@ -15,7 +15,7 @@ import type { bindGameMenu } from './game-menu.ts'
 import { gameModes } from './game-mode.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { bindNotifications, bindSaveIndicator } from './notifications.ts'
-import { drawHint, eraserHint, onboardingHint, type Hint } from './battle-objectives.ts'
+import { onboardingHint, type Hint } from './battle-objectives.ts'
 import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import type { HandbookSubject } from './handbook.ts'
 import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
@@ -237,7 +237,7 @@ const upgradesScreen = lazy('upgrades', async () => {
   return { showTree, portraits: { demons, humans } }
 })
 const handbookScreen = lazy('field handbook', () => import('./handbook.ts'))
-const laterBattleUi = lazy('battle controls and guidance', () => import('./later-battle-ui.ts'))
+const laterBattleUi = lazy('battle controls and defenses', () => import('./later-battle-ui.ts'))
 const recruitJobs = lazy('recruit descriptions', () => import('./content/unit-jobs.ts'))
 
 const canvas = document.querySelector<HTMLElement>('#game')!
@@ -334,7 +334,6 @@ const hint = document.querySelector<HTMLElement>('#hint')!
 const zoomProgress = document.querySelector<HTMLProgressElement>('#zoom-progress')!
 document.querySelector('#demo')!.insertAdjacentHTML('beforeend', recallSkills.eraser.icon)
 const action = document.querySelector<HTMLElement>('#action')!
-const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
 const lessonProgress = document.createElement('span')
 const lessonCount = document.createElement('span')
@@ -357,7 +356,6 @@ function send(cmd: GameCommand) {
 
 let race: Race = progress.race ?? 'demons'
 let army: ReturnType<typeof armyFor>
-let battleScenery: ImageBitmap
 let selected: Tool | undefined
 let lineDrawn = false
 let drawnTroops = 0
@@ -376,7 +374,7 @@ const upgrades = document.querySelector<HTMLButtonElement>('#upgrades')!
 const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), tool => {
   selected = tool
   setTool(tool)
-  showObjectives()
+  showLesson()
   refresh()
 }, () => stop(), tool => openHandbook(isSpell(tool) ? { kind: 'spell', spell: tool } : { kind: 'tool', tool }), spell => {
   syncBattlePause()
@@ -450,9 +448,13 @@ function finishStep(key: Lesson) {
     applyControls({ ...controls, attack })
   }
   transition = { elapsed: 0, last: 0 }
+  clearLessonGuides()
+  guideHome()
+}
+
+function clearLessonGuides() {
   hotbar.guide(undefined)
   upgrades.removeAttribute('data-guide')
-  guideHome()
 }
 
 function advanceLesson(time: number) {
@@ -466,7 +468,7 @@ function advanceLesson(time: number) {
   if (phase === previous) return
   if (phase === 'exit') hint.classList.add('exiting')
   if (phase === 'reveal') {
-    showObjectives()
+    showLesson()
     hint.classList.remove('exiting', 'checked')
   }
   if (phase === 'active') {
@@ -495,7 +497,7 @@ function updateOnboarding() {
   if (upgrades.disabled && training.open) training.close()
   guideHome()
   hotbar.allowTools({ switch: controls.switch, erase: !pending.erase || eraserReady })
-  if (level) showObjectives()
+  if (level) showLesson()
   startRaid()
 }
 
@@ -532,9 +534,9 @@ function prepareRaid() {
 function countErased(count: number) {
   if (transition || !eraserReady || !count) return
   erasedTroops += count
-  if (erasedTroops < eraseGoal) return showObjectives()
+  if (erasedTroops < eraseGoal) return showLesson()
   erasedTroops = eraseGoal
-  showObjectives()
+  showLesson()
   completeLesson('erase')
 }
 
@@ -545,7 +547,7 @@ function checkLessons(frame: GameSnapshot) {
   if (pending.draw) {
     if (count !== drawnTroops) {
       drawnTroops = count
-      showObjectives()
+      showLesson()
     }
     if (lineDrawn && count >= drawGoal) {
       eraserReady = pending.erase && controls.attack && !owned.has(site.id)
@@ -920,35 +922,30 @@ function sizeField() {
   map?.projectBattle(site, view, { cx, cy })
 }
 
-function updateHintVisibility() {
-  hint.classList.toggle('playing', !hint.classList.contains('onboarding') && (nearby?.id !== site.id || owned.has(site.id) || !!current?.count))
-}
-
-function showObjectives() {
+function showLesson() {
   if (transition && lessonPhase(transition.elapsed) !== 'reveal') return
   const step = (transition ? lessonControls() : controls).step
-  const drawing = step === 'draw' && selected !== undefined && selected !== 'eraser'
-  const raid = isClearing(level) && !owned.has(site.id) && !pending.draw && !pending.erase && playing && (!step || step === 'capture')
-  const guideBack = raid && step === 'capture' && typeof selected !== 'number'
-  const tip: Hint = guideBack ? { action: 'Defeat the Peasants', detail: 'Select a unit and draw reinforcements' }
+  hint.hidden = !step
+  if (!step) {
+    delete hint.dataset.demo
+    clearLessonGuides()
+    return
+  }
+  const drawing = step === 'draw' && typeof selected === 'number'
+  const raid = step === 'capture' && isClearing(level) && !owned.has(site.id) && !pending.draw && !pending.erase && playing
+  const guideBack = raid && typeof selected !== 'number'
+  const tip: Hint = raid ? { action: 'Defeat the Peasants',
+    detail: guideBack ? 'Select a unit and draw reinforcements' : 'Draw reinforcements to help your troops' }
     : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: 'Draw soldiers to recall', detail: 'Drag across open ground' }
-    : raid ? { action: 'Defeat the Peasants', detail: 'Draw reinforcements to help your troops' }
-    : step ? onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',
+    : onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',
       points: upgradePoints, units: army.roster.length, drawn: drawnTroops, erased: erasedTroops })
-    : selected === 'eraser' ? eraserHint
-    : battleUi?.showTacticalHint(level, current, army, battleScenery, signal) ?? drawHint(current)
-  hint.hidden = !step && selected === undefined
   const switchTarget = tip.demo === 'switch' ? hotbar.showSwitchDemo() : undefined
   hotbar.guide(transition ? undefined : guideBack ? army.roster[0]
     : step === 'erase' && selected !== 'eraser' ? 'eraser' : switchTarget)
   const needsUpgrade = step === 'upgrade' || step === 'switch' && army.roster.length < 2
   upgrades.toggleAttribute('data-guide', !transition && needsUpgrade && upgradePoints > 0)
-  hint.classList.toggle('onboarding', !!step)
-  if (step) hint.dataset.demo = tip.demo ?? step
-  else delete hint.dataset.demo
+  hint.dataset.demo = tip.demo ?? step
   if (step === 'zoom') zoomProgress.value = map?.zoomProgress ?? 0
-  updateHintVisibility()
-  signal.hidden = !tip.kind
   action.textContent = tip.action
   objective.textContent = tip.detail
   if (tip.progress) {
@@ -1043,7 +1040,6 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
     }))
   }
   army = currentArmy
-  battleScenery = scenery
   level = next
   if (!campaign.hidden && !owned.has(site.id) && !approaches.has(site.id)) {
     const destination = site
@@ -1150,8 +1146,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
   const leaving = playing && !active
   playing = active
   nearby = near
-  if (scaleChanged && controls.step) showObjectives()
-  else updateHintVisibility()
+  if (scaleChanged && controls.step) showLesson()
   if (active && (field?.connected || near?.id === site.id)) idleSince = undefined
   else idleSince ??= performance.now()
   if (leaving) {
@@ -1345,8 +1340,7 @@ function receive(data: GameSnapshot) {
     if (site.id !== data.district || previous?.district === undefined) {
       site = focus.site
       level = focus.level
-      battleScenery = focus.scenery
-      scene.setSheet(battleScenery)
+      scene.setSheet(focus.scenery)
       screenView = map!.relative(site)
       resizePending = true
       raidSent = false
@@ -1376,10 +1370,7 @@ function receive(data: GameSnapshot) {
     const before = previous?.guards[i]
     return g.hp && (g.x !== before?.x || g.y !== before?.y || !!g.airborne !== !!before?.airborne)
   })
-  // Advice is hidden during combat. Recheck support when the field clears and guards return home.
-  const updateAdvice = !data.count && (previous?.count || guardsMoved
-    || (selected !== undefined && selected !== 'eraser' && !controls.step && battleUi?.supportAdviceChanged(previous, data)))
-  if (enemiesChanged || updateAdvice || (data.casualties && !previous?.casualties)) showObjectives()
+  if (!previous && controls.step === 'capture') showLesson()
   const hint = hoveredDefense()
   if (enemiesChanged || guardsMoved || (hint && battleUi?.hoverChanged(data, previous, hint))) refresh()
   received = performance.now()
@@ -1390,7 +1381,6 @@ function receive(data: GameSnapshot) {
     field!.present(data)
   } else if (isVictory(data)) capture(site)
   if (data.changes || data.captures) map?.updateKingdom()
-  updateHintVisibility()
 }
 
 function frameAlpha(time: number): number {

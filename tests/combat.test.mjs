@@ -9,7 +9,6 @@ import { Worker } from 'node:worker_threads'
 import { createMix, listener } from '../src/audio.ts'
 import { brushAction } from '../src/input/brush.ts'
 import { districtView } from '../src/input/atlas.ts'
-import { objectives } from '../src/battle-counts.ts'
 import { campaignCodec } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { bindSimulation } from '../src/simulation/worker-client.ts'
@@ -867,6 +866,10 @@ test('idle and repairing residents yield when a recruit deploys on their street'
   assert.ok(frame.civilians.every(p => distance(p, soldier) >= clearance))
 })
 
+function livingGuardCount(frame) {
+  return frame.guards.filter(guard => guard.hp > 0).length
+}
+
 test('only local hostilities mobilize a settlement, and peace dismisses recruits without kills', () => {
   const level = barracks()
   level.guards.push({ creature: settlementUnit('humans', unit.worker), x: 250, y: 0 })
@@ -906,7 +909,7 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   assert.equal(deployed.guards[0].spawnedAt, alarm.tick + training)
   assert.ok(deployed.guards[0].hp)
   assert.equal(deployed.training[0], -2)
-  assert.equal(objectives(level, deployed).guards, 7)
+  assert.equal(livingGuardCount(deployed), 7)
   assert.ok(battle.spawn(point))
   battle.erase(point)
   advance(quietTicks - 1)
@@ -962,7 +965,7 @@ test('a blocked producer waits for space while its neighbor trains successive wa
   for (let i = 0; i < duration; i++) battle.advance()
   const second = battle.snapshot()
   assert.deepEqual(second.training, first.training)
-  assert.equal(objectives(level, second).guards, 4)
+  assert.equal(livingGuardCount(second), 4)
   assert.ok(hoverChanged(second, first, { reserve: 0 }))
   assert.match(previewDefenses(level, second, 0, 0, 4).action, /s left · 2 deployed/)
   for (const [i, recruit] of second.guards.entries()) {
@@ -1058,7 +1061,7 @@ test('losing a recruit frees its slot without restarting training or replacing a
     loss = battle.snapshot()
   }
   assert.equal(loss.deathUnits.length, 1)
-  assert.equal(objectives(level, loss).guards, 1)
+  assert.equal(livingGuardCount(loss), 1)
   assert.equal(loss.training[0], 3 * duration - loss.tick)
   for (let i = 0; i < loss.data.length; i += stride) battle.erase({ x: loss.data[i], y: loss.data[i + 1] })
   for (let i = 0; i < loss.training[0]; i++) battle.advance()
@@ -1123,7 +1126,7 @@ test('deployed waves prevent capture until peace after the producer falls', () =
   assert.deepEqual(battle.snapshot().hp, [0])
   assert.equal(battle.snapshot().training[0], 0)
   for (let i = 0; i < training; i++) battle.advance()
-  assert.equal(objectives(level, battle.snapshot()).guards, 2)
+  assert.equal(livingGuardCount(battle.snapshot()), 2)
   assert.equal(battle.cleared, false)
   for (let i = training; i < quietTicks; i++) battle.advance()
   assert.equal(battle.cleared, true)
@@ -1325,16 +1328,18 @@ test('the wand follows an empty stroke until release and completes a tap without
   wand.cast({ x: 30, y: 28 }, 0)
   assert.equal(wand.pose(idle, 25, false, false).frame, 3)
   assert.deepEqual(wand.pose(idle, 80, false, false), { ...idle, facing: 1, frame: 10 })
-  assert.equal(wand.pose(idle, 105, false, false).frame, 4)
+  assert.equal(wand.pose(idle, 120, false, false).frame, 5)
   assert.equal(wand.pose(idle, 180, false, false).frame, 4)
   assert.equal(wand.pose(idle, 280, false, false).frame, 11)
   assert.equal(wand.pose(idle, 280, false, true).frame, 4)
-  assert.equal(wand.pose(idle, 320, false, false), idle)
+  assert.equal(wand.pose(idle, 370, false, false).frame, 12)
+  assert.equal(wand.pose(idle, 480, false, false), idle)
   wand.cast({ x: 10, y: 30 }, 500)
-  assert.equal(wand.pose(idle, 1300, true, false).frame, 4)
+  assert.equal(wand.pose(idle, 1300, true, false).frame, 11)
   wand.cast({ x: -40, y: 20 }, 1310)
   assert.equal(wand.pose(idle, 1320, true, false).facing, 8)
-  assert.equal(wand.pose(idle, 1700, false, false), idle)
+  assert.equal(wand.pose(idle, 1330, false, false).frame, 12)
+  assert.equal(wand.pose(idle, 1460, false, false), idle)
 })
 
 test('the wand turns through every heading without flickering at boundaries', () => {
@@ -1353,8 +1358,8 @@ test('the wand turns through every heading without flickering at boundaries', ()
     assert.equal(aim(i + 1), (i + 1) % directions)
     assert.equal(aim(i + .45), (i + 1) % directions)
   }
-  assert.equal(wand.pose(idle, time + 320, false, false), idle)
-  time += 320
+  assert.equal(wand.pose(idle, time + 480, false, false), idle)
+  time += 480
   assert.equal(aim(.55), 1)
 })
 

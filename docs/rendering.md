@@ -42,7 +42,7 @@
 [Wheel and pinch gestures](brush.md) move the camera continuously. Rendering switches between [discrete detail levels](../src/rendering/atlas-tiles.ts) to keep [pixels crisp and consistent](visual-style.md#one-camera-and-one-pixel-grid) without repainting the world on every scroll event.
 
 - **Distant map.** Keep tile resolution fixed and vary how much ground each pixel covers. Use base levels [while zooming](../src/campaign.ts). Once the camera settles, use intermediate steps to limit blur. Keep the sharper layer within its zoom range.
-- **Close view.** At the [drawing threshold](procedural-generation.md#zoom-across-scales), buildings replace icons, battles resume and the brushes become available. As the camera moves closer, [terrain and sprites](#close-zoom) gain detail on a shared grid. The [atlas](../src/rendering/atlas.ts) releases extra map workers.
+- **Close view.** At the [drawing threshold](procedural-generation.md#zoom-across-scales), buildings replace icons, battles resume and the brushes become available. As the camera moves closer, [terrain and sprites](#close-zoom) gain detail on a shared grid. The [atlas](../src/rendering/atlas.ts) limits active painters immediately and briefly retains surplus workers for a quick zoom back out.
 - **At every threshold**, prioritize visible tiles and cancel obsolete work. Keep enough terrain ahead of an expanding inspection view to maintain full coverage. [Check both directions](performance.md#world-map-zoom) for jumps in pixel size, gaps and misaligned layers.
 
 ## Close zoom

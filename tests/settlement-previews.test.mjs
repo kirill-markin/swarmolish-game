@@ -29,11 +29,13 @@ test('every wizard casting gesture keeps the standing feet in all directions', a
     ctx.drawImage(sheet, view * width, row * height, width, height, 0, 0, width, height)
     return ctx.getImageData(0, 0, width, height).data
   }
-  const boots = (feet - 16) * width * 4
+  // The moving hem may cover the boot tops. The soles stay exposed.
+  const boots = (feet - 5) * width * 4
   for (let view = 0; view < columns; view++) {
     const standing = pose(view, 0)
+    assert.ok(standing.subarray(boots).some(value => value), `missing soles in view ${view}`)
     let previous = standing
-    for (const row of [3, 10, 4, 11]) {
+    for (const row of [3, 10, 5, 4, 11, 12]) {
       const cast = pose(view, row)
       assert.deepEqual(cast.subarray(boots), standing.subarray(boots), `feet moved in view ${view}, row ${row}`)
       assert.notDeepEqual(cast, previous, `missing gesture in view ${view}, row ${row}`)

@@ -57,15 +57,15 @@ body:has(#campaign:not([hidden])) #save-status {
     --notice-top: calc(var(--map-edge) + var(--gear-size) + 26px);
   }
 }
-body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #hint:not(.onboarding), #game) { display: none; }
-body:has(#campaign:not([hidden])) #hint.onboarding { max-width: calc(100vw - 140px); }
+body:has(#campaign:not([hidden], .drawing)) :is(#brushes, #game) { display: none; }
+body:has(#campaign:not([hidden])) #hint { max-width: calc(100vw - 140px); }
 body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
 :is(#home, #closer, #farther, #upgrades):disabled {
   opacity: .48;
   cursor: default;
 }
 @media (max-width: 500px) {
-  body:has(#campaign:not([hidden])) #hint.onboarding {
+  body:has(#campaign:not([hidden])) #hint {
     max-width: calc(100vw - 86px);
     margin-left: -26px;
     gap: 8px;
@@ -73,15 +73,14 @@ body:has(#campaign:not([hidden], .drawing)) #hint { bottom: 86px; }
   }
 }
 @media (max-height: 480px) {
-  body:has(#campaign:not([hidden])) #hint.onboarding {
+  body:has(#campaign:not([hidden])) #hint {
     inset: auto auto calc(var(--bar-bottom) + var(--rows) + 52px) 50%;
     transform: translateX(-50%);
   }
 }
 
 body:has(#campaign.drawing) header .game-actions { margin-left: 0; }
-body:has(#campaign.drawing) :is(#hint, #brushes, #cursor) { z-index: 3; }
-body:has(#campaign.drawing) #hint { pointer-events: none; }
+body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 
 @media (max-width: 700px), (max-height: 480px) {
   header .kingdom { width: var(--gear-size); flex: none; }
@@ -264,6 +263,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 .location:hover > span { outline: 1px solid white; }
 .overview .location > span { font-size: 14px; }
 .overview .location strong { min-width: 15px; }
+.regional #settlements .location { will-change: transform; }
 .regional .location > span, .regional .location::before { display: none; }
 #atlas.dragging, #atlas.dragging .location { cursor: grabbing; }
 #campaign > :is(.panel, .map-tools) { position: absolute; }

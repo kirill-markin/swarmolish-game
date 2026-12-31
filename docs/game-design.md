@@ -4,6 +4,8 @@
 
 Drawing a horde, watching a city fall and reshaping the world are reasons to play in their own right. A player may spend their most powerful spell just to see what happens, even when a conventional siege would win faster or earn more. Judge [world-changing magic](#active-spells) by the pleasure of the impact and the memory it leaves. Hours later, a player should be able to zoom out, point to a lake and remember the three towns they buried there.
 
+Treat the entire map as one continuous world. A tile keeps its terrain and local properties, and a captured settlement stays yours when you pan away. The camera determines which areas need [detailed simulation](simulation.md#simulation). Players never need to enter or activate a battlefield to cast a spell.
+
 ## Quality over quantity
 
 Protect the fun of drawing an army. Before adding a unit or mechanic, run `npm run --silent units` for a [comparison](../scripts/compare-units.ts) of the actual upgrade trees. Compare the nearest alternatives across **all** factions, since players can mix them. Keep balance values in the [catalog](../src/content/units.ts) and tactics in the [handbook descriptions](../src/content/unit-jobs.ts).
@@ -165,6 +167,8 @@ A ground giant with a crown of horns, black volcanic plates split by glowing fis
 ## Active spells
 
 The wizard shares one spellbook across factions. The [spell paths](../src/upgrade-trees/army.ts) open directly from the wizard. Make their effects visible in a crowded battle. Give each cast a distinct purpose, a recognizable shape and a visible consequence. Leave small percentage bonuses to passive upgrades. Keep cheap, precise casts worth using after the player can destroy a city.
+
+Let players aim anywhere within the [wizard’s reach](brush.md#wizard), including trees, water, empty fields and either side of a border. Even with no enemies or buildings nearby, Arrow Storm rains arrows on the chosen spot. A miss still plays the effect, spends a charge and follows the usual cooldown. Each spell determines what it can affect within its footprint.
 
 Surround each large spell diamond with small round upgrades specific to that spell. Let players change how a spell behaves as well as its power. For Fireball, try five ranks each of damage and blast radius, three of shorter cooldown, plus burning ground and a split into three smaller fireballs on impact.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { spellIds, spellStatus } from '../src/content/spells.ts'
+import { isLegendary, spellIds, spellStatus } from '../src/content/spells.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballScatter, fireballSplitTicks } from '../src/fireball.ts'
 import { deathPoseStride, deathStride } from '../src/world-core.ts'
@@ -24,6 +24,24 @@ function advance(horde, count) {
   for (let i = 0; i < count; i++) horde.advance()
   return horde.snapshot()
 }
+
+test('every tactical spell accepts empty ground and spends one charge without creating a district', () => {
+  const summons = { tick: 40, castAt: {} }
+  const region = defenses.battleRegion(new Map(), assert.fail, summons, undefined, level)
+  const target = { x: 7800, y: -11850 }
+  for (const spell of level.spells) {
+    const end = spell === 'iceWall' || spell === 'tornado' ? { x: target.x + 120, y: target.y } : undefined
+    const command = { type: 'cast', spell, target, end }
+    assert.equal(region.cast(command), !isLegendary(spell), spell)
+    if (isLegendary(spell)) continue
+    assert.equal(region.cast(command), false, spell)
+    assert.equal(summons.castAt[spell], summons.tick)
+    const field = summons.worldMagic.at(-1)
+    assert.equal(field.kind, spell)
+    assert.deepEqual(field.origin, target)
+  }
+  assert.equal(region.active.length, 0)
+})
 
 test('a Fireball strikes both armies at impact, scattering the dead and sparing airborne troops', () => {
   const battle = createHorde(level, 1)
@@ -143,18 +161,24 @@ test('one cast crossing a boundary spends one charge and awards both victories',
   }))
   const region = defenses.battleRegion(new Map(), (entry, origin) =>
     createBattleHorde(entry.level, 1, defenses, summons, origin), summons)
-  const primary = region.update({ revision: 1, sessionId: 1, sites, add })
+  const primary = region.update({ revision: 1, sessionId: 1, sites: sites.slice(0, 1), add: add.slice(0, 1) })
   region.cast({ type: 'cast', spell: 'fireball', target: center })
-  for (let i = 1; i < fireballFlightTicks; i++) region.advance()
+  function tick() {
+    summons.tick++
+    region.advance()
+  }
+  for (let i = 1; i < fireballFlightTicks; i++) tick()
   assert.deepEqual(pulses, [])
-  region.advance()
+  // The neighboring district finishes loading one tick before impact.
+  region.update({ revision: 2, sessionId: 1, sites, add: add.slice(1) })
+  tick()
   assert.deepEqual(pulses, [[center, 36, 75, fireballKnockback]])
   const frame = primary.snapshot()
   region.frame(frame, [], [])
   assert.deepEqual(frame.captures, [1, 2])
   assert.equal(spellStatus('fireball', undefined, true, frame.castAt.fireball, summons.tick).charges, 1)
-  assert.equal(frame.neighbors[0].frame.magic[0].silent, true)
-  for (let i = 0; i < fireballBurnTicks; i++) region.advance()
+  assert.equal(frame.neighbors[0].frame.magic.length, 0)
+  for (let i = 0; i < fireballBurnTicks; i++) tick()
   assert.deepEqual(pulses, [[center, 36, 75, fireballKnockback], [center, 36, 8, 0]])
   assert.equal(summons.wizardLife.hp, 100)
 })

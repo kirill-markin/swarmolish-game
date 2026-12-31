@@ -18,15 +18,16 @@ export function spellStatus(id: Spell, frame: GameSnapshot | undefined, army?: P
   const reserve = !!army?.abilities.has('magicReserve')
   const { charges: available, capacity, cooldown } = charges(id, army?.upgrades, reserve, frame?.castAt[id], frame?.summonTick ?? frame?.tick ?? 0)
   let remaining = 0
-  function duration(district: GameSnapshot) {
-    if (!district.magic) return
-    for (const zone of district.magic) {
-      if (zone.kind === id && !zone.silent) remaining = Math.max(remaining, zone.until - district.tick)
+  function duration(fields: GameSnapshot['magic'], tick: number) {
+    if (!fields) return
+    for (const zone of fields) {
+      if (zone.kind === id && !zone.silent) remaining = Math.max(remaining, zone.until - tick)
     }
   }
   if (!available && frame && spellCatalog[id].duration && !isLegendary(id)) {
-    duration(frame)
-    if (frame.neighbors) for (const neighbor of frame.neighbors) duration(neighbor.frame)
+    if (frame.summonTick !== undefined) duration(frame.worldMagic, frame.summonTick)
+    duration(frame.magic, frame.tick)
+    if (frame.neighbors) for (const { frame: neighbor } of frame.neighbors) duration(neighbor.magic, neighbor.tick)
   }
   return {
     active: remaining > 0, seconds: available ? 0 : Math.ceil(remaining ? remaining / Math.round(1000 / stepMs) : cooldown),

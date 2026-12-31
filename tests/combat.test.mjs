@@ -20,7 +20,7 @@ import { ground } from '../src/content/ground.ts'
 import { buildingCatalogs } from '../src/content/buildings.ts'
 import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { drawHealth, drawLabels, hoverChanged, previewDefenses, projectSites } from '../src/later-battle-ui.ts'
+import { drawHealth, drawLabels, drawMagic, hoverChanged, previewDefenses, projectSites, spellStatus } from '../src/later-battle-ui.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
@@ -2550,6 +2550,80 @@ test('crowded Peasants hold their facing when an idle walk is blocked', () => {
   assert.ok(resumed)
 })
 
+test('spells use world coordinates and one clock across empty land, captured districts and reload', { timeout: 5000 }, async t => {
+  const spells = new Set(['arrowStorm', 'iceWall'])
+  const first = await handoffWorker(t, [500, 500], spells)
+  const origin = first.sites[1]
+  const load = { type: 'load', site: origin.id, sessionId: 7, level: first.level, origin, captured: true, paused: false }
+  async function frame(worker) {
+    const snapshot = await worker.next()
+    worker.recycle(snapshot)
+    return snapshot
+  }
+  first.send(load)
+  await frame(first)
+  first.visit([])
+  const empty = await frame(first)
+  assert.equal(empty.district, undefined)
+  const target = { x: origin.x + 2 * wizardRadius, y: 45 }
+  const storm = { type: 'cast', spell: 'arrowStorm', target }
+  first.send({ type: 'wizard', point: target })
+  first.send({ type: 'pause' })
+  first.send(storm)
+  first.send({ type: 'resume' })
+  first.send({ ...storm, target: { x: target.x + wizardRadius + 1, y: target.y } })
+  first.send({ type: 'tick' })
+  const ready = await frame(first)
+  assert.equal(ready.castAt.arrowStorm, undefined)
+  first.send(storm)
+  first.send({ type: 'tick' })
+  const rain = await frame(first)
+  assert.equal(rain.tick, empty.tick)
+  assert.equal(rain.summonTick, ready.summonTick + 1)
+  assert.equal(rain.castAt.arrowStorm, ready.summonTick)
+  assert.deepEqual(rain.worldMagic.map(({ kind, x, y }) => ({ kind, x, y })), [{ kind: 'arrowStorm', ...target }])
+  assert.equal(spellStatus('arrowStorm', rain).seconds, 2)
+  const view = { cx: 300 + origin.x - target.x, cy: 200 + (origin.y - target.y) * projection, w: 600, h: 400 }
+  const labels = []
+  drawMagic(view, rain, [], .5, 0, false, true, labels, { x: view.w, y: 0 }, origin)
+  assert.ok(labels.length > 8)
+  assert.equal(Math.round(labels[0] + labels[4] / 2), 300)
+  assert.equal(Math.round(labels[1] + labels[5] / 2), 200)
+
+  first.send({ type: 'wizard', point: origin })
+  first.visit([origin.id])
+  const back = await frame(first)
+  assert.ok(isVictory(back))
+  assert.deepEqual(back.worldMagic, rain.worldMagic)
+  const start = { x: origin.x + 30, y: 45 }
+  first.send({ ...storm, target: start })
+  const end = { x: start.x + 75, y: start.y }
+  first.send({ type: 'cast', spell: 'iceWall', target: start, end })
+  first.send({ type: 'tick' })
+  const wall = await frame(first)
+  assert.deepEqual(wall.worldMagic.map(f => f.kind), ['arrowStorm', 'iceWall'])
+  assert.deepEqual(wall.worldMagic[1].end, end)
+  assert.equal(wall.castAt.arrowStorm, rain.castAt.arrowStorm)
+  first.visit([])
+  await frame(first)
+  first.send({ type: 'save' })
+  const { state } = await first.next()
+  assert.deepEqual(state.sites, [])
+  const second = await handoffWorker(t, [500, 500], spells)
+  second.send({ type: 'restore', state, captured: [origin.id] })
+  second.send(load)
+  const restored = await frame(second)
+  assert.deepEqual(restored.worldMagic, wall.worldMagic)
+  assert.deepEqual(restored.castAt, wall.castAt)
+  second.visit([])
+  let away = await frame(second)
+  for (let i = away.summonTick; i < rain.worldMagic[0].until; i++) {
+    second.send({ type: 'tick' })
+    away = await frame(second)
+  }
+  assert.deepEqual(away.worldMagic.map(f => f.kind), ['iceWall'])
+})
+
 test('a captured clearing accepts the first Fireball without a raid or reload', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons, roster = [catalog.opening.starter]
@@ -2573,13 +2647,14 @@ test('a captured clearing accepts the first Fireball without a raid or reload', 
   assert.ok(!(await frame({ type: 'tick' })).fireballCast)
   const shot = await frame(cast)
   assert.equal(shot.fireballCast, true)
-  assert.equal(shot.fireballs, undefined)
+  assert.equal(shot.countryHits, undefined)
   let impact
-  for (let i = shot.tick; i < shot.magic[0].tick; i++) impact = await frame({ type: 'tick' })
+  for (let i = shot.summonTick; i < shot.worldMagic[0].tick; i++) impact = await frame({ type: 'tick' })
   assert.equal(impact.fireballCast, undefined)
-  assert.equal(impact.fireballs.length, 1)
-  assert.equal(impact.fireballs[0].x, origin.x)
-  assert.equal(impact.fireballs[0].y, origin.y)
+  assert.equal(impact.countryHits.length, 1)
+  assert.equal(impact.countryHits[0].kind, 'fireball')
+  assert.equal(impact.countryHits[0].x, origin.x)
+  assert.equal(impact.countryHits[0].y, origin.y)
 })
 
 test('the clearing stays live through drawing and erasing, then the raid needs reinforcements', { timeout: 8000 }, async t => {

@@ -450,12 +450,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
         }
         void castLegendary(spell, target, radius).catch(report)
       } else {
-        const destination = field?.connected && field.nearest(target)
-        if (workerPaused || !playing || field?.connected && (destination
-          ? !field.frame(current, destination.id) : spell !== 'fireball' || current.district === undefined)) {
-          notices.add('Aim at an active battlefield.')
-          return false
-        }
+        if (!playing || workerPaused) return false
         wand.cast(target, performance.now())
         send({ type: 'cast', spell, target, end })
         autosave?.changed()
@@ -690,9 +685,9 @@ function footprint(): number {
 }
 
 function preview(point: Point): BrushPreview {
-  if (!inWizardRange(wizard, { x: point.x + site.x, y: point.y + site.y }, army.abilities)) return 'Out of range'
+  const world = { x: point.x + site.x, y: point.y + site.y }
+  if (!inWizardRange(wizard, world, army.abilities)) return 'Out of range'
   if (field?.connected) {
-    const world = { x: point.x + site.x, y: point.y + site.y }
     const near = field.nearest(world)
     const district = near && field.districts.get(near.id)
     if (near && !district) return { action: selected === 'eraser' ? 'Recall' : '', district: near.id }
@@ -704,6 +699,7 @@ function preview(point: Point): BrushPreview {
       return typeof hint === 'string' ? { action: hint, district: id } : { ...hint, district: id }
     }
   }
+  if (selected !== 'eraser' && map?.strays.blockedByIce(world, footprint())) return 'Ice Wall · Draw nearby'
   return previewAt(point, level, approaches.get(site.id) ?? level, current)
 }
 
@@ -1236,7 +1232,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
     field.move(controls.attack ? sites : [], sessionId, army)
     if (!battleUi) void laterBattleUi().then(ui => { battleUi = ui }, warnInAdvance)
   }
-  if ((field?.connected || approaches.has(site.id) || showingCountry) && map!.visible) resizePending = true
+  if (showingCountry || (field?.connected || approaches.has(site.id)) && map!.visible) resizePending = true
   const scaleChanged = playing !== active
   const leaving = playing && !active
   playing = active
@@ -1469,10 +1465,15 @@ window.addEventListener('focus', resumeView)
 function receive(data: GameSnapshot) {
   if (!wizardHp) return simulation.recycle(data)
   if (data.joined) map!.strays.joined(data.joined)
-  if (data.fireballs && map) {
-    for (const hit of data.fireballs) {
-      const losses = map.strays.fireball(hit, hit.radius, hit.damage, hit.knockback)
-      if (losses.size) stats.receive(losses)
+  map?.strays.setMagic(data.worldMagic)
+  if (data.countryHits && map) {
+    // When several ticks share a frame, keep damage and healing in simulation order.
+    for (const hit of data.countryHits) {
+      if (hit.kind === 'healing') map.strays.heal(hit, hit.radius, hit.amount)
+      else {
+        const losses = map.strays.fireball(hit, hit.radius, hit.damage, hit.knockback)
+        if (losses.size) stats.receive(losses)
+      }
     }
     autosave?.changed()
   }
@@ -1540,7 +1541,8 @@ function receive(data: GameSnapshot) {
   })
   if (!previous && controls.step === 'capture') showLesson()
   const hint = hoveredDefense()
-  if (enemiesChanged || guardsMoved || (hint && battleUi?.hoverChanged(data, previous, hint))) refresh()
+  if (enemiesChanged || guardsMoved || data.worldMagic?.length !== previous?.worldMagic?.length
+    || (hint && battleUi?.hoverChanged(data, previous, hint))) refresh()
   received = performance.now()
   if (previous) countErased(data.erasedByBrush - previous.erasedByBrush)
   if (!previous || data.neighbors) startRaid()
@@ -1580,8 +1582,9 @@ function drawBattle(time: number, pose?: WizardPose) {
   const wizardVisible = !!current && playing && wizard.x - site.x + screenView.cx >= -80
     && wizard.x - site.x + screenView.cx < screenView.w + 80 && (wizard.y - site.y) * projection + screenView.cy >= -24
     && (wizard.y - site.y) * projection + screenView.cy < screenView.h + 100
-  const countryVisible = !!troops?.length || (wizardVisible && !campaign.hidden)
-  if (showingCountry !== countryVisible) {
+  const countryVisible = !!troops?.length || (wizardVisible && !campaign.hidden) || playing && !!current?.worldMagic?.length
+  const countryChanged = showingCountry !== countryVisible
+  if (countryChanged) {
     showingCountry = countryVisible
     resizePending = true
   }
@@ -1591,7 +1594,7 @@ function drawBattle(time: number, pose?: WizardPose) {
     resizePending = false
     sizeField()
   }
-  if (current && (!wizardHp || campaign.hidden || wizardVisible || map?.visible || scene.needsGroundFrame())) {
+  if (current && (!wizardHp || campaign.hidden || countryVisible || countryChanged || map?.visible || scene.needsGroundFrame())) {
     if (current.neighbors) map!.showBattles(site.id, current.neighbors)
     const alpha = wizardHp ? frameAlpha(time) : 1
     const country = countryVisible || wizardVisible ? { origin: site, race: army.playerRace, troops: troops ?? [], wizard: wizardVisible ? pose : undefined } : undefined

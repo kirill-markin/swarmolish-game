@@ -48,6 +48,8 @@ export type Summons = {
   changes: Counts, tick: number, ready: Slots, reserved: Slots, deployed: Slots, castAt: Partial<Record<Spell, number>>
   wizard?: Point
   wizardLife?: WizardLife
+  worldMagic?: import('./world-magic.ts').SpellField[]
+  onHeal?(point: Point, radius: number, amount: number): void
   onFireball?(point: Point, radius: number, damage: number, knockback: number): void
 }
 type Traveller = {
@@ -405,9 +407,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     })
   }
 
-  function cast(spell: Spell, target: Point, end?: Point, command?: object) {
+  function cast(spell: Spell, target: Point, end?: Point) {
     if (!magic || !inRange(target.x, target.y) || (end && !inRange(end.x, end.y))) return false
-    return magic.cast(spell, target, end, command)
+    return magic.cast(spell, target, end)
   }
 
   function enemyHp(k: number): number {
@@ -2186,6 +2188,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   return { save, restore, get saveRevision() { return [tick, rosterRevision, count, cleared, awaitingRaid, level.playerRace, magic?.revision].join(':') },
     military, advanceMilitary, phoenix, deploy, advanceCivilians, connectNeighbors, strikeAllies, get barriers() { return barriers },
+    get magic() { return magic },
+    get loadout() { return { spells: level.spells, abilities: level.abilities, upgrades: level.upgrades } },
     canSummon, spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, arrive, regroup, targetGap, targetBounds, dismissDistant,
     brushWidth: () => selected === undefined ? 0 : brushSpread(level.abilities, level.unitSpecs.player[selected]!.body.radius),
     get count() { return count },

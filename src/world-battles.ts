@@ -180,7 +180,9 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     const focus = ready[0]
     ready.sort((a, b) => Number(b === focus) - Number(a === focus) || order.get(a.site.id)! - order.get(b.site.id)!)
     deferred = false
-    if (ready.length === active.length && ready.every((d, i) => d === active[i])) {
+    // Spells need the world clock even in open country or while the first sheets load.
+    const startInCountry = !connected && equipped?.spells.size
+    if (!startInCountry && ready.length === active.length && ready.every((d, i) => d === active[i])) {
       if (queue.length) flush()
       return
     }

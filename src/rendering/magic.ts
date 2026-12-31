@@ -1,5 +1,5 @@
 import { fireballFlightTicks, fireballSplitTicks } from '../fireball.ts'
-import { effectTicks, projection, stride, type GameSnapshot, type Point, type View } from '../world.ts'
+import { effectTicks, projection, stride, type GameSnapshot, type MagicEffect, type Point, type View } from '../world.ts'
 import { sigilSize, sigilX, type Sigil } from './magic-tiles.ts'
 import { abilityY } from './sheet.ts'
 import type { Site } from './site-art.ts'
@@ -10,10 +10,11 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x))
 // Tactical footprints and warnings share the scaled label pass, underneath HP bars.
 // The simulation sends one record per field, independent of how many troops it hits.
 export function drawMagic(
-  view: View, now: GameSnapshot, sites: readonly Site[], tick: number, reduced: boolean,
-  effects: boolean, labels: number[], upperRight: Point,
+  view: View, now: GameSnapshot, sites: readonly Site[], alpha: number, idleTicks: number, reduced: boolean,
+  effects: boolean, labels: number[], upperRight: Point, origin: Point | undefined,
 ) {
-  const phase = reduced ? 0 : tick / 7
+  const tick = now.tick + alpha + idleTicks
+  const phase = reduced ? 0 : (now.summonTick === undefined ? tick : now.summonTick + alpha) / 7
   const ornaments = effects && !reduced
   function stamp(kind: Sigil, x: number, y: number, width: number, height: number) {
     const left = Math.round(x - width / 2), top = Math.round(y - height / 2)
@@ -31,16 +32,16 @@ export function drawMagic(
     }
   }
 
-  for (const field of now.magic ?? []) {
-    if (field.silent || tick >= field.until) continue
+  function spell(field: MagicEffect, clock: number, tick: number, cx: number, cy: number) {
+    if (field.silent || tick >= field.until) return
     const { kind, radius: r, end } = field
-    const x = view.cx + field.x, y = view.cy + field.y * projection
+    const x = cx + field.x, y = cy + field.y * projection
     const age = tick - field.tick, progress = reduced ? .7 : clamp(age / (field.until - field.tick))
     const wave = 1 - (1 - progress) ** 3
     switch (kind) {
       case 'fireball': {
         // Interpolation may reach the ground before the simulation confirms the hit.
-        if (now.tick < field.tick) {
+        if (clock < field.tick) {
           const travel = end ? fireballSplitTicks : fireballFlightTicks
           if (age < -travel) break
           mark('warn', x, y, r)
@@ -142,6 +143,13 @@ export function drawMagic(
         orbit('pause', x, y, r * .79, 16, 4)
         break
     }
+  }
+
+  for (const field of now.magic ?? []) spell(field, now.tick, tick, view.cx, view.cy)
+  // Only the root layer has a world origin. Its district can change mid-flight.
+  if (origin && now.worldMagic && now.summonTick !== undefined) {
+    const cx = view.cx - origin.x, cy = view.cy - origin.y * projection
+    for (const field of now.worldMagic) spell(field, now.summonTick, now.summonTick + alpha, cx, cy)
   }
 
   for (const area of now.colossi ?? []) {

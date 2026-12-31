@@ -10,7 +10,8 @@ import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
 import type { Race } from '../content/races.ts'
 import { crowdGap, firstIdleTick, idleRadius, idleStep, nextActivity, restPose, type Activity } from '../simulation/idle.ts'
 import { brushSpread, createStroke } from '../simulation/stroke.ts'
-import { deathTicks, eraserRadius, stepMs, summonTicks, vanishTicks, type Brush, type Level, type Point, type Tool } from '../world.ts'
+import { distanceToSegmentSquared } from '../terrain.ts'
+import { deathTicks, eraserRadius, stepMs, summonTicks, vanishTicks, type Brush, type Level, type MagicEffect, type Point, type Tool } from '../world.ts'
 import { direction } from './troop.ts'
 
 export type OpenCountry = {
@@ -43,6 +44,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let tool: Tool | undefined
   const troops: Stray[] = []
   const cells = new Map<number, Set<Stray>>()
+  const walls: MagicEffect[] = []
   const idleAngles: number[] = []
   let nextId = 0, lastWalk = 0, tick = 0
   let nextRequest = 0
@@ -168,6 +170,18 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     if (returning.length) send({ type: 'restore-country', troops: returning })
   }
 
+  function setMagic(effects: readonly MagicEffect[] | undefined) {
+    walls.length = 0
+    if (effects) for (const effect of effects) if (effect.kind === 'iceWall') walls.push(effect)
+  }
+
+  function blockedByIce(point: Point, radius: number) {
+    for (const wall of walls) {
+      if (distanceToSegmentSquared(point, wall, wall.end!) < (radius + wall.radius) ** 2) return true
+    }
+    return false
+  }
+
   const stroke = createStroke(point => {
     if (tool === undefined || tool === 'eraser' || (wizard && !inWizardRange(wizard, point, abilities))) return
     const slot = tool
@@ -178,7 +192,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       (point.x - other.x) ** 2 + (point.y - other.y) ** 2 < (radius + other.radius) ** 2
     placements.add(request)
     const probe = () => {
-      if (!placements.has(request) || blocked(point)) {
+      if (!placements.has(request) || blocked(point) || blockedByIce(point, radius)) {
         placements.delete(request)
         return
       }
@@ -190,6 +204,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
           }
           if (!await reserve(request) || !placements.has(request)) return
         }
+        // A wall can rise while the terrain or summon reservation is pending.
+        if (blockedByIce(point, radius)) return finish(request)
         const replaced: Stray[] = []
         for (const t of nearbyHomes(point, radius + largest + idleRadius)) {
           if (t.erased === undefined && overlaps(t)) replaced.push(t)
@@ -236,10 +252,21 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   function blockedStep(troop: Stray, x: number, y: number) {
     if (troop.colossus) return grid.gridIndex(x, y) < 0
+    if (walls.length && blockedByIce({ x, y }, troop.radius)) return true
     for (const other of troop.neighbors) {
       if (other.erased === undefined && (x - other.x) ** 2 + (y - other.y) ** 2 < (troop.radius + other.radius) ** 2) return true
     }
     return false
+  }
+
+  function heal(center: Point, radius: number, amount: number) {
+    if (!cells.size) return
+    for (const troop of nearbyHomes(center, radius + largest + idleRadius)) {
+      if (!troop.damage || troop.erased !== undefined) continue
+      if ((troop.x - center.x) ** 2 + (troop.y - center.y) ** 2 <= (radius + troop.radius) ** 2) {
+        troop.damage = Math.max(0, troop.damage - amount)
+      }
+    }
   }
 
   function fireball(center: Point, radius: number, damage: number, knockback: number): Counts {
@@ -371,7 +398,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   return {
-    resettle, fireball,
+    resettle, fireball, heal, setMagic, blockedByIce,
     catastrophe(impact: Scar) {
       cancelSpawns()
       if (impact.spell === 'moonfall') shoreRevision++

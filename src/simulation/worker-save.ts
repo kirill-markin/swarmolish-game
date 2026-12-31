@@ -8,7 +8,7 @@ import type { GameCommand, WorkerReply } from './worker-protocol.ts'
 import { hitBy, type Scar } from '../generation/scars.ts'
 
 // Saves carry changed districts only. Restore receives the complete set from storage.
-export type SimulationSave = Omit<Summons, 'changes' | 'reserved' | 'deployed' | 'onFireball'> & {
+export type SimulationSave = Omit<Summons, 'changes' | 'reserved' | 'deployed' | 'onFireball' | 'onHeal'> & {
   army: number
   sites: number[]
   encounters: Map<number, SavedHorde>
@@ -40,9 +40,9 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   }
 
   function restore(state: SimulationSave, captured: number[]) {
-    const { tick, ready, castAt, wizard, wizardLife, army } = state
+    const { tick, ready, castAt, worldMagic, wizard, wizardLife, army } = state
     if (live.size || dormant.size) throw new Error('Cannot restore over a running battle.')
-    Object.assign(summons, { tick, ready, castAt, wizard, wizardLife })
+    Object.assign(summons, { tick, ready, castAt, worldMagic, wizard, wizardLife })
     dormant = state.encounters
     previews = state.conditions
     for (const [id, saved] of dormant) {
@@ -211,8 +211,8 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       pack(id, battle, encounters, conditions)
       revisions.set(battle, revision)
     }
-    const { tick, ready, castAt, wizard, wizardLife } = summons
-    return { tick, ready, castAt, wizard, wizardLife, encounters, conditions, sites, army }
+    const { tick, ready, castAt, worldMagic, wizard, wizardLife } = summons
+    return { tick, ready, castAt, worldMagic, wizard, wizardLife, encounters, conditions, sites, army }
   }
 
   function invalidate() {

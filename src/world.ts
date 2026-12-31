@@ -208,6 +208,12 @@ export type MagicEffect = Point & {
 }
 export type GameSnapshot = Snapshot & {
   magic?: readonly MagicEffect[]
+  // Absolute coordinates, timed against summonTick even with no visible settlement.
+  worldMagic?: readonly MagicEffect[]
+  countryHits?: (Point & { radius: number } & (
+    | { kind: 'healing', amount: number }
+    | { kind: 'fireball', damage: number, knockback: number }
+  ))[]
   district?: number
   regionRevision?: number
   departed?: Map<number, BuildingCondition>
@@ -216,7 +222,6 @@ export type GameSnapshot = Snapshot & {
   captures?: number[]
   joined?: number[]
   fireballCast?: boolean
-  fireballs?: (Point & { radius: number, damage: number, knockback: number })[]
   catastrophe?: { survivors: Float64Array<ArrayBuffer>, losses: Map<UnitSlot, number> }
   checkpoint?: number
   wizardHp?: number

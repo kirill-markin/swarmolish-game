@@ -27,6 +27,7 @@ const lessonNames: Record<Lesson, string> = {
   zoom: 'Zoom all the way out',
   home: 'Return home',
   wizard: 'Move your wizard',
+  village: 'Capture the village',
   pan: 'Move the map',
   upgrade: 'Make an upgrade',
   switch: 'Switch between units',
@@ -35,7 +36,7 @@ const lessonNames: Record<Lesson, string> = {
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
   bindMute: (mute: HTMLInputElement) => void,
   eraseProgress: (() => Promise<void>) | undefined,
-  pending: () => Onboardings, setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined) {
+  onboarding: () => { pending: Onboardings, villageOwned: boolean }, setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined) {
   const template = document.createElement('template')
   template.innerHTML = menuMarkup
   const body = template.content
@@ -88,7 +89,11 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   const openAdvanced = body.querySelector<HTMLButtonElement>('#open-advanced')!
   openAdvanced.hidden = !setLesson
   openAdvanced.onclick = () => {
-    for (const { key, input } of settings) input.checked = pending()[key]
+    const { pending, villageOwned } = onboarding()
+    for (const { key, input } of settings) {
+      input.checked = pending[key]
+      input.disabled = key === 'village' && villageOwned
+    }
     advanced.showModal()
   }
 

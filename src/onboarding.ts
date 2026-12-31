@@ -1,28 +1,32 @@
 import type { Point } from './world.ts'
 import type { CampaignProgress } from './campaign-codec.ts'
 import { gameModes } from './game-mode.ts'
+import { identity } from './generation/campaign-base.ts'
 import { openingMilestones, type Rewards } from './progression.ts'
 
-export const lessons = ['draw', 'erase', 'capture', 'upgrade', 'switch', 'pan', 'zoom', 'home', 'wizard'] as const
+export const westernVillageId = identity(-1, 0)
+export const lessons = ['draw', 'erase', 'capture', 'upgrade', 'switch', 'pan', 'zoom', 'home', 'wizard', 'village'] as const
 export type Lesson = typeof lessons[number]
 export type Onboardings = Readonly<Record<Lesson, boolean>>
 export const skippedOnboardings: Onboardings = {
-  draw: false, erase: false, capture: false, upgrade: false, switch: false, pan: false, zoom: false, home: false, wizard: false,
+  draw: false, erase: false, capture: false, upgrade: false, switch: false, pan: false, zoom: false, home: false, wizard: false, village: false,
 }
 
 export function restoreOnboardings(progress: CampaignProgress): Onboardings {
   if (!gameModes[progress.mode].onboarding) return skippedOnboardings
   const home = progress.onboardings?.home ?? progress.onboardings?.zoom ?? true
+  const wizard = progress.onboardings?.wizard ?? home
   return {
     erase: true,
     capture: !progress.owned.length,
     zoom: true,
     home,
-    wizard: home,
+    wizard,
     pan: true,
     upgrade: progress.openingMilestone === openingMilestones.factionChoice,
     switch: true,
     ...progress.onboardings,
+    village: (progress.onboardings?.village ?? wizard) && !progress.owned.some(({ col, row }) => identity(col, row) === westernVillageId),
     draw: !progress.lineDrawn,
   }
 }

@@ -19,7 +19,7 @@ import { onboardingHint, type Hint } from './battle-objectives.ts'
 import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import type { HandbookSubject } from './handbook.ts'
 import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
-import { lessonPhase, lessons, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings, type Lesson, type Onboardings } from './onboarding.ts'
+import { lessonPhase, lessons, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings, westernVillageId, type Lesson, type Onboardings } from './onboarding.ts'
 import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
@@ -143,7 +143,7 @@ const owned = new Map(progress.owned.map(coordinates => {
 }))
 let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle && !unavailableArena ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
-let pending = restoreOnboardings(progress)
+let pending = restoreOnboardings(progress.layout === layout ? progress : { ...progress, owned: [...owned.values()] })
 const start = openingWizard(innerWidth, innerHeight, storage?.arena?.version ?? worldVersion)
 let wizard = pending.wizard && pending.capture && !owned.size ? start : progress.wizard ?? start
 let wizardHp = progress.wizardHp ?? wizardMaxHp
@@ -322,7 +322,8 @@ function showDefeat() {
 let gameMenu: ReturnType<typeof bindGameMenu> | undefined
 const menuScreen = lazy('game menu', async () => {
   const { bindGameMenu } = await import('./game-menu.ts')
-  return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, eraseProgress, () => pending,
+  return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, eraseProgress,
+    () => ({ pending, villageOwned: owned.has(westernVillageId) }),
     gameModes[progress.mode].onboarding ? setLesson : undefined)
 })
 const training = document.querySelector<HTMLDialogElement>('#training')!
@@ -1220,6 +1221,7 @@ function capture(site: Location) {
   upgradePoints += points
   eraserReady = false
   finishStep('capture')
+  if (site.id === westernVillageId && pending.village) finishStep('village')
   if (recruit) {
     rewards = [...rewards, recruit]
     if (openingMilestone === openingMilestones.factionLocked) openingMilestone = openingMilestones.expeditionAvailable

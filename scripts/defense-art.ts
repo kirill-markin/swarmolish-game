@@ -12,7 +12,7 @@ import { gateHeight, rampartFrames, rubble, straightTile, wallSlope, wallTile } 
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
 import { parapet, placeGuard, wallGuards } from './parapet.ts'
 import type { ArchitectureFrame } from './architecture.ts'
-import { registerSpan } from './architecture-grid.ts'
+import { registerSpan } from './architecture-offsets.ts'
 
 const cell = wallTile * scale
 
@@ -62,7 +62,7 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
     const tile = (slot: number) => {
       const brush = sourceTile(slot, tier)
       if (slot < 4 || (slot >= 11 && slot < 19)) {
-        registerSpan(brush.canvas, slot < 15 ? brush.canvas : sourceTile(slot - 4, tier).canvas)
+        registerSpan(brush.canvas, race, material, slot < 4 ? slot : (slot - 11) % 4)
       }
       return brush
     }

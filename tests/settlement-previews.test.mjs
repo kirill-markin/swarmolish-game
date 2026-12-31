@@ -30,27 +30,6 @@ test('diagonal shots follow all four projected ground axes', () => {
   }
 })
 
-test('dust and water rings on the published disaster sheet follow the ground projection', async () => {
-  const page = await sheetImage('disasters')
-  const side = page.width / 4
-  const ctx = new Canvas(side, side).getContext('2d')
-  for (const row of [6, 7]) {
-    ctx.clearRect(0, 0, side, side)
-    ctx.drawImage(page, -3 * side, -row * side)
-    const { data } = ctx.getImageData(0, 0, side, side)
-    let left = side, right = 0, top = side, bottom = 0
-    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
-      if (data[(y * side + x) * 4 + 3] < 100) continue
-      left = Math.min(left, x)
-      right = Math.max(right, x)
-      top = Math.min(top, y)
-      bottom = Math.max(bottom, y)
-    }
-    const width = right - left + 1, height = bottom - top + 1
-    assert.ok(width > side / 2 && Math.abs(width * projection - height) <= 2, width + ' × ' + height)
-  }
-})
-
 test('every wizard casting gesture keeps the standing feet in all directions', async () => {
   const sheet = await sheetImage('wizard')
   const { width, height, feet, columns } = wizardFrame

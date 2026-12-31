@@ -11,10 +11,10 @@ import {
 
 type SavedOnboardings = Partial<Record<Exclude<Lesson, 'draw'>, boolean>>
 type Settlement = Pick<Location, 'col' | 'row'>
-export const arenaVersion = 7
+export const arenaVersion = 8
 export const legacyArenaLimits = { side: 1536, keeps: 32, towers: 64, guards: 128, plots: 64 } as const
 export type BattleArena = Readonly<Settlement & {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | typeof arenaVersion
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | typeof arenaVersion
   campaignSeed: number
   layout: CampaignLayout
   level: readonly unknown[]
@@ -212,7 +212,7 @@ export function createCampaignCodec(
     let battleArena: BattleArena | undefined
     if (Object.hasOwn(value, 'battleArena')) {
       const arena = value.battleArena
-      if (!object(arena) || (arena.version !== 1 && arena.version !== 2 && arena.version !== 3 && arena.version !== 4 && arena.version !== 5 && arena.version !== 6 && arena.version !== arenaVersion) || !Array.isArray(arena.level)
+      if (!object(arena) || (arena.version !== 1 && arena.version !== 2 && arena.version !== 3 && arena.version !== 4 && arena.version !== 5 && arena.version !== 6 && arena.version !== 7 && arena.version !== arenaVersion) || !Array.isArray(arena.level)
         || !battle || !race || arena.col !== battle.col || arena.row !== battle.row
         || arena.campaignSeed !== seed || arena.layout !== layout) {
         invalidSave('The saved battlefield does not match the campaign checkpoint.')

@@ -1,11 +1,13 @@
 import { moatTimbers, shadeMoat } from './bridge-art.ts'
+import { bridgePosts, paintBelt } from './belt-moat.ts'
+import { settlementMoat } from '../city-moat.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { paintGroundRelief } from './ground-relief.ts'
 import { surface } from './surface.ts'
 import { ash } from './inferno.ts'
 import { bottomRows, contactInk, contactRuns, contactStrip } from './contact.ts'
 import { castX, castY, shadowInk } from './lighting.ts'
-import { fortGeometry, fortPoint, worldPoint, moatGeometry, type Moat } from '../fort.ts'
+import { fortGeometry, fortPoint, type Moat } from '../fort.ts'
 import { pixels, random } from './pixels.ts'
 import { projection, type Level, type View } from '../world.ts'
 import { grain, paint, type Grain } from './contour.ts'
@@ -82,8 +84,14 @@ export function paintMoat(brush: ReturnType<typeof pixels>, view: View, moat: Mo
     }
   }
   ctx.putImageData(surface, x, y)
-  for (const u of [deck.left, deck.right]) for (const v of [deck.top, deck.bottom]) {
-    const p = worldPoint(center, u, v, geometry)
+  if (moat.belt) {
+    const xs = moat.belt.outer.map(p => cx + p.x), ys = moat.belt.outer.map(p => cy + p.y * projection)
+    const left = Math.floor(Math.min(...xs)) - 6, top = Math.floor(Math.min(...ys)) - 6
+    const ring = ctx.getImageData(left, top, Math.ceil(Math.max(...xs)) + 6 - left, Math.ceil(Math.max(...ys)) + 6 - top)
+    paintBelt(ring, moat.belt, cx - left, cy - top, 1, noise, liquid)
+    ctx.putImageData(ring, left, top)
+  }
+  for (const p of bridgePosts(moat)) {
     const px = cx + p.x, py = cy + p.y * projection
     for (const [x, y, width, strength] of postShadow) {
       box(px - 2 + x, py + y, width, 1, strength === 2 ? contactInk : shadowInk + '60')
@@ -211,7 +219,7 @@ export function field(level: Level, approachRadius?: number) {
       const half = diagonal ? Math.round((extent - Math.abs(row) * scaleY / projection) / geometry.scaleX) : extent
       box(cx + keep.x - half, cy + keep.y * projection + row, 2 * half, 1, '#7b412853')
     }
-    const moat = moatGeometry(fort, keep)
+    const moat = settlementMoat(fort, keep, level.cityWall)
     if (moat) paintMoat(brush, view, moat, noise, liquidPainters[battleArt.liquid])
   }
   return { canvas, columns, ...landscape }

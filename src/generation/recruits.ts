@@ -1,7 +1,8 @@
+import { settlementMoat } from '../city-moat.ts'
 import { recruitAt } from '../content/buildings.ts'
 import { settlementUnit } from '../content/creatures.ts'
 import { unitCatalogs } from '../content/units.ts'
-import { crossesWall, crossesWater, fortGeometry, moatGeometry, overlapsWater, protectedGround } from '../fort.ts'
+import { crossesWall, crossesWater, fortGeometry, overlapsWater, protectedGround } from '../fort.ts'
 import { distanceToSegmentSquared, pathWidth } from '../terrain.ts'
 import { radius, recruitDoor, siteSpec, towerSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 
@@ -29,7 +30,7 @@ export function recruitPost(level: Level, tower: Tower, reserveFor: number,
   const exits = radii.map(size => ({ point: recruitDoor(level.race, tower, size), size }))
   const { buildings, towers, fort, guards } = level
   const sites = [...buildings, ...towers]
-  const moat = fort && moatGeometry(fort, buildings[fort.keep])
+  const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
   const clear = ({ x, y }: Point) =>
     Math.abs(x) < level.width / 2 - size - 2 * radius && Math.abs(y) < level.height / 2 - size - 2 * radius
     && !protectedGround(level, x, y, size)

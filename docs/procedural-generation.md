@@ -57,7 +57,9 @@ Building counts include the central stronghold and suburbs. Terrain and availabl
 3. [Lay out parcels](../src/generation/settlement-lots.ts) along streets, leaving gate approaches and attack space clear. Favor interior rows with grouped suburbs outside. Leave room between successive walls for smaller civilian lots. On some maps a winding side lane ends at a mill yard with fields.
 4. [Populate the selected lots](../src/generation/outskirts.ts) using the [defense budget](../src/generation/level.ts). Fit support sites near beneficiaries and producers beside a clear [exit and post](../src/generation/recruits.ts). Connect occupied frontages to the streets. Homes remain the most common buildings. Favor markets near the plaza, inns beside gate roads and granaries near mills. Extra civilian buildings add objectives without adding garrisons or recruits.
 
-In a Metropolis every defensive line closes on itself. The outer wall wraps around a projecting district. Stagger the next two gates across paved squares, then lead the road over one or two bridged moats to the armored keep. Share the same walls and banks across rendering, pathfinding and [breach access](brush.md). Spread archers along each wall, cover gates with watchtowers and bombard fire, and leave the squares open for [formations and patrols](../src/generation/street-garrison.ts).
+In a Metropolis every defensive line closes on itself. Vary the aspect ratio, projecting gate districts and street depth by seed. The armored keep has a moat. A second [moat](../src/city-moat.ts) follows the middle wall and bridges each of its gates. Share the same geometry across rendering, pathfinding and [breach access](brush.md). Spread archers along each wall and cover gates with watchtowers and bombard fire.
+
+Reserve [public squares](../src/generation/settlement-squares.ts) before assigning lots. Cluster shops and stalls at markets, wells and civic buildings at plazas, and [infantry ranks](../src/generation/street-garrison.ts) and military buildings around parade grounds. Keep the route between gates clear.
 
 ## Battle difficulty
 

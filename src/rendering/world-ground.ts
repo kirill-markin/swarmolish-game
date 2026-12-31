@@ -25,7 +25,7 @@ import { oceanPainter, outerOcean } from './ocean.ts'
 import { rowGrain, sampleTerrain } from './world-samples.ts'
 import { paintDetails, paintTrees, verge } from './world-understory.ts'
 import { biomeFor } from '../content/biomes.ts'
-import { moatGeometry } from '../fort.ts'
+import { settlementMoat } from '../city-moat.ts'
 import { paintMoat } from './field.ts'
 import { paintPropGround } from './prop-ground.ts'
 import { paintPlots } from './plots.ts'
@@ -443,7 +443,7 @@ function tileMask(size: number) {
 
 function decoration(level: Level) {
   const { fort, seed, race, biome } = level
-  const moat = fort && moatGeometry(fort, level.buildings[fort.keep])
+  const moat = fort && settlementMoat(fort, level.buildings[fort.keep], level.cityWall)
   const plots = level.terrain!.plots ?? []
   if (!moat && !plots.length) return
   const { cx, cy } = groundCenter(level)

@@ -1,3 +1,4 @@
+import type { MoatBelt } from './city-moat.ts'
 import type { Garrison } from './content/buildings.ts'
 import type { MaterialId } from './content/materials.ts'
 import { radius } from './world-core.ts'
@@ -35,7 +36,7 @@ export type Wall = Readonly<Point & { vertical: boolean }>
 export type Fort = Readonly<{
   keep: number
   profile?: FortProfile
-  moat?: 'double' | 'full' | 'left' | 'right'
+  moat?: 'tiered' | 'double' | 'full' | 'left' | 'right'
   gate: Point
   walls: readonly Wall[]
   maxHp: number
@@ -53,6 +54,7 @@ export type CityWall = Readonly<{
   profile?: 3
   cuts?: readonly number[] // Clockwise corner trims from north. Negative east/west values add an inward dogleg.
   bastion?: true
+  expansion?: number
   ward?: InnerWard
   cliff?: true
   center: Point
@@ -89,6 +91,7 @@ export function fortRadius(geometry: Geometry, size: number) {
 
 export type Moat = Readonly<{
   inner?: Moat
+  belt?: MoatBelt
   center: Point, geometry: Geometry, water: readonly Bounds[], deck: Bounds, bridge: Bounds
 }>
 
@@ -135,7 +138,29 @@ export function overlapsWater(moat: Moat, x: number, y: number, size: number): b
   return crossesWater(moat, x, y, x, y, size)
 }
 
+// Clip the swept body against each convex piece of the moat. The outer
+// bounds reject most queries without testing any of the sloping banks.
+function crossesBelt(belt: MoatBelt, x: number, y: number, toX: number, toY: number, size: number) {
+  const left = Math.min(x, toX) - size, right = Math.max(x, toX) + size
+  const top = Math.min(y, toY) - size, bottom = Math.max(y, toY) + size
+  for (const bank of belt.water) {
+    if (right <= bank.left || left >= bank.right || bottom <= bank.top || top >= bank.bottom) continue
+    let enter = 0, exit = 1
+    for (const edge of bank.edges) {
+      const room = edge.limit + size - x * edge.x - y * edge.y
+      const delta = (toX - x) * edge.x + (toY - y) * edge.y
+      if (delta > 0) exit = Math.min(exit, room / delta)
+      else if (delta < 0) enter = Math.max(enter, room / delta)
+      else if (room < 0) exit = 0
+      if (enter >= exit) break
+    }
+    if (enter < exit) return true
+  }
+  return false
+}
+
 export function crossesWater(moat: Moat, x: number, y: number, toX: number, toY: number, size: number): boolean {
+  if (moat.belt && crossesBelt(moat.belt, x, y, toX, toY, size)) return true
   if (moat.inner && crossesWater(moat.inner, x, y, toX, toY, size)) return true
   if (moat.geometry.diagonal) {
     const a = fortPoint(moat.center, x, y, moat.geometry)

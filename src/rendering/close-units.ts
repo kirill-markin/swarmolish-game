@@ -20,13 +20,14 @@ type Entry = (Unit | Structure) & {
 
 // Each address uses two texels: atlas transform and visible bounds in local units.
 const frameCount = unitFrames * unitViews * 2
+const wizardCount = wizardFrame.rows * wizardFrame.columns * 2
 async function unitPage(entry: Unit, signal: AbortSignal) {
   const wizard = entry.art === 'wizard'
   const name = wizard ? '../generated/wizard-close' : '../generated/' + entry.race + '-' + entry.art + '-close'
   const url = urls[name + '.webp.ts']
   if (!url || !layouts[name + '.json']) throw new Error('Missing close-up art for ' + name)
   const [response, frames] = await Promise.all([fetch(url, { signal }), layouts[name + '.json']()])
-  if (frames.length !== (wizard ? wizardFrame.rows * unitViews * 2 : frameCount) * 6) throw new RangeError('Invalid close-up frame table ' + name)
+  if (frames.length !== (wizard ? wizardCount : frameCount) * 6) throw new RangeError('Invalid close-up frame table ' + name)
   return { response, frames }
 }
 
@@ -35,7 +36,7 @@ async function load(entry: Entry, signal: AbortSignal) {
     : { response: await fetch(entry.url, { signal }), frames: entry.frames }
   if (!response.ok) throw new Error('Cannot load ' + response.url + ': HTTP ' + response.status)
   const count = frames.length / 6
-  if (count > frameCount) throw new RangeError('Too many frames in ' + response.url)
+  if (count > frameCount && !('art' in entry)) throw new RangeError('Too many frames in ' + response.url)
   const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' })
   if (signal.aborted) return image.close()
   const table = new Float32Array(count * 8)
@@ -55,7 +56,7 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
   const atlas = gl.TEXTURE3 + closeBatch
   gl.activeTexture(atlas)
   gl.bindTexture(gl.TEXTURE_2D, frames)
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, frameCount * 2, detailRows + 1)
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, Math.max(frameCount, wizardCount) * 2, detailRows + 1)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
   gl.uniform1i(gl.getUniformLocation(program, 'detailFrames'), 3 + closeBatch)
@@ -109,9 +110,9 @@ export function closeTextures(gl: WebGL2RenderingContext, program: WebGLProgram,
 
   function wizard(time: number) {
     if (touch(detailRows, time)) return
-    const { width, height, rows, shadowRows } = wizardFrame
+    const { width, height, columns, rows, shadowRows } = wizardFrame
     entries.set(detailRows, { art: 'wizard', row: detailRows, last: time, rows: 0, bytes: 0,
-      x: wizardPage * unitPageWidth, y: 0, width: width * unitViews, height: rows * (height + shadowRows), weight: 0 })
+      x: wizardPage * unitPageWidth, y: 0, width: width * columns, height: rows * (height + shadowRows), weight: 0 })
   }
 
   const visiblePages = new Set<number>()

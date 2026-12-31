@@ -37,14 +37,15 @@ import { groundCenter, landscapeHeight, ridgeX } from './landscape-layout.ts'
 import { requestGround, type Ground } from './grounds.ts'
 import { grassColor, sketch } from './sketch.ts'
 import { loadSheet, type UnitSheet } from './sheets.ts'
-import { wizardFrame } from './wizard-frame.ts'
+import { wizardFrame, wizardSourceView } from './wizard-frame.ts'
 import { fallenFrame, poseHeight, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, unitViews, type FieldArt } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
-// Star centers in the extended-wand pose, clockwise from east in frame pixels.
+// The burst stays at the release point as the arm retracts. North through east to south.
 const wandTips = [
-  [105, 45.5], [108, 50], [89.75, 54.25], [20, 50], [23, 45.5], [29, 32.75], [38, 28.75], [99, 32.75],
+  [38, 28.75], [100.25, 37.5], [99, 32.75], [109, 34.25], [105, 45.5],
+  [108, 48.25], [108, 50], [96.5, 63], [89.75, 54.25],
 ] as const
 
 type Defender = Point & { creature: SettlementUnit }
@@ -118,9 +119,13 @@ void main(){
         if (!structure) {
           // Shadow strips follow the bodies and have a different row height.
           int row = int(round(at.y / size.y));
-          int frames = page == ${wizardPage}. ? ${wizardFrame.rows} : ${unitFrames};
+          bool wizard = page == ${wizardPage}.;
+          int frames = wizard ? ${wizardFrame.rows} : ${unitFrames};
+          int views = wizard ? ${wizardFrame.columns} : ${unitViews};
+          int view = int(round(at.x / size.x));
           if (row >= frames) row = 2 * frames - int(round((r.w - at.y) / size.y));
-          index = row * ${unitViews} + int(round(at.x / size.x));
+          else if (wizard && view > views / 4 && view < 3 * views / 4) local.x = size.x - local.x;
+          index = row * views + view;
         }
         index *= 2;
         region = texelFetch(detailFrames, ivec2(index, int(weights[i].y)), 0);
@@ -984,11 +989,12 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
           write(instances, shadowStart, px, py + shadowOffset, u, rows * height + frame * shadowRows, width, shadowRows, row, faction.player)
           actor(px, py, u, frame * height, width, height, row, faction.player)
         }
-        if (animated && animateSummons && frame === 4) {
+        if (animated && animateSummons && (frame === 4 || frame === 11)) {
           // The last eraser frames contain only the starburst, centered at (16, 8).
-          const [tx, ty] = wandTips[facing]
+          const source = wizardSourceView(facing)
+          const [tx, ty] = wandTips[(source + directions / 4) % directions]
           const burst = squash.length + Math.floor(castPhase * (vanishFrames - squash.length))
-          actor(snap(px + tx) - 16, snap(py + ty) - 8, atlasWidth - (directions - facing * 2) * tile,
+          actor(snap(px + (source === facing ? tx : width - tx)) - 16, snap(py + ty) - 8, atlasWidth - (directions - facing) * tile,
             vanishRow(burst), tile, tile, row, untinted)
         }
       }

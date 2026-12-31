@@ -26,7 +26,8 @@ export function squareStalls(s: Street) {
 
 export function settlementSquares(site: WorldSite, streets: Street[], city: CityWall | undefined, fort: Fort | undefined): Street[] {
   const { scale } = site.footprint
-  if (!city || scale !== 'city' && scale !== 'citadel') return streets
+  if (!city || city.bastion || site.cliff || site.kind === 'Outpost') return streets
+  if ((scale === 'town' || scale === 'village') && site.seed % 3 === 0) return streets
   if (scale === 'citadel' && Math.min(city.columns, city.rows) < 21) return streets
   const moat = fort && moatGeometry(fort, city.center)
   const walls = citySections(city)
@@ -35,7 +36,7 @@ export function settlementSquares(site: WorldSite, streets: Street[], city: City
     return length >= 60 && length < 190 && insideCity(city, a.x, a.y, 26) && insideCity(city, b.x, b.y, 26)
   })
   const squares = new Map<Street, number>()
-  for (const radius of scale === 'citadel' ? [40, 26] : [24]) {
+  for (const radius of scale === 'citadel' ? [40, 26] : [scale === 'town' && site.seed % 2 ? 40 : 24]) {
     const square = candidates.find(({ a, b }) =>
       distanceToSegmentSquared(city.center, a, b) > (radius + 43) ** 2
       && !crossesCityWall(walls, a, b, radius + 2)

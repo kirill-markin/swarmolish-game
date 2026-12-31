@@ -211,7 +211,7 @@ function readFort(value: unknown, race: Race, area: Area, buildings: Level['buil
 }
 
 function readCityWall(value: unknown, area: Area, version: BattleArena['version']): CityWall {
-  const [x, y, cols, rows, material, hp, gateHp, entrances, sentries, archery, corners, inner, ridge, expansion, growthSide] = tuple(value, version === 9 ? 15 : version === 8 ? 14 : version >= 6 ? 13 : version >= 4 ? 12 : 10, 'city wall')
+  const [x, y, cols, rows, material, hp, gateHp, entrances, sentries, archery, corners, inner, ridge, expansion, growthSide] = tuple(value, version >= 9 ? 15 : version === 8 ? 14 : version >= 6 ? 13 : version >= 4 ? 12 : 10, 'city wall')
   if (version >= 6 && typeof ridge !== 'boolean') invalid('cliff flag')
   const city = {
     center: point(x, y, area, 0, 'city center'),
@@ -232,7 +232,7 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
   const cliff = version === 5 || ridge === true
   if (cliff && (city.columns !== 14 || city.rows !== 14 || cuts?.[0] !== 6 || inner != null)) invalid('cliff perimeter')
   const outline = { ...city, ...(cuts && { cuts }), ...(cliff && { cliff: true as const }) }
-  const annex = version === 9 ? integer(growthSide, 0, 3, 'growth side') : undefined
+  const annex = version >= 9 ? integer(growthSide, 0, 3, 'growth side') : undefined
   if (annex !== undefined && (annex % 2 ? city.columns : city.rows) < Math.max(city.columns, city.rows)) invalid('metropolis orientation')
   function readWard() {
     if (inner == null) return
@@ -259,7 +259,7 @@ function readCityWall(value: unknown, area: Area, version: BattleArena['version'
   if (bastion && (cliff || !ward || ward.split || Math.min(city.columns, city.rows) < (version >= 8 ? 36 : 38))) invalid('metropolis walls')
   const design = { ...outline, ...(ward && { ward }), ...(bastion && { bastion: true as const }),
     ...(version >= 8 && { expansion: integer(expansion, 1, 255, 'city expansion') }),
-    ...(annex !== undefined && { growthSide: annex }) }
+    ...(annex !== undefined && { growthSide: annex }), ...(version >= 10 && { winding: true as const }) }
   const occupied = new Set<number>()
   function slots(value: unknown, min: number, max: number, sections: number, field: string) {
     return Array.from(list(value, min, max, field), slot => {

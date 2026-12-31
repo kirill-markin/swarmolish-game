@@ -88,12 +88,12 @@ function bankWidth(x: number, y: number, noise: Grain) {
 type Features = Pick<WorldBattle, 'lots' | 'paths'>
 
 function treeFrames(world: WorldSurface, west: number, north: number, east: number, south: number,
-  districts: readonly Features[], step: number, crop: GroveCrop | undefined, routes: WorldSurface['roadAt'] | undefined) {
+  districts: readonly Features[], levels: readonly Level[], step: number, crop: GroveCrop | undefined, routes: WorldSurface['roadAt'] | undefined) {
   const paths = segmentIndex(districts.flatMap(district => district.paths), groveClearance, groveSpacing)
   const lots = districts.flatMap(district => district.lots)
   const distance = routes ?? ((x: number, y: number) => segmentDepth(x, y, paths(x, y)))
   const spacing = step <= 8 ? groveSpacing : groveSpacing * 4
-  return worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing, worldVersion, crop)
+  const trees = worldTrees(world, west, north / projection, east, south / projection, lots, distance, spacing, worldVersion, crop)
     .filter(({ x, y, growth, variant, clearing }) => {
       if (step <= districtStep) return true
       if (clearing && step >= 8) return variant >= 22
@@ -103,6 +103,16 @@ function treeFrames(world: WorldSurface, west: number, north: number, east: numb
     .map(({ x, y, inferno, pine, variant, growth }) => ({
       x, y: Math.round(y * projection), inferno, pine, variant, growth, ...treeFrame(inferno, pine, variant, growth),
     }))
+  for (const level of levels) {
+    const { origin, streetTrees } = level.terrain!.world!
+    for (const tree of streetTrees ?? []) {
+      const x = origin.x + tree.x, y = Math.round((origin.y + tree.y) * projection)
+      if (x < west || x >= east || y < north || y >= south) continue
+      const { pine, variant } = tree
+      trees.push({ x, y, inferno: false, pine, variant, growth: 0, ...treeFrame(false, pine, variant, 0) })
+    }
+  }
+  return trees
 }
 
 function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
@@ -379,7 +389,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
       const scale = step <= 8 ? 1 : 3.5
       const pad = canopyTile.height * scale
       const sprites = inspection?.trees ?? (step > 32 ? [] : treeFrames(world, left - pad, top - pad / 3,
-        left + width * step + pad / 2, top + height * step + pad, nearby ?? districts, step,
+        left + width * step + pad / 2, top + height * step + pad, nearby ?? districts, levels, step,
         nearby?.length ? districtGrove(nearby) : crop, routes && network?.roadAt))
       if (!inspection) paintTrees(image, sprites, vegetation, shade, left, top, step, scale)
       if (refine) {
@@ -610,7 +620,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     const scale = 1 / step
     const margin = worldTileApron * step
     const trees = step < 1 ? treeFrames(world, left - pad - canopyTile.width, top - pad - canopyTile.height / 3,
-      left + size + pad + canopyTile.height / 2, top + size + pad + canopyTile.height, nearby, 1,
+      left + size + pad + canopyTile.height / 2, top + size + pad + canopyTile.height, nearby, levels, 1,
       nearby.length ? districtGrove(nearby) : crop, undefined).filter(t =>
         t.x >= left - margin - t.width * .9 && t.x <= left + size + margin + t.width / 2 && t.y >= top - margin - t.height * .31
         && t.y - t.top <= top + size + margin) : []

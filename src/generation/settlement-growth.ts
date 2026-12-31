@@ -1,6 +1,7 @@
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
+import { districtSquare } from './settlement-squares.ts'
 import { bankPoint } from './settlement-land.ts'
 import type { Approach } from './settlement-roads.ts'
 import type { SettlementLot } from './settlement-lots.ts'
@@ -46,12 +47,16 @@ export function openStreets(site: WorldSite, edge: number, roads: Approach[]) {
   const plaza = at(u, 0)
   nodes.push(plaza)
   const ends: Point[] = []
+  const busy = mix(seed ^ 0x5612) & 1 ? 1 : -1
   for (const sign of [-1, 1]) {
     const along = sign * edge * (.38 + mix(seed + sign) % 9 / 100)
     const bend = at(bank ? u - 16 : 68 + (seed % 29), along)
-    const end = at(bank ? u - 14 : 32 + seed % 56, sign * edge * .79)
+    const reach = bank || site.valley ? .79 : sign === busy ? .86 : .54 + mix(seed) % 17 / 100
+    const end = at(bank ? u - 14 : 32 + mix(seed + sign) % 56, sign * edge * reach)
     join(plaza, bend, 'main')
-    join(bend, end, 'secondary')
+    if (sign === busy && !bank && !site.valley && site.kind !== 'Farmstead' && mix(seed) % 3) {
+      streets.push(districtSquare(bend, end, rural ? 23 : seed % 2 ? 40 : 30))
+    } else join(bend, end, 'secondary')
     ends.push(bend)
     nodes.push(bend, end)
     if (pattern === 'twin' || !rural && pattern !== 'ribbon') {

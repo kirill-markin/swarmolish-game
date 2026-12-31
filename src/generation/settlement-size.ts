@@ -7,7 +7,7 @@ const scales = {
   City: 'city', Fortress: 'city', Citadel: 'citadel', Metropolis: 'metropolis', Outpost: 'town',
 } as const satisfies Record<Kind, string>
 
-export const radii = { farm: 96, village: 156, town: 228, city: 300, citadel: 408, metropolis: 768 }
+export const radii = { farm: 96, village: 156, town: 228, city: 300, citadel: 408, metropolis: 1128 }
 const outskirts = { farm: 72, village: 144, town: 144, city: 144, citadel: 192, metropolis: 264 }
 export const approachMargin = 96
 export const metropolisReserve = radii.metropolis + outskirts.metropolis + approachMargin

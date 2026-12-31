@@ -12,6 +12,7 @@ import type { WorldBattle } from './world-settlements.ts'
 export const propRadius = { lamp: 5, sign: 8, well: 10, stall: 14, fence: 12, cart: 13, yard: 8 }
 export type Prop = Point & { kind: keyof typeof propRadius }
 export type PropBlock = { left: number, top: number, right: number, bottom: number, props: Prop[] }
+export type StreetTree = Point & { pine: boolean, variant: number }
 
 const directions = Array.from({ length: 64 }, (_, i) => ({
   x: Math.cos(i * Math.PI / 32), y: Math.sin(i * Math.PI / 32),
@@ -45,7 +46,7 @@ function junctions(streets: readonly Street[]) {
 
 type District = Level & { terrain: Terrain & { world: WorldBattle } }
 
-export function neighborhood(level: District, streets: readonly Street[], plots: readonly Plot[]): PropBlock[] {
+export function neighborhood(level: District, streets: readonly Street[], plots: readonly Plot[]) {
   const { seed, buildings, towers, guards, fort, cityWall, terrain } = level
   const { world } = terrain
   const sites = [...buildings, ...towers].map((p, index) => {
@@ -62,8 +63,8 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
   // Use the finished local samples for setbacks, including frontage paths on reload.
   const paths = segmentIndex([...streets, ...(terrain.paths ?? []).map(a => ({ a, b: a, radius: pathWidth }))], 24, 48)
   const props: Prop[] = []
-  function fits(p: Point, kind: Prop['kind']) {
-    const size = propRadius[kind]
+  function fits(p: Point, kind: Prop['kind'] | 'tree') {
+    const size = kind === 'tree' ? 10 : propRadius[kind]
     const { x, y } = p
     if (obstruction(level, x, y, size + 2) || protectedGround(level, x, y, size + 8)
       || (moat && overlapsWater(moat, x, y, size + 6))) return false
@@ -144,6 +145,29 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     }
   }
 
+  // Street trees are ornamental. Keep their roots out of the movement grid.
+  const streetTrees: StreetTree[] = []
+  for (const [i, street] of streets.entries()) {
+    const { a, b, radius, kind } = street
+    const row = mix(seed ^ Math.imul(i + 1, 0x69543))
+    if (squareKind(street) || kind === 'lane' && (!cityWall || row % 3 === 0)) continue
+    if (cityWall && cityClearance(cityWall, (a.x + b.x) / 2, (a.y + b.y) / 2) < 0) continue
+    const length = Math.hypot(a.x - b.x, a.y - b.y)
+    const spacing = 38 + row % 11
+    const count = Math.min(9, Math.floor(length / spacing))
+    const pine = !!(row & 64)
+    for (const side of [-1, 1]) {
+      if (kind === 'lane' && side === (row & 32 ? 1 : -1)) continue
+      for (let j = 0; j < count; j++) {
+        const t = .5 + (j - (count - 1) / 2) * spacing / length
+        const p = squarePoint(street, t, side * (radius + 17))
+        const x = Math.round(p.x), y = Math.round(p.y)
+        if (fits({ x, y }, 'tree') && !streetTrees.some(q => (x - q.x) ** 2 + (y - q.y) ** 2 < 34 ** 2)) {
+          streetTrees.push({ x, y, pine, variant: 12 + mix(row ^ j) % 12 })
+        }
+      }
+    }
+  }
   const blocks = new Map<string, PropBlock>()
   for (const prop of props) {
     const left = Math.floor(prop.x / 128) * 128
@@ -152,5 +176,5 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
     if (!blocks.has(key)) blocks.set(key, { left, top, right: left + 128, bottom: top + 128, props: [] })
     blocks.get(key)!.props.push(prop)
   }
-  return [...blocks.values()]
+  return { props: [...blocks.values()], streetTrees }
 }

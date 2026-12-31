@@ -41,7 +41,7 @@ import { groveSpacing, worldTrees } from '../src/generation/world-trees.ts'
 import { hasSupportTarget } from '../src/generation/outskirts.ts'
 import { farmTrees, firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { wizardRoute } from '../src/generation/wizard-route.ts'
-import { wizardStart, openingWizard, inWizardRange } from '../src/wizard.ts'
+import { compactWizardStart, wizardStart, openingWizard, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
@@ -1073,14 +1073,16 @@ test('the wizard walks around the opening trees and stops outside a distant cita
   assert.deepEqual(walk({ x: world.relief.grid.left, y: world.relief.grid.top }), [])
 })
 
-test('trees screen the wizard from the clearing without moving the surrounding forest', () => {
+test('both wizard starts share one screened glade without moving the surrounding forest', () => {
+  const inGlade = t => distanceToSegmentSquared(t, wizardStart, compactWizardStart) < 54 ** 2
   for (const seed of [0, plan.seed, 0xffffffff]) {
     const trees = farmTrees(seed, worldVersion)
+    assert.ok(!trees.some(inGlade))
+    assert.ok(farmTrees(seed, 28).some(inGlade))
     const outside = t => t.x < -306 || t.x > -30 || t.y < -342 || t.y > -114
     assert.deepEqual(trees.filter(outside), farmTrees(seed, 24).filter(outside))
     for (const width of [1440, 390]) {
       const start = openingWizard(width, 900, worldVersion)
-      assert.ok(trees.every(t => Math.hypot(t.x - start.x, t.y - start.y) >= 54))
       for (const x of [-54, 0, 54]) {
         assert.ok(trees.some(t => distanceToSegmentSquared(t, start, { x, y: 0 }) <= 14 ** 2))
       }
@@ -1089,6 +1091,16 @@ test('trees screen the wizard from the clearing without moving the surrounding f
         assert.ok(farmTrees(seed, version).every(t => Math.hypot(t.x - old.x, t.y - old.y) > 16))
       }
     }
+  }
+})
+
+test('the opening forest mixes young trees and mature stands across zoom levels', () => {
+  const sample = spacing => worldTrees(world, -1100, -1100, 1100, 1100, [], () => -Infinity, spacing, worldVersion)
+  const trees = sample(groveSpacing)
+  assert.ok(trees.some(t => t.growth >= 3 && Math.hypot(t.x, t.y) < 820))
+  assert.ok(trees.some(t => !t.growth && !t.pine && Math.hypot(t.x, t.y) > 880))
+  for (const root of sample(4 * groveSpacing)) {
+    assert.deepEqual(trees.find(t => t.x === root.x && t.y === root.y), root)
   }
 })
 

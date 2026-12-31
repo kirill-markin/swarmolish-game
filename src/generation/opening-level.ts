@@ -6,12 +6,13 @@ import { unit } from '../content/units.ts'
 import { levelRoll, settle } from './level-recipe.ts'
 import { compactWizardStart, oldWizardStart, wizardGroveVersion, wizardStart } from '../wizard.ts'
 import { ground } from '../content/ground.ts'
-import { cellAt, tile } from '../terrain.ts'
+import { cellAt, distanceToSegmentSquared, tile } from '../terrain.ts'
 import { westernTrail } from './western-trail.ts'
 import { roadSamples } from './world-grid.ts'
 import { campaignRelief, capitalSite, type WorldLayout } from './campaign-base.ts'
 
-export const worldVersion = 28
+export const naturalGroveVersion = 29
+export const worldVersion = naturalGroveVersion
 export const openingHealth = 1800
 
 export function openingKeep(race: Race, hut: StrongholdSpec) {
@@ -66,6 +67,10 @@ export function farmTrees(seed: number, version: number) {
   const left = wizardStart.x - 6 * tile, right = compactWizardStart.x + 6 * tile
   const grove = trees.filter(({ x, y }) => {
     if (x >= left && x <= right && y >= -150 && y <= -114) return false
+    if (version >= naturalGroveVersion && x > wizardStart.x && x < compactWizardStart.x) {
+      const radius = 80 + 16 * smooth(x / 48, y / 72)
+      if (distanceToSegmentSquared({ x, y }, wizardStart, compactWizardStart) < radius ** 2) return false
+    }
     return pockets.every(p => ((x - p.x) / 54) ** 2 + ((y - p.y) / 96) ** 2 >= 1)
   })
   // Keep the glade screened even where the seeded forest edge is sparse.

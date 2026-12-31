@@ -1,27 +1,45 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { races } from '../src/content/races.ts'
+import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { distanceToSegmentSquared } from '../src/terrain.ts'
-import { plans, rewardKey, upgradeTree } from '../src/progression.ts'
-import { campaignPlans, routes } from '../src/upgrade-draft.ts'
+import { abilityIds, openingMilestones, rewardKey, spellIds, upgradeIds, upgradeTrees } from '../src/progression.ts'
+import { campaignPlans, prepareUpgrades, routes } from '../src/upgrade-draft.ts'
 import { sectors, upgradeMap, wheelRadius, wizardSkills } from '../src/upgrade-layout.ts'
 
 function side(a, b, point) {
   return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
 }
 
-for (const race of Object.keys(races)) {
-  test(`${race} routes cover every registered purchase and exclude previews`, () => {
-    const keys = plan => routes(upgradeTree(plan, [], 1)).map(({ node }) => rewardKey(node.reward)).sort()
-    const live = upgradeMap(race).nodes.filter(node => !node.preview && node.key !== 'player')
-    assert.deepEqual(live.map(node => node.key).sort(), keys(campaignPlans[race]))
-    assert.deepEqual(keys(campaignPlans[race]), keys(plans[race]))
+const branches = sectors.filter(Boolean)
+for (const primary of Object.keys(races)) {
+  test(`${primary} start offers every recruit and shared purchase exactly once`, () => {
+    const expected = Object.values(unitCatalogs).flatMap(({ race, order }) =>
+      order.map(({ slot }) => rewardKey({ kind: 'unit', troop: armySlot(primary, race, slot) })))
+    expected.push(...Object.keys(abilityIds), ...Object.keys(upgradeIds), ...Object.keys(spellIds))
+    const roots = upgradeTrees(campaignPlans[primary], [], 1)
+    const live = branches.flatMap(sector => upgradeMap(primary, sector).nodes.filter(node => !node.preview && node.key !== 'player'))
+    assert.deepEqual(live.map(node => node.key).sort(), expected.sort())
+    assert.deepEqual([...routes(roots).keys()].sort(), expected)
   })
 
+  test(`${primary} start can combine recruits and spells in one purchase with a single balance`, () => {
+    const archers = Object.keys(races).map(race => ({ kind: 'unit', troop: armySlot(primary, race, unit.archer) }))
+    const spells = ['haste', 'fury', 'aegis'].map(id => ({ kind: 'spell', id }))
+    const choices = [...archers, ...spells]
+    const purchase = prepareUpgrades(campaignPlans[primary], [], 5, [...choices, { kind: 'ability', id: 'reserves' }], openingMilestones.factionChoice)
+    assert.deepEqual(purchase.draft, choices)
+    assert.equal(purchase.remaining, 0)
+    assert.equal([...routes(purchase.trees).values()].some(({ node }) => node.available), false)
+  })
+}
+
+for (const race of branches) {
   test(`${race} upgrade nodes fit the map and paths meet only at shared endpoints`, () => {
-    const { width, height, nodes, edges } = upgradeMap(race)
-    const starter = rewardKey(campaignPlans[race].root.reward)
-    assert.deepEqual(edges.filter(edge => edge.from === 'player'), [{ from: 'player', to: starter }])
+    const { width, height, nodes, edges } = upgradeMap('demons', race)
+    const roots = upgradeTrees(campaignPlans.demons, [], 1).map(node => rewardKey(node.reward))
+    assert.deepEqual(edges.filter(edge => edge.from === 'player').map(edge => edge.to).sort(),
+      nodes.filter(node => roots.includes(node.key)).map(node => node.key).sort())
     const points = new Map()
     for (const marker of [...nodes, ...wizardSkills]) {
       const { key, at: [x, y], radius } = marker

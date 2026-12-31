@@ -146,7 +146,7 @@ Treat these steps as design goals for future tuning.
 3. Design the tactical puzzle first. Choose targets and their relationships, then place them on the terrain, define where the brush can spawn troops and add decoration last.
 4. Evaluate the resulting layout and interactions against separate difficulty, complexity and browser performance budgets. Reject layouts with insufficient spawning space, unreachable targets or defenses the available army cannot overcome.
 5. Keep generation deterministic for identical inputs so previews agree with new battles. Record the generator version and resolved settings when debugging a layout.
-6. Award points on capture and leave the [faction's upgrade tree](game-design.md#endless-progression-between-sessions) available on demand.
+6. Award points on capture and leave the [wizard’s upgrade tree](game-design.md#endless-progression-between-sessions) available on demand.
 
 ## Later calibration
 

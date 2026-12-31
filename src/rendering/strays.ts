@@ -1,6 +1,6 @@
 import { advanceRun, type Rest } from '../world-core.ts'
 import { inWizardRange } from '../wizard.ts'
-import { unitCatalogs, unitFor, type UnitSlot } from '../content/units.ts'
+import { armyUnitFor, unitCatalogs, type UnitSlot } from '../content/units.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
 import type { Kingdom } from '../generation/campaign.ts'
 import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
@@ -96,7 +96,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   function restore(data: Float64Array) {
     if (troops.length || data.length % 6) throw new Error('Invalid open-country formation.')
-    const largest = Math.max(...unitCatalogs[race].order.map(spec => spec.body.radius))
+    const largest = Math.max(...Object.values(unitCatalogs).flatMap(catalog => catalog.order.map(spec => spec.body.radius)))
     const side = 2 * (idleRadius + largest + 1)
     const cells = new Map<number, Stray[]>()
     const born = performance.now() - summonTicks * stepMs
@@ -105,7 +105,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       const home = { x: data[i + 3], y: data[i + 4] }
       const point = { x: data[i], y: data[i + 1] }
       if (wizard && !inWizardRange(wizard, point)) continue
-      const troop = place(point, home, slot, unitFor(race, slot).body.radius, !!data[i + 5], born)
+      const troop = place(point, home, slot, armyUnitFor(race, slot).body.radius, !!data[i + 5], born)
       const key = Math.floor(home.x / side) * 65536 + Math.floor(home.y / side)
       for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) {
         const nearby = cells.get(key + x * 65536 + y)
@@ -121,7 +121,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   const stroke = createStroke(point => {
     if (tool === undefined || tool === 'eraser' || (wizard && !inWizardRange(wizard, point))) return
     const slot = tool
-    const { name, body: { radius }, spawnCooldownTicks } = unitFor(race, slot)
+    const { name, body: { radius }, spawnCooldownTicks } = armyUnitFor(race, slot)
     const request = { x: point.x, y: point.y, slot, radius }
     const overlaps = (other: Point & { radius: number }) =>
       (point.x - other.x) ** 2 + (point.y - other.y) ** 2 < (radius + other.radius) ** 2
@@ -216,7 +216,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       troop.facing = direction(Math.atan2(y - troop.y, x - troop.x))
       troop.x = x
       troop.y = y
-      troop.phase = advanceRun(phase, step.length, unitFor(race, troop.slot).runPhasePerUnit)
+      troop.phase = advanceRun(phase, step.length, armyUnitFor(race, troop.slot).runPhasePerUnit)
       if (wizard && !inWizardRange(wizard, troop)) troop.erased = time
     }
   }
@@ -280,7 +280,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         for (const request of placements) finish(request)
         for (const troop of troops) {
           if (troop.slot === unitCatalogs[race].opening.starter) troop.slot = unitCatalogs[next].opening.starter
-          troop.radius = unitFor(next, troop.slot).body.radius
+          troop.radius = armyUnitFor(next, troop.slot).body.radius
         }
       }
       race = next

@@ -3,7 +3,7 @@ import { lastBlast } from './content/battle-rules.ts'
 import { defenderUnit } from './content/creatures.ts'
 import { materialFor, type MaterialId } from './content/materials.ts'
 import { bodyClass, fireArrowBurn, resolveDamage, type BodyClass, type DamageModifiers, type DamageTarget } from './content/matchups.ts'
-import { unitCatalogs, unitFor, type Power, type UnitSlot } from './content/units.ts'
+import { armyUnitFor, unitCatalogs, unitFor, type Power, type UnitSlot } from './content/units.ts'
 import { fortGeometry } from './fort.ts'
 import { armyFor, plans, siegeSpecialist } from './progression.ts'
 import { fortSpec, siteFootprint, siteMaterial, siteSpec, type Level, type Point } from './world.ts'
@@ -13,7 +13,7 @@ const objectiveList = new Intl.ListFormat('en', { type: 'disjunction' })
 type Army = ReturnType<typeof armyFor>
 
 function attackCoverage({ playerRace, roster, abilities, spells }: Army) {
-  const troops = roster.map(id => unitFor(playerRace, id))
+  const troops = roster.map(id => armyUnitFor(playerRace, id))
   const modifiers: DamageModifiers = {
     siegecraft: abilities.has('siegecraft'), deadeye: abilities.has('deadeye'), fury: spells.has('fury'),
   }

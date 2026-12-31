@@ -208,7 +208,7 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
         }
         const decoded = readSave(value, normalizeLegacy)
         if (decoded instanceof InvalidCampaignSave) return malformed(decoded)
-        let initial = decoded.campaign
+        const initial = decoded.campaign
         let arena: Level | undefined
         let arenaUnavailable: UnavailableBattleArena | undefined
         if (initial.battleArena) {
@@ -232,9 +232,10 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
           }
         }
         if (decoded.rewrite) {
-          // A tab with an earlier catalog may still be open on the same DB version.
-          if (!legacy) initial = { ...initial, revision: nextRevision(initial.revision) }
+          // Invalidate both writers in older tabs without marking the live wizard state stale.
           record.update(campaignCodec.encode(initial))
+          stamp = newId()
+          store.put(stamp, 'stamp')
         }
         return { initial, arena, arenaUnavailable, live, source: 'saved' }
       }
@@ -336,9 +337,8 @@ export async function openCampaign(seed: number, selectedMode?: GameMode) {
         || (progress.layout !== current.layout && progress.layout !== worldLayout(current.layout))) {
         throw new InvalidCampaignSave('Cannot transfer progress to another game mode, campaign seed or map layout.')
       }
-      if (progress.openingMilestone < current.openingMilestone
-        || (current.openingMilestone >= openingMilestones.factionLocked && progress.race !== current.race)) {
-        throw new InvalidCampaignSave('Cannot undo an earned opening milestone or change a locked faction.')
+      if (progress.openingMilestone < current.openingMilestone) {
+        throw new InvalidCampaignSave('Cannot undo an earned opening milestone.')
       }
       const identity = { runId, revision: nextRevision(current.revision) }
       if (level === 'retain') {

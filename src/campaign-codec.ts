@@ -3,11 +3,11 @@ import { lessons, type Lesson } from './onboarding.ts'
 import { wizardMaxHp } from './wizard.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
-import { unitCatalogs, type UnitCatalog } from './content/units.ts'
+import { armySlot, armyUnit, unitCatalogs, type UnitCatalog } from './content/units.ts'
 import { gameModes, isGameMode, type GameMode } from './game-mode.ts'
 import { isCampaignLayout, type CampaignLayout, type Location } from './generation/campaign-base.ts'
 import {
-  abilityIds, factionHasUpgrade, maxRank, openingMilestones, siegeRecruit, spellIds, upgradeCost, upgradeIds,
+  abilityIds, maxRank, openingMilestones, siegeRecruit, spellIds, upgradeCost, upgradeIds,
   type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell, type Upgrade,
 } from './progression.ts'
 
@@ -46,7 +46,7 @@ export type DecodedCampaign = Readonly<{ campaign: CampaignRecord, rewrite: bool
 export const campaignVersion = 4
 export const firstCatalogVersion = 1
 // Bump when an older client cannot safely load or edit purchases, including additions, retirements and refund-only migrations.
-export const catalogVersion = firstCatalogVersion
+export const catalogVersion = 2
 type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'race' | 'rewards'> & {
   mode?: GameMode
   version: typeof campaignVersion
@@ -109,7 +109,6 @@ for (const race of Object.keys(races) as Race[]) {
 
 export function createCampaignCodec(
   catalogs: Readonly<Record<Race, UnitCatalog>>, retirements: ReadonlyMap<number, Retirement>, supportedCatalog: number,
-  hasUpgrade: typeof factionHasUpgrade,
 ) {
   function assertCompatible(value: unknown): void {
     if (!object(value)) return
@@ -120,9 +119,18 @@ export function createCampaignCodec(
     }
   }
 
+  const owners = new Map<number, UnitCatalog>()
+  for (const catalog of Object.values(catalogs)) {
+    for (const [id, entry] of catalog.content) {
+      if (entry.status === 'retired' && retirements.get(id)?.race !== catalog.race) {
+        throw new Error(`Missing purchase retirement policy for ${catalog.race} unit ${id}.`)
+      }
+      owners.set(id, catalog)
+    }
+  }
   const upgradesById = new Map<number, Purchase>()
   function add(id: number, reward: Reward, limit: number) {
-    if (!whole(id, 1, Number.MAX_SAFE_INTEGER) || upgradesById.has(id) || Object.values(catalogs).some(catalog => catalog.content.has(id))) {
+    if (!whole(id, 1, Number.MAX_SAFE_INTEGER) || upgradesById.has(id) || owners.has(id)) {
       throw new Error(`Invalid or duplicated purchase content ID ${id}.`)
     }
     upgradesById.set(id, { reward, limit })
@@ -132,25 +140,17 @@ export function createCampaignCodec(
   for (const id of Object.keys(upgradeIds) as Upgrade[]) add(upgradeIds[id], { kind: 'training', id }, maxRank)
 
   function activePurchase(race: Race, id: number): Purchase | undefined {
-    const catalog = catalogs[race]
+    const catalog = owners.get(id)
+    if (!catalog) return upgradesById.get(id)
     const entry = catalog.content.get(id)
     if (entry?.status === 'active') {
       const { slot } = entry.unit
-      return { reward: { kind: 'unit', troop: slot }, limit: slot === catalog.opening.starter ? 0 : 1 }
+      return { reward: { kind: 'unit', troop: armySlot(race, catalog.race, slot) }, limit: slot === catalog.opening.starter ? 0 : 1 }
     }
-    const upgrade = upgradesById.get(id)
-    return upgrade && hasUpgrade(race, upgrade.reward) ? upgrade : undefined
   }
 
-  for (const catalog of Object.values(catalogs)) {
-    for (const [id, entry] of catalog.content) {
-      if (entry.status === 'retired' && retirements.get(id)?.race !== catalog.race) {
-        throw new Error(`Missing purchase retirement policy for ${catalog.race} unit ${id}.`)
-      }
-    }
-  }
   for (const [id, { race, limit, replacement, refund }] of retirements) {
-    const unit = Object.values(catalogs).find(catalog => catalog.content.has(id))
+    const unit = owners.get(id)
     const eligible = race === null ? Object.keys(races) as Race[] : [race]
     if (!whole(id, 1, Number.MAX_SAFE_INTEGER) || !whole(refund, 1, Number.MAX_SAFE_INTEGER)
       || !whole(limit, 1, unit ? 1 : Number.MAX_SAFE_INTEGER)
@@ -246,7 +246,7 @@ export function createCampaignCodec(
         rewards.push(active.reward)
       } else {
         const rule = retirements.get(id)
-        if (!rule || (rule.race !== null && rule.race !== race)) invalidSave('The saved campaign contains an unknown purchase ID.')
+        if (!rule) invalidSave('The saved campaign contains an unknown purchase ID.')
         if (count > rule.limit) invalidSave('The saved campaign exceeds a retired purchase limit.')
         retired.push(rule)
       }
@@ -256,7 +256,7 @@ export function createCampaignCodec(
     const gift = race && siegeRecruit(catalogs[race], owned.length, [])
     const onlyGift = gift && !retired.length && rewards.length === 1 && rewards[0].kind === 'unit' && rewards[0].troop === gift.troop
     if (openingMilestone === openingMilestones.factionChoice && value.rewards.length && !onlyGift) {
-      invalidSave('A purchased upgrade requires a locked faction.')
+      invalidSave('The saved purchases are missing their opening milestone.')
     }
     let balance = points
     // Reserve already owned ranks before applying replacements, regardless of record order.
@@ -272,7 +272,7 @@ export function createCampaignCodec(
       }
     }
     const rewrite = value.catalogVersion !== supportedCatalog || retired.length > 0
-    if (rewrite && race && owned.length > 0 && openingMilestone === openingMilestones.factionLocked) {
+    if (retired.length && race && owned.length > 0 && openingMilestone === openingMilestones.factionLocked) {
       // A redesigned opening can cost more to finish even after applying replacements and refunds.
       const { frontline, ranged } = catalogs[race].opening
       const missing = [frontline, ranged].filter(slot => !rewards.some(reward => reward.kind === 'unit' && reward.troop === slot))
@@ -299,6 +299,11 @@ export function createCampaignCodec(
 
   function encode(campaign: CampaignRecord): EncodedCampaign {
     const { race, rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, battleArena, lineDrawn, runId, revision } = campaign
+    function recruitId(reward: Extract<Reward, { kind: 'unit' }>) {
+      if (!race) invalidSave('Cannot save a recruit without a primary faction.')
+      const owner = armyUnit(race, reward.troop)
+      return catalogs[owner.race].bySlot.get(owner.slot)?.contentId
+    }
     const encoded: EncodedCampaign = {
       version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, layout, points, playerColor, openingMilestone,
       ...(campaign.mode !== 'campaign' && { mode: campaign.mode }),
@@ -309,7 +314,7 @@ export function createCampaignCodec(
       owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
       race: race ? races[race].contentId : null,
       rewards: rewards.map(reward => {
-        const id = reward.kind === 'unit' ? race && catalogs[race].bySlot.get(reward.troop)?.contentId
+        const id = reward.kind === 'unit' ? recruitId(reward)
           : reward.kind === 'ability' ? abilityIds[reward.id]
           : reward.kind === 'spell' ? spellIds[reward.id] : upgradeIds[reward.id]
         if (!id) invalidSave('Cannot save a purchase without a content ID.')
@@ -322,4 +327,4 @@ export function createCampaignCodec(
   return { assertCompatible, decode, encode }
 }
 
-export const campaignCodec = createCampaignCodec(unitCatalogs, retiredPurchases, catalogVersion, factionHasUpgrade)
+export const campaignCodec = createCampaignCodec(unitCatalogs, retiredPurchases, catalogVersion)

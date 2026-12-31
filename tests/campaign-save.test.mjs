@@ -5,13 +5,13 @@ import { assign, restoreSlots, saveBindings, shortcutForCode, shortcuts } from '
 import { freshCampaign } from '../src/campaign-save.ts'
 import { nearEnemy, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings } from '../src/onboarding.ts'
 import { defaultPlayerColor } from '../src/content/player-color.ts'
-import { defineUnitCatalogs, unit, unitCatalogs } from '../src/content/units.ts'
+import { armySlot, defineUnitCatalogs, unit, unitCatalogs } from '../src/content/units.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { worldLayout } from '../src/generation/campaign-base.ts'
 import { planWorld } from '../src/generation/world-network.ts'
 import { normalizeLegacyCampaign } from '../src/legacy-campaign-save.ts'
 import {
-  armyFor, createArmyPlan, factionHasUpgrade, openingMilestones, openingRecruited, plans, prepareArmy,
+  armyFor, createArmyPlan, openingMilestones, openingRecruited, plans, prepareArmy,
 } from '../src/progression.ts'
 
 const capital = { col: 0, row: 0 }
@@ -38,6 +38,29 @@ function reopen(wire, codec) {
   assert.deepEqual(codec.decode(structuredClone(canonical)), { campaign, rewrite: false })
   return { campaign, canonical }
 }
+
+test('opening a single-faction save preserves points and can add the other army and all spells', () => {
+  for (const [race, primary, other, archer, secondArcher] of [
+    [52749, 'humans', 'demons', 15602, 9467],
+    [14373, 'demons', 'humans', 9467, 15602],
+  ]) {
+    const saved = { ...midgame, race, points: 0, rewards: [archer], catalogVersion: 1, openingMilestone: openingMilestones.factionLocked }
+    const { campaign } = reopen(saved, campaignCodec)
+    assert.equal(campaign.points, 0)
+    const otherArcher = armySlot(primary, other, unit.archer)
+    const rewards = [...campaign.rewards, recruit(otherArcher), spell('aegis'), spell('fury'), spell('haste')]
+    const army = armyFor(plans[primary], rewards)
+    const slots = assign(restoreSlots(army, undefined), otherArcher, 0)
+    const encoded = campaignCodec.encode({ ...campaign, rewards, hotbar: saveBindings(army, slots) })
+    assert.deepEqual(encoded.rewards, [archer, secondArcher, 13289, 31964, 39246])
+    const { campaign: loaded } = reopen(encoded, campaignCodec)
+    assert.deepEqual(loaded.rewards, rewards)
+    assert.deepEqual(restoreSlots(armyFor(plans[primary], loaded.rewards), loaded.hotbar), slots)
+    for (const invalid of [secondArcher, 13289, unitCatalogs[other].bySlot.get(unit.worker).contentId]) {
+      assert.throws(() => campaignCodec.decode({ ...encoded, rewards: [...encoded.rewards, invalid] }), InvalidCampaignSave)
+    }
+  }
+})
 
 test('wizard location, damage and defeat survive reloads without changing old checkpoints', () => {
   const wizard = { x: -405.5, y: 617 }
@@ -166,7 +189,7 @@ test('retiring a first recruit preserves the expedition path and never pays twic
   })
   const codec = createCampaignCodec(catalogs, new Map([
     [retiredFrontline, { race: 'humans', limit: 1, replacement: medic, refund: 1 }],
-  ]), catalogVersion + 1, factionHasUpgrade)
+  ]), catalogVersion + 1)
   const plan = createArmyPlan(catalogs.humans)
   const locked = {
     ...midgame, points: 1, owned: [capital], lastVictory: capital, battle: null,
@@ -322,7 +345,7 @@ test('new spells prefer free letter keys, honor earlier assignments and never ov
   const added = restoreSlots(learned, saveBindings(initial, slots))
   assert.deepEqual(added.slice(q, q + 3), [unit.worker, 'fury', 'haste'])
   assert.deepEqual(added.slice(0, 2), ['eraser', 'recallAll'])
-  assert.equal(added.filter(action => action !== undefined).length, 5)
+  assert.equal(added.filter(action => action !== undefined).length, 6)
   const full = armyFor(plans.demons, plans.demons.catalog.order.slice(1).map(spec => recruit(spec.slot)))
   const filled = restoreSlots(full, undefined)
   assert.deepEqual(restoreSlots({ ...full, spells: learned.spells }, saveBindings(full, filled)), filled)

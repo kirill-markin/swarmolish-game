@@ -23,7 +23,7 @@ import { isSpell, shortcutForCode } from './input/hotbar-layout.ts'
 import { lessonPhase, lessons, onboardingControls, restoreOnboardings, saveOnboardings, skippedOnboardings, westernVillageId, type Lesson, type Onboardings } from './onboarding.ts'
 import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
-import { unitCatalogs, unitFor } from './content/units.ts'
+import { armyRaces, armyUnitFor, unitCatalogs } from './content/units.ts'
 import { armyPicker, bindHotbar } from './input/hotbar.ts'
 import { recallSkills } from './recall.ts'
 import { capitalSite, worldLayout, type Location } from './generation/campaign-base.ts'
@@ -534,6 +534,7 @@ const raidAssets = lazy('Peasant raid', async () => {
   battleUi = ui
   while (requested || !scene.prepareUnits(peasants)) await new Promise(requestAnimationFrame)
   scene.setUnits(peasants)
+  hotbar.addStarter(peasants)
 })
 let raidReady = false
 let raidSent = false
@@ -637,7 +638,7 @@ function extendBattle() {
 }
 
 function footprint(): number {
-  return selected === undefined || selected === 'eraser' ? radius : unitFor(army.playerRace, selected).body.radius
+  return selected === undefined || selected === 'eraser' ? radius : armyUnitFor(army.playerRace, selected).body.radius
 }
 
 function preview(point: Point): BrushPreview {
@@ -889,16 +890,12 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
   const starter = clearing && !equipped.length
   const openingScenery = starter && next.race === defender && obstacleRow(next.biome) === obstacleRow(biome)
   const scenery = loadSheet(openingScenery ? 'first' : next.race)
-  const attacker = loadUnits(faction, starter)
-  // Give both starter downloads priority, then overlap planning with GPU uploads.
-  if (openingScenery) void Promise.all([scenery, attacker]).then(loadKingdom).catch(warnInAdvance)
-  const units = Promise.all([
-    attacker,
-    !clearing && next.race !== faction ? loadUnits(next.race, false) : undefined,
-  ]).then(([player, enemy]) => enemy ? [player, enemy] : [player])
-  const portraits = starter ? attacker.then(({ bitmap }): Portraits => ({
-    race: faction, bitmap, starter: true,
-  })) : loadPortraits(faction)
+  // The drawing lesson needs only the Imp. The raid prepares the Peasant after the first frame.
+  const openingLesson = starter && !sessionId && !live && !owned.size && faction === 'demons' && pending.draw && isClearing(next)
+  const rosters = openingLesson ? [faction] : armyRaces[faction]
+  const units = Promise.all(rosters.map(race => loadUnits(race, starter)))
+  if (openingScenery) void Promise.all([scenery, units]).then(loadKingdom).catch(warnInAdvance)
+  const portraits = starter ? units : Promise.all(rosters.map(loadPortraits))
   const laterUi = !clearing || equipped.some(r => r.kind === 'spell') ? laterBattleUi() : undefined
   const jobs = equipped.some(reward => reward.kind === 'unit') ? recruitJobs() : undefined
 
@@ -1074,7 +1071,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   if (army?.playerRace !== faction) {
     const { starter } = unitCatalogs[faction].opening
     document.querySelector('#soldiers')!.replaceChildren(...Array.from({ length: demoTroops }, (_, i) => {
-      const soldier = portrait(portraits, starter)
+      const soldier = portrait(portraits[0], starter)
       soldier.style.animationDelay = i / 4 + 's'
       return soldier
     }))

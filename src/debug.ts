@@ -239,7 +239,7 @@ function createWindow(visible: boolean, {
 
   function refresh() {
     if (panel.hidden) return
-    const label = race() === 'demons' ? 'Switch to Humans' : 'Switch to Demons'
+    const label = race() === 'demons' ? 'Swap rosters · Humans first' : 'Swap rosters · Demons first'
     if (faction.textContent !== label) faction.textContent = label
     const disabled = !hasOnboardings()
     if (skip.disabled !== disabled) skip.disabled = disabled

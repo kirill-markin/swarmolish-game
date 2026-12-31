@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { campaignCodec, InvalidCampaignSave } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
-import { unit, unitFor } from '../src/content/units.ts'
+import { armySlot, unit, unitFor } from '../src/content/units.ts'
 import { campaignPlans, prepareUpgrades, routes } from '../src/upgrade-draft.ts'
 import { switchDebugFaction } from '../src/debug-faction.ts'
 import { restoreSlots, saveBindings } from '../src/input/hotbar-layout.ts'
@@ -32,8 +32,9 @@ test('either faction can spend its capital reward on the first recruits and open
   for (const plan of Object.values(campaignPlans)) {
     const { starter, frontline, ranged } = plan.catalog.opening
     const [melee, bow] = [frontline, ranged].map(troop => ({ kind: 'unit', troop }))
+    const second = armySlot(plan.race, plan.race === 'humans' ? 'demons' : 'humans', starter)
     const before = prepareArmy(plan, [], points, [bow])
-    assert.deepEqual(armyFor(plan, before.draft).roster, [starter, ranged])
+    assert.deepEqual(armyFor(plan, before.draft).roster, [starter, ranged, second])
     assert.equal(before.remaining, points - 1)
 
     const first = prepareArmy(plan, [], points, [melee])
@@ -50,7 +51,7 @@ test('either faction can spend its capital reward on the first recruits and open
     const { campaign } = campaignCodec.decode(campaignCodec.encode(saved))
     assert.deepEqual(campaign, saved)
     const army = armyFor(plan, campaign.rewards)
-    assert.deepEqual(army.roster, [starter, frontline, ranged])
+    assert.deepEqual(army.roster, [starter, frontline, ranged, second])
 
     for (const recruit of [frontline, ranged]) {
       const battle = createHorde({ ...level, ...army }, 1)
@@ -137,7 +138,7 @@ test('debug faction switches round-trip learned spells, ranks, recruits and shor
   const { campaign } = campaignCodec.decode(campaignCodec.encode(record))
   assert.equal(campaign.race, 'humans')
   const army = armyFor(plans.humans, campaign.rewards)
-  assert.deepEqual(restoreSlots(army, campaign.hotbar).slice(4, 7), ['recallAll', 'aegis', 'haste'])
+  assert.deepEqual(restoreSlots(army, campaign.hotbar).slice(4, 7), ['recallAll', 'haste', 'fury'])
   assert.deepEqual(switchDebugFaction(campaign.race, campaign.rewards, campaign.hotbar), { race: 'demons', rewards, hotbar })
 })
 
@@ -147,7 +148,7 @@ test('either parent unlocks a shared recruit and removing the last path cancels 
   ].map(troop => ({ kind: 'unit', troop }))
   for (const plan of Object.values(campaignPlans)) {
     const draft = choices => prepareUpgrades(plan, [], 6, choices, openingMilestones.factionChoice)
-    const spell = { kind: 'spell', id: plan.race === 'humans' ? 'haste' : 'fury' }
+    const spell = { kind: 'spell', id: 'haste' }
     const reserves = { kind: 'ability', id: 'reserves' }
     assert.deepEqual(draft([spell, reserves]).selected, [spell, reserves])
     assert.deepEqual(draft([elite, champion]).selected, [])
@@ -155,8 +156,8 @@ test('either parent unlocks a shared recruit and removing the last path cancels 
     assert.equal(both.remaining, 0)
     const alternative = draft(both.selected.filter(choice => choice !== veteran))
     assert.equal(alternative.remaining, 1)
-    assert.equal(routes(alternative.tree).filter(({ node }) => node.rank).length, 6)
+    assert.equal([...routes(alternative.trees).values()].filter(({ node }) => node.rank).length, 7)
     assert.deepEqual(draft(alternative.selected.filter(choice => choice !== medic)).selected, [melee])
-    assert.deepEqual(draft([reserves, medic, squire]).selected, [reserves, medic, squire])
+    assert.deepEqual(draft([reserves, medic, squire]).selected, [reserves])
   }
 })

@@ -1700,7 +1700,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
           continue
         }
         const opening = units[i + 4] < 0
-        let start = spec.id === level.frontline || spec.id === level.ranged ? index % 6 : 0
+        let start = spec.post === 'infantry' || spec.post === 'archer' ? index % 6 : 0
         if (opening) {
           if (attack.shape !== 'heal') engage()
           // A retarget can clear the attack frame while the troop is still planted.

@@ -32,7 +32,7 @@ import { ground } from '../src/content/ground.ts'
 import { materialFor } from '../src/content/materials.ts'
 import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { unit, unitFor } from '../src/content/units.ts'
+import { armySlot, unit, unitFor } from '../src/content/units.ts'
 import { protectedBrush } from '../src/simulation/enclosures.ts'
 import { cityGeometry, outside, north, south, core, outwork, districtAt, cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
 import { worldPoint, fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
@@ -172,7 +172,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   const layout = Promise.withResolvers()
   const commands = []
   const army = armyFor(plans.demons, [{ kind: 'unit', troop: unit.infantry }])
-  assert.deepEqual(army.roster, [unit.worker, unit.infantry])
+  assert.deepEqual(army.roster, [unit.worker, unit.infantry, armySlot('demons', 'humans', unit.worker)])
   let selected = army.roster[0]
   let workerTool = selected
   let tickOnReplay = false
@@ -456,7 +456,8 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   assert.ok(strays.troops[0].erased !== undefined)
   assert.equal(strays.troops[1].erased, undefined)
   tap(200, unit.worker)
-  tap(300, unit.worker)
+  const peasant = armySlot('demons', 'humans', unit.worker)
+  tap(300, peasant)
   await setImmediate()
   const joining = strays.troops.find(t => t.x === 200)
   strays.move(false)
@@ -464,16 +465,16 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   const restored = createStrays(assert.fail, () => false, assert.fail, assert.fail, world.relief.grid)
   restored.equip('demons')
   restored.restore(structuredClone(strays.save()))
-  assert.deepEqual(restored.troops.map(t => [t.x, t.slot]), [[0, unit.infantry], [300, unit.worker]])
+  assert.deepEqual(restored.troops.map(t => [t.x, t.slot]), [[0, unit.infantry], [300, peasant]])
   assert.deepEqual(restored.save(), strays.save())
   strays.advance(performance.now() + 1000, false)
-  assert.deepEqual(army(), [[0, unit.infantry], [300, unit.worker]])
+  assert.deepEqual(army(), [[0, unit.infantry], [300, peasant]])
   strays.move(true)
-  assert.deepEqual(army(), [[0, unit.infantry], [300, unit.worker]])
+  assert.deepEqual(army(), [[0, unit.infantry], [300, peasant]])
   strays.move(false)
   strays.setWizard({ x: wizardRadius + 1, y: 0 })
   strays.move(true)
-  assert.deepEqual(army(), [[300, unit.worker]])
+  assert.deepEqual(army(), [[300, peasant]])
 })
 
 test('long approaches respect body width and cannot cut a corner between a tree and high ground', () => {

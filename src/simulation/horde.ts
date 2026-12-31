@@ -6,5 +6,6 @@ import { resolveBattleInput } from './battle-input.ts'
 
 export function createHorde(level: Level, sessionId: number, catalog?: UnitCatalog) {
   const units = catalog ?? unitCatalogs[level.playerRace ?? 'humans']
-  return createBattleHorde(resolveBattleInput(level, units, units.order.map(({ slot }) => slot)), sessionId, defenses)
+  const slots = level.roster ?? units.order.map(({ slot }) => slot)
+  return createBattleHorde(resolveBattleInput(level, units, slots), sessionId, defenses)
 }

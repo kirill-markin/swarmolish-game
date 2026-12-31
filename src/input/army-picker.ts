@@ -1,3 +1,5 @@
+import { races } from '../content/races.ts'
+import { armyRaces, armyUnit } from '../content/units.ts'
 import { emblem } from '../emblems.ts'
 import type { Ability, Upgrade } from '../progression.ts'
 import { abilityLabels, upgrades } from '../progression-labels.ts'
@@ -44,7 +46,9 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
       grid.append(entry)
     }
   }
-  group('Army', army.roster)
+  for (const race of armyRaces[army.playerRace]) {
+    group(races[race].name, army.roster.filter(id => armyUnit(army.playerRace, id).race === race))
+  }
   group('Active skills', activeSkills(army))
 
   const training = (Object.keys(upgrades) as Upgrade[]).filter(id => army.upgrades[id] > 0)

@@ -19,14 +19,14 @@ import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { drawHealth, drawLabels, hoverChanged, previewDefenses, projectSites } from '../src/later-battle-ui.ts'
-import { unit, unitCatalogs } from '../src/content/units.ts'
+import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { approachGround } from '../src/generation/world-settlements.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
 import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, trailDistances, trailWidth } from '../src/terrain.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
-import { openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
+import { baseRanks, openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
@@ -47,6 +47,29 @@ import { healthBarTicks, isVictory, levelViewport, projection, recruitDoor, step
 function hutBattle() {
   return { ...firstBattle(42, 4), buildings: generateLevel(42, 1).buildings, guards: [] }
 }
+
+test('mixed armies share training and keep separate summons, identities and cooldowns across reload', () => {
+  const roster = ['demons', 'humans'].map(race => armySlot('demons', race, unit.legendary))
+  const level = { ...hutBattle(), terrain: undefined, playerRace: 'demons', roster, upgrades: { ...baseRanks, march: 1 } }
+  const battle = createHorde(level, 1)
+  for (const [i, slot] of roster.entries()) {
+    battle.select(slot)
+    assert.ok(battle.spawn({ x: -180 + 80 * i, y: 48 }))
+  }
+  battle.advance()
+  const resumed = createHorde(level, 2)
+  resumed.restore(structuredClone(battle.save()))
+  const frame = resumed.snapshot()
+  for (const [i, race] of ['demons', 'humans'].entries()) {
+    const slot = roster[i]
+    const original = unitCatalogs[race].bySlot.get(unit.legendary)
+    const spec = frame.unitSpecs.player[slot]
+    assert.equal(spec.race, race)
+    assert.equal(spec.body.speed, original.body.speed * 1.08)
+    assert.equal(frame.spawnReadyAt[slot], original.spawnCooldownTicks)
+    assert.equal(resumed.inspect(frame.troopIds[i]).tool, slot)
+  }
+})
 
 test('resuming a siege preserves ruins, fire, arrows in flight and soldiers mid-attack', () => {
   const arena = hutBattle()

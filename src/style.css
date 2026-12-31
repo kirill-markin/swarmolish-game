@@ -287,8 +287,8 @@ body:has(#game:active) #cursor.tracking::before {
 @media (max-height: 480px) {
   body:has(#hint:not([hidden])) h1 { display: none; }
   #hint {
-    inset: min(10px, 2.5vh) auto auto 10px;
-    transform: none;
+    top: min(10px, 2.5vh);
+    bottom: auto;
     max-width: calc(100vw - 130px);
     gap: 8px;
     padding: 3px 8px;

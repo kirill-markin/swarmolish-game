@@ -3,7 +3,7 @@ import { random } from '../random.ts'
 import { cellAt, tile, type Ground } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import { mix } from './campaign-base.ts'
-import { clearingGrove, diagonalRaidPath, farmTrees } from './opening-level.ts'
+import { clearingGrove, diagonalRaidPath, farmTrees, naturalGroveVersion } from './opening-level.ts'
 import { openingRoads, type RoadBounds } from './settlement-roads.ts'
 import { segmentDepth } from './world-grid.ts'
 import type { WorldSurface } from './world-network.ts'
@@ -20,6 +20,15 @@ type WorldTree = Point & {
 
 function groveHash(seed: number, col: number, row: number) {
   return mix(seed ^ Math.imul(col, 8397643) ^ Math.imul(row, 4808153))
+}
+
+function forestMaturity(world: WorldSurface, x: number, y: number, version: number) {
+  const radius = Math.hypot(x, y)
+  if (version < naturalGroveVersion) return radius > 850 ? 1 : 0
+  if (radius >= 1200) return 1
+  const edge = 850 + 150 * world.relief.smooth(x / 320 + 17, y / 280 - 41)
+    + 60 * world.relief.smooth(x / 108, y / 95)
+  return Math.max(0, Math.min(1, .5 + (radius - edge) / 280))
 }
 
 function recordedCell(crop: GroveCrop, x: number, y: number) {
@@ -105,13 +114,15 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
       }
       if (saved === undefined && clearing <= 22) continue
       const room = Math.min(road, path + 9, -wet * 2, clearing + 8)
-      const wild = Math.hypot(x, y) > 850
-      const pine = wild && world.relief.smooth(x / 940, y / 750 + 33) + .64 - warmth > (roll(100) - 74) / 100
+      const maturity = forestMaturity(world, x, y, saved === undefined ? opening : era)
+      const variation = maturity < 1 ? groveHash(world.seed, cellX, cellY) / 2 ** 32 : 0
+      const pine = maturity > variation && world.relief.smooth(x / 940, y / 750 + 33) + .64 - warmth > (roll(100) - 74) / 100
       const variant = roll(30)
       const vigor = (cover - .66) * 7.5 + (inferno ? .53 : 0) + roll(150) / 100 - .5
       const mature = roll(100) < 36 ? 3 : 4
       const limit = world.rockAt(x, y, 44) ? 1 : mature
-      let growth = era === 16 || !wild ? 0 : Math.max(0, Math.floor(Math.min(limit, vigor, (room - 30) / 14)))
+      const canopy = maturity * limit + variation
+      let growth = era === 16 ? 0 : Math.max(0, Math.floor(Math.min(canopy, vigor, (room - 30) / 14)))
       if (crop && saved !== undefined && era !== 16) growth = recordedGrowth(crop, saved, x, y, growth)
       const core = growth >= 3
       // Only the dense interior fills its whole patch. Break up rows of

@@ -128,7 +128,7 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   for (const defender of defenders) {
     const size = postRadius(defender.creature)
     const p = candidates.find(p => (!cityWall?.bastion || insideCity(cityWall, p.x, p.y, size))
-      && (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x, p.y) >= 43 + size + 4
+      && (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x - keep.x, p.y - keep.y) >= 43 + size + 4
       && (!fort || Math.hypot(p.x - fort.gate.x, p.y - fort.gate.y) > 85)
       && !homes.some(home => Math.hypot(p.x - home.x, p.y - home.y) < 36)
       && !plan.lots.some(lot => Math.hypot(p.x - lot.x, p.y - lot.y) < lot.radius + size + 2)
@@ -250,6 +250,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
 
 function civilianLots(level: Level, lots: SettlementLot[], towers: Tower[], homes: number) {
   const designs = buildingCatalogs[level.race].civilian
+  const keep = level.buildings[0]
   const mill = towers.find(t => t.buildingId === buildingCatalogs[level.race].outposts.mill?.[0].contentId)
   const chosen = new Map<SettlementLot, OutpostSpec>()
   const total = Math.max(0, lots.length - homes)
@@ -268,7 +269,7 @@ function civilianLots(level: Level, lots: SettlementLot[], towers: Tower[], home
     const choices: CivilianSite[] = i >= total ? ['cottage', 'lodge']
       : farm ? ['granary', 'bakery', 'inn']
         : lot.suburb ? ['inn', 'smithy', 'granary', 'chapel']
-          : Math.hypot(x, y) < 210 ? ['market', 'chapel', 'bakery', 'inn'] : ['smithy', 'market', 'inn', 'bakery', 'granary']
+          : Math.hypot(x - keep.x, y - keep.y) < 210 ? ['market', 'chapel', 'bakery', 'inn'] : ['smithy', 'market', 'inn', 'bakery', 'granary']
     if (lot.radius >= 25 && i >= total && (key % 3 === 0 || lots.length < 3)) continue
     for (let j = 0; j < choices.length; j++) {
       const spec = designs.get(choices[(key + j) % choices.length])

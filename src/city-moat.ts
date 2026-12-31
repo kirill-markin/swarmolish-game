@@ -6,7 +6,7 @@ export const beltBank = 48
 
 // The two banks follow the same eight wall faces. Split the water at the
 // decks once, so movement tests never have to subtract a bridge from a path.
-function moatBelt(city: CityWall) {
+function moatBelt(city: CityWall, keep: Point) {
   const ring = belt(city)
   const { center, cuts } = ring
   const { span } = cityGeometry
@@ -36,7 +36,7 @@ function moatBelt(city: CityWall) {
     const next = (i + 1) % inner.length
     water.push(strip(inner[i], outer[i], outer[next], inner[next]))
   }
-  const reach = Math.max(...outer.map(p => Math.max(Math.abs(p.x - center.x), Math.abs(p.y - center.y))))
+  const reach = Math.max(...outer.map(p => Math.max(Math.abs(p.x - keep.x), Math.abs(p.y - keep.y))))
   return { inner, outer, bridges, water, reach }
 }
 
@@ -61,7 +61,7 @@ export function settlementMoat(fort: Fort, center: Point, city: CityWall | undef
   if (!moat || !city?.bastion || !city.ward) throw new RangeError('Tiered moat requires a middle wall')
   let channel = belts.get(city)
   if (!channel) {
-    channel = moatBelt(city)
+    channel = moatBelt(city, center)
     belts.set(city, channel)
   }
   return { ...moat, belt: channel }

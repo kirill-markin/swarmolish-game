@@ -33,7 +33,7 @@ import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { protectedBrush } from '../src/simulation/enclosures.ts'
-import { cityGeometry, outside, north, south, core, cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
+import { cityGeometry, outside, north, south, core, districtAt, cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
 import { worldPoint, fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { roadSamples, segmentDepth, worldGrid } from '../src/generation/world-grid.ts'
@@ -634,7 +634,8 @@ test('large districts cluster around connected citadels and smaller settlements 
     assert.equal(new Set(cities.map(s => s.race)).size, 2)
     const aspects = []
     for (const city of cities) {
-      const { cityWall } = settlementPlan(candidate, city)
+      const { cityWall, fort } = settlementPlan(candidate, city)
+      assert.equal(fort.moat, 'tiered')
       const perimeter = citySections(cityWall).filter(w => w.zones & outside)
       assertClosedRing(perimeter)
       const axes = perimeter.map(p => fortPoint(cityWall.center, p.x, p.y, cityGeometry))
@@ -693,7 +694,7 @@ test('district streets reach the plaza through gates and leave dry, accessible b
   const scales = new Set(), materials = new Set()
   for (const site of world.sites.slice(1)) {
     const scale = site.footprint.scale
-    if (scales.has(scale) && materials.size === 3 && !['citadel', 'city'].includes(scale)) continue
+    if (scales.has(scale) && materials.size === 3 && !['citadel', 'city', 'metropolis'].includes(scale)) continue
     const district = settlementPlan(world, site)
     const { keep, streets, edge, plaza, cityWall, fort, connections, lots } = district
     if (!scales.has(scale)) assert.deepEqual(district, settlementPlan(atlas, atlas.sites.find(s => s.id === site.id)))
@@ -821,6 +822,10 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
   assert.deepEqual(new Set(squares.map(squareKind)), new Set(['parade', 'market', 'civic']))
   const parade = squares.find(s => squareKind(s) === 'parade')
   const market = squares.find(s => squareKind(s) === 'market')
+  const civic = squares.find(s => squareKind(s) === 'civic')
+  for (const [square, zone] of [[market, core], [civic, south], [parade, north]]) {
+    for (const p of [square.a, square.b]) assert.equal(districtAt(city, p.x, p.y), zone)
+  }
   const stationed = guards.filter(g => !g.patrol && g.reserveFor === undefined
     && distanceToSegmentSquared(g, parade.a, parade.b) <= parade.radius ** 2)
   assert.ok(stationed.length >= 8)
@@ -831,8 +836,10 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
   const { outer, inner, bridges } = moat.belt
   const wet = (a, b) => crossesWater(moat, a.x, a.y, b.x, b.y, 4)
   const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
-  const dry = worldPoint(city.center, 0, -156, cityGeometry)
-  const water = worldPoint(city.center, 0, -108, cityGeometry)
+  const keep = buildings[fort.keep]
+  assert.ok(Math.hypot(keep.x - city.center.x, keep.y - city.center.y) >= 100)
+  const dry = worldPoint(keep, keep.x, keep.y - 156, cityGeometry)
+  const water = worldPoint(keep, keep.x, keep.y - 108, cityGeometry)
   assert.ok(wet(water, water) && !wet(dry, dry))
   assert.equal(outer.length, 8)
   for (const [i, p] of inner.entries()) {
@@ -1148,8 +1155,9 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
         const count = buildings.length + towers.length
         assert.ok(count <= high, label)
         if (count < low) assert.equal(count, settlementPlan(candidate, site).lots.length + 1, label)
-        assert.equal(buildings[0].x, 0)
-        assert.equal(buildings[0].y, 0)
+        const keep = site.kind === 'Metropolis' ? settlementPlan(candidate, site).keep : { x: 0, y: 0 }
+        assert.equal(buildings[0].x, keep.x)
+        assert.equal(buildings[0].y, keep.y)
       }
       assert.ok(site.footprint.radius + 48 <= Math.min(level.width, level.height) / 2, label)
       assert.deepEqual(level.terrain.world.origin, { x: site.x, y: site.y })

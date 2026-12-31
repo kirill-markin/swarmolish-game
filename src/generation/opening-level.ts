@@ -11,7 +11,7 @@ import { westernTrail } from './western-trail.ts'
 import { roadSamples } from './world-grid.ts'
 import { campaignRelief, capitalSite, type WorldLayout } from './campaign-base.ts'
 
-export const worldVersion = 28
+export const worldVersion = 29
 export const openingHealth = 1800
 
 export function openingKeep(race: Race, hut: StrongholdSpec) {

@@ -55,6 +55,7 @@ export type CityWall = Readonly<{
   cuts?: readonly number[] // Clockwise corner trims from north. Negative east/west values add an inward dogleg.
   bastion?: true
   expansion?: number
+  growthSide?: number
   ward?: InnerWard
   cliff?: true
   center: Point

@@ -24,7 +24,7 @@ import {
   type Badge,
 } from './sheet.ts'
 import { reach, shellX, towerY } from './bombard.ts'
-import { arrowSize, arrowY } from './archer.ts'
+import { arrowSize, arrowY, shotDirection } from './archer.ts'
 import { archer, faction, infantry, troop, type Faction, type SettlementUnit } from '../content/creatures.ts'
 import { deathPoseStride, deathStride, deathTicks, deflectionTicks, effectTicks, guardStrike, healthBarTicks, isVictory, passingPosition, projection, stepMs, stride, summonTicks, unitElevation, vanishTicks, type GameSnapshot, type Level, type Point, type View } from '../world.ts'
 import { direction, directions, tile } from './troop.ts'
@@ -962,15 +962,15 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const t = 1 - (shot.impact - now.tick - alpha) / (shot.flightTicks ?? archer.attacks[0].flightTicks)
       const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
       const stone = shot.projectile === 'boulder'
-      const arc = stone ? 240 : Math.min(60, Math.hypot(dx, dy))
+      const arc = stone ? 240 : Math.min(60, Math.hypot(dx, shot.toY - shot.y))
       const x = view.cx + shot.x + dx * t
       const groundY = view.cy + shot.y * projection + dy * t
       const sourceElevation = shot.sourceElevation ?? 0
       const lift = (shot.elevation ?? 0) - sourceElevation
       const height = 9 + sourceElevation + lift * t + arc * t * (1 - t)
       cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height),
-        stone ? shade.shell : shade.arrows[direction(Math.atan2(dy, dx))], Math.round(groundY))
-      const dir = direction(Math.atan2(dy - lift + arc * (2 * t - 1), dx))
+        stone ? shade.shell : shade.arrows[shotDirection(dx, dy)], Math.round(groundY))
+      const dir = shotDirection(dx, dy - lift + arc * (2 * t - 1))
       if (stone) {
         actor(Math.round(x) - 10, Math.round(groundY - height) - 10, shot.flaming ? shellX : boulderX,
           shot.flaming ? towerY : abilityY, 20, 20, groundY, shot.faction)
@@ -992,13 +992,13 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const dx = shot.toX - shot.x, dy = (shot.toY - shot.y) * projection
       const x = view.cx + shot.x + dx * t
       const groundY = view.cy + shot.y * projection + dy * t
-      const arc = Math.min(40, Math.hypot(dx, dy) / 2)
+      const arc = Math.min(40, Math.hypot(dx, shot.toY - shot.y) / 2)
       const arrival = 6 + (shot.elevation ?? 0)
       const height = shot.height * (1 - t) + arrival * t + arc * t * (1 - t)
       const fall = shot.height - arrival - arc * (1 - 2 * t)
-      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height), shade.arrows[direction(Math.atan2(dy, dx))], Math.round(groundY))
+      cast(Math.round(x) + castX(height), Math.round(groundY) + castY(height), shade.arrows[shotDirection(dx, dy)], Math.round(groundY))
       const { u, v, size } = boltTiles
-      actor(Math.round(x) - size / 2, Math.round(groundY - height) - size / 2, u + direction(Math.atan2(dy + fall, dx)) * size, v,
+      actor(Math.round(x) - size / 2, Math.round(groundY - height) - size / 2, u + shotDirection(dx, dy + fall) * size, v,
         size, size, groundY, faction.enemy)
     }
     for (const shot of now.shells) {
@@ -1048,7 +1048,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const dx = Math.cos(hit.ricochet), dy = Math.sin(hit.ricochet) * projection
       const feet = y + 2 * age * dy
       const lift = 9 + 3 * age * (1 - age / deflectionTicks)
-      const u = direction(Math.atan2(dy, dx)) * arrowSize
+      const u = shotDirection(2 * dx, 2 * dy - 3 * (1 - 2 * age / deflectionTicks)) * arrowSize
       actor(Math.round(x + 2 * age * dx) - 8, Math.round(feet - elevation - lift) - 8, u, arrowY, arrowSize, arrowSize, feet)
     }
     const countryStart = queued

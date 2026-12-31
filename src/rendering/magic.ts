@@ -1,6 +1,6 @@
 import { fireballFlightTicks, fireballSplitTicks } from '../fireball.ts'
 import { effectTicks, projection, stride, type GameSnapshot, type MagicEffect, type Point, type View } from '../world.ts'
-import { sigilSize, sigilX, type Sigil } from './magic-tiles.ts'
+import { groundOffset, sigilSize, sigilX, type Sigil } from './magic-tiles.ts'
 import { abilityY } from './sheet.ts'
 import type { Site } from './site-art.ts'
 
@@ -23,7 +23,10 @@ export function drawMagic(
       Math.min(top, top + height) >= view.h || Math.max(left, left + width) <= 0 || Math.max(top, top + height) <= 0) return
     labels.push(left, top, sigilX[kind], -abilityY, width, height, sigilSize, sigilSize)
   }
-  // Painted cells already contain the 2:1 projection. Only flatten the range indicators.
+  // Match the projected footprint center baked into a square cell.
+  function grounded(kind: Sigil, x: number, y: number, size: number) {
+    stamp(kind, x, y - size * groundOffset, size, size)
+  }
   function mark(kind: Sigil, x: number, y: number, radius: number) {
     const size = radius * sigilSize / 22
     stamp(kind, x, y, size, size * projection)
@@ -66,13 +69,13 @@ export function drawMagic(
         }
         if (field.burning) {
           const size = r * (1.55 + Math.sin(phase * 2) * .1)
-          stamp('lava', x, y - size * .09, size, size)
+          stamp('lava', x, y - size * .1, size, size)
         }
         mark('fire', x, y, r)
         if (age < 17) {
           const impact = reduced ? .43 : clamp(age / 17)
           const size = r * 2.1 * Math.sin((.12 + impact * .88) * Math.PI)
-          stamp(kind, x, y - size * .28, size, size)
+          grounded(kind, x, y, size)
           if (ornaments && impact < .25) stamp('star', x, y, r, r)
         }
         break
@@ -83,7 +86,8 @@ export function drawMagic(
         const rise = kind === 'resurrection'
         const size = r * wave * (rise ? 1 : 2)
         mark(kind === 'healing' ? 'grace' : rise ? 'void' : 'ice', x, y, r * wave)
-        stamp(kind, x, y - size * (rise ? .32 : .15), size, size)
+        if (kind === 'shockWave') stamp(kind, x, y - size * .15, size, size)
+        else grounded(kind, x, y, size)
         if (kind !== 'shockWave') sparks(x, y - 36 * progress, r * wave * .78, 6)
         break
       }
@@ -97,7 +101,7 @@ export function drawMagic(
           const a = i * tau / count + phase * .2
           const d = count === 1 ? 0 : r * .57
           const size = count === 1 ? r * 1.8 : r * .92
-          stamp(kind, x + Math.cos(a) * d + h * .6, y + Math.sin(a) * d * projection - h - size * .27, size, size)
+          grounded(kind, x + Math.cos(a) * d + h * .6, y + Math.sin(a) * d * projection - h, size)
         }
         break
       }
@@ -122,7 +126,7 @@ export function drawMagic(
       case 'protectiveDome': {
         const size = r * 2.14 * (reduced ? 1 : .6 + .4 * clamp(age / 7))
         mark('ice', x, y, r)
-        stamp(kind, x, y - size * .15, size, size)
+        grounded(kind, x, y, size)
         sparks(x, y - r * .3, r * .9, 5)
         break
       }
@@ -146,7 +150,7 @@ export function drawMagic(
         const open = reduced ? 1 : clamp(age / 16)
         const size = (kind === 'portal' ? 96 : 118) * (1 - .5 * open)
         mark(kind === 'portal' ? 'void' : 'ice', x, y, r)
-        stamp(kind, x, y - r * projection * open - size * .3, size, size)
+        grounded(kind, x, y - r * projection * open, size)
         if (kind === 'portal') sparks(x, y, r, 6)
         break
       }
@@ -186,8 +190,8 @@ export function drawMagic(
           const cx = x + dx * r * t, cy = y + dy * r * t * projection
           const half = breath ? t * width : width
           const edge = breath ? 'warn' : 'star'
-          stamp(edge, cx + dy * half, cy - dx * half * projection, 13, 8)
-          if (half) stamp(edge, cx - dy * half, cy + dx * half * projection, 13, 8)
+          stamp(edge, cx + dy * half, cy - dx * half * projection, 13, 13 * projection)
+          if (half) stamp(edge, cx - dy * half, cy + dx * half * projection, 13, 13 * projection)
         }
         // Paint short sections in depth order. The slash advances during windup.
         const sections = Math.ceil(r / 32)
@@ -203,7 +207,8 @@ export function drawMagic(
             const cx = x + dx * r * t - dy * shift
             const cy = y + (dy * r * t + dx * shift) * projection
             const lift = kind === 'hellfire' ? 45 * (1 - t) : 0
-            const mirror = breath ? dx < 0 : dx * dy > 0
+            // Fire trails descend to the right in the atlas, holy ground rises.
+            const mirror = kind === 'hellfire' ? dx < 0 : kind === 'fireTrail' ? dx * dy < 0 : dx * dy > 0
             stamp(kind, cx, cy - lift - size * .15, mirror ? -size : size, size)
           }
         }
@@ -212,7 +217,7 @@ export function drawMagic(
       case 'pillar': {
         const size = 215 * (reduced ? 1 : Math.min(1, 5 * (1 - progress)))
         mark('gold', x, y, r)
-        stamp(kind, x, y - size * .33, size, size)
+        grounded(kind, x, y, size)
         break
       }
       case 'quake':
@@ -223,7 +228,7 @@ export function drawMagic(
         break
       }
       case 'harvest':
-        stamp(kind, x, y - 15 - 25 * progress, 2 * r, 2 * r)
+        grounded(kind, x, y - 25 * progress, 2 * r)
         break
       case 'infernalGate': {
         const size = r * (2.8 + .16 * Math.sin(phase * 3))
@@ -241,7 +246,7 @@ export function drawMagic(
     if (effect.kind === 'phoenix') {
       mark('fire', x, y, 120 * t)
       const size = 70 + 68 * t
-      stamp(effect.kind, x, y - size * .32 - 24 * t, size, size)
+      grounded(effect.kind, x, y - 24 * t, size)
       sparks(x, y - 12, 120 * t, 8)
     }
     if (effect.kind === 'soulHarvest' || effect.kind === 'bloodSacrifice') {
@@ -271,7 +276,7 @@ export function drawMagic(
         const t = reduced ? 1 : clamp(1 - (until - tick) / 27)
         const dx = source.x + (x - source.x) * t
         const dy = source.y + (y - source.y) * t - 65 * (1 - t ** 2)
-        stamp(kind, dx, dy - 14, 44, 44)
+        grounded(kind, dx, dy, 44)
       } else {
         const size = reduced ? 36 : 24 + 14 * clamp(1 - (until - tick) / 12)
         stamp('powder', x, y - size / 2, size, size)

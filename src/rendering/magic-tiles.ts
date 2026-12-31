@@ -5,6 +5,7 @@ export const spineSize = 16
 export const spineX = 1728
 export const boulderX = spineX + spineSize * directions
 export const sigilSize = 48
+export const groundOffset = .21
 export const indicators = ['fire', 'grace', 'ice', 'gold', 'void', 'warn', 'star'] as const
 // Source order in the painted sheet. Summoning and breach use the pulse strip.
 export const magicCells = [

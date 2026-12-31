@@ -149,6 +149,7 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
   let points = terrainPoints
   const fields = new Map<number, Map<string, Field>>()
   const grids = new Map<number, ReturnType<typeof buildGrid>>()
+  const nearby: number[] = []
   const clear: SegmentClear = geometry
     ? (x, y, goal, size) => geometry.clear(x, y, goal, size) && clearTerrain(x, y, goal, size)
     : clearTerrain
@@ -157,9 +158,9 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
     return inRange(point, goal, range) && (!geometry || geometry.visible(goal, point.x, point.y))
   }
 
-  function nearbyCells(i: number): number[] {
+  function nearbyCells(i: number): readonly number[] {
     const col = i % cols, row = Math.floor(i / cols)
-    const nearby: number[] = []
+    nearby.length = 0
     for (let y = Math.max(0, row - 1); y <= row + 1 && y < height / tile; y++) {
       for (let x = Math.max(0, col - 1); x <= col + 1 && x < cols; x++) nearby.push(y * cols + x)
     }
@@ -296,17 +297,16 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
     }
 
     const waypoint = follow(source)
-    if (waypoint || (!action && (tileOnly || field.next[source] >= 0))) return waypoint
+    if (waypoint || (!action && next[source] >= 0)) return waypoint
     // A walkable position can share a tile with a blocked center.
     let nearest = Infinity
     let best: Point | undefined
     let bestIndex = source
     for (const neighbor of nearbyCells(source)) {
-      if (neighbor === source) continue
+      if (neighbor === source || next[neighbor] < 0) continue
       const p = centers[neighbor]
       const distance = (x - p.x) ** 2 + (y - p.y) ** 2
       if (distance >= nearest || !step(start, p)) continue
-      if (field.next[neighbor] < 0) continue
       const candidate = action ? follow(neighbor) : p
       if (!candidate) continue
       nearest = distance
@@ -368,7 +368,7 @@ export function navigation(
   }
 
   function approach(x: number, y: number, goal: Point, size: number, range: ActionRange | undefined): Point {
-    return reachableApproach(x, y, goal, size, range) ?? points![cellAt(level, x, y)]
+    return reachableApproach(x, y, goal, size, range) ?? { x, y }
   }
 
   function landingBand(goal: Point, range: ActionRange, size: number): LandingBand {

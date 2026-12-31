@@ -1,6 +1,6 @@
 import { addCount, type Counts, type Stat } from '../kingdom-stats.ts'
 import type { Spell } from '../progression.ts'
-import { marchAngle } from '../facing.ts'
+import { marchAngle } from './march.ts'
 import { inWizardRange, wizardMaxHp, wizardRadius } from '../wizard.ts'
 import { baseDamage, canAttack, cooldown, duration, faction, siteTactics, lastBlast as blastSpec, soldierRadius } from '../content/battle-rules.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
@@ -161,6 +161,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   let targets = new Int32Array(units.length / stride)
   let movement = new Int8Array(targets.length)
   let marchFacing = new Float32Array(targets.length)
+  let turnTicks = new Int8Array(targets.length)
   const mixedPowers = new Map<number, PowerCycle>()
   let health = new Float32Array(targets.length)
   const hurtUntil = new Map<number, number>()
@@ -514,6 +515,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const nextFacing = new Float32Array(next.length)
       nextFacing.set(marchFacing)
       marchFacing = nextFacing
+      const nextTurns = new Int8Array(next.length)
+      nextTurns.set(turnTicks)
+      turnTicks = nextTurns
       const nextHealth = new Float32Array(next.length)
       nextHealth.set(health)
       health = nextHealth
@@ -533,6 +537,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     units[i + 5] = slot
     movement[count] = 0
     marchFacing[count] = NaN
+    turnTicks[count] = 0
     health[count] = spec.body.maxHp
     troopIds[count] = count + rosterRevision + 1
     shields[count] = bonuses.shieldWall && level.infantryLine.has(slot) ? 1 : 0
@@ -785,6 +790,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       targets[index] = targets[count]
       movement[index] = movement[count]
       marchFacing[index] = marchFacing[count]
+      turnTicks[index] = turnTicks[count]
       health[index] = health[count]
       troopIds[index] = troopIds[count]
       shields[index] = shields[count]
@@ -1587,6 +1593,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const y = units[i + 1]
       const index = i / stride
       const previousSwing = units[i + 4]
+      const pendingTurn = turnTicks[index]
+      turnTicks[index] = 0
       if (previousSwing !== -1) marchFacing[index] = NaN
       if (previousSwing < -1) {
         if (tick + units[i + 4] + 1 < crossingTicks(units[i + 3])) continue
@@ -1614,7 +1622,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         units[i + 4] = -1
       }
       const check = (index + tick) % 4 === 0
-      let target = targets[index]
+      const previousTarget = targets[index]
+      let target = previousTarget
       if (!mixed) {
         if (attack.shape === 'heal' && units[i + 4] >= actionFrame(attack)) {
           if (++units[i + 4] === attack.ticks - 1) {
@@ -1714,6 +1723,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       }
       units[i + 4] = -1
       if (attack.shape === 'arrow') movement[index] = backing ? retreat : 0
+      // A stalled melee queue retries on the same staggered check as passing archers.
+      if (!check && !flying && !mixed && attack.shape === 'single' && target === previousTarget
+        && previousSwing === -1 && units[i + 3] < 0) continue
       const band: ActionRange = { min: contact + (attack.shape === 'arrow' ? attack.minRange : 0), max: contact + range }
       if (inFlight && goal && !attacksInAir) {
         const choice = nav.flightLanding(x, y, goal, band, radius, tick, previousLanding,
@@ -1830,7 +1842,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         grid.move(units, i, nx, ny)
         if (coincidentRetreat) units[i + 2] = Math.atan2(y - ny, x - nx)
         else if (!backing) {
-          marchFacing[index] = marchAngle(marchFacing[index], dx, dy)
+          turnTicks[index] = pendingTurn
+          marchFacing[index] = marchAngle(marchFacing[index], dx, dy, turnTicks, index)
           units[i + 2] = Math.atan2(ny - y, nx - x)
         }
         const travel = backing ? -Math.hypot(nx - x, ny - y) : speed

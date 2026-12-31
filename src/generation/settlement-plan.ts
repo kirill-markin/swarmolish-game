@@ -3,6 +3,7 @@ import {
   keepCenter, sideStart, wardExtent, wardGate, wardSections, wardWidth,
 } from '../city-wall.ts'
 import { buildingCatalogs } from '../content/buildings.ts'
+import { ground } from '../content/ground.ts'
 import { materialAt, materialId } from '../content/materials.ts'
 import { enclose, fortPoint, fortRadius, worldPoint, type CityWall } from '../fort.ts'
 import { random } from '../random.ts'
@@ -14,7 +15,9 @@ import { approachMargin, defenseTier, districtBounds, settlement } from './settl
 import { clipSettlementRoads, settlementEdge, type Approach } from './settlement-roads.ts'
 import { growth, growLots, openStreets } from './settlement-growth.ts'
 import { districtSquare, settlementSquares } from './settlement-squares.ts'
+import { fortifiedSuburb } from './outwork.ts'
 import { settlementLots } from './settlement-lots.ts'
+import { worldCells } from './world-cells.ts'
 import type { WorldSite, WorldSurface } from './world-network.ts'
 
 type Roll = ReturnType<typeof random>
@@ -77,11 +80,20 @@ function survey(world: WorldSurface, site: WorldSite, { edge, catalog }: ReturnT
   const height = (p: Point) => world.relief.elevation(site.x + p.x, site.y + p.y)
   const base = height(center)
   const grade = (p: Point) => Math.abs(height(p) - base)
+  const sample = site.outworkReserve ? worldCells(world) : undefined
   function dry(p: Point, margin: number) {
     const x = site.x + p.x, y = site.y + p.y
     if (site.valley && Math.abs(p.y) + margin > 175) return false
     const wet = world.water.wetness(x, y, height(p))
-    return wet < (site.bank ? -margin - 14 : -20) && world.fire(x, y, world.relief.inferno(x, y), wet) < -16 && !world.rockAt(x, y, margin + (site.cliff ? 14 : 0))
+    if (wet >= (site.bank ? -margin - 14 : -20) || world.fire(x, y, world.relief.inferno(x, y), wet) >= -16
+      || world.rockAt(x, y, margin + (site.cliff ? 14 : 0))) return false
+    // Expanded suburbs can reach beyond the raised clearing. Check every
+    // movement cell touched by the footprint, including its shore-facing corners.
+    if (!sample || Math.hypot(p.x, p.y) + margin < dryReserve) return true
+    const left = Math.floor((p.x - margin) / tile) * tile, top = Math.floor((p.y - margin) / tile) * tile
+    const width = Math.ceil((p.x + margin) / tile) * tile - left
+    const depth = Math.ceil((p.y + margin) / tile) * tile - top
+    return sample(site.x + left, site.y + top, width, depth, ground.grass).every(cell => cell === ground.grass)
   }
   const slopes = sides.map(side => grade(radial(onSide(side, 1, 0), radius)))
   const gentlest = sides.toSorted((a, b) => slopes[a] - slopes[b])
@@ -537,9 +549,10 @@ export function settlementRoutes(world: WorldSurface, site: WorldSite) {
   const maxInset = site.kind === 'Metropolis' ? 0 : Math.max(0, Math.ceil((land.edge - dryReserve) / (2 * tile)))
   for (let inset = 0; inset <= maxInset; inset++) {
     const edge = land.edge - inset * 2 * tile
-    const block = { columns: columns - inset, rows: rows - inset }
+    const shrink = Math.max(0, inset - (site.outworkReserve ?? 0) / (2 * tile))
+    const block = { columns: columns - shrink, rows: rows - shrink }
     // Align the district dividers with seams in both the inner and outer wall.
-    if (!inset && block.columns === 24) block.rows = 24
+    if (!shrink && block.columns === 24) block.rows = 24
     const candidate = { ...land, edge, block }
     const design = inset ? layout(site) : initial
     const { roads, approaches } = clipSettlementRoads(site, edge, nearby)
@@ -549,9 +562,11 @@ export function settlementRoutes(world: WorldSurface, site: WorldSite) {
       ? openStreets(site, edge, entries.flatMap(e => e.roads))
       : streetPlan(site, candidate, entries, cityWall, fort, design.roll)
     if (!clearGround(candidate, streets, cityWall)) continue
-    if (streets.length > 2048) throw new RangeError(`Too many streets in ${site.name} on seed ${site.seed}`)
+    const suburb = cityWall && fortifiedSuburb(site, cityWall, streets, edge, land.dry)
+    const district = suburb && clearGround(candidate, suburb.streets, suburb.cityWall) ? suburb : { cityWall, streets }
+    if (district.streets.length > 2048) throw new RangeError(`Too many streets in ${site.name} on seed ${site.seed}`)
     const width = 2 * (edge + approachMargin)
-    return { width, height: width, edge, roads, connections, streets, plaza, keep: cityWall ? keepCenter(cityWall) : center, cityWall, fort, roll: design.roll, dry: land.dry }
+    return { width, height: width, edge, roads, connections, ...district, plaza, keep: cityWall ? keepCenter(cityWall) : center, fort, roll: design.roll, dry: land.dry }
   }
   throw new RangeError(`Insufficient dry ground for ${site.name} on seed ${site.seed}`)
 }
@@ -560,5 +575,7 @@ export function settlementPlan(world: WorldSurface, site: WorldSite) {
   const { roll, dry, ...routes } = settlementRoutes(world, site)
   const { streets, edge, plaza, cityWall, fort } = routes
   const lots = settlementLots(site, streets, edge, plaza, cityWall, fort, roll, dry, routes.keep)
-  return { ...routes, lots: growLots(site, lots, streets, edge) }
+  const ordered = growLots(site, lots, streets, edge)
+  if (cityWall?.outwork) ordered.sort((a, b) => Number(b.street === streets.length - 1) - Number(a.street === streets.length - 1))
+  return { ...routes, lots: ordered }
 }

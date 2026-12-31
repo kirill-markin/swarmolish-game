@@ -27,10 +27,15 @@ export function defenseTier({ id, kind, seed }: Location) {
   return low + mix(seed ^ 0x7d13) % (high - low + 1)
 }
 
+export function wantsOutwork({ kind, seed }: Pick<Location, 'kind' | 'seed'>) {
+  const chance = kind === 'Metropolis' ? 70 : kind === 'Citadel' ? 35 : kind === 'Fortress' ? 10 : 0
+  return chance > 0 && mix(seed ^ 0x71af51) % 100 < chance
+}
+
 // Survey may inset the streets on steep ground. Until then reserve the full crop.
-export function districtBounds({ id, kind }: Pick<Location, 'id' | 'kind'>) {
+export function districtBounds({ id, kind, outworkReserve }: Pick<Location, 'id' | 'kind'> & { outworkReserve?: number }) {
   if (!id) return openingSize
   const { scale, radius } = settlement(kind).footprint
-  const width = 2 * (radius + outskirts[scale] + approachMargin)
+  const width = 2 * (radius + outskirts[scale] + (outworkReserve ?? 0) + approachMargin)
   return { width, height: width }
 }

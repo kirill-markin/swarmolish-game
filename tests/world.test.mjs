@@ -34,7 +34,7 @@ import { bodyClass, resolveDamage } from '../src/content/matchups.ts'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit, unitFor } from '../src/content/units.ts'
 import { protectedBrush } from '../src/simulation/enclosures.ts'
-import { cityGeometry, outside, north, south, core, districtAt, cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
+import { cityGeometry, outside, north, south, core, outwork, districtAt, cityClearance, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
 import { worldPoint, fortGeometry, initialFortOverlap, moatGeometry, crossesWater, fortPoint } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { roadSamples, segmentDepth, worldGrid } from '../src/generation/world-grid.ts'
@@ -638,7 +638,7 @@ test('large districts cluster around connected citadels and smaller settlements 
     for (const city of cities) {
       const { cityWall, fort } = settlementPlan(candidate, city)
       assert.equal(fort.moat, 'tiered')
-      const perimeter = citySections(cityWall).filter(w => w.zones & outside)
+      const perimeter = citySections(cityWall).filter(w => w.zones === (outside | north))
       assertClosedRing(perimeter)
       const axes = perimeter.map(p => fortPoint(cityWall.center, p.x, p.y, cityGeometry))
       const [width, height] = ['x', 'y'].map(k => Math.max(...axes.map(p => p[k])) - Math.min(...axes.map(p => p[k])))
@@ -829,7 +829,7 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
   const civic = inDistrict('civic', south)
   assert.ok(inDistrict('market', north))
   assert.ok(fresh.terrain.world.streetTrees.some(p => insideCity(city, p.x, p.y, 10)))
-  const outposts = towers.filter((t, i) => weapons[i].bombard && cityClearance(city, t.x, t.y) < -100)
+  const outposts = towers.filter((t, i) => weapons[i].bombard && districtAt(city, t.x, t.y) === outside && cityClearance(city, t.x, t.y) < -100)
   assert.ok(outposts.length >= 1)
   for (const post of outposts) {
     const distance = p => Math.hypot(p.x - post.x, p.y - post.y)
@@ -889,6 +889,47 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
     access |= zone
     assert.equal(battle.snapshot().cityWall.access, access)
     assert.equal(battle.snapshot().keepGate.breached, false)
+  }
+})
+
+test('a fortified suburb shares the city objective but must be breached independently in either order', () => {
+  for (const id of [185524, 242688, 83600]) {
+    const site = world.sites.find(s => s.id === id)
+    const campaign = { seed: world.seed, layout: 3, battle: site }
+    const fresh = worldDistrict(world, site)
+    const arena = recordBattleArena(campaign, fresh)
+    const level = restoreBattleArena(arena)
+    assert.deepEqual(level.cityWall, fresh.cityWall)
+    assert.deepEqual(recordBattleArena(campaign, level), arena)
+    const { cityWall: city, guards, buildings, towers } = level
+    const { center } = city.outwork
+    const local = p => districtAt(city, p.x, p.y) === outwork
+    const weapons = towers.flatMap((p, i) => local(p) ? [siteSpec(level, buildings.length + i)] : [])
+    assert.ok(weapons.some(t => t.bombard) && weapons.some(t => t.countsAs === 'watchtower'))
+    assert.ok(guards.some(g => g.patrol && local(g) && g.patrol.every(local)))
+    const walls = citySections(city)
+    const ring = walls.filter(w => w.zones === (outside | outwork))
+    assertClosedRing(ring)
+    assert.ok(ring.some(w => w.archer))
+    assert.ok(ring.filter(w => w.gate).length === city.outwork.gates.length)
+    const entrance = walls[city.gates[0]]
+    const gate = ring.find(w => w.gate)
+    for (const first of [gate, entrance]) {
+      const battle = createHorde(level, 1)
+      battle.barriers.updateGates(true)
+      const protectedYard = () => protectedBrush(level, battle.snapshot(), center.x, center.y, 3)
+      assert.ok(protectedYard())
+      const breach = w => battle.barriers.damage((level.fort ? level.fort.walls.length + 1 : 0) + w.index, w.maxHp, undefined, assert.fail)
+      breach(first)
+      assert.equal(battle.snapshot().cityWall.access, first.zones)
+      assert.equal(battle.snapshot().cityWall.breached, first === entrance)
+      assert.equal(protectedYard(), first === entrance)
+      breach(first === gate ? entrance : gate)
+      assert.equal(battle.snapshot().cityWall.access, gate.zones | entrance.zones)
+      assert.ok(!protectedYard())
+    }
+    const targets = [...buildings, ...towers]
+    assert.equal(isVictory({ guards: [], hp: targets.map(p => local(p) ? p.maxHp : 0) }), false)
   }
 })
 

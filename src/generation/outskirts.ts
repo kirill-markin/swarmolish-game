@@ -128,6 +128,7 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   for (const defender of defenders) {
     const size = postRadius(defender.creature)
     const p = candidates.find(p => (!cityWall?.bastion || insideCity(cityWall, p.x, p.y, size))
+      && (!cityWall?.outwork || !insideCity(cityWall.outwork, p.x, p.y, 0))
       && (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x - keep.x, p.y - keep.y) >= 43 + size + 4
       && (!fort || Math.hypot(p.x - fort.gate.x, p.y - fort.gate.y) > 85)
       && !homes.some(home => Math.hypot(p.x - home.x, p.y - home.y) < 36)
@@ -196,11 +197,11 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     } else if (spec.plot) candidates.sort((a, b) => Number(!!b.farmLane) - Number(!!a.farmLane)
       || Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))
     else candidates.sort((a, b) => Number(a.suburb) - Number(b.suburb) || a.radius - b.radius)
+    if (cityWall?.outwork) candidates.sort((a, b) => Number(!!b.battery) - Number(!!a.battery))
     for (const lot of candidates) {
       const { x, y } = lot
       const tower = { x, y, buildingId: spec.contentId, material, garrison: spec.garrison,
         maxHp: materialHp(spec.maxHp / baseDamage, material) }
-      if (!hasSupportTarget(map, tower, spec, undefined)) continue
       // Check future neighbors too. A vacant parcel can still become a house after this placement.
       const reserve = producing ? recruitPost(map, tower, towers.length, (exit, home, size) =>
         clearPost(exit, size) && clearPost(home, size) && !crossesCityWall(walls, exit, home, size + 2)
@@ -209,6 +210,7 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
           recruitDoor(race, towers[g.reserveFor], postRadius(g.creature)), exit, home) < (postRadius(g.creature) + size + 4) ** 2)
       ) : undefined
       if (producing && !reserve) continue
+      if (!hasSupportTarget(map, tower, spec, lot.battery ? reserve : undefined)) continue
       if (reserve) guards.push(reserve)
       towers.push(tower)
       reserveTicks.push(reserve ? spec.recruit!.ticks : 0)

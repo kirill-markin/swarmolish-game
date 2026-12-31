@@ -5,6 +5,7 @@ import type { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import type { WorldSite } from './world-network.ts'
+import { outworkLots } from './outwork.ts'
 import { squareKind, squarePoint, squareStalls } from './settlement-squares.ts'
 
 const squareTrades = {
@@ -20,7 +21,7 @@ export type SettlementLot = Point & {
   suburb: boolean
   farmLane?: boolean
   trade?: (typeof squareTrades)[keyof typeof squareTrades][number]
-  battery?: 'watchtower' | 'bombard'
+  battery?: 'watchtower' | 'bombard' | 'barracks'
 }
 
 export function settlementLots(site: WorldSite, streets: Street[], edge: number, plaza: Point,
@@ -28,7 +29,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   keep: Point) {
   const scale = site.footprint.scale
   const rows = !!city && scale !== 'village'
-  const lots: SettlementLot[] = []
+  const lots: SettlementLot[] = city?.outwork ? outworkLots(city.outwork, streets.length - 1) : []
   const farmLanes = new Set<number>()
   if (site.seed % 2 && scale !== 'farm') {
     // Prefer a quiet dead end over the through road for the mill yard.
@@ -55,6 +56,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     .sort((a, b) => (rows && Number(b.s.kind === 'lane') - Number(a.s.kind === 'lane')) || a.order - b.order)
 
   function available(p: Point, size: number, front: Point) {
+    if (city?.outwork && cityClearance(city.outwork, p.x, p.y) > -size - 24) return false
     if (avenues.some(s => distanceToSegmentSquared(p, s.a, s.b) < (size + s.radius + 40) ** 2)) return false
     if (furniture.some(q => distanceToSegmentSquared(q, p, front) < (size + 26) ** 2)) return false
     if (p.x ** 2 + p.y ** 2 > (edge - size - 20) ** 2
@@ -99,7 +101,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   }
 
   // Reserve a detached checkpoint across a through road before filling the suburbs.
-  const checkpoints: Point[] = []
+  const checkpoints: Point[] = city?.outwork ? [city.outwork.center] : []
   if (city?.winding) {
     for (const [street, s] of streets.entries()) {
       if (checkpoints.length >= 2) break

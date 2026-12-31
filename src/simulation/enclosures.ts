@@ -1,5 +1,5 @@
 import { settlementMoat } from '../city-moat.ts'
-import { citySections, cityZones, outside, north, sectionGeometry, wardClearance, insideCity } from '../city-wall.ts'
+import { citySections, cityZones, outside, outwork, north, sectionGeometry, wardClearance, insideCity } from '../city-wall.ts'
 import { crossesWall, crossesWater, fortGeometry, fortPoint, fortRadius, initialFortOverlap, overlaps, protectedGround, wallTargetPoint, type Wall } from '../fort.ts'
 import type { GameSnapshot, GuardSnapshot, Level, Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
@@ -68,7 +68,8 @@ export function createBarriers(level: BattleInput, invalidate: (breach?: Point) 
   const gates = sections.flatMap((w, i) => w.gate ? [i] : [])
   const breached = { city: false, keep: false }
   const targets = sections.map(w => ({ wall: w.gate && !(w.ring === 'keep' && cityWall?.bastion) ? { resistance: 'wood' as const, ignition: null }
-    : w.ring === 'keep' ? level.rampart!.material : w.zones! & outside ? level.cityMaterial! : level.wardMaterial! }))
+    : w.ring === 'keep' ? level.rampart!.material : w.zones! & outwork ? level.outworkMaterial!
+    : w.zones! & outside ? level.cityMaterial! : level.wardMaterial! }))
   const breaches = new Set<number>()
   function connectedZones(start: number) {
     let access = start
@@ -87,7 +88,7 @@ export function createBarriers(level: BattleInput, invalidate: (breach?: Point) 
     if (cityWall) {
       for (let i = keepCount; i < sections.length; i++) if (!hp[i]) breaches.add(sections[i].zones!)
       access = connectedZones(outside)
-      breached.city = access !== outside
+      breached.city = !!(access & ~(outside | outwork))
     }
     revision++
     invalidate(breach)

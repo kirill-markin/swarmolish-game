@@ -1,6 +1,6 @@
 import { settlementLand, townBridge, type Riverfront } from './settlement-land.ts'
 import { climateBands } from '../content/biomes.ts'
-import { metropolisReserve } from './settlement-size.ts'
+import { approachMargin, districtBounds, metropolisReserve, wantsOutwork } from './settlement-size.ts'
 import { blocksMetropolis, rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
 import { westernTrail } from './western-trail.ts'
 import { capitalSite, identity, mix, namingRoll, siteName, type Location, type WorldLayout } from './campaign-base.ts'
@@ -15,7 +15,7 @@ import type { Point } from '../world.ts'
 import type { RecordedDistrict } from './world-settlements.ts'
 
 type Waters = ReturnType<typeof waterways>
-export type WorldSite = Location & { bank?: Riverfront, cliff?: true, valley?: true, cell: number, environment: string, roadRadius: 11 | 15, footprint: SettlementFootprint }
+export type WorldSite = Location & { outworkReserve?: number, bank?: Riverfront, cliff?: true, valley?: true, cell: number, environment: string, roadRadius: 11 | 15, footprint: SettlementFootprint }
 export type RoadSurface = 'trail' | 'dirt' | 'gravel' | 'paving'
 export type RoadPiece = Segment & { bridge: boolean, local?: boolean } & (
   | { surface: 'paving', offset: number }
@@ -361,6 +361,16 @@ export function planWorld(seed: number, layout: WorldLayout, preserved?: number)
   const adjacent = neighbors(sites, routes)
   for (const { site, kind, footprint } of rankSettlements(sites.slice(2), adjacent, spacing, relief, water, ridges)) {
     Object.assign(site, { kind, footprint })
+  }
+  // Only extend the road cut into unclaimed space. Keep the existing settlement ranks and centers.
+  for (const site of sites) {
+    if (site.kind === 'Metropolis' || !wantsOutwork(site)) continue
+    const edge = districtBounds(site).width / 2 - approachMargin
+    let room = 168
+    for (const other of sites) {
+      if (other !== site) room = Math.min(room, distance(site, other) - edge - (districtBounds(other).width / 2 - approachMargin))
+    }
+    if (room >= 24) site.outworkReserve = Math.floor(room / 24) * 24
   }
   for (const { a, b } of crossings) {
     adjacent.get(a.id)!.add(b)

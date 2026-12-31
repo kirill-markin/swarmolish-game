@@ -1,5 +1,5 @@
 import { advanceRun, keepOverhang, projection, radius, productionDoor } from '../world-core.ts'
-import { citySectionAt, citySections } from '../city-wall.ts'
+import { citySectionAt, citySections, insideCity } from '../city-wall.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { squareKind } from '../generation/settlement-squares.ts'
 import { marchAngle } from '../facing.ts'
@@ -71,10 +71,14 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const { cityWall } = level
   const entrances: Point[] = cityWall?.bastion ? citySections(cityWall).filter(w => w.gate)
     : cityWall?.gates.map(index => citySectionAt(cityWall, index)) ?? []
+  if (cityWall?.outwork && !cityWall.bastion) {
+    for (const index of cityWall.outwork.gates) entrances.push(citySectionAt(cityWall.outwork, index))
+  }
   if (level.fort && level.terrain?.streets) entrances.push(level.fort.gate)
   const drillGrounds = level.terrain?.streets?.filter(s => squareKind(s) === 'parade')
   const fixedPosts = level.guards.map(home => home.reserveFor === undefined && !home.patrol
-    && (entrances.some(p => Math.hypot(p.x - home.x, p.y - home.y) < 84)
+    && ((cityWall?.outwork && insideCity(cityWall.outwork, home.x, home.y, 0))
+      || entrances.some(p => Math.hypot(p.x - home.x, p.y - home.y) < 84)
       || drillGrounds?.some(s => distanceToSegmentSquared(home, s.a, s.b) <= s.radius ** 2)))
   const restUntil = new Int32Array(guards.length)
   const marchFacing = new Float64Array(guards.length).fill(NaN)

@@ -50,15 +50,7 @@ export type InnerWard = Readonly<{
   maxHp: number
 }>
 
-export type CityWall = Readonly<{
-  profile?: 3
-  cuts?: readonly number[] // Clockwise corner trims from north. Negative east/west values add an inward dogleg.
-  bastion?: true
-  expansion?: number
-  growthSide?: number
-  winding?: true
-  ward?: InnerWard
-  cliff?: true
+type Rampart = Readonly<{
   center: Point
   columns: number
   rows: number
@@ -67,6 +59,20 @@ export type CityWall = Readonly<{
   gateMaxHp: number
   gates: readonly number[] // Main entrance first.
   posts: readonly number[]
+}>
+
+export type Outwork = Rampart & Readonly<{ profile: 3, cuts: readonly number[] }>
+
+export type CityWall = Rampart & Readonly<{
+  outwork?: Outwork
+  profile?: 3
+  cuts?: readonly number[] // Clockwise corner trims from north. Negative east/west values add an inward dogleg.
+  bastion?: true
+  expansion?: number
+  growthSide?: number
+  winding?: true
+  ward?: InnerWard
+  cliff?: true
   garrison?: Garrison
 }>
 

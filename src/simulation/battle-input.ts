@@ -19,6 +19,7 @@ export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & UnitCatalog['
   towerRules: readonly TowerRules[]
   cityMaterial?: MaterialCombat
   wardMaterial?: MaterialCombat
+  outworkMaterial?: MaterialCombat
   rampart?: Pick<SiteRules, 'height' | 'garrison' | 'material'>
   unitSpecs: NonNullable<GameSnapshot['unitSpecs']>
   infantryLine: ReadonlySet<UnitSlot>
@@ -78,6 +79,7 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
   return {
     ...battle, ...catalog.opening, sites, towerRules, rampart, cityMaterial: level.cityWall && combatMaterial(level.cityWall.material),
     wardMaterial: level.cityWall?.ward && combatMaterial(level.cityWall.ward.material),
+    outworkMaterial: level.cityWall?.outwork && combatMaterial(level.cityWall.outwork.material),
     unitSpecs: { player, settlement },
     infantryLine, block: blockPercent(ranks.shields), troop,
     legacyInfantry: { trigger: infantry.attacks[0].trigger, speed: infantry.body.speed },

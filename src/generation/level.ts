@@ -399,7 +399,7 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const farm = scale === 'farm', village = scale === 'village'
   const metropolis = scale === 'metropolis'
   const outpost = site.kind === 'Outpost'
-  const guardFloor = metropolis ? Math.ceil(target / 11) : outpost ? 4 : 0
+  const guardFloor = metropolis ? Math.ceil(target / 11) : outpost ? 4 : cityWall?.outwork ? 2 : 0
   const guardCount = Math.min(size.guards, metropolis ? guardFloor + settings.guardCount : Math.max(guardFloor, settings.guardCount))
   const church = guardCount > 0 && village && number >= 5 && strongholds.abbey.length > 0 && !roll(5)
   const seat = farm || number < 3 ? strongholds.hut : church ? strongholds.abbey
@@ -444,6 +444,14 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
       add('bombard', Math.min(settings.bombardCount, scale === 'town' ? 1 : 2))
     }
     if (!village || !roll(4)) add('watchtower', Math.min(settings.watchCount, size.watches))
+  }
+  if (cityWall?.outwork) {
+    // Allocate the city's defenses to the reserved positions before adding any shortfall.
+    for (const job of ['watchtower', 'bombard', 'barracks'] as const) {
+      const positions = occupied.filter(lot => lot.battery === job).length
+      const allocated = choices.filter(spec => spec.art === job).length
+      if (positions > allocated) add(job, positions - allocated)
+    }
   }
   add('mill', 1)
   if (!farm) add('house', Math.min(settings.houseCount - 1, village || scale === 'town' ? 1 : 3))

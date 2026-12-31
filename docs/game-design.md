@@ -5,11 +5,41 @@
 Protect the fun of drawing an army. Before adding a unit or mechanic, run `npm run --silent units` for a [comparison](../scripts/compare-units.ts) of the actual upgrade trees. Compare the nearest alternatives across **all** factions, since players can mix them. Keep balance values in the [catalog](../src/content/units.ts) and tactics in the [handbook descriptions](../src/content/unit-jobs.ts).
 
 1. Name a battle where the player would change the shape, location or timing of a stroke. What would they lose if we cut this unit? If the same plan still works, improve or merge an existing unit first.
-2. Give it a strength, an exploitable weakness and a combination with an ally, terrain or defense. Show when the cheaper troop is still preferable. Test both sides of that trade before keeping it.
+2. Pair every strength of a faction, unit or mechanic with a weakness the opponent can see and exploit. Name a battle where the strength wins and one where the opponent can punish it. Test both in mixed armies too. Show how the unit works with allies, terrain or defenses and when a cheaper troop is still preferable.
 3. Check the [silhouette](visual-style.md#units-and-delivery) beside its closest rivals. Span a wide range of sizes, numbers and tactics, from a continuous stream of tiny bodies to a single towering commitment that changes how the army fights.
 4. Give each faction its own way to fight. Share familiar roles where useful, without matching roster sizes or filling every combination. A building should change target priority, the safe approach or the forces to bring.
 
 Try existing mechanics together before adding a rule. Possible experiments include a concealed ambusher drawn behind an enemy formation and a specialist allowed inside an intact wall. Consider either only when a specific encounter benefits, defenders have a readable response and ordinary scouting or breaching still matters. Normal placement rules apply today.
+
+## Every faction fields a horde
+
+Give every faction a cheap swarm from its first brush. Keep the starter unlimited and set [limits](brush.md#summon-limits) on other basic troops high enough to draw long, continuous waves. Keep a reason to draw them alongside the strongest units. Even a faction known for powerful mages should fill the screen. Let later recruits reveal how much each army relies on numbers, specialists or a few giants.
+
+Start a redesign by naming a tactic missing from the battlefield. Explore beyond the current roster and beyond fantasy while keeping one [visual style](visual-style.md#units-and-delivery). A Human catapult, for example, could trade mobility and close defense for long-range demolition.
+
+## Faction roadmap
+
+Humans and Demons are [playable](../src/content/races.ts). Add the remaining factions in the order below. Players can still mix factions freely. The tactics are design goals and the mechanics are examples to test.
+
+| Order | Faction | Where it excels and what the player draws | How opponents can exploit it |
+|---|---|---|---|
+| 1 | Humans | Hold a front under fire. Draw a shield line with archers and siege crews in its cover using [ordinary horde movement](simulation.md#horde-movement). | Attack from two directions. Shields facing one threat leave the crews exposed to the other. |
+| 2 | Demons | Turn a brief opening into a rout. Disrupt a flank, then send hunters after exposed or wounded troops. | Stagger reinforcements. A fresh second line buys time for marks to fade and cuts off the hunters. |
+| 3 | Technocrats | Concentrate power across distance. Draw a chain of relay drones to feed shields or heavy weapons at a distant breach. | Break a visible link. Troops beyond the cut lose the power boost until the chain reconnects. |
+| 4 | Insects | Grow several fronts at once. Seed small broods on quiet flanks, then reinforce the ones that survive to hatch. | Sweep the broods before they mature. An immediate fight denies them time to multiply. |
+| 5 | Undead | Win prolonged fights over the same ground. Draw a second wave of skeletons from fallen enemies, each body usable once. | Pull the fight away from the dead. A fresh front or an undefended wall offers no bodies to raise. |
+| 6 | Magical Creatures | Control when enemies reach a fight. Draw a short-lived time field across one approach to split a wave and fight it in parts. | Spread out, bait the field with a small wave and attack elsewhere while the casters recover. |
+
+The [upgrade map](#endless-progression-between-sessions) has room for the next two factions. Revisit its layout before adding the Undead.
+
+## Buffs and debuffs
+
+- Give each faction a way to earn an advantage through play. Pick effects for individual troops and introduce them gradually. Keep the first swarm easy to understand.
+- Prefer effects that change a decision. A shield that intercepts arrows gives the player a reason to draw allies behind it. Extra armor alone leaves the stroke unchanged.
+- Show the trigger, affected area or troops, and end of the effect in the crowd. Give the opponent a visible way to prevent, interrupt or escape it. A relay chain should visibly go dark beyond a broken link.
+- Let compatible effects work across factions. A Human shield can cover a drone. Check that flanking still works when the two fight together.
+- Cap the strength and duration of stacking effects. Define what another hit refreshes. Prevent self-sustaining loops. Recall and replacement never earn death rewards, and raised troops cannot supply an endless chain of resurrections.
+- Keep effects cheap at [horde scale](simulation.md#horde-movement). Use combat events for hits and deaths, nearby cells for auras and periodic checks for persistent conditions. Avoid scanning every troop for each effect on every tick.
 
 ## Race references
 
@@ -23,7 +53,7 @@ Players can add infantry and ranged troops with veteran and elite ranks to their
 
 The Human Squire sweeps a broad circle in front on foot. The mounted Knight reaches farther ahead and does more damage to enemies that are already attacking. The Archangel flies over the front line to strike a single target. Its light body takes full damage from ordinary bows. The Demon Horn Squire sweeps through packed light troops. The Hellguard reaches farther with a narrower sweep that doubles damage against enemies already attacking. The Pit Sovereign takes a long windup to strike one grounded target and is strongest against armor. Read the [troop roles](../src/content/unit-jobs.ts) for conditions such as the Pavise Captain’s arrow cover and the Kiln Breaker’s exposure mark.
 
-For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across both factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
+For future opponents and player builds, generate compatible combinations of species, body, movement, behavior, abilities and modifiers across factions. Allow multiple attacks per creature, each with its own range, shape and damage types.
 
 ### Adding a unit
 

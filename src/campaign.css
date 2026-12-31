@@ -264,6 +264,7 @@ body:has(#campaign.drawing) :is(#brushes, #cursor) { z-index: 3; }
 .location:hover > span { outline: 1px solid white; }
 .overview .location > span { font-size: 14px; }
 .overview .location strong { min-width: 15px; }
+.regional #settlements .location { will-change: transform; }
 .regional .location > span, .regional .location::before { display: none; }
 #atlas.dragging, #atlas.dragging .location { cursor: grabbing; }
 #campaign > :is(.panel, .map-tools) { position: absolute; }

@@ -15,6 +15,7 @@ import { loadSheet } from './sheets.ts'
 
 const cacheMargin = 48
 const districtTileSize = atlasTileSize * districtStep
+const mapWorkerGraceMs = 1600
 const retryDelays = [1000, 4000]
 
 function backupStep(step: number) {
@@ -67,22 +68,39 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   const cores = navigator.hardwareConcurrency || 2
   const battleCapacity = Math.min(3, Math.max(1, cores - 1))
   const mapCapacity = Math.max(battleCapacity, Math.min(6, Math.floor(cores / 2)))
+  let capacity = battleCapacity
+  let releaseTimer: number | undefined
   let retryTimer: number | undefined
 
+  function releaseIdleWorkers() {
+    if (releaseTimer !== undefined || workers.size <= capacity) return
+    for (const [worker, tile] of [...workers].slice(capacity)) {
+      if (tile) continue
+      worker.terminate()
+      workers.delete(worker)
+    }
+  }
+
+  // Limit new work immediately, but keep the extra painters warm for a quick reversal.
+  function setCapacity(next: number) {
+    if (capacity === next) return
+    capacity = next
+    window.clearTimeout(releaseTimer)
+    releaseTimer = undefined
+    if (workers.size > capacity) {
+      releaseTimer = window.setTimeout(() => {
+        releaseTimer = undefined
+        releaseIdleWorkers()
+      }, mapWorkerGraceMs)
+    }
+  }
+
   function paintNext() {
+    releaseIdleWorkers()
     if (retryTimer !== undefined) window.clearTimeout(retryTimer)
     retryTimer = undefined
     if (paused || !latest || !connectPainter) return
     if (!workers.size && !overviewReady) workers.set(startWorker(), undefined)
-    // Let extra map painters finish their current tiles before releasing their world data.
-    const capacity = primarySize > districtTileSize ? mapCapacity : battleCapacity
-    if (workers.size > capacity) {
-      for (const [worker, tile] of [...workers].slice(capacity)) {
-        if (tile) continue
-        worker.terminate()
-        workers.delete(worker)
-      }
-    }
     // The camera can cross several levels between queue updates. Don't refill an obsolete queue.
     if (zoomStep !== undefined && primarySize !== zoomStep * atlasTileSize) return
     const busy = new Set([...workers.values()].flatMap(tile => tile ? [tileKey(tile)] : []))
@@ -103,7 +121,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       if (waiting.has(id) || busy.has(id)) continue
       // Inspection layers need full coverage. Keep their leading edge warm on zoom-out.
       if (zoomStep !== undefined && !(expanding && zoomStep < 1) && !atlasOverlaps(tileBounds(tile), screen)) continue
-      const idle = [...workers].find(([, current]) => !current)
+      const idle = [...workers].find(([, current], index) => index < capacity && !current)
       if (!idle && workers.size >= capacity) return
       const worker = idle?.[0] ?? startWorker()
       workers.set(worker, tile)
@@ -124,6 +142,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   }
 
   function fail(error: Error) {
+    window.clearTimeout(releaseTimer)
+    releaseTimer = undefined
     for (const worker of workers.keys()) worker.terminate()
     workers.clear()
     for (const { result } of waiting.values()) result.bitmap.close()
@@ -465,6 +485,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       for (const scale of scales.values()) scale.classList.remove('ready')
     }
     primarySize = primary.size
+    setCapacity(primarySize > districtTileSize ? mapCapacity : battleCapacity)
     visible = {
       left: primary.left * primary.size, top: primary.top * primary.size,
       right: (primary.right + 1) * primary.size, bottom: (primary.bottom + 1) * primary.size,

@@ -142,6 +142,35 @@ Candidates in increasing order of power. Keep Arrow Storm only if hitting a spre
 - Make the aftermath playable. A new shoreline cuts roads and changes where armies can cross or deploy. Keep surviving settlements reachable. Save permanent changes with the [seeded world](procedural-generation.md#zoom-across-scales) so the overview, close terrain, settlement state and movement agree after travel and reload.
 - Test Moonfall by revisiting the shore after a reload and zooming out to see the same lake across all three sites. Keep [large effects](rendering.md#large-units-and-effects) readable with decoration off. Bound debris and particle counts independently of the destruction area and avoid simulating every fragment or drop of water.
 
+## Planned passive upgrades
+
+Put each passive beside what it changes on the [upgrade map](#endless-progression-between-sessions). A large circle near the wizard should open a new way to draw, fight or cast with any faction. Use small circles for stat gains and individual traits around the wizard, a recruit or a [spell](#planned-active-spells). Keep each recruit's [world limit](brush.md#summon-limits) on its own square. Passives work automatically and take no hotbar slot.
+
+### Wizard passives
+
+| Passive | Effect and limits |
+|---|---|
+| Wide Brush | Replace Reserves with several rows of troops in one moving stroke. Respect placement, unit limits and cooldowns. |
+| Magical Presence | Expand the [wizard's circle](brush.md#wizard) so the player can summon and sustain an army farther away. Intact walls still restrict placement. |
+| Vitality | Raise the wizard's maximum health. |
+| Regeneration | Speed up the wizard's recovery outside combat. |
+| Sappers | Keep the wider breach when a wall breaks. The neighboring sections on the same straight run collapse too. |
+| Magic Reserve | Store multiple charges of common spells for a burst of casts. |
+| Soul Harvest | Enemy deaths shave time off spell cooldowns. Cap the reduction so one wave cannot instantly recharge a catastrophe. |
+| Blood Sacrifice | Heavy losses among summoned allies heal the wizard. Limit healing from a continuous stream of cheap troops. |
+| Spell Echo | A common spell can repeat once at reduced power. An echo cannot trigger another echo. |
+| Phoenix | Legendary candidate. Save the wizard from a fatal hit before [defeat](#wizard-and-defeat) and destroy nearby enemies in a ring of fire. Test one rescue per campaign, remembered across reloads. |
+
+Use the [death reward rules](#buffs-and-debuffs) for both Soul Harvest and Blood Sacrifice. Count combat deaths once, exclude recalled, replaced and resurrected troops, and show when a reward triggers. Aggregate deaths during large battles.
+
+### Changes to the shared Army tree
+
+Of the thirteen [live passives and training upgrades](../src/progression-labels.ts), keep Sappers and rework Reserves as above. Move five effects to specific recruits and retire six. Preserve paid ranks through [replacement or refund](../src/campaign-codec.ts).
+
+- **[Humans](#planned-human-roster)** — Move Shield Wall to the Shieldbearer so it can survive one lethal hit. Give the Archer Fire Arrows and Longbows as ignition and range upgrades.
+- **[Demons](#planned-demon-roster)** — Fold Multishot into the Spinecaster's fan of spines and Last Blast into the Demolition Demon's detonation. Keep the weaker blast on early death.
+- **Retire** Deadeye, Siegecraft, Sword Drill, Iron Shields, Quick Draw and Forced March. Tune individual recruits if testing exposes a gap.
+
 ## Race references
 
 *Heroes of Might and Magic III* and *Heroes of Might and Magic V* inspire how a race feels like a coherent army. Give each race a recognizable town silhouette, a homeland and a short ladder of increasingly dangerous creatures. Keep Swarmolish’s brush combat and original pixel art.

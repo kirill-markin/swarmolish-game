@@ -1,7 +1,7 @@
 import { settlementMoat } from '../city-moat.ts'
 import type { CivilianSite } from '../content/building-art.ts'
 import { growth } from './settlement-growth.ts'
-import { squareKind } from './settlement-squares.ts'
+import { squareKind, squarePoint } from './settlement-squares.ts'
 import { mix } from './campaign-base.ts'
 import { citySections, crossesCityWall, insideCity } from '../city-wall.ts'
 import { baseDamage } from '../content/creatures.ts'
@@ -113,13 +113,19 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   const door = portal && producerDoor(level, portal.reserveFor, postRadius(portal.creature))
   const walls = cityWall ? citySections(cityWall) : []
   const moat = fort && settlementMoat(fort, keep, cityWall)
+  const sanctum = cityWall?.bastion ? streets.find(s => squareKind(s) === 'sanctum') : undefined
   const candidates = [plaza, ...streets.flatMap(({ a, b }) => {
     const steps = Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 16)
     return Array.from({ length: steps }, (_, i) => ({ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }))
   })]
   for (const defender of defenders) {
+    if (sanctum && defender.creature.art === 'legendary') {
+      homes.push({ ...defender, ...squarePoint(sanctum, .5, 0), patrol: [sanctum.a, sanctum.b] })
+      continue
+    }
     const size = postRadius(defender.creature)
     const p = candidates.find(p => (!cityWall?.bastion || insideCity(cityWall, p.x, p.y, size))
+      && (!sanctum || distanceToSegmentSquared(p, sanctum.a, sanctum.b) >= (sanctum.radius + size) ** 2)
       && (!cityWall?.outwork || !insideCity(cityWall.outwork, p.x, p.y, 0))
       && (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x - keep.x, p.y - keep.y) >= 43 + size + 4
       && (!fort || Math.hypot(p.x - fort.gate.x, p.y - fort.gate.y) > 85)

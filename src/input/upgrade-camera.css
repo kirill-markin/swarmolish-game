@@ -16,6 +16,10 @@
   scrollbar-width: none;
   cursor: grab;
 }
+#tree-scroll, #tree-scroll * {
+  -webkit-user-select: none;
+  user-select: none;
+}
 #tree-scroll::-webkit-scrollbar { display: none; }
 #tree-scroll.dragging { cursor: grabbing; }
 .tree-plane { flex: none; margin: auto; overflow: clip; }

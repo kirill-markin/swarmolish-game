@@ -3,7 +3,7 @@ import type { Scar } from './scars.ts'
 import { settlementLand, townBridge, type Riverfront } from './settlement-land.ts'
 import { biomeFor, biomeId, climateBands } from '../content/biomes.ts'
 import { defaultMode, gameModes, type GameMode } from '../game-mode.ts'
-import { approachMargin, districtBounds, metropolisReserve, metropolisSpacing, wantsOutwork } from './settlement-size.ts'
+import { approachMargin, districtBounds, metropolisSize, wantsOutwork } from './settlement-size.ts'
 import { blocksMetropolis, rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
 import { westernTrail } from './western-trail.ts'
 import { capitalSite, identity, mix, namingRoll, siteName, type Location, type WorldLayout } from './campaign-base.ts'
@@ -66,7 +66,7 @@ function settlements(relief: WorldRelief, water: Waters, heightsAt: Float32Array
     const id = identity(col, row), seed = mix(relief.seed ^ id)
     const { x, y } = gridPoint(cell), z = heightsAt[cell]
     // Mark the exclusion disc once instead of searching all earlier sites per probe.
-    const spacing = kind === 'Metropolis' ? metropolisSpacing : 1000
+    const spacing = kind === 'Metropolis' ? metropolisSize(relief.layout).spacing : 1000
     const reach = Math.floor(spacing / worldStep)
     for (let j = -reach; j <= reach; j++) {
       for (let i = -reach; i <= reach; i++) {
@@ -398,7 +398,8 @@ export function planWorld(seed: number, layout: WorldLayout, options?: { mode: G
     for (const next of adjacent.get(site.id)!) reached.add(next)
   }
   const cities = sites.filter(s => s.kind === 'Metropolis')
-  const terrain = ridges.filter(r => !cities.some(site => blocksMetropolis(r, site)))
+  const { reserve } = metropolisSize(layout)
+  const terrain = ridges.filter(r => !cities.some(site => blocksMetropolis(r, site, reserve)))
   const tributaries = settlementLand(sites, routes, grid.rivers, terrain, relief, options?.preserved)
   const channels = waterways(relief, { ...grid, rivers: grid.rivers.concat(tributaries) }, 0)
   const roads = routes.map(({ a, b, points }) => ({ a, b, points, pieces: roadPieces(points, channels, a, b) }))
@@ -461,12 +462,15 @@ const townBlend = 440
 const bankWidth = 80
 const shallows = 128
 const shoreReach = 4 * bankWidth + shallows
-export const townReach = metropolisReserve + shoreReach + townBlend
+export function townReach(layout: WorldLayout) {
+  return metropolisSize(layout).reserve + shoreReach + townBlend
+}
 
 export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges: readonly Ridge[], grid: WaterGrid, sites: readonly Pick<WorldSite, 'x' | 'y' | 'kind'>[]) {
   const relief = campaignSurface(seed, grid)
   // Keep lakes and the coast outside the clearing. River channels can enter it.
-  const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: a.kind === 'Metropolis' ? metropolisReserve : townRadius })), shoreReach + townBlend)
+  const { reserve } = metropolisSize(grid.layout)
+  const towns = segmentIndex(sites.map(a => ({ a, b: a, radius: a.kind === 'Metropolis' ? reserve : townRadius })), shoreReach + townBlend)
   function clearance(x: number, y: number) {
     let land = -Infinity
     for (const { a, radius } of towns(x, y)) {

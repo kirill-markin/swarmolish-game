@@ -10,6 +10,11 @@ export const cityGeometry = fortProfiles[currentFortProfile]
 export const perimeterGeometry = (city: Pick<Perimeter, 'profile'> | undefined) => fortProfiles[city?.profile ?? 2]
 const verticalGeometry = Object.freeze({ ...fortProfiles[1], span: 2 * diagonalStep })
 const { span, thickness } = cityGeometry
+export const grandBlock = [52, 48] as const
+export function isGrandMetropolis(city: Pick<CityWall, 'columns' | 'rows'>) {
+  return city.columns + city.rows === grandBlock[0] + grandBlock[1]
+}
+
 export const wardWidth = 14
 export const wardExtent = wardWidth * span / 2
 export type CitySection = Wall & Readonly<{
@@ -59,7 +64,8 @@ export function cityWing(city: Perimeter, side: number) {
   if (city.winding) {
     // Fit the gate street and its turn inside the circular road cut. Farther
     // projections taper sooner, with a second row of lots across the base.
-    const tip = side === main ? 36 + seed % 3 : elongated ? 28 : 30 + seed % 3
+    const extension = isGrandMetropolis(city) ? 6 : 0
+    const tip = extension + (side === main ? 36 + seed % 3 : elongated ? 28 : 30 + seed % 3)
     const long = side === main ? 11 : 14
     const short = broad ? 8 : 4
     const reach = Math.ceil(face(city, side + 1) / 2)
@@ -69,7 +75,7 @@ export function cityWing(city: Perimeter, side: number) {
     const from = parity - Math.min(low - 1, right ? short : long)
     const to = Math.min(high - 1, right ? long : short) - parity
     const shoulder = side === main ? 6 : 4
-    return { from, to, depth: tip - reach, step: (side === main ? 30 : 26) - reach,
+    return { from, to, depth: tip - reach, step: extension + (side === main ? 30 : 26) - reach,
       left: Math.max(parity - low, from - (right ? shoulder : 1)),
       right: Math.min(high - parity, to + (right ? 1 : shoulder)) }
   }

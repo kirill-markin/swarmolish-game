@@ -1,5 +1,5 @@
 import { mix, type WorldLayout } from './campaign-base.ts'
-import { metropolisReserve, metropolisSpacing } from './settlement-size.ts'
+import { metropolisSize } from './settlement-size.ts'
 import { segmentDepth, worldCols, worldStep, type WorldGrid } from './world-grid.ts'
 import { drainage, waterways, worldRelief, type WaterGrid, type WorldRelief } from './world-relief.ts'
 
@@ -9,12 +9,13 @@ export type OpeningSites = { city: number, farm: number }
 // Keep both landmarks in the first local overview. The farm gives the player
 // a way to grow away from the city even on sparsely populated coasts.
 function openingSites(relief: WorldRelief, grid: WaterGrid, stillWater: ReturnType<typeof waterways>['stillWater']): OpeningSites | undefined {
-  const reach = 6 * worldStep
-  const rivers = grid.rivers.filter(({ a }) => Math.hypot(a.x, a.y) < reach + metropolisReserve + worldStep)
+  const { reserve, spacing } = metropolisSize(relief.layout)
+  const reach = 7 * worldStep
+  const rivers = grid.rivers.filter(({ a }) => Math.hypot(a.x, a.y) < reach + reserve + worldStep)
   const candidates = []
   const origin = relief.grid.gridIndex(0, 0)
-  for (let i = -5; i < 5; i++) {
-    for (let j = -6; j < 6; j++) {
+  for (let i = -6; i < 6; i++) {
+    for (let j = -7; j < 7; j++) {
       const cell = origin + j * worldCols + i
       const { x, y } = relief.grid.gridPoint(cell)
       const radius = Math.hypot(x, y)
@@ -30,7 +31,7 @@ function openingSites(relief: WorldRelief, grid: WaterGrid, stillWater: ReturnTy
   }
   candidates.sort((a, b) => b.score - a.score)
   for (const city of candidates) {
-    if (city.space < metropolisSpacing || city.bank < metropolisReserve) continue
+    if (city.space < spacing || city.bank < reserve) continue
     const farm = candidates.find(p => p.x * city.x + p.y * city.y < 0)
     if (farm) return { city: city.cell, farm: farm.cell }
   }
@@ -73,7 +74,7 @@ export function campaignTerrain(seed: number, layout: WorldLayout) {
       const z = grid.heights[cell]
       return z >= shoreMargin && stillWater(x, y, z) < 0
     })) continue
-    if (layout === 5) return { relief, grid }
+    if (layout <= 6) return { relief, grid }
     const opening = openingSites(relief, grid, stillWater)
     if (opening) return { relief, grid, opening }
   }

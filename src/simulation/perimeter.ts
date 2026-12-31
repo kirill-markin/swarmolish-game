@@ -17,7 +17,7 @@ export function createPerimeter(reach: number) {
     const attackers = grid.within(units, x, y, reach)
     let occupied = false
     for (const i of attackers) {
-      if (grid.inAir(i)) continue
+      if (grid.inAir(i) || grid.transparent(i)) continue
       occupied = true
       const k = sector(x - units[i], y - units[i + 1])
       flow[(k + size - 1) % size] = flow[k] = flow[(k + 1) % size] = 1

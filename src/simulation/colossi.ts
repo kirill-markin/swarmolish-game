@@ -1,5 +1,6 @@
 import type { BattleUnit } from '../content/creatures.ts'
-import type { UnitSlot } from '../content/units.ts'
+import { colossusStep } from '../colossus-step.ts'
+import type { Power, UnitSlot } from '../content/units.ts'
 import type { GuardSnapshot, Point } from '../world.ts'
 import { wallReach, type Barriers } from './enclosures.ts'
 import { stride } from '../world-core.ts'
@@ -42,16 +43,8 @@ export function turnLord(facing: number, direction: number): number {
   return Math.abs(gap) <= step ? direction : facing + Math.sign(gap) * step
 }
 
-// A shielded escort can occupy the space below the hovering Judge during the windup.
-export function judgeLanding(x: number, y: number, radius: number, clear: (x: number, y: number) => boolean) {
-  if (clear(x, y)) return { x, y }
-  for (const range of [1.5 * radius, 2.5 * radius]) {
-    for (let i = 0; i < 8; i++) {
-      const nx = Math.fround(x + range * Math.cos(i * Math.PI / 4))
-      const ny = Math.fround(y + range * Math.sin(i * Math.PI / 4))
-      if (clear(nx, ny)) return { x: nx, y: ny }
-    }
-  }
+export function lordAdvance(power: Power, swing: number): boolean {
+  return swing >= power.ticks - 40
 }
 
 function within(area: ColossusEffect, p: Point, radius: number) {
@@ -184,6 +177,21 @@ export function createColossi(battle: Battle) {
     })
   }
 
+  function stomp(source: number, before: number, after: number) {
+    if (!colossusStep(before, after)) return
+    const origin = battle.point(source)!
+    const reach = 32
+    for (const target of battle.nearby(source >= 0, origin, reach)) {
+      if (target === battle.wizardHandle || !battle.point(target) || battle.airborne(target) || battle.sizeOf(target) > 6) continue
+      battle.hit(target, 80, origin, 'melee')
+    }
+    if (source >= 0) return
+    for (const [i, site] of battle.buildings.entries()) {
+      if ((site.x - origin.x) ** 2 + (site.y - origin.y) ** 2 > (reach + battle.sizeOf(i)) ** 2) continue
+      battle.hit(i, 80, origin, 'melee')
+    }
+  }
+
   function release(source: number) {
     const origin = battle.point(source)!
     const unit = spec(source), power = unit.powers[0], direction = facing(source)
@@ -276,5 +284,5 @@ export function createColossi(battle: Battle) {
     fields.push(...saved.fields)
   }
 
-  return { join, leave, death, shielded, release, advance, reinforce, snapshot, save, restore }
+  return { join, leave, death, shielded, stomp, release, advance, reinforce, snapshot, save, restore }
 }

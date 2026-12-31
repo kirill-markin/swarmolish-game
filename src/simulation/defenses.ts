@@ -8,7 +8,7 @@ import type { Barriers } from './enclosures.ts'
 
 export { createSpecialists } from './specialists.ts'
 export { createCivilians } from './civilians.ts'
-export { createColossi, judgeLanding, turnLord } from './colossi.ts'
+export { createColossi, lordAdvance, turnLord } from './colossi.ts'
 export { createBarriers } from './enclosures.ts'
 export { createDefenseRoutes } from './siege.ts'
 export { advanceGuards, createGuards, withRecruitSlots } from './guards.ts'

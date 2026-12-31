@@ -4,9 +4,9 @@
 
 ### Zoom across scales
 
-Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses and terrain of saved layouts 3–5.
+Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–6 so unfinished battles in those campaigns still match their defenders and buildings.
 
-New campaigns use layout 6. Free Play uses layout 5. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
+New campaigns use layout 7. Free Play uses layout 6. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
 
 The [relief generator](../src/generation/world-relief.ts) varies landform scale, fragmentation, sea level, relief and rainfall continuously by seed. Keep the outer ocean, let drainage follow the terrain, and derive biomes and inhabitants from local conditions. Avoid map templates and population quotas. Regional clustering varies independently of local site suitability. Compare density per unit of dry land across seeds.
 
@@ -43,7 +43,7 @@ After ranking, [reserve local landforms](../src/generation/settlement-land.ts) w
 
 [Settlement growth](../src/generation/settlement-growth.ts) varies by seed and scale. Most farmsteads stay compact. Long streets follow a trade route, valley or river. Other plans group lots around two centers or extend a lane to outlying homes and lookouts. A shorter perimeter can protect just the core. Choose these patterns during generation and share the street plan with the atlas.
 
-Metropolises grow on widely spaced road hubs with room for an extended gate district. Promote smaller sites along their approaches into separate Outposts with their own alarm, capture and reward. Keep existing cities, fortresses and citadels. Favor both factions when the seed permits.
+Metropolises grow on widely spaced road hubs with room for an extended gate district. Layouts through 5 keep their smaller perimeter and 250-building limit. Promote smaller sites along their approaches into separate Outposts with their own alarm, capture and reward. Keep existing cities, fortresses and citadels. Favor both factions when the seed permits.
 
 In Campaign, the western village is an exception to the usual building counts. A wooden hut and a [distant windmill](../src/generation/settlement-plan.ts) with grain fields share a small Human guard. Free Play uses the usual village lots.
 
@@ -56,14 +56,14 @@ Building counts include the central stronghold and suburbs. Terrain and availabl
 | Town | Town, Castle, Stronghold, Outpost | 15–35 |
 | City | City, Fortress | 35–80 |
 | Citadel | Citadel | 80–110 |
-| Metropolis | Metropolis | 210–250 |
+| Metropolis | Metropolis | 210–320 |
 
 1. [Survey the terrain](../src/generation/settlement-plan.ts). Walls surround castles, strongholds, fortresses and citadels, plus some villages, towns and cities. Walled citadels and some fortresses also enclose the keep, sometimes with a moat. Align the long wall with gentler slopes and inset the plan if necessary for dry ground. Reserve broad frontages before choosing gate positions. [Perimeter geometry](../src/city-wall.ts) mixes diagonal, horizontal and vertical spans with unequal corners and recessed flanks. Full-size citadels can have a stone ward inside a wooden perimeter, with an armored keep. Some divide the outer neighborhoods with two gated walls.
 2. [Cut regional roads](../src/generation/settlement-roads.ts) at the district edge. Retain both ends of a through road and its paving alignment. Group approaches by side and favor the best road for the main entrance. One to four exterior gates lead to the plaza, secondary streets and lanes. Bend the lane around a broad frontage and route each avenue through the matching ward gate. Use the same survey for atlas roads and battle terrain.
 3. [Lay out parcels](../src/generation/settlement-lots.ts) along streets, leaving gate approaches and attack space clear. Favor interior rows with grouped suburbs outside. Leave room between successive walls for smaller civilian lots. On some maps a winding side lane ends at a mill yard with fields.
 4. [Populate the selected lots](../src/generation/outskirts.ts) using the [defense budget](../src/generation/level.ts). Fit support sites near beneficiaries and producers beside a clear [exit and post](../src/generation/recruits.ts). Connect occupied frontages to the streets. Homes remain the most common buildings. Favor markets near the plaza, inns beside gate roads and granaries near mills. Extra civilian buildings add objectives without adding garrisons or recruits.
 
-In a Metropolis every defensive line closes on itself. Grow the city toward gentler terrain. Offset the keep and wrap the inner wall around the market. Extend the middle wall and its moat around uneven gate districts, leaving a parade ground beyond the bridge. Extend the outer wall farther on one side for a second market. Group specialty buildings around their squares. Detached guard posts along the roads share the city’s alarm and capture objective. Every Metropolis has separate [moats](../src/city-moat.ts) around the armored keep and middle wall with bridges at the gates. Share the same geometry across rendering, pathfinding and [breach access](brush.md). Spread archers along each wall and cover gates with watchtowers and bombard fire.
+In a Metropolis every defensive line closes on itself. Reserve a clear [guardian patrol](game-design.md#colossi) on a sun mosaic for Humans or a ring of volcanic runes for Demons. Grow the city toward gentler terrain. Offset the keep and wrap the inner wall around the market. Extend the middle wall and its moat around uneven gate districts, leaving a parade ground beyond the bridge. Extend the outer wall farther on one side for a second market. Group specialty buildings around their squares. Detached guard posts along the roads share the city’s alarm and capture objective. Every Metropolis has separate [moats](../src/city-moat.ts) around the armored keep and middle wall with bridges at the gates. Share the same geometry across rendering, pathfinding and [breach access](brush.md). Spread archers along each wall and cover gates with watchtowers and bombard fire.
 
 A [fortified suburb](../src/generation/outwork.ts) can replace one residential branch on the approach to a fortress, citadel or metropolis. Reserve space before placing homes. Keep through roads clear and connect the drill yard through its own gates. Breaching this perimeter opens only the yard. Its towers, patrol and buildings belong to the parent settlement.
 

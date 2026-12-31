@@ -1,6 +1,6 @@
 import { advanceRun, type Rest } from '../world-core.ts'
 import { inWizardRange, magicRange } from '../wizard.ts'
-import { armyUnitFor, unitCatalogs, type UnitSlot } from '../content/units.ts'
+import { armyUnitFor, unitCatalogs, type UnitDefinition, type UnitSlot } from '../content/units.ts'
 import { addCount, type Counts } from '../kingdom-stats.ts'
 import { trainUnit } from '../progression.ts'
 import type { GameCommand, IdleTroop } from '../simulation/worker-protocol.ts'
@@ -23,7 +23,7 @@ export type OpenCountry = {
 type Placement = Point & { slot: UnitSlot, radius: number, reservation?: number }
 
 type Stray = Point & {
-  slot: UnitSlot, radius: number, born: number, erased?: number, blastAngle?: number, damage: number, first: number
+  slot: UnitSlot, radius: number, colossus: boolean, born: number, erased?: number, blastAngle?: number, damage: number, first: number
   id: number, activity?: Activity, rest?: Rest, home: Point, neighbors: Set<Stray>, room: boolean, facing: number, phase: number
 }
 
@@ -108,9 +108,10 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     }
   }
 
-  function place(point: Point, home: Point, slot: UnitSlot, radius: number, room: boolean, born: number, damage: number): Stray {
+  function place(point: Point, home: Point, slot: UnitSlot, spec: UnitDefinition, room: boolean, born: number, damage: number): Stray {
     const id = ++nextId
-    const troop: Stray = { ...point, born, radius, slot, id, damage, first: firstIdleTick(id, tick), home: { ...home }, neighbors: new Set(),
+    const troop: Stray = { ...point, born, radius: spec.body.radius, slot, id, damage, colossus: spec.art === 'legendary',
+      first: firstIdleTick(id, tick), home: { ...home }, neighbors: new Set(),
       room, facing: 3, phase: -1 }
     for (const other of nearbyHomes(home, side)) link(troop, other)
     const index = key(home)
@@ -122,7 +123,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   }
 
   function link(troop: Stray, other: Stray) {
-    if (other.erased !== undefined || Math.hypot(troop.home.x - other.home.x, troop.home.y - other.home.y) >
+    if (troop.colossus || other.colossus || other.erased !== undefined) return
+    if (Math.hypot(troop.home.x - other.home.x, troop.home.y - other.home.y) >
       2 * idleRadius + troop.radius + other.radius + 2) return
     troop.neighbors.add(other)
     other.neighbors.add(troop)
@@ -160,7 +162,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       if (wizard && !inWizardRange(wizard, point, abilities)) continue
       const flags = data[i + 5]
       const damage = flags > 1 ? Math.min(Math.floor(flags / 2), maxHp(slot) - 1) : 0
-      const troop = place(point, home, slot, armyUnitFor(race, slot).body.radius, !!(flags & 1), born, damage)
+      const troop = place(point, home, slot, armyUnitFor(race, slot), !!(flags & 1), born, damage)
       if (restricted(slot)) returning.push({ id: troop.id, slot })
     }
     if (returning.length) send({ type: 'restore-country', troops: returning })
@@ -169,7 +171,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   const stroke = createStroke(point => {
     if (tool === undefined || tool === 'eraser' || (wizard && !inWizardRange(wizard, point, abilities))) return
     const slot = tool
-    const { name, body: { radius }, spawnCooldownTicks } = armyUnitFor(race, slot)
+    const spec = armyUnitFor(race, slot)
+    const { name, body: { radius }, spawnCooldownTicks } = spec
     const request = { x: point.x, y: point.y, slot, radius }
     const overlaps = (other: Point & { radius: number }) =>
       (point.x - other.x) ** 2 + (point.y - other.y) ** 2 < (radius + other.radius) ** 2
@@ -199,9 +202,10 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         }
         const born = performance.now()
         for (const troop of replaced) dismiss(troop, born)
-        const troop = place(point, point, slot, radius, false, born, 0)
+        const troop = place(point, point, slot, spec, false, born, 0)
         finish(request, troop.id, spawnCooldownTicks)
         summoned(name)
+        if (troop.colossus) return
         const revision = shoreRevision
         void world!.openGround(point, radius + idleRadius + 1).then(room => {
           if (revision === shoreRevision) troop.room = room
@@ -230,7 +234,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     }
   }
 
-  function occupied(troop: Stray, x: number, y: number) {
+  function blockedStep(troop: Stray, x: number, y: number) {
+    if (troop.colossus) return grid.gridIndex(x, y) < 0
     for (const other of troop.neighbors) {
       if (other.erased === undefined && (x - other.x) ** 2 + (y - other.y) ** 2 < (troop.radius + other.radius) ** 2) return true
     }
@@ -247,14 +252,15 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       const dx = troop.x - center.x, dy = troop.y - center.y
       const distance = dx * dx + dy * dy
       if (distance > (radius + troop.radius) ** 2) continue
+      if (troop.colossus && armyUnitFor(race, troop.slot).movement.kind === 'flight') continue
       troop.damage += damage
       if (troop.damage >= maxHp(troop.slot)) {
         if (knockback) troop.blastAngle = Math.atan2(dy, dx)
         dismiss(troop, now)
         addCount(losses, 'fallen:' + armyUnitFor(race, troop.slot).name, 1)
-      } else if (knockback && troop.room) survivors.push({ troop, distance })
+      } else if (knockback && (troop.room || troop.colossus)) survivors.push({ troop, distance })
     }
-    // Let the outer ranks move first. Only the idle circle has already passed the terrain check.
+    // Let the outer ranks move first. Stay inside the indexed idle circle.
     survivors.sort((a, b) => b.distance - a.distance)
     for (const { troop } of survivors) {
       const { x, y, home } = troop
@@ -263,7 +269,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       for (let d = 0; d < knockback;) {
         d = Math.min(d + step, knockback)
         const nx = x + d * dx, ny = y + d * dy
-        if ((nx - home.x) ** 2 + (ny - home.y) ** 2 > idleRadius ** 2 || occupied(troop, nx, ny)) break
+        if ((nx - home.x) ** 2 + (ny - home.y) ** 2 > idleRadius ** 2 || blockedStep(troop, nx, ny)) break
         troop.x = nx
         troop.y = ny
       }
@@ -296,11 +302,11 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       }
       troop.rest = restPose(activity, tick)
       const goal = activity.walk
-      if (!troop.room || !goal || tick < activity.start) continue
+      if ((!troop.room && !troop.colossus) || !goal || tick < activity.start) continue
       const step = idleStep(troop.x, troop.y, goal)
       if (!step) continue
       const { x, y } = step
-      if (occupied(troop, x, y)) {
+      if (blockedStep(troop, x, y)) {
         activity.walk = undefined
         continue
       }

@@ -1,3 +1,4 @@
+import { isGrandMetropolis } from '../city-wall.ts'
 import { buildingCatalogs, recruitAt, standingRecruitAt, type OutpostJob, type OutpostSpec } from '../content/buildings.ts'
 import { materialAt } from '../content/materials.ts'
 import { races, type Race, type Tier } from '../content/races.ts'
@@ -13,7 +14,7 @@ import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
 import { choose, levelRoll, levelVersion, materialHp, settle, type LevelSetting } from './level-recipe.ts'
-import { defenseTier } from './settlement-size.ts'
+import { defenseTier, metropolisCapacity } from './settlement-size.ts'
 import type { settlementPlan } from './settlement-plan.ts'
 import type { WorldSite } from './world-network.ts'
 import { openingKeep, worldVersion } from './opening-level.ts'
@@ -381,7 +382,8 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const roll = levelRoll(seed, number)
   const settings = resolveSettings(number, roll)
   const size = districtSizes[scale]
-  const capacity = Math.min(size.max, lots.length + 1)
+  const limit = cityWall && isGrandMetropolis(cityWall) ? metropolisCapacity : size.max
+  const capacity = Math.min(limit, lots.length + 1)
   const target = capacity <= size.min ? capacity : size.min + roll(capacity - size.min + 1)
   // Large parcels come first in the planner's seeded order. The keep has its own site.
   const occupied = lots.slice(0, target - 1)

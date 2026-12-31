@@ -30,6 +30,7 @@ import { biomeFor } from '../content/biomes.ts'
 import { settlementMoat } from '../city-moat.ts'
 import { paintMoat } from './field.ts'
 import { paintPropGround } from './prop-ground.ts'
+import { paintSanctums } from './sanctum.ts'
 import { paintPlots } from './plots.ts'
 import { liquidPainters } from './relief.ts'
 import { brushes, pixels, random } from './pixels.ts'
@@ -423,9 +424,11 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
               depth[j * width + i] = Math.round(fine[row + pad + (i - pad) * s + s / 2])
           }
         }
+        paintSanctums(close, levels, left, top, spacing, depth, width)
         return { canvas: close, columns, sprites, depth, glints: glints?.() }
       }
       ctx.putImageData(image, 0, 0)
+      paintSanctums(canvas, levels, left, top, step, depth, width)
       return { canvas, columns, sprites, depth }
     }
     return { meadow, finish }

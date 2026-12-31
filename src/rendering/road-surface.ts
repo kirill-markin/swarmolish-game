@@ -173,9 +173,11 @@ function pebble(x: number, y: number) {
 
 const courts = {
   civic: [0x655a54, 0x857469, 0xa69b8c, 0xc3b9a2, 0xe7d9b8],
+  sanctum: [0x514150, 0x716273, 0x928787, 0xb5a795, 0xe8c786],
   parade: [0x534a49, 0x716261, 0x8e8079, 0xaa9b8b, 0xddc395],
   market: [0x704739, 0x8b5a44, 0xb47c55, 0xcf9b6b, 0xf0cd91],
 }
+const flagstones = [0x584848, 0x74605b, 0x89756a, 0xa18e7c, 0xb7a58c]
 
 // Lay stone in the axes of the plaza, leaving the gate approaches open.
 function squarePaving(piece: PaintedRoad, x: number, y: number, step: number, soil: number) {
@@ -189,15 +191,17 @@ function squarePaving(piece: PaintedRoad, x: number, y: number, step: number, so
   const across = radius - Math.abs(v)
   const along = length / 2 + radius * .55 - Math.abs(u)
   const edge = Math.min(across, along, (across + along - radius * .26) * Math.SQRT1_2)
-  if (edge < 0) return
-  const palette = courts[role]
+  // The sanctum has a much wider apron than an ordinary square. Tile it
+  // separately so road cobbles never stretch across the whole forecourt.
+  if (edge < 0 && role !== 'sanctum') return
+  const palette = edge < 0 ? flagstones : courts[role]
   const diamond = Math.abs(u) + Math.abs(v)
-  const band = role === 'parade' ? Math.min(edge, Math.abs(Math.abs(v) - radius * .48) + 2.5) : edge
+  const band = role === 'parade' ? Math.min(edge, Math.abs(Math.abs(v) - radius * .48) + 2.5) : Math.abs(edge)
   const inset = role === 'civic' ? Math.abs(diamond - radius * .57) : Infinity
   if (band < 1.5 || inset < 1.4) return palette[0]
   if (band < 4 || inset < 3) return palette[4]
-  if (edge < 6) return palette[1]
-  const pitch = role === 'market' ? 10 : 14
+  if (Math.abs(edge) < 6) return palette[1]
+  const pitch = edge < 0 ? 8 : role === 'market' ? 10 : 14
   const row = Math.floor(v / pitch)
   const column = u / pitch + (row & 1) / 2
   const joint = Math.min(column - Math.floor(column), v / pitch - row)

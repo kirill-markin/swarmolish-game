@@ -2802,6 +2802,25 @@ test('a marching soldier switches towns when only the edge of the next hut is cl
   assert.equal(encounters.get(2).count, 1)
 })
 
+test('both colossi roam on obstructed ground and join a district over its buildings', () => {
+  const roster = [unit.legendary, armySlot('demons', 'humans', unit.legendary), unit.worker]
+  const level = { ...hutBattle(), terrain: undefined, playerRace: 'demons', roster }
+  const { x, y } = level.buildings[0]
+  const region = defenses.battleRegion(new Map(), ({ level }) => createHorde(level, 1),
+    { tick: 0, changes: new Map(), ready: {} })
+  const battle = region.update({ sites: [{ id: 1, x: 0, y: 0 }], sessionId: 1, add: [{ id: 1, level }] })
+  const country = createStrays(assert.fail, () => false, cmd => {
+    if (cmd.type === 'join') country.joined(region.join(cmd.troops))
+  }, assert.fail, worldGrid(42, 5))
+  country.equip('demons')
+  country.restore(new Float64Array(roster.flatMap(slot => [x, y, slot, x, y, 0])))
+  for (let tick = 1; tick <= 900; tick++) country.advance(tick * stepMs, false)
+  for (const troop of country.troops.slice(0, 2)) assert.ok(troop.x !== x || troop.y !== y)
+  country.regroup(() => true)
+  assert.equal(battle.count, 2)
+  assert.deepEqual(country.troops.map(t => t.slot), [unit.worker])
+})
+
 test('idle survivors and open-country troops join a newly loaded battle only within pursuit range', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons, slot = catalog.opening.starter

@@ -136,6 +136,8 @@ Use one poison timer per target and a prepared flight animation with a simple dr
 
 Allow the wizard [one of each kind worldwide](brush.md#summon-limits), including both in a mixed army. Each Metropolis has one defending colossus of its own faction. Producers cannot replace it. Aim for a colossus that can level a small village alone yet fall to well-placed basic troops. Its strongest attack should reveal its weakness. Keep [that moment legible](rendering.md#large-units-and-effects) at both detail levels under the [crowd stress test](performance.md#crowd-stress-test).
 
+Both colossi tower over rooftops and move straight across buildings, walls, water, rough ground and crowds. Keep the usual summon restrictions. Give each new Metropolis a ceremonial square where its guardian patrols between raids. The guardian defends the entire city up to the outer walls and returns when the threat passes.
+
 ### Humans — Celestial Judge
 
 A hovering seraph with six white wings, a face hidden by gold armor, rotating halos and a towering sword of light. Draw an escort around the Judge to hold ground.
@@ -148,6 +150,7 @@ A hovering seraph with six white wings, a face hidden by gold armor, rotating ha
 A ground giant with a crown of horns, black volcanic plates split by glowing fissures, heavy claws and a dragging tail. Draw waves into a crowded breach to keep the giant fighting.
 
 - **Hellfire** breathes sustained flame in a fixed cone and ignites flammable buildings. **Earthquake** knocks back nearby ground troops and cracks walls. **Blood Harvest** restores health from nearby enemy deaths, with a cap on healing over time.
+- Each footfall damages enemy buildings and small ground troops underfoot. Allies are safe. The Lord strides forward as the flames subside.
 - The giant turns slowly and commits to one direction throughout its breath. Bait the flames with a small group, spread out and fire from the flanks or air. Isolating it from casualties cuts off healing.
 
 ## Buffs and debuffs

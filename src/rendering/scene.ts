@@ -44,7 +44,7 @@ import { deathTransform, eraseTransform, fallingElevation, sentryTransform, shad
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
 const wizardPoseHeight = 79
 // The burst stays at the release point as the arm retracts. North through east to south.
-const wandTips = [
+const standingTips = [
   [33, 48], [100, 54], [98, 51], [102, 57], [101, 55],
   [99, 57], [104, 56], [100, 57], [98, 61],
 ] as const
@@ -993,10 +993,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
           write(instances, shadowStart, px, py + shadowOffset, u, rows * height + frame * shadowRows, width, shadowRows, row, faction.player)
           actor(px, py, u, frame * height, width, height, row, faction.player)
         }
-        if (animated && animateSummons && (frame === 4 || frame === 11)) {
+        if (animated && animateSummons && castPhase !== undefined) {
           // The last eraser frames contain only the starburst, centered at (16, 8).
           const source = wizardSourceView(facing)
-          const [tx, ty] = wandTips[(source + directions / 4) % directions]
+          const tips = country.wizard.strideTips ?? standingTips
+          const [tx, ty] = tips[(source + directions / 4) % directions]
           const burst = squash.length + Math.floor(castPhase * (vanishFrames - squash.length))
           actor(snap(px + (source === facing ? tx : width - tx)) - 16, snap(py + ty) - 8, atlasWidth - (directions - facing) * tile,
             vanishRow(burst), tile, tile, row, untinted)

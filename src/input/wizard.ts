@@ -4,6 +4,7 @@ import { createWizardJourney } from './wizard-journey.ts'
 import { wizardTargetRadius } from '../wizard.ts'
 import type { AtlasView } from './atlas.ts'
 import icon from '../generated/wizard.webp.ts'
+import { wizardStride, strideTips } from '../rendering/wizard-stride.ts'
 import { wizardFrame } from '../rendering/wizard-frame.ts'
 
 export type WizardControls = {
@@ -61,7 +62,6 @@ export function bindWizard(surface: HTMLElement, { pose, route, moved, notice }:
   surface.append(handle)
 
   let point: Point = { x: pose.x, y: pose.y }
-  const stride = [1, 6, 0, 7, 2, 8, 0, 9]
   let view: AtlasView
   let detailed = false
   const trip = createWizardJourney(() => point, route, drawTrail, notice)
@@ -189,7 +189,9 @@ export function bindWizard(surface: HTMLElement, { pose, route, moved, notice }:
     if (view) range(point, target)
     pose.x = point.x
     pose.y = point.y
-    pose.frame = !motion.matches && trip.walking ? stride[Math.floor(walking / 110) % stride.length] : 0
+    const frame = !motion.matches && trip.walking ? wizardStride[Math.floor(walking / 110) % wizardStride.length] : 0
+    pose.frame = frame
+    pose.strideTips = trip.walking ? strideTips[frame] : undefined
   }
   return {
     position, tick,

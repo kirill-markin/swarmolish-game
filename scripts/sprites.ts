@@ -40,14 +40,27 @@ function openingUnits(catalog: UnitCatalog, source: OffscreenCanvas, portraits: 
   return canvas
 }
 
-async function writeSheet(output: URL, name: string, canvas: OffscreenCanvas, palette?: OffscreenCanvas): Promise<void> {
+async function writeSheet(output: URL, name: string, canvas: OffscreenCanvas,
+  { palette, building }: { palette?: OffscreenCanvas, building?: boolean } = {}): Promise<void> {
   const { width, height } = canvas
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height)
-  const source = sharp(data, { raw: { width, height, channels: 4 } })
-  // A shared palette keeps rotated projectiles compact without dithering.
+  const raw = { width, height, channels: 4 as const }
+  let sheet = sharp(data, { raw })
   const opening = name === 'first' || name.endsWith('-start')
-  const quantize = opening || name === 'shared-combat-architecture'
-  const sheet = quantize ? sharp(await source.png({ palette: true, quality: 78, dither: 0 }).toBuffer()) : source
+  if (opening || building || name === 'shared-combat-architecture') {
+    sheet = sharp(await sheet.png({ palette: true, quality: 78, dither: 0 }).toBuffer())
+    if (building) {
+      // Share colors across damage frames, keeping shadows and translucent debris exact.
+      const colors = await sheet.ensureAlpha().raw().toBuffer()
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] !== 255 || colors[i + 3] !== 255) continue
+        data[i] = colors[i]
+        data[i + 1] = colors[i + 1]
+        data[i + 2] = colors[i + 2]
+      }
+      sheet = sharp(data, { raw })
+    }
+  }
   if (palette) {
     // The opening quantizer merges the tiny HP swatches with terrain and digit colors.
     const { u, v, width, height } = unitBar
@@ -107,7 +120,7 @@ export async function renderSprites(output: URL) {
     const units = await unitAtlas(catalog, output, save)
     await Promise.all([
       save(race, scenery),
-      ...(race === capital.race ? [save('first', openingScenery(scenery, capital.biome), scenery)] : []),
+      ...(race === capital.race ? [save('first', openingScenery(scenery, capital.biome), { palette: scenery })] : []),
       save(`${race}-start`, openingUnits(catalog, units, art.portraits, poses)),
       save(`${race}-units`, units),
       save(`${race}-portraits`, art.portraits),

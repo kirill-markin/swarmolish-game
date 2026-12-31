@@ -28,10 +28,7 @@ export async function artwork({ race, order }: UnitCatalog) {
   const siteRows = authoredSites.filter(kind => buildingDefinitions[race].some(site => site.art === kind))
   const sites = await strip(prefix + 'sites.png', w * materialRecipes.length, h * (1 + siteRows.length))
   const civilian = await strip(prefix + 'civilian.png', w / 2 * civilianSites.length, h / 2)
-  const lodge = race === 'humans'
-    ? await strip('environment/lodge.webp', w / 2, h / 2)
-    : undefined
   const props = await strip(prefix + 'props.png', propWidth * closeScale * propKinds.length, propHeight * closeScale)
   const walls = await strip(prefix + 'walls.png', 8 * 256, materialRecipes.length * 4 * 256)
-  return { portraits, sites, siteRows, civilian, lodge, props, walls }
+  return { portraits, sites, siteRows, civilian, props, walls }
 }

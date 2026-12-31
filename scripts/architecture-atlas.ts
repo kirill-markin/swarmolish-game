@@ -43,7 +43,7 @@ function page(name: string, frames: ArchitectureFrame[], base: OffscreenCanvasRe
 }
 
 export async function buildArchitecture(race: Race, art: Awaited<ReturnType<typeof artwork>>, scenery: OffscreenCanvas,
-  output: URL, save: (name: string, canvas: OffscreenCanvas) => Promise<void>) {
+  output: URL, save: (name: string, canvas: OffscreenCanvas, options: { building: boolean }) => Promise<void>) {
   const ctx = scenery.getContext('2d')!
   const layout: Record<string, number[]> = {}
   const contacts: Record<string, number[]> = {}
@@ -75,7 +75,7 @@ export async function buildArchitecture(race: Race, art: Awaited<ReturnType<type
         return propSupport(prop, race, i + .5 - propWidth / 2, y) ? y : NaN
       }))
     }
-    await save(race + '-' + name + '-architecture', canvas)
+    await save(race + '-' + name + '-architecture', canvas, { building: !!profile })
   }
   ctx.restore()
   await writeFile(new URL(race + '-foundations.json', output), JSON.stringify(profiles))

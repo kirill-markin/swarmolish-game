@@ -147,7 +147,7 @@ test('preview gates cross a keep, street stall and coarse terrain at their proje
   const cityWall = { profile: 3, center: { x: 68, y: 145 }, columns: 5, rows: 5, gates: [2, 7], posts: [],
     material: materialId.stone, maxHp: 6, gateMaxHp: 6 }
   const level = { race: 'humans', x: 16, y: 50, cityWall, towers: [],
-    buildings: [{ x: 128, y: 42, maxHp: 32, material: 'stone' }],
+    buildings: [{ x: 128, y: 45, maxHp: 32, material: 'stone' }],
     props: [{ props: [{ kind: 'stall', x: 128, y: 206 }] }] }
   const state = { hp: [32], cityWall: { hp: Array(20).fill(6), open: [] } }
   function preview(layout) {

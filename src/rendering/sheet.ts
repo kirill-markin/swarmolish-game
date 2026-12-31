@@ -37,7 +37,7 @@ export const landscapeY = abilityY + blast.size
 // Support effects share the row with castle damage, beyond the debris and embers.
 const extrasX = 1376
 export const arrival = { u: extrasX, v: damageY, size: 80, frames: 6 }
-export const sailTiles = { dx: -18, dy: -43, u: arrival.u + arrival.size * arrival.frames, v: damageY, size: 80, frames: 6 }
+export const sailTiles = { dx: -18, dy: -50, u: arrival.u + arrival.size * arrival.frames, v: damageY, size: 80, frames: 6 }
 export function siteSails(recipe: SiteRecipe | 'keep', race: Race): typeof sailTiles | undefined {
   return recipe === 'mill' && race === 'humans' ? sailTiles : undefined
 }

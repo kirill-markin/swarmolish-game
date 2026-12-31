@@ -13,7 +13,7 @@ Use this camera direction in every world art brief.
 > Orthographic pixel art, camera 30° above level ground. Align square footprints to a 2:1 diamond. Each 45° ground axis runs two pixels across per pixel up or down (±26.565° on screen). Keep verticals upright, parallel edges parallel, and level circles twice as wide as deep. Light from the upper left.
 
 - Check foundations, horizontal eaves and ridges against the same diamond. Roof pitches, slopes and free paths have their own angles. Round the contact edge of trunks, columns and rocks within the frame. Check inside corners, rims and shadows at native size and 4×.
-- Draw both wood and stone on the grid and mark the finished row `aligned` in the [site projection table](../scripts/site-projection.ts). Check roof and foundation angles separately from bells, chimneys, ball finials and tower rims. Shifting a whole facade can tilt or stretch these details. [Wall sheets](../scripts/defense-art.ts) register each span at its center before damage and detail passes.
+- Draw both wood and stone on the grid. Measure horizontal ridges and foundations independently after fitting the sprite to its frame. Use [edge guides](../scripts/architecture-grid.ts) on straight, unobstructed runs to register and check the baked slopes. Keep chimneys, bells, curved rims and roof pitches out of those measurements. Register wall spans at their centers before damage and detail passes.
 - **Outlines signal interaction.** Give units, buildings and destructible structures a distinct dark silhouette. Leave terrain, vegetation, rocks and decorative props unoutlined by default. Use local shadows and material edges for depth. Make exceptions rarely, for a specific readability need.
 - Follow sloping foundations to their corners. Mark low hanging signs and beams in the [shadow generator](../scripts/structure-shadows.ts) to keep them clear of the contact shadow.
 - Match building outlines to the Human Village house across both factions and all materials. The [sprite build](../scripts/building-outline.ts) adjusts the projected silhouette before damage, shadows and downsampling.
@@ -48,7 +48,7 @@ Keep transparent 4× originals for each faction in `art/architecture/`. Measure 
 | Props | 128 × 144 | One row in [street prop order](../src/rendering/prop-layout.ts). Ground point (16, 28). |
 | Walls | 256 × 256 | Four rows of eight per material in [defense frame order](../scripts/defense-art.ts). The three door panels occupy columns 5–7 in row 5. |
 
-Leave the Human mill hub at (54, 72) for the rotating sails. Align [smoke offsets](../src/rendering/outposts.ts) with the chimney tops across materials. Mark explosive sites with red powder kegs bearing gold stars. Check each opening with its gate shut, open and breached. Inspect damage, debris and shadows on grass and ash.
+Keep the Human mill hub at the [rotating sail anchor](../src/rendering/sheet.ts). Align [smoke offsets](../src/rendering/outposts.ts) with the chimney tops across materials. Mark explosive sites with red powder kegs bearing gold stars. Check each opening with its gate shut, open and breached. Inspect damage, debris and shadows on grass and ash.
 
 Give [residents](unit-art.md#residents) baskets and a distinct silhouette, with a linen cap for Humans and horns for Demons. Show the difference between sorting goods, walking, running and swinging a repair mallet. A quick step to let a guard pass can happen at peace.
 

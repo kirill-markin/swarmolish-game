@@ -43,7 +43,7 @@ export const opening = new Set(['first.webp', 'demons-start.webp', 'humans-start
 // Keep the startup sheets on the game's origin. Each other page has an independent URL.
 export function pages(dir: string) {
   const sheets = readdirSync(dir).filter(name => name.endsWith('.webp') && !opening.has(name))
-  const terrain = globSync('art/environment/*.webp').filter(path => !path.endsWith('/lodge.webp'))
+  const terrain = globSync('art/environment/*.webp')
   return [
     ...sheets.map(name => ({ name, path: dir + '/' + name })),
     ...terrain.map(path => ({ name: 'terrain-' + path.split('/').at(-1), path })),

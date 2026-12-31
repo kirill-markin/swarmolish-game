@@ -30,8 +30,8 @@ function shadowFrame(shape: Shadow, rows: Int32Array, feet: number, contact: Con
 
 // One column inside each low hanging sign or crossbeam, in projected world pixels.
 const raisedDetailX: Record<Race, Partial<Record<SiteRecipe | 'keep', number>>> = {
-  humans: { barracks: 20, inn: 58, stables: 120 },
-  demons: { house: 40, mill: 40 },
+  humans: { inn: 58 },
+  demons: { inn: 61, mill: 36 },
 }
 
 // A sloping foundation can rise above the ground band. Follow each continuous

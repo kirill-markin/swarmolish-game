@@ -55,7 +55,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   let path: Point[] = []
   let drag: { id: number, startX: number, startY: number, x: number, y: number } | undefined
   let goal: Point | undefined
-  let last = 0, elapsed = 0, walking = 0, facing: number = wizardFrame.initialFacing
+  let last = 0, walking = 0, facing: number = wizardFrame.initialFacing
   const pose: WizardPose = { ...point, frame: 0, facing, castPhase: 0 }
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -141,7 +141,6 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   function tick(time: number, paused: boolean) {
     const dt = paused || !last ? 0 : Math.min(64, time - last)
     last = time
-    elapsed += dt
     if (dt && index < path.length) {
       walking += dt
       let budget = dt * Math.min(.8, Math.max(.09, .08 / view.zoom))
@@ -172,12 +171,7 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     pose.x = point.x
     pose.y = point.y
     pose.facing = facing
-    if (motion.matches) pose.frame = 0
-    else if (index < path.length) pose.frame = stride[Math.floor(walking / 110) % stride.length]
-    else {
-      const idle = Math.abs(elapsed % 4200 - 4070)
-      pose.frame = idle < 65 ? 5 : idle < 130 ? 12 : 0
-    }
+    pose.frame = !motion.matches && index < path.length ? stride[Math.floor(walking / 110) % stride.length] : 0
     return pose
   }
   return {

@@ -1328,16 +1328,18 @@ test('the wand follows an empty stroke until release and completes a tap without
   wand.cast({ x: 30, y: 28 }, 0)
   assert.equal(wand.pose(idle, 25, false, false).frame, 3)
   assert.deepEqual(wand.pose(idle, 80, false, false), { ...idle, facing: 1, frame: 10 })
-  assert.equal(wand.pose(idle, 105, false, false).frame, 4)
+  assert.equal(wand.pose(idle, 120, false, false).frame, 5)
   assert.equal(wand.pose(idle, 180, false, false).frame, 4)
   assert.equal(wand.pose(idle, 280, false, false).frame, 11)
   assert.equal(wand.pose(idle, 280, false, true).frame, 4)
-  assert.equal(wand.pose(idle, 320, false, false), idle)
+  assert.equal(wand.pose(idle, 370, false, false).frame, 12)
+  assert.equal(wand.pose(idle, 480, false, false), idle)
   wand.cast({ x: 10, y: 30 }, 500)
-  assert.equal(wand.pose(idle, 1300, true, false).frame, 4)
+  assert.equal(wand.pose(idle, 1300, true, false).frame, 11)
   wand.cast({ x: -40, y: 20 }, 1310)
   assert.equal(wand.pose(idle, 1320, true, false).facing, 8)
-  assert.equal(wand.pose(idle, 1700, false, false), idle)
+  assert.equal(wand.pose(idle, 1330, false, false).frame, 12)
+  assert.equal(wand.pose(idle, 1460, false, false), idle)
 })
 
 test('the wand turns through every heading without flickering at boundaries', () => {
@@ -1356,8 +1358,8 @@ test('the wand turns through every heading without flickering at boundaries', ()
     assert.equal(aim(i + 1), (i + 1) % directions)
     assert.equal(aim(i + .45), (i + 1) % directions)
   }
-  assert.equal(wand.pose(idle, time + 320, false, false), idle)
-  time += 320
+  assert.equal(wand.pose(idle, time + 480, false, false), idle)
+  time += 480
   assert.equal(aim(.55), 1)
 })
 

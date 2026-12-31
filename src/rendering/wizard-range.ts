@@ -45,10 +45,10 @@ export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, v
   const period = perimeter / Math.round(perimeter * zoom / 18)
   ctx.setLineDash([period * .56, period * .44])
   ctx.lineDashOffset = period * .28
-  ctx.strokeStyle = '#241633b3'
+  ctx.strokeStyle = '#392031d9'
   ctx.lineWidth = 4 / zoom
   ctx.stroke()
-  ctx.strokeStyle = '#83fff2'
+  ctx.strokeStyle = '#e6ceff'
   ctx.lineWidth = 2 / zoom
   ctx.stroke()
   ctx.restore()

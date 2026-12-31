@@ -2,8 +2,8 @@ import type { Race } from '../src/content/races.ts'
 import { civilianSites } from '../src/content/building-art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
 import { paintBombard } from '../src/rendering/bombard.ts'
-import { breakTop, crack, paintDamage, paintTowerCollapse, stones, towerFrames } from '../src/rendering/damage.ts'
-import { collapse, paintKeep } from '../src/rendering/keep.ts'
+import { breakTop, crack, paintDamage, stones, towerFrames } from '../src/rendering/damage.ts'
+import { paintKeep } from '../src/rendering/keep.ts'
 import { paintOutpost } from '../src/rendering/outposts.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { propFrame, propHeight, propKinds, propWidth } from '../src/rendering/prop-layout.ts'
@@ -14,6 +14,7 @@ import { paintSails } from '../src/rendering/village.ts'
 import { normalizeOutline } from './building-outline.ts'
 import { registerSite } from './architecture-offsets.ts'
 import { buildingShadow } from './structure-shadows.ts'
+import { collapseKeep, collapseSite } from './ruins.ts'
 import { damageEffects } from './damage-effects.ts'
 import { defenseArt } from './defense-art.ts'
 import { projectProp } from './prop-projection.ts'
@@ -44,7 +45,8 @@ function cells(source: OffscreenCanvas, frame: ReturnType<typeof siteFrames>) {
   }))
 }
 
-export function* architecture(race: Race, { sites, siteRows, civilian, props, walls }: Originals) {
+export function* architecture(race: Race, art: Originals) {
+  const { sites, siteRows, civilian, props, walls } = art
   for (const [col, material] of materialRecipes.entries()) {
     const tile = keepFrames(material)
     const source = normalizeOutline(crop(sites, col * w, 0, w, h))
@@ -55,8 +57,9 @@ export function* architecture(race: Race, { sites, siteRows, civilian, props, wa
     for (let i = 0; i < 3; i++) {
       frames.push({ u: tile.u + i * w, v: tile.damage, canvas: crop(keep.canvas, i * w, h, w, h) })
     }
+    const falling = collapseKeep(art, parts, material)
     for (const [frame, position] of tile.collapse.entries()) {
-      frames.push({ ...position, translucent: true, canvas: collapse(parts, frame, material, race) })
+      frames.push({ ...position, translucent: true, canvas: falling[frame] })
     }
     frames.push(buildingShadow(race, 'keep', material, source, 115))
     yield { name: 'keep-' + material, frames }
@@ -64,8 +67,9 @@ export function* architecture(race: Race, { sites, siteRows, civilian, props, wa
       const intact = normalizeOutline(crop(sites, col * w, (row + 1) * h, w, h))
       registerSite(intact, race, kind, material)
       const brush = strip()
-      if (kind === 'bombard') paintBombard(brush, 0, 0, siteDamageX, intact, material)
-      else paintOutpost(brush, race, kind, material, intact)
+      const damaged = kind === 'bombard' ? paintBombard(brush, 0, 0, siteDamageX, intact)
+        : paintOutpost(brush, race, kind, intact)
+      collapseSite(brush.ctx, art, kind, material, damaged)
       const site = siteFrames(kind, material)
       const frames = cells(brush.canvas, site)
       frames.push(buildingShadow(race, kind, material, intact, site.top))
@@ -87,7 +91,7 @@ export function* architecture(race: Race, { sites, siteRows, civilian, props, wa
       part => { crack(part, 78, 89, 1); stones(part, 70, 120) },
       part => { breakTop(part, 36, [86, 83, 87, 82, 85, 80, 74, 78]); crack(part, 65, 89, 1) },
     ])
-    paintTowerCollapse(brush, damage, 0, ['#ab6a47', '#d99b41', '#643742', '#835368'], .95, kind)
+    collapseSite(brush.ctx, art, kind, 'wood', damage)
     const frames = cells(brush.canvas, tile)
     frames.push(buildingShadow(race, kind, 'wood', frames[0].canvas, tile.top))
     yield { name: kind, frames }
@@ -107,6 +111,6 @@ export function* architecture(race: Race, { sites, siteRows, civilian, props, wa
     })
     yield { name: 'sails', frames }
   }
-  yield { name: 'damage-effects', frames: damageEffects() }
+  yield { name: 'damage-effects', frames: damageEffects(art.destruction) }
   yield* defenseArt(walls, race)
 }

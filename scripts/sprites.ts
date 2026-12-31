@@ -41,24 +41,29 @@ function openingUnits(catalog: UnitCatalog, source: OffscreenCanvas, portraits: 
 }
 
 async function writeSheet(output: URL, name: string, canvas: OffscreenCanvas,
-  { palette, building }: { palette?: OffscreenCanvas, building?: boolean } = {}): Promise<void> {
+  { palette, shadow }: { palette?: OffscreenCanvas, shadow?: number[] } = {}): Promise<void> {
   const { width, height } = canvas
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height)
   const raw = { width, height, channels: 4 as const }
   let sheet = sharp(data, { raw })
   const opening = name === 'first' || name.endsWith('-start')
-  if (opening || building || name === 'shared-combat-architecture') {
-    sheet = sharp(await sheet.png({ palette: true, quality: 78, dither: 0 }).toBuffer())
-    if (building) {
-      // Share colors across damage frames, keeping shadows and translucent debris exact.
+  const destruction = shadow || name.endsWith('-damage-effects-architecture')
+  if (opening || destruction || name === 'shared-combat-architecture') {
+    // Leave room for exact shadow and edge alpha values in the larger keep palettes.
+    const quality = name.includes('-keep-') ? 53 : destruction ? 56 : 78
+    sheet = sharp(await sheet.png({ palette: true, quality, dither: 0 }).toBuffer())
+    if (shadow) {
+      // Keep opaque silhouettes and the separate contact shadow exact. Dust shares the building palette.
       const colors = await sheet.ensureAlpha().raw().toBuffer()
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] !== 255 || colors[i + 3] !== 255) continue
-        data[i] = colors[i]
-        data[i + 1] = colors[i + 1]
-        data[i + 2] = colors[i + 2]
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] === 255 || !data[i]) colors[i] = data[i]
       }
-      sheet = sharp(data, { raw })
+      const [x, y, left, top, right, bottom] = shadow
+      for (let row = y; row < y + bottom - top; row++) {
+        const offset = (row * width + x) * 4
+        colors.set(data.subarray(offset, offset + (right - left) * 4), offset)
+      }
+      sheet = sharp(colors, { raw })
     }
   }
   if (palette) {

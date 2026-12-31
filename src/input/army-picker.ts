@@ -28,6 +28,7 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
   }
 
   function group(title: string, actions: readonly Action[]) {
+    if (!actions.length) return
     const grid = section(title)
     for (const action of actions) {
       const button = document.createElement('button')

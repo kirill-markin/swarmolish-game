@@ -26,8 +26,9 @@ for (const primary of Object.keys(races)) {
   test(`${primary} start can combine recruits and spells in one purchase with a single balance`, () => {
     const archers = Object.keys(races).map(race => ({ kind: 'unit', troop: armySlot(primary, race, unit.archer) }))
     const spells = ['haste', 'fury', 'aegis'].map(id => ({ kind: 'spell', id }))
-    const choices = [...archers, ...spells]
-    const purchase = prepareUpgrades(campaignPlans[primary], [], 5, [...choices, { kind: 'ability', id: 'reserves' }], openingMilestones.factionChoice)
+    const other = primary === 'demons' ? 'humans' : 'demons'
+    const choices = [{ kind: 'unit', troop: armySlot(primary, other, unit.worker) }, ...archers, ...spells]
+    const purchase = prepareUpgrades(campaignPlans[primary], [], choices.length, [...choices, { kind: 'ability', id: 'reserves' }], openingMilestones.factionChoice)
     assert.deepEqual(purchase.draft, choices)
     assert.equal(purchase.remaining, 0)
     assert.equal([...routes(purchase.trees).values()].some(({ node }) => node.available), false)

@@ -84,7 +84,7 @@ export function armyFor(plan: ArmyPlan, rewards: Rewards) {
     const catalog = race === plan.race ? plan.catalog : unitCatalogs[race]
     return catalog.order.flatMap(({ slot }) => {
       const id = armySlot(plan.race, race, slot)
-      return slot === catalog.opening.starter || recruits.has(id) ? [id] : []
+      return id === plan.catalog.opening.starter || recruits.has(id) ? [id] : []
     })
   })
   return { playerRace: plan.race, roster, abilities: learned, upgrades, spells }

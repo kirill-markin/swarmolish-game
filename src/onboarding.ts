@@ -42,10 +42,11 @@ export function onboardingControls(pending: Onboardings, captures: number, point
     return { step: 'erase' as const, moveWizard: !pending.wizard, confined: opening, zoomLimited: opening, zoom: opening, pan: opening, upgrade: false, switch: false, attack: true }
   }
   // A replayed capture needs troops. Finish the purchase first if attacks are locked.
-  const step = lessons.find(key => key !== 'erase' && pending[key] && (key !== 'capture' || attack))
+  const canSwitch = points > 0 || rewards.some(reward => reward.kind === 'unit')
+  const step = lessons.find(key => key !== 'erase' && pending[key] && (key !== 'capture' || attack)
+    && (key !== 'switch' || canSwitch))
   const available = (key: Lesson) => !pending[key] || step === key
-  const preparingArmy = step === 'upgrade' && points > 0
-    || step === 'switch' && (points > 0 || rewards.some(reward => reward.kind === 'unit'))
+  const preparingArmy = step === 'upgrade' && points > 0 || step === 'switch'
   const confined = opening || captures === 1 && preparingArmy && (pending.pan || pending.zoom)
   const camera = confined || step !== 'draw'
   return {

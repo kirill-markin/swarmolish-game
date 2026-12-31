@@ -53,7 +53,7 @@ Reduce the [current Human tree](../src/upgrade-trees/humans.ts) from fifteen rec
 
 Merge Infantry, Bridge Warden and Pavise Captain into the Shieldbearer. Fold Yew Longbow into Archer training and Reed Lancer into Knight. Combine Wedgewright and Bridge Bell in the Ram. Retire the Squire and Tower Arbalist.
 
-Test a narrow gate held by armored troops where Knights cannot charge. A switch to just wood and stone is still under consideration. Until then, the Ram and Catapult must also handle armored structures.
+Test a narrow gate held by armored troops where Knights cannot charge. Until the [two-material redesign](#planned-settlement-defenses) ships, the Ram and Catapult must also handle armored structures.
 
 ## Planned Demon roster
 
@@ -175,7 +175,58 @@ Of the thirteen [live passives and training upgrades](../src/progression-labels.
 
 *Heroes of Might and Magic III* and *Heroes of Might and Magic V* inspire how a race feels like a coherent army. Give each race a recognizable town silhouette, a homeland and a short ladder of increasingly dangerous creatures. Keep Swarmolish’s brush combat and original pixel art.
 
-Each faction has one roster for both armies. The defending settlement fields its own faction's troops from starting posts and production sites. Hover over a producer to see its recruit, status and deployed count. Inspect it in the handbook for the full training time. [Unit catalog](../src/content/units.ts) · [Faction names](../src/content/races.ts)
+Each faction has one roster for both armies. [Starting guards](../src/generation/level.ts) and [reinforcements](../src/generation/recruits.ts) use the same [unit definitions](../src/content/units.ts) as the player. Defenders get patrols, home posts and [local training limits](#war-and-peace). Hover over a producer to see its recruit, status and deployed count. Inspect it in the handbook for the full training time. [Faction names](../src/content/races.ts)
+
+## Planned settlement defenses
+
+Make the target priority readable from the skyline. Give each building one primary job and a distinct silhouette at battle zoom. Concentrate firepower in towers, fortified walls and strongholds. A player who takes out the towers should be able to exploit the gap. Keep cities dense and satisfying to demolish.
+
+Use **wood and stone** for new buildings and fortifications. Wood burns and falls to basic troops. Stone resists fire and ordinary weapons. Use siege attacks or destructive magic against it. Give important stone structures more health. Preserve [older materials and building IDs](procedural-generation.md#checkpoint-recovery) for saved battles. Keep gates, wall towers, multiple rings, moats and bridges as separate obstacles with distinct approaches.
+
+### Seven Human and eight Demon buildings
+
+Use only the [planned Human](#planned-human-roster) and [Demon](#planned-demon-roster) recruits below for production. Other roster members can start on guard duty. Keep colossi out of ordinary production. The lists describe the whole faction, so a small village can have just homes and a few posted defenders.
+
+| Humans | Role and weakness |
+|---|---|
+| Castle | Anchor the defense with heavy volleys. A large, fixed target for protected siege crews. |
+| Watchtower | Shoot ground troops and fliers at long range. A limited volley can be overwhelmed. |
+| Bombard Tower | Shell dense ground formations right up to the base. Spread out or fly over the blast. |
+| Barracks | Train Shieldbearers and Archers. Break through their line to cut off reinforcements. |
+| Stables | Launch Knight counterattacks. Block the run-up in narrow streets. |
+| Hospital | Heal nearby defenders. Concentrated damage can kill them before healing arrives. |
+| Workshop | Repair nearby structures within a finite budget. Focus fire on one target to outpace repairs. |
+
+| Demons | Role and weakness |
+|---|---|
+| Hell Portal | Feed waves of Imps into battle during an alarm. Siege crews can bring down the source. |
+| Evil Eye | Focus a beam on one enemy. Damage builds while it holds the target and resets when it switches. Swarm it. |
+| Magma Cannon | Leave temporary lava under ground troops. Fliers can cross safely. |
+| Brood Pit | Train Spinecasters and Crushers. Needs other defenses to cover its exit. |
+| Hellhound Den | Release Hellhounds to hunt wounded troops. Protect the wounded behind a solid front. |
+| Harpy Roost | Send Harpies over the front to dive on exposed crews. Cover the rear with archers. |
+| Infernal Forge | Train Demolition Demons. Its destruction can blow up neighboring defenses. |
+| Maw Pen | Release a Gorge Maw after a long training time. Strike before it emerges. |
+
+Test the Infernal Forge against an attacking army with no buildings. Can the same Demolition Demon threaten a siege engine at the breach? Resolve its targets in the shared unit design before enabling production.
+
+Keep the eight [civilian designs per faction](../src/content/building-definitions.ts) and reuse huts, houses, mills, manors, abbeys and their Demon equivalents as civilian landmarks. Remove their combat tricks, garrisons and recruitment. Keep civilian buildings destructible and part of [capture](#war-and-peace). Retire the Arsenal and Wrath Vault bonuses, Human flier and Bell production, and Demon healing and repair sites.
+
+### Stronger fortified settlements
+
+Castles fall too quickly and closing on a [bombard](../src/simulation/bombard.ts) bypasses its shells. Strengthen dedicated defenses as civilian garrisons disappear. Test these starting values separately against the live [garrisons](../src/content/building-definitions.ts) and [artillery](../src/content/bombard.ts) before combining them.
+
+- Give the Castle about 50% more health and shorten volley intervals from 1 to 0.8 seconds. Test 25% more tower health and Watchtower volleys every 0.6 seconds instead of 0.8. Keep overlapping fields of fire escapable.
+- Remove the Bombard Tower's minimum range and inner safe ring. Allow shells against attackers touching the tower. Try a 1.4-second reload instead of 1.8. Keep the impact point fixed and marked for the full 0.6-second flight, even at point-blank range. Preserve the Catapult's separate close-range weakness.
+- Compare a dense frontal rush, a split assault and escorted siege on the same map. Test both factions without a colossus or legendary magic. Keep the opening village approachable. A fortified city should reward killing the right tower first, and a breach should still be possible under fire.
+
+### Chain reactions
+
+- **Fire** spreads between nearby wooden roofs in visible steps. A single Fireball can ignite a district. Stone buildings and wide streets break the chain so the player can predict where it will stop.
+- **Explosions** from a destroyed Infernal Forge or a Human powder store can damage nearby buildings, ignite wood and set off the next explosive site. Mark volatile stores clearly on existing structures. Each can detonate only once. Leave gaps so one hit cannot routinely erase a fortress.
+- **Collapsing towers** can crush troops on either side. Show where the tower will fall before impact.
+
+Use nearby targets and staggered events for [large battles](performance.md#crowd-stress-test). Limit decorative debris and smoke independently of damage. Preserve active fires and pending impacts across reloads without repeating hits or advancing offline.
 
 ## Creatures
 
@@ -198,6 +249,8 @@ Select starting defenders by tier in the faction’s `guards` list. Set each [pr
 To retire a unit, retain its ID in the faction’s retired list, update recruit schedules and prerequisites, and check the [replacement or refund](../src/campaign-codec.ts) for paid unlocks. See [battlefield restore rules](procedural-generation.md#checkpoint-recovery) for recorded defenders.
 
 ## Sessions
+
+These are the live rules before the [settlement redesign](#planned-settlement-defenses).
 
 [Campaign](../src/game-mode.ts) is the only mode available in the UI. It includes the opening lessons, Peasant raid and [western village](procedural-generation.md#campaign-settlements). Skipping lessons leaves the campaign encounters in place.
 

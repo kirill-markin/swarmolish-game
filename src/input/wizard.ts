@@ -20,16 +20,27 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   const circle = `<ellipse rx="${wizardRadius}" ry="${wizardRadius * projection}"/>`
   magic.innerHTML = `<g>${circle}${circle}</g>
     <g id="journey"><polyline id="trail"/><use href="#trail"/></g>
-    <path id="destination" d="M-11 0L0 -11 11 0 0 11Z"/>`
+    <g id="destination">
+      <circle id="arcs" r="14" pathLength="100"/>
+      <use href="#arcs"/><use href="#arcs"/>
+    </g>`
   surface.append(magic)
   const ring = magic.querySelector('g')!
   const journey = magic.querySelector<SVGGElement>('#journey')!
   const trail = magic.querySelector('polyline')!
-  const destination = magic.querySelector('path')!
+  const destination = magic.querySelector<SVGGElement>('#destination')!
   const handle = document.createElement('button')
   handle.id = 'wizard'
   handle.disabled = true
-  handle.innerHTML = '<span></span>'
+  handle.innerHTML = `<span></span>
+    <svg aria-hidden="true" viewBox="-35 -27 70 80">
+      <g id="wizard-spark">
+        <path fill="#ffbf42" stroke="#392031" stroke-width="2" d="M-2-11H2V-6H4V-3H7V-2H10V2H6V3H4V6H2V11H-2V6H-4V3H-6V2H-10V-2H-7V-3H-4V-6H-2Z"/>
+        <path fill="#fff9cd" d="M-1-8H1V-1H7V1H1V8H-1V1H-7V-1H-1Z"/>
+      </g>
+      <use href="#wizard-spark" transform="translate(-16 -5) scale(.3)"/>
+      <use href="#wizard-spark" transform="translate(16 6) scale(.4)"/>
+    </svg>`
   const pin = handle.firstElementChild as HTMLElement
   pin.style.backgroundImage = 'url("' + icon + '")'
   pin.style.backgroundSize = wizardFrame.columns * 100 + '% ' + (wizardFrame.height + wizardFrame.shadowRows) * wizardFrame.rows / wizardFrame.height * 100 + '%'
@@ -62,7 +73,10 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     handle.hidden = left < -width || left > innerWidth + width || top < -height || top > innerHeight + height
     handle.style.transform = 'translate(' + (left - width / 2) + 'px,' + (top - height * (battle ? .95 : .8)) + 'px)'
     ring.setAttribute('transform', `translate(${left} ${top}) scale(${zoom})`)
-    if (zooming) journey.style.setProperty('--pin', String(1 / zoom))
+    if (zooming) {
+      journey.style.setProperty('--pin', String(1 / zoom))
+      handle.style.setProperty('--spark', String(Math.max(0, Math.min(1, (1 - zoom) / .4))))
+    }
     journey.style.display = drag ? 'none' : ''
     if (index < path.length) {
       journey.setAttribute('transform', `translate(${innerWidth / 2 - x * zoom} ${innerHeight / 2 - y * zoom}) scale(${zoom} ${zoom * projection})`)

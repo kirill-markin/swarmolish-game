@@ -14,7 +14,7 @@ type Entry = Region['add'][number]
 export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry, origin: Point) => Horde, summons: Summons, clearedSite?: number) {
   let active: District[] = []
   let regionRevision = 0
-  const extents = new Map<number, Point>()
+  const extents = new WeakMap<Horde, Point>()
   let stroke: ReturnType<typeof createStroke> | undefined
   let tool: Tool | undefined
   let checkpoint: number | undefined
@@ -129,10 +129,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       const condition = battle.condition()
       if (condition) departed.set(id, condition)
       detach(battle)
-      if (!battle.touched || (battle.cleared && !battle.count)) {
-        encounters.delete(id)
-        extents.delete(id)
-      }
+      if (!battle.touched || (battle.cleared && !battle.count)) encounters.delete(id)
     }
     if (standalone) {
       if (standalone.battle.cleared) recordVictory(standalone.id)
@@ -142,7 +139,6 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     if (departed.size) for (const { id } of sites) departed.delete(id)
     for (const entry of add) {
       const { id, level, captured } = entry
-      extents.set(id, { x: level.width / 2, y: level.height / 2 })
       let battle = encounters.get(id)
       if (!battle) {
         battle = create(entry, sites.find(site => site.id === id)!)
@@ -152,6 +148,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
         battle.equip(level, sessionId)
         if (entry.field) battle.expand(entry.field)
       }
+      extents.set(battle, { x: level.width / 2, y: level.height / 2 })
       stroke ??= createStroke(point => {
         const { x, y } = point
         const destination = closest(x, y, Infinity) ?? nearestSite(x, y)
@@ -171,13 +168,13 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       }))
       const own = district.battle.barriers
       if (!own) continue
-      const crop = extents.get(district.id)!
+      const crop = extents.get(district.battle)!
       own.connect(neighbors.flatMap(other => {
         const barriers = other.battle.barriers
         if (!barriers || other === district || (!own.sections.length && !barriers.sections.length)) return []
         // An approach must reach the other crop for its gates or walls to affect this battle.
         const x = other.x - district.x, y = other.y - district.y
-        const adjacent = extents.get(other.id)!
+        const adjacent = extents.get(other.battle)!
         if (Math.abs(x) > crop.x + adjacent.x + pursuitRadius || Math.abs(y) > crop.y + adjacent.y + pursuitRadius) return []
         return [{ barriers, x, y }]
       }))

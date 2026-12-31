@@ -1556,14 +1556,14 @@ test('coalesced departures keep final district damage through a skipped focus an
 })
 
 for (const hp of [500, 1]) {
-  test(`an empty region draws the recreated primary after ${hp === 1 ? 'capture and cleanup' : 'damage'}`, { timeout: 5000 }, async t => {
+  test(`an empty region draws the recreated primary after ${hp === 1 ? 'capture and Recall All' : 'damage'}`, { timeout: 5000 }, async t => {
     const { send, next, recycle, visit, blockPublication, fight } = await handoffWorker(t, [hp, 1000])
     visit([1])
     const blocked = await blockPublication()
     visit([])
     visit([1])
     fight()
-    if (hp === 1) send({ type: 'zoom-out' })
+    if (hp === 1) send({ type: 'recallAll' })
     visit([])
     recycle(blocked)
     const empty = await next()
@@ -1598,7 +1598,6 @@ for (const hp of [500, 1]) {
       send({ type: 'load', sessionId: 7, site: 1, level, paused: false })
       const blocked = await blockPublication()
       fight()
-      if (hp === 1) send({ type: 'zoom-out' })
       visit([id])
       recycle(blocked)
       // Queue a stale view before the main thread has received the capture.
@@ -1617,6 +1616,7 @@ for (const hp of [500, 1]) {
       assert.equal(back.departed, undefined)
       assert.ok(back.hp[0] < hp)
       assert.equal(isVictory(back), hp === 1)
+      assert.equal(back.count, 1)
       if (id === 2 && hp > 1) assert.deepEqual(back.hp, first.departed.get(1).hp)
     })
   }
@@ -1631,7 +1631,7 @@ test('published and superseded standalone victories do not grant regional reward
   recycle(outstanding[0])
   const victory = await next()
   assert.ok(isVictory(victory))
-  send({ type: 'zoom-out' })
+  send({ type: 'pause' })
   visit([2])
   recycle(victory)
   const region = await next()
@@ -1641,6 +1641,7 @@ test('published and superseded standalone victories do not grant regional reward
   const back = await next()
   assert.equal(back.captures, undefined)
   assert.ok(isVictory(back))
+  assert.equal(back.count, 1)
   send({ ...load, sessionId: 8 })
   fight()
   send({ ...load, sessionId: 9 })
@@ -1838,7 +1839,7 @@ test('the worker pauses a live stroke, resumes the same army, delivers victory a
   assert.deepEqual(await next(), { ...startingFrame, sessionId: 8 })
 })
 
-test('roaming retains a damaged settlement, pauses movement and erases only distant summons', { timeout: 5000 }, async t => {
+test('roaming preserves idle troops, attackers and building damage across a trip to the overview', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons
   const roster = [catalog.opening.starter]
@@ -1878,12 +1879,12 @@ test('roaming retains a damaged settlement, pauses movement and erases only dist
   assert.ok(damaged.data[2 * stride] > -limit)
   worker.postMessage({ type: 'pause' })
   worker.postMessage({ type: 'tick' })
-  const zoomed = await frame({ type: 'zoom-out' })
+  const zoomed = await frame({ type: 'pause', request: 17 })
   assert.equal(zoomed.tick, damaged.tick)
-  assert.equal(zoomed.count, damaged.count - 1)
+  assert.equal(zoomed.count, damaged.count)
+  assert.deepEqual(zoomed.data, damaged.data)
   assert.deepEqual(zoomed.erasures, [])
-  assert.deepEqual(zoomed.zoomOut.flatMap(group => group.troops.map(t => t.x)), [damaged.data[stride]])
-  assert.equal((await frame({ type: 'pause', request: 17 })).zoomOut, undefined)
+  assert.equal(zoomed.changes, undefined)
   assert.equal(zoomed.casualties, damaged.casualties)
   const other = await frame({ ...load, site: 34, sessionId: 2 })
   assert.deepEqual(other.hp, opening.hp)
@@ -2217,6 +2218,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   const region = { type: 'region', sessionId: 3, sites: [west, east], add: [entry(west, 40), entry(east, 5000)] }
   send({ type: 'prepare-defenses' })
   assert.equal((await next()).type, 'defenses-ready')
+  send({ type: 'wizard', point: west, vulnerable: false })
   await frame(region)
   send({ type: 'select', tool: unit.greatsword })
   const first = await frame({ type: 'down', x: west.x + 95, y: west.y })
@@ -2243,8 +2245,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(back.neighbors[0].frame.tick, line.tick + 1)
   send({ type: 'pause' })
   send({ type: 'tick' })
-  const paused = await frame({ type: 'zoom-out' })
-  assert.deepEqual(paused.zoomOut, [])
+  const paused = await frame({ type: 'pause', request: 1 })
   assert.equal(paused.wartime, true)
   assert.equal(paused.warChangedAt, other.warChangedAt)
   assert.equal(paused.summonTick, back.summonTick)
@@ -2289,9 +2290,15 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.deepEqual(both.impacts.collapse, [0, 0])
   assert.deepEqual(both.neighbors[0].frame.impacts.collapse, [0, 0])
   assert.equal((await tick()).captures, undefined)
-  const overview = await frame({ type: 'zoom-out' })
-  assert.deepEqual(overview.zoomOut.map(({ origin }) => origin), [a, b].map(({ x, y }) => ({ x, y })))
-  assert.equal(overview.count + overview.neighbors[0].frame.count, 0)
+  const alive = stats.alive
+  send({ type: 'pause' })
+  await frame({ ...region, sites: [], add: [] })
+  await frame({ ...region, sites: [a, b], add: [entry(a, 1), entry(b, 1)] })
+  send({ type: 'resume' })
+  const resumed = await tick()
+  assert.equal(resumed.count, 1)
+  assert.equal(resumed.neighbors[0].frame.count, 1)
+  assert.equal(stats.alive, alive)
 })
 
 test('idle survivors and open-country troops join a newly loaded battle only within pursuit range', { timeout: 5000 }, async t => {

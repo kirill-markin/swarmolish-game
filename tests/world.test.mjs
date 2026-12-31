@@ -433,7 +433,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   assert.deepEqual(errors, [])
 })
 
-test('open-country erasure cancels only nearby pending summons, including across a zoom out and back', async () => {
+test('open-country troops survive zoom while pending summons, recalls and battle transfers stay distinct', async () => {
   const ground = Promise.withResolvers()
   const strays = createStrays(assert.fail, () => false, assert.fail, () => {}, world.relief.grid)
   strays.equip('demons')
@@ -441,6 +441,7 @@ test('open-country erasure cancels only nearby pending summons, including across
   const tap = (x, tool) => {
     for (const type of ['down', 'up']) strays.sample({ type, x, y: 0 }, tool)
   }
+  const army = () => strays.troops.map(t => [t.x, t.slot])
   tap(-100, unit.worker)
   strays.move(false)
   strays.move(true)
@@ -450,17 +451,24 @@ test('open-country erasure cancels only nearby pending summons, including across
   tap(0, unit.infantry)
   ground.resolve(true)
   await setImmediate()
-  assert.deepEqual(strays.troops.map(t => [t.x, t.slot]), [[100, unit.worker], [0, unit.infantry]])
+  assert.deepEqual(army(), [[100, unit.worker], [0, unit.infantry]])
   tap(100, 'eraser')
   assert.ok(strays.troops[0].erased !== undefined)
   assert.equal(strays.troops[1].erased, undefined)
   tap(200, unit.worker)
+  tap(300, unit.worker)
   await setImmediate()
   const joining = strays.troops.find(t => t.x === 200)
   strays.move(false)
   strays.joined([joining.id])
-  assert.deepEqual(strays.takeDepartures().map(t => t.x), [0])
-  assert.deepEqual(strays.troops, [])
+  strays.advance(performance.now() + 1000, false)
+  assert.deepEqual(army(), [[0, unit.infantry], [300, unit.worker]])
+  strays.move(true)
+  assert.deepEqual(army(), [[0, unit.infantry], [300, unit.worker]])
+  strays.move(false)
+  strays.setWizard({ x: wizardRadius + 1, y: 0 })
+  strays.move(true)
+  assert.deepEqual(army(), [[300, unit.worker]])
 })
 
 test('long approaches respect body width and cannot cut a corner between a tree and high ground', () => {

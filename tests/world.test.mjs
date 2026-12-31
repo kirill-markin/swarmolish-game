@@ -45,9 +45,9 @@ import { wizardLessonRoute, wizardRoute } from '../src/generation/wizard-route.t
 import { compactWizardStart, wizardStart, openingWizard, wizardRadius, wizardTargetRadius, inWizardRange } from '../src/wizard.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { approachGround, atlasDistricts, atlasNetworks, cacheDistricts, districtDifficulty, openCountryGround, worldDistrict } from '../src/generation/world-settlements.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, capitalView, constrainView, defeatView, districtView, homeView, inBattleReach, openingLimits, fitAtlas, pinchSpan, wizardLessonView, zoomAt, zoomOutProgress } from '../src/input/atlas.ts'
 import { createWizardJourney } from '../src/input/wizard-journey.ts'
-import { trackpadScroll } from '../src/input/wheel.ts'
+import { bindTrackpadScroll } from '../src/input/wheel.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
 import { defeatScene } from '../src/rendering/defeat.ts'
@@ -2353,14 +2353,35 @@ test('the permanent overview covers the projected world and aligns ocean shading
   }
 })
 
-test('Mac two-finger scrolling pans even at a wheel notch boundary, while pinch and wheel steps zoom', () => {
-  const scroll = { deltaMode: 0, ctrlKey: false, deltaX: 0, deltaY: 40, wheelDeltaY: -120 }
-  assert.ok(trackpadScroll(scroll))
-  assert.ok(trackpadScroll({ ...scroll, deltaX: -16, deltaY: 0, wheelDeltaY: 0 }))
-  assert.ok(trackpadScroll({ ...scroll, deltaY: -12, wheelDeltaY: 36 }))
-  assert.ok(!trackpadScroll({ ...scroll, ctrlKey: true }))
-  assert.ok(!trackpadScroll({ ...scroll, deltaY: 4 }))
-  assert.ok(!trackpadScroll({ ...scroll, deltaMode: 1 }))
+test('continuous scrolling stays a pan through wheel-sized deltas and interleaved pinches', () => {
+  const pan = bindTrackpadScroll()
+  const pixel = { deltaMode: 0, ctrlKey: false, deltaX: 0, deltaY: 120, timeStamp: 0 }
+  assert.ok(!pan(pixel))
+  assert.ok(!pan({ ...pixel, deltaY: -100 }))
+  assert.ok(!pan({ ...pixel, deltaY: 4, wheelDeltaY: -120 }))
+  assert.ok(pan({ ...pixel, deltaY: 40, wheelDeltaY: -120 }))
+  assert.ok(!pan({ ...pixel, timeStamp: 8, ctrlKey: true }))
+  assert.ok(pan({ ...pixel, timeStamp: 16, wheelDeltaY: -120 }))
+  assert.ok(!pan({ ...pixel, timeStamp: 24, deltaMode: 1 }))
+  assert.ok(!pan({ ...pixel, timeStamp: 200, wheelDeltaY: -120 }))
+  assert.ok(pan({ ...pixel, timeStamp: 300, deltaX: -16, deltaY: 0 }))
+  assert.ok(pan({ ...pixel, timeStamp: 500, deltaY: -12.5 }))
+})
+
+test('sliding fingers hold the scale steady and slow pinches cross the tolerance without jumping', () => {
+  let span = 100
+  for (const distance of [101, 98, 103, 99]) {
+    span = pinchSpan(span, distance)
+    assert.equal(span, 100)
+  }
+  for (let distance = 100; distance <= 150; distance++) {
+    const next = pinchSpan(span, distance)
+    assert.ok(next >= span && next <= span + 1)
+    span = next
+  }
+  assert.ok(span > 140)
+  assert.equal(pinchSpan(span, 148), span)
+  assert.ok(pinchSpan(span, 125) < span)
 })
 
 test('wheel zoom and a moving pinch keep the same settlement under the gesture', () => {

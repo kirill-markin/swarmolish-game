@@ -51,6 +51,12 @@
 - **Close view.** At the [drawing threshold](procedural-generation.md#zoom-across-scales), buildings replace icons, battles resume and the brushes become available. As the camera moves closer, [terrain and sprites](#close-zoom) gain detail on a shared grid.
 - **At every threshold**, keep enough terrain ahead of an expanding inspection view to maintain full coverage. [Check both directions](performance.md#world-map-zoom) for jumps in pixel size, gaps and misaligned layers.
 
+## Large units and effects
+
+For [colossi](game-design.md#planned-colossi), bake the poses and shadows at both detail levels and load their pages on demand. Cull by the full visible extent, including wings and attached effects. At icon scale use only a map marker and keep battles paused.
+
+Keep the strike line, folded wings, breath direction and recovery readable with decorative effects off. Use small, local effects for shafts of light, ash and glowing footprints. Bound their count and lifetime independently of the number of troops hit. Drop decoration first on slower devices. Avoid full-screen lighting passes and per-victim particles.
+
 ## Close zoom
 
 - Follow the [visible terrain level](../src/rendering/atlas.ts) for the battle grid, including during zoom-out. At inspection zoom, allow a 2× battle grid while terrain loads so troops can show detail immediately. Wait for full tile coverage to switch terrain and depth. Keep the existing buffer limits on large screens. At icon scale skip battle rendering entirely.

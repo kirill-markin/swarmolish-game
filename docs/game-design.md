@@ -32,6 +32,24 @@ Humans and Demons are [playable](../src/content/races.ts). Add the remaining fac
 
 The [upgrade map](#endless-progression-between-sessions) has room for the next two factions. Revisit its layout before adding the Undead.
 
+## Planned colossi
+
+Allow the wizard [one of each kind worldwide](brush.md#summon-limits), including both in a mixed army. Aim for a colossus that can level a small village alone yet fall to well-placed basic troops. Its strongest attack should reveal its weakness. Keep [that moment legible](rendering.md#large-units-and-effects) at both detail levels under the [crowd stress test](performance.md#crowd-stress-test).
+
+### Humans — Celestial Judge
+
+A hovering seraph with six white wings, a face hidden by gold armor, rotating halos and a towering sword of light. Draw an escort around the Judge to hold ground.
+
+- **Divine Presence** shields nearby allies while the wings are open. **Heaven's Judgment** marks a long line, then the Judge descends and cleaves troops and structures along it. **Sacred Ground** briefly heals allies in the wake of the blade.
+- The long windup gives enemies time to scatter. On landing the wings fold and the shield drops through recovery. Archers outside the strike line can concentrate fire on the grounded Judge. Send infantry to tie them up before the descent.
+
+### Demons — Lord of the Inferno
+
+A ground giant with a crown of horns, black volcanic plates split by glowing fissures, heavy claws and a dragging tail. Draw waves into a crowded breach to keep the giant fighting.
+
+- **Hellfire** breathes sustained flame in a fixed cone and ignites flammable buildings. **Earthquake** knocks back nearby ground troops and cracks walls. **Blood Harvest** restores health from nearby enemy deaths, with a cap on healing over time.
+- The giant turns slowly and commits to one direction throughout its breath. Bait the flames with a small group, spread out and fire from the flanks or air. Isolating it from casualties cuts off healing.
+
 ## Buffs and debuffs
 
 - Give each faction a way to earn an advantage through play. Pick effects for individual troops and introduce them gradually. Keep the first swarm easy to understand.

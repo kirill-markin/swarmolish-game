@@ -63,3 +63,4 @@ Start with an unlimited infantry brush, a durable castle and narrow gates.
 
 - Provide repeatable loads of 1,000, 10,000, 50,000 and 100,000 units. Report active and visible counts separately, FPS, simulation time, render time and brush latency. Record the device, browser, resolution and zoom with results.
 - Test a fast sweep, a stationary stream and a gate packed back to the cursor. Break the wall mid-battle. Verify that troops spread into the breach, the brush resumes as space clears and camera movement stays smooth.
+- When testing [colossi](game-design.md#planned-colossi), replay the same siege with neither, each alone and both attacking together. Pan and zoom through overlapping attacks at both detail levels on a laptop and a lower-end phone. Compare frame times, simulation ticks, brush latency and peak texture memory. With decoration off, verify that attack boundaries and vulnerable poses remain clear and combat results stay identical.

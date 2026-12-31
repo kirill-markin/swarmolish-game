@@ -222,9 +222,11 @@ test('onboarding unlocks controls in order and capture limits attacks until the 
   assert.deepEqual(onboardingControls(zoom, 1, 0, recruits, false), { step: 'zoom', ...unlocked, moveWizard: false })
   const overview = { ...held, ...saveOnboardings({ ...zoom, zoom: false }) }
   const home = restoreOnboardings(reopen(overview, campaignCodec).campaign)
-  assert.deepEqual(onboardingControls(home, 1, 0, recruits, false), { step: 'home', ...unlocked })
-  assert.deepEqual(onboardingControls({ ...home, home: false }, 1, 0, recruits, false), { step: undefined, ...unlocked })
-  assert.deepEqual(onboardingControls({ ...pan, zoom: false }, 1, 0, recruits, false), { step: 'pan', ...unlocked })
+  assert.deepEqual(onboardingControls(home, 1, 0, recruits, false), { step: 'home', ...unlocked, moveWizard: false })
+  assert.deepEqual(onboardingControls({ ...pan, zoom: false }, 1, 0, recruits, false), { step: 'pan', ...unlocked, moveWizard: false })
+  const wizard = restoreOnboardings(reopen({ ...held, ...saveOnboardings({ ...home, home: false }) }, campaignCodec).campaign)
+  assert.deepEqual(onboardingControls(wizard, 1, 0, recruits, false), { step: 'wizard', ...unlocked })
+  assert.deepEqual(onboardingControls({ ...wizard, wizard: false }, 1, 0, recruits, false), { step: undefined, ...unlocked })
   assert.deepEqual(onboardingControls(upgrade, 0, 0, [], false),
     { step: 'upgrade', ...unlocked, switch: false, moveWizard: false })
   assert.equal(onboardingControls(upgrade, 1, 0, [], false).confined, false)
@@ -242,9 +244,12 @@ test('the upgrade restriction applies only near enemy settlements', () => {
 
 test('old campaigns skip only recorded lessons and manual choices survive reopening', () => {
   const prior = restoreOnboardings(reopen(midgame, campaignCodec).campaign)
-  assert.deepEqual(prior, { draw: false, erase: true, capture: false, zoom: true, pan: true, upgrade: false, switch: true, home: true })
+  assert.deepEqual(prior, { draw: false, erase: true, capture: false, zoom: true, pan: true, upgrade: false, switch: true, home: true, wizard: true })
   const finishedZoom = reopen({ ...midgame, onboardings: { zoom: false } }, campaignCodec).campaign
   assert.equal(restoreOnboardings(finishedZoom).home, false)
+  assert.equal(restoreOnboardings(finishedZoom).wizard, false)
+  const finishedHome = reopen({ ...midgame, onboardings: { zoom: false, home: false } }, campaignCodec).campaign
+  assert.equal(restoreOnboardings(finishedHome).wizard, false)
   const manual = { ...prior, erase: false, pan: false, draw: true, upgrade: true, home: false }
   const saved = { ...midgame, ...saveOnboardings(manual) }
   assert.deepEqual(restoreOnboardings(reopen(saved, campaignCodec).campaign), manual)

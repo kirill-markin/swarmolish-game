@@ -157,13 +157,19 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     worker.postMessage({ probe, point, radius })
     return response.promise
   }
-  async function wizardRoute(from: Point, to: Point) {
+  async function requestWalk(from: Point, to: Point | 'lesson') {
     if (failure) throw failure
     const walk = ++sequence
     const response = deferred<Point[]>()
     walks.set(walk, response)
     worker.postMessage({ walk, from, to })
     return response.promise
+  }
+  const wizardRoute = (from: Point, to: Point) => requestWalk(from, to)
+  async function wizardTarget(from: Point) {
+    const point = (await requestWalk(from, 'lesson')).at(-1)
+    if (!point) throw new RangeError(`No reachable wizard lesson target for campaign ${seed} from ${from.x}, ${from.y}.`)
+    return point
   }
   async function border(owned: number[]) {
     if (failure) throw failure
@@ -209,7 +215,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     painter.postMessage(port2, [port2])
   }
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, capital: plan.capital, rate, district, approach, openGround, wizardRoute, border, connectPainter, ...campaign }
+  return { seed, plan, bounds, capital: plan.capital, rate, district, approach, openGround, wizardRoute, wizardTarget, border, connectPainter, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

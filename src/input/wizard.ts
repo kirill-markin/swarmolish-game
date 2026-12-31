@@ -1,5 +1,6 @@
 import { projection, type Point } from '../world.ts'
 import { heading, type WizardPose } from './wand.ts'
+import { wizardTargetRadius } from '../wizard.ts'
 import type { AtlasView } from './atlas.ts'
 import icon from '../generated/wizard.webp.ts'
 import { wizardFrame } from '../rendering/wizard-frame.ts'
@@ -16,12 +17,19 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   const magic = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   magic.id = 'magic'
   magic.setAttribute('aria-hidden', 'true')
-  magic.innerHTML = `<g id="journey"><polyline id="trail"/><use href="#trail"/></g>
+  magic.innerHTML = `<g id="wizard-target" display="none">
+      <ellipse/><ellipse/>
+      <path d="M-12 -20H-5V-36H5V-20H12L0 -6Z"/>
+    </g>
+    <g id="journey"><polyline id="trail"/><use href="#trail"/></g>
     <g id="destination">
       <circle id="arcs" r="14" pathLength="100"/>
       <use href="#arcs"/><use href="#arcs"/>
     </g>`
   surface.append(magic)
+  const marker = magic.querySelector<SVGGElement>('#wizard-target')!
+  const arrow = marker.querySelector('path')!
+  const outlines = marker.querySelectorAll('ellipse')
   const journey = magic.querySelector<SVGGElement>('#journey')!
   const trail = magic.querySelector('polyline')!
   const destination = magic.querySelector<SVGGElement>('#destination')!
@@ -41,6 +49,10 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   pin.style.backgroundImage = 'url("' + icon + '")'
   pin.style.backgroundSize = wizardFrame.columns * 100 + '% ' + (wizardFrame.height + wizardFrame.shadowRows) * wizardFrame.rows / wizardFrame.height * 100 + '%'
   pin.style.backgroundPositionX = 100 * wizardFrame.initialFacing / (wizardFrame.columns - 1) + '%'
+  const demo = pin.cloneNode() as HTMLElement
+  demo.id = 'wizard-demo'
+  demo.style.backgroundPositionX = 100 * heading(-1, 0) / (wizardFrame.columns - 1) + '%'
+  document.querySelector('#demo')!.append(demo)
   surface.append(handle)
 
   let point = initial
@@ -51,6 +63,10 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   let path: Point[] = []
   let drag: { id: number, startX: number, startY: number, x: number, y: number } | undefined
   let goal: Point | undefined
+  let target: Point | undefined
+  function inside(area: Point, p: Point) {
+    return Math.hypot(p.x - area.x, p.y - area.y) <= wizardTargetRadius
+  }
   let last = 0, walking = 0, facing: number = wizardFrame.initialFacing
   const pose: WizardPose = { ...point, frame: 0, facing, castPhase: 0 }
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -68,6 +84,17 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     handle.style.height = height + 'px'
     handle.hidden = left < -width || left > innerWidth + width || top < -height || top > innerHeight + height
     handle.style.transform = 'translate(' + (left - width / 2) + 'px,' + (top - height * (battle ? .95 : .8)) + 'px)'
+    if (target) {
+      const tx = innerWidth / 2 + (target.x - x) * zoom
+      const ty = innerHeight / 2 + (target.y * projection - y) * zoom
+      const radius = wizardTargetRadius * zoom
+      marker.setAttribute('transform', `translate(${tx} ${ty})`)
+      for (const outline of outlines) {
+        outline.setAttribute('rx', String(radius))
+        outline.setAttribute('ry', String(radius * projection))
+      }
+      arrow.setAttribute('transform', `translate(0 ${-radius * projection})`)
+    }
     if (zooming) {
       journey.style.setProperty('--pin', String(1 / zoom))
       handle.style.setProperty('--spark', String(Math.max(0, Math.min(1, (1 - zoom) / .4))))
@@ -114,9 +141,11 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
     trail.points.clear()
     const to = { x: view.x + (e.clientX - innerWidth / 2) / view.zoom,
       y: (view.y + (e.clientY - innerHeight / 2) / view.zoom) / projection }
-    goal = to
+    // The center is reachable even when the edge of the ring clips a tree.
+    const drop = target && inside(target, to) ? target : to
+    goal = drop
     cancel()
-    void route(point, to).then(waypoints => {
+    void route(point, drop).then(waypoints => {
       if (id !== order) return
       path = waypoints
       goal = path.at(-1)
@@ -172,6 +201,13 @@ export function bindWizard(surface: HTMLElement, { initial, route, moved, notice
   }
   return {
     position, tick,
+    get point() { return point },
+    atTarget: () => !!target && inside(target, point),
+    guide(area: Point | undefined) {
+      target = area
+      marker.style.display = area ? 'inline' : 'none'
+      if (view) position(view, detailed)
+    },
     setMovable(allowed: boolean) {
       handle.disabled = !allowed
       handle.title = handle.ariaLabel = allowed ? 'Drag to move your wizard' : 'Wizard'

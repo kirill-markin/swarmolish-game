@@ -13,6 +13,7 @@ export function openingWizard(width: number, height: number, version: number): P
 
 export const wizardMaxHp = 16
 export const wizardRadius = 768
+export const wizardTargetRadius = 72
 
 export function inWizardRange(wizard: Point, point: Point): boolean {
   return (point.x - wizard.x) ** 2 + (point.y - wizard.y) ** 2 <= wizardRadius ** 2

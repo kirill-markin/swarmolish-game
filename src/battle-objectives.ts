@@ -28,6 +28,7 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
     case 'capture': return { action: 'Capture a settlement', detail: 'Destroy every building and defeat every guard' }
     case 'zoom': return { action: 'Zoom all the way out', detail: touch ? 'Pinch inward or tap −' : isMac ? 'Pinch inward or press −' : 'Scroll down or press −' }
     case 'home': return { action: 'Return home', detail: touch ? 'Tap Home at the bottom right' : 'Click Home at the bottom right' }
+    case 'wizard': return { action: 'Move your wizard', detail: 'Drag your wizard to the highlighted area' }
     case 'pan': return touch
       ? { action: 'Move the map', detail: 'Drag with two fingers' }
       : { action: 'Move with WASD', detail: isMac ? 'Or slide two fingers on the trackpad' : 'Or use the arrow keys' }

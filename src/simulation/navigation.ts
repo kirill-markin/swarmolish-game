@@ -1,5 +1,5 @@
 import { ground } from '../content/ground.ts'
-import { bothElevations, cellAt, center, distanceToSegmentSquared, elevations, elevationsByGround, pathWidth, roadDistances, routes, tile, trailDistances, trailWidth, moatObstruction, obstruction } from '../terrain.ts'
+import { bothElevations, cellAt, center, distanceToSegmentSquared, elevations, elevationsByGround, pathWidth, routes, tile, trailWidth, moatObstruction, obstruction } from '../terrain.ts'
 import { radius } from '../world-core.ts'
 import type { Level, Point } from '../world.ts'
 
@@ -325,14 +325,41 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
   return { reachableApproach, routeGrid, nearbyCells, followRoute, clear, invalidate }
 }
 
+function roadMask({ width, height, terrain }: Level) {
+  if (!terrain || (!terrain.trail.length && !terrain.paths?.length)) return
+  const bits = new Uint32Array(Math.ceil(width * height / 32))
+  function mark(points: readonly Point[], reach: number) {
+    // Match roadDistances: round(d) <= reach iff integer d² <= reach² + reach.
+    const limit = reach * (reach + 1)
+    for (const point of points) {
+      const cx = Math.round(point.x + width / 2), cy = Math.round(point.y + height / 2)
+      for (let y = Math.max(0, cy - reach); y <= cy + reach && y < height; y++) {
+        const half = Math.floor(Math.sqrt(limit - (y - cy) ** 2))
+        const end = Math.min(width - 1, cx + half)
+        for (let x = Math.max(0, cx - half); x <= end; x++) {
+          const i = y * width + x
+          bits[i >>> 5] |= 1 << (i & 31)
+        }
+      }
+    }
+  }
+  mark(terrain.trail, trailWidth)
+  if (terrain.paths) mark(terrain.paths, pathWidth)
+  return (x: number, y: number) => {
+    const col = Math.floor(x + width / 2), row = Math.floor(y + height / 2)
+    if (col < 0 || col >= width || row < 0 || row >= height) return false
+    const i = row * width + col
+    return !!(bits[i >>> 5] & (1 << (i & 31)))
+  }
+}
+
 const blockSize = 8
 
 export function navigation(
   level: Level, ground: (x: number, y: number, size: number) => boolean, visible: (goal: Point, x: number, y: number) => boolean,
 ) {
   const { width, height, terrain } = level
-  const road = terrain && trailDistances(level)
-  const paths = terrain?.paths?.length ? roadDistances(terrain.paths, width, height, pathWidth) : undefined
+  const onRoad = roadMask(level)
   const points = terrain?.cells.map((_, i) => center(level, i))
   const cols = width / tile
   const rows = height / tile
@@ -353,7 +380,7 @@ export function navigation(
   const landingBands = new Map<string, LandingBand>()
 
   function pace(x: number, y: number): number {
-    return (road && road(x, y) <= trailWidth) || (paths && paths(x, y) <= pathWidth) ? 1.4 : 1
+    return onRoad?.(x, y) ? 1.4 : 1
   }
 
   // A shared elevation across the bounding rectangle proves the whole sweep is clear.

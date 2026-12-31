@@ -455,6 +455,8 @@ body:has(#game:active) #cursor.tracking::before {
   color: #ffda75;
   font-size: max(12px, var(--slot) * .32);
   letter-spacing: 0;
+  white-space: pre;
+  text-align: right;
 }
 #brush-slots:where(:not(.recalling)) [aria-pressed="true"],
 #brush-slots.recalling [data-tool="recallAll"] {

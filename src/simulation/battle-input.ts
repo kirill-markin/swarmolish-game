@@ -45,7 +45,8 @@ export function resolveBattleInput(level: Level, catalog: UnitCatalog, slots: re
     if (!spec) throw new RangeError(`The battle roster has an unknown ${race} unit slot ${slot}`)
     if (spec.line === 'infantry') infantryLine.add(id)
     const stats = level.playerRace || id === troop.infantry || id === troop.archer ? trainUnit(spec, ranks) : spec
-    player[id] = { ...stats, id, race, faction: faction.player }
+    const summonLimit = spec.summonLimits?.[(level.unitRanks?.[id] ?? 1) - 1]
+    player[id] = { ...stats, id, race, faction: faction.player, summonLimit }
   }
   if (level.roster?.some(id => !player[id])) throw new RangeError(`The battle roster has an unresolved ${playerRace} unit slot`)
   const race = level.race ?? 'humans'

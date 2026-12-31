@@ -254,6 +254,9 @@
 .unit .node > i { left: 0; top: 0; }
 .node > i svg { width: 78%; }
 .ranks { display: flex; padding: 2px; gap: 2px; position: absolute; top: 94%; background: #1a1424; }
+.unit .ranks { top: auto; bottom: 8%; gap: 4px; padding: 4px; }
+.unit .ranks > * { width: 14px; height: 8px; }
+.unit-limit { position: absolute; top: 0; left: 0; padding: 1px 5px; background: #1a1424; font: 24px 'Jersey 10', monospace; }
 .ranks > * { width: 8px; height: 6px; background: #866776; }
 .ranks b { background: #79ffca; }
 .ranks .pending { background: #ffcd55; }

@@ -1,5 +1,4 @@
 import type { battleAutosave } from './battle-autosave.ts'
-import { bindFall, defeatScene } from './rendering/defeat.ts'
 import { createWand, type WizardPose } from './input/wand.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
 import { openingWizard, inWizardRange, wizardMaxHp } from './wizard.ts'
@@ -297,9 +296,9 @@ const eraseProgress = campaignStore ? async () => {
   location.reload()
 } : undefined
 
-let fallArt: ImageBitmap | undefined
+const fallScene = lazy('wizard defeat', () => import('./rendering/defeat.ts'))
 function prepareFall() {
-  void loadSheet('wizard-fall').then(sheet => { fallArt = sheet }, warnInAdvance)
+  void fallScene().then(scene => scene.prepareFall(loadSheet)).catch(warnInAdvance)
 }
 
 function beginFall() {
@@ -308,31 +307,16 @@ function beginFall() {
   field?.suspend()
   const frozenAt = performance.now()
   if (current) current.wizardHp = 0
-  const { initialFacing, columns } = wizardFrame
-  const heading = wizardPose.facing
-  const turn = (heading - initialFacing + 1.5 * columns) % columns - columns / 2
-  if (!fallArt) prepareFall()
-  const paintFall = bindFall(fall)
   fall.showModal()
-  let elapsed = 0, last = 0
-  function renderFall(time: number) {
-    const active = !pageAway && !document.hidden && document.hasFocus()
-    if (active && last) elapsed += Math.min(80, time - last)
-    last = active ? time : 0
-    const stage = defeatScene(elapsed, reducedMotion.matches)
-    if (stage.done) {
-      fall.close()
-      return showDefeat()
-    }
-    const zoom = map?.focusWizard(wizard, stage.focus).zoom ?? Math.min(4, innerWidth / 160, innerHeight / 150)
-    const falling = paintFall(stage, zoom, fallArt)
-    if (stage.shade < 1) {
-      const facing = (initialFacing + Math.round(turn * (1 - stage.focus)) + columns) % columns
-      drawBattle(frozenAt, falling ? undefined : { ...wizard, facing, frame: 0 })
-    }
-    requestAnimationFrame(renderFall)
-  }
-  requestAnimationFrame(renderFall)
+  void fallScene().then(scene => {
+    scene.playFall(fall, wizardPose.facing, () => !pageAway, focus => map?.focusWizard(wizard, focus).zoom,
+      facing => drawBattle(frozenAt, facing === undefined ? undefined : { ...wizard, facing, frame: 0 }), showDefeat)
+    return scene.prepareFall(loadSheet)
+  }, error => {
+    fall.close()
+    showDefeat()
+    report(error)
+  }).catch(warnInAdvance)
 }
 
 function showDefeat() {
@@ -1024,14 +1008,15 @@ async function requestBattle(source: (signal: AbortSignal) => Level | Promise<Le
     const worker = startSimulation()
     const plan = plans[faction]
     const loan = next === activeBattle?.arena ? activeBattle.siegeLoan : undefined
-    const equipped = loan ? [...rewards, loan] : rewards
+    const equipped = loan && !rewards.some(r => r.kind === 'unit' && r.troop === loan.troop) ? [...rewards, loan] : rewards
     const currentArmy = armyFor(plan, equipped)
     const input = resolveBattleInput({ ...next, ...currentArmy }, plan.catalog, currentArmy.roster)
     const art = battleArt(next, faction, equipped, async () => {
       await new Promise(requestAnimationFrame)
       signal.throwIfAborted()
     })
-    const prepared = needsDefenses(input) || live && !sessionId ? Promise.all([art, worker.prepareDefenses()]).then(([art]) => art) : art
+    const prepared = needsDefenses(input) || live && !sessionId
+      ? Promise.all([art, worker.prepareDefenses(), live?.country.length && mapScreen()]).then(([art]) => art) : art
     const ready = await Promise.race([cancelled, prepared])
     if (!ready || signal.aborted) return false
     commit(next, { art: ready, army: currentArmy, input })

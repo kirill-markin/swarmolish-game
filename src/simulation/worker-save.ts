@@ -1,3 +1,5 @@
+import type { UnitSlot } from '../content/units.ts'
+import { stride } from '../world-core.ts'
 import { addCount } from '../kingdom-stats.ts'
 import type { BuildingCondition, Point } from '../world.ts'
 import type { createBattleHorde, SavedHorde, Summons } from './battle-horde.ts'
@@ -5,7 +7,7 @@ import type { BattleGround } from '../generation/world-settlements.ts'
 import type { GameCommand, WorkerReply } from './worker-protocol.ts'
 
 // Saves carry changed districts only. Restore receives the complete set from storage.
-export type SimulationSave = Omit<Summons, 'changes' | 'reserved'> & {
+export type SimulationSave = Omit<Summons, 'changes' | 'reserved' | 'deployed'> & {
   army: number
   sites: number[]
   encounters: Map<number, SavedHorde>
@@ -27,13 +29,24 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   const unchanged = new Set<number>()
   let revisions = new WeakMap<Horde, string>()
 
+  function countSleeping(state: SavedHorde, delta: number) {
+    for (let k = 0; k < state.health.length; k++) {
+      if (!state.health[k]) continue
+      const slot = state.units[k * stride + 5] as UnitSlot
+      summons.deployed[slot] = (summons.deployed[slot] ?? 0) + delta
+    }
+  }
+
   function restore(state: SimulationSave, captured: number[]) {
     const { tick, ready, castAt, wizard, wizardLife, army } = state
     if (live.size || dormant.size) throw new Error('Cannot restore over a running battle.')
     Object.assign(summons, { tick, ready, castAt, wizard, wizardLife })
     dormant = state.encounters
     previews = state.conditions
-    for (const id of dormant.keys()) unchanged.add(id)
+    for (const [id, saved] of dormant) {
+      countSleeping(saved, 1)
+      unchanged.add(id)
+    }
     // A campaign capture can commit after the last periodic snapshot.
     for (const id of captured) settle(id)
     if (army) addCount(summons.changes, 'army', army)
@@ -48,6 +61,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   function resume(id: number, battle: Horde) {
     const state = dormant.get(id)
     if (!state) return
+    countSleeping(state, -1)
     battle.restore(state)
     if (state.cleared) battle.settle()
     if (unchanged.has(id) && !state.dismissed && state.race === battle.military.bounds.playerRace) {
@@ -59,6 +73,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   function restart(id: number) {
     const state = dormant.get(id)
     if (!state) return
+    countSleeping(state, -1)
     const count = defenses.savedCount(state)
     if (count) addCount(summons.changes, 'army', -count)
     forget(id)
@@ -76,7 +91,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   function dismiss(wizard?: Point) {
     let removed = 0
     for (const [id, state] of dormant) {
-      const count = defenses.dismissSaved(state, wizard)
+      const count = defenses.dismissSaved(state, wizard, summons.deployed)
       if (!count) continue
       removed += count
       unchanged.delete(id)

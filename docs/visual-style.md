@@ -62,6 +62,8 @@ Avoid the generic AI-generated look. Remove stray pixels, floating props, imposs
 
 ## Units and delivery
 
+Make every troop visually distinct in the shared pixel art style. Compare it with its closest allies and rivals in a mixed crowd at both detail levels. Hide labels and team colors. A player should still pick it out by proportions, stance, movement and the outline of its equipment. Give the strongest units a striking change of scale or body plan. A recolor, trim or a larger copy alone fails this check.
+
 Even when a unit walks directly left or right, show the top of the head, shoulders, saddle and weapon. Stagger the near and far feet on the ground. Turn the whole figure with the facing direction, including the horse, wings, cloak and equipment. A mirrored side profile cannot represent a turn toward or away from the camera.
 
 Use [current field poses](unit-art.md) for proportions and camera angle. Use portraits for facial details. Keep the Imp crouched, the Peasant’s face visible under the brim and the Flint Jackal low on four clawed paws. Keep tools clear of the eyes in the resting pose. Carry the same face, headgear, signature weapon and colors through the field sprite, selection portrait and full-body handbook figure. Keep the face large in the selection slot. Check the moving silhouette from the front and back, through a full stride and at weapon contact.

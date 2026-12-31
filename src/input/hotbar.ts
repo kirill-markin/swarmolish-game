@@ -156,17 +156,23 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     return template.content.firstElementChild!
   }
 
-  function readiness(tool: Action) {
+  type Status = { active: boolean, seconds: number, capacity?: string, full?: boolean }
+  function readiness(tool: Action): Status | undefined {
     if (isSpell(tool)) return spells!.spellStatus(tool, frame)
-    if (typeof tool !== 'number' || !armyUnitFor(army.playerRace, tool).spawnCooldownTicks) return
-    const seconds = secondsLeft((frame?.spawnReadyAt?.[tool] ?? 0) - (frame?.summonTick ?? frame?.tick ?? 0))
-    return { active: false, seconds }
+    if (typeof tool !== 'number') return
+    const spec = armyUnitFor(army.playerRace, tool)
+    const limit = spec.summonLimits?.[army.unitRanks[tool]! - 1]
+    if (!limit && !spec.spawnCooldownTicks) return
+    const count = frame?.deployed?.[tool] ?? 0
+    const seconds = spec.spawnCooldownTicks ? secondsLeft((frame?.spawnReadyAt?.[tool] ?? 0) - (frame?.summonTick ?? frame?.tick ?? 0)) : 0
+    return { active: false, seconds, capacity: limit ? count + '/' + limit : '', full: !!limit && count >= limit }
   }
 
-  function statusLabel(status: ReturnType<typeof readiness>) {
+  function statusLabel(status: Status | undefined) {
     if (!status) return ''
-    if (!status.seconds) return 'Ready'
-    return (status.active ? 'Active · ' : '') + status.seconds + 's'
+    const { capacity } = status
+    if (!status.seconds) return capacity || 'Ready'
+    return (capacity ? capacity + ' · ' : status.active ? 'Active · ' : '') + status.seconds + 's'
   }
 
   function updateButton(button: HTMLButtonElement, tool: Action, shortcut: string) {
@@ -176,10 +182,13 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     button.dataset.readiness = text
     const cooling = !!status?.seconds && !status.active
     button.classList.toggle('active', !!status?.active)
-    button.classList.toggle('cooling', cooling)
-    button.querySelector('small')!.textContent = button.dataset.slot ? (status?.seconds ? status.seconds + 's' : '') : text
+    const full = status?.full
+    button.classList.toggle('cooling', cooling || !!full)
+    const timer = status?.seconds ? status.seconds + 's' : ''
+    button.querySelector('small')!.textContent = button.dataset.slot
+      ? [timer, status?.capacity].filter(Boolean).join('\n') : text
     const { name, effect } = describe(tool)
-    const label = cooling ? `${text} to ready` : text
+    const label = full ? text + ' · Limit reached' : cooling ? `${text} to ready` : text
     button.ariaLabel = [name, label].filter(Boolean).join(' · ')
     button.title = [name + shortcut, label, effect, button.dataset.slot && 'Drag icon to reassign.'].filter(Boolean).join(' · ')
   }

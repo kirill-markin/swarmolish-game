@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "units": "node scripts/compare-units.ts",
     "art:pull": "node --env-file=.env scripts/pull-art.ts",
     "sprites": "node scripts/prepare-sprites.ts",
     "sprites:publish": "node --env-file=.env scripts/publish-sprites.ts",

@@ -93,13 +93,14 @@ export function savedCount(saved: SavedHorde): number {
 }
 
 // Tombstone sleeping troops until the grid is rebuilt. This keeps targeting handles stable across repeated dismissals.
-export function dismissSaved(saved: SavedHorde, wizard?: Point): number {
+export function dismissSaved(saved: SavedHorde, wizard?: Point, deployed?: Summons['deployed']): number {
   if (!savedCount(saved)) return 0
   const before = saved.dismissed
   for (let k = 0; k < saved.health.length; k++) {
     if (!saved.health[k]) continue
     const i = k * stride
     if (wizard && inWizardRange(wizard, { x: saved.home.x + saved.units[i], y: saved.home.y + saved.units[i + 1] })) continue
+    if (deployed) deployed[saved.units[i + 5] as UnitSlot]!--
     saved.health[k] = 0
     saved.dismissed++
   }

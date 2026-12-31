@@ -46,7 +46,7 @@ export type DecodedCampaign = Readonly<{ campaign: CampaignRecord, rewrite: bool
 export const campaignVersion = 4
 export const firstCatalogVersion = 1
 // Bump when an older client cannot safely load or edit purchases, including additions, retirements and refund-only migrations.
-export const catalogVersion = 3
+export const catalogVersion = 4
 const catalog2ExtraWorker = { humans: 18792, demons: 44593 } as const
 type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'race' | 'rewards'> & {
   mode?: GameMode
@@ -147,7 +147,7 @@ export function createCampaignCodec(
     if (entry?.status === 'active') {
       const { slot } = entry.unit
       const free = race === catalog.race && slot === catalog.opening.starter
-      return { reward: { kind: 'unit', troop: armySlot(race, catalog.race, slot) }, limit: free ? 0 : 1 }
+      return { reward: { kind: 'unit', troop: armySlot(race, catalog.race, slot) }, limit: free ? 0 : entry.unit.summonLimits?.length ?? 1 }
     }
   }
 
@@ -247,7 +247,8 @@ export function createCampaignCodec(
       const active = activePurchase(race, id)
       const count = (counts.get(id) ?? 0) + 1
       if (active) {
-        if (count > active.limit) invalidSave('The saved campaign exceeds a purchase limit.')
+        const duplicateRecruit = value.catalogVersion < 4 && active.reward.kind === 'unit' && count > 1
+        if (count > active.limit || duplicateRecruit) invalidSave('The saved campaign exceeds a purchase limit.')
         rewards.push(active.reward)
       } else {
         const rule = retirements.get(id)
@@ -261,7 +262,7 @@ export function createCampaignCodec(
     if (openingMilestone === openingMilestones.factionChoice && race) {
       const gift = siegeRecruit(catalogs[race], owned.length, [])
       const engineer = gift && catalogs[race].bySlot.get(gift.troop)?.contentId
-      if (purchases.some(id => id !== extraWorker && id !== engineer)) {
+      if ((engineer && (counts.get(engineer) ?? 0) > 1) || purchases.some(id => id !== extraWorker && id !== engineer)) {
         invalidSave('The saved purchases are missing their opening milestone.')
       }
     }
@@ -270,7 +271,8 @@ export function createCampaignCodec(
     for (const { replacement, refund } of retired) {
       const target = replacement !== null && race ? activePurchase(race, replacement) : undefined
       const ownedRanks = replacement === null ? 0 : counts.get(replacement) ?? 0
-      if (replacement !== null && target && ownedRanks < target.limit) {
+      // Replacing a retired recruit grants the unlock only. Refund a duplicate.
+      if (replacement !== null && target && ownedRanks < (target.reward.kind === 'unit' ? 1 : target.limit)) {
         rewards.push(target.reward)
         counts.set(replacement, ownedRanks + 1)
       } else {

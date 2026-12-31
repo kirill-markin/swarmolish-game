@@ -1,10 +1,15 @@
 # Game design
 
-## Core principle: variety within each faction
+## Quality over quantity
 
-Every new unit and building must feel unmistakably different from the others in its faction. Factions can share familiar roles or mechanics. Within one faction, each addition needs a distinct battlefield role and a different way to combine with allies, defenses or terrain.
+Protect the fun of drawing an army. Before adding a unit or mechanic, run `npm run --silent units` for a [comparison](../scripts/compare-units.ts) of the actual upgrade trees. Compare the nearest alternatives across **all** factions, since players can mix them. Keep balance values in the [catalog](../src/content/units.ts) and tactics in the [handbook descriptions](../src/content/unit-jobs.ts).
 
-Make each addition surprising enough to change how the player fights. A new unit should change what the player draws, where they draw it or when they commit it. A new building should change which target comes first, which approach is safe or which forces the player brings. Different art or stronger stats alone are insufficient. Before adding anything, name the battle decision it changes and the combination that makes the player want to try it.
+1. Name a battle where the player would change the shape, location or timing of a stroke. What would they lose if we cut this unit? If the same plan still works, improve or merge an existing unit first.
+2. Give it a strength, an exploitable weakness and a combination with an ally, terrain or defense. Show when the cheaper troop is still preferable. Test both sides of that trade before keeping it.
+3. Check the [silhouette](visual-style.md#units-and-delivery) beside its closest rivals. Span a wide range of sizes, numbers and tactics, from a continuous stream of tiny bodies to a single towering commitment that changes how the army fights.
+4. Give each faction its own way to fight. Share familiar roles where useful, without matching roster sizes or filling every combination. A building should change target priority, the safe approach or the forces to bring.
+
+Try existing mechanics together before adding a rule. Possible experiments include a concealed ambusher drawn behind an enemy formation and a specialist allowed inside an intact wall. Consider either only when a specific encounter benefits, defenders have a readable response and ordinary scouting or breaching still matters. Normal placement rules apply today.
 
 ## Race references
 
@@ -26,7 +31,7 @@ Give each unit, building, biome and ground type an unused opaque numeric ID with
 
 Units, abilities, spells and training upgrades share a purchase ID namespace across factions. Check active IDs, retained unit IDs and retired purchase keys in the [save codec](../src/campaign-codec.ts) before assigning a new ID. The sprite build validates the registry.
 
-Add a unit to its faction’s [catalog](../src/content/units.ts) with a free faction-local runtime slot, an art recipe, ordered powers and a summon cooldown. For a player recruit, set its prerequisite and unlock rank in the catalog and connect it to the [faction tree](../src/upgrade-trees/index.ts).
+Add a unit to its faction’s [catalog](../src/content/units.ts) with a free faction-local runtime slot, an art recipe, ordered powers and [summon rules](brush.md#summon-limits). For a player recruit, set its prerequisite and unlock rank in the catalog and connect it to the [faction tree](../src/upgrade-trees/index.ts).
 
 Select starting defenders by tier in the faction’s `guards` list. Set each [producer’s recruit schedule](../src/content/building-definitions.ts) by unit content ID and defense tier. A unit’s `post` pairs equivalent recruit roles across factions so a [producer exit and post](../src/generation/recruits.ts) leave room for both body sizes.
 
@@ -96,9 +101,10 @@ Geography sets [settlement size](procedural-generation.md#campaign-settlements).
 - One [upgrade map](../src/upgrade-layout.ts) surrounds the standing wizard with five equal 72° sectors defined by the branches alone. Use large squares for units, circles for passive upgrades and diamonds for active spells. The Demon and Human sectors unlock their own troops. The Army sector above the wizard holds shared abilities, training and spells. Each applies to all eligible troops across factions. Reserve two sectors for future factions.
 - Show Recall and Recall All as learned diamonds beside the wizard. Both skills belong to the wizard and cost no points in either faction.
 - Each [sector](../src/upgrade-trees/index.ts) has its own prerequisites and draws from one shared point balance. [Layout tests](../tests/upgrade-layout.test.mjs) check sector boundaries, purchase coverage and clear paths. Mouse hover or keyboard focus shows effects and prerequisites. One tap shows details and toggles the choice if available. Open **i** for the handbook without losing pending choices.
-- Each purchase or training rank costs one point. Start with a choice of basic recruits, army bonuses and a spell. On [converging routes](../src/upgrade-draft.ts), one rank in either parent is enough. **Buy** applies the selection. Unspent points carry forward and closing Upgrades discards pending selections.
+- Each purchase costs one point. Rank one of a troop unlocks it and opens its routes. Buy further ranks on that same square to raise only its world limit. A free recruit also starts at rank one. Store each rank as one occurrence of its permanent unit ID.
+- Start with a choice of basic recruits, army bonuses and a spell. On [converging routes](../src/upgrade-draft.ts), one rank in either parent is enough. **Buy** applies the selection. Unspent points carry forward and closing Upgrades discards pending selections.
 - Save the campaign when progress changes, including wizard health and position on arrival. Preserve live encounters in memory while navigating. On reload, [resume saved fights](procedural-generation.md#checkpoint-recovery) with survivors, cooldowns, damage and ruins intact. Time away never advances combat or repairs. Confirm **Reset all progress** to start with a fresh seed and tutorial.
-- Campaign purchases use permanent content IDs. Loading preserves earned purchases across changes to prerequisites, along with the starting faction and expedition access. When content retires, the [save codec](../src/campaign-codec.ts) applies its replacement or refund policy.
+- Loading preserves earned purchases across changes to prerequisites, along with the starting faction and expedition access. When content retires, the [save codec](../src/campaign-codec.ts) applies its replacement or refund policy.
 - The [IndexedDB save](../src/campaign-save.ts) stores the layout version with the seed. Layout 3 uses the shared world plan. Map older captures in conquest order onto connected sites starting at the capital. The last victory and pending battle follow their mapped addresses. A kingdom larger than the new map owns all sites and any excess addresses resolve to the last site. Save new coordinates on the next progress change. The v1 migration credits the extra capital point once. It adds the front-line recruit for players who bought the ranged recruit and adds an unspent point for players who captured the capital without buying troops. An untouched v1 Human opening preserves its seed and opens directly on the map.
 
 ## Future modes

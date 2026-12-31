@@ -72,6 +72,34 @@ test('mixed armies share training and keep separate summons, identities and cool
   }
 })
 
+test('unit limits keep excess survivors, block replacements and free space on recall', () => {
+  const knight = unit.greatswordVeteran
+  const hellguard = armySlot('humans', 'demons', knight)
+  const roster = [unit.worker, knight, hellguard]
+  const level = { ...hutBattle(), terrain: undefined, playerRace: 'humans', roster }
+  const upgraded = { ...level, unitRanks: { [knight]: 2 } }
+  const before = createHorde(upgraded, 1)
+  before.select(knight)
+  const [cap, raised] = unitCatalogs.humans.bySlot.get(knight).summonLimits
+  for (let i = 0; i < raised; i++) assert.ok(before.spawn({ x: -250 + i * 36, y: 120 }))
+  assert.ok(!before.spawn({ x: 100, y: 120 }))
+  const battle = createHorde(level, 2)
+  battle.restore(before.save())
+  assert.equal(battle.count, raised)
+  battle.select(hellguard)
+  assert.ok(battle.spawn({ x: 100, y: 120 }))
+  battle.select(knight)
+  assert.ok(!battle.spawn({ x: 100, y: 120 }))
+  assert.equal(battle.snapshot().deployed[hellguard], 1)
+  for (let i = 0; i < raised - cap; i++) battle.erase({ x: -250 + i * 36, y: 120 })
+  assert.equal(battle.snapshot().deployed[knight], cap)
+  assert.ok(!battle.spawn({ x: 150, y: 120 }))
+  battle.erase({ x: -250 + (raised - cap) * 36, y: 120 })
+  assert.ok(battle.spawn({ x: 150, y: 120 }))
+  battle.recallAll()
+  assert.equal(battle.snapshot().deployed[knight], 0)
+})
+
 test('resuming a siege preserves ruins, fire, arrows in flight and soldiers mid-attack', () => {
   const arena = hutBattle()
   const [hut] = arena.buildings
@@ -143,7 +171,7 @@ test('a large summon removes only overlapping allies and a blocked summon remove
   for (const x of [85, 100, 110, 117, 180, 375]) battle.spawn({ x, y: 0 })
   const before = battle.snapshot()
   assert.equal(before.count, 6)
-  battle.select(unit.greatsword)
+  battle.select(unit.greatswordElite)
   battle.spawn({ x: 375, y: 0 })
   battle.spawn({ x: 100, y: 0 })
   battle.spawn({ x: 180, y: 0 })
@@ -153,7 +181,7 @@ test('a large summon removes only overlapping allies and a blocked summon remove
   assert.equal(after.casualties, 0)
   assert.equal(after.deaths.length, 0)
   for (const id of before.troopIds.slice(3)) assert.ok(after.troopIds.includes(id))
-  assert.equal(battle.inspect(after.troopIds.at(-1)).tool, unit.greatsword)
+  assert.equal(battle.inspect(after.troopIds.at(-1)).tool, unit.greatswordElite)
 })
 
 test('idle Cinderblades break up a brush line on both sides while some stay put', () => {
@@ -369,6 +397,7 @@ test('drawing a horde wins generated battles only after the structures and defen
     assert.ok(frame.hp.every(hp => hp === 0))
     assert.ok(frame.guards.every(guard => guard.hp === 0))
     assert.ok(frame.casualties > 0)
+    assert.equal(Object.values(frame.deployed).reduce((sum, count) => sum + count, 0), frame.count)
     if (number === 2) assert.ok(defendersOutlastedStructures)
   }
 })
@@ -1029,7 +1058,7 @@ test('only local hostilities mobilize a settlement, and peace dismisses recruits
   const level = barracks()
   level.guards.push({ creature: settlementUnit('humans', unit.worker), x: 250, y: 0 })
   const input = resolveBattleInput(level, unitCatalogs.humans, [unit.worker, unit.infantry])
-  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, castAt: {} }
+  const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} }
   const encounters = new Map()
   const region = defenses.battleRegion(encounters, () => createBattleHorde(input, 1, defenses, summons), summons)
   const site = { id: 1, x: 0, y: 0 }
@@ -1385,6 +1414,48 @@ function simulationWorker(t) {
   return { worker, next, recycle }
 }
 
+test('open-country reservations and sleeping troops share a limit with the current district', { timeout: 5000 }, async t => {
+  const { worker, next, recycle } = simulationWorker(t)
+  const catalog = unitCatalogs.humans, slot = unit.greatswordVeteran
+  const roster = [unit.worker, slot]
+  const level = resolveBattleInput({ ...hutBattle(), terrain: undefined, playerRace: catalog.race, roster }, catalog, roster)
+  const cap = level.unitSpecs.player[slot].summonLimit
+  const send = command => worker.postMessage(command)
+  const strays = createStrays(assert.fail, () => false, send, assert.fail, worldGrid(42, 4))
+  strays.equip(catalog.race)
+  strays.restore(new Float64Array([2000, 0, slot, 2000, 0, 1]))
+  send({ type: 'prepare-defenses' })
+  assert.equal((await next()).type, 'defenses-ready')
+  async function load(site) {
+    send({ type: 'load', site, sessionId: site, level, paused: false })
+    recycle(await next())
+    send({ type: 'select', tool: slot })
+  }
+  async function place(x) {
+    send({ type: 'down', x, y: 120 })
+    send({ type: 'stop' })
+    const frame = await next()
+    recycle(frame)
+    return frame.count
+  }
+  await load(1)
+  assert.equal(await place(-200), 1)
+  await load(2)
+  async function reserve(request) {
+    const { port1, port2 } = new MessageChannel()
+    worker.postMessage({ type: 'summon', request, slot, reply: port2 }, [port2])
+    return (await once(port1, 'message'))[0]
+  }
+  for (let request = 2; request < cap; request++) assert.equal(await reserve(request), true)
+  assert.equal(await reserve(cap), false)
+  assert.equal(await place(-160), 0)
+  for (let request = 2; request < cap; request++) send({ type: 'finish-summon', request, slot, placed: request, ticks: 0 })
+  assert.equal(await place(-160), 0)
+  strays.recallAll()
+  assert.equal(await place(-160), 1)
+  assert.equal(await place(-100), 1)
+})
+
 test('replacing or recalling a pending legendary summon releases its reservation before the delayed reply', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons
@@ -1548,6 +1619,7 @@ test('a fresh worker restores active and sleeping armies and exports only change
   second.send({ type: 'restore', state, captured: [] })
   second.send({ type: 'load', site: 1, sessionId: 7, level: second.level, paused: true })
   const restored = await second.next()
+  assert.equal(restored.deployed[unit.worker], 2)
   assert.deepEqual(restored.changes, new Map([['army', 2]]))
   assert.equal(restored.summonTick, damaged.summonTick)
   assert.equal(restored.tick, damaged.tick)
@@ -1618,6 +1690,8 @@ test('a newer capture supersedes saved defenses and Recall All keeps the restore
   second.send({ type: 'recallAll' })
   const recalled = await second.next()
   assert.deepEqual(recalled.changes, new Map([['army', -2]]))
+  assert.equal(recalled.deployed[unit.legendary], 0)
+  assert.equal(recalled.deployed[unit.worker], 0)
   assert.equal(recalled.castAt.haste, 0)
   assert.equal(recalled.spawnReadyAt[unit.legendary], catalog.bySlot.get(unit.legendary).spawnCooldownTicks)
   second.recycle(recalled)
@@ -1744,7 +1818,7 @@ test('a garrison and a bombard tower can each aim at and hit the wizard alone', 
   for (const arena of [hut, { ...hut, buildings: [], towers: [{ x: 0, y: 0, maxHp: 100 }] }]) {
     const level = resolveBattleInput({ ...arena, terrain: undefined, playerRace: 'demons' }, unitCatalogs.demons, [unit.worker])
     const wizardLife = { hp: wizardMaxHp, vulnerable: true, recoverAt: 0 }
-    const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, castAt: {}, wizard: { x: 90, y: 0 }, wizardLife }
+    const summons = { tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {}, wizard: { x: 90, y: 0 }, wizardLife }
     const battle = createBattleHorde(level, 1, defenses, summons)
     battle.advance()
     const { shells, bolts } = battle.snapshot()
@@ -2522,7 +2596,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   const { worker, next } = simulationWorker(t)
   const send = command => worker.postMessage(command)
   const catalog = unitCatalogs.humans
-  const roster = [catalog.opening.starter, unit.greatsword]
+  const roster = [catalog.opening.starter, unit.greatswordElite]
   const arena = hutBattle()
   const west = { id: 8, x: -2200, y: 120 }
   const east = { id: 9, x: -1600, y: 120 }
@@ -2547,7 +2621,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal((await next()).type, 'defenses-ready')
   send({ type: 'wizard', point: west, vulnerable: false })
   await frame(region)
-  send({ type: 'select', tool: unit.greatsword })
+  send({ type: 'select', tool: unit.greatswordElite })
   const first = await frame({ type: 'down', x: west.x + 95, y: west.y })
   assert.equal(first.count, 1)
   const cooling = await frame({ type: 'down', x: east.x - 95, y: east.y })
@@ -2576,7 +2650,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(paused.wartime, true)
   assert.equal(paused.warChangedAt, other.warChangedAt)
   assert.equal(paused.summonTick, back.summonTick)
-  assert.ok(paused.spawnReadyAt[unit.greatsword] > paused.summonTick)
+  assert.ok(paused.spawnReadyAt[unit.greatswordElite] > paused.summonTick)
   assert.deepEqual(paused.spawnReadyAt, back.spawnReadyAt)
   for (const [before, after] of [[back, paused], [back.neighbors[0].frame, paused.neighbors[0].frame]]) {
     assert.equal(after.tick, before.tick)
@@ -2686,6 +2760,7 @@ test('idle survivors and open-country troops join a newly loaded battle only wit
   assert.equal(transfer.count, 0)
   const before = transfer.neighbors[0].frame
   assert.equal(before.count, 4)
+  assert.equal(transfer.deployed[slot], 4)
   assert.equal(before.wartime, false)
   assert.equal(transfer.joined, undefined)
   const after = (await tick()).neighbors[0].frame

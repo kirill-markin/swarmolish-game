@@ -1,7 +1,7 @@
 import { crossesWall, currentFortProfile, diagonalStep, fortPoint, fortProfiles, fortRadius, worldPoint, type CityWall, type Wall } from './fort.ts'
 import type { Point } from './world.ts'
 
-type Perimeter = Pick<CityWall, 'profile' | 'center' | 'columns' | 'rows' | 'cuts' | 'ward' | 'cliff' | 'bastion'>
+type Perimeter = Pick<CityWall, 'profile' | 'center' | 'columns' | 'rows' | 'cuts' | 'ward' | 'cliff' | 'bastion' | 'expansion'>
 export const cityGeometry = fortProfiles[currentFortProfile]
 export const perimeterGeometry = (city: Pick<Perimeter, 'profile'> | undefined) => fortProfiles[city?.profile ?? 2]
 const verticalGeometry = Object.freeze({ ...fortProfiles[1], span: 2 * diagonalStep })
@@ -27,20 +27,39 @@ const trim = (city: Perimeter, i: number) => Math.abs(corner(city, i))
 const face = (city: Perimeter, i: number) => i % 2 ? city.rows : city.columns
 const bevel = (city: Perimeter, i: number) => corner(city, i) < 0 ? 2 * trim(city, i) - 2 : trim(city, i) * (i % 2 ? 1 : 4 / 3)
 
-// Extend a broad face around a gate district. Both returns land on module seams.
-export function wingSide(city: Perimeter) {
-  if (!city.bastion) return -1
-  const rear = corner(city, 1) < 0
-  return city.columns > city.rows ? rear ? 0 : 2 : rear ? 1 : 3
-}
-
-export const wingDepth = 6
-function wingHalf(length: number) {
-  return 7 - (length % 2) / 2
+// Wing dimensions are in spans on the face's local axis. A return must land on
+// a seam even on an odd-length face. Keep the outer road inside the district.
+export function cityWing(city: Perimeter, side: number) {
+  if (!city.bastion) return
+  const length = face(city, side)
+  const seed = city.expansion
+  if (!seed) {
+    const rear = corner(city, 1) < 0
+    const original = city.columns > city.rows ? rear ? 0 : 2 : rear ? 1 : 3
+    if (side !== original) return
+    const half = 7 - (length % 2) / 2
+    return { from: -half, to: half, depth: 6 }
+  }
+  const elongated = Math.max(city.columns, city.rows) >= 45
+  const main = elongated ? (seed & 2) + Number(city.columns > city.rows) : seed % 4
+  const other = (main + (elongated ? 2 : seed >> 2)) % 4
+  if (side !== main && side !== other) return
+  const shift = side === main ? 4 : 6
+  const broad = (seed >> shift) & 1
+  const right = (seed >> (shift + 1)) & 1
+  const half = Math.floor(length / 2)
+  const short = elongated ? broad ? 7 : 4 : broad ? 8 : 0
+  const long = elongated ? 9 : 13
+  const leftLimit = Math.min(half - trim(city, side) - 2, right ? short : long)
+  const rightLimit = Math.min(half - trim(city, side + 1) - 2, right ? long : short)
+  const tip = elongated ? 28 : side === main ? 26 : 25
+  const depth = tip - Math.ceil(face(city, side + 1) / 2)
+  const parity = (length % 2) / 2
+  return { from: -leftLimit + parity, to: rightLimit - parity, depth }
 }
 
 export function faceLength(city: Perimeter, i: number) {
-  return face(city, i) - trim(city, i) - trim(city, i + 1) + (i === wingSide(city) ? 2 * wingDepth : 0)
+  return face(city, i) - trim(city, i) - trim(city, i + 1) + 2 * (cityWing(city, i)?.depth ?? 0)
 }
 
 export function sideStart(city: Perimeter, side: number) {
@@ -64,11 +83,11 @@ export function wardGate(split: boolean, side: number, along: number) {
 // Stagger the middle gates across the plaza from the inner gates.
 const beltWidth = 26
 export const beltExtent = beltWidth * span / 2
-function belt(city: Perimeter): Perimeter {
+export function belt(city: Perimeter): Perimeter {
   return { center: city.center, profile: city.profile, columns: beltWidth, rows: beltWidth, cuts: city.cuts?.[1] && city.cuts[1] < 0 ? [6, 3, 3, 5] : [3, 5, 6, 3] }
 }
 
-function beltGates(city: CityWall) {
+export function beltGates(city: CityWall) {
   const ring = belt(city)
   return sides.map((_, face) => {
     const low = city.ward!.gates.includes(wardGate(false, face, -1))
@@ -100,19 +119,20 @@ export function citySectionAt(city: Perimeter, index: number): Segment {
     if (slot < length) {
       let along = slot + .5 + trim(city, i) - face(city, i) / 2
       let distance = across, side = i
-      if (i === wingSide(city)) {
-        const half = wingHalf(face(city, i))
-        if (along > half + 2 * wingDepth) along -= 2 * wingDepth
-        else if (along > half + wingDepth) {
-          distance += half + 2 * wingDepth - along
-          along = half
+      const wing = cityWing(city, i)
+      if (wing) {
+        const { from, to, depth } = wing
+        if (along > to + 2 * depth) along -= 2 * depth
+        else if (along > to + depth) {
+          distance += to + 2 * depth - along
+          along = to
           side = (i + 1) % 4
-        } else if (along > -half + wingDepth) {
-          distance += wingDepth
-          along -= wingDepth
-        } else if (along > -half) {
-          distance += along + half
-          along = -half
+        } else if (along > from + depth) {
+          distance += depth
+          along -= depth
+        } else if (along > from) {
+          distance += along - from
+          along = from
           side = (i + 3) % 4
         }
       }
@@ -198,26 +218,30 @@ export function cityClearance(city: Perimeter, x: number, y: number): number {
   const p = fortPoint(center, x, y, geometry)
   let gap = (Math.min(columns * span / 2 - Math.abs(p.x - center.x),
     rows * span / 2 - Math.abs(p.y - center.y)) - thickness / 2) / geometry.radiusScale
-  if (city.bastion) {
-    const side = wingSide(city)
-    const u = p.x - center.x, v = p.y - center.y
-    const across = [-v, u, v, -u][side]
-    const along = Math.abs(side % 2 ? v : u)
-    const lip = face(city, side + 1) * span / 2
-    if (across > 0) {
-      const room = Math.min(lip + wingDepth * span - across, wingHalf(face(city, side)) * span - along)
-      gap = Math.max(gap, (room - thickness / 2) / geometry.radiusScale)
-    }
+  if (cuts) {
+    const rise = (columns + rows) * geometry.stepY / 2, offset = (columns - rows) * geometry.stepY / 2
+    const reach = (columns + rows) * diagonalStep / 2
+    const dx = x - center.x, dy = y - center.y
+    gap = Math.min(gap,
+      cuts[0] ? dy + rise - cuts[0] * geometry.stepY - 5 : Infinity,
+      flankGap(reach - dx, dy - offset, cuts[1], geometry),
+      cuts[2] ? rise - dy - cuts[2] * geometry.stepY - 5 : Infinity,
+      flankGap(reach + dx, dy + offset, cuts[3], geometry))
   }
-  if (!cuts) return gap
-  const rise = (columns + rows) * geometry.stepY / 2, offset = (columns - rows) * geometry.stepY / 2
-  const reach = (columns + rows) * diagonalStep / 2
-  const dx = x - center.x, dy = y - center.y
-  return Math.min(gap,
-    cuts[0] ? dy + rise - cuts[0] * geometry.stepY - 5 : Infinity,
-    flankGap(reach - dx, dy - offset, cuts[1], geometry),
-    cuts[2] ? rise - dy - cuts[2] * geometry.stepY - 5 : Infinity,
-    flankGap(reach + dx, dy + offset, cuts[3], geometry))
+  if (!city.bastion) return gap
+  const u = p.x - center.x, v = p.y - center.y
+  for (let side = 0; side < 4; side++) {
+    const wing = cityWing(city, side)
+    if (!wing) continue
+    const sign = side < 2 ? 1 : -1
+    const across = (side % 2 ? u : -v) * sign
+    const along = (side % 2 ? v : u) * sign
+    const lip = face(city, side + 1) * span / 2
+    const room = Math.min(lip + wing.depth * span - across, across,
+      wing.to * span - along, along - wing.from * span)
+    gap = Math.max(gap, (room - thickness / 2) / geometry.radiusScale)
+  }
+  return gap
 }
 
 export function insideCity(city: Perimeter, x: number, y: number, size: number): boolean {

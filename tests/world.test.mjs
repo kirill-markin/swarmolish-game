@@ -22,6 +22,8 @@ import { actorDensity, atlasStep, atlasTileLevel, atlasTileSize, battleDensity, 
 import { canopyTile, groundCenter, ridgeHeight, ridgeX, treeTile } from '../src/rendering/landscape-layout.ts'
 import { atlasPlan, materializeWorld, planWorld, worldSurface } from '../src/generation/world-network.ts'
 import { defenseTier, districtBounds } from '../src/generation/settlement-size.ts'
+import { settlementMoat } from '../src/city-moat.ts'
+import { squareKind } from '../src/generation/settlement-squares.ts'
 import { settlementEdge, settlementPlan } from '../src/generation/settlement-plan.ts'
 import { clipSettlementRoads, regionalLines } from '../src/generation/settlement-roads.ts'
 import { settlement } from '../src/generation/settlement-rank.ts'
@@ -630,12 +632,20 @@ test('large districts cluster around connected citadels and smaller settlements 
     const cities = sites.filter(s => s.kind === 'Metropolis')
     assert.ok(cities.length >= 3 && cities.length <= 5)
     assert.equal(new Set(cities.map(s => s.race)).size, 2)
+    const aspects = []
     for (const city of cities) {
+      const { cityWall } = settlementPlan(candidate, city)
+      const perimeter = citySections(cityWall).filter(w => w.zones & outside)
+      assertClosedRing(perimeter)
+      const axes = perimeter.map(p => fortPoint(cityWall.center, p.x, p.y, cityGeometry))
+      const [width, height] = ['x', 'y'].map(k => Math.max(...axes.map(p => p[k])) - Math.min(...axes.map(p => p[k])))
+      aspects.push(Math.max(width, height) / Math.min(width, height))
       const approaches = roads.flatMap(({ a, b }) => a === city ? [b] : b === city ? [a] : [])
       const forts = approaches.filter(s => s.kind === 'Outpost')
       assert.ok(forts.length >= 2 && forts.length <= 4)
       assert.ok(forts.every(s => s.race === city.race && s.id !== city.id && settlementPlan(candidate, s).cityWall))
     }
+    assert.ok(Math.max(...aspects) > 1.4 && Math.min(...aspects) < 1.2)
     const centers = sites.filter(s => s.kind === 'Citadel')
     assert.ok(centers.length >= 8 && centers.length <= 12)
     assert.deepEqual(sites.slice(0, 2).map(s => s.kind), ['Farmstead', 'Village'])
@@ -692,7 +702,7 @@ test('district streets reach the plaza through gates and leave dry, accessible b
     assert.ok(streets.length <= 2048)
     const sections = cityWall ? citySections(cityWall) : []
     const walls = sections.filter(w => !w.gate)
-    const moat = fort && moatGeometry(fort, keep)
+    const moat = fort && settlementMoat(fort, keep, cityWall)
     const reached = new Set([key(plaza)])
     for (const point of reached) {
       for (const { a, b } of streets) {
@@ -796,9 +806,10 @@ function assertClosedRing(ring) {
 }
 
 test('a Metropolis saves closed, manned districts and only unlocks the district beyond each breach', () => {
-  const site = world.sites.find(s => s.kind === 'Metropolis' && settlementPlan(world, s).fort.moat === 'double')
+  const site = world.sites.find(s => s.kind === 'Metropolis' && settlementPlan(world, s).fort.moat === 'tiered')
   const campaign = { seed: world.seed, layout: 3, battle: site }
-  const arena = recordBattleArena(campaign, worldDistrict(world, site))
+  const fresh = worldDistrict(world, site)
+  const arena = recordBattleArena(campaign, fresh)
   const level = restoreBattleArena(arena)
   assert.deepEqual(recordBattleArena(campaign, level), arena)
   const { cityWall: city, fort, guards, buildings, towers } = level
@@ -806,10 +817,34 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
   assert.ok(weapons.filter(s => s.bombard).length >= 6)
   assert.ok(weapons.filter(s => s.countsAs === 'watchtower').length >= 9)
   assert.ok(guards.some(g => g.patrol && g.creature.id === unit.legendary))
-  const moat = moatGeometry(fort, buildings[fort.keep])
-  for (const bank of [moat, moat.inner]) {
-    const p = worldPoint(city.center, 0, -bank.geometry.innerBank - 12, cityGeometry)
-    assert.ok(crossesWater(moat, p.x, p.y, p.x, p.y, 3))
+  const squares = level.terrain.streets.filter(s => squareKind(s))
+  assert.deepEqual(new Set(squares.map(squareKind)), new Set(['parade', 'market', 'civic']))
+  const parade = squares.find(s => squareKind(s) === 'parade')
+  const market = squares.find(s => squareKind(s) === 'market')
+  const stationed = guards.filter(g => !g.patrol && g.reserveFor === undefined
+    && distanceToSegmentSquared(g, parade.a, parade.b) <= parade.radius ** 2)
+  assert.ok(stationed.length >= 8)
+  const stalls = fresh.terrain.world.props.flatMap(b => b.props).filter(p => p.kind === 'stall')
+  assert.ok(stalls.some(p => distanceToSegmentSquared(p, market.a, market.b) <= (market.radius + 65) ** 2))
+  const moat = settlementMoat(fort, buildings[fort.keep], city)
+  assert.equal(moat.inner, undefined)
+  const { outer, inner, bridges } = moat.belt
+  const wet = (a, b) => crossesWater(moat, a.x, a.y, b.x, b.y, 4)
+  const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  const dry = worldPoint(city.center, 0, -156, cityGeometry)
+  const water = worldPoint(city.center, 0, -108, cityGeometry)
+  assert.ok(wet(water, water) && !wet(dry, dry))
+  assert.equal(outer.length, 8)
+  for (const [i, p] of inner.entries()) {
+    const bend = mid(p, outer[i])
+    assert.ok(wet(bend, bend))
+    assert.ok(wet(p, outer[i]))
+  }
+  assert.equal(bridges.length, 4)
+  for (const [a, b, c, d] of bridges) {
+    const start = mid(a, b), end = mid(c, d)
+    assert.ok(!wet(start, end))
+    assert.ok(wet(a, d))
   }
   const walls = citySections(city)
   const battle = createHorde(level, 1)
@@ -1129,7 +1164,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
         }
       }
 
-      const moat = fort && moatGeometry(fort, buildings[fort.keep])
+      const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
       if (fort) {
         const keep = buildings[fort.keep]
         const { extent, outerBank } = fortGeometry(fort)

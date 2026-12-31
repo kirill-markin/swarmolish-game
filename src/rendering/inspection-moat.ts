@@ -1,6 +1,8 @@
 import { moatTimbers, shadeMoat } from './bridge-art.ts'
 import { contactRuns, supportRows } from './contact.ts'
-import { moatGeometry, fortPoint, worldPoint, type Moat } from '../fort.ts'
+import { settlementMoat } from '../city-moat.ts'
+import { fortPoint, type Moat } from '../fort.ts'
+import { beltInView, bridgePosts, paintBelt } from './belt-moat.ts'
 import { projection } from '../world-core.ts'
 import type { Grain } from './contour.ts'
 import { waterColor } from './relief.ts'
@@ -9,8 +11,9 @@ import type { Level } from '../world.ts'
 export function moatInView(level: Level, left: number, top: number, width: number, height: number) {
   const { fort } = level
   if (!fort?.moat) return
-  const moat = moatGeometry(fort, level.buildings[fort.keep])!
+  const moat = settlementMoat(fort, level.buildings[fort.keep], level.cityWall)!
   const { origin } = level.terrain!.world!
+  if (moat.belt && beltInView(moat.belt, left - origin.x, top - Math.round(origin.y * projection), width, height)) return moat
   const dx = origin.x + moat.center.x - left, dy = Math.round(origin.y * projection) + moat.center.y * projection - top
   const { geometry } = moat
   const rx = geometry.outerBank / (geometry.diagonal ? geometry.scaleX : 1) + 10
@@ -82,8 +85,8 @@ export function closeMoat(ctx: OffscreenCanvasRenderingContext2D, moat: Moat, cx
     shadow = contactRuns(supportRows(stake, 0, 0, w, h), scale, () => true)
     stakeShadows.set(stake, shadow)
   }
-  for (const u of [deck.left, deck.right]) for (const v of [deck.top, deck.bottom]) {
-    const p = worldPoint(center, u, v, geometry)
+  if (moat.belt) paintBelt(image, moat.belt, cx, cy, scale, noise, liquid)
+  for (const p of bridgePosts(moat)) {
     const x = Math.round((cx + p.x - 4) * scale), y = Math.round((cy + p.y * projection - 9) * scale)
     for (const [col, row, length, strength] of shadow) {
       const j = y + row

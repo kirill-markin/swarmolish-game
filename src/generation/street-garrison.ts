@@ -1,14 +1,16 @@
+import { settlementMoat } from '../city-moat.ts'
 import { cityClearance, citySections, crossesCityWall } from '../city-wall.ts'
 import { supportRange } from '../content/building-definitions.ts'
 import { settlementUnit } from '../content/creatures.ts'
 import { unit, unitCatalogs } from '../content/units.ts'
-import { crossesWater, moatGeometry, protectedGround } from '../fort.ts'
+import { crossesWater, protectedGround } from '../fort.ts'
 import { idleRadius } from '../simulation/idle.ts'
 import { distanceToSegmentSquared, obstruction, type Street } from '../terrain.ts'
 import { recruitDoor, siteFootprint, siteSpec, towerSpec, type GuardHome, type Level, type Point } from '../world.ts'
 import { roadBetween } from './battle-roads.ts'
 import { hasSupportTarget } from './outskirts.ts'
 import { postRadius } from './recruits.ts'
+import { squareKind } from './settlement-squares.ts'
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -23,7 +25,7 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   const guards = [...level.guards]
   const map = { ...level, guards }
   const walls = cityWall ? citySections(cityWall) : []
-  const moat = fort && moatGeometry(fort, buildings[fort.keep])
+  const moat = fort && settlementMoat(fort, buildings[fort.keep], level.cityWall)
   const gates = cityWall?.bastion ? walls.filter(w => w.gate) : cityWall?.gates.map(index => walls[index])
   const strongpoints = cityWall?.bastion && fort && gates ? [fort.gate, ...gates] : []
   const sites = [...buildings, ...towers].map((p, i) => ({ p, size: siteFootprint(p, siteSpec(level, i)).radius }))
@@ -155,12 +157,17 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
   if (cityWall?.bastion) {
     const size = postRadius(infantry)
     const gap = 2 * size + idleRadius + 4
-    for (const { a, b, radius } of streets) {
-      if (radius < gap + size) continue
-      for (let d = gap; d <= distance(a, b) - gap; d += gap) {
-        for (const side of [-1, 1]) {
-          const p = along(a, b, d, side * (radius - size - 4))
-          if (free(p, p, size)) guards.push({ ...p, creature: infantry })
+    for (const s of streets) {
+      if (squareKind(s) !== 'parade') continue
+      const { a, b, radius } = s
+      const count = Math.floor(distance(a, b) / gap)
+      const margin = (distance(a, b) - (count - 1) * gap) / 2
+      for (const side of [-1, 1]) {
+        for (let rank = radius - size - 3; rank >= gap; rank -= gap) {
+          for (let i = 0; i < count; i++) {
+            const p = along(a, b, margin + i * gap, side * rank)
+            if (free(p, p, size)) guards.push({ ...p, creature: infantry })
+          }
         }
       }
     }

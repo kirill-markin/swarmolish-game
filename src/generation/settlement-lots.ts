@@ -1,9 +1,11 @@
+import { settlementMoat } from '../city-moat.ts'
 import { insideCity, wardClearance, cityClearance, cityGeometry, citySections, crossesCityWall } from '../city-wall.ts'
-import { crossesWater, fortPoint, fortRadius, moatGeometry, type CityWall, type Fort } from '../fort.ts'
+import { crossesWater, overlapsWater, fortPoint, fortRadius, type CityWall, type Fort } from '../fort.ts'
 import type { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
 import type { WorldSite } from './world-network.ts'
+import { squareKind, squarePoint, squareStalls } from './settlement-squares.ts'
 
 export type SettlementLot = Point & {
   radius: number
@@ -11,6 +13,7 @@ export type SettlementLot = Point & {
   frontage: Point
   suburb: boolean
   farmLane?: boolean
+  trade?: 'market' | 'bakery' | 'inn' | 'chapel'
 }
 
 export function settlementLots(site: WorldSite, streets: Street[], edge: number, plaza: Point,
@@ -29,14 +32,17 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   }
   const sections = city && citySections(city)
   const gates = sections?.filter(section => section.gate)
+  const furniture = streets.flatMap(s => squareKind(s) === 'market' ? squareStalls(s)
+    : squareKind(s) === 'civic' ? [squarePoint(s, .5, s.radius + 20)] : [])
   const keep = { x: 0, y: 0 }
-  const moat = fort && moatGeometry(fort, keep)
+  const moat = fort && settlementMoat(fort, keep, city)
   const large = { farm: 0, village: 0, town: 1, city: 2, citadel: 3, metropolis: 8 }[scale]
   const medium = { farm: 1, village: 2, town: 5, city: 8, citadel: 12, metropolis: 32 }[scale]
   const sides = streets.flatMap((s, street) => [-1, 1].map(sign => ({ s, street, sign, order: roll(65536) })))
     .sort((a, b) => (rows && Number(b.s.kind === 'lane') - Number(a.s.kind === 'lane')) || a.order - b.order)
 
   function available(p: Point, size: number, front: Point) {
+    if (furniture.some(q => distanceToSegmentSquared(q, p, front) < (size + 26) ** 2)) return false
     if (p.x ** 2 + p.y ** 2 > (edge - size - 20) ** 2
       || p.x ** 2 + p.y ** 2 < (43 + size + 22) ** 2
       || (p.x - plaza.x) ** 2 + (p.y - plaza.y) ** 2 < (size + 32) ** 2) return false
@@ -47,6 +53,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
       if (Math.abs(side) < 40 || side * (p.x * normal.x + p.y * normal.y - offset) <= 0) return false
     }
     if (fort) {
+      if (moat?.belt && overlapsWater(moat, p.x, p.y, size + 8)) return false
       const axes = fortPoint(keep, p.x, p.y, cityGeometry)
       const bank = moat ? moat.geometry.outerBank : cityGeometry.extent + cityGeometry.thickness / 2
       if (Math.max(Math.abs(axes.x), Math.abs(axes.y)) < bank + fortRadius(cityGeometry, size + 16)) return false
@@ -83,8 +90,29 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     }
   }
 
+  for (const [street, s] of streets.entries()) {
+    const square = squareKind(s)
+    if (!square || square === 'parade') continue
+    const shops = square === 'market' ? ['market', 'bakery', 'inn'] as const : ['chapel', 'inn'] as const
+    let placed = 0
+    for (const t of [.5, .14, .86]) {
+      if (placed === shops.length) break
+      const frontage = squarePoint(s, t, 0)
+      const p = squarePoint(s, t, -s.radius - 25.5)
+      if (available(p, 22, frontage)) lots.push({ ...p, street, frontage, radius: 22, suburb: false, trade: shops[placed++] })
+    }
+  }
+  const shops = lots.length
+  for (const square of streets) {
+    if (squareKind(square) !== 'parade') continue
+    for (const [street, s] of streets.entries()) {
+      if (s.kind !== 'lane' || s.a !== square.a && s.a !== square.b) continue
+      const frontage = squarePoint(s, .5, 0)
+      for (const sign of [-1, 1]) place(squarePoint(s, .5, sign * 44), 30, street, frontage)
+    }
+  }
   const compact = city && scale === 'citadel' && Math.min(city.columns, city.rows) < 21
-  for (const [radius, limit] of [[43, large], [30, large + medium], [compact ? 22 : 25, 255]]) {
+  for (const [radius, limit] of [[43, lots.length + large], [30, shops + large + medium], [compact ? 22 : 25, 255]]) {
     for (const extra of city?.ward ? [0, 9, 20, 42, 60] : [0, 20, 42, 60]) {
       for (const { s, street, sign } of sides) {
         if (lots.length >= limit) break
@@ -136,6 +164,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   if (!city) return lots
   // Keep the large plots for producers. Overflow homes grow along a
   // gate road together instead of scattering all around the outside.
-  return lots.sort((a, b) => Number(b === farm) - Number(a === farm) || Math.max(25, b.radius) - Math.max(25, a.radius) || Number(a.suburb) - Number(b.suburb)
+  return lots.sort((a, b) => Number(b === farm) - Number(a === farm) || Number(!!b.trade) - Number(!!a.trade)
+    || Math.max(25, b.radius) - Math.max(25, a.radius) || Number(a.suburb) - Number(b.suburb)
     || (a.suburb && a.radius === 25 ? a.street - b.street : 0))
 }

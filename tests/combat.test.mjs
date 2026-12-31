@@ -125,6 +125,20 @@ test('resuming a siege preserves ruins, fire, arrows in flight and soldiers mid-
   assert.deepEqual(resumed.save(), siege.save())
 })
 
+test('arriving infantry turn toward a distant building when their nearest one falls', () => {
+  const arena = hutBattle()
+  const [hut] = arena.buildings
+  const battle = createHorde({ ...arena, terrain: undefined, playerRace: 'demons',
+    buildings: [{ ...hut, x: 0, y: 0, maxHp: 1 }, { ...hut, x: 220, y: 0 }] }, 1)
+  assert.ok(battle.arrive(38, 0, { slot: unit.worker, flying: false }))
+  battle.advance()
+  assert.ok(battle.snapshot().data[0] < 38)
+  for (let i = 0; i < 20; i++) battle.advance()
+  const frame = battle.snapshot()
+  assert.equal(frame.hp[0], 0)
+  assert.ok(frame.data[0] > 38)
+})
+
 test('only fresh brush summons sparkle while troops move from the first tick', () => {
   const battle = createHorde({ ...hutBattle(), playerRace: 'demons' }, 1)
   battle.spawn({ x: 100, y: 0 })

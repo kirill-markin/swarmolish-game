@@ -82,6 +82,9 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   const posts = level.guards.findLastIndex(home => home.template === undefined) + 1
   let active = guards.flatMap((g, i) => g.hp ? [i] : [])
   let targets = [...level.sites.keys(), ...active.map(i => level.sites.length + i)]
+  const sites = [...level.buildings, ...level.towers]
+  const cells = new Map<number, { nearest: number, candidates: number[] }>()
+
   const pavises = settlement.flatMap((spec, i) => combatRole(spec) === role.pavise ? [i] : [])
   const locked = new Int32Array(guards.length).fill(noTarget)
   const backing = new Uint8Array(guards.length)
@@ -138,6 +141,34 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     if (spec.standing && !reserves.has(index)) {
       throw new RangeError(`${spec.name} ${index} lacks a reserve guard`)
     }
+  }
+
+  // Unfiltered melee chooses a building by center before checking the walls.
+  // From the center to any corner, the gap between two distances can shrink by at most one diagonal.
+  function meleeTargets(x: number, y: number, range: number) {
+    if (sites.length < 2) return targets
+    const side = 64, reach = side * Math.SQRT1_2
+    const col = Math.floor(x / side), row = Math.floor(y / side)
+    const key = row * 65536 + col
+    const cached = cells.get(key)
+    if (cached && hp[cached.nearest]) return cached.candidates
+    const cx = (col + .5) * side, cy = (row + .5) * side
+    const distanceSquared = (i: number) => (sites[i].x - cx) ** 2 + (sites[i].y - cy) ** 2
+    let best = Infinity, nearest = -1
+    for (let i = 0; i < sites.length; i++) {
+      if (!hp[i]) continue
+      const squared = distanceSquared(i)
+      if (squared < best) {
+        best = squared
+        nearest = i
+      }
+    }
+    const limit = Math.sqrt(best) + reach
+    if (limit > range) return targets
+    const cutoff = (limit + reach) ** 2
+    const candidates = targets.filter(i => i >= sites.length || distanceSquared(i) <= cutoff)
+    cells.set(key, { nearest, candidates })
+    return candidates
   }
 
   function pressure(px: number, py: number, x: number, y: number, visible: GuardActions['visible']): boolean {
@@ -253,12 +284,14 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       occupancy?.insert(index)
       active.push(index)
       targets.push(target)
+      cells.clear()
       site.ready = tick + site.duration
     }
   }
 
   function fallen(index: number) {
     occupancy?.grid.remove(occupancy.units, 2 * index)
+    cells.clear()
     // A sweep or blast may still be iterating the previous list.
     active = active.filter(i => i !== index)
     targets = targets.filter(k => k !== level.sites.length + index)
@@ -346,6 +379,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       recruitPosts[i] = saved.recruitPosts[i]
       activities[i] = saved.activities[i]
     }
+    cells.clear()
     // Keep deployment order for target ties. Civilian placement may already have built the original grid.
     active = saved.active
     targets = [...level.sites.keys(), ...active.map(i => level.sites.length + i)]
@@ -371,7 +405,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
     get raidWaypoint() { return raidWaypoint },
     pressure, clearGuards, moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot, save, restore,
-    get active() { return active }, get targets() { return targets },
+    meleeTargets, get active() { return active }, get targets() { return targets },
   }
 }
 

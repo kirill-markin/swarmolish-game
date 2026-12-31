@@ -566,6 +566,27 @@ test('new capitals use the middle half of each axis and start on connected land 
   }
 })
 
+test('only the campaign gives the western village a lone hut, mill and small guard', () => {
+  const village = world.sites[1]
+  const district = worldDistrict(world, village)
+  const { buildings, towers, guards, terrain } = district
+  assert.equal(district.race, 'humans')
+  assert.deepEqual([...buildings, ...towers].map((_, i) => [siteSpec(district, i).art, materialFor(siteMaterial(district, i)).art]),
+    [['hut', 'wood'], ['mill', 'wood']])
+  assert.ok(Math.hypot(towers[0].x - buildings[0].x, (towers[0].y - buildings[0].y) * projection) >= 128)
+  assert.ok(terrain.plots.length >= 2)
+  assert.deepEqual(guards.map(g => g.creature.id), [unit.greatsword, ...Array(5).fill(unit.worker)])
+
+  const free = materializeWorld(planWorld(plan.seed, 3, { mode: 'freePlay' }))
+  assert.equal(worldDistrict(free, free.sites[0]).guards.length, 0)
+  const regular = worldDistrict(free, free.sites[1])
+  assert.ok(regular.buildings.length + regular.towers.length >= 5)
+  const campaign = { seed: plan.seed, layout: 3, battle: village }
+  const arena = recordBattleArena(campaign, regular)
+  const recorded = { id: village.id, ...restoreBattleArena(arena) }
+  assert.deepEqual(recordBattleArena(campaign, worldDistrict(world, village, true, recorded)), arena)
+})
+
 test('island and mainland campaigns keep the same terrain in the atlas and outlying battles', () => {
   const fractions = []
   for (const seed of [401, 64]) {
@@ -2442,9 +2463,10 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
   globalThis.OffscreenCanvas = Canvas
   globalThis.Path2D = Path2D
   try {
-    const { tile } = atlasPainter()
-    const site = plan.sites.find(s => s.id === 1)
-    const field = worldDistrict(world, site).terrain.plots.find(p => p.x === -14 && p.y === 179)
+    const free = planWorld(plan.seed, 3, { mode: 'freePlay' })
+    const { tile } = paintWorldAtlas(atlasPlan(free), groveSheet())
+    const site = free.sites[1]
+    const field = worldDistrict(materializeWorld(free), site).terrain.plots.find(p => p.x === -14 && p.y === 179)
     const x = site.x + field.x, y = Math.round(site.y * projection) + Math.round(field.y * projection)
     const size = atlasTileSize
     const left = Math.floor(x / size) * size, top = Math.floor(y / size) * size

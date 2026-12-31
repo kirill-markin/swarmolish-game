@@ -34,6 +34,10 @@ To retire a unit, retain its ID in the faction’s retired list, update recruit 
 
 ## Sessions
 
+[Campaign](../src/game-mode.ts) is the only mode available in the UI. It includes the opening lessons, Peasant raid and [western village](procedural-generation.md#campaign-settlements). Skipping lessons leaves the campaign encounters in place.
+
+Free Play is available only in code. The wizard starts in a peaceful, owned clearing with no bonus points. Movement, zoom and attacks are available immediately. Reload and reset keep the mode. Older saves use Campaign.
+
 - Fight across neighboring settlements on one map. Each settlement has its own [alarm and defenders](#war-and-peace).
 - Infantry can break closed wooden doors or attack a wooden wall on a dry approach. Wedgewrights and Slag Augers breach masonry. The Human Bridge Bell rams walls and suppresses new garrison shots. The Demon Gorge Maw sweeps crowded approaches and slows survivors. Troops that can fly ignore the slow even after landing. Sappers can bring down neighboring sections on the same side of the same ring. A [breach](brush.md) changes where the player can draw.
 - Buildings and fortifications share a material ladder. Each role has its own schedule for wood, stone and armored construction. The [material registry](../src/content/materials.ts) maps permanent save IDs and combat recipes to those display names. Keep gateposts can upgrade independently of the ramparts. Only the Metropolis keep has armored doors as strong as its ramparts. All other doors are wooden. Heavier materials increase durability for the same role. Blades damage wood, ordinary arrows need learned Fire Arrows to burn it, and elite bolts can chip it. Siege attacks are effective against stone and armored defenses. [Structure catalog](../src/content/buildings.ts) · [Damage rules](../src/content/matchups.ts)

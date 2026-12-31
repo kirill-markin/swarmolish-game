@@ -3,6 +3,7 @@ import type { Race } from '../content/races.ts'
 import type { Level, Point } from '../world.ts'
 import { settlementUnit } from '../content/creatures.ts'
 import { unit } from '../content/units.ts'
+import { defaultMode, gameModes, type GameMode } from '../game-mode.ts'
 import { levelRoll, settle } from './level-recipe.ts'
 import { compactWizardStart, oldWizardStart, wizardGroveVersion, wizardStart } from '../wizard.ts'
 import { ground } from '../content/ground.ts'
@@ -84,10 +85,10 @@ export function farmTrees(seed: number, version: number) {
 
 export const openingSize = { width: 768, height: 528 }
 
-export function firstBattle(seed: number, layout: WorldLayout): Level {
+export function firstBattle(seed: number, layout: WorldLayout, mode?: GameMode): Level {
   const { race, biome } = capitalSite(seed)
   const creature = settlementUnit(race, unit.worker)
-  const guards = Array.from({ length: 50 }, (_, i) => ({
+  const guards = Array.from({ length: gameModes[mode ?? defaultMode].raid ? 50 : 0 }, (_, i) => ({
     x: (i % 10 - 4.5) * 12, y: (Math.floor(i / 10) - 2) * 12, creature,
   }))
   const { width, height } = openingSize

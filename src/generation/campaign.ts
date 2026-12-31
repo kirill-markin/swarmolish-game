@@ -9,7 +9,7 @@ import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
 
 export type { Location }
 type Plan = Pick<WorldPlan, 'sites' | 'capital' | 'crossings'> & { roads: Pick<WorldRoad, 'a' | 'b'>[] }
-type Progress = Pick<CampaignProgress, 'layout' | 'owned' | 'battle'>
+type Progress = Pick<CampaignProgress, 'mode' | 'layout' | 'owned' | 'battle'>
 
 // Older layouts had unrelated coordinates. Keep conquest order and replays
 // together on a connected breadth-first prefix, then save the new addresses.
@@ -86,7 +86,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const layout = worldLayout(progress.layout)
   const preserved = arena && arena.version < 21 && progress.battle && progress.layout === layout
     ? identity(progress.battle.col, progress.battle.row) : undefined
-  worker.postMessage({ seed, layout, preserved })
+  worker.postMessage({ seed, layout, mode: progress.mode, preserved })
   const plan = await ready.promise
   const campaign = campaignSites(plan, progress)
   const sizes = new Map(plan.sites.map(site => [site.id, districtBounds(site)]))

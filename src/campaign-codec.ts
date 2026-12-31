@@ -4,6 +4,7 @@ import { wizardMaxHp } from './wizard.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
 import { unitCatalogs, type UnitCatalog } from './content/units.ts'
+import { gameModes, isGameMode, type GameMode } from './game-mode.ts'
 import { isCampaignLayout, type CampaignLayout, type Location } from './generation/campaign-base.ts'
 import {
   abilityIds, factionHasUpgrade, maxRank, openingMilestones, siegeRecruit, spellIds, upgradeCost, upgradeIds,
@@ -21,6 +22,7 @@ export type BattleArena = Readonly<Settlement & {
   level: readonly unknown[]
 }>
 export type CampaignProgress = Readonly<{
+  mode: GameMode
   seed: number
   layout: CampaignLayout
   points: number
@@ -45,7 +47,8 @@ export const campaignVersion = 4
 export const firstCatalogVersion = 1
 // Bump when an older client cannot safely load or edit purchases, including additions, retirements and refund-only migrations.
 export const catalogVersion = firstCatalogVersion
-type EncodedCampaign = Omit<CampaignRecord, 'race' | 'rewards'> & {
+type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'race' | 'rewards'> & {
+  mode?: GameMode
   version: typeof campaignVersion
   catalogVersion: number
   race: number | null
@@ -164,6 +167,8 @@ export function createCampaignCodec(
       invalidSave('The saved campaign has invalid version fields.')
     }
     const { seed, layout, points, lineDrawn, runId, revision, playerColor, openingMilestone } = value
+    const mode = value.mode === undefined ? 'campaign' : value.mode
+    if (!isGameMode(mode)) invalidSave('The saved campaign has an invalid game mode.')
     if (!isCampaignLayout(layout)) invalidSave('The saved campaign has an invalid layout.')
     if (typeof playerColor !== 'string' || playerColor.length !== 7 || !/^#[0-9a-f]{6}$/i.test(playerColor)) {
       invalidSave('The saved campaign has an invalid player color.')
@@ -211,6 +216,7 @@ export function createCampaignCodec(
     const lastVictory = value.lastVictory === null ? null : settlement(value.lastVictory)
     const battle = value.battle === null ? null : settlement(value.battle)
     const capitalBattle = battle !== null && key(battle) === '0,0'
+    if (!gameModes[mode].raid && !captured.has('0,0')) invalidSave('A peaceful start requires an owned capital.')
     if (captured.size !== owned.length || (lastVictory
       ? !captured.has(key(lastVictory))
       : owned.length > 0)
@@ -279,7 +285,7 @@ export function createCampaignCodec(
       ? openingMilestones.expeditionAvailable : openingMilestone
     return {
       campaign: {
-        runId, revision, seed, layout, points: balance, race, playerColor: playerColor as PlayerColor,
+        runId, revision, mode, seed, layout, points: balance, race, playerColor: playerColor as PlayerColor,
         openingMilestone: unlocked as OpeningMilestone, owned, lastVictory, battle, lineDrawn, rewards,
         ...(onboardings && { onboardings }),
         ...(wizard && { wizard }),
@@ -295,6 +301,7 @@ export function createCampaignCodec(
     const { race, rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, battleArena, lineDrawn, runId, revision } = campaign
     const encoded: EncodedCampaign = {
       version: campaignVersion, catalogVersion: supportedCatalog, runId, revision, seed, layout, points, playerColor, openingMilestone,
+      ...(campaign.mode !== 'campaign' && { mode: campaign.mode }),
       ...(campaign.wizard && { wizard: campaign.wizard }),
       ...(campaign.wizardHp !== undefined && { wizardHp: campaign.wizardHp }),
       ...(campaign.hotbar && { hotbar: campaign.hotbar }),

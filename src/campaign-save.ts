@@ -4,6 +4,7 @@ import {
   type BattleArena, type CampaignProgress, type CampaignRecord, type DecodedCampaign,
 } from './campaign-codec.ts'
 import { defaultPlayerColor } from './content/player-color.ts'
+import { defaultMode, gameModes, type GameMode } from './game-mode.ts'
 import { latestLayout, worldLayout } from './generation/campaign-base.ts'
 import { clearLegacyLesson, legacyLineDrawn } from './lesson.ts'
 import { openingMilestones, siegeUnlockCaptures } from './progression.ts'
@@ -46,10 +47,16 @@ function forgetScreen(): void {
 
 export class CampaignConflict extends Error {}
 
-export function freshCampaign(seed: number, lineDrawn: boolean): CampaignProgress {
+export function freshCampaign(seed: number, lineDrawn: boolean, selectedMode?: GameMode): CampaignProgress {
+  const mode = selectedMode ?? defaultMode
+  const { raid, onboarding } = gameModes[mode]
+  const capital = { col: 0, row: 0 }
   return {
-    seed, layout: latestLayout, points: 0, rewards: [], race: null, playerColor: defaultPlayerColor, openingMilestone: openingMilestones.factionChoice,
-    owned: [], lastVictory: null, battle: { col: 0, row: 0 }, lineDrawn,
+    mode, seed, layout: latestLayout, points: 0, rewards: [], playerColor: defaultPlayerColor,
+    openingMilestone: openingMilestones.factionChoice, lineDrawn: !onboarding || lineDrawn,
+    ...(raid
+      ? { race: null, owned: [], lastVictory: null, battle: capital }
+      : { race: 'demons' as const, owned: [capital], lastVictory: capital, battle: null }),
   }
 }
 
@@ -58,8 +65,8 @@ function newRun(progress: CampaignProgress): CampaignRecord {
   return { ...progress, runId, revision: 0 }
 }
 
-function resetRun(seed: number): CampaignRecord {
-  const update = newRun(freshCampaign(seed, false))
+function resetRun(seed: number, mode: GameMode): CampaignRecord {
+  const update = newRun(freshCampaign(seed, false, mode))
   // Abort before replacing the save if the legacy lesson could outlive the reset.
   clearLegacyLesson()
   return update
@@ -173,7 +180,8 @@ function transaction<T>(db: IDBDatabase, update: (store: IDBObjectStore, record:
   })
 }
 
-export async function openCampaign(seed: number) {
+export async function openCampaign(seed: number, selectedMode?: GameMode) {
+  const mode = selectedMode ?? defaultMode
   const db = await openDatabase()
   let normalizeLegacy: LegacyNormalizer | undefined
   let arenas: typeof import('./restore-battle-checkpoint.ts') | undefined
@@ -209,9 +217,10 @@ export async function openCampaign(seed: number) {
         }
         return { initial, arena, arenaUnavailable, source: 'saved' }
       }
-      const first = newRun(freshCampaign(seed, legacyLineDrawn()))
+      const lineDrawn = gameModes[mode].onboarding && legacyLineDrawn()
+      const first = newRun(freshCampaign(seed, lineDrawn, mode))
       store.add(campaignCodec.encode(first), slot)
-      return { initial: first, source: first.lineDrawn ? 'legacy-lesson' : 'new' }
+      return { initial: first, source: lineDrawn ? 'legacy-lesson' : 'new' }
     })
   }
   async function loadProgress() {
@@ -248,7 +257,7 @@ export async function openCampaign(seed: number) {
       reset: (seed: number) => transaction(db, (store, record) => {
         if (!record) changedCampaign()
         assertCampaignReset(malformed, record.value)
-        store.put(campaignCodec.encode(resetRun(seed)), slot)
+        store.put(campaignCodec.encode(resetRun(seed, mode)), slot)
       }).then(forgetScreen),
     }
   }
@@ -292,8 +301,9 @@ export async function openCampaign(seed: number) {
     }
     await write(current => {
       if (current.wizardHp === 0) throw new InvalidCampaignSave('Start a new campaign after losing your wizard.')
-      if (progress.seed !== current.seed || (progress.layout !== current.layout && progress.layout !== worldLayout(current.layout))) {
-        throw new InvalidCampaignSave('Cannot transfer progress to another campaign seed or map layout.')
+      if (progress.mode !== current.mode || progress.seed !== current.seed
+        || (progress.layout !== current.layout && progress.layout !== worldLayout(current.layout))) {
+        throw new InvalidCampaignSave('Cannot transfer progress to another game mode, campaign seed or map layout.')
       }
       if (progress.openingMilestone < current.openingMilestone
         || (current.openingMilestone >= openingMilestones.factionLocked && progress.race !== current.race)) {
@@ -327,6 +337,6 @@ export async function openCampaign(seed: number) {
     arenaUnavailable,
     siegeLoan,
     save: (progress: Progress, level: Level | 'retain' | undefined) => enqueue(() => save(progress, level)),
-    reset: (seed: number) => enqueue(() => write(() => resetRun(seed)).then(forgetScreen)),
+    reset: (seed: number) => enqueue(() => write(current => resetRun(seed, current.mode)).then(forgetScreen)),
   }
 }

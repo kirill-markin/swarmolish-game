@@ -426,7 +426,7 @@ export function approachGround(world: GeneratedWorld, site: WorldSite, arena: Ba
 }
 
 export function worldDistrict(world: GeneratedWorld, site: WorldSite, patrols = true, recorded?: RecordedDistrict): Level {
-  if (!site.id && site.id !== recorded?.id) return firstBattle(world.seed, world.relief.layout)
+  if (!site.id && site.id !== recorded?.id) return firstBattle(world.seed, world.relief.layout, world.mode)
   const home = districtsFor(world, recorded).layout(site)
   const { level, streets } = home
   const { width, height } = level

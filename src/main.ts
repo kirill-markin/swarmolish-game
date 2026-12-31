@@ -12,6 +12,7 @@ import { lazy, LoadError } from './lazy.ts'
 import type { createWarmUp, Calm } from './warm-up.ts'
 import type { WorldMap } from './campaign.ts'
 import type { bindGameMenu } from './game-menu.ts'
+import { gameModes } from './game-mode.ts'
 import { CampaignConflict, freshCampaign, openCampaign, UnsupportedCampaignSave } from './campaign-save.ts'
 import { bindNotifications, bindSaveIndicator } from './notifications.ts'
 import { drawHint, eraserHint, onboardingHint, type Hint } from './battle-objectives.ts'
@@ -127,7 +128,7 @@ let openingMilestone = progress.openingMilestone
 let upgradePoints = progress.points
 const loadKingdom = lazy('campaign layout', async () =>
   (await import('./generation/campaign.ts')).createKingdom(progress.seed, progress, storage?.arena))
-const existingKingdom = progress.owned.length || progress.battle?.col || progress.battle?.row
+const existingKingdom = progress.owned.some(({ col, row }) => col || row) || progress.battle?.col || progress.battle?.row
   ? await loadKingdom() : undefined
 const kingdom = existingKingdom ?? { seed: progress.seed, capital: capitalSite(progress.seed) }
 function restoreSite({ col, row }: Pick<Location, 'col' | 'row'>): Location {
@@ -184,7 +185,7 @@ async function battleAt(destination: Location, beforeDispatch?: () => void): Pro
   if (cached) return cached
   const world = id === 0 ? undefined : await loadKingdom()
   beforeDispatch?.()
-  const next = world ? await world.district(destination) : firstBattle(progress.seed, layout)
+  const next = world ? await world.district(destination) : firstBattle(progress.seed, layout, progress.mode)
   if (battles.size >= 8) battles.delete(battles.keys().next().value!)
   battles.set(id, next)
   return next
@@ -320,7 +321,8 @@ function showDefeat() {
 let gameMenu: ReturnType<typeof bindGameMenu> | undefined
 const menuScreen = lazy('game menu', async () => {
   const { bindGameMenu } = await import('./game-menu.ts')
-  return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, eraseProgress, () => pending, setLesson)
+  return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, eraseProgress, () => pending,
+    gameModes[progress.mode].onboarding ? setLesson : undefined)
 })
 const training = document.querySelector<HTMLDialogElement>('#training')!
 const picker = document.querySelector<HTMLDialogElement>('#army-picker')!
@@ -833,9 +835,9 @@ async function loadPortraits(faction: Race): Promise<Portraits> {
 async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Calm) {
   const { id, race: defender, biome } = kingdom.capital
   const openingArena = next === battles.get(id) || (activeBattle?.siteId === id && next === activeBattle.arena)
-  const starter = openingArena && isClearing(next) && !equipped.length
-  const openingScenery = starter && next.race === defender && !needsDefenses(next)
-    && obstacleRow(next.biome) === obstacleRow(biome)
+  const clearing = openingArena && !needsDefenses(next)
+  const starter = clearing && !equipped.length
+  const openingScenery = starter && next.race === defender && obstacleRow(next.biome) === obstacleRow(biome)
   const scenery = loadSheet(openingScenery ? 'first' : next.race)
   const attacker = loadUnits(faction, starter)
   // Give both starter downloads priority, then overlap planning with GPU uploads.
@@ -847,7 +849,7 @@ async function battleArt(next: Level, faction: Race, equipped: Rewards, calm: Ca
   const portraits = starter ? attacker.then(({ bitmap }): Portraits => ({
     race: faction, bitmap, starter: true,
   })) : loadPortraits(faction)
-  const laterUi = !isClearing(next) || equipped.some(r => r.kind === 'spell') ? laterBattleUi() : undefined
+  const laterUi = !clearing || equipped.some(r => r.kind === 'spell') ? laterBattleUi() : undefined
   const jobs = equipped.some(reward => reward.kind === 'unit') ? recruitJobs() : undefined
 
   let preparing = true
@@ -1076,7 +1078,7 @@ function saveProgress(battle: Location | null) {
   const checkpoint = battle && activeBattle?.siteId === battle.id ? activeBattle : undefined
   const arena = checkpoint?.recorded ?? checkpoint?.arena
   const saved = storage.save({
-    seed: kingdom.seed, layout, wizard, wizardHp, points: upgradePoints, rewards, race,
+    mode: progress.mode, seed: kingdom.seed, layout, wizard, wizardHp, points: upgradePoints, rewards, race,
     playerColor: progress.playerColor, openingMilestone, hotbar: hotbar.bindings, ...saveOnboardings(pending),
     owned: Array.from(owned.values(), coordinates), lastVictory: lastVictory && coordinates(lastVictory),
     battle: battle && coordinates(battle),

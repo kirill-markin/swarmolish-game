@@ -2248,7 +2248,7 @@ test('tiles from drawing scale through inspection request local art and match pi
           const cache = new Map([[tileKey({ left: x, top: y, size }), a]])
           const strips = approachDepth(cache, size, x, y, { cx: 0, cy: 0, w: size, h: size })
           const column = Math.floor((ridge.x - x) / pitch) * pitch
-          assert.ok(strips.some(strip => strip.base > 0 && strip.x === column && strip.width === pitch))
+          assert.ok(strips.some((x, i) => i % 8 === 0 && x === column && strips[i + 4] === pitch && strips[i + 6] > 0))
         }
       }
     }
@@ -2516,16 +2516,18 @@ test('a foreground crown hides part of a field and clips only sprites behind it'
     const cache = new Map([[tileKey({ left, top, size }), painted]])
     const depth = terrainDepth(cache, size)
     const strips = approachDepth(cache, size, x - 1000, y, { cx: -984, cy: 6, w: 32, h: 12 })
-    assert.ok(strips.some(s => s.base > 0))
-    assert.ok(strips.every(s => s.x >= 984 && s.x < 1016 && s.top < 6 && s.bottom > -6))
+    assert.ok(strips.some((base, i) => i % 8 === 6 && base > 6))
+    for (let i = 0; i < strips.length; i += 8) {
+      assert.ok(strips[i] >= 0 && strips[i] < 32 && strips[i + 1] < 12 && strips[i + 1] + strips[i + 5] > 0)
+    }
     const local = approachDepth(cache, size, x, y, { cx: 16, cy: 6, w: 32, h: 12 })
-    assert.deepEqual(local, strips.map(s => ({ ...s, x: s.x - 1000 })))
+    assert.deepEqual(local, strips)
     const wide = size * 4
     const west = Math.floor(x / wide) * wide, north = Math.floor(y / wide) * wide
     const coarse = tile(west, north, size, 4)
     const area = new Map([[tileKey({ left: west, top: north, size: wide }), coarse]])
     const bands = approachDepth(area, wide, west, north, { cx: 0, cy: 0, w: wide, h: wide })
-    assert.ok(bands.length && bands.every(s => s.width === 4))
+    assert.ok(bands.length && bands.every((width, i) => i % 8 !== 4 || width === 4))
 
     const brush = pixels(32, 12)
     brush.ctx.translate(16 - x, 6 - y)

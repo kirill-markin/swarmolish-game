@@ -420,6 +420,15 @@ for (const index of cityWall.gates) {
   if (door?.id !== alarm.district || door.subject.kind !== 'defense' || door.subject.index !== index) {
     failures.push('Wrong district or closed gate at ' + index)
   }
+  const row = view.cy + Math.round(y * projection)
+  const cover = new Float32Array([view.cx + x, row - 10, 0, 0, 1, 2, row + 50, 0])
+  const gap = new Float32Array(0)
+  for (const outer of [cover, cover, gap, cover]) {
+    scene.draw(view, alarm, alarm, 1, 0, { outer })
+    if (!!readPixel(x, y, 9)[3] !== (outer === gap) || !!pick() !== (outer === gap)) {
+      failures.push('Atlas depth disagrees with visible gate or picking at ' + index)
+    }
+  }
   check('closed gate ' + index, x, y - 8, friendly, 'infantry', 6, alarm)
   check('gate front ' + index, x, y + 12, null, 'infantry', 6, alarm)
   check('occupied gate ' + index, x, y - 8, null, 'infantry', 6, occupied)

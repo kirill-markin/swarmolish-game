@@ -1,5 +1,4 @@
 import { propHeight, propWidth, visibleProps } from './prop-layout.ts'
-import type { DepthStrip } from './atlas-depth.ts'
 import { actorDensity, prepareZoom } from './atlas-tiles.ts'
 import { closeArt, closeBatch, structurePage, wizardPage } from './close-art.ts'
 import type * as CloseUnits from './close-units.ts'
@@ -204,6 +203,14 @@ function programFor(gl: WebGL2RenderingContext) {
   return program
 }
 
+function resizeCanvas(canvas: HTMLCanvasElement, view: View, density: number) {
+  const width = view.w * density, height = view.h * density
+  if (canvas.width === width && canvas.height === height) return false
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
+  return true
+}
+
 function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   const context = canvas.getContext('webgl2', { antialias: false, depth: true })
   const terrain = ground.getContext('2d')
@@ -220,7 +227,9 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  const dynamicBuffer = gl.createBuffer()
+  const terrainBuffer = gl.createBuffer()
+  gl.bindBuffer(gl.ARRAY_BUFFER, dynamicBuffer)
   for (let i = 0; i < 4; i++) {
     gl.enableVertexAttribArray(i)
     gl.vertexAttribDivisor(i, 1)
@@ -365,16 +374,12 @@ function renderer(canvas: HTMLCanvasElement, ground: HTMLCanvasElement) {
       }).catch(error => console.warn('Cannot prepare inspection sprites', error))
     }
     density = actorDensity(view, target, scale)
-    if (canvas.width !== view.w * density || canvas.height !== view.h * density) {
-      canvas.width = view.w * density
-      canvas.height = view.h * density
-      gl.viewport(0, 0, canvas.width, canvas.height)
-    }
+    if (resizeCanvas(canvas, view, density)) gl.viewport(0, 0, canvas.width, canvas.height)
     gl.uniform1f(detail, density > 1 ? 1 : 0)
   }
   const layers: DistrictFrame[] = []
   const bars: BattleBar[] = [], labels: number[] = [], hits: DamageGroup[] = []
-  return { canvas, ground, gl, program, background, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, bars, labels, hits, compose: composeFrame(),
+  return { canvas, ground, gl, program, background, dynamicBuffer, terrainBuffer, terrainDepth, obscured, landscapeOpacity, reducedMotion, layers, bars, labels, hits, compose: composeFrame(),
     magnify, get atlasTerrain() { return atlasTerrain }, get close() { return close }, get scale() { return scale }, get density() { return density }, get inspecting() { return inspecting },
     prepareWizard, unitTextures, prepareSheet, setSheet, prepareUnits, setUnits, get sheet() { return shown!.sheet } }
 }
@@ -417,11 +422,12 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   let actorTargets = new Int32Array(0)
   let siteTargets = new Int32Array(0)
   let fieldFrame: SceneFrame | undefined
+  let terrainInstances: Float32Array | undefined
   let staged = new Float32Array(0)
   let instances = new Float32Array(0)
   let used = 0, shadowStart = 0
   function pick() {
-    if (fieldFrame) return { frame: fieldFrame, density: shared.density, depthMargin, height: shownView.h,
+    if (fieldFrame) return { frame: fieldFrame, terrainInstances, density: shared.density, depthMargin, height: shownView.h,
       units: unitTextures.map(page => page.shown?.sheet) }
   }
 
@@ -528,9 +534,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       groundChanged = true
     }
     const density = Math.min(1, shared.density)
-    if (ground.width !== view.w * density || ground.height !== view.h * density) {
-      ground.width = view.w * density
-      ground.height = view.h * density
+    if (resizeCanvas(ground, view, density)) {
       background.setTransform(density, 0, 0, density, 0, 0)
       groundChanged = true
     }
@@ -549,7 +553,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   }
 
   function draw(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, world?: {
-    district?: number, idleSince?: number, hoveredSite?: number, outer?: DepthStrip[], density?: number, atlasTerrain?: boolean, screen?: View, country?: OpenCountry, neighbors?: () => void
+    district?: number, idleSince?: number, hoveredSite?: number, outer?: Float32Array, density?: number, atlasTerrain?: boolean, screen?: View, country?: OpenCountry, neighbors?: () => void
   }) {
     shared.magnify(view, world?.screen, world?.screen ? world.density ?? 1 : 1, !!world?.atlasTerrain)
     if (!shared.atlasTerrain) drawGround(view, time)
@@ -557,7 +561,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     const { bars, hits, labels } = shared
     bars.length = hits.length = labels.length = 0
     shared.layers.length = 0
-    stage(view, old, now, alpha, time, shared.sheet, now.district ?? world?.district, world?.idleSince, world?.hoveredSite, world?.outer, world?.country)
+    stage(view, old, now, alpha, time, shared.sheet, now.district ?? world?.district, world?.idleSince, world?.hoveredSite, world?.country)
     world?.neighbors?.()
     if (bars.length || hits.length) {
       const zoom = world?.screen ? shared.scale : Math.max(1, canvas.clientWidth / view.w)
@@ -565,7 +569,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     fieldFrame = shared.compose(shared.layers, labels)
     shared.close?.prepare(time, shared.density, unitTextures, shared.inspecting ? fieldFrame : undefined)
-    paint(fieldFrame)
+    paint(fieldFrame, world?.outer)
   }
 
   function overlay(id: number, level: Level, view: View, page: ImageBitmap, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, hoveredSite?: number) {
@@ -578,7 +582,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   }
 
   function stage(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, page: ImageBitmap,
-    id: number | undefined, idleSince?: number, hoveredSite?: number, outer?: DepthStrip[], country?: OpenCountry) {
+    id: number | undefined, idleSince?: number, hoveredSite?: number, country?: OpenCountry) {
     const { density } = shared
     const close = shared.inspecting ? shared.close : undefined
     const snap = (value: number) => Math.round(value * density) / density
@@ -612,7 +616,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (effects && hit.flash !== undefined && now.tick + extraTicks - hit.tick < impact.frames) flashes++
     }
     const actorLimit = 2 * deflections.length + siteEffects.length + 3 * bodies + (now.summonedAt?.size ?? 0) + shots + now.effects.length + 5 * sites.length + flashes + (now.powerImpacts?.length ?? 0)
-    const capacity = scenery + (columns.length + (outer?.length ?? 0) + landmarks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
+    const capacity = scenery + (columns.length + landmarks.length + props.length + (now.powerImpacts?.length ?? 0) + now.shells.length
       + 6 * sites.length + 16 * guards.length + siteEffects.length + (now.unitHeals?.length ?? 0) + now.repairs.length
       + now.heals.length + (count ? 0 : towers.length) + 2 * walls + wallSprites) * 8
     if (instances.length < capacity) instances = new Float32Array(2 * capacity)
@@ -634,9 +638,6 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     used = scenery
     if (!shared.atlasTerrain) for (const { x, top, bottom, base } of columns) {
       sprite(view.cx + x, view.cy + top, 0, 0, 1, bottom - top, view.cy + base)
-    }
-    if (outer) for (const { x, width, top, bottom, base } of outer) {
-      sprite(view.cx + x, view.cy + top, 0, 0, width, bottom - top, view.cy + base)
     }
     const sceneryStart = used
     for (const { x, y, u, v, feet } of props) {
@@ -1083,9 +1084,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       sceneryStart, siteStart, defenseEnd, overlayStart, end: used, siteTargets, staged, countryStart, feet: feetBuffer, targets: actorTargets, count: queued })
   }
 
-  function paint({ layers, upload, offsets, actors, end, total, runs }: SceneFrame) {
-    if (!total) return
-    gl.bufferData(gl.ARRAY_BUFFER, upload, gl.STREAM_DRAW, 0, total)
+  function paint({ layers, upload, offsets, actors, end, total, runs }: SceneFrame, outer: Float32Array | undefined) {
+    const terrainChanged = terrainInstances !== outer
+    terrainInstances = outer
+    if (!total && !outer?.length) return
+    if (total) gl.bufferData(gl.ARRAY_BUFFER, upload, gl.STREAM_DRAW, 0, total)
     function batch(start: number, end: number, draw: typeof drawBatch) {
       if (shared.close?.overflow) shared.close.draw(upload, start, end, draw)
       else draw(start, end)
@@ -1118,6 +1121,12 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
     gl.uniform1i(terrainDepth, 1)
+    if (outer?.length) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, shared.terrainBuffer)
+      if (terrainChanged) gl.bufferData(gl.ARRAY_BUFFER, outer, gl.STATIC_DRAW)
+      drawBatch(0, outer.length)
+      gl.bindBuffer(gl.ARRAY_BUFFER, shared.dynamicBuffer)
+    }
     pass('terrainStart', 'sceneryStart')
     gl.uniform1i(terrainDepth, 0)
     gl.depthMask(false)

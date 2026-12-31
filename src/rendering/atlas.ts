@@ -17,6 +17,10 @@ const cacheMargin = 48
 const districtTileSize = atlasTileSize * districtStep
 const retryDelays = [1000, 4000]
 
+function backupStep(step: number) {
+  return step < 1 ? 1 : Math.min(overviewStep, step * 4)
+}
+
 type Sketch = { bitmap: ImageBitmap, step: number, x: number, y: number }
 type Glint = { x: number, y: number, color: string }
 type CachedTile = { tile: Tile, canvas: HTMLCanvasElement, art: DistrictArt[], depth?: Int16Array, glints?: Glint[], retry?: { at: number, attempt: number } }
@@ -55,6 +59,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   let screen: AtlasBounds
   let visible: AtlasBounds
   let primarySize = atlasTileSize
+  let zoomStep: number | undefined
+  let expanding = false
   let connectPainter: Kingdom['connectPainter'] | undefined
   let latest: { promise: Promise<void>, resolve: () => void, reject: (reason: Error) => void } | undefined
 
@@ -77,6 +83,8 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
         workers.delete(worker)
       }
     }
+    // The camera can cross several levels between queue updates. Don't refill an obsolete queue.
+    if (zoomStep !== undefined && primarySize !== zoomStep * atlasTileSize) return
     const busy = new Set([...workers.values()].flatMap(tile => tile ? [tileKey(tile)] : []))
     let pending = false
     let retry: Tile | undefined
@@ -93,11 +101,13 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       }
       pending = true
       if (waiting.has(id) || busy.has(id)) continue
+      // Inspection layers need full coverage. Keep their leading edge warm on zoom-out.
+      if (zoomStep !== undefined && !(expanding && zoomStep < 1) && !atlasOverlaps(tileBounds(tile), screen)) continue
       const idle = [...workers].find(([, current]) => !current)
       if (!idle && workers.size >= capacity) return
       const worker = idle?.[0] ?? startWorker()
       workers.set(worker, tile)
-      worker.postMessage(tile)
+      worker.postMessage(zoomStep !== undefined && tile.size > districtTileSize ? { ...tile, zooming: true } : tile)
       busy.add(id)
     }
     if (pending) return
@@ -275,7 +285,24 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     return entry.canvas.isConnected && (!entry.retry || entry.tile.size >= atlasTileSize)
   }
 
-  function updateScreen(view: AtlasView, width: number, height: number) {
+  function previewStep(zoom: number) {
+    // Keep an already sharp intermediate layer when moving within its band.
+    const step = atlasStep(zoom)
+    return primarySize === step * atlasTileSize ? step : 2 ** atlasTileLevel(zoom)
+  }
+
+  function updateScreen(view: AtlasView, width: number, height: number, previousZoom: number) {
+    if (view.zoom !== previousZoom) {
+      expanding = view.zoom < previousZoom
+      const step = previewStep(view.zoom)
+      if (step !== zoomStep && step * atlasTileSize !== primarySize) {
+        const backup = backupStep(step)
+        for (const [worker, tile] of workers) {
+          if (tile && tileStep(tile.size) !== step && tileStep(tile.size) !== backup) worker.postMessage('cancel')
+        }
+      }
+      zoomStep = step
+    }
     const w = width / (2 * view.zoom), h = height / (2 * view.zoom)
     screen = { left: view.x - w, right: view.x + w, top: view.y - h, bottom: view.y + h }
     for (const [size, scale] of scales) {
@@ -422,13 +449,14 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
   // Resolves when the requested view is painted or replaced by another view.
   function request(view: AtlasView, width: number, height: number, step: number): Promise<void> {
     const primary = tileRange(view, width, height, step)
-    const backup = tileRange(view, width, height, step < 1 ? 1 : Math.min(overviewStep, step * 4))
+    const backup = tileRange(view, width, height, backupStep(step))
     const next = Object.values(primary).concat(Object.values(backup)).join(',')
     if (next === key && latest) {
       if (primarySize <= districtTileSize && (depthSize !== primarySize || !scales.get(primarySize)!.classList.contains('ready'))) {
         showScale(primarySize)
         refreshDepth(undefined)
       }
+      paintNext()
       return latest.promise
     }
 
@@ -449,7 +477,7 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       ...detail.filter(tile => !onScreen(tile)), ...coarse.filter(tile => !onScreen(tile))]
     wantedKeys = new Set(wanted.map(tileKey))
     for (const [worker, tile] of workers) {
-      if (tile && tile.size <= districtTileSize && !wantedKeys.has(tileKey(tile))) worker.postMessage('cancel')
+      if (tile && !wantedKeys.has(tileKey(tile))) worker.postMessage('cancel')
     }
     for (const [id, { result }] of waiting) {
       if (wantedKeys.has(id)) continue
@@ -482,18 +510,19 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
       paintNext()
     },
     updateScreen,
-    request: (view: AtlasView, width: number, height: number) => request(view, width, height, atlasStep(view.zoom)),
+    request(view: AtlasView, width: number, height: number) {
+      zoomStep = undefined
+      return request(view, width, height, atlasStep(view.zoom))
+    },
     preview(view: AtlasView, width: number, height: number) {
-      // Small movements within the same band must not replace sharp tiles with a preview.
-      const step = atlasStep(view.zoom)
-      return request(view, width, height, primarySize === step * atlasTileSize ? step : 2 ** atlasTileLevel(view.zoom))
+      return request(view, width, height, previewStep(view.zoom))
     },
     districts,
     get depth() { return depth },
     get terrainReady() { return terrainReady },
     get density() { return 1 / Math.min(districtStep, tileStep(depthSize)) },
     approachDepth(x: number, y: number, frame: View) {
-      return visibleDepth ? approachDepth(cache, depthSize, x, y, frame) : []
+      return visibleDepth ? approachDepth(cache, depthSize, x, y, frame) : undefined
     },
     pause() {
       paused = true

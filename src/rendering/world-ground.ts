@@ -521,8 +521,11 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   const { terrainTile, noise } = worldPainter(world, sheet, bridgeRuns(world.roads.flatMap(road => road.pieces)), crop)
 
   // At these scales a sample can skip an entire river or road. Trace their centerlines instead.
-  function distant(left: number, top: number, width: number, height: number, step: number) {
-    const { canvas } = terrainTile(left, top, width, height, step, []).finish()
+  function drawRoutes(canvas: OffscreenCanvas, left: number, top: number, step: number) {
+    const { width, height } = canvas
+    // Include the feathered apron, round caps and antialiasing. Keep crossing paths intact.
+    const west = left - 2 * step, east = left + (width + 2) * step
+    const north = (top - 2 * step) / projection, south = (top + (height + 2) * step) / projection
     const ctx = canvas.getContext('2d')!
     ctx.save()
     ctx.translate(-left / step, -top / step)
@@ -530,6 +533,8 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     ctx.lineCap = ctx.lineJoin = 'round'
     ctx.beginPath()
     for (const { a, b } of plan.drainage.rivers) {
+      if (Math.max(a.x, b.x) < west || Math.min(a.x, b.x) > east ||
+        Math.max(a.y, b.y) < north || Math.min(a.y, b.y) > south) continue
       ctx.moveTo(a.x, a.y)
       ctx.lineTo(b.x, b.y)
     }
@@ -538,6 +543,8 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     ctx.stroke()
     ctx.beginPath()
     for (const points of lines ??= distantLines()) {
+      if (points.every(p => p.x < west) || points.every(p => p.x > east) ||
+        points.every(p => p.y < north) || points.every(p => p.y > south)) continue
       ctx.moveTo(points[0].x, points[0].y)
       for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
     }
@@ -545,7 +552,6 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     ctx.strokeStyle = '#c6a06b'
     ctx.stroke()
     ctx.restore()
-    return canvas
   }
 
   const { worldWidth, worldHeight, centerX, centerY } = world.relief.grid
@@ -553,7 +559,10 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
   function overview() {
     const w = Math.ceil(worldWidth / (2 * overviewStep))
     const h = Math.ceil(worldHeight * projection / (2 * overviewStep))
-    return distant(center.x - w * overviewStep, center.y - h * overviewStep, 2 * w, 2 * h, overviewStep)
+    const left = center.x - w * overviewStep, top = center.y - h * overviewStep
+    const { canvas } = terrainTile(left, top, 2 * w, 2 * h, overviewStep, []).finish()
+    drawRoutes(canvas, left, top, overviewStep)
+    return canvas
   }
 
   const masks = new Map<number, OffscreenCanvas>()
@@ -616,7 +625,7 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     const regional = step > districtStep && step <= 64 ? regions.filter(({ site, cx, cy }) =>
       Math.abs(site.x - x) <= half + cx + 128 && Math.abs(site.y * projection - y) <= half + cy + 128
     ).map(({ site }) => routes(site)) : undefined
-    const ground = step <= 64 ? terrainTile(left - pad, top - pad, width, width, step, levels, nearby, regional) : undefined
+    const ground = terrainTile(left - pad, top - pad, width, width, step, levels, nearby, regional)
     const scale = 1 / step
     const margin = worldTileApron * step
     const trees = step < 1 ? treeFrames(world, left - pad - canopyTile.width, top - pad - canopyTile.height / 3,
@@ -628,14 +637,15 @@ export function paintWorldAtlas(plan: AtlasPlan, sheet: ImageData) {
     const needs = new Set<string>()
     if (ridges.length) needs.add('ridges')
     if (step < 1) {
-      if (ground?.meadow) needs.add('meadow-' + scale)
+      if (ground.meadow) needs.add('meadow-' + scale)
       for (const tree of trees) needs.add(groveKey(tree, scale))
       if (levels.some(level => moatInView(level, left - margin, top - margin, size + 2 * margin, size + 2 * margin)))
         needs.add('stake-' + scale)
     }
     function draw(pages?: Pages) {
       const detail = pages && (step < 1 || ridges.length) ? { trees, ridges, pages } : undefined
-      const { canvas, depth, glints } = ground?.finish(detail) ?? { canvas: distant(left - pad, top - pad, width, width, step), depth: undefined }
+      const { canvas, depth, glints } = ground.finish(detail)
+      if (step > 64) drawRoutes(canvas, left - pad, top - pad, step)
       feather(canvas)
       // Send only the structures from the district that supplied this tile's paths and moat.
       const settlements = levels.map((level, i) => {

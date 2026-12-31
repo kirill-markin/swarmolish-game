@@ -1,5 +1,4 @@
 import type { View } from '../world.ts'
-import type { HillColumn } from './relief.ts'
 import { tileKey, tileStep, worldTileApron } from './atlas-tiles.ts'
 
 // Only retain solid interiors. A local offset fits in 16 bits even near the poles.
@@ -66,43 +65,55 @@ export function terrainDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>,
   }
 }
 
-const strips = new WeakMap<Int16Array, HillColumn[]>()
+const strips = new WeakMap<Int16Array, Int16Array>()
 function tileColumns(depth: Int16Array, step: number) {
   const cached = strips.get(depth)
   if (cached) return cached
   const stride = Math.sqrt(depth.length)
-  const result: HillColumn[] = []
+  const runs: number[] = []
   for (let col = 0; col < stride; col++) {
     for (let row = 0; row < stride;) {
       const base = depth[row * stride + col]
       const top = row++ * step
       if (base === empty) continue
       while (row < stride && depth[row * stride + col] === base) row++
-      result.push({ x: col * step, top, bottom: row * step, base })
+      runs.push(col * step, top, row * step, base)
     }
   }
+  const result = Int16Array.from(runs)
   strips.set(depth, result)
   return result
 }
 
-export type DepthStrip = HillColumn & { width: number }
-
+// Build the same eight-float instances for picking and WebGL, relative to the snapped canvas.
 export function approachDepth(cache: ReadonlyMap<string, { depth?: Int16Array }>, size: number,
   x: number, y: number, frame: View) {
-  const columns: DepthStrip[] = []
+  const tiles: { dx: number, dy: number, runs: Int16Array }[] = []
   const step = Math.max(1, tileStep(size))
   const west = x - frame.cx, north = y - frame.cy
+  let capacity = 0
   for (let top = Math.floor(north / size) * size; top < north + frame.h; top += size) {
     for (let left = Math.floor(west / size) * size; left < west + frame.w; left += size) {
       const depth = cache.get(tileKey({ left, top, size }))?.depth
       if (!depth) continue
-      for (const strip of tileColumns(depth, step)) {
-        const dx = left + strip.x - x, dy = top - y
-        const start = dy + strip.top, bottom = dy + strip.bottom
-        if (dx + step <= -frame.cx || dx >= frame.w - frame.cx || bottom <= -frame.cy || start >= frame.h - frame.cy) continue
-        columns.push({ x: dx, width: step, top: start, bottom, base: dy + strip.base })
-      }
+      const runs = tileColumns(depth, step)
+      tiles.push({ dx: left - west, dy: top - north, runs })
+      capacity += runs.length * 2
     }
   }
-  return columns
+  const instances = new Float32Array(capacity)
+  let used = 0
+  for (const { dx, dy, runs } of tiles) {
+    for (let i = 0; i < runs.length; i += 4) {
+      const left = dx + runs[i], top = dy + runs[i + 1], bottom = dy + runs[i + 2]
+      if (left + step <= 0 || left >= frame.w || bottom <= 0 || top >= frame.h) continue
+      instances[used] = left
+      instances[used + 1] = top
+      instances[used + 4] = step
+      instances[used + 5] = bottom - top
+      instances[used + 6] = dy + runs[i + 3]
+      used += 8
+    }
+  }
+  return instances.subarray(0, used)
 }

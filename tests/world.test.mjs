@@ -172,7 +172,7 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   const layout = Promise.withResolvers()
   const commands = []
   const army = armyFor(plans.demons, [{ kind: 'unit', troop: unit.infantry }])
-  assert.deepEqual(army.roster, [unit.worker, unit.infantry, armySlot('demons', 'humans', unit.worker)])
+  assert.deepEqual(army.roster, [unit.worker, unit.infantry])
   let selected = army.roster[0]
   let workerTool = selected
   let tickOnReplay = false

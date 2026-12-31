@@ -22,7 +22,7 @@ With the tutorial off, you can capture any settlement first. Each badge shows th
 
 While you can see individual buildings, troops keep moving and fighting, and you can draw reinforcements. When buildings turn into settlement icons, troops and brushes hide and combat pauses. Zoom back in to resume the fight. Even idle troops stay where you left them as long as they remain inside the wizard’s circle.
 
-The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit, army bonus or spell and press **Buy**. Try a Demon **Cinderblade** alongside a Human **Archer**. Draw the front line close to a guard and put ranged troops behind it.
+The capital gives you two upgrade points. Each other settlement gives you one. Open **Upgrades**, select a recruit, army bonus or spell and press **Buy**. Try recruiting the **Peasant** and then the **Archer**. Draw the front line close to a guard and put ranged troops behind it.
 
 ## How to crack a fortress
 
@@ -46,7 +46,7 @@ Watch for patrols on the streets. Residents can repair damage during a siege. Ke
 
 Each recruit, ability, spell or training rank costs one point. Tap a node to see its effect and prerequisite. One rank opens the next skill. Training skills have up to five ranks, one rank per skill in each purchase.
 
-- **Humans and Demons** share one point balance. Imps and Peasants are free. Unlock troops from either branch and mix them in the same battle.
+- **Humans and Demons** share one point balance. Start with the Imp. Spend one point to recruit the Peasant and open the Human branch. Unlock troops from either branch and mix them in the same battle.
 - **Army** upgrades apply across factions. **Shield wall** protects each infantry soldier from one lethal hit. **Fire arrows** lets archers ignite wooden buildings. Follow it with **Longbows** to reach **Multishot**.
 - **Spells** affect the whole army for four seconds. Learn **Haste** to unlock **Aegis** for protection and **Fury** for double direct damage. Each spell recharges in 20 seconds.
 - **Advanced recruits** include veteran and elite infantry and ranged troops, medics, engineers, fast troops and fliers. Follow the infantry branch to **Archangel** or **Pit Sovereign** and the ranged branch to **Bridge Bell** or **Gorge Maw**. When two paths meet, either one unlocks the next recruit. Greatswords take 10, 15 or 20 seconds to recharge after a summon, depending on rank. Legendary units take 35 seconds. **Army & Skills** shows which troops are ready.
@@ -64,7 +64,7 @@ This browser saves your campaign and active battles automatically. Reloading res
 | Move the wizard | After unlocking movement, drag him or his map icon to a destination and release. |
 | Summon troops | Draw with one finger or the left mouse button. Hold to summon as space and cooldowns allow. |
 | Replace friendly troops | Click or drag over your troops with another unit. A larger unit replaces everyone it overlaps. If any of them match the brush, everyone stays. |
-| Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. Recall starts on `1`, Imp on `2`, Peasant on `3` and Recall All on `Q`. New recruits fill empty slots. |
+| Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. Recall starts on `1`, Imp on `2` and Recall All on `Q`. New recruits fill empty slots. |
 | Open Army & Skills | Tap **Army & Skills** or press `B` to pause, choose any unlocked troop or active skill, and view passive bonuses. |
 | Cast a learned spell | Tap the spell or press its assigned key. New spells prefer free letter keys. Casting keeps your brush selected. |
 | Inspect a matchup | Use **i** on the selected tool, a troop or an active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier, building, wall or gate. The handbook pauses the battle and shows stats and tactics. |

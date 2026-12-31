@@ -190,14 +190,14 @@ export function showTree(
     const { name, effect } = describe(race, current)
     const locked = parents.length > 0 && !parents.some(parent => parent.rank) && owned < limit
     const cost = `${upgradeCost} ${upgradeCost === 1 ? 'point' : 'points'}`
-    const starter = reward.kind === 'unit' && !parents.length
+    const starter = reward.kind === 'unit' && reward.troop === campaignPlans[race].catalog.opening.starter
     const status = starter ? 'Starter' : selected ? 'Selected · ' + cost
       : locked ? 'Requires ' + parents.map(parent => describe(race, parent).name).join(' or ')
       : owned === limit ? 'Learned' : available ? cost : 'Needs ' + cost
     const state = selected ? 'selected' : available ? 'available' : owned ? 'learned' : 'locked'
     const { button, group, inspect, handbook } = tile(sector, at, reward.kind, state, name, status, effect)
     button.dataset.node = key
-    if (starter) {
+    if (reward.kind === 'unit' && !parents.length) {
       group.classList.add('starter')
       group.insertAdjacentHTML('beforeend', `<strong>${sector.ariaLabel}</strong>`)
     }

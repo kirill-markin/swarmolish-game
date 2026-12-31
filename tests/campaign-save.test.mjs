@@ -47,18 +47,31 @@ test('opening a single-faction save preserves points and can add the other army 
     const saved = { ...midgame, race, points: 0, rewards: [archer], catalogVersion: 1, openingMilestone: openingMilestones.factionLocked }
     const { campaign } = reopen(saved, campaignCodec)
     assert.equal(campaign.points, 0)
+    const otherWorker = armySlot(primary, other, unit.worker)
+    const workerId = unitCatalogs[other].bySlot.get(unit.worker).contentId
     const otherArcher = armySlot(primary, other, unit.archer)
-    const rewards = [...campaign.rewards, recruit(otherArcher), spell('aegis'), spell('fury'), spell('haste')]
+    const rewards = [...campaign.rewards, recruit(otherWorker), recruit(otherArcher), spell('aegis'), spell('fury'), spell('haste')]
     const army = armyFor(plans[primary], rewards)
     const slots = assign(restoreSlots(army, undefined), otherArcher, 0)
     const encoded = campaignCodec.encode({ ...campaign, rewards, hotbar: saveBindings(army, slots) })
-    assert.deepEqual(encoded.rewards, [archer, secondArcher, 13289, 31964, 39246])
+    assert.deepEqual(encoded.rewards, [archer, workerId, secondArcher, 13289, 31964, 39246])
     const { campaign: loaded } = reopen(encoded, campaignCodec)
     assert.deepEqual(loaded.rewards, rewards)
     assert.deepEqual(restoreSlots(armyFor(plans[primary], loaded.rewards), loaded.hotbar), slots)
-    for (const invalid of [secondArcher, 13289, unitCatalogs[other].bySlot.get(unit.worker).contentId]) {
+    for (const invalid of [secondArcher, 13289, workerId, unitCatalogs[primary].bySlot.get(unit.worker).contentId]) {
       assert.throws(() => campaignCodec.decode({ ...encoded, rewards: [...encoded.rewards, invalid] }), InvalidCampaignSave)
     }
+  }
+})
+
+test('catalog 2 campaigns keep their second worker without spending points or skipping the first purchase', () => {
+  for (const [race, worker] of [[14373, 44593], [52749, 18792]]) {
+    const saved = { ...opening, catalogVersion: 2, race, hotbar: { [worker]: 2 } }
+    const { campaign, canonical } = reopen(saved, campaignCodec)
+    assert.deepEqual(canonical, { ...saved, catalogVersion, rewards: [worker] })
+    const army = armyFor(plans[campaign.race], campaign.rewards)
+    assert.equal(restoreSlots(army, campaign.hotbar)[2], campaign.rewards[0].troop)
+    assert.equal(restoreOnboardings(campaign).upgrade, true)
   }
 })
 
@@ -232,7 +245,10 @@ test('onboarding unlocks controls in order and capture limits attacks until the 
   assert.equal(replay.step, 'upgrade')
   assert.equal(replay.attack, false)
   const change = { ...upgrade, upgrade: false }
-  assert.equal(onboardingControls(change, 1, 0, [], false).confined, false)
+  const skills = [train('march'), spell('haste')]
+  assert.equal(onboardingControls(change, 1, 0, skills, false).step, 'pan')
+  assert.equal(onboardingControls({ ...change, pan: false, zoom: false, home: false }, 1, 0, skills, false).moveWizard, true)
+  assert.equal(onboardingControls(change, 2, 1, skills, false).step, 'switch')
   const recruits = [recruit(unit.infantry), recruit(unit.archer)]
   assert.deepEqual(onboardingControls(change, 1, 0, recruits, false),
     { step: 'switch', ...openingCamera, upgrade: true, switch: true, attack: true })
@@ -345,7 +361,7 @@ test('new spells prefer free letter keys, honor earlier assignments and never ov
   const added = restoreSlots(learned, saveBindings(initial, slots))
   assert.deepEqual(added.slice(q, q + 3), [unit.worker, 'fury', 'haste'])
   assert.deepEqual(added.slice(0, 2), ['eraser', 'recallAll'])
-  assert.equal(added.filter(action => action !== undefined).length, 6)
+  assert.equal(added.filter(action => action !== undefined).length, 5)
   const full = armyFor(plans.demons, plans.demons.catalog.order.slice(1).map(spec => recruit(spec.slot)))
   const filled = restoreSlots(full, undefined)
   assert.deepEqual(restoreSlots({ ...full, spells: learned.spells }, saveBindings(full, filled)), filled)

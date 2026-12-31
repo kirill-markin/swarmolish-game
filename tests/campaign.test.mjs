@@ -32,9 +32,17 @@ test('either faction can spend its capital reward on the first recruits and open
   for (const plan of Object.values(campaignPlans)) {
     const { starter, frontline, ranged } = plan.catalog.opening
     const [melee, bow] = [frontline, ranged].map(troop => ({ kind: 'unit', troop }))
-    const second = armySlot(plan.race, plan.race === 'humans' ? 'demons' : 'humans', starter)
+    const other = plan.race === 'humans' ? 'demons' : 'humans'
+    const worker = { kind: 'unit', troop: armySlot(plan.race, other, starter) }
+    const archer = { kind: 'unit', troop: armySlot(plan.race, other, ranged) }
+    assert.deepEqual(armyFor(plan, []).roster, [starter])
+    assert.deepEqual(prepareArmy(plan, [], points, [archer]).selected, [])
+    const mixed = prepareArmy(plan, [], 1, [worker])
+    assert.deepEqual(armyFor(plan, mixed.draft).roster, [starter, worker.troop])
+    assert.equal(mixed.remaining, 0)
+    assert.deepEqual(prepareArmy(plan, mixed.draft, 1, [worker, archer]).selected, [archer])
     const before = prepareArmy(plan, [], points, [bow])
-    assert.deepEqual(armyFor(plan, before.draft).roster, [starter, ranged, second])
+    assert.deepEqual(armyFor(plan, before.draft).roster, [starter, ranged])
     assert.equal(before.remaining, points - 1)
 
     const first = prepareArmy(plan, [], points, [melee])
@@ -51,7 +59,7 @@ test('either faction can spend its capital reward on the first recruits and open
     const { campaign } = campaignCodec.decode(campaignCodec.encode(saved))
     assert.deepEqual(campaign, saved)
     const army = armyFor(plan, campaign.rewards)
-    assert.deepEqual(army.roster, [starter, frontline, ranged, second])
+    assert.deepEqual(army.roster, [starter, frontline, ranged])
 
     for (const recruit of [frontline, ranged]) {
       const battle = createHorde({ ...level, ...army }, 1)
@@ -156,7 +164,7 @@ test('either parent unlocks a shared recruit and removing the last path cancels 
     assert.equal(both.remaining, 0)
     const alternative = draft(both.selected.filter(choice => choice !== veteran))
     assert.equal(alternative.remaining, 1)
-    assert.equal([...routes(alternative.trees).values()].filter(({ node }) => node.rank).length, 7)
+    assert.equal([...routes(alternative.trees).values()].filter(({ node }) => node.rank).length, 6)
     assert.deepEqual(draft(alternative.selected.filter(choice => choice !== medic)).selected, [melee])
     assert.deepEqual(draft([reserves, medic, squire]).selected, [reserves])
   }

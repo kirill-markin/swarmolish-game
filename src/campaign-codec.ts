@@ -46,7 +46,8 @@ export type DecodedCampaign = Readonly<{ campaign: CampaignRecord, rewrite: bool
 export const campaignVersion = 4
 export const firstCatalogVersion = 1
 // Bump when an older client cannot safely load or edit purchases, including additions, retirements and refund-only migrations.
-export const catalogVersion = 2
+export const catalogVersion = 3
+const catalog2ExtraWorker = { humans: 18792, demons: 44593 } as const
 type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'race' | 'rewards'> & {
   mode?: GameMode
   version: typeof campaignVersion
@@ -145,7 +146,8 @@ export function createCampaignCodec(
     const entry = catalog.content.get(id)
     if (entry?.status === 'active') {
       const { slot } = entry.unit
-      return { reward: { kind: 'unit', troop: armySlot(race, catalog.race, slot) }, limit: slot === catalog.opening.starter ? 0 : 1 }
+      const free = race === catalog.race && slot === catalog.opening.starter
+      return { reward: { kind: 'unit', troop: armySlot(race, catalog.race, slot) }, limit: free ? 0 : 1 }
     }
   }
 
@@ -237,7 +239,10 @@ export function createCampaignCodec(
     const rewards: Reward[] = []
     const counts = new Map<number, number>()
     const retired: Retirement[] = []
-    for (const id of value.rewards) {
+    // Catalog 2 included both workers, even before the first purchase.
+    const extraWorker = race && catalog2ExtraWorker[race]
+    const purchases = value.catalogVersion === 2 && extraWorker ? [...value.rewards, extraWorker] : value.rewards
+    for (const id of purchases) {
       if (!race || !whole(id, 1, Number.MAX_SAFE_INTEGER)) invalidSave('The saved campaign has an invalid purchase ID.')
       const active = activePurchase(race, id)
       const count = (counts.get(id) ?? 0) + 1
@@ -253,10 +258,12 @@ export function createCampaignCodec(
       counts.set(id, count)
     }
 
-    const gift = race && siegeRecruit(catalogs[race], owned.length, [])
-    const onlyGift = gift && !retired.length && rewards.length === 1 && rewards[0].kind === 'unit' && rewards[0].troop === gift.troop
-    if (openingMilestone === openingMilestones.factionChoice && value.rewards.length && !onlyGift) {
-      invalidSave('The saved purchases are missing their opening milestone.')
+    if (openingMilestone === openingMilestones.factionChoice && race) {
+      const gift = siegeRecruit(catalogs[race], owned.length, [])
+      const engineer = gift && catalogs[race].bySlot.get(gift.troop)?.contentId
+      if (purchases.some(id => id !== extraWorker && id !== engineer)) {
+        invalidSave('The saved purchases are missing their opening milestone.')
+      }
     }
     let balance = points
     // Reserve already owned ranks before applying replacements, regardless of record order.

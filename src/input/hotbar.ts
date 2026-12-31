@@ -1,6 +1,6 @@
 import { workerJob } from '../content/races.ts'
 import type { unitJob } from '../content/unit-jobs.ts'
-import { armyRaces, armyUnit, armyUnitFor, type UnitSlot } from '../content/units.ts'
+import { armyUnit, armyUnitFor, type UnitSlot } from '../content/units.ts'
 import { lazy } from '../lazy.ts'
 import type { Onboardings } from '../onboarding.ts'
 import { recallSkills } from '../recall.ts'
@@ -81,7 +81,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   function locked(action: Action | undefined) {
     if (action === 'eraser' || action === 'recallAll') return !eraserUnlocked
     if (typeof action !== 'number') return false
-    return !sheet(action) || !switching && action !== lastUnit && armyUnitFor(army.playerRace, action).requires !== null
+    return !switching && action !== lastUnit && action !== army.roster[0]
   }
 
   function guide(tool: Tool | undefined) {
@@ -146,18 +146,10 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     return recruitDescription(race, slot, recruitJob(race, slot))
   }
 
-  function sheet(action: UnitSlot) {
-    const { race } = armyUnit(army.playerRace, action)
-    return portraits.find(page => page.race === race)
-  }
-
   function icon(action: Action) {
     if (typeof action === 'number') {
-      const page = sheet(action)
-      if (page) return portrait(page, armyUnit(army.playerRace, action).slot)
-      const pending = document.createElement('canvas')
-      pending.height = pending.width
-      return pending
+      const { race, slot } = armyUnit(army.playerRace, action)
+      return portrait(portraits.find(page => page.race === race)!, slot)
     }
     const template = document.createElement('template')
     template.innerHTML = skill(action).icon
@@ -269,7 +261,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
 
   function show(next: Army, site: number, icons: readonly Portraits[], jobs: typeof unitJob | undefined, ui: typeof spells, pending: Onboardings) {
     const starter = next.roster[0]
-    if (!jobs && next.roster.length > armyRaces[next.playerRace].length) throw new Error('Recruit descriptions must load before showing the roster.')
+    if (!jobs && next.roster.length > 1) throw new Error('Recruit descriptions must load before showing the roster.')
     if (!ui && next.spells.size) throw new Error('Spell details must load before showing learned spells.')
     drag.cancel()
     bar.inert = true
@@ -304,13 +296,6 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
 
   return {
     show, update, guide, showSwitchDemo,
-    addStarter(page: Portraits) {
-      if (portraits.some(existing => existing.race === page.race)) return
-      portraits = [...portraits, page]
-      pickerButtons = undefined
-      render()
-      if (picker.open) void showPicker()
-    },
     get bindings() { return bindings },
     set bindings(next: Bindings | undefined) { bindings = next },
     allowTools(access: { switch: boolean, erase: boolean }) {

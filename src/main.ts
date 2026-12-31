@@ -534,7 +534,6 @@ const raidAssets = lazy('Peasant raid', async () => {
   battleUi = ui
   while (requested || !scene.prepareUnits(peasants)) await new Promise(requestAnimationFrame)
   scene.setUnits(peasants)
-  hotbar.addStarter(peasants)
 })
 let raidReady = false
 let raidSent = false

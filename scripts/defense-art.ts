@@ -3,13 +3,14 @@ import { defenseShadows } from '../src/rendering/shadows.ts'
 import { defenseShadow } from './structure-shadows.ts'
 import type { Race } from '../src/content/races.ts'
 import { materialRecipes } from '../src/content/materials.ts'
-import { cityTile, gatePanel } from '../src/rendering/city-art.ts'
+import { cityTile, gatePanel, parapetTile } from '../src/rendering/city-art.ts'
 import { fragment, rubbleContact } from '../src/rendering/damage.ts'
 import { fortPoses } from '../src/rendering/fort-art.ts'
 import { ink, type Brush } from '../src/rendering/masonry.ts'
 import { pixels, random } from '../src/rendering/pixels.ts'
 import { gateHeight, rampartFrames, rubble, straightTile, wallSlope, wallTile } from '../src/rendering/rampart.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
+import { parapet, placeGuard, wallGuards } from './parapet.ts'
 import type { ArchitectureFrame } from './architecture.ts'
 
 const cell = wallTile * scale
@@ -51,6 +52,7 @@ function shiftPerColumn(race: Race, tier: number, slot: number) {
 }
 
 export function* defenseArt(walls: CanvasImageSource, race: Race) {
+  const guards = wallGuards(walls, cell)
   const panels: ArchitectureFrame[] = []
   const shadows: ArchitectureFrame[] = []
   for (const [tier, material] of materialRecipes.entries()) {
@@ -91,7 +93,8 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
       return door.canvas
     }
     function standing(slot: number, stage: number, slope: number) {
-      const brush = tile(slot)
+      const guard = guards[slot - 4]
+      const brush = tile(guard ? slot - 4 : slot)
       const gate = slot >= 19 && slot <= 22
       for (let i = 0; i < stage; i++) {
         const x = (i ? -1 : 1) * (gate ? 14 : slot === 24 ? 3 : 5)
@@ -101,6 +104,7 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
           brush.ctx.clearRect((30 + x) * scale, 0, 4 * scale, (y - 16) * scale)
         }
       }
+      if (guard) placeGuard(brush.ctx, race, material, slot - 4, guard)
       return brush.canvas
     }
     const fort: ArchitectureFrame[] = []
@@ -144,6 +148,7 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
         const vertical = direction === 1
         straight.push({ ...straightTile(material, vertical, false, n), canvas, translucent: !!debris })
         if (n < 3) {
+          if (!vertical) straight.push({ ...parapetTile(material, n), canvas: parapet(canvas, race, material) })
           const opposite = pixels(cell, cell)
           if (vertical) {
             opposite.ctx.translate(cell, 0)

@@ -31,6 +31,7 @@ Put subsystem rules in the relevant guide and link new guides here.
 | Guide | Read when changing | Source area (current or planned) |
 |---|---|---|
 | [Game design](docs/game-design.md) | Session goals, unit and building balance, difficulty and progression | `src/content/` |
+| [UI design](docs/ui-design.md) | Any game interface, including touch controls, HUD, dialogs and layout | `index.html`, `src/*.css`, `src/input/` |
 | [Procedural generation](docs/procedural-generation.md) | Maps, missions, dimension registry, curves, constraints, difficulty director, validation and rewards | `src/generation/`, `src/content/` |
 | [Brush and spawning](docs/brush.md) | Pointer input, camera controls, stroke density and spawn placement | `src/input/`, `src/simulation/` |
 | [Simulation and horde movement](docs/simulation.md) | World state, worker ticks, navigation, spacing, combat and destruction | `src/simulation/` |

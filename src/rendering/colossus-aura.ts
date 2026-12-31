@@ -12,13 +12,16 @@ export function drawColossusAura(race: Race, x: number, feet: number, elevation:
   tick: number, labels: number[], facing: number, stamp: Stamp): void {
   if (race === 'humans') {
     if (!elevation) return
-    const pulse = Math.round(3 * Math.sin(tick / 13))
-    const radius = 68 + 2 * pulse
-    labels.push(x - radius, Math.round(feet - radius * projection), sigilX.star, -abilityY,
-      2 * radius, 2 * radius * projection, sigilSize, sigilSize)
-    for (let i = -1; i <= 1; i++) {
-      const height = Math.round(elevation * (i ? .66 : .95)) + pulse * i
-      labels.push(x + 21 * i - 5, Math.round(feet - height), sigilX.judgment, -abilityY, 10, height, sigilSize, sigilSize)
+    const size = Math.round(124 + 8 * Math.sin(tick / 13))
+    labels.push(Math.round(x - size / 2), Math.round(feet - size / 2), sigilX.presence, -abilityY,
+      size, size, sigilSize, sigilSize)
+    // Motes rise from the halo to the hovering Judge.
+    for (let i = 0; i < 3; i++) {
+      const t = (tick / 27 + i / 3) % 1
+      const dx = Math.cos(tick / 10 + i * 2) * 38 * (1 - t)
+      const width = Math.round(7 + Math.sin(t * Math.PI) * 7)
+      labels.push(Math.round(x + dx - width / 2), Math.round(feet - elevation * t - width / 2),
+        sigilX.star, -abilityY, width, width, sigilSize, sigilSize)
     }
     return
   }

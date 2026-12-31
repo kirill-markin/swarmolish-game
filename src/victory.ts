@@ -168,11 +168,11 @@ export function showTree(
   }
 
   for (const marker of wizardSkills) {
-    const { name, effect, icon } = recallSkills[marker.key]
+    const { name, effect } = recallSkills[marker.key]
     const button = tile(tree, marker, 'spell recall', name)
     button.classList.add('learned')
     button.ariaLabel = button.title = name + ' · ' + effect
-    button.innerHTML = icon
+    button.innerHTML = emblem(marker.key)
     register({ button, name, effect, status: 'Learned', learned: true, details: () => openRecall(marker.key) })
   }
   for (const branch of branches(race)) {

@@ -1,8 +1,14 @@
 import type { LegendarySpell } from '../content/spells.ts'
 import { preferences } from '../preferences.ts'
 import { projection, type Point } from '../world.ts'
-import { sigilSize, sigilX, type Sigil } from './magic-tiles.ts'
-import { abilityY } from './sheet.ts'
+
+const cells = {
+  armageddon: 0, blackHole: 1, cataclysm: 2, moonfall: 3,
+  meteor: 4, strike: 5, fireball: 6, smoke: 7,
+  core: 8, disk: 9, arch: 10, column: 11,
+  flash: 12, plume: 13, ash: 14, dust: 15,
+  moon: 16, splash: 17, breaker: 18, ripples: 19,
+} as const
 
 const tau = 2 * Math.PI
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -28,14 +34,89 @@ export function playDisaster(kind: LegendarySpell, center: Point, radius: number
   const started = performance.now()
   const period = reduced ? 950 : stats.duration * 1000
   let frame = -1
-  function stamp(name: Sigil, x: number, y: number, w: number, h: number, opacity: number) {
-    if (opacity <= 0 || w < 1 || h < 1) return
+
+  function stamp(name: keyof typeof cells, x: number, y: number, size: number, opacity: number) {
+    if (opacity <= 0 || size < 1) return
+    const n = cells[name]
+    const columns = n < 4 ? 2 : 4
+    const side = sheet.width / columns
+    const u = n % columns * side
+    const v = n < 4 ? Math.floor(n / 2) * side : sheet.width + Math.floor((n - 4) / 4) * side
     context.globalAlpha = clamp(opacity)
-    context.drawImage(sheet, sigilX[name], abilityY, sigilSize, sigilSize, Math.round(x - w / 2), Math.round(y - h / 2), w, h)
+    context.drawImage(sheet, u, v, side, side, Math.round(x - size / 2), Math.round(y - size / 2), Math.round(size), Math.round(size))
   }
-  function ring(name: Sigil, size: number, opacity: number) {
-    stamp(name, 0, 0, size, size * projection, opacity)
+
+  function moonfall(t: number) {
+    const fall = clamp(t / .23)
+    const wave = clamp((t - .23) / .77)
+    const r = 178 * ease(wave * 1.5)
+    stamp('ripples', 0, 0, 260 * fall + r, 1)
+    if (fall < 1) {
+      stamp('moon', 0, -360 + 223 * fall ** 2, 116 + 249 * fall ** 2, fall * 8)
+      return
+    }
+    stamp('moonfall', 0, -100 + 140 * wave ** 2, 466, 2 - 3.8 * wave)
+    stamp('splash', 0, -85 * Math.sin(Math.PI * clamp(2 * wave)), 330 * ease(wave * 6), 1 - wave * 2)
+    for (const direction of [-1, 1]) {
+      context.save()
+      context.scale(direction, 1)
+      stamp('breaker', -r, 12 * wave, 166, ease(wave * 4))
+      context.restore()
+    }
   }
+
+  function blackHole(t: number) {
+    const scale = ease(t * 4) * clamp((1 - t) * 5)
+    context.save()
+    context.translate(0, -58 * scale)
+    context.rotate(t * tau * 2)
+    stamp('disk', 0, 0, 440 * scale, .85)
+    context.restore()
+    stamp('core', 0, -58 * scale, 382 * scale, 1)
+    stamp('blackHole', 0, -58 * scale, 450 * scale, Math.min(t * 6, (1 - t) * 6))
+    for (let i = 0; i < 16; i++) {
+      const age = (i * .39 + t * 1.8) % 1
+      const d = 221 * (1 - age) * scale
+      const a = i * 2.4 + t * 12 - d * .016
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * projection - 58 * age
+      stamp(i % 3 ? 'column' : 'arch', x, y, 100 * (1 - age) * scale, age * 10)
+    }
+  }
+
+  function armageddon(t: number) {
+    for (let i = 0; i < stats.count; i++) {
+      const age = t - i / stats.count * .76
+      if (age < 0 || age > .36) continue
+      const distance = 172 * Math.sqrt((i * .618 + .5) % 1)
+      const x = Math.cos(i * 2.4) * distance, y = Math.sin(i * 2.4) * distance * projection
+      const size = i % 4 === 0 ? 168 : 106
+      if (age < .14) {
+        const travel = 1 - (age / .14) ** 1.5
+        stamp('meteor', x + size * .26 + Math.min(180, 246 - x - size * .65) * travel,
+          y - size * .24 - Math.min(290, 406 + y - size * .6) * travel, size, age * 25)
+      } else {
+        const blast = (age - .14) / .22
+        const phase = blast < .2 ? 'strike' : blast < .58 ? 'fireball' : 'smoke'
+        stamp(phase, x, y - size * (.08 + .08 * blast), size, 2.4 * (1 - blast))
+      }
+    }
+  }
+
+  function cataclysm(t: number) {
+    const spread = ease(t * 3)
+    const phase = t < .13 ? 'flash' : t < .28 ? 'plume' : t < .64 ? 'cataclysm' : 'ash'
+    const size = 460 * spread
+    const lift = phase === 'flash' ? .13 : .25
+    const d = 153 * ease(t * 1.4)
+    for (let i = 0; i < 7; i++) {
+      const a = tau * i / 7
+      stamp('smoke', Math.cos(a) * d, Math.sin(a) * d * projection, 206 * spread, Math.sin(t * Math.PI))
+    }
+    stamp(phase, 0, -size * lift - 150 * Math.max(0, t - .64), size, 1)
+    stamp('dust', 0, 0, 552 * ease(t * 2), 1 - t * 1.5)
+  }
+  const animate = { moonfall, blackHole, armageddon, cataclysm }[kind]
+
   function render(time: number) {
     const elapsed = Math.max(0, time - started)
     if (elapsed >= period || !canvas.isConnected) {
@@ -49,68 +130,9 @@ export function playDisaster(kind: LegendarySpell, center: Point, radius: number
     frame = next
     canvas.style.opacity = String(clamp(5 * (1 - elapsed / period)))
     if (reduced && !first) return
-    const t = reduced ? .47 : elapsed / period
     context.clearRect(-256, -416, canvas.width, canvas.height)
-    if (kind === 'moonfall') {
-      const travel = clamp(t / .23)
-      const wave = clamp((t - .23) / .77)
-      const r = 200 * ease(wave * 2)
-      if (travel < 1) {
-        ring('void', 435, .6)
-        const size = 100 + 180 * travel
-        stamp('moon', 0, -350 + 310 * travel ** 2, size, size, 1)
-      } else {
-        ring('ice', r * 2.2, 1)
-        stamp('star', 0, 0, 340, 300, 1 - 5 * wave)
-        for (let i = 0; i < 20; i++) {
-          const a = i * tau / 20
-          const height = (1 - wave) * (80 + 45 * Math.sin(i * 2.4))
-          stamp('wave', Math.sin(a) * r, Math.cos(a) * r * projection - height / 3, 74, height, 1 - wave)
-        }
-        stamp('spout', 0, -120 * Math.sin(wave * Math.PI), 200 * (1 - wave), 340 * Math.sin(wave * Math.PI), 1 - wave)
-      }
-    } else if (kind === 'blackHole') {
-      const scale = ease(t * 4) * clamp((1 - t) * 5)
-      const size = 145 * scale
-      ring('void', 430 * scale, .9)
-      for (let i = 0; i < 34; i++) {
-        const d = 210 * (1 - (i * .39 + t * 1.8) % 1) * scale
-        const a = i * 2.4 + t * 12 - d * .016
-        stamp(i % 3 ? 'stone' : 'soul', Math.cos(a) * d, Math.sin(a) * d * projection - (210 - d) * .26, 13, 14, 1)
-      }
-      stamp('eclipse', 0, -size / 3, size, size, 1)
-      stamp('vortex', 0, -size / 3, size * 1.9, size * .3, .92)
-      stamp('star', 0, 0, 210, 180, 1 - Math.abs(t - .96) * 20)
-    } else if (kind === 'armageddon') {
-      ring('warn', 430, .76)
-      for (let i = 0; i < stats.count; i++) {
-        const age = t - i / stats.count * .76
-        if (age < 0 || age > .36) continue
-        const distance = 172 * Math.sqrt((i * .618 + .5) % 1)
-        const x = Math.cos(i * 2.4) * distance, y = Math.sin(i * 2.4) * distance * projection
-        const elevation = 260 * clamp(1 - age / .14)
-        if (elevation > 0) {
-          stamp('meteor', x, y - elevation, 45, 99, 1)
-        } else {
-          const blast = 110 * ease((age - .14) * 15)
-          stamp('cloud', x, y - blast * .35, blast, blast, 1 - (age - .15) * 5)
-          stamp('flame', x, y - 25, 45, 56, 1)
-        }
-      }
-    } else {
-      const spread = ease(t * 3)
-      ring('fire', spread * 450, 1)
-      ring('crack', spread * 430, .7)
-      stamp('star', 0, 0, 510, 300, 1 - t * 5)
-      const height = ease(t * 1.7) * 253
-      stamp('flame', 0, -height * .5, 96, height * 1.2, 1 - .5 * t)
-      for (let i = 0; i < 10; i++) {
-        const a = i * tau / 10
-        stamp('cloud', 104 * Math.cos(a) * spread, -height + 32 * Math.sin(a) * spread, 124 * spread, 114 * spread, 1)
-      }
-      stamp('cloud', 0, -height - 29, 198 * spread, 169 * spread, 1)
-      ring('gold', 425 * ease(t * 1.8), 1 - t)
-    }
+    if (reduced) stamp(kind, 0, kind === 'blackHole' ? -58 : -100, 450, 1)
+    else animate(elapsed / period)
   }
   requestAnimationFrame(render)
 }

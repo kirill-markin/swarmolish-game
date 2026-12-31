@@ -48,7 +48,11 @@ export function settlementPreviews(owned: Iterable<number>, invalidate: (id: num
     for (const { id, frame } of snapshot.neighbors) live(id, frame)
   }
 
-  return { present, capture: (id: number) => update(id, 'captured'), get: (id: number) => states.get(id) }
+  function restore(saved: ReadonlyMap<number, BuildingCondition>) {
+    for (const [id, state] of saved) if (!states.has(id)) states.set(id, state)
+  }
+
+  return { present, restore, capture: (id: number) => update(id, 'captured'), get: (id: number) => states.get(id) }
 }
 
 type Sprite = { u: number, v: number, w: number, h: number, x: number, y: number, depth: number, slope: number, order: number, strip?: number }

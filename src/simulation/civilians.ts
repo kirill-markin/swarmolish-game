@@ -21,7 +21,7 @@ const reach = size + 5
 type Troops = { grid: Pick<ReturnType<typeof createGrid>, 'within'>, units: Float32Array, count: number }
 type Military = Troops & { defenders?: Troops, bounds: Pick<BattleInput, 'width' | 'height'> }
 export type District = Point & { military: Military }
-type Junction = Point & { exits: Junction[] }
+type Junction = Point & { id: number, exits: Junction[] }
 type Resident = { -readonly [K in keyof CivilianSnapshot]: CivilianSnapshot[K] } & {
   home: Point
   destination?: Junction
@@ -45,23 +45,30 @@ function streets(level: BattleInput) {
     const key = p.x + '/' + p.y
     let node = nodes.get(key)
     if (!node) {
-      node = { x: p.x, y: p.y, exits: [] }
+      node = { x: p.x, y: p.y, id: nodes.size, exits: [] }
       nodes.set(key, node)
     }
     return node
   }
-  return level.terrain?.streets?.map(({ a, b }) => {
+  const lanes = level.terrain?.streets?.map(({ a, b }) => {
     const from = endpoint(a), to = endpoint(b)
     from.exits.push(to)
     to.exits.push(from)
     return { from, to }
   }) ?? []
+  return { lanes, nodes: [...nodes.values()] }
 }
 
 export function createCivilians(level: BattleInput, buildings: readonly Site[], hp: number[], budget: number[], barriers: Barriers,
   military: Military, routes: () => ReturnType<typeof createDefenseRoutes>) {
-  const roll = random(level.seed ^ 0x5274c9)
-  const lanes = streets(level)
+  let seed = level.seed ^ 0x5274c9
+  let draw = random(seed)
+  function roll(range: number) {
+    // Draw the full 32-bit state so the next resident choice survives a reload.
+    seed = draw(4294967296)
+    return Math.floor(seed / 4294967296 * range)
+  }
+  const { lanes, nodes } = streets(level)
   const people: Resident[] = []
   const work = civilianRepairs(level, buildings, hp, budget, barriers)
 
@@ -346,5 +353,28 @@ export function createCivilians(level: BattleInput, buildings: readonly Site[], 
       ({ x, y, facing, runPhase, activity, ...(diedAt !== undefined && { diedAt }) }))
   }
 
-  return { connect, advance, snapshot, hit, occupies }
+  // Junctions link the entire street graph, and jobs reference shared health and repair budgets.
+  function save() {
+    const residents = people.map(({ destination, previous, job, goal, route, ...person }) => ({
+      ...person,
+      destination: destination?.id, previous: previous?.id,
+      goal: goal && { x: goal.x, y: goal.y },
+      route: job && route && { face: { x: route.face.x, y: route.face.y }, waypoint: { x: route.waypoint.x, y: route.waypoint.y } },
+      job: job && work.jobs.indexOf(job),
+    }))
+    return { seed, residents, repairs: work.save() }
+  }
+
+  function restore(saved: ReturnType<typeof save>) {
+    seed = saved.seed
+    draw = random(seed)
+    work.restore(saved.repairs)
+    people.length = 0
+    for (const { destination, previous, job, ...person } of saved.residents) {
+      people.push({ ...person, destination: destination === undefined ? undefined : nodes[destination],
+        previous: previous === undefined ? undefined : nodes[previous], job: job === undefined ? undefined : work.jobs[job] })
+    }
+  }
+
+  return { connect, advance, snapshot, save, restore, hit, occupies }
 }

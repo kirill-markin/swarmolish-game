@@ -8,7 +8,7 @@ import type { BattleInput } from './battle-input.ts'
 import type { District } from './civilians.ts'
 import { createGrid } from './grid.ts'
 import { raidEntrance } from './raid.ts'
-import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
+import { actionFrame, boundFlightBowStep, choosePower, noTarget, powerCycle, pursuitRange, reachesAir, recordRelease, retreating, saveCycles, searchPowers, strikesInFlight, windingUp, type PowerCycle } from './powers.ts'
 import { blockedLanding, coincidentRetreatTurns, landingSearch, retreatAxis, turns, withinPost, type ActionRange, type ActionRoute, type Landing, type PostBounds, type navigation } from './navigation.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import type { Power } from '../content/units.ts'
@@ -137,10 +137,12 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     guards[index].y = y
   }
 
+  let raid: { view: View, offsets: (number | undefined)[] } | undefined
   let raidWaypoint: ReturnType<typeof raidEntrance>['waypoint']
   function enterClearing(tick: number, units: Float32Array, view: View, route: ReturnType<typeof navigation>['reachableApproach']) {
     const center = { x: 0, y: 0 }
-    const entrance = raidEntrance(level, view)
+    raid = { view, offsets: [] }
+    const entrance = raidEntrance(level, view, raid.offsets)
     raidWaypoint = entrance.waypoint
     for (const g of guards) g.hp = 0
     for (const [k, g] of guards.entries()) {
@@ -272,13 +274,61 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     return frame
   }
 
+  function save() {
+    const slots = guards.map((g, i) => g.spawnedAt || level.guards[i].reserveFor === undefined ? { ...g } : undefined)
+    const ready = Array.from(reserves.values(), site => site.ready)
+    return {
+      slots, ready, active: active.slice(), powers: saveCycles(mixedPowers), locked: locked.slice(), backing: backing.slice(),
+      patrolEnds: patrolEnds.slice(), restUntil: restUntil.slice(), marchFacing: marchFacing.slice(), turnTicks: turnTicks.slice(),
+      landings: landings.slice(), recruitPosts: recruitPosts.slice(), activities: activities.slice(),
+      raid: raid && { view: raid.view, offsets: raid.offsets.slice() },
+    }
+  }
+
+  function restore(saved: ReturnType<typeof save>) {
+    if (saved.slots.length !== guards.length || saved.ready.length !== reserves.size
+      || saved.active.some(i => !saved.slots[i]) || new Set(saved.active).size !== saved.active.length) {
+      throw new RangeError('Saved defenders do not match this settlement.')
+    }
+    for (const [i, g] of saved.slots.entries()) {
+      if (g) {
+        const powers = settlement[i].powers
+        const cycle = saved.powers.get(i)
+        if (!(g.hp >= 0 && g.hp <= settlement[i].body.maxHp && Number.isFinite(g.x) && Number.isFinite(g.y))
+          || (g.hp && powers.length > 1 && (!cycle || cycle.readyAt.length !== powers.length || !powers[cycle.index]))) {
+          throw new RangeError('Invalid saved defender.')
+        }
+        Object.assign(guards[i], g)
+      }
+      landings[i] = saved.landings[i]
+      recruitPosts[i] = saved.recruitPosts[i]
+      activities[i] = saved.activities[i]
+    }
+    // Keep deployment order for target ties. Civilian placement may already have built the original grid.
+    active = saved.active
+    targets = [...level.sites.keys(), ...active.map(i => level.sites.length + i)]
+    occupancy = undefined
+    let slot = 0
+    for (const site of reserves.values()) site.ready = saved.ready[slot++]
+    mixedPowers.clear()
+    for (const [index, cycle] of saved.powers) mixedPowers.set(index, cycle)
+    locked.set(saved.locked)
+    backing.set(saved.backing)
+    patrolEnds.set(saved.patrolEnds)
+    restUntil.set(saved.restUntil)
+    marchFacing.set(saved.marchFacing)
+    turnTicks.set(saved.turnTicks)
+    raid = saved.raid
+    if (raid) raidWaypoint = raidEntrance(level, raid.view, raid.offsets).waypoint
+  }
+
   return {
     guards, mobilized, locked, backing, landings, mixedPowers, patrolEnds, activities, sentries, fixedPosts, blockedExit, recruitPosts,
     restUntil, marchFacing, turnTicks, maxRecoveryBonus,
     recruitDoor: (tower: number) => reserves.get(tower)!.door,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
     get raidWaypoint() { return raidWaypoint },
-    moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot,
+    moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot, save, restore,
     get active() { return active }, get targets() { return targets },
   }
 }

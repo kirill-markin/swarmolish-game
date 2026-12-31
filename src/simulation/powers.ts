@@ -19,6 +19,16 @@ export function powerCycle(powers: PowerList) {
 
 export type PowerCycle = ReturnType<typeof powerCycle>
 
+// Landing passes reference the terrain's route caches. Rebuild them on demand.
+export function saveCycles(cycles: ReadonlyMap<number, PowerCycle>): Map<number, PowerCycle> {
+  const saved = new Map<number, PowerCycle>()
+  for (const [key, cycle] of cycles) {
+    saved.set(key, { ...cycle, readyAt: cycle.readyAt.slice(), actions: cycle.actions.slice(), pursuits: cycle.pursuits.slice(),
+      landingSearch: { ...cycle.landingSearch, pass: undefined } })
+  }
+  return saved
+}
+
 function readyFor(cycle: PowerCycle, index: number, power: Power, tick: number, recoveryBonus: number): boolean {
   const bonus = power.shape === 'heal' ? 0 : Math.min(recoveryBonus, power.ticks - actionFrame(power) - 1)
   return tick >= cycle.readyAt[index] - bonus
@@ -172,5 +182,5 @@ export function createPowers(
     }))
   }
 
-  return { apply, land, snapshot }
+  return { apply, land, snapshot, flights }
 }

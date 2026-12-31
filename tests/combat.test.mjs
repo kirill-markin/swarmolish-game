@@ -24,7 +24,7 @@ import { generateLevel } from '../src/generation/level.ts'
 import { atlasPlan, materializeWorld, planWorld } from '../src/generation/world-network.ts'
 import { approachGround } from '../src/generation/world-settlements.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
-import { cellAt, distanceToSegmentSquared, obstruction } from '../src/terrain.ts'
+import { cellAt, distanceToSegmentSquared, obstruction, pathWidth, roadDistances, trailDistances, trailWidth } from '../src/terrain.ts'
 import { drawGoal, eraseGoal } from '../src/lesson.ts'
 import { openingMilestones, plans, prepareArmy, siegeRecruit, victoryPoints } from '../src/progression.ts'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
@@ -47,6 +47,31 @@ import { healthBarTicks, isVictory, levelViewport, projection, recruitDoor, step
 function hutBattle() {
   return { ...firstBattle(42, 4), buildings: generateLevel(42, 1).buildings, guards: [] }
 }
+
+test('resuming a siege preserves ruins, fire, arrows in flight and soldiers mid-attack', () => {
+  const arena = hutBattle()
+  const [hut] = arena.buildings
+  const level = { ...arena, terrain: undefined, playerRace: 'demons', abilities: new Set(['fireArrows']),
+    buildings: [{ ...hut, maxHp: 5 }, { ...hut, x: 200, maxHp: 200 }] }
+  const siege = createHorde(level, 1)
+  for (const x of [50, 62, 74, 86]) siege.spawn({ x, y: 0 })
+  siege.select(unit.archer)
+  for (const x of [118, 130, 142]) siege.spawn({ x, y: 0 })
+  for (let i = 0; i < 49; i++) siege.advance()
+  const frame = siege.snapshot()
+  assert.equal(frame.hp[0], 0)
+  assert.ok(frame.hp[1] < 200 && frame.burning[1] && frame.arrows.length && frame.count)
+  const saved = siege.save()
+  const resumed = createHorde(level, 2)
+  resumed.restore(structuredClone(saved))
+  assert.deepEqual(resumed.save(), saved)
+  for (let i = 0; i < 20; i++) {
+    siege.advance()
+    resumed.advance()
+  }
+  assert.ok(resumed.snapshot().hp[1] < frame.hp[1])
+  assert.deepEqual(resumed.save(), siege.save())
+})
 
 test('only fresh brush summons sparkle while troops move from the first tick', () => {
   const battle = createHorde({ ...hutBattle(), playerRace: 'demons' }, 1)
@@ -632,6 +657,22 @@ test('a Tower Arbalist shoots an exposed hut before a nearer one behind the city
   assert.ok(hp[1] < buildings[1].maxHp)
 })
 
+test('troops speed up exactly within the rounded edges of roads and footpaths', () => {
+  const width = 60, height = 36
+  const terrain = { cells: Array(width * height / 144).fill(ground.grass),
+    trail: [{ x: -29.2, y: -8.5 }, { x: 1.5, y: 0 }], paths: [{ x: 17.6, y: 0 }, { x: 30, y: 18 }] }
+  const level = { width, height, terrain }
+  const road = trailDistances(level)
+  const path = roadDistances(terrain.paths, width, height, pathWidth)
+  const { pace } = navigation(level, () => true, () => true)
+  for (let y = -height / 2 - .25; y <= height / 2 + 1; y++) {
+    for (let x = -width / 2 - .25; x <= width / 2 + 1; x++) {
+      const fast = road(x, y) <= trailWidth || path(x, y) <= pathWidth
+      assert.equal(pace(x, y), fast ? 1.4 : 1, `at ${x}, ${y}`)
+    }
+  }
+})
+
 test('a cached detour through the keep gate disappears when it closes and returns when it reopens', () => {
   const town = { ...walledTown(), cityWall: undefined }
   const level = resolveBattleInput(town, unitCatalogs.demons, [unit.worker])
@@ -689,7 +730,7 @@ test('learning Sappers mid-assault preserves damage and widens the next breach',
 
 test('peace reopens and repairs surviving gates but never replaces a destroyed section', () => {
   const level = walledTown()
-  const battle = createHorde(level, 1)
+  let battle = createHorde(level, 1)
   const [main, secondary] = level.cityWall.gates
   const walls = citySections(level.cityWall)
   const gate = walls[secondary]
@@ -707,6 +748,11 @@ test('peace reopens and repairs surviving gates but never replaces a destroyed s
   battle.erase({ x: damaged.data[0], y: damaged.data[1] })
   assert.equal(battle.count, 0)
   for (let i = 0; i < quietTicks - 1; i++) battle.advance()
+  assert.equal(battle.snapshot().cityWall.open[main], false)
+  const saved = structuredClone(battle.save())
+  battle = createHorde(level, 2)
+  battle.restore(saved)
+  assert.equal(battle.snapshot().cityWall.hp[23], 0)
   assert.equal(battle.snapshot().cityWall.open[main], false)
   battle.advance()
   const peace = battle.snapshot()
@@ -822,6 +868,29 @@ function barracks() {
     towers: [{ kind: 'barracks', x: 0, y: 0, maxHp: 1 }],
     guards: [{ creature, x: 0, y: 90, reserveFor: 0 }] }
 }
+
+test('reloading keeps deployed defenders and the remaining time until the next recruit', () => {
+  const level = barracks()
+  const battle = createHorde(level, 1)
+  const point = { x: -75, y: 0 }
+  assert.ok(battle.spawn(point))
+  battle.erase(point)
+  const duration = battle.snapshot().training[0]
+  for (let i = 0; i < duration * 2 - 1; i++) battle.advance()
+  const before = battle.snapshot()
+  assert.equal(before.training[0], 1)
+  assert.equal(livingGuardCount(before), 1)
+  const restored = createHorde(level, 2)
+  restored.restore(structuredClone(battle.save()))
+  assert.deepEqual(restored.snapshot().guards, before.guards)
+  battle.advance()
+  restored.advance()
+  const after = restored.snapshot()
+  assert.equal(livingGuardCount(after), 2)
+  assert.deepEqual(after.guards, battle.snapshot().guards)
+  assert.deepEqual(after.civilians, battle.snapshot().civilians)
+  assert.equal(after.training[0], duration)
+})
 
 test('idle and repairing residents yield when a recruit deploys on their street', () => {
   const level = barracks()
@@ -1361,6 +1430,118 @@ async function handoffWorker(t, health) {
   }
   return { worker, sites, send, next, recycle, visit, attack, level: entries[0].level, blockPublication, fight }
 }
+
+test('a fresh worker restores active and sleeping armies and exports only changed districts', { timeout: 5000 }, async t => {
+  const first = await handoffWorker(t, [500, 500, 500])
+  first.visit([1, 2, 3])
+  first.recycle(await first.next())
+  for (const id of [1, 2]) {
+    first.attack(id)
+    first.recycle(await first.next())
+  }
+  first.visit([1])
+  first.recycle(await first.next())
+  let damaged
+  for (let i = 0; i < 80; i++) {
+    first.send({ type: 'tick' })
+    const frame = await first.next()
+    if (frame.hits) {
+      damaged = frame
+      break
+    }
+    first.recycle(frame)
+  }
+  assert.ok(damaged)
+  first.send({ type: 'save' })
+  const { state } = await first.next()
+  assert.deepEqual(state.sites, [1, 2])
+  assert.equal(state.army, 2)
+  assert.deepEqual(state.conditions.get(1).hp, damaged.hp)
+
+  const second = await handoffWorker(t, [500, 500, 500])
+  second.send({ type: 'restore', state, captured: [] })
+  second.send({ type: 'load', site: 1, sessionId: 7, level: second.level, paused: true })
+  const restored = await second.next()
+  assert.deepEqual(restored.changes, new Map([['army', 2]]))
+  assert.equal(restored.summonTick, damaged.summonTick)
+  assert.equal(restored.tick, damaged.tick)
+  assert.deepEqual(restored.hp, damaged.hp)
+  assert.deepEqual(restored.data, damaged.data)
+  second.recycle(restored)
+  second.send({ type: 'save' })
+  assert.equal((await second.next()).state.encounters.size, 0)
+  second.send({ type: 'resume' })
+  second.send({ type: 'tick' })
+  second.recycle(await second.next())
+  second.send({ type: 'pause' })
+  second.send({ type: 'save' })
+  assert.deepEqual([...(await second.next()).state.encounters.keys()], [1])
+  second.send({ type: 'invalidate-save' })
+  second.send({ type: 'save' })
+  assert.equal((await second.next()).state.encounters.size, 2)
+
+  second.send({ type: 'wizard', point: second.sites[0], vulnerable: false })
+  const dismissed = await second.next()
+  assert.deepEqual(dismissed.changes, new Map([['army', -1]]))
+  second.recycle(dismissed)
+  second.visit([1, 2])
+  const region = await second.next()
+  assert.equal(region.count, 1)
+  assert.equal(region.neighbors[0].frame.count, 0)
+  second.recycle(region)
+  second.send({ type: 'restart', site: 1, sessionId: 8, level: second.level, paused: true })
+  second.recycle(await second.next())
+  second.send({ type: 'save' })
+  assert.equal((await second.next()).state.sites.includes(1), false)
+})
+
+test('a newer capture supersedes saved defenses and Recall All keeps the restored cooldowns', { timeout: 5000 }, async t => {
+  const first = await handoffWorker(t, [500, 500])
+  const catalog = unitCatalogs.humans
+  const roster = [catalog.opening.starter, unit.legendary]
+  const level = resolveBattleInput({ ...hutBattle(), playerRace: catalog.race, roster, spells: new Set(['haste']) }, catalog, roster)
+  const load = { type: 'load', site: 1, sessionId: 7, level, paused: false }
+  first.send(load)
+  first.recycle(await first.next())
+  first.send({ type: 'select', tool: unit.legendary })
+  first.attack(1)
+  first.recycle(await first.next())
+  first.send({ type: 'cast', spell: 'haste' })
+  first.send({ type: 'tick' })
+  first.recycle(await first.next())
+  first.visit([2])
+  first.recycle(await first.next())
+  first.attack(2)
+  first.recycle(await first.next())
+  first.send({ type: 'save' })
+  const { state } = await first.next()
+  assert.equal(state.army, 2)
+
+  const second = await handoffWorker(t, [500, 500])
+  second.send({ type: 'restore', state, captured: [1] })
+  second.send({ type: 'save' })
+  const dormant = (await second.next()).state
+  assert.ok(dormant.encounters.get(1).cleared)
+  assert.equal(dormant.conditions.size, 0)
+  second.send({ ...load, captured: true, paused: true })
+  const captured = await second.next()
+  assert.ok(isVictory(captured))
+  assert.equal(captured.count, 1)
+  assert.equal(captured.captures, undefined)
+  second.recycle(captured)
+  second.send({ type: 'recallAll' })
+  const recalled = await second.next()
+  assert.deepEqual(recalled.changes, new Map([['army', -2]]))
+  assert.equal(recalled.castAt.haste, 0)
+  assert.equal(recalled.spawnReadyAt[unit.legendary], catalog.bySlot.get(unit.legendary).spawnCooldownTicks)
+  second.recycle(recalled)
+  second.send({ type: 'save' })
+  const saved = (await second.next()).state
+  assert.equal(saved.army, 0)
+  assert.ok(!saved.sites.includes(1))
+  second.visit([2])
+  assert.equal((await second.next()).count, 0)
+})
 
 test('the wand follows an empty stroke until release and completes a tap without a worker reply', () => {
   const wand = createWand()

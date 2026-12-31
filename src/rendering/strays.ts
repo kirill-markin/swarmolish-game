@@ -7,7 +7,7 @@ import { worldStep, type WorldGrid } from '../generation/world-grid.ts'
 import type { Race } from '../content/races.ts'
 import { crowdGap, firstIdleTick, idleRadius, idleStep, nextActivity, restPose, type Activity } from '../simulation/idle.ts'
 import { createStroke } from '../simulation/stroke.ts'
-import { eraserRadius, stepMs, vanishTicks, type Brush, type Point, type Tool } from '../world.ts'
+import { eraserRadius, stepMs, summonTicks, vanishTicks, type Brush, type Point, type Tool } from '../world.ts'
 import { direction } from './troop.ts'
 
 export type OpenCountry = {
@@ -66,6 +66,58 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       send({ type: 'summon', slot: placement.slot, request: placement.reservation, reply: port2 })
     })
   }
+  function place(point: Point, home: Point, slot: UnitSlot, radius: number, room: boolean, born: number): Stray {
+    const id = ++nextId
+    return { ...point, born, radius, slot, id, first: firstIdleTick(id, tick), home: { ...home }, neighbors: new Set(),
+      room, facing: 3, phase: -1 }
+  }
+
+  function link(troop: Stray, other: Stray) {
+    if (other.erased !== undefined || Math.hypot(troop.home.x - other.home.x, troop.home.y - other.home.y) >
+      2 * idleRadius + troop.radius + other.radius + 2) return
+    troop.neighbors.add(other)
+    other.neighbors.add(troop)
+  }
+
+  function save() {
+    const data = new Float64Array(6 * troops.reduce((n, t) => n + Number(t.erased === undefined), 0))
+    let i = 0
+    for (const troop of troops) {
+      if (troop.erased !== undefined) continue
+      data[i++] = troop.x
+      data[i++] = troop.y
+      data[i++] = troop.slot
+      data[i++] = troop.home.x
+      data[i++] = troop.home.y
+      data[i++] = Number(troop.room)
+    }
+    return data
+  }
+
+  function restore(data: Float64Array) {
+    if (troops.length || data.length % 6) throw new Error('Invalid open-country formation.')
+    const largest = Math.max(...unitCatalogs[race].order.map(spec => spec.body.radius))
+    const side = 2 * (idleRadius + largest + 1)
+    const cells = new Map<number, Stray[]>()
+    const born = performance.now() - summonTicks * stepMs
+    for (let i = 0; i < data.length; i += 6) {
+      const slot = data[i + 2] as UnitSlot
+      const home = { x: data[i + 3], y: data[i + 4] }
+      const point = { x: data[i], y: data[i + 1] }
+      if (wizard && !inWizardRange(wizard, point)) continue
+      const troop = place(point, home, slot, unitFor(race, slot).body.radius, !!data[i + 5], born)
+      const key = Math.floor(home.x / side) * 65536 + Math.floor(home.y / side)
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) {
+        const nearby = cells.get(key + x * 65536 + y)
+        if (nearby) for (const other of nearby) link(troop, other)
+      }
+      const cell = cells.get(key)
+      if (cell) cell.push(troop)
+      else cells.set(key, [troop])
+      troops.push(troop)
+    }
+  }
+
   const stroke = createStroke(point => {
     if (tool === undefined || tool === 'eraser' || (wizard && !inWizardRange(wizard, point))) return
     const slot = tool
@@ -94,16 +146,8 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
         }
         const born = performance.now()
         for (const troop of replaced) troop.erased = born
-        const id = ++nextId
-        const troop: Stray = { ...point, born, radius, slot, id, first: firstIdleTick(id, tick), home: point, neighbors: new Set(),
-          room: false, facing: 3, phase: -1 }
-        // Only neighbors whose walking circles overlap can ever meet.
-        for (const other of troops) {
-          if (other.erased !== undefined || Math.hypot(point.x - other.home.x, point.y - other.home.y) >
-            2 * idleRadius + radius + other.radius + 2) continue
-          troop.neighbors.add(other)
-          other.neighbors.add(troop)
-        }
+        const troop = place(point, point, slot, radius, false, born)
+        for (const other of troops) link(troop, other)
         troops.push(troop)
         finish(request, spawnCooldownTicks)
         summoned(name)
@@ -261,6 +305,6 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       stroke.sample(point)
       return erasedByBrush
     },
-    stop: stroke.stop, advance, regroup, joined, setWizard,
+    stop: stroke.stop, advance, regroup, joined, setWizard, save, restore,
   }
 }

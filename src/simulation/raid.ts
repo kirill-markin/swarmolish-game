@@ -22,13 +22,12 @@ function legacyEntrance(level: Level, view: View) {
   return { position, waypoint: undefined }
 }
 
-export function raidEntrance(level: Level, view: View) {
+export function raidEntrance(level: Level, view: View, offsets: (number | undefined)[]) {
   if (level.version < 23) return legacyEntrance(level, view)
   const trail = westernTrail(level.seed)
   const roll = random(level.seed)
   const depth = 125
   const distance = Math.min(-trail.at(-1)!.x - depth, Math.max(200, view.cx + 24))
-  const offsets: (number | undefined)[] = []
 
   function roadY(x: number) {
     const index = x / trail[1].x

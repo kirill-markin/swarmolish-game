@@ -16,6 +16,8 @@ Use the [2:1 camera](docs/visual-style.md#one-camera-and-one-pixel-grid) for all
 
 Start with the Imp brush selected. The wizard can recruit and summon every faction together. Keep the saved starting faction. Only Debug can swap rosters. The camera moves freely across one seeded world. At drawing scale, simulate every settlement in and around the viewport. Troops can pursue targets across settlement boundaries. Individual buildings, animated troops, combat and drawing share one zoom threshold. Switching to settlement icons hides soldiers and pauses battles. Destroying every building and defender claims the settlement automatically. Any settlement can be captured in any order. Upgrades are optional. Basic troops are unlimited and greatsword and legendary summons have cooldowns.
 
+**Performance is a core design priority.** Give each feature the resources it needs while minimizing memory, CPU and GPU use. Consider a small loss of detail, precision or functionality when [playtests](docs/performance.md) show substantial savings and the core experience stays intact.
+
 **Keep the seeded world explorable at every scale.** Use one world seed for the distant overview and for close views of individual buildings. Preserve responsive panning and seamless zoom in both directions when adding content. See [world map generation](docs/procedural-generation.md#zoom-across-scales) and [zoom playtests](docs/performance.md#world-map-zoom).
 
 Use TypeScript and Vite. Keep the simulation runnable without a canvas and the renderer testable with recorded world snapshots. Add or extend tests only for critical behavior, using the smallest set that covers it.

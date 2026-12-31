@@ -633,29 +633,33 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       units[i + 2], units[i + 3], units[i + 4]))
   }
 
+  function damageNumber(kind: Damage['kind'], x: number, y: number, amount: number, elevation: number, flash?: Faction): void {
+    damageEvents.push({ kind, x, y, tick, amount, ...(elevation ? { elevation } : {}),
+      ...(amount && flash !== undefined ? { flash } : {}) })
+  }
+
   function hurt(i: number, damage: number, contact?: Point): void {
     engage()
-    if (active('aegis')) return
+    let blocked = active('aegis')
     const index = i / stride
     const infantry = i !== wizardOffset && level.infantryLine.has(specAt(i).id)
-    if (level.block && infantry) {
+    if (!blocked && level.block && infantry) {
       shieldCharge += level.block
       if (shieldCharge >= 100) {
         shieldCharge -= 100
         effects.push({ kind: 'shields', x: units[i], y: units[i + 1], tick })
-        return
+        blocked = true
       }
     }
+    const elevation = unitElevation(targetSpec(i).movement, airborne.has(i))
+    const x = contact?.x ?? units[i], y = contact?.y ?? units[i + 1]
+    if (blocked) return damageNumber('incoming', x, y, 0, elevation)
     const life = health[index]
     const saved = i !== wizardOffset && shields[index] && damage >= life
     health[index] = saved ? baseDamage : Math.max(0, life - damage)
-    const amount = life - health[index]
-    const elevation = unitElevation(targetSpec(i).movement, airborne.has(i))
+    const amount = Math.max(0, life - health[index])
     if (i !== wizardOffset && amount > 0 && health[index] > 0) hurtUntil.set(i, tick + healthBarTicks)
-    if (amount > 0) damageEvents.push({
-      kind: 'incoming', x: contact?.x ?? units[i], y: contact?.y ?? units[i + 1], tick, amount,
-      ...(elevation ? { elevation } : {}), ...(contact ? { flash: faction.enemy } : {}),
-    })
+    damageNumber('incoming', x, y, amount, elevation, contact ? faction.enemy : undefined)
     if (i === wizardOffset) {
       const wizard = summons!.wizardLife!
       wizard.hp = health[index]
@@ -847,17 +851,16 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     if (!loss) return
     engage()
     if (loss === life && k >= buildings.length && k < objectives.length && tactics?.ward(k - buildings.length)) {
-      deflect(x, y, undefined, elevationOf(k))
+      deflect(kind, x, y, undefined, elevationOf(k))
       return
     }
     hits++
     record('hits', kind)
-    const elevation = elevationOf(k)
-    damageEvents.push({ kind, x, y, tick, amount: loss, ...(elevation ? { elevation } : {}), ...(flash === undefined ? {} : { flash }) })
+    damageNumber(kind, x, y, loss, elevationOf(k), flash)
     if (k >= objectives.length) {
       barriers!.damage(k - objectives.length, loss, level.abilities, ({ x, y }, amount) => {
         effects.push({ kind: 'sappers', x, y, tick })
-        damageEvents.push({ kind: 'sappers', x, y, tick, amount })
+        damageNumber('sappers', x, y, amount, 0)
       })
       if (!enemyHp(k)) impact('breach', x, y)
       return
@@ -942,7 +945,8 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return true
   }
 
-  function deflect(x: number, y: number, shot: Arrow | undefined, elevation: number): void {
+  function deflect(kind: Damage['kind'], x: number, y: number, shot: Arrow | undefined, elevation: number): void {
+    damageNumber(kind, x, y, 0, elevation)
     // At most two effects per tick, including when a whole sweep is blocked.
     if (deflections.at(-2)?.tick === tick) return
     deflections.push({ x, y, tick, ...(elevation ? { elevation } : {}),
@@ -1127,7 +1131,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       const damage = bodyHit(target, kind, base, arrow, units[i], units[i + 1], sourceX, sourceY,
         units[i + 2], units[i + 3], units[i + 4], spec, airborne.has(i))
       if (damage) hurt(i, damage, attack.shape === 'single' ? { x, y } : undefined)
-      else deflect(x, y, shot, elevationOf(target))
+      else deflect('incoming', x, y, shot, elevationOf(target))
       return
     }
     const surface = target >= objectives.length ? barriers!.targets[target - objectives.length] : targetClasses[target]
@@ -1149,11 +1153,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     const burn = shot?.flaming ? fireArrowBurn(attack, surface, bonuses.fire) : undefined
     if (arrow && (damage || burn) && tactics?.gust(target, tick)) {
-      deflect(x, y, shot, elevationOf(target))
+      deflect('arrow', x, y, shot, elevationOf(target))
       return
     }
     if (damage) strike(target, damage, arrow ? 'arrow' : 'melee', x, y, sourceX, sourceY, attack.shape === 'single' ? faction.player : undefined)
-    else if (!burn) deflect(x, y, shot, elevationOf(target))
+    else if (burn) damageNumber('arrow', x, y, 0, elevationOf(target))
+    else deflect(arrow ? 'arrow' : 'melee', x, y, shot, elevationOf(target))
     if (kind === role.bell && structure && enemyHp(target) && archery?.suppress(target, tick + 48)) cue('disrupt', x, y)
     if (burn && hp[target]) {
       if (!burning[target]) {
@@ -1205,7 +1210,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
         if (kind === role.maw && victim.movement.kind !== 'flight') conditions.slow(track(i), tick)
         if (damage && conditions.marked(handles[i / stride], tick)) damage += Math.ceil(damage / 2)
         if (damage) hurt(i, damage)
-        else deflect(px, py, undefined, 0)
+        else deflect('incoming', px, py, undefined, 0)
       }
       return
     }

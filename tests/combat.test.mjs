@@ -1133,6 +1133,46 @@ test('deployed waves prevent capture until peace after the producer falls', () =
   assert.ok(isVictory(battle.snapshot()))
 })
 
+test('arrows show zero on a hut before any separate fire damage', () => {
+  const level = hutBattle()
+  const hut = { ...level.buildings[0], garrison: undefined }
+  for (const flaming of [false, true]) {
+    const abilities = new Set(flaming ? ['fireArrows'] : [])
+    const battle = createHorde({ ...level, terrain: undefined, playerRace: 'humans', buildings: [hut], abilities }, 1)
+    battle.select(unit.archer)
+    battle.spawn({ x: 100, y: 0 })
+    for (let i = 0; i < 30 && !battle.snapshot().arrows.length; i++) battle.advance()
+    const { tick, arrows: [shot] } = battle.snapshot()
+    for (let i = tick; i < shot.impact; i++) battle.advance()
+    const hit = battle.snapshot()
+    assert.deepEqual(hit.damage.map(d => [d.kind, d.amount, d.tick]), [['arrow', 0, shot.impact]])
+    assert.equal(hit.hp[0], hut.maxHp)
+    assert.equal(hit.hits, 0)
+    assert.equal(hit.deflections.length, flaming ? 0 : 1)
+    if (!flaming) continue
+    for (let i = 0; i < 30 && battle.snapshot().hp[0] === hut.maxHp; i++) battle.advance()
+    const burned = battle.snapshot()
+    assert.ok(burned.hp[0] < hut.maxHp)
+    assert.deepEqual(burned.damage.filter(d => d.kind === 'fire').map(d => d.amount), [hut.maxHp - burned.hp[0]])
+  }
+})
+
+test('a garrison bolt shows zero against Aegis and nothing on a miss', () => {
+  for (const miss of [false, true]) {
+    const battle = createHorde({ ...hutBattle(), terrain: undefined, playerRace: 'humans', spells: new Set(['aegis']) }, 1)
+    const point = { x: 100, y: 0 }
+    battle.spawn(point)
+    battle.cast('aegis')
+    battle.advance()
+    const [shot] = battle.snapshot().bolts
+    if (miss) battle.erase(point)
+    for (let tick = 1; tick < shot.impact; tick++) battle.advance()
+    const hit = battle.snapshot()
+    assert.deepEqual(hit.damage.map(d => [d.kind, d.amount]), miss ? [] : [['incoming', 0]])
+    assert.equal(hit.casualties, 0)
+  }
+})
+
 test('fire after a retreat delays peace and only surviving buildings recover gradually', () => {
   const level = hutBattle()
   const hut = { ...level.buildings[0], maxHp: 128, garrison: undefined }
@@ -1954,7 +1994,7 @@ test('passive buffs follow recent HP bars or the inspected source without markin
 
 test('health bars retain a visible last HP and move capped damage digits aside across zoom levels', () => {
   const view = { cx: 100, cy: 100, w: 240, h: 200 }
-  const hit = { view, time: 0, damage: [{ tick: 0, amount: 2, kind: 'melee', x: 0, y: 0 }] }
+  const hit = { view, time: 0, damage: [{ tick: 0, amount: 0, kind: 'melee', x: 0, y: 0 }] }
   for (const [zoom, density] of [[.224, .375], [.6, 1], [1, 1], [2, 1], [4, 2], [8, 4], [32, 4]]) {
     function render(target) {
       const labels = []

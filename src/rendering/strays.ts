@@ -253,6 +253,11 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       return result
     },
     get troops(): readonly Stray[] { return troops },
+    recallAll() {
+      cancelSpawns()
+      const now = performance.now()
+      for (const troop of troops) troop.erased ??= now
+    },
     sample(point: Brush, selected: Tool | undefined) {
       erasedByBrush = 0
       tool = selected

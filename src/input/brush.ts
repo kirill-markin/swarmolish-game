@@ -33,7 +33,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
     const action = brushAction(next)
     defense = typeof next === 'string' ? undefined : next
     if (cursor.dataset.action !== action) cursor.dataset.action = action
-    const size = 2 * (action === 'Erase' ? eraserRadius : footprint()) * innerWidth / getView().w
+    const size = 2 * (action === 'Recall' ? eraserRadius : footprint()) * innerWidth / getView().w
     cursor.style.width = size + 'px'
     cursor.style.height = size * projection + 'px'
   }
@@ -81,7 +81,7 @@ export function bindBrush(canvas: HTMLElement, paused: () => boolean, getView: (
       if (previous !== undefined) send({ type: 'end' })
       return
     }
-    // The eraser samples both the battlefield and open country. Troops use only one.
+    // Recall samples both the battlefield and open country. Troops use only one.
     const resume = active !== null && !pending && previous !== tool &&
       (previous === undefined || previous === 'eraser' || tool === 'eraser')
     if (resume && previous !== undefined) send({ type: 'end' })

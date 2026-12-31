@@ -22,7 +22,7 @@ const menuMarkup = `
 
 const lessonNames: Record<Lesson, string> = {
   draw: 'Draw a line of units',
-  erase: 'Use the Eraser',
+  erase: 'Use Recall',
   capture: 'Capture a settlement',
   zoom: 'Zoom all the way out',
   home: 'Return home',

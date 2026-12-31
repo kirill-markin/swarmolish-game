@@ -127,7 +127,7 @@ test('debug faction switches round-trip learned spells, ranks, recruits and shor
   const recruits = [unit.infantry, unit.archer, unit.engineer].map(troop => ({ kind: 'unit', troop }))
   const rewards = [...recruits, { kind: 'spell', id: 'fury' }, { kind: 'spell', id: 'haste' },
     { kind: 'training', id: 'march' }, { kind: 'training', id: 'march' }]
-  const slots = ['eraser', unit.worker, unit.archer, unit.infantry, undefined, 'haste', 'fury']
+  const slots = ['eraser', unit.worker, unit.archer, unit.infantry, 'recallAll', 'haste', 'fury']
   const hotbar = saveBindings(armyFor(plans.demons, rewards), slots)
   const humans = switchDebugFaction('demons', rewards, hotbar)
   const record = {
@@ -137,7 +137,7 @@ test('debug faction switches round-trip learned spells, ranks, recruits and shor
   const { campaign } = campaignCodec.decode(campaignCodec.encode(record))
   assert.equal(campaign.race, 'humans')
   const army = armyFor(plans.humans, campaign.rewards)
-  assert.deepEqual(restoreSlots(army, campaign.hotbar).slice(5, 7), ['aegis', 'haste'])
+  assert.deepEqual(restoreSlots(army, campaign.hotbar).slice(4, 7), ['recallAll', 'aegis', 'haste'])
   assert.deepEqual(switchDebugFaction(campaign.race, campaign.rewards, campaign.hotbar), { race: 'demons', rewards, hotbar })
 })
 

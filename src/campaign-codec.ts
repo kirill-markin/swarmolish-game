@@ -1,4 +1,4 @@
-import { shortcuts, type Bindings } from './input/hotbar-layout.ts'
+import { recallAllId, shortcuts, type Bindings } from './input/hotbar-layout.ts'
 import { lessons, type Lesson } from './onboarding.ts'
 import { wizardMaxHp } from './wizard.ts'
 import type { PlayerColor } from './content/player-color.ts'
@@ -192,7 +192,7 @@ export function createCampaignCodec(
       if (!object(hotbar)) invalidSave('The saved hotbar is invalid.')
       const occupied = new Set<number>()
       for (const [id, index] of Object.entries(hotbar)) {
-        if (!whole(Number(id), -1, Number.MAX_SAFE_INTEGER) || !whole(index, -1, shortcuts.length - 1) || occupied.has(index)) {
+        if (!whole(Number(id), recallAllId, Number.MAX_SAFE_INTEGER) || !whole(index, -1, shortcuts.length - 1) || occupied.has(index)) {
           invalidSave('The saved hotbar has an invalid shortcut.')
         }
         if (index >= 0) occupied.add(index)

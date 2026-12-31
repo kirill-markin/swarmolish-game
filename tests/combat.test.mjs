@@ -1149,7 +1149,7 @@ function simulationWorker(t) {
   return { worker, next, recycle }
 }
 
-test('replacing or erasing a pending legendary summon releases only its reservation before the delayed reply', { timeout: 5000 }, async t => {
+test('replacing or recalling a pending legendary summon releases its reservation before the delayed reply', { timeout: 5000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons
   const roster = [catalog.opening.starter, unit.legendary]
@@ -1200,6 +1200,13 @@ test('replacing or erasing a pending legendary summon releases only its reservat
   strays.setWizard({ x: 2000, y: 0 })
   await beyond()
   assert.deepEqual(live(), [])
+  tap(2100, unit.worker)
+  const recalled = await reserve(2000, true)
+  assert.deepEqual(live(), [unit.worker])
+  strays.recallAll()
+  await recalled()
+  assert.deepEqual(live(), [])
+  assert.equal(strays.troops.length, 1)
   const interrupted = await reserve(2000, true)
   strays.move(false)
   await interrupted()
@@ -1409,6 +1416,34 @@ test('the wizard limits strokes and dissolves departing troops even when their d
   recycle(dismissed)
   visit([2])
   assert.equal((await next()).count, 0)
+})
+
+test('Recall All clears held strokes and sleeping armies without losses or brush credit', { timeout: 5000 }, async t => {
+  const { send, next, recycle, visit, attack, sites } = await handoffWorker(t, [500, 500])
+  visit([1, 2])
+  recycle(await next())
+  attack(1)
+  recycle(await next())
+  visit([2])
+  recycle(await next())
+  send({ type: 'down', x: sites[1].x + 55, y: 0 })
+  recycle(await next())
+  send({ type: 'recallAll' })
+  const recalled = await next()
+  assert.equal(recalled.count + recalled.erasedByBrush + recalled.casualties, 0)
+  assert.equal(recalled.erasures.length, 1)
+  assert.deepEqual(recalled.changes, new Map([['army', -2]]))
+  recycle(recalled)
+  send({ type: 'tick' })
+  const released = await next()
+  assert.equal(released.count, 0)
+  recycle(released)
+  visit([1])
+  const awakened = await next()
+  assert.equal(awakened.count + awakened.erasedByBrush + awakened.casualties + awakened.erasures.length, 0)
+  recycle(awakened)
+  attack(1)
+  assert.equal((await next()).count, 1)
 })
 
 test('coalesced departures keep final district damage through a skipped focus and empty region', { timeout: 5000 }, async t => {

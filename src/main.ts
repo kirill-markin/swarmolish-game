@@ -23,7 +23,8 @@ import { lessonPhase, lessons, onboardingControls, restoreOnboardings, saveOnboa
 import { demoTroops, drawGoal, eraseGoal, legacyLineDrawn } from './lesson.ts'
 import { portrait, type Portraits } from './roster.ts'
 import { unitCatalogs, unitFor } from './content/units.ts'
-import { armyPicker, bindHotbar, eraserIcon } from './input/hotbar.ts'
+import { armyPicker, bindHotbar } from './input/hotbar.ts'
+import { recallSkills } from './recall.ts'
 import { capitalSite, worldLayout, type Location } from './generation/campaign-base.ts'
 import { firstBattle, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
@@ -331,7 +332,7 @@ const handbookStatus = document.querySelector<HTMLElement>('#handbook-status')!
 const handbookEntry = document.querySelector<HTMLElement>('#handbook-entry')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const zoomProgress = document.querySelector<HTMLProgressElement>('#zoom-progress')!
-document.querySelector('#demo')!.insertAdjacentHTML('beforeend', eraserIcon)
+document.querySelector('#demo')!.insertAdjacentHTML('beforeend', recallSkills.eraser.icon)
 const action = document.querySelector<HTMLElement>('#action')!
 const signal = document.querySelector<HTMLCanvasElement>('#signal')!
 const objective = document.querySelector('#objective')!
@@ -381,6 +382,17 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
   syncBattlePause()
   if (battleBlocked()) return
   wand.cast(wizard, performance.now())
+  if (spell === 'recallAll') {
+    stop()
+    field?.cancel()
+    if (queuedStroke) {
+      // Keep terrain preparation running, but discard samples drawn before the recall.
+      queuedStroke.length = 0
+      if (selected !== undefined) simulation.send({ type: 'select', tool: selected })
+    }
+    map?.strays.recallAll()
+    return send({ type: 'recallAll' })
+  }
   const { w, h, cx, cy } = screenView
   const nearest = { x: Math.max(site.x - cx, Math.min(site.x - cx + w, wizard.x)),
     y: Math.max(site.y - cy / projection, Math.min(site.y + (h - cy) / projection, wizard.y)) }
@@ -599,7 +611,7 @@ function preview(point: Point): BrushPreview {
     const world = { x: point.x + site.x, y: point.y + site.y }
     const near = field.nearest(world)
     const district = near && field.districts.get(near.id)
-    if (near && !district) return { action: selected === 'eraser' ? 'Erase' : '', district: near.id }
+    if (near && !district) return { action: selected === 'eraser' ? 'Recall' : '', district: near.id }
     if (district) {
       const id = district.site.id
       const hint = previewAt({ x: world.x - district.site.x, y: world.y - district.site.y },
@@ -612,7 +624,7 @@ function preview(point: Point): BrushPreview {
 }
 
 function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSnapshot | undefined): BrushPreview {
-  if (selected === 'eraser') return 'Erase'
+  if (selected === 'eraser') return 'Recall'
   const size = footprint()
   const blocked = obstruction(field, x, y, size)
   if (blocked === 'edge' && field === level) return ''
@@ -914,7 +926,7 @@ function showObjectives() {
   const raid = isClearing(level) && !owned.has(site.id) && !pending.draw && !pending.erase && playing && (!step || step === 'capture')
   const guideBack = raid && step === 'capture' && typeof selected !== 'number'
   const tip: Hint = guideBack ? { action: 'Defeat the Peasants', detail: 'Select a unit and draw reinforcements' }
-    : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: 'Draw soldiers to erase', detail: 'Drag across open ground' }
+    : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: 'Draw soldiers to recall', detail: 'Drag across open ground' }
     : raid ? { action: 'Defeat the Peasants', detail: 'Draw reinforcements to help your troops' }
     : step ? onboardingHint(step, { playing, drawing, erasing: selected === 'eraser',
       points: upgradePoints, units: army.roster.length, drawn: drawnTroops, erased: erasedTroops })

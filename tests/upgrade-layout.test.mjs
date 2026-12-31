@@ -4,7 +4,7 @@ import { races } from '../src/content/races.ts'
 import { distanceToSegmentSquared } from '../src/terrain.ts'
 import { plans, rewardKey, upgradeTree } from '../src/progression.ts'
 import { campaignPlans, routes } from '../src/upgrade-draft.ts'
-import { sectors, upgradeMap, wheelRadius } from '../src/upgrade-layout.ts'
+import { sectors, upgradeMap, wheelRadius, wizardSkills } from '../src/upgrade-layout.ts'
 
 function side(a, b, point) {
   return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
@@ -23,8 +23,9 @@ for (const race of Object.keys(races)) {
     const starter = rewardKey(campaignPlans[race].root.reward)
     assert.deepEqual(edges.filter(edge => edge.from === 'player'), [{ from: 'player', to: starter }])
     const points = new Map()
-    for (const { key, at: [x, y], radius } of nodes) {
-      if (key !== 'player') {
+    for (const marker of [...nodes, ...wizardSkills]) {
+      const { key, at: [x, y], radius } = marker
+      if (key !== 'player' && !wizardSkills.includes(marker)) {
         const dx = x - width / 2, dy = y - height / 2
         const axis = sectors.indexOf(race) * 2 * Math.PI / 5
         const outward = dx * Math.sin(axis) - dy * Math.cos(axis)

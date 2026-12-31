@@ -2093,6 +2093,22 @@ function assertFissure(pixels) {
   assert.ok(pixels.some((r, i) => i % 4 === 0 && r === 0xe8 && pixels[i + 1] === 0x44 && pixels[i + 2] === 0x24), 'molten core')
 }
 
+test('a pending inspection shoreline survives preparing a lava tile before drawing', t => {
+  const previous = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = Canvas
+  t.after(() => { globalThis.OffscreenCanvas = previous })
+  const { prepareTile } = atlasPainter()
+  const shore = () => prepareTile(-32, 15303, 256, .25)
+  const immediate = shore().draw()
+  const pending = shore()
+  prepareTile(fissure.x - 48, fissure.y - 32, 256, .25)
+  const delayed = pending.draw()
+  const crop = tile => tile.canvas.getContext('2d').getImageData(worldTileApron, worldTileApron, 256, 256).data
+  const expected = crop(immediate)
+  assert.equal(crop(delayed).findIndex((value, i) => value !== expected[i]), -1)
+  assert.deepEqual(delayed.depth, immediate.depth)
+})
+
 test('wide battle tiles keep volcanic fissures fixed when the camera moves', () => {
   const previous = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = Canvas

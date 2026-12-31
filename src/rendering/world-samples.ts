@@ -18,16 +18,32 @@ export function rowGrain(noise: Grain, step: number) {
   }
 }
 
+function fields(length: number) {
+  const field = () => new Float32Array(length)
+  return {
+    water: field(), elevation: field(), moisture: field(), temperature: field(),
+    heatMap: field(), fireMap: field(), forest: field(), fold: field(), roadMap: field(),
+  }
+}
+
+export function terrainScratch() {
+  let samples: ReturnType<typeof fields> | undefined
+  return (length: number) => {
+    if (!samples || samples.water.length < length) samples = fields(length)
+    // Sea and distant samples skip some fields, which must read as zero.
+    else for (const field of Object.values(samples)) field.fill(0, 0, length)
+    return samples
+  }
+}
+
 // The atlas and battle share the same world-aligned lattice. Climate and
 // drainage change slowly compared with the blades of grass and water ripples.
 export function sampleTerrain(world: WorldSurface, left: number, top: number, width: number, height: number, step: number,
-  roadAt: WorldSurface['roadAt']) {
+  roadAt: WorldSurface['roadAt'], scratch: ReturnType<typeof terrainScratch> | undefined) {
   const pitch = Math.max(16, step)
   const west = Math.floor(left / pitch) * pitch, north = Math.floor(top / pitch) * pitch
   const cols = Math.ceil(width * step / pitch) + 2, rows = Math.ceil(height * step / pitch) + 2
-  const field = () => new Float32Array(cols * rows)
-  const water = field(), elevation = field(), moisture = field(), temperature = field()
-  const heatMap = field(), fireMap = field(), forest = field(), fold = field(), roadMap = field()
+  const { water, elevation, moisture, temperature, heatMap, fireMap, forest, fold, roadMap } = (scratch ?? fields)(cols * rows)
   const relief = world.relief
   for (let j = 0; j < rows; j++) {
     const y = (north + j * pitch) / projection

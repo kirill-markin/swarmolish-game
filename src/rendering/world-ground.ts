@@ -22,7 +22,7 @@ import { ash, basaltRim, lavaColor } from './inferno.ts'
 import { treeFrame } from './landscape.ts'
 import { canopyTile, groundCenter } from './landscape-layout.ts'
 import { oceanPainter, outerOcean } from './ocean.ts'
-import { rowGrain, sampleTerrain } from './world-samples.ts'
+import { rowGrain, sampleTerrain, terrainScratch } from './world-samples.ts'
 import { paintDetails, paintTrees, verge } from './world-understory.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { settlementMoat } from '../city-moat.ts'
@@ -119,6 +119,7 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
   bridges: ReturnType<typeof bridgeRuns>, crop: GroveCrop | undefined, battleRoads?: WorldBattle['roads']) {
   const noise = grain(world.seed ^ 0x85e2a5)
   const ocean = oceanPainter(world.relief, noise)
+  const scratch = terrainScratch()
   const decorations = new Map<Level, OffscreenCanvas | null>()
   function terrainTile(left: number, top: number, width: number, height: number, spacing: number,
     levels: readonly Level[], nearby?: ReturnType<typeof atlasDistricts>, routes?: readonly StreetNetwork[]) {
@@ -141,7 +142,9 @@ function worldPainter(world: WorldSurface, vegetation: ImageData | undefined,
     } : undefined
     const findRoad = network?.findRoad ?? world.findRoad
     const roadDepth = network?.roadAt ?? world.roadAt
-    const terrain = sampleTerrain(world, left, top, width, height, step, roadDepth)
+    // Inspection still reads edge samples in finish(). Keep the oversized one-off overview private too.
+    const terrain = sampleTerrain(world, left, top, width, height, step, roadDepth,
+      refine || step >= overviewStep ? undefined : scratch)
     const { read, water, elevation, moisture, temperature, heatMap, fireMap, forest: coverMap, fold, roadMap } = terrain
     const grid = refine?.grid
     const bankLimit = -10 - (regional ? Math.min(step, 5) : 0)

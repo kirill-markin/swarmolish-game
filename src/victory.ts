@@ -50,8 +50,6 @@ const tree = training.querySelector<HTMLElement>('#rewards')!
 const viewport = training.querySelector<HTMLElement>('#tree-scroll')!
 const callout = bindUpgradeCallout(viewport, tree)
 const camera = bindUpgradeCamera(viewport, tree, callout)
-tree.style.width = width + 'px'
-tree.style.height = height + 'px'
 close.onclick = () => training.close()
 training.addEventListener('close', () => {
   if (training.open) return
@@ -75,8 +73,8 @@ function describe(race: Race, reward: Reward) {
 }
 
 function position(element: HTMLElement, [x, y]: Point) {
-  element.style.left = x + 'px'
-  element.style.top = y + 'px'
+  element.dataset.x = String(x)
+  element.dataset.y = String(y)
 }
 
 function rimLabels() {
@@ -87,18 +85,15 @@ function rimLabels() {
     button.dataset.sector = id
     button.textContent = label
     position(button, [x, y])
-    const anchor = document.createElement('div')
-    anchor.className = 'sector-center'
-    position(anchor, [width / 2 + (x - width / 2) * .58, height / 2 + (y - height / 2) * .58])
     if (index >= 3 && index <= 6) {
       button.classList.add('future')
       button.ariaLabel = label + ' · Future faction'
     }
     button.onclick = () => {
       callout.dismiss()
-      camera.branch(anchor)
+      camera.branch({ x: width / 2 + (x - width / 2) * .58, y: height / 2 + (y - height / 2) * .58 })
     }
-    tree.append(button, anchor)
+    tree.append(button)
   }
 }
 
@@ -303,5 +298,5 @@ export function showTree(
   render()
   training.showModal()
   arrangeCaptions(tree)
-  camera.overview()
+  camera.open()
 }

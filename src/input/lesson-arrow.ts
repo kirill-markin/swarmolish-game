@@ -66,8 +66,6 @@ export function bindLessonArrow() {
     const host = panel ?? document.body
     if (arrow.parentElement !== host) host.append(arrow)
     for (const target of targets) resize.observe(target)
-    const plane = targets[0].closest('.tree-plane')
-    if (plane) resize.observe(plane)
     if (panel) resize.observe(panel)
     position()
   }
@@ -75,5 +73,6 @@ export function bindLessonArrow() {
   new MutationObserver(refresh).observe(document.body, { subtree: true, attributeFilter: ['data-guide', 'open'] })
   window.addEventListener('resize', position)
   document.addEventListener('scroll', position, true)
+  document.addEventListener('upgrade-view', position)
   refresh()
 }

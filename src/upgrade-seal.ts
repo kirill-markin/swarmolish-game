@@ -62,7 +62,7 @@ export function seal(race: Race, starter: ImageBitmap) {
   const hub = document.createElement('div')
   hub.className = 'constellation'
   hub.ariaHidden = 'true'
-  hub.innerHTML = `<svg viewBox="0 0 ${width} ${height}">
+  hub.innerHTML = `<div class="tree-glow"></div><svg viewBox="0 0 ${width} ${height}">
     <defs>${futureSymbols()}</defs>
     <g transform="translate(${width / 2} ${height / 2}) scale(${wheelRadius / 900})">
       ${sectors.map(([id], index) => rim(id, index)).join('')}

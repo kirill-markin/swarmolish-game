@@ -12,7 +12,7 @@ Build a browser strategy game where the player draws hordes of friendly minions 
 
 **Before generating, drawing or editing any graphics, read [Visual style](docs/visual-style.md).** Use the [same isometric camera and pixel grid](docs/visual-style.md#one-camera-and-one-pixel-grid) for all world art and rendering. Include the full camera brief in every world art prompt (30° elevation, 2:1 ground diamond, ±26.565° on screen).
 
-**Verify the projection after generation and again after resizing, processing and atlas packing.** Measure grid-aligned edges on the finished sprites, checking foundations, horizontal eaves and ridges independently. Compare each asset with its surroundings in game at 1× and 4×. Fix mismatches and recheck before publishing.
+**Check the projection manually after generation and again after resizing, processing and atlas packing.** Measure only straight, grid-aligned edges, checking foundations, horizontal eaves and ridges independently. Compare each asset with its surroundings in game at 1× and 4×. Fix mismatches and recheck before publishing. Keep projection checks out of the build and CI.
 
 ## Gameplay and engineering
 

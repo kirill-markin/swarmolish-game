@@ -36,8 +36,11 @@ export function createWand() {
       : phase < 230 ? 4
       : phase < recover ? 11 : 12
     const dx = target.x - base.x, dy = target.y - base.y
-    if (dx || dy) angle = marchAngle(angle, dx, dy)
-    return { ...base, facing: Number.isNaN(angle) ? base.facing : direction(angle), frame, castPhase }
+    if (dx || dy) {
+      angle = marchAngle(angle, dx, dy)
+      base.facing = direction(angle)
+    }
+    return { ...base, frame, castPhase }
   }
   return { cast, pose }
 }

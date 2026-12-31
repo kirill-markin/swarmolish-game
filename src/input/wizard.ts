@@ -53,6 +53,11 @@ export function bindWizard(surface: HTMLElement, { pose, route, moved, notice }:
   demo.id = 'wizard-demo'
   demo.style.backgroundPositionX = 100 * heading(-1, 0) / (wizardFrame.columns - 1) + '%'
   document.querySelector('#demo')!.append(demo)
+  demo.insertAdjacentHTML('afterend', `<svg id="wizard-hand" aria-hidden="true" viewBox="0 0 24 24"
+    fill="white" stroke="#211b2b" stroke-width="1.8" stroke-linejoin="round">
+    <path d="M8 22v-2l-6-7c-1.6-2 .7-4 2.5-2.5L7 13 4 5c-.8-2.5 2.8-3.5 3.6-1L10 10V3a2 2 0 0 1 4 0v7l1.5-6c.6-2.5 4.2-1.5 3.6 1L18 11l1.5-3c1-2 4-.5 3 1.5L20 17l-2 3v2Z"/>
+    <path d="M8 21v-2l-5-5c-1-1.5 0-3 2-3V9a2 2 0 0 1 4 0v2-3a2 2 0 0 1 4 0v3-2a2 2 0 0 1 4 0v3-2a2 2 0 0 1 4 0v5l-3 4v2ZM5 11h5q3 0 2 3H8"/>
+  </svg>`)
   surface.append(handle)
 
   let point: Point = { x: pose.x, y: pose.y }

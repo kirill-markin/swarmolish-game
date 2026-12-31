@@ -77,6 +77,15 @@ export function focusScale(width: number, height: number) {
   return Math.max(1.25, Math.min(2.4, fit * .78) * 1.15)
 }
 
+export function defeatView(from: AtlasView, wizard: Point, progress: number, width: number, height: number): AtlasView {
+  const start = atDrawingScale(from.zoom) ? from.zoom : 1 / districtStep
+  const end = Math.max(1 / districtStep, Math.min(4, width / 160, height / 150))
+  const zoom = start * (end / start) ** progress
+  // Close the distance in screen pixels so zooming in cannot push the wizard off screen.
+  const remaining = (1 - progress) * Math.min(1, start / zoom)
+  return { x: mix(wizard.x, from.x, remaining), y: mix(wizard.y * projection - 34, from.y, remaining), zoom }
+}
+
 export function atDrawingScale(zoom: number) {
   return 2 ** atlasTileLevel(zoom) <= districtStep
 }
@@ -160,7 +169,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (!panel.hidden) schedule()
   }
   const panel = surface.parentElement!
-  const paused = () => panel.hidden || document.querySelector('dialog[open]') !== null
+  let frozen = false
+  const paused = () => frozen || panel.hidden || document.querySelector('dialog[open]') !== null
   const preferredZoom = () => Math.min(2.15, Math.max(1, innerWidth / 356))
   let view: AtlasView = { ...center, zoom: preferredZoom() }
   const hint = bindHomeHint(() => view, visible => homeButton.classList.toggle('home-hint', visible))
@@ -184,6 +194,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   }
   function tick(time: number) {
     frame = 0
+    if (frozen) return
     if (panel.hidden) return clear()
     const limits = zoomLimits()
     if (paused()) {
@@ -404,6 +415,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   new MutationObserver(() => {
     if (paused()) clear()
   }).observe(document.body, { subtree: true, attributeFilter: ['open'] })
+  function freeze() {
+    frozen = true
+    clear()
+  }
   function jump(next: AtlasView) {
     clear()
     view = next
@@ -452,5 +467,5 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   })
   window.addEventListener('keyup', e => keys.delete(e.code))
   window.addEventListener('resize', schedule)
-  return { jump, fly, wheel, setControls }
+  return { jump, fly, wheel, setControls, freeze }
 }

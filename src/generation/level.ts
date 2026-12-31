@@ -381,6 +381,7 @@ const districtSizes = {
   town: { min: 15, max: 35, guards: 7, watches: 2 },
   city: { min: 35, max: 80, guards: 7, watches: 4 },
   citadel: { min: 80, max: 110, guards: 7, watches: 6 },
+  metropolis: { min: 180, max: 250, guards: 28, watches: 14 },
 }
 
 export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settlementPlan>) {
@@ -396,7 +397,10 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   // Large parcels come first in the planner's seeded order. The keep has its own site.
   const occupied = lots.slice(0, target - 1)
   const farm = scale === 'farm', village = scale === 'village'
-  const guardCount = Math.min(settings.guardCount, size.guards)
+  const metropolis = scale === 'metropolis'
+  const outpost = site.kind === 'Outpost'
+  const guardFloor = metropolis ? Math.ceil(target / 11) : outpost ? 4 : 0
+  const guardCount = Math.min(size.guards, metropolis ? guardFloor + settings.guardCount : Math.max(guardFloor, settings.guardCount))
   const church = guardCount > 0 && village && number >= 5 && strongholds.abbey.length > 0 && !roll(5)
   const seat = farm || number < 3 ? strongholds.hut : church ? strongholds.abbey
     : village || number < 5 || site.kind === 'Town' ? strongholds.manor : strongholds.keep
@@ -417,18 +421,33 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
       if (spec) choices.push(spec)
     }
   }
-  if (!farm && !village) {
-    for (const job of supports(number, settings, roll)) add(job, 1)
-    add('hospital', settings.hospitalCount)
-    const specialist = Object.values(outposts).flat().find(spec => spec.placementOdds !== undefined
-      && recruitAt(spec, number, race) !== undefined && roll(spec.placementOdds) === 0)
-    if (specialist) choices.push(specialist)
-    add('bombard', Math.min(settings.bombardCount, scale === 'town' ? 1 : 2))
+  if (metropolis) {
+    add('menagerie', 1)
+    add('barracks', 2 + roll(3))
+    add('arsenal', 1)
+    add('hospital', 2)
+    add('workshop', 1)
+    add(roll(2) ? 'aviary' : 'stables', 2)
+    add('bombard', Math.ceil(target / 30) + roll(2))
+    add('watchtower', Math.min(size.watches, Math.ceil(target / 19) + roll(2)))
+  } else if (outpost) {
+    add('bombard', 1)
+    add('watchtower', size.watches)
+    add('barracks', 1)
+  } else {
+    if (!farm && !village) {
+      for (const job of supports(number, settings, roll)) add(job, 1)
+      add('hospital', settings.hospitalCount)
+      const specialist = Object.values(outposts).flat().find(spec => spec.placementOdds !== undefined
+        && recruitAt(spec, number, race) !== undefined && roll(spec.placementOdds) === 0)
+      if (specialist) choices.push(specialist)
+      add('bombard', Math.min(settings.bombardCount, scale === 'town' ? 1 : 2))
+    }
+    if (!village || !roll(4)) add('watchtower', Math.min(settings.watchCount, size.watches))
   }
-  if (!village || !roll(4)) add('watchtower', Math.min(settings.watchCount, size.watches))
   add('mill', 1)
   if (!farm) add('house', Math.min(settings.houseCount - 1, village || scale === 'town' ? 1 : 3))
-  return { level: populateLots({ ...level, guards }, occupied, choices, tier, site), occupied }
+  return { level: populateLots({ ...level, guards }, occupied, choices, tier, site, plan.plaza), occupied }
 }
 
 export function openingLevel(seed: number, { race, biome, bearings }: LevelSetting): Level {

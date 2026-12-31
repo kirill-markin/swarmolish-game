@@ -1,8 +1,10 @@
 import type { StagingView } from './frame.ts'
+import { bolt } from '../content/battle-rules.ts'
+import { direction } from '../facing.ts'
 import { citySections, perimeterGeometry } from '../city-wall.ts'
 import { diagonalStep, fortGeometry } from '../fort.ts'
 import { materialFor } from '../content/materials.ts'
-import { fortMaterial, projection, type BuildingCondition, type Level } from '../world.ts'
+import { fortMaterial, projection, type BuildingCondition, type GameSnapshot, type Level } from '../world.ts'
 import { cityTile, gatePanel } from './city-art.ts'
 import { fortArt, fortPoses, fortTile } from './fort-art.ts'
 import { gateHeight, legacySideBase, rampartFrames, rubble, sideBase, straightTile, wallBase, wallTile } from './rampart.ts'
@@ -18,14 +20,20 @@ export function createDefenses(level: Layout) {
   const keepCount = fort ? fort.walls.length + 1 : 0
   const wall = fort && materialFor(fortMaterial(race, fort, 'rampart')).art
   const entry = fort && materialFor(fortMaterial(race, fort, 'gate')).art
-  const pieces = fort && wall && entry ? fortArt(fort, level.buildings[fort.keep], wall, entry) : []
+  const pieces = fort && wall && entry ? fortArt(fort, level.buildings[fort.keep], wall, entry).map(piece => {
+    if (!cityWall?.bastion || piece.kind >= 4) return piece
+    const kind = piece.kind + 4
+    return { ...piece, kind, frames: fortPoses(wall, kind) }
+  }) : []
+  const shutter = cityWall?.bastion && entry && fort
+    ? fortPoses(entry, Number(fort.gate.x > level.buildings[fort.keep].x)) : undefined
   const city = cityWall ? citySections(cityWall).map(section => {
     const material = materialFor(section.material).art
     const { vertical, side, post, gate } = section
     const direction = Number(vertical)
     const kind = direction + (gate ? 8 : Number(side === 'ne' || side === 'nw') * 2 + Number(post) * 4)
-    const frames = fortPoses(gate ? 'wood' : material, direction)
-    for (let i = 0; i < 3; i++) frames[i] = cityTile(material, kind, i)
+    const frames = fortPoses(gate ? 'wood' : material, section.archer ? kind : direction)
+    if (!section.archer) for (let i = 0; i < 3; i++) frames[i] = cityTile(material, kind, i)
     const closed = gate && [0, 1, 2].map(i => cityTile(material, kind + 2, i))
     return { ...section, frames, closed, kind, shadows: defenseShadows[material] }
   }) : []
@@ -34,9 +42,26 @@ export function createDefenses(level: Layout) {
   const citySlope = perimeterGeometry(cityWall).stepY / diagonalStep
   const cityBase = cityWall?.profile === 3 ? sideBase : legacySideBase
   const count = keepCount + city.length
+  const sentries = cityWall?.bastion ? city.filter(w => w.straight && w.post) : []
   const breaches: number[] = []
   let session: number | undefined
   const bars: number[] = []
+
+  // Straight spans lack the built-in archers of the diagonal rampart sprites.
+  function drawSentries(view: StagingView, now: GameSnapshot, body: (x: number, feet: number, elevation: number, facing: number, frame: number) => void) {
+    for (const post of sentries) {
+      if (!now.cityWall!.hp[post.index]) continue
+      const x = view.cx + post.x, y = view.cy + post.y * projection
+      if (!view.uncropped && (x + 20 < 0 || x - 20 > view.w || y < 0 || y - 48 > view.h)) continue
+      const shot = now.bolts.find(b => b.x === post.x && b.y === post.y)
+      const aim = shot ? Math.atan2(shot.toY - post.y, shot.toX - post.x)
+        : post.vertical ? (post.x < cityWall!.center.x ? Math.PI : 0)
+        : (post.y < cityWall!.center.y ? -Math.PI / 2 : Math.PI / 2)
+      const age = shot ? now.tick + bolt.flightTicks - shot.impact : Infinity
+      const depth = (post.vertical ? cityBase : wallBase) + 1
+      body(x, y + depth, depth + 15, direction(aim), age < 3 ? 6 : age < 7 ? 7 : 0)
+    }
+  }
 
   function draw(view: StagingView | undefined, state: BuildingCondition | 'captured' | undefined, time: number, reduced: boolean, cast: Cast, sprite: Sprite) {
     const captured = state === 'captured'
@@ -56,7 +81,7 @@ export function createDefenses(level: Layout) {
       return reduced ? rubble : Math.min(rubble, 3 + Math.floor((time - breaches[index]) / 90))
     }
     function panel(index: number, x: number, base: number, slope: number, stage: number) {
-      const { u, v } = gatePanel(slope, stage)
+      const { u, v } = shutter ? shutter[stage] : gatePanel(slope, stage)
       sprite(index, x - 32, Math.round(base) - 48, u, v, fortTile, fortTile, base + wallBase, slope * keepSlope)
     }
     if (fort && wall && entry) {
@@ -131,7 +156,7 @@ export function createDefenses(level: Layout) {
           wallTile, wallTile, hp ? base + (vertical ? cityBase : wallBase) : undefined)
         continue
       }
-      if (hp) cast(x, y, shadows.city[closed && !open ? kind + 2 : kind])
+      if (hp) cast(x, y, section.archer ? shadows.fort[kind] : shadows.city[closed && !open ? kind + 2 : kind])
       const { u, v } = hp && closed && !open ? closed[stage] : frames[stage]
       sprite(target, x - 32, y - 48, u, v, fortTile, fortTile, hp ? base + wallBase : undefined, hp ? (vertical ? -citySlope : citySlope) : 0)
     }
@@ -142,5 +167,5 @@ export function createDefenses(level: Layout) {
   }
 
   // Four extra corners on diagonal keeps, one panel or bridge overlay at the keep gate.
-  return { draw, health, count, sprites: count + (pieces.length ? 5 : fort ? 1 : 0) }
+  return { draw, drawSentries, sentryCount: sentries.length, health, count, sprites: count + (pieces.length ? 5 : fort ? 1 : 0) }
 }

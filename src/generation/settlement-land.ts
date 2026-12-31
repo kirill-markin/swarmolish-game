@@ -1,3 +1,4 @@
+import { metropolisReserve } from './settlement-size.ts'
 import { identity, mix } from './campaign-base.ts'
 import { random } from '../random.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
@@ -24,7 +25,7 @@ export function townBridge(site: WorldSite, bank: Riverfront) {
 // Extend the drainage network after ranking so tributaries cannot change campaign IDs or road costs.
 export function settlementLand(sites: WorldSite[], roads: Omit<WorldRoad, 'pieces'>[], rivers: Segment[],
   ridges: Ridge[], relief: WorldRelief, preserved: number | undefined) {
-  const candidates = sites.filter(s => s.id !== identity(-1, 0) && s.kind !== 'Farmstead' && s.kind !== 'Citadel')
+  const candidates = sites.filter(s => s.id !== identity(-1, 0) && ['Village', 'Town', 'City', 'Castle', 'Stronghold'].includes(s.kind))
   const near = segmentIndex(candidates.map(a => ({ a, b: a, radius: 1550 })), 0, 1152)
   const mouths = new Map<WorldSite, Point>()
   const distance = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2
@@ -37,7 +38,7 @@ export function settlementLand(sites: WorldSite[], roads: Omit<WorldRoad, 'piece
   const roadsNear = segmentIndex(roads.flatMap(({ points }) => points.slice(1).map((b, i) =>
     ({ a: points[i], b, radius: 540 }))), 0)
   const rock = ridgeTerrain(ridges)
-  const nearby = segmentIndex(sites.map(a => ({ a, b: a, radius: 750 })), 0)
+  const nearby = segmentIndex(sites.map(a => ({ a, b: a, radius: a.kind === 'Metropolis' ? metropolisReserve : 710 })), 0)
   const branches: Segment[] = []
   const occupied = segmentIndex<Segment>([], 64)
   for (const site of candidates) {
@@ -92,7 +93,7 @@ export function settlementLand(sites: WorldSite[], roads: Omit<WorldRoad, 'piece
         const curve = Math.min(1, Math.abs(d) / 180) * 14 * Math.sin(d / 83) + Math.max(0, -d - reach) * .44
         const p = bankPoint(bank, (offset + curve) * (1 - bend), d * sign)
         const end = i === steps ? mouth : { x: x + p.x, y: y + p.y }
-        if (rock(end.x, end.y, 52) || nearby(end.x, end.y).some(({ a }) => a !== site && distance(a, end) < 710 ** 2)
+        if (rock(end.x, end.y, 52) || nearby(end.x, end.y).some(({ a, radius }) => a !== site && distance(a, end) < radius ** 2)
           || occupied(end.x, end.y).some(s => distanceToSegmentSquared(end, s.a, s.b) < 64 ** 2)) {
           clear = false
           break

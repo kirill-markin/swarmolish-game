@@ -13,7 +13,7 @@ import { campaignCodec } from '../src/campaign-codec.ts'
 import { freshCampaign } from '../src/campaign-save.ts'
 import { bindSimulation } from '../src/simulation/worker-client.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
-import { citySections, insideCity, crossesCityWall } from '../src/city-wall.ts'
+import { citySections, insideCity, crossesCityWall, wardGate } from '../src/city-wall.ts'
 import { crossesWall, crossesWater, enclose, fortGeometry, fortPoint, moatGeometry } from '../src/fort.ts'
 import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
@@ -552,6 +552,25 @@ test('an Imp breaches each gate separately and only unlocks the corresponding br
   const captured = previewDefenses(level, battle.snapshot(), 0, 0, 3)
   assert.equal(typeof captured, 'object')
   assert.equal(brushAction(captured), '')
+})
+
+test('only siege troops can break through the armored Metropolis keep gate', () => {
+  const town = walledTown()
+  const fort = { ...town.fort, maxHp: 24, materials: { rampart: materialId.stone, gate: materialId.stone } }
+  const ward = { split: false, gates: [0, 1, 2, 3].map(side => wardGate(false, side, 1)), material: materialId.brick, maxHp: 28 }
+  const cityWall = { ...town.cityWall, profile: 3, bastion: true, ward, columns: 36, rows: 36, gates: [18, 54, 90, 126] }
+  const level = { ...town, fort, cityWall, width: 1920, height: 1920 }
+  for (const slot of [unit.worker, unit.engineer]) {
+    const battle = createHorde(level, 1)
+    for (const section of citySections(cityWall)) {
+      if (section.gate) battle.barriers.damage(fort.walls.length + 1 + section.index, section.maxHp, undefined, assert.fail)
+    }
+    battle.select(slot)
+    assert.ok(battle.spawn({ x: fort.gate.x + 21, y: fort.gate.y + 21 }))
+    assert.equal(battle.snapshot().keepGate.open, false)
+    for (let tick = 0; tick < 75; tick++) battle.advance()
+    assert.equal(battle.snapshot().keepGate.hp, slot === unit.worker ? fort.maxHp : 0)
+  }
 })
 
 test('a Tower Arbalist shoots an exposed hut before a nearer one behind the city wall', () => {

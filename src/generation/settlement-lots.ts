@@ -31,8 +31,8 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
   const gates = sections?.filter(section => section.gate)
   const keep = { x: 0, y: 0 }
   const moat = fort && moatGeometry(fort, keep)
-  const large = { farm: 0, village: 0, town: 1, city: 2, citadel: 3 }[scale]
-  const medium = { farm: 1, village: 2, town: 5, city: 8, citadel: 12 }[scale]
+  const large = { farm: 0, village: 0, town: 1, city: 2, citadel: 3, metropolis: 8 }[scale]
+  const medium = { farm: 1, village: 2, town: 5, city: 8, citadel: 12, metropolis: 32 }[scale]
   const sides = streets.flatMap((s, street) => [-1, 1].map(sign => ({ s, street, sign, order: roll(65536) })))
     .sort((a, b) => (rows && Number(b.s.kind === 'lane') - Number(a.s.kind === 'lane')) || a.order - b.order)
 
@@ -48,7 +48,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
     }
     if (fort) {
       const axes = fortPoint(keep, p.x, p.y, cityGeometry)
-      const bank = fort.moat ? cityGeometry.outerBank : cityGeometry.extent + cityGeometry.thickness / 2
+      const bank = moat ? moat.geometry.outerBank : cityGeometry.extent + cityGeometry.thickness / 2
       if (Math.max(Math.abs(axes.x), Math.abs(axes.y)) < bank + fortRadius(cityGeometry, size + 16)) return false
     }
     if (city) {
@@ -70,7 +70,7 @@ export function settlementLots(site: WorldSite, streets: Street[], edge: number,
         || distanceToSegmentSquared(p, other, other.frontage) < (size + 8) ** 2) return false
     }
     if (!streets.every(({ a, b, radius }) => distanceToSegmentSquared(p, a, b) >= (size + radius + 3) ** 2)) return false
-    if (sections && crossesCityWall(sections, p, front, 8)) return false
+    if (sections && (crossesCityWall(sections, p, front, 8) || (city?.bastion && crossesCityWall(sections, p, p, size + 2)))) return false
     if (distanceToSegmentSquared(keep, p, front) < (43 + 8) ** 2
       || (fort && crossesCityWall(fort.walls, p, front, 8))
       || (moat && crossesWater(moat, p.x, p.y, front.x, front.y, 8))) return false

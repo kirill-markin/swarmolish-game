@@ -55,8 +55,7 @@ export function sketch(level: Level): OffscreenCanvas {
       ctx.fillRect(cx + Math.round(x) - 5, cy + Math.round(y * projection) - 3, 10, 7)
     }
   }
-  const moat = fort && moatGeometry(fort, level.buildings[fort.keep])
-  if (moat) {
+  for (let moat = fort && moatGeometry(fort, level.buildings[fort.keep]); moat; moat = moat.inner) {
     const banks = [...moat.water.map(bank => ({ ...bank, color: hex(colors.liquid) })), { ...moat.deck, color: '#bc7039' }]
     for (const { left, right, top, bottom, color } of banks) {
       ctx.fillStyle = color

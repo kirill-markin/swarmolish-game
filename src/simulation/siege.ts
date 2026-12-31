@@ -521,7 +521,11 @@ function createSiege(
         } while (reach !== previous)
         if (reach & to) continue
         let pair = from | to
-        if (pair === (openCountry | core)) {
+        if (cityWall.bastion) {
+          // Nested districts use consecutive bits from the countryside to the keep.
+          const near = from < to ? 1 << (31 - Math.clz32(reach)) : reach & -reach
+          pair = near | (from < to ? near << 1 : near >> 1)
+        } else if (pair === (openCountry | core)) {
           const flank = cityWall.ward.split && fortPoint(center, x, y, cityGeometry).y > center.y ? south : north
           pair = reach & (north | south) ? to | (reach & flank ? flank : reach & (north | south)) : from | flank
         }

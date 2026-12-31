@@ -7,6 +7,7 @@ import type { SettlementLot } from './settlement-lots.ts'
 import type { WorldSite } from './world-network.ts'
 
 export function growth(site: WorldSite) {
+  if (site.kind === 'Outpost') return 'compact'
   if (site.bank) return 'waterfront'
   if (site.cliff) return 'pass'
   if (site.valley) return 'ribbon'
@@ -16,6 +17,7 @@ export function growth(site: WorldSite) {
     case 'village': return pick < 45 ? 'compact' : pick < 65 ? 'ribbon' : pick < 85 ? 'outlying' : 'twin'
     case 'town':
     case 'city': return pick < 30 ? 'compact' : pick < 54 ? 'ribbon' : pick < 80 ? 'twin' : 'outlying'
+    case 'metropolis':
     case 'citadel': return 'compact'
   }
 }

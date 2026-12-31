@@ -204,6 +204,7 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 .location[data-scale=town] { --icon-size: 56px; }
 .location[data-scale=city] { --icon-size: 76px; }
 .location[data-scale=citadel] { --icon-size: 100px; }
+.location[data-scale=metropolis] { --icon-size: 136px; }
 .location canvas {
   position: absolute;
   left: 50%;
@@ -258,7 +259,8 @@ body:has(#campaign.drawing) #hint { pointer-events: none; }
 }
 @keyframes rally { to { translate: 0 3px; } }
 #settlements .location[data-scale=citadel] { z-index: 2; }
-#settlements .location:hover { z-index: 3; }
+#settlements .location[data-scale=metropolis] { z-index: 3; }
+#settlements .location:hover { z-index: 4; }
 .location:hover canvas { filter: drop-shadow(0 0 2px white); }
 .location:hover > span { outline: 1px solid white; }
 .overview .location > span { font-size: 14px; }

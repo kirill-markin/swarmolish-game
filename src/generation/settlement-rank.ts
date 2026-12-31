@@ -1,8 +1,9 @@
-import { radii, settlement } from './settlement-size.ts'
+import { metropolisReserve, metropolisSpacing, radii, settlement } from './settlement-size.ts'
 import { mix, type Location } from './campaign-base.ts'
+import { segmentDepth, segmentIndex } from './world-grid.ts'
 import type { WorldSite } from './world-network.ts'
 import { unitInterval, type waterways, type WorldRelief } from './world-relief.ts'
-import { lavaDepth } from './world-scenery.ts'
+import { lavaDepth, type Ridge } from './world-scenery.ts'
 
 type Kind = Location['kind']
 export { settlement }
@@ -24,10 +25,10 @@ function landQuality(site: WorldSite, relief: WorldRelief, water: Waters) {
   return dry / 8 * (1 - .5 * unitInterval((high - low) / 640))
 }
 
-export function rankSettlements(sites: readonly WorldSite[], degree: ReadonlyMap<number, number>,
-  spacing: ReadonlyMap<number, number>, relief: WorldRelief, water: Waters) {
+export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap<number, ReadonlySet<WorldSite>>,
+  spacing: ReadonlyMap<number, number>, relief: WorldRelief, water: Waters, ridges: readonly Ridge[]) {
   const candidates = sites.map(site => {
-    const roads = degree.get(site.id) ?? 0
+    const roads = routes.get(site.id)!.size
     const room = spacing.get(site.id)! / 2 - 144
     const land = landQuality(site, relief, water)
     const score = land + .24 * roads + .24 * mix(site.seed ^ 0x7bb3) / 2 ** 32
@@ -46,7 +47,7 @@ export function rankSettlements(sites: readonly WorldSite[], degree: ReadonlyMap
     centers.push(site)
     if (centers.length === 10) break
   }
-  return candidates.map(({ site, room, roads, land }) => {
+  const ranked = candidates.map(({ site, room, roads, land }) => {
     const nearest = distance(site)
     if (!nearest) return { site, ...settlement('Citadel') }
     const influence = unitInterval(1 - nearest / 12000)
@@ -63,4 +64,39 @@ export function rankSettlements(sites: readonly WorldSite[], degree: ReadonlyMap
     }
     return { site, ...settlement(kind) }
   })
+  const cities: WorldSite[] = []
+  const outposts = new Set<WorldSite>()
+  const rivers = segmentIndex(water.rivers, metropolisReserve, metropolisReserve)
+  const mountains = segmentIndex(ridges.map(a => ({ a, b: a, radius: a.radius })), metropolisReserve, metropolisReserve)
+  const small = new Set(ranked.filter(({ footprint }) => footprint.radius <= radii.town).map(r => r.site))
+  const distanceTo = (a: WorldSite, b: WorldSite) => Math.hypot(a.x - b.x, a.y - b.y)
+  const options = candidates.flatMap(({ site, score }) => {
+    const { x, y } = site
+    if (!small.has(site) || spacing.get(site.id)! < metropolisSpacing) return []
+    const approaches = [...routes.get(site.id)!].filter(b => b.race === site.race && distanceTo(site, b) <= 3200
+      && small.has(b)).sort((a, b) => distanceTo(site, a) - distanceTo(site, b))
+    if (approaches.length < 2 || segmentDepth(x, y, rivers(x, y)) > -metropolisReserve) return []
+    const rocks = mountains(x, y).filter(({ a }) => blocksMetropolis(a, site)).length
+    return [{ site, approaches, score: score - rocks * 2 - distanceTo(site, approaches[1]) / 10000 }]
+  }).sort((a, b) => b.score - a.score || a.site.id - b.site.id)
+
+  // Keep the road graph and campaign addresses intact. Every approach fort is a settlement in its own right.
+  const limit = 3 + mix(relief.seed ^ 0x7d04) % 3
+  while (cities.length < limit) {
+    const available = options.filter(({ site }) => cities.every(c => distanceTo(site, c) >= 14000))
+    const best = available.find(({ site }) => cities.every(c => c.race !== site.race)) ?? available[0]
+    if (!best) break
+    cities.push(best.site)
+    for (const fort of best.approaches.slice(0, 4)) outposts.add(fort)
+  }
+  return ranked.map(rank => {
+    const { site } = rank
+    if (cities.includes(site)) return { site, ...settlement('Metropolis') }
+    if (outposts.has(site)) return { site, ...settlement('Outpost') }
+    return rank
+  })
+}
+
+export function blocksMetropolis(ridge: Ridge, site: WorldSite) {
+  return Math.hypot(site.x - ridge.x, site.y - ridge.y) < metropolisReserve + ridge.radius
 }

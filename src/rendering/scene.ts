@@ -589,7 +589,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     const demolitionTime = now.tick * stepMs
     const shots = now.arrows.length + now.bolts.length + now.shells.length
     const fatalities = deaths.length / deathStride
-    const bodies = count + guards.length + (now.civilians?.length ?? 0) + fatalities + erasures.length + (country?.troops.length ?? 0) + Number(!!country?.wizard)
+    const bodies = count + guards.length + (defenses?.sentryCount ?? 0) + (now.civilians?.length ?? 0) + fatalities + erasures.length + (country?.troops.length ?? 0) + Number(!!country?.wizard)
     // Shadows grow backward from the scenery batch, sharing positions without a second traversal.
     const walls = defenses?.count ?? 0, wallSprites = defenses?.sprites ?? 0
     const scenery = (bodies + sites.length + wallSprites + shots) * 8
@@ -822,6 +822,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       }
       drawBody(art, d, frame, x, feet, elevation, race, team, 0, -i - 1)
     }
+    defenses?.drawSentries(view, now, (x, y, height, d, frame) =>
+      drawBody('archer', d, frame, snap(x), y, height, battlefield.race, faction.enemy, 0, undefined))
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
       const feet = view.cy + position(i, 1) * projection

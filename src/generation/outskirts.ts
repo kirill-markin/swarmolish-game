@@ -1,7 +1,7 @@
 import type { CivilianSite } from '../content/building-art.ts'
 import { growth } from './settlement-growth.ts'
 import { mix } from './campaign-base.ts'
-import { citySections, crossesCityWall } from '../city-wall.ts'
+import { citySections, crossesCityWall, insideCity } from '../city-wall.ts'
 import { baseDamage } from '../content/creatures.ts'
 import { materialAt, materialId } from '../content/materials.ts'
 import { buildingCatalogs, recruitAt, supportRange, type OutpostSpec } from '../content/buildings.ts'
@@ -125,7 +125,8 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   })]
   for (const defender of defenders) {
     const size = postRadius(defender.creature)
-    const p = candidates.find(p => (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x, p.y) >= 43 + size + 4
+    const p = candidates.find(p => (!cityWall?.bastion || insideCity(cityWall, p.x, p.y, size))
+      && (!cityWall?.cliff || p.y > -72) && Math.hypot(p.x, p.y) >= 43 + size + 4
       && (!fort || Math.hypot(p.x - fort.gate.x, p.y - fort.gate.y) > 85)
       && !homes.some(home => Math.hypot(p.x - home.x, p.y - home.y) < 36)
       && !plan.lots.some(lot => Math.hypot(p.x - lot.x, p.y - lot.y) < lot.radius + size + 2)
@@ -134,14 +135,35 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
       && !(moat && overlapsWater(moat, p.x, p.y, size + 6)))
     if (!p) throw new RangeError('No clear defender post on a settlement street')
     homes.push({ ...p, ...defender })
+    if (cityWall?.bastion) candidates.push(...candidates.splice(0, Math.floor(candidates.length / defenders.length)))
   }
   return homes
 }
 
-export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number, site: WorldSite): Level {
+// Prefer uncovered thresholds, keeping bombard blind spots clear of the approach.
+function defendGates(lots: SettlementLot[], gates: readonly Point[], towers: Tower[], spec: OutpostSpec) {
+  const { range, minRange } = spec.bombard ?? { range: spec.garrison!.range, minRange: 0 }
+  const batteries = towers.filter(t => t.buildingId === spec.contentId)
+  const covers = (p: Point, gate: Point) => {
+    const gap = Math.hypot(p.x - gate.x, p.y - gate.y)
+    return gap > minRange && gap <= range
+  }
+  const weights = gates.map(gate => 1 / (1 + batteries.filter(t => covers(t, gate)).length) ** 2)
+  const priority = new Map(lots.map(lot => {
+    const coverage = gates.reduce((sum, gate, i) => sum + (covers(lot, gate) ? weights[i] : 0), 0)
+    const separation = batteries.reduce((gap, t) => Math.min(gap, Math.hypot(t.x - lot.x, t.y - lot.y)), range)
+    return [lot, coverage + .2 * separation / range - Number(lot.suburb)]
+  }))
+  lots.sort((a, b) => priority.get(b)! - priority.get(a)! || a.radius - b.radius)
+}
+
+export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number,
+  site: WorldSite, plaza: Point): Level {
   const { race, number, cityWall } = level
   const { strongholds, outposts } = buildingCatalogs[race]
   const walls = cityWall ? citySections(cityWall) : []
+  const gates: Point[] = walls.filter(w => w.gate)
+  if (level.fort) gates.push(level.fort.gate, plaza)
   const buildings = [...level.buildings]
   const guards = [...level.guards]
   const towers: Tower[] = []
@@ -157,7 +179,9 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     const material = materialAt(spec.materialSchedule, tier)
     const producing = recruitAt(spec, number, race) !== undefined
     const candidates = [...available].filter(lot => lot.radius >= spec.radius)
-    if (spec.countsAs === 'watchtower' && (growth(site) === 'outlying' || bank?.crossing)) {
+    if ((cityWall?.bastion || site.kind === 'Outpost') && (spec.bombard || spec.countsAs === 'watchtower' && spec.garrison)) {
+      defendGates(candidates, gates, towers, spec)
+    } else if (spec.countsAs === 'watchtower' && (growth(site) === 'outlying' || bank?.crossing)) {
       const vantage = (p: Point) => bank ? p.x * bank.normal.x + p.y * bank.normal.y : p.x ** 2 + p.y ** 2
       candidates.sort((a, b) => vantage(b) - vantage(a))
     } else if (spec.plot) candidates.sort((a, b) => Number(!!b.farmLane) - Number(!!a.farmLane)

@@ -7,11 +7,12 @@ const wallSpan: number = 36
 const fortExtent = 2.5 * wallSpan
 export const diagonalStep = 24
 const scaleX = wallSpan / (2 * diagonalStep)
+const moatBanks = { innerBank: 96, outerBank: 120 }
 
 function diagonalProfile(stepY: number) {
   const scaleY = wallSpan / (2 * stepY)
   return Object.freeze({
-    diagonal: true as const, span: wallSpan, extent: fortExtent, thickness: 10, innerBank: 96, outerBank: 120,
+    diagonal: true as const, span: wallSpan, extent: fortExtent, thickness: 10, ...moatBanks,
     stepY, scaleX, scaleY, radiusScale: Math.hypot(scaleX, scaleY),
   })
 }
@@ -34,7 +35,7 @@ export type Wall = Readonly<Point & { vertical: boolean }>
 export type Fort = Readonly<{
   keep: number
   profile?: FortProfile
-  moat?: 'full' | 'left' | 'right'
+  moat?: 'double' | 'full' | 'left' | 'right'
   gate: Point
   walls: readonly Wall[]
   maxHp: number
@@ -51,6 +52,7 @@ export type InnerWard = Readonly<{
 export type CityWall = Readonly<{
   profile?: 3
   cuts?: readonly number[] // Clockwise corner trims from north. Negative east/west values add an inward dogleg.
+  bastion?: true
   ward?: InnerWard
   cliff?: true
   center: Point
@@ -86,12 +88,20 @@ export function fortRadius(geometry: Geometry, size: number) {
 }
 
 export type Moat = Readonly<{
+  inner?: Moat
   center: Point, geometry: Geometry, water: readonly Bounds[], deck: Bounds, bridge: Bounds
 }>
 
 export function moatGeometry(fort: Fort, center: Point): Moat | undefined {
   if (!fort.moat) return
   const geometry = fortGeometry(fort)
+  const inner = channel(fort, center, geometry)
+  if (fort.moat !== 'double') return inner
+  const gap = 48
+  return { ...channel(fort, center, { ...geometry, innerBank: geometry.innerBank + gap, outerBank: geometry.outerBank + gap }), inner }
+}
+
+function channel(fort: Fort, center: Point, geometry: Geometry): Moat {
   const { span, innerBank, outerBank, diagonal } = geometry
   const gate = fortPoint(center, fort.gate.x, fort.gate.y, geometry)
   const flip = diagonal && gate.x - center.x > gate.y - center.y
@@ -126,6 +136,7 @@ export function overlapsWater(moat: Moat, x: number, y: number, size: number): b
 }
 
 export function crossesWater(moat: Moat, x: number, y: number, toX: number, toY: number, size: number): boolean {
+  if (moat.inner && crossesWater(moat.inner, x, y, toX, toY, size)) return true
   if (moat.geometry.diagonal) {
     const a = fortPoint(moat.center, x, y, moat.geometry)
     const b = fortPoint(moat.center, toX, toY, moat.geometry)

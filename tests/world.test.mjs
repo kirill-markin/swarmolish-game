@@ -605,6 +605,7 @@ test('settlement ratings follow the occupied district and cannot change its defe
   assert.ok(Math.max(...scores.get('farm')) < Math.min(...scores.get('town')))
   assert.ok(Math.max(...scores.get('village')) < Math.min(...scores.get('city')))
   assert.ok(Math.max(...scores.get('town')) < Math.min(...scores.get('citadel')))
+  assert.ok(Math.max(...scores.get('citadel')) < Math.min(...scores.get('metropolis')))
   const site = plan.sites.find(s => s.kind === 'Citadel')
   const level = worldDistrict(world, site)
   const recorded = { id: site.id, ...restoreBattleArena(recordBattleArena({ seed: plan.seed, layout: 3, battle: site }, level)) }
@@ -625,6 +626,15 @@ test('large districts cluster around connected citadels and smaller settlements 
       assert.ok(site, `seed ${candidate.seed} has no ${scale} outside the opening`)
       const capacity = settlementPlan(candidate, site).lots.length + 1
       assert.ok(capacity >= minimum, `seed ${candidate.seed}, ${scale} ${site.id} fits ${capacity} of ${minimum} buildings`)
+    }
+    const cities = sites.filter(s => s.kind === 'Metropolis')
+    assert.ok(cities.length >= 3 && cities.length <= 5)
+    assert.equal(new Set(cities.map(s => s.race)).size, 2)
+    for (const city of cities) {
+      const approaches = roads.flatMap(({ a, b }) => a === city ? [b] : b === city ? [a] : [])
+      const forts = approaches.filter(s => s.kind === 'Outpost')
+      assert.ok(forts.length >= 2 && forts.length <= 4)
+      assert.ok(forts.every(s => s.race === city.race && s.id !== city.id && settlementPlan(candidate, s).cityWall))
     }
     const centers = sites.filter(s => s.kind === 'Citadel')
     assert.ok(centers.length >= 8 && centers.length <= 12)
@@ -728,7 +738,7 @@ test('district streets reach the plaza through gates and leave dry, accessible b
       assert.ok(lots.some(lot => lot.suburb) && lots.some(lot => !lot.suburb))
     }
   }
-  assert.equal(scales.size, 5)
+  assert.equal(scales.size, 6)
   assert.equal(materials.size, 3)
 })
 
@@ -773,6 +783,52 @@ test('bridge towns connect occupied banks and cliff walls end in solid rock afte
   }
 })
 
+function assertClosedRing(ring) {
+  for (const [i, w] of ring.entries()) {
+    const next = ring[(i + 1) % ring.length]
+    const dx = w.straight ? w.vertical ? 0 : 18 : 12
+    const dy = w.straight ? w.vertical ? 24 : 0 : w.vertical ? -12 : 12
+    // Each end touches the following span, including both turns of the indentation.
+    assert.ok([-1, 1].some(sign => crossesCityWall([next], w, {
+      x: w.x + sign * dx, y: w.y + sign * dy,
+    }, .01)))
+  }
+}
+
+test('a Metropolis saves closed, manned districts and only unlocks the district beyond each breach', () => {
+  const site = world.sites.find(s => s.kind === 'Metropolis' && settlementPlan(world, s).fort.moat === 'double')
+  const campaign = { seed: world.seed, layout: 3, battle: site }
+  const arena = recordBattleArena(campaign, worldDistrict(world, site))
+  const level = restoreBattleArena(arena)
+  assert.deepEqual(recordBattleArena(campaign, level), arena)
+  const { cityWall: city, fort, guards, buildings, towers } = level
+  const weapons = towers.map((_, i) => siteSpec(level, buildings.length + i))
+  assert.ok(weapons.filter(s => s.bombard).length >= 6)
+  assert.ok(weapons.filter(s => s.countsAs === 'watchtower').length >= 9)
+  assert.ok(guards.some(g => g.patrol && g.creature.id === unit.legendary))
+  const moat = moatGeometry(fort, buildings[fort.keep])
+  for (const bank of [moat, moat.inner]) {
+    const p = worldPoint(city.center, 0, -bank.geometry.innerBank - 12, cityGeometry)
+    assert.ok(crossesWater(moat, p.x, p.y, p.x, p.y, 3))
+  }
+  const walls = citySections(city)
+  const battle = createHorde(level, 1)
+  battle.barriers.updateGates(true)
+  let access = outside
+  for (const zone of [north, south, core]) {
+    const ring = walls.filter(w => w.zones === (zone | (zone >> 1)))
+    assert.equal(ring.filter(w => w.gate).length, 4)
+    assert.ok(ring.some(w => w.archer))
+    assertClosedRing(ring)
+    const gate = ring.find(w => w.gate)
+    assert.equal(battle.snapshot().cityWall.access, access)
+    battle.barriers.damage(fort.walls.length + 1 + gate.index, gate.maxHp, undefined, assert.fail)
+    access |= zone
+    assert.equal(battle.snapshot().cityWall.access, access)
+    assert.equal(battle.snapshot().keepGate.breached, false)
+  }
+})
+
 test('a split citadel keeps its irregular perimeter and protects each district until connected by breaches', () => {
   const site = world.sites.find(s => s.id === 367152)
   const campaign = { seed: world.seed, layout: 3, battle: site }
@@ -785,16 +841,8 @@ test('a split citadel keeps its irregular perimeter and protects each district u
   const walls = citySections(city)
   const outer = walls.filter(w => w.zones & outside)
   assert.equal(new Set(outer.map(w => [w.straight, w.vertical].join())).size, 4)
-  for (const [i, w] of outer.entries()) {
-    const next = outer[(i + 1) % outer.length]
-    const dx = w.straight ? w.vertical ? 0 : 18 : 12
-    const dy = w.straight ? w.vertical ? 24 : 0 : w.vertical ? -12 : 12
-    // Each end touches the following span, including both turns of the indentation.
-    assert.ok([-1, 1].some(sign => crossesCityWall([next], w, {
-      x: w.x + sign * dx, y: w.y + sign * dy,
-    }, .01)))
-    assert.ok(Math.abs(cityClearance(city, w.x, w.y)) <= 5)
-  }
+  assertClosedRing(outer)
+  for (const w of outer) assert.ok(Math.abs(cityClearance(city, w.x, w.y)) <= 5)
   const battle = createHorde(level, 1)
   const barriers = battle.barriers
   barriers.updateGates(true)
@@ -1042,7 +1090,7 @@ test('generated districts leave dry objectives, clear gates and recruit exits, a
       const { fort, buildings, towers, guards } = level
       const label = `seed ${candidate.seed}, ${site.name}`
       if (site.id) {
-        const [low, high] = { farm: [1, 4], village: [5, 15], town: [15, 35], city: [35, 80], citadel: [80, 110] }[site.footprint.scale]
+        const [low, high] = { farm: [1, 4], village: [5, 15], town: [15, 35], city: [35, 80], citadel: [80, 110], metropolis: [180, 250] }[site.footprint.scale]
         const count = buildings.length + towers.length
         assert.ok(count <= high, label)
         if (count < low) assert.equal(count, settlementPlan(candidate, site).lots.length + 1, label)
@@ -2166,8 +2214,9 @@ test('the first district tiles carry the same moated forts and outposts as the c
   globalThis.OffscreenCanvas = Canvas
   try {
     const { tile: paint } = atlasPainter()
-    for (const race of ['humans', 'demons']) {
-      const site = plan.sites.find(s => s.race === race && s.kind === 'Citadel' && settlementPlan(world, s).fort?.moat)
+    const sites = ['humans', 'demons'].flatMap(race => ['Citadel', 'Metropolis'].map(kind =>
+      plan.sites.find(s => s.race === race && s.kind === kind && settlementPlan(world, s).fort?.moat)))
+    for (const site of sites) {
       const level = worldDistrict(world, site)
       assert.ok(level.fort.moat)
       const arena = recordBattleArena({ seed: plan.seed, layout: 3, battle: site }, level)
@@ -2184,6 +2233,7 @@ test('the first district tiles carry the same moated forts and outposts as the c
       assert.equal(at(.223), undefined)
       const district = at(.224)
       assert.deepEqual(district.fort, level.fort)
+      assert.deepEqual(district.cityWall, restored.cityWall)
       assert.deepEqual(district.buildings, level.buildings)
       assert.deepEqual(district.towers, level.towers)
       assert.deepEqual(at(1), district)

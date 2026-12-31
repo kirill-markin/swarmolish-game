@@ -67,11 +67,11 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
     viewport.scrollBy(from.x - to.x, from.y - to.y)
   }
 
-  function open(target: HTMLElement) {
+  function overview() {
     labels = [...tree.querySelectorAll<HTMLElement>('.rim-label')]
     const inset = parseFloat(getComputedStyle(viewport).paddingRight)
     fit = Math.min((viewport.clientWidth - 2 * inset) / tree.offsetWidth, viewport.clientHeight / tree.offsetHeight)
-    focus(target, target.hasAttribute('data-guide') ? .68 : fit)
+    setScale(fit)
   }
 
   function branch(target: HTMLElement) {
@@ -100,7 +100,7 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   out.onclick = () => zoomCenter(1 / 1.3)
   home.onclick = () => {
     callout.dismiss()
-    open(tree.querySelector('.player-seal')!)
+    overview()
   }
   closer.onclick = () => zoomCenter(1.3)
   viewport.addEventListener('wheel', e => {
@@ -169,7 +169,7 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   window.addEventListener('blur', clear)
 
   new ResizeObserver(() => {
-    if (dialog.open) open(tree.querySelector<HTMLElement>('[data-guide]') ?? tree.querySelector('.player-seal')!)
+    if (dialog.open) overview()
   }).observe(viewport)
-  return { open, branch, inspect }
+  return { overview, branch, inspect }
 }

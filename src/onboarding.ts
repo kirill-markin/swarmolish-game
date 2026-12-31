@@ -1,5 +1,6 @@
 import type { Point } from './world.ts'
 import type { CampaignProgress } from './campaign-codec.ts'
+import { gameModes } from './game-mode.ts'
 import { openingMilestones, type Rewards } from './progression.ts'
 
 export const lessons = ['draw', 'erase', 'capture', 'upgrade', 'switch', 'pan', 'zoom', 'home', 'wizard'] as const
@@ -10,6 +11,7 @@ export const skippedOnboardings: Onboardings = {
 }
 
 export function restoreOnboardings(progress: CampaignProgress): Onboardings {
+  if (!gameModes[progress.mode].onboarding) return skippedOnboardings
   const home = progress.onboardings?.home ?? progress.onboardings?.zoom ?? true
   return {
     erase: true,

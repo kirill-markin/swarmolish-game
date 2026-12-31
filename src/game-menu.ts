@@ -35,7 +35,7 @@ const lessonNames: Record<Lesson, string> = {
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
   bindMute: (mute: HTMLInputElement) => void,
   eraseProgress: (() => Promise<void>) | undefined,
-  pending: () => Onboardings, setLesson: (lesson: Lesson, enabled: boolean) => void) {
+  pending: () => Onboardings, setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined) {
   const template = document.createElement('template')
   template.innerHTML = menuMarkup
   const body = template.content
@@ -75,7 +75,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     <fieldset id="onboardings"><legend>Onboardings</legend></fieldset>
   `)
   const section = advanced.querySelector('#onboardings')!
-  const settings = lessons.map(key => {
+  const settings = setLesson ? lessons.map(key => {
     const label = document.createElement('label')
     const input = document.createElement('input')
     input.type = 'checkbox'
@@ -84,8 +84,9 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     label.append(input, lessonNames[key])
     section.append(label)
     return { key, input }
-  })
+  }) : []
   const openAdvanced = body.querySelector<HTMLButtonElement>('#open-advanced')!
+  openAdvanced.hidden = !setLesson
   openAdvanced.onclick = () => {
     for (const { key, input } of settings) input.checked = pending()[key]
     advanced.showModal()
@@ -93,7 +94,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
 
   confirmation.innerHTML = `
     <h2 id="reset-title">Reset all progress?</h2>
-    <p id="reset-description">This erases your upgrade points, unlocks, statistics and captured territory. You’ll start a new campaign with the tutorial and first battle.</p>
+    <p id="reset-description">This erases your upgrade points, unlocks, statistics and captured territory. You’ll start a new ${setLesson ? 'campaign with the tutorial and first battle' : 'game'}.</p>
     <form class="menu-actions" method="dialog">
       <button id="cancel-reset" class="panel" autofocus>Cancel</button>
       <button id="confirm-reset" class="panel" type="button">Erase and start over</button>

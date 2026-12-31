@@ -41,6 +41,8 @@ After ranking, [reserve local landforms](../src/generation/settlement-land.ts) w
 
 Metropolises grow on widely spaced road hubs with room for an extended gate district. Promote smaller sites along their approaches into separate Outposts with their own alarm, capture and reward. Keep existing cities, fortresses and citadels. Favor both factions when the seed permits.
 
+In Campaign, the western village is an exception to the usual building counts. A wooden hut and a [distant windmill](../src/generation/settlement-plan.ts) with grain fields share a small Human guard. Free Play uses the usual village lots.
+
 Building counts include the central stronghold and suburbs. Terrain and available parcels constrain each roll. See the [placement budgets](../src/generation/level.ts).
 
 | Scale | Map labels | Buildings |

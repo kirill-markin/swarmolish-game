@@ -1,5 +1,6 @@
 import { settlementLand, townBridge, type Riverfront } from './settlement-land.ts'
 import { climateBands } from '../content/biomes.ts'
+import { defaultMode, gameModes, type GameMode } from '../game-mode.ts'
 import { approachMargin, districtBounds, metropolisReserve, wantsOutwork } from './settlement-size.ts'
 import { blocksMetropolis, rankSettlements, settlement, type SettlementFootprint } from './settlement-rank.ts'
 import { westernTrail } from './western-trail.ts'
@@ -15,7 +16,10 @@ import type { Point } from '../world.ts'
 import type { RecordedDistrict } from './world-settlements.ts'
 
 type Waters = ReturnType<typeof waterways>
-export type WorldSite = Location & { outworkReserve?: number, bank?: Riverfront, cliff?: true, valley?: true, cell: number, environment: string, roadRadius: 11 | 15, footprint: SettlementFootprint }
+export type WorldSite = Location & {
+  starterVillage?: true, outworkReserve?: number, bank?: Riverfront, cliff?: true, valley?: true,
+  cell: number, environment: string, roadRadius: 11 | 15, footprint: SettlementFootprint
+}
 export type RoadSurface = 'trail' | 'dirt' | 'gravel' | 'paving'
 export type RoadPiece = Segment & { bridge: boolean, local?: boolean } & (
   | { surface: 'paving', offset: number }
@@ -342,15 +346,17 @@ function roadPieces(points: readonly Point[], water: Waters, from: WorldSite, to
   return pieces
 }
 
-export type WorldPlan = { seed: number, tributaries: Segment[], drainage: ReturnType<typeof drainage>, sites: WorldSite[], roads: WorldRoad[], ridges: Ridge[], capital: WorldSite, crossings: Crossing[] }
+export type WorldPlan = { seed: number, mode: GameMode, tributaries: Segment[], drainage: ReturnType<typeof drainage>, sites: WorldSite[], roads: WorldRoad[], ridges: Ridge[], capital: WorldSite, crossings: Crossing[] }
 
-export function planWorld(seed: number, layout: WorldLayout, preserved?: number): WorldPlan {
+export function planWorld(seed: number, layout: WorldLayout, options?: { mode: GameMode, preserved?: number }): WorldPlan {
+  const mode = options?.mode ?? defaultMode
   const { relief, grid } = campaignTerrain(seed, layout)
   const { gridIndex } = relief.grid
   const water = waterways(relief, grid, 0)
   const sites = settlements(relief, water, grid.heights)
   const capital: WorldSite = { ...capitalSite(seed), ...settlement('Farmstead'), cell: gridIndex(0, 0), roadRadius: 11, environment: 'Grasslands' }
   const exit: WorldSite = { ...capital, id: identity(-1, 0), col: -1, seed: mix(seed ^ 1),
+    ...(gameModes[mode].starterVillage && { starterVillage: true }),
     x: -1152, y: 48, cell: gridIndex(-1152, 48), roadRadius: 15, name: 'Little ' + capital.name, ...settlement('Village'), difficulty: 2 }
   sites.unshift(exit)
   const ridges = worldRidges(relief, water, sites)
@@ -383,10 +389,10 @@ export function planWorld(seed: number, layout: WorldLayout, preserved?: number)
   }
   const cities = sites.filter(s => s.kind === 'Metropolis')
   const terrain = ridges.filter(r => !cities.some(site => blocksMetropolis(r, site)))
-  const tributaries = settlementLand(sites, routes, grid.rivers, terrain, relief, preserved)
+  const tributaries = settlementLand(sites, routes, grid.rivers, terrain, relief, options?.preserved)
   const channels = waterways(relief, { ...grid, rivers: grid.rivers.concat(tributaries) }, 0)
   const roads = routes.map(({ a, b, points }) => ({ a, b, points, pieces: roadPieces(points, channels, a, b) }))
-  return { seed, tributaries, drainage: grid, sites: [...reached], roads, ridges: terrain, capital, crossings }
+  return { seed, mode, tributaries, drainage: grid, sites: [...reached], roads, ridges: terrain, capital, crossings }
 }
 
 type Crossing = Pick<WorldRoad, 'a' | 'b'>
@@ -528,9 +534,9 @@ export type WorldSurface = ReturnType<typeof worldSurface>
 
 // Send the path vertices to tile workers only once. Dense collision samples
 // can be reconstructed there instead of cloning tens of thousands of objects.
-export function atlasPlan({ seed, sites, ridges, drainage, tributaries, roads }: WorldPlan) {
+export function atlasPlan({ seed, mode, sites, ridges, drainage, tributaries, roads }: WorldPlan) {
   const { layout, terrainSeed, lake, rivers } = drainage
-  return { seed, sites, ridges, drainage: { layout, terrainSeed, lake, rivers: rivers.concat(tributaries) },
+  return { seed, mode, sites, ridges, drainage: { layout, terrainSeed, lake, rivers: rivers.concat(tributaries) },
     roads: roads.map(({ a, b, points }) => ({ a, b, points })) }
 }
 

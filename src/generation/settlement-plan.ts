@@ -8,7 +8,7 @@ import { materialAt, materialId } from '../content/materials.ts'
 import { enclose, fortPoint, fortRadius, worldPoint, type CityWall } from '../fort.ts'
 import { random } from '../random.ts'
 import { tile, type Street } from '../terrain.ts'
-import type { Level, Point } from '../world.ts'
+import { projection, type Level, type Point } from '../world.ts'
 import { resolveSettings } from './dimensions.ts'
 import { levelRoll, materialHp } from './level-recipe.ts'
 import { approachMargin, defenseTier, districtBounds, settlement } from './settlement-size.ts'
@@ -575,6 +575,12 @@ export function settlementPlan(world: WorldSurface, site: WorldSite) {
   const { roll, dry, ...routes } = settlementRoutes(world, site)
   const { streets, edge, plaza, cityWall, fort } = routes
   const lots = settlementLots(site, streets, edge, plaza, cityWall, fort, roll, dry, routes.keep)
+  if (site.starterVillage) {
+    const distance = (p: Point) => Math.hypot(p.x - routes.keep.x, (p.y - routes.keep.y) * projection)
+    const mill = lots.filter(p => !p.trade).sort((a, b) => distance(b) - distance(a))[0]
+    if (!mill) throw new RangeError(`No windmill lot in ${site.name} on seed ${site.seed}`)
+    return { ...routes, lots: [mill] }
+  }
   const ordered = growLots(site, lots, streets, edge)
   if (cityWall?.outwork) ordered.sort((a, b) => Number(b.street === streets.length - 1) - Number(a.street === streets.length - 1))
   return { ...routes, lots: ordered }

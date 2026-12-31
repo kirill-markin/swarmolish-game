@@ -12,9 +12,10 @@ import { unit, unitFor } from '../src/content/units.ts'
 import { crossesWall, enclose, fortGeometry, initialFortOverlap, moatGeometry, originalFortProfile, protectedGround } from '../src/fort.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
-import { worldVersion } from '../src/generation/opening-level.ts'
+import { firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { productionPlots } from '../src/generation/settlement-ground.ts'
 import { planWorld } from '../src/generation/world-network.ts'
+import { onboardingControls, restoreOnboardings, skippedOnboardings } from '../src/onboarding.ts'
 import { armyFor, openingMilestones, plans, siegeRecruit } from '../src/progression.ts'
 import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
@@ -160,13 +161,14 @@ test('large districts restore exact streets, plots, gates, posts and defenders w
 })
 
 function installCampaignStore(t, progress) {
-  let stored = campaignCodec.encode(progress)
+  let stored = progress && campaignCodec.encode(progress)
   let transactions = 0
   const db = {
     transaction() {
       transactions++
-      const read = { result: { value: structuredClone(stored) } }
-      const store = { openCursor: () => read, put: value => { stored = structuredClone(value) } }
+      const read = { result: stored ? { value: structuredClone(stored) } : null }
+      const put = value => { stored = structuredClone(value) }
+      const store = { openCursor: () => read, put, add: put }
       const tx = { objectStore: () => store, abort: () => tx.onabort() }
       queueMicrotask(() => {
         read.onsuccess()
@@ -193,6 +195,33 @@ function installCampaignStore(t, progress) {
   install('localStorage', { getItem() { return null }, setItem() {}, removeItem() {} })
   return { get transactions() { return transactions }, get revision() { return stored.revision } }
 }
+
+test('Free Play opens peacefully with unrestricted controls and keeps its mode on reload and reset', async t => {
+  installCampaignStore(t)
+  const campaign = await openCampaign(seed, 'freePlay')
+  const { progress } = campaign
+  assert.equal(campaign.firstVisit, true)
+  assert.equal(progress.mode, 'freePlay')
+  assert.deepEqual(progress.owned, [capital])
+  assert.equal(progress.battle, null)
+  assert.equal(progress.points, 0)
+  const opening = firstBattle(seed, progress.layout, progress.mode)
+  const army = armyFor(plans[progress.race], progress.rewards)
+  const battle = createBattleHorde(resolveBattleInput({ ...opening, ...army }, plans[progress.race].catalog, army.roster), 1)
+  assert.equal(battle.snapshot().awaitingRaid, false)
+  assert.equal(battle.cleared, true)
+  const lessons = restoreOnboardings(progress)
+  assert.deepEqual(lessons, skippedOnboardings)
+  assert.deepEqual(onboardingControls(lessons, progress.owned.length, progress.points, progress.rewards, false), {
+    step: undefined, moveWizard: true, confined: false, zoomLimited: false, zoom: true, pan: true, upgrade: true, switch: true, attack: true,
+  })
+  await assert.rejects(campaign.save({ ...progress, mode: 'campaign' }), InvalidCampaignSave)
+  await campaign.save({ ...progress, wizard: { x: 60, y: 30 } })
+  const saved = await openCampaign(seed)
+  assert.deepEqual(saved.progress, { ...progress, wizard: { x: 60, y: 30 } })
+  await saved.reset(seed + 1)
+  assert.deepEqual((await openCampaign(seed)).progress, { ...progress, seed: seed + 1 })
+})
 
 test('an oversized city cannot replace a working checkpoint or poison the next queued save', async t => {
   const progress = record('humans')

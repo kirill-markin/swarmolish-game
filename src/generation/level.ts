@@ -2,7 +2,7 @@ import { buildingCatalogs, recruitAt, standingRecruitAt, type OutpostJob, type O
 import { materialAt } from '../content/materials.ts'
 import { races, type Race, type Tier } from '../content/races.ts'
 import { baseDamage, settlementUnit } from '../content/creatures.ts'
-import { guardStrike, tuneStrike, unitCatalogs } from '../content/units.ts'
+import { guardStrike, tuneStrike, unit, unitCatalogs } from '../content/units.ts'
 import { enclose, extent, fortGeometry, moatGeometry, outerBank, overlaps, overlapsWater, span, type Fort } from '../fort.ts'
 import { random } from '../random.ts'
 import { keepOverhang, projection, radius, siteSpec, towerSpec, type DefenderTuning, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
@@ -409,6 +409,15 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const level: Level = {
     seed, number, version: worldVersion, race, biome, width, height, buildings: [building], towers: [], guards: [],
     ...(fort && { fort }), ...(cityWall && { cityWall }),
+  }
+  if (site.starterVillage) {
+    const mill = outposts.mill?.[0]
+    if (!mill) throw new RangeError(`Missing windmill for ${site.name} on seed ${seed}`)
+    const guards = streetPosts(plan, [
+      { creature: settlementUnit(race, unit.greatsword) },
+      ...Array.from({ length: 5 }, () => ({ creature: settlementUnit(race, unit.worker) })),
+    ])
+    return { level: populateLots({ ...level, guards }, occupied, [mill], tier, site, plan), occupied }
   }
   const defenders = Array.from({ length: guardCount }, (_, i) => ({
     creature: selectDefender(race, number, i, outposts.watchtower ?? [], roll).creature,

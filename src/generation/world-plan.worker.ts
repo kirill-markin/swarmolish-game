@@ -1,12 +1,13 @@
 import type { WorldLayout } from './campaign-base.ts'
+import type { GameMode } from '../game-mode.ts'
 import type { Point } from '../world.ts'
 import { territoryPath } from '../rendering/territory.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
 import { wizardLessonRoute, wizardRoute } from './wizard-route.ts'
 import { approachGround, districtDifficulty, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
 
-self.onmessage = ({ data: { seed, layout, preserved } }: MessageEvent<{ seed: number, layout: WorldLayout, preserved?: number }>) => {
-  const plan = planWorld(seed, layout, preserved)
+self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mode: GameMode, preserved?: number }>) => {
+  const plan = planWorld(data.seed, data.layout, data)
   const atlas = atlasPlan(plan)
   const world = materializeWorld(plan)
   const roads = plan.roads.map(({ a, b }) => ({ a, b }))

@@ -10,9 +10,16 @@ Test these together in a browser on a modern laptop. Treat them as prototype goa
 | Simulation | 30 fixed ticks per second |
 | Press on free ground to first visible unit | ≤ 33 ms |
 
+## Measurement overhead
+
+- Browser automation can introduce pauses when it polls the page or switches between commands. Keep the tab visible and focused. Record samples in the page and worker throughout the interaction, then read them after it ends.
+- If a spike appears, replay the same inputs at the same viewport size in one uninterrupted run with minimal instrumentation and no polling. Check long animation frames and main-thread tasks. Report pauses seen only with the measurement tools separately. Overhead varies, so never subtract a fixed delay.
+- Report median, p95 and worst values separately for simulation tick duration, intervals between snapshot arrivals and animation frame intervals. To measure delivery latency, time the same snapshot from worker send to main-thread receipt on a shared clock. Animation callbacks alone cannot measure displayed FPS.
+
 ## World map zoom
 
-- Collect frame intervals in the page and read them after the camera settles. Polling browser automation during zoom can introduce pauses. Repeat any spike without polling and check the browser's long frames and main-thread tasks before attributing it to the game.
+Check [measurement overhead](#measurement-overhead) before attributing a pause to camera movement.
+
 - At a 2,000 × 1,154 viewport, frame adjacent settlements at 0.7×. Draw through both and check that troops move and deal damage on both sides. Pan across the midpoint and check for jumps or duplicate buildings. Pan far away and return to check resumption. Zoom out to 0.224× and draw near opposite screen edges. Pan across volcanic terrain at this scale. Check that fissures, paving and tree cover stay fixed as a different settlement takes focus, including on the way back. Check both fights still move and deal damage. At 0.223×, check that icons replace buildings, troops and brushes disappear and both fights pause. Zoom back in and verify they resume together.
 
 - Finish or disable onboarding, then scroll out from the first field. Check the living troop count in My Kingdom before and after zooming out to settlement icons. Zoom back in and verify that idle troops on open ground and survivors at captured sites remain. Move the wizard at icon scale and check that only troops outside his circle vanish. Zoom rapidly all the way out and back with an off-center cursor or pinch. Check that the point stays fixed except at map bounds and that uncovered ocean never flashes green at overview scale.
@@ -22,7 +29,7 @@ Test these together in a browser on a modern laptop. Treat them as prototype goa
 
 ## Settlement sieges
 
-Use the layout 3 [world fixtures](../tests/world.test.mjs) in a disposable campaign. Record the seed, site ID, faction and zoom. Compare cold and warm runs with the same viewport and inputs. Report median, p95 and worst frame intervals alongside worker tick times. Animation callbacks alone cannot measure displayed FPS.
+Use the layout 3 [world fixtures](../tests/world.test.mjs) in a disposable campaign. Record the seed, site ID, faction and zoom. Compare cold and warm runs with the same viewport and inputs.
 
 - On seed 417, cross the bridge to the far bank in West Grimhold (site 265688). Check the two wall ends against the ridge in Upper Greenridge (site 127536). Repeat after a reload and zoom out to verify that the river and approaches stay aligned.
 - On seed 417, follow the roads into Upper Stonefall, the moated citadel at site 175876. Inspect a side gate before and during the alarm. Check its HP, doors and drawing protection. Breach the perimeter, draw inside, then breach the keep separately. Repeat with both factions through capture, including suburban houses and deployed defenders.

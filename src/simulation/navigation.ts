@@ -6,29 +6,21 @@ import type { Level, Point } from '../world.ts'
 export const turns = [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3, 1.47, -1.47].map(angle => [Math.cos(angle), Math.sin(angle)])
 
 export type ActionRange = Readonly<{ min: number, max: number }>
-export type PostBounds = Readonly<{ home: Point, leash: number, right: number, top: number, bottom: number }>
-export type ActionRoute = Readonly<{ range: ActionRange, post?: PostBounds }>
+export type Post = Readonly<{
+  key: () => string
+  contains: (point: Point) => boolean
+  allows: (from: Point, to: Point) => boolean
+}>
+export type ActionRoute = Readonly<{ range: ActionRange, post?: Post }>
 export type RouteRange = ActionRange | ActionRoute | undefined
 
 export function actionRouteKey(goal: Point, { range, post }: ActionRoute): string {
   return `action/${goal.x}/${goal.y}/${range.min}/${range.max}`
-    + (post ? `/${post.home.x}/${post.home.y}/${post.leash}/${post.right}/${post.top}/${post.bottom}` : '')
-}
-
-export function withinPost(post: PostBounds, from: Point, x: number, y: number): boolean {
-  const { home, leash, right, top, bottom } = post
-  if (Math.abs(x) > right || y < top || y > bottom) return false
-  const stray = (x - home.x) ** 2 + (y - home.y) ** 2
-  return stray <= leash ** 2 || stray < (from.x - home.x) ** 2 + (from.y - home.y) ** 2
+    + (post ? post.key() : '')
 }
 
 export function actionStep(from: Point, to: Point, goal: Point, { range, post }: ActionRoute): boolean {
-  if (post) {
-    if (!withinPost(post, from, to.x, to.y)) return false
-    const { home, leash } = post
-    if ((to.x - home.x) ** 2 + (to.y - home.y) ** 2 > leash ** 2
-      && (to.x - home.x) * (to.x - from.x) + (to.y - home.y) * (to.y - from.y) > 0) return false
-  }
+  if (post && !post.allows(from, to)) return false
   const dx = from.x - goal.x, dy = from.y - goal.y, min = range.min ** 2
   // Until a bow clears its inner range, its movement must take it away from the target.
   return dx * dx + dy * dy < min
@@ -272,7 +264,7 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
             const p = centers[i]
             if (!elevations(cells[i]) || (p.x - goal.x) ** 2 + (p.y - goal.y) ** 2 > extent ** 2) continue
             const stop = action ? actionPosition(p, goal, range) : attackPosition(p, goal, range)
-            if (firing(stop, goal, range) && (!post || withinPost(post, post.home, stop.x, stop.y))
+            if (firing(stop, goal, range) && (!post || post.contains(stop))
               && (!action || !obstruction(level, stop.x, stop.y, size)) && step(p, stop)) stops.set(i, stop)
           }
         }
@@ -334,16 +326,7 @@ function terrainRoutes(level: Level, terrainPoints: readonly Point[] | undefined
     return action ? best : follow(bestIndex)
   }
 
-  function invalidate(point: Point | undefined, reach: number): void {
-    if (!point) return grids.clear()
-    for (const [size, grid] of grids) {
-      grid.routesByGoal.clear()
-      // A step can cross the footprint with both endpoints outside it.
-      grid.cache?.refresh(bounds(point, reach + size + 2 * tile))
-    }
-  }
-
-  return { reachableApproach, routeGrid, nearbyCells, followRoute, clear, invalidate }
+  return { reachableApproach, routeGrid, nearbyCells, followRoute, clear, grids, bounds }
 }
 
 function roadMask({ width, height, terrain }: Level) {

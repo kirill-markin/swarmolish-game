@@ -6,7 +6,7 @@ import type { BattleInput } from './battle-input.ts'
 import { segmentIndex, wallReach, type Barriers, type Section } from './enclosures.ts'
 import { cellAt, distanceToSegmentSquared, elevations, obstruction, routes, tile } from '../terrain.ts'
 import type { Level, Point } from '../world.ts'
-import { actionPosition, actionRouteKey, actionStep, attackPosition, inRange, neighboringSizes, withinPost, type ActionRange, type ActionRoute, type RouteRange, type TileBounds, type navigation } from './navigation.ts'
+import { actionPosition, actionRouteKey, actionStep, attackPosition, inRange, neighboringSizes, type ActionRange, type ActionRoute, type RouteRange, type TileBounds, type navigation } from './navigation.ts'
 
 type ExitRoute = { next: Int32Array, stops: ReadonlyMap<number, Point> }
 type Field = {
@@ -51,6 +51,15 @@ function cacheSteps(
   return { edges, passable, refresh }
 }
 
+function refreshTerrain({ grids, bounds }: Routing['exterior'], point: Point | undefined, reach: number): void {
+  if (!point) return grids.clear()
+  for (const [size, grid] of grids) {
+    grid.routesByGoal.clear()
+    // A step can cross the footprint with both endpoints outside it.
+    grid.cache?.refresh(bounds(point, reach + size + 2 * tile))
+  }
+}
+
 export function createDefenseRoutes(level: BattleInput, hp: readonly number[], barriers: Barriers, nav: ReturnType<typeof navigation>) {
   const buildings = [...level.buildings, ...level.towers]
   const nearby = segmentIndex(buildings)
@@ -89,8 +98,8 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
 
   function invalidate(building?: number, section?: Point) {
     nav.clearLandings()
-    if (building === undefined) sites.invalidate(section, 32)
-    else sites.invalidate(buildings[building], level.sites[building].radius)
+    if (building === undefined) refreshTerrain(sites, section, 32)
+    else refreshTerrain(sites, buildings[building], level.sites[building].radius)
     if (building === undefined) siege?.invalidate(section)
     else siege?.demolish(buildings[building], level.sites[building].radius)
   }
@@ -190,7 +199,7 @@ function createSiege(
         for (let row = coordinate(dy - range.max); row <= bottom; row++) {
           for (let i = row * width + left; i <= row * width + right; i++) {
             if (next[i] === -1 && firingPoint(points[i], goal, range)
-              && (!action?.post || withinPost(action.post, action.post.home, points[i].x, points[i].y))) {
+              && (!action?.post || action.post.contains(points[i]))) {
               next[i] = i
               queue[end++] = i
             }
@@ -695,7 +704,7 @@ function createSiege(
     }
     assaults.clear()
     passages.clear()
-    exterior.invalidate(section, 32)
+    refreshTerrain(exterior, section, 32)
   }
 
   return { sectionAhead, wallApproach, approach, mixedApproach, demolish, invalidate, finishTick }

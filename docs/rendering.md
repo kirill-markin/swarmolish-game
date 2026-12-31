@@ -8,7 +8,6 @@
 - Follow [Artwork and deployment](art-deployment.md) for private originals, local generation, public sprite pages and release checks. Keep the three opening sheets on the game origin. Load additional pages from the CDN on demand.
 - The capital uses a cut-down scenery sheet and a starter sheet with the chosen Peasant or Imp. Later battles load scenery and unit sheets independently.
 - Use the [wizard poses](unit-art.md#player-wizard) with normal unit depth and shadows. A brush press or spell triggers the wand flash when decorative motion is enabled. Keep casting toward the pointer while held, including empty Recall strokes and blocked targets. Draw the [dashed range and lesson target](../src/rendering/wizard-range.ts) on the ground beneath trees and buildings. Keep the guidance arrow above the scenery. Keep dashes in screen pixels and give the overview ring a minimum size around the wizard icon.
-- Pack frames into texture atlases. Draw visible units in batches with WebGL 2 instancing.
 - **Lower on the screen means closer to the camera.** At every overlap, draw the object with the lower ground contact in front, regardless of type or creation order. Compare feet, trunk roots and building bases before pixel rounding, even off screen. At diagonal wall joins, stop each section’s depth slope at its last supporting pixel. Use the same endpoints for battles, previews and picking. A tree inside the northern edge must cover the forest behind it.
 - Use the projected ground position for flying objects and impacts. Height changes where the sprite appears. Attached parts and effects share their parent’s depth. Keep the same back-to-front order when blending translucent or obscured sprites.
 - Animate a passing pair on opposite semicircles for five ticks. A lone archer runs straight through the ranks with duration based on distance. Use the same animated position for the sprite and its depth. Recover the path from the destination, facing, distance and start tick in one snapshot.
@@ -37,20 +36,27 @@
 - Start the first battle with [plain ground](../src/rendering/sketch.ts) and fade in the [worker-painted field](../src/rendering/grounds.ts) while the world loads. At distant zoom, hide the battle layer and use settlement icons.
 - Profile before introducing WebGPU or WebAssembly.
 
+## Optimizations
+
+- **Crowds.** The [frame composer](../src/rendering/frame.ts) sorts indices in reusable buffers so it can leave sprite data in place until upload. The [WebGL 2 renderer](../src/rendering/scene.ts) batches visible units with texture atlases and instancing, drawing many soldiers per call.
+- **Terrain depth.** Drawing and picking share the same [terrain depth data](../src/rendering/atlas-depth.ts). A separate [GPU buffer](../src/rendering/scene.ts) keeps it resident until the snapped view or terrain changes, so moving troops alone never trigger a terrain upload.
+- **Panning and zooming.** The [atlas](../src/rendering/atlas.ts) prioritizes visible tiles and cancels obsolete work. It limits active painters immediately but keeps spare workers briefly so reversing zoom avoids restarting them.
+- **Tile painting.** Workers reuse [sample arrays](../src/rendering/world-samples.ts) across ordinary tiles to reduce allocations. At distant scales the [terrain painter](../src/rendering/world-ground.ts) skips roads and rivers outside the tile.
+
 ## Zoom and detail levels
 
 [Wheel and pinch gestures](brush.md) move the camera continuously. Rendering switches between [discrete detail levels](../src/rendering/atlas-tiles.ts) to keep [pixels crisp and consistent](visual-style.md#one-camera-and-one-pixel-grid) without repainting the world on every scroll event.
 
 - **Distant map.** Keep tile resolution fixed and vary how much ground each pixel covers. Use base levels [while zooming](../src/campaign.ts). Once the camera settles, use intermediate steps to limit blur. Keep the sharper layer within its zoom range.
-- **Close view.** At the [drawing threshold](procedural-generation.md#zoom-across-scales), buildings replace icons, battles resume and the brushes become available. As the camera moves closer, [terrain and sprites](#close-zoom) gain detail on a shared grid. The [atlas](../src/rendering/atlas.ts) limits active painters immediately and briefly retains surplus workers for a quick zoom back out.
-- **At every threshold**, prioritize visible tiles and cancel obsolete work. Keep enough terrain ahead of an expanding inspection view to maintain full coverage. [Check both directions](performance.md#world-map-zoom) for jumps in pixel size, gaps and misaligned layers.
+- **Close view.** At the [drawing threshold](procedural-generation.md#zoom-across-scales), buildings replace icons, battles resume and the brushes become available. As the camera moves closer, [terrain and sprites](#close-zoom) gain detail on a shared grid.
+- **At every threshold**, keep enough terrain ahead of an expanding inspection view to maintain full coverage. [Check both directions](performance.md#world-map-zoom) for jumps in pixel size, gaps and misaligned layers.
 
 ## Close zoom
 
 - Follow the [visible terrain level](../src/rendering/atlas.ts) for the battle grid, including during zoom-out. At inspection zoom, allow a 2× battle grid while terrain loads so troops can show detail immediately. Wait for full tile coverage to switch terrain and depth. Keep the existing buffer limits on large screens. At icon scale skip battle rendering entirely.
 
 - The [terrain workers](../src/rendering/atlas.worker.ts) request only the pages needed for each tile. Show seeded [rock assemblies](../src/rendering/rock-sprites.ts) as soon as [individual buildings](procedural-generation.md#zoom-across-scales) appear and keep their shape at closer scales. Keep [detailed trees](../src/rendering/inspection.ts) and ground textures at inspection scales.
-- Zoom sets terrain detail across the viewport. The camera center only prioritizes loading. Once the first playable tiles cover the screen, use the atlas for ground, trees and occlusion across all districts. Reuse the same [terrain depth buffer](../src/rendering/atlas-depth.ts) for drawing and picking until the snapped view or terrain changes. At inspection scales, fade the detailed terrain over the opaque native atlas and keep the original world-pixel depth grid.
+- Zoom sets terrain detail across the viewport. The camera center only prioritizes loading. Once the first playable tiles cover the screen, use the atlas for ground, trees and occlusion across all districts. At inspection scales, fade the detailed terrain over the opaque native atlas and keep the original world-pixel depth grid.
 - At [material boundaries](../src/rendering/surface.ts), evaluate the [terrain rules](../src/rendering/world-ground.ts) on the destination grid. Keep colors distinct across edges. Anchor [small accents](../src/rendering/ground-accents.ts) and crops in world coordinates. Animate only uncovered highlights on visible water and lava. Keep the terrain bitmap static and respect reduced motion and the effects setting.
 - Keep [volcanic rifts, dry washes and turf banks](../src/rendering/ground-relief.ts) sparse and anchored across playable scales. Reveal chips, grass and occasional molten cores within the same silhouettes. Keep these features passable and clear of roads and shorelines.
 - Scatter gravel in irregular clusters with exposed dirt between them. Cache the stone pattern once per terrain worker and sample it in world coordinates at both inspection levels.

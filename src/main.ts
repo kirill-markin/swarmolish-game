@@ -909,6 +909,11 @@ function setupDebug(atlas: WorldMap) {
       showPoints()
       updateOnboarding()
     },
+    maxSkills(all) {
+      if (!level || changing) return notices.add('Wait for the army to finish loading before upgrading.')
+      if (rewards.length === all.length) return notices.add('All skills are already maxed.')
+      applyUpgrades(all, upgradePoints, openingMilestones.expeditionAvailable)
+    },
   })
 }
 
@@ -1285,6 +1290,16 @@ function equipArmy(faction: Race) {
     .finally(finishArmyChange)
 }
 
+function applyUpgrades(purchased: Rewards, balance: number, milestone: typeof openingMilestone) {
+  rewards = purchased
+  openingMilestone = owned.size >= siegeUnlockCaptures ? openingMilestones.expeditionAvailable : milestone
+  upgradePoints = balance
+  training.classList.remove('teaching')
+  if (pending.upgrade && purchased.some(r => r.kind === 'spell' && r.id === 'fireball')) finishStep('upgrade')
+  showPoints()
+  changeArmy(race)
+}
+
 async function train() {
   if (training.open || !level) return
   const faction = race
@@ -1293,15 +1308,7 @@ async function train() {
     await pauseForArmy()
     if (!wizardHp || faction !== race || !controls.upgrade || kingdomDialog.open || menu.open || training.open || picker.open || handbook.open) return
     training.classList.toggle('teaching', pending.upgrade && upgradePoints > 0 && !army.spells.has('fireball'))
-    showTree(race, rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, (purchased, balance, milestone) => {
-      rewards = purchased
-      openingMilestone = owned.size >= siegeUnlockCaptures ? openingMilestones.expeditionAvailable : milestone
-      upgradePoints = balance
-      training.classList.remove('teaching')
-      if (pending.upgrade && purchased.some(r => r.kind === 'spell' && r.id === 'fireball')) finishStep('upgrade')
-      showPoints()
-      changeArmy(race)
-    })
+    showTree(race, rewards, upgradePoints, openingMilestone, portraits, starter, notices.add, applyUpgrades)
   } finally {
     finishArmyChange()
   }

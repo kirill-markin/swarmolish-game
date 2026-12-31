@@ -1,6 +1,7 @@
 import { biomeFor } from './content/biomes.ts'
 import { races, type Race } from './content/races.ts'
 import type { Location } from './generation/campaign-base.ts'
+import type { Rewards } from './progression.ts'
 import type { Point } from './world.ts'
 import './debug.css'
 
@@ -50,6 +51,7 @@ export type DebugActions = {
   restart: (site: Location) => void
   win: (site: Location) => void
   adjustPoints: (delta: number) => void
+  maxSkills: (rewards: Rewards) => void
 }
 
 type DebugOptions = DebugActions & {
@@ -88,7 +90,7 @@ function nearest(sites: readonly Location[], center: Point) {
 }
 
 function createWindow(visible: boolean, {
-  owned, points, race, switchFaction, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, close: onClose, sites, rateAll, report, center, worldSeed,
+  owned, points, race, switchFaction, hasOnboardings, skipOnboardings, jump, restart, win, adjustPoints, maxSkills, close: onClose, sites, rateAll, report, center, worldSeed,
 }: DebugOptions) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
@@ -109,9 +111,8 @@ function createWindow(visible: boolean, {
       <button id="debug-close" aria-label="Close debug window">×</button>
     </div>
     <div id="debug-controls">
-      <div id="debug-loading">Preparing world…</div>
-      <div id="debug-battle" hidden>
-        <strong id="debug-name"></strong>
+      <fieldset id="debug-battle" disabled>
+        <strong id="debug-name">Preparing world…</strong>
         <div id="debug-details"></div>
         <div class="debug-actions debug-outcome">
           <button id="debug-win">Force win</button>
@@ -125,11 +126,11 @@ function createWindow(visible: boolean, {
         <div class="debug-steps">
           ${[-10, -5, -1, 1, 5, 10].map(n => `<button data-step="${n}">${n > 0 ? '+' : '−'}${Math.abs(n)}</button>`).join('')}
         </div>
-        <div class="debug-seed">
-          <small>World seed</small>
-          <output id="debug-seed"></output>
-          <button id="debug-copy">Copy</button>
-        </div>
+      </fieldset>
+      <div class="debug-seed">
+        <small>World seed</small>
+        <output id="debug-seed"></output>
+        <button id="debug-copy">Copy</button>
       </div>
       <div class="debug-points">
         <div class="debug-balance">Upgrade points <output id="debug-points" aria-label="Unspent upgrade points"></output></div>
@@ -141,6 +142,7 @@ function createWindow(visible: boolean, {
           }).join('')}
         </div>
       </div>
+      <button id="debug-max-skills" disabled>Max all skills</button>
       <button id="debug-faction"></button>
       <button id="debug-skip-onboardings">Skip all onboardings</button>
     </div>`
@@ -150,7 +152,7 @@ function createWindow(visible: boolean, {
   const toggle = panel.querySelector<HTMLButtonElement>('#debug-toggle')!
   const close = panel.querySelector<HTMLButtonElement>('#debug-close')!
   const controls = panel.querySelector<HTMLElement>('#debug-controls')!
-  const battle = panel.querySelector<HTMLElement>('#debug-battle')!
+  const battle = panel.querySelector<HTMLFieldSetElement>('#debug-battle')!
   function setCollapsed(collapsed: boolean) {
     controls.hidden = collapsed
     toggle.setAttribute('aria-expanded', String(!collapsed))
@@ -174,7 +176,6 @@ function createWindow(visible: boolean, {
     refresh()
   }
 
-  const loading = panel.querySelector<HTMLElement>('#debug-loading')!
   const name = panel.querySelector<HTMLElement>('#debug-name')!
   const details = panel.querySelector<HTMLElement>('#debug-details')!
   const victory = panel.querySelector<HTMLButtonElement>('#debug-win')!
@@ -191,6 +192,11 @@ function createWindow(visible: boolean, {
   const balance = panel.querySelector<HTMLOutputElement>('#debug-points')!
   const pointButtons = panel.querySelectorAll<HTMLButtonElement>('[data-points]')
   for (const button of pointButtons) button.onclick = () => adjustPoints(Number(button.dataset.points))
+  const max = panel.querySelector<HTMLButtonElement>('#debug-max-skills')!
+  void import('./upgrade-trees/index.ts').then(({ maxSkillRewards }) => {
+    max.onclick = () => maxSkills(maxSkillRewards(race()))
+    max.disabled = false
+  }).catch(report)
   const faction = panel.querySelector<HTMLButtonElement>('#debug-faction')!
   faction.onclick = switchFaction
   const skip = panel.querySelector<HTMLButtonElement>('#debug-skip-onboardings')!
@@ -261,8 +267,7 @@ function createWindow(visible: boolean, {
       if (!scores.length) return
       maximum = scores.at(-1)!
       input.title = 'Difficulty 1–' + maximum
-      loading.hidden = true
-      battle.hidden = false
+      battle.disabled = false
     }
     const next = nearest(all, center())
     const captured = owned.has(next.id)

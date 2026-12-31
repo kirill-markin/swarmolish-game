@@ -35,22 +35,6 @@ function breakApart(tile: Brush, tier: number, phase: number) {
   }
 }
 
-// Source slopes measured along the two courtyard faces in wood and stone.
-// Register columns at the section center so adjacent spans share a 2:1 baseline.
-const faces = {
-  humans: [[.55, .53], [.59, .52]],
-  demons: [[.46, .47], [.5, .47]],
-}
-
-function shiftPerColumn(race: Race, tier: number, slot: number) {
-  const face = slot < 8 ? slot : slot >= 11 && slot < 19 ? slot - 11 : undefined
-  if (face !== undefined) return (face % 2 ? -1 : 1) * (wallSlope - faces[race][tier][(face >> 1) % 2])
-  if (slot === 30) return (tier - 1) * (wallSlope - .54)
-  if (slot === 26 || slot === 27) return (slot === 26 ? 1 : -1) * (wallSlope - .54)
-  if (slot === 9 || slot === 10 || (slot >= 19 && slot <= 22)) return (slot % 2 ? 1 : -1) * (wallSlope - .54)
-  return 0
-}
-
 export function* defenseArt(walls: CanvasImageSource, race: Race) {
   const guards = wallGuards(walls, cell)
   const panels: ArchitectureFrame[] = []
@@ -71,14 +55,7 @@ export function* defenseArt(walls: CanvasImageSource, race: Race) {
         brush.ctx.drawImage(walls, left, top + base, cell, cell - base, 0, base, cell, cell - base)
         return brush
       }
-      const shift = shiftPerColumn(race, rowTier, slot)
-      for (let x = 0; x < cell;) {
-        const y = Math.round((x + .5 - cell / 2) * shift)
-        let end = x + 1
-        while (end < cell && Math.round((end + .5 - cell / 2) * shift) === y) end++
-        brush.ctx.drawImage(walls, left + x, top, end - x, cell, x, y, end - x, cell)
-        x = end
-      }
+      brush.ctx.drawImage(walls, left, top, cell, cell, 0, 0, cell, cell)
       return brush
     }
     const tile = (slot: number) => sourceTile(slot, tier)

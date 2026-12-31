@@ -282,7 +282,9 @@ for (const kind of kinds) {
   shadow(kind, empty, shadowX, 0, hall || kind === 'house' ? 8 : 14)
   check(kind, tower.x, -30, friendly, 'infantry', 6, empty)
   checkShadow(kind, shadowX, empty)
-  check(kind + ' front', 180, hall ? 48 : 34, null, 'archer', 12, empty)
+  // The house doorstep reaches 18 projected pixels. Check both sides of that edge.
+  if (kind === 'house') check('house doorstep', tower.x, 34, friendly, 'archer', 12, empty)
+  check(kind + ' front', tower.x, hall ? 48 : kind === 'house' ? 38 : 34, null, 'archer', 12, empty)
   scene.draw(view, empty, empty, 1, 0)
   const edge = new Uint8Array(8 * 12 * 4)
   gl.readPixels(view.cx + tower.x - 4, view.h - view.cy - 52, 8, 12, gl.RGBA, gl.UNSIGNED_BYTE, edge)

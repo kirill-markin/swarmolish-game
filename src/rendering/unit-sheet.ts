@@ -1,6 +1,7 @@
 import type { GuardSnapshot } from '../world.ts'
 import { projection, rest } from '../world-core.ts'
 import { actionFrame, unitArt, type Power, type UnitArt, type UnitCatalog, type UnitSlot } from '../content/units.ts'
+import { wizardFrame } from './wizard-frame.ts'
 import { portraitSize } from './portrait-size.ts'
 import { directions, idleFrame, troopFrames } from './troop.ts'
 
@@ -132,7 +133,7 @@ export function unitFrame(art: FieldArt, direction: number, frame: number): Pose
 export function starterFrames(catalog: UnitCatalog) {
   const { art } = catalog.bySlot.get(catalog.opening.starter)!
   const body = animated.get(art)!
-  return { body, height: sheetHeight(art) }
+  return { body, height: sheetHeight(art), wizardU: portraitSize, shadowU: portraitSize + wizardFrame.width }
 }
 
 export function portraitOffset(catalog: UnitCatalog, slot: UnitSlot): number {

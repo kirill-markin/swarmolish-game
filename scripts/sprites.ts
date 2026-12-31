@@ -7,6 +7,7 @@ import { capitalSite } from '../src/generation/campaign-base.ts'
 import { validateOpening } from '../src/generation/opening-level.ts'
 import { bakeGroveShadows } from './grove-shadows.ts'
 import { unitAtlas } from './unit-atlas.ts'
+import { wizardFrame } from '../src/rendering/wizard-frame.ts'
 import { wizardAtlas } from './wizard-atlas.ts'
 import { packClose } from './pack-close.ts'
 import { buildArchitecture } from './architecture-atlas.ts'
@@ -22,12 +23,15 @@ import { atlas } from '../src/rendering/soldier.ts'
 import { closeScale, portraitOffset, starterFrames, unitViews } from '../src/rendering/unit-sheet.ts'
 import { portraitSize } from '../src/rendering/portrait-size.ts'
 
-function openingUnits(catalog: UnitCatalog, source: OffscreenCanvas, portraits: OffscreenCanvas): OffscreenCanvas {
-  const { body, height } = starterFrames(catalog)
+function openingUnits(catalog: UnitCatalog, source: OffscreenCanvas, portraits: OffscreenCanvas, wizard: OffscreenCanvas): OffscreenCanvas {
+  const { body, height, wizardU, shadowU } = starterFrames(catalog)
   const width = unitViews * body.width
-  const canvas = new OffscreenCanvas(width, height + portraitSize)
+  const { initialFacing, width: w, height: h, rows, shadowRows } = wizardFrame
+  const canvas = new OffscreenCanvas(width, height + h)
   const ctx = canvas.getContext('2d')!
   ctx.drawImage(source, body.u, body.v, width, height, 0, 0, width, height)
+  ctx.drawImage(wizard, initialFacing * w, 0, w, h, wizardU, height, w, h)
+  ctx.drawImage(wizard, initialFacing * w, rows * h, w, shadowRows, shadowU, height, w, shadowRows)
   ctx.drawImage(portraits, portraitOffset(catalog, catalog.opening.starter), 0, portraitSize, portraitSize, 0, height, portraitSize, portraitSize)
   return canvas
 }
@@ -70,7 +74,8 @@ for (const { race } of Object.values(unitCatalogs)) validateOpening(race)
 export async function renderSprites(output: URL) {
   Object.assign(globalThis, { OffscreenCanvas: Canvas })
   const save = writeSheet.bind(null, output)
-  await save('wizard', await wizardAtlas(1))
+  const poses = await wizardAtlas(1)
+  await save('wizard', poses)
   const wizard = packClose(await wizardAtlas(closeScale), 'wizard', closeScale)
   await save('wizard-close', wizard.canvas)
   await writeFile(new URL('wizard-close.json', output), JSON.stringify(wizard.layout))
@@ -94,7 +99,7 @@ export async function renderSprites(output: URL) {
     await Promise.all([
       save(race, scenery),
       ...(race === capital.race ? [save('first', openingScenery(scenery, capital.biome), scenery)] : []),
-      save(`${race}-start`, openingUnits(catalog, units, art.portraits)),
+      save(`${race}-start`, openingUnits(catalog, units, art.portraits, poses)),
       save(`${race}-units`, units),
       save(`${race}-portraits`, art.portraits),
     ])

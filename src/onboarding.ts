@@ -28,10 +28,11 @@ export function saveOnboardings({ draw, ...onboardings }: Onboardings) {
 }
 
 export function onboardingControls(pending: Onboardings, captures: number, points: number, rewards: Rewards, eraserReady: boolean) {
+  const moveWizard = !pending.zoom
   const attack = !captures || !pending.upgrade || !points
   const opening = !captures && pending.capture
   if (attack && !pending.draw && pending.erase && eraserReady) {
-    return { step: 'erase' as const, confined: opening, zoomLimited: opening, zoom: opening, pan: opening, upgrade: false, switch: false, attack: true }
+    return { step: 'erase' as const, moveWizard, confined: opening, zoomLimited: opening, zoom: opening, pan: opening, upgrade: false, switch: false, attack: true }
   }
   // A replayed capture needs troops. Finish the purchase first if attacks are locked.
   const step = lessons.find(key => key !== 'erase' && pending[key] && (key !== 'capture' || attack))
@@ -41,7 +42,7 @@ export function onboardingControls(pending: Onboardings, captures: number, point
   const confined = opening || captures === 1 && preparingArmy && (pending.pan || pending.zoom)
   const camera = confined || step !== 'draw'
   return {
-    step, confined,
+    step, confined, moveWizard,
     zoomLimited: confined || step === 'pan' && pending.zoom,
     zoom: camera || available('zoom'),
     pan: camera || available('pan'),

@@ -1,4 +1,6 @@
-import { wizardStart, inWizardRange } from './wizard.ts'
+import { createWand } from './input/wand.ts'
+import { wizardFrame } from './rendering/wizard-frame.ts'
+import { openingWizard, inWizardRange } from './wizard.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
 import { restorePreferences } from './preferences.ts'
 import { grounds } from './content/ground.ts'
@@ -138,7 +140,12 @@ const owned = new Map(progress.owned.map(coordinates => {
 }))
 let lastVictory = progress.lastVictory && restoreSite(progress.lastVictory)
 let site = progress.battle && !unavailableArena ? restoreSite(progress.battle) : lastVictory ?? kingdom.capital
-let wizard = progress.wizard ?? wizardStart
+let pending = restoreOnboardings(progress)
+const start = openingWizard(innerWidth, innerHeight, storage?.arena?.version ?? worldVersion)
+let wizard = pending.zoom && !owned.size ? start : progress.wizard ?? start
+const wand = createWand()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const openingPose = { ...wizard, frame: 0, facing: wizardFrame.initialFacing, castPhase: 0 }
 const rangeError = 'Out of range. Move your wizard closer.'
 let wizardDirty = false
 function saveWizard() {
@@ -276,7 +283,6 @@ let race: Race = progress.race ?? 'demons'
 let army: ReturnType<typeof armyFor>
 let battleScenery: ImageBitmap
 let selected: Tool | undefined
-let pending = restoreOnboardings(progress)
 let lineDrawn = false
 let drawnTroops = 0
 let erasedTroops = 0
@@ -299,6 +305,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
 }, () => stop(), tool => openHandbook(isSpell(tool) ? { kind: 'spell', spell: tool } : { kind: 'tool', tool }), spell => {
   syncBattlePause()
   if (battleBlocked()) return
+  wand.cast(wizard, performance.now())
   const { w, h, cx, cy } = screenView
   const nearest = { x: Math.max(site.x - cx, Math.min(site.x - cx + w, wizard.x)),
     y: Math.max(site.y - cy / projection, Math.min(site.y + (h - cy) / projection, wizard.y)) }
@@ -345,10 +352,10 @@ function finishStep(key: Lesson) {
   pending = { ...pending, [key]: false }
   refreshDebug?.()
   if (controls.step !== key || transition) return updateOnboarding()
-  const { attack } = lessonControls()
-  if (controls.attack !== attack) {
+  const { attack, moveWizard } = lessonControls()
+  if (controls.attack !== attack || controls.moveWizard !== moveWizard) {
     stop()
-    controls = { ...controls, attack }
+    controls = { ...controls, attack, moveWizard }
     map?.setControls(controls)
   }
   transition = { elapsed: 0, last: 0 }
@@ -616,6 +623,7 @@ function brushCommand(cmd: BrushCommand) {
     return
   }
   const world = { x: cmd.x + site.x, y: cmd.y + site.y }
+  if (cmd.type === 'down' || cmd.type === 'move') wand.cast(world, performance.now())
   if (!inWizardRange(wizard, world)) {
     if (strokeArea !== 'blocked') {
       notices.add(rangeError)
@@ -1212,7 +1220,6 @@ function receive(data: SimulationFrame) {
     if (document.hidden || pageAway) stats.flush()
   }
   if (data.sessionId !== sessionId) return simulation.recycle(data)
-  if (data.wand) map?.wizard.cast(data.wand)
   if (previous) simulation.recycle(previous)
   previous = current
   current = data
@@ -1282,13 +1289,14 @@ function render(time: number) {
   }
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
-  const pose = map?.wizard.tick(time, worldPaused() || picker.open)
+  const base = map?.wizard.tick(time, worldPaused() || picker.open) ?? openingPose
+  const pose = wand.pose(base, time, strokeArea !== undefined, reducedMotion.matches)
   map?.strays.advance(time, battleBlocked())
   const troops = map?.strays.troops
-  const wizardVisible = !!pose && playing && !campaign.hidden && wizard.x - site.x + screenView.cx >= -80
+  const wizardVisible = !!current && playing && wizard.x - site.x + screenView.cx >= -80
     && wizard.x - site.x + screenView.cx < screenView.w + 80 && (wizard.y - site.y) * projection + screenView.cy >= -24
     && (wizard.y - site.y) * projection + screenView.cy < screenView.h + 100
-  const countryVisible = !!troops?.length || wizardVisible
+  const countryVisible = !!troops?.length || (wizardVisible && !campaign.hidden)
   if (showingCountry !== countryVisible) {
     showingCountry = countryVisible
     resizePending = true
@@ -1302,7 +1310,7 @@ function render(time: number) {
   if (current && (campaign.hidden || wizardVisible || map?.visible || scene.needsGroundFrame())) {
     if (current.neighbors) map!.showBattles(site.id, current.neighbors)
     const alpha = frameAlpha(time)
-    const country = countryVisible ? { origin: site, race: army.playerRace, troops: troops ?? [], wizard: wizardVisible ? pose : undefined } : undefined
+    const country = countryVisible || wizardVisible ? { origin: site, race: army.playerRace, troops: troops ?? [], wizard: wizardVisible ? pose : undefined } : undefined
     const snapshot = current
     const inspection = handbook.open ? handbookSite : hoveredDefense()
     scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {

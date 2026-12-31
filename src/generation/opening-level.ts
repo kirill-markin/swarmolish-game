@@ -4,13 +4,14 @@ import type { Level, Point } from '../world.ts'
 import { settlementUnit } from '../content/creatures.ts'
 import { unit } from '../content/units.ts'
 import { levelRoll, settle } from './level-recipe.ts'
+import { wizardGroveVersion, wizardStart } from '../wizard.ts'
 import { ground } from '../content/ground.ts'
 import { cellAt, tile } from '../terrain.ts'
 import { westernTrail } from './western-trail.ts'
 import { roadSamples } from './world-grid.ts'
 import { campaignRelief, capitalSite, type WorldLayout } from './campaign-base.ts'
 
-export const worldVersion = 24
+export const worldVersion = 25
 export const openingHealth = 1800
 
 export function openingKeep(race: Race, hut: StrongholdSpec) {
@@ -55,7 +56,9 @@ export function farmTrees(seed: number, version: number) {
       trees.push({ x, y, variant: 6 + roll(24), pine: false, inferno: false })
     }
   }
-  return trees
+  // Filter after all rolls so neighboring trees keep their positions and variants.
+  if (version < wizardGroveVersion) return trees
+  return trees.filter(({ x, y }) => ((x - wizardStart.x) / 72) ** 2 + ((y - wizardStart.y) / 114) ** 2 >= 1)
 }
 
 export const openingSize = { width: 768, height: 528 }

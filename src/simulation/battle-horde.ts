@@ -38,7 +38,7 @@ const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 type Slots = Partial<Record<UnitSlot, number>>
 export type Summons = {
   changes: Counts, tick: number, ready: Slots, reserved: Slots, castAt: Partial<Record<Spell, number>>
-  wizard?: Point, wand?: Point
+  wizard?: Point
 }
 type Traveller = { slot: UnitSlot, hp: number, hurtTicks: number, shield: number, flying: boolean, facing: number, recovery?: Float64Array }
 
@@ -245,7 +245,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const last = castAt[spell]
     if (last !== undefined && (now - last) * stepMs < cooldown * 1000) return
     castAt[spell] = now
-    if (summons) summons.wand = summons.wizard
   }
 
   function spellEnd(spell: Spell): number {
@@ -475,10 +474,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const i = enlist(selected, x, y)
     summonedAt.set(troopIds[i / stride], tick)
     record('summoned', spec.name)
-    if (summons) {
-      addCount(summons.changes, 'army', 1)
-      summons.wand = worldPoint(x, y)
-    }
+    if (summons) addCount(summons.changes, 'army', 1)
     if (sample.automatic === 'reserve') effects.push({ kind: 'reserves', x, y, tick })
     if (cooldown) spawnReadyAt[selected] = (summons?.tick ?? tick) + cooldown
     return true
@@ -684,7 +680,6 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   function erase({ x, y }: Point): boolean {
     if (!inRange(x, y)) return false
     const nearby = grid.within(units, x, y, eraserRadius)
-    if (summons && nearby.length) summons.wand = worldPoint(x, y)
     erasedByBrush += nearby.length
     return vanishAll(nearby)
   }

@@ -93,7 +93,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }, send, name => {
     stats.summon(name)
     updateKingdom()
-  }, grid, wizard.cast)
+  }, grid)
   strays.setWizard(wizardOptions.initial)
   document.querySelector('#demo')!.append(home.querySelector('svg')!.cloneNode(true))
   bindLessonArrow()
@@ -379,7 +379,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       for (const other of neighbors) live.add(other.id)
       syncBuildings()
     },
-    setControls(next: CameraControls & { attack: boolean }) {
+    setControls(next: CameraControls & { attack: boolean, moveWizard: boolean }) {
+      wizard.setMovable(next.moveWizard)
       const changed = attack !== next.attack || confined !== next.confined
       attack = next.attack
       if (attack) {

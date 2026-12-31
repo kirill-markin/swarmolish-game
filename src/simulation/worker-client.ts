@@ -3,7 +3,7 @@ import type { Erasure, GameSnapshot, Point } from '../world.ts'
 import type { DefenseReply, GameCommand, WorkerReply } from './worker-protocol.ts'
 
 export type DepartureGroup = { origin?: Point, troops: Erasure[] }
-export type SimulationFrame = GameSnapshot & { zoomOut?: DepartureGroup[], wand?: Point }
+export type SimulationFrame = GameSnapshot & { zoomOut?: DepartureGroup[] }
 
 export function bindSimulation(worker: Worker, receive: (snapshot: SimulationFrame) => void, fail: (event: ErrorEvent, failure: Error) => void) {
   let finishPreparation: ((reply: DefenseReply) => void) | undefined

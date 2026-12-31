@@ -10,7 +10,7 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 Start as **Demons** with the **Imp** brush ready. Drag across the clearing with your mouse or finger. Draw at least 40 soldiers in one or more lines and watch them spread out. Hold still on a clear patch to keep sending troops as space opens.
 
-**Drag the wizard** above the clearing to send him walking. His magic circle moves with him. Summon, erase and cast spells inside the circle. Troops outside it vanish, even when the wizard walks away. Zoom out to drag his icon across the world.
+The wizard casts from the upper left of the clearing. **Drag the wizard** to move him once you complete the zoom-out lesson or skip onboarding. His magic circle moves with him. Summon, erase and cast spells inside the circle. Troops outside it vanish, even when the wizard walks away. Zoom out to drag his icon across the world.
 
 Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every remaining defender** to claim a settlement automatically. Check the outskirts for stray houses. You can leave civilians and standing walls alone. If your army falls, keep drawing.
 
@@ -61,7 +61,7 @@ Your campaign is saved in this browser. Wait for the writing quill in the bottom
 
 | Action | Mouse, keyboard or touch |
 | --- | --- |
-| Move the wizard | Drag him or his map icon to a destination and release. |
+| Move the wizard | After unlocking movement, drag him or his map icon to a destination and release. |
 | Summon troops | Draw with one finger or the left mouse button. Hold to summon as space and cooldowns allow. |
 | Replace friendly troops | Click or drag over your troops with another unit. A larger unit replaces everyone it overlaps. If any of them match the brush, everyone stays. |
 | Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |

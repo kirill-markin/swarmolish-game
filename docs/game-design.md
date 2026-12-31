@@ -17,9 +17,15 @@ Try existing mechanics together before adding a rule. Possible experiments inclu
 
 ## Every faction fields a horde
 
-Give every faction a cheap swarm from its first brush. Keep the starter unlimited and set [limits](brush.md#summon-limits) on other basic troops high enough to draw long, continuous waves. Keep a reason to draw them alongside the strongest units. Even a faction known for powerful mages should fill the screen. Let later recruits reveal how much each army relies on numbers, specialists or a few giants.
+Give every faction a cheap swarm from its first brush. In the planned rosters only the starter is unlimited (Peasant or Imp). Even a faction known for powerful mages should fill the screen with long, continuous waves alongside its strongest units. Every recruit from the second onward has its own [worldwide limit](brush.md#summon-limits). Start low enough that placement matters and let players invest in larger groups of their favorites. Keep each [colossus](#planned-colossi) unique at every rank.
 
 Start a redesign by naming a tactic missing from the battlefield. Explore beyond the current roster and beyond fantasy while keeping one [visual style](visual-style.md#units-and-delivery).
+
+### Planned unit progression
+
+Rank one unlocks the recruit at the first limit in the [Human](#planned-human-training) or [Demon](#planned-demon-training) table. For ranks two through five, try charging **1, 2, 3 and 5 points** respectively on that unit's square (11 points beyond unlock). Each purchase raises only that unit's cap. These are playtest targets. [Live purchases](#endless-progression-between-sessions) still cost one point each.
+
+Give each unit three to five [training nodes](#visible-unit-upgrades) independent of its cap. Small circles improve one stat over three to five ranks. Larger circles unlock a trait once. Keep the unit's weakness even at full training.
 
 ## Faction roadmap
 
@@ -55,6 +61,21 @@ Merge Infantry, Bridge Warden and Pavise Captain into the Shieldbearer. Fold Yew
 
 Test a narrow gate held by armored troops where Knights cannot charge. Until the [two-material redesign](#planned-settlement-defenses) ships, the Ram and Catapult must also handle armored structures.
 
+### Planned Human training
+
+| Unit | Limit by rank | Stat upgrades | One-time traits |
+|---|---|---|---|
+| Peasant | Unlimited | Axe damage against wood, health | Torches ignite wooden buildings. |
+| Shieldbearer | 50 → 75 → 110 → 150 → 200 | Shield durability, health, width of cover | Survive one lethal hit. |
+| Archer | 20 → 30 → 45 → 65 → 90 | Range, firing rate | Fire Arrows ignite wood. Sky Hunter adds damage against fliers. |
+| Lantern Medic | 5 → 8 → 12 → 16 → 20 | Healing amount, reach | Heal a second ally. Release a healing pulse on death. |
+| Knight | 3 → 5 → 8 → 12 → 16 | Riding speed, health, charge damage | Knock light troops aside on a charge. Pierce several enemies in line with a running lance strike. |
+| Battering Ram | 2 → 3 → 4 → 6 → 8 | Damage to gates and walls, health | A roof reduces arrow damage. A hit briefly silences the struck tower or castle. |
+| Catapult | 1 → 2 → 3 → 4 → 5 | Structural damage, range, reload speed | Stone fragments damage adjacent buildings. Burning shots ignite nearby wood. |
+| Celestial Judge | 1 | — | Wings of light extend cover. The sword cleaves farther. Sacred Ground lasts longer. Landing briefly blinds nearby enemies. Death calls down a pillar of light on enemies. |
+
+Keep the [Judge](#humans--celestial-judge) exposed after landing. The blind lasts less than the recovery and leaves distant archers free to shoot. Recall and replacement never trigger death effects.
+
 ## Planned Demon roster
 
 Reduce the [current Demon tree](../src/upgrade-trees/demons.ts) from fifteen recruits to eight including the colossus. Demons can fly over defenses early and sacrifice troops to open a breach. They lack shield lines, dedicated healers and long-range artillery. A stalled attack gives defenders time to regroup.
@@ -75,6 +96,23 @@ Reduce the [current Demon tree](../src/upgrade-trees/demons.ts) from fifteen rec
 Fold Cinderblade into Imp training. Combine Clinker Mauler, Kiln Breaker and Pit Sovereign into the Crusher. Rework Flint Jackal as the Hellhound, Hookwing as the Harpy and Slag Auger as the Demolition Demon. Retire Ashbow, Ember Stitcher, Crucible Spitter, Horn Squire and Hellguard.
 
 Keep the Spinecaster available early for air defense. Test that enough Demolition Demons can reach a defended stone wall to breach it without the colossus.
+
+### Planned Demon training
+
+| Unit | Limit by rank | Stat upgrades | One-time traits |
+|---|---|---|---|
+| Imp | Unlimited | Claw damage, speed | Backstabs deal double damage to troops. |
+| Spinecaster | 30 → 45 → 70 → 100 → 150 | Spine damage, firing rate | Add spines to each fan. Poison living targets over time. |
+| Hellhound | 15 → 25 → 40 → 60 → 90 | Running speed, bite damage | Sprint after wounded prey. Deal triple damage below 25% target health. |
+| Crusher | 8 → 12 → 18 → 25 → 35 | Health, damage against armor, exposure duration | Interrupt an enemy's windup. A heavy swing also hits adjacent enemies. |
+| Harpy | 5 → 8 → 12 → 18 → 25 | Flight speed, claw damage | Strengthen the first hit after landing. Lift and drop a light ground troop. |
+| Demolition Demon | 5 → 8 → 12 → 16 → 20 | Blast damage, health, blast radius | Ignite nearby wooden buildings. Direct impacts hit stone walls and gates harder. |
+| Gorge Maw | 2 → 3 → 4 → 5 → 7 | Health, stomach capacity, digestion speed | Swallow several small troops in one bite. Heal for each enemy digested. |
+| Lord of the Inferno | 1 | — | Widen and lengthen Hellfire. Leave burning ground in its wake. Extend Blood Harvest's reach. Open flaming fissures with Earthquake. Mass enemy deaths open temporary gates that release Imps. |
+
+Test repeated Demolition Demon waves because each detonation immediately frees a place. Add a short [summon cooldown](brush.md#summon-limits) only if the cap alone fails to pace the assault. Keep a vulnerable digestion interval for a full Maw. Limit how often the [Lord](#demons--lord-of-the-inferno) opens gates and prevent the resulting wave from sustaining an endless cycle.
+
+Use one poison timer per target and a prepared flight animation with a simple drop trajectory for abductions. Process Blood Harvest on death events and bound the number of visible souls independently of the casualty count.
 
 ## Planned colossi
 
@@ -145,6 +183,14 @@ Candidates in increasing order of power. Keep Arrow Storm only if hitting a spre
 ## Planned passive upgrades
 
 Put each passive beside what it changes on the [upgrade map](#endless-progression-between-sessions). A large circle near the wizard should open a new way to draw, fight or cast with any faction. Use small circles for stat gains and individual traits around the wizard, a recruit or a [spell](#planned-active-spells). Keep each recruit's [world limit](brush.md#summon-limits) on its own square. Passives work automatically and take no hotbar slot.
+
+### Visible unit upgrades
+
+Show meaningful upgrades through equipment or attacks where the change reads in a crowd. Aim for two or three visual states per unit across all ranks. A larger shield can signal wider cover. Flaming projectiles can show ignition without another set of Archer poses. Keep the unit recognizable at both detail levels. A stat rank can reuse the same art.
+
+Buying an upgrade or restoring it from a save must require **zero additional asset downloads** for the same roster and zoom. Select a prepared frame from an already loaded [sprite sheet](../src/rendering/unit-sheet.ts). Keep variants within the existing [opening](startup.md#size-budget) and full faction download sizes. Skip a cosmetic change if it requires runtime sprite generation or extra draw calls per soldier.
+
+Compare the same army before and after upgrades with a cold cache and during a live purchase. Check transferred bytes, texture memory and [crowd performance](performance.md#crowd-stress-test). Preserve batched drawing even for the unlimited starter swarm.
 
 ### Wizard passives
 

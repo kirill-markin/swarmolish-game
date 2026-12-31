@@ -7,9 +7,11 @@ import { idleRadius } from '../simulation/idle.ts'
 import { distanceToSegmentSquared, obstruction, type Street } from '../terrain.ts'
 import { producerDoor, producerSite, siteFootprint, siteSpec, towerSpec, type GuardHome, type Level, type Point } from '../world.ts'
 import { roadBetween } from './battle-roads.ts'
+import { mix } from './campaign-base.ts'
 import { hasSupportTarget } from './outskirts.ts'
 import { postRadius } from './recruits.ts'
 import { squareKind } from './settlement-squares.ts'
+import { streetPatrol } from './street-patrol.ts'
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -102,7 +104,7 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
     }
   }
 
-  const assigned: (Point & { size: number })[] = []
+  const assigned: (Point & { size: number, owner?: GuardHome })[] = []
   function station(candidates: Point[]) {
     for (const id of [unit.fast, unit.archer, unit.infantry, unit.infantry]) {
       const creature = settlementUnit(race, id)
@@ -142,9 +144,8 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
     squads--
   }
 
-  // The two recorded stops share a street. Approach the first from an
-  // adjoining street only at its endpoint, never at an incidental crossing.
-  const routes = streets.flatMap(({ a, b }) => [{ a, b }, { a: b, b: a }])
+  const routes = streets.flatMap(s => [s, { ...s, a: s.b, b: s.a }])
+  const lanes: { index: number, lane: Street, end: Point }[] = []
   if (post) {
     // Keep a patrol lane through the drill yard before lining its flanks.
     const size = postRadius(infantry)
@@ -169,7 +170,7 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
     station(ranks)
   }
   const free = (a: Point, b: Point, size: number, home?: GuardHome) => clear(a, b, size, home)
-    && assigned.every(p => distanceToSegmentSquared(p, a, b) >= (p.size + size + 8) ** 2)
+    && assigned.every(p => (home && p.owner === home) || distanceToSegmentSquared(p, a, b) >= (p.size + size + 8) ** 2)
   const patrols = cityWall?.bastion ? standing : Math.min(2, Math.floor(standing / 2))
   for (let i = 0; i < patrols; i++) {
     const target = strongpoints[i] ?? production[i - strongpoints.length] ?? buildings[0]
@@ -181,7 +182,8 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
     const size = postRadius(creature)
     const candidates = routes.filter(({ a, b }) => distance(a, b) >= 32)
       .sort((u, v) => distance(u.a, target) - distance(v.a, target))
-    for (const { a, b } of candidates) {
+    for (const lane of candidates) {
+      const { a, b } = lane
       const end = along(a, b, Math.min(distance(a, b), creature.behavior.leash - 8), 0)
       if (!free(a, end, size, home)) continue
       const start = routes.filter(r => r.a.x === a.x && r.a.y === a.y && r.b !== b && distance(a, r.b) >= 16)
@@ -191,7 +193,8 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
         guards[index] = home
         continue
       }
-      for (const p of [...roadBetween(start, a, 0), ...roadBetween(a, end, 0)]) assigned.push({ ...p, size })
+      lanes.push({ index, lane, end })
+      for (const p of [...roadBetween(start, a, 0), ...roadBetween(a, end, 0)]) assigned.push({ ...p, size, owner: guards[index] })
       break
     }
   }
@@ -212,6 +215,19 @@ export function streetGarrison(level: Level, streets: readonly Street[]): readon
           }
         }
       }
+    }
+  }
+  // Extend routes only after placement. Saved battles address guards by their original slot.
+  for (const { index, lane, end } of lanes) {
+    const home = guards[index]
+    const size = postRadius(home.creature)
+    const patrol = streetPatrol(lane, routes, end, size, mix(level.seed ^ index), (a, b) => free(a, b, size, home))
+    guards[index] = { ...home, patrol }
+    if (patrol.length === 2) continue
+    for (const [i, a] of patrol.entries()) {
+      const b = patrol[(i + 1) % patrol.length]
+      if (patrol.some((p, j) => j < i && p === b && patrol[j + 1] === a)) continue
+      for (const p of roadBetween(a, b, 0)) assigned.push({ ...p, size })
     }
   }
   return guards

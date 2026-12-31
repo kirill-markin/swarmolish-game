@@ -354,6 +354,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
 
   function restore(saved: ReturnType<typeof save>) {
     if (saved.slots.length !== guards.length || saved.ready.length !== reserves.size
+      || saved.patrolEnds.length !== guards.length || saved.patrolEnds.some((end, i) => end >= (level.guards[i].patrol?.length ?? 1))
       || saved.active.some(i => !saved.slots[i]) || new Set(saved.active).size !== saved.active.length) {
       throw new RangeError('Saved defenders do not match this settlement.')
     }
@@ -516,10 +517,10 @@ export function advanceGuards(
   }
 
   function nearestEnemy(
-    k: number, power: Power, accept?: (offset: number, gap: number, visible: boolean) => boolean, candidates?: readonly number[],
+    k: number, power: Power, home: Point, accept?: (offset: number, gap: number, visible: boolean) => boolean, candidates?: readonly number[],
   ): number {
     if (!attackers) return noTarget
-    const g = guards[k], home = level.guards[k], { behavior, body, movement } = specs[k]
+    const g = guards[k], { behavior, body, movement } = specs[k]
     const kind = combatRole(specs[k])
     const prefers = prefersTarget(kind)
     const airStrike = strikesInFlight(movement)
@@ -548,7 +549,7 @@ export function advanceGuards(
   }
 
   function advanceMixed(k: number, cycle: PowerCycle, post: PostBounds): boolean {
-    const g = guards[k], home = level.guards[k]
+    const g = guards[k], { home } = post
     const { body, behavior, movement, powers } = specs[k]
     const current = powers[cycle.index], target = locked[k], frame = g.attackTick
     const airStrike = strikesInFlight(movement)
@@ -604,11 +605,11 @@ export function advanceGuards(
           && visible(g, x, y))
       }
       const retreat = cycle.index === index && !!backing[k]
-      return nearestEnemy(k, power, (i, gap, sight) => sight && gap <= power.trigger
+      return nearestEnemy(k, power, home, (i, gap, sight) => sight && gap <= power.trigger
         && !retreating(power, gap, retreat && handle(i) === target), nearbyEnemies())
     }, (power, index) => power.shape === 'heal'
       ? ally(k, g.x, g.y, (x, y, size, hurt) => hurt && canReach(power, x, y, size, false))
-      : nearestEnemy(k, power, i => canReach(power, units[i], units[i + 1], troopRadius(i),
+      : nearestEnemy(k, power, home, i => canReach(power, units[i], units[i + 1], troopRadius(i),
         cycle.index === index && !!backing[k] && handle(i) === target), nearbyEnemies()), valid, canStart)
 
     if (cycle.index !== choice.index || target !== choice.target) {
@@ -670,7 +671,11 @@ export function advanceGuards(
     const right = level.width / 2 - edge
     const top = Math.max(edge, (appearance.height + 16 - keepOverhang) / projection) - level.height / 2
     const bottom = level.height / 2 - edge
-    const post = { home, leash: behavior.leash, right, top, bottom, key: postKey, contains, allows }
+    const { patrol } = home
+    const circuit = patrol && patrol.length > 2
+    // Keep pursuit anchored to the interrupted leg, even when the fight takes the guard off its route.
+    const station = circuit && specs === state.mobilized ? patrol[patrolEnds[k]] : home
+    const post = { home: station, leash: behavior.leash, right, top, bottom, key: postKey, contains, allows }
     const recruit = home.reserveFor !== undefined
     // Reserve a return destination before combat can draw a new recruit away from its door.
     if (recruit && tick === g.spawnedAt + 1) state.recruitPosts[k] = recruitPost(k, post, home.reserveFor)
@@ -709,7 +714,7 @@ export function advanceGuards(
     // Recruited medics hold their posts between attacks instead of trailing healthy allies back into the exit.
     const target = mixed ? locked[k] : power.shape === 'heal'
       ? ally(k, g.x, g.y, recruit && (!attackers || exit) ? (_x, _y, _size, hurt) => hurt : undefined)
-      : colossal ? invader(k, power) : nearestEnemy(k, power)
+      : colossal ? invader(k, power) : nearestEnemy(k, power, station)
     const goal = point(target)
     if (!mixed && locked[k] !== target) {
       locked[k] = target
@@ -717,10 +722,16 @@ export function advanceGuards(
     }
     if (!mixed && g.airborne && !goal) landings[k] = undefined
     let destination: Point = goal ?? home
-    if (!goal && home.patrol) {
-      const current = home.patrol[patrolEnds[k]]
-      if (Math.hypot(current.x - g.x, current.y - g.y) < .01 && g.idleTicks >= 18) patrolEnds[k] ^= 1
-      destination = home.patrol[patrolEnds[k]]
+    if (!goal && patrol) {
+      const index = patrolEnds[k], current = patrol[index]
+      if (Math.hypot(current.x - g.x, current.y - g.y) < .01) {
+        const next = (index + 1) % patrol.length
+        const from = patrol[(index + patrol.length - 1) % patrol.length]
+        const reversing = from.x === patrol[next].x && from.y === patrol[next].y
+        if (!reversing || g.idleTicks >= 18) patrolEnds[k] = next
+      }
+      destination = patrol[patrolEnds[k]]
+      if (circuit) post.leash = Infinity
     }
     const canLand = (x: number, y: number) => withinPost(post, g, x, y)
       && freeGround(x, y)

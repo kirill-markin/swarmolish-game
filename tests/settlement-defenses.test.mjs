@@ -20,6 +20,28 @@ function resume(level, battle) {
   return restored
 }
 
+test('a patrol responds far from its starting post and resumes the same leg after a reload', () => {
+  const patrol = [{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 230, y: 0 }, { x: 400, y: 0 },
+    { x: 400, y: 160 }, { x: 230, y: 160 }, { x: 60, y: 160 }, { x: 0, y: 160 }]
+  const creature = settlementUnit('humans', unit.infantry)
+  const level = { ...town, guards: [{ ...patrol[0], creature, patrol }] }
+  const battle = createHorde(level, 1)
+  function reach(battle, point) {
+    for (let i = 0; i < 180; i++) {
+      const guard = advance(battle, 1).guards[0]
+      if (Math.hypot(point.x - guard.x, point.y - guard.y) < .01) return
+    }
+    assert.fail(`Patrol missed ${point.x}, ${point.y}`)
+  }
+  for (const point of patrol.slice(1, 4)) reach(battle, point)
+  battle.select(unit.infantry)
+  assert.ok(battle.spawn({ x: 500, y: 0 }))
+  assert.ok(advance(battle, 5).guards[0].x > 400)
+  const restored = resume(level, battle)
+  restored.recallAll()
+  for (const point of [...patrol.slice(4), patrol[0]]) reach(restored, point)
+})
+
 test('fire crosses neighboring wooden roofs in steps, stops at stone and does not cycle after a reload', () => {
   const buildings = [0, 70, 140, 210, 280].map(x => ({ buildingId: 1723, x, y: 0, maxHp: 512 }))
   buildings[3].material = materialId.stone

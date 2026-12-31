@@ -1,11 +1,31 @@
 import { posix } from 'node:path'
 import { defineConfig } from 'vite'
 
+const simulationEntry = '/src/simulation/worker.ts'
+
+function isolateWorkerEntry() {
+  return {
+    name: 'isolate-worker-entry',
+    // Vite sets this to false after applying worker.rolldownOptions.
+    options(options) {
+      return { ...options, preserveEntrySignatures: 'strict' }
+    },
+    generateBundle(_, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue
+        for (const path of [...chunk.imports, ...chunk.dynamicImports]) {
+          if (bundle[path]?.isEntry) this.error(`${chunk.fileName} imports worker entry ${path}. See docs/startup.md.`)
+        }
+      }
+    },
+  }
+}
+
 function retryChunkUrl(entry, name, marker) {
   return {
     name: name + '-chunk-url',
     renderChunk(code, chunk) {
-      if (!chunk.facadeModuleId?.endsWith(entry)) return
+      if (!chunk.moduleIds.some(id => id.endsWith(entry))) return
       if (!code.includes(marker)) this.error(`Cannot find the ${name} chunk URL placeholder in ${entry}.`)
       const paths = chunk.dynamicImports.filter(path => posix.basename(path).startsWith(name + '-'))
       if (paths.length !== 1) this.error(`Cannot identify the emitted ${name} chunk for retries in ${entry}.`)
@@ -31,5 +51,19 @@ export default defineConfig({
       },
     },
   },
-  worker: { format: 'es', plugins: () => [retryChunkUrl('/src/simulation/worker.ts', 'defenses', '__SWARMOLISH_DEFENSE_CHUNK__')] },
+  worker: {
+    format: 'es',
+    rolldownOptions: {
+      output: {
+        // Compress the simulation together behind a single-import worker entry.
+        codeSplitting: {
+          groups: [{ name: 'simulation', test: id => id.endsWith(simulationEntry) }],
+        },
+      },
+    },
+    plugins: () => [
+      isolateWorkerEntry(),
+      retryChunkUrl(simulationEntry, 'defenses', '__SWARMOLISH_DEFENSE_CHUNK__'),
+    ],
+  },
 })

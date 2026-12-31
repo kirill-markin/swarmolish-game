@@ -15,6 +15,10 @@ A new player should be able to draw troops within these times.
 3. Once the opening sheets load, start planning the world in parallel with their GPU uploads. The first battle appears over [plain ground](../src/rendering/sketch.ts) without waiting for the plan. The first frame lets the ground painter and impact synthesis start. The painted ground fades in when it is ready.
 4. After the first frame, attach the same ground and actors to the world camera. The planner routes roads while the tile worker sketches the world. The world camera loads battle coordination and field inspection. [Warm-up](../src/warm-up.ts) prepares likely next districts and full sprites between frames. Load the [gear menu](../src/game-menu.ts), [building and defense drawing](../src/later-battle-ui.ts), [simulation defenses](../src/simulation/defenses.ts) and [upgrade tree](../src/victory.ts) on demand or during idle time.
 
+## Safari worker compatibility
+
+Keep worker entry files free of incoming imports in the [emitted chunks](../vite.config.mjs). Affected [WebKit versions](https://bugs.webkit.org/show_bug.cgi?id=324459) run an imported entry twice. Loading defenses can then replace the running battle’s message handler, breaking summons and saves.
+
 ## Streaming districts
 
 - Keep alarms, recruitment, residents, siege routes, garrisons and multi-settlement simulation in the lazy defenses module. The opening clearing needs none of them before the raid.

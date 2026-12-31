@@ -3,28 +3,19 @@ import type { unitJob } from '../content/unit-jobs.ts'
 import { unitFor, type UnitSlot } from '../content/units.ts'
 import { lazy } from '../lazy.ts'
 import type { Onboardings } from '../onboarding.ts'
-import type { Spell } from '../progression.ts'
+import { recallSkills } from '../recall.ts'
 import { bindDrag } from './hotbar-drag.ts'
-import { assign, isSpell, restoreSlots, saveBindings, shortcuts, type Action, type Army, type Bindings, type Slots } from './hotbar-layout.ts'
+import {
+  assign, isCast, isSpell, restoreSlots, saveBindings, shortcuts, type Action, type ActiveSkill, type Army, type Bindings, type Cast, type Slots,
+} from './hotbar-layout.ts'
 import { portrait, recruitDescription, secondsLeft, type Portraits } from '../roster.ts'
 import type { GameSnapshot, Tool } from '../world.ts'
 
 export const armyPicker = lazy('Army & Skills', () => import('./army-picker.ts'))
-const eraser = { name: 'Eraser', effect: 'Drag to remove your troops.' }
-export const eraserIcon = `<svg class="eraser-icon" viewBox="0 0 24 24" aria-hidden="true">
-  <path fill="#201d2b" d="M2 14 14 2h3l6 6v3L12 22H8l-6-6z"/>
-  <path fill="#ff9288" d="M9 10 15 4h1l5 5v1l-6 6z"/>
-  <path fill="#de5262" d="m13 14 6-7 2 2v1l-6 6z"/>
-  <path fill="#ffe1b9" d="m10 11 6-6 1 1-6 6z"/>
-  <path fill="#fff1ce" d="m4 15 5-5 6 6-4 4H9z"/>
-  <path fill="#bba3a1" d="m9 20 5-5 1 1-4 4z"/>
-  <path fill="#674458" d="m8 11 2-2 6 6-2 2z"/>
-  <path fill="#fff1ce" d="M15 19h3v2h-3zm5-2h2v2h-2z"/>
-</svg>`
 
 export function bindHotbar(bindings: Bindings | undefined, save: () => void,
   select: (tool: Tool | undefined) => void, stop: () => void, inspect: (action: Action) => void,
-  cast: (spell: Spell) => void, onSwitch: () => void) {
+  cast: (spell: Cast) => void, onSwitch: () => void) {
   const bar = document.querySelector<HTMLElement>('#brushes')!
   const strip = bar.querySelector<HTMLElement>('#brush-slots')!
   const summary = bar.querySelector<HTMLElement>('#brush-selection')!
@@ -121,8 +112,8 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
 
   function activate(action: Action | undefined, index?: number) {
     if (bar.inert || locked(action)) return
-    if (action !== undefined && isSpell(action)) {
-      if (spells!.spellStatus(action, frame).seconds) return
+    if (action !== undefined && isCast(action)) {
+      if (readiness(action)?.seconds) return
       picker.close()
       cast(action)
       return
@@ -139,22 +130,25 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     return recruit?.kind ?? selected
   }
 
+  function skill(action: ActiveSkill) {
+    return isSpell(action) ? spells!.spellDetails(action) : recallSkills[action]
+  }
+
   function describe(action: Action) {
-    if (action === 'eraser') return eraser
-    if (isSpell(action)) return spells!.spellDetails(action)
+    if (typeof action === 'string') return skill(action)
     return recruitDescription(army.playerRace, action, recruitJob(army.playerRace, action))
   }
 
   function icon(action: Action) {
     if (typeof action === 'number') return portrait(portraits, action)
     const template = document.createElement('template')
-    template.innerHTML = action === 'eraser' ? eraserIcon : spells!.spellDetails(action).icon
+    template.innerHTML = skill(action).icon
     return template.content.firstElementChild!
   }
 
   function readiness(tool: Action) {
     if (isSpell(tool)) return spells!.spellStatus(tool, frame)
-    if (tool === 'eraser' || !unitFor(army.playerRace, tool).spawnCooldownTicks) return
+    if (typeof tool !== 'number' || !unitFor(army.playerRace, tool).spawnCooldownTicks) return
     const seconds = secondsLeft((frame?.spawnReadyAt?.[tool] ?? 0) - (frame?.summonTick ?? frame?.tick ?? 0))
     return { active: false, seconds }
   }
@@ -226,7 +220,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
         return
       }
       button.dataset.tool = String(tool)
-      button.classList.toggle('spell', isSpell(tool))
+      button.classList.toggle('spell', isCast(tool))
       button.append(icon(tool))
     })
     applySelection()

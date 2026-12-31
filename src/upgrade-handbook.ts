@@ -3,16 +3,17 @@ import { races, type Race } from './content/races.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { unit, unitFor, type UnitSlot } from './content/units.ts'
 import { handbookEmblem } from './emblems.ts'
-import { contextualDamageRows, renderCard, unitFigure, unitRows } from './handbook.ts'
+import { contextualDamageRows, recallCard, renderCard, unitFigure, unitRows } from './handbook.ts'
 import type { Row } from './handbook-damage.ts'
 import {
   armyFor, cooldown, duration, plans, trainUnit,
   type Ability, type Rewards, type Spell, type TreeNode, type Upgrade,
 } from './progression.ts'
 import { abilityLabels, spells, upgrades } from './progression-labels.ts'
+import type { recallSkills } from './recall.ts'
 
 const lessons = {
-  lastBlast: [unit.infantry, 'Send infantry into a tight group on the ground. Erasing your own troops won’t trigger the blast.'],
+  lastBlast: [unit.infantry, 'Send infantry into a tight group on the ground. Recalling your own troops won’t trigger the blast.'],
   shieldWall: [unit.infantryVeteran, 'Lead with infantry to absorb the first volley. Each soldier gets one rescue, even if several arrows arrive together.'],
   fireArrows: [unit.archer, 'Spread shots across wooden buildings. Another hit refreshes the burn, so a single archer can keep a fire going.'],
   multishot: [unit.archerVeteran, 'Draw archers where two targets are in range. A lone enemy still takes only one shot.'],
@@ -32,6 +33,17 @@ const lessons = {
 
 const dialog = document.querySelector<HTMLDialogElement>('#handbook')!
 const entry = document.querySelector<HTMLElement>('#handbook-entry')!
+
+function showEntry() {
+  dialog.querySelector('#handbook-status')!.textContent = ''
+  dialog.showModal()
+  entry.scrollTop = 0
+}
+
+export function openRecall(tool: keyof typeof recallSkills) {
+  renderCard(entry, recallCard(tool))
+  showEntry()
+}
 
 export function openUpgrade(race: Race, purchased: Rewards, { reward, rank, limit }: TreeNode, status: string) {
   const faction = races[race].name
@@ -67,7 +79,5 @@ export function openUpgrade(race: Race, purchased: Rewards, { reward, rank, limi
     renderCard(entry, { name, category: `${faction} · ${kind} · ${status}`, description: effect, rows })
   }
   entry.prepend(art)
-  dialog.querySelector('#handbook-status')!.textContent = ''
-  dialog.showModal()
-  entry.scrollTop = 0
+  showEntry()
 }

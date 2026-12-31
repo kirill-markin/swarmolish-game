@@ -1,7 +1,7 @@
 import { emblem } from '../emblems.ts'
 import type { Ability, Upgrade } from '../progression.ts'
 import { abilityLabels, upgrades } from '../progression-labels.ts'
-import type { Action, Army } from './hotbar-layout.ts'
+import { activeSkills, type Action, type Army } from './hotbar-layout.ts'
 import { infoButton } from './info-button.ts'
 import './army-picker.css'
 
@@ -45,7 +45,7 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
     }
   }
   group('Army', army.roster)
-  group('Active skills', ['eraser', ...army.spells])
+  group('Active skills', activeSkills(army))
 
   const training = (Object.keys(upgrades) as Upgrade[]).filter(id => army.upgrades[id] > 0)
   if (army.abilities.size || training.length) {

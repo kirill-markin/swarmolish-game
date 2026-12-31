@@ -23,7 +23,7 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
       return { action: 'Draw a line of soldiers', detail: 'Drag on open ground',
         progress: { value: Math.min(drawn, drawGoal), goal: drawGoal } }
     case 'erase':
-      return { action: 'Erase your soldiers', detail: erasing ? 'Drag over your troops' : 'Select the Eraser',
+      return { action: 'Recall your soldiers', detail: erasing ? 'Drag over your troops' : 'Select Recall',
         progress: { value: erased, goal: eraseGoal } }
     case 'capture': return { action: 'Capture a settlement', detail: 'Destroy every building and defeat every guard' }
     case 'zoom': return { action: 'Zoom all the way out', detail: touch ? 'Pinch inward or tap −' : isMac ? 'Pinch inward or press −' : 'Scroll down or press −' }
@@ -42,7 +42,7 @@ export function onboardingHint(step: Lesson, { playing, drawing, erasing, points
   }
 }
 
-export const eraserHint: Hint = { action: 'Drag to erase troops', detail: 'Select a troop to summon again' }
+export const eraserHint: Hint = { action: 'Drag to recall troops', detail: 'Select a troop to summon again' }
 
 export function drawHint(frame: GameSnapshot | undefined): Hint {
   return { action: frame?.casualties ? 'Draw reinforcements' : 'Draw your army', detail: 'Destroy every building' }

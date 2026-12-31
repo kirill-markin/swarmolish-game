@@ -10,13 +10,13 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 Start as **Demons** with the **Imp** brush ready. Drag across the clearing with your mouse or finger. Draw at least 40 soldiers in one or more lines and watch them spread out. Hold still on a clear patch to keep sending troops as space opens.
 
-The wizard casts from behind the trees in the upper left. **Drag the wizard** to move him once you complete the zoom-out lesson or skip onboarding. His magic circle moves with him. Summon, erase and cast spells inside the circle. Troops outside it vanish, even when the wizard walks away. Zoom out to drag his icon across the world.
+The wizard casts from behind the trees in the upper left. **Drag the wizard** to move him once you complete the zoom-out lesson or skip onboarding. His magic circle moves with him. Summon, recall and cast spells inside the circle. Troops outside it vanish, even when the wizard walks away. Zoom out to drag his icon across the world.
 
 Your troops pick nearby targets, move and fight on their own. **Destroy every building and defeat every remaining defender** to claim a settlement automatically. Check the outskirts for stray houses. You can leave civilians and standing walls alone. If your army falls, keep drawing.
 
 ## Expand your kingdom
 
-Select the glowing **Eraser** and erase 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital, buy your first upgrade and switch to a new unit. Move the map to explore nearby territory, then zoom all the way out to see the world. Press **Home** at the bottom right to return to your kingdom. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
+Select the glowing **Recall** brush and sweep over 20 soldiers at your own pace. You can keep drawing while you practice. When Peasants charge out of the trees, select the glowing soldier brush and draw reinforcements. Defeat the Peasants to claim the capital, buy your first upgrade and switch to a new unit. Move the map to explore nearby territory, then zoom all the way out to see the world. Press **Home** at the bottom right to return to your kingdom. To skip or repeat a lesson, open **Settings → Advanced → Onboardings**.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. A dashed border marks your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw within the wizard’s reach. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
@@ -64,11 +64,11 @@ Your campaign is saved in this browser. Wait for the writing quill in the bottom
 | Move the wizard | After unlocking movement, drag him or his map icon to a destination and release. |
 | Summon troops | Draw with one finger or the left mouse button. Hold to summon as space and cooldowns allow. |
 | Replace friendly troops | Click or drag over your troops with another unit. A larger unit replaces everyone it overlaps. If any of them match the brush, everyone stays. |
-| Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. The eraser starts on `1` and the Peasant or Imp on `2`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |
+| Switch tools | Tap a slot or press `1`–`5`, `Q`, `E`, `R`, `F`, `Z`, `X`, `C` or `V`. Recall starts on `1`, the Peasant or Imp on `2` and Recall All on `Q`. Your first melee and ranged recruits fill `3` and `4` if you keep the default layout. |
 | Open Army & Skills | Tap **Army & Skills** or press `B` to pause, choose any unlocked troop or active skill, and view passive bonuses. |
-| Cast a learned spell | Tap the spell or press its assigned key. New spells prefer free letter keys, starting with `Q` and `E`. Casting keeps your brush selected. |
+| Cast a learned spell | Tap the spell or press its assigned key. New spells prefer free letter keys. Casting keeps your brush selected. |
 | Inspect a matchup | Use **i** on the selected tool, a troop or an active skill in **Army & Skills**. On desktop, right-click a tool, troop icon, learned spell, visible soldier, building, wall or gate. The handbook pauses the battle and shows stats and tactics. |
-| Remove friendly troops | Drag the eraser over them. They don't count as fallen. Cancel a pending open-country summon before it lands to keep it ready. Erasing a deployed troop keeps its cooldown. |
+| Remove friendly troops | Drag **Recall** over troops or cast **Recall All** to dismiss your whole army without switching brushes. They don't count as fallen. Cancel a pending open-country summon before it lands to keep it ready. Recalling a deployed troop keeps its cooldown. |
 | Change shortcuts | Drag an icon from **Army & Skills** onto any shortcut. The WASD arrows show camera movement and cannot hold tools. Drag between slots to swap, or off the bar to clear a slot, even in battle. The campaign saves your layout. |
 | Explore the world | Zoom with the wheel, pinch or +/−. Use **Home** to see all captured settlements together, or the capital before your first capture. |
 | Pan | Use WASD, arrow keys, screen edges or a middle-button drag. On a touchscreen or Mac trackpad, slide two fingers in any direction. At distant zoom, you can also drag with one finger or the left mouse button. |

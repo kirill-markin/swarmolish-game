@@ -28,7 +28,7 @@
   height: 1.3em;
 }
 #soldiers canvas + canvas { margin-left: -.55em; }
-[data-demo=draw] #demo img, [data-demo=erase] #demo .eraser-icon {
+[data-demo=draw] #demo img, [data-demo=erase] #demo .recall-icon {
   display: block;
   position: absolute;
   width: 1.1em;
@@ -36,7 +36,7 @@
   top: .55em;
   transform: translateX(3em);
 }
-[data-demo=erase] #demo .eraser-icon { top: .05em; left: .1em; }
+[data-demo=erase] #demo .recall-icon { top: .05em; left: .1em; }
 [data-demo=capture] #soldiers canvas:nth-child(n+3) { display: none; }
 [data-demo=capture] #flag {
   display: block;
@@ -147,7 +147,7 @@
   .checked #lesson-check path { animation: tick .2s steps(6); }
   [data-demo=draw] #soldiers canvas { opacity: 0; animation: muster 2.4s infinite; }
   [data-demo=erase] #soldiers canvas { animation: erase 2.4s infinite; }
-  [data-demo=draw] #demo img, [data-demo=erase] .eraser-icon { animation: sweep 2.4s linear infinite; }
+  [data-demo=draw] #demo img, [data-demo=erase] .recall-icon { animation: sweep 2.4s linear infinite; }
   [data-demo=draw] #soldiers:empty + img { animation-play-state: paused; }
   [data-demo=capture] #soldiers { animation: charge 2s infinite; }
   [data-demo=capture] #flag { animation: claim 2s infinite; }

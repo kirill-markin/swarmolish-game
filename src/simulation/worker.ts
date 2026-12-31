@@ -35,6 +35,10 @@ function framePending(): boolean {
   return !!(initial || dirty || pause)
 }
 
+function sleeping(battle: ReturnType<typeof createBattleHorde>) {
+  return paused || (region ? !region.active.some(d => d.battle === battle) : battle !== horde)
+}
+
 // Use the snapshot channel so the acknowledgement follows the last pre-pause frame.
 function drain(): void {
   draining = framePending()
@@ -174,10 +178,21 @@ self.onmessage = ({ data }: MessageEvent<GameCommand>) => {
       // Walking at overview zoom still dismisses troops in sleeping districts.
       for (const battle of encounters.values()) {
         if (!battle.dismissDistant()) continue
-        if (paused || (region ? !region.active.some(d => d.battle === battle) : battle !== horde)) battle.clearErasures()
+        if (sleeping(battle)) battle.clearErasures()
         dirty = true
       }
       if (paused && dirty) flush()
+      break
+    case 'recallAll':
+      stroke?.stop()
+      if (site === undefined) horde?.recallAll()
+      for (const battle of encounters.values()) {
+        if (!battle.count) continue
+        battle.recallAll()
+        if (sleeping(battle)) battle.clearErasures()
+      }
+      dirty = true
+      flush()
       break
     case 'zoom-out':
       zoomOut ??= []

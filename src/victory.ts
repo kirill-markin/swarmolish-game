@@ -2,16 +2,17 @@ import { races, type Race } from './content/races.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem, handbookEmblem } from './emblems.ts'
 import { infoButton } from './input/info-button.ts'
-import { openUpgrade } from './upgrade-handbook.ts'
+import { openRecall, openUpgrade } from './upgrade-handbook.ts'
 import {
   cooldown, duration, rewardKey, upgradeCost, upgradeTree,
   type OpeningMilestone, type Reward, type Rewards, type TreeNode,
 } from './progression.ts'
 import { abilityLabels, spells, upgrades } from './progression-labels.ts'
+import { recallSkills } from './recall.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
 import { campaignPlans, prepareUpgrades, routes } from './upgrade-draft.ts'
 import { bindUpgradeCamera } from './input/upgrade-camera.ts'
-import { height, upgradeMap, width, type Marker } from './upgrade-layout.ts'
+import { height, upgradeMap, width, wizardSkills, type Marker } from './upgrade-layout.ts'
 import type { Point } from './upgrade-trees/definition.ts'
 import { seal } from './upgrade-seal.ts'
 import './victory.css'
@@ -50,6 +51,7 @@ const prompt = training.querySelector('#reward-prompt')!
 const tree = training.querySelector<HTMLElement>('#rewards')!
 const camera = bindUpgradeCamera(training.querySelector('#tree-scroll')!, tree)
 const details = training.querySelector('#details')!
+const checkmark = '<i>' + emblem('owned') + '</i>'
 close.onclick = () => training.close()
 
 function describe(race: Race, { reward, rank, limit }: TreeNode) {
@@ -90,7 +92,14 @@ function tile(sector: HTMLElement, [x, y]: Point, kind: Reward['kind'] | 'minor'
   button.onclick = inspect
   group.append(button)
   sector.append(group)
-  return { button, group, inspect }
+  function handbook(open: () => void) {
+    group.append(infoButton(name, open))
+    button.oncontextmenu = event => {
+      event.preventDefault()
+      open()
+    }
+  }
+  return { button, group, inspect, handbook }
 }
 
 export function showTree(
@@ -100,6 +109,13 @@ export function showTree(
 ) {
   training.querySelector('#army-name')!.textContent = 'Playing as ' + races[race].name
   tree.replaceChildren(seal(race, starter))
+  for (const { key, at } of wizardSkills) {
+    const { name, effect, icon } = recallSkills[key]
+    const { button, handbook } = tile(tree, at, 'spell', 'learned', name, 'Learned', effect)
+    button.dataset.node = key
+    button.insertAdjacentHTML('afterbegin', icon + checkmark)
+    handbook(() => openRecall(key))
+  }
   const other = race === 'demons' ? 'humans' : 'demons'
   const maps = { demons: upgradeMap('demons'), humans: upgradeMap('humans') }
   const sectors = { demons: document.createElement('div'), humans: document.createElement('div') }
@@ -162,7 +178,7 @@ export function showTree(
       : locked ? 'Requires ' + parents.map(parent => describe(faction, parent).name).join(' or ')
       : owned === limit ? 'Learned' : available ? cost : 'Needs ' + cost
     const state = !playing ? 'foreign' : selected ? 'selected' : available ? 'available' : owned ? 'learned' : 'locked'
-    const { button, group, inspect } = tile(sector, at, reward.kind, state, name, playing ? status : races[faction].name + ' · ' + status, effect)
+    const { button, group, inspect, handbook } = tile(sector, at, reward.kind, state, name, playing ? status : races[faction].name + ' · ' + status, effect)
     button.dataset.node = key
     if (!parents.length) {
       group.classList.add('starter')
@@ -179,14 +195,9 @@ export function showTree(
       button.insertAdjacentHTML('beforeend', `<div class="ranks">${'<b></b>'.repeat(owned)}${selected ? '<i class="pending"></i>' : ''}${'<i></i>'.repeat(limit - rank)}</div>`)
     }
     if (selected || (playing && owned && limit === 1)) {
-      button.insertAdjacentHTML('beforeend', '<i>' + emblem('owned') + '</i>')
+      button.insertAdjacentHTML('beforeend', checkmark)
     }
-    const open = () => openUpgrade(faction, playing ? purchased : [], current, status)
-    group.append(infoButton(name, open))
-    button.oncontextmenu = event => {
-      event.preventDefault()
-      open()
-    }
+    handbook(() => openUpgrade(faction, playing ? purchased : [], current, status))
     button.onclick = () => {
       if (selected) deselect(key)
       else if (available) choices.push(reward)

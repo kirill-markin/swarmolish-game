@@ -35,6 +35,11 @@ export const sectorAngle = 360 / sectors.length
 export const wheelRadius = 2320
 export const width = 2 * (wheelRadius + 64)
 export const height = width
+const center: Point = [width / 2, height / 2]
+export const wizardSkills = [
+  { key: 'eraser', at: offset(center, 108, 404), radius: 68 },
+  { key: 'recallAll', at: offset(center, 72, 404), radius: 68 },
+] as const
 
 export function upgradeMap(race: Race) {
   const { sites, previews } = trees[race]

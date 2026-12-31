@@ -713,6 +713,10 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return vanishAll(nearby)
   }
 
+  function recallAll() {
+    while (count) vanish((count - 1) * stride)
+  }
+
   function dismissDistant() {
     const wizard = summons?.wizard
     if (!wizard || !count) return false
@@ -1950,7 +1954,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   }
 
   return { military, advanceMilitary, deploy, advanceCivilians, connectNeighbors, get barriers() { return barriers },
-    spawn, erase, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap, dismissDistant,
+    spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, zoomOut, arrive, regroup, targetGap, dismissDistant,
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },
     get warChangedAt() { return alarm?.changedAt },

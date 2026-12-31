@@ -12,6 +12,7 @@ import { buildingEffectivenessRow, garrisonDamageRows, type Row } from './handbo
 import type { FieldSubject } from './input/inspect-field.ts'
 import { blockPercent, cooldown, duration, trainUnit, type Ability, type Spell, type armyFor } from './progression.ts'
 import { abilityLabels, spells } from './progression-labels.ts'
+import { recallSkills } from './recall.ts'
 import { secondsLeft } from './roster.ts'
 import { figureColumn } from './rendering/portrait-size.ts'
 import humans from './generated/humans-figures.webp.ts'
@@ -22,7 +23,7 @@ import './handbook.css'
 
 export { contextualDamageRows } from './handbook-damage.ts'
 
-export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitSlot | 'eraser' } | { kind: 'spell', spell: Spell }
+export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitSlot | keyof typeof recallSkills } | { kind: 'spell', spell: Spell }
 type HandbookContext = Readonly<{
   level: Level
   army: ReturnType<typeof armyFor>
@@ -299,11 +300,15 @@ function cardFor(subject: HandbookSubject, context: HandbookContext, extraDamage
       description: 'This troop left the battlefield before it paused.', rows: [],
     }
   }
-  if (subject.tool !== 'eraser') return troopCard(subject.tool, context, extraDamage)
+  return typeof subject.tool === 'number' ? troopCard(subject.tool, context, extraDamage) : recallCard(subject.tool)
+}
+
+export function recallCard(tool: keyof typeof recallSkills): Card {
+  const { name, effect, icon } = recallSkills[tool]
   return {
-    name: 'Eraser', category: 'Brush tool',
-    description: 'Sweep over your troops to free space for reinforcements.',
-    rows: [['Casualties', 'Erased troops do not count as losses.']],
+    name, icon, category: 'Active skill · Learned', description: effect,
+    rows: [['Cooldown', 'None'], ['Casualties', 'Recalled troops do not count as losses.'],
+      ['Summons', 'Recalling a deployed troop keeps its summon cooldown.']],
   }
 }
 

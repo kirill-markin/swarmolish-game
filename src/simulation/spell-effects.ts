@@ -2,6 +2,7 @@ import { isLegendary, spellCatalog, spellStats, spellStatus, type Spell } from '
 import type { UnitSlot } from '../content/units.ts'
 import type { SettlementUnit } from '../content/creatures.ts'
 import { faction } from '../content/battle-rules.ts'
+import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballSplitTicks } from '../fireball.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { stepMs } from '../world-core.ts'
 import type { GuardSnapshot, MagicEffect, Point, Site } from '../world.ts'
@@ -25,6 +26,7 @@ type SpellBattle = {
   clock: Partial<Record<Spell, number>>
   stun: (index: number, ticks: number) => void
   knockBack: (target: number, from: Point, distance: number) => void
+  fireball: (center: Point, radius: number, damage: number, knockback: number, silent?: boolean) => void
   hit: (target: number, damage: number, kind: 'fire' | 'blast' | 'arrow', point: Point, from: Point) => void
   ignite: (target: number, sourceX: number, sourceY: number) => void
   heal: (center: Point, radius: number, amount: number) => void
@@ -92,14 +94,9 @@ export function createMagic(battle: SpellBattle) {
         const dx = g.x - field.x, dy = g.y - field.y
         battle.knockBack(k, { x: g.x + dx + dy, y: g.y + dy - dx }, 14)
         battle.hit(k, 8, 'blast', g, field)
-      } else if (!g.airborne) {
-        if (field.kind === 'shockWave') {
-          battle.knockBack(k, field, field.stats.knockback * field.power)
-          battle.stun(index, ticks(field.stats.duration * field.power))
-        } else {
-          const damage = battle.tick === field.tick ? field.stats.damage : 8
-          battle.hit(k, Math.ceil(damage * field.power), 'fire', g, field)
-        }
+      } else if (field.kind === 'shockWave' && !g.airborne) {
+        battle.knockBack(k, field, field.stats.knockback * field.power)
+        battle.stun(index, ticks(field.stats.duration * field.power))
       }
     }
   }
@@ -161,7 +158,10 @@ export function createMagic(battle: SpellBattle) {
     const age = battle.tick - field.tick
     switch (field.kind) {
       case 'fireball':
-        if (!age || field.burning && age % 15 === 0) soldiers(field)
+        if (!age || field.burning && age % fireballBurnTicks === 0) {
+          const damage = Math.ceil((age ? 8 : field.stats.damage) * field.power)
+          battle.fireball(field, field.radius, damage, age ? 0 : fireballKnockback * field.power, field.silent)
+        }
         if (!age) structures(field)
         break
       case 'healing':
@@ -218,7 +218,7 @@ export function createMagic(battle: SpellBattle) {
       end = { x: target.x + (distance ? dx / distance : 1) * length, y: target.y + (distance ? dy / distance : 0) * length }
     }
     if (kind === 'resurrection') resurrect(target, stats, pool)
-    function add(p: Point, at: number, power: number, radius: number) {
+    function add(p: Point, at: number, power: number, radius: number, end?: Point) {
       const burning = stats.burning && power >= .5 ? true : undefined
       const duration = kind === 'resurrection' ? 1 : burning ? 4 : stats.duration || .6
       const field: Field = { x: p.x, y: p.y, origin: p, end, kind, stats, power, tick: at, until: at + ticks(duration),
@@ -227,18 +227,21 @@ export function createMagic(battle: SpellBattle) {
       if (at === tick) pulse(field)
     }
     function release(at: number, power: number) {
-      add(target, at, power, stats.radius)
+      add(target, at, power, stats.radius, kind === 'fireball' ? undefined : end)
       if (!stats.split) return
       for (let j = 0; j < 3; j++) {
         const a = j * Math.PI * 2 / 3
-        add({ x: target.x + Math.cos(a) * stats.radius, y: target.y + Math.sin(a) * stats.radius }, at + 6, power * .4, stats.radius * .6)
+        add({ x: target.x + Math.cos(a) * stats.radius, y: target.y + Math.sin(a) * stats.radius },
+          at + fireballSplitTicks, power * .4, stats.radius * .6, target)
       }
     }
     // Finish lethal impacts during the military tick so the world observes
     // transitions to victory and awards each newly cleared district once.
     revision++
-    release(kind === 'portal' || kind === 'iceWall' || kind === 'protectiveDome' || kind === 'resurrection' ? tick : tick + 1, 1)
-    if (level.abilities?.has('spellEcho') && spellCatalog[kind].tier === 'common') release(tick + 12, .5)
+    const instant = kind === 'portal' || kind === 'iceWall' || kind === 'protectiveDome' || kind === 'resurrection'
+    const flight = kind === 'fireball' ? fireballFlightTicks : 0
+    release(tick + (instant ? 0 : flight || 1), 1)
+    if (level.abilities?.has('spellEcho') && spellCatalog[kind].tier === 'common') release(tick + 12 + flight, .5)
     return true
   }
 
@@ -316,7 +319,8 @@ export function createMagic(battle: SpellBattle) {
   function snapshot() {
     const result: MagicEffect[] = []
     for (const field of fields) {
-      if (!field.strength || field.tick > battle.tick) continue
+      const flight = field.kind === 'fireball' ? field.end ? fireballSplitTicks : fireballFlightTicks : 0
+      if (!field.strength || field.tick - flight > battle.tick) continue
       const { kind, x, y, radius, tick, until, end, burning, silent } = field
       result.push({ kind, x, y, radius, tick, until, end, burning, silent })
     }

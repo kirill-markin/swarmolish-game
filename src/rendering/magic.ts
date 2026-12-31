@@ -1,4 +1,5 @@
-import { effectTicks, projection, stride, type GameSnapshot, type View } from '../world.ts'
+import { fireballFlightTicks, fireballSplitTicks } from '../fireball.ts'
+import { effectTicks, projection, stride, type GameSnapshot, type Point, type View } from '../world.ts'
 import { sigilSize, sigilX, type Sigil } from './magic-tiles.ts'
 import { abilityY } from './sheet.ts'
 import type { Site } from './site-art.ts'
@@ -10,7 +11,7 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x))
 // The simulation sends one record per field, independent of how many troops it hits.
 export function drawMagic(
   view: View, now: GameSnapshot, sites: readonly Site[], tick: number, reduced: boolean,
-  effects: boolean, labels: number[],
+  effects: boolean, labels: number[], upperRight: Point,
 ) {
   const phase = reduced ? 0 : tick / 7
   const ornaments = effects && !reduced
@@ -38,15 +39,32 @@ export function drawMagic(
     const wave = 1 - (1 - progress) ** 3
     switch (kind) {
       case 'fireball': {
-        const impact = reduced ? .43 : clamp(age / 17)
-        if (age < 17) {
-          const h = Math.max(0, 1 - impact * 5) ** 2 * r * 2
-          if (h > 0) stamp('meteor', x, y - h - r / 2, r, r * 1.8)
-          else {
-            const size = r * 1.6 * Math.sin(impact * Math.PI)
-            stamp('cloud', x, y - size * .42, size, size)
-            mark('fire', x, y, r * Math.min(1, impact * 2))
+        // Interpolation may reach the ground before the simulation confirms the hit.
+        if (now.tick < field.tick) {
+          const travel = end ? fireballSplitTicks : fireballFlightTicks
+          if (age < -travel) break
+          mark('warn', x, y, r)
+          if (reduced) break
+          // Split shots arc out from the first blast. The primary enters from the screen corner.
+          const dx = end ? end.x - field.x : Math.max(r, upperRight.x - x + r / 2)
+          const dy = end ? (end.y - field.y) * projection : Math.min(-r, upperRight.y - y - r / 2)
+          const arc = end ? 3 * r : -dy * .3
+          const back = clamp(-age / travel)
+          const spacing = Math.min(.05, .24 * r / Math.hypot(dx, dy))
+          for (let i = ornaments && !end ? 6 : 0; i >= 0; i--) {
+            const t = back + i * spacing
+            if (t > 1) continue
+            const size = r * (1 - i * .13)
+            stamp('spark', x + dx * t, y + dy * t - arc * t * (1 - t), size, size)
           }
+          break
+        }
+        if (age < 17) {
+          const impact = reduced ? .43 : clamp(age / 17)
+          const size = r * 1.6 * Math.sin((.12 + impact * .88) * Math.PI)
+          mark('fire', x, y, r)
+          stamp('cloud', x, y - size * .42, size, size)
+          if (ornaments && impact < .25) stamp('star', x, y, r, r)
         }
         if (field.burning) {
           mark('magma', x, y, r)

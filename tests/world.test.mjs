@@ -53,6 +53,8 @@ import { createHorde } from '../src/simulation/horde.ts'
 import { navigation } from '../src/simulation/navigation.ts'
 import { defeatScene } from '../src/rendering/defeat.ts'
 import { createStrays } from '../src/rendering/strays.ts'
+import { fireballKnockback } from '../src/fireball.ts'
+import { idleRadius } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { cellAt, center, distanceToSegmentSquared, obstruction, tile, trailDistances, trailWidth } from '../src/terrain.ts'
 import { isVictory, levelViewport, producerDoor, projection, recruitDoor, siteFootprint, siteMaterial, siteSpec, stride } from '../src/world.ts'
@@ -499,6 +501,42 @@ test('open-country troops survive zoom while pending summons, recalls and battle
   strays.move(true)
   assert.equal(released, reserved)
   assert.deepEqual(army(), [[300, peasant]])
+})
+
+test('open-country Fireball releases casualties once and keeps survivors wounded through reload and regroup', () => {
+  const commands = []
+  function load(data) {
+    const strays = createStrays(assert.fail, () => false, cmd => commands.push(cmd), assert.fail, world.relief.grid)
+    strays.equip('humans', undefined, { 'humans.infantry.health': 3 })
+    strays.restore(data)
+    return strays
+  }
+  const center = { x: 0, y: 0 }
+  const strays = load(new Float64Array([
+    -20, 0, unit.archer, -20, 0, 1,
+    20, 0, unit.archer, 20, 0, 1,
+    0, 20, unit.infantry, 0, 20, 1,
+    0, -20, unit.infantry, 0, -20, 0,
+    100, 0, unit.worker, 100, 0, 1,
+  ]))
+  const [west, east, mobile, shore, safe] = strays.troops
+  const losses = strays.fireball(center, 36, 100, fireballKnockback)
+  assert.deepEqual([...losses], [['fallen:Archer', 2]])
+  assert.deepEqual([west.blastAngle, east.blastAngle], [Math.PI, 0])
+  assert.ok(mobile.y > 20 && mobile.y <= 20 + idleRadius)
+  assert.equal(shore.y, -20)
+  assert.equal(safe.damage, 0)
+  assert.equal(strays.fireball(center, 36, 8, 0).size, 0)
+  assert.deepEqual(commands.filter(cmd => cmd.type === 'leave-country').map(cmd => cmd.id).sort(), [west.id, east.id])
+  const restored = load(strays.save())
+  assert.equal(restored.troops.length, 3)
+  assert.deepEqual([...restored.fireball(shore, 1, 40, 0)], [['fallen:Shieldbearer', 1]])
+  restored.regroup(() => true)
+  const join = commands.at(-1)
+  assert.equal(join.type, 'join')
+  assert.deepEqual(join.troops.map(t => [t.slot, t.damage]), [[unit.infantry, 108], [unit.worker, undefined]])
+  restored.joined(join.troops.map(t => t.id))
+  assert.equal(restored.fireball(center, 200, 200, fireballKnockback).size, 0)
 })
 
 test('long approaches respect body width and cannot cut a corner between a tree and high ground', () => {

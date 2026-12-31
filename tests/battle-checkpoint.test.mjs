@@ -271,7 +271,7 @@ test('Free Play opens peacefully with unrestricted controls and keeps its mode o
   const lessons = restoreOnboardings(progress)
   assert.deepEqual(lessons, skippedOnboardings)
   assert.deepEqual(onboardingControls(lessons, progress.owned.length, progress.points, progress.rewards, false), {
-    step: undefined, moveWizard: true, confined: false, zoomLimited: false, zoom: true, pan: true, upgrade: true, switch: true, attack: true,
+    step: undefined, moveWizard: true, confined: false, zoomLimited: false, zoom: true, pan: true, upgrade: true, attack: true,
   })
   await assert.rejects(campaign.save({ ...progress, mode: 'campaign' }), InvalidCampaignSave)
   await campaign.save({ ...progress, wizard: { x: 60, y: 30 } })

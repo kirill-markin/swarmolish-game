@@ -3,6 +3,7 @@ import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
 import { unit } from '../src/content/units.ts'
 import { materialId } from '../src/content/materials.ts'
+import { fireballFlightTicks } from '../src/fireball.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 
 const town = { seed: 54, width: 1200, height: 800, race: 'humans', playerRace: 'humans',
@@ -25,7 +26,7 @@ test('fire crosses neighboring wooden roofs in steps, stops at stone and does no
   const level = { ...town, buildings }
   const battle = createHorde(level, 1)
   assert.ok(battle.cast('fireball', { x: -20, y: 0 }))
-  assert.deepEqual(advance(battle, 1).burning.map(Boolean), [true, false, false, false, false])
+  assert.deepEqual(advance(battle, fireballFlightTicks).burning.map(Boolean), [true, false, false, false, false])
   assert.deepEqual(advance(battle, 12).burning.map(Boolean), [true, true, false, false, false])
   const restored = resume(level, battle)
   assert.deepEqual(advance(restored, 12).burning.map(Boolean), [true, true, true, false, false])

@@ -9,6 +9,8 @@ import icon from '../generated/wizard.webp.ts'
 import { wizardStride, strideTips } from '../rendering/wizard-stride.ts'
 import { wizardFrame } from '../rendering/wizard-frame.ts'
 
+const walkingSpeed = 90
+
 export type WizardControls = {
   start: Point
   pose: WizardPose
@@ -164,7 +166,7 @@ export function bindWizard(surface: HTMLElement, { pose, route, moved, notice }:
     last = time
     if (dt && trip.walking) {
       walking += dt
-      let budget = dt * Math.min(.8, Math.max(.09, .08 / view.zoom))
+      let budget = walkingSpeed * dt / 1000
       let arrived = false
       while (budget > 0 && !arrived) {
         const next = trip.path.at(-1)!

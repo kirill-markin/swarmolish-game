@@ -164,6 +164,9 @@
     <section id="campaign" aria-label="{{map}}" hidden></section>
     <script>
       document.addEventListener('contextmenu', event => event.preventDefault(), true)
+      document.addEventListener('wheel', event => {
+        if (event.ctrlKey) event.preventDefault()
+      }, { capture: true, passive: false })
       document.addEventListener('keydown', event => {
         if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('.notice, #error, #save-status, #journal')) return
         if (event.key === 'Tab' && !document.querySelector('#error:not([hidden]), #reload-campaign:not([hidden])')) event.preventDefault()

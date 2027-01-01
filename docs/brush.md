@@ -20,6 +20,7 @@ If an older checkpoint has no wizard position and movement is still locked, plac
 
 ## Controls
 
+- Pinching zooms the map or upgrade tree under the pointer. Over other controls it does nothing. Keep panel scrolling and browser keyboard zoom available.
 - Translate device input into [control commands](../src/input/commands.ts) and [brush commands](../src/input/brush.ts). Send the zero-based hotbar slot so the current assignment, readiness and overview rules apply to every device. Keep input events and translated labels out of the simulation.
 - Press `Space` or tap [Pause or Play](../src/input/pause.ts) to stop or resume play. Keep the camera available. Play from the overview keeps the current center and stops at the widest [drawing scale](../src/input/atlas.ts). Zooming in by hand resumes only a pause caused by zooming out.
 - After a manual pause or loss of focus, returning, moving the camera, browsing menus, selecting a tool and aiming leave the game paused. A summon or Recall stroke, Recall All, a spell cast or a wizard move order clears that pause and executes on the same input. Overview commands leave the camera in place and the simulation paused until drawing scale.

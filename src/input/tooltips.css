@@ -17,6 +17,7 @@
 #tooltip > :first-child { display: flex; align-items: center; gap: 12px; font-size: 1.15em; }
 #tooltip kbd {
   margin-left: auto;
+  white-space: nowrap;
   padding: 0 6px 2px;
   font: inherit;
   font-size: .86em;

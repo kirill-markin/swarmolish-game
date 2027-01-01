@@ -11,6 +11,8 @@ import type { Race } from './content/races.ts'
 import { armyUnit, unitFor, wallAttack, type UnitSlot } from './content/units.ts'
 import { emblem } from './emblems.ts'
 import { buildingEffectivenessRow, garrisonDamageRows, type Row } from './handbook-damage.ts'
+import type { KingdomCast } from './input/hotbar-layout.ts'
+import { activation, kingdomActivation, sectorNames } from './locale/en/upgrades.ts'
 import type { FieldSubject } from './input/inspect-field.ts'
 import { summonLimit, trainUnit, type Spell, type armyFor } from './progression.ts'
 import { abilityLabels, learnedTraining, trainingLabel } from './progression-labels.ts'
@@ -28,6 +30,7 @@ import './handbook.css'
 export { contextualDamageRows } from './handbook-damage.ts'
 
 export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitSlot | keyof typeof recallSkills } | { kind: 'spell', spell: Spell }
+  | { kind: 'kingdom', ability: KingdomCast }
 type HandbookContext = Readonly<{
   level: Level
   army: ReturnType<typeof armyFor>
@@ -269,6 +272,10 @@ function defenseCard(index: number, context: HandbookContext): Card {
 }
 
 function cardFor(subject: HandbookSubject, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
+  if (subject.kind === 'kingdom') {
+    const { name, effect } = abilityLabels[subject.ability]
+    return { name, icon: emblem(subject.ability), category: sectorNames.kingdom, description: effect, rows: [[activation, kingdomActivation]] }
+  }
   if (subject.kind === 'spell') return spellCard(subject.spell, context)
   if (subject.kind === 'defense') return defenseCard(subject.index, context)
   if (subject.kind === 'site') return siteCard(subject.index, context)

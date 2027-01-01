@@ -1716,7 +1716,7 @@ async function handoffWorker(t, health, spells) {
     const level = resolveBattleInput({ ...arena, buildings, terrain: undefined, roster, spells }, roster)
     return { id, level: { ...level, roaming: true }, captured: false }
   })
-  const visit = ids => send({ type: 'region', sites: ids.map(id => sites[id - 1]),
+  const visit = (ids, visible) => send({ type: 'region', visible, sites: ids.map(id => sites[id - 1]),
     add: ids.map(id => entries[id - 1]), sessionId: 7 })
   function attack(id) {
     send({ type: 'down', x: sites[id - 1].x + 55, y: 0 })
@@ -1845,6 +1845,8 @@ test('a fresh worker restores active and sleeping armies and exports only change
   second.send({ type: 'load', site: 1, sessionId: 7, level: second.level, paused: true })
   const restored = await second.next()
   assert.equal(restored.attempts, undefined)
+  assert.deepEqual(new Set(restored.fighting), new Set([1, 2]))
+  assert.deepEqual(new Set(restored.wars), new Set([1, 2]))
   assert.equal(restored.deployed[second.level.starter], 2)
   assert.deepEqual(restored.changes, new Map([['army', 2]]))
   assert.equal(restored.summonTick, damaged.summonTick)
@@ -2815,8 +2817,9 @@ test('spells use world coordinates and one clock across empty land, captured dis
   }
   first.send(load)
   await frame(first)
-  first.visit([])
+  first.visit([], 0)
   const empty = await frame(first)
+  assert.equal(empty.background, true)
   assert.equal(empty.district, undefined)
   const target = { x: origin.x + 2 * wizardRadius, y: 45 }
   const storm = { type: 'cast', spell: 'arrowStorm', target }
@@ -2831,7 +2834,7 @@ test('spells use world coordinates and one clock across empty land, captured dis
   first.send(storm)
   first.send({ type: 'tick' })
   const rain = await frame(first)
-  assert.equal(rain.tick, empty.tick)
+  assert.equal(rain.tick, empty.tick + 2)
   assert.equal(rain.summonTick, ready.summonTick + 1)
   assert.equal(rain.castAt.arrowStorm, ready.summonTick)
   assert.deepEqual(rain.worldMagic.map(({ kind, x, y }) => ({ kind, x, y })), [{ kind: 'arrowStorm', ...target }])
@@ -2868,7 +2871,7 @@ test('spells use world coordinates and one clock across empty land, captured dis
   const restored = await frame(second)
   assert.deepEqual(restored.worldMagic, wall.worldMagic)
   assert.deepEqual(restored.castAt, wall.castAt)
-  second.visit([])
+  second.visit([], 0)
   let away = await frame(second)
   for (let i = away.summonTick; i < rain.worldMagic[0].until; i++) {
     second.send({ type: 'tick' })
@@ -3032,7 +3035,7 @@ test('the clearing stays live through drawing and erasing, then the raid needs r
   assert.deepEqual(openingAssets(arena, captured), { starter: true, battleUi: true })
 })
 
-test('one world stroke fights in both towns, follows survivors, and pauses distant battles', { timeout: 5000 }, async t => {
+test('one world stroke fights through camera changes and pauses both battles on command', { timeout: 5000 }, async t => {
   const { worker, next } = simulationWorker(t)
   const send = command => worker.postMessage(command)
   const catalog = unitCatalogs.humans
@@ -3077,13 +3080,13 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   const other = line.neighbors[0].frame
   assert.ok(line.count > 30 && other.count > 30)
   assert.equal(other.tick, line.tick)
-  const alone = await frame({ ...region, sites: [west], add: [] })
+  const alone = await frame({ ...region, visible: 1, add: [] })
   assert.deepEqual(alone.neighbors, [])
   assert.equal(stats.alive, line.count + other.count)
   await tick()
-  const back = await frame({ ...region, sites: [east, west], add: [entry(east, 5000)] })
-  assert.equal(back.tick, other.tick)
-  assert.deepEqual(back.data, other.data)
+  const back = await frame({ ...region, sites: [east, west], add: [] })
+  assert.equal(back.tick, other.tick + 1)
+  assert.equal(back.count, other.count)
   assert.equal(back.neighbors[0].frame.tick, line.tick + 1)
   send({ type: 'pause' })
   send({ type: 'tick' })
@@ -3104,8 +3107,18 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(fight.summonTick, paused.summonTick + 1)
   assert.equal(fight.tick, paused.tick + 1)
   assert.equal(fight.neighbors[0].frame.tick, paused.neighbors[0].frame.tick + 1)
+  const overview = await frame({ ...region, sites: [east, west], visible: 0, add: [], revision: 1 })
+  assert.equal(overview.background, true)
+  assert.deepEqual(new Set(overview.wars), new Set([east.id, west.id]))
+  assert.equal(overview.data.byteLength, 0)
+  assert.equal(overview.district, undefined)
+  assert.deepEqual(overview.neighbors, [])
   while (!fight.captures && fight.tick < 150) fight = await tick()
   assert.deepEqual(fight.captures, [west.id])
+  assert.deepEqual(fight.wars, [east.id])
+  assert.equal(fight.checkpoint, east.id)
+  fight = await frame({ ...region, sites: [east, west], visible: 2, add: [], revision: 2 })
+  assert.equal(fight.captures, undefined)
   assert.equal(fight.impacts, undefined)
   assert.equal(fight.neighbors[0].frame.impacts, undefined)
   assert.ok(fight.hp[0] < 5000)
@@ -3113,7 +3126,6 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   assert.equal(fight.neighbors[0].frame.wartime, false)
   assert.equal(fight.neighbors[0].frame.count, 0)
   assert.equal(fight.count, line.count + other.count)
-  assert.equal(fight.checkpoint, east.id)
   assert.equal(stats.alive, fight.count)
   assert.equal(stats.totals().get('summoned:44593'), fight.count - 1)
   assert.equal(stats.totals().get('destroyed:' + region.add[0].level.sites[0].contentId), 1)
@@ -3132,6 +3144,7 @@ test('one world stroke fights in both towns, follows survivors, and pauses dista
   let both = await tick()
   while (!both.captures && both.tick < 80) both = await tick()
   assert.deepEqual(both.captures, [a.id, b.id])
+  assert.deepEqual(new Set(both.reserves), new Set([a.id, b.id]))
   assert.deepEqual(both.impacts.collapse, [0, 0])
   assert.deepEqual(both.neighbors[0].frame.impacts.collapse, [0, 0])
   assert.equal((await tick()).captures, undefined)

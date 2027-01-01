@@ -55,13 +55,13 @@
 
 [Wheel and pinch gestures](brush.md) move the camera continuously. Rendering switches between [discrete detail levels](../src/rendering/atlas-tiles.ts) to keep [pixels crisp and consistent](visual-style.md#one-camera-and-one-pixel-grid) without repainting the world on every scroll event.
 
-- **Distant map.** Keep tile resolution fixed and vary how much ground each pixel covers. Use base levels [while zooming](../src/campaign.ts). Once the camera settles, use intermediate steps to limit blur. Keep the sharper layer within its zoom range.
-- **Close view.** At the [drawing threshold](procedural-generation.md#zoom-across-scales), buildings replace icons, battles resume and the brushes become available. As the camera moves closer, [terrain and sprites](#close-zoom) gain detail on a shared grid.
+- **Distant map.** Keep tile resolution fixed and vary how much ground each pixel covers. Use base levels [while zooming](../src/campaign.ts). Once the camera settles, use intermediate steps to limit blur. Keep the sharper layer within its zoom range. Mark ongoing fights and threats to the wizard. Show spell feedback at the target, even when individual soldiers are hidden.
+- **Close view.** At the [drawing threshold](procedural-generation.md#zoom-across-scales), buildings replace icons, troops become visible and the brushes become available. As the camera moves closer, [terrain and sprites](#close-zoom) gain detail on a shared grid.
 - **At every threshold**, keep enough terrain ahead of an expanding inspection view to maintain full coverage. [Check both directions](performance.md#world-map-zoom) for jumps in pixel size, gaps and misaligned layers.
 
 ## Large units and effects
 
-For [colossi](game-design.md#colossi), bake the poses and shadows at both detail levels and load their pages on demand. Draw and pick at native field size. Stream close poses by facing direction so walking, striking and recovering share a texture with their shadows. Use normal ground depth so nearer walls and buildings cover the overlapping parts even as colossi cross them. Keep light beneath the Judge and dust at the Lord’s footfalls. Cull by the full visible extent, including wings and attached effects. At icon scale use only a map marker and keep battles paused.
+For [colossi](game-design.md#colossi), bake the poses and shadows at both detail levels and load their pages on demand. Draw and pick at native field size. Stream close poses by facing direction so walking, striking and recovering share a texture with their shadows. Use normal ground depth so nearer walls and buildings cover the overlapping parts even as colossi cross them. Keep light beneath the Judge and dust at the Lord’s footfalls. Cull by the full visible extent, including wings and attached effects. At icon scale use only a map marker.
 
 Keep the strike line, folded wings, breath direction and recovery readable with decorative effects off. Use small, local effects for shafts of light, ash and glowing footprints. Bound their count and lifetime independently of the number of troops hit. Drop decoration first on slower devices. Avoid full-screen lighting passes and per-victim particles.
 

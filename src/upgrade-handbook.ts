@@ -1,3 +1,4 @@
+import { isKingdomCast } from './input/hotbar-layout.ts'
 import { track } from './analytics.ts'
 import * as text from './locale/en/upgrades.ts'
 import { raceName, unitName, spellText } from './locale/en/content.ts'
@@ -65,8 +66,7 @@ export function openUpgrade(purchased: Rewards, { reward, cost }: TreeNode, stat
       rows.push(...spellRows(reward.id, army))
     } else if (reward.kind === 'ability' && isKingdomMagic(reward.id)) {
       category = text.sectorNames.kingdom
-      const manual = ['raiseSettlement', 'transfiguration', 'teleport', 'returnHome', 'capital', 'alliance', 'divineConquest']
-      rows.push([text.activation, manual.includes(reward.id) ? text.kingdomActivation : text.automatic])
+      rows.push([text.activation, isKingdomCast(reward.id) ? text.kingdomActivation : text.automatic])
     } else {
       category = text.passive
       rows.push([text.activation, text.automatic])

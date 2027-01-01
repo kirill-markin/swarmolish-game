@@ -1,7 +1,7 @@
 import { zoomOut } from './locale/en/map-lessons.ts'
 import { mapHint } from './map-objectives.ts'
 import {
-  atlasControls, homeLabel, mapLevel, needFireball, settlementLabel, showWizard, zoomInLabel, zoomOutLabel,
+  atlasControls, battleInProgress, homeLabel, mapLevel, needFireball, settlementLabel, showWizard, wizardUnderAttack, zoomInLabel, zoomOutLabel,
 } from './locale/en/map.ts'
 import type { Scar } from './generation/scars.ts'
 import type { Town } from './kingdom.ts'
@@ -19,15 +19,16 @@ import type { SettlementFootprint } from './generation/settlement-rank.ts'
 import { settlement } from './generation/settlement-size.ts'
 import { townCapacity } from './generation/town.ts'
 import { worldGrid } from './generation/world-grid.ts'
-import { atDrawingScale, atlasWindow, battleResumeView, battleView, battleWindow, districtView, bindAtlas, constrainView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, wizardLessonView, zoomOutProgress, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, constrainView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, wizardLessonView, zoomOutProgress, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
+import { battleBadge, overviewMagic } from './rendering/map-activity.ts'
 import { labelZoom, markerLayout, ownedMarker } from './rendering/atlas-markers.ts'
 import { marker, settlementSheet, warmMarkers } from './rendering/atlas-settlements.ts'
 import { settlementArt, settlementPreviews } from './rendering/settlement-art.ts'
 import { grassColor } from './rendering/sketch.ts'
-import { projection, type Level, type Point, type View } from './world.ts'
+import { projection, type GameSnapshot, type Level, type Point, type View } from './world.ts'
 import { wizardTargetRadius } from './wizard.ts'
 import { nearEnemy, westernVillageId, type Lesson } from './onboarding.ts'
 import { createStrays } from './rendering/strays.ts'
@@ -38,6 +39,7 @@ import { bindDebug, type DebugActions } from './debug.ts'
 import { createDebugRanges } from './debug-ranges.ts'
 import './campaign.css'
 import './input/spell-aim.css'
+import './input/kingdom-aim.css'
 
 const campaign = document.querySelector<HTMLElement>('#campaign')!
 campaign.innerHTML = `
@@ -146,6 +148,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
   const overview = () => fitAtlas(bounds, frame(), .03)
   const buttons = new Map<number, ReturnType<typeof spot>>()
+  const showMagic = overviewMagic(plane)
+  const wizardPin = surface.querySelector<HTMLButtonElement>('#wizard')!
+  let effects: GameSnapshot['worldMagic']
+  let wars = new Set<number>()
+  let warnAfter = 0
   const struck = new Set<number>()
   let markers = markerLayout([])
   let markerRatingsStarted = false
@@ -216,6 +223,11 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     const label = document.createElement('span')
     label.innerHTML = `<strong>…</strong><span>${site.name}</span>`
     button.append(marker({ kind, race: pin.race }), label)
+    if (wars.has(site.id)) {
+      button.classList.add('fighting')
+      button.ariaDescription = battleInProgress
+      button.insertAdjacentHTML('beforeend', battleBadge)
+    }
     button.ariaLabel = settlementLabel(site, kind, taken, capacity)
     function showRating(value: number) {
       button.dataset.difficulty = String(value)
@@ -367,6 +379,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     if (zoom < labelZoom && !markerRatingsStarted) void rateMarkers().catch(report)
     const previous = detailed
     detailed = atDrawingScale(zoom)
+    strays.setDetailed(detailed)
+    if (previous !== detailed) showMagic(detailed ? undefined : effects)
     campaign.classList.toggle('drawing', detailed)
     wizard.position(view, detailed)
     field.hidden = !detailed
@@ -397,7 +411,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
         if (struck.has(site.id)) continue
         if (zoom < (markers.thresholds.get(site.id) ?? 0) && !owned.has(site.id) && !targets.has(site.id)
-          && site.id !== last.id && site.id !== questTarget) continue
+          && !wars.has(site.id) && site.id !== last.id && site.id !== questTarget) continue
         let pin = buttons.get(site.id)
         if (!pin) {
           pin = spot(site)
@@ -516,11 +530,31 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       if (siteId !== undefined) buttons.get(siteId)?.button.setAttribute('aria-describedby', 'tracked-quest')
       draw(view)
     },
+    activity(data: GameSnapshot, previousHp: number) {
+      if (data.wizardHp && data.wizardHp < previousHp && (!detailed || wizardPin.hidden) && performance.now() >= warnAfter) {
+        wizardOptions.notice(wizardUnderAttack)
+        warnAfter = performance.now() + 6000
+      }
+      if (effects || data.worldMagic) {
+        effects = data.worldMagic
+        if (!detailed) showMagic(effects)
+      }
+      if (!data.wars) return
+      const next = new Set(data.wars)
+      const changed = [...wars].filter(id => !next.has(id)).concat(data.wars.filter(id => !wars.has(id)))
+      wars = next
+      if (detailed || !changed.length) return
+      for (const id of changed) {
+        buttons.get(id)?.button.remove()
+        buttons.delete(id)
+      }
+      draw(view)
+    },
     setPaused(paused: boolean) {
+      plane.classList.toggle('map-paused', paused)
       strays.move(!paused)
       showPause(paused)
     },
-    zoomToBattle: () => camera.fly(battleResumeView(view)),
     get spellView() { return view },
     impactTerrain: () => world,
     focusSpell(reach: number) {

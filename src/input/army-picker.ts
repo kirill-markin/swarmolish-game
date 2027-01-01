@@ -1,11 +1,10 @@
 import { raceName } from '../locale/en/content.ts'
 import { activeSkillsTitle, assignShortcut, passiveDescription, passiveSkillsTitle } from '../locale/en/skills.ts'
-import { kingdomActivation, sectorNames } from '../locale/en/upgrades.ts'
 import { armyRaces, armyUnit } from '../content/units.ts'
 import { emblem } from '../emblems.ts'
-import { isKingdomMagic, type Ability, type Upgrade } from '../progression.ts'
+import type { Ability, Upgrade } from '../progression.ts'
 import { abilityLabels, learnedTraining, trainingLabel } from '../progression-labels.ts'
-import { activeSkills, type Action, type Army } from './hotbar-layout.ts'
+import { activeSkills, isKingdomCast, type Action, type Army } from './hotbar-layout.ts'
 import { infoButton } from './info-button.ts'
 import './army-picker.css'
 
@@ -36,7 +35,7 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
     const grid = section(title)
     for (const action of actions) {
       const button = document.createElement('button')
-      button.className = 'panel'
+      button.className = isKingdomCast(action) ? 'panel kingdom' : 'panel'
       if (typeof action === 'number') button.dataset.unit = String(action)
       else button.dataset.skill = action
       const { name, icon } = display(action)
@@ -62,14 +61,8 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
     entry.innerHTML = emblem(id) + `<div><b>${name}</b>${effect}</div>`
     grid.append(entry)
   }
-  const abilities = [...army.abilities]
-  const kingdom = abilities.filter(isKingdomMagic)
-  if (kingdom.length) {
-    const grid = section(sectorNames.kingdom, kingdomActivation)
-    for (const id of kingdom) skill(grid, id, abilityLabels[id])
-  }
   const training = learnedTraining(army.upgrades)
-  const passives = abilities.filter(id => !isKingdomMagic(id))
+  const passives = [...army.abilities].filter(id => !isKingdomCast(id))
   if (passives.length || training.length) {
     const grid = section(passiveSkillsTitle, passiveDescription)
     for (const id of passives) skill(grid, id, abilityLabels[id])

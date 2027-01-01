@@ -1,13 +1,13 @@
 import { track } from './analytics.ts'
 import type { WorldMap } from './campaign.ts'
 import type { Race } from './content/races.ts'
-import type { Army } from './input/hotbar-layout.ts'
+import type { Army, KingdomCast } from './input/hotbar-layout.ts'
 import { upgradeLabel } from './locale/en/game.ts'
 import { lazy } from './lazy.ts'
 import { finalProgress, finalQuest, focusTarget, questDetails, trackedProgress, untrackQuest } from './locale/en/journal.ts'
 import { journalResource, loadingJournal } from './locale/en/map-lessons.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
-import type { KingdomAction, KingdomState } from './kingdom.ts'
+import type { KingdomState } from './kingdom.ts'
 import type { Location } from './generation/campaign-base.ts'
 import type { Lesson } from './onboarding.ts'
 import { subtaskLabel, type Quest, type TrackedQuest } from './quests.ts'
@@ -17,8 +17,8 @@ const screen = lazy(journalResource, () => import('./journal.ts'))
 export type KingdomControls = {
   state: (id: number) => KingdomState & { conquestRace?: Race }
   rate: (site: Location) => Promise<number>
-  setConquestRace: (race: Race | undefined) => void
-  cast: (action: KingdomAction) => Promise<void>
+  aim: (spell: KingdomCast, id: number) => void
+  confirm: (spell: KingdomCast, id?: number) => Promise<void>
   focus: (id: number) => void
 }
 

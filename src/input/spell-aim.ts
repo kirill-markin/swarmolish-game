@@ -88,7 +88,8 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
   const ring = layer.querySelector('ellipse')!
   const towns = layer.querySelector<SVGGElement>('.towns')!
   const influence = presence()?.field
-  if (legendary && influence?.empire) {
+  const townRange = influence && (influence.empire || !legendary && influence.towers)
+  if (townRange) {
     towns.innerHTML = influence.centers.map(({ x, y, radius }) =>
       `<circle cx="${x}" cy="${y}" r="${radius}" vector-effect="non-scaling-stroke"/>`).join('')
   }
@@ -171,12 +172,12 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     const screenY = (p: Point) => innerHeight / 2 + (p.y * projection - camera.y) * zoom
     const scale = zoom * (meteors ? impactRadius() : 1)
     const ground = `scale(${scale} ${scale * projection})`
+    if (townRange) towns.setAttribute('transform', `translate(${innerWidth / 2 - camera.x * zoom} ${innerHeight / 2 - camera.y * zoom}) scale(${zoom} ${zoom * projection})`)
+    ring.setAttribute('cx', String(screenX(center)))
+    ring.setAttribute('cy', String(screenY(center)))
+    ring.setAttribute('rx', String(range * zoom))
+    ring.setAttribute('ry', String(range * zoom * projection))
     if (legendary) {
-      if (influence?.empire) towns.setAttribute('transform', `translate(${innerWidth / 2 - camera.x * zoom} ${innerHeight / 2 - camera.y * zoom}) scale(${zoom} ${zoom * projection})`)
-      ring.setAttribute('cx', String(screenX(center)))
-      ring.setAttribute('cy', String(screenY(center)))
-      ring.setAttribute('rx', String(range * zoom))
-      ring.setAttribute('ry', String(range * zoom * projection))
       landings.forEach((landing, i) => {
         const point = chosen[i]
         landing.style.display = point ? '' : 'none'
@@ -240,8 +241,7 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     if (e.button !== 0 || !e.isPrimary || e.ctrlKey) return
     pointer = e.pointerId
     layer.setPointerCapture(pointer)
-    if (fixed) chosen.length = 0
-    fixed = undefined
+    // A second finger can still turn this press into a pinch. Keep confirmed targets in world coordinates.
     hover = screen(e)
     if (directional && !anchor) {
       const start = target(hover)
@@ -259,8 +259,11 @@ export function aimSpell({ spell, army, view, wizard, presence, terrain, commit,
     pointer = undefined
     if (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) return reset()
     hover = screen(e)
-    if (legendary) chooseLanding(hover)
-    else cast()
+    if (legendary) {
+      if (fixed) chosen.length = 0
+      fixed = undefined
+      chooseLanding(hover)
+    } else cast()
   }
   function reset() {
     pointer = undefined

@@ -23,7 +23,6 @@
   font-size: 22px;
   line-height: 1;
 }
-#spell-aim.legendary { top: auto; bottom: max(var(--bar-bottom), env(safe-area-inset-bottom)); }
 #spell-aim svg { flex: none; width: 32px; }
 #spell-aim div { flex: 1; }
 #spell-aim span { display: block; font-size: 17px; }
@@ -35,24 +34,9 @@
 #spell-aim .volley { min-width: 46px; }
 #spell-aim .volley[aria-pressed=true] { border-color: #ffcd55; color: var(--ui-action); }
 #spell-aim .cast:not(:disabled) { background: #972e29; border-color: #ffcd55; }
-#map-spells {
-  display: none;
-  position: fixed;
-  z-index: 3;
-  left: var(--map-edge);
-  bottom: var(--bar-bottom);
-  gap: 6px;
+@media (max-width: 950px) {
+  body:has(#spell-aim) #quest-tracker { visibility: hidden; }
 }
-body:has(#campaign:not([hidden], .drawing)):not(:has(#spell-aim, #defeat[open], #wizard-fall[open])) #map-spells { display: flex; }
-#map-spells button {
-  position: relative;
-  width: var(--slot);
-  height: var(--slot);
-}
-#map-spells small { position: absolute; bottom: 1px; background: #201d2b; color: var(--ui-text); }
-#map-spells .cooling svg { opacity: .48; }
-body:has(#spell-aim.legendary) #pause-game { visibility: hidden; }
 @media (max-width: 480px) {
   #spell-aim svg { display: none; }
-  #map-spells button { width: min(11vw, var(--slot)); }
 }

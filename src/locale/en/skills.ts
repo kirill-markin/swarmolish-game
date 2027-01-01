@@ -2,6 +2,7 @@ export const assignShortcut = 'Drag an icon to a shortcut. Drag it off the bar t
 export const activeSkillsTitle = 'Active skills'
 export const passiveSkillsTitle = 'Passive skills'
 export const passiveDescription = 'Always active. No shortcut needed.'
+export const conquestDisabled = 'Off'
 export const castSpell = 'Cast'
 export const cancelSpell = 'Cancel spell'
 export const outOfRange = 'Out of range · Move closer'

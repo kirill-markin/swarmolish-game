@@ -1,7 +1,7 @@
 import { mix } from '../generation/campaign-base.ts'
 import { segmentIndex, worldStep } from '../generation/world-grid.ts'
 import { projection } from '../world-core.ts'
-import type { Holdings } from '../town-presence.ts'
+import { indexLand, type Holdings } from '../town-presence.ts'
 import type { Point } from '../world.ts'
 
 export type Territory = Holdings & { path: string }
@@ -13,6 +13,34 @@ const rowHeight = step * Math.sqrt(3) / 2
 const reach = 4 * worldStep
 const stride = 8192
 const neighbors = [2, stride + 1, stride - 1, -2, -stride - 1, -stride + 1]
+
+// Each spell targets one parcel, including its shared borders with other owned sites.
+// Only sites within two reaches can compete for the same point on the grid.
+export function territoryPicker<T extends Point & { id: number }>(sites: readonly T[]) {
+  const nearby = segmentIndex(sites.map(a => ({ a, b: a, radius: 2 * reach })), 0, 2 * reach)
+  const parcels = new Map<number, { site: T, path: string, contains: ReturnType<typeof indexLand> }>()
+  return ({ x, y }: Point) => {
+    let selected: ReturnType<typeof parcels.get>
+    let distance = (reach + step) ** 2
+    for (const { a: site } of nearby(x, y)) {
+      const d = (site.x - x) ** 2 + (site.y - y) ** 2
+      if (d > distance) continue
+      let parcel = parcels.get(site.id)
+      if (!parcel) {
+        const local = nearby(site.x, site.y).map(({ a }) => a)
+        const { path, edges } = territoryPath(local, new Set([site.id]))
+        if (!edges) continue
+        parcel = { site, path, contains: indexLand(edges) }
+        if (parcels.size >= 32) parcels.clear()
+        parcels.set(site.id, parcel)
+      }
+      if (!parcel.contains(x, y)) continue
+      distance = d
+      selected = parcel
+    }
+    return selected
+  }
+}
 
 function midpoint(edge: number) {
   // Edge keys are the sum of their endpoints, in half-column units.

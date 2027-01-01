@@ -155,7 +155,9 @@ A ground giant with a crown of horns, black volcanic plates split by glowing fis
 
 The wizard shares one spellbook across factions. The [spell paths](../src/upgrade-trees/army.ts) open directly from the wizard. Make their effects visible in a crowded battle. Give each cast a distinct purpose, a recognizable shape and a visible consequence. Keep cheap, precise casts worth using after the player can destroy a city.
 
-Let players aim anywhere within the [wizard’s reach](brush.md#wizard), including trees, water, empty fields and either side of a border. Even with no enemies or buildings nearby, Arrow Storm rains arrows on the chosen spot. A miss still plays the effect, spends a charge and follows the usual cooldown. Each spell determines what it can affect within its footprint.
+Offer every active skill through [Army & Skills and hotbar shortcuts](brush.md#controls). Local spells target a point or stroke, world spells target a region or large area, and global skills like Recall All and Divine Conquest need no map target. Allow every spell at any zoom. Passive abilities apply automatically.
+
+Let players aim combat spells anywhere within the [wizard’s reach](brush.md#wizard), including trees, water, empty fields and either side of a border. Even with no enemies or buildings nearby, Arrow Storm rains arrows on the chosen spot. A miss still plays the effect, spends a charge and follows the usual cooldown. Each spell determines what it can affect within its footprint.
 
 Surround each spell diamond with its own training. Keep Fireball available for one point after the first capture. Its independent upgrades change damage, blast radius, burning ground and splitting. Compare an individual upgrade alone and with Magic Reserve and Spell Echo.
 
@@ -174,7 +176,7 @@ See the [spell catalog](../src/content/spells.ts) for targeting, cooldowns and u
 - Armageddon leaves gaps between individual meteor strikes. Use the same footprints for aiming, land damage and casualties. A settlement falls if a strike covers its center. Count overlapping hits once per soldier and settlement, including a three-target salvo.
 - Black Hole pulls in troops and projectiles. Its outer ring spares buildings. Cataclysm sweeps outward from the center. Apply each cast once to sleeping and unvisited districts. Preview the Moonfall shoreline and affected settlement count before confirmation.
 
-- Aim legendary spells on the world map within [casting range](brush.md#wizard). Show the footprint before committing. Friendly troops can die. The wizard survives his own magic. Award full capture points once for every enemy settlement destroyed, even when one impact takes several cities.
+- Show the footprint of legendary spells within [casting range](brush.md#wizard) and require confirmation. Friendly troops can die. The wizard survives his own magic. Award full capture points once for every enemy settlement destroyed, even when one impact takes several cities.
 - Keep permanent changes compact. Store the [impact footprints](../src/generation/scars.ts) with the seed. Rebuild only affected areas. Check warm and cold loads after repeated casts as well as a fresh world. The animation and resulting terrain can gain detail later without changing the saved geometry.
 - Make the aftermath playable. A new shoreline cuts roads and changes where armies can cross or deploy. Keep surviving settlements reachable. Save permanent changes with the [seeded world](procedural-generation.md#zoom-across-scales) so the overview, close terrain, settlement state and movement agree after travel and reload.
 - Test Moonfall by revisiting the shore after a reload and zooming out to see the same lake across all three sites. Keep [large effects](rendering.md#large-units-and-effects) readable with decoration off. Bound debris and particle counts independently of the destruction area and avoid simulating every fragment or drop of water.
@@ -291,7 +293,7 @@ Claiming the last enemy settlement wins the campaign. Count the whole map, inclu
 
 ## War and peace
 
-- Ownership determines allies and enemies across all factions. Both sides share residents, patrols, alarms, recruitment and repairs. Friendly guards inherit the wizard’s training for their unit type. Garrisons act autonomously, skirmish with nearby opposing guards and return to their posts. They never join the brush army or use its summon limits.
+- Ownership determines allies and enemies across all factions. Both sides share residents, patrols, alarms, recruitment and repairs. Friendly guards inherit the wizard’s training for their unit type. Garrisons skirmish with nearby opposing guards and return to their posts even when the wizard, summoned troops and camera are elsewhere. They never join the brush army or use its summon limits.
 - Each settlement starts at peace. Patrols walk the streets and gates stand open. An attacker entering local defense range or engaging in combat raises the [alarm](../src/simulation/defenses.ts). A distant pursuit alone leaves the settlement at peace. Gates close as their thresholds clear.
 - An alarm calls the entire [garrison](../src/simulation/guards.ts), including new recruits and the guardian, to fight attackers anywhere in the settlement, including the outskirts. Guards can pass through their own closed gates in both directions. They return when they lose their targets. The wider response range does not trigger the alarm.
 - Each surviving producer trains continuously during war with no population cap. Each deployment starts the next cooldown immediately. A ready recruit waits for room to step out. Destroying the site stops training. Deployed troops fight on.
@@ -328,10 +330,12 @@ Claiming the last enemy settlement wins the campaign. Count the whole map, inclu
 
 Use one level scale for both sides. Rate enemy sites by their original buildings, garrisons, guards, recruitment posts and fortifications. The clearing and western village start at levels 1 and 2. Capture leaves owned ruins at level 0 until rebuilt. Show the current level and [local growth ceiling](procedural-generation.md#campaign-settlements) on owned sites.
 
-The wizard draws the attacking army and shapes whole settlements through magic. Leave building placement to the generator. Unlock [Kingdom skills](../src/upgrade-trees/army.ts) in Upgrades. Select an owned site on the map or in [My Kingdom](../src/town-dialog.ts) for its benefits, actions and prices.
+The wizard draws the attacking army and shapes whole settlements through magic. Leave building placement to the generator. Unlock [Kingdom skills](../src/upgrade-trees/army.ts) in Upgrades. [My Kingdom](../src/town-dialog.ts) shows each settlement’s benefits and offers shortcuts that return to the map with the spell selected.
+
+[Aim](../src/input/kingdom-aim.ts) Raise Settlement, Transfiguration, Capital, Alliance and Teleport on the map. Highlight the whole region under the pointer and explain invalid targets. Choose an unlocked faction when founding, converting or forming an alliance. Before spending points, show the cost, level change and benefits and require confirmation. Reveal the rebuilt settlement in a flash of light for Humans or flame for Demons at the player’s current zoom.
 
 - **Raise Settlement** spends upgrade points to found a level 1 settlement of any [unlocked faction](#endless-progression-between-sessions). Cast again to double its level up to the local ceiling. Great Architect quadruples it instead. Growth costs more as the settlement expands. Prosperity halves that cost, rounded up.
-- **Reconstruction** starts a settlement at half the original enemy level, rounded down to at least 1 and capped locally. With **Divine Conquest**, choose a faction for free automatic founding on capture or turn it off. Apply Reconstruction to free settlements too. Permanent craters and lakes stay empty.
+- **Reconstruction** starts a settlement at half the original enemy level, rounded down to at least 1 and capped locally. Activate **Divine Conquest** to choose a faction for free automatic founding on capture or turn it off. Show the current choice on the skill. Apply Reconstruction to free settlements too. Permanent craters and lakes stay empty.
 - **Transfiguration** changes faction without losing levels or spending points. Instant Transfiguration removes its shared cooldown. **Alliance** shares the full [army bonuses](../src/kingdom.ts) with a second unlocked faction. Military Empire doubles the bonus to troop limits and Blessed Lands doubles the health bonus. Keep starter swarms unlimited and summoned colossi unique.
 - **Capital** triples one settlement’s army bonuses and its contribution to kingdom development. Choose it independently of the starting clearing. Moving the capital transfers the bonuses. The capital can also save the [wizard](#wizard-and-defeat).
 - Manage settlements within the wizard’s own radius until **Omnipresence** allows remote management. **Teleport** moves only the wizard between developed settlements. **Return Home** allows departure from anywhere. Apply [summoning and spell range](brush.md#wizard) independently of travel and management.
@@ -354,7 +358,7 @@ The wizard draws the attacking army and shapes whole settlements through magic. 
 
 ## Future modes
 
-Defer invasions, loss and recapture of territory, autonomous enemy development and distant wars. Preview generated outposts and settlement defenses in Kingdom alongside army transport, two-way portals and astral projection. Keep the Control spell Portal available for drawing inside intact enemy walls.
+Defer invasions, loss and recapture of territory and autonomous enemy development. Preview generated outposts and settlement defenses in Kingdom alongside army transport, two-way portals and astral projection. Keep the Control spell Portal available for drawing inside intact enemy walls.
 
 Procedurally generated bosses and ways to keep late-game play varied are open design questions.
 

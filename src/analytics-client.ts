@@ -40,6 +40,7 @@ function source(platform: string) {
 
 const dialogs = new Map<string, MenuName>([
   ['menu', 'settings'], ['army-picker', 'army'], ['journal', 'journal'], ['handbook', 'handbook'],
+  ['kingdom-cast', 'kingdomCast'],
 ])
 
 const assets = import.meta.url.slice(0, import.meta.url.lastIndexOf('/') + 1)
@@ -55,7 +56,7 @@ function eventContext(platform: AnalyticsPlatform, collection_mode: EventContext
     ? id : crypto.randomUUID()
   if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
   return {
-    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 11, collection_mode, is_test,
+    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 12, collection_mode, is_test,
     is_debug: document.getElementById('debug')?.hidden === false,
     game_version: import.meta.env.VITE_SWARM_VERSION, source: source(platform), device: device(),
   }

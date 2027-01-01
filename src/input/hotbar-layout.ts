@@ -1,10 +1,12 @@
 import { armyUnitFor } from '../content/units.ts'
-import { spellIds, type armyFor, type Spell } from '../progression.ts'
+import { abilityIds, spellIds, type Ability, type armyFor, type Spell } from '../progression.ts'
 import type { Tool } from '../world.ts'
 
 export const shortcuts = '12345QERFZXCV'
 export type Army = ReturnType<typeof armyFor>
-export type Cast = Spell | 'recallAll'
+const kingdomCasts = ['raiseSettlement', 'transfiguration', 'teleport', 'capital', 'alliance', 'divineConquest'] as const satisfies readonly Ability[]
+export type KingdomCast = typeof kingdomCasts[number]
+export type Cast = Spell | KingdomCast | 'recallAll'
 export type Action = Tool | Cast
 export type ActiveSkill = Extract<Action, string>
 export type Slots = readonly (Action | undefined)[]
@@ -20,7 +22,11 @@ export function isCast(action: Action): action is Cast {
 }
 
 export function isSpell(action: Action): action is Spell {
-  return isCast(action) && action !== 'recallAll'
+  return typeof action === 'string' && Object.hasOwn(spellIds, action)
+}
+
+export function isKingdomCast(action: Action | Ability): action is KingdomCast {
+  return kingdomCasts.some(id => action === id)
 }
 
 export const recallAllId = -2
@@ -28,11 +34,12 @@ function contentId(action: Action) {
   if (action === 'eraser') return 0
   if (action === 'recallAll') return recallAllId
   if (isSpell(action)) return spellIds[action]
+  if (isKingdomCast(action)) return abilityIds[action]
   return armyUnitFor(action).contentId
 }
 
 export function activeSkills(army: Army): ActiveSkill[] {
-  return ['eraser', 'recallAll', ...army.spells]
+  return ['eraser', 'recallAll', ...army.spells, ...kingdomCasts.filter(id => army.abilities.has(id))]
 }
 
 function actions(army: Army): Action[] {

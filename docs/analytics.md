@@ -41,13 +41,13 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `campaign_completed` | From v9, the last enemy settlement falls. Record the total settlement count once per campaign, including owned ruins. Reloads and imports do not replay a win. |
 | `campaign_continued` | From v9, the player dismisses victory with Continue playing or Escape and keeps the campaign. |
 | `campaign_reset` | A successful reset from Settings, defeat or the victory dialog (v9), recorded under the old campaign before reload. Cancelling the confirmation never counts. The next campaign gets a new ID. |
-| `session_snapshot` | Last observed screen, lesson, settlements owned, upgrade points and whether a quest is tracked. Quests uses `journal`. Other Journal tabs use their own keys. V7 also stores the latest observed action category, including camera use, drawing or a blocked command. |
+| `session_snapshot` | Last observed screen, lesson, settlements owned, upgrade points and whether a quest is tracked. Quests uses `journal`. Other Journal tabs use their own keys. From v12, `overview` identifies the camera scale even during live play and `kingdomCast` identifies a Kingdom spell dialog. V7 also stores the latest observed action category, including camera use, drawing or a blocked command. |
 | `game_ready` | Milliseconds from page load until the battle first accepts input. |
 | `army_drawn` | First observed summon in the session. |
 | `brush_totals` | Completed or interrupted troop strokes, total duration, summons and empty strokes. A stroke can hit range, capacity and cooldown limits and still place troops. [Delayed placements](../src/brush-metrics.ts) count toward their original stroke. |
 | `brush_width_changed` | The player switches the summoning brush to 1, 3, 7 or 15 rows. Automatic width changes are excluded. |
 | `action_totals` | [Counters](../src/play-metrics.ts) for wizard requests, unreachable routes, stop limits, blocked spell actions and clicks on unaffordable upgrades. A click may just open details. |
-| `tool_selected` | Manual hotbar, keyboard, picker or map selection. Units use `unit:<contentId>`. Automatic choices and empty slots are excluded. |
+| `tool_selected` | Manual hotbar, keyboard, picker or map selection. From v12, `via: journal` indicates that My Kingdom started targeting a spell. Cancelling targeting still counts as a selection. Units use `unit:<contentId>`. Automatic choices and empty slots are excluded. |
 | `wizard_order` | A route was accepted, appended, replaced or cleared, or the wizard reached one stop. A superseded request can have no outcome. |
 | `control_used` | First observed keydown or pointer press for each input method in a session. No key values or positions. Methods can overlap. |
 | `building_destroyed` | First observed building destruction in the session. |
@@ -56,26 +56,26 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `lesson_skipped` | A pending step is disabled. Skip all counts each pending step, including unseen ones. |
 | `lesson_completed` | A pending tutorial step completes. |
 | `settlement_attempt_started` | A settlement raises the alarm, the opening raid begins or a catastrophe strikes a peaceful site. Resuming an active battle after a pause, camera move or reload keeps the same attempt. |
-| `settlement_progress` | Remaining and total buildings (including towers) and living defenders in each active battle in the sampled frame. Defender counts can increase with recruitment. |
+| `settlement_progress` | Remaining and total buildings (including towers) and living defenders in the sampled battle frames. Background battles report outcomes without sending per-site snapshots. Defender counts can increase with recruitment. |
 | `settlement_attempt_ended` | Capture means victory. An alarm ending after 120 simulated seconds without hostility counts as retreat if the site survives. Another alarm starts a retry. The [attempts report](../reports/attempts.sql) leaves unmatched starts unfinished. |
 | `settlement_captured` | Site, kind, difficulty at capture (zero means unrated), points earned and new balance. Rewards vary with target level and kingdom development and include the extra point for the fifth capture. |
 | `kingdom_action` | Successful foundation (`found`), growth (`raise`), conversion (`convert`), teleport (`teleport`), capital designation (`capital`), alliance (`ally`), automatic foundation (`autoFound`) or resurrection (`secondLife`). Records the site, level, faction, cost and balance. Alliances report the allied faction. Resurrection reports the sacrificed capital before destruction. |
 | `conquest_faction_changed` | Player chooses a faction for Divine Conquest or turns it off. Automatic foundations and resurrections never replace the last player action. |
-| `settlement_focused` | Site selected for a camera flight from My Kingdom. Automatic camera moves after a cast are excluded. |
+| `settlement_focused` | The player focuses a site from My Kingdom, including a spell shortcut. Automatic camera moves after a cast are excluded. |
 | `upgrade_purchased` | Confirmed purchase with upgrade type, reward and cost. From v7, includes the remaining balance after each item in a batch. Migrating old training ranks and refunding removed ranks do not count as purchases. |
-| `spell_cast` | The simulation accepts a cast. A volley counts once, including when its impact areas overlap. |
+| `spell_cast` | The simulation accepts a combat spell at any scale. Kingdom magic uses `kingdom_action` and `conquest_faction_changed`. A volley counts once, including when its impact areas overlap. |
 | `armageddon_mode_changed` | The player switches between one target and a three-target volley while aiming. A switch can be followed by cancellation. |
-| `armageddon_cast` | Target count for one accepted Armageddon (one or three showers, independent of meteor count). Use `spell_cast` alone for total casts across spells and builds. |
+| `armageddon_cast` | Target count for one accepted Armageddon (one or three showers, independent of meteor count). Use `spell_cast` alone for total combat casts across spells and builds. |
 | `wizard_died` | Campaign-ending death and number of settlements still owned. Phoenix and Second Life prevent defeat. |
 | `combat_totals` | Summons, losses, hits, kills and buildings destroyed since the last flush. Sum deltas, never saved kingdom totals. V7 adds `damage` (HP removed by strikes on defenders, buildings or walls) and `kills` (defender killing blows) by attacking troop. `killed` counts victims. Unattributed strikes including spells use `other`. Excludes civilians and passive collapse. |
 | `troops_erased` | Number of troops removed by the eraser since the last flush, including troops outside settlements. |
 | `camera_activity` | Counts of manual pan and zoom gestures and crossings into overview since the last flush. Excludes automatic flights and coordinates. |
 | `performance_sample` | Frames, elapsed milliseconds and FPS per 30 seconds of play or on pause. V5 includes short intervals, counts gaps strictly over 50 ms and records the longest in rounded milliseconds. |
 | `session_activity` | Additional focused, interface and idle milliseconds. Interface time covers all tracked menus, including every Journal tab. |
-| `play_time` | Additional active milliseconds. Excludes pauses, background time and the paused overview. |
+| `play_time` | Additional simulation milliseconds. Excludes pauses and background time. From v12 this includes live play at overview scale. |
 | `audio_changed` | Committed effects, ambience or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
 | `music_regenerated` | Each accepted Regenerate music action. The event excludes the music and its seed. |
-| `menu_opened` | Settings, Journal, handbook or army picker opens. The points shortcut opens Journal. The [onboarding report](../reports/onboarding.sql) counts both standalone and tab visits to Upgrades. |
+| `menu_opened` | Settings, Journal, handbook, army picker or a Kingdom spell dialog (`kingdomCast` from v12) opens. The points shortcut opens Journal. The [onboarding report](../reports/onboarding.sql) counts both standalone and tab visits to Upgrades. |
 | `debug_opened` | The shortcut opens the Debug panel. |
 | `debug_closed` | The shortcut or close button hides the panel. |
 | `debug_collapsed` | The user collapses the controls. Initial layout is ignored. |
@@ -86,7 +86,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `quest_tracking_changed` | The player stars or unstars a quest. Automatic removal on completion and restoring a save do not count. |
 | `quest_target_focused` | The camera accepts a request from the tracked quest title to focus on its target. The flight can be interrupted. |
 | `quest_completed` | A campaign objective is met, even if the quest was never starred. Restoring completed quests does not count. From v10, quest events support all [active IDs](../src/quest-ids.ts). Completion records upgrade points earned (zero for a main quest) and the resulting balance. |
-| `game_paused` | The simulation stops. From v4 the reason is manual, background, menu, overview, transition, defeat, welcome or other. From v9, `victory` identifies the victory pause and snapshot screen. |
+| `game_paused` | The simulation stops. From v4 the reason is manual, background, menu, overview, transition, defeat, welcome or other. From v9, `victory` identifies the victory pause and snapshot screen. Only v4–10 accept `overview` as a pause reason. |
 | `game_resumed` | The simulation resumes after a pause. |
 | `session_backgrounded` | Best-effort signal once per transition to hidden or page hide. The player can return within the same session. |
 | `session_foregrounded` | A hidden page becomes visible again, even if the simulation stays paused. Window focus alone does not count. |

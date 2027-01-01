@@ -146,16 +146,16 @@ export function renderJournal(dialog: HTMLDialogElement, initial: JournalTab, st
       renderTowns(towns, actions.owned, town, {
         state: actions.kingdom.state,
         rate: actions.kingdom.rate,
-        setConquestRace: actions.kingdom.setConquestRace,
         fail: actions.fail,
         select(id) { town = id },
         focus(id) {
           dialog.close()
           actions.kingdom.focus(id)
         },
-        cast(action) {
+        aim(spell, id) {
           dialog.close()
-          void actions.kingdom.cast(action).catch(actions.fail)
+          actions.kingdom.focus(id)
+          actions.kingdom.aim(spell, id)
         },
       })
     }).catch(actions.fail)

@@ -24,6 +24,7 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
   let last = -Infinity
   let countryCount = 0
   let cooldownUntil = -1
+  let fighting = false
 
   function schedule(delay: number) {
     if (stopped || timer !== undefined || held) return
@@ -79,13 +80,15 @@ export function battleAutosave(worker: ReturnType<typeof bindSimulation>, strays
 
   function observe(frame: GameSnapshot, previous?: GameSnapshot, conversionReady?: number) {
     if (!previous) trackCooldowns(frame.spawnReadyAt, frame.castAt, frame.summonTick ?? frame.tick)
+    const wasFighting = fighting
+    if (frame.fighting) fighting = frame.fighting.length > 0
     const count = strays.troops.length
     if (frame.changes?.has('army') || count !== countryCount) {
       countryCount = count
       if (timer === undefined) changed()
     }
     if (timer !== undefined) return
-    if (count || frame.harvestCooling || (frame.summonTick ?? 0) <= Math.max(cooldownUntil, conversionReady ?? -1) || changedDistrict(frame, previous) ||
+    if (count || fighting || wasFighting || frame.harvestCooling || (frame.summonTick ?? 0) <= Math.max(cooldownUntil, conversionReady ?? -1) || changedDistrict(frame, previous) ||
       frame.neighbors?.some(({ id, frame }) => changedDistrict(frame, previous?.neighbors?.find(d => d.id === id)?.frame))) {
       schedule(3000)
     }

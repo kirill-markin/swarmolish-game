@@ -424,8 +424,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   let rocks: (Ground['landmarks'][number] & { profile: number })[] = []
   let props: ReturnType<typeof visibleProps> = []
   let columns: Ground['columns'] = []
-  let defenses: ReturnType<typeof createDefenses> | undefined
-  let sites: Site[] = []
+  let districtDefenses: ReturnType<typeof createDefenses> | undefined
+  let districtSites: Site[] = []
   let towers: Site[] = []
   let defenders: Defender[] = []
   let sessionId: number | undefined
@@ -504,7 +504,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
   function resize(view: View, level: Level): void {
     const replaced = battlefield !== level
     if (replaced) {
-      sessionId = map = plain = revealedAt = defenses = undefined
+      sessionId = map = plain = revealedAt = districtDefenses = undefined
       ground.style.backgroundColor = grassColor(level.biome)
     }
     battlefield = level
@@ -543,11 +543,11 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       else rocks.push({ ...tree, profile })
     }
     props = visibleProps(level.terrain?.world?.props ?? [], view, prop => ui.propProfile(level.race, prop))
-    sites = level.buildings.length || level.towers.length ? drawing().projectSites(level, view) : []
-    if (sites.length || props.length || rocks.length) shared.prepareFoundations(ui)
-    towers = sites.slice(level.buildings.length)
+    districtSites = level.buildings.length || level.towers.length ? drawing().projectSites(level, view) : []
+    if (districtSites.length || props.length || rocks.length) shared.prepareFoundations(ui)
+    towers = districtSites.slice(level.buildings.length)
     defenders = level.guards.map(({ creature }) => ({ x: 0, y: 0, creature }))
-    if (level.fort || level.cityWall) defenses ??= drawing().createDefenses(level)
+    if (level.fort || level.cityWall) districtDefenses ??= drawing().createDefenses(level)
   }
 
   // Called with the sprites so the ground never appears without its buildings.
@@ -604,7 +604,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
 
   function overlay(id: number, level: Level, view: View, page: ImageBitmap, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, idleSince?: number, hoveredSite?: number) {
     if (battlefield !== level || view.cx !== shownView.cx || view.cy !== shownView.cy || view.h !== shownView.h || view.w !== shownView.w) {
-      if (battlefield !== level) defenses = undefined
+      if (battlefield !== level) districtDefenses = undefined
       battlefield = level
       pan(view)
     }
@@ -616,6 +616,9 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     const { density } = shared
     const close = shared.inspecting ? shared.close : undefined
     const snap = (value: number) => Math.round(value * density) / density
+    // Open country still uses the last district as its coordinate origin.
+    const sites = now.background ? [] : districtSites
+    const defenses = now.background ? undefined : districtDefenses
     const { data, count, hp, guards, deaths, erasures } = now
     const defenderTeam = battlefield.town ? faction.player : faction.enemy
     const victory = isVictory(now)

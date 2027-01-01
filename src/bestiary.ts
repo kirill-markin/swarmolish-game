@@ -19,7 +19,8 @@ import { magicRange, wizardHealth } from './wizard.ts'
 import { stepMs } from './world-core.ts'
 import './bestiary.css'
 
-type Category = keyof typeof text.categories
+const categoryOrder = ['basics', 'materials', 'settlements', 'buildings', 'spells', 'creatures'] as const
+type Category = typeof categoryOrder[number]
 type Kind = keyof typeof text.settlements
 type Entry = Card & { kind?: Kind }
 
@@ -123,7 +124,7 @@ export function renderBestiary(container: HTMLElement, army: Army) {
     show(cards[0])
   }
 
-  for (const category of Object.keys(text.categories) as Category[]) {
+  for (const category of categoryOrder) {
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset.category = category
@@ -137,5 +138,5 @@ export function renderBestiary(container: HTMLElement, army: Army) {
   }
   book.append(sections, index, details)
   container.replaceChildren(book)
-  browse('creatures')
+  browse(categoryOrder[0])
 }

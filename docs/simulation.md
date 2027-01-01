@@ -29,7 +29,7 @@
 
 ## Horde movement
 
-- Nearby player troops of the same type pursuing the same target can form [squads](../src/simulation/formations.ts), even in a mixed army. Peasants cluster loosely, Shieldbearers keep ranks until close to contact and Knights split early for a charge. Demons, defenders and the opening raid keep their individual movement.
+- Unit type determines [formation](../src/simulation/formations.ts) for summoned troops, both sides’ garrisons, new recruits and the opening raid. Within each army, nearby troops of the same type can form squads on the way to a shared target. Peasants cluster loosely, Shieldbearers keep ranks until close to contact and Knights split early for a charge. Demons move individually. Guards keep their own posts and patrol routes.
 - Keep the brush dense. On open ground, use each troop type’s marching interval both within ranks and [between nearby squads](../src/simulation/squad-spacing.ts). Keep slots until membership or width changes. Let stragglers catch up at up to 118% speed. Narrow to two files at gates and tight passages where possible, then widen again. Break formation on blocked routes, retreat or a target change.
 - Medics following allies, Battering Rams approaching walls and Catapults moving into range give others of their own type room to move. Keep individual targets and yield to narrow routes, healing and attacks.
 - Archers approach buildings from separate directions where possible. Give them a short time to form up to two firing ranks, with the front rank close enough for the rear to shoot. Keep individual range, sight and attack checks. Save slot order, heading, cadence, approach and regrouping timers with the battle.

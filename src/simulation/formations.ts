@@ -6,7 +6,6 @@ import type { Point } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import type { createGrid } from './grid.ts'
 import type { createDefenseRoutes } from './siege.ts'
-import { isClearing } from './worker-protocol.ts'
 import { createSquadSpacing, firingBearing, firingSectors, looseSpacing, spreadSupport } from './squad-spacing.ts'
 
 type Pattern = { min: number, max: number, files: number, spacing: number, release: number }
@@ -25,14 +24,61 @@ export type Squad = {
   x: number, y: number, ux: number, uy: number, width: number, widenAt: number, blocked: number
   beat: number, formUntil?: number, sector?: number
 }
-type Routes = ReturnType<typeof createDefenseRoutes>
+type Clear = ReturnType<typeof createDefenseRoutes>['clear']
+type Route = {
+  point: (target: number, x: number) => Point | undefined
+  sizeOf: (target: number) => number
+  clear: Clear
+}
+export type FormationArmy = {
+  stride: number
+  within: (x: number, y: number, reach: number) => readonly number[]
+  spec: (k: number) => BattleUnit
+  x: (k: number) => number
+  y: (k: number) => number
+  phase: (k: number) => number
+  stoppedTicks: (k: number, tick: number) => number
+  swing: (k: number) => number
+  retreating: (k: number) => boolean
+  target: (k: number) => number
+  sameTarget: (a: number, b: number) => boolean
+  validTarget: (target: number) => boolean
+  buildingCount: number
+}
+
+export function usesRanks(spec: BattleUnit): boolean {
+  const kind = combatRole(spec)
+  return !!(patterns[kind] || looseSpacing[kind])
+}
 
 export function createFormations(level: BattleInput, grid: ReturnType<typeof createGrid>,
-  point: (target: number) => Point | undefined, sizeOf: (target: number) => number) {
+  army: { units: Float32Array, targets: Int32Array, movement: Int8Array }, route: Route) {
   let roster = level.unitSpecs.player
-  if (level.legacyBrush || isClearing(level) || !Object.values(roster).some(spec =>
-    spec && (patterns[combatRole(spec)] || looseSpacing[combatRole(spec)]))) return
+  if (!Object.values(roster).some(spec => spec && usesRanks(spec))) return
+  const ranks = createRanks({
+    stride, buildingCount: level.sites.length,
+    within: (x, y, reach) => grid.within(army.units, x, y, reach),
+    spec: k => roster[army.units[k * stride + 5] as UnitSlot]!,
+    x: k => army.units[k * stride], y: k => army.units[k * stride + 1],
+    phase: k => army.units[k * stride + 3], swing: k => army.units[k * stride + 4],
+    stoppedTicks: (k, tick) => tick + army.units[k * stride + 3],
+    retreating: k => army.movement[k] < 0, target: k => army.targets[k],
+    sameTarget: (a, b) => a === b, validTarget: target => target >= 0,
+  })
+  return {
+    ...ranks,
+    equip(next: BattleInput) {
+      roster = next.unitSpecs.player
+      ranks.equip()
+    },
+    advance: (count: number, tick: number) => ranks.advance(count, tick, route),
+    march: (data: Float32Array, tick: number) => ranks.march(tick, (k, phase) => { data[k * stride + 3] = phase }),
+    spread: (k: number, aim: Point) => army.units[k * stride + 3] < 0 ? undefined : ranks.spread(k, aim, route.clear),
+  }
+}
 
+export function createRanks(army: FormationArmy) {
+  const { sameTarget } = army
   const squads = new Set<Squad>()
   const separate = createSquadSpacing()
   const reserved = new Map<number, number>()
@@ -42,9 +88,8 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
   let offsets = new Float32Array(0)
   let updated = 0
 
-  function equip(next: BattleInput) {
-    roster = next.unitSpecs.player
-    for (const group of squads) group.spec = roster[group.spec.id]!
+  function equip() {
+    for (const group of squads) group.spec = army.spec(group.members[0])
   }
 
   function reserve(length: number) {
@@ -56,15 +101,22 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     offsets.set(slots)
   }
 
-  function compact(index: number, last: number) {
+  function remove(index: number) {
     const group = owner[index]
     if (group) {
       group.members.splice(group.members.indexOf(index), 1)
       if (!group.members.length) squads.delete(group)
       group.width = 0
     }
+    owner[index] = undefined
+    retry[index] = 0
+  }
+
+  function compact(index: number, last: number) {
+    remove(index)
+    if (index === last) return
     const moved = owner[last]
-    if (index !== last && moved) moved.members[moved.members.indexOf(last)] = index
+    if (moved) moved.members[moved.members.indexOf(last)] = index
     owner[index] = moved
     owner[last] = undefined
     retry[index] = retry[last]
@@ -81,23 +133,25 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     }
   }
 
-  function gather(units: Float32Array, targets: Int32Array, k: number, tick: number) {
-    const i = k * stride, target = targets[k]
-    if (target < 0 || owner[k] || retry[k] > tick || units[i + 4] !== -1 || units[i + 3] < 0) return
-    const spec = roster[units[i + 5] as UnitSlot]!
+  function gather(k: number, tick: number, route: Route) {
+    const target = army.target(k)
+    if (!army.validTarget(target) || owner[k] || retry[k] > tick || army.swing(k) !== -1 || army.phase(k) < 0 || army.retreating(k)) return
+    const spec = army.spec(k)
     const pattern = patterns[combatRole(spec)]
     if (!pattern) return
-    const goal = point(target)
-    const x = units[i], y = units[i + 1]
-    if (!goal || (goal.x - x) ** 2 + (goal.y - y) ** 2 < (sizeOf(target) + spec.powers[0].trigger + pattern.release + 36) ** 2) return
+    const x = army.x(k), y = army.y(k)
+    const goal = route.point(target, x)
+    if (!goal || (goal.x - x) ** 2 + (goal.y - y) ** 2 < (route.sizeOf(target) + spec.powers[0].trigger + pattern.release + 36) ** 2) return
     candidates.length = 0
     const reach = spec.combatRole === role.peasant ? 32 : 48
-    for (const j of grid.within(units, x, y, reach)) {
-      const other = j / stride
-      if (units[j + 5] !== spec.id || targets[other] !== target || units[j + 4] !== -1 || units[j + 3] < 0 || retry[other] > tick) continue
+    for (const j of army.within(x, y, reach)) {
+      const other = j / army.stride
+      const candidate = army.spec(other)
+      if (candidate.id !== spec.id || candidate.race !== spec.race || !sameTarget(army.target(other), target)
+        || army.swing(other) !== -1 || army.phase(other) < 0 || army.retreating(other) || retry[other] > tick) continue
       const group = owner[other]
       if (!group) candidates.push(other)
-      else if (group.target === target && group.members.length < pattern.max && (group.x - x) ** 2 + (group.y - y) ** 2 < 36 ** 2) {
+      else if (sameTarget(group.target, target) && group.members.length < pattern.max && (group.x - x) ** 2 + (group.y - y) ** 2 < 36 ** 2) {
         group.members.push(k)
         group.width = 0
         owner[k] = group
@@ -109,7 +163,7 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
       return
     }
     if (candidates.length > pattern.max) {
-      const distance = (j: number) => (units[j * stride] - x) ** 2 + (units[j * stride + 1] - y) ** 2
+      const distance = (j: number) => (army.x(j) - x) ** 2 + (army.y(j) - y) ** 2
       candidates.sort((a, b) => distance(a) - distance(b))
     }
     const members = candidates.slice(0, pattern.max)
@@ -119,10 +173,10 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
   }
 
   // Sort front to back, then left to right within each rank. Keep slots between changes.
-  function assign(group: Squad, units: Float32Array) {
+  function assign(group: Squad) {
     const { members, width, ux, uy } = group
-    const forward = (k: number) => units[k * stride] * ux + units[k * stride + 1] * uy
-    const lateral = (k: number) => units[k * stride + 1] * ux - units[k * stride] * uy
+    const forward = (k: number) => army.x(k) * ux + army.y(k) * uy
+    const lateral = (k: number) => army.y(k) * ux - army.x(k) * uy
     members.sort((a, b) => forward(b) - forward(a))
     for (let first = 0; first < members.length; first += width) {
       const row = members.slice(first, first + width).sort((a, b) => lateral(a) - lateral(b))
@@ -145,7 +199,7 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     }
   }
 
-  function align(group: Squad, units: Float32Array, targets: Int32Array, movement: Int8Array, tick: number, routes: Routes) {
+  function align(group: Squad, tick: number, routes: Route) {
     const { members, target, spec, pattern } = group
     const attack = spec.powers[0]
     const bow = attack.shape === 'arrow'
@@ -154,29 +208,28 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     const leash = Math.max(68, halfSpan + 20)
     let x = 0, y = 0, count = 0, blocked = 0
     for (const k of members) {
-      const i = k * stride
-      const swing = units[i + 4]
-      if (targets[k] !== target || movement[k] < 0 || swing < -1 || (!bow && swing >= 0) || (units[i + 3] < 0 && tick + units[i + 3] >= 12)
-        || (units[i] - group.x) ** 2 + (units[i + 1] - group.y) ** 2 > leash ** 2) {
+      const swing = army.swing(k), stalled = army.phase(k) < 0 ? army.stoppedTicks(k, tick) : 0
+      if (!sameTarget(army.target(k), target) || army.retreating(k) || swing < -1 || (!bow && swing >= 0) || stalled >= 12
+        || (army.x(k) - group.x) ** 2 + (army.y(k) - group.y) ** 2 > leash ** 2) {
         owner[k] = undefined
         retry[k] = tick + 24
         group.width = 0
         continue
       }
-      if (units[i + 3] < 0 && tick + units[i + 3] > 5) blocked++
+      if (stalled > 5) blocked++
       members[count++] = k
-      x += units[i]
-      y += units[i + 1]
+      x += army.x(k)
+      y += army.y(k)
     }
     members.length = count
     group.blocked = blocked >= count * .35 ? group.blocked + 1 : 0
-    const goal = point(target)
+    const goal = routes.point(target, group.x)
     if (!goal || count < pattern.min || group.blocked >= 2) return disband(group, tick)
     x /= count
     y /= count
     const dx = goal.x - x, dy = goal.y - y, distance = Math.hypot(dx, dy)
     const radius = spec.body.radius
-    const gap = distance - radius - sizeOf(target)
+    const gap = distance - radius - routes.sizeOf(target)
     if (gap <= (bow ? attack.resumeRange : attack.trigger + pattern.release + 12)) return disband(group, tick)
     let ux = dx / distance, uy = dy / distance
     // Keep the destination itself outside the swept footprint of the front rank.
@@ -187,7 +240,7 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     const atGate = 'gate' in goal && goal.gate && gap <= lookAhead
     if (atGate || tick < group.widenAt || !routes.clear(x, y, ahead, radius + clearance)) {
       // Several columns competing for one entrance move better as individuals.
-      if (count === 2 || grid.within(units, x, y, 42).length > 2 * pattern.max) return disband(group, tick)
+      if (count === 2 || army.within(x, y, 42).length > 2 * pattern.max) return disband(group, tick)
       // Recenter a drifting column by up to one file before giving up the passage.
       const narrow = 2 * radius + columnGap / 2
       if (!routes.clear(x, y, ahead, narrow)) {
@@ -206,12 +259,12 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     }
     // Fan out on approach, then hold a fixed heading when close to the reserved line.
     const forming = bow && gap <= attack.trigger + 20
-    if (bow && width > 2 && target < level.sites.length && gap < attack.trigger + 160) {
+    if (bow && width > 2 && target >= 0 && target < army.buildingCount && gap < attack.trigger + 160) {
       const bearing = firingBearing(reserved, group, ux, uy)
       if (bearing) {
         const side = bearing.x * uy - bearing.y * ux
         if (!forming) {
-          const slide = Math.max(-24, Math.min(24, side * (radius + sizeOf(target) + attack.trigger - 10)))
+          const slide = Math.max(-24, Math.min(24, side * (radius + routes.sizeOf(target) + attack.trigger - 10)))
           const slow = Math.abs(slide) * .36
           x -= uy * slide + ux * slow
           y += ux * slide - uy * slow
@@ -226,7 +279,7 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
       // Leave room for the rear rank and its outer files inside the actual bow range.
       group.formUntil ??= tick + formTicks
       const depth = count > width ? spacing / 2 : 0
-      const range = radius + sizeOf(target) + attack.trigger
+      const range = radius + routes.sizeOf(target) + attack.trigger
       const reach = Math.sqrt(range ** 2 - clearance ** 2) - depth - 2
       x = goal.x - ux * reach
       y = goal.y - uy * reach
@@ -237,27 +290,27 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     group.uy = uy
     if (group.width !== width) {
       group.width = width
-      assign(group, units)
+      assign(group)
     }
   }
 
-  function advance(units: Float32Array, targets: Int32Array, movement: Int8Array, count: number, tick: number, routes: Routes) {
+  function advance(count: number, tick: number, routes: Route) {
     if (tick % 4) return
     updated = tick
-    if (count > retry.length) reserve(targets.length)
+    if (count > retry.length) reserve(Math.max(count, retry.length * 2))
     // Only one soldier in three initiates a search this round. Any neighbor can join.
-    for (let k = tick / 4 % 3; k < count; k += 3) gather(units, targets, k, tick)
+    for (let k = tick / 4 % 3; k < count; k += 3) gather(k, tick, routes)
     reserved.clear()
     for (const { sector, target } of squads) {
       if (sector !== undefined) reserved.set(target, (reserved.get(target) ?? 0) | (1 << sector))
     }
-    for (const group of squads) align(group, units, targets, movement, tick, routes)
+    for (const group of squads) align(group, tick, routes)
     if (squads.size > 1) separate(squads)
   }
 
   function steer(k: number, target: number, x: number, y: number, gap: number, tick: number) {
     const group = owner[k]
-    if (!group || !group.width || group.target !== target) return
+    if (!group || !group.width || !sameTarget(group.target, target)) return
     const { ux, uy, spec } = group
     const firing = group.formUntil !== undefined
     const range = spec.powers[0].trigger
@@ -279,24 +332,24 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
 
   // Only the displayed stride is shared. Keep each soldier's actual travel,
   // stop timer and attack clock intact, including while catching up.
-  function march(data: Float32Array, targets: Int32Array, movement: Int8Array, tick: number) {
+  function march(tick: number, display: (k: number, phase: number) => void) {
     for (const group of squads) {
       const { members, target, spec, width, ux, uy, beat } = group
       if (!width || spec.combatRole === role.knight) continue
       const phase = (tick * Math.min(1, spec.runPhasePerUnit * spec.body.speed) + beat) % 12
       const advance = group.formUntil === undefined ? spec.body.speed * (tick - updated + 1) : 0
       for (const k of members) {
-        const i = k * stride
-        if (targets[k] !== target || movement[k] < 0 || data[i + 4] !== -1 || data[i + 3] < 0) continue
-        const dx = data[i] - group.x, dy = data[i + 1] - group.y
+        const current = army.phase(k)
+        if (!sameTarget(army.target(k), target) || army.retreating(k) || army.swing(k) !== -1 || current < 0) continue
+        const dx = army.x(k) - group.x, dy = army.y(k) - group.y
         const lag = dx * ux + dy * uy - offsets[k * 2] - advance
         const side = dy * ux - dx * uy - offsets[k * 2 + 1]
         const error = lag * lag + side * side
         if (error >= looseRadius ** 2) continue
         const drift = spec.combatRole === role.peasant ? k % 5 - 2 : 0
-        const delta = (phase + drift - data[i + 3] + 18) % 12 - 6
+        const delta = (phase + drift - current + 18) % 12 - 6
         const weight = Math.min(1, (looseRadius ** 2 - error) / (looseRadius ** 2 - syncRadius ** 2))
-        data[i + 3] = Math.fround(data[i + 3] + delta * weight + 12) % 12
+        display(k, Math.fround(current + delta * weight + 12) % 12)
       }
     }
   }
@@ -311,7 +364,7 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     return { waiting, groups }
   }
 
-  function restore(saved: NonNullable<ReturnType<typeof save>>, units: Float32Array, count: number, tick: number) {
+  function restore(saved: NonNullable<ReturnType<typeof save>>, count: number, tick: number) {
     if (!(saved.waiting instanceof Uint8Array) || saved.waiting.length !== count || !Array.isArray(saved.groups)) {
       throw new RangeError('Invalid saved formation data.')
     }
@@ -321,7 +374,7 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     for (const data of saved.groups) {
       const { members, width, target, x, y, ux, uy, widenAt, blocked } = data
       if (!Array.isArray(members) || !members.length) throw new RangeError('Missing saved squad members.')
-      const spec = roster[units[members[0] * stride + 5] as UnitSlot]
+      const spec = army.spec(members[0])
       const pattern = spec && patterns[combatRole(spec)]
       // Older checkpoints can have a single line of up to eight archers.
       const legacyLine = spec?.combatRole === role.archer && width > 4 && data.beat === undefined
@@ -330,13 +383,13 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
         || (data.beat !== undefined && (!Number.isInteger(data.beat) || data.beat < 0 || data.beat >= 12))
         || (data.sector !== undefined && (spec.combatRole !== role.archer || !Number.isInteger(data.sector) || data.sector < 0 || data.sector >= firingSectors))
         || (data.formUntil !== undefined && (spec.combatRole !== role.archer || !Number.isSafeInteger(data.formUntil) || data.formUntil < 0 || data.formUntil > tick + formTicks))
-        || !Number.isSafeInteger(target) || target < 0 || !Number.isSafeInteger(widenAt) || !Number.isSafeInteger(blocked)
+        || !Number.isSafeInteger(target) || !army.validTarget(target) || !Number.isSafeInteger(widenAt) || !Number.isSafeInteger(blocked)
         || ![x, y, ux, uy].every(Number.isFinite) || Math.abs(Math.hypot(ux, uy) - 1) > .001) {
         throw new RangeError('Invalid saved squad.')
       }
       const group = { ...data, width: legacyLine ? 0 : width, beat: data.beat ?? 0, members: members.slice(), spec, pattern }
       for (const k of members) {
-        if (!Number.isInteger(k) || k < 0 || k >= count || owner[k] || units[k * stride + 5] !== spec.id) {
+        if (!Number.isInteger(k) || k < 0 || k >= count || owner[k] || army.spec(k).id !== spec.id || army.spec(k).race !== spec.race) {
           throw new RangeError('Invalid saved squad member.')
         }
         owner[k] = group
@@ -346,5 +399,5 @@ export function createFormations(level: BattleInput, grid: ReturnType<typeof cre
     }
   }
 
-  return { advance, compact, steer, march, save, restore, equip, spread: spreadSupport(grid) }
+  return { advance, compact, remove, steer, march, save, restore, equip, spread: spreadSupport(army) }
 }

@@ -19,7 +19,7 @@ function legacyEntrance(level: Level, view: View) {
     const y = diagonal ? -depth + (side ? across : 0) : side ? across : -depth
     return { x, y }
   }
-  return { position, waypoint: undefined }
+  return { position, waypoint: undefined, course: undefined }
 }
 
 export function raidEntrance(level: Level, view: View, offsets: (number | undefined)[]) {
@@ -54,5 +54,9 @@ export function raidEntrance(level: Level, view: View, offsets: (number | undefi
     const x = guard.x + 30
     return { x, y: roadY(x) + offset }
   }
-  return { position, waypoint }
+  function course(from: number): Point {
+    const x = Math.min(0, from + 84)
+    return { x, y: roadY(x) }
+  }
+  return { position, waypoint, course }
 }

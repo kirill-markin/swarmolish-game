@@ -2729,12 +2729,13 @@ test('the opening raid tracks recent HP loss through troop removals and lets wou
   assert.ok(quiet.guards.every(g => !g.hurtUntil || g.hurtUntil <= quiet.tick))
 })
 
-test('Peasants enter in a loose crowd on the western trail and both sides face down the route during the opening march', () => {
+test('Peasants form loose squads on the western trail and both sides face down the route during the opening march', () => {
   const { battle, view, roads } = openingRaid()
   assert.ok(battle.snapshot().guards.every(g => g.x + view.cx < 0))
   const entries = new Map()
   const flips = new Map()
   const mirrored = new Map()
+  let formed = false
   function observe(id, angle) {
     const heading = direction(angle)
     // North and south have no horizontal facing. Compare the poses on either side of them.
@@ -2750,6 +2751,7 @@ test('Peasants enter in a loose crowd on the western trail and both sides face d
     battle.advance()
     const { guards, troopIds, data } = battle.snapshot()
     if (tick === 40 || tick === 90) {
+      formed ||= !!battle.save().guards.formations?.groups.length
       const visible = guards.filter(g => g.x + view.cx > 0 && g.runPhase >= 0)
       const following = visible.filter(g => Math.cos(g.facing) > 0
         && roads.some(({ a, b, radius }) => distanceToSegmentSquared(g, a, b) <= (2 * radius) ** 2))
@@ -2761,6 +2763,7 @@ test('Peasants enter in a loose crowd on the western trail and both sides face d
     })
     troopIds.forEach((id, i) => observe(`Imp ${id}`, data[i * stride + 2]))
   }
+  assert.ok(formed)
   assert.ok(new Set(entries.values()).size > 10)
   assert.equal(mirrored.size, 70)
 })

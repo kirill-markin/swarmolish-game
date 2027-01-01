@@ -4,6 +4,7 @@ import { fortGeometry } from '../fort.ts'
 import { mix } from '../generation/campaign-base.ts'
 import { distanceToSegmentSquared } from '../terrain.ts'
 import { squareKind } from '../generation/settlement-squares.ts'
+import { createRanks, usesRanks } from './formations.ts'
 import { marchAngle } from './march.ts'
 import { lordAdvance, turnLord } from './colossi.ts'
 import type { GuardHome, GuardSnapshot, Point, View } from '../world.ts'
@@ -54,6 +55,7 @@ type ClearOfEnemies = (x: number, y: number, size: number, self: GuardSnapshot |
 
 type GuardState = { -readonly [Key in keyof GuardSnapshot]: GuardSnapshot[Key] } & { lastStandUsed?: boolean }
 
+const raidTarget = foreignPost - 1
 const outward = { ne: -Math.PI / 4, se: Math.PI / 4, sw: 3 * Math.PI / 4, nw: -3 * Math.PI / 4 }
 
 function postFacings({ cityWall, fort, buildings, terrain, guards }: BattleInput): (number | undefined)[] {
@@ -236,12 +238,35 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   let raid: { view: View, offsets: (number | undefined)[] } | undefined
-  let raidWaypoint: ReturnType<typeof raidEntrance>['waypoint']
+  let entrance: ReturnType<typeof raidEntrance> | undefined
+  // Guards target negative troop handles or foreign posts. The opening road
+  // is a shared destination until each raider breaks away to fight.
+  const marchTarget = (k: number) => entrance?.course && raid?.offsets[k] !== undefined ? raidTarget : buffers.locked[k]
+  const formations = settlement.some(usesRanks) ? createRanks({
+    stride: 2, buildingCount: 0,
+    within(x, y, reach) {
+      const index = occupancy ??= indexGuards()
+      return index.grid.within(index.units, x, y, reach)
+    },
+    spec: k => settlement[k],
+    x: k => guards[k].x, y: k => guards[k].y,
+    phase: k => guards[k].runPhase, stoppedTicks: k => guards[k].idleTicks, swing: k => guards[k].attackTick,
+    retreating: k => !!buffers.backing[k], target: marchTarget,
+    validTarget: target => target < noTarget || (target === raidTarget && !!entrance?.course)
+      || (target >= foreignPost && target < foreignPost + guards.length),
+    sameTarget(a, b) {
+      if (a === b) return true
+      if (a < foreignPost || b < foreignPost) return false
+      const first = opponents.get(a), second = opponents.get(b)
+      return !!first && !!second && first.index === second.index && first.spawnedAt === second.spawnedAt
+        && first.x === second.x && first.y === second.y
+    },
+  }) : undefined
+
   function enterClearing(tick: number, units: Float32Array, view: View, route: ReturnType<typeof navigation>['reachableApproach']) {
     const center = { x: 0, y: 0 }
     raid = { view, offsets: [] }
-    const entrance = raidEntrance(level, view, raid.offsets)
-    raidWaypoint = entrance.waypoint
+    entrance = raidEntrance(level, view, raid.offsets)
     for (const g of guards) g.hp = 0
     for (const [k, g] of guards.entries()) {
       const { body } = level.guards[k].creature
@@ -328,6 +353,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       settlement[k] = spec
       roster.posts[k] = { ...post, creature: spec }
     }
+    formations?.equip()
   }
 
   function prepareSlots(saved: ReturnType<typeof save>) {
@@ -371,6 +397,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   function fallen(index: number) {
+    formations?.remove(index)
     occupancy?.grid.remove(occupancy.units, 2 * index)
     cells.clear()
     // A sweep or blast may still be iterating the previous list.
@@ -414,7 +441,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     return target
   }
 
-  function snapshot(): GuardSnapshot[] {
+  function snapshot(tick: number): GuardSnapshot[] {
     let end = posts
     for (const index of active) end = Math.max(end, index + 1)
     const frame: GuardState[] = []
@@ -427,16 +454,18 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
         if (powerIndex) g.powerIndex = powerIndex
       } else if (!Number.isNaN(buffers.marchFacing[index])) g.facing = buffers.marchFacing[index]
     }
+    formations?.march(tick, (k, phase) => { frame[k].runPhase = phase })
     return frame
   }
 
-  function save() {
+  function save(tick: number) {
     const slots = guards.map((g, i) => g.spawnedAt || level.guards[i].reserveFor === undefined ? { ...g } : undefined)
     const ready = Array.from(reserves.values(), site => site.ready)
     const { locked, backing, patrolEnds, restUntil, marchFacing, turnTicks } = buffers
     return {
       ...(guards.length > posts && { templates: guards.slice(posts).map(g => g.template!) }),
       slots, ready, active: active.slice(), powers: saveCycles(mixedPowers),
+      formations: formations?.save(guards.length, tick),
       locked: locked.slice(0, guards.length), backing: backing.slice(0, guards.length),
       ...(level.town && { maxHp: settlement.map(spec => spec.body.maxHp) }),
       ...(opponents.size && { opponents: new Map(opponents) }),
@@ -447,7 +476,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     }
   }
 
-  function restore(saved: ReturnType<typeof save>) {
+  function restore(saved: ReturnType<typeof save>, tick: number) {
     if (saved.slots.length !== guards.length || saved.ready.length !== reserves.size
       || (saved.maxHp && (!level.town || saved.maxHp.length !== guards.length || saved.maxHp.some(n => !Number.isSafeInteger(n) || n < 1)))
       || saved.patrolEnds.length !== guards.length || saved.patrolEnds.some((end, i) => end >= (level.guards[i].patrol?.length ?? 1))
@@ -494,7 +523,11 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
       }
     }
     raid = saved.raid
-    if (raid) raidWaypoint = raidEntrance(level, raid.view, raid.offsets).waypoint
+    if (raid) entrance = raidEntrance(level, raid.view, raid.offsets)
+    if (saved.formations) {
+      if (!formations) throw new RangeError('Unexpected saved garrison formations.')
+      formations.restore(saved.formations, guards.length, tick)
+    }
   }
 
   return {
@@ -503,7 +536,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     get restUntil() { return buffers.restUntil }, get marchFacing() { return buffers.marchFacing }, get turnTicks() { return buffers.turnTicks },
     producer: (tower: number) => reserves.get(tower)!,
     get occupancy() { return active.length ? occupancy ??= indexGuards() : undefined },
-    get raidWaypoint() { return raidWaypoint },
+    formations, marchTarget, get entrance() { return entrance },
     clearGuards, moveGuard, enterClearing, mobilize, dismiss, deploy, fallen, training, screenGuard, snapshot, save, restore,
     meleeTargets, get active() { return active }, get targets() { return targets },
   }
@@ -517,6 +550,7 @@ export type GuardActions = {
   readonly attackerCount: number
   readonly wizardOffset: number
   stomp: (index: number, previous: number, phase: number) => void
+  clearMarch: (x: number, y: number, goal: Point, size: number) => boolean
   clearSites: (x: number, y: number, end: Point, size: number) => boolean
   ground: (x: number, y: number, size: number) => boolean
   clear: (x: number, y: number, size: number, self: GuardSnapshot, layer: 'ground' | 'air') => boolean
@@ -846,6 +880,14 @@ export function advanceGuards(
     return false
   }
 
+  const { formations, entrance } = state
+  if (formations && !(tick % 4)) {
+    formations.advance(guards.length, tick, {
+      point: (target, x) => target === raidTarget ? entrance?.course?.(x) : point(target),
+      sizeOf: target => target === raidTarget ? 0 : size(target),
+      clear: actions.clearMarch,
+    })
+  }
   for (const k of state.active) {
     const g = guards[k]
     if (!g.hp) continue
@@ -909,7 +951,9 @@ export function advanceGuards(
       : nearestEnemy(k, power, wartime ? g : home)
     if (!mixed && target === noTarget && power.shape !== 'heal') target = invader(k, power)
     if (target === noTarget && rivals.length && power.shape !== 'heal') {
+      const previous = state.opponents.get(locked[k])
       target = skirmishTarget(rivals, state.opponents, k, g, specs[k], power, intruders, actions.engage, visible)
+      if (previous && previous !== state.opponents.get(target)) formations?.remove(k)
     }
     if (target < foreignPost && state.opponents.size) state.opponents.delete(foreignPost + k)
     const goal = point(target)
@@ -1025,7 +1069,9 @@ export function advanceGuards(
     }
     const retreat = (!g.airborne || attacksInAir) && retreating(power, gap, !!backing[k])
     backing[k] = Number(retreat)
-    if (g.attackTick < 0 && goal && (attacksInAir || !g.airborne) && !retreat && gap <= power.trigger && sees(goal, airborne(target))) {
+    const trail = entrance?.waypoint?.(k, g, goal)
+    const slot = !retreat && phase >= 0 && (goal || trail) && formations?.steer(k, state.marchTarget(k), g.x, g.y, gap, tick)
+    if (!slot && g.attackTick < 0 && goal && (attacksInAir || !g.airborne) && !retreat && gap <= power.trigger && sees(goal, airborne(target))) {
       if (mixed || (power.shape === 'heal' && !wounded(target))) continue
       const direction = Math.atan2(ty, tx)
       g.facing = kind === role.lord ? turnLord(g.facing, direction) : direction
@@ -1062,14 +1108,17 @@ export function advanceGuards(
       landing = choice?.point
     }
     let waypoint = landing
-    if (mixed && goal && !flying) {
+    if (slot) {
+      waypoint = slot
+      speedFactor *= slot.speed
+    } else if (mixed && goal && !flying) {
       const range = pursuitRange(power, contact, power.trigger, distance, retreat)
       waypoint = reachable(g.x, g.y, goal, body.radius, { range, post })
       if (!waypoint) continue
     } else if (!flying && !retreat) {
-      const trail = state.raidWaypoint?.(k, g, goal)
       waypoint = approach(g.x, g.y, trail ?? destination, body.radius, goal && !trail ? band : undefined)
       if (!waypoint) continue
+      if (goal && waypoint === goal && phase >= 0) waypoint = formations?.spread(k, goal, actions.clearMarch) ?? goal
     }
     if (waypoint) {
       tx = waypoint.x - g.x

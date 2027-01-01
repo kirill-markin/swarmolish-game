@@ -1,9 +1,10 @@
 import { raceName } from '../locale/en/content.ts'
 import { activeSkillsTitle, assignShortcut, passiveDescription, passiveSkillsTitle } from '../locale/en/skills.ts'
+import { kingdomActivation, sectorNames } from '../locale/en/upgrades.ts'
 import { armyRaces, armyUnit } from '../content/units.ts'
 import { emblem } from '../emblems.ts'
-import type { Ability, Upgrade } from '../progression.ts'
-import { abilityLabels, learnedTraining, upgrades } from '../progression-labels.ts'
+import { isKingdomMagic, type Ability, type Upgrade } from '../progression.ts'
+import { abilityLabels, learnedTraining, trainingLabel } from '../progression-labels.ts'
 import { activeSkills, type Action, type Army } from './hotbar-layout.ts'
 import { infoButton } from './info-button.ts'
 import './army-picker.css'
@@ -55,22 +56,26 @@ export function renderArmy(list: HTMLElement, army: Army, display: (action: Acti
   }
   group(activeSkillsTitle, activeSkills(army))
 
+  function skill(grid: HTMLElement, id: Ability | Upgrade, { name, effect }: { name: string, effect: string }) {
+    const entry = document.createElement('div')
+    entry.className = 'passive'
+    entry.innerHTML = emblem(id) + `<div><b>${name}</b>${effect}</div>`
+    grid.append(entry)
+  }
+  const abilities = [...army.abilities]
+  const kingdom = abilities.filter(isKingdomMagic)
+  if (kingdom.length) {
+    const grid = section(sectorNames.kingdom, kingdomActivation)
+    for (const id of kingdom) skill(grid, id, abilityLabels[id])
+  }
   const training = learnedTraining(army.upgrades)
-  if (army.abilities.size || training.length) {
+  const passives = abilities.filter(id => !isKingdomMagic(id))
+  if (passives.length || training.length) {
     const grid = section(passiveSkillsTitle, passiveDescription)
-    function passive(id: Ability | Upgrade, name: string, effect: string) {
-      const entry = document.createElement('div')
-      entry.className = 'passive'
-      entry.innerHTML = emblem(id) + `<div><b>${name}</b>${effect}</div>`
-      grid.append(entry)
-    }
-    for (const id of army.abilities) {
-      const { name, effect } = abilityLabels[id]
-      passive(id, name, effect)
-    }
+    for (const id of passives) skill(grid, id, abilityLabels[id])
     for (const id of training) {
-      const { owner, name, effect, step, value, trait } = upgrades[id]
-      passive(id, owner + ' · ' + name, trait ? effect : value(step))
+      const { owner, name, effect, step, value, trait } = trainingLabel(id, army.bonuses)
+      skill(grid, id, { name: owner + ' · ' + name, effect: trait ? effect : value(step) })
     }
   }
   return buttons

@@ -152,7 +152,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
   function nearest(point: Point) {
     let best = Infinity, result: Location | undefined
     for (const site of wanted) {
-      if (owned.has(site.id)) continue
+      if (owned.has(site.id) && !site.town) continue
       const x = point.x - site.x, y = point.y - site.y
       const { width, height } = districts.get(site.id)?.level ?? world.bounds(site)
       if (Math.abs(x) > width / 2 + pursuitRadius || Math.abs(y) > height / 2 + pursuitRadius) continue
@@ -188,6 +188,15 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     }
   }
 
+  function regionEntry(site: Location, level: Level, ground: Level, army: ReturnType<typeof armyFor>): Region['add'][number] {
+    const input = resolveBattleInput({ ...level, ...army }, army.roster)
+    const { width, height, terrain } = ground
+    const movement = terrain && { ...terrain, streets: level.terrain?.streets, world: undefined }
+    return { id: site.id, captured: owned.has(site.id) && !level.town,
+      level: { ...input, roaming: true, terrain: ground === level ? movement : undefined },
+      field: ground !== level ? { width, height, terrain: movement } : undefined }
+  }
+
   function sync() {
     const ready = wanted.flatMap(site => districts.get(site.id) ?? [])
     // Camera priority can change every frame. Only the focus changes simulation order.
@@ -209,12 +218,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     const add: Region['add'] = []
     for (const { site, level, ground } of ready) {
       if (active.some(d => d.site.id === site.id)) continue
-      const input = resolveBattleInput({ ...level, ...equipped }, equipped.roster)
-      const { width, height, terrain } = ground
-      const movement = terrain && { ...terrain, streets: level.terrain?.streets, world: undefined }
-      add.push({ id: site.id, captured: owned.has(site.id),
-        level: { ...input, roaming: true, terrain: ground === level ? movement : undefined },
-        field: ground !== level ? { width, height, terrain: movement } : undefined })
+      add.push(regionEntry(site, level, ground, equipped))
     }
     inFlight.set(++revision, active)
     active = ready
@@ -238,7 +242,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
       // A slow layout must not hold up the brush once its faction sheet has failed.
       for (const site of wanted) {
         const { id } = site
-        if (districts.has(id) || (staged.get(id) ?? restoredLayouts.get(id) ?? site).race !== race) continue
+        if (districts.has(id) || (staged.get(id) ?? restoredLayouts.get(id) ?? site.town ?? site).race !== race) continue
         staged.delete(id)
         failed.add(id)
         needed = true
@@ -271,7 +275,7 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
         return
       }
       staged.delete(id)
-      const field = owned.has(id) ? undefined : await world.approach(site, level)
+      const field = owned.has(id) && !level.town ? undefined : await world.approach(site, level)
       const { scenery, units } = art
       while (wanted.includes(site)) {
         await new Promise(requestAnimationFrame)
@@ -330,6 +334,15 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     suspend()
     sync()
     layers.clear()
+  }
+
+  async function rebuild(site: Location, level: Level, army: ReturnType<typeof armyFor>) {
+    const [ground] = await Promise.all([world.approach(site, level), prepare()])
+    detachRegion()
+    for (const id of world.affectedByTown(site.id)) districts.delete(id)
+    const entry = regionEntry(site, level, { ...level, ...ground }, army)
+    strays.equip(army.roster[0], army.abilities, army.upgrades, army.bonuses)
+    send({ type: 'rebuild', entry, origin: { x: site.x, y: site.y }, sessionId: session, troops: strays.nearTown(site, level) })
   }
 
   function move(sites: Location[], sessionId: number, army: ReturnType<typeof armyFor>) {
@@ -399,6 +412,6 @@ export function createBattlefield({ world, scene, strays, owned, restoredLayouts
     }
   }
 
-  return { move, suspend, disconnect, detachRegion, draw, nearest, sample, select, afterBrush, endStroke, cancelStroke, cancel, record, present, districts, byId, frame: districtFrame,
+  return { move, suspend, disconnect, detachRegion, rebuild, draw, nearest, sample, select, afterBrush, endStroke, cancelStroke, cancel, record, present, districts, byId, frame: districtFrame,
     get connected() { return connected || wanted.length > 0 } }
 }

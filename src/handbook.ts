@@ -12,8 +12,8 @@ import { armyUnit, unitFor, wallAttack, type UnitSlot } from './content/units.ts
 import { emblem } from './emblems.ts'
 import { buildingEffectivenessRow, garrisonDamageRows, type Row } from './handbook-damage.ts'
 import type { FieldSubject } from './input/inspect-field.ts'
-import { trainUnit, type Spell, type armyFor } from './progression.ts'
-import { abilityLabels, learnedTraining, upgrades } from './progression-labels.ts'
+import { summonLimit, trainUnit, type Spell, type armyFor } from './progression.ts'
+import { abilityLabels, learnedTraining, trainingLabel } from './progression-labels.ts'
 import { spellStats, spellCatalog } from './content/spells.ts'
 import { spellStatus } from './input/spells.ts'
 import { recallSkills } from './recall.ts'
@@ -91,14 +91,14 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
   const { army, snapshot } = context
   const { race, slot } = armyUnit(tool)
   const base = unitFor(race, slot)
-  const stats = snapshot.unitSpecs?.player[tool] ?? trainUnit(base, army.upgrades)
+  const stats = snapshot.unitSpecs?.player[tool] ?? trainUnit(base, army.upgrades, army.bonuses)
   const entry: UnitEntry = { id: slot, race, side: 'player', stats }
   const rows = unitRows(entry)
   if (live) {
     rows.unshift([text.currentHP, number(live.hp)])
     if (stats.movement.kind === 'flight') rows.push([text.position, live.airborne ? text.airborne : text.onTheGround])
   }
-  const limit = base.summonLimits?.[(army.unitRanks[tool] ?? 1) - 1]
+  const limit = summonLimit(base, army.unitRanks[tool] ?? 1, army.bonuses)
   rows.push([text.deployedWorldwide, limit ? text.deployment(snapshot.deployed?.[tool] ?? 0, limit) : text.unlimited])
   if (base.spawnCooldownTicks) {
     const remaining = secondsLeft((snapshot.spawnReadyAt?.[tool] ?? 0) - (snapshot.summonTick ?? snapshot.tick))
@@ -107,7 +107,7 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
 
   if (extraDamage) rows.push(...extraDamage(entry, context))
   for (const id of learnedTraining(army.upgrades)) {
-    const training = upgrades[id]
+    const training = trainingLabel(id, army.bonuses)
     if (training.key.startsWith(`${race}.${base.art}.`) && !training.key.endsWith('.limit')) {
       rows.push([training.name, training.trait ? training.effect : training.value(training.step)])
     }
@@ -120,10 +120,10 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
 }
 
 function defenderCard(index: number, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): Card {
-  const { level, snapshot } = context
+  const { army, level, snapshot } = context
   const guard = snapshot.guards[index]
   const { creature, reserveFor, patrol } = level.guards[guard.template ?? index]
-  const stats = snapshot.unitSpecs?.settlement[index] ?? creature
+  const stats = snapshot.unitSpecs?.settlement[index] ?? (level.town ? trainUnit(creature, army.upgrades, army.bonuses) : creature)
   const { id, race } = stats
   const entry: UnitEntry = { id, race, side: 'settlement', stats }
   const assignment = reserveFor === undefined ? patrol ? text.patrol : text.startingPost
@@ -131,7 +131,8 @@ function defenderCard(index: number, context: HandbookContext, extraDamage: Cont
   const rows: Row[] = [[text.currentHP, number(guard.hp)], [text.assignment, assignment], ...unitRows(entry)]
   if (stats.movement.kind === 'flight') rows.push([text.position, guard.airborne ? text.airborne : text.onTheGround])
   if (extraDamage) rows.push(...extraDamage(entry, context))
-  return { name: unitName(unitFor(race, id)), category: text.category(raceName(race), text.settlementDefender), description: unitJob(race, id), figure: entry, rows }
+  const category = text.category(raceName(race), level.town ? text.yourGarrison : text.settlementDefender)
+  return { name: unitName(unitFor(race, id)), category, description: unitJob(race, id), figure: entry, rows }
 }
 
 export function spellRows(spell: Spell, army: HandbookContext['army']): Row[] {
@@ -147,7 +148,7 @@ export function spellRows(spell: Spell, army: HandbookContext['army']): Row[] {
   if (spell === 'shockWave') rows.push([text.knockback, distance(stats.knockback)])
   if (spell === 'protectiveDome' || spell === 'iceWall') rows.push([text.strength, number(stats.strength)])
   for (const id of learnedTraining(army.upgrades)) {
-    const training = upgrades[id]
+    const training = trainingLabel(id, army.bonuses)
     if (training.trait && training.key.startsWith(spell + '.')) rows.push([training.name, training.effect])
   }
   if (spellCatalog[spell].tier === 'legendary') {

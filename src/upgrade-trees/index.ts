@@ -2,17 +2,17 @@ import type { Race } from '../content/races.ts'
 import { armyRaces, armySlot, unitCatalogs, type UnitSlot } from '../content/units.ts'
 import type { Reward, Rewards } from '../progression.ts'
 import { recruitTree, type UpgradeTree } from './definition.ts'
-import { army, destruction, support } from './army.ts'
+import { army, destruction, kingdom, support } from './army.ts'
 
-export type Sector = Race | 'army' | 'destruction' | 'support'
+export type Sector = Race | 'army' | 'destruction' | 'support' | 'kingdom'
 export const trees = {
   demons: recruitTree(unitCatalogs.demons),
   humans: recruitTree(unitCatalogs.humans),
-  army, destruction, support,
+  army, destruction, support, kingdom,
 } satisfies Record<Sector, UpgradeTree>
 
 export function branches(): Sector[] {
-  return [...armyRaces, 'army', 'destruction', 'support']
+  return [...armyRaces, 'army', 'destruction', 'support', 'kingdom']
 }
 
 export function campaignReward(sector: Sector, reward: Reward): Reward {

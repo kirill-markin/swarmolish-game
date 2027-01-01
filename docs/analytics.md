@@ -56,7 +56,9 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `settlement_attempt_started` | A settlement raises the alarm, the opening raid begins or a catastrophe strikes a peaceful site. Resuming an active battle after a pause, camera move or reload keeps the same attempt. |
 | `settlement_progress` | Remaining and total buildings (including towers) and living defenders in each active battle in the sampled frame. Defender counts can increase with recruitment. |
 | `settlement_attempt_ended` | Capture means victory. An alarm ending after 120 simulated seconds without hostility counts as retreat if the site survives. Another alarm starts a retry. The [attempts report](../reports/attempts.sql) leaves unmatched starts unfinished. |
-| `settlement_captured` | Site, kind, current difficulty (zero means unrated), points earned and new balance. Points include the extra point for the fifth capture. |
+| `settlement_captured` | Site, kind, difficulty at capture (zero means unrated), points earned and new balance. Rewards vary with target level and kingdom development and include the extra point for the fifth capture. |
+| `kingdom_action` | One successful foundation (`found`), upgrade (`raise`), faction change (`convert`) or wizard teleport (`teleport`). Records the resulting settlement or destination site, faction and level, points spent and remaining balance. Unlocking the ability counts separately as an upgrade purchase. |
+| `settlement_focused` | Site selected for a camera flight from My Kingdom. Automatic camera moves after a cast are excluded. |
 | `upgrade_purchased` | Confirmed purchase with upgrade type, reward and cost. From v7, includes the remaining balance after each item in a batch. Migrating old training ranks and refunding removed ranks do not count as purchases. |
 | `spell_cast` | The simulation accepts a cast. A volley counts once, including when its impact areas overlap. |
 | `armageddon_mode_changed` | The player switches between one impact and a three-impact volley while aiming. A switch can be followed by cancellation. |

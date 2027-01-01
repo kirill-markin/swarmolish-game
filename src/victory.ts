@@ -8,8 +8,9 @@ import { armyUnit, armyUnitFor, unitFor } from './content/units.ts'
 import { unitJob } from './content/unit-jobs.ts'
 import { emblem } from './emblems.ts'
 import { openRecall, openUpgrade } from './upgrade-handbook.ts'
-import { rewardKey, starterSlot, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
-import { abilityLabels, upgrades } from './progression-labels.ts'
+import { rewardKey, starterSlot, summonLimit, type Bonuses, type OpeningMilestone, type Reward, type Rewards } from './progression.ts'
+import { abilityLabels, trainingLabel } from './progression-labels.ts'
+import { kingdomBonuses, type Town } from './kingdom.ts'
 import { recallSkills } from './recall.ts'
 import { portrait, recruitDescription, type Portraits } from './roster.ts'
 import { prepareUpgrades, routes } from './upgrade-draft.ts'
@@ -17,7 +18,7 @@ import { arrangeCaptions } from './input/upgrade-captions.ts'
 import { bindUpgradeCamera } from './input/upgrade-camera.ts'
 import { bindUpgradeCallout, type Entry } from './input/upgrade-callout.ts'
 import { height, sectorLabel, sectors, upgradeMap, width, wizardSkills, type Marker } from './upgrade-layout.ts'
-import { branches } from './upgrade-trees/index.ts'
+import { branches, trees } from './upgrade-trees/index.ts'
 import type { Point } from './upgrade-trees/definition.ts'
 import { seal } from './upgrade-seal.ts'
 import './victory.css'
@@ -62,17 +63,19 @@ dialog.addEventListener('close', () => {
   buy.onclick = null
 })
 
-function describe(reward: Reward) {
+type Description = { name: string, effect: string, trait?: boolean, label?: string }
+function describe(reward: Reward, bonuses: Bonuses | undefined): Description {
   if (reward.kind === 'unit') {
     const unit = armyUnit(reward.troop)
     const details = recruitDescription(unit.race, unit.slot, unitJob(unit.race, unit.slot))
-    const limits = unitFor(unit.race, unit.slot).summonLimits
-    return { ...details, effect: text.recruit(limits?.[0], details.effect) }
+    const limit = summonLimit(unitFor(unit.race, unit.slot), 1, bonuses)
+    return { ...details, effect: text.recruit(limit, details.effect) }
   }
   if (reward.kind === 'ability') return abilityLabels[reward.id]
   if (reward.kind === 'spell') return spellText(reward.id)
-  const { name, effect, owner, step, ranked, trait } = upgrades[reward.id]
-  return { name: ranked ? text.rank(name, step) : name, effect: trait ? text.withDetail(owner, effect) : effect }
+  const { name, effect, owner, step, ranked, trait, value } = trainingLabel(reward.id, bonuses)
+  return trait ? { name, effect: text.withDetail(owner, effect), trait }
+    : { name: ranked ? text.rank(name, step) : name, effect, label: value(step) }
 }
 
 function position(element: HTMLElement, [x, y]: Point) {
@@ -88,7 +91,7 @@ function rimLabels() {
     button.dataset.sector = id
     button.textContent = label
     position(button, [x, y])
-    if (index >= 3 && index <= 6) {
+    if (!Object.hasOwn(trees, id)) {
       button.classList.add('future')
       button.ariaLabel = text.withDetail(label, text.futureFaction)
     }
@@ -124,6 +127,7 @@ export function showTree(
   notify: (message: string, dialog: HTMLDialogElement) => void,
   savePurchase: (purchased: Rewards, balance: number, milestone: OpeningMilestone) => void,
   guideClose: () => boolean,
+  towns?: readonly Town[],
 ) {
   const freeUnit = starterSlot(rewards)
   tree.replaceChildren(seal(armyUnit(freeUnit).race, starter))
@@ -132,6 +136,7 @@ export function showTree(
   let unspent = points
   let openingMilestone = milestone
   let choices: Reward[] = []
+  const bonuses = towns?.length ? kingdomBonuses(towns) : undefined
   const entries = new Map<string, Entry>()
   const paths = new Map<string, SVGPathElement>()
   const initial = routes(prepareUpgrades(rewards, points, [], milestone).trees)
@@ -195,16 +200,14 @@ export function showTree(
       if (marker.key === 'player') continue
       const { node, parents } = initial.get(marker.key)!
       const { reward } = node
-      const { name, effect } = describe(reward)
-      const training = reward.kind === 'training' && upgrades[reward.id]
-      const label = training && !training.trait ? training.value(training.step) : name
-      const kind = reward.kind + (marker.ultimate ? ' ultimate' : training && training.trait ? ' trait' : '')
-      const button = tile(sector, marker, kind, label)
+      const { name, effect, label, trait } = describe(reward, bonuses)
+      const kind = branch === 'kingdom' ? 'spell' : reward.kind + (marker.ultimate ? ' ultimate' : trait ? ' trait' : '')
+      const button = tile(sector, marker, kind, label ?? name)
       addIcon(button, reward)
       const entry: Entry = {
         button, name, effect, status: '', learned: false,
         parent: parents.length ? rewardKey(parents[0].reward) : undefined,
-        details: () => openUpgrade(purchased, node, entry.status),
+        details: () => openUpgrade(purchased, node, entry.status, towns),
       }
       register(entry)
     }

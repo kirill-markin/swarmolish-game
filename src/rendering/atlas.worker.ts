@@ -1,4 +1,5 @@
 import type { Scar } from '../generation/scars.ts'
+import type { Town } from '../kingdom.ts'
 import { overviewStep, tileStep, type Tile } from './atlas-tiles.ts'
 import type { WorldLayout } from '../generation/campaign-base.ts'
 import type { AtlasPlan } from '../generation/world-network.ts'
@@ -90,14 +91,15 @@ function sendOverview({ overview, center }: ReturnType<typeof paintWorldAtlas>) 
 }
 
 self.onmessage = ({ data }: MessageEvent<MessagePort | (Tile & { zooming?: boolean }) | { seed: number, layout: WorldLayout }
-  | { scar: Scar, overview: boolean } | 'cancel'>) => {
+  | { scar: Scar, overview: boolean } | { town: Town, overview: boolean } | 'cancel'>) => {
   if (data === 'cancel') {
     painting?.abort()
     return
   }
-  if ('scar' in data) {
+  if ('scar' in data || 'town' in data) {
     void ready.then(atlas => {
-      atlas.scar(data.scar)
+      if ('town' in data) atlas.rebuild(data.town)
+      else atlas.scar(data.scar)
       if (data.overview) sendOverview(atlas)
     }).catch(report)
     return

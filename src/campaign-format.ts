@@ -1,16 +1,17 @@
 import type { CampaignRecord } from './campaign-codec.ts'
 import type { GameMode } from './game-mode.ts'
-import type { Race } from './content/races.ts'
+import { races, type Race } from './content/races.ts'
 import { armyUnit, type UnitCatalog } from './content/units.ts'
 import { abilityIds, spellIds, type Reward } from './progression.ts'
 
 export const arenaVersion = 11
-export const campaignVersion = 7
+export const campaignVersion = 8
 export const catalogVersion = 5
-export type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards'> & {
+export type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards' | 'towns'> & {
   mode?: GameMode
   version: typeof campaignVersion
   catalogVersion: number
+  towns?: readonly [id: number, race: number, level: number][]
   rewards: readonly (number | string)[]
 }
 
@@ -51,6 +52,8 @@ export function encodeRecord(campaign: CampaignRecord, catalogs: Readonly<Record
   return {
     version: campaignVersion, catalogVersion, runId, revision, seed, layout, points, playerColor, openingMilestone,
     ...(campaign.mode !== 'campaign' && { mode: campaign.mode }),
+    ...(campaign.towns && { towns: campaign.towns.map(({ id, race, level }): [number, number, number] => [id, races[race].contentId, level]) }),
+    ...(campaign.conversionReady !== undefined && { conversionReady: campaign.conversionReady }),
     ...(campaign.wizard && { wizard: campaign.wizard }),
     ...(campaign.phoenixUsed !== undefined && { phoenixUsed: campaign.phoenixUsed }),
     ...(campaign.scars && { scars: campaign.scars }),

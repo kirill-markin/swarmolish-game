@@ -1,10 +1,10 @@
 import { reserveTrainingTicks, standingRecruitAt, type Garrison, type OutpostSpec, type SiteTactic } from '../content/buildings.ts'
 import { faction, infantry, type troop, type BattleUnit, type SettlementUnit } from '../content/creatures.ts'
 import { materialFor, type MaterialCombat } from '../content/materials.ts'
-import { armyUnitFor, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
+import { armyUnitFor, unitFor, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
 import { isClearing } from './worker-protocol.ts'
 import { rank } from '../content/training.ts'
-import { trainUnit } from '../progression.ts'
+import { summonLimit, trainUnit } from '../progression.ts'
 import { fortMaterial, fortSpec, siteFootprint, siteMaterial, siteSpec, producerAt, type GuardHome, type Level } from '../world.ts'
 
 type SiteRules = Readonly<{ contentId: number, name: string, radius: number, height: number, material: MaterialCombat, garrison?: Garrison, tactic?: SiteTactic }>
@@ -46,21 +46,31 @@ export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter:
     return { ignition, resistance }
   }
 
+  function reinforced({ race, art }: Pick<BattleUnit, 'race' | 'art'>) {
+    return race === 'humans' && (
+      art === 'infantry' && rank(level.upgrades, 'humans.infantry.coverWidth') > 0 ||
+      art === 'engineer' && rank(level.upgrades, 'humans.engineer.roof') > 0)
+  }
   const player: Players = {}
   for (const id of slots) {
     const spec = unitAt(id)
     const { race } = spec
-    const stats = trainUnit(spec, level.upgrades)
-    const summonLimit = spec.summonLimits?.[(level.unitRanks?.[id] ?? 1) - 1]
-    const reinforced = race === 'humans' && (
-      spec.art === 'infantry' && rank(level.upgrades, 'humans.infantry.coverWidth') > 0 ||
-      spec.art === 'engineer' && rank(level.upgrades, 'humans.engineer.roof') > 0)
-    player[id] = { ...stats, id, race, faction: faction.player, summonLimit, reinforced }
+    const stats = trainUnit(spec, level.upgrades, level.bonuses)
+    const limit = summonLimit(spec, level.unitRanks?.[id] ?? 1, level.bonuses)
+    player[id] = { ...stats, id, race, faction: faction.player, summonLimit: limit, reinforced: reinforced(spec) }
   }
   if (level.roster?.some(id => !player[id])) throw new RangeError('The battle roster has an unresolved unit slot')
   const race = level.race ?? 'humans'
-  const settlement = level.guards.map(({ creature }) => {
+  const settlement = level.guards.map(({ creature, tuning }) => {
     if (!identified(creature)) throw new RangeError('Guard has no content ID')
+    if (level.town) {
+      const { trained, body } = unitFor(creature.race, creature.id)
+      // District guards can have a different starting health from summoned troops.
+      const stats = tuning && trained?.health
+        ? { ...trained, health: Math.round(tuning.maxHp * trained.health / body.maxHp) }
+        : trained
+      return { ...trainUnit({ ...creature, trained: stats }, level.upgrades, level.bonuses), reinforced: reinforced(creature) }
+    }
     return isClearing(level)
       ? { ...creature, behavior: { ...creature.behavior, aggro: 800, leash: 1200 } }
       : creature
@@ -91,6 +101,7 @@ export function prepareBattle(level: Level, slots: readonly UnitSlot[], starter:
   }
   return {
     ...battle, starter, sites, towerRules, rampart, cityMaterial: level.cityWall && combatMaterial(level.cityWall.material),
+    guards: level.town ? level.guards.map((home, i) => ({ ...home, creature: settlement[i] })) : level.guards,
     wardMaterial: level.cityWall?.ward && combatMaterial(level.cityWall.ward.material),
     outworkMaterial: level.cityWall?.outwork && combatMaterial(level.cityWall.outwork.material),
     unitSpecs: { player, settlement },

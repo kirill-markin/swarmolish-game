@@ -161,6 +161,7 @@ export const wallDefense = 'Ground troops and arrows need a gap to get through. 
 export const defense = 'Defense'
 export const defenderUnavailable = 'Defender unavailable'
 export const settlementDefender = 'Settlement defender'
+export const yourGarrison = 'Your garrison'
 export const defenderLeft = 'This defender left the battlefield before it paused.'
 export const troopUnavailable = 'Troop unavailable'
 export const yourArmy = 'Your army'

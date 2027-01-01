@@ -5,7 +5,7 @@ import { futureBranch } from './future-branches.ts'
 import wizard from './generated/wizard-close.webp.ts'
 import { closeScale, starterFrames } from './rendering/unit-sheet.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
-import { width, height, sectorBearing, sectors, wheelRadius } from './upgrade-layout.ts'
+import { width, height, sectorAngle, sectorBearing, sectors, wheelRadius } from './upgrade-layout.ts'
 
 function preview(id: string, bearing: number) {
   const branch = futureBranch(id)
@@ -31,10 +31,15 @@ function preview(id: string, bearing: number) {
 
 function rim(id: string, index: number) {
   const bearing = sectorBearing(index)
+  function arc(radius: number) {
+    const angle = (sectorAngle / 2 - 1) * Math.PI / 180
+    const x = radius * Math.cos(angle), y = radius * Math.sin(angle)
+    return `M${x} ${-y}A${radius} ${radius} 0 0 1 ${x} ${y}`
+  }
   return `<g transform="rotate(${bearing})" data-sector="${id}">
-    <path d="M845 -331A907 907 0 0 1 845 331M925 -362A993 993 0 0 1 925 362"/>
-    <path stroke-dasharray="2 15" stroke-width="8" d="M931 -364A1000 1000 0 0 1 931 364"/>
-    <path class="jewel" transform="rotate(-22.5)" d="M930 0l17 -5 5 -17 5 17 17 5 -17 5 -5 17 -5 -17Z"/>
+    <path d="${arc(907)}${arc(993)}"/>
+    <path stroke-dasharray="2 15" stroke-width="8" d="${arc(1000)}"/>
+    <path class="jewel" transform="rotate(${-sectorAngle / 2})" d="M930 0l17 -5 5 -17 5 17 17 5 -17 5 -5 17 -5 -17Z"/>
     ${preview(id, bearing)}
   </g>`
 }

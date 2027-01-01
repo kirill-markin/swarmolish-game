@@ -1,5 +1,6 @@
 import { advanceRun, type Rest } from '../world-core.ts'
 import { inWizardRange, magicRange } from '../wizard.ts'
+import type { Presence } from '../town-presence.ts'
 import { armyUnitFor, swapArmySlot, unitCatalogs, type UnitDefinition, type UnitContentId, type UnitSlot } from '../content/units.ts'
 import { addCount, type Counts } from '../battle-counts.ts'
 import { trainUnit } from '../progression.ts'
@@ -37,9 +38,11 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   let world: Kingdom | undefined
   let abilities: Level['abilities']
   let wizard: Point | undefined
+  let presence: Presence | undefined
   let playing = true
   let starter: UnitSlot | undefined
   let upgrades: Level['upgrades']
+  let bonuses: Level['bonuses']
   let health = new Map<UnitSlot, number>()
   let tool: Tool | undefined
   let measurement: Measurement | undefined
@@ -69,13 +72,16 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     troop.erased = time
     if (restricted(troop.slot)) send({ type: 'leave-country', id: troop.id })
   }
+  function inRange(point: Point) {
+    return !wizard || inWizardRange(wizard, point, abilities) || presence?.covers(point.x, point.y)
+  }
   function setWizard(point: Point) {
     wizard = point
-    for (const request of placements) if (!inWizardRange(point, request, abilities)) finish(request)
+    for (const request of placements) if (!inRange(request)) finish(request)
     const now = performance.now()
     let dismissed = false
     for (const troop of troops) {
-      if (troop.erased !== undefined || inWizardRange(point, troop, abilities)) continue
+      if (troop.erased !== undefined || inRange(troop)) continue
       dismiss(troop, now)
       dismissed = true
     }
@@ -99,7 +105,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   function maxHp(slot: UnitSlot) {
     let hp = health.get(slot)
     if (hp === undefined) {
-      hp = trainUnit(armyUnitFor(slot), upgrades).body.maxHp
+      hp = trainUnit(armyUnitFor(slot), upgrades, bonuses).body.maxHp
       health.set(slot, hp)
     }
     return hp
@@ -169,7 +175,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       const slot = data[i + 2] as UnitSlot
       const home = { x: data[i + 3], y: data[i + 4] }
       const point = { x: data[i], y: data[i + 1] }
-      if (wizard && !inWizardRange(wizard, point, abilities)) continue
+      if (!inRange(point)) continue
       const flags = data[i + 5]
       const damage = flags > 1 ? Math.min(Math.floor(flags / 2), maxHp(slot) - 1) : 0
       const troop = place(point, home, slot, armyUnitFor(slot), !!(flags & 1), born, damage)
@@ -193,7 +199,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
   const stroke = createStroke(point => {
     if (tool === undefined || tool === 'eraser') return
     const draw = measurement
-    if (wizard && !inWizardRange(wizard, point, abilities)) {
+    if (!inRange(point)) {
       if (draw) draw.result.range = true
       return
     }
@@ -252,7 +258,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   let erasedByBrush = 0
   function erase(point: Point) {
-    if (wizard && !inWizardRange(wizard, point, abilities)) return
+    if (!inRange(point)) return
     for (const request of placements) {
       if (Math.hypot(point.x - request.x, point.y - request.y) <= eraserRadius) finish(request)
     }
@@ -315,7 +321,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       }
       troop.activity = troop.rest = undefined
       troop.phase = -1
-      if (wizard && !inWizardRange(wizard, troop, abilities)) dismiss(troop, now)
+      if (!inRange(troop)) dismiss(troop, now)
     }
     return losses
   }
@@ -354,7 +360,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       troop.x = x
       troop.y = y
       troop.phase = advanceRun(phase, step.length, armyUnitFor(troop.slot).runPhasePerUnit)
-      if (wizard && !inWizardRange(wizard, troop, abilities)) dismiss(troop, time)
+      if (!inRange(troop)) dismiss(troop, time)
     }
   }
 
@@ -412,6 +418,18 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
 
   return {
     resettle, fireball, heal, setMagic, blockedByIce,
+    nearTown(site: Point, { width, height }: Pick<Level, 'width' | 'height'>): IdleTroop[] {
+      cancelSpawns()
+      shoreRevision++
+      const nearby: IdleTroop[] = []
+      for (const troop of nearbyHomes(site, Math.max(width, height) / 2 + idleRadius + largest)) {
+        const { erased, home, radius, id, slot, x, y, damage } = troop
+        if (erased !== undefined || Math.abs(home.x - site.x) > width / 2 + idleRadius + radius ||
+            Math.abs(home.y - site.y) > height / 2 + idleRadius + radius) continue
+        nearby.push({ id, slot, x, y, damage })
+      }
+      return nearby
+    },
     catastrophe(impact: Scar) {
       cancelSpawns()
       if (impact.spell === 'moonfall') shoreRevision++
@@ -437,12 +455,18 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
       pending = []
     },
     get range() { return magicRange(abilities) },
-    equip(next: UnitSlot, learned?: Level['abilities'], ranks?: Level['upgrades']) {
+    get presence() { return presence },
+    setPresence(next: Presence) {
+      presence = next
+      if (wizard) setWizard(wizard)
+    },
+    equip(next: UnitSlot, learned?: Level['abilities'], ranks?: Level['upgrades'], strength?: Level['bonuses']) {
       abilities = learned
-      if (starter === next && ranks === upgrades) return
+      if (starter === next && ranks === upgrades && strength === bonuses) return
       const previous = starter, priorHealth = health
       starter = next
       upgrades = ranks
+      bonuses = strength
       health = new Map()
       if (previous !== next) for (const request of placements) finish(request)
       for (const troop of troops) {

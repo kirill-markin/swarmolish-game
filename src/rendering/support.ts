@@ -1,6 +1,6 @@
 import type { StagingView } from './frame.ts'
 import { reserveTrainingTicks } from '../content/buildings.ts'
-import { faction, type SettlementUnit } from '../content/creatures.ts'
+import type { Faction, SettlementUnit } from '../content/creatures.ts'
 import { unitFor } from '../content/units.ts'
 import { producerAt, unitElevation, type GameSnapshot, type Level, type Point } from '../world.ts'
 import { drawResidents, type DrawResident } from './residents.ts'
@@ -60,11 +60,12 @@ export function drawSupport(
 export function drawHealth(
   now: GameSnapshot, sites: readonly ProjectedSite[], defenders: readonly Defender[],
   barUntil: readonly number[], bars: BattleBar[], inspected: number | undefined, lifted: ReadonlyMap<number, number> | undefined,
+  team: Faction,
 ) {
   const { guards, hp, tick } = now
   for (const { x, barTop, index, maxHp, artRadius } of sites) {
     if (!hp[index] || tick >= barUntil[index] && inspected !== index) continue
-    bars.push({ kind: 'building', x, bottom: barTop + 8, fraction: hp[index] / maxHp, team: faction.enemy, radius: artRadius })
+    bars.push({ kind: 'building', x, bottom: barTop + 8, fraction: hp[index] / maxHp, team, radius: artRadius })
   }
   for (let i = 0; i < guards.length; i++) {
     const guard = guards[i]
@@ -75,6 +76,6 @@ export function drawHealth(
     const height = poseHeight[creature.race][art]
     const lift = lifted?.get(i) ?? 0
     const bottom = y - unitElevation(creature.movement, guard.airborne) - lift - unitTop(height)
-    bars.push({ kind: 'unit', x, bottom, fraction: guard.hp / creature.body.maxHp, team: creature.faction, poseHeight: height })
+    bars.push({ kind: 'unit', x, bottom, fraction: guard.hp / creature.body.maxHp, team, poseHeight: height })
   }
 }

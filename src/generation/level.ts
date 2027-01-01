@@ -385,13 +385,14 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const size = districtSizes[scale]
   const limit = cityWall && isGrandMetropolis(cityWall) ? metropolisCapacity : size.max
   const capacity = Math.min(limit, lots.length + 1)
-  const target = capacity <= size.min ? capacity : size.min + roll(capacity - size.min + 1)
+  const target = site.town ? Math.min(capacity, Math.ceil(site.town.level * .7))
+    : capacity <= size.min ? capacity : size.min + roll(capacity - size.min + 1)
   // Large parcels come first in the planner's seeded order. The keep has its own site.
   const occupied = lots.slice(0, target - 1)
   const farm = scale === 'farm', village = scale === 'village'
   const metropolis = scale === 'metropolis'
   const outpost = site.kind === 'Outpost'
-  const guardFloor = metropolis ? Math.ceil(target / 11) : outpost || scale === 'citadel' ? 4 : cityWall?.outwork ? 2 : 0
+  const guardFloor = metropolis ? Math.ceil(target / 11) : outpost || scale === 'citadel' ? 4 : cityWall?.outwork ? 2 : site.town ? 1 : 0
   const guardCount = Math.min(size.guards, metropolis ? guardFloor + settings.guardCount : Math.max(guardFloor, settings.guardCount))
   const church = guardCount > 0 && village && number >= 5 && strongholds.abbey.length > 0 && !roll(5)
   const seat = farm || number < 3 ? strongholds.hut : church ? strongholds.abbey
@@ -400,6 +401,7 @@ export function campaignDefenses(site: WorldSite, plan: ReturnType<typeof settle
   const building = settle({ ...keep, hits: Math.floor(settings.health) }, choose(seat, roll)!, tier, plan, seat)
   const level: Level = {
     seed, number, version: worldVersion, race, biome, width, height, buildings: [building], towers: [], guards: [],
+    ...(site.town && { town: site.town }),
     ...(fort && { fort }), ...(cityWall && { cityWall }),
   }
   if (site.starterVillage) {

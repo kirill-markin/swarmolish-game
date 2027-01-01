@@ -133,7 +133,8 @@ export function futureBranch(id: string) {
     let from = parent
     for (const [x, y, radius] of stops) {
       const to = nodes.length
-      nodes.push({ at: [x, y], radius: radius ?? 7 })
+      // Narrow the 45° templates to leave clearance for node edges in a 40° sector.
+      nodes.push({ at: [x, y * .85], radius: radius ?? 7 })
       edges.push({ from, to })
       from = to
     }

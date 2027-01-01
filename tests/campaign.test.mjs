@@ -102,13 +102,14 @@ test('the fifth capture adds one point exactly once and unlocks no extra troops 
   const { seed, sites } = world
   const owned = sites.slice(0, 5).map(coordinates)
   const captured = new Map(sites.slice(0, 4).map(site => [site.id, site]))
-  const fifth = sites[4]
+  const fifth = { ...sites[4], difficulty: districtDifficulty(materializeWorld(world), sites[4]) }
   assert.equal(victoryPoints(sites[3], captured), 0)
   const points = victoryPoints(fifth, captured)
-  assert.equal(points, 2)
+  assert.equal(points, Math.ceil(Math.sqrt(fifth.difficulty / 2)) + 1)
   captured.set(fifth.id, fifth)
   assert.equal(victoryPoints(fifth, captured), 0)
-  assert.equal(victoryPoints(sites[5], captured), 1)
+  const sixth = { ...sites[5], difficulty: districtDifficulty(materializeWorld(world), sites[5]) }
+  assert.equal(victoryPoints(sixth, captured), Math.ceil(Math.sqrt(sixth.difficulty / 2)))
   const after = {
     ...freshCampaign(seed, true), runId: 'fifth-capture', revision: 10,
     owned, lastVictory: owned.at(-1), battle: null, points,

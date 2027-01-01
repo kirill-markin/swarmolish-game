@@ -550,7 +550,7 @@ function clearGround(land: Land, streets: Street[], city: CityWall | undefined) 
 export { settlementEdge }
 
 export function settlementRoutes(world: WorldSurface, site: WorldSite) {
-  if (!site.id) throw new RangeError('The opening raid has its own clearing')
+  if (!site.id && !site.town) throw new RangeError('The opening raid has its own clearing')
   const initial = layout(site)
   const land = survey(world, site, initial)
   const { columns, rows } = land.block

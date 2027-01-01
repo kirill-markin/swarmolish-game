@@ -9,7 +9,9 @@ import type { PlayerColor } from './content/player-color.ts'
 import { races, type Race } from './content/races.ts'
 import { armySlot, unitCatalogs, type UnitCatalog } from './content/units.ts'
 import { gameModes, isGameMode, type GameMode } from './game-mode.ts'
-import { isCampaignLayout, type WorldLayout, type Location } from './generation/campaign-base.ts'
+import { identity, isCampaignLayout, type WorldLayout, type Location } from './generation/campaign-base.ts'
+import { maxTownLevel } from './generation/town.ts'
+import type { Town } from './kingdom.ts'
 import {
   abilityIds, openingMilestones, spellIds,
   type Ability, type OpeningMilestone, type Reward, type Rewards, type Spell,
@@ -35,6 +37,8 @@ export type CampaignProgress = Readonly<{
   playerColor: PlayerColor
   openingMilestone: OpeningMilestone
   owned: readonly Settlement[]
+  towns?: readonly Town[]
+  conversionReady?: number
   lastVictory: Settlement | null
   battle: Settlement | null
   battleArena?: BattleArena
@@ -70,6 +74,22 @@ for (const race of Object.keys(races) as Race[]) {
     throw new Error(`Invalid or duplicated faction content ID ${contentId}.`)
   }
   raceById.set(contentId, race)
+}
+
+function readTowns(value: unknown, captured: ReadonlySet<number>, battle: Settlement | null): Town[] {
+  if (!Array.isArray(value) || value.length > captured.size) invalidSave('Invalid saved settlements.')
+  const seen = new Set<number>()
+  return Array.from(value, entry => {
+    if (!Array.isArray(entry) || entry.length !== 3) invalidSave('Invalid saved settlement.')
+    const [id, faction, level] = entry
+    const race = raceById.get(faction)
+    if (!race || !whole(id, 0, Number.MAX_SAFE_INTEGER) || !whole(level, 1, maxTownLevel)
+      || !captured.has(id) || seen.has(id) || (battle && identity(battle.col, battle.row) === id)) {
+      invalidSave('Invalid saved settlement or territory.')
+    }
+    seen.add(id)
+    return { id, race, level }
+  })
 }
 
 function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
@@ -162,15 +182,20 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       invalidSave('The saved campaign has an invalid tracked quest.')
     }
     const owned = Array.from(value.owned, settlement)
-    const key = ({ col, row }: Settlement) => `${col},${row}`
+    const key = ({ col, row }: Settlement) => identity(col, row)
     const captured = new Set(owned.map(key))
     const lastVictory = value.lastVictory === null ? null : settlement(value.lastVictory)
     const battle = value.battle === null ? null : settlement(value.battle)
-    if (!gameModes[mode].raid && !captured.has('0,0')) invalidSave('A peaceful start requires an owned capital.')
+    if (!gameModes[mode].raid && !captured.has(0)) invalidSave('A peaceful start requires an owned capital.')
     if (captured.size !== owned.length || (lastVictory
       ? !captured.has(key(lastVictory))
       : owned.length > 0)) {
       invalidSave('The saved campaign has inconsistent territory progress.')
+    }
+    const towns = value.towns === undefined ? undefined : readTowns(value.towns, captured, battle)
+    const { conversionReady } = value
+    if (conversionReady !== undefined && !whole(conversionReady, 0, Number.MAX_SAFE_INTEGER)) {
+      invalidSave('Invalid settlement conversion cooldown.')
     }
     let battleArena: BattleArena | undefined
     if (Object.hasOwn(value, 'battleArena')) {
@@ -183,14 +208,14 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       battleArena = { ...battle, version: arena.version, campaignSeed: seed, layout, level: arena.level }
     }
 
-    const rewrite = value.version < campaignVersion
+    const legacyTraining = value.version < 7
     let ids = value.rewards
     let milestone = openingMilestone as OpeningMilestone
     if (value.version === 5) {
       // V5 omitted the free troop and keyed its shortcut by -1, even when removed.
       const race = value.race === null ? 'demons' : typeof value.race === 'number' && raceById.get(value.race)
       if (!race || (value.race === null && (owned.length || points || openingMilestone !== openingMilestones.unspent
-        || !battle || key(battle) !== '0,0' || battleArena || ids.length))) invalidSave('Invalid saved starting faction.')
+        || !battle || key(battle) !== 0 || battleArena || ids.length))) invalidSave('Invalid saved starting faction.')
       const catalog = catalogs[race]
       const starter = catalog.bySlot.get(catalog.opening.starter)!.contentId
       ids = [starter, ...ids]
@@ -212,7 +237,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       if (typeof id !== 'string' && !whole(id, 1, Number.MAX_SAFE_INTEGER)) {
         invalidSave('The saved campaign has an invalid purchase ID.')
       }
-      if (rewrite && typeof id === 'string') {
+      if (legacyTraining && typeof id === 'string') {
         const training = migrateTraining(id, purchases)
         if (training === undefined) invalidSave('The saved campaign has an invalid legacy training node.')
         if (typeof training === 'number') refund += training
@@ -232,6 +257,8 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       campaign: {
         runId, revision, mode, seed, layout, points: points + refund, playerColor: playerColor as PlayerColor,
         openingMilestone: milestone, owned, lastVictory, battle, lineDrawn, rewards,
+        ...(towns && { towns }),
+        ...(conversionReady !== undefined && { conversionReady }),
         ...(onboardings && { onboardings }),
         ...(trackedQuest && { trackedQuest }),
         ...(wizard && { wizard }),
@@ -241,8 +268,8 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
         ...(hotbar && { hotbar }),
         ...(battleArena && { battleArena }),
       },
-      rewrite,
-      ...(rewrite && { oldFireballRank: [3, 2, 1].find(n => purchases.has('fireball.cooldown.' + n)) }),
+      rewrite: value.version < campaignVersion,
+      ...(legacyTraining && { oldFireballRank: [3, 2, 1].find(n => purchases.has('fireball.cooldown.' + n)) }),
     }
   }
 

@@ -1,7 +1,8 @@
 import type { Biome } from './content/biomes.ts'
+import type { Town } from './kingdom.ts'
 import type { Race } from './content/races.ts'
 import type { Terrain } from './terrain.ts'
-import type { Ability, Ranks, Spell } from './progression.ts'
+import type { Ability, Bonuses, Ranks, Spell } from './progression.ts'
 import type { CityWall, Fort } from './fort.ts'
 import { buildingCatalogs, buildingFor, type BuildingId, type BuildingSpec, type Fortification, type Garrison, type Outpost, type OutpostSpec, type Stronghold, type StrongholdSpec } from './content/buildings.ts'
 import { materialId, type MaterialId } from './content/materials.ts'
@@ -53,6 +54,7 @@ export type GuardHome = Readonly<Point & {
   patrol?: readonly [Point, Point, ...Point[]]
 }>
 export type Level = Readonly<{
+  town?: Town
   seed: number
   version: number
   race: Race
@@ -63,6 +65,7 @@ export type Level = Readonly<{
   terrain?: Terrain
   roster?: readonly UnitSlot[]
   unitRanks?: Readonly<Partial<Record<UnitSlot, number>>>
+  bonuses?: Bonuses
   abilities?: ReadonlySet<Ability>
   spells?: ReadonlySet<Spell>
   upgrades?: Ranks

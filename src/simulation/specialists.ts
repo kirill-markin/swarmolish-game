@@ -1,11 +1,15 @@
 import { role, type CombatRole } from '../content/combat-roles.ts'
-import type { Body, Power } from '../content/units.ts'
+import type { Faction } from '../content/creatures.ts'
+import { faction } from '../content/battle-rules.ts'
+import { bodyClass, resolveDamage } from '../content/matchups.ts'
+import type { Attack, Body, Power } from '../content/units.ts'
 import { guardStrike } from '../world-core.ts'
 import type { GameSnapshot, Point } from '../world.ts'
 import type { createConditions } from './tactics.ts'
 
 type Bow = Extract<Power, { shape: 'arrow' }>
 type Field = {
+  friendly: boolean
   tick: number
   wizard: number
   buildings: readonly Point[]
@@ -19,7 +23,7 @@ type Field = {
   visible: (from: Point, x: number, y: number) => boolean
   nearby: (player: boolean, source: Point, range: number) => number[]
   hit: (target: number, amount: number, from: Point, kind: 'melee' | 'blast' | 'arrow', attacker: CombatRole | undefined) => void
-  shoot: (owner: number, power: Bow, from: Point, target: number, goal: Point) => void
+  shoot: (owner: Faction, power: Bow, from: Point, target: number, goal: Point) => void
   ignite: (target: number, sourceX: number, sourceY: number) => void
   heal: (target: number, amount: number) => void
   knockBack: (target: number, from: Point, distance: number) => void
@@ -27,6 +31,11 @@ type Field = {
   cue: (kind: 'rush' | 'cover' | 'disrupt' | 'expose', x: number, y: number) => void
   blast: (point: Point, radius: number) => void
   timers: ReturnType<typeof createConditions>['timers']
+}
+
+// Combat resolves in the victim's district. Movement and recovery timers stay with the attacker.
+export type BorderGuard = Pick<Field, 'tick' | 'timers' | 'friendly'> & {
+  owner: number, radius: number, facing: number, offset: Point
 }
 
 type Explosion = Point & { damage: number, player: boolean, target: number | undefined }
@@ -43,21 +52,24 @@ export function createSpecialists(field: Field) {
     else run.tick = field.tick
   }
 
-  function charging(owner: number, x: number, y: number, dx: number, dy: number, windup: number): boolean {
+  function charging(owner: number, x: number, y: number, dx: number, dy: number, windup: number, source?: BorderGuard): boolean {
+    const { timers, tick } = source ?? field
     const run = timers.runs.get(owner)
-    if (!run || field.tick - run.tick > windup + 1) return false
-    const rx = x - run.x, ry = y - run.y
+    if (!run || tick - run.tick > windup + 1) return false
+    const rx = x + (source?.offset.x ?? 0) - run.x, ry = y + (source?.offset.y ?? 0) - run.y
     return dx * rx + dy * ry >= 28 && Math.abs(dx * ry - dy * rx) <= 10
   }
 
-  function charge(owner: number, target: number, from: Point, facing: number, power: Extract<Power, { shape: 'single' }>) {
+  function charge(owner: number, target: number, from: Point, facing: number, power: Extract<Power, { shape: 'single' }>, source?: BorderGuard) {
+    const upgraded = source?.friendly ?? (owner < 0)
     const dx = Math.cos(facing), dy = Math.sin(facing)
-    const ready = charging(owner, from.x, from.y, dx, dy, power.impactTick)
-    timers.runs.delete(owner)
+    const ready = charging(owner, from.x, from.y, dx, dy, power.impactTick, source)
+    const { runs } = source?.timers ?? timers
+    runs.delete(owner)
     if (!ready || !field.body(target)) return power
     cue('rush', from.x, from.y)
-    const damage = power.damage * (owner < 0 && trained('humans.fast.chargeDamage') ? 5 : 2)
-    if (owner < 0 && trained('humans.fast.pierce')) {
+    const damage = power.damage * (upgraded && trained('humans.fast.chargeDamage') ? 5 : 2)
+    if (upgraded && trained('humans.fast.pierce')) {
       for (const other of nearby(false, from, 54)) {
         const p = point(other)
         if (!p || other === target || field.airborne(other) || !visible(from, p.x, p.y)) continue
@@ -68,22 +80,24 @@ export function createSpecialists(field: Field) {
       }
     }
     const foe = field.body(target)
-    if (foe && !foe.armor && owner < 0 && trained('humans.fast.knockback')) field.knockBack(target, from, 14)
+    if (foe && !foe.armor && upgraded && trained('humans.fast.knockback')) field.knockBack(target, from, 14)
     return { ...power, damage }
   }
 
-  function fan(owner: number, target: number, from: Point, facing: number, bow: Bow) {
-    let count = 2 + (owner < 0 ? trained('demons.archer.spines') * 2 : 0)
+  function fan(owner: number, target: number, from: Point, facing: number, bow: Bow, source?: BorderGuard) {
+    const upgraded = source?.friendly ?? (owner < 0)
+    const radius = source?.radius ?? sizeOf(owner)
+    let count = 2 + (upgraded ? trained('demons.archer.spines') * 2 : 0)
     const dx = Math.cos(facing), dy = Math.sin(facing)
-    for (const other of nearby(owner >= 0, from, bow.trigger + sizeOf(owner))) {
+    for (const other of nearby(!source && owner >= 0, from, bow.trigger + radius)) {
       if (other === target) continue
       const p = point(other)
       if (!p) continue
       const x = p.x - from.x, y = p.y - from.y
       const distance = Math.hypot(x, y)
-      if (distance - sizeOf(owner) - sizeOf(other) < bow.minRange || dx * x + dy * y < .82 * distance
+      if (distance - radius - sizeOf(other) < bow.minRange || dx * x + dy * y < .82 * distance
         || !field.airborne(other) && !visible(from, p.x, p.y)) continue
-      field.shoot(owner, bow, from, other, p)
+      field.shoot(upgraded ? faction.player : faction.enemy, bow, from, other, p)
       if (!--count) break
     }
   }
@@ -98,12 +112,14 @@ export function createSpecialists(field: Field) {
     }
   }
 
-  function devour(owner: number, from: Point, facing: number, power: Extract<Power, { shape: 'forwardCircle' }>) {
+  function devour(owner: number, from: Point, facing: number, power: Extract<Power, { shape: 'forwardCircle' }>, source?: BorderGuard) {
+    const upgraded = source?.friendly ?? (owner < 0)
+    const { timers, tick } = source ?? field
     const center = guardStrike({ ...from, facing }, power)
     const belly = timers.meals.get(owner) ?? { count: 0, ready: 0 }
-    const capacity = owner < 0 && trained('demons.medic.capacity') ? 6 : 3
-    let bites = owner < 0 && trained('demons.medic.swallow') ? 3 : 1
-    for (const target of nearby(owner >= 0, center, power.areaRadius)) {
+    const capacity = upgraded && trained('demons.medic.capacity') ? 6 : 3
+    let bites = upgraded && trained('demons.medic.swallow') ? 3 : 1
+    for (const target of nearby(!source && owner >= 0, center, power.areaRadius)) {
       if (target === field.wizard || field.airborne(target) || sizeOf(target) > 6) continue
       const p = point(target)
       if (!p || !visible(from, p.x, p.y)) continue
@@ -113,7 +129,7 @@ export function createSpecialists(field: Field) {
       belly.count++
       timers.meals.set(owner, belly)
       if (belly.count >= capacity) {
-        belly.ready = field.tick + (owner < 0 && trained('demons.medic.feast') ? 75 : 120)
+        belly.ready = tick + (upgraded && trained('demons.medic.feast') ? 75 : 120)
         timers.stopped.set(owner, belly.ready)
         break
       }
@@ -121,22 +137,23 @@ export function createSpecialists(field: Field) {
     }
   }
 
-  function release(owner: number, kind: number, target: number, from: Point, facing: number, power: Power): Power | undefined {
-    if (kind === role.maw && power.shape === 'forwardCircle') devour(owner, from, facing, power)
-    if (kind === role.spinecaster && power.shape === 'arrow') fan(owner, target, from, facing, power)
+  function release(owner: number, kind: number, target: number, from: Point, facing: number, power: Power, source?: BorderGuard): Power | undefined {
+    if (kind === role.maw && power.shape === 'forwardCircle') devour(owner, from, facing, power, source)
+    if (kind === role.spinecaster && power.shape === 'arrow') fan(owner, target, from, facing, power, source)
     if (owner < 0 && power.shape === 'heal' && trained('humans.medic.secondAlly')) medicate(owner, target, from, power, false)
     if (power.shape !== 'single') return power
-    if (kind === role.knight) return charge(owner, target, from, facing, power)
+    if (kind === role.knight) return charge(owner, target, from, facing, power, source)
     if (kind === role.demolition) {
       detonating.set(owner, target)
       field.hit(owner, 2 * field.health(owner), from, 'blast', undefined)
       detonating.delete(owner)
       return
     }
-    if (owner >= 0 || !field.body(target)) return power
+    if (!(source?.friendly ?? (owner < 0)) || !field.body(target)) return power
     if (kind === role.harpy) {
-      const first = (timers.dives.get(owner) ?? 0) >= field.tick
-      timers.dives.delete(owner)
+      const { dives } = source?.timers ?? timers
+      const first = (dives.get(owner) ?? 0) >= (source ?? field).tick
+      dives.delete(owner)
       if (trained('demons.flier.abduction') && sizeOf(target) <= 6 && !field.body(target)!.armor && !timers.lifted.has(target)) {
         timers.lifted.set(target, field.tick + 21)
         timers.stopped.set(target, Math.max(field.tick + 21, timers.stopped.get(target) ?? 0))
@@ -155,6 +172,29 @@ export function createSpecialists(field: Field) {
       }
     }
     return power
+  }
+
+  function borderAttack(source: BorderGuard, kind: number, target: number, from: Point, attack: Attack) {
+    if (kind === role.demolition) {
+      const radius = source.friendly && trained('demons.engineer.blastRadius') ? 48 : 25
+      field.blast(from, radius)
+      for (const other of nearby(false, from, radius)) {
+        const p = point(other)
+        if (!p || field.airborne(other) || !visible(from, p.x, p.y)) continue
+        field.hit(other, Math.round(attack.damage * (target === other ? 1 : .35)), from, 'blast', role.demolition)
+      }
+      return
+    }
+    const power = release(source.owner, kind, target, from, source.facing, attack, source)
+    if (!power || power.shape !== 'forwardCircle') return power
+    const attacker = kind === role.judge || kind === role.lord ? kind : role.maw
+    const center = attacker === role.maw ? guardStrike({ ...from, facing: source.facing }, power) : point(target)
+    if (!center) return
+    for (const other of nearby(false, center, power.areaRadius)) {
+      const p = point(other)
+      if (!p || field.airborne(other) || !visible(from, p.x, p.y)) continue
+      field.hit(other, resolveDamage(power, bodyClass(field.body(other)!)), from, 'melee', attacker)
+    }
   }
 
   function death(owner: number, kind: number, x: number, y: number, power: Power) {
@@ -216,7 +256,7 @@ export function createSpecialists(field: Field) {
     }
     for (const [target, belly] of timers.meals) {
       if (!belly.ready || tick < belly.ready) continue
-      if (target < 0 && trained('demons.medic.feast') && point(target)) field.heal(target, 30 * belly.count)
+      if ((target < 0 || field.friendly) && trained('demons.medic.feast') && point(target)) field.heal(target, 30 * belly.count)
       timers.meals.delete(target)
     }
   }
@@ -228,5 +268,5 @@ export function createSpecialists(field: Field) {
     return { meals, lifted }
   }
 
-  return { release, death, scatter, gallop, charging, advance, detonate, snapshot }
+  return { release, borderAttack, death, scatter, gallop, charging, advance, detonate, snapshot }
 }

@@ -29,7 +29,8 @@ export async function resolveCatastrophe(impacts: readonly Scar[], campaign: Cam
   const { spell, radius } = impact
   const { world, atlas, field, simulation, army, stats, disasters, frame } = campaign
   const sites: Location[] = world.plan.sites.filter(site => hitByAny(impacts, site.x, site.y))
-  const refuge = await world.wizardRefuge(impact, atlas.wizard.point)
+  const [refuge] = await Promise.all([world.wizardRefuge(impact, atlas.wizard.point),
+    ...sites.filter(site => !site.town).map(site => world.rate(site))])
   const timing = spellStats(spell, army.upgrades)
   for (const target of impacts) playDisaster(spell, target, radius, timing, disasters)
   campaign.sound?.(impact, radius, (context, output) => {
@@ -50,10 +51,16 @@ export async function resolveCatastrophe(impacts: readonly Scar[], campaign: Cam
   atlas.strays.resettle(result.survivors)
   for (const [slot, count] of result.losses) losses.set(slot, (losses.get(slot) ?? 0) + count)
   stats.receive(new Map([...losses].map(([slot, count]) => ['fallen:' + armyUnitFor(slot).contentId, count])))
-  const affected = new Set(impacts.flatMap(world.scar))
   for (const id of result.conquered) sites.push(field.byId.get(id)!)
+  await Promise.all(sites.filter(site => !site.difficulty).map(site => world.rate(site)))
+  const affected = new Set<number>()
+  for (const target of impacts) {
+    const scar = { ...target, reserveGrowth: true } as const
+    const change = world.scar(scar)
+    for (const id of change.affected) affected.add(id)
+    atlas.scar(scar, change.area)
+  }
   for (const id of affected) field.districts.delete(id)
-  for (const target of impacts) atlas.scar(target)
   if (spell === 'moonfall') atlas.wizard.relocate(refuge, impact)
   return { sites, affected }
 }

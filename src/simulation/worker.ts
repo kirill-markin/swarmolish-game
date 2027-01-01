@@ -104,7 +104,9 @@ function flush(): void {
     horde = primary.battle
   } else if (!initial && horde?.cleared) standaloneSession = undefined
   if (!horde) return
-  saves?.compact(horde, region?.active)
+  // During a rebuild the old frame still anchors the camera. Keep the replacement's
+  // expanded terrain until the next load switches the camera to the new town.
+  if (region) saves?.compact(site === undefined ? horde : encounters.get(site) ?? horde, region.active)
   const snapshot: SimulationFrame = initial ?? horde.snapshot(buffers.pop())
   if (initial) initial = undefined
   else {
@@ -248,7 +250,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
         const defended = needsDefenses(level) || (site !== undefined && saves?.has(site))
         horde = createBattleHorde(level, data.sessionId, defended ? defenses : undefined, site === undefined ? undefined : summons, data.origin)
         if (site !== undefined) saves?.resume(site, horde, data.captured)
-        if (data.captured && !horde.cleared) horde.settle()
+        if (data.captured && !data.level.town && !horde.cleared) horde.settle()
       }
       if (site !== undefined) {
         encounters.set(site, horde)
@@ -267,6 +269,20 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
     case 'expand':
       horde?.expand(data.field)
       break
+    case 'rebuild': {
+      const { entry: { id, level, field }, sessionId, origin } = data
+      if (!paused || !level.town || !defenses || !saves) throw new Error('Rebuilding requires a paused town.')
+      const battle = createBattleHorde(field ? extendField(level, field) : level, sessionId, defenses, summons, origin)
+      battle.setSounds(sounds)
+      saves.rebuild(id, battle)
+      battle.magic?.project(summons.worldMagic ?? [], origin, id)
+      joined = defenses.settleArmy(battle, origin, data.troops, summons)
+      for (const id of joined) leaveCountry(id)
+      encounters.set(id, battle)
+      dirty = true
+      flush()
+      break
+    }
     case 'catastrophe':
       catastrophe = saves!.catastrophe(data.impacts, data.sites)
       if (site !== undefined && data.sites.includes(site)) standaloneSession = undefined
@@ -279,6 +295,9 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       encounters.get(data.site)?.settle()
       dirty = true
       flush()
+      break
+    case 'presence':
+      summons.presence = data.centers.length ? defenses!.indexPresence(data.centers) : undefined
       break
     case 'wizard':
       if (summons.wizardLife?.hp === 0) return

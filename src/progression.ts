@@ -1,18 +1,26 @@
+import type { Race } from './content/races.ts'
 import { armyRaces, armySlot, unitCatalogs, type Power, type PowerList, type UnitDefinition, type UnitSlot } from './content/units.ts'
 import type { Spell } from './content/spells.ts'
 import { rank, type Ranks } from './content/training.ts'
 import type { Upgrade } from './content/training-ids.ts'
 import type { Location } from './generation/campaign.ts'
+import { conquestPoints, kingdomBonuses, kingdomHealth, kingdomLimit, type Town } from './kingdom.ts'
 
 export { spellIds, type Spell } from './content/spells.ts'
 export type { Upgrade, Ranks }
 
+const kingdomMagic = { raiseSettlement: 82014, transfiguration: 82015, teleport: 82016 } as const
 export const abilityIds = {
   wideBrush: 82001, magicalPresence: 82002, vitality: 82003, regeneration: 82004, sappers: 6360,
   magicReserve: 82006, soulHarvest: 82007, bloodSacrifice: 82008, spellEcho: 82009, phoenix: 82010,
-  magicalPresenceII: 82011, wideBrushII: 82012, wideBrushIII: 82013,
+  magicalPresenceII: 82011, wideBrushII: 82012, wideBrushIII: 82013, ...kingdomMagic,
 } as const
 export type Ability = keyof typeof abilityIds
+export type Passive = Exclude<Ability, keyof typeof kingdomMagic>
+
+export function isKingdomMagic(id: Ability): id is keyof typeof kingdomMagic {
+  return Object.hasOwn(kingdomMagic, id)
+}
 
 export type Reward =
   | { kind: 'unit', troop: UnitSlot }
@@ -30,7 +38,9 @@ export function starterSlot(rewards: Rewards): UnitSlot {
   return starter.troop
 }
 
-export function armyFor(rewards: Rewards) {
+export type Bonuses = Readonly<Record<Race, number>>
+
+export function armyFor(rewards: Rewards, towns?: readonly Town[]) {
   const starter = starterSlot(rewards)
   const unitRanks: Partial<Record<UnitSlot, number>> = {}
   const learned = new Set<Ability>()
@@ -55,7 +65,8 @@ export function armyFor(rewards: Rewards) {
       if (id !== starter) roster.push(id)
     }
   }
-  return { roster, unitRanks, abilities: learned, upgrades, spells }
+  const bonuses = towns?.length ? kingdomBonuses(towns) : undefined
+  return { roster, unitRanks, abilities: learned, upgrades, spells, bonuses }
 }
 
 export type TreeNode = Readonly<{
@@ -66,9 +77,22 @@ export type TreeNode = Readonly<{
   children: readonly TreeNode[]
 }>
 
-export function trainUnit(spec: UnitDefinition, ranks: Ranks | undefined) {
+export function summonLimit(spec: UnitDefinition, rank: number, bonuses: Bonuses | undefined) {
+  const limits = spec.summonLimits
+  if (!limits || limits.length === 1) return limits?.[0]
+  return kingdomLimit(limits[rank - 1], bonuses?.[spec.race] ?? 0)
+}
+
+export function trainedLimits(spec: UnitDefinition, bonuses: Bonuses | undefined) {
+  return spec.summonLimits?.map((_, i) => summonLimit(spec, i + 1, bonuses)!)
+}
+
+export function trainUnit<T extends Pick<UnitDefinition, 'art' | 'body' | 'powers' | 'race' | 'trained'>>(spec: T, ranks: Ranks | undefined, bonuses?: Bonuses): T {
   const { trained, body, race, art } = spec
-  if (!trained || !ranks) return spec
+  const bonus = bonuses?.[race] ?? 0
+  if (!trained || !ranks) {
+    return bonus ? { ...spec, body: { ...body, maxHp: kingdomHealth(body.maxHp, bonus) } } : spec
+  }
   const value = (stat: keyof typeof trained, base: number) =>
     trained[stat] !== undefined && rank(ranks, `${race}.${art}.${stat}`) ? trained[stat] : base
   function trainPower(power: Power): Power {
@@ -78,14 +102,15 @@ export function trainUnit(spec: UnitDefinition, ranks: Ranks | undefined) {
   }
   const [first, ...others] = spec.powers
   const powers: PowerList = [trainPower(first), ...others.map(trainPower)]
-  return { ...spec, body: { ...body, maxHp: value('health', body.maxHp) }, powers }
+  return { ...spec, body: { ...body, maxHp: kingdomHealth(value('health', body.maxHp), bonus) }, powers }
 }
 
 export const bonusCapture = 5
 
-export function victoryPoints(site: Location, owned: ReadonlyMap<number, Location>): number {
+export function victoryPoints(site: Location, owned: ReadonlyMap<number, Location>, towns?: readonly Town[]): number {
   if (owned.has(site.id)) return 0
-  const base = site.difficulty === 1 ? 2 : 1
+  if (!site.difficulty) throw new RangeError('Rate the settlement before awarding capture points.')
+  const base = conquestPoints(site.difficulty, towns ?? [])
   return owned.size + 1 === bonusCapture ? base + 1 : base
 }
 

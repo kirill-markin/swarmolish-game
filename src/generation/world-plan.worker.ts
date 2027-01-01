@@ -1,27 +1,40 @@
 import type { Scar } from './scars.ts'
 import type { WorldLayout } from './campaign-base.ts'
 import type { GameMode } from '../game-mode.ts'
+import type { Town } from '../kingdom.ts'
 import type { Point } from '../world.ts'
 import { territoryPath } from '../rendering/territory.ts'
 import { atlasPlan, materializeWorld, planWorld } from './world-network.ts'
 import { soundscape, type ListeningArea } from './soundscape.ts'
-import { wizardLessonRoute, wizardRefuge, wizardRoute } from './wizard-route.ts'
-import { approachGround, districtDifficulty, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
+import { wizardLanding, wizardLessonRoute, wizardRefuge, wizardRoute } from './wizard-route.ts'
+import { applyTown, approachGround, districtDifficulty, districtRating, openCountryGround, worldDistrict, type BattleGround, type RecordedDistrict } from './world-settlements.ts'
 
-self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mode: GameMode, preserved?: number, scars: Scar[] }>) => {
+self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mode: GameMode, preserved?: number, scars: Scar[], towns?: readonly Town[] }>) => {
   const plan = planWorld(data.seed, data.layout, data)
   const atlas = atlasPlan(plan)
   const scars = data.scars
   const world = materializeWorld({ ...plan, scars })
+  const sites = new Map(plan.sites.map(site => [site.id, site]))
+  function siteFor(id: number) {
+    const site = sites.get(id)
+    if (!site) throw new RangeError(`Settlement ${id} outside the generated world.`)
+    return site
+  }
+  for (const town of data.towns ?? []) {
+    const site = siteFor(town.id)
+    applyTown(world, site, town)
+    site.difficulty = town.level
+  }
   const roads = plan.roads.map(({ a, b }) => ({ a, b }))
   self.postMessage({ sites: plan.sites, roads, capital: plan.capital, crossings: plan.crossings, lost: world.impacts.lost })
   let recorded: RecordedDistrict | undefined
   let openGround: ReturnType<typeof openCountryGround> | undefined
   let latestWalk = 0
-  const sites = new Map(plan.sites.map(site => [site.id, site]))
+  let revision = 0
   self.onmessage = ({ data }: MessageEvent<number | MessagePort | { scar: Scar } | { recorded: RecordedDistrict } | { border: number, owned: number[] }
+    | { town: Town }
     | { listen: number, area: ListeningArea }
-    | { rate: true, id: number } | { walk: number, from: Point, to: Point | { lessonStart: Point } | { refuge: Scar } }
+    | { rate: true, id: number } | { walk: number, from: Point, to: Point | { lessonStart: Point } | { refuge: Scar } | { landing: Point } }
     | { approach: number, id: number, arena: BattleGround } | { probe: number, point: Point, radius: number }>) => {
     if (data instanceof MessagePort) {
       data.postMessage({ ...atlas, recorded, scars })
@@ -29,12 +42,12 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       return
     }
     if (typeof data !== 'number' && 'scar' in data) {
+      revision++
       scars.push(data.scar)
       world.impacts.add(data.scar)
-      if (recorded && world.impacts.lost.has(recorded.id)) {
-        recorded = undefined
-        openGround = undefined
-      }
+      for (const site of plan.sites) if (site.town && world.impacts.lost.has(site.id)) applyTown(world, site, undefined)
+      if (recorded && world.impacts.lost.has(recorded.id)) recorded = undefined
+      openGround = undefined
       latestWalk = 0
       return
     }
@@ -43,8 +56,28 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       return
     }
     if (typeof data !== 'number' && 'recorded' in data) {
-      if (!world.impacts.lost.has(data.recorded.id)) recorded = data.recorded
+      if (!world.impacts.lost.has(data.recorded.id) && !sites.get(data.recorded.id)?.town) recorded = data.recorded
       openGround = undefined
+      return
+    }
+    if (typeof data !== 'number' && 'town' in data) {
+      revision++
+      const { town } = data
+      const site = siteFor(town.id)
+      const previous = site.town
+      const next = recorded?.id === site.id ? undefined : recorded
+      try {
+        applyTown(world, site, town)
+        const level = worldDistrict(world, site, true, next)
+        recorded = next
+        openGround = undefined
+        latestWalk = 0
+        self.postMessage({ town, level })
+      } catch (error) {
+        applyTown(world, site, previous)
+        if (!(error instanceof RangeError)) throw error
+        self.postMessage({ town, error: error.message })
+      }
       return
     }
     if (typeof data !== 'number' && 'walk' in data) {
@@ -52,6 +85,7 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       const lesson = 'lessonStart' in to
       if (!lesson) latestWalk = walk
       const route = lesson ? wizardLessonRoute(world, recorded, from, to.lessonStart)
+        : 'landing' in to ? wizardLanding(world, recorded, to.landing)
         : 'refuge' in to ? wizardRefuge(world, recorded, from, to.refuge) : wizardRoute(world, recorded, from, to)
       function advance() {
         if (!lesson && walk !== latestWalk) return self.postMessage({ walk, path: [] })
@@ -76,8 +110,7 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       return
     }
     const id = typeof data === 'number' ? data : data.id
-    const site = sites.get(id)
-    if (!site) throw new RangeError('Settlement outside the generated world.')
+    const site = siteFor(id)
     if (typeof data !== 'number' && 'rate' in data) {
       self.postMessage({ id, difficulty: districtDifficulty(world, site, recorded) })
       return
@@ -86,6 +119,7 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
       self.postMessage({ approach: data.approach, ground: approachGround(world, site, data.arena, recorded) })
       return
     }
-    self.postMessage({ id, level: worldDistrict(world, site, true, recorded), revision: scars.length })
+    const level = worldDistrict(world, site, true, recorded)
+    self.postMessage({ id, level, revision, difficulty: districtRating(site, level) })
   }
 }

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { recordBattleArena } from '../src/battle-checkpoint.ts'
 import { arenaVersion, campaignCodec, campaignVersion, catalogVersion, InvalidCampaignSave, UnsupportedCampaignSave } from '../src/campaign-codec.ts'
-import { assertCampaignReset, CampaignConflict, freshCampaign, openCampaign } from '../src/campaign-save.ts'
+import { assertCampaignReset } from '../src/campaign-writer.ts'
+import { CampaignConflict, freshCampaign, openCampaign } from '../src/campaign-save.ts'
 import { cityClearance, citySectionAt, citySections, crossesCityWall, insideCity } from '../src/city-wall.ts'
 import { ground } from '../src/content/ground.ts'
 import { materialId } from '../src/content/materials.ts'
@@ -13,7 +14,8 @@ import { campaignSites } from '../src/generation/campaign.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { firstBattle, worldVersion } from '../src/generation/opening-level.ts'
 import { productionPlots } from '../src/generation/settlement-ground.ts'
-import { planWorld } from '../src/generation/world-network.ts'
+import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
+import { applyTown, approachGround, worldDistrict } from '../src/generation/world-settlements.ts'
 import { createKingdomStats } from '../src/kingdom-stats.ts'
 import { onboardingControls, restoreOnboardings, skippedOnboardings } from '../src/onboarding.ts'
 import { armyFor, impReward, openingMilestones, spellIds } from '../src/progression.ts'
@@ -21,7 +23,7 @@ import { restoreBattleArena } from '../src/restore-battle-checkpoint.ts'
 import { applySave, exportSave } from '../src/save-file.ts'
 import { decodeSave } from '../src/save-file-codec.ts'
 import { checkSave } from '../src/save-file-check.ts'
-import { createBattleHorde } from '../src/simulation/battle-horde.ts'
+import { createBattleHorde, extendField } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { tile } from '../src/terrain.ts'
@@ -287,6 +289,33 @@ test('a portable save keeps sleeping districts and counts, isolates identity and
   await restored.reset(seed + 1)
   assert.equal((await openCampaign(seed)).imported, false)
   assert.equal(network.mock.callCount(), 0)
+})
+
+test('a rebuilt capital restores its battle and conversion cooldown from a portable save', async t => {
+  installCampaignStore(t)
+  const source = await openCampaign(seed)
+  const town = { id: 0, race: 'demons', level: 4 }
+  const progress = { ...source.progress, owned: [capital], lastVictory: capital, battle: null,
+    towns: [town], conversionReady: 1823 }
+  const world = materializeWorld(planWorld(seed, progress.layout, { mode: progress.mode }))
+  const site = world.capital
+  applyTown(world, site, town)
+  const level = worldDistrict(world, site)
+  const army = armyFor(progress.rewards, progress.towns)
+  const input = resolveBattleInput({ ...level, ...army }, army.roster)
+  const field = extendField({ ...input, roaming: true }, approachGround(world, site, level))
+  const summons = { tick: 23, ready: {}, changes: new Map(), reserved: {}, deployed: {}, castAt: {} }
+  const battle = createBattleHorde(field, 1, defenses, summons, site)
+  const simulation = { tick: 23, ready: {}, castAt: {}, army: 0, sites: [0], conditions: new Map(), encounters: new Map([[0, battle.save()]]) }
+  await source.save(progress, undefined, { simulation, country: new Float64Array(), erased: 0 })
+  const file = await exportSave(source, createKingdomStats(source.runId))
+  const save = await decodeSave(file)
+  checkSave(save)
+  assert.deepEqual(save.campaign.towns, [town])
+  assert.equal(save.campaign.conversionReady, 1823)
+  assert.equal(save.campaign.battleArena, undefined)
+  save.campaign.towns[0].level = 2
+  assert.throws(() => checkSave(save), /battlefield/)
 })
 
 test('the redesigned roster starts a new campaign exactly once per database', async t => {

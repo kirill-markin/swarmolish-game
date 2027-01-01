@@ -5,7 +5,7 @@ import { wizardTargetRadius } from '../wizard.ts'
 import type { Point } from '../world.ts'
 import { identity } from './campaign-base.ts'
 import { minQueue, worldStep } from './world-grid.ts'
-import type { GeneratedWorld } from './world-network.ts'
+import { townReach, type GeneratedWorld } from './world-network.ts'
 import { wizardGround, type RecordedDistrict } from './world-settlements.ts'
 
 const steps = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
@@ -76,6 +76,33 @@ export function* wizardRefuge(world: GeneratedWorld, recorded: RecordedDistrict 
 
 export function wizardRoute(world: GeneratedWorld, recorded: RecordedDistrict | undefined, from: Point, to: Point) {
   return walk(world, wizardGround(world, recorded), from, to)
+}
+
+// Teleporting or rebuilding can start inside a walled keep, with no route out.
+export function* wizardLanding(world: GeneratedWorld, recorded: RecordedDistrict | undefined, point: Point): Generator<void, Point[]> {
+  const terrain = wizardGround(world, recorded)
+  if (walkable(terrain(point.x, point.y))) return [point]
+  const cx = (Math.floor(point.x / tile) + .5) * tile
+  const cy = (Math.floor(point.y / tile) + .5) * tile
+  let best: Point | undefined
+  let distance = townReach(world.relief.layout)
+  function consider(x: number, y: number) {
+    const gap = Math.hypot(x - point.x, y - point.y)
+    if (gap < distance && walkable(terrain(x, y))) {
+      distance = gap
+      best = { x, y }
+    }
+  }
+  for (let r = tile; r - tile / 2 < distance; r += tile) {
+    for (let d = -r; d < r; d += tile) {
+      consider(cx + d, cy - r)
+      consider(cx + r, cy + d)
+      consider(cx - d, cy + r)
+      consider(cx - r, cy - d)
+    }
+    yield
+  }
+  return best ? [best] : []
 }
 
 // Weighted A* keeps an overview trip proportional to its length in open country.

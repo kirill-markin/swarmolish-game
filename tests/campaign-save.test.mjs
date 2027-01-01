@@ -56,6 +56,20 @@ test('v5 saves keep the starter, removed shortcuts and fifth-capture reward with
   }
 })
 
+test('towns require captured sites and old campaigns keep their ruins', () => {
+  const { campaign } = reopen({ ...midgame, version: 7 }, campaignCodec)
+  assert.equal(campaign.towns, undefined)
+  const town = [0, 52749, 4]
+  const built = { ...midgame, towns: [town], conversionReady: 3700 }
+  const restored = reopen(built, campaignCodec)
+  assert.deepEqual(restored.canonical, built)
+  assert.deepEqual(restored.campaign.towns, [{ id: 0, race: 'humans', level: 4 }])
+  for (const towns of [[town, town], [[1, 52749, 1]], [[0, 0, 1]], [[0, 52749, 0]]]) {
+    assert.throws(() => campaignCodec.decode({ ...built, towns }), InvalidCampaignSave)
+  }
+  assert.throws(() => campaignCodec.decode({ ...built, conversionReady: -1 }), InvalidCampaignSave)
+})
+
 test('legacy ranks merge once and removed purchases refund their original prices', () => {
   const training = ['humans.infantry.health.1', 'humans.infantry.health.2',
     12834, 'humans.engineer.health.1', 'humans.engineer.roof.1',

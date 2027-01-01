@@ -63,7 +63,12 @@ export function rankSettlements(sites: readonly WorldSite[], routes: ReadonlyMap
     } else {
       kind = roll < .46 + .25 * influence + .15 * suitability ? 'Village' : 'Farmstead'
     }
-    return { site, ...settlement(kind) }
+    // Reserve at most half the gap. A sparse village can grow into a road hub
+    // without changing the neighbor's buildable area or the world coastline.
+    const potential = room >= radii.citadel + 48 && roads >= 2 && land >= .85 ? 128
+      : room >= radii.city && roads >= 2 && land >= .65 ? 64
+      : room >= radii.town && land >= .5 ? 32 : 16
+    return { site, ...settlement(kind), potential }
   })
   const cities = sites.filter(site => site.kind === 'Metropolis')
   const outposts = new Set<WorldSite>()

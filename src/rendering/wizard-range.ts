@@ -1,5 +1,6 @@
 import { projection, type Point } from '../world.ts'
 import { wizardRadius, wizardTargetRadius } from '../wizard.ts'
+import type { PresenceCircle } from '../town-presence.ts'
 import type { AtlasView } from '../input/atlas.ts'
 import type { TerrainDepth } from './atlas-depth.ts'
 
@@ -24,14 +25,21 @@ function clipGround(ctx: CanvasRenderingContext2D, depth: TerrainDepth, x: numbe
   ctx.clip(clip, 'evenodd')
 }
 
-export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, view: AtlasView, depth?: TerrainDepth, reach?: number) {
+export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, view: AtlasView, depth?: TerrainDepth, reach?: number,
+  towns?: readonly PresenceCircle[]) {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  if (towns) for (const town of towns) drawRange(ctx, town, view, depth, town.radius, '#8af2cb')
+  // At world scale the actual circle fits inside the wizard icon.
+  drawRange(ctx, wizard, view, depth, Math.max(reach ?? wizardRadius, 32 / view.zoom), '#e6ceff')
+}
+
+function drawRange(ctx: CanvasRenderingContext2D, center: Point, view: AtlasView, depth: TerrainDepth | undefined, radius: number, color: string) {
   const { width, height } = ctx.canvas
   const { zoom } = view
   const left = view.x - width / (2 * zoom), top = view.y - height / (2 * zoom)
-  const x = wizard.x, y = wizard.y * projection
-  // At world scale the actual circle fits inside the wizard icon.
-  const radius = Math.max(reach ?? wizardRadius, 32 / zoom)
-  ctx.clearRect(0, 0, width, height)
+  const x = center.x, y = center.y * projection
+  if (Math.abs(x - view.x) > radius + width / (2 * zoom) + 6 / zoom
+    || Math.abs(y - view.y) > radius * projection + height / (2 * zoom) + 6 / zoom) return
   const distance = Math.hypot(x - view.x, (y - view.y) / projection)
   if (Math.abs(distance - radius) * zoom > Math.hypot(width / 2, height / (2 * projection)) + 6) return
   ctx.save()
@@ -39,7 +47,7 @@ export function paintWizardRange(ctx: CanvasRenderingContext2D, wizard: Point, v
   if (depth) clipGround(ctx, depth, x, y, left, top, zoom, radius)
   ctx.beginPath()
   ctx.ellipse(x, y, radius, radius * projection, 0, 0, 2 * Math.PI)
-  strokeRing(ctx, radius, zoom, '#e6ceff', 2)
+  strokeRing(ctx, radius, zoom, color, 2)
   ctx.restore()
 }
 

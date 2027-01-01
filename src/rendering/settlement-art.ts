@@ -54,7 +54,7 @@ export function settlementPreviews(owned: Iterable<number>, invalidate: (id: num
     for (const [id, state] of saved) if (!states.has(id)) states.set(id, state)
   }
 
-  return { present, restore, capture: (id: number) => update(id, 'captured'), get: (id: number) => states.get(id) }
+  return { present, restore, capture: (id: number) => update(id, 'captured'), rebuild: (id: number) => update(id, undefined), get: (id: number) => states.get(id) }
 }
 
 type Profile = { rows: Float32Array, min: number, max: number }

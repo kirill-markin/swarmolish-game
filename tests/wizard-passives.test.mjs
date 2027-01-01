@@ -9,6 +9,7 @@ import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import * as defenses from '../src/simulation/defenses.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { harvestDeaths, recoverWizard } from '../src/simulation/wizard-passives.ts'
+import { townPresence } from '../src/town-presence.ts'
 import { schedule } from '../src/simulation/world-magic.ts'
 import { wizardHealthLimit, wizardRadius } from '../src/wizard.ts'
 import { troopSpacing } from '../src/world-core.ts'
@@ -60,6 +61,25 @@ test('the wider brush draws three rows inside expanded wizard range and Recall p
   horde.advance()
   assert.equal(state.wizardLife.hp, 1)
   assert.equal(state.wizardLife.harvest, undefined)
+})
+
+test('a remote town sustains the brush and sleeping soldiers without extending spell range', () => {
+  const state = wizard()
+  state.wizard.x = -10000
+  const origin = { x: 3456, y: -8790 }
+  const presence = townPresence([{ id: 1, level: 1, race: 'humans' }], new Map([[1, origin]]))
+  state.presence = presence
+  const level = resolveBattleInput({ ...generateLevel(42, 1), spells: new Set(['fireball']), terrain: undefined }, [unit.worker])
+  const horde = createBattleHorde(level, 1, defenses, state, origin)
+  const point = { x: 120, y: 0 }
+  assert.ok(horde.spawn(point))
+  assert.equal(horde.cast('fireball', point), false)
+  assert.equal(horde.dismissDistant(), false)
+  const saved = horde.save()
+  assert.equal(defenses.dismissSaved(saved, state.wizard, undefined, undefined, presence), 0)
+  assert.equal(defenses.dismissSaved(saved, state.wizard, undefined, undefined, townPresence([], new Map())), 1)
+  assert.equal(horde.erase(point), true)
+  assert.equal(horde.count, 0)
 })
 
 test('Phoenix kills nearby guards on a lethal blow and cannot rescue a resumed campaign twice', () => {

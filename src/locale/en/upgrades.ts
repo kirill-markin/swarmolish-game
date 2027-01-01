@@ -14,6 +14,9 @@ export const abilityLabels = {
   bloodSacrifice: { name: 'Blood Sacrifice', effect: 'After 30 summons fall in combat, recover half your maximum health. Once every 15 s.' },
   spellEcho: { name: 'Spell Echo', effect: 'Common spells repeat once at reduced power.' },
   phoenix: { name: 'Phoenix', effect: 'Once per campaign, a lethal hit restores all wizard HP and burns nearby enemies.' },
+  raiseSettlement: { name: 'Raise Settlement', effect: 'Spend points in My Kingdom to build on captured ruins or grow a settlement within the wizard’s reach.' },
+  transfiguration: { name: 'Transfiguration', effect: 'Change a nearby settlement’s faction for free in My Kingdom. Keep its level. The spell needs time to recharge.' },
+  teleport: { name: 'Teleport', effect: 'In My Kingdom, move the wizard instantly from a nearby settlement to another of your settlements.' },
 } satisfies Record<Ability, { name: string, effect: string }>
 
 export const traits = {
@@ -91,8 +94,9 @@ export const improvement = (owner: string, before: string, after: string) => `${
 
 export const sectorNames = {
   destruction: 'Destruction', support: 'Support & Control', technocrats: 'Technocrats',
-  insects: 'Insects', undead: 'Undead', magic: 'Magical Creatures',
+  insects: 'Insects', undead: 'Undead', magic: 'Magical Creatures', kingdom: 'Kingdom Magic',
 }
+export const kingdomActivation = 'Journal → My Kingdom'
 
 export const title = 'Upgrades'
 export const learned = 'Learned'

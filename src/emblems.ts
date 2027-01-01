@@ -12,6 +12,7 @@ const spells = {
 const passives = {
   wideBrush: 16, wideBrushII: 16, wideBrushIII: 16, magicalPresence: 17, magicalPresenceII: 17, vitality: 18, regeneration: 19, sappers: 20,
   magicReserve: 21, soulHarvest: 22, bloodSacrifice: 23, spellEcho: 24, phoenix: 25,
+  raiseSettlement: spells.protectiveDome, transfiguration: spells.resurrection, teleport: spells.portal,
 } satisfies Record<Ability, number>
 
 const recalls = { eraser: 26, recallAll: 27 } satisfies Record<keyof typeof recallSkills, number>

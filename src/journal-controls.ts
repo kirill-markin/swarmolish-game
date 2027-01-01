@@ -6,16 +6,24 @@ import { lazy } from './lazy.ts'
 import { focusTarget, untrackQuest } from './locale/en/journal.ts'
 import { journalResource, loadingJournal } from './locale/en/map-lessons.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
+import type { KingdomAction, KingdomState } from './kingdom.ts'
 import type { Location } from './generation/campaign-base.ts'
 import { westernVillageId, type Lesson } from './onboarding.ts'
 import { campaignQuests, subtaskLabel, type TrackedQuest } from './quests.ts'
 
 const screen = lazy(journalResource, () => import('./journal.ts'))
 
+export type KingdomControls = {
+  state: (id: number) => KingdomState
+  cast: (action: KingdomAction) => Promise<void>
+  focus: (id: number) => void
+}
+
 export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   worldMap: () => Promise<WorldMap>, stats: KingdomStats, owned: ReadonlyMap<number, Location>, available: boolean,
   army: () => Army, prepareTree: () => Promise<() => void>, pause: () => Promise<void>, resume: () => void,
-  finish: (step: Lesson) => void, changeStar: (tracked: TrackedQuest) => void, report: (error: Error) => void) {
+  finish: (step: Lesson) => void, changeStar: (tracked: TrackedQuest) => void, report: (error: Error) => void,
+  kingdom: KingdomControls) {
   document.querySelector('.game-actions')!.insertAdjacentHTML('beforebegin', `
     <div id="quest-tracker" hidden>
       <button id="tracked-quest" data-tooltip="${focusTarget}"></button>
@@ -42,7 +50,7 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
   let guide: ((step: Lesson | undefined) => void) | undefined
   let request = 0
 
-  function open(initial: 'quests' | 'upgrades') {
+  function open(initial: 'quests' | 'upgrades' | 'kingdom', town?: number) {
     const current = ++request
     loading.textContent = loadingJournal
     dialog.showModal()
@@ -56,8 +64,8 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
       track('menu_opened', { menu: 'journal' })
       finish('openJournal')
       const strays = () => map.strays.troops.reduce((n, troop) => n + Number(troop.erased === undefined), 0)
-      guide = renderJournal(dialog, initial, { available, completed: completed(), tracked },
-        { army, prepareTree, stats, settlements: owned.size, strays, changeStar, fail })
+      guide = renderJournal(dialog, initial, { available, completed: completed(), tracked, town },
+        { army, prepareTree, stats, owned, kingdom, worldMap, strays, changeStar, fail })
       showStep(lesson)
     }).catch(fail)
   }
@@ -112,5 +120,5 @@ export function bindJournal(dialog: HTMLDialogElement, map: WorldMap,
     map.setQuestTarget(quest.target.id)
   }
 
-  return { showPoints, showStep, showQuest, prepare: screen, open: () => button.click() }
+  return { showPoints, showStep, showQuest, prepare: screen, open: () => button.click(), openTown: (id: number) => open('kingdom', id) }
 }

@@ -1,7 +1,9 @@
 import type { BuildingCondition, GameSnapshot, Point, Tool } from '../world.ts'
+import type { UnitSlot } from '../content/units.ts'
+import { closestOpenPoint } from '../town-relocation.ts'
 import { engagementRadius, type createBattleHorde, type Summons } from './battle-horde.ts'
 import { addCount } from '../battle-counts.ts'
-import { pursuitRadius } from '../world-core.ts'
+import { pursuitRadius, stride } from '../world-core.ts'
 import type { GameCommand, IdleTroop, Region } from './worker-protocol.ts'
 import { advanceWorldMagic, castWorld, type Loadout } from './world-magic.ts'
 import { createStroke } from './stroke.ts'
@@ -11,6 +13,41 @@ type Encounter = { id: number, battle: Horde }
 type District = Point & Encounter
 type TransferSearch = { source: District, bounds: ReturnType<Horde['targetBounds']>[] }
 type Entry = Region['add'][number]
+
+// A neighboring battle can own soldiers standing on a new town's building plots.
+function makeRoom(battle: Horde, town: Horde, dx: number, dy: number, extent: Point) {
+  const { grid, units, bounds, canLand, relocate } = battle.military
+  const local = battle === town
+  if (!local && (Math.abs(dx) > bounds.width / 2 + extent.x || Math.abs(dy) > bounds.height / 2 + extent.y)) return
+  for (let i = 0; i < battle.count * stride; i += stride) {
+    const x = units[i], y = units[i + 1]
+    if (!local && (Math.abs(x - dx) > extent.x || Math.abs(y - dy) > extent.y)) continue
+    if (grid.inAir(i) || grid.transparent(i)) continue
+    const radius = bounds.unitSpecs.player[units[i + 5] as UnitSlot]!.body.radius
+    const width = bounds.width / 2 - radius, height = bounds.height / 2 - radius
+    const p = { x: Math.max(-width, Math.min(width, x)), y: Math.max(-height, Math.min(height, y)) }
+    const find = (crowded: boolean) => closestOpenPoint(p, radius, (u, v) => canLand(u, v, radius, i, crowded)
+      && (local || Math.abs(u - dx) > extent.x + radius || Math.abs(v - dy) > extent.y + radius
+        || town.military.canLand(u - dx, v - dy, radius, -1, crowded)))
+    // Let crowd separation spread soldiers out if every nearby street is occupied.
+    const destination = find(false) ?? find(true) ?? p
+    if (destination.x !== x || destination.y !== y) relocate(i, destination.x, destination.y)
+  }
+}
+
+export function settleArmy(battle: Horde, origin: Point, troops: IdleTroop[], summons: Summons) {
+  const { bounds } = battle.military
+  makeRoom(battle, battle, 0, 0, { x: bounds.width / 2, y: bounds.height / 2 })
+  const joined: number[] = []
+  for (const { id, slot, x, y, damage } of troops) {
+    const point = { x: x - origin.x, y: y - origin.y }
+    const radius = bounds.unitSpecs.player[slot]!.body.radius
+    const soldier = { slot, flying: false, damage } as const
+    if (closestOpenPoint(point, radius, (x, y) => battle.arrive(x, y, soldier))) joined.push(id)
+  }
+  if (joined.length) addCount(summons.changes, 'army', joined.length)
+  return joined
+}
 
 export function battleRegion(encounters: Map<number, Horde>, create: (entry: Entry, origin: Point) => Horde, summons: Summons, clearedSite?: number, loadout?: Loadout) {
   let active: District[] = []
@@ -31,7 +68,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     let best: District | undefined
     for (let i = 0; i < active.length; i++) {
       const other = active[i]
-      if (other === transfer?.source || other.battle.cleared) continue
+      if (other === transfer?.source || other.battle.cleared || other.battle.town) continue
       const dx = x - other.x, dy = y - other.y
       if (transfer) {
         const b = transfer.bounds[i]
@@ -82,7 +119,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
         choice = 'outside'
         let first = Infinity, second = Infinity
         for (const other of active) {
-          if (other.battle.cleared) continue
+          if (other.battle.cleared || other.battle.town) continue
           const gap = other.battle.targetGap(cx - other.x, cy - other.y, reach)
           if (gap < first) {
             second = first
@@ -152,17 +189,19 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
       const location = sites.find(site => site.id === id)!
       if (!battle) {
         battle = create(entry, location)
-        if (!battle.cleared && (captured || cleared.has(id))) battle.settle()
+        if (!level.town && !battle.cleared && (captured || cleared.has(id))) battle.settle()
         encounters.set(id, battle)
       } else {
         battle.equip(level, sessionId)
         if (entry.field) battle.expand(entry.field)
       }
+      if (battle.cleared) cleared.add(id)
       battle.magic?.project(summons.worldMagic ?? [], location, id)
       extents.set(battle, { x: level.width / 2, y: level.height / 2 })
       stroke ??= createStroke(point => {
         const { x, y } = point
-        const destination = closest(x, y, Infinity) ?? nearestSite(x, y)
+        const local = nearestSite(x, y)
+        const destination = local?.battle.town ? local : closest(x, y, Infinity) ?? local
         if (!destination) return
         const { battle, id } = destination
         if (battle.spawn({ ...point, x: x - destination.x, y: y - destination.y })) checkpoint = id
@@ -190,6 +229,13 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
         return [{ barriers, x, y }]
       }))
     }
+    if (add.length) for (const town of active) {
+      if (!town.battle.town) continue
+      for (const other of active) {
+        if (other === town || !other.battle.count || !add.some(d => d.id === town.id || d.id === other.id)) continue
+        makeRoom(other.battle, town.battle, town.x - other.x, town.y - other.y, extents.get(town.battle)!)
+      }
+    }
     if (tool !== undefined) select(tool)
     return active[0]?.battle
   }
@@ -204,27 +250,27 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
     stroke?.hold()
     const refresh = expanded
     expanded = false
-    for (const { id, battle } of active) {
-      const wasCleared = battle.cleared
-      battle.advanceMilitary()
-      if (!wasCleared && battle.cleared) recordVictory(id)
-    }
+    for (const { battle } of active) battle.advanceMilitary()
     if (summons.wizardLife?.revivedAt === summons.tick) {
-      for (const { id, battle } of active) {
+      for (const { battle } of active) {
         if (battle.cleared) continue
         battle.phoenix()
-        if (battle.cleared) recordVictory(id)
       }
+    }
+    // A patrol in the last district can defeat a defender in the first.
+    for (const { id, battle } of active) {
+      if (battle.cleared && !battle.town && !cleared.has(id)) recordVictory(id)
     }
     // Check doors after movement everywhere, then let residents yield to new recruits.
     for (const { battle } of active) battle.deploy()
     for (const { battle } of active) battle.advanceCivilians()
-    if (active.length < 2 || active.every(d => d.battle.cleared) || !active.some(d => d.battle.count)) return
+    if (active.length < 2 || active.every(d => d.battle.cleared || d.battle.town) || !active.some(d => d.battle.count)) return
     const idle = idleTargets()
     const bounds = active.map(d => d.battle.targetBounds())
     for (const source of active) {
       if (!source.battle.count) continue
-      if (source.battle.cleared && !refresh && !won.has(source.id) && summons.tick % 8) continue
+      const idleArmy = source.battle.cleared || source.battle.town
+      if (idleArmy && !refresh && !won.has(source.id) && summons.tick % 8) continue
       const transfer = { source, bounds }
       source.battle.regroup((x, y, gap) => {
         const wx = source.x + x, wy = source.y + y
@@ -233,7 +279,7 @@ export function battleRegion(encounters: Map<number, Horde>, create: (entry: Ent
         if (!next) return
         return soldier => {
           if (!next.battle.arrive(wx - next.x, wy - next.y, soldier)) return false
-          if (source.battle.cleared) checkpoint = next.id
+          if (idleArmy) checkpoint = next.id
           return true
         }
       }, summons.tick)

@@ -719,7 +719,8 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       used = write(instances, used, x, y, u, v, w, h, depth ?? backgroundDepth, (slope ?? 0) * wallSlope / 2)
     }
     defenses?.draw(view, now, demolitionTime, reducedMotion.matches, cast,
-      (i, x, y, u, v, w, h, depth, slope) => siteSprite(-1 - i, x, y, u, v, w, h, depth, slope))
+      (i, x, y, u, v, w, h, depth, slope) => siteSprite(-1 - i, x, y, u, v, w, h, depth, slope),
+      (x, bottom, fraction, material) => shared.bars.push({ kind: 'wall', x, bottom, fraction, team: defenderTeam, material }))
     const defenseEnd = used
     for (const { x, y, base, profile, index, recipe, maxHp, art } of sites) {
       if (!hp[index]) continue
@@ -1052,9 +1053,6 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
         emblem(Math.round(view.cx + heal.x), Math.round(view.cy + heal.y * projection) - 25, 'hospital')
       }
     }
-    defenses?.health((x, bottom, fraction) => {
-      shared.bars.push({ kind: 'wall', x, bottom, fraction, team: defenderTeam })
-    })
     for (let i = 0; i < guards.length; i++) {
       const state = guards[i]
       if (!state.hp) continue

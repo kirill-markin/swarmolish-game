@@ -245,6 +245,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
   const mixedPowers = new Map<number, PowerCycle>()
   let health = new Float32Array(targets.length)
   const hurtUntil = new Map<number, number>()
+  const structureHitUntil = new Map<number, number>()
   // Last Stand is untrained (0), ready (1), or spent (2). Keep spent charges across purchases.
   let shields = new Uint8Array(targets.length)
   // Only troops targeted by a creature need a handle across dense slot swaps.
@@ -1221,6 +1222,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       effects.push({ kind: 'shieldWall', x, y, tick })
     }
     const loss = saved ? Math.max(0, life - baseDamage) : Math.min(life, damage)
+    if (life > loss && (k < buildings.length || k >= wallBase)) structureHitUntil.set(k, tick + healthBarTicks)
     if (!loss) return
     if (loss === life) conditions.timers.remainders.delete(k)
     engage()
@@ -1453,7 +1455,9 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     const structure = target < buildings.length || target >= wallBase
     if (soundsEnabled) impact(hitSound(kind, arrow, surface), x, y)
     let damage = resolveDamage(attack, surface, kind, level.upgrades)
-    if (!structure) {
+    if (structure) {
+      if (!damage) structureHitUntil.set(target, tick + healthBarTicks)
+    } else {
       const index = target - buildings.length
       const g = guards[index]
       damage = bodyHit(target, kind, damage, arrow, g.x, g.y, sourceX, sourceY, g.facing, g.attackTick,
@@ -2417,6 +2421,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       if (tick >= until) hurtUntil.delete(offset)
       else wounded.push({ offset, fraction: health[offset / stride] / specAt(offset).body.maxHp })
     }
+    let recentHits: Set<number> | undefined
+    for (const [target, until] of structureHitUntil) {
+      if (tick >= until || !enemyHp(target)) structureHitUntil.delete(target)
+      else (recentHits ??= new Set()).add(target < wallBase ? target : hp.length + (target - wallBase))
+    }
     let playerPowerIndices: Partial<Record<number, number>> | undefined
     for (const [i, cycle] of mixedPowers) {
       if (cycle.index && units[i + 4] >= 0) (playerPowerIndices ??= {})[i] = cycle.index
@@ -2424,6 +2433,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     return {
       ...specialists?.snapshot(),
       ...(wounded.length && { wounded }),
+      ...(recentHits && { recentHits }),
       ...(summonedAt.size && { summonedAt: new Map(summonedAt) }),
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),

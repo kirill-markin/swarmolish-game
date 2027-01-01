@@ -48,5 +48,9 @@ export const badgeSize = 20
 export function badgeTile(kind: Badge) {
   return { u: extrasX + badges.indexOf(kind) * badgeSize, v: damageY + 100 }
 }
+export const materialSize = 16
+export function materialTile(material: MaterialRecipe) {
+  return { u: extrasX + 64 + materialRecipes.indexOf(material) * materialSize, v: damageY + 100 }
+}
 export const meterTile = { u: extrasX + 130, v: damageY + 100, width: 34 }
 export const digitTiles = { u: extrasX + 416, v: damageY + 82, width: 9, height: 12 }

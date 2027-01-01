@@ -14,9 +14,10 @@ import { standFrame } from './troop.ts'
 import { sentryShot } from './unit-sheet.ts'
 
 type Layout = Pick<Level, 'race' | 'buildings' | 'fort' | 'cityWall'>
-type Condition = BuildingCondition & Partial<Pick<GameSnapshot, 'tick' | 'bolts'>>
+type Condition = BuildingCondition & Partial<Pick<GameSnapshot, 'tick' | 'bolts' | 'recentHits'>>
 type Sprite = (index: number, x: number, y: number, u: number, v: number, w: number, h: number, depth?: number, slope?: number) => void
 type Cast = (x: number, y: number, shadow: Shadow) => void
+type Health = (x: number, bottom: number, fraction: number, material: MaterialRecipe) => void
 
 // The round posts project past the ends of the wall span. Bring the whole
 // gate forward so the next battlement clears the nearer post on either slope.
@@ -67,7 +68,6 @@ export function createDefenses(level: Layout) {
   const sentries = city.filter(w => w.straight && w.post && !w.gate)
   const breaches: number[] = []
   let session: number | undefined
-  const bars: number[] = []
 
   // Straight spans lack the built-in archers of the diagonal rampart sprites.
   function drawSentries(view: StagingView, now: GameSnapshot, body: (x: number, feet: number, elevation: number, facing: number, frame: number) => void) {
@@ -88,17 +88,18 @@ export function createDefenses(level: Layout) {
     }
   }
 
-  function draw(view: StagingView | undefined, state: Condition | 'captured' | undefined, time: number, reduced: boolean, cast: Cast, sprite: Sprite) {
+  function draw(view: StagingView | undefined, state: Condition | 'captured' | undefined, time: number, reduced: boolean, cast: Cast, sprite: Sprite, health?: Health) {
     const captured = state === 'captured'
     const now = captured ? undefined : state
     const cx = view?.cx ?? 0, cy = view?.cy ?? 0
     const fresh = session !== now?.sessionId
     session = now?.sessionId
-    bars.length = 0
-    function pose(index: number, hp: number, max: number, x: number, bottom: number | undefined) {
+    function pose(index: number, hp: number, max: number, x: number, bottom: number | undefined, material: MaterialRecipe) {
       if (hp > 0) {
         breaches[index] = Infinity
-        if (hp < max && bottom !== undefined) bars.push(x, bottom, hp / max)
+        if (health && bottom !== undefined && (hp < max || now?.recentHits?.has(now.hp.length + index))) {
+          health(x, bottom, hp / max, material)
+        }
         return Math.min(2, Math.floor(3 * (1 - hp / max)))
       }
       if (fresh) breaches[index] = -Infinity
@@ -147,6 +148,7 @@ export function createDefenses(level: Layout) {
       const gateLife = captured ? 0 : gate?.hp ?? (now?.hp[fort.keep] === 0 ? 0 : 1)
       const wallLife = (index: number) => captured ? 0 : now?.wallHp[index] ?? fort.maxHp
       const gateMax = gate?.maxHp ?? 1
+      const doorMaterial = cityWall?.bastion ? wall : 'wood'
       const opening = keepMotion(gate?.open !== false, time, fresh || reduced || breaches[fort.walls.length] !== Infinity)
       if (pieces.length) {
         for (const piece of pieces) {
@@ -157,7 +159,7 @@ export function createDefenses(level: Layout) {
           const direction = door ? kind - 9 : kind % 2
           const slope = corner ? 0 : direction ? -1 : 1
           const hp = door ? gateLife : wallLife(index)
-          const stage = pose(index, hp, door ? gateMax : fort.maxHp, x, corner ? undefined : y - (door ? 48 : 37))
+          const stage = pose(index, hp, door ? gateMax : fort.maxHp, x, corner ? undefined : y - (door ? 48 : 37), door ? doorMaterial : wall)
           if (hp) {
             if (door) doorPanel(opening, index, x, base, slope, stage, entry, defenseShadows[entry].fort[kind])
             else cast(x, y, defenseShadows[wall].fort[kind])
@@ -174,7 +176,7 @@ export function createDefenses(level: Layout) {
           const base = cy + section.y * projection
           const x = Math.round(cx + section.x), y = Math.round(base)
           const hp = wallLife(i)
-          const stage = pose(i, hp, fort.maxHp, x, y - (vertical ? 37 : 28))
+          const stage = pose(i, hp, fort.maxHp, x, y - (vertical ? 37 : 28), wall)
           const reverse = vertical ? section.x > center.x : section.y < center.y
           const shadows = defenseShadows[wall]
           if (hp) cast(x, y, (reverse ? shadows.reverse : shadows.straight)[Number(vertical)])
@@ -185,7 +187,7 @@ export function createDefenses(level: Layout) {
         const i = fort.walls.length
         const base = cy + fort.gate.y * projection
         const x = Math.round(cx + fort.gate.x), y = Math.round(base)
-        const stage = pose(i, gateLife, gateMax, x, y - 41)
+        const stage = pose(i, gateLife, gateMax, x, y - 41, doorMaterial)
         if (gateLife) {
           doorPanel(opening, i, x, base, 0, stage, entry, defenseShadows[entry].gate)
           if (opening === openGate) {
@@ -206,7 +208,7 @@ export function createDefenses(level: Layout) {
       const offset = section.gate && section.straight && vertical ? -cityBase : 0
       const visible = !view || view.uncropped || (x + 32 > 0 && x - 32 < view.w && y + 16 > 0 && y + offset - 48 < view.h)
       const top = y + offset - (section.gate || section.post ? 42 : 31)
-      const stage = pose(target, hp, maxHp, x, visible ? top : undefined)
+      const stage = pose(target, hp, maxHp, x, visible ? top : undefined, section.gate ? 'wood' : section.art)
       if (!visible) continue
       if (section.straight) {
         const { reverse } = section
@@ -229,12 +231,8 @@ export function createDefenses(level: Layout) {
     }
   }
 
-  function health(bar: (x: number, bottom: number, fraction: number) => void) {
-    for (let i = 0; i < bars.length; i += 3) bar(bars[i], bars[i + 1], bars[i + 2])
-  }
-
   const sprites = city.reduce((total, section) => {
     return total + (section.gate ? section.straight ? 3 : 2 : 1)
   }, keepCount + (pieces.length ? 5 : fort ? 1 : 0))
-  return { draw, drawSentries, sentryCount: sentries.length, health, count, sprites }
+  return { draw, drawSentries, sentryCount: sentries.length, count, sprites }
 }

@@ -1,9 +1,12 @@
+import type { playDisasterAudio } from './disaster-audio.ts'
 import { renderImpact, sampleRate, variants, type ActionSound } from './impacts.ts'
+import { spellVoice, type SpellVoice } from './spell-voices.ts'
 import type { Calm } from './warm-up.ts'
 import type { Impact, Impacts, Point, View } from './world.ts'
 import { projection } from './world-core.ts'
 
 export type { ActionSound }
+export type DisasterSound = (context: AudioContext, output: AudioNode) => ReturnType<typeof playDisasterAudio>
 
 const volume: Record<Impact, number> = {
   bladeStone: .14, bladeArmor: .105, bladeWood: .125,
@@ -11,8 +14,13 @@ const volume: Record<Impact, number> = {
   clawStone: .12, clawArmor: .105, clawWood: .11,
   slam: .19, blast: .22, breach: .2, collapse: .26,
 }
-const actionVolume = { summon: .055, recall: .036, spell: .17, capture: .18, order: .095 }
-const interval = { summon: .26, recall: .39, spell: .25, capture: .35, order: .11 }
+const actionVolume = { summon: .055, recall: .036, capture: .18, order: .095 }
+const interval = { summon: .26, recall: .39, capture: .35, order: .11 }
+const spellVolume: Record<SpellVoice, number> = {
+  flight: .105, fireball: .32, shockWave: .21, arrowStorm: .12, giantsFist: .29,
+  iceWall: .14, protectiveDome: .13, shatter: .14, tornado: .11, earthquake: .17,
+  healing: .11, portal: .15, resurrection: .15, timeStop: .14,
+}
 const kinds = Object.keys(volume) as Impact[]
 const heavy = (kind: Impact) => kind === 'breach' || kind === 'blast' || kind === 'slam'
 
@@ -29,7 +37,13 @@ export function listener(camera: Camera) {
   const y = site.y * projection + view.h / 2 - view.cy
   const scaleX = 1.25 / view.w, scaleY = 1.25 / view.h
   const zoomGain = Math.min(1, width / view.w / 2) ** 2
-  return (wx: number, wy: number) => {
+  return (wx: number, wy: number, radius?: number) => {
+    // A player's spell stays audible across its footprint, even at map zoom.
+    if (radius !== undefined) {
+      const dx = (wx - x) / (view.w + radius * 2)
+      const dy = (wy * projection - y) / (view.h + radius * 2 * projection)
+      return (.55 + .45 * Math.sqrt(zoomGain)) * Math.max(0, 1 - dx * dx - dy * dy)
+    }
     const dx = (wx - x) * scaleX, dy = (wy * projection - y) * scaleY
     const fade = Math.max(0, 1 - dx * dx - dy * dy)
     return zoomGain * fade * fade
@@ -65,7 +79,7 @@ function variations() {
 
 export function createMix() {
   const variant = variations()
-  let nextHit = 0, nextHeavy = 0, nextCollapse = 0
+  let nextHit = 0, nextHeavy = 0, nextBlast = 0, nextCollapse = 0
   let lastHit: Impact | undefined
   let lastTime = -Infinity
 
@@ -75,7 +89,7 @@ export function createMix() {
     for (const event of kinds) {
       const loud = heavy(event)
       const collapse = event === 'collapse'
-      if (time < (collapse ? nextCollapse : loud ? nextHeavy : nextHit)) continue
+      if (time < (collapse ? nextCollapse : event === 'blast' ? nextBlast : loud ? nextHeavy : nextHit)) continue
       let nearest = 0, px = 0, py = 0, audible = 0
       for (const { origin, impacts } of battles) {
         const points = impacts[event]
@@ -107,6 +121,7 @@ export function createMix() {
     if (kind === 'collapse') {
       nextCollapse = nextHeavy = nextHit = time + .46
     } else if (heavy(kind)) {
+      if (kind === 'blast') nextBlast = time + .33
       nextHeavy = time + .46 + Math.random() * .24
       nextHit = time + .26 + Math.random() * .16
     } else {
@@ -124,12 +139,12 @@ export function createMix() {
   }
 }
 
-type Spatial = { point: Point, gain: number, level: GainNode, pan: StereoPannerNode, filter: BiquadFilterNode }
+type Spatial = { point: Point, radius?: number, gain: number, level: GainNode, pan: StereoPannerNode, filter: BiquadFilterNode }
 
 function position(voice: Spatial, camera: Camera, hear: ReturnType<typeof listener>, smoothing: number) {
   const { point, level, gain, pan, filter } = voice
   const time = level.context.currentTime
-  const amplitude = hear(point.x, point.y)
+  const amplitude = hear(point.x, point.y, voice.radius)
   const balance = (point.x - centerX(camera)) / camera.view.w
   level.gain.setTargetAtTime(gain * amplitude, time, smoothing)
   pan.pan.setTargetAtTime(Math.max(-.8, Math.min(.8, balance * 1.4)), time, smoothing)
@@ -138,22 +153,31 @@ function position(voice: Spatial, camera: Camera, hear: ReturnType<typeof listen
 
 export function createBattleSounds(camera: () => Camera) {
   const active = new Map<AudioBufferSourceNode, Spatial | undefined>()
+  const spells = new Map<AudioBufferSourceNode, Spatial>()
+  let disaster: { voice: Spatial, stop: () => void } | undefined
   const buffers = new Map<string, AudioBuffer>()
   const next = new Map<ActionSound, number>()
   const variant = variations()
   let generation = 0
   let mix = createMix()
 
-  function pause() {
+  function pauseBattle() {
     generation++
-    for (const source of active.keys()) {
+    for (const source of [...active.keys(), ...spells.keys()]) {
       source.onended = null
       source.stop()
       source.disconnect()
     }
     active.clear()
+    spells.clear()
     next.clear()
     mix = createMix()
+  }
+
+  function pause() {
+    pauseBattle()
+    disaster?.stop()
+    disaster = undefined
   }
 
   function stop() {
@@ -161,11 +185,10 @@ export function createBattleSounds(camera: () => Camera) {
     buffers.clear()
   }
 
-  function sound(kind: Impact | ActionSound, variant: number): AudioBuffer {
-    const key = kind + variant
+  function sound(key: string, render: () => Float32Array<ArrayBuffer>): AudioBuffer {
     let buffer = buffers.get(key)
     if (!buffer) {
-      const samples = renderImpact(kind, variant)
+      const samples = render()
       buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate })
       buffer.copyToChannel(samples, 0)
       buffers.set(key, buffer)
@@ -180,39 +203,67 @@ export function createBattleSounds(camera: () => Camera) {
         if (buffers.has(kind + variant)) continue
         await calm()
         if (pass !== generation) return
-        sound(kind, variant)
+        sound(kind + variant, () => renderImpact(kind, variant))
       }
     }
   }
 
   function move() {
-    if (!active.size) return
+    if (!active.size && !spells.size && !disaster) return
     const view = camera()
     const hear = listener(view)
     for (const voice of active.values()) if (voice) position(voice, view, hear, .01)
+    for (const voice of spells.values()) position(voice, view, hear, .01)
+    if (disaster) position(disaster.voice, view, hear, .01)
+  }
+
+  function spatial(context: AudioContext, output: AudioNode, point: Point, gain: number, radius?: number) {
+    const view = camera()
+    const level = context.createGain()
+    const pan = context.createStereoPanner()
+    const filter = context.createBiquadFilter()
+    filter.Q.value = -3
+    const voice = { point, radius, level, gain, pan, filter }
+    position(voice, view, listener(view), 0)
+    level.connect(filter).connect(pan).connect(output)
+    return voice
+  }
+
+  function spell(context: AudioContext, output: AudioNode, kind: SpellVoice, point: Point, split: boolean) {
+    if (!listener(camera())(point.x, point.y, 0)) return
+    // Keep room for the main explosion even during overlapping volleys and split shots.
+    if (spells.size >= (kind === 'fireball' && !split ? 6 : 4)) return
+    const source = context.createBufferSource()
+    source.buffer = sound(kind, () => spellVoice(kind))
+    source.playbackRate.value = (split ? 1.32 : 1) * (.93 + .14 * Math.random())
+    const voice = spatial(context, output, point, spellVolume[kind] * (split ? .38 : 1), 0)
+    source.connect(voice.level)
+    source.onended = () => spells.delete(source)
+    spells.set(source, voice)
+    source.start()
+  }
+
+  function catastrophe(context: AudioContext, output: AudioNode, point: Point, radius: number, start: DisasterSound) {
+    disaster?.stop()
+    const voice = spatial(context, output, point, 1, radius)
+    const { source, stop } = start(context, voice.level)
+    source.onended = () => { disaster = undefined }
+    disaster = { voice, stop }
   }
 
   function play(context: AudioContext, output: AudioNode, kind: Impact | ActionSound, variant: number,
     rate: number, gain: number, point?: Point) {
-    // Reserve room for a collapse and the capture that may follow it.
-    if (active.size >= (kind === 'capture' ? 6 : kind === 'collapse' ? 5 : 4)) return
+    // Reserve room for a collapse or blast and the capture that may follow it.
+    if (active.size >= (kind === 'capture' ? 6 : kind === 'collapse' || kind === 'blast' ? 5 : 4)) return
     const source = context.createBufferSource()
-    source.buffer = sound(kind, variant)
+    source.buffer = sound(kind + variant, () => renderImpact(kind, variant))
     source.playbackRate.value = rate
-    const level = context.createGain()
-    source.connect(level)
-    let voice: Spatial | undefined
-    if (point) {
-      const view = camera()
-      const pan = context.createStereoPanner()
-      const filter = context.createBiquadFilter()
-      filter.Q.value = -3
-      voice = { point, level, gain, pan, filter }
-      position(voice, view, listener(view), 0)
-      level.connect(filter).connect(pan).connect(output)
-    } else {
+    const voice = point && spatial(context, output, point, gain)
+    if (voice) source.connect(voice.level)
+    else {
+      const level = context.createGain()
       level.gain.value = gain
-      level.connect(output)
+      source.connect(level).connect(output)
     }
     source.onended = () => active.delete(source)
     active.set(source, voice)
@@ -231,5 +282,5 @@ export function createBattleSounds(camera: () => Camera) {
     play(context, output, kind, variant(kind), .91 + .18 * Math.random(), actionVolume[kind])
   }
 
-  return { damage, action, move, pause, stop, prepare }
+  return { damage, action, spell, catastrophe, move, pauseBattle, pause, stop, prepare }
 }

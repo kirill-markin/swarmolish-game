@@ -3,14 +3,14 @@ import type { Impact } from './world.ts'
 
 export const sampleRate = 24000
 export const variants = 5
-export type ActionSound = 'summon' | 'recall' | 'spell' | 'capture' | 'order'
+export type ActionSound = 'summon' | 'recall' | 'capture' | 'order'
 
 const duration: Record<Impact | ActionSound, number> = {
   bladeStone: .19, bladeArmor: .21, bladeWood: .17,
   arrowStone: .13, arrowArmor: .15, arrowWood: .14,
   clawStone: .17, clawArmor: .18, clawWood: .16,
   slam: .32, blast: .48, breach: .45, collapse: .78,
-  summon: .3, recall: .48, spell: .43, capture: .31, order: .11,
+  summon: .3, recall: .48, capture: .31, order: .11,
 }
 
 export function renderImpact(kind: Impact | ActionSound, variant: number) {
@@ -65,23 +65,6 @@ export function renderImpact(kind: Impact | ActionSound, variant: number) {
       const fade = 1 - t
       samples[i] = t * fade * fade * fade * (fade * low + (.08 + .58 * t) * veil)
     }
-  } else if (kind === 'spell') {
-    const length = Math.round(207 * sampleRate / 1000)
-    let air = 0, body = 0, bass = 0
-    for (let i = 0; i < length; i++) {
-      const t = i / length
-      const envelope = Math.min(t / .67, (1 - t) / .33)
-      air += .21 * size * (rand(2000) / 1000 - 1 - air)
-      body += .17 * (air - body)
-      bass += .026 * (body - bass)
-      samples[i] += (body - bass) * 1.9 * envelope
-    }
-    for (let i = 0; i < 4; i++) {
-      layer(rand(207), 2 + rand(4), 340 + rand(480), .035, .19, .34)
-    }
-    layer(0, 66, 131 * size, .32, 1, .06)
-    layer(149, 49, 92 * size, .65, 1.9, .14)
-    debris(12, 340)
   } else if (kind === 'capture') {
     // A flag snapping open, followed by the staff landing.
     layer(0, 38, 250, .1, 1.5, .24)

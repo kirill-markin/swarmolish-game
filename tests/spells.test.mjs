@@ -4,6 +4,7 @@ import { settlementUnit } from '../src/content/creatures.ts'
 import { isLegendary, spellIds, spellStatus } from '../src/content/spells.ts'
 import { unit, unitCatalogs } from '../src/content/units.ts'
 import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballScatter, fireballSplitTicks } from '../src/fireball.ts'
+import { spellCues } from '../src/spell-cues.ts'
 import { deathPoseStride, deathStride } from '../src/world-core.ts'
 import { enclose } from '../src/fort.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
@@ -103,6 +104,11 @@ test('charged fireballs echo once and persist their pending impacts', () => {
   assert.equal(splits.length, 6)
   assert.ok(splits.every(f => f.tick === impact.tick + fireballSplitTicks))
   const state = advance(restored, fireballSplitTicks)
+  const blasts = []
+  const play = (voice, point, split) => { if (voice === 'fireball') blasts.push(split) }
+  spellCues(impact, approach, center, false, play)
+  spellCues(state, impact, center, false, play)
+  assert.deepEqual(blasts, [false, false, ...Array(6).fill(true)])
   assert.equal(state.guards[0].hp, 0)
   assert.ok(state.burning[0] > 0)
   assert.equal(state.magic.filter(field => field.burning).length, 4)

@@ -1,7 +1,8 @@
 import { createAmbience, createCrowd } from './ambience.ts'
-import { createBattleSounds, type ActionSound, type BattleSounds, type Camera } from './audio.ts'
+import { createBattleSounds, type ActionSound, type BattleSounds, type Camera, type DisasterSound } from './audio.ts'
 import type { Kingdom } from './generation/campaign.ts'
 import type { Soundscape } from './generation/soundscape.ts'
+import { spellCues } from './spell-cues.ts'
 import { createMusic } from './music.ts'
 import { preferences } from './preferences.ts'
 import { activity, soundView, type SoundScene } from './sound-scene.ts'
@@ -85,7 +86,7 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
     const next = { ...landscape, overview, distance: overview ? 1 : view.distance,
       battle: Math.round(intensity * 20) / 20, horde: Math.min(1, Math.sqrt(moving / 48)) }
     const previous = scene
-    if (overview && !previous?.overview && crowd) sounds.pause()
+    if (overview && !previous?.overview && crowd) sounds.pauseBattle()
     const zoomed = previous?.overview !== overview || previous.distance !== next.distance
     if (!zoomed && previous.battle === next.battle && previous.horde === next.horde) return
     scene = next
@@ -169,8 +170,11 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
     if (!scene) update()
   }
 
-  function damage(frame: GameSnapshot, origin: Point) {
+  function damage(frame: GameSnapshot, origin: Point, previous: GameSnapshot | undefined, reduced: boolean) {
     if (!crowd) return
+    if (previous && (frame.worldMagic || previous.worldMagic || frame.magic || previous.magic)) {
+      spellCues(frame, previous, origin, reduced, (kind, point, split) => sounds.spell(context, effects, kind, point, split))
+    }
     let battles: BattleSounds[] | undefined
     if (frame.impacts) battles = [{ origin, impacts: frame.impacts }]
     if (frame.neighbors) for (const { id, frame: other } of frame.neighbors) {
@@ -187,6 +191,9 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
 
   return {
     sync, damage, action, pause,
+    catastrophe(point: Point, radius: number, start: DisasterSound) {
+      if (crowd) sounds.catastrophe(context, effects, point, radius, start)
+    },
     async prepare(calm: import('./warm-up.ts').Calm) {
       if (crowd) await sounds.prepare(calm)
     },

@@ -1,6 +1,6 @@
 import type { playDisasterAudio } from './disaster-audio.ts'
 import { renderImpact, sampleRate, variants, type ActionSound } from './impacts.ts'
-import { spellVoice, type SpellVoice } from './spell-voices.ts'
+import { spellVariants, spellVoice, type SpellVoice } from './spell-voices.ts'
 import type { Calm } from './warm-up.ts'
 import type { Impact, Impacts, Point, View } from './world.ts'
 import { projection } from './world-core.ts'
@@ -50,13 +50,13 @@ export function listener(camera: Camera) {
   }
 }
 
-function shuffleBag() {
-  const bag = Array.from({ length: variants }, (_, i) => i)
-  let remaining = variants
+function shuffleBag(size: number) {
+  const bag = Array.from({ length: size }, (_, i) => i)
+  let remaining = size
   return () => {
     // At refill the last draw is at index zero. Exclude it from the first draw.
     const first = remaining === 0 ? 1 : 0
-    if (!remaining) remaining = variants
+    if (!remaining) remaining = size
     const index = first + Math.floor(Math.random() * (remaining - first))
     const variant = bag[index]
     bag[index] = bag[--remaining]
@@ -65,20 +65,23 @@ function shuffleBag() {
   }
 }
 
-function variations() {
-  const bags = new Map<Impact | ActionSound, () => number>()
-  return (kind: Impact | ActionSound) => {
+export function variations<Kind extends string>(size: number) {
+  const bags = new Map<Kind, () => number>()
+  return (kind: Kind) => {
     let draw = bags.get(kind)
     if (!draw) {
-      draw = shuffleBag()
+      draw = shuffleBag(size)
       bags.set(kind, draw)
     }
     return draw()
   }
 }
 
+function jitter(spread: number) {
+  return 1 + spread * (Math.random() * 2 - 1)
+}
+
 export function createMix() {
-  const variant = variations()
   let nextHit = 0, nextHeavy = 0, nextBlast = 0, nextCollapse = 0
   let lastHit: Impact | undefined
   let lastTime = -Infinity
@@ -133,7 +136,7 @@ export function createMix() {
     }
     lastTime = time
     return {
-      kind, x, y, variant: variant(kind), rate: .94 + Math.random() * .12,
+      kind, x, y,
       gain: volume[kind] * gain * (.82 + Math.random() * .18),
     }
   }
@@ -156,8 +159,10 @@ export function createBattleSounds(camera: () => Camera) {
   const spells = new Map<AudioBufferSourceNode, Spatial>()
   let disaster: { voice: Spatial, stop: () => void } | undefined
   const buffers = new Map<string, AudioBuffer>()
+  const spellBuffers = new Map<string, AudioBuffer>()
   const next = new Map<ActionSound, number>()
-  const variant = variations()
+  const impactVariant = variations<Impact | ActionSound>(variants)
+  const spellVariant = variations<SpellVoice>(spellVariants)
   let generation = 0
   let mix = createMix()
 
@@ -183,16 +188,33 @@ export function createBattleSounds(camera: () => Camera) {
   function stop() {
     pause()
     buffers.clear()
+    spellBuffers.clear()
   }
 
-  function sound(key: string, render: () => Float32Array<ArrayBuffer>): AudioBuffer {
+  function mono(samples: Float32Array<ArrayBuffer>) {
+    const buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate })
+    buffer.copyToChannel(samples, 0)
+    return buffer
+  }
+
+  function impactBuffer(kind: Impact | ActionSound, variant: number) {
+    const key = kind + variant
     let buffer = buffers.get(key)
     if (!buffer) {
-      const samples = render()
-      buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate })
-      buffer.copyToChannel(samples, 0)
+      buffer = mono(renderImpact(kind, variant))
       buffers.set(key, buffer)
     }
+    return buffer
+  }
+
+  function spellBuffer(kind: SpellVoice) {
+    const variant = spellVariant(kind)
+    const key = kind + variant
+    const buffer = spellBuffers.get(key) ?? mono(spellVoice(kind, variant))
+    // Keep the twelve most recently played textures (under 1 MiB of mono samples).
+    spellBuffers.delete(key)
+    spellBuffers.set(key, buffer)
+    if (spellBuffers.size > 12) spellBuffers.delete(spellBuffers.keys().next().value!)
     return buffer
   }
 
@@ -203,7 +225,7 @@ export function createBattleSounds(camera: () => Camera) {
         if (buffers.has(kind + variant)) continue
         await calm()
         if (pass !== generation) return
-        sound(kind + variant, () => renderImpact(kind, variant))
+        impactBuffer(kind, variant)
       }
     }
   }
@@ -234,9 +256,10 @@ export function createBattleSounds(camera: () => Camera) {
     // Keep room for the main explosion even during overlapping volleys and split shots.
     if (spells.size >= (kind === 'fireball' && !split ? 6 : 4)) return
     const source = context.createBufferSource()
-    source.buffer = sound(kind, () => spellVoice(kind))
-    source.playbackRate.value = (split ? 1.32 : 1) * (.93 + .14 * Math.random())
-    const voice = spatial(context, output, point, spellVolume[kind] * (split ? .38 : 1), 0)
+    source.buffer = spellBuffer(kind)
+    source.playbackRate.value = (split ? 1.32 : 1) * jitter(kind === 'flight' ? .025 : .05)
+    const gain = spellVolume[kind] * (split ? .38 : 1) * jitter(.06)
+    const voice = spatial(context, output, point, gain, 0)
     source.connect(voice.level)
     source.onended = () => spells.delete(source)
     spells.set(source, voice)
@@ -251,13 +274,12 @@ export function createBattleSounds(camera: () => Camera) {
     disaster = { voice, stop }
   }
 
-  function play(context: AudioContext, output: AudioNode, kind: Impact | ActionSound, variant: number,
-    rate: number, gain: number, point?: Point) {
+  function play(context: AudioContext, output: AudioNode, kind: Impact | ActionSound, gain: number, point?: Point) {
     // Reserve room for a collapse or blast and the capture that may follow it.
     if (active.size >= (kind === 'capture' ? 6 : kind === 'collapse' || kind === 'blast' ? 5 : 4)) return
     const source = context.createBufferSource()
-    source.buffer = sound(kind + variant, () => renderImpact(kind, variant))
-    source.playbackRate.value = rate
+    source.buffer = impactBuffer(kind, impactVariant(kind))
+    source.playbackRate.value = jitter(kind === 'summon' || kind === 'recall' ? .02 : .06)
     const voice = point && spatial(context, output, point, gain)
     if (voice) source.connect(voice.level)
     else {
@@ -272,14 +294,14 @@ export function createBattleSounds(camera: () => Camera) {
 
   function damage(context: AudioContext, output: AudioNode, battles: readonly BattleSounds[]) {
     const cue = mix(battles, listener(camera()), context.currentTime)
-    if (cue) play(context, output, cue.kind, cue.variant, cue.rate, cue.gain, cue)
+    if (cue) play(context, output, cue.kind, cue.gain, cue)
   }
 
   function action(context: AudioContext, output: AudioNode, kind: ActionSound) {
     const time = context.currentTime
     if (time < (next.get(kind) ?? 0)) return
     next.set(kind, time + interval[kind] * (1 + .35 * Math.random()))
-    play(context, output, kind, variant(kind), .91 + .18 * Math.random(), actionVolume[kind])
+    play(context, output, kind, actionVolume[kind] * jitter(.07))
   }
 
   return { damage, action, spell, catastrophe, move, pauseBattle, pause, stop, prepare }

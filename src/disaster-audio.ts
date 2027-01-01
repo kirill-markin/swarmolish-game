@@ -12,9 +12,11 @@ export function playDisasterAudio(context: AudioContext, output: AudioNode, kind
   air.buffer = noise
   air.loop = true
   const filter = context.createBiquadFilter()
+  filter.detune.value = Math.random() * 560 - 280
   air.connect(filter)
   const bass = context.createOscillator()
   bass.type = 'triangle'
+  bass.detune.value = Math.random() * 200 - 100
   const start = context.currentTime
   const end = start + duration
   air.playbackRate.setValueAtTime(.8, start)
@@ -61,7 +63,7 @@ export function playDisasterAudio(context: AudioContext, output: AudioNode, kind
         const large = i % 4 === 0
         if (!large && Math.random() < .55) continue
         const tail = Math.min(.09, .7 * stride / count)
-        const weight = large ? 1 : .45 + Math.random() * .28
+        const weight = large ? .9 + Math.random() * .2 : .45 + Math.random() * .28
         tone.push([hit, 0, 210], [hit + .002, .15 * weight, large ? 105 : 164], [hit + tail, 0, 42])
         roar.push([hit, .08, 1150], [hit + .002, .21 * weight, 1820], [hit + tail * .55, .19, 190])
       }

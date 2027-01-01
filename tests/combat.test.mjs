@@ -8,7 +8,9 @@ import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { soundView, activity } from '../src/sound-scene.ts'
-import { createMix, listener } from '../src/audio.ts'
+import { createMix, listener, variations } from '../src/audio.ts'
+import { renderImpact, variants } from '../src/impacts.ts'
+import { spellVariants, spellVoice } from '../src/spell-voices.ts'
 import { spellCues } from '../src/spell-cues.ts'
 import { brushAction } from '../src/input/brush.ts'
 import { districtView } from '../src/input/atlas.ts'
@@ -354,6 +356,24 @@ test('a lone Imp attacks straight ahead and reinforcements spread around the hut
   const crowd = battle.snapshot()
   assert.deepEqual(crowd.data.slice(0, 2), first.data.slice(0, 2))
   assert.ok(crowd.data.some((x, i) => i % stride === 0 && x < 0 && crowd.data[i + 4] >= 0))
+})
+
+test('interleaved effects cycle independently without repeating a sound across shuffles', () => {
+  for (const [kinds, count, render] of [
+    [['summon', 'recall'], variants, renderImpact],
+    [['fireball', 'arrowStorm', 'tornado', 'earthquake'], spellVariants, spellVoice],
+  ]) {
+    const draw = variations(count)
+    const draws = Array.from({ length: count * 8 }, () => kinds.map(draw))
+    for (const [index, kind] of kinds.entries()) {
+      const sounds = Array.from({ length: count }, (_, i) => render(kind, i))
+      const sequence = draws.map(row => sounds[row[index]])
+      for (let i = 0; i < sequence.length; i += count) {
+        assert.equal(new Set(sequence.slice(i, i + count)).size, count)
+      }
+      for (let i = 1; i < sequence.length; i++) assert.notDeepEqual(sequence[i], sequence[i - 1])
+    }
+  }
 })
 
 test('battle sounds follow the projected camera and only audible impacts compete across towns', () => {

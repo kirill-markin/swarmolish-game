@@ -65,6 +65,7 @@ export function createAmbience(context: AudioContext, output: AudioNode) {
     const span = ocean ? between(3.2, 5.3) : between(.85, 1.8)
     const crest = now + span * between(.25, .42)
     const peak = between(.035, .055)
+    filter.detune.value = between(-200, 200)
     filter.frequency.setValueAtTime(ocean ? 200 : 550, now)
     filter.frequency.exponentialRampToValueAtTime(ocean ? 1050 : 1600, crest)
     filter.frequency.exponentialRampToValueAtTime(ocean ? 2600 : 1200, now + .68 * span)
@@ -103,7 +104,7 @@ export function createAmbience(context: AudioContext, output: AudioNode) {
       filter.frequency.setValueAtTime(hz, now)
       filter.frequency.exponentialRampToValueAtTime(hz * between(.88, 1.14), now + 1.8)
       pulse(gain, now, .095 * level, .85, 2)
-      source.start(now)
+      source.start(now, between(0, .85))
       accent(source, now + 2.85)
     } else if (pick < forest * .4) {
       const bird = context.createOscillator()
@@ -111,27 +112,30 @@ export function createAmbience(context: AudioContext, output: AudioNode) {
       bird.connect(song).connect(local)
       const note = between(1750, 3000)
       const count = Math.floor(between(1, 4))
+      const gap = between(.15, .21)
       for (let i = 0; i < count; i++) {
-        const time = now + .16 * i
+        const time = now + gap * i
         bird.frequency.setValueAtTime(note * between(.8, 1.15), time)
-        bird.frequency.exponentialRampToValueAtTime(note * 1.25, time + .035)
-        bird.frequency.exponentialRampToValueAtTime(note * .72, time + .104)
+        bird.frequency.exponentialRampToValueAtTime(note * between(1.16, 1.32), time + .035)
+        bird.frequency.exponentialRampToValueAtTime(note * between(.66, .89), time + .104)
         pulse(song.gain, time, .009 * level, .026, .12)
       }
       bird.start(now)
-      accent(bird, now + count * .16)
+      accent(bird, now + count * gap)
     } else if (pick >= forest && pick < forest + town) {
       if (Math.random() < .6) {
         const { source, filter, gain } = filtered(context, noise, local)
         filter.type = 'bandpass'
         filter.Q.value = 4
-        for (let i = 0; i < 3; i++) {
-          const time = now + .56 * i
+        const count = Math.floor(between(2, 4))
+        let time = now
+        for (let i = 0; i < count; i++) {
           filter.frequency.setTargetAtTime(between(320, 680), time, .15)
-          pulse(gain, time, .038 * level, .24, .31)
+          pulse(gain, time, between(.031, .045) * level, between(.16, .24), .31)
+          time += between(.56, .72)
         }
-        source.start(now, between(0, 2))
-        accent(source, now + 1.7)
+        source.start(now, between(0, 1.5))
+        accent(source, time)
         return
       }
       const hz = between(430, 680)
@@ -150,7 +154,8 @@ export function createAmbience(context: AudioContext, output: AudioNode) {
       filter.type = leaves ? 'bandpass' : 'lowpass'
       filter.frequency.value = between(1900, 4100)
       gain.value = 0
-      for (let i = 0; i < 5; i++) {
+      const count = Math.floor(between(3, 6))
+      for (let i = 0; i < count; i++) {
         const time = now + i * (leaves ? .19 : .09) + between(0, .04)
         if (leaves) pulse(gain, time, between(.004, .011) * level, .045, .1)
         else pulse(gain, time, between(.04, .16) * level, .001, .045)
@@ -162,6 +167,7 @@ export function createAmbience(context: AudioContext, output: AudioNode) {
 
   function changeWeather() {
     gust = between(.85, 1.15)
+    wind.source.playbackRate.setTargetAtTime(between(.91, 1.09), context.currentTime, .65)
     landscape()
     if (!scene.overview && context.currentTime >= nextAccent) {
       surroundings()
@@ -218,13 +224,14 @@ export function createCrowd(context: AudioContext, output: AudioNode) {
     const { source, filter, gain } = filtered(context, noise, output)
     let time = context.currentTime
     if (rumble > steps) {
-      pulse(gain, time, .38 * rumble, .06, .65)
+      pulse(gain, time, between(.34, .42) * rumble, between(.04, .08), between(.48, .65))
       time += between(.75, 1.35)
       filter.frequency.value = between(95, 155)
       filter.Q.value = 7
     } else {
-      for (let i = 0; i < 5; i++) {
-        pulse(gain, time, between(.12, .3) * steps, .006, .09)
+      const count = Math.floor(between(4, 7))
+      for (let i = 0; i < count; i++) {
+        pulse(gain, time, between(.12, .3) * steps, between(.004, .01), between(.06, .089))
         time += between(.1, .17)
       }
       filter.frequency.value = between(165, 285)

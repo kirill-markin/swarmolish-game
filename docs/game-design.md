@@ -21,6 +21,8 @@ Try existing mechanics together before adding a rule. Possible experiments inclu
 
 Give every faction a cheap swarm from its first brush. Only the starter is unlimited (Peasant or Imp). Even a faction known for powerful mages should fill the screen with long, continuous waves alongside its strongest units. Every recruit from the second onward has its own [worldwide limit](brush.md#summon-limits). Start low enough that placement matters and let players invest in larger groups of their favorites. Keep each [colossus](#colossi) unique at every rank.
 
+**Prioritize the scale of battle and the character of each faction over perfect pathfinding for every soldier.** Use the CPU time saved by [sharing movement decisions](simulation.md#horde-movement) to field larger armies and make each faction's tactics visible in the way it moves. Soldiers acting on local information may take a detour, miss an open route or get stuck. Players can recall them and summon replacements elsewhere. Accept these mistakes as long as drawing and directing the horde stays responsive and fun.
+
 Start a redesign by naming a tactic missing from the battlefield. Explore beyond the current roster and beyond fantasy while keeping one [visual style](visual-style.md#units-and-delivery).
 
 ## Upgrade tree

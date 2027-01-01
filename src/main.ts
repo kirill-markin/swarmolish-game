@@ -89,6 +89,7 @@ window.addEventListener('pagehide', () => {
 window.addEventListener('blur', pauseGame)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseGame()
+  else syncBattlePause()
 })
 window.addEventListener('pageshow', () => {
   pageAway = false
@@ -302,6 +303,7 @@ const audio = startAudio({
   camera: () => ({ site, view: screenView, width: innerWidth, overview: !playing, frame: current }),
   district: id => field!.districts.get(id)!.site, world: loadKingdom,
   collect: enabled => simulation?.send({ type: 'sounds', enabled }),
+  away: () => workerPaused === undefined || away(),
   paused: () => !drawn || resumeRequired || worldPaused() || picker.open,
 })
 const startGround = holdGround()
@@ -759,8 +761,12 @@ function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSna
   return battleUi?.previewDefenses(level, current, x, y, size) ?? ''
 }
 
+function away() {
+  return pageAway || document.hidden || !document.hasFocus()
+}
+
 function worldPaused() {
-  return !sessionId || wizardHp === 0 || pageAway || document.hidden || !document.hasFocus()
+  return !sessionId || wizardHp === 0 || away()
     || !!changing || welcoming || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
 }
 
@@ -822,7 +828,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   handbookStatus.textContent = text.loadingEntry
   const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
   handbook.showModal()
-  audio.player?.pause()
+  audio.player?.sync()
   map?.setPaused(true)
   pauseBattle(request, subject.kind === 'troop' ? subject.id : undefined, district)
 
@@ -1186,7 +1192,6 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   const faction = currentArmy.playerRace
   scene.setSheet(scenery)
   for (const page of units) scene.setUnits(page)
-  audio.player?.pause()
   stop()
   map?.strays.equip(faction, currentArmy.abilities, currentArmy.upgrades)
   if (army?.playerRace !== faction) {
@@ -1205,6 +1210,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   }
   battleUi = ui ?? battleUi
   drawn = false
+  audio.player?.sync()
   canvas.inert = true
   if (campaign.hidden) {
     screenView = view = levelViewport(innerWidth, innerHeight, level)

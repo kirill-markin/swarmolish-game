@@ -12,11 +12,12 @@ export type AudioSource = {
   camera: () => View
   district: (id: number) => Point
   world: () => Promise<Kingdom>
+  away: () => boolean
   paused: () => boolean
   collect: (enabled: boolean) => void
 }
 
-export function bindBattleAudio(context: AudioContext, { camera, district, world, paused }: AudioSource,
+export function bindBattleAudio(context: AudioContext, { camera, district, world, away, paused }: AudioSource,
   unavailable: (error: Error) => void) {
   const sounds = createBattleSounds(camera)
   const effects = context.createGain(), score = context.createGain()
@@ -34,7 +35,7 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
     moved = false
     try {
       const plan = await world()
-      if (running) landscape = await plan.soundscape(view.x, view.y, view.width, view.height)
+      if (timer !== undefined) landscape = await plan.soundscape(view.x, view.y, view.width, view.height)
     } catch (error) {
       console.warn('Cannot survey the soundscape.', error)
     } finally {
@@ -68,40 +69,73 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
     music?.update(next)
   }
 
+  function stopEffects() {
+    if (!ambience) return
+    effects.disconnect(context.destination)
+    ambience.stop()
+    ambience = undefined
+    sounds.pause()
+  }
+
+  function stopMusic() {
+    if (!music) return
+    score.disconnect(context.destination)
+    music.stop()
+    music = undefined
+  }
+
+  function stopSurvey() {
+    if (timer === undefined) return
+    window.clearInterval(timer)
+    timer = undefined
+    intensity = 0
+    scene = undefined
+  }
+
   function pause() {
     if (running === false) return
     running = false
-    window.clearInterval(timer)
-    effects.gain.value = score.gain.value = 0
-    if (ambience) effects.disconnect(context.destination)
-    if (music) score.disconnect(context.destination)
-    ambience?.stop()
-    music?.stop()
-    ambience = music = undefined
-    sounds.pause()
-    intensity = 0
-    scene = undefined
+    stopSurvey()
+    stopEffects()
+    stopMusic()
     void context.suspend().catch(unavailable)
   }
 
   function sync() {
-    if (paused() || !(preferences.volume || preferences.music)) return pause()
-    if (running) return
-    running = true
-    void context.resume().catch(unavailable)
-    if (preferences.volume) {
-      effects.gain.value = preferences.volume / 100
-      effects.connect(context.destination)
-      ambience = createAmbience(context, effects)
+    const active = !paused()
+    if (away() || !(preferences.music || active && preferences.volume)) return pause()
+    if (!running) {
+      running = true
+      void context.resume().catch(unavailable)
     }
-    if (preferences.music) {
-      score.gain.value = preferences.music / 100
+
+    if (!preferences.music) stopMusic()
+    else if (!music) {
+      score.gain.setValueAtTime(preferences.music / 100, context.currentTime)
       score.connect(context.destination)
       music = createMusic(context, score)
+      scene = undefined
     }
-    moved = true
-    update()
-    timer = window.setInterval(update, 250)
+    if (!active || !preferences.volume) stopEffects()
+    else if (!ambience) {
+      effects.gain.setValueAtTime(preferences.volume / 100, context.currentTime)
+      effects.connect(context.destination)
+      ambience = createAmbience(context, effects)
+      scene = undefined
+    }
+
+    if (!active) {
+      stopSurvey()
+      if (!scene) {
+        scene = { ...landscape, overview: false, distance: 0, horde: 0, battle: 0 }
+        music?.update(scene)
+      }
+    } else if (timer === undefined) {
+      moved = true
+      scene = undefined
+      timer = window.setInterval(update, 250)
+      update()
+    } else if (!scene) update()
   }
 
   function damage(frame: GameSnapshot, origin: Point) {
@@ -115,6 +149,7 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
   }
 
   function action(kind: ActionSound) {
+    if (timer === undefined) return
     if (kind === 'capture') music?.celebrate()
     if (ambience) sounds.action(context, effects, kind)
   }
@@ -125,9 +160,13 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
       if (ambience) await sounds.prepare(calm)
     },
     changed() {
-      if (running) pause()
       if (!preferences.volume) sounds.stop()
+      if (music && preferences.music) score.gain.setTargetAtTime(preferences.music / 100, context.currentTime, .015)
+      if (ambience && preferences.volume) effects.gain.setTargetAtTime(preferences.volume / 100, context.currentTime, .015)
       sync()
+    },
+    regenerate() {
+      return music?.regenerate() ?? false
     },
     move() {
       moved = true

@@ -7,7 +7,7 @@
 #menu-body input[type=range] { min-width: 0; flex: 1; }
 #menu-body output { min-width: 2em; text-align: right; color: #ffda75; }
 #preferences-error:empty { display: none; }
-#open-advanced { margin-top: 10px; width: 100%; }
+#regenerate-music, #open-advanced { margin-top: 10px; width: 100%; }
 #reset-progress { margin-top: 14px; width: 100%; color: #ffb1a4; }
 
 #onboardings { margin: 18px 0 0; border: 0; padding: 0; min-width: 0; }
@@ -31,12 +31,12 @@
   overflow: auto;
   overflow-wrap: anywhere;
 }
-:is(#save-files, #save-file) button:focus-visible { outline: 2px solid #ffcd55; }
+#regenerate-music:focus-visible, :is(#save-files, #save-file) button:focus-visible { outline: 2px solid #ffcd55; }
 :is(#save-file, #reset-confirmation) h2 { text-align: center; }
 #reset-description { margin: 14px 0; }
 :is(#save-file, #reset-confirmation) .menu-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 :is(#save-file, #reset-confirmation) button { padding: 0 6px; }
-:is(#save-files, #save-file, #reset-confirmation) button:disabled { opacity: .6; cursor: default; }
+#regenerate-music:disabled, :is(#save-files, #save-file, #reset-confirmation) button:disabled { opacity: .6; cursor: default; }
 #confirm-import, #confirm-reset { color: #ffb1a4; }
 #reset-error {
   height: 3lh;

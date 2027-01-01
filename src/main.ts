@@ -304,7 +304,8 @@ const audio = startAudio({
   district: id => field!.districts.get(id)!.site, world: loadKingdom,
   collect: enabled => simulation?.send({ type: 'sounds', enabled }),
   away: () => workerPaused === undefined || away(),
-  paused: () => !drawn || resumeRequired || worldPaused() || picker.open,
+  // Legendary spells keep animating on the map while the worker reloads affected districts.
+  paused: () => resumeRequired || picker.open || gamePaused() || playing && (!drawn || !!changing),
 })
 const startGround = holdGround()
 let preloadAudio = true
@@ -769,9 +770,13 @@ function away() {
   return pageAway || document.hidden || !document.hasFocus()
 }
 
-function worldPaused() {
+function gamePaused() {
   return !sessionId || wizardHp === 0 || away()
-    || !!changing || welcoming || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
+    || welcoming || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
+}
+
+function worldPaused() {
+  return !!changing || gamePaused()
 }
 
 function battleUnavailable() {
@@ -1451,7 +1456,7 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
     if (!wizardHp) return
     await autosave?.hold()
     const { sites, affected } = await resolveCatastrophe(spell, target, radius, {
-      world, atlas, field: field!, simulation, army, stats, disasters, frame: () => current!,
+      world, atlas, field: field!, simulation, army, stats, disasters, sound: audio.player?.catastrophe, frame: () => current!,
     })
     track('spell_cast', { spell })
     metrics?.flush()
@@ -1484,7 +1489,6 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
     finishArmyChange()
   }
   audio.player?.move()
-  audio.player?.action('spell')
 }
 
 function openMenu() {
@@ -1631,10 +1635,7 @@ function receive(data: SimulationFrame) {
   }
   autosave?.observe(data, previous)
   map?.rememberBuildings(site.id, data)
-  if (!battleBlocked()) {
-    if (data.casts?.length) audio.player?.action('spell')
-    audio.player?.damage(data, site)
-  }
+  if (!battleBlocked()) audio.player?.damage(data, site, previous, reducedMotion.matches)
   if (previous && previous.district !== data.district) {
     simulation.recycle(previous)
     previous = undefined

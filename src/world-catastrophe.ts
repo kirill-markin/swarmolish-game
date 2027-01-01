@@ -1,3 +1,6 @@
+import type { DisasterSound } from './audio.ts'
+import { playDisasterAudio } from './disaster-audio.ts'
+import { preferences } from './preferences.ts'
 import { isLegendary, spellStats, type Spell } from './content/spells.ts'
 import { armyUnitFor } from './content/units.ts'
 import { hitBy, type Scar } from './generation/scars.ts'
@@ -17,6 +20,7 @@ type Campaign = {
   army: Army
   stats: KingdomStats
   disasters: ImageBitmap
+  sound?: (point: Point, radius: number, start: DisasterSound) => void
   frame: () => GameSnapshot
 }
 
@@ -26,7 +30,12 @@ export async function resolveCatastrophe(spell: Spell, target: Point, radius: nu
   const impact: Scar = { spell, x: target.x, y: target.y, radius }
   const sites = world.plan.sites.filter(site => hitBy(impact, site.x, site.y))
   const refuge = await world.wizardRefuge(impact, atlas.wizard.point)
-  playDisaster(spell, target, radius, spellStats(spell, army.upgrades), disasters)
+  const timing = spellStats(spell, army.upgrades)
+  playDisaster(spell, target, radius, timing, disasters)
+  campaign.sound?.(target, radius, (context, output) => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || !preferences.effects
+    return playDisasterAudio(context, output, spell, reduced ? .95 : timing.duration, timing.count)
+  })
   field.detachRegion()
   const losses = atlas.strays.catastrophe(impact)
   simulation.send({ type: 'catastrophe', impact, sites: sites.map(site => site.id) })

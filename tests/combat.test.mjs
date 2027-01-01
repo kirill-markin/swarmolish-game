@@ -9,6 +9,7 @@ import test from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { soundView, activity } from '../src/sound-scene.ts'
 import { createMix, listener } from '../src/audio.ts'
+import { spellCues } from '../src/spell-cues.ts'
 import { brushAction } from '../src/input/brush.ts'
 import { districtView } from '../src/input/atlas.ts'
 import { campaignCodec } from '../src/campaign-codec.ts'
@@ -384,6 +385,8 @@ test('battle sounds follow the projected camera and only audible impacts compete
   assert.equal(cue.kind, 'bladeArmor')
   assert.deepEqual([cue.x, cue.y], [-1070, 1525])
   assert.equal(mix([{ origin: east, impacts: { bladeArmor: [30, 25] } }], close, .01), undefined)
+  assert.equal(mix([{ origin: east, impacts: { collapse: [30, 25] } }], close, 1).kind, 'collapse')
+  assert.equal(mix([{ origin: east, impacts: { blast: [30, 25] } }], close, 1.4).kind, 'blast')
 })
 
 test('drawing a horde wins generated battles only after the structures and defenders fall', () => {
@@ -2679,6 +2682,13 @@ test('a captured clearing accepts the first Fireball without a raid or reload', 
   assert.equal(impact.countryHits[0].kind, 'fireball')
   assert.equal(impact.countryHits[0].x, origin.x)
   assert.equal(impact.countryHits[0].y, origin.y)
+  const sounds = []
+  const play = (...cue) => sounds.push(cue)
+  spellCues(shot, rejected, origin, false, play)
+  assert.deepEqual(sounds, [['flight', origin, false]])
+  spellCues(impact, shot, origin, false, play)
+  spellCues(impact, impact, origin, false, play)
+  assert.deepEqual(sounds.slice(1), [['fireball', origin, false]])
 })
 
 test('the clearing stays live through drawing and erasing, then the raid needs reinforcements', { timeout: 8000 }, async t => {

@@ -11,6 +11,7 @@ import type { BattleBar, DamageGroup } from './combat-labels.ts'
 import { biomeFor } from '../content/biomes.ts'
 import { backgroundDepth, composeFrame, depthMargin, exposed, neutral, reinforced, untinted, type DistrictFrame, type SceneFrame } from './frame.ts'
 import type { OpenCountry } from './strays.ts'
+import type { DisasterFrame } from './disaster-frame.ts'
 import type { Race } from '../content/races.ts'
 import { armyUnit, unitCatalogs, unitFor, type Power, type UnitArt, type UnitSlot } from '../content/units.ts'
 import { bombard } from '../content/bombard.ts'
@@ -610,7 +611,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     stage(view, old, now, alpha, time, page, id, idleSince, hoveredSite)
   }
 
-  function stage(view: View, old: GameSnapshot, now: GameSnapshot, alpha: number, time: number, page: ImageBitmap,
+  function stage(view: View, old: GameSnapshot, now: DisasterFrame, alpha: number, time: number, page: ImageBitmap,
     id: number | undefined, idleSince?: number, hoveredSite?: number, country?: OpenCountry) {
     const { density } = shared
     const close = shared.inspecting ? shared.close : undefined
@@ -631,7 +632,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     const extraTicks = idleSince === undefined ? 0 : Math.max(0, time - idleSince) / stepMs
     const idleTicks = Math.floor(extraTicks)
-    const demolitionTime = now.tick * stepMs
+    const demolitionTime = now.wave ? time : now.tick * stepMs
     const shots = now.arrows.length + now.bolts.length + now.shells.length
     const fatalities = deaths.length / deathStride
     const bodies = count + guards.length + (defenses?.sentryCount ?? 0) + (now.civilians?.length ?? 0) + fatalities + erasures.length + (country?.troops.length ?? 0) + Number(!!country?.wizard)
@@ -898,6 +899,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       drawBody('archer', d, frame, x, y, height, battlefield.race, untinted, sentryTransform, undefined))
     const airborne = now.airborne?.length ? new Set(now.airborne) : undefined
     for (let i = 0; i < count * stride; i += stride) {
+      if (now.wave?.(data[i], data[i + 1])) continue
       const id = data[i + 5] as UnitSlot
       const spec = now.unitSpecs?.player[id]
       const margin = spec?.art === 'legendary' ? depthMargin : troopMargin
@@ -1050,6 +1052,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (frame >= 0) sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(bombard.blastRadius), ring.width, ring.height)
     }
     if (now.wounded) for (const { offset, fraction } of now.wounded) {
+      if (now.wave?.(data[offset], data[offset + 1])) continue
       const id = data[offset + 5] as UnitSlot
       const spec = now.unitSpecs?.player[id]
       const race = spec?.race ?? 'humans'

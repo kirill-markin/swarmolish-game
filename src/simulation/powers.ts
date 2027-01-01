@@ -169,15 +169,17 @@ export function createPowers(
     flights.delete(tick)
   }
 
-  function snapshot(): Arrow[] {
-    return [...flights.values()].sort((a, b) => a[0].impact - b[0].impact).flatMap(batch => batch.map(shot => {
-      const { attack, role, targetBirth, ...arrow } = shot
-      const goal = targetBirth === undefined || reserveBirth(arrow.target) === targetBirth ? point(arrow.target) : undefined
-      if (!goal) return arrow
-      const { x: toX, y: toY } = contact(arrow.x, arrow.y, arrow.target, goal)
-      return { ...arrow, toX, toY, elevation: elevationOf(arrow.target) || undefined }
-    }))
+  function aim(shot: Shot): Arrow {
+    const { attack, role, targetBirth, ...arrow } = shot
+    const goal = targetBirth === undefined || reserveBirth(arrow.target) === targetBirth ? point(arrow.target) : undefined
+    if (!goal) return arrow
+    const { x: toX, y: toY } = contact(arrow.x, arrow.y, arrow.target, goal)
+    return { ...arrow, toX, toY, elevation: elevationOf(arrow.target) || undefined }
   }
 
-  return { apply, land, snapshot, flights }
+  function snapshot(): Arrow[] {
+    return [...flights.values()].sort((a, b) => a[0].impact - b[0].impact).flatMap(batch => batch.map(aim))
+  }
+
+  return { apply, land, snapshot, flights, aim }
 }

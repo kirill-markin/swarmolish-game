@@ -13,7 +13,7 @@ import { paintWizardRange, paintWizardTarget } from './rendering/wizard-range.ts
 import type { KingdomStats } from './kingdom-stats.ts'
 import type { GameCommand } from './simulation/worker-save.ts'
 import type { PlayerColor } from './content/player-color.ts'
-import type { Kingdom, Location } from './generation/campaign.ts'
+import type { Area, Kingdom, Location } from './generation/campaign.ts'
 import type { WorldLayout } from './generation/campaign-base.ts'
 import type { SettlementFootprint } from './generation/settlement-rank.ts'
 import { districtBounds, settlement } from './generation/settlement-size.ts'
@@ -147,6 +147,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   }
   const overview = () => fitAtlas(bounds, frame(), .03)
   const buttons = new Map<number, ReturnType<typeof spot>>()
+  const struck = new Set<number>()
   let markers = markerLayout([])
   let markerRatingsStarted = false
   const buildings = new Map<number, ReturnType<typeof settlementArt>>()
@@ -394,6 +395,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
         if (site.x < left - cx || site.x > right + cx || Math.round(row) < top - cy || Math.round(row) > bottom + cy) continue
       } else {
         if (site.x < left - pad || site.x > right + pad || row < top - pad || row > bottom + pad) continue
+        if (struck.has(site.id)) continue
         if (zoom < (markers.thresholds.get(site.id) ?? 0) && !owned.has(site.id) && !targets.has(site.id)
           && site.id !== last.id && site.id !== questTarget) continue
         let pin = buttons.get(site.id)
@@ -607,10 +609,22 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     },
     relative: (site: Location) => districtView(site, view, innerWidth, innerHeight),
     refresh: () => draw(view),
-    scar(impact: Scar, area: Point & { radius: number }) {
+    hideImpact(id: number) {
+      struck.add(id)
+      buttons.get(id)?.button.remove()
+      buttons.delete(id)
+      if (questTarget === id) questMarker.style.visibility = 'hidden'
+    },
+    finishImpacts() {
+      if (!struck.size) return
+      struck.clear()
+      draw(view)
+    },
+    scars(impacts: readonly Scar[], areas: readonly Area[]) {
       openingGround = false
       if (world) layoutMarkers(world)
-      tiles.scar(impact, area)
+      tiles.scars(impacts, areas)
+      struck.clear()
       draw(view)
     },
     rebuild(town: Town) {

@@ -61,8 +61,8 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `settlement_focused` | Site selected for a camera flight from My Kingdom. Automatic camera moves after a cast are excluded. |
 | `upgrade_purchased` | Confirmed purchase with upgrade type, reward and cost. From v7, includes the remaining balance after each item in a batch. Migrating old training ranks and refunding removed ranks do not count as purchases. |
 | `spell_cast` | The simulation accepts a cast. A volley counts once, including when its impact areas overlap. |
-| `armageddon_mode_changed` | The player switches between one impact and a three-impact volley while aiming. A switch can be followed by cancellation. |
-| `armageddon_cast` | Impact count for one accepted Armageddon. Use `spell_cast` alone for total casts across spells and builds. |
+| `armageddon_mode_changed` | The player switches between one target and a three-target volley while aiming. A switch can be followed by cancellation. |
+| `armageddon_cast` | Target count for one accepted Armageddon (one or three showers, independent of meteor count). Use `spell_cast` alone for total casts across spells and builds. |
 | `wizard_died` | Wizard death and number of settlements owned at death. |
 | `combat_totals` | Summons, losses, hits, kills and buildings destroyed since the last flush. Sum deltas, never saved kingdom totals. V7 adds `damage` (HP removed by strikes on defenders, buildings or walls) and `kills` (defender killing blows) by attacking troop. `killed` counts victims. Unattributed strikes including spells use `other`. Excludes civilians and passive collapse. |
 | `troops_erased` | Number of troops removed by the eraser since the last flush, including troops outside settlements. |

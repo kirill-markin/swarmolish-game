@@ -2,7 +2,7 @@ import { touches, type Scar } from '../generation/scars.ts'
 import type { Town } from '../kingdom.ts'
 import { projection } from '../world-core.ts'
 import { mix, type WorldLayout } from '../generation/campaign-base.ts'
-import type { Kingdom } from '../generation/campaign.ts'
+import type { Area, Kingdom } from '../generation/campaign.ts'
 import { atlasOverlaps, minAtlasZoom, type AtlasBounds, type AtlasView } from '../input/atlas.ts'
 import { LoadError } from '../lazy.ts'
 import { preferences } from '../preferences.ts'
@@ -537,13 +537,13 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
     layer.querySelector('.atlas-sketch.capital')?.remove()
   }
 
-  function invalidate(area: { x: number, y: number, radius: number }, update: { scar: Scar } | { town: Town }) {
+  function invalidate(areas: readonly Area[], update: { scars: readonly Scar[] } | { town: Town }) {
     hideOpening()
     function affected({ size, left, top }: Tile) {
       const step = tileStep(size)
       if (step >= overviewStep) return false
       const pad = worldTileApron * step
-      return touches(area, left - pad, (top - pad) / projection, left + size + pad, (top + size + pad) / projection)
+      return areas.some(area => touches(area, left - pad, (top - pad) / projection, left + size + pad, (top + size + pad) / projection))
     }
     const first = workers.keys().next().value
     for (const [worker, tile] of workers) {
@@ -570,12 +570,12 @@ export function landscape(layer: Element, seed: number, layout: WorldLayout, onD
 
   workers.set(startWorker(), undefined)
   return {
-    scar: (scar: Scar, area: { x: number, y: number, radius: number }) => invalidate(area, { scar }),
-    rebuild(town: Town, area: { x: number, y: number, radius: number }) {
+    scars: (scars: readonly Scar[], areas: readonly Area[]) => invalidate(areas, { scars }),
+    rebuild(town: Town, area: Area) {
       artBySite.delete(town.id)
       districts.delete(town.id)
       changed.delete(town.id)
-      invalidate(area, { town })
+      invalidate([area], { town })
     },
     connect(connect: Kingdom['connectPainter'], altered: boolean) {
       if (altered) hideOpening()

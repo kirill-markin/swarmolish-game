@@ -3,6 +3,7 @@ import type { battleAutosave } from './battle-autosave.ts'
 import type { LiveBattle } from './live-save.ts'
 import { createWand, type WizardPose } from './input/wand.ts'
 import { countAction } from './play-metrics.ts'
+import type { DisasterView } from './rendering/disaster-frame.ts'
 import { wizardFrame } from './rendering/wizard-frame.ts'
 import { openingWizard, inWizardRange, wizardMaxHp, wizardHealth } from './wizard.ts'
 import { createKingdomStats } from './kingdom-stats.ts'
@@ -148,6 +149,7 @@ let towns = progress.towns ?? []
 let conversionReady = progress.conversionReady ?? 0
 let townRevision = 0
 let pendingCatastrophe = false
+let disasterView: DisasterView | undefined
 let needsSnapshot = false
 
 let rewards: Rewards = progress.rewards
@@ -1570,6 +1572,7 @@ async function castLegendary(impacts: readonly import('./generation/scars.ts').S
     if (!wizardHp) return
     await autosave?.hold()
     const { sites, affected } = await resolveCatastrophe(impacts, {
+      site, level, project: view => { disasterView = view },
       world, atlas, field: field!, simulation, army, stats, disasters, sound: audio.player?.catastrophe, frame: () => current!,
     })
     track('spell_cast', { spell })
@@ -1837,7 +1840,7 @@ function render(time: number) {
 }
 
 function drawBattle(time: number, pose?: WizardPose) {
-  const troops = playing ? map?.strays.troops : undefined
+  const troops = playing ? disasterView?.troops ?? map?.strays.troops : undefined
   const wizardVisible = !!current && playing && wizard.x - site.x + screenView.cx >= -80
     && wizard.x - site.x + screenView.cx < screenView.w + 80 && (wizard.y - site.y) * projection + screenView.cy >= -24
     && (wizard.y - site.y) * projection + screenView.cy < screenView.h + 100
@@ -1854,16 +1857,17 @@ function drawBattle(time: number, pose?: WizardPose) {
     sizeField()
   }
   if (current && (!wizardHp || campaign.hidden || countryVisible || countryChanged || map?.visible || scene.needsGroundFrame())) {
-    if (current.neighbors) map!.showBattles(site.id, current.neighbors)
-    const alpha = wizardHp ? frameAlpha(time) : 1
+    const snapshot = disasterView?.frame ?? current
+    const prior = disasterView ? snapshot : previous
+    if (snapshot.neighbors) map!.showBattles(site.id, snapshot.neighbors)
+    const alpha = disasterView ? 0 : wizardHp ? frameAlpha(time) : 1
     const country = countryVisible || wizardVisible ? { origin: site, troops: troops ?? [], wizard: wizardVisible ? pose : undefined } : undefined
-    const snapshot = current
     const inspection = !wizardHp ? undefined : handbook.open ? handbookSite : hoveredDefense()
-    scene.draw(view, previous ?? snapshot, snapshot, alpha, time, {
+    scene.draw(view, prior ?? snapshot, snapshot, alpha, time, {
       district: site.id, idleSince, outer: map?.approachColumns, density: map?.density, atlasTerrain: map?.atlasTerrain,
       hoveredSite: inspection?.district === undefined || inspection.district === site.id ? inspection?.site : undefined,
       screen: campaign.hidden ? undefined : screenView, country,
-      neighbors: () => field?.draw(site, view, previous, snapshot, alpha, time, idleSince, inspection),
+      neighbors: () => field?.draw(site, view, prior, snapshot, alpha, time, idleSince, inspection),
     })
     map?.ranges?.draw(site, level, snapshot, field?.districts)
     if (!drawn) {

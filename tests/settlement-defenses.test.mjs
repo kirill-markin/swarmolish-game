@@ -21,6 +21,29 @@ function resume(level, battle) {
   return restored
 }
 
+test('reinforced shields stop frontal arrows and spines but leave the rear and tower bolts dangerous', () => {
+  const tower = { x: 150, y: 0, maxHp: 1800, garrison: { range: 220, shots: 1, reloadTicks: 30 } }
+  function damage(rank, guards) {
+    const upgrades = { 'humans.infantry.shieldDurability': rank }
+    const buildings = guards.length ? [] : [tower]
+    const battle = createHorde({ ...town, guards, buildings, upgrades }, 1, unitCatalogs.humans)
+    battle.select(unit.infantry)
+    assert.ok(battle.spawn({ x: 0, y: 0 }))
+    const id = battle.snapshot().troopIds[0]
+    const hp = battle.inspect(id).hp
+    advance(battle, 29)
+    return hp - battle.inspect(id).hp
+  }
+  for (const race of ['humans', 'demons']) {
+    const front = { x: 60, y: 0, creature: settlementUnit(race, unit.archer) }
+    assert.equal(damage(0, [front]), 1)
+    assert.equal(damage(1, [front]), 0)
+    assert.equal(damage(1, [front, { ...front, x: -65 }]), 2)
+  }
+  assert.equal(damage(0, []), 6)
+  assert.equal(damage(1, []), 3)
+})
+
 test('a friendly settlement accepts summons inside its walls and fires only on the neighboring enemy patrol', () => {
   const creature = settlementUnit('humans', unit.infantry)
   const cityWall = { center: { x: 0, y: 0 }, columns: 10, rows: 10, profile: 3, gates: [35], posts: [],

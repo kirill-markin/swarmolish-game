@@ -7,6 +7,7 @@ import { track } from '../analytics.ts'
 import { rank } from '../content/training.ts'
 import { troopImpact, type Scar } from '../generation/scars.ts'
 import type { Kingdom } from '../generation/campaign.ts'
+import { meteorShower } from '../meteor-shower.ts'
 import { countAction } from '../play-metrics.ts'
 import type { Spell } from '../progression.ts'
 import { magicRange } from '../wizard.ts'
@@ -66,9 +67,14 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
     reset()
   }
   const hint = controls.querySelector('span')!
+  const meteors = spell === 'armageddon' ? meteorShower({ x: 0, y: 0 }, 1).map(({ x, y, radius }) =>
+    `<circle cx="${x}" cy="${y}" r="${radius}" vector-effect="non-scaling-stroke"/>`).join('') : ''
   layer.innerHTML = `<svg aria-hidden="true">
     <ellipse stroke="#ffdb7d" stroke-dasharray="10 6" fill="none"/>
-    <g class="landings" stroke="#ffae55" fill="#ffae55" fill-opacity=".27"><ellipse/><ellipse/></g>
+    ${meteors ? `<defs><g id="meteor-shower">${meteors}</g></defs>
+    <g class="landings" stroke="#ffae55" fill="#ffae55" fill-opacity=".27">
+      <use href="#meteor-shower"/><use href="#meteor-shower"/>
+    </g>` : ''}
     <g class="marker" stroke="currentColor">
       <g class="boundary"></g>
       <rect x="${-radius}" y="${-radius}" height="${2 * radius}" rx="${radius}" fill="currentColor" fill-opacity=".27" vector-effect="non-scaling-stroke"/>
@@ -77,13 +83,15 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
   </svg>`
   const ring = layer.querySelector('ellipse')!
   const marker = layer.querySelector<SVGGElement>('.marker')!
-  const landings = layer.querySelectorAll<SVGEllipseElement>('.landings ellipse')
+  const landings = layer.querySelectorAll<SVGUseElement>('.landings use')
   const boundary = layer.querySelector<SVGGElement>('.boundary')!
+  if (meteors) boundary.innerHTML = '<use href="#meteor-shower" fill="currentColor" fill-opacity=".27"/>'
   if (outerRing) {
     const area = troopImpact(impactAt(wizard()))
     boundary.innerHTML = `<circle r="${area.radius}" fill="#b189ff" fill-opacity=".25" stroke="#c7acff" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>`
   }
   const footprint = layer.querySelector('rect')!
+  if (meteors) footprint.remove()
   const cross = layer.querySelector('path')!
   confirm.hidden = !legendary
   field.append(layer)
@@ -151,19 +159,17 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
     confirm.disabled = !fixed || !valid || spell === 'moonfall' && !world
     const screenX = (p: Point) => innerWidth / 2 + (p.x - camera.x) * zoom
     const screenY = (p: Point) => innerHeight / 2 + (p.y * projection - camera.y) * zoom
+    const scale = zoom * (meteors ? impactRadius() : 1)
+    const ground = `scale(${scale} ${scale * projection})`
     if (legendary) {
       ring.setAttribute('cx', String(screenX(center)))
       ring.setAttribute('cy', String(screenY(center)))
       ring.setAttribute('rx', String(range * zoom))
       ring.setAttribute('ry', String(range * zoom * projection))
-      if (split) landings.forEach((ellipse, i) => {
+      landings.forEach((landing, i) => {
         const point = chosen[i]
-        ellipse.style.display = point ? '' : 'none'
-        if (!point) return
-        ellipse.setAttribute('cx', String(screenX(point)))
-        ellipse.setAttribute('cy', String(screenY(point)))
-        ellipse.setAttribute('rx', String(impactRadius() * zoom))
-        ellipse.setAttribute('ry', String(impactRadius() * zoom * projection))
+        landing.style.display = point ? '' : 'none'
+        if (point) landing.setAttribute('transform', `translate(${screenX(point)} ${screenY(point)}) ${ground}`)
       })
     }
     marker.style.display = preview ? '' : 'none'
@@ -173,13 +179,11 @@ export function aimSpell({ spell, army, view, wizard, terrain, commit, focus, di
     marker.style.color = !valid ? '#ff5555' : legendary ? '#ffae55' : '#89fbff'
     marker.setAttribute('transform', `translate(${screenX(preview)} ${screenY(preview)})`)
     if (legendary) {
-      footprint.setAttribute('x', String(-impactRadius()))
-      footprint.setAttribute('y', String(-impactRadius()))
-      footprint.setAttribute('height', String(2 * impactRadius()))
+      boundary.setAttribute('transform', ground)
+      if (meteors) return
       footprint.setAttribute('fill', world ? 'none' : 'currentColor')
-      boundary.setAttribute('transform', `scale(${zoom} ${zoom * projection})`)
     }
-    footprint.setAttribute('width', String(2 * impactRadius() + Math.hypot(dx, dy)))
+    footprint.setAttribute('width', String(2 * radius + Math.hypot(dx, dy)))
     footprint.setAttribute('transform', `scale(${zoom} ${zoom * projection}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI})`)
     if (directional) cross.setAttribute('d', `M-6 0H6M0 -6V6M0 0L${dx * zoom} ${dy * zoom * projection}`)
   }

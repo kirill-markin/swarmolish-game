@@ -4,7 +4,8 @@ import { Canvas } from '@napi-rs/canvas'
 import { lakeShore } from '../src/input/spell-geometry.ts'
 import { ground } from '../src/content/ground.ts'
 import { soundscape } from '../src/generation/soundscape.ts'
-import { hitBy, validScars } from '../src/generation/scars.ts'
+import { hitBy, hitByAny, validScars } from '../src/generation/scars.ts'
+import { meteorShower } from '../src/meteor-shower.ts'
 import { impactTerrain } from '../src/generation/impact-terrain.ts'
 import { townCapacity } from '../src/generation/town.ts'
 import { wizardRefuge } from '../src/generation/wizard-route.ts'
@@ -15,6 +16,18 @@ import { canopyWidth, landscapeHeight, paintLandmarks } from '../src/rendering/l
 import { pixels } from '../src/rendering/pixels.ts'
 import { paintWorldAtlas } from '../src/rendering/world-ground.ts'
 import { cellAt, walkable } from '../src/terrain.ts'
+
+test('Armageddon leaves gaps inside both its single and salvo targeting circles', () => {
+  const center = { x: 1500, y: -280 }
+  for (const radius of [450, 270]) {
+    const impacts = meteorShower(center, radius)
+    assert.equal(impacts.length, 16)
+    assert.ok(validScars(impacts))
+    assert.ok(impacts.every(p => Math.hypot(p.x - center.x, p.y - center.y) + p.radius <= radius))
+    assert.ok(hitByAny(impacts, center.x, center.y))
+    assert.ok(!hitByAny(impacts, center.x + radius * .6, center.y + radius * .6))
+  }
+})
 
 test('legacy lakes constrain growth while new lakes reserve the same shore before and after rebuilding', () => {
   const farm = { id: 2, x: 0, y: 0, kind: 'Farmstead', footprint: { scale: 'farm', radius: 96 }, potential: 64 }
@@ -91,7 +104,7 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
   }
 
   const crater = { spell: 'cataclysm', x: 0, y: 0, radius: 850 }
-  atlas.scar(crater)
+  atlas.scars([crater])
   restored.impacts.add(crater)
   assert.equal(soundscape(restored, listeningArea).inferno, 1)
   assert.equal(blue(atlas.tile(0, 0, 256, 1).canvas, worldTileApron, worldTileApron), false)

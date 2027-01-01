@@ -22,6 +22,7 @@ const server = await createServer({
       return replaceOnce(unsaved, 'restorePreferences()', `Object.assign(preferences, { mute: true, numbers: false })`) + `
         import { preferences } from './preferences.ts'
         import { unit } from './content/units.ts'
+        import { saveBindings } from './input/hotbar-layout.ts'
 
         const pointer = new Image(76, 76)
         pointer.src = '/src/input/wand.svg'
@@ -30,30 +31,57 @@ const server = await createServer({
           points.forEach(([x, y], i) => brushCommand({ type: i ? 'move' : 'down', x, y }))
           brushCommand({ type: 'end' })
         }
+        async function prepareCapture() {
+          if (innerWidth !== 1920 || innerHeight !== 1080) throw new Error('Set the viewport to 1920 × 1080')
+          await worldMap()
+          await pointer.decode()
+          if (!drawn || campaign.hidden || changing || owned.size) throw new Error('Start from the opening clearing')
+          setOnboardings(skippedOnboardings)
+          send({ type: 'settle', site: kingdom.capital.id })
+          capture(kingdom.capital)
+        }
         window.readme = {
+          async prepareAttack() {
+            await prepareCapture()
+            const recruits = [unit.archer, unit.fast, unit.infantry, unit.flier, unit.medic, unit.legendary]
+            const spells = ['fireball', 'healing', 'shockWave', 'tornado'] as const
+            const choices: Rewards = [
+              ...recruits.map(troop => ({ kind: 'unit' as const, troop })),
+              ...spells.map(id => ({ kind: 'spell' as const, id })),
+            ]
+            hotbar.bindings = saveBindings(armyFor(plans[race], choices), [
+              'eraser', unit.worker, unit.archer, unit.fast, unit.legendary,
+              'recallAll', 'fireball', 'healing', 'shockWave',
+              unit.flier, unit.infantry, unit.medic, 'tornado',
+            ])
+            applyUpgrades(choices, 0, openingMilestones.expeditionAvailable)
+          },
           async prepare() {
-            if (innerWidth !== 1920 || innerHeight !== 1080) throw new Error('Set the viewport to 1920 × 1080')
-            await worldMap()
-            await pointer.decode()
-            if (!drawn || campaign.hidden || changing || owned.size) throw new Error('Start from the opening clearing')
-            setOnboardings(skippedOnboardings)
-            send({ type: 'settle', site: kingdom.capital.id })
-            capture(kingdom.capital)
+            await prepareCapture()
             applyUpgrades([unit.archer, unit.fast].map(troop => ({ kind: 'unit', troop })), 0, openingMilestones.expeditionAvailable)
           },
           async town() {
-            if (changing || !owned.size) throw new Error('Wait for the upgraded army')
+            if (changing || !army.roster.includes(unit.legendary)) throw new Error('Run readme.prepareAttack() and wait for the Lord of the Inferno')
             const town = (await loadKingdom()).plan.sites.find(p => p.id === 123572)
             if (town?.name !== 'South Stonefall') throw new Error('Check the town on seed 417')
-            map.camera.jump({ x: town.x - 20, y: town.y * projection + 125, zoom: 3.35 })
+            map.camera.jump({ x: town.x + 47, y: town.y * projection + 66, zoom: 2.25 })
             map.wizard.relocate({ x: town.x - 190, y: town.y + 420 })
           },
           draw() {
             if (site.id !== 123572 || changing || !playing || pointer.isConnected) throw new Error('Start a fresh take at South Stonefall')
-            stroke('4', [[-80, 370], [-15, 305], [60, 345]])
-            setTimeout(() => stroke('3', [[-105, 425], [-56, 392], [35, 382], [110, 345]]), 230)
+            const orders: [number, string, ...[number, number][]][] = [
+              [0, '5', [362, 116]],
+              [1320, 'Z', [275, 385]],
+              [1370, 'Z', [352, 331]],
+              [1570, '4', [-90, 405]],
+              [1620, '4', [6, 412]],
+              [1720, '4', [85, 379]],
+              [1770, 'X', [127, 384]],
+              [1970, '3', [-87, 443], [-20, 465], [49, 440], [98, 404]],
+            ]
+            for (const [ms, key, ...points] of orders) setTimeout(() => stroke(key, points), ms)
             setTimeout(() => {
-              const line: [number, number][] = [[-142, 452], [-100, 473], [-55, 483], [0, 486], [45, 470], [85, 429], [115, 412], [148, 406]]
+              const line: [number, number][] = [[-110, 486], [-65, 521], [-4, 552], [74, 534], [139, 481], [194, 454], [269, 454], [340, 490]]
               stroke('2', line)
               // Browser recordings omit the hardware cursor. Double the SVG and its 9px hotspot together.
               const [x, y] = line.at(-1)!
@@ -62,7 +90,7 @@ const server = await createServer({
               const top = innerHeight / 2 + ((site.y + y) * projection - view.y) * view.zoom - 18
               Object.assign(pointer.style, { position: 'fixed', pointerEvents: 'none', zIndex: 10, left: left + 'px', top: top + 'px' })
               document.body.append(pointer)
-            }, 570)
+            }, 2460)
           },
           async city() {
             pointer.remove()

@@ -35,7 +35,7 @@ attempts AS (
          CASE WHEN event_type = 'settlement_attempt_started' THEN 'started' ELSE 'resumed_without_start' END AS origin,
          CASE WHEN event_type = 'settlement_attempt_started' THEN occurred_at END AS started_at,
          CASE WHEN result ->> '$.outcome' IS NOT NULL THEN last_at END AS ended_at
-  FROM outcomes WHERE begins
+  FROM outcomes WHERE begins /* dashboard:attempt */
 ),
 play AS (
   SELECT platform, player_id, campaign_id, occurred_at AS until_ms,

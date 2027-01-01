@@ -1,0 +1,16 @@
+{
+  "name": "swarmolish-analytics",
+  "compatibility_date": "2026-12-22",
+  "main": "./dist/worker/worker.js",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "analytics.swarmolish.com", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist/ui",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "ACCESS_AUD": "b1ea7175907ad7d364e07fc9c47982be0c6007476b7d93736497dcfb1aa2725a"
+  }
+}

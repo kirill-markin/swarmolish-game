@@ -1,5 +1,3 @@
-import { setTimeout } from 'node:timers/promises'
-
 export async function analyticsRequest(service: 'D1' | 'GraphQL', url: string, token: string, body: string) {
   for (let attempt = 1; ; attempt++) {
     let response: Response | undefined
@@ -12,7 +10,7 @@ export async function analyticsRequest(service: 'D1' | 'GraphQL', url: string, t
     } catch (error) {
       if (attempt === 3) throw error
       console.warn('Retrying analytics query', { service, attempt, status: response?.status })
-      await setTimeout(1000 * attempt)
+      await new Promise<void>(resolve => setTimeout(resolve, 1000 * attempt))
       continue
     }
     if (!response.ok) throw new Error(`${service} HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`)

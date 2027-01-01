@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { analyticsRequest } from './analytics-request.ts'
-import { warnIfNearlyFull } from '../worker/analytics-storage.ts'
+import { readD1 } from './analytics-d1.ts'
 
 const usage = 'npm run --silent analytics:query -- <report> or retention [day] [page], or pipe one SELECT on stdin'
 const rowLimit = 1000
@@ -33,30 +32,13 @@ export function reportQuery([name, day, page, ...extra]: string[]) {
   return { sql: readQuery(readFileSync(file, 'utf8')), params }
 }
 
-function databaseUrl() {
-  const account = process.env.CLOUDFLARE_ACCOUNT_ID
-  if (!account || !/^[a-f0-9]{32}$/i.test(account)) throw new Error('Set CLOUDFLARE_ACCOUNT_ID')
+async function query(body: string) {
   const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'))
   const binding = config.d1_databases?.find((db: { binding: string }) => db.binding === 'ANALYTICS')
   const id = process.env.SWARMOLISH_D1_DATABASE_ID || binding?.database_id
-  if (typeof id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
-    throw new Error('Set SWARMOLISH_D1_DATABASE_ID or configure the ANALYTICS binding')
-  }
-  return `https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${id}/query`
-}
-
-async function query(body: string) {
-  const token = process.env.SWARMOLISH_D1_READ_TOKEN
-  if (!token) throw new Error('Set SWARMOLISH_D1_READ_TOKEN with only D1 Read access')
-  const data = await analyticsRequest('D1', databaseUrl(), token, body)
-  const result = data?.result?.[0]
-  if (data?.success !== true || !Array.isArray(data.result) || data.result.length !== 1 ||
-      result?.success !== true || !Array.isArray(result.results)) {
-    throw new Error('D1 query failed: ' + (data?.errors?.[0]?.message ?? 'invalid result'))
-  }
-  if (typeof result.meta?.size_after === 'number') warnIfNearlyFull(result.meta.size_after)
-  if (result.results.length > rowLimit) throw new Error(`Over ${rowLimit} rows. Narrow or aggregate the query.`)
-  return result.results
+  const rows = await readD1(process.env.CLOUDFLARE_ACCOUNT_ID, id, process.env.SWARMOLISH_D1_READ_TOKEN, body)
+  if (rows.length > rowLimit) throw new Error(`Over ${rowLimit} rows. Narrow or aggregate the query.`)
+  return rows
 }
 
 if (import.meta.main) {

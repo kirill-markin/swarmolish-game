@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { trafficReport, trafficWindow } from '../scripts/analytics-traffic.ts'
+import { readTraffic, trafficReport, trafficWindow } from '../dashboard/traffic.ts'
+
+test('HTTP traffic rejects duplicate dates and unrelated filters before querying Cloudflare', async () => {
+  for (const query of ['date=2026-01-01&date=2026-01-02', 'date=', 'audience=qa', 'from=2026-01-01']) {
+    await assert.rejects(readTraffic(new URLSearchParams(query), {}), RangeError)
+  }
+})
 
 test('traffic windows use UTC days and stop at the current second', () => {
   const end = '2027-01-01T04:02:01Z'

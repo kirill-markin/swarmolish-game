@@ -3,14 +3,14 @@ import { defenseShadows } from '../src/rendering/shadows.ts'
 import { defenseShadow } from './structure-shadows.ts'
 import type { artwork } from './art.ts'
 import { materialRecipes } from '../src/content/materials.ts'
-import { cityTile, gatePanel, parapetTile } from '../src/rendering/city-art.ts'
+import { cityTile, gatePanel } from '../src/rendering/city-art.ts'
 import { crack, fragment, rubbleContact } from '../src/rendering/damage.ts'
 import { fortPoses } from '../src/rendering/fort-art.ts'
 import type { Brush } from '../src/rendering/masonry.ts'
 import { pixels, random } from '../src/rendering/pixels.ts'
 import { gateHeight, rampartFrames, rubble, straightTile, wallSlope, wallTile } from '../src/rendering/rampart.ts'
 import { closeScale as scale } from '../src/rendering/unit-sheet.ts'
-import { parapet, placeGuard } from './parapet.ts'
+import { placeGuard } from './parapet.ts'
 import type { ArchitectureFrame } from './architecture.ts'
 import { registerSpan } from './architecture-offsets.ts'
 
@@ -44,7 +44,13 @@ export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof a
         const inset = 6 * scale
         brush.ctx.drawImage(walls, left, top, cell, base, 0, inset, cell, base - inset)
         brush.ctx.drawImage(walls, left, top + base, cell, cell - base, 0, base, cell, cell - base)
-        return brush
+        // Extend the inner boards to support a planted pair of feet in every bearing.
+        const edge = race === 'humans' ? 136 : 132
+        const boards = pixels(cell, cell)
+        boards.ctx.drawImage(brush.canvas, 0, 0, edge, cell, 0, 0, edge, cell)
+        boards.ctx.drawImage(brush.canvas, edge, 0, 10, cell, edge, 0, 14, cell)
+        boards.ctx.drawImage(brush.canvas, edge, 0, cell - edge, cell, edge + 14, 0, cell - edge, cell)
+        return boards
       }
       brush.ctx.drawImage(walls, left, top, cell, cell, 0, 0, cell, cell)
       return brush
@@ -124,7 +130,6 @@ export function* defenseArt({ race, walls, guards }: Awaited<ReturnType<typeof a
         const vertical = direction === 1
         straight.push({ ...straightTile(material, vertical, false, n), canvas, translucent: !!debris })
         if (n < 3) {
-          if (!vertical) straight.push({ ...parapetTile(material, n), canvas: parapet(canvas, race, material) })
           const opposite = pixels(cell, cell)
           if (vertical) {
             opposite.ctx.translate(cell, 0)

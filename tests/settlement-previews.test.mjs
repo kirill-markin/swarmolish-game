@@ -8,7 +8,9 @@ import { enclose, originalFortProfile } from '../src/fort.ts'
 import { citySections } from '../src/city-wall.ts'
 import { createDefenses } from '../src/rendering/defenses.ts'
 import { fortPoses, fortTile } from '../src/rendering/fort-art.ts'
-import { closeScale } from '../src/rendering/unit-sheet.ts'
+import { bolt } from '../src/content/battle-rules.ts'
+import { standFrame } from '../src/rendering/troop.ts'
+import { closeScale, sentryShot, unitFrame } from '../src/rendering/unit-sheet.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { materialId } from '../src/content/materials.ts'
 import { depthScale, terrainDepth } from '../src/rendering/atlas-depth.ts'
@@ -154,26 +156,36 @@ test('diagonal sentries leave the near parapet intact and stand in front of the 
   }
 })
 
-test('a straight wall archer stands between the deck and parapet until the section falls', () => {
+test('straight sentries stay planted behind the near wall and above visible decks until destroyed', () => {
   const cityWall = { profile: 3, bastion: true, center: { x: 0, y: 0 }, columns: 56, rows: 50, cuts: [6, 5, 6, 5],
     gates: [], posts: [], material: materialId.stone, maxHp: 10, gateMaxHp: 6,
     ward: { split: false, gates: [], material: materialId.stone, maxHp: 10 } }
   const sections = citySections(cityWall)
-  const post = sections.find(s => s.straight && !s.vertical && s.y > 0)
-  cityWall.posts.push(post.index)
-  const defenses = createDefenses({ race: 'humans', cityWall })
-  const view = { cx: 40 - post.x, cy: 40 - post.y / 2, w: 80, h: 60 }
-  for (const life of [10, 5, 1, 0]) {
-    const hp = sections.map(s => s === post ? life : s.maxHp)
-    const now = { tick: 0, bolts: [], cityWall: { hp, open: [] } }
-    const layers = [], guards = []
-    defenses.draw(view, now, 0, true, () => {}, (index, x, y, u, v, w, h, depth) => {
-      if (index === post.index && depth !== undefined) layers.push(depth)
-    })
-    defenses.drawSentries(view, now, (x, depth) => guards.push(depth))
-    assert.equal(guards.length, life ? 1 : 0)
-    assert.equal(layers.length, life ? 2 : 0)
-    if (life) assert.ok(layers[0] < guards[0] && guards[0] < layers[1])
+  for (const side of ['se', 'nw', 'sw', 'ne']) {
+    const post = sections.find(s => s.straight && s.side === side)
+    cityWall.posts = [post.index]
+    const defenses = createDefenses({ race: 'humans', cityWall })
+    const view = { cx: 40 - post.x, cy: 40 - post.y * projection, w: 80, h: 60 }
+    const shot = { x: post.x, y: post.y, toX: post.x + 100, toY: post.y, impact: bolt.flightTicks }
+    for (const life of [10, 5, 1, 0]) {
+      const hp = sections.map(s => s === post ? life : s.maxHp)
+      const now = { tick: 0, bolts: [shot], cityWall: { hp, open: [] } }
+      const walls = [], feet = []
+      defenses.draw(view, now, 0, true, () => {}, (index, x, y, u, v, w, h, depth) => {
+        if (index === post.index && depth !== undefined) walls.push(depth)
+      })
+      assert.equal(walls.length, life ? 1 : 0)
+      for (const [tick, expected] of [[0, sentryShot], [3, sentryShot + 1], [7, standFrame]]) {
+        defenses.drawSentries(view, { ...now, tick }, (x, depth, elevation, facing, frame) => {
+          assert.equal(frame, expected)
+          assert.ok(side === 'se' ? depth < walls[0] : depth > walls[0])
+          const tile = unitFrame('archer', facing, frame)
+          feet.push([x, depth - elevation, tile.left, tile.feet])
+        })
+      }
+      assert.equal(feet.length, life ? 3 : 0)
+      if (life) assert.deepEqual(feet, [feet[2], feet[2], feet[2]])
+    }
   }
 })
 

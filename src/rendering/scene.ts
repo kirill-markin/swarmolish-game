@@ -41,7 +41,7 @@ import { grassColor, sketch } from './sketch.ts'
 import { loadSheet, type UnitSheet } from './sheets.ts'
 import { wizardMaxHp } from '../wizard.ts'
 import { wizardFrame, wizardSourceView } from './wizard-frame.ts'
-import { colossusFrames, fallenFrame, poseHeight, lyingFrame, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitFrames, unitTop, unitPageWidth, type FieldArt } from './unit-sheet.ts'
+import { fallenFrame, poseHeight, lyingFrame, relaxedFrame, starterFrames, unitAnimationFrame, unitFrame, unitTop, unitPageWidth, type FieldArt } from './unit-sheet.ts'
 import { deathTransform, eraseTransform, fallingElevation, mealTransform, sentryTransform, shadowTransform, summonTransform, teamCount, unitTransforms } from './unit-effects.ts'
 
 const openingFrames = [starterFrames(unitCatalogs.humans), starterFrames(unitCatalogs.demons)] as const
@@ -88,7 +88,7 @@ uniform highp sampler2D detailFrames;
 uniform highp sampler2D foundations;
 uniform vec4 detailRect[${closeBatch}];
 uniform int pageCount;
-uniform vec2 weights[${closeBatch}];
+uniform vec3 weights[${closeBatch}];
 flat out float team;
 flat out float unitPage;
 flat out float opacity;
@@ -133,9 +133,8 @@ void main(){
         if (!structure) {
           // Shadow strips follow the bodies and have a different row height.
           int row = int(round(at.y / size.y));
-          bool wizard = page == ${wizardPage}.;
           int views = int(round(r.z / size.x));
-          int frames = views == 1 ? ${colossusFrames} : wizard ? ${wizardFrame.rows} : ${unitFrames};
+          int frames = int(weights[i].z);
           int view = int(round(at.x / size.x));
           if (row >= frames) row = 2 * frames - int(round((r.w - at.y) / size.y));
           else if (view > views / 4 && view < 3 * views / 4) local.x = size.x - local.x;
@@ -747,11 +746,9 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       const tile = unitFrame(art, d, frame)
       const page = Number(race === 'demons')
       const [width, height, shear] = unitTransforms[pose]
-      // The attack lunge of a field archer would carry a sentry off the walkway.
-      const anchor = pose === sentryTransform ? unitFrame(art, d, 0) : tile
-      const left = snap(x - anchor.left * width - anchor.feet * shear)
+      const left = snap(x - tile.left * width - tile.feet * shear)
       const lift = summoning ? materialize[pose - summonTransform(0)][2] : 0
-      const top = snap(y - anchor.feet * height - elevation - lift)
+      const top = snap(y - tile.feet * height - elevation - lift)
       close?.visible(race, art, tile.band, time, left, top, tile.width * width, tile.height * height)
       const starter = unitTextures[page].starter && openingFrames[page]
       const u = starter ? tile.u - starter.body.u : tile.u

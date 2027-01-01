@@ -17,7 +17,7 @@ type Light = typeof lights[number]
 const cells = new Map(lights.map(name => [name, { u: sigilX[name], v: abilityY }]))
 
 // A batch of automatic foundations and both ends of a teleport share one decode.
-// Keep just the cropped sigils alive until the last close view finishes.
+// Keep just the cropped sigils alive until the last ceremony finishes.
 function loadLights() {
   const controller = new AbortController()
   const pages = new Map<Light, PreviewDetail | undefined>()
@@ -60,7 +60,8 @@ export function kingdomEffect(map: WorldMap, point: Point, kind: Ceremony, race:
 function play(map: WorldMap, stage: HTMLElement, context: CanvasRenderingContext2D, kind: Ceremony, race: Race, start: number) {
   const duration = kind === 'depart' ? 660 : 1440
   let base: HTMLImageElement | undefined
-  let art: ReturnType<typeof loadLights> | undefined
+  const art = active ??= loadLights()
+  art.users++
   let frame = -1
   void loadOverviewSpells().then(sheet => { base = sheet })
     .catch(error => console.warn('Cannot load Kingdom spell art', { error }))
@@ -69,7 +70,7 @@ function play(map: WorldMap, stage: HTMLElement, context: CanvasRenderingContext
     const t = (now - start) / duration
     if (t >= 1) {
       stage.remove()
-      if (art && --art.users === 0) {
+      if (--art.users === 0) {
         art.controller.abort()
         active = undefined
       }
@@ -82,10 +83,6 @@ function play(map: WorldMap, stage: HTMLElement, context: CanvasRenderingContext
     const zoom = map.spellView.zoom
     const pixels = zoom <= .25 ? 128 : zoom <= .5 ? 256 : zoom <= 1 ? 512 : 576
     const scale = pixels / 512
-    if (pixels > 128 && !art) {
-      art = active ??= loadLights()
-      art.users++
-    }
     if (context.canvas.width !== pixels) {
       context.canvas.width = pixels
       context.canvas.height = pixels * .75
@@ -95,7 +92,8 @@ function play(map: WorldMap, stage: HTMLElement, context: CanvasRenderingContext
       const side = Math.round(size * scale)
       if (side < 1 || opacity <= 0) return
       const cell = cells.get(light)!
-      const crop = light !== 'star' && (side > sigilSize || !base) ? art?.detail(light) : undefined
+      // The minimum screen size keeps large rims wider than the overview strip at any zoom.
+      const crop = light !== 'star' && (side > sigilSize || !base) ? art.detail(light) : undefined
       const left = Math.round((256 + dx) * scale - side / 2)
       const top = Math.round((256 + dy) * scale - side / 2)
       context.globalAlpha = opacity

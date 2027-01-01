@@ -58,6 +58,8 @@ An optional contact check is to lay out one row per unit on grass. Use the south
 
 Run `npm run build`. Compare the starter, normal, close and handbook images in `src/generated/`. Inspect the full stride, the windup, the exact [action tick](../src/content/battle-rules.ts), recovery, standing, sitting, reclining, erasure and fall. Check the mirrored views too. Zoom through the [detail transition](rendering.md#close-zoom) during a crowded fight. Feet and shadows should stay attached, and the first frame should fit the [startup budget](startup.md#size-budget).
 
+For the Celestial Judge’s north and south wingbeats, keep the raised wings in the standing and ready drawings aligned. The [wing masks](../scripts/judge-wings.ts) use the ready drawing for the intermediate poses. The standing drawing supplies the top of the beat without adding a row to the atlas.
+
 ## Optional comparison of two runs
 
 A useful way to investigate flicker is to replay the same runner from two builds. The [study script](../scripts/run-study.ts) makes a standalone [viewer](../scripts/run-study.html) outside the game. It reads both builds' eight-view close sheets and catalogs. Use a trusted local revision because the script imports its code.

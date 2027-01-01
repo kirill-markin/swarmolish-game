@@ -8,6 +8,7 @@ import { sentryTransform, unitTransforms } from '../src/rendering/unit-effects.t
 import { paintUnitShadows } from './unit-shadows.ts'
 import { parkedEngine } from './siege-idle.ts'
 import { turnWheels } from './siege-wheels.ts'
+import { judgeWings } from './judge-wings.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { figureColumn } from '../src/rendering/portrait-size.ts'
 import { closeScale, poseHeight, sentryShot, sheetHeight, siegeMachine, unitFrame, unitPageWidth, unitPageHeight, unitViews, unitFrames, unitBands, type UnitBand, type FieldArt } from '../src/rendering/unit-sheet.ts'
@@ -169,26 +170,27 @@ function harpyDownstroke(ctx: OffscreenCanvasRenderingContext2D, image: Offscree
 function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race'], art: UnitArt, source: OffscreenCanvas, idle: readonly OffscreenCanvas[], scale: number, band: UnitBand) {
   const { width, height, feet } = unitFrame(art, 0, 0)
   const machine = siegeMachine(art, race)
-  const fixed = machine || race === 'humans' && art === 'legendary'
+  const judge = race === 'humans' && art === 'legendary'
   const asymmetric = race === 'humans' || art === 'archer'
   const step = Math.max(1, Math.round(poseHeight[race][art] / 24)) * scale
   for (let columnView = 0; columnView < band.views; columnView++) {
     const view = columnView + band.first, index = facing[view]
     const rear = Number(view >= 5)
     const poses = { ...views[index], sit: 5 + rear, lie: 7 + rear, fallen: 23 }
+    const wingbeat = judge && (view === 2 || view === 6)
     for (const [row, frame] of band.poses.entries()) {
       const wall = frame >= sentryShot
       const key = (machine ? machines : sequence)[wall ? 6 + frame - sentryShot : frame]
       const resting = key === 'stand' || key === 'sit' || key === 'lie'
       const downstroke = art === 'flier' && race === 'demons' && key === 'opposite'
-      const column = downstroke && view === 6 ? north.contact : poses[key]
+      const column = downstroke && view === 6 ? north.contact : poses[wingbeat && frame === 0 ? 'stride' : key]
       const image = resting ? idle[column] : source
       const size = image.height
       const base = Math.round(size * baseline / cell)
       const reverse = facesWest(view)
       // Shift asymmetric gear with the stride instead of swapping the weapon hand.
       const straight = poses.stride === poses.opposite && (key === 'stride' || key === 'opposite')
-      const shift = straight && asymmetric && !fixed ? (key === 'stride' ? step : -step) : 0
+      const shift = straight && asymmetric && !machine && !judge ? (key === 'stride' ? step : -step) : 0
       const mirrorStep = straight && key === 'opposite' && !asymmetric && !downstroke
       const flip = reverse !== (mirrorStep || (key === 'contact' && column === southeast.contact))
       const x = (columnView + .5) * width * scale
@@ -199,7 +201,9 @@ function paint(ctx: OffscreenCanvasRenderingContext2D, race: UnitCatalog['race']
       ctx.save()
       ctx.translate(x + shift, y - lift)
       ctx.scale(flip ? -1 : 1, 1)
-      if (machine && (frame === 2 || frame === 9 || frame === 10)) {
+      if (wingbeat && (frame === 1 || frame === 3)) {
+        judgeWings(ctx, image, poses.ready, base, frame)
+      } else if (machine && (frame === 2 || frame === 9 || frame === 10)) {
         ctx.save()
         parkedEngine(ctx, image, column, base, index, art, frame === 10 ? -scale : scale)
         ctx.restore()

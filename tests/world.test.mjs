@@ -2201,13 +2201,13 @@ test('a Hell Portal deploys Imps inside its keep through the third wave', () => 
   checkRecruitWaves(level, point, 3)
 })
 
-test('Gorge Maws clear the Maw Pen exit through the live cap', () => {
+test('Gorge Maws clear the Maw Pen exit across eight waves', () => {
   const tower = { kind: 'menagerie', x: 0, y: 0, maxHp: 2160 }
   const creature = settlementUnit('demons', unit.medic)
   const door = recruitDoor('demons', tower, creature.body.radius)
   const guards = [{ x: door.x, y: door.y + 2 * creature.body.radius + 1, creature, reserveFor: 0 }]
   const level = { ...generateLevel(417, 1), race: 'demons', number: 40, terrain: undefined, buildings: [], towers: [tower], guards }
-  checkRecruitWaves(level, { x: -90, y: 0 }, 6)
+  checkRecruitWaves(level, { x: -90, y: 0 }, 8)
 })
 
 test('the last moated keep is within attack reach from the bridge approach', () => {

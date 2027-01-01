@@ -137,12 +137,12 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
   // but test the current ray against the live wall even for the same viewer.
   let lastViewer: Point | undefined
   let lastWall = -1
-  function intersects(start: Point, end: Point, size: number) {
+  function intersects(start: Point, end: Point, size: number, blocking: (i: number) => boolean) {
     const first = !size && end === lastViewer ? lastWall : -1
     const radius = Math.max(size, 1e-8)
-    if (first >= 0 && solid(first) && crossesWall(sections[first], start, end, radius, sections[first].geometry)) return true
+    if (first >= 0 && blocking(first) && crossesWall(sections[first], start, end, radius, sections[first].geometry)) return true
     return nearby(start, end, wallReach(radius), i => {
-      if (i === first || !solid(i)) return false
+      if (i === first || !blocking(i)) return false
       const wall = sections[i]
       if (!crossesWall(wall, start, end, radius, wall.geometry)) return false
       if (!size) {
@@ -161,17 +161,21 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
     })
   }
 
-  function clearPath(x: number, y: number, goal: Point, size: number): boolean {
-    if (size && moat && crossesWater(moat, x, y, goal.x, goal.y, size)) return false
-    if (intersects({ x, y }, goal, size)) return false
-    const extent = Math.max(Math.abs(x), Math.abs(y), Math.abs(goal.x), Math.abs(goal.y)) + wallReach(size)
-    reach = Math.max(reach, extent)
-    if (extent + 1e-6 < nearestWall) return true
-    for (const other of neighbors) {
-      if (other.barriers.intersects({ x: x - other.x, y: y - other.y }, { x: goal.x - other.x, y: goal.y - other.y }, size)) return false
+  function pathFor(blocking: (i: number) => boolean) {
+    return (x: number, y: number, goal: Point, size: number): boolean => {
+      if (size && moat && crossesWater(moat, x, y, goal.x, goal.y, size)) return false
+      if (intersects({ x, y }, goal, size, blocking)) return false
+      const extent = Math.max(Math.abs(x), Math.abs(y), Math.abs(goal.x), Math.abs(goal.y)) + wallReach(size)
+      reach = Math.max(reach, extent)
+      if (extent + 1e-6 < nearestWall) return true
+      for (const { barriers, x: dx, y: dy } of neighbors) {
+        if (barriers.intersects({ x: x - dx, y: y - dy }, { x: goal.x - dx, y: goal.y - dy }, size, barriers.solid)) return false
+      }
+      return true
     }
-    return true
   }
+  const clearPath = pathFor(solid)
+  const guardPath = pathFor(i => !sections[i].gate && solid(i))
 
   function blocked(x: number, y: number, size: number) {
     return !clearPath(x, y, { x, y }, size)
@@ -280,7 +284,7 @@ export function createBarriers(level: BattleInput, invalidate: (section?: Point)
   }
 
   return { sections, targets, hp, gates, breached, connectedZones, updateGates, snapshot, save, restore, solid, damage, collapse, aim, protectedArea, nearby,
-    blocked, clearPath, intersects, connect, occupied, invalidate, localProtection, threatened, get connected() { return neighbors.length > 0 } }
+    blocked, clearPath, guardPath, intersects, connect, occupied, invalidate, localProtection, threatened, get connected() { return neighbors.length > 0 } }
 }
 
 // Index static centers once. Walk long segments in bin-sized steps so diagonal

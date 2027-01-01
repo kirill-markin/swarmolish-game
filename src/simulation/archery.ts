@@ -8,6 +8,7 @@ import type { Bolt, Point } from '../world.ts'
 import type { createGrid } from './grid.ts'
 import type { TowerMagic } from './site-tactics.ts'
 import type { BorderDefense } from './border-defense.ts'
+import { wallBase } from './powers.ts'
 
 type Post = Point & {
   target: number, garrison: Garrison, height: number, alive: () => boolean, ready: number, suppressedUntil: number
@@ -40,7 +41,7 @@ export function createArchery(
   for (const [i, wall] of barriers.sections.entries()) {
     if (!wall.post) continue
     const garrison = wall.ring === 'city' ? level.cityWall?.garrison : level.rampart?.garrison
-    man(hp.length + level.guards.length + i, wall, garrison, level.rampart?.height ?? 24, () => barriers.solid(i))
+    man(wallBase + i, wall, garrison, level.rampart?.height ?? 24, () => barriers.solid(i))
   }
 
   function leadDistance(units: Float32Array, i: number, tick: number) {

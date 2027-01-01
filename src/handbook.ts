@@ -213,8 +213,7 @@ function siteCard(index: number, { level, snapshot }: HandbookContext): Card {
     if (training && reserve >= 0) {
       const defender = level.guards[reserve].creature
       const ticks = snapshot.training[reserve]
-      const status = ticks === 0 ? text.idle : ticks === -2 ? text.atCapacity
-        : ticks === -1 ? text.waitingForAClearExit : text.trainingLeft(secondsLeft(ticks))
+      const status = ticks === 0 ? text.idle : ticks === -1 ? text.waitingForAClearExit : text.trainingLeft(secondsLeft(ticks))
       rows.push([text.recruit, unitName(unitFor(defender.race, defender.id))], [text.trainingTime, interval(training)], [text.production, status],
         [text.deployed, number(deployed(snapshot, reserve))],
         [text.reinforcements, text.trainingContinues])

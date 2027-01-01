@@ -8,7 +8,7 @@ import { stepMs, pursuitRadius } from '../world-core.ts'
 import type { GuardSnapshot, Point, Site } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
 import { wallReach, type Barriers } from './enclosures.ts'
-import type { Shot } from './powers.ts'
+import { wallBase, type Shot } from './powers.ts'
 
 type Stats = SpellField['stats']
 type Corpse = Point & { slot: UnitSlot, tick: number }
@@ -122,7 +122,7 @@ export function createMagic(battle: SpellBattle) {
     walls.nearby(field, field, field.radius, i => {
       const wall = walls.sections[i]
       if (walls.hp[i] && inside(wall, field, field.radius)) {
-        battle.hit(buildings.length + battle.guards.length + i, damage, 'blast', wall, field)
+        battle.hit(wallBase + i, damage, 'blast', wall, field)
       }
       return false
     })
@@ -148,7 +148,7 @@ export function createMagic(battle: SpellBattle) {
     }
     const walls = battle.barriers
     walls?.nearby(field, field, field.radius + wallReach(0), i => {
-      if (walls.hp[i]) consider(buildings.length + battle.guards.length + i, walls.aim(i, field.x, field.y), walls.sections[i].geometry.thickness / 2)
+      if (walls.hp[i]) consider(wallBase + i, walls.aim(i, field.x, field.y), walls.sections[i].geometry.thickness / 2)
       return false
     })
     if (target >= 0) battle.hit(target, Math.ceil(field.stats.damage * field.power), 'blast', point, field)

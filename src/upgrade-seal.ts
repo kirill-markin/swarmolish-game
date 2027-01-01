@@ -12,7 +12,7 @@ function preview(id: string, bearing: number) {
   if (!branch) return ''
   const { nodes, edges } = branch
   const lines = edges.map(({ from, to }) => `M${nodes[from].at}L${nodes[to].at}`).join('')
-  const markers = nodes.map(({ at, radius }) => {
+  const markers = nodes.slice(1).map(({ at, radius }) => {
     const square = radius >= 23
     const r = square ? Math.round(radius * .7) : radius
     const shape = square

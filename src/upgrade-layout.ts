@@ -35,21 +35,24 @@ function polar(degrees: number, radius: number): Point {
 }
 
 export const sectorLabel = (index: number) => polar(sectorBearing(index), 969)
+
+const innerRing = (degrees: number) => polar(degrees, 147)
 export const wizardSkills = [
-  { key: 'eraser', at: polar(64, 135), radius: 14 * scale },
-  { key: 'moveWizard', at: polar(90, 165), radius: 14 * scale },
-  { key: 'recallAll', at: polar(116, 135), radius: 14 * scale },
+  { key: 'eraser', at: innerRing(-30), radius: 14 * scale },
+  { key: 'moveWizard', at: innerRing(90), radius: 14 * scale },
+  { key: 'recallAll', at: innerRing(-150), radius: 14 * scale },
 ] as const
 
 const passives: Record<Passive, Point> = {
-  wideBrush: polar(-117, 147), wideBrushII: polar(-117, 205), wideBrushIII: polar(-117, 263),
-  magicalPresence: polar(-65, 147), magicalPresenceII: polar(-65, 205),
-  vitality: polar(0, 147), regeneration: polar(45, 147), sappers: polar(79, 147), magicReserve: polar(101, 147),
-  soulHarvest: polar(135, 147), bloodSacrifice: polar(180, 147), spellEcho: polar(205, 147), phoenix: polar(-79, 147),
+  wideBrush: innerRing(-117), wideBrushII: polar(-117, 205), wideBrushIII: polar(-117, 263),
+  magicalPresence: innerRing(-63), magicalPresenceII: polar(-63, 205),
+  vitality: innerRing(10), regeneration: innerRing(42), sappers: innerRing(58), magicReserve: innerRing(122),
+  soulHarvest: innerRing(138), bloodSacrifice: innerRing(170), spellEcho: innerRing(-102), phoenix: innerRing(-78),
 }
 
 // The hand-placed recruit and spell clusters span 45° each, measured from the top of the wheel.
 function clusterPoint(sector: Sector, x: number, y: number) {
+  if (sector === 'kingdom') return crownPoint(x, y)
   const shift = (sector === 'humans' ? 1 : -1) * sectorAngle / 2
   const angle = Math.atan2(x, -y) * sectorAngle / 45 + shift * Math.PI / 180
   const radius = Math.hypot(x, y)
@@ -104,7 +107,7 @@ export function upgradeMap(sector: Sector) {
     const [[x, y, bend], ...spurs] = clusters[sector][id]
     const ultimate = reward.kind === 'spell' ? isLegendary(reward.id)
       : ['legendary', 'secondLife', 'divineConquest', 'empireOfMagic'].includes(id)
-    const at = sector === 'kingdom' ? crownPoint(x, y) : clusterPoint(sector, x, y)
+    const at = clusterPoint(sector, x, y)
     const anchor = place(site, parent, at, ultimate ? 34 : 23, bend)
     anchors.set(id, anchor)
     // Fit each independent chain into a spur of the same length, longest first.
@@ -128,7 +131,7 @@ export function upgradeMap(sector: Sector) {
     for (const key of Object.keys(futureKingdom) as Preview[]) {
       const [[x, y, bend]] = clusters.kingdom[key]
       const parent = anchors.get(futureKingdom[key])!
-      anchors.set(key, place(key, parent, crownPoint(x, y), 19, bend))
+      anchors.set(key, place(key, parent, clusterPoint(sector, x, y), 19, bend))
     }
   }
   return { width, height, nodes, edges }

@@ -127,6 +127,7 @@
 .distant .future-nodes use, .overview .future-nodes circle + use { display: none; }
 .constellation .halo { stroke: #e9af76; }
 .branches > path { stroke: var(--line); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+[data-sector=kingdom] .branches > path { stroke-linejoin: miter; }
 .branches .locked { opacity: .63; }
 .branches .future { opacity: .5; stroke-dasharray: 14 14; }
 .branches .learned { stroke: var(--ui-success); }

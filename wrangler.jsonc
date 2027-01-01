@@ -11,7 +11,15 @@
     "database_name": "swarmolish-analytics",
     "database_id": "0ea24167-7ac8-4c51-af89-7f89585f297e"
   }],
+  "send_email": [{
+    "name": "FEEDBACK_EMAIL",
+    "destination_address": "kirill@kirill-markin.com"
+  }],
   "ratelimits": [{
+    "name": "FEEDBACK_LIMIT",
+    "namespace_id": "712342",
+    "simple": { "limit": 3, "period": 60 }
+  }, {
     "name": "ANALYTICS_LIMIT",
     "namespace_id": "712341",
     "simple": { "limit": 60, "period": 60 }

@@ -18,7 +18,7 @@ function midnight(value: string) {
 export function overviewQuery(sql: string, filters: URLSearchParams, now: number) {
   const allowed = new Set(['from', 'to', 'audience'])
   for (const key of filters.keys()) {
-    if (!allowed.delete(key)) throw new RangeError('Unsupported or duplicate overview filter.')
+    if (!allowed.delete(key)) throw new RangeError('Unsupported or duplicate report filter.')
   }
   const audience = filters.get('audience') ?? 'players'
   if (audience !== 'players' && audience !== 'qa') throw new RangeError('Choose Players or QA.')

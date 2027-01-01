@@ -1,9 +1,9 @@
 export const website = 'https://swarmolish.com'
 
-const portable = { packaged: true, analytics: false, saveFiles: true } as const
+const portable = { packaged: true, analytics: false, feedback: false, saveFiles: true } as const
 export const platforms = {
   dev: { ...portable, packaged: false },
-  website: { ...portable, packaged: false, analytics: true, origins: [website] },
+  website: { ...portable, feedback: true, packaged: false, analytics: true, origins: [website] },
   itch: { ...portable, analytics: true, origins: ['https://html.itch.zone', 'https://html-classic.itch.zone'] },
   crazygames: portable,
   poki: portable,

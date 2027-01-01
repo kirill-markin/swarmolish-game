@@ -1,7 +1,9 @@
+import { execFileSync } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import { archiveAsset, archivePrefix } from '../worker/asset.ts'
 import { cdn, request } from './art-cdn.ts'
 import { bucket } from './art-sources.ts'
+import { publishMaps } from './private-maps.ts'
 import { dist } from './dist.ts'
 
 const directory = new URL('assets/', dist)
@@ -17,6 +19,9 @@ if (process.env.WORKERS_CI !== '1' || process.env.WORKERS_CI_BRANCH !== 'main') 
   console.log('Checked release filenames without publishing', { files: files.length })
   process.exit(0)
 }
+
+const version = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8' }).trim()
+await publishMaps(version, files.map(file => file.name))
 
 const storage = bucket('swarmolish-assets')
 const uploaded = await storage.list(archivePrefix)

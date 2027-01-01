@@ -25,6 +25,9 @@ header div {
 .brand { font: 32px/.95 "Jersey 10", monospace; color: #d8ff85; text-transform: none; letter-spacing: normal; }
 a { margin-left: auto; font-size: 13px; font-weight: 500; text-transform: none; letter-spacing: normal; color: white; text-decoration: none; }
 a:hover { text-decoration: underline; }
+nav { display: flex; gap: 4px; margin-left: 18px; }
+nav a { margin: 0; border-radius: 6px; padding: 9px 13px; }
+nav a[aria-current] { color: #d8ff85; background: #29473d; font-weight: 650; }
 main { padding-block: 26px; font-variant-numeric: tabular-nums; }
 h1 { font-size: 34px; letter-spacing: -.045em; line-height: 1.15; }
 h2 { font-size: 18px; letter-spacing: -.02em; }
@@ -46,9 +49,12 @@ button, fieldset label { cursor: pointer; }
 button { font-weight: 600; }
 button[type=submit] { background: #16392f; color: white; border-color: transparent; padding-inline: 20px; }
 button:hover { border-color: var(--accent); }
+button:disabled { opacity: .6; cursor: default; }
 button[type=submit]:hover { background: #295a49; }
 :focus-visible, fieldset input:focus-visible + span { outline: 3px solid #6c93ff; outline-offset: 2px; }
 fieldset { padding: 4px; background: #e5e9e3; border: 0; border-radius: 10px; display: flex; margin: 0 auto 0 8px; }
+fieldset[hidden] { display: none; }
+form:has(fieldset[hidden]) h1 { margin-right: auto; }
 fieldset input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 fieldset span { display: block; padding: 6px 12px; border-radius: 7px; color: var(--muted); font-weight: 600; }
 :checked + span { background: white; color: var(--accent); box-shadow: 0 1px 5px #1e37201c; }
@@ -90,11 +96,27 @@ article strong { display: block; color: var(--accent); font-weight: 550; margin-
 h3, footer { display: flex; justify-content: space-between; gap: 6px; }
 h3 small { font-weight: 450; }
 footer { margin-top: 6px; font-size: 12px; }
+.inbox > * { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.inbox h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.inbox small { font-size: 13px; font-weight: 450; letter-spacing: normal; }
+.inbox strong { text-transform: capitalize; color: var(--accent); }
+.inbox img { display: block; max-width: 100%; margin-top: 12px; border-radius: 8px; }
+.inbox .message { white-space: pre-wrap; margin: 10px 0; }
+.inbox ol { padding-left: 20px; margin-top: 4px; }
+.inbox code { font-size: 13px; }
+.inbox footer { align-items: center; }
+.inbox section p:last-child { margin-bottom: 0; }
 
 @media (max-width: 1000px) {
   #results { grid-template-columns: minmax(0, 1fr); }
   form { display: grid; grid-template-columns: repeat(2, 1fr) auto auto; }
   fieldset { grid-column: 2 / -1; margin: 0 0 0 auto; }
+  form:has(fieldset[hidden]) h1 { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  header div { flex-wrap: wrap; gap: 8px; }
+  nav { order: 1; width: 100%; margin-left: 0; }
+  nav a { flex: 1; text-align: center; }
 }
 @media (max-width: 640px) {
   main { padding-block: 16px; }

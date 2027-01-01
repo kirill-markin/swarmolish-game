@@ -2,7 +2,7 @@ import type { Overview, Summary } from '../overview.ts'
 
 type Day = Overview['daily'][number]
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: (string | Node)[]) {
+export function element<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: (string | Node)[]) {
   const node = document.createElement(tag)
   node.append(...children)
   return node

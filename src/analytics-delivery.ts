@@ -54,7 +54,8 @@ export function delivery() {
       if (stopped) return
       // Capture bursts can fill the queue before a chapter milestone, victory or first Debug marker.
       const firstDebug = !debugMarked && 'is_debug' in event && event.is_debug
-      if (firstDebug || event.event_type === 'campaign_completed' || event.event_type === 'quest_completed' && queue.length >= 10) {
+      if (firstDebug || event.event_type === 'game_error' || event.event_type === 'campaign_completed'
+        || event.event_type === 'quest_completed' && queue.length >= 10) {
         if (firstDebug) debugMarked = true
         void send([...queue.splice(0, 9), event], 1)
         return

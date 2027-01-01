@@ -1,3 +1,5 @@
+import { diagnostic, errorFilter } from './analytics-errors.ts'
+import { device } from './device.ts'
 import { analyticsPlatform, type AnalyticsPlatform } from './platforms.ts'
 import { isLastAction } from './analytics-schema.ts'
 import { noteAction, startActions, stopActions, takeActions } from './play-metrics.ts'
@@ -36,17 +38,14 @@ function source(platform: string) {
     .find(site => host === site + '.com' || host.endsWith('.' + site + '.com') || host === site + '.io') ?? 'other'
 }
 
-function device() {
-  if (matchMedia('(pointer: coarse)').matches) return Math.min(screen.width, screen.height) >= 600 ? 'tablet' : 'mobile'
-  return 'desktop'
-}
-
 const dialogs = new Map<string, MenuName>([
   ['menu', 'settings'], ['army-picker', 'army'], ['journal', 'journal'], ['handbook', 'handbook'],
 ])
 
-function session(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'], is_test: boolean,
-  run: string | undefined, returning: boolean, imported: boolean, read: ReadState): Sink {
+const assets = import.meta.url.slice(0, import.meta.url.lastIndexOf('/') + 1)
+
+function eventContext(platform: AnalyticsPlatform, collection_mode: EventContext['collection_mode'], is_test: boolean,
+  run: string | undefined): EventContext {
   const stored = localStorage.getItem(playerKey)
   const player_id = stored && uuid.test(stored) ? stored : crypto.randomUUID()
   if (stored !== player_id) localStorage.setItem(playerKey, player_id)
@@ -55,12 +54,17 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
   const campaign_id = run && previous === run && uuid.test(id)
     ? id : crypto.randomUUID()
   if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
-  const context: EventContext = {
-    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 10, collection_mode, is_test,
+  return {
+    player_id, platform, campaign_id, session_id: crypto.randomUUID(), schema_version: 11, collection_mode, is_test,
     is_debug: document.getElementById('debug')?.hidden === false,
     game_version: import.meta.env.VITE_SWARM_VERSION, source: source(platform), device: device(),
   }
+}
+
+function session(context: EventContext, returning: boolean, imported: boolean, read: ReadState): Sink {
   const out = delivery()
+  const firstFailure = errorFilter()
+  let ready = false
   let sequence = 0
   function enqueue(fact: Fact) {
     // Keep the marker on later batches even if the opening request is lost.
@@ -68,7 +72,8 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
     const properties = fact.event_type === 'combat_totals' && 'counts' in fact.properties
       ? { counts: Object.fromEntries(analyticsTotals(Object.entries(fact.properties.counts))) }
       : fact.properties
-    out.add({ ...context, ...fact, properties, event_id: crypto.randomUUID(), event_seq: ++sequence } as AnalyticsEvent)
+    out.add({ ...context, event_type: fact.event_type, occurred_at: fact.occurred_at, properties,
+      event_id: crypto.randomUUID(), event_seq: ++sequence } as AnalyticsEvent)
   }
   function record(...[event_type, properties]: TrackArgs) {
     enqueue({ event_type, properties, occurred_at: Date.now() })
@@ -167,7 +172,13 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
   document.addEventListener('visibilitychange', visibility)
   return {
     accept(fact) {
+      if ('cause' in fact) {
+        const properties = diagnostic(fact.properties.kind, ready ? 'play' : 'startup', fact.cause, assets, navigator.userAgent)
+        if (firstFailure(properties)) enqueue({ event_type: 'game_error', properties, occurred_at: fact.occurred_at })
+        return
+      }
       const { event_type, properties } = fact
+      if (event_type === 'game_ready') ready = true
       const automatic = (event_type === 'wizard_order' && 'outcome' in properties &&
         (properties.outcome === 'reached' || properties.outcome === 'cancelled')) ||
         (event_type === 'kingdom_action' && 'kind' in properties &&
@@ -212,11 +223,21 @@ function session(platform: AnalyticsPlatform, collection_mode: EventContext['col
   }
 }
 
-export async function connect(run: string | undefined, returning: boolean, imported: boolean,
-  pause: (open: boolean) => void, resetMetrics: (() => void) | undefined, read: ReadState): Promise<Sink | undefined> {
+type Launch = {
+  run: string | undefined
+  returning: boolean
+  imported: boolean
+  pause: (open: boolean) => void
+  resetMetrics: (() => void) | undefined
+  read: ReadState
+}
+
+export async function connect(launch: Launch | Event): Promise<Sink | undefined> {
   const params = new URLSearchParams(location.search)
   if (params.get('welcome') === 'preview') {
-    const dismiss = welcome(() => dismiss(), pause)
+    if (!(launch instanceof Event)) {
+      const dismiss = welcome(() => dismiss(), launch.pause)
+    }
     return
   }
   if (navigator.webdriver || params.getAll('analytics').includes('off')) return
@@ -229,6 +250,20 @@ export async function connect(run: string | undefined, returning: boolean, impor
   if (!config.ok) return
   const policy = await config.json()
   if (policy.enabled !== true) return
+  if (launch instanceof Event) {
+    // No reliable save metadata or working UI exists yet. Do not invent a fresh opening or show a prompt.
+    const choice = sharingChoice(localStorage, policy.requireConsent !== false)
+    if (choice === 'explicit' || choice === 'automatic') {
+      if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
+      const cause = launch instanceof PromiseRejectionEvent ? launch.reason : launch
+      const kind = launch.target instanceof HTMLScriptElement ? 'load' : 'runtime'
+      const properties = diagnostic(kind, 'entry', cause, assets, navigator.userAgent)
+      delivery().add({ ...eventContext(platform, choice, isTest, undefined), event_id: crypto.randomUUID(),
+        event_seq: 1, occurred_at: Math.round(performance.timeOrigin + launch.timeStamp), event_type: 'game_error', properties })
+    }
+    return
+  }
+  const { run, returning, imported, pause, resetMetrics, read } = launch
   let client: Sink | undefined
   let playing: boolean | undefined
   let ready: Fact | undefined
@@ -268,7 +303,7 @@ export async function connect(run: string | undefined, returning: boolean, impor
     if (choice === 'off') return
     if (choice === 'explicit' || choice === 'automatic') {
       if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
-      client = session(platform, choice, isTest, run, returning, imported, read)
+      client = session(eventContext(platform, choice, isTest, run), returning, imported, read)
       if (ready) client.accept(ready)
       if (playing !== undefined) {
         resetMetrics?.()

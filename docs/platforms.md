@@ -23,3 +23,9 @@ Ship one locale per build. English is the only one today. Put player-facing text
 Import from `./locale/en/…` or `../locale/en/…` in game code. Use sibling imports inside a locale. For first paint and load failures use [page entries](../src/locale/en/page.json) in [HTML](../index.html) as `{{key}}` or `{{js.key}}` for a complete script string literal. Keep translations trusted and reviewed wherever markup uses them.
 
 To add a locale, mirror the English exports and page keys under its language tag. Build with `SWARM_LOCALE=<tag>` and the usual build command. Verify font coverage, layout, accessible labels, number and date formatting, lazy screens, offline packaging and [startup size](startup.md) for each language.
+
+## Player feedback
+
+Enable `feedback` separately from analytics in the [platform table](../src/platforms.ts). Only the website includes the [form](../src/feedback.ts), even when statistics are off. Keep the error screen able to load it independently. Disabled builds must contain no form, screenshot code or feedback endpoint. Recheck host rules before adding a target.
+
+The [Worker](../worker/feedback.ts) accepts same-origin submissions on production only. Store them in [a separate D1 table](../migrations/0007_feedback.sql) without analytics identifiers. Attach only game canvases after an explicit preview and confirmation. A fixed-address email links to the [private inbox](analytics-reports.md#private-dashboard) without player content. Keep the sender domain `notify.swarmolish.com` enabled in Cloudflare Email Sending. The scheduled job retries pending notifications as one reminder.

@@ -2,10 +2,12 @@ import '@fontsource/jersey-10/latin-400.css'
 import './style.css'
 import { parseOverview } from '../overview.ts'
 import { render } from './views.ts'
+import { inbox, request } from './inbox.ts'
 
 const form = document.querySelector('form')!
 const from = form.querySelector<HTMLInputElement>('[name=from]')!
 const to = form.querySelector<HTMLInputElement>('[name=to]')!
+const audience = form.querySelector('fieldset')!
 const status = document.querySelector('#status')!
 const results = document.querySelector('#results')!
 const day = 86_400_000
@@ -14,62 +16,77 @@ let active: AbortController | undefined
 function clearResults() {
   active?.abort()
   results.replaceChildren()
-  status.textContent = 'Apply your dates to update the overview.'
+  status.textContent = 'Apply your dates to update this report.'
   const span = (to.valueAsNumber - from.valueAsNumber) / day
   to.setCustomValidity(span < 0 || span >= 366 ? 'Select 1 to 366 consecutive UTC days.' : '')
 }
 
-async function load() {
+async function load(page: number) {
   clearResults()
+  const tab = location.hash === '#feedback' ? 'feedback' : location.hash === '#errors' ? 'errors' : 'overview'
+  const title = tab[0].toUpperCase() + tab.slice(1)
+  document.title = title + ' · Swarmolish Analytics'
+  form.querySelector('h1')!.textContent = title
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
+    link.ariaCurrent = link.hash === '#' + tab ? 'page' : null
+  }
   const today = new Date().toISOString().slice(0, 10)
   from.max = to.max = today
-  const audience = form.querySelector<HTMLInputElement>('[name=audience]:checked')!.value
-  const qa = audience === 'qa'
+  audience.hidden = tab === 'feedback'
+  results.classList.toggle('inbox', tab !== 'overview')
+  const qa = !audience.hidden && form.querySelector<HTMLInputElement>('[name=audience]:checked')!.value === 'qa'
   document.body.classList.toggle('qa', qa)
   if (!form.reportValidity()) return
   const controller = new AbortController()
   active = controller
-  const params = new URLSearchParams({ audience, from: from.value, to: to.value })
-  status.textContent = 'Loading overview…'
+  const params = new URLSearchParams({ from: from.value, to: to.value })
+  if (!audience.hidden) params.set('audience', qa ? 'qa' : 'players')
+  if (page) params.set('page', String(page))
+  status.textContent = 'Loading ' + tab + '…'
   try {
-    const response = await fetch('/api/overview?' + params, {
-      signal: controller.signal, cache: 'no-store', redirect: 'manual',
-    })
-    if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
-      throw new Error('Access required. Reload this page to sign in again.')
-    }
-    if (!response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error(`Unexpected response (HTTP ${response.status}). Reload this page to check access.`)
-    }
-    const data = await response.json()
+    const data = await request(tab, params, controller.signal)
     if (controller.signal.aborted) return
-    if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status})`)
-    const overview = parseOverview(data)
     const source = qa ? 'QA only · Includes tests and entire Debug sessions' : 'Players only · Excludes tests and Debug sessions'
+    const period = ' · UTC' + (to.value === today ? ' · Today is partial' : '')
+    if (tab !== 'overview') {
+      status.textContent = (tab === 'feedback' ? 'All submissions · Newest first' : source + ' · Most players affected first') + period
+      inbox(results, tab, data, params, controller.signal, page, navigate)
+      return
+    }
+    const overview = parseOverview(data)
     const comparison = `Previous period ${overview.previousFrom} – ${overview.previousTo}`
-    status.textContent = source + ' · ' + comparison + ' · UTC' + (overview.to === today ? ' · Today is partial' : '')
+    status.textContent = source + ' · ' + comparison + period
     render(results, overview)
   } catch (error) {
     if (controller.signal.aborted) return
     const message = document.createElement('strong')
-    message.textContent = error instanceof Error ? error.message : 'Overview request failed'
+    message.textContent = error instanceof Error ? error.message : 'Report request failed'
     message.setAttribute('role', 'alert')
     status.replaceChildren(message)
   }
+}
+
+function navigate(page: number) {
+  void load(page)
+  window.scrollTo(0, 0)
+}
+function refresh() {
+  navigate(0)
 }
 
 function lastWeek() {
   const now = Date.now()
   from.valueAsNumber = now - 6 * day
   to.valueAsNumber = now
-  void load()
+  refresh()
 }
 
 form.oninput = clearResults
 form.onsubmit = event => {
   event.preventDefault()
-  void load()
+  refresh()
 }
-form.querySelector('fieldset')!.onchange = load
+audience.onchange = refresh
 form.querySelector<HTMLButtonElement>('#week')!.onclick = lastWeek
+window.onhashchange = refresh
 lastWeek()

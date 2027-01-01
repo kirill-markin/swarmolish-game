@@ -4,17 +4,22 @@ import { ground } from '../src/content/ground.ts'
 import { armySlot, unit, unitCatalogs } from '../src/content/units.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction, tile } from '../src/terrain.ts'
-import { stride } from '../src/world.ts'
+import { stride, troopSpacing } from '../src/world.ts'
 
 const slot = armySlot('demons', 'humans', unit.infantry)
+const bow = armySlot('demons', 'humans', unit.archer)
 const { radius, speed } = unitCatalogs.humans.bySlot.get(unit.infantry).body
 const hut = { x: 210, y: 0, kind: 'hut', maxHp: 1000 }
 
-function march(cells) {
-  const level = {
+function field(cells) {
+  return {
     seed: 42, version: 30, number: 8, width: 64 * tile, height: 32 * tile, race: 'humans', playerRace: 'demons',
-    roster: [unit.worker, slot], buildings: [hut], towers: [], guards: [], roaming: true, terrain: { cells, trail: [] },
+    roster: [unit.worker, slot, bow], buildings: [hut], towers: [], guards: [], roaming: true, terrain: { cells, trail: [] },
   }
+}
+
+function march(cells) {
+  const level = field(cells)
   const battle = createHorde(level, 1)
   battle.select(slot)
   for (let j = -2; j <= 2; j++) assert.ok(battle.spawn({ x: -270, y: 13 * j }))
@@ -38,6 +43,12 @@ function march(cells) {
   return { battle, level, step }
 }
 
+function assertShieldRanks(frame) {
+  const xs = Array.from({ length: frame.count }, (_, i) => frame.data[i * stride]).sort((a, b) => a - b)
+  assert.ok(xs[4] - xs[0] < radius && xs[9] - xs[5] < radius)
+  assert.ok(xs[5] - xs[4] > 13 && xs[9] - xs[0] < radius * 4.5)
+}
+
 test('Shieldbearers from two strokes catch up and march in two ranks in a demon army', () => {
   const { step } = march(Array(64 * 32).fill(ground.grass))
   let frame = step(), fastest = 0
@@ -49,9 +60,77 @@ test('Shieldbearers from two strokes catch up and march in two ranks in a demon 
     }
   }
   assert.ok(fastest > speed * 1.03 && fastest <= speed * 1.18 + 0.001)
-  const xs = Array.from({ length: frame.count }, (_, i) => frame.data[i * stride]).sort((a, b) => a - b)
-  assert.ok(xs[4] - xs[0] < radius && xs[9] - xs[5] < radius)
-  assert.ok(xs[5] - xs[4] > radius && xs[9] - xs[0] < radius * 4.5)
+  assertShieldRanks(frame)
+  const poses = new Set()
+  while (frame.tick < 100) {
+    frame = step()
+    const pose = Math.floor(frame.data[3] / 3)
+    assert.ok(pose >= 0)
+    for (let i = 0; i < frame.data.length; i += stride) assert.equal(Math.floor(frame.data[i + 3] / 3), pose)
+    poses.add(pose)
+  }
+  assert.equal(poses.size, 4)
+  while (frame.tick < 290) frame = step()
+  assert.ok(hut.x - frame.data[0] < 80)
+  assertShieldRanks(frame)
+})
+
+test('neighboring squads spread out from a dense Shieldbearer brush', () => {
+  const battle = createHorde(field(Array(64 * 32).fill(ground.grass)), 1)
+  battle.select(slot)
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 8; j++) {
+    assert.ok(battle.spawn({ x: -270 - i * troopSpacing, y: (j - 3.5) * troopSpacing }))
+  }
+  for (let tick = 0; tick < 120; tick++) battle.advance()
+  const { data, count } = battle.snapshot()
+  let spaced = 0
+  for (let i = 0; i < data.length; i += stride) {
+    let nearest = Infinity
+    for (let j = 0; j < data.length; j += stride) {
+      if (j !== i) nearest = Math.min(nearest, Math.hypot(data[i] - data[j], data[i + 1] - data[j + 1]))
+    }
+    if (nearest >= 13) spaced++
+  }
+  assert.ok(spaced > count / 2)
+})
+
+test('both Archer ranks hold separate firing positions across a reload', () => {
+  const level = field(Array(64 * 32).fill(ground.grass))
+  const battle = createHorde(level, 1)
+  battle.select(bow)
+  for (const x of [-270, -284]) {
+    for (let j = 0; j < 4; j++) assert.ok(battle.spawn({ x, y: (j - 1.5) * 12 }))
+    for (let tick = 0; tick < 6; tick++) battle.advance()
+  }
+  for (let tick = 0; tick < 240; tick++) battle.advance()
+  const resumed = createHorde(level, 2)
+  resumed.restore(structuredClone(battle.save()))
+  const positions = new Map()
+  for (let tick = 0; tick < 80; tick++) {
+    battle.advance()
+    resumed.advance()
+    for (const { x, y } of resumed.snapshot().arrows) positions.set(`${x},${y}`, x)
+  }
+  assert.deepEqual(resumed.save(), battle.save())
+  const xs = [...positions.values()].sort((a, b) => a - b)
+  assert.equal(xs.length, 8)
+  assert.ok(xs[3] - xs[0] < radius && xs[7] - xs[4] < radius)
+  assert.ok(xs[4] - xs[3] > 12)
+})
+
+test('packed Archer squads fan out so the rear squads can fire at the same building', () => {
+  const level = field(Array(64 * 32).fill(ground.grass))
+  const battle = createHorde({ ...level, unitRanks: { [bow]: 5 } }, 1)
+  battle.select(bow)
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) {
+    assert.ok(battle.spawn({ x: -270 - i * troopSpacing, y: (j - 3.5) * troopSpacing }))
+  }
+  for (let tick = 0; tick < 500; tick++) battle.advance()
+  const { data } = battle.snapshot()
+  const firing = []
+  for (let i = 0; i < data.length; i += stride) if (data[i + 4] >= 0) firing.push(data[i + 1])
+  assert.ok(firing.length >= 30)
+  assert.ok(Math.max(...firing) - Math.min(...firing) > 16 * troopSpacing)
 })
 
 test('Shieldbearers narrow into two files, widen after the bridge and attack the hut', () => {

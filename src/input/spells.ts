@@ -14,6 +14,10 @@ export { isLegendary }
 
 export type KingdomStatus = { conversionReady: number, conquestRace?: Race }
 
+export function overviewSpell(id: Spell, ranks: Ranks) {
+  return spellStats(id, ranks).radius >= 200
+}
+
 export function spellDetails(id: Spell | KingdomCast, ranks?: Ranks) {
   if (isKingdomCast(id)) return { ...abilityLabels[id], icon: emblem(id) }
   const { name, effect } = spellText(id)

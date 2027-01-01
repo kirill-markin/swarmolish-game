@@ -58,6 +58,10 @@ export function futureSymbols() {
   return Object.entries(future).map(([id, index]) => cell(index, id)).join('')
 }
 
+export function futureEmblem(id: Exclude<keyof typeof future, 'mark'>) {
+  return cell(future[id])
+}
+
 export function emblem(id: Ability | Spell | Upgrade | WizardAction | 'owned' | 'future'): string {
   if (id === 'moveWizard') return wizardActions.moveWizard.icon
   if (id === 'future') return cell(future.mark)

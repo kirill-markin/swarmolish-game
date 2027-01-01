@@ -20,6 +20,7 @@ export const buyFireball = { action: 'Buy Fireball', detail: 'Use the glowing ar
 export const earnPoints = 'Capture a settlement to earn points'
 export const selectFireball = 'Select Fireball'
 export const fireballShortcut = 'Use the bar or Army & Skills'
+export const zoomForFireball = 'Zoom in to see it on the bar or open Army & Skills'
 export const castFireball = 'Cast Fireball'
 export const fireballTouch = 'Tap inside the circle. Allies take damage too!'
 export const fireballMouse = 'Click inside the circle. Allies take damage too!'

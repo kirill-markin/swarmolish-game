@@ -1,6 +1,7 @@
 export function musicSpace(context: AudioContext, output: AudioNode) {
   const input = context.createWaveShaper()
-  input.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh((i - 256) / 64) / 4)
+  const ceiling = .1
+  input.curve = Float32Array.from({ length: 513 }, (_, i) => ceiling * Math.tanh((i / 256 - 1) / ceiling))
   const tone = context.createBiquadFilter()
   tone.frequency.value = 1800
   tone.Q.value = -3

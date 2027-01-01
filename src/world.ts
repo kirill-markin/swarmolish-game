@@ -6,7 +6,7 @@ import type { Ability, Bonuses, Ranks, Spell } from './progression.ts'
 import type { CityWall, Fort } from './fort.ts'
 import { buildingCatalogs, buildingFor, type BuildingId, type BuildingSpec, type Fortification, type Garrison, type Outpost, type OutpostSpec, type Stronghold, type StrongholdSpec } from './content/buildings.ts'
 import { materialId, type MaterialId } from './content/materials.ts'
-import { infantry, type BattleUnit, type Faction, type SettlementUnit } from './content/creatures.ts'
+import type { BattleUnit, Faction, SettlementUnit } from './content/creatures.ts'
 import type { UnitSlot } from './content/units.ts'
 import { inspectionZoom } from './rendering/atlas-tiles.ts'
 import { isClearing } from './simulation/worker-protocol.ts'
@@ -15,13 +15,8 @@ import { keepOverhang, projection, productionDoor, type BrushRows, type Rest } f
 
 export * from './world-core.ts'
 
-export const towerRadius = buildingCatalogs.humans.strongholds.keep[0].radius
-export const swingTicks = infantry.attacks[0].ticks
-
 export type Point = { x: number, y: number }
 export type Brush = Point & { type: 'down' | 'move' | 'up', rows?: BrushRows }
-type Recycle = { type: 'recycle', buffer: ArrayBuffer }
-export type Command = Brush | { type: 'stop' | 'reset' } | Recycle
 export type Snapshot = {
   tick: number
   hits: number

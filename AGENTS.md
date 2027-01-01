@@ -6,6 +6,7 @@ Build a browser strategy game where the player draws hordes of friendly minions 
 
 - Read the relevant documentation starting with the [subsystem guides](#subsystem-guides).
 - Follow established approaches and decisions. If a request conflicts with one, explain the conflict to the user and propose a specific rule change before proceeding.
+- Clean up the area you touch. Check parallel work before removing code or artwork from the repository or active sprite inputs. Remove only what you confirm is obsolete and unused. Keep drafts of planned features, platform builds and integrations, save compatibility and [release archives](docs/art-deployment.md#storage-and-delivery) for rollback and open tabs.
 - Keep docs brief and current. Record only high-level decisions, approaches and references. Link to code for data and implementation details.
 
 **Before editing artwork, sprite inputs or deployment, read [Artwork and deployment](docs/art-deployment.md).** Restore originals from private R2. Generate and publish locally, then commit the updated release lock with the code. Verify `npm run build:hosted` before pushing. Keep heavy media and credentials out of Git.

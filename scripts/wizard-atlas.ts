@@ -1,7 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { shadowInk } from '../src/rendering/lighting.ts'
-import { projection } from '../src/world-core.ts'
 import { pixels } from '../src/rendering/pixels.ts'
 import { closeScale } from '../src/rendering/unit-sheet.ts'
 import { wizardFall, wizardFrame, wizardSourceView } from '../src/rendering/wizard-frame.ts'

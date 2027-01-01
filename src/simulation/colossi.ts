@@ -4,7 +4,6 @@ import { colossusStep } from '../colossus-step.ts'
 import type { Power, UnitSlot } from '../content/units.ts'
 import type { GuardSnapshot, Point } from '../world.ts'
 import { wallReach, type Barriers } from './enclosures.ts'
-import { stride } from '../world-core.ts'
 import { noTarget, wallBase } from './powers.ts'
 
 type Kind = 'presence' | 'judgment' | 'sacredGround' | 'pillar' | 'hellfire' | 'fireTrail' | 'quake' | 'fissures' | 'harvest' | 'infernalGate' | 'pitch'

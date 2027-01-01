@@ -1,7 +1,7 @@
 import { stepMs } from '../world-core.ts'
 import { role, type CombatRole } from './combat-roles.ts'
 import type { BodyClass, DamageProfile } from './matchups.ts'
-import { baseDamage, actionFrame, canAttack, soldierRadius } from './battle-rules.ts'
+import { baseDamage, canAttack, soldierRadius } from './battle-rules.ts'
 import type { Race } from './races.ts'
 import { armyUnit, type UnitSlot } from './army-slots.ts'
 

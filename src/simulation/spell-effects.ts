@@ -348,4 +348,3 @@ export function createMagic(battle: SpellBattle) {
 }
 
 export type Magic = ReturnType<typeof createMagic>
-export type SavedMagic = NonNullable<ReturnType<Magic['save']>>

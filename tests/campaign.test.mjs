@@ -9,13 +9,35 @@ import { switchDebugFaction } from '../src/debug-faction.ts'
 import { restoreSlots, saveBindings } from '../src/input/hotbar-layout.ts'
 import { campaignSites } from '../src/generation/campaign.ts'
 import { materializeWorld, planWorld } from '../src/generation/world-network.ts'
-import { worldDistrict } from '../src/generation/world-settlements.ts'
+import { districtDifficulty, worldDistrict } from '../src/generation/world-settlements.ts'
+import { markerLayout } from '../src/rendering/atlas-markers.ts'
 import { armyFor, openingMilestones, plans, siegeRecruit, trainUnit, victoryPoints } from '../src/progression.ts'
 import { createHorde } from '../src/simulation/horde.ts'
 import { obstruction } from '../src/terrain.ts'
 
 const world = planWorld(42, freshCampaign(42, false).layout)
 const coordinates = ({ col, row }) => ({ col, row })
+
+test('overview landmarks share one difficulty scale, including cities of the same kind', () => {
+  const region = materializeWorld(world)
+  const pending = markerLayout(world.sites)
+  const landmarks = world.sites.filter(site => pending.widths.has(site.id))
+    .map(site => ({ ...site, difficulty: districtDifficulty(region, site) }))
+    .sort((a, b) => a.difficulty - b.difficulty)
+  const peak = landmarks.at(-1)
+  const citadel = landmarks.find(site => site.kind === 'Citadel')
+  const remaining = landmarks.slice(0, -1)
+  assert.deepEqual(markerLayout([...remaining, { ...peak, difficulty: 0 }]).widths, pending.widths)
+  const { widths } = markerLayout(landmarks)
+  assert.equal(widths.get(peak.id), 80)
+  assert.ok(widths.get(peak.id) > 2 * widths.get(citadel.id))
+  for (const [i, site] of landmarks.entries()) {
+    if (i && site.difficulty > landmarks[i - 1].difficulty) {
+      assert.ok(widths.get(site.id) > widths.get(landmarks[i - 1].id))
+    }
+  }
+  assert.equal(markerLayout(remaining).widths.get(remaining.at(-1).id), 80)
+})
 
 test('either faction can spend its capital reward on the first recruits and open the expedition', () => {
   const { capital, seed } = world

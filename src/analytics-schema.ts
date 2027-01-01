@@ -17,7 +17,7 @@ const counts = (v: unknown): v is Record<string, number> => {
 }
 
 const envelope = {
-  schema_version: (v: unknown): v is 1 => v === 1,
+  schema_version: (v: unknown): v is 1 | 2 => v === 1 || v === 2,
   event_id: uuid, player_id: uuid, session_id: uuid,
   campaign_id: uuid,
   occurred_at: integer,

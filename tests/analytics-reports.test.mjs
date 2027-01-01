@@ -7,11 +7,13 @@ import { readQuery, reportQuery } from '../scripts/analytics-query.ts'
 function analytics(t) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  db.exec(readFileSync(new URL('../migrations/0001_analytics.sql', import.meta.url), 'utf8'))
+  for (const migration of ['0001_analytics', '0002_analytics_history']) {
+    db.exec(readFileSync(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8'))
+  }
   const insert = db.prepare(`INSERT INTO events
     (event_id, occurred_at, received_at, schema_version, player_id, session_id, campaign_id,
      platform, game_version, device, source, event_type, properties)
-    VALUES (?, ?, ?, 1, ?, ?, 'campaign', 'website', 'source', 'desktop', 'demo', ?, ?)`)
+    VALUES (?, ?, ?, 2, ?, ?, 'campaign', 'website', 'source', 'desktop', 'demo', ?, ?)`)
   const day = 86400000
   const today = Math.floor(Date.now() / day) * day
   let id = 0
@@ -43,9 +45,23 @@ test('retention counts players once per UTC day and excludes imports, idle visit
   visit('c', 0, restored)('play_time', { activeMs: 1000 })
   visit('d', 40, imported)('play_time', { activeMs: 1200 })
   const results = report('retention', '14')
-  assert.deepEqual(results.map(r => r.day_number), [1, 7, 14, 30])
+  assert.deepEqual(results.map(r => r.day_number), [30, 14, 7, 1])
   assert.ok(results.every(r => r.players === 2 && r.retained === 1 && r.retention_pct === 50))
   assert.equal(report('retention').length, 3)
+})
+
+test('long-term returns appear on the first page even with years of daily cohorts', t => {
+  const { visit, report } = analytics(t)
+  for (let day = 2; day <= 400; day++) visit(String(day), day, fresh)('play_time', { activeMs: 100 })
+  visit('366', 1, restored)('play_time', { activeMs: 100 })
+  visit('181', 1, restored)('play_time', { activeMs: 100 })
+  const first = report('retention', '365')
+  assert.equal(first.length, 1000)
+  assert.equal(first.find(row => row.day_number === 365).retained, 1)
+  assert.equal(report('retention', '180').find(row => row.day_number === 180).retained, 1)
+  const all = first.concat(report('retention', '365', '2'))
+  assert.equal(all.length, 399 + 393 + 370 + 35)
+  assert.equal(new Set(all.map(row => row.cohort_utc + '/' + row.day_number)).size, all.length)
 })
 
 test('reports distinguish imports and first visits and sum incremental time, combat and economy data', t => {
@@ -95,6 +111,10 @@ test('the SQL reader only executes a single subquery', t => {
   assert.throws(() => run('SELECT 1; DELETE FROM analytics_control'))
   assert.throws(() => run('WITH x AS (SELECT 1) DELETE FROM analytics_control'))
   assert.throws(() => reportQuery(['../migrations/0001_analytics']))
-  assert.throws(() => reportQuery(['retention', '90']))
+  for (const value of ['0', '-1', '1.5', '14days', '9007199254740992']) {
+    assert.throws(() => reportQuery(['retention', value]))
+    assert.throws(() => reportQuery(['retention', '90', value]))
+  }
+  assert.throws(() => reportQuery(['sessions', '90']))
   assert.equal(run('WITH x AS (SELECT * FROM analytics_control) SELECT enabled FROM x;').enabled, 1)
 })

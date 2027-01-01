@@ -1,10 +1,9 @@
 import type { Fact, Sink } from './analytics.ts'
 import type { AnalyticsEvent, TrackArgs } from './analytics-schema.ts'
+import { automaticKey, choiceKey, permission, playerKey, sharingChoice } from './analytics-consent.ts'
 import { delivery, endpoint, requestOptions } from './analytics-delivery.ts'
 import './analytics.css'
 
-const choiceKey = 'swarmolish.analytics'
-const playerKey = 'swarmolish.player'
 const campaignKey = 'swarmolish.analyticsCampaign'
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 
@@ -34,7 +33,7 @@ function session(platform: 'website' | 'itch', run: string | undefined, returnin
   if (run && id !== campaign_id) localStorage.setItem(campaignKey, run + ':' + campaign_id)
   const context = {
     player_id, platform, campaign_id, session_id: crypto.randomUUID(),
-    game_version: import.meta.env.VITE_SWARM_VERSION, schema_version: 1, source: source(platform), device: device(),
+    game_version: import.meta.env.VITE_SWARM_VERSION, schema_version: 2, source: source(platform), device: device(),
   }
   const out = delivery()
   function accept(fact: Fact) {
@@ -94,12 +93,10 @@ export async function connect(run: string | undefined, returning: boolean, impor
   if (!config.ok) return
   const policy = await config.json()
   if (policy.enabled !== true) return
-  const preference = localStorage.getItem(choiceKey)
-  const ask = preference === null && policy.requireConsent !== false
   let client: Sink | undefined
-  let playing = false
+  let playing: boolean | undefined
   let ready: Fact | undefined
-  const info = 'Share gameplay, performance and error stats with Swarmolish for 90 days using a random browser ID?'
+  const info = 'Share gameplay, performance and error stats using a random browser ID? Swarmolish keeps them until manually deleted.'
   const prompt = document.createElement('aside')
   const checkbox = document.createElement('input')
   checkbox.id = 'share-analytics'
@@ -108,31 +105,38 @@ export async function connect(run: string | undefined, returning: boolean, impor
     event.stopPropagation()
     choose(checkbox.checked)
   }
-  function choose(enabled: boolean) {
+  function stopSharing() {
     prompt.remove()
     client?.stop()
     client = undefined
+    checkbox.checked = false
+  }
+  function choose(enabled: boolean) {
+    stopSharing()
     try {
-      localStorage.setItem(choiceKey, enabled ? 'yes' : 'no')
-      if (enabled) {
-        resetMetrics?.()
-        client = session(platform, run, returning, imported)
-        if (ready) client.accept(ready)
-        client.playing(playing)
-      } else {
+      localStorage.setItem(choiceKey, enabled ? permission : 'no')
+      if (enabled) refresh()
+      else {
         localStorage.removeItem(playerKey)
         localStorage.removeItem(campaignKey)
+        localStorage.removeItem(automaticKey)
       }
     } catch (error) {
       console.warn('Cannot update game analytics preference.', error)
     }
-    checkbox.checked = !!client
   }
-  if (preference === 'yes' || !ask && preference === null) {
-    client = session(platform, run, returning, imported)
-    checkbox.checked = true
-  }
-  if (ask) {
+  function refresh() {
+    const choice = sharingChoice(localStorage, policy.requireConsent !== false)
+    if (choice === 'off') return
+    if (choice === 'share' || choice === 'automatic') {
+      if (choice === 'automatic') localStorage.setItem(automaticKey, 'v2')
+      if (playing !== undefined) resetMetrics?.()
+      client = session(platform, run, returning, imported)
+      if (ready) client.accept(ready)
+      if (playing !== undefined) client.playing(playing)
+      checkbox.checked = true
+      return
+    }
     prompt.className = 'panel'
     prompt.id = 'analytics-choice'
     prompt.innerHTML = '<div></div><button id="analytics-decline" class="panel">No thanks</button><button id="analytics-allow" class="panel">Allow</button>'
@@ -142,6 +146,7 @@ export async function connect(run: string | undefined, returning: boolean, impor
     buttons[1].onclick = () => choose(true)
     document.body.append(prompt)
   }
+  refresh()
   // The game menu is loaded independently, sometimes after the first frame.
   const menu = document.getElementById('menu-body')!
   const observer = new MutationObserver(settings)
@@ -157,11 +162,14 @@ export async function connect(run: string | undefined, returning: boolean, impor
   }
   settings()
   function sync(event: StorageEvent) {
-    if (event.key === null || event.key === choiceKey && event.newValue !== 'yes') {
-      client?.stop()
-      client = undefined
-      checkbox.checked = false
-      prompt.remove()
+    if (event.key !== choiceKey && event.key !== null) return
+    stopSharing()
+    if (event.newValue === null) return
+    // Re-read the current choice so an older event cannot undo another tab's refusal.
+    try {
+      refresh()
+    } catch (error) {
+      console.warn('Cannot sync game analytics preference.', error)
     }
   }
   window.addEventListener('storage', sync)
@@ -175,10 +183,9 @@ export async function connect(run: string | undefined, returning: boolean, impor
       client?.playing(active)
     },
     stop() {
-      client?.stop()
+      stopSharing()
       observer.disconnect()
       window.removeEventListener('storage', sync)
-      prompt.remove()
       document.getElementById('analytics-settings')?.replaceChildren()
     },
   }

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { setTimeout } from 'node:timers/promises'
+import { warnIfNearlyFull } from '../worker/analytics-storage.ts'
 
-const usage = 'npm run --silent analytics:query -- <report> [retention-day] or pipe one SELECT on stdin'
+const usage = 'npm run --silent analytics:query -- <report> or retention [day] [page], or pipe one SELECT on stdin'
 const rowLimit = 1000
 
 export function readQuery(input: string) {
@@ -11,13 +12,25 @@ export function readQuery(input: string) {
   return `SELECT * FROM (\n${sql}\n) LIMIT ${rowLimit + 1}`
 }
 
-export function reportQuery([name, day, ...extra]: string[]) {
+function positiveInteger(input: string) {
+  if (!/^[1-9]\d*$/.test(input) || !Number.isSafeInteger(Number(input))) {
+    throw new Error('Retention day and page must be positive safe integers')
+  }
+  return Number(input)
+}
+
+export function reportQuery([name, day, page, ...extra]: string[]) {
   if (!name || !/^[a-z-]+$/.test(name) || extra.length) throw new Error(usage)
-  if (day !== undefined && (name !== 'retention' || !/^[1-9]\d?$/.test(day) || Number(day) > 89)) {
-    throw new Error('Only retention accepts an extra day, from 1 to 89')
+  const params: string[] = []
+  if (name === 'retention') {
+    const offset = (positiveInteger(page ?? '1') - 1) * rowLimit
+    if (!Number.isSafeInteger(offset)) throw new Error('Retention page offset is too large')
+    params.push(String(positiveInteger(day ?? '1')), String(rowLimit), String(offset))
+  } else if (day !== undefined) {
+    throw new Error(usage)
   }
   const file = new URL(`../reports/${name}.sql`, import.meta.url)
-  return { sql: readQuery(readFileSync(file, 'utf8')), params: name === 'retention' ? [day ?? '1'] : [] }
+  return { sql: readQuery(readFileSync(file, 'utf8')), params }
 }
 
 function databaseUrl() {
@@ -57,6 +70,7 @@ async function query(body: string) {
         result?.success !== true || !Array.isArray(result.results)) {
       throw new Error('D1 query failed: ' + (data?.errors?.[0]?.message ?? 'invalid result'))
     }
+    if (typeof result.meta?.size_after === 'number') warnIfNearlyFull(result.meta.size_after)
     if (result.results.length > rowLimit) throw new Error(`Over ${rowLimit} rows. Narrow or aggregate the query.`)
     return result.results
   }

@@ -16,6 +16,7 @@
     "namespace_id": "712341",
     "simple": { "limit": 60, "period": 60 }
   }],
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
   "triggers": { "crons": ["12 2 * * *"] },
   "assets": { "directory": "./dist" }
 }

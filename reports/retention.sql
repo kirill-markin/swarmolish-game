@@ -13,4 +13,5 @@ SELECT c.platform, date(first_day * 86400, 'unixepoch') AS cohort_utc, n AS day_
 FROM cohorts AS c JOIN days ON first_day + n < unixepoch('now') / 86400
 LEFT JOIN active AS a ON a.platform = c.platform AND a.player_id = c.player_id AND a.day = first_day + n
 GROUP BY c.platform, first_day, n
-ORDER BY first_day DESC, c.platform, n;
+ORDER BY first_day + n DESC, first_day DESC, c.platform
+LIMIT ?2 OFFSET ?3;

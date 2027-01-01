@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { automaticKey, choiceKey, permission, playerKey, sharingChoice } from '../src/analytics-consent.ts'
+
+test('only the current grant extends retention and the US default never overrides a choice', () => {
+  const data = new Map()
+  const storage = { getItem: key => data.get(key) ?? null }
+  const choices = () => [sharingChoice(storage, false), sharingChoice(storage, true)]
+  assert.deepEqual(choices(), ['automatic', 'ask'])
+  data.set(playerKey, crypto.randomUUID())
+  assert.deepEqual(choices(), ['ask', 'ask'])
+  data.set(automaticKey, 'v2')
+  assert.deepEqual(choices(), ['automatic', 'ask'])
+  data.set(choiceKey, 'yes')
+  assert.deepEqual(choices(), ['ask', 'ask'])
+  data.set(choiceKey, permission)
+  assert.deepEqual(choices(), ['share', 'share'])
+  data.set(choiceKey, 'no')
+  assert.deepEqual(choices(), ['off', 'off'])
+})

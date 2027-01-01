@@ -1,9 +1,10 @@
+import { warnIfNearlyFull } from './analytics-storage.ts'
 import { parseBatch, type AnalyticsEvent } from '../src/analytics-schema.ts'
 
 type Statement = {
   bind(...values: (string | number)[]): Statement
   first(column: string): Promise<number | null>
-  run(): Promise<{ meta: { changes: number } }>
+  run(): Promise<{ meta: { changes: number, size_after: number } }>
 }
 
 export type AnalyticsEnv = {
@@ -29,7 +30,7 @@ export const insertEvents = `
 
 export const deleteExpired = `
   DELETE FROM events WHERE rowid IN (
-    SELECT rowid FROM events WHERE received_at < ? ORDER BY received_at LIMIT 1000
+    SELECT rowid FROM events WHERE schema_version = 1 AND received_at < ? ORDER BY received_at LIMIT 1000
   )`
 
 export async function expireAnalytics(env: AnalyticsEnv): Promise<void> {
@@ -38,6 +39,7 @@ export async function expireAnalytics(env: AnalyticsEnv): Promise<void> {
   const cutoff = (Math.floor(Date.now() / day) - 90) * day
   for (let i = 0; i < 16; i++) {
     const { meta } = await db.prepare(deleteExpired).bind(cutoff).run()
+    if (i === 0) warnIfNearlyFull(meta.size_after)
     if (!meta.changes) return
   }
 }

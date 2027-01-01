@@ -92,6 +92,18 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
     return waypoint
   }
 
+  // Share only the long leg of a march. Each soldier still checks its own step.
+  const directions = new Map<number, { goal: Point, power: Power, size: number, point: Point }>()
+  function march(x: number, y: number, goal: Point, size: number, band: ActionRange, power: Power, section?: number) {
+    const cell = Math.floor(y / 24) * 65536 + Math.floor(x / 24)
+    const entry = directions.get(cell)
+    if (entry?.goal === goal && entry.size === size && entry.power === power
+      && (entry.point.x - x) ** 2 + (entry.point.y - y) ** 2 > 100) return entry.point
+    const point = section === undefined ? approach(x, y, goal, size, band) : localRoutes()!.wallApproach(section, x, y, size, power)
+    if (point && (point.x - x) ** 2 + (point.y - y) ** 2 > 24 ** 2) directions.set(cell, { goal, power, size, point })
+    return point
+  }
+
   function guardApproach(x: number, y: number, goal: Point, size: number, range: ActionRange | undefined) {
     const waypoint = approach(x, y, goal, size, range)
     if (!level.terrain || clearSites(x, y, waypoint, size)) return waypoint
@@ -108,6 +120,7 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
   }
 
   function invalidate(building?: number, section?: Point) {
+    directions.clear()
     nav.clearLandings()
     if (building !== undefined) {
       if (demolished.push(building) === 1) reopen(building)
@@ -123,11 +136,12 @@ export function createDefenseRoutes(level: BattleInput, hp: readonly number[], b
   }
 
   function finishTick() {
+    directions.clear()
     for (let i = 1; i < demolished.length; i++) reopen(demolished[i])
     demolished.length = 0
   }
 
-  return { clearSites, clear: sites.clear, approach, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate, finishTick }
+  return { clearSites, clear: sites.clear, approach, march, guardApproach, get siege() { return localRoutes() }, mixedApproach, invalidate, finishTick }
 }
 
 function createSiege(

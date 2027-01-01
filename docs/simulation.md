@@ -18,7 +18,7 @@
 - Share the healing allowance for a defender across hospitals and medics. Share each building's repair allowance across workshops and residents. [Building support](../src/simulation/support.ts)
 - Resolve [body and material matchups](../src/content/matchups.ts) before applying live circumstances such as exposure and protection. Fire Arrows ignite wood buildings separately from direct damage. An isolated ignition runs for its full set of pulses. Hits on an already burning building refresh the duration and keep the pulse cadence.
 - Resolve [site tactics](../src/simulation/site-tactics.ts) on combat events. Keep pending explosions, tower impacts and temporary hazards on the battle clock.
-- Move units every tick. Stagger routine target checks across ticks, starting at 5–10 checks per second per unit. When a single-attack ground melee troop in the player's army cannot step, retry movement on its next target check. Attack immediately if the enemy comes within reach.
+- Move units every tick. Stagger routine target checks every four ticks. Imps, Peasants and Shieldbearers recheck distant buildings every 12 ticks when no guards are active. They can share a distant waypoint in the same cell for one tick, but check each step individually. Stalled melee troops retry every four ticks, easing to 12 in prolonged distant queues. Always react to lost targets and attack immediately within reach.
 
 ## Residents and repairs
 

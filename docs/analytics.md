@@ -47,8 +47,8 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `brush_totals` | Completed or interrupted troop strokes, total duration, summons and empty strokes. A stroke can hit range, capacity and cooldown limits and still place troops. [Delayed placements](../src/brush-metrics.ts) count toward their original stroke. |
 | `brush_width_changed` | The player switches the summoning brush to 1, 3, 7 or 15 rows. Automatic width changes are excluded. |
 | `action_totals` | [Counters](../src/play-metrics.ts) for wizard requests, unreachable routes, stop limits, blocked spell actions and clicks on unaffordable upgrades. A click may just open details. |
-| `tool_selected` | Manual hotbar, keyboard, picker or map selection. From v12, `via: journal` indicates that My Kingdom started targeting a spell. Cancelling targeting still counts as a selection. Units use `unit:<contentId>`. Automatic choices and empty slots are excluded. |
-| `wizard_order` | A route was accepted, appended, replaced or cleared, or the wizard reached one stop. A superseded request can have no outcome. |
+| `tool_selected` | Manual hotbar, keyboard, picker or map selection. From v12, `via: journal` indicates that My Kingdom started targeting a spell. Cancelling targeting still counts as a selection. Units use `unit:<contentId>` and Move to Point uses `moveWizard`. Automatic choices and empty slots are excluded. |
+| `wizard_order` | For both dragging and Move to Point, a route was accepted, appended, replaced or cleared, or the wizard reached one stop. A superseded request can have no outcome. |
 | `control_used` | First observed keydown or pointer press for each input method in a session. No key values or positions. Methods can overlap. |
 | `building_destroyed` | First observed building destruction in the session. |
 | `lesson_started` | A tutorial step is shown or already active when sharing begins. Repainting the same hint does not count. |

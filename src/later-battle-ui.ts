@@ -12,6 +12,7 @@ import { deployed } from './battle-counts.ts'
 import { siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Point } from './world.ts'
 
 export { settlementMoat }
+export { readiness, statusLabel, showStatus } from './input/hotbar-status.ts'
 export { spellDetails, spellStatus, kingdomStatus, isLegendary } from './input/spells.ts'
 export { aimKingdom } from './input/kingdom-aim.ts'
 export { aimSpell } from './input/spell-aim.ts'

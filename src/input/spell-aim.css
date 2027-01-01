@@ -40,3 +40,6 @@
 @media (max-width: 480px) {
   #spell-aim svg { display: none; }
 }
+@media (max-width: 700px), (max-height: 480px), (pointer: coarse) {
+  body:has(#spell-aim.move-wizard) #hint[data-demo=wizard] { visibility: hidden; }
+}

@@ -1,4 +1,5 @@
 import type { Location } from '../../generation/campaign-base.ts'
+import { moveToPoint } from './tools.ts'
 
 export const categories = {
   creatures: 'Creatures', spells: 'Spells', buildings: 'Buildings',
@@ -9,7 +10,7 @@ export const range = 'Range'
 export const flammable = 'Flammable'
 export const fireproof = 'Fireproof'
 export const wizard = 'Wizard'
-export const wizardGuide = 'Drag the wizard to move his circle. Troops beyond summoning range vanish. A lethal hit ends the campaign unless Phoenix or Second Life saves him.'
+export const wizardGuide = `Drag the wizard or use ${moveToPoint} to move his circle. Troops beyond summoning range vanish. A lethal hit ends the campaign unless Phoenix or Second Life saves him.`
 export const topics = [
   ['Summoning', 'Choose a troop. Drag on open ground within reach of the wizard or a friendly settlement. Hold to send a steady stream. Kingdom upgrades extend your reach along roads and across captured land.'],
   ['Army & Skills', 'Mix factions freely. Drag a troop or spell onto the bar to give it a shortcut.'],

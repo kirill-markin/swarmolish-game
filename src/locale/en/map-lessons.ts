@@ -1,10 +1,12 @@
+import { moveToPoint } from './tools.ts'
+
 export const zoomOut = 'Zoom all the way out'
 export const zoomOutTouch = 'Pinch inward or tap −'
 export const zoomOutMouse = 'Pinch inward, wheel down or press −'
 export const returnHome = 'Return home'
 export const homeTouch = 'Tap Home at the bottom right'
 export const homeMouse = 'Click Home at the bottom right'
-export const moveWizard = { action: 'Move your wizard', detail: 'Drag your wizard to the highlighted area' }
+export const moveWizard = { action: 'Move your wizard', detail: `Reach the ring by dragging or using ${moveToPoint}` }
 export const captureVillage = 'Capture the western village'
 export const openJournal = { action: 'Open the Journal', detail: 'Use the book at the top right to see your quests' }
 export const reopenJournal = { action: 'Open the Journal', detail: 'Star your quest to track it on the map' }

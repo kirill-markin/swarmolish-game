@@ -1,5 +1,5 @@
 import { arenaVersion, assertCompatible, campaignVersion, catalogVersion, encodeRecord, invalidSave, object, whole, type EncodedCampaign } from './campaign-format.ts'
-import { recallAllId, shortcuts, type Bindings } from './input/hotbar-layout.ts'
+import { moveWizardId, shortcuts, type Bindings } from './input/hotbar-layout.ts'
 import { lessons, type Lesson } from './onboarding.ts'
 import { destructionGoal, isQuestId, killGoal, type QuestId } from './quest-ids.ts'
 import { wizardHealthLimit } from './wizard.ts'
@@ -175,7 +175,7 @@ function createCampaignCodec(catalogs: Readonly<Record<Race, UnitCatalog>>) {
       hotbar = {}
       const occupied = new Set<number>()
       for (const [id, index] of Object.entries(value.hotbar)) {
-        if (!whole(Number(id), recallAllId, Number.MAX_SAFE_INTEGER) || !whole(index, -1, shortcuts.length - 1) || occupied.has(index)) {
+        if (!whole(Number(id), moveWizardId, Number.MAX_SAFE_INTEGER) || !whole(index, -1, shortcuts.length - 1) || occupied.has(index)) {
           invalidSave('The saved hotbar has an invalid shortcut.')
         }
         if (index >= 0) occupied.add(index)

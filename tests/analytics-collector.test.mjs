@@ -281,6 +281,7 @@ test('playtest reports combine v7 and v8 openings with v9 kingdom actions while 
     ['control_used', { method: 'touch' }], ['control_used', { method: 'keyboard' }],
     ['tool_selected', { tool: 'unit:18792', via: 'keyboard' }],
     ['action_totals', { counts: { 'upgrade:funds': 3, 'wizard:requested': 2, 'spell:range': 7 } }],
+    ['tool_selected', { tool: 'moveWizard', via: 'hotbar' }],
     ['wizard_order', { outcome: 'accepted' }],
     ['brush_totals', { attempts: 4, durationMs: 1800, summoned: 10, empty: 2, range: 1, cap: 2, cooldown: 0 }],
     ['combat_totals', { counts: { 'damage:Imp': 7, 'kills:Imp': 1, 'killed:Peasant': 1 } }],
@@ -312,9 +313,10 @@ test('playtest reports combine v7 and v8 openings with v9 kingdom actions while 
   for (const invalid of [
     { ...batch[0], schema_version: 7 }, { ...legacy, schema_version: 8 },
     { ...batch[0], properties: { ...batch[0].properties, content: 'https://other.invalid/private' } },
-    { ...batch[3], schema_version: 6 }, { ...batch[7], schema_version: 6 },
+    { ...batch[3], schema_version: 6 }, { ...batch[8], schema_version: 6 },
     { ...batch[4], properties: { counts: { 'spell:range': 0 } } },
     { ...batch[4], properties: { counts: { 'unsupported:reason': 1 } } },
+    { ...batch.find(event => event.event_type === 'wizard_order'), properties: { outcome: 'accepted', x: 100, y: 200 } },
     { ...batch.at(-1), schema_version: 7 }, { ...batch.at(-1), schema_version: 8 },
     { ...batch.at(-1), properties: { ...town, level: 0 } },
     { ...batch.at(-1), properties: { ...town, kind: 'unknown' } },
@@ -332,6 +334,8 @@ test('playtest reports combine v7 and v8 openings with v9 kingdom actions while 
   assert.deepEqual([session.opens, session.touch_sessions, session.keyboard_sessions, session.mouse_sessions], [2, 1, 1, 0])
   const rows = report('gameplay')
   assert.equal(rows.find(r => r.kind === 'unit:18792').via, 'keyboard')
+  assert.equal(rows.find(r => r.kind === 'moveWizard').via, 'hotbar')
+  assert.equal(rows.find(r => r.event_type === 'wizard_order').kind, 'accepted')
   assert.equal(rows.find(r => r.kind === 'spell:range').occurrences, 7)
   const brush = rows.find(r => r.event_type === 'brush_totals')
   assert.deepEqual([brush.strokes, brush.avg_stroke_ms, brush.troops_per_stroke, brush.empty_strokes], [4, 450, 2.5, 2])

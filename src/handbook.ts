@@ -18,7 +18,7 @@ import { summonLimit, trainUnit, type Spell, type armyFor } from './progression.
 import { abilityLabels, learnedTraining, trainingLabel } from './progression-labels.ts'
 import { spellStats, spellCatalog } from './content/spells.ts'
 import { spellStatus } from './input/spells.ts'
-import { recallSkills } from './recall.ts'
+import { wizardActions, type WizardAction } from './wizard-actions.ts'
 import { secondsLeft } from './roster.ts'
 import { figureColumn } from './rendering/portrait-size.ts'
 import humans from './generated/humans-figures.webp.ts'
@@ -29,7 +29,7 @@ import './handbook.css'
 
 export { contextualDamageRows } from './handbook-damage.ts'
 
-export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitSlot | keyof typeof recallSkills } | { kind: 'spell', spell: Spell }
+export type HandbookSubject = FieldSubject | { kind: 'tool', tool: UnitSlot | WizardAction } | { kind: 'spell', spell: Spell }
   | { kind: 'kingdom', ability: KingdomCast }
 type HandbookContext = Readonly<{
   level: Level
@@ -292,16 +292,14 @@ function cardFor(subject: HandbookSubject, context: HandbookContext, extraDamage
       description: text.troopLeft, rows: [],
     }
   }
-  return typeof subject.tool === 'number' ? troopCard(subject.tool, context, extraDamage) : recallCard(subject.tool)
+  return typeof subject.tool === 'number' ? troopCard(subject.tool, context, extraDamage) : wizardActionCard(subject.tool)
 }
 
-export function recallCard(tool: keyof typeof recallSkills): Card {
-  const { name, effect } = recallSkills[tool]
-  return {
-    name, icon: emblem(tool), category: text.learnedSkill, description: effect,
-    rows: [[text.cooldown, text.none], [text.casualties, text.recallCasualties],
-      [text.summons, text.recallCooldown]],
-  }
+export function wizardActionCard(tool: WizardAction): Card {
+  const { name, effect } = wizardActions[tool]
+  const rows: Row[] = [[text.cooldown, text.none]]
+  if (tool !== 'moveWizard') rows.push([text.casualties, text.recallCasualties], [text.summons, text.recallCooldown])
+  return { name, icon: emblem(tool), category: text.learnedSkill, description: effect, rows }
 }
 
 export function renderHandbook(container: HTMLElement, subject: HandbookSubject, context: HandbookContext, extraDamage: ContextualDamageRows | undefined): void {

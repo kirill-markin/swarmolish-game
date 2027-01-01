@@ -144,7 +144,14 @@ test('progression follows first IDs across visits, respecting skips, inserted le
   first(1, 'lesson_completed', { lesson: 'draw' })
   const later = visit('a', 1, restored)
   later(0, 'quest_completed', { quest: 'village' })
-  for (const lesson of lessons.slice(1)) later(1, 'lesson_completed', { lesson })
+  for (const lesson of lessons.slice(1)) {
+    if (lesson === 'wizard') {
+      later(1, 'tool_selected', { tool: 'moveWizard', via: 'keyboard' })
+      later(1, 'wizard_order', { outcome: 'accepted' })
+      assert.equal(overview(range).progression.find(row => row.id === 'wizard').completed, 0)
+    }
+    later(1, 'lesson_completed', { lesson })
+  }
   const classic = visit('b', 2, fresh, { schema: 4, build: 'f5c3177e8f71' })
   classic(1, 'army_drawn', {})
   for (const lesson of paths.classic.slice(1)) classic(1, 'lesson_completed', { lesson })
@@ -171,6 +178,7 @@ test('progression follows first IDs across visits, respecting skips, inserted le
   assert.deepEqual(counts('draw'), [4, 4, 2, 1])
   assert.deepEqual(counts('closeUpgrades'), [3, 1, 1, 0])
   assert.deepEqual(counts('selectFireball'), [4, 2, 2, 0])
+  assert.deepEqual(counts('wizard'), [4, 2, 2, 0])
   assert.deepEqual(counts('trained'), [4, 2, 2, 0])
   assert.deepEqual(counts('missions-1'), [4, 2, 1, 0])
   assert.equal(overview(range + '&audience=qa').progression[1].completed, 1)

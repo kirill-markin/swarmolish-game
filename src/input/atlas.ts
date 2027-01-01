@@ -2,6 +2,7 @@ import { atlasTileLevel, battleBlock, districtStep } from '../rendering/atlas-ti
 import { levelViewport, projection, pursuitRadius, type Level, type Point, type View } from '../world.ts'
 import { wizardTargetRadius } from '../wizard.ts'
 import { bindHomeHint } from './home-hint.ts'
+import { isPanKey, panFrame } from './camera-pan.ts'
 import { bindWheelGesture } from './wheel.ts'
 import { countCameraAction } from '../camera-metrics.ts'
 
@@ -231,7 +232,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   let flight: { from: AtlasView, to: AtlasView, start: number, pullback: number } | undefined
   let edgeX = 0, edgeY = 0
   let scrollX = 0, scrollY = 0
-  let vx = 0, vy = 0
+  let velocity = center
   let frame = 0, last = 0
   function schedule() {
     if (!frame) frame = requestAnimationFrame(tick)
@@ -263,16 +264,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       view = { ...view, zoom: target }
     }
     applyGesture(limits)
-    const dt = last ? Math.min((time - last) / 1000, .04) : 1 / 60
-    const down = (arrow: string, key: string) => Number(keys.has(arrow) || keys.has(key))
-    const dx = down('ArrowRight', 'KeyD') - down('ArrowLeft', 'KeyA') || edgeX
-    const dy = down('ArrowDown', 'KeyS') - down('ArrowUp', 'KeyW') || edgeY
-    const speed = 610 / Math.max(1, Math.hypot(dx, dy))
-    const ease = 1 - Math.exp(-17 * dt)
-    vx += (dx * speed - vx) * ease
-    vy += (dy * speed - vy) * ease
-    if (Math.abs(vx) < .5) vx = 0
-    if (Math.abs(vy) < .5) vy = 0
+    const { dt, ease, velocity: next } = panFrame(keys, velocity, edgeX, edgeY, time, last)
+    velocity = next
     if (flight) {
       const { from, to, start, pullback } = flight
       const progress = Math.min(1, Math.max(0, (time - start) / 530))
@@ -288,8 +281,8 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       const zoom = Math.abs(gap) < .002 ? target : view.zoom * Math.exp(gap * ease)
       if (zoom !== view.zoom) applyManualZoom(zoomAt(view, anchor, anchor, zoom / view.zoom))
       view = {
-        x: clampPosition(view.x + (vx * dt + scrollX) / zoom),
-        y: clampPosition(view.y + (vy * dt + scrollY) / zoom),
+        x: clampPosition(view.x + (velocity.x * dt + scrollX) / zoom),
+        y: clampPosition(view.y + (velocity.y * dt + scrollY) / zoom),
         zoom,
       }
       scrollX = scrollY = 0
@@ -300,7 +293,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
       zoomingOut = false
       onInput('zoom')
     }
-    last = flight || vx || vy || view.zoom !== target ? time : 0
+    last = flight || velocity.x || velocity.y || view.zoom !== target ? time : 0
     if (last) schedule()
   }
   function clearMotion() {
@@ -310,7 +303,10 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   function stopNonKeyboardMotion() {
     scrollX = scrollY = 0
     edgeX = edgeY = 0
-    if (!keys.size) vx = vy = last = 0
+    if (!keys.size) {
+      velocity = center
+      last = 0
+    }
     target = view.zoom
     flight = undefined
     zoomingOut = false
@@ -345,7 +341,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
     if (motion === 'pan' ? !controls.pan : !controls.zoom || !deltaY) return
     stopBrush()
     edgeX = edgeY = 0
-    if (!keys.size) vx = vy = 0
+    if (!keys.size) velocity = center
     if (motion === 'pan') {
       if (flight) clearMotion()
       target = view.zoom
@@ -560,7 +556,7 @@ export function bindAtlas(surface: HTMLElement, draw: (view: AtlasView) => void,
   window.addEventListener('keydown', e => {
     if (paused() || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return
     const key = e.code
-    if (['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(key)) {
+    if (isPanKey(key)) {
       if (!controls.pan) return
       if (flight) clearMotion()
       anchor = center

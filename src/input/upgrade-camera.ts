@@ -1,5 +1,6 @@
 import * as text from '../locale/en/upgrades.ts'
 import type { Point } from '../world.ts'
+import { isPanKey, panFrame } from './camera-pan.ts'
 import { projectUpgrades } from './upgrade-projection.ts'
 import { fitTree, maxTreeScale, moveTree, zoomTree, type TreeFrame, type TreeView } from './upgrade-view.ts'
 import { isMac, trackpadScroll } from './wheel.ts'
@@ -26,12 +27,18 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   let project: ReturnType<typeof projectUpgrades> | undefined
   let pending = 0
   let pinch: ReturnType<typeof gesture> | undefined
+  const keys = new Set<string>()
+  let velocity = { x: 0, y: 0 }
+  let last = 0
+  let painted: TreeView | undefined
 
   function paint() {
     cancelAnimationFrame(pending)
     pending = 0
     if (!project || !dialog.open) return
     applyPinch()
+    if (view === painted) return
+    painted = view
     project(frame, view)
     out.disabled = view.scale === fitTree(frame).scale
     closer.disabled = view.scale === maxTreeScale
@@ -40,8 +47,40 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   }
 
   function schedule() {
-    if (!pending) pending = requestAnimationFrame(paint)
+    if (!pending) pending = requestAnimationFrame(tick)
   }
+
+  function tick(time: number) {
+    if (keys.size || last) {
+      const { dt, velocity: next } = panFrame(keys, velocity, 0, 0, time, last)
+      velocity = next
+      last = velocity.x || velocity.y ? time : 0
+      pan(-velocity.x * dt, -velocity.y * dt)
+    }
+    paint()
+    if (last && dialog.open) schedule()
+  }
+
+  function stopKeys() {
+    keys.clear()
+    velocity = { x: 0, y: 0 }
+    last = 0
+  }
+
+  window.addEventListener('keydown', e => {
+    if (!dialog.open || e.ctrlKey || e.metaKey || e.altKey || !isPanKey(e.code)) return
+    if (e.target instanceof HTMLInputElement || document.querySelector('dialog[open]:not(#training)')) return
+    e.preventDefault()
+    if (e.repeat) return
+    keys.add(e.code)
+    schedule()
+  })
+  window.addEventListener('keyup', e => {
+    if (keys.delete(e.code) && keys.size) schedule()
+  })
+  document.addEventListener('focusin', e => {
+    if (dialog.open && e.target instanceof Element && !dialog.contains(e.target)) stopKeys()
+  })
 
   function overview() {
     clear()
@@ -56,6 +95,7 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   }
 
   function focus({ x, y }: Point, scale: number) {
+    stopKeys()
     view = moveTree(frame, { scale, x: frame.width / 2 - x * scale, y: frame.height / 2 - y * scale })
     paint()
   }
@@ -83,7 +123,9 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
   }
 
   function pan(dx: number, dy: number) {
-    view = moveTree(frame, { ...view, x: view.x + dx, y: view.y + dy })
+    const next = moveTree(frame, { ...view, x: view.x + dx, y: view.y + dy })
+    if (next.x === view.x && next.y === view.y) return
+    view = next
     schedule()
   }
 
@@ -165,6 +207,7 @@ export function bindUpgradeCamera(viewport: HTMLElement, tree: HTMLElement, call
     if (dragged && e.detail) e.stopPropagation()
   }, true)
   function clear() {
+    stopKeys()
     pinch = undefined
     pointers.clear()
     viewport.classList.remove('dragging')

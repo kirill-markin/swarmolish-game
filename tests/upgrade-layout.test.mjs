@@ -8,7 +8,23 @@ import { campaignPlans, routes, upgradeTrees } from '../src/upgrade-draft.ts'
 import { branches } from '../src/upgrade-trees/index.ts'
 import { upgradeMap, wheelRadius, wizardSkills, width, height, sectors, sectorBearing } from '../src/upgrade-layout.ts'
 import { futureBranch } from '../src/future-branches.ts'
+import { isPanKey, panFrame } from '../src/input/camera-pan.ts'
 import { fitTree, moveTree, zoomTree } from '../src/input/upgrade-view.ts'
+
+test('WASD and arrows pan at the same speed on diagonals and ease to a stop', () => {
+  const rest = { x: 0, y: 0 }
+  const step = (codes, velocity) => panFrame(new Set(codes.filter(isPanKey)), velocity, 0, 0, 32, 16).velocity
+  const right = step(['KeyD'], rest)
+  let diagonal = step(['KeyW', 'KeyD'], rest)
+  assert.ok(diagonal.x > 0 && diagonal.y < 0)
+  assert.deepEqual(diagonal, step(['ArrowUp', 'ArrowRight'], rest))
+  assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - right.x) < 1e-6)
+  assert.deepEqual(step(['KeyA', 'ArrowRight', 'KeyS', 'ArrowUp'], rest), rest)
+  const released = step([], diagonal)
+  assert.ok(released.x > 0 && released.x < diagonal.x)
+  for (let i = 0; i < 30; i++) diagonal = step([], diagonal)
+  assert.deepEqual(diagonal, rest)
+})
 
 test('a phone pinch follows its moving midpoint until the wheel reaches a boundary', () => {
   const frame = { width: 370, height: 640, inset: 5 }

@@ -125,7 +125,10 @@ let welcoming = false
 startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.imported === true, open => {
   welcoming = open
   syncBattlePause()
-}, metrics?.reset)
+}, metrics?.reset, () => workerPaused === undefined ? undefined : {
+  frame: current, site: site.id, owned, points: upgradePoints, questTracked: !!trackedQuest,
+  lesson: controls.step, overview: !playing, defeated: !wizardHp,
+})
 let autosave: ReturnType<typeof battleAutosave> | undefined
 const live = storage?.live
 const stats = createKingdomStats(storage?.runId, (key, value) => {

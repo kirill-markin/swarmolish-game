@@ -8,7 +8,7 @@ function analytics(t) {
   const insert = db.prepare(`INSERT INTO events
     (event_id, occurred_at, received_at, schema_version, player_id, session_id, campaign_id,
      platform, game_version, device, source, event_type, properties, collection_mode, event_seq)
-    VALUES (?, ?, ?, 4, ?, ?, 'campaign', 'website', 'source', 'desktop', 'demo', ?, ?, 'automatic', ?)`)
+    VALUES (?, ?, ?, 5, ?, ?, 'campaign', 'website', 'source', 'desktop', 'demo', ?, ?, 'automatic', ?)`)
   const day = 86400000
   const today = Math.floor(Date.now() / day) * day
   let id = 0
@@ -138,6 +138,40 @@ test('Journal milestones count fresh visits once and distinguish tracking from c
   assert.equal(rows.find(r => r.event_type === 'bestiary_category_selected').kind, 'materials')
 })
 
+test('focus, menus and idle time overlap, and only the final snapshot counts per session', t => {
+  const { db, visit, report } = analytics(t)
+  const old = visit('b', 2, fresh)
+  old('lesson_completed', { lesson: 'starQuest' })
+  db.exec('UPDATE events SET schema_version = 4')
+  const play = visit('a', 1, fresh)
+  play('lesson_started', { lesson: 'starQuest' })
+  play('menu_opened', { menu: 'journal' })
+  play('session_activity', { focusedMs: 55000, interfaceMs: 55000, idleMs: 0 })
+  play('session_snapshot', { screen: 'bestiary', lesson: 'starQuest', owned: 1, points: 2, questTracked: false })
+  play('session_backgrounded', {})
+  play('session_foregrounded', {})
+  play('lesson_timing', { lesson: 'starQuest', focusedMs: 70000, otherScreenMs: 56000, idleMs: 5000 })
+  play('lesson_completed', { lesson: 'starQuest' })
+  play('menu_closed', { menu: 'journal', focusedMs: 70000 })
+  play('play_time', { activeMs: 10000 })
+  play('session_activity', { focusedMs: 25000, interfaceMs: 15000, idleMs: 5000 })
+  play('session_snapshot', { screen: 'battle', lesson: 'none', owned: 1, points: 1, questTracked: true })
+  play('performance_sample', { frames: 500, elapsedMs: 5000, fps: 100, slowFrames: 2, maxFrameMs: 120 })
+  play('performance_sample', { frames: 500, elapsedMs: 5000, fps: 100, slowFrames: 1, maxFrameMs: 80 })
+  const [session] = report('sessions')
+  assert.deepEqual([session.opens, session.measured_sessions, session.foreground_returns], [2, 1, 1])
+  assert.deepEqual([session.avg_focused_seconds, session.avg_interface_seconds, session.avg_idle_seconds], [80, 70, 5])
+  const [lesson] = report('lessons')
+  assert.deepEqual([lesson.reached, lesson.measured_sessions, lesson.avg_lesson_screen_seconds,
+    lesson.avg_other_screen_seconds, lesson.avg_idle_seconds], [2, 1, 14, 56, 5])
+  const states = report('last-state')
+  assert.equal(states.length, 1)
+  assert.deepEqual([states[0].screen, states[0].quest_tracked, states[0].avg_points], ['battle', 1, 1])
+  assert.equal(report('gameplay').find(r => r.event_type === 'menu_closed').avg_menu_focused_seconds, 70)
+  const [health] = report('health')
+  assert.deepEqual([health.slow_frames, health.max_frame_ms], [3, 120])
+})
+
 test('the SQL reader only executes a single subquery', t => {
   const { db } = analytics(t)
   const run = input => db.prepare(readQuery(input)).get()
@@ -161,11 +195,12 @@ test('test traffic stays queryable but never creates a first visit, cohort or re
     play('game_error', { kind: 'load' })
     play('combat_totals', { counts: { 'fallen:Imp': 1 } })
     play('settlement_attempt_started', { site: 0, kind: 'Farmstead', difficulty: 1 })
+    play('session_snapshot', { screen: 'battle', lesson: 'none', owned: 0, points: 0, questTracked: false })
   }
   db.exec(`UPDATE events SET is_test = 1 WHERE occurred_at = (SELECT MAX(occurred_at) FROM events);
     UPDATE events SET schema_version = 2, event_seq = NULL, collection_mode = 'unknown', source = 'kirill_test' WHERE is_test = 0`)
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 12)
-  for (const name of ['sessions', 'gameplay', 'combat', 'health', 'attempts', 'delivery', 'retention', 'lessons']) {
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM events').get().n, 14)
+  for (const name of ['sessions', 'gameplay', 'combat', 'health', 'attempts', 'delivery', 'retention', 'lessons', 'last-state']) {
     assert.deepEqual(report(name), [], name)
   }
   const play = visit('a', 2, fresh)
@@ -182,14 +217,20 @@ test('attempts pair across reloads, count retries and keep unfinished sites sepa
   const target = { site: 3, kind: 'Village', difficulty: 2 }
   start('settlement_attempt_started', target)
   start('settlement_attempt_started', { ...target, site: 4 })
+  start('settlement_progress', { site: 3, buildingsLeft: 5, buildingsTotal: 7, defendersLeft: 2 })
+  start('settlement_progress', { site: 4, buildingsLeft: 3, buildingsTotal: 4, defendersLeft: 5 })
   start('settlement_attempt_ended', { site: 3, outcome: 'retreat' })
   start('settlement_attempt_started', target)
   const resume = visit('a', 3, restored)
+  resume('settlement_progress', { site: 4, buildingsLeft: 1, buildingsTotal: 4, defendersLeft: 0 })
   resume('settlement_attempt_ended', { site: 3, outcome: 'victory' })
+  resume('settlement_attempt_started', { ...target, site: 4 })
   const [village, unfinished] = report('attempts')
   assert.deepEqual([village.site, village.attempts, village.retries, village.victories, village.retreats, village.unfinished],
     [3, 2, 1, 1, 1, 0])
-  assert.deepEqual([unfinished.site, unfinished.unfinished], [4, 1])
+  assert.equal(village.unfinished_with_progress, 0)
+  assert.deepEqual([unfinished.site, unfinished.unfinished, unfinished.unfinished_with_progress], [4, 2, 1])
+  assert.deepEqual([unfinished.avg_buildings_left, unfinished.avg_buildings_total, unfinished.avg_defenders_left], [1, 4, 0])
 })
 
 test('delivery detects missing opening numbers and repeated numbers independently per session', t => {

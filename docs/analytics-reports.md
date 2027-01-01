@@ -32,6 +32,7 @@ node --env-file="$(git rev-parse --path-format=absolute --git-common-dir)/../.en
 
 npm run --silent analytics:query -- sessions
 npm run --silent analytics:query -- attempts
+npm run --silent analytics:query -- last-state
 npm run --silent analytics:query -- delivery
 npm run --silent analytics:query -- retention 365
 npm run --silent analytics:query -- retention 365 2
@@ -48,16 +49,19 @@ For custom questions, pipe one `SELECT` or `WITH` query without internal semicol
 
 `retention [day] [page]` includes D1, D7 and D30 plus any positive whole day such as D180 or D365. Results start with the latest completed return date, so long-term returns appear alongside recent short-term returns. Pages start at 1 and contain up to 1,000 rows. Use `retention 1 2` for the second page of the default report.
 
+Version 5 adds time breakdowns, returns to the foreground, state and progress samples, and frame stalls. Missing measurements are unknown. Idle time overlaps the other timers.
+
 | Report | Interpretation |
 | --- | --- |
-| [sessions](../reports/sessions.sql) | Opens and active time by distribution channel, source, device, build and save status. A reload starts another session. Average active seconds includes idle opens. A restored save does not establish a repeat visitor. |
+| [sessions](../reports/sessions.sql) | Opens and active time by distribution channel, source, device, build and save status. A reload starts another session. Active time measures simulation, including sessions with zero play. Focused, interface and idle averages use only `measured_sessions`. Foreground returns include paused visits. A restored save does not establish a repeat visitor. |
+| [last-state](../reports/last-state.sql) | Latest snapshot by sequence per measured session. Groups by build, screen, lesson and quest tracking. A session can still be open. |
 | [retention](../reports/retention.sql) | Each player joins a platform cohort on their first observed day of active play. A return requires active play on the exact UTC day. Excludes imported sessions and return days still in progress. Deleting earlier activity can move players to a later cohort. |
 | [onboarding](../reports/onboarding.sql) | Independent milestones in the first observed session when that session started a fresh campaign. Times measure wall time from opening among those reaching each milestone. |
-| [lessons](../reports/lessons.sql) | First fresh sessions with a start, skip or completion (`reached`) for each lesson. These can overlap. Times and `last_observed` use first completions. `no_completed_lesson` counts sessions without any completion. Starts and skips require v4. |
-| [gameplay](../reports/gameplay.sql) | Tutorial activity, menus, Journal tabs, Bestiary categories, quest tracking and completion, pause and reset reasons, backgrounding, economy, captures, spells, deaths, save transfers and audio changes. For camera activity and erasures, read the summed counters. `actions` counts event rows. |
-| [attempts](../reports/attempts.sql) | Pair a start with the next outcome for the same player, campaign and site across reloads. Count retries and group by the starting build and site. A start without an end before the next start is unfinished. Late arrivals, lost events and changes in tracking can affect counts. |
+| [lessons](../reports/lessons.sql) | First fresh sessions with a start, skip or completion (`reached`) for each lesson. These can overlap. Wall times and `last_observed` use first completions. Focused time on the lesson screen excludes other menus. Time breakdowns pool timed completions and skips in measured sessions. `no_completed_lesson` counts sessions without any completion. Starts and skips require v4. |
+| [gameplay](../reports/gameplay.sql) | Tutorial activity, menus, Journal tabs, Bestiary categories, quest tracking and completion, pause and reset reasons, backgrounding, economy, captures, spells, deaths, save transfers and audio changes. Menu durations average observed closes. For camera activity and erasures, read the summed counters. `actions` counts event rows. |
+| [attempts](../reports/attempts.sql) | Pair a start with the next outcome for the same player, campaign and site across reloads. Count retries and group by the starting build and site. A start without an end before the next start is unfinished. Remaining buildings and defenders use only the last sample of each unfinished attempt with progress. Lost events can affect counts. |
 | [combat](../reports/combat.sql) | Sums incremental counters by action and unit or building. |
-| [health](../reports/health.sql) | Errors and time-weighted FPS across all play, including errors without an opening event. |
-| [delivery](../reports/delivery.sql) | Missing and repeated sequence numbers per build across v4 sessions, including sessions missing their opening. A gap can close when a retry arrives. A lost tail or entirely missing session is undetectable. |
+| [health](../reports/health.sql) | Errors, time-weighted FPS, individual frames over 50 ms and worst frame duration, including sessions without an opening event. |
+| [delivery](../reports/delivery.sql) | Missing and repeated sequence numbers per build across v4 and later sessions, including sessions missing their opening. A gap can close when a retry arrives. A lost tail or entirely missing session is undetectable. |
 
 Use `imported = 0` for ordinary campaigns. A save import action belongs to the source session and the loaded campaign starts a new session. Reports other than health and delivery require a recorded opening. Unique player totals across groups overlap.

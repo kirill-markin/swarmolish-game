@@ -10,9 +10,11 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
   let drawn = false
   let destroyed = false
   let active: boolean | undefined
-  let start: number | undefined
-  let elapsedMs = 0
+  let previous: number | undefined
+  let elapsed = 0
   let frames = 0
+  let slowFrames = 0
+  let longest = 0
 
   function showLesson(next: Lesson | undefined) {
     if (lesson === next) return
@@ -59,14 +61,16 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
 
   function sample() {
     flush()
-    if (elapsedMs >= 5000) track('performance_sample', { frames, elapsedMs, fps: Math.round(frames * 1000 / elapsedMs) })
+    const elapsedMs = Math.round(elapsed)
+    if (elapsedMs) track('performance_sample', {
+      frames, elapsedMs, fps: Math.round(frames * 1000 / elapsedMs), slowFrames, maxFrameMs: Math.round(longest),
+    })
     resetFrames()
   }
 
   function resetFrames() {
-    start = undefined
-    frames = 0
-    elapsedMs = 0
+    previous = undefined
+    frames = slowFrames = longest = elapsed = 0
   }
 
   function reset() {
@@ -80,10 +84,15 @@ export function createGameMetrics(track: typeof import('./analytics.ts').track, 
 
   function frame(time: number) {
     if (!active) return
-    if (start === undefined) start = time
-    else frames++
-    elapsedMs = Math.round(time - start)
-    if (elapsedMs >= 30_000) sample()
+    if (previous !== undefined) {
+      const gap = time - previous
+      frames++
+      elapsed += gap
+      if (gap > 50) slowFrames++
+      longest = Math.max(longest, gap)
+      if (elapsed >= 30_000) sample()
+    }
+    previous = time
   }
 
   return { observe, ready, playing, frame, flush, reset, showLesson, erase(count: number) { erased += count } }

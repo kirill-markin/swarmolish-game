@@ -541,7 +541,7 @@ export function worldSurface(seed: number, pieces: readonly RoadPiece[], ridges:
   const roadAt = (x: number, y: number) => segmentDepth(x, y, findRoad(x, y))
   const bridgeAt = (x: number, y: number) => segmentDepth(x, y, findBridge(x, y))
   const rockAt = ridgeTerrain(ridges)
-  return { seed, relief, water, fire, nearbyRoads, findRoad, roadAt, bridgeAt, ridges, rockAt, indexAt: relief.grid.gridIndex }
+  return { seed, relief, water, fire, towns, nearbyRoads, findRoad, roadAt, bridgeAt, ridges, rockAt, indexAt: relief.grid.gridIndex }
 }
 
 export type WorldSurface = ReturnType<typeof worldSurface>

@@ -7,7 +7,7 @@ import { openingWizard, inWizardRange, wizardMaxHp, wizardHealth } from './wizar
 import { createKingdomStats } from './kingdom-stats.ts'
 import { startAnalytics, setPlaying, track } from './analytics.ts'
 import { createGameMetrics } from './game-metrics.ts'
-import { restorePreferences } from './preferences.ts'
+import { preferences, restorePreferences } from './preferences.ts'
 import type { Race } from './content/races.ts'
 import { adjustDebugPoints, armyFor, openingMilestones, plans, siegeRecruit, siegeUnlockCaptures, victoryPoints, type Rewards } from './progression.ts'
 import { lazy, LoadError } from './lazy.ts'
@@ -32,7 +32,7 @@ import { capitalSite, type Location } from './generation/campaign-base.ts'
 import { firstBattle, openingSize, worldVersion } from './generation/opening-level.ts'
 import { obstruction } from './terrain.ts'
 import { bindBrush, brushAction, type BrushCommand, type BrushPreview, type SiteInspection } from './input/brush.ts'
-import { bindBattleAudio } from './battle-audio.ts'
+import { startAudio } from './audio-start.ts'
 import { groundCenter, obstacleRow } from './rendering/landscape-layout.ts'
 import { holdGround } from './rendering/grounds.ts'
 import { createScene } from './rendering/scene.ts'
@@ -127,7 +127,10 @@ startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.import
 }, metrics?.reset)
 let autosave: ReturnType<typeof battleAutosave> | undefined
 const live = storage?.live
-const stats = createKingdomStats(storage?.runId, metrics?.observe)
+const stats = createKingdomStats(storage?.runId, (key, value) => {
+  metrics?.observe(key, value)
+  if (preferences.volume && key.startsWith('summoned:')) audio.player?.action('summon')
+})
 window.addEventListener('pagehide', stats.flush)
 document.addEventListener('visibilitychange', () => { if (document.hidden) stats.flush() })
 restorePreferences()
@@ -236,7 +239,10 @@ let field: ReturnType<WorldMap['createBattlefield']> | undefined
 const mapScreen = lazy(text.mapResource, async () => {
   const { bindCampaign, battleAutosave, switchDebugFaction } = await import('./campaign.ts')
   map = bindCampaign(kingdom.capital, layout, owned, progress.playerColor, () => level, moveCamera, () => stop(), report, completeLesson, send, stats, syncBattlePause, togglePause,
-    { start, pose: wizardPose, order: resumeForCommand, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to),
+    { start, pose: wizardPose, order() {
+      resumeForCommand()
+      audio.player?.action('order')
+    }, route: async (from, to) => (await loadKingdom()).wizardRoute(from, to),
       moved: walkWizard, notice: notices.add })
   if (live) {
     const savedArmy = armyFor(plans[race], rewards)
@@ -292,7 +298,12 @@ const actors = document.querySelector<HTMLCanvasElement>('#actors')!
 if (metrics) actors.addEventListener('webglcontextlost', () => track('game_error', { kind: 'render' }))
 const groundCanvas = document.querySelector<HTMLCanvasElement>('#ground')!
 let scene: ReturnType<typeof createScene>
-const audio = bindBattleAudio(() => ({ site, view: screenView, width: innerWidth }), id => field!.districts.get(id)!.site)
+const audio = startAudio({
+  camera: () => ({ site, view: screenView, width: innerWidth, overview: !playing, frame: current }),
+  district: id => field!.districts.get(id)!.site, world: loadKingdom,
+  collect: enabled => simulation?.send({ type: 'sounds', enabled }),
+  paused: () => !drawn || resumeRequired || worldPaused() || picker.open,
+})
 const startGround = holdGround()
 let preloadAudio = true
 const kingdomDialog = document.querySelector<HTMLDialogElement>('#kingdom')!
@@ -356,7 +367,7 @@ function showDefeat() {
 let gameMenu: ReturnType<typeof bindGameMenu> | undefined
 const menuScreen = lazy(text.gameResource, async () => {
   const { bindGameMenu } = await import('./game-menu.ts')
-  return gameMenu = bindGameMenu(menuBody, confirmation, audio.bindMute, eraseProgress,
+  return gameMenu = bindGameMenu(menuBody, confirmation, audio, eraseProgress,
     () => ({ pending, fireballOwned: army?.spells.has('fireball') ?? false, villageOwned: owned.has(westernVillageId) }),
     gameModes[progress.mode].onboarding ? setLesson : undefined, storage && {
       storage, stats,
@@ -448,6 +459,7 @@ const hotbar = bindHotbar(progress.hotbar, () => saveProgress(checkpointSite), t
     autosave?.changed()
     map?.strays.recallAll()
     send({ type: 'recallAll' })
+    audio.player?.action('recall')
     restartHeldStroke()
     return true
   }
@@ -638,6 +650,7 @@ function prepareRaid() {
 }
 
 function countErased(count: number) {
+  if (count > 0) audio.player?.action('recall')
   if (transition || !eraserReady || !count) return
   erasedTroops += count
   if (erasedTroops < eraseGoal) return showLesson()
@@ -780,13 +793,13 @@ function pauseBattle(request: number | undefined, troop?: number, district?: num
     if (current) metrics?.playing(false)
     field?.cancel()
     stop()
-    audio.stop()
   }
   send({ type: 'pause', request, troop, district })
 }
 
 function syncBattlePause() {
   if (workerPaused === undefined) return
+  audio.player?.sync()
   const blocked = battleBlocked()
   map?.setPaused(blocked)
   const paused = blocked || (!field?.connected && nearby?.id !== site.id)
@@ -809,6 +822,7 @@ function openHandbook(subject: HandbookSubject, district?: number) {
   handbookStatus.textContent = text.loadingEntry
   const answer = new Promise<GameSnapshot>(resolve => { answerHandbook = resolve })
   handbook.showModal()
+  audio.player?.pause()
   map?.setPaused(true)
   pauseBattle(request, subject.kind === 'troop' ? subject.id : undefined, district)
 
@@ -978,7 +992,7 @@ const background = lazy(text.backgroundResource, async () => {
       }
     },
     laterArt: () => loadSheet('demons'),
-    extras: [audio.prepare, menuScreen],
+    extras: [async calm => audio.player?.prepare(calm), menuScreen],
   }, warnInAdvance)
 })
 
@@ -1172,7 +1186,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   const faction = currentArmy.playerRace
   scene.setSheet(scenery)
   for (const page of units) scene.setUnits(page)
-  audio.stop()
+  audio.player?.pause()
   stop()
   map?.strays.equip(faction, currentArmy.abilities, currentArmy.upgrades)
   if (army?.playerRace !== faction) {
@@ -1209,7 +1223,7 @@ function showBattle(next: Level, { art: { scenery, units, portraits, ui, descrip
   workerPaused = battleBlocked() || nearby?.id !== site.id
   syncWizard(sessionId === 1 ? wizardHp : undefined, army.abilities)
   const approach = sessionId === 1 ? approaches.get(site.id) : undefined
-  send({ type, sessionId, origin: { x: site.x, y: site.y }, level: { ...input, roaming: true }, paused: workerPaused,
+  send({ type, sessionId, sounds: audio.enabled, origin: { x: site.x, y: site.y }, level: { ...input, roaming: true }, paused: workerPaused,
     field: approach && { width: approach.width, height: approach.height, terrain: approach.terrain },
     site: site.id, captured: owned.has(site.id) })
   if (previous) simulation.recycle(previous)
@@ -1287,7 +1301,6 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
     resizePending = true
     return
   }
-  audio.move()
   if (controls.step === 'zoom' && !transition) zoomProgress.value = map!.zoomProgress
   if (field && active && !changing && !queuedStroke && (field.connected || !controls.confined && controls.attack)) {
     field.move(controls.attack ? sites : [], sessionId, army)
@@ -1297,6 +1310,7 @@ function moveCamera(near: Location | undefined, active: boolean, sites: Location
   const scaleChanged = playing !== active
   const leaving = playing && !active
   playing = active
+  audio.player?.move()
   if (aim) {
     if (!active && !aim.legendary) aim.close()
     else aim.paint()
@@ -1370,7 +1384,10 @@ async function train() {
   }
 }
 
+// A recruit can pause the battle and replace its roster during a capture.
+let celebrateCapture = false
 function claim(site: Location) {
+  celebrateCapture = true
   const points = victoryPoints(site, owned)
   const recruit = siegeRecruit(plans[race].catalog, owned.size + 1, rewards)
   owned.set(site.id, site)
@@ -1444,6 +1461,8 @@ async function castLegendary(spell: import('./content/spells.ts').Spell, target:
     autosave?.release()
     finishArmyChange()
   }
+  audio.player?.move()
+  audio.player?.action('spell')
 }
 
 function openMenu() {
@@ -1577,7 +1596,10 @@ function receive(data: SimulationFrame) {
   }
   autosave?.observe(data, previous)
   map?.rememberBuildings(site.id, data)
-  if (!battleBlocked()) audio.damage(data, site)
+  if (!battleBlocked()) {
+    if (data.casts?.length) audio.player?.action('spell')
+    audio.player?.damage(data, site)
+  }
   if (previous && previous.district !== data.district) {
     simulation.recycle(previous)
     previous = undefined
@@ -1626,6 +1648,10 @@ function render(time: number) {
     void audio.preload().catch(warnInAdvance)
     if (controls.moveWizard) prepareFall()
   }
+  if (celebrateCapture && drawn && !changing) {
+    celebrateCapture = false
+    audio.player?.action('capture')
+  }
   advanceLesson(time)
   if (current && (pending.draw || pending.erase)) checkLessons(current)
   const paused = battleBlocked()
@@ -1671,6 +1697,7 @@ function drawBattle(time: number, pose?: WizardPose) {
     if (!drawn) {
       drawn = true
       performance.mark('battle-drawn')
+      audio.player?.sync()
       if (current.awaitingRaid && !raidReady) requestAnimationFrame(prepareRaid)
       if (campaign.hidden) requestAnimationFrame(openWorld)
     }

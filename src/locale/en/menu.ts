@@ -2,9 +2,9 @@ import type { Lesson } from '../../onboarding.ts'
 import { formatDate, formatNumber } from './format.ts'
 
 export const sound = 'Sound'
-export const volume = 'Volume'
+export const volume = 'Sound effects'
+export const music = 'Music'
 export const volumeLevel = (percent: number) => `${formatNumber(percent)}%`
-export const mute = 'Mute sounds'
 export const audioUnavailable = 'Audio unavailable'
 export const graphics = 'Graphics'
 export const numbers = 'Damage numbers'

@@ -43,6 +43,17 @@ const blockedChecks = 3
 const guardPriorityRange = 96
 const rankOffsets = [0, troopSpacing / 2, -troopSpacing / 2]
 
+function wooden(surface: DamageTarget): boolean {
+  return typeof surface !== 'string' && ('wall' in surface ? surface.wall : surface).resistance === 'wood'
+}
+
+function hitSound(kind: number | undefined, arrow: boolean, surface: DamageTarget): Impact {
+  const claw = kind === role.imp || kind === role.hellhound || kind === role.harpy
+  if (typeof surface === 'string') return arrow ? 'arrowArmor' : claw ? 'clawArmor' : 'bladeArmor'
+  if (wooden(surface)) return arrow ? 'arrowWood' : claw ? 'clawWood' : 'bladeWood'
+  return arrow ? 'arrowStone' : claw ? 'clawStone' : 'bladeStone'
+}
+
 type Slots = Partial<Record<UnitSlot, number>>
 export type Summons = {
   changes: Counts, tick: number, ready: Slots, reserved: Slots, deployed: Slots, castAt: Partial<Record<Spell, number>>
@@ -129,14 +140,26 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     ...level.guards.map(g => g.creature.body.radius),
   ]
 
+  let soundsEnabled = true
   let impacts: Impacts | undefined
   let impactStart = 0
+  function setSounds(enabled: boolean) {
+    soundsEnabled = enabled
+    if (!enabled) impacts = undefined
+  }
+
   function impact(kind: Impact, x: number, y: number) {
+    if (!soundsEnabled) return
     if (!impacts) {
       impactStart = tick
       impacts = {}
     }
     const positions = impacts[kind] ??= []
+    // Let distinct fights compete for audibility even when a crowd surrounds one target.
+    if (positions.length >= 24) return
+    for (let i = 0; i < positions.length; i += 2) {
+      if ((positions[i] - x) ** 2 + (positions[i + 1] - y) ** 2 < 64 ** 2) return
+    }
     positions.push(x, y)
   }
 
@@ -857,6 +880,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
 
   function hurtByGarrison(target: number, x: number, y: number): void {
     const i = screenTroop(target, x, y)
+    if (soundsEnabled) impact('arrowArmor', units[i], units[i + 1])
     if (i !== target) cue('cover', units[i], units[i + 1])
     const spec = targetSpec(i)
     hurt(i, braced(spec, resolveGarrisonDamage(bodyClass(spec.body)), units[i], units[i + 1], x, y,
@@ -1262,10 +1286,11 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     engage()
     const arrow = attack.shape === 'arrow'
     if (target < 0) {
-      impact(arrow ? 'arrowArmor' : 'bladeArmor', x, y)
       const i = tracked.get(target)!
       const spec = targetSpec(i)
-      const base = resolveDamage(attack, bodyClass(spec.body))
+      const surface = bodyClass(spec.body)
+      if (soundsEnabled) impact(hitSound(kind, arrow, surface), x, y)
+      const base = resolveDamage(attack, surface)
       const damage = bodyHit(target, kind, base, arrow, units[i], units[i + 1], sourceX, sourceY,
         units[i + 2], units[i + 4], spec, airborne.has(i))
       if (damage) hurt(i, damage, attack.shape === 'single' ? { x, y } : undefined)
@@ -1274,15 +1299,14 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     }
     const surface = target >= objectives.length ? barriers!.targets[target - objectives.length] : targetClasses[target]
     const structure = target < buildings.length || target >= objectives.length
-    if (arrow) impact(structure ? 'arrowStone' : 'arrowArmor', x, y)
-    else impact(structure ? 'bladeStone' : 'bladeArmor', x, y)
+    if (soundsEnabled) impact(hitSound(kind, arrow, surface), x, y)
     let damage = resolveDamage(attack, surface)
     if (!structure) {
       const index = target - buildings.length
       const g = guards[index]
       damage = bodyHit(target, kind, damage, arrow, g.x, g.y, sourceX, sourceY, g.facing, g.attackTick,
         settlementSpecs[index], g.airborne)
-    } else if (kind === role.peasant && typeof surface !== 'string' && ('wall' in surface ? surface.wall : surface).resistance === 'wood') {
+    } else if (kind === role.peasant && wooden(surface)) {
       damage += trained('humans.worker.woodDamage')
       if (target < buildings.length && trained('humans.worker.torches')) ignite(target, sourceX, sourceY)
     } else if (kind === role.ram && target >= objectives.length) {
@@ -2129,11 +2153,12 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
       ...(summonedAt.size && { summonedAt: new Map(summonedAt) }),
       ...(playerPowerIndices && { playerPowerIndices }),
       ...(powerImpacts?.length && { powerImpacts: powerImpacts.slice() }),
+      ...(sounds && { impacts: sounds }),
       ...(magic?.active && { magic: magic.snapshot() }),
       deployed: { ...deployed }, castAt: { ...castAt }, spawnReadyAt: { ...spawnReadyAt },
       civilians: cleared ? undefined : civilians?.snapshot(),
       wartime: alarm?.wartime ?? false, warChangedAt: alarm?.changedAt,
-      erasedByBrush, awaitingRaid, sessionId, rests, hp: hp.slice(), ...(barriers?.snapshot() ?? { wallHp: [] }), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick, impacts: sounds,
+      erasedByBrush, awaitingRaid, sessionId, rests, hp: hp.slice(), ...(barriers?.snapshot() ?? { wallHp: [] }), data: data.subarray(0, count * stride), troopIds: identities.subarray(0, count), count, hits, tick,
       burning: tactics?.burning(tick) ?? [], repairBudget: repairBudget.slice(), repairs, heals, training: guardState?.training(tick) ?? [],
       bolts: cleared ? [] : archery?.bolts.slice() ?? [], shells: cleared ? [] : battery?.shells.slice() ?? [], arrows: cleared ? [] : powers.snapshot(),
       colossi: cleared ? undefined : colossi?.snapshot(),
@@ -2190,7 +2215,7 @@ export function createBattleHorde(level: BattleInput, sessionId: number, defense
     military, advanceMilitary, phoenix, deploy, advanceCivilians, connectNeighbors, strikeAllies, get barriers() { return barriers },
     get magic() { return magic },
     get loadout() { return { spells: level.spells, abilities: level.abilities, upgrades: level.upgrades } },
-    canSummon, spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, equip, expand, settle, arrive, regroup, targetGap, targetBounds, dismissDistant,
+    canSummon, spawn, erase, recallAll, raid, select, cast, advance, inspect, condition, snapshot, setSounds, equip, expand, settle, arrive, regroup, targetGap, targetBounds, dismissDistant,
     brushWidth: () => selected === undefined ? 0 : brushSpread(level.abilities, level.unitSpecs.player[selected]!.body.radius),
     get count() { return count },
     get wartime() { return alarm?.wartime ?? false },

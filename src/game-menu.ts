@@ -3,14 +3,15 @@ import { CampaignConflict, UnsupportedCampaignSave } from './campaign-save.ts'
 import { preferences, savePreferences } from './preferences.ts'
 import { bindSaveMenu, type SaveAccess } from './save-menu.ts'
 import * as text from './locale/en/menu.ts'
+import { track } from './analytics.ts'
 import { legalLinks } from './legal.ts'
 import './game-menu.css'
 
 const menuMarkup = `
   <fieldset>
     <legend>${text.sound}</legend>
-    <label>${text.volume} <input type="range" id="volume" min="0" max="100"><output for="volume"></output></label>
-    <label><input type="checkbox" id="mute"> ${text.mute}</label>
+    <label><span>${text.volume}</span><input type="range" id="volume" min="0" max="100"><output for="volume"></output></label>
+    <label><span>${text.music}</span><input type="range" id="music" min="0" max="100"><output for="music"></output></label>
   </fieldset>
   <fieldset>
     <legend>${text.graphics}</legend>
@@ -32,7 +33,7 @@ const menuMarkup = `
 `
 
 export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogElement,
-  bindMute: (mute: HTMLInputElement, unavailable: string) => void,
+  audio: { changed(event: Event): void, unavailable: boolean },
   eraseProgress: (() => Promise<void>) | undefined,
   onboarding: () => { pending: Onboardings, villageOwned: boolean, fireballOwned: boolean },
   setLesson: ((lesson: Lesson, enabled: boolean) => void) | undefined, files: SaveAccess | undefined) {
@@ -40,15 +41,18 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   template.innerHTML = menuMarkup
   const body = template.content
   if (import.meta.env.VITE_SWARM_ANALYTICS === 'true') body.querySelector('#analytics-settings')!.after(legalLinks())
-  const volume = body.querySelector<HTMLInputElement>('#volume')!
-  const output = body.querySelector('output')!
-  volume.valueAsNumber = preferences.volume
-  const updateVolume = () => {
-    preferences.volume = volume.valueAsNumber
-    output.value = text.volumeLevel(preferences.volume)
+  for (const key of ['volume', 'music'] as const) {
+    const slider = body.querySelector<HTMLInputElement>('#' + key)!
+    const output = body.querySelector<HTMLOutputElement>(`output[for="${key}"]`)!
+    slider.valueAsNumber = preferences[key]
+    output.value = text.volumeLevel(preferences[key])
+    slider.oninput = event => {
+      preferences[key] = slider.valueAsNumber
+      output.value = text.volumeLevel(preferences[key])
+      audio.changed(event)
+    }
+    slider.onchange = () => track('audio_changed', { kind: key === 'music' ? 'music' : 'effects', percent: preferences[key] })
   }
-  volume.oninput = updateVolume
-  updateVolume()
   for (const key of ['numbers', 'effects'] as const) {
     const input = body.querySelector<HTMLInputElement>('#' + key)!
     input.checked = preferences[key]
@@ -64,7 +68,6 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
       warning.textContent = text.temporarySettings
     }
   }
-  bindMute(body.querySelector<HTMLInputElement>('#mute')!, text.audioUnavailable)
   const saves = body.querySelector<HTMLFieldSetElement>('#save-files')!
   if (import.meta.env.VITE_SWARM_SAVE_FILES !== 'true') saves.remove()
   else if (files) bindSaveMenu(saves, files)
@@ -143,6 +146,10 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
   content.append(body)
 
   function show(ready: boolean) {
+    if (audio.unavailable) for (const slider of content.querySelectorAll<HTMLInputElement>('input[type=range]')) {
+      slider.disabled = true
+      slider.title = text.audioUnavailable
+    }
     openAdvanced.disabled = !ready
     saves.disabled = !ready || !files
   }

@@ -43,6 +43,7 @@ const events = {
   combat_totals: { counts },
   performance_sample: { fps: integer, frames: integer, elapsedMs: integer },
   play_time: { activeMs: integer },
+  audio_changed: { kind: oneOf('effects', 'music'), percent: (v: unknown): v is number => integer(v) && v <= 100 },
   game_paused: {},
   game_resumed: {},
   game_error: { kind: oneOf('load', 'save', 'render', 'worker', 'runtime', 'import', 'export') },

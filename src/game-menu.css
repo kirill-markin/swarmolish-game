@@ -3,7 +3,8 @@
 #menu-body label { display: flex; align-items: center; gap: 12px; min-height: 40px; cursor: pointer; }
 #menu-body input, #onboardings input { font: inherit; margin: 0; accent-color: #ffcd55; cursor: pointer; }
 #menu-body input[type=checkbox], #onboardings input { width: .8em; height: .8em; }
-#volume { min-width: 0; flex: 1; }
+#menu-body label:has(input[type=range]) span { width: 4.5em; }
+#menu-body input[type=range] { min-width: 0; flex: 1; }
 #menu-body output { min-width: 2em; text-align: right; color: #ffda75; }
 #preferences-error:empty { display: none; }
 #open-advanced { margin-top: 10px; width: 100%; }

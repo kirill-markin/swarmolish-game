@@ -6,6 +6,7 @@ import type { Territory } from '../rendering/territory.ts'
 import type { Level, Point } from '../world.ts'
 import { identity, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
+import type { Soundscape } from './soundscape.ts'
 import type { BattleGround, RecordedDistrict } from './world-settlements.ts'
 import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
 
@@ -48,6 +49,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const ratings = new Map<number, ReturnType<typeof deferred<number>>>()
   const ready = deferred<Plan & { lost: Set<number> }>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
+  const listeners = new Map<number, ReturnType<typeof deferred<Soundscape>>>()
   const walks = new Map<number, ReturnType<typeof deferred<Point[]>>>()
   const approaches = new Map<number, ReturnType<typeof deferred<BattleGround>>>()
   const borders = new Map<number, ReturnType<typeof deferred<Territory>>>()
@@ -64,6 +66,8 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     ratings.clear()
     for (const probe of probes.values()) probe.reject(failure)
     probes.clear()
+    for (const request of listeners.values()) request.reject(failure)
+    listeners.clear()
     for (const request of walks.values()) request.reject(failure)
     walks.clear()
     for (const request of approaches.values()) request.reject(failure)
@@ -87,8 +91,14 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     }
   }
   worker.onmessage = ({ data }: MessageEvent<{ id: number, level: Level, revision: number } | { probe: number, open: boolean }
+    | { listen: number, scene: Soundscape }
     | { id: number, difficulty: number } | { walk: number, path: Point[] }
     | { approach: number, ground: BattleGround } | { border: number, territory: Territory }>) => {
+    if ('listen' in data) {
+      listeners.get(data.listen)!.resolve(data.scene)
+      listeners.delete(data.listen)
+      return
+    }
     if ('walk' in data) {
       walks.get(data.walk)!.resolve(data.path)
       walks.delete(data.walk)
@@ -139,6 +149,14 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
     prepared.set(site.id, { arena, response: response.promise })
     const movement = terrain && { cells: terrain.cells, trail: terrain.trail, paths: terrain.paths }
     worker.postMessage({ approach, id: site.id, arena: { width, height, terrain: movement } })
+    return response.promise
+  }
+  async function soundscape(x: number, y: number, width: number, height: number): Promise<Soundscape> {
+    if (failure) throw failure
+    const listen = ++sequence
+    const response = deferred<Soundscape>()
+    listeners.set(listen, response)
+    worker.postMessage({ listen, area: { x, y, width, height } })
     return response.promise
   }
   async function openGround(point: Point, radius: number) {
@@ -231,7 +249,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   }
   const scarred = (site: Pick<Location, 'id'>) => lost.has(site.id)
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, scars, scar, scarred, wizardRefuge, capital: plan.capital, rate, district, approach, openGround, wizardRoute, wizardTarget, border, connectPainter, ...campaign }
+  return { seed, plan, bounds, scars, scar, scarred, wizardRefuge, capital: plan.capital, rate, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter, ...campaign }
 }
 
 export type Kingdom = Awaited<ReturnType<typeof createKingdom>>

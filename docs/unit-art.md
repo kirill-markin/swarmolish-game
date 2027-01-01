@@ -48,7 +48,7 @@ Run `npm run sprites` to check both resolutions. The [atlas builder](../scripts/
 
 Use the approved action drawings as ImageGen references, up to three characters per batch. Ask for a five-column turnaround with both feet planted, then a separate four-column rest study. Keep the same raised camera, palette and equipment. Let horses graze or kneel with their riders, animals curl up and machines fold down. Resting characters should still look alive. Remove the green matte and align the lowest supporting edge to the same line as the action drawings.
 
-Columns 25–29 face south, southeast, east, northeast and north. Columns 30–31 sit facing southeast and northeast. Columns 32–33 recline in the same two views. The builder reflects these to cover eight standing and four resting directions. The fallen pose remains separate.
+Columns 25–29 face south, southeast, east, northeast and north. Columns 30–31 sit facing southeast and northeast. Columns 32–33 recline in the same two views. The builder reflects these to cover eight standing and four resting directions. The fallen pose remains separate. For [parked siege engines](../scripts/siege-idle.ts), move the loaded arm, ram or pennant within the ready drawing. Preserve the chassis and wheel contacts across idle poses.
 
 To check proportions, line up the four running frames, standing, sitting and reclining at the same zoom and ground line. Repeat facing southeast and northeast, then compare the other standing views with their runs. Look for changes in head size, shoulder width, gear and mount size. Counting opaque pixels without the shadow helps spot jumps. A folded wing or a tucked leg naturally changes the silhouette. Match the body size and sole line in each source cell before packing the strip.
 

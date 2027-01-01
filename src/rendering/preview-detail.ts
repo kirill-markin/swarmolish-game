@@ -10,13 +10,14 @@ export type PreviewDetail = (frame: Frame) => Crop | undefined
 // visible frame crops, never entire sheets of animation or a 4× city bitmap.
 export async function previewDetail(race: Race | 'shared', frames: Frame[], signal: AbortSignal, show: (detail: PreviewDetail) => void) {
   signal.throwIfAborted()
-  const { tiles: index, ready } = architectureIndex(race)
+  const { tiles, fine, ready } = architectureIndex(race)
   await ready
+  const lookupTile = (key: number) => fine.get(key) ?? tiles.get(key)
   const pages = new Map<Structure, Set<number>>()
   const address = ({ u, v, strip }: Frame) => v * unitPageWidth + u - (strip ?? 0)
   for (const frame of frames) {
     const key = address(frame)
-    const tile = index.get(key)
+    const tile = lookupTile(key)
     if (!tile) continue
     if (!pages.has(tile.page)) pages.set(tile.page, new Set())
     pages.get(tile.page)!.add(key)
@@ -38,7 +39,7 @@ export async function previewDetail(race: Race | 'shared', frames: Frame[], sign
       try {
         for (const key of keys) {
           signal.throwIfAborted()
-          const { index: slot, left, top, right, bottom } = index.get(key)!
+          const { index: slot, left, top, right, bottom } = lookupTile(key)!
           const crop = await createImageBitmap(image, page.frames[slot * 6], page.frames[slot * 6 + 1],
             Math.round((right - left) * page.scale), Math.round((bottom - top) * page.scale))
           if (signal.aborted) crop.close()

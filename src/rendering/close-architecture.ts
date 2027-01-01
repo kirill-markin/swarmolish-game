@@ -2,8 +2,10 @@ import type { Race } from '../content/races.ts'
 import type { AtlasBounds } from '../input/atlas.ts'
 import type { SceneFrame } from './frame.ts'
 import { structurePage } from './close-art.ts'
-import { greatSpellScale } from './magic-tiles.ts'
-import { landscapeY } from './sheet.ts'
+import { aimedSpell } from './spell-focus.ts'
+import { spellPages } from './spell-pages.ts'
+import { greatSpellScale, sigilSize, sigilX } from './magic-tiles.ts'
+import { abilityY, landscapeY } from './sheet.ts'
 import { closeScale, factionRows, unitPageWidth } from './unit-sheet.ts'
 
 const layouts = import.meta.glob<Record<string, number[]>>('../generated/*-architecture.json', { import: 'default' })
@@ -14,19 +16,20 @@ export const detailRows = factionRows * 2 + rows.size
 export type Structure = { row: number, url: string, frames: number[], scale: number, magic: boolean }
 export type Tile = { page: Structure, index: number, left: number, top: number, right: number, bottom: number }
 type Sheet = Race | 'shared'
-type Index = { warm: Structure[], tiles: Map<number, Tile>, ready: Promise<void> }
+type Index = { warm: Structure[], tiles: Map<number, Tile>, fine: Map<number, Tile>, ready: Promise<void> }
 const loaded = new Map<Sheet, Index>()
-
-async function index(race: Sheet, lookup: Map<number, Tile>, warm: Structure[]) {
+async function index(race: Sheet, tiles: Map<number, Tile>, fine: Map<number, Tile>, warm: Structure[]) {
   const sources = await layouts['../generated/' + race + '-architecture.json']()
   for (const [name, values] of Object.entries(sources)) {
     const key = '../generated/' + race + '-' + name + '-architecture.webp.ts'
     const row = rows.get(key)
     if (row === undefined || !values.length || values.length % 8) throw new RangeError('Invalid architecture page ' + key)
-    const scale = name === 'great-spells' ? greatSpellScale : closeScale
-    const magic = race === 'shared' && (name === 'magic' || name === 'great-spells')
+    const detail = race === 'shared' && name.startsWith('spell-')
+    const lookup = detail ? fine : tiles
+    const scale = detail ? spellPages[name as keyof typeof spellPages].scale : name === 'great-spells' ? greatSpellScale : closeScale
+    const magic = detail || race === 'shared' && (name === 'magic' || name === 'great-spells')
     const page: Structure = { row, url: urls[key], frames: [], scale, magic }
-    if (race === 'shared' && name !== 'ground') warm.push(page)
+    if (race === 'shared' && !detail && name !== 'ground') warm.push(page)
     for (let i = 0; i < values.length; i += 8) {
       const [x, y, u, v, left, top, right, bottom] = values.slice(i, i + 8)
       const address = y * unitPageWidth + x
@@ -43,11 +46,13 @@ export function architectureIndex(race: Sheet) {
   if (!entry) {
     const tiles = new Map<number, Tile>()
     const warm: Structure[] = []
-    const ready = index(race, tiles, warm)
-    entry = { tiles, ready, warm }
+    const fine = new Map<number, Tile>()
+    const ready = index(race, tiles, fine, warm)
+    entry = { tiles, fine, ready, warm }
     loaded.set(race, entry)
     void ready.catch(error => {
       tiles.clear()
+      fine.clear()
       warm.length = 0
       console.warn('Cannot index close architecture', { race, error })
       window.setTimeout(() => loaded.delete(race), 10000)
@@ -59,7 +64,7 @@ export function architectureIndex(race: Sheet) {
 // The same atlas coordinates refer to different buildings in neighboring districts.
 // Tag only the upload copy, leaving picking and the next frame on the original sheet.
 export function inspectStructures(frame: SceneFrame, { left, top, right, bottom }: AtlasBounds, time: number,
-  visible: (page: Structure, time: number) => void, label: (tile: Tile, i: number) => boolean, spellsOnly: boolean) {
+  visible: (page: Structure, time: number) => boolean, label: (tile: Tile, i: number) => boolean, spellsOnly: boolean, density: number) {
   const { upload, layers, offsets, actors, runs, end } = frame
   const effects = architectureIndex('shared')
   let indexing = false
@@ -102,11 +107,19 @@ export function inspectStructures(frame: SceneFrame, { left, top, right, bottom 
     const x2 = x + upload[i + 4], y2 = y + upload[i + 5]
     if (Math.min(x, x2) >= right || Math.max(x, x2) <= left ||
         Math.min(y, y2) >= bottom || Math.max(y, y2) <= top) continue
-    const tile = effects.tiles.get(-upload[i + 3] * unitPageWidth + upload[i + 2])
+    const address = -upload[i + 3] * unitPageWidth + upload[i + 2]
+    let tile = effects.tiles.get(address)
     if (!tile || (spellsOnly && !tile.page.magic) || label(tile, i)) continue
-    visible(tile.page, time)
+    // Keep sampling the resident strip until the larger crop is on the GPU.
+    if (tile.page.magic && Math.max(Math.abs(x2 - x), Math.abs(y2 - y)) * density > sigilSize * tile.page.scale) {
+      const larger = effects.fine.get(address)
+      if (larger && visible(larger.page, time)) tile = larger
+      else visible(tile.page, time)
+    } else visible(tile.page, time)
     upload[i + 2] += (structurePage + tile.page.row) * unitPageWidth
     upload[i + 3] -= tile.index * unitPageWidth
   }
-  return { warm: spellsOnly ? [] : effects.warm, indexing }
+  const warm = spellsOnly ? [] : effects.warm
+  const selected = aimedSpell && !spellsOnly && effects.fine.get(abilityY * unitPageWidth + sigilX[aimedSpell])
+  return { warm: selected ? [selected.page, ...warm] : warm, indexing }
 }

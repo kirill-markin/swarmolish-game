@@ -21,6 +21,20 @@ The [release lock](../sprites.lock.json) pins every editable source by SHA-256, 
 - The [hosted build](../scripts/restore-sprites.ts) validates the lock against the code, downloads one verified gzip manifest and reconstructs layouts, URL modules and three opening sheets. A stale release or tracked PNG, WebP or original art file fails the build. Restore the originals and republish locally to fix it. Do not bypass this check.
 - [Startup](startup.md) loads the opening scenery and selected faction's starter sheet from the game origin. Fetch individual pages for visible content and likely next actions. Keep full atlases and originals out of the initial download.
 
+## Reproduce the README screenshots
+
+Use the pinned Node version, `npm ci`, `npm run build:hosted`, then `node scripts/readme-scenes.mjs`. The [capture server](../scripts/readme-scenes.mjs) uses the current game and published sprites. Only this local Vite session adds camera and brush controls. It starts seed 417 in memory with sound, damage numbers and Debug off. Reload for another take.
+
+Open the printed URL in a fresh browser tab at **1920 × 1080 CSS pixels**, 100% zoom, device scale 1, normal motion. Keep the pointer off the playfield. Run the expressions below with T3 `preview_evaluate` or an undocked browser console. Keep the game focused during captures. Wait for the opening clearing, then run `readme.prepare()`. Wait for Hellhound in slot 4 and the capture notice to disappear.
+
+1. **Draw an army.** Run `readme.town()`. Wait for sharp roofs, moving guards and the wizard left of South Stonefall’s gate. Start a two-second tab recording and immediately call `readme.draw()`. The script sends three strokes through the game brush, ending with a curved line of Imps. It places the actual [wand cursor](../src/input/wand.svg) at the last sample at 2× size because tab captures omit the system cursor. Choose a frame with glowing summon circles, the wizard pointing and the front ranks already attacking.
+2. **Show the metropolis.** Run `readme.city()`. Wait for Greenhold’s snowy terrain, outer walls, turquoise moat and winged guardian to resolve. Check that the hotbar clears the city and the wand is gone.
+3. **Show the whole world.** Run `readme.world()`. This uses the game’s fit-to-world camera on the same campaign. Wait for the coastlines and settlement icons to sharpen. Keep the normal Paused banner.
+
+Save full-viewport PNGs outside Git. For T3 recordings use `preview_recording_start` and `preview_recording_stop` around each take. Extract with `ffmpeg -ss 1.03 -i draw.mp4 -frames:v 1 draw.png`. Inspect adjacent frames because worker and recording start times vary. For the two settled views use the first frame (`-ss 0`). Check all three at full size and README width. Close the tab and stop the server.
+
+Publish each PNG using the [public bucket rules](#storage-and-delivery) and [R2 helper](../scripts/art-sources.ts). Verify the CDN bytes against the original before updating the three URLs and alt text. Keep the first image linked to the game. Screenshot-only changes leave the sprite lock untouched.
+
 ## Deploy and recover
 
 Cloudflare Workers Builds connects `kirill-markin/swarmolish-game` to Worker `swarmolish`. Keep the Git connection, build commands and previews in Worker Settings → Builds. Build from the repository root with `npm run build:hosted`. Deploy `main` with `npx wrangler deploy`. Use `npx wrangler preview` for other branches. Keep these settings in sync with [Wrangler](../wrangler.jsonc) and [cache headers](../public/_headers). Use the managed build token for deployment. No private art credentials are needed.

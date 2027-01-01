@@ -11,6 +11,7 @@ import { bindTooltips } from './input/tooltips.ts'
 import { bindPause } from './input/pause.ts'
 import { paintWizardRange, paintWizardTarget } from './rendering/wizard-range.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
+import type { SimulationFrame } from './simulation/worker.ts'
 import type { GameCommand } from './simulation/worker-save.ts'
 import type { PlayerColor } from './content/player-color.ts'
 import type { Area, Kingdom, Location } from './generation/campaign.ts'
@@ -19,7 +20,7 @@ import type { SettlementFootprint } from './generation/settlement-rank.ts'
 import { settlement } from './generation/settlement-size.ts'
 import { townCapacity } from './generation/town.ts'
 import { worldGrid } from './generation/world-grid.ts'
-import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, constrainView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, wizardLessonView, zoomOutProgress, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
+import { atDrawingScale, atlasWindow, battleView, battleWindow, districtView, bindAtlas, constrainView, defeatView, fitAtlas, focusScale, homeView, inBattleReach, maxAtlasZoom, openingLimits, wizardLessonView, zoomOutProgress, type AtlasBounds, type AtlasView, type CameraAction, type CameraControls, type CameraLimits } from './input/atlas.ts'
 import { battleDensity } from './rendering/atlas-tiles.ts'
 import { groundCenter } from './rendering/landscape-layout.ts'
 import { landscape, type DistrictArt } from './rendering/atlas.ts'
@@ -154,6 +155,8 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
   let spellClock = 0
   let wars = new Set<number>()
   let warnAfter = 0
+  let roamingGuardians: SimulationFrame['roamingGuardians']
+  let guardianDistricts: number[] = []
   const struck = new Set<number>()
   let markers = markerLayout([])
   let markerRatingsStarted = false
@@ -364,6 +367,14 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     ground.style.maskPosition = frame.cx - district.cx + 'px ' + (frame.cy - district.cy) + 'px'
   }
 
+  // A guardian can enter a stationary viewport while its home city stays far away.
+  function updateGuardianDistricts(viewport: AtlasBounds) {
+    const next = roamingGuardians?.filter(guard => inBattleReach(guard, viewport)).map(guard => guard.id) ?? []
+    if (next.length === guardianDistricts.length && next.every(id => guardianDistricts.includes(id))) return false
+    guardianDistricts = next
+    return true
+  }
+
   let defeat: { from: AtlasView, progress: number, width: number, height: number } | undefined
   function draw(next: AtlasView) {
     if (campaign.hidden) return
@@ -387,6 +398,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
     field.hidden = !detailed
     summary.hidden = true
     const viewport = atlasWindow(view, frame())
+    if (detailed && (roamingGuardians || guardianDistricts.length)) updateGuardianDistricts(viewport)
     const { left, top, right, bottom } = viewport
     const pad = 100 / zoom
     visible = new Set()
@@ -400,7 +412,7 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       if (detailed) {
         const crop = world ? world.bounds(site) : getLevel()
         const d = (x - site.x) ** 2 + ((y - row) / projection) ** 2
-        const inRange = inBattleReach(site, viewport, crop)
+        const inRange = inBattleReach(site, viewport, crop) || guardianDistricts.includes(site.id)
         if (inRange) sites.push(site)
         if (d < nearest && inRange) {
           nearest = d
@@ -531,7 +543,9 @@ export function bindCampaign(capital: Location, layout: WorldLayout, owned: Read
       if (siteId !== undefined) buttons.get(siteId)?.button.setAttribute('aria-describedby', 'tracked-quest')
       draw(view)
     },
-    activity(data: GameSnapshot, previousHp: number) {
+    activity(data: SimulationFrame, previousHp: number) {
+      roamingGuardians = data.roamingGuardians
+      if (detailed && (roamingGuardians || guardianDistricts.length) && updateGuardianDistricts(atlasWindow(view, frame()))) draw(view)
       if (data.wizardHp && data.wizardHp < previousHp && (!detailed || wizardPin.hidden) && performance.now() >= warnAfter) {
         wizardOptions.notice(wizardUnderAttack)
         warnAfter = performance.now() + 6000

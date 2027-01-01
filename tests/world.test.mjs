@@ -210,10 +210,11 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   const actions = [], expected = []
   const { stroke, erase } = record(actions, () => workerTool)
   const control = record(expected, () => selected)
+  const strays = createStrays(assert.fail, () => false, assert.fail, () => {}, world.relief.grid)
   const field = createBattlefield({
-    world: { plan, bounds: districtBounds, approach: async (s, level) => approachGround(world, s, level),
-      scarred: () => false, byId: id => plan.sites.find(s => s.id === id) },
-    strays: createStrays(assert.fail, () => false, assert.fail, () => {}, world.relief.grid),
+    world: { plan, ...campaignSites(plan), bounds: districtBounds, approach: async (s, level) => approachGround(world, s, level),
+      scarred: () => false },
+    strays,
     restoredLayouts,
     source: async s => {
       if (s === neighbor) {
@@ -492,6 +493,21 @@ test('panning past stalled sheets keeps later strokes and sends one expanded gri
   assert.equal(last().visible, 1)
   assert.equal(last().sites[0].id, east.id)
   assert.ok(!last().add.some(entry => entry.id === east.id))
+
+  // A single idle summon can wake a distant guardian at icon scale.
+  const metropolis = plan.sites.find(site => site.kind === 'Metropolis')
+  strays.equip(unit.worker)
+  strays.restore(new Float64Array([metropolis.x, metropolis.y, unit.worker, metropolis.x, metropolis.y, 0]))
+  field.move([], 3, caster, ocean)
+  await setImmediate()
+  const guardian = last().add.find(entry => entry.id === metropolis.id)
+  assert.ok(guardian.level.guardianTerritory.length)
+  assert.equal(last().visible, 0)
+  const occupancy = () => commands.findLast(cmd => cmd.type === 'guardian-occupancy').sites
+  assert.deepEqual(occupancy(), [metropolis.id])
+  strays.joined([strays.troops[0].id])
+  field.observe({ summonTick: 92 })
+  assert.deepEqual(occupancy(), [])
 })
 
 test('open-country troops survive zoom while pending summons, recalls and battle transfers stay distinct', async () => {

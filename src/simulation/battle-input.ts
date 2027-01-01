@@ -39,6 +39,7 @@ export type BattleInput = Omit<Level, 'reserveTicks' | 'guards'> & Readonly<{
   starter: UnitSlot
   guards: readonly (GuardHome & { template?: number })[]
   roaming?: boolean
+  guardianTerritory?: Int32Array
   district?: Pick<Level, 'width' | 'height'>
   sites: readonly SiteRules[]
   towerRules: readonly TowerRules[]

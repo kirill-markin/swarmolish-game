@@ -20,7 +20,8 @@ export type SimulationSave = Omit<Summons, 'changes' | 'brushErasures' | 'brush'
 }
 
 type Summon = Extract<BaseCommand, { type: 'summon' }>
-export type GameCommand = Exclude<BaseCommand, Summon> | (Summon & { detail?: boolean }) | { type: 'brush-result', reply: MessagePort }
+export type GameCommand = Exclude<BaseCommand, Summon> | (Summon & { detail?: boolean })
+  | { type: 'brush-result', reply: MessagePort } | { type: 'guardian-occupancy', sites: number[] }
 type Load = Extract<GameCommand, { type: 'load' | 'restart' }>
 export type SimulationCommand = Exclude<GameCommand, Load> | (Load & { field?: BattleGround })
   | { type: 'restore', state: SimulationSave, captured: number[], scars?: readonly Scar[] }
@@ -109,7 +110,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     if (army && (saved.cleared || saved.town)) reserves.add(id)
     else reserves.delete(id)
     if (!saved.cleared && saved.alarm?.wartime || saved.magic?.fields.length || saved.magic?.revived.size ||
-      !saved.cleared && !saved.town && (army || id === 0 && !saved.awaitingRaid)) waiting.add(id)
+      !saved.cleared && !saved.town && (army || saved.guards?.slots.some(g => g?.hp && g.guardianHunt) || id === 0 && !saved.awaitingRaid)) waiting.add(id)
     else waiting.delete(id)
   }
 
@@ -125,7 +126,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     for (const [id, battle] of live) {
       if (battle.wartime) wars.push(id)
       if (battle.count && (battle.cleared || battle.town)) idle.push(id)
-      if (battle.wartime || battle.magic?.active || battle.magic?.hasRevived ||
+      if (battle.wartime || battle.hunt?.active || battle.magic?.active || battle.magic?.hasRevived ||
         !battle.cleared && !battle.town && (battle.count || id === 0 && battle.military.guards.length)) {
         fighting.push(id)
       }

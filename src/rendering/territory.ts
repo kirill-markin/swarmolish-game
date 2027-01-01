@@ -11,6 +11,7 @@ const step = worldStep / 2
 const rowHeight = step * Math.sqrt(3) / 2
 // Limit nearest-site ownership to one settlement spacing in open country.
 const reach = 4 * worldStep
+export const parcelRadius = reach + step
 const stride = 8192
 const neighbors = [2, stride + 1, stride - 1, -2, -stride - 1, -stride + 1]
 
@@ -21,7 +22,7 @@ export function territoryPicker<T extends Point & { id: number }>(sites: readonl
   const parcels = new Map<number, { site: T, path: string, contains: ReturnType<typeof indexLand> }>()
   return ({ x, y }: Point) => {
     let selected: ReturnType<typeof parcels.get>
-    let distance = (reach + step) ** 2
+    let distance = parcelRadius ** 2
     for (const { a: site } of nearby(x, y)) {
       const d = (site.x - x) ** 2 + (site.y - y) ** 2
       if (d > distance) continue

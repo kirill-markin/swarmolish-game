@@ -243,7 +243,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       const key = shortcuts[i]
       button.innerHTML = `<kbd aria-hidden="true">${key}</kbd><small aria-hidden="true"></small>`
       button.classList.toggle('empty', tool === undefined)
-      button.classList.remove('cooling', 'active', 'spell', 'kingdom')
+      button.classList.remove('cooling', 'active', 'spell', 'kingdom', 'overview')
       delete button.dataset.readiness
       button.ariaKeyShortcuts = key
       if (tool === undefined) {
@@ -255,6 +255,7 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
       }
       button.dataset.tool = String(tool)
       button.classList.toggle('spell', isCast(tool))
+      button.classList.toggle('overview', isSpell(tool) ? spells!.overviewSpell(tool, army.upgrades) : isCast(tool))
       button.classList.toggle('kingdom', isKingdomCast(tool))
       button.append(icon(tool))
     })
@@ -313,7 +314,6 @@ export function bindHotbar(bindings: Bindings | undefined, save: () => void,
     bindings = saveBindings(army, slots)
     portraits = icons
     spells = ui
-    if (army.spells.has('fireball')) document.querySelector('#fireball-demo')!.replaceChildren(icon('fireball'))
     recruitJob = jobs ?? workerJob
     frame = undefined
     pickerButtons = undefined

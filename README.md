@@ -24,7 +24,7 @@ With the tutorial off, you can capture any settlement first. Each badge shows th
 
 ![A winged guardian watches over snowy Greenhold, its markets, avenues and turquoise moat.](https://assets.swarmolish.com/v1-7572c2874c3ce43ef68e1cf679bd39f0b6b71d70e64815742a72e80bd42343e9.png)
 
-**Battles continue when you look away.** On the overview, watch for fighting near settlement icons and keep an eye on your wizard. You can send him walking and cast spells at any zoom. Zoom in until you see buildings to draw or recall individual troops.
+**Battles continue when you look away.** On the overview, watch for fighting near settlement icons and keep an eye on your wizard. You can send him walking and cast spells at any zoom. The overview bar shows combat spells once their radius reaches 200. Use **Army & Skills** or a shortcut for smaller spells. Zoom in until you see buildings to draw or recall individual troops.
 
 ![The whole campaign map, with Human and Demon settlements on two landmasses linked by a narrow isthmus.](https://assets.swarmolish.com/v1-f597c4174650004fda30967cdcbf01c94fc0a7375b4b6b95dbe38593f43c1ee3.png)
 

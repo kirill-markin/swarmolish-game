@@ -1279,7 +1279,7 @@ function showLesson() {
     : step === 'capture' && pending.erase && !owned.size ? { demo: 'draw', action: text.drawForRecall, detail: text.dragAcrossGround }
     : step === 'draw' || step === 'erase' || step === 'capture'
       ? openingHint(step, drawingScale, drawing, selected === 'eraser', drawnTroops, erasedTroops)
-      : map?.mapHint(step, upgradePoints, aim?.spell === 'fireball')
+      : map?.mapHint(step, upgradePoints, aim?.spell === 'fireball', drawingScale)
   if (!tip) {
     // A resumed map lesson becomes available with the map controls.
     hint.hidden = true

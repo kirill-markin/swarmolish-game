@@ -4,10 +4,18 @@ import { unit, unitCatalogs } from '../src/content/units.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { firstBattle } from '../src/generation/opening-level.ts'
 import { spellEnd, spellInReach, spellPoint } from '../src/input/spell-geometry.ts'
-import { spellStatus } from '../src/input/spells.ts'
+import { overviewSpell, spellStatus } from '../src/input/spells.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveCatalogBattle } from '../src/simulation/horde.ts'
 import * as defenses from '../src/simulation/defenses.ts'
+
+test('overview shortcuts follow trained radius independently of damage and travel distance', () => {
+  assert.equal(overviewSpell('armageddon', {}), true)
+  assert.equal(overviewSpell('fireball', { 'fireball.radius': 1 }), false)
+  assert.equal(overviewSpell('tornado', { 'tornado.distance': 1 }), false)
+  assert.equal(overviewSpell('earthquake', { 'earthquake.damage': 1 }), false)
+  assert.equal(overviewSpell('earthquake', { 'earthquake.radius': 1 }), true)
+})
 
 test('spell preview uses the projected map, trained length and the full tornado path', () => {
   const view = { x: 1200, y: 200, zoom: .5 }

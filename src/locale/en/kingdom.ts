@@ -17,6 +17,9 @@ export const balance = (amount: number) => `${points(amount)} available`
 export const growth = (level: number, next: number, cost: number) => `★ ${format(level)} → ★ ${format(next)} · ${points(cost)}`
 export const aim = (name: string) => `Aim ${name} on map`
 export const chooseFaction = 'Choose a faction'
+export const sameFaction = 'This settlement already belongs to that faction.'
+export const unlockFaction = 'Unlock a troop from this faction first.'
+export const futureFaction = 'This faction is still in development.'
 export const needsTown = 'Found a settlement here first.'
 export const alreadyCapital = 'This is already your capital.'
 export const alreadyAllied = 'This settlement already supports both factions.'
@@ -28,6 +31,7 @@ export const sacrifice = 'Second Life will sacrifice your capital to revive the 
 export const allyBenefit = 'Both factions receive the full army bonuses.'
 export const conquest = 'Divine Conquest'
 export const conquestMode = (mode: string) => `Divine Conquest · ${mode}`
+export const currentMode = (mode: string) => `Current mode · ${mode}`
 export const conquestOff = 'Off · Leave ruins'
 export const conquestAs = (faction: string) => `Settle as ${faction} · Free`
 export const keepLevel = (seconds: number) => `Keep the level. Recharge in ${format(seconds)} s.`

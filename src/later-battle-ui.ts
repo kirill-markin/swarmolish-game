@@ -13,7 +13,7 @@ import { siteFootprint, siteSpec, stepMs, type GameSnapshot, type Level, type Po
 
 export { settlementMoat }
 export { readiness, statusLabel, showStatus } from './input/hotbar-status.ts'
-export { spellDetails, spellStatus, kingdomStatus, isLegendary } from './input/spells.ts'
+export { spellDetails, spellStatus, kingdomStatus, isLegendary, overviewSpell } from './input/spells.ts'
 export { aimKingdom } from './input/kingdom-aim.ts'
 export { aimSpell } from './input/spell-aim.ts'
 export { uploadFoundations, propProfile, basaltProfile, sailProfile } from './rendering/foundations.ts'

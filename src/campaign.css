@@ -221,7 +221,7 @@ body:has(#campaign:not([hidden], .drawing)) > #brushes #brush-slots {
   gap: 6px var(--slot-gap);
 }
 body:has(#campaign:not([hidden], .drawing)) > #brushes #brush-slots > div { display: contents; }
-body:has(#campaign:not([hidden], .drawing)) > #brushes :is(#brush-info, [data-pan], #brush-slots button:not(.spell)) { display: none; }
+body:has(#campaign:not([hidden], .drawing)) > #brushes :is(#brush-info, [data-pan], #brush-slots button:not(.overview)) { display: none; }
 body:has(#journal[open]) #hint { visibility: hidden; }
 body:has(#campaign:not([hidden])) #hint { max-width: calc(100vw - 140px); }
 body:has(#campaign:not([hidden], .drawing)) :is(#scout, #hint) { bottom: calc(var(--bar-bottom) + var(--rows) + 52px); }

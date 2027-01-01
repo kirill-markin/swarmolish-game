@@ -105,7 +105,7 @@ export function boundFlightBowStep(bow: Bow, gap: number, reach: number, step: n
 }
 
 type Sweep = Extract<Attack, { shape: 'forwardCircle' }>
-export type Shot = Arrow & { faction: Faction, attack: Bow, role: number | undefined, targetBirth?: number }
+export type Shot = Arrow & { faction: Faction, attack: Bow, role: number | undefined, nativeAttack?: boolean, targetBirth?: number }
 
 export function createPowers(
   point: (target: number) => Point | undefined,
@@ -116,6 +116,7 @@ export function createPowers(
   reserveBirth: (target: number) => number | undefined,
   heal: (target: number, amount: number) => void,
   sweep: (owner: Faction, x: number, y: number, center: Point, attack: Sweep, edge: 'body' | undefined, role: number | undefined) => void,
+  native: (role: number | undefined, x: number, y: number) => boolean,
 ) {
   const flights = new Map<number, Shot[]>()
 
@@ -151,7 +152,7 @@ export function createPowers(
 
     const impact = tick + power.flightTicks
     const elevation = elevationOf(target)
-    const shot: Shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, attack: power, role,
+    const shot: Shot = { x, y, toX, toY, target, impact, flaming, flightTicks: power.flightTicks, faction: owner, attack: power, role, nativeAttack: native(role, x, y),
       projectile: role === roles.spinecaster ? 'spine' : role === roles.catapult ? 'boulder' : undefined,
       ...(sourceElevation ? { sourceElevation } : {}), ...(elevation ? { elevation } : {}) }
     const birth = reserveBirth(target)
@@ -172,7 +173,7 @@ export function createPowers(
   }
 
   function aim(shot: Shot): Arrow {
-    const { attack, role, targetBirth, ...arrow } = shot
+    const { attack, role, targetBirth, nativeAttack, ...arrow } = shot
     const goal = targetBirth === undefined || reserveBirth(arrow.target) === targetBirth ? point(arrow.target) : undefined
     if (!goal) return arrow
     const { x: toX, y: toY } = contact(arrow.x, arrow.y, arrow.target, goal)

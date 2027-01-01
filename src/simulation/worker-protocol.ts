@@ -1,4 +1,5 @@
 import type { BattleGround } from '../generation/world-settlements.ts'
+import type { NativeWorld } from './native-terrain.ts'
 import type { Spell } from '../progression.ts'
 import type { GameSnapshot, Level, Point, Tool, View } from '../world.ts'
 import type { BattleInput } from './battle-input.ts'
@@ -19,7 +20,8 @@ export type IdleTroop = Point & { id: number, damage?: number, slot: Exclude<Too
 export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, target: Point, end?: Point } | { type: 'select', tool: Tool }
   | { type: 'presence', field?: import('../town-presence.ts').PresenceField }
   | { type: 'wizard', point: Point, vulnerable: boolean, hp?: number, abilities?: Level['abilities'], phoenixUsed?: boolean }
-  | { type: 'stop' | 'resume' | 'suppress-hold' | 'prepare-defenses' | 'drain' | 'recallAll' }
+  | { type: 'prepare-defenses', world?: NativeWorld }
+  | { type: 'stop' | 'resume' | 'suppress-hold' | 'drain' | 'recallAll' }
   | { type: 'settle', site: number }
   | { type: 'rebuild', entry: Region['add'][number], origin: Point, sessionId: number, troops: IdleTroop[], landing?: Point }
   | { type: 'catastrophe', impacts: readonly import('../generation/scars.ts').Scar[], sites: number[] }

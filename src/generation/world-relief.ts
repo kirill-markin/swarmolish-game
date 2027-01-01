@@ -110,6 +110,18 @@ function geography(seed: number, smooth: Noise, grid: WorldGrid) {
   return { elevation, rainfall, basinDepth, runoff, ruggedness }
 }
 
+// The drainage divide under the opening farm is artificial. Keep its
+// meadow temperate, fading into the surrounding climate past the village.
+const wilderness = (x: number, y: number) =>
+  unitInterval((Math.hypot(Math.min(x + 1152, Math.max(0, x)), y) - 850) / 850)
+
+export function infernoHeat(smooth: Noise, x: number, y: number) {
+  const realm = smooth(x / 9200 + 38, y / 10600 - 34) * .78
+    + smooth(x / 3380 - 57, y / 3900 + 7) * .33 + smooth(x / 840 + 5, y / 710 - 13) * .13
+  const heat = unitInterval((realm + .19) * 2.7)
+  return heat * heat * (3 - 2 * heat) * wilderness(x, y)
+}
+
 export function worldRelief(seed: number, layout: WorldLayout, terrainSeed: number) {
   const { smooth } = campaignRelief(seed)
   const grid = worldGrid(seed, layout)
@@ -129,10 +141,6 @@ export function worldRelief(seed: number, layout: WorldLayout, terrainSeed: numb
   }
 
   const climate = (x: number, y: number) => smooth(x / 12300 + 10, y / 10400 - 25)
-  // The drainage divide under the opening farm is artificial. Keep its
-  // meadow temperate, fading into the surrounding climate past the village.
-  const wilderness = (x: number, y: number) =>
-    unitInterval((Math.hypot(Math.min(x + 1152, Math.max(0, x)), y) - 850) / 850)
   const moisture = (x: number, y: number, z: number) => {
     const rain = unitInterval(rainfall + climate(x, y) * .46
       + .22 * smooth(x / 4160 - 28, y / 3790 + 12) + .14 * unitInterval(1 - z / 1000))
@@ -142,12 +150,7 @@ export function worldRelief(seed: number, layout: WorldLayout, terrainSeed: numb
     + .16 * smooth(x / 16700 + 48, y / 12700) - Math.max(0, z) / 11800 * wilderness(x, y)
   const fold = (x: number, y: number) => smooth(x / 246 + 30, y / 201 - 44)
   const vegetation = (x: number, y: number) => smooth(x / 715 - 59, y / 803 + 18) * .67 + fold(x, y) * .33
-  const inferno = (x: number, y: number) => {
-    const realm = smooth(x / 9200 + 38, y / 10600 - 34) * .78
-      + smooth(x / 3380 - 57, y / 3900 + 7) * .33 + smooth(x / 840 + 5, y / 710 - 13) * .13
-    const heat = unitInterval((realm + .19) * 2.7)
-    return heat * heat * (3 - 2 * heat) * wilderness(x, y)
-  }
+  const inferno = (x: number, y: number) => infernoHeat(smooth, x, y)
   return { seed, terrainSeed, grid, layout, basinDepth, runoff, ruggedness, elevation, moisture, temperature, fold, vegetation, smooth, inferno }
 }
 

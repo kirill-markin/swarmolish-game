@@ -1,3 +1,4 @@
+import { random } from './random.ts'
 import { ground } from './content/ground.ts'
 import { center, tile, type Ground } from './terrain.ts'
 import { projection } from './world-core.ts'
@@ -12,6 +13,14 @@ export function interpolate(x: number, y: number, sample: (x: number, y: number)
   return mix(mix(sample(i, j), sample(i + 1, j), x - i),
     mix(sample(i, j + 1), sample(i + 1, j + 1), x - i), y - j)
 }
+
+export function grain(seed: number) {
+  const roll = random(seed)
+  const values = Float32Array.from({ length: 256 ** 2 }, () => roll(256) / 128 - 1)
+  const at = (x: number, y: number) => values[(y & 255) * 256 + (x & 255)]
+  return (x: number, y: number) => interpolate(x, y, at)
+}
+export type Grain = ReturnType<typeof grain>
 
 export function contour(level: Level, kinds: Ground[]) {
   const { width, height, terrain } = level

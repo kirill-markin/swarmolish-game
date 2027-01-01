@@ -32,6 +32,11 @@ export function materialHp(hits: number, material: MaterialId): number {
   return hp
 }
 
+// A quiet wave can omit the sandbox fort while a campaign city still has several rings.
+export function wallHits(tier: number, budget: number): number {
+  return 12 * Math.min(tier, 50) + Math.max(28, Math.floor(budget))
+}
+
 export function settle({ x, y, hits }: Point & { hits: number }, spec: StrongholdSpec, number: number,
   { width, height }: Pick<Level, 'width' | 'height'>, strongholds: readonly StrongholdSpec[]): Building {
   const edgeX = width / 2 - Math.abs(x)

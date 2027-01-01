@@ -44,7 +44,8 @@ export function createConditions() {
   const soaring = new Map<number, number>()
   const meals = new Map<number, { count: number, ready: number }>()
   const runs = new Map<number, Point & { tick: number }>()
-  const timers = { stopped, marked, poisoned, lifted, dives, soaring, meals, runs }
+  const remainders = new Map<number, number>()
+  const timers = { remainders, stopped, marked, poisoned, lifted, dives, soaring, meals, runs }
   return {
     timers,
     stopped: (target: number, tick: number) => (stopped.get(target) ?? 0) > tick,
@@ -52,6 +53,7 @@ export function createConditions() {
       Math.max(0, tick + ticks - Math.max(tick, stopped.get(target) ?? 0)),
     marked: (target: number, tick: number) => (marked.get(target) ?? 0) > tick,
     clear: (target: number) => {
+      remainders.delete(target)
       stopped.delete(target)
       marked.delete(target)
       poisoned.delete(target)

@@ -1,3 +1,4 @@
+import type { NativeWorld } from './native-terrain.ts'
 import type { UnitSlot } from '../content/units.ts'
 import type { Spell } from '../content/spells.ts'
 import { inWizardRange, wizardHealth } from '../wizard.ts'
@@ -163,7 +164,7 @@ function flush(): void {
   if (saving) save()
 }
 
-function prepareDefenses(): void {
+function prepareDefenses(world: NativeWorld | undefined): void {
   if (preparing) return
   if (defenses) {
     postMessage({ type: 'defenses-ready' } satisfies SimulationReply)
@@ -178,7 +179,7 @@ function prepareDefenses(): void {
   void pendingModule.then(module => {
     preparing = false
     defenses = module
-    saves = module.battleSaves(module, encounters, summons)
+    saves = module.battleSaves(module, encounters, summons, world)
     postMessage({ type: 'defenses-ready' } satisfies SimulationReply)
   }, reason => {
     preparing = false
@@ -205,7 +206,7 @@ self.onmessage = ({ data }: MessageEvent<SimulationCommand>) => {
       flush()
       break
     case 'prepare-defenses':
-      prepareDefenses()
+      prepareDefenses(data.world)
       break
     case 'sounds':
       setSounds(data.enabled)

@@ -1,6 +1,7 @@
 import { defensesResource } from '../locale/en/loading.ts'
 import { lazy } from '../lazy.ts'
 import type { GameSnapshot, Level } from '../world.ts'
+import type { NativeWorld } from './native-terrain.ts'
 import type { SavedHorde } from './battle-horde.ts'
 import { needsDefenses, type DefenseReply } from './worker-protocol.ts'
 import type { SimulationCommand, SimulationReply, SimulationSave } from './worker-save.ts'
@@ -11,11 +12,12 @@ export function openingAssets(level: Level, saved: SavedHorde | undefined) {
   return { starter, battleUi: !starter || !!saved?.guards }
 }
 
-export function bindSimulation(worker: Worker, receive: (snapshot: GameSnapshot) => void, fail: (event: ErrorEvent, failure: Error) => void) {
+export function bindSimulation(worker: Worker, receive: (snapshot: GameSnapshot) => void, fail: (event: ErrorEvent, failure: Error) => void,
+  world?: NativeWorld) {
   let finishPreparation: ((reply: DefenseReply) => void) | undefined
   const send = (command: SimulationCommand) => worker.postMessage(command, 'reply' in command ? [command.reply] : [])
   const prepareDefenses = lazy(defensesResource, () => new Promise<void>((resolve, reject) => {
-    send({ type: 'prepare-defenses' })
+    send({ type: 'prepare-defenses', world })
     finishPreparation = reply => {
       if (reply.type === 'defenses-ready') resolve()
       else reject(new Error(reply.message))

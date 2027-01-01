@@ -12,7 +12,8 @@ export function openingWizard(width: number, height: number, version: number): P
   return compact ? compactWizardStart : wizardStart
 }
 
-export const wizardMaxHp = 16
+export const wizardMaxHp = 80
+export const wizardRecoveryHp = 5
 export const wizardHealthLimit = wizardMaxHp * 2
 export const wizardRadius = 768
 export const wizardTargetRadius = 72

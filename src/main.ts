@@ -172,7 +172,7 @@ let openingMilestone = progress.openingMilestone
 let upgradePoints = progress.points
 const loadKingdom = lazy(text.campaignResource, async () =>
   (await import('./generation/campaign.ts')).createKingdom(progress.seed, progress, storage?.arena))
-const existingKingdom = towns.length || progress.owned.some(({ col, row }) => col || row)
+const existingKingdom = scars?.length || towns.length || progress.owned.some(({ col, row }) => col || row)
   || rewards.some(r => r.kind === 'ability' && r.id === 'borderlands') || progress.battle?.col || progress.battle?.row
   ? await loadKingdom() : undefined
 const kingdom = existingKingdom ?? { seed: progress.seed, capital: capitalSite(progress.seed) }
@@ -264,7 +264,7 @@ function startSimulation() {
     event.preventDefault()
     trackFailure('worker', event)
     showFailure(failure)
-  })
+  }, { seed: progress.seed, footprints: existingKingdom?.footprints ?? [] })
 }
 // A failure here is repeated, and shown, when the player needs the result.
 const warnInAdvance = (reason: unknown) => console.warn('Cannot prepare a screen in advance.', { reason })

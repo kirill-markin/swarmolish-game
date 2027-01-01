@@ -1,5 +1,8 @@
+import { biomeFor } from '../../content/biomes.ts'
 import type { SiteTactic } from '../../content/buildings.ts'
+import { nativeBonusPercent } from '../../content/homeland.ts'
 import type { MaterialRecipe } from '../../content/materials.ts'
+import { races, type Race } from '../../content/races.ts'
 import type { SiteEffect } from '../../world.ts'
 
 export const number = (value: number) => String(Math.round(value * 100) / 100)
@@ -53,8 +56,16 @@ export const siteEffectLabels: Record<SiteEffect['kind'], string> = {
 
 export const maxHP = 'Max HP'
 export const bodyClass = 'Body class'
-export const armored = 'Armored'
+export const armored = 'Armored · Resists arrows, blades and cleaves. Knights and Crushers hit harder.'
 export const light = 'Light'
+export const nativeTerrain = 'Native terrain'
+export function terrainName(race: Race, active: boolean | undefined): string {
+  const name = biomeFor(races[race].homeland).name
+  return active === undefined ? name : `${name} · ${active ? 'Active' : 'Inactive'}`
+}
+export const terrainBonus = 'On native terrain'
+export const terrainProtection = `−${nativeBonusPercent}% damage from direct hits`
+export const terrainCombat = `+${nativeBonusPercent}% direct attack damage · ${terrainProtection}`
 export const movement = 'Movement'
 export const heal = 'Heal'
 export const shot = 'Shot'
@@ -170,9 +181,10 @@ export const casualties = 'Casualties'
 export const recallCasualties = 'Recalled troops do not count as losses.'
 export const summons = 'Summons'
 export const recallCooldown = 'Recalling a deployed troop keeps its summon cooldown.'
-export const directDamagePerTarget = 'Direct damage per target'
-export const fireCone = 'Full fire cone, excluding the initial quake.'
-export const beforeShields = 'Before shields, remaining HP caps and situational effects.'
+export const damagePerTarget = 'Damage per target'
+export const troopSplash = 'Splash on nearby ground troops'
+export const fireCone = 'Full fire cone before terrain and shields. Excludes the initial quake.'
+export const beforeShields = 'Before terrain, shields and other combat effects.'
 export const lightDefenders = 'Light defenders'
 export const lightAttackers = 'Light attackers'
 export const armoredDefenders = 'Armored defenders'
@@ -181,5 +193,4 @@ export const walls = 'Walls'
 export const cannotStrikeWalls = 'Cannot strike walls'
 export const ignition = 'Ignition'
 export const garrisonDamagePerArrow = 'Garrison damage per arrow'
-export const beforeCaps = 'Before remaining HP caps, shields and situational effects.'
 export const effectiveAttacks = 'Effective attacks'

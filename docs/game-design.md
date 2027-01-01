@@ -19,6 +19,16 @@ Protect the fun of drawing an army. Before adding a unit or mechanic, run `npm r
 
 Try existing mechanics together before adding a rule. Possible experiments include a concealed ambusher drawn behind an enemy formation and a specialist allowed inside an intact wall. Consider either only when a specific encounter benefits, defenders have a readable response and ordinary scouting or breaching still matters. Normal placement rules apply today.
 
+## Balancing battles
+
+Start with the decision a player makes when drawing a wave. Choose [troop stats](../src/content/units.ts), [building durability](../src/content/building-definitions.ts) and [weapon matchups](../src/content/matchups.ts) together. Count hits to kill, time exposed under fire and how many bodies can reach a target. Include healing, reinforcements, spell damage and repairs. A higher damage number means little if it still takes the same volley to stop a charge.
+
+- **Keep hard counters.** A swarm can surround archers, draw fire and tear through wood. No amount of training, kingdom growth or favorable terrain lets claws break stone. Leave a reason to escort siege troops or spend a spell. Check that either faction can win without a colossus.
+- **Reward placement.** A Crusher can sweep a packed approach. A charging Knight can run through a file of light troops. Both leave flanks exposed. Give the player time to read the direction and spread out, split a stroke or attack from behind.
+- **Keep native terrain subtle.** Humans favor Grassland and Demons favor Inferno. A mixed army can hold a border with each faction on its preferred side. Apply the same rule to both armies, regardless of ownership. Show the advantage in the [Bestiary](../src/bestiary.ts) and its live status on inspection.
+- **Let power compound.** Growing a [kingdom](../src/kingdom-army.ts) raises troop limits, survivability and offensive power together. Revisit an early target after major purchases. A former challenge should fall almost immediately to the right army. Keep the world’s defenses independent of player strength.
+- **Measure by encounter.** Run `node scripts/balance.ts` to compare [repeatable attacks](../scripts/balance.ts) on the same seed. Early farmsteads should fall in a short session of drawing and adjusting waves. Add `--siege` to follow a mixed army through a Metropolis. Let successive breaches, counterattacks and target choices sustain a long siege. Avoid stretching easy fights with extra HP. Compare frontal and split attacks, casualties and time to capture, then check [crowd performance](performance.md#crowd-stress-test).
+
 ## Every faction fields a horde
 
 Give every faction a cheap swarm from its first brush. Only the starter is unlimited (Peasant or Imp). Even a faction known for powerful mages should fill the screen with long, continuous waves alongside its strongest units. Every recruit from the second onward has its own [worldwide limit](brush.md#summon-limits). Start low enough that placement matters and let players invest in larger groups of their favorites. Keep each [colossus](#colossi) unique at every rank.

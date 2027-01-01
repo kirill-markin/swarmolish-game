@@ -37,7 +37,8 @@ export const conquestOff = 'Off · Leave ruins'
 export const conquestAs = (faction: string) => `Settle as ${faction} · Free`
 export const keepLevel = (seconds: number) => `Keep the level. Recharge in ${format(seconds)} s.`
 export const instant = 'Keep the level. No recharge.'
-export const growthBonus = (limit: number, health: number) => `+${format(limit)}% base troop limits · +${format(health)}% base health`
+export const growthBonus = (limit: number, health: number, damage: number) =>
+  `+${format(limit)}% base troop limits · +${format(health)}% base HP and healing · +${format(damage)}% base attack damage`
 export const learn = (spell: string) => `Learn ${spell} in Upgrades.`
 export const cooldown = (seconds: number) => `Ready in ${format(seconds)} s of play.`
 export const unlock = 'Unlock a troop from another faction first.'
@@ -49,8 +50,8 @@ export const blocked = {
   site: 'This site cannot support a settlement.',
 }
 export const armyBonuses = 'Kingdom bonuses'
-export const factionBonus = (faction: string, limit: number, health: number) =>
-  `${faction} · +${format(limit)}% troop limits · +${format(health)}% health`
+export const factionBonus = (faction: string, limit: number, health: number, damage: number) =>
+  `${faction} · ${growthBonus(limit, health, damage)}`
 export const conquestBonus = (bonus: number) => `+${points(bonus)} per new capture`
 export const presence = 'Summon any unlocked troop near your settlements.'
 export const borderlands = 'Summon troops anywhere on your land.'

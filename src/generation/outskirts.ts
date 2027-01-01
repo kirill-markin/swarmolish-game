@@ -284,12 +284,12 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
       towers.push({ x, y, buildingId: trade.contentId, material: materialId.wood, maxHp: trade.maxHp })
       reserveTicks.push(0)
     } else if (lot.radius >= hut.radius) {
-      const building = settle({ x, y, hits: 100 }, hut, tier, level, [hut])
+      const building = settle({ x, y, hits: 140 }, hut, tier, level, [hut])
       buildings.push({ ...building, garrison: undefined })
     } else {
       if (house.radius > lot.radius) throw new RangeError(`House exceeds lot radius in district ${level.seed}`)
       const material = materialAt(house.materialSchedule, tier)
-      towers.push({ x, y, buildingId: house.contentId, material, maxHp: materialHp(30, material), garrison: undefined })
+      towers.push({ x, y, buildingId: house.contentId, material, maxHp: materialHp(50, material), garrison: undefined })
       reserveTicks.push(0)
     }
   }

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { settlementUnit } from '../src/content/creatures.ts'
-import { isLegendary, spellIds, spellStatus } from '../src/content/spells.ts'
-import { unit, unitCatalogs } from '../src/content/units.ts'
+import { isLegendary, spellIds, spellStats, spellStatus } from '../src/content/spells.ts'
+import { unit, unitCatalogs, unitFor } from '../src/content/units.ts'
 import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballScatter, fireballSplitTicks } from '../src/fireball.ts'
 import { spellCues } from '../src/spell-cues.ts'
 import { deathPoseStride, deathStride } from '../src/world-core.ts'
@@ -78,9 +78,10 @@ test('Fireball pushes survivors up to a wall and burning ground hurts both armie
   assert.ok(impact.data[0] < 60)
   assert.ok(impact.guards[0].x > before.guards[0].x && impact.guards[0].x < 162)
   const id = impact.troopIds[0]
-  assert.equal(battle.inspect(id).hp, 175 - 5 - 75)
+  const remaining = unitFor('demons', unit.infantry).body.maxHp - 5 - spellStats('fireball').damage
+  assert.equal(battle.inspect(id).hp, remaining)
   const burning = advance(battle, fireballBurnTicks)
-  assert.equal(battle.inspect(id).hp, 175 - 5 - 75 - 8)
+  assert.equal(battle.inspect(id).hp, remaining - 8)
   assert.equal(burning.guards[0].hp, impact.guards[0].hp - 8)
   assert.ok(burning.data[0] > impact.data[0] && burning.guards[0].x < impact.guards[0].x)
 })
@@ -144,7 +145,7 @@ test('a reload keeps the delayed outer wave and a second arrow barrage', () => {
   const restored = createHorde(trained, 2, unitCatalogs.demons)
   restored.restore(structuredClone(battle.save()))
   assert.ok(advance(restored, 1).guards[0].x > post.x)
-  assert.equal(advance(restored, 44).guards[0].hp, guard.creature.body.maxHp - 60)
+  assert.equal(advance(restored, 44).guards[0].hp, guard.creature.body.maxHp - 6 * spellStats('arrowStorm').density)
   assert.equal(advance(restored, 11).guards[0].hp, 0)
   assert.equal(restored.cast('arrowStorm', post), false)
 })
@@ -155,7 +156,7 @@ test('the fist still damages only its target while the upgraded impact throws ne
   const battle = createHorde(trained, 1, unitCatalogs.demons)
   assert.ok(battle.cast('giantsFist', center))
   const frame = advance(battle, 1)
-  assert.equal(frame.hp[0], hall.maxHp - 450)
+  assert.equal(frame.hp[0], hall.maxHp - spellStats('giantsFist').damage)
   assert.equal(frame.guards[0].hp, nearby.creature.body.maxHp)
   assert.ok(frame.guards[0].x > nearby.x)
 })
@@ -221,13 +222,14 @@ test('one cast crossing a boundary spends one charge and awards both victories',
   // The neighboring district finishes loading one tick before impact.
   region.update({ revision: 2, sessionId: 1, sites, add: add.slice(1) })
   tick()
-  assert.deepEqual(pulses, [[center, 32, 75, fireballKnockback]])
+  const impact = [center, 32, spellStats('fireball').damage, fireballKnockback]
+  assert.deepEqual(pulses, [impact])
   const frame = primary.snapshot()
   region.frame(frame, [], [])
   assert.deepEqual(frame.captures, [1, 2])
   assert.equal(spellStatus('fireball', true, frame.castAt.fireball, summons.tick).charges, 1)
   assert.equal(frame.neighbors[0].frame.magic.length, 0)
   for (let i = 0; i < fireballBurnTicks; i++) tick()
-  assert.deepEqual(pulses, [[center, 32, 75, fireballKnockback], [center, 32, 8, 0]])
+  assert.deepEqual(pulses, [impact, [center, 32, 8, 0]])
   assert.equal(summons.wizardLife.hp, 100)
 })

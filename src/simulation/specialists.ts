@@ -1,7 +1,8 @@
 import { role, type CombatRole } from '../content/combat-roles.ts'
 import type { Faction } from '../content/creatures.ts'
 import { faction } from '../content/battle-rules.ts'
-import { bodyClass, resolveDamage } from '../content/matchups.ts'
+import { bodyClass, demolitionDirectDamage, demolitionTroopSplash, resolveDamage } from '../content/matchups.ts'
+import type { Ranks } from '../content/training.ts'
 import type { Attack, Body, Power } from '../content/units.ts'
 import { guardStrike } from '../world-core.ts'
 import type { CombatCue, GameSnapshot, Point } from '../world.ts'
@@ -13,6 +14,7 @@ type Field = {
   tick: number
   wizard: number
   buildings: readonly Point[]
+  upgrades: Ranks | undefined
   trained: (key: string) => number
   point: (target: number) => Point | undefined
   sizeOf: (target: number) => number
@@ -22,7 +24,7 @@ type Field = {
   stoneWall: (target: number) => boolean
   visible: (from: Point, x: number, y: number) => boolean
   nearby: (player: boolean, source: Point, range: number) => number[]
-  hit: (target: number, amount: number, from: Point, kind: 'melee' | 'blast' | 'arrow', attacker: CombatRole | undefined) => void
+  hit: (target: number, amount: number, from: Point, kind: 'melee' | 'blast' | 'arrow', attacker: CombatRole | undefined, indirect?: boolean) => void
   shoot: (owner: Faction, power: Bow, from: Point, target: number, goal: Point) => void
   aimAt: (target: number, x: number, y: number) => Point | undefined
   fuseTarget: (owner: number) => number | undefined
@@ -50,7 +52,7 @@ export function createSpecialists(field: Field) {
 
   function trigger(owner: number, from: Point, target: number, links: number) {
     detonating.set(owner, { target, links })
-    field.hit(owner, 2 * field.health(owner), from, 'blast', undefined)
+    field.hit(owner, 2 * field.health(owner), from, 'blast', undefined, true)
     detonating.delete(owner)
   }
 
@@ -76,27 +78,51 @@ export function createSpecialists(field: Field) {
     runs.delete(owner)
     if (!ready || !field.body(target)) return power
     cue('rush', from.x, from.y)
-    const damage = power.damage * (upgraded && trained('humans.fast.chargeDamage') ? 5 : 2)
+    const strike = { ...power, damage: power.damage * (upgraded && trained('humans.fast.chargeDamage') ? 5 : 2) }
     const pierce = upgraded && trained('humans.fast.pierce')
     const trample = upgraded && trained('humans.fast.knockback')
-    if (pierce || trample) {
-      for (const other of nearby(false, from, 54)) {
-        const p = point(other)
-        if (!p || field.airborne(other)) continue
-        const ox = p.x - from.x, oy = p.y - from.y
-        const side = dx * oy - dy * ox
-        const width = Math.abs(side) - sizeOf(other)
-        if (dx * ox + dy * oy <= 0 || width > 16 || !visible(from, p.x, p.y)) continue
-        if (pierce && other !== target && width <= 5) {
-          field.hit(other, Math.ceil(damage / 2), from, 'melee', role.knight)
-        }
-        if (trample && !field.body(other)!.armor && sizeOf(other) <= 9 && field.health(other)) {
-          const sign = side < 0 ? -1 : 1
-          field.knockBack(other, { x: p.x + sign * dy, y: p.y - sign * dx }, 32)
-        }
+    const reach = pierce ? 54 : 32
+    for (const other of nearby(!source && owner >= 0, from, trample ? 54 : reach)) {
+      if (other === field.wizard || field.airborne(other)) continue
+      const p = point(other)
+      if (!p) continue
+      const ox = p.x - from.x, oy = p.y - from.y
+      const side = dx * oy - dy * ox
+      const radius = sizeOf(other)
+      const width = Math.abs(side) - radius
+      if (dx * ox + dy * oy <= 0 || width > (trample ? 16 : 5) || !visible(from, p.x, p.y)) continue
+      const armor = bodyClass(field.body(other)!)
+      if (other !== target && (pierce || armor === 'light') && width <= 5 && ox * ox + oy * oy <= (reach + radius) ** 2) {
+        field.hit(other, Math.ceil(resolveDamage(strike, armor) / 2), from, 'melee', role.knight)
+      }
+      if (trample && armor === 'light' && radius <= 9 && field.health(other)) {
+        const sign = side < 0 ? -1 : 1
+        field.knockBack(other, { x: p.x + sign * dy, y: p.y - sign * dx }, 32)
       }
     }
-    return { ...power, damage }
+    return strike
+  }
+
+  function swing(owner: number, target: number, from: Point, facing: number, power: Extract<Power, { shape: 'single' }>, source?: BorderGuard) {
+    const heavy = (source?.friendly ?? (owner < 0)) && trained('demons.infantry.sweep')
+    const dx = Math.cos(facing), dy = Math.sin(facing)
+    const reach = (source?.radius ?? sizeOf(owner)) + power.trigger + 5
+    for (const other of nearby(!source && owner >= 0, from, reach)) {
+      if (other === target || other === field.wizard || field.airborne(other)) continue
+      const p = point(other)
+      if (!p) continue
+      const ox = p.x - from.x, oy = p.y - from.y
+      const forward = dx * ox + dy * oy
+      if (forward <= 0 || Math.abs(dx * oy - dy * ox) > forward * (heavy ? 2 : 1)) continue
+      const armor = bodyClass(field.body(other)!)
+      if ((!heavy && armor === 'armored') || !visible(from, p.x, p.y)) continue
+      const damage = resolveDamage(power, armor, role.crusher, heavy ? field.upgrades : undefined)
+      field.hit(other, Math.round(damage / 2), from, 'melee', role.crusher)
+      if (heavy && field.health(other)) {
+        timers.marked.set(other, field.tick + 36)
+        cue('expose', p.x, p.y)
+      }
+    }
   }
 
   function abduct(target: number, contact: Point) {
@@ -165,7 +191,7 @@ export function createSpecialists(field: Field) {
       if (target === field.wizard || field.airborne(target) || sizeOf(target) > 6) continue
       const p = point(target)
       if (!p || !visible(from, p.x, p.y)) continue
-      field.hit(target, 2 * field.health(target), from, 'melee', role.maw)
+      field.hit(target, 2 * field.health(target), from, 'melee', role.maw, true)
       if (field.health(target)) continue
       cue('disrupt', p.x, p.y)
       belly.count++
@@ -189,23 +215,13 @@ export function createSpecialists(field: Field) {
       trigger(owner, from, target, owner < 0 && trained('demons.engineer.ignite') ? 5 : 0)
       return
     }
-    if (!(source?.friendly ?? (owner < 0)) || !field.body(target)) return power
-    if (kind === role.harpy) {
+    if (!field.body(target)) return power
+    if (kind === role.crusher) swing(owner, target, from, facing, power, source)
+    if (kind === role.harpy && (source?.friendly ?? (owner < 0))) {
       const { dives } = source?.timers ?? timers
       const first = (dives.get(owner) ?? 0) >= (source ?? field).tick
       dives.delete(owner)
-      if (first && trained('demons.flier.firstHit')) return { ...power, damage: 60 }
-    }
-    if (kind === role.crusher && trained('demons.infantry.sweep')) {
-      for (const other of nearby(false, point(target)!, 12)) {
-        const p = point(other)
-        if (other === target || !p || field.airborne(other) || !visible(from, p.x, p.y)) continue
-        field.hit(other, Math.round(power.damage / 2), from, 'melee', role.crusher)
-        if (field.health(other)) {
-          timers.marked.set(other, field.tick + 36)
-          cue('expose', p.x, p.y)
-        }
-      }
+      if (first && trained('demons.flier.firstHit')) return { ...power, damage: power.damage * 3 }
     }
     return power
   }
@@ -217,7 +233,7 @@ export function createSpecialists(field: Field) {
       for (const other of nearby(false, from, radius)) {
         const p = point(other)
         if (!p || field.airborne(other) || !visible(from, p.x, p.y)) continue
-        field.hit(other, Math.round(attack.damage * (target === other ? 1 : .35)), from, 'blast', role.demolition)
+        field.hit(other, target === other ? attack.damage : demolitionTroopSplash(attack.damage), from, 'blast', role.demolition)
       }
       return
     }
@@ -245,7 +261,7 @@ export function createSpecialists(field: Field) {
     if (!trained('humans.flier.fragments')) return
     for (const [k, site] of field.buildings.entries()) {
       if (k === direct || (site.x - impact.x) ** 2 + (site.y - impact.y) ** 2 > (46 + sizeOf(k)) ** 2 || !field.health(k)) continue
-      field.hit(k, Math.ceil(damage * .35), impact, 'blast', role.catapult)
+      field.hit(k, Math.ceil(damage * .35), impact, 'blast', role.catapult, true)
     }
   }
 
@@ -270,7 +286,7 @@ export function createSpecialists(field: Field) {
       field.blast(burst, radius)
       if (player) {
         if (target !== undefined && field.health(target)) {
-          const direct = field.stoneWall(target) && trained('demons.engineer.stone') ? damage * 2 : damage
+          const direct = demolitionDirectDamage(damage, field.stoneWall(target) && !!trained('demons.engineer.stone'))
           field.hit(target, direct, burst, 'blast', role.demolition)
         }
         for (const [k, site] of field.buildings.entries()) {
@@ -282,7 +298,8 @@ export function createSpecialists(field: Field) {
       for (const other of nearby(!player, burst, radius)) {
         const p = point(other)
         if (!p || field.airborne(other) || !visible(burst, p.x, p.y)) continue
-        field.hit(other, Math.round(damage * (target === undefined ? .1 : target === other ? 1 : .35)), burst, 'blast', role.demolition)
+        const hit = target === undefined ? Math.round(damage * .1) : target === other ? damage : demolitionTroopSplash(damage)
+        field.hit(other, hit, burst, 'blast', role.demolition)
       }
     }
     explosions.length = 0
@@ -296,7 +313,7 @@ export function createSpecialists(field: Field) {
       const victim = point(target)
       if (!victim) continue
       cue('poison', victim.x, victim.y)
-      field.hit(target, 2, victim, 'arrow', role.spinecaster)
+      field.hit(target, 4, victim, 'arrow', role.spinecaster, true)
     }
     for (const [target, lift] of timers.lifted) {
       const goal = point(target)
@@ -314,15 +331,15 @@ export function createSpecialists(field: Field) {
         for (const other of nearby(false, goal, 28)) {
           const p = point(other)
           if (p && other !== target && !field.airborne(other) && visible(goal, p.x, p.y)) {
-            field.hit(other, 28, goal, 'melee', role.harpy)
+            field.hit(other, 56, goal, 'melee', role.harpy, true)
           }
         }
       }
-      field.hit(target, 18, goal, 'melee', role.harpy)
+      field.hit(target, 36, goal, 'melee', role.harpy, true)
     }
     for (const [target, belly] of timers.meals) {
       if (!belly.ready || tick < belly.ready) continue
-      if ((target < 0 || field.friendly) && trained('demons.medic.feast') && point(target)) field.heal(target, 30 * belly.count)
+      if ((target < 0 || field.friendly) && trained('demons.medic.feast') && point(target)) field.heal(target, 60 * belly.count)
       timers.meals.delete(target)
     }
   }

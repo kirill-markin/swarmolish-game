@@ -10,6 +10,7 @@ export const range = 'Range'
 export const flammable = 'Flammable'
 export const fireproof = 'Fireproof'
 export const wizard = 'Wizard'
+export const terrainGuide = 'Each troop fights better on its own terrain, whoever owns the land. Even fliers use the ground below. A direct attack uses the attacker’s terrain when it strikes or fires and the target’s terrain at impact. If both are on native terrain, the bonuses cancel. Troops also take less damage from tower arrows, shells and beams. Spells, healing and immunities stay unchanged.'
 export const wizardGuide = `Drag the wizard or use ${moveToPoint} to move his circle. Troops beyond summoning range vanish. A lethal hit ends the campaign unless Phoenix or Second Life saves him.`
 export const topics = [
   ['Summoning', 'Choose a troop. Drag on open ground within reach of the wizard or a friendly settlement. Hold to send a steady stream. Kingdom upgrades extend your reach along roads and across captured land.'],
@@ -18,7 +19,7 @@ export const topics = [
   ['Capture', 'Destroy every building and defeat every guard. Stronger targets and a larger kingdom earn you more points. Spend them on upgrades or settlements.'],
   ['Kingdom', 'Learn Raise Settlement in Upgrades. Move the wizard near captured ruins. Aim Raise Settlement at the region, choose an unlocked faction and confirm the cost. Cast again to grow the settlement.'],
   ['Garrisons', 'An alarm calls the whole garrison to defend the settlement. Military buildings keep sending reinforcements. Your guards use your troop upgrades and take no places in your army.'],
-  ['Walls', 'Break a gate or wall to draw inside. Each inner wall needs its own breach.'],
+  ['Walls', 'Break a gate or wall to draw inside. Send Imps or Peasants against wooden doors. Even a huge swarm cannot scratch stone. Bring a Battering Ram or Demolition Demons. Each inner wall needs its own breach.'],
   ['World map', 'Battles continue while you scout. Cast spells at any zoom. Zoom in to draw your army.'],
 ]
 

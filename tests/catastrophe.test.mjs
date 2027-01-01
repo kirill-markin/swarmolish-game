@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { unit } from '../src/content/units.ts'
+import { armySlot, unit } from '../src/content/units.ts'
+import { biomeId } from '../src/content/biomes.ts'
+import { impactTerrain } from '../src/generation/impact-terrain.ts'
 import { buildingCatalogs } from '../src/content/buildings.ts'
 import { generateLevel } from '../src/generation/level.ts'
 import { hitBy } from '../src/generation/scars.ts'
@@ -10,6 +12,29 @@ import { createStrays } from '../src/rendering/strays.ts'
 import { createBattleHorde } from '../src/simulation/battle-horde.ts'
 import { resolveBattleInput } from '../src/simulation/battle-input.ts'
 import * as defenses from '../src/simulation/defenses.ts'
+
+test('native ground follows the map across a district and remembers a newly scorched patch', () => {
+  const state = () => ({ tick: 0, changes: new Map(), ready: {}, reserved: {}, deployed: {}, castAt: {} })
+  const summons = state()
+  const live = new Map()
+  const saves = defenses.battleSaves(defenses, live, summons, { seed: 71, footprints: [] })
+  const level = { ...generateLevel(41, 1), terrain: undefined }
+  const input = resolveBattleInput(level, [armySlot('demons', unit.worker)])
+  const battle = createBattleHorde(input, 1, defenses, summons, { x: 5725, y: -400 })
+  live.set(1, battle)
+  for (const x of [-115, 115]) assert.ok(battle.spawn({ x, y: 0 }))
+  const [west, east] = battle.snapshot().troopIds
+  assert.equal(battle.inspect(west).onHomeland, false)
+  assert.equal(battle.inspect(east).onHomeland, true)
+  const impacts = [{ spell: 'armageddon', x: 5610, y: -400, radius: 48, destroyed: [] }]
+  saves.catastrophe(impacts, [])
+  assert.equal(summons.biomeAt(5610, -400), biomeId.inferno)
+  const resumed = state()
+  const footprints = impactTerrain([], impacts).footprints
+  defenses.battleSaves(defenses, new Map(), resumed, { seed: 71, footprints })
+    .restore(structuredClone(saves.save()), [], impacts)
+  assert.equal(resumed.biomeAt(5610, -400), biomeId.inferno)
+})
 
 test('Moonfall resolves live, sleeping and open-country troops at world positions in one paused tick', () => {
   const impact = { spell: 'moonfall', x: 1000, y: 220, radius: 2500 }

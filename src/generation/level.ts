@@ -13,7 +13,7 @@ import { recruitPost, strongholdReserves } from './recruits.ts'
 import { assignPatrols, productionPlots } from './settlement-ground.ts'
 import { landscape } from './terrain.ts'
 import { resolveSettings } from './dimensions.ts'
-import { choose, levelRoll, levelVersion, materialHp, settle, type LevelSetting } from './level-recipe.ts'
+import { choose, levelRoll, levelVersion, materialHp, settle, wallHits, type LevelSetting } from './level-recipe.ts'
 import { cityCapacity, defenseTier } from './settlement-size.ts'
 import { reserveYards } from './settlement-lots.ts'
 import type { settlementPlan } from './settlement-plan.ts'
@@ -92,12 +92,12 @@ function selectDefender(race: Race, number: number, index: number) {
 }
 
 function districtDefender(race: Race, number: number, index: number, settings: Settings) {
-  const { guardHp, damage, strikeRadius } = settings
+  const { guardHealthPercent, guardDamageBonusPercent, strikeRadius } = settings
   const { creature, tier, ranged } = selectDefender(race, number, index)
   const strike = !ranged && guardStrike(creature.powers)
   const tuning: DefenderTuning | undefined = strike ? {
-    maxHp: Math.floor(guardHp) * baseDamage,
-    damage: Math.floor(damage) * baseDamage,
+    maxHp: Math.round(creature.body.maxHp * guardHealthPercent / 100),
+    damage: Math.round(strike.damage * (1 + guardDamageBonusPercent / 100)),
     areaRadius: strike.shape === 'forwardCircle' ? Math.floor(strikeRadius) + tier - 2 : null,
   } : undefined
   return strike && tuning ? {
@@ -324,7 +324,7 @@ export function defenses(seed: number, number: number, { race, biome }: LevelSet
     const gateSpec = choose(fortifications.gate, roll)
     const rampartMaterial = materialAt(rampart.materialSchedule, number)
     fort = {
-      ...enclose(buildings[start], start, gate, materialHp(Math.floor(wallHp), rampartMaterial)),
+      ...enclose(buildings[start], start, gate, materialHp(wallHits(number, wallHp), rampartMaterial)),
       ...(settings.moat && { moat }),
       garrison: rampart.garrison,
       buildingIds: { rampart: rampart.contentId, gate: gateSpec.contentId },

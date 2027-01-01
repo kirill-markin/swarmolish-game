@@ -15,11 +15,10 @@ function interpolate(points: Curve, x: number): number {
   return points.at(-1)![1]
 }
 
-// Budget health and damage in basic hits so rounding and random spreads preserve hit counts.
 const opening = {
   count: 1, bombardCount: 0, supportCount: 0, watchCount: 0, hospitalCount: 0, houseCount: 0,
   wallHp: 0, moat: 0, size: 0, variation: 0, health: openingHealth,
-  guardCount: 0, guardVariation: 0, guardHp: 280, damage: 25, strikeRadius: 29,
+  guardCount: 0, guardVariation: 0, guardHealthPercent: 280, guardDamageBonusPercent: 25, strikeRadius: 29,
 }
 type Settings = Record<keyof typeof opening, number>
 type Dimension = {
@@ -71,18 +70,18 @@ const dimensions: Dimension[] = [
     cost: [[0, 0], [1, 1]],
   },
   {
-    id: 'guardHp', category: 'defense', from: 2, compatible: guarded,
-    values: { min: opening.guardHp, max: 360, spread: 10 },
+    id: 'guardHealthPercent', category: 'defense', from: 2, compatible: guarded,
+    values: { min: opening.guardHealthPercent, max: 360, spread: 10 },
     probability: [[2, 1]],
-    intensity: [[0, opening.guardHp], [80, 360]],
-    cost: [[opening.guardHp, 0], [360, 4]],
+    intensity: [[0, opening.guardHealthPercent], [80, 360]],
+    cost: [[opening.guardHealthPercent, 0], [360, 4]],
   },
   {
-    id: 'damage', category: 'defense', from: 2, compatible: guarded,
-    values: { min: opening.damage, max: 30 },
+    id: 'guardDamageBonusPercent', category: 'defense', from: 2, compatible: guarded,
+    values: { min: opening.guardDamageBonusPercent, max: 30 },
     probability: [[2, 1]],
-    intensity: [[10, opening.damage], [80, 30]],
-    cost: [[opening.damage, 0], [30, 2]],
+    intensity: [[10, opening.guardDamageBonusPercent], [80, 30]],
+    cost: [[opening.guardDamageBonusPercent, 0], [30, 2]],
   },
   {
     id: 'strikeRadius', category: 'defense', from: 2, compatible: guarded,

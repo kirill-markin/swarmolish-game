@@ -28,7 +28,8 @@ self.onmessage = ({ data }: MessageEvent<{ seed: number, layout: WorldLayout, mo
     site.difficulty = town.level
   }
   const roads = plan.roads.map(({ a, b }) => ({ a, b }))
-  self.postMessage({ sites: plan.sites, roads, capital: plan.capital, crossings: plan.crossings, lost: world.impacts.lost })
+  self.postMessage({ sites: plan.sites, roads, capital: plan.capital, crossings: plan.crossings, lost: world.impacts.lost,
+    footprints: world.impacts.footprints })
   let recorded: RecordedDistrict | undefined
   let openGround: ReturnType<typeof openCountryGround> | undefined
   let latestWalk = 0

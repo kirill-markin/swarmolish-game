@@ -606,7 +606,7 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   assert.deepEqual(commands.filter(cmd => cmd.type === 'leave-country').map(cmd => cmd.id).sort(), [west.id, east.id])
   const restored = load(strays.save())
   assert.equal(restored.troops.length, 3)
-  assert.deepEqual([...restored.fireball(shore, 1, 40, 0)], [['fallen:10863', 1]])
+  assert.deepEqual([...restored.fireball(shore, 1, damage, 0)], [['fallen:10863', 1]])
   const displaced = restored.nearTown(center, { width: 64, height: 64 })
   assert.deepEqual(displaced.map(t => [t.slot, t.damage, t.y]), [[infantry, damage + 8, mobile.y]])
   restored.regroup(() => true)

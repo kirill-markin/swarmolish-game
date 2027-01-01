@@ -13,7 +13,7 @@ import { townPresence } from '../src/town-presence.ts'
 import { territoryPath } from '../src/rendering/territory.ts'
 import { spellInReach } from '../src/input/spell-geometry.ts'
 import { schedule } from '../src/simulation/world-magic.ts'
-import { wizardHealthLimit, wizardRadius } from '../src/wizard.ts'
+import { wizardHealthLimit, wizardMaxHp, wizardRadius, wizardRecoveryHp } from '../src/wizard.ts'
 import { troopSpacing } from '../src/world-core.ts'
 
 function wizard() {
@@ -172,7 +172,8 @@ test('simultaneous battles share independent sacrifice and harvest cooldowns acr
   harvest(resumed, 16, 1000, 1)
   harvest(resumed, 17, 1000, 1000)
   assert.deepEqual(flashes, ['soulHarvest', 'bloodSacrifice'])
-  assert.equal(wizardLife.hp, 9)
+  const healed = 1 + wizardMaxHp / 2
+  assert.equal(wizardLife.hp, healed)
   assert.equal(spellStatus('fireball', true, castAt.fireball, 17).charges, 1)
   assert.equal(spellStatus('fireball', true, castAt.fireball, 17).fullAt, 240)
   assert.equal(spellStatus('healing', true, castAt.healing, 17).charges, 1)
@@ -180,15 +181,15 @@ test('simultaneous battles share independent sacrifice and harvest cooldowns acr
   assert.equal(castAt.moonfall, 0)
   recoverWizard(wizardLife, abilities, 18)
   recoverWizard(wizardLife, abilities, 32)
-  assert.equal(wizardLife.hp, 10)
+  assert.equal(wizardLife.hp, healed + wizardRecoveryHp)
   recoverWizard(wizardLife, abilities, 33)
-  assert.equal(wizardLife.hp, 11)
+  assert.equal(wizardLife.hp, healed + 2 * wizardRecoveryHp)
   schedule(level, castAt, 460, 'healing', resumed.wizard)
   harvest(resumed, 464, 20, 30)
   assert.equal(flashes.length, 2)
   harvest(resumed, 465, 20, 30)
   assert.equal(spellStatus('healing', true, castAt.healing, 465).charges, 2)
-  assert.equal(wizardLife.hp, 11)
+  assert.equal(wizardLife.hp, healed + 2 * wizardRecoveryHp)
   harvest(resumed, 466, 0, 30)
-  assert.equal(wizardLife.hp, 16)
+  assert.equal(wizardLife.hp, wizardMaxHp)
 })

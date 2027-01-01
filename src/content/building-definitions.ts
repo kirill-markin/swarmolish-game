@@ -11,27 +11,27 @@ export { reserveTicks }
 
 const timber = { defaultMaterial: wood, materialSchedule: [[1, wood]] } as const
 const fortified = { defaultMaterial: stone, materialSchedule: [[1, wood], [5, stone]] } as const
-const rampart = { ...fortified, art: 'rampart', height: 24, garrison: { shots: 1, reloadTicks: 75, range: 115 } } as const
+const rampart = { ...fortified, art: 'rampart', height: 24, garrison: { shots: 1, reloadTicks: 60, range: 115 } } as const
 const gate = { art: 'gate', defaultMaterial: stone, materialSchedule: [[1, wood], [7, stone]] } as const
-const seat = { ...fortified, art: 'keep', radius: 43, height: 115, durability: 1.5 } as const
+const seat = { ...fortified, art: 'keep', radius: 43, height: 115, durability: 2 } as const
 const artillery = { ...fortified, art: 'bombard', bombard, radius: bombard.radius, height: 72, maxHp: bombard.maxHp } as const
-const lookout = { ...fortified, art: 'watchtower', countsAs: 'watchtower', radius: 20, height: 98, maxHp: 1600 } as const
-const barracks = { art: 'barracks', radius: 30, height: 62, maxHp: 1520, defaultMaterial: wood,
+const lookout = { ...fortified, art: 'watchtower', countsAs: 'watchtower', radius: 20, height: 98, maxHp: 1800 } as const
+const barracks = { art: 'barracks', radius: 30, height: 62, maxHp: 2000, defaultMaterial: wood,
   materialSchedule: [[1, wood], [12, stone]] } as const
-const workshop = { art: 'workshop', radius: 30, height: 62, maxHp: 1280, defaultMaterial: wood,
+const workshop = { art: 'workshop', radius: 30, height: 62, maxHp: 1600, defaultMaterial: wood,
   materialSchedule: [[1, wood], [14, stone]] } as const
-const stables = { art: 'stables', countsAs: 'stables', radius: 30, height: 62, maxHp: 1200, defaultMaterial: wood,
+const stables = { art: 'stables', countsAs: 'stables', radius: 30, height: 62, maxHp: 1800, defaultMaterial: wood,
   materialSchedule: [[1, wood], [16, stone]], placementOdds: 2 } as const
 
 function civilian(contentId: number, art: CivilianSite, name: string, height: number) {
-  return { ...timber, contentId, art, name, height, radius: 22, maxHp: 96, civilian: true } as const
+  return { ...timber, contentId, art, name, height, radius: 22, maxHp: 144, civilian: true } as const
 }
 
-const hut = { ...timber, art: 'hut', radius: 28, height: 50, durability: 0.347 } as const
-const manor = { ...fortified, art: 'manor', radius: 40, height: 80, durability: 0.8 } as const
-const abbey = { ...fortified, art: 'abbey', radius: 42, height: 100, durability: 0.9 } as const
-const house = { ...timber, art: 'house', countsAs: 'house', radius: 25, height: 54, maxHp: 640 } as const
-const mill = { ...timber, art: 'mill', countsAs: 'house', plot: true, radius: 22, height: 66, maxHp: 800,
+const hut = { ...timber, art: 'hut', radius: 28, height: 50, durability: 0.35 } as const
+const manor = { ...fortified, art: 'manor', radius: 40, height: 80, durability: 1 } as const
+const abbey = { ...fortified, art: 'abbey', radius: 42, height: 100, durability: 1.25 } as const
+const house = { ...timber, art: 'house', countsAs: 'house', radius: 25, height: 54, maxHp: 720 } as const
+const mill = { ...timber, art: 'mill', countsAs: 'house', plot: true, radius: 22, height: 66, maxHp: 900,
   yard: { spacing: 152, radius: 238 } } as const
 
 export const retiredBuildingIds = [2909, 5393, 7919, 7151, 2309] as const
@@ -47,15 +47,15 @@ export const buildingDefinitions = {
     { ...abbey, contentId: 1021, name: 'Abbey' },
     { ...house, contentId: 1609, name: 'Village house' },
     { ...mill, contentId: 1327, name: 'Windmill' },
-    { ...seat, contentId: 5189, name: 'Castle', garrison: { shots: 6, reloadTicks: 24, range: 175 } },
-    { ...lookout, contentId: 2411, name: 'Watchtower', tactic: 'collapse', garrison: { shots: 2, reloadTicks: 18, range: 370 } },
+    { ...seat, contentId: 5189, name: 'Castle', garrison: { shots: 8, reloadTicks: 30, range: 175 } },
+    { ...lookout, contentId: 2411, name: 'Watchtower', tactic: 'collapse', garrison: { shots: 3, reloadTicks: 24, range: 370 } },
     { ...artillery, contentId: 3511, name: 'Bombard Tower', tactic: 'explosive' },
     { ...barracks, contentId: 4513, name: 'Barracks',
       recruit: { ticks: reserveTicks, standingReserve: true, ranks: [{ from: 1, unitId: 10863 }, { from: 12, unitId: 15602 }] } },
     { ...stables, contentId: 3761, name: 'Stables', recruit: { ticks: 330, ranks: [{ from: 12, unitId: 10685 }] } },
-    { contentId: 5113, name: 'Hospital', art: 'hospital', guardBuffer: 70, radius: 30, height: 62, maxHp: 1280, defaultMaterial: wood,
-      materialSchedule: [[1, wood], [12, stone]], support: { kind: 'heal', range: supportRange, amount: 64 } },
-    { ...workshop, contentId: 5693, name: 'Workshop', support: { kind: 'repair', range: supportRange, fraction: 0.03, maxPerPulse: 80 } },
+    { contentId: 5113, name: 'Hospital', art: 'hospital', guardBuffer: 70, radius: 30, height: 62, maxHp: 1600, defaultMaterial: wood,
+      materialSchedule: [[1, wood], [12, stone]], support: { kind: 'heal', range: supportRange, amount: 80 } },
+    { ...workshop, contentId: 5693, name: 'Workshop', support: { kind: 'repair', range: supportRange, fraction: 0.04, maxPerPulse: 120 } },
     { ...rampart, contentId: 1619, name: 'Rampart' },
     { ...gate, contentId: 1291, name: 'Gate' },
   ],
@@ -75,11 +75,11 @@ export const buildingDefinitions = {
     { ...barracks, contentId: 4703, name: 'Brood Pit',
       recruit: { ticks: reserveTicks, standingReserve: true, ranks: [{ from: 1, unitId: 48734 }, { from: 12, unitId: 6804 }] } },
     { ...stables, contentId: 5573, name: 'Hellhound Den', recruit: { ticks: 330, ranks: [{ from: 12, unitId: 40609 }] } },
-    { contentId: 5021, name: 'Harpy Roost', art: 'aviary', countsAs: 'aviary', radius: 30, height: 68, maxHp: 1400, defaultMaterial: wood,
+    { contentId: 5021, name: 'Harpy Roost', art: 'aviary', countsAs: 'aviary', radius: 30, height: 68, maxHp: 1800, defaultMaterial: wood,
       materialSchedule: [[1, wood], [18, stone]], recruit: { ticks: 450, ranks: [{ from: 16, unitId: 40796 }] }, placementOdds: 3 },
     { ...workshop, contentId: 6491, name: 'Infernal Forge', tactic: 'explosive',
       recruit: { ticks: 270, ranks: [{ from: 1, unitId: 32273 }] } },
-    { contentId: 6781, name: 'Maw Pen', art: 'menagerie', countsAs: 'menagerie', radius: 42, height: 100, maxHp: 2160, defaultMaterial: stone,
+    { contentId: 6781, name: 'Maw Pen', art: 'menagerie', countsAs: 'menagerie', radius: 42, height: 100, maxHp: 3600, defaultMaterial: stone,
       materialSchedule: [[1, wood], [22, stone]], recruit: { ticks: 900, ranks: [{ from: 22, unitId: 10687 }] }, placementOdds: 6 },
     { ...rampart, contentId: 1531, name: 'Ash wall' },
     { ...gate, contentId: 1091, name: 'Ember gate' },

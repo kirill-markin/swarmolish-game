@@ -9,6 +9,7 @@ import { parcelRadius, territoryPath, type Territory } from '../rendering/territ
 import type { Level, Point } from '../world.ts'
 import { identity, type Location } from './campaign-base.ts'
 import { districtBounds } from './settlement-size.ts'
+import type { Footprint } from './impact-terrain.ts'
 import type { Soundscape } from './soundscape.ts'
 import type { BattleGround, RecordedDistrict } from './world-settlements.ts'
 import type { WorldPlan, WorldRoad, WorldSite } from './world-network.ts'
@@ -77,7 +78,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const pending = new Map<number, ReturnType<typeof deferred<Level>>>()
   const cache = new Map<number, Level>()
   const ratings = new Map<number, ReturnType<typeof deferred<number>>>()
-  const ready = deferred<Plan & { lost: Set<number> }>()
+  const ready = deferred<Plan & { lost: Set<number>, footprints: readonly Footprint[] }>()
   const surveys = new Map<number, ReturnType<typeof deferred<Survey>>>()
   const probes = new Map<number, ReturnType<typeof deferred<boolean>>>()
   const listeners = new Map<number, ReturnType<typeof deferred<Soundscape>>>()
@@ -115,7 +116,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   const { layout } = progress
   const scars = [...(progress.scars ?? [])]
   worker.postMessage({ seed, layout, mode: progress.mode, scars, towns: progress.towns })
-  const { lost, ...plan } = await ready.promise
+  const { lost, footprints, ...plan } = await ready.promise
   let holdings: Territory | undefined
   const campaign = campaignSites(plan, () => holdings)
   const sizes = new Map(plan.sites.map(site => [site.id, districtBounds(site)]))
@@ -368,7 +369,7 @@ export async function createKingdom(seed: number, progress: Progress, arena: Lev
   }
   const scarred = (site: Pick<Location, 'id'>) => lost.has(site.id)
   const bounds = (site: Location) => sizes.get(site.id)!
-  return { seed, plan, bounds, scars, scar, scarred, survey, get revision() { return revision }, wizardRefuge, wizardLanding, capital: plan.capital, rate, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter,
+  return { seed, plan, bounds, footprints, scars, scar, scarred, survey, get revision() { return revision }, wizardRefuge, wizardLanding, capital: plan.capital, rate, district, approach, openGround, soundscape, wizardRoute, wizardTarget, border, connectPainter,
     rebuild, affectedByTown: (id: number) => townChange(id).affected, townArea: (id: number) => townChange(id).area, ...campaign }
 }
 

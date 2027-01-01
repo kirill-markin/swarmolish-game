@@ -40,13 +40,13 @@ export function borderDefense(friendly: boolean, alert: () => void) {
       hit: (from: Point, amount?: number) => military.towerHit(post, { x: from.x - district.x, y: from.y - district.y }, amount) }
   }
 
-  function blast({ x, y }: Point, range: number, damage: number) {
+  function blast({ x, y }: Point, range: number, damage: number, shell: boolean) {
     for (const other of rivals) {
       const targets = other.military.defenders
       if (!targets) continue
       const point = { x: x - other.x, y: y - other.y }
       for (const offset of targets.grid.within(targets.units, point.x, point.y, range, 'body').slice()) {
-        if (!other.military.guards[offset / 2].airborne) other.military.towerHit(offset / 2, point, damage)
+        if (!other.military.guards[offset / 2].airborne) other.military.towerHit(offset / 2, point, damage, !shell)
       }
     }
   }

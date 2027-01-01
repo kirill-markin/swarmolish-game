@@ -127,11 +127,11 @@ export function createSiteTactics(level: BattleInput, sites: readonly Site[], hp
       effects.splice(i, 1)
       if (kind === 'explosion') {
         neighbors(site, radius, target => {
-          actions.damage(target, level.sites[target].tactic === 'explosive' ? hp[target] : 480, point, 'blast')
+          actions.damage(target, level.sites[target].tactic === 'explosive' ? hp[target] : 900, point, 'blast')
           ignite(target, tick, point.x, point.y)
         })
-        actions.crush(point, radius, 80)
-      } else if (kind === 'fall') actions.crush(point, radius, 128)
+        actions.crush(point, radius, 150)
+      } else if (kind === 'fall') actions.crush(point, radius, 240)
     }
   }
 

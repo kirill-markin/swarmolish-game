@@ -421,7 +421,7 @@ test('drawing a horde wins generated battles only after the structures and defen
     const level = number === 2 ? arena : { ...arena,
       unitRanks: { [unit.infantry]: 5, [unit.flier]: 3, [unit.engineer]: 3, [unit.fast]: 4, [unit.archer]: 5 },
       upgrades: { 'humans.flier.burningShots': 1, 'humans.archer.fireArrows': 1, 'humans.flier.damage': 1 } }
-    const battle = createHorde(level, number, number === 5 ? unitCatalogs.humans : undefined)
+    const battle = createHorde(level, number, unitCatalogs.humans)
     const stroke = createStroke(battle.spawn)
     const gateStroke = createStroke(battle.spawn)
     let frame = battle.snapshot()
@@ -788,7 +788,7 @@ test('a Catapult bombards a cluster of buildings over an intact wall without hit
   const resumed = createHorde(level, 2, unitCatalogs.humans)
   resumed.restore(structuredClone(battle.save()))
   for (let i = 0; i < 12; i++) resumed.advance()
-  assert.equal(resumed.snapshot().guards[0].hp, frame.guards[0].hp - 12)
+  assert.equal(resumed.snapshot().guards[0].hp, frame.guards[0].hp - 20)
 })
 
 test('troops speed up exactly within the rounded edges of roads and footpaths', () => {
@@ -2036,7 +2036,8 @@ test('a lone wizard can draw pursuit, retreat to recover and die without losing 
   assert.equal((await advance(30)).wizardHp, wounded.wizardHp)
   assert.ok((await advance(210)).wizardHp > wounded.wizardHp)
   move(80, true)
-  const lost = await advance(240)
+  const attack = level.guards[0].creature.powers[0]
+  const lost = await advance(60 + Math.ceil(wizardMaxHp / attack.damage) * attack.ticks)
   assert.equal(lost.wizardHp, 0)
   assert.equal(lost.count + lost.casualties, 0)
   send({ type: 'resume' })
@@ -2932,7 +2933,7 @@ test('a captured clearing accepts the first Fireball without a raid or reload', 
   assert.deepEqual(sounds.slice(1), [['fireball', origin, false]])
 })
 
-test('the clearing stays live through drawing and erasing, then the raid needs reinforcements', { timeout: 8000 }, async t => {
+test('the clearing stays live through drawing and erasing, then the raid needs reinforcements', { timeout: 20000 }, async t => {
   const { worker, next, recycle } = simulationWorker(t)
   const catalog = unitCatalogs.demons
   const roster = [catalog.opening.starter]

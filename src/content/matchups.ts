@@ -10,7 +10,7 @@ type Resistance = Readonly<Record<BodyClass | MaterialRecipe, number>>
 
 const matchups = {
   blade:   { light: 1, armored: .5,   wood: 1,   stone: 0 },
-  cleave:  { light: 1, armored: .5,   wood: .25, stone: 0 },
+  cleave:  { light: 1, armored: .25,  wood: .25, stone: 0 },
   breaker: { light: 1, armored: 1.25, wood: .5,  stone: 0 },
   bow:     { light: 1, armored: .25,  wood: 0,   stone: 0 },
   siege:   { light: 0, armored: 0,    wood: 1,   stone: 1.5 },
@@ -25,6 +25,14 @@ function wholeDamage(damage: number): number {
   return damage > 0 ? Math.max(1, Math.round(damage)) : 0
 }
 
+export function demolitionTroopSplash(damage: number): number {
+  return Math.round(damage * .35)
+}
+
+export function demolitionDirectDamage(damage: number, upgradedStoneWall: boolean): number {
+  return upgradedStoneWall ? damage * 2 : damage
+}
+
 // Damage before remaining HP, temporary shields and immunity.
 export function resolveDamage(attack: Attack, target: DamageTarget, kind?: number, upgrades?: Ranks): number {
   const body = typeof target === 'string'
@@ -36,9 +44,10 @@ export function resolveDamage(attack: Attack, target: DamageTarget, kind?: numbe
   const base = wall && 'wallDamage' in attack ? attack.wallDamage : attack.damage
   const damage = wholeDamage(base * matchup)
   if (upgrades) {
-    if (kind === role.peasant && surface === 'wood' && upgrades['humans.worker.woodDamage']) return damage + 4
-    if (kind === role.ram && wall && upgrades['humans.engineer.breachDamage']) return Math.round(damage * 8 / 3)
+    if (kind === role.peasant && surface === 'wood' && upgrades['humans.worker.woodDamage']) return damage * 3
+    if (kind === role.ram && wall && upgrades['humans.engineer.breachDamage']) return damage * 3
     if (kind === role.crusher && surface === 'armored' && upgrades['demons.infantry.armorDamage']) return Math.round(damage * 2.5)
+    if (kind === role.demolition) return demolitionDirectDamage(damage, wall && surface === 'stone' && !!upgrades['demons.engineer.stone'])
   }
   return damage
 }

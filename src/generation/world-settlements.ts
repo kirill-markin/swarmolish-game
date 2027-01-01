@@ -91,10 +91,14 @@ function inside({ width, height }: Bounds, p: Point) {
 function districtLots(site: WorldSite, level: Level) {
   const { buildings, towers, guards, fort, cityWall } = level
   const lot = (p: Point, radius: number) => ({ x: p.x + site.x, y: p.y + site.y, radius })
-  const lots = [...buildings, ...towers].map((p, i) => lot(p, siteFootprint(p, siteSpec(level, i)).radius + 18))
+  const lots: GroundLot[] = [...buildings, ...towers].map((p, i) => ({
+    ...lot(p, siteFootprint(p, siteSpec(level, i)).radius + 18), building: true,
+  }))
   for (const guard of guards) lots.push(lot(guard, 36))
   if (fort) lots.push(lot(buildings[fort.keep], fort.moat === 'double' ? 258 : 194))
   if (cityWall) {
+    // The wall sections protect the edges. Reserve the enclosed yards as well.
+    lots.push({ x: site.x, y: site.y, radius: Math.hypot(level.width, level.height) / 2, cityWall })
     for (const section of citySections(cityWall)) {
       const channel = fort?.moat === 'tiered' && section.zones === (north | south)
       lots.push(lot(section, channel ? beltBank : 24))

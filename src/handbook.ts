@@ -165,7 +165,7 @@ function spellCard(spell: Spell, { army, snapshot }: HandbookContext): Card {
 const tacticJobs: Record<SiteTactic, string> = {
   beam: 'The beam grows stronger while it holds one target. Send a swarm to divide its attention.',
   magma: 'Bombards ground troops and leaves pools of lava. Spread out or fly over the impact.',
-  collapse: 'Shoots ground troops and fliers at long range. Keep clear of the marked area when the tower falls.',
+  collapse: 'Shoots ground troops and fliers at long range. The falling tower crushes troops on both sides.',
   explosive: 'An explosion on destruction can damage nearby buildings and ignite wooden roofs.',
 }
 
@@ -186,7 +186,7 @@ function siteCard(index: number, { level, snapshot, army }: HandbookContext): Ca
   const support = 'support' in spec ? spec.support : undefined
   const battery = 'bombard' in spec ? spec.bombard : undefined
   const garrison = site.buildingId !== undefined && !('garrison' in site) ? spec.garrison : site.garrison
-  const job = battery ? 'Fires over walls, even at its own base. Move out of the marked blast area.'
+  const job = battery ? 'Fires over walls, even at its own base. Spread out to limit damage from each blast.'
     : support?.kind === 'heal' ? 'Heals nearby defenders. Concentrate damage to overwhelm it.'
     : support?.kind === 'repair' ? 'Repairs nearby structures until their repair budgets run out.'
     : spec.recruit ? 'Sends reinforcements during an alarm. Destroy it to stop training.'

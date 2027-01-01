@@ -1057,6 +1057,11 @@ test('a Metropolis saves closed, manned districts and only unlocks the district 
   const civic = inDistrict('civic', south)
   assert.ok(inDistrict('market', north))
   assert.ok(fresh.terrain.world.streetTrees.some(p => insideCity(city, p.x, p.y, 10)))
+  for (const [i, cell] of fresh.terrain.cells.entries()) {
+    if (cell !== ground.tree && cell !== ground.needle) continue
+    const { x, y } = center(fresh, i)
+    assert.equal(districtAt(city, x, y), outside, 'Wild groves must stay outside the walls')
+  }
   const outposts = towers.filter((t, i) => weapons[i].bombard && districtAt(city, t.x, t.y) === outside && cityClearance(city, t.x, t.y) < -100)
   assert.ok(outposts.length >= 1)
   for (const post of outposts) {

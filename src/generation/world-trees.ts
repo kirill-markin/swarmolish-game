@@ -1,4 +1,6 @@
+import { districtAt, outside } from '../city-wall.ts'
 import { ground } from '../content/ground.ts'
+import type { CityWall } from '../fort.ts'
 import { random } from '../random.ts'
 import { cellAt, tile, type Ground } from '../terrain.ts'
 import type { Point } from '../world.ts'
@@ -8,7 +10,7 @@ import { openingRoads, type RoadBounds } from './settlement-roads.ts'
 import { segmentDepth } from './world-grid.ts'
 import type { WorldSurface } from './world-network.ts'
 
-export type GroundLot = Point & { radius: number }
+export type GroundLot = Point & { radius: number, building?: true, cityWall?: CityWall }
 export type GroveCrop = RoadBounds & { version: number, cells: readonly Ground[], lots?: readonly GroundLot[] }
 export const groveSpacing = 4 * tile
 export const groveClearance = 86
@@ -45,6 +47,23 @@ function recordedGrowth(crop: GroveCrop, cell: Ground, x: number, y: number, gro
   const along = recordedCell(crop, x, adjacent(y))
   if (across === cell || along === cell) return Math.max(3, growth)
   return across === undefined && along === undefined ? growth : Math.min(2, growth)
+}
+
+// Vary the edge between neighboring buildings. Recorded roots keep their original clearance.
+function lotClearance(lots: readonly GroundLot[], x: number, y: number, fringe: number | undefined) {
+  let clearing = Infinity, neighbors = 0
+  for (const lot of lots) {
+    const dx = x - lot.x, dy = y - lot.y
+    if (dx * dx + dy * dy > (lot.radius + groveClearance) ** 2) continue
+    if (lot.cityWall) {
+      if (fringe !== undefined && districtAt(lot.cityWall, dx, dy) !== outside) return 0
+      continue
+    }
+    const gap = Math.hypot(dx, dy) - lot.radius
+    if (lot.building && fringe !== undefined && gap < fringe && ++neighbors === 2) return 0
+    clearing = Math.min(clearing, gap)
+  }
+  return clearing
 }
 
 export function worldTrees(world: WorldSurface, left: number, top: number, right: number, bottom: number,
@@ -98,7 +117,7 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
         + .43 * patch
       if (cover < .47 + roll(45) / 100 && saved === undefined) {
         if (!lots.length || groveHash(world.seed, cellX, cellY) % 100 >= 11 ||
-          !lots.some(lot => Math.hypot(x - lot.x, y - lot.y) < lot.radius + 157)) continue
+          !lots.some(lot => !lot.cityWall && Math.hypot(x - lot.x, y - lot.y) < lot.radius + 157)) continue
       }
       const wet = world.water.wetness(x, y, z)
       if (saved === undefined && (wet > -19 || world.fire(x, y, heat, wet) > -5)) continue
@@ -106,12 +125,9 @@ export function worldTrees(world: WorldSurface, left: number, top: number, right
         ? -segmentDepth(x, y, openingRoads(world.findRoad(x, y), crop.opening)) : -world.roadAt(x, y)
       const path = -footpaths(x, y)
       if (saved === undefined && (road < 30 || path < 21)) continue
-      let clearing = Infinity
-      for (const lot of saved !== undefined && crop?.lots ? crop.lots : lots) {
-        const dx = x - lot.x, dy = y - lot.y
-        if (dx * dx + dy * dy > (lot.radius + groveClearance) ** 2) continue
-        clearing = Math.min(clearing, Math.hypot(dx, dy) - lot.radius)
-      }
+      const parcels = saved !== undefined && crop?.lots ? crop.lots : lots
+      const fringe = saved === undefined ? 56 + groveHash(world.seed, cellX, cellY) % 31 : undefined
+      const clearing = lotClearance(parcels, x, y, fringe)
       if (saved === undefined && clearing <= 22) continue
       const room = Math.min(road, path + 9, -wet * 2, clearing + 8)
       // A mature stand can straddle the recorded village edge.

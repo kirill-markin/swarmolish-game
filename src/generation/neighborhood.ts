@@ -147,11 +147,36 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
 
   // Street trees are ornamental. Keep their roots out of the movement grid.
   const streetTrees: StreetTree[] = []
+  function canPlant(p: Point) {
+    return !streetTrees.some(q => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < 34 ** 2) && fits(p, 'tree')
+  }
+  function inTown({ x, y }: Point) {
+    if (cityWall && cityClearance(cityWall, x, y) >= 0) return true
+    let nearby = 0
+    for (const site of sites) {
+      if ((x - site.x) ** 2 + (y - site.y) ** 2 < (site.radius + 125) ** 2 && ++nearby === 2) return true
+    }
+    return false
+  }
+  // Plant complete diamonds in open yards, aligned with the two axes of the walls.
+  const gardens = Math.ceil(sites.length / 6)
+  for (const site of sites) {
+    if (streetTrees.length >= gardens * 4) break
+    for (let i = 0; i < directions.length; i += 4) {
+      const { x: dx, y: dy } = directions[i]
+      const x = Math.round(site.x + dx * (site.radius + 88))
+      const y = Math.round(site.y + dy * (site.radius + 88))
+      if (cityWall ? cityClearance(cityWall, x, y) < 40 : !inTown({ x, y })) continue
+      const group = [{ x: x - 40, y }, { x, y: y - 40 }, { x: x + 40, y }, { x, y: y + 40 }]
+      if (!group.every(canPlant)) continue
+      for (const p of group) streetTrees.push({ ...p, pine: false, variant: 16 })
+      break
+    }
+  }
   for (const [i, street] of streets.entries()) {
     const { a, b, radius, kind } = street
     const row = mix(seed ^ Math.imul(i + 1, 0x69543))
-    if (squareKind(street) || kind === 'lane' && (!cityWall || row % 3 === 0)) continue
-    if (cityWall && cityClearance(cityWall, (a.x + b.x) / 2, (a.y + b.y) / 2) < 0) continue
+    if (squareKind(street) === 'sanctum' || kind === 'lane' && row % 3 === 0) continue
     const length = Math.hypot(a.x - b.x, a.y - b.y)
     const spacing = 38 + row % 11
     const count = Math.min(9, Math.floor(length / spacing))
@@ -162,7 +187,8 @@ export function neighborhood(level: District, streets: readonly Street[], plots:
         const t = .5 + (j - (count - 1) / 2) * spacing / length
         const p = squarePoint(street, t, side * (radius + 17))
         const x = Math.round(p.x), y = Math.round(p.y)
-        if (fits({ x, y }, 'tree') && !streetTrees.some(q => (x - q.x) ** 2 + (y - q.y) ** 2 < 34 ** 2)) {
+        if ((cityWall || kind === 'lane') && !inTown({ x, y })) continue
+        if (canPlant({ x, y })) {
           streetTrees.push({ x, y, pine, variant: 12 + mix(row ^ j) % 12 })
         }
       }

@@ -785,7 +785,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       actor(left, top, source, v, tile.width, tile.height, y, team + teamCount * pose, undefined, target)
     }
     // A strike upfield belongs above its victims but behind the guard. Use the
-    // nearest depth so structures cannot hide the warning in the actor pass.
+    // nearest depth so structures cannot hide the impact in the actor pass.
     function drawSweep(center: Point, frame: number, radius: number, feet: number, team: Faction, upfield: boolean) {
       if (frame < 0) return
       const x = Math.round(view.cx + center.x), y = Math.round(view.cy + center.y * projection)
@@ -798,7 +798,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
     }
     function drawStrike(state: Point & { facing: number }, swing: number, attack: Extract<Power, { shape: 'forwardCircle' }>,
       feet: number, team: Faction, mixed: boolean) {
-      if (mixed && now.powerImpacts && swing >= attack.impactTick) return
+      if (swing < attack.impactTick || mixed && now.powerImpacts) return
       const frame = ringFrame(swing, attack)
       if (frame < 0) return
       drawSweep(guardStrike(state, attack), frame, attack.areaRadius, feet, team, Math.sin(state.facing) < 0)
@@ -1141,7 +1141,7 @@ function layer(shared: ReturnType<typeof renderer>, drawing: BattleDrawing) {
       if (!combat) break
       const x = Math.round(view.cx + shot.x), y = Math.round(view.cy + shot.y * projection)
       const age = now.tick - shot.impact
-      const frame = ringFrame(age + bombard.flightTicks, { impactTick: bombard.flightTicks })
+      const frame = ringFrame(age, { impactTick: 0 })
       if (frame >= 0) sprite(x - ring.width / 2, y - ring.height / 2, frame * ring.width, ringRow(bombard.blastRadius), ring.width, ring.height)
     }
     if (now.wounded) for (const { offset, fraction } of now.wounded) {

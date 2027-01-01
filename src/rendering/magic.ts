@@ -184,8 +184,8 @@ export function drawMagic(
         const dx = Math.cos(facing), dy = Math.sin(facing)
         const breath = kind === 'hellfire' || kind === 'fireTrail'
         const n = Math.ceil(r / 14)
-        // Both flanks follow the exact rectangle or cone tested by the simulation.
-        for (let i = 0; i <= n; i++) {
+        // Outline active ground effects. The Judge's moving blade shows its own path.
+        if (kind !== 'judgment') for (let i = 0; i <= n; i++) {
           const t = i / n
           const cx = x + dx * r * t, cy = y + dy * r * t * projection
           const half = breath ? t * width : width
@@ -270,17 +270,14 @@ export function drawMagic(
       const size = radius * (1.85 + .1 * Math.sin(phase * 2))
       stamp(kind, x, y - size * .1, size, size)
       mark('fire', x, y, radius)
+    } else if (kind === 'fall') {
+      const t = reduced ? 1 : clamp(1 - (until - tick) / 27)
+      const dx = source.x + (x - source.x) * t
+      const dy = source.y + (y - source.y) * t - 65 * (1 - t ** 2)
+      grounded(kind, dx, dy, 44)
     } else {
-      mark('warn', x, y, radius)
-      if (kind === 'fall') {
-        const t = reduced ? 1 : clamp(1 - (until - tick) / 27)
-        const dx = source.x + (x - source.x) * t
-        const dy = source.y + (y - source.y) * t - 65 * (1 - t ** 2)
-        grounded(kind, dx, dy, 44)
-      } else {
-        const size = reduced ? 36 : 24 + 14 * clamp(1 - (until - tick) / 12)
-        stamp('powder', x, y - size / 2, size, size)
-      }
+      const size = reduced ? 36 : 24 + 14 * clamp(1 - (until - tick) / 12)
+      stamp('powder', x, y - size / 2, size, size)
     }
   }
   for (const site of sites) {

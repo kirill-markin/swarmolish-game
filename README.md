@@ -6,7 +6,7 @@ Swarmolish is a real-time strategy game you play with a brush. Drag across open 
 
 **[Play Swarmolish in your browser](https://swarmolish.com/)** · No download or account needed
 
-[![A wand draws a curved line of Imps while Hellhounds and Spinecasters attack the gate of South Stonefall.](https://assets.swarmolish.com/v1-ff4268943b4a23235fb83807fe13b5718ca54370318f80984a9f545b6a6f4778.png)](https://swarmolish.com/)
+[![A wand draws a curved line of Imps while Hellhounds and Spinecasters attack the gate of South Stonefall.](https://assets.swarmolish.com/v1-3f139ff5a645ceea7451d2e50998600d0bb5feec2d9e0d0f44923115bfd0680b.png)](https://swarmolish.com/)
 
 ## Draw your first army
 
@@ -22,11 +22,11 @@ Select the glowing **Recall** brush and sweep over 20 soldiers at your own pace.
 
 With the tutorial off, you can capture any settlement first. Each badge shows the difficulty. A dashed border marks your territory. Tap a settlement to fly closer or pan anywhere and zoom in to draw within the wizard’s reach. You can draw one line through several settlements and watch all the fights at once. Survivors pursue nearby enemies across borders. Pan far away to pause a battle and return to resume it.
 
-![Greenhold from above, with a winged guardian, a moat and three rings of walls among snowy pines.](https://assets.swarmolish.com/v1-ae8b0e195d77a0ef76814fb17227fd99d98d2f795c9d78bc88e7d41597afd466.png)
+![Greenhold from above, with a winged guardian, tree-lined avenues and a moat inside its snowy walls.](https://assets.swarmolish.com/v1-78e394baa88885a178315630a8052023bee994f76d56678fe53d6cb66d9e9d76.png)
 
 When buildings turn into settlement icons, troops and brushes hide and the game pauses. You can still explore, aim legendary spells and set a route for the wizard. Zoom back in to resume, or press **Play** to zoom in at the center of the map view. Even idle troops stay where you left them as long as they remain inside the wizard’s circle.
 
-![The full world map shows Human and Demon settlements across grasslands, snowy peaks, volcanic regions and islands.](https://assets.swarmolish.com/v1-a3256e7cd102008c0f88136a5a91ba739ed3991311da3d6563b7047ecbc1dbc4.png)
+![The full world map shows Human and Demon settlements across grasslands, snowy peaks, volcanic regions and islands.](https://assets.swarmolish.com/v1-a6607ce3298917f32f38ce32ead48ea98af5fe2c6c30cfdcd4f9a2e57bbbac8c.png)
 
 After you pause or switch away, you can look around, choose a tool and aim while the battle stays paused. Draw troops, recall them, cast a spell or send the wizard somewhere to resume with that first command. You can also press **Play** or `Space`. On the overview, movement and combat wait until you zoom in.
 
@@ -42,7 +42,7 @@ Watch for patrols on the streets. Residents can repair damage during a siege. Ke
 
 | What you see | What to try |
 | --- | --- |
-| A marked sweep in front of a guard | The circle marks where the blow will land. Draw troops on the other side. |
+| A guard swinging at a crowd | Draw reinforcements behind the guard. |
 | A watchtower picking off the front line | Surround it first to clear a safer route to the gate. |
 | A bombard tower shelling the crowd | Spread out or fly. Shells reach the base of the tower. |
 | A helmet and a filling bar over a roof | Destroy the site to stop reinforcements. Troops already outside keep fighting. |

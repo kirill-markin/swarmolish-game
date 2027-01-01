@@ -93,7 +93,7 @@ export function createMagic(battle: SpellBattle) {
         battle.hit(k, 8, 'blast', g, field)
       } else if (field.kind === 'shockWave' && !g.airborne) {
         battle.knockBack(k, field, field.stats.knockback * field.power)
-        battle.stun(index, ticks(field.stats.duration * field.power))
+        if (field.stats.duration) battle.stun(index, ticks(field.stats.duration * field.power))
       }
     }
   }

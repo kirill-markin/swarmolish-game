@@ -1,6 +1,6 @@
 import { shortcutForCode, shortcuts } from './hotbar-layout.ts'
 
-export type ControlCommand = 'pause' | 'menu' | 'army' | 'journal' | { slot: number }
+export type ControlCommand = 'pause' | 'menu' | 'army' | 'journal' | 'brushWidth' | { slot: number }
 
 export function keyCommand(key: Pick<KeyboardEvent, 'code' | 'repeat' | 'altKey' | 'metaKey' | 'ctrlKey' | 'shiftKey'>): ControlCommand | undefined {
   if (key.repeat || key.altKey || key.metaKey || key.ctrlKey || key.shiftKey) return
@@ -8,6 +8,7 @@ export function keyCommand(key: Pick<KeyboardEvent, 'code' | 'repeat' | 'altKey'
   if (key.code === 'Escape') return 'menu'
   if (key.code === 'KeyB') return 'army'
   if (key.code === 'KeyJ') return 'journal'
+  if (key.code === 'KeyG') return 'brushWidth'
   const shortcut = shortcutForCode(key.code)
   if (shortcut) return { slot: shortcuts.indexOf(shortcut) }
 }

@@ -57,6 +57,7 @@ import { navigation } from '../src/simulation/navigation.ts'
 import { defeatScene } from '../src/rendering/defeat.ts'
 import { createStrays } from '../src/rendering/strays.ts'
 import { fireballKnockback } from '../src/fireball.ts'
+import { spellStats } from '../src/content/spells.ts'
 import { idleRadius } from '../src/simulation/idle.ts'
 import { createStroke } from '../src/simulation/stroke.ts'
 import { cellAt, center, distanceToSegmentSquared, obstruction, tile, trailDistances, trailWidth } from '../src/terrain.ts'
@@ -542,7 +543,7 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   const commands = []
   function load(data) {
     const strays = createStrays(assert.fail, () => false, cmd => commands.push(cmd), assert.fail, world.relief.grid)
-    strays.equip(peasant, undefined, { 'humans.infantry.health': 3 })
+    strays.equip(peasant)
     strays.restore(data)
     return strays
   }
@@ -555,13 +556,14 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
     100, 0, peasant, 100, 0, 1,
   ]))
   const [west, east, mobile, shore, safe] = strays.troops
-  const losses = strays.fireball(center, 36, 100, fireballKnockback)
+  const { radius, damage } = spellStats('fireball')
+  const losses = strays.fireball(center, radius, damage, fireballKnockback)
   assert.deepEqual([...losses], [['fallen:15602', 2]])
   assert.deepEqual([west.blastAngle, east.blastAngle], [Math.PI, 0])
   assert.ok(mobile.y > 20 && mobile.y <= 20 + idleRadius)
   assert.equal(shore.y, -20)
   assert.equal(safe.damage, 0)
-  assert.equal(strays.fireball(center, 36, 8, 0).size, 0)
+  assert.equal(strays.fireball(center, radius, 8, 0).size, 0)
   assert.deepEqual(commands.filter(cmd => cmd.type === 'leave-country').map(cmd => cmd.id).sort(), [west.id, east.id])
   const restored = load(strays.save())
   assert.equal(restored.troops.length, 3)
@@ -569,7 +571,7 @@ test('open-country Fireball releases casualties once and keeps survivors wounded
   restored.regroup(() => true)
   const join = commands.at(-1)
   assert.equal(join.type, 'join')
-  assert.deepEqual(join.troops.map(t => [t.slot, t.damage]), [[infantry, 108], [peasant, undefined]])
+  assert.deepEqual(join.troops.map(t => [t.slot, t.damage]), [[infantry, damage + 8], [peasant, undefined]])
   restored.joined(join.troops.map(t => t.id))
   assert.equal(restored.fireball(center, 200, 200, fireballKnockback).size, 0)
 })

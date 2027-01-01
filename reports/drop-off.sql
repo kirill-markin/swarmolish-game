@@ -3,7 +3,8 @@ WITH observations AS (
          event_seq, event_id, event_type, properties,
          CASE WHEN event_type = 'session_snapshot' THEN 'snapshot'
               WHEN event_type IN ('army_drawn', 'spell_cast', 'upgrade_purchased', 'menu_opened', 'menu_closed',
-                                  'tool_selected', 'lesson_skipped', 'journal_tab_selected',
+                                  'tool_selected', 'brush_width_changed', 'armageddon_mode_changed',
+                                  'lesson_skipped', 'journal_tab_selected',
                                   'bestiary_category_selected', 'quest_tracking_changed', 'quest_target_focused',
                                   'audio_changed', 'music_regenerated', 'campaign_reset', 'save_imported', 'save_exported')
                 OR (event_type = 'wizard_order' AND properties ->> '$.outcome' IN ('accepted', 'added', 'replaced'))
@@ -34,7 +35,8 @@ history AS (
 SELECT platform, imported, last_action,
        COALESCE(detail ->> '$.tool', detail ->> '$.menu', detail ->> '$.spell', detail ->> '$.reward',
                 detail ->> '$.outcome', detail ->> '$.quest', detail ->> '$.lesson', detail ->> '$.tab',
-                detail ->> '$.category', detail ->> '$.kind', detail ->> '$.reason') AS action_detail,
+                detail ->> '$.category', detail ->> '$.kind', detail ->> '$.reason',
+                detail ->> '$.rows', detail ->> '$.impacts') AS action_detail,
        snapshot ->> '$.lastAction' AS last_intent, snapshot ->> '$.screen' AS screen, snapshot ->> '$.lesson' AS lesson,
        COUNT(*) AS sessions, COUNT(DISTINCT player_id) AS players,
        COUNT(*) FILTER (WHERE latest_open > opened_at AND latest_open >= last_event) AS reopened,

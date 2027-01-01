@@ -43,15 +43,20 @@ export function createSpecialists(field: Field) {
     else run.tick = field.tick
   }
 
-  function charge(owner: number, target: number, from: Point, facing: number, power: Extract<Power, { shape: 'single' }>) {
+  function charging(owner: number, x: number, y: number, dx: number, dy: number, windup: number): boolean {
     const run = timers.runs.get(owner)
-    timers.runs.delete(owner)
-    if (!run || field.tick - run.tick > power.impactTick + 1 || !field.body(target)) return power
+    if (!run || field.tick - run.tick > windup + 1) return false
+    const rx = x - run.x, ry = y - run.y
+    return dx * rx + dy * ry >= 28 && Math.abs(dx * ry - dy * rx) <= 10
+  }
+
+  function charge(owner: number, target: number, from: Point, facing: number, power: Extract<Power, { shape: 'single' }>) {
     const dx = Math.cos(facing), dy = Math.sin(facing)
-    const x = from.x - run.x, y = from.y - run.y
-    if (dx * x + dy * y < 28 || Math.abs(dx * y - dy * x) > 10) return power
+    const ready = charging(owner, from.x, from.y, dx, dy, power.impactTick)
+    timers.runs.delete(owner)
+    if (!ready || !field.body(target)) return power
     cue('rush', from.x, from.y)
-    const damage = Math.round(power.damage * 2 * (1 + (owner < 0 ? trained('humans.fast.chargeDamage') * .15 : 0)))
+    const damage = power.damage * (owner < 0 && trained('humans.fast.chargeDamage') ? 5 : 2)
     if (owner < 0 && trained('humans.fast.pierce')) {
       for (const other of nearby(false, from, 54)) {
         const p = point(other)
@@ -96,7 +101,7 @@ export function createSpecialists(field: Field) {
   function devour(owner: number, from: Point, facing: number, power: Extract<Power, { shape: 'forwardCircle' }>) {
     const center = guardStrike({ ...from, facing }, power)
     const belly = timers.meals.get(owner) ?? { count: 0, ready: 0 }
-    const capacity = 3 + (owner < 0 ? trained('demons.medic.capacity') : 0)
+    const capacity = owner < 0 && trained('demons.medic.capacity') ? 6 : 3
     let bites = owner < 0 && trained('demons.medic.swallow') ? 3 : 1
     for (const target of nearby(owner >= 0, center, power.areaRadius)) {
       if (target === field.wizard || field.airborne(target) || sizeOf(target) > 6) continue
@@ -108,7 +113,7 @@ export function createSpecialists(field: Field) {
       belly.count++
       timers.meals.set(owner, belly)
       if (belly.count >= capacity) {
-        belly.ready = field.tick + 120 - (owner < 0 ? 15 * trained('demons.medic.digestion') : 0)
+        belly.ready = field.tick + (owner < 0 && trained('demons.medic.feast') ? 75 : 120)
         timers.stopped.set(owner, belly.ready)
         break
       }
@@ -136,12 +141,17 @@ export function createSpecialists(field: Field) {
         timers.lifted.set(target, field.tick + 21)
         timers.stopped.set(target, Math.max(field.tick + 21, timers.stopped.get(target) ?? 0))
       }
-      if (first && trained('demons.flier.firstHit')) return { ...power, damage: power.damage * 2 }
+      if (first && trained('demons.flier.firstHit')) return { ...power, damage: 60 }
     }
     if (kind === role.crusher && trained('demons.infantry.sweep')) {
       for (const other of nearby(false, point(target)!, 12)) {
         const p = point(other)
-        if (other !== target && p && !field.airborne(other) && visible(from, p.x, p.y)) field.hit(other, Math.round(power.damage / 2), from, 'melee', role.crusher)
+        if (other === target || !p || field.airborne(other) || !visible(from, p.x, p.y)) continue
+        field.hit(other, Math.round(power.damage / 2), from, 'melee', role.crusher)
+        if (field.health(other)) {
+          timers.marked.set(other, field.tick + 36)
+          cue('expose', p.x, p.y)
+        }
       }
     }
     return power
@@ -170,7 +180,7 @@ export function createSpecialists(field: Field) {
   function detonate() {
     for (const burst of explosions) {
       const { x, y, damage, target, player } = burst
-      const radius = 25 + (player ? 5 * trained('demons.engineer.blastRadius') : 0)
+      const radius = player && trained('demons.engineer.blastRadius') ? 48 : 25
       field.blast(burst, radius)
       if (player) {
         if (target !== undefined && field.health(target)) {
@@ -218,5 +228,5 @@ export function createSpecialists(field: Field) {
     return { meals, lifted }
   }
 
-  return { release, death, scatter, gallop, advance, detonate, snapshot }
+  return { release, death, scatter, gallop, charging, advance, detonate, snapshot }
 }

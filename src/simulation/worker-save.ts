@@ -6,7 +6,7 @@ import type { BuildingCondition, Level, Point } from '../world.ts'
 import type { createBattleHorde, SavedHorde, Summons } from './battle-horde.ts'
 import type { BattleGround } from '../generation/world-settlements.ts'
 import type { GameCommand as BaseCommand, WorkerReply } from './worker-protocol.ts'
-import { hitBy, type Scar } from '../generation/scars.ts'
+import { hitByAny, troopImpact, type Scar } from '../generation/scars.ts'
 
 // Saves carry changed districts only. Restore receives the complete set from storage.
 export type SimulationSave = Omit<Summons, 'changes' | 'brushErasures' | 'brush' | 'output' | 'reserved' | 'deployed' | 'onFireball' | 'onHeal'> & {
@@ -20,7 +20,7 @@ type Summon = Extract<BaseCommand, { type: 'summon' }>
 export type GameCommand = Exclude<BaseCommand, Summon> | (Summon & { detail?: boolean }) | { type: 'brush-result', reply: MessagePort }
 type Load = Extract<GameCommand, { type: 'load' | 'restart' }>
 export type SimulationCommand = Exclude<GameCommand, Load> | (Load & { field?: BattleGround })
-  | { type: 'restore', state: SimulationSave, captured: number[] }
+  | { type: 'restore', state: SimulationSave, captured: number[], scars?: readonly Scar[] }
   | { type: 'save' | 'invalidate-save' }
 
 export type SimulationReply = WorkerReply | { type: 'saved', state: SimulationSave }
@@ -29,6 +29,8 @@ export type Attempt = { site: number, outcome: 'started' | 'retreat' }
 type Horde = ReturnType<typeof createBattleHorde>
 
 export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<number, Horde>, summons: Summons) {
+  // Unvisited and sleeping districts resolve each outer ring at their frozen tick.
+  const rings: Scar[] = []
   let dormant = new Map<number, SavedHorde>()
   let previews = new Map<number, BuildingCondition>()
   const unchanged = new Set<number>()
@@ -44,9 +46,12 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     }
   }
 
-  function restore(state: SimulationSave, captured: number[]) {
+  function restore(state: SimulationSave, captured: number[], scars?: readonly Scar[]) {
+    for (const scar of scars ?? []) if (scar.ring) rings.push(troopImpact(scar))
     const { tick, ready, castAt, worldMagic, wizard, wizardLife, army } = state
     if (live.size || dormant.size) throw new Error('Cannot restore over a running battle.')
+    // The legacy five-second window counted deaths that had already paid out.
+    if (wizardLife?.harvest && 'until' in wizardLife.harvest) delete wizardLife.harvest
     Object.assign(summons, { tick, ready, castAt, worldMagic, wizard, wizardLife })
     dormant = state.encounters
     previews = state.conditions
@@ -66,7 +71,8 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
   }
 
   function pack(id: number, battle: Horde, encounters: Map<number, SavedHorde>, conditions: Map<number, BuildingCondition>) {
-    const state = battle.save(defenses)
+    const state: SavedHorde = battle.save(defenses)
+    if (rings.length) state.ringsApplied = rings.length
     encounters.set(id, state)
     const preview = battle.condition()
     if (preview) conditions.set(id, { ...preview, hp: state.hp })
@@ -87,19 +93,23 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     }
   }
 
-  function resume(id: number, battle: Horde) {
+  function resume(id: number, battle: Horde, captured = false) {
     battle.observeAttempts?.(outcome => {
       if (!battle.cleared) attempts.push({ site: id, outcome })
     })
     const state = dormant.get(id)
     if (!state) {
-      if (settled.has(id)) battle.settle()
+      if (captured || settled.has(id)) battle.settle()
+      else if (rings.length) battle.strikeDefenders(rings)
       return
     }
     countSleeping(state, -1)
     battle.restore(state)
-    if (state.cleared) battle.settle()
-    if (unchanged.has(id) && !state.dismissed) {
+    const applied = state.ringsApplied ?? 0
+    if (!Number.isSafeInteger(applied) || applied < 0 || applied > rings.length) throw new RangeError('Invalid saved Black Hole count.')
+    if (captured || state.cleared) battle.settle()
+    else if (applied < rings.length) battle.strikeDefenders(rings.slice(applied))
+    if (unchanged.has(id) && !state.dismissed && applied === rings.length) {
       revisions.set(battle, battle.saveRevision)
     }
     forget(id)
@@ -138,7 +148,11 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     return removed
   }
 
-  function catastrophe(impact: Scar, sites: number[]) {
+  function catastrophe(impacts: readonly Scar[], sites: number[]) {
+    const area = impacts.map(troopImpact)
+    const ring = impacts[0].ring && area[0]
+    const conquered: number[] = []
+    if (ring) rings.push(ring)
     const razed = new Set(sites)
     for (const id of razed) {
       const current = live.get(id)
@@ -155,7 +169,7 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
     function strike(id: number) {
       const evacuate = razed.has(id)
       return (slot: UnitSlot, x: number, y: number, raised: boolean) => {
-        if (hitBy(impact, x, y)) {
+        if (hitByAny(area, x, y)) {
           removed++
           losses.set(slot, (losses.get(slot) ?? 0) + 1)
           return 'fallen' as const
@@ -172,9 +186,19 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       if (razed.has(id)) {
         battle.settle()
         live.delete(id)
+      } else if (ring && !battle.cleared) {
+        battle.strikeDefenders(area)
+        if (battle.cleared) conquered.push(id)
       }
     }
     for (const [id, state] of dormant) {
+      if (ring && !razed.has(id) && !state.cleared && !state.awaitingRaid && !state.hp.some(Boolean) && state.guards) {
+        const pending = rings.slice(state.ringsApplied ?? 0)
+        if (state.guards.slots.every(g => !g?.hp || hitByAny(pending, state.home.x + g.x, state.home.y + g.y))) {
+          conquered.push(id)
+          if (!state.alarm?.wartime) attempts.push({ site: id, outcome: 'started' })
+        }
+      }
       if (!defenses.savedCount(state)) continue
       const hit = strike(id)
       for (let k = 0; k < state.health.length; k++) {
@@ -196,8 +220,9 @@ export function battleSaves(defenses: typeof import('./defenses.ts'), live: Map<
       forget(id)
     }
     if (removed) addCount(summons.changes, 'army', -removed)
-    summons.castAt[impact.spell] = summons.tick
-    return { survivors: new Float64Array(survivors), losses }
+    for (const id of conquered) settle(id)
+    summons.castAt[impacts[0].spell] = summons.tick
+    return { conquered, survivors: new Float64Array(survivors), losses }
   }
 
   function save(): SimulationSave {

@@ -71,8 +71,8 @@ function describe(reward: Reward) {
   }
   if (reward.kind === 'ability') return abilityLabels[reward.id]
   if (reward.kind === 'spell') return spellText(reward.id)
-  const { name, effect, owner, step, trait } = upgrades[reward.id]
-  return trait ? { name, effect: text.withDetail(owner, effect) } : { name: text.rank(name, step), effect }
+  const { name, effect, owner, step, ranked, trait } = upgrades[reward.id]
+  return { name: ranked ? text.rank(name, step) : name, effect: trait ? text.withDetail(owner, effect) : effect }
 }
 
 function position(element: HTMLElement, [x, y]: Point) {

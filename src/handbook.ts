@@ -113,7 +113,8 @@ function troopCard(tool: UnitSlot, context: HandbookContext, extraDamage: Contex
     }
   }
   if (wallAttack(stats) && army.abilities.has('sappers')) rows.push([abilityLabels.sappers.name, abilityLabels.sappers.effect])
-  if (army.abilities.has('wideBrush')) rows.push([abilityLabels.wideBrush.name, abilityLabels.wideBrush.effect])
+  const brush = (['wideBrushIII', 'wideBrushII', 'wideBrush'] as const).find(id => army.abilities.has(id))
+  if (brush) rows.push([abilityLabels[brush].name, abilityLabels[brush].effect])
 
   return { name: unitName(base), category: text.category(raceName(race), text.yourArmy), description: unitJob(race, slot), figure: entry, rows }
 }
@@ -145,6 +146,10 @@ export function spellRows(spell: Spell, army: HandbookContext['army']): Row[] {
   if (spell === 'healing') rows.push([text.healing, text.health(stats.healing)])
   if (spell === 'shockWave') rows.push([text.knockback, distance(stats.knockback)])
   if (spell === 'protectiveDome' || spell === 'iceWall') rows.push([text.strength, number(stats.strength)])
+  for (const id of learnedTraining(army.upgrades)) {
+    const training = upgrades[id]
+    if (training.trait && training.key.startsWith(spell + '.')) rows.push([training.name, training.effect])
+  }
   if (spellCatalog[spell].tier === 'legendary') {
     rows.push([text.targeting, text.aimOnMap],
       [text.friendlyFire, text.friendlyFireWarning])

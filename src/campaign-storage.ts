@@ -1,10 +1,10 @@
-import { InvalidCampaignSave, UnsupportedCampaignSave, type campaignCodec, type CampaignProgress } from './campaign-codec.ts'
+import type { CampaignProgress } from './campaign-codec.ts'
+import { InvalidCampaignSave, UnsupportedCampaignSave, type EncodedCampaign } from './campaign-format.ts'
 import { armyUnit } from './content/army-slots.ts'
 import { starterSlot } from './progression.ts'
 import type { District, Header } from './live-save.ts'
 
 const storeName = 'campaign'
-type EncodedCampaign = ReturnType<typeof campaignCodec.encode>
 
 export type CampaignTransaction = {
   clear(): void

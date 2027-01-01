@@ -18,7 +18,7 @@ export type GameCommand = Region | StrokeSample | { type: 'cast', spell: Spell, 
   | { type: 'wizard', point: Point, vulnerable: boolean, hp?: number, abilities?: Level['abilities'], phoenixUsed?: boolean }
   | { type: 'stop' | 'resume' | 'suppress-hold' | 'prepare-defenses' | 'drain' | 'recallAll' }
   | { type: 'settle', site: number }
-  | { type: 'catastrophe', impact: import('../generation/scars.ts').Scar, sites: number[] }
+  | { type: 'catastrophe', impacts: readonly import('../generation/scars.ts').Scar[], sites: number[] }
   | { type: 'join', troops: IdleTroop[] }
   | { type: 'raid', view: View }
   | { type: 'summon', slot: Exclude<Tool, 'eraser'>, request: number, reply: MessagePort }

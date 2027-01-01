@@ -10,7 +10,7 @@ import type { UnitSlot } from './content/units.ts'
 import { inspectionZoom } from './rendering/atlas-tiles.ts'
 import { isClearing } from './simulation/worker-protocol.ts'
 
-import { keepOverhang, projection, productionDoor, type Rest } from './world-core.ts'
+import { keepOverhang, projection, productionDoor, type BrushRows, type Rest } from './world-core.ts'
 
 export * from './world-core.ts'
 
@@ -18,7 +18,7 @@ export const towerRadius = buildingCatalogs.humans.strongholds.keep[0].radius
 export const swingTicks = infantry.attacks[0].ticks
 
 export type Point = { x: number, y: number }
-export type Brush = Point & { type: 'down' | 'move' | 'up' }
+export type Brush = Point & { type: 'down' | 'move' | 'up', rows?: BrushRows }
 type Recycle = { type: 'recycle', buffer: ArrayBuffer }
 export type Command = Brush | { type: 'stop' | 'reset' } | Recycle
 export type Snapshot = {
@@ -222,11 +222,12 @@ export type GameSnapshot = Snapshot & {
   captures?: number[]
   joined?: number[]
   fireballCast?: boolean
-  catastrophe?: { survivors: Float64Array<ArrayBuffer>, losses: Map<UnitSlot, number> }
+  catastrophe?: { conquered: number[], survivors: Float64Array<ArrayBuffer>, losses: Map<UnitSlot, number> }
   checkpoint?: number
   wizardHp?: number
   wizardHealthLimit?: number
   phoenixUsed?: boolean
+  harvestCooling?: true
   summonTick?: number
   sessionId: number
   pauseRequest?: number

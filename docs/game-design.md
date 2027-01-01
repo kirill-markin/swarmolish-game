@@ -8,6 +8,8 @@ Treat the entire map as one continuous world. A tile keeps its terrain and local
 
 ## Quality over quantity
 
+**Every upgrade must make an immediately noticeable difference.** Each rank for a unit, spell, passive or settlement must unlock a new mechanic or change an existing value enough to transform play. Reject small increments such as +10% damage. Use doubling as a benchmark. Raise the price when needed to keep each purchase powerful. Compare the same encounter or settlement before and after a single purchase. The player should be able to tell what changed without reading the numbers.
+
 Protect the fun of drawing an army. Before adding a unit or mechanic, run `npm run --silent units` for a [comparison](../scripts/compare-units.ts) of the actual upgrade trees. Compare the nearest alternatives across **all** factions, since players can mix them. Keep balance values in the [catalog](../src/content/units.ts) and tactics in the [handbook descriptions](../src/content/unit-jobs.ts).
 
 1. Name a battle where the player would change the shape, location or timing of a stroke. What would they lose if we cut this unit? If the same plan still works, improve or merge an existing unit first.
@@ -48,8 +50,8 @@ Let spell paths sweep around their diamonds in open arcs. Vary branch length and
 
 ### Purchase and navigation
 
-- **One purchase per node.** The unit square unlocks the recruit at the first limit in the [Human](#human-training) or [Demon](#demon-training) table. Give each further increase its own circle in a chain. Each step requires the preceding one. For the Archer, start at 20 and add 10, 15, 20 and 25 to reach 90. Try costs of **1, 2, 3 and 5 points** (11 beyond unlock). Unlimited starters and unique colossi have no limit chain.
-- **Separate training paths.** Each unit has three to five [upgrades](#visible-unit-upgrades) independent of its cap. Give each stat its own chain of three to five small circles and each unique trait one larger node. Apply the same one-node-per-step rule to spells and passives. Preserve the unit's weakness at full training.
+- **One purchase per node.** Unlock a recruit at its first [world limit](../src/content/units.ts). Give mass troops long chains of increasingly expensive jumps from a squad to several fronts. Keep siege equipment scarce, starters unlimited and each colossus unique. Pair large armies with [adjustable brush widths](brush.md#controls).
+- **Separate training paths.** Keep combat training independent of limits. Prefer one decisive change per stat. Combine related effects when one purchase changes a tactic, such as a longer cleave healing the entire path for longer. Keep each weakness exploitable. See [training tracks](../src/content/training-ids.ts) and [prices](../src/upgrade-trees/definition.ts).
 - **Keep the whole network visible.** Each time Upgrades opens, center the whole tree in view, including during the Fireball lesson. At overview scale draw every node in view as a simple dot with its connections and purchase state. Label sectors along the rim and let players tap a name to zoom to that branch. Reveal icons, then labels and values as the player zooms in. Keep positions fixed and distant dots cheap to draw.
 - **Inspect in place.** Selecting a node highlights its prerequisite path and opens a brief callout anchored to it. Show the effect, cost, missing steps and an **i** button at the upper right for details. Keep the target visible near screen edges. Selecting another node moves the callout. Tapping empty space or pressing Escape dismisses it without spending points.
 
@@ -87,16 +89,7 @@ Test a narrow gate held by armored troops where Knights cannot charge. A shield 
 
 ### Human training
 
-| Unit | Limit by rank | Stat upgrades | One-time traits |
-|---|---|---|---|
-| Peasant | Unlimited | Axe damage against wood, health | Torches ignite wooden buildings. |
-| Shieldbearer | 50 → 75 → 110 → 150 → 200 | Shield durability, health, width of cover | Survive one lethal hit. |
-| Archer | 20 → 30 → 45 → 65 → 90 | Range, firing rate | Fire Arrows ignite wood. Sky Hunter adds damage against fliers. |
-| Lantern Medic | 5 → 8 → 12 → 16 → 20 | Healing amount, reach | Heal a second ally. Release a healing pulse on death. |
-| Knight | 3 → 5 → 8 → 12 → 16 | Riding speed, health, charge damage | Knock light troops aside on a charge. Pierce several enemies in line with a running lance strike. |
-| Battering Ram | 2 → 3 → 4 → 6 → 8 | Damage to gates and walls, health | A roof reduces arrow damage. A hit briefly silences the struck tower or castle. |
-| Catapult | 1 → 2 → 3 → 4 → 5 | Structural damage, range, reload speed | Stone fragments damage adjacent buildings. Burning shots ignite nearby wood. |
-| Celestial Judge | 1 | — | Wings of light extend cover. The sword cleaves farther. Sacred Ground lasts longer. Landing briefly blinds nearby enemies. Death calls down a pillar of light on enemies. |
+Train a stronger front and concentrate fire behind it. Wider shields intercept shots aimed at adjacent allies. Archers can fire in pairs, Medics can reach a second ally and Catapults can reach farther while scattering stone. Leave space for Knights to gallop and for Rams to reach the wall. See [all effects](../src/locale/en/upgrades.ts).
 
 Keep the [Judge](#humans--celestial-judge) exposed after landing. The blind lasts less than the recovery and leaves distant archers free to shoot. Recall and replacement never trigger death effects.
 
@@ -121,16 +114,7 @@ Keep the Spinecaster available early for air defense. Test that enough Demolitio
 
 ### Demon training
 
-| Unit | Limit by rank | Stat upgrades | One-time traits |
-|---|---|---|---|
-| Imp | Unlimited | Claw damage, speed | Backstabs deal double damage to troops. |
-| Spinecaster | 30 → 45 → 70 → 100 → 150 | Spine damage, firing rate | Add spines to each fan. Poison living targets over time. |
-| Hellhound | 15 → 25 → 40 → 60 → 90 | Running speed, bite damage | Sprint after wounded prey. Deal triple damage below 25% target health. |
-| Crusher | 8 → 12 → 18 → 25 → 35 | Health, damage against armor, exposure duration | Interrupt an enemy's windup. A heavy swing also hits adjacent enemies. |
-| Harpy | 5 → 8 → 12 → 18 → 25 | Flight speed, claw damage | Strengthen the first hit after landing. Lift and drop a light ground troop. |
-| Demolition Demon | 5 → 8 → 12 → 16 → 20 | Blast damage, health, blast radius | Ignite nearby wooden buildings. Direct impacts hit stone walls and gates harder. |
-| Gorge Maw | 2 → 3 → 4 → 5 → 7 | Health, stomach capacity, digestion speed | Swallow several small troops in one bite. Heal for each enemy digested. |
-| Lord of the Inferno | 1 | — | Widen and lengthen Hellfire. Leave burning ground in its wake. Extend Blood Harvest's reach. Open flaming fissures with Earthquake. Mass enemy deaths open temporary gates that release Imps. |
+Time the first rush of Imps to exploit a Crusher’s sweep. Hellhounds can leap past allies to reach wounded prey. Harpies can take flight after a kill. Let the player invest in larger waves of fragile attackers or a few specialists. See [all effects](../src/locale/en/upgrades.ts).
 
 Test repeated Demolition Demon waves because each detonation immediately frees a place. Add a short [summon cooldown](brush.md#summon-limits) only if the cap alone fails to pace the assault. Keep a vulnerable digestion interval for a full Maw. Limit how often the [Lord](#demons--lord-of-the-inferno) opens gates and prevent the resulting wave from sustaining an endless cycle.
 
@@ -168,11 +152,11 @@ A ground giant with a crown of horns, black volcanic plates split by glowing fis
 
 ## Active spells
 
-The wizard shares one spellbook across factions. The [spell paths](../src/upgrade-trees/army.ts) open directly from the wizard. Make their effects visible in a crowded battle. Give each cast a distinct purpose, a recognizable shape and a visible consequence. Leave small percentage bonuses to passive upgrades. Keep cheap, precise casts worth using after the player can destroy a city.
+The wizard shares one spellbook across factions. The [spell paths](../src/upgrade-trees/army.ts) open directly from the wizard. Make their effects visible in a crowded battle. Give each cast a distinct purpose, a recognizable shape and a visible consequence. Keep cheap, precise casts worth using after the player can destroy a city.
 
 Let players aim anywhere within the [wizard’s reach](brush.md#wizard), including trees, water, empty fields and either side of a border. Even with no enemies or buildings nearby, Arrow Storm rains arrows on the chosen spot. A miss still plays the effect, spends a charge and follows the usual cooldown. Each spell determines what it can affect within its footprint.
 
-Surround each large spell diamond with small round upgrades specific to that spell. Let players change how a spell behaves as well as its power. For Fireball, try five ranks each of damage and blast radius, three of shorter cooldown, plus burning ground and a split into three smaller fireballs on impact.
+Surround each spell diamond with its own training. Keep Fireball available for one point after the first capture. Its independent upgrades change damage, blast radius, burning ground and splitting. Compare an individual upgrade alone and with Magic Reserve and Spell Echo.
 
 Use three tiers. Spend most of the variety on frequent casts and local battles. These are playtest estimates for the total [upgrade path](#endless-progression-between-sessions) and the cooldown of each spell.
 
@@ -182,26 +166,11 @@ Use three tiers. Spend most of the variety on frequent casts and local battles. 
 
 See the [spell catalog](../src/content/spells.ts) for targeting, cooldowns and upgrade effects. Arrow Storm reaches scattered fliers that a ground blast misses.
 
-| Spell | Tier | What the player sees and does | Upgrade ideas |
-|---|---|---|---|
-| Fireball | Common | Strike from the upper right, scattering friend and foe on the ground and igniting wooden buildings. Spare airborne units and the wizard. | See the example above |
-| Healing | Common | Send a green wave through wounded allies to restore health. | Radius, healing |
-| Shock Wave | Common | Scatter enemies around a point and stun them on landing. | Radius, knockback |
-| Arrow Storm | Common | Rain arrows across scattered troops on the ground and in the air. | Density, area |
-| Giant's Fist | Common | Drop a huge stone fist on one heavy enemy or building. | Damage, size |
-| Ice Wall | Common | Draw a temporary barrier that blocks both armies on the ground. | Length, strength, duration |
-| Protective Dome | Epic | Cover a push with a hemisphere that stops incoming projectiles. | Radius, strength |
-| Tornado | Epic | Aim a moving vortex that lifts troops and tears through wooden buildings. | Size, travel distance |
-| Earthquake | Epic | Crack the ground beneath stone walls and towers while leaving troops largely unharmed. | Area, structural damage |
-| Portal | Epic | Open a brief window to draw troops behind intact enemy walls. | Summoning radius, duration |
-| Resurrection | Epic | Raise the recent dead of both armies to fight for the wizard, [once per body](#buffs-and-debuffs). | Radius, count, lifetime |
-| Time Stop | Epic | Freeze enemies, towers and projectiles in a district while allied troops keep fighting. | Radius, duration |
-| Armageddon | Legendary | Darken the sky and rain meteors across a city, leaving burning ruins and scattered craters. | Meteor count, area |
-| Black Hole | Legendary | Pull armies, trees and buildings inward before the vortex collapses. | Reach, duration |
-| Cataclysm | Legendary | A flash, a shock front and a towering mushroom cloud leave one vast, permanent crater in place of a city. | Destruction radius |
-| Moonfall | Legendary | Drop a moon across a region large enough to engulf three neighboring settlements. The land caves in and water rushes into the basin, leaving a permanent lake. | Basin size |
+[Spell training](../src/content/training-ids.ts) can change where the player aims or how long they can exploit an opening. A second Shock Wave catches reinforcements, a reinforced Ice Wall holds off more arrows and Resurrection can bring back an entire fallen formation. Keep individual casters, volleys and death rewards bounded in mixed armies.
 
 ### Lasting consequences
+
+- A trained Armageddon can land three smaller impacts for one charge. Resolve the union once per troop and settlement. A trained Black Hole also clears troops in an outer ring without destroying the buildings there. Apply the ring once to sleeping districts and unvisited guards. Preview the Moonfall shoreline and affected settlement count before confirmation.
 
 - Aim legendary spells on the world map within extended wizard range. Show the footprint before committing. Friendly troops can die. The wizard survives his own magic. Award full capture points once for every settlement destroyed, even when one impact takes several cities.
 - Keep permanent changes compact. Store the [impact footprints](../src/generation/scars.ts) with the seed. Rebuild only affected areas. Check warm and cold loads after repeated casts as well as a fresh world. The animation and resulting terrain can gain detail later without changing the saved geometry.
@@ -224,18 +193,18 @@ Compare the same army before and after upgrades with a cold cache and during a l
 
 | Passive | Effect and limits |
 |---|---|
-| Wide Brush | Draw several rows of troops in one moving stroke. Respect placement, unit limits and cooldowns. |
+| Wide Brush | Unlock wider formations and switch back to a narrow stroke for precision. Respect placement, unit limits and cooldowns. |
 | Magical Presence I and II | Each step doubles the [wizard's radius](brush.md#wizard) for spells, summoning and sustaining troops. Intact walls still restrict placement. |
 | Vitality | Raise the wizard's maximum health. |
 | Regeneration | Speed up the wizard's recovery outside combat. |
 | Sappers | Keep the wider breach when a wall breaks. The neighboring sections on the same straight run collapse too. |
 | Magic Reserve | Store multiple charges of common spells for a burst of casts. |
-| Soul Harvest | Enemy deaths shave time off spell cooldowns. Cap the reduction so one wave cannot instantly recharge a catastrophe. |
-| Blood Sacrifice | Heavy losses among summoned allies heal the wizard. Limit healing from a continuous stream of cheap troops. |
+| Soul Harvest | A wave of kills restores one missing charge of the most recently cast eligible common spell. |
+| Blood Sacrifice | A wave of combat losses restores half the wizard’s maximum health. |
 | Spell Echo | A common spell can repeat once at reduced power. An echo cannot trigger another echo. |
 | Phoenix | Save the wizard from a fatal hit before [defeat](#wizard-and-defeat) and destroy nearby enemies in a ring of fire. One rescue per campaign, remembered across reloads. |
 
-Use the [death reward rules](#buffs-and-debuffs) for both Soul Harvest and Blood Sacrifice. Count combat deaths once, exclude recalled, replaced and resurrected troops, and show when a reward triggers. Aggregate deaths during large battles.
+Use the [death reward rules](#buffs-and-debuffs) for both Soul Harvest and Blood Sacrifice. Count combat deaths once, exclude recalled, replaced and resurrected troops, and show when a reward triggers. Aggregate deaths across districts and give each reward its own cooldown. [Reward rules](../src/simulation/wizard-passives.ts)
 
 See [training tracks](../src/content/training-ids.ts) for individual unit and spell upgrades. A trained trait belongs to its owner even in a mixed army.
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Canvas } from '@napi-rs/canvas'
+import { lakeShore } from '../src/input/spell-geometry.ts'
 import { ground } from '../src/content/ground.ts'
 import { soundscape } from '../src/generation/soundscape.ts'
 import { hitBy, validScars } from '../src/generation/scars.ts'
@@ -35,7 +36,10 @@ test('Moonfall cuts roads, submerges three sites and persists at every zoom with
   const { left, top } = world.relief.grid
   assert.equal(soundscape(world, { ...listeningArea, x: left, y: top }).sea, 1)
   assert.ok(soundscape(world, listeningArea).forest > .5)
+  const preview = lakeShore({ plan, scarred: site => world.impacts.lost.has(site.id) }, cast)
   world.impacts.add(cast)
+  assert.equal(preview.count, world.impacts.lost.size)
+  assert.deepEqual(preview.islands, world.impacts.crop(-1825, -1825, 1825, 1825)[0].islands)
   assert.equal(soundscape(world, listeningArea).water, 1)
   assert.equal(world.impacts.lost.size, 3)
   assert.ok(!world.impacts.lost.has(neighbor.id))

@@ -1,13 +1,13 @@
 import {
-  campaignCodec, invalidSave, InvalidCampaignSave, object, UnsupportedCampaignSave, whole,
+  campaignCodec, campaignVersion, invalidSave, InvalidCampaignSave, object, UnsupportedCampaignSave, whole,
   type CampaignProgress, type CampaignRecord,
 } from './campaign-codec.ts'
 import { legacyTotals, readTotals } from './stat-content.ts'
 import type { Counts } from './battle-counts.ts'
-import { migrateLive, type LiveBattle } from './live-save.ts'
+import { migrateFireball, migrateLive, validateBattleHeader, type LiveBattle } from './live-save.ts'
 
 export type SaveData = { campaign: CampaignProgress, live?: LiveBattle, totals: Counts, savedAt: number }
-const version = 2
+const version = 3
 const maxFile = 16 * 1024 * 1024
 const maxExpanded = 32 * 1024 * 1024
 const arrays = { Uint8Array, Int8Array, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array }
@@ -91,11 +91,11 @@ export async function decodeSave(file: Blob): Promise<SaveData> {
   })
   if (!object(data) || data.game !== 'swarmolish') invalidSave('Choose a Swarmolish save file.')
   if (whole(data.version, version + 1, Number.MAX_SAFE_INTEGER)) throw new UnsupportedCampaignSave()
-  if ((data.version !== 1 && data.version !== version) || !whole(data.savedAt, 0, 8.64e15) || !object(data.campaign)) {
+  if (!whole(data.version, 1, version) || !whole(data.savedAt, 0, 8.64e15) || !object(data.campaign)) {
     invalidSave('Invalid save file header.')
   }
   const decoded = campaignCodec.decode({ ...data.campaign, runId: 'file', revision: 0 })
-  if ((data.version === 1) !== (data.campaign.version === 5)) invalidSave('Inconsistent save file versions.')
+  if (data.campaign.version !== [5, 6, campaignVersion][data.version - 1]) invalidSave('Inconsistent save file versions.')
   const { runId, revision, ...campaign } = decoded.campaign
   if (data.campaign.wizard !== undefined && !campaign.wizard) invalidSave('Invalid wizard position.')
   if (!(data.totals instanceof Map) || data.totals.size > 4096) invalidSave('Invalid kingdom statistics.')
@@ -105,6 +105,10 @@ export async function decodeSave(file: Blob): Promise<SaveData> {
   }
   if (data.live !== undefined && !object(data.live)) invalidSave('Invalid battle data.')
   const live = data.live as LiveBattle | undefined
+  if (live && decoded.oldFireballRank) {
+    validateBattleHeader(live)
+    migrateFireball(live, decoded.oldFireballRank)
+  }
   return {
     campaign, live: live && data.version === 1 ? migrateLive(live, campaign) : live,
     totals: readTotals(data.totals), savedAt: data.savedAt,

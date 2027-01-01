@@ -40,9 +40,10 @@ export function createConditions() {
   const poisoned = new Map<number, number>()
   const lifted = new Map<number, number>()
   const dives = new Map<number, number>()
+  const soaring = new Map<number, number>()
   const meals = new Map<number, { count: number, ready: number }>()
   const runs = new Map<number, Point & { tick: number }>()
-  const timers = { stopped, marked, poisoned, lifted, dives, meals, runs }
+  const timers = { stopped, marked, poisoned, lifted, dives, soaring, meals, runs }
   return {
     timers,
     stopped: (target: number, tick: number) => (stopped.get(target) ?? 0) > tick,
@@ -55,6 +56,7 @@ export function createConditions() {
       poisoned.delete(target)
       lifted.delete(target)
       dives.delete(target)
+      soaring.delete(target)
       meals.delete(target)
       runs.delete(target)
     },

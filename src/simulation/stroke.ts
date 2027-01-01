@@ -1,14 +1,15 @@
-import { troopSpacing } from '../world-core.ts'
+import { maxBrushRows, troopSpacing } from '../world-core.ts'
 import type { Brush, Level, Point } from '../world.ts'
 
 export type StrokeSample = Brush & { suppressHold?: true }
 export type SpawnPoint = Point & { automatic?: 'hold' | 'flank' }
 
-export function brushSpread(abilities: Level['abilities'], radius: number): number {
-  return abilities?.has('wideBrush') ? Math.max(troopSpacing, 2 * radius + .25) : 0
+export function brushSpread(abilities: Level['abilities'], radius: number) {
+  const rows = maxBrushRows(abilities)
+  if (rows > 1) return { rows, spacing: Math.max(troopSpacing, 2 * radius + .25) }
 }
 
-export function createStroke(spawn: (point: SpawnPoint) => void, spread?: () => number) {
+export function createStroke(spawn: (point: SpawnPoint) => void, spread?: () => ReturnType<typeof brushSpread>) {
   let erase: ((point: Point) => void) | undefined
   let last: Point | null = null
   let remaining = troopSpacing
@@ -17,9 +18,11 @@ export function createStroke(spawn: (point: SpawnPoint) => void, spread?: () => 
   function sample(point: StrokeSample): void {
     suppressed = !!point.suppressHold
     const apply = erase ?? spawn
+    const brush = erase || point.rows === 1 ? undefined : spread?.()
+    const spacing = brush?.spacing ?? troopSpacing
     if (point.type === 'down') {
       last = point
-      remaining = erase ? troopSpacing : spread?.() || troopSpacing
+      remaining = spacing
       apply(point)
       return
     }
@@ -27,16 +30,16 @@ export function createStroke(spawn: (point: SpawnPoint) => void, spread?: () => 
     const dx = point.x - last.x
     const dy = point.y - last.y
     const length = Math.hypot(dx, dy)
-    const width = erase || !length ? 0 : spread?.() ?? 0
-    const offsetX = width && -dy * width / length, offsetY = width && dx * width / length
+    const flanks = brush ? (Math.min(point.rows ?? brush.rows, brush.rows) - 1) / 2 : 0
+    const offsetX = flanks && length && -dy * spacing / length, offsetY = flanks && length && dx * spacing / length
     while (remaining <= length) {
       const x = last.x + dx * remaining / length, y = last.y + dy * remaining / length
       apply({ x, y })
-      if (width) {
-        spawn({ x: x - offsetX, y: y - offsetY, automatic: 'flank' })
-        spawn({ x: x + offsetX, y: y + offsetY, automatic: 'flank' })
+      for (let row = 1; row <= flanks; row++) {
+        spawn({ x: x - row * offsetX, y: y - row * offsetY, automatic: 'flank' })
+        spawn({ x: x + row * offsetX, y: y + row * offsetY, automatic: 'flank' })
       }
-      remaining += width || troopSpacing
+      remaining += spacing
     }
     remaining -= length
     if (erase && point.type === 'up') erase(point)

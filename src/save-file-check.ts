@@ -79,6 +79,7 @@ export function checkSave({ campaign, live }: SaveData) {
   const world = materializeWorld({ ...plan, scars })
   const recorded = arena?.terrain && checkpoint !== null ? { ...arena, id: checkpoint, terrain: arena.terrain } : undefined
   const summons: Summons = { ...simulation, changes: new Map(), deployed: {}, reserved: {} }
+  const rings = scars?.filter(s => s.ring).length ?? 0
   let alive = 0
   simulation.conditions = new Map()
   for (const id of simulation.sites) {
@@ -86,6 +87,7 @@ export function checkSave({ campaign, live }: SaveData) {
     const saved = encounters.get(id)
     if (!site || !saved) invalidSave('Missing saved district.')
     checkTroops(saved)
+    if (!whole(saved.ringsApplied ?? 0, 0, rings)) invalidSave('Invalid saved Black Hole count.')
     const level = id === checkpoint && arena ? arena : world.impacts.lost.has(id)
       ? { seed: site.seed, race: site.race, biome: site.biome, version: worldVersion, number: 1, ...openingSize,
           buildings: [], towers: [], guards: [], reserveTicks: [] }

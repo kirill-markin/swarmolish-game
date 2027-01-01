@@ -1,10 +1,10 @@
 import type { DisasterSound } from './audio.ts'
 import { playDisasterAudio } from './disaster-audio.ts'
 import { preferences } from './preferences.ts'
-import { isLegendary, spellStats, type Spell } from './content/spells.ts'
-import { armyUnitFor } from './content/units.ts'
-import { hitBy, type Scar } from './generation/scars.ts'
-import type { Kingdom } from './generation/campaign.ts'
+import { spellStats } from './content/spells.ts'
+import { armyUnitFor, type UnitSlot } from './content/units.ts'
+import { hitByAny, troopImpact, type Scar } from './generation/scars.ts'
+import type { Kingdom, Location } from './generation/campaign.ts'
 import type { WorldMap } from './campaign.ts'
 import type { Army } from './input/hotbar-layout.ts'
 import type { KingdomStats } from './kingdom-stats.ts'
@@ -24,21 +24,24 @@ type Campaign = {
   frame: () => GameSnapshot
 }
 
-export async function resolveCatastrophe(spell: Spell, target: Point, radius: number, campaign: Campaign) {
-  if (!isLegendary(spell)) throw new RangeError('Only legendary spells can reshape the world.')
+export async function resolveCatastrophe(impacts: readonly Scar[], campaign: Campaign) {
+  const impact = impacts[0]
+  const { spell, radius } = impact
   const { world, atlas, field, simulation, army, stats, disasters, frame } = campaign
-  const impact: Scar = { spell, x: target.x, y: target.y, radius }
-  const sites = world.plan.sites.filter(site => hitBy(impact, site.x, site.y))
+  const sites: Location[] = world.plan.sites.filter(site => hitByAny(impacts, site.x, site.y))
   const refuge = await world.wizardRefuge(impact, atlas.wizard.point)
   const timing = spellStats(spell, army.upgrades)
-  playDisaster(spell, target, radius, timing, disasters)
-  campaign.sound?.(target, radius, (context, output) => {
+  for (const target of impacts) playDisaster(spell, target, radius, timing, disasters)
+  campaign.sound?.(impact, radius, (context, output) => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || !preferences.effects
     return playDisasterAudio(context, output, spell, reduced ? .95 : timing.duration, timing.count)
   })
   field.detachRegion()
-  const losses = atlas.strays.catastrophe(impact)
-  simulation.send({ type: 'catastrophe', impact, sites: sites.map(site => site.id) })
+  const losses = new Map<UnitSlot, number>()
+  for (const target of impacts) {
+    for (const [slot, count] of atlas.strays.catastrophe(troopImpact(target))) losses.set(slot, (losses.get(slot) ?? 0) + count)
+  }
+  simulation.send({ type: 'catastrophe', impacts, sites: sites.map(site => site.id) })
   await simulation.drain()
   const resolved = frame()
   const result = resolved.catastrophe
@@ -47,9 +50,10 @@ export async function resolveCatastrophe(spell: Spell, target: Point, radius: nu
   atlas.strays.resettle(result.survivors)
   for (const [slot, count] of result.losses) losses.set(slot, (losses.get(slot) ?? 0) + count)
   stats.receive(new Map([...losses].map(([slot, count]) => ['fallen:' + armyUnitFor(slot).contentId, count])))
-  const affected = world.scar(impact)
+  const affected = new Set(impacts.flatMap(world.scar))
+  for (const id of result.conquered) sites.push(field.byId.get(id)!)
   for (const id of affected) field.districts.delete(id)
-  atlas.scar(impact)
+  for (const target of impacts) atlas.scar(target)
   if (spell === 'moonfall') atlas.wizard.relocate(refuge, impact)
   return { sites, affected }
 }

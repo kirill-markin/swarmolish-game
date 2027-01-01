@@ -243,7 +243,7 @@ export function createStrays(report: (error: Error) => void, blocked: (point: Po
     }
     if (world) probe()
     else pending.push(probe)
-  }, () => tool === undefined || tool === 'eraser' ? 0 : brushSpread(abilities, armyUnitFor(tool).body.radius))
+  }, () => tool === undefined || tool === 'eraser' ? undefined : brushSpread(abilities, armyUnitFor(tool).body.radius))
   function cancelSpawns() {
     for (const request of placements) finish(request)
     pending = []

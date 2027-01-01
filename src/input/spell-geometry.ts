@@ -1,3 +1,6 @@
+import { hitBy, type Scar } from '../generation/scars.ts'
+import type { Kingdom } from '../generation/campaign.ts'
+import { districtBounds } from '../generation/settlement-size.ts'
 import { projection } from '../world-core.ts'
 import type { Point } from '../world.ts'
 import type { AtlasView } from './atlas.ts'
@@ -20,4 +23,22 @@ export function spellEnd(start: Point, point: Point, distance: number, spell: 't
 export function spellInReach(wizard: Point, range: number, start: Point, end?: Point): boolean {
   const within = (p: Point) => (wizard.x - p.x) ** 2 + (wizard.y - p.y) ** 2 <= range ** 2
   return within(start) && (!end || within(end))
+}
+
+// Use the same dry approaches as the terrain worker at the edge of a new lake.
+export function lakeShore(world: Kingdom, impact: Scar) {
+  let count = 0
+  const islands: (Point & { radius: number })[] = []
+  for (const site of world.plan.sites) {
+    if (world.scarred(site)) continue
+    if (hitBy(impact, site.x, site.y)) {
+      count++
+      continue
+    }
+    const { width, height } = districtBounds(site)
+    const radius = Math.max(width, height) / 2
+    const x = site.x - impact.x, y = site.y - impact.y
+    if (x * x + y * y < (radius + impact.radius) ** 2) islands.push({ x, y, radius })
+  }
+  return { count, islands }
 }

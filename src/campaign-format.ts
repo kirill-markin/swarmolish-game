@@ -1,0 +1,70 @@
+import type { CampaignRecord } from './campaign-codec.ts'
+import type { GameMode } from './game-mode.ts'
+import type { Race } from './content/races.ts'
+import { armyUnit, type UnitCatalog } from './content/units.ts'
+import { abilityIds, spellIds, type Reward } from './progression.ts'
+
+export const arenaVersion = 11
+export const campaignVersion = 7
+export const catalogVersion = 5
+export type EncodedCampaign = Omit<CampaignRecord, 'mode' | 'rewards'> & {
+  mode?: GameMode
+  version: typeof campaignVersion
+  catalogVersion: number
+  rewards: readonly (number | string)[]
+}
+
+export class InvalidCampaignSave extends Error {}
+export class UnsupportedCampaignSave extends Error {
+  constructor() {
+    super('This campaign needs a newer game version. Update or reload the game to continue.')
+  }
+}
+
+export function invalidSave(reason: string): never {
+  throw new InvalidCampaignSave(reason)
+}
+
+export function object(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function whole(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
+}
+
+export function assertCompatible(value: unknown): void {
+  if (!object(value)) return
+  if (whole(value.version, campaignVersion + 1, Number.MAX_SAFE_INTEGER)
+    || whole(value.catalogVersion, catalogVersion + 1, Number.MAX_SAFE_INTEGER)
+    || (object(value.battleArena) && whole(value.battleArena.version, arenaVersion + 1, Number.MAX_SAFE_INTEGER))) {
+    throw new UnsupportedCampaignSave()
+  }
+}
+
+export function encodeRecord(campaign: CampaignRecord, catalogs: Readonly<Record<Race, UnitCatalog>>): EncodedCampaign {
+  const { rewards, seed, layout, points, playerColor, openingMilestone, owned, lastVictory, battle, battleArena, lineDrawn, runId, revision } = campaign
+  function recruitId(reward: Extract<Reward, { kind: 'unit' }>) {
+    const owner = armyUnit(reward.troop)
+    return catalogs[owner.race].bySlot.get(owner.slot)?.contentId
+  }
+  return {
+    version: campaignVersion, catalogVersion, runId, revision, seed, layout, points, playerColor, openingMilestone,
+    ...(campaign.mode !== 'campaign' && { mode: campaign.mode }),
+    ...(campaign.wizard && { wizard: campaign.wizard }),
+    ...(campaign.phoenixUsed !== undefined && { phoenixUsed: campaign.phoenixUsed }),
+    ...(campaign.scars && { scars: campaign.scars }),
+    ...(campaign.wizardHp !== undefined && { wizardHp: campaign.wizardHp }),
+    ...(campaign.hotbar && { hotbar: campaign.hotbar }),
+    ...(campaign.trackedQuest && { trackedQuest: campaign.trackedQuest }),
+    ...(campaign.onboardings && { onboardings: campaign.onboardings }),
+    owned, lastVictory, battle, lineDrawn, ...(battleArena !== undefined && { battleArena }),
+    rewards: rewards.map(reward => {
+      const id = reward.kind === 'unit' ? recruitId(reward)
+        : reward.kind === 'ability' ? abilityIds[reward.id]
+        : reward.kind === 'spell' ? spellIds[reward.id] : reward.id
+      if (!id) invalidSave('Cannot save a purchase without a content ID.')
+      return id
+    }),
+  }
+}

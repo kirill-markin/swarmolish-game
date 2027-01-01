@@ -1,4 +1,5 @@
 import { isLegendary, spellCatalog, spellStats, spellStatus, type Spell } from '../content/spells.ts'
+import { rank } from '../content/training.ts'
 import { fireballBurnTicks, fireballFlightTicks, fireballKnockback, fireballSplitTicks } from '../fireball.ts'
 import type { MagicEffect, Point, Level } from '../world.ts'
 import { stepMs } from '../world-core.ts'
@@ -14,8 +15,10 @@ export type SpellField = MagicEffect & {
 export function schedule(level: Loadout, clock: Summons['castAt'], now: number,
   kind: Spell, target: Point, end?: Point) {
   if (!level.spells?.has(kind) || isLegendary(kind)) return
-  const status = spellStatus(kind, level.upgrades, !!level.abilities?.has('magicReserve'), clock[kind], now)
+  const status = spellStatus(kind, !!level.abilities?.has('magicReserve'), clock[kind], now)
   if (status.charges <= 0) return
+  // Soul Harvest reads cast order because reserve charges backdate the cooldown clock.
+  delete clock[kind]
   clock[kind] = status.spentAt
   const stats = spellStats(kind, level.upgrades)
   if (stats.distance) {
@@ -32,7 +35,20 @@ export function schedule(level: Loadout, clock: Summons['castAt'], now: number,
       radius, strength: Math.ceil(stats.strength * power), burning })
   }
   function release(at: number, power: number) {
+    if (kind === 'shockWave' && rank(level.upgrades, 'shockWave.radius')) {
+      add(target, at, power, spellCatalog.shockWave.radius)
+      add(target, at + Math.round(1000 / stepMs), power, stats.radius)
+      return
+    }
     add(target, at, power, stats.radius, kind === 'fireball' ? undefined : end)
+    if (kind === 'arrowStorm' && rank(level.upgrades, 'arrowStorm.density')) {
+      add(target, at + Math.round((stats.duration + .5) * 1000 / stepMs), power, stats.radius)
+    }
+    if (kind === 'giantsFist' && rank(level.upgrades, 'giantsFist.shockwave')) {
+      const wave = { ...stats, duration: 0, knockback: 96, radius: 96 }
+      fields.push({ x: target.x, y: target.y, origin: target, kind: 'shockWave', stats: wave, power, tick: at,
+        until: at + Math.round(.6 * 1000 / stepMs), radius: wave.radius, strength: 1 })
+    }
     if (!stats.split) return
     for (let j = 0; j < 3; j++) {
       const a = j * Math.PI * 2 / 3
@@ -100,9 +116,7 @@ export function castWorld(summons: Summons, level: Loadout, command: Extract<Gam
   if (!created) return false
   const pool = { remaining: created[0].stats.count }
   // Giant's Fist picks a single victim. Even a miss still lands at the selected point.
-  if (spell === 'giantsFist') {
-    for (const field of created) field.district = victim
-  }
+  for (const field of created) if (field.kind === 'giantsFist') field.district = victim
   summons.worldMagic ??= []
   summons.worldMagic.push(...created)
   for (const district of districts) {

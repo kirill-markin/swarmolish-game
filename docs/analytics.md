@@ -52,7 +52,7 @@ See the [shared schema](../src/analytics-schema.ts) for allowed properties and v
 | `camera_activity` | Counts of manual pan and zoom gestures and crossings into overview since the last flush. Excludes automatic flights and coordinates. |
 | `performance_sample` | Frames, elapsed milliseconds and FPS over 30 seconds of play or at least five seconds before pause. |
 | `play_time` | Additional active milliseconds. Excludes pauses, background time and the paused overview. |
-| `audio_changed` | Committed effects or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
+| `audio_changed` | Committed effects, ambience or music slider change in Settings, including zero percent. Excludes defaults and restored values. |
 | `music_regenerated` | Each accepted Regenerate music action. The event excludes the music and its seed. |
 | `menu_opened` | Settings, kingdom, upgrades, handbook or army picker opens. |
 | `game_paused` | The simulation stops. From v4 the reason is manual, background, menu, overview, transition, defeat, welcome or other. |

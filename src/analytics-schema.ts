@@ -62,7 +62,7 @@ const legacyEvents = {
   combat_totals: { counts },
   performance_sample: { fps: integer, frames: integer, elapsedMs: integer },
   play_time: { activeMs: integer },
-  audio_changed: { kind: oneOf('effects', 'music'), percent: (v: unknown): v is number => integer(v) && v <= 100 },
+  audio_changed: { kind: oneOf('effects', 'ambience', 'music'), percent: (v: unknown): v is number => integer(v) && v <= 100 },
   music_regenerated: {},
   game_paused: {},
   game_resumed: {},

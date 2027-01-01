@@ -19,8 +19,7 @@ const server = await createServer({
       if (!id.endsWith('/src/main.ts')) return
       const seeded = replaceOnce(source, '\nconst seed = newSeed()', '\nconst seed = 417')
       const unsaved = replaceOnce(seeded, 'await openCampaign(seed).catch', 'await Promise.resolve(undefined).catch')
-      return replaceOnce(unsaved, 'restorePreferences()', `Object.assign(preferences, { volume: 0, music: 0, numbers: false })`) + `
-        import { preferences } from './preferences.ts'
+      return replaceOnce(unsaved, 'restorePreferences()', `Object.assign(preferences, { volume: 0, ambience: 0, music: 0, numbers: false })`) + `
         import { unit } from './content/units.ts'
         import { saveBindings, shortcuts } from './input/hotbar-layout.ts'
 

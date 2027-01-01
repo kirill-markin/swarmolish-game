@@ -8,11 +8,13 @@ import type { startAudio } from './audio-start.ts'
 import { legalLinks } from './legal.ts'
 import './game-menu.css'
 
+const channels = ['volume', 'ambience', 'music'] as const
 const menuMarkup = `
   <fieldset>
     <legend>${text.sound}</legend>
-    <label><span>${text.volume}</span><input type="range" id="volume" min="0" max="100"><output for="volume"></output></label>
-    <label><span>${text.music}</span><input type="range" id="music" min="0" max="100"><output for="music"></output></label>
+    ${channels.map(key => `
+      <label><span>${text[key]}</span><input type="range" id="${key}" min="0" max="100"><output for="${key}"></output></label>
+    `).join('')}
     <button id="regenerate-music" type="button" class="panel">${text.regenerateMusic}</button>
   </fieldset>
   <fieldset>
@@ -51,7 +53,7 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     if (await audio.regenerate(event)) track('music_regenerated', {})
     updateMusicButton()
   }
-  for (const key of ['volume', 'music'] as const) {
+  for (const key of channels) {
     const slider = body.querySelector<HTMLInputElement>('#' + key)!
     const output = body.querySelector<HTMLOutputElement>(`output[for="${key}"]`)!
     slider.valueAsNumber = preferences[key]
@@ -59,10 +61,10 @@ export function bindGameMenu(content: HTMLElement, confirmation: HTMLDialogEleme
     slider.oninput = event => {
       preferences[key] = slider.valueAsNumber
       output.value = text.volumeLevel(preferences[key])
-      audio.changed(event)
+      audio.changed(event, key)
       updateMusicButton()
     }
-    slider.onchange = () => track('audio_changed', { kind: key === 'music' ? 'music' : 'effects', percent: preferences[key] })
+    slider.onchange = () => track('audio_changed', { kind: key === 'volume' ? 'effects' : key, percent: preferences[key] })
   }
   for (const key of ['numbers', 'effects'] as const) {
     const input = body.querySelector<HTMLInputElement>('#' + key)!

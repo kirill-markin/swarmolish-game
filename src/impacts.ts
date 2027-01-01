@@ -10,7 +10,7 @@ const duration: Record<Impact | ActionSound, number> = {
   arrowStone: .13, arrowArmor: .15, arrowWood: .14,
   clawStone: .17, clawArmor: .18, clawWood: .16,
   slam: .32, blast: .48, breach: .45, collapse: .78,
-  summon: .18, recall: .24, spell: .43, capture: .31, order: .11,
+  summon: .3, recall: .48, spell: .43, capture: .31, order: .11,
 }
 
 export function renderImpact(kind: Impact | ActionSound, variant: number) {
@@ -41,33 +41,44 @@ export function renderImpact(kind: Impact | ActionSound, variant: number) {
     }
   }
 
-  // Filtered air swells towards the impact on Recall and trails it on summon.
-  function rush(span: number, crest: number, brightness: number, gain: number) {
-    const length = Math.round(span * sampleRate / 1000)
+  if (kind === 'summon') {
+    // Let the portal open by separating two low voices and brightening the turbulence.
+    const step = 2 * Math.PI * 92 * size / sampleRate
+    let air = 0, body = 0
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / samples.length, phase = step * i
+      air += (.045 + .17 * t) * (rand(2000) / 1000 - 1 - air)
+      body += .105 * (air - body)
+      const hum = Math.sin(phase) + .58 * Math.sin(phase * (2 + .08 * t))
+      samples[i] = t * (1 - t) ** 2 * (hum + 5 * body)
+    }
+  } else if (kind === 'recall') {
+    // A breath through a moving resonance, leaving a faint, sustained overtone.
+    const step = 2 * Math.PI * 241 * size / sampleRate
+    let low = 0, breath = 0
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / samples.length, phase = step * i
+      const frequency = (.29 - .1 * t) * size
+      low += frequency * breath
+      breath += frequency * (rand(2000) / 1000 - 1 - low - .74 * breath)
+      const veil = Math.sin(phase) + .55 * Math.sin(phase * 1.503) + .35 * Math.sin(phase * 2.01)
+      const fade = 1 - t
+      samples[i] = t * fade * fade * fade * (fade * low + (.08 + .58 * t) * veil)
+    }
+  } else if (kind === 'spell') {
+    const length = Math.round(207 * sampleRate / 1000)
     let air = 0, body = 0, bass = 0
     for (let i = 0; i < length; i++) {
       const t = i / length
-      const envelope = Math.min(t / crest, (1 - t) / (1 - crest))
-      air += brightness * size * (rand(2000) / 1000 - 1 - air)
+      const envelope = Math.min(t / .67, (1 - t) / .33)
+      air += .21 * size * (rand(2000) / 1000 - 1 - air)
       body += .17 * (air - body)
       bass += .026 * (body - bass)
-      samples[i] += (body - bass) * gain * envelope
+      samples[i] += (body - bass) * 1.9 * envelope
     }
     for (let i = 0; i < 4; i++) {
-      layer(rand(span), 2 + rand(4), 340 + rand(480), .035, .19, .34)
+      layer(rand(207), 2 + rand(4), 340 + rand(480), .035, .19, .34)
     }
-  }
-
-  if (kind === 'summon') {
-    rush(168, .23, .125, 1.5)
-    layer(0, 33, 108 * size, .53, 1.25, .055)
-    layer(4, 17, 234 * size, .24, .48, .11)
-  } else if (kind === 'recall') {
-    rush(186, .79, .18, 1.5)
-    layer(0, 48, 147 * size, .21, .55, .07)
-    layer(151, 15, 82 * size, .55, 1, .075)
-  } else if (kind === 'spell') {
-    rush(207, .67, .21, 1.9)
     layer(0, 66, 131 * size, .32, 1, .06)
     layer(149, 49, 92 * size, .65, 1.9, .14)
     debris(12, 340)

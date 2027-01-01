@@ -318,6 +318,44 @@ test('a rebuilt capital restores its battle and conversion cooldown from a porta
   assert.throws(() => checkSave(save), /battlefield/)
 })
 
+test('large armies keep wounds, positions and resting centers through autosave, export and reload', async t => {
+  installCampaignStore(t)
+  const source = await openCampaign(seed)
+  const level = firstBattle(seed, source.progress.layout)
+  const army = armyFor([impReward])
+  const battle = startBattle(level, army)
+  const country = new Float64Array(64 * 6)
+  for (let k = 0; k < 64; k++) {
+    const x = (k % 8) * 12 - 170.25, y = Math.floor(k / 8) * 12 - 40
+    assert.ok(battle.spawn({ x, y }))
+    country.set([-x, y, army.roster[0], -x, y, k === 4 ? 3 : 1], k * 6)
+  }
+  battle.settle()
+  for (let i = 0; i < 20; i++) battle.advance()
+  const original = battle.save()
+  original.health[3]--
+  assert.equal(original.idlePosts.positions.length, 128)
+  const simulation = { tick: 20, ready: {}, castAt: {}, army: 64, sites: [0], conditions: new Map(),
+    encounters: new Map([[0, original]]) }
+  await source.save(source.progress, level, { simulation, country, erased: 0 })
+  const reloaded = await openCampaign(seed)
+  assert.deepEqual(reloaded.live.country, country)
+  const saved = reloaded.live.simulation.encounters.get(0)
+  assert.deepEqual({ ...saved, idlePosts: original.idlePosts }, original)
+  assert.deepEqual(saved.idlePosts.positions, original.idlePosts.positions)
+  assert.equal(saved.idlePosts.walks.size, 0)
+  country[0] += 0.0000001
+  country[6] = 8
+  country[9] = 0.1
+  await reloaded.saveBattle({ simulation: { ...simulation, encounters: new Map() }, country, erased: 0 })
+  const exported = await decodeSave(await exportSave(reloaded, createKingdomStats(reloaded.runId)))
+  assert.deepEqual(exported.live.country, country)
+  const resumed = startBattle(level, army)
+  resumed.restore(exported.live.simulation.encounters.get(0))
+  assert.deepEqual(resumed.save().idlePosts, saved.idlePosts)
+  assert.deepEqual(resumed.save().units, original.units)
+})
+
 test('the redesigned roster starts a new campaign exactly once per database', async t => {
   installCampaignStore(t, record(), 5)
   const first = await openCampaign(456)

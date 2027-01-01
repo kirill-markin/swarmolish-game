@@ -32,6 +32,8 @@ function checkTroops(saved: SavedHorde) {
     || !(saved.targets instanceof Int32Array) || !(saved.movement instanceof Int8Array)
     || !(saved.shields instanceof Uint8Array) || !(saved.turnTicks instanceof Int8Array)
     || !(saved.marchFacing instanceof Float32Array) || !(saved.idlePosts.positions instanceof Float32Array)
+    || !(saved.idlePosts.times instanceof Int32Array) || saved.idlePosts.positions.length % 2 !== 0
+    || saved.idlePosts.positions.length > saved.health.length * 2 || saved.idlePosts.times.length !== saved.idlePosts.positions.length * 3
     || !(saved.mixedPowers instanceof Map) || !(saved.flights instanceof Map)
     || !whole(saved.hits, 0, Number.MAX_SAFE_INTEGER) || !whole(saved.casualties, 0, Number.MAX_SAFE_INTEGER)
     || !whole(saved.rosterRevision, 0, Number.MAX_SAFE_INTEGER) || !whole(saved.nextHandle, Number.MIN_SAFE_INTEGER, -1)

@@ -39,7 +39,7 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
     moved = false
     try {
       const plan = await world()
-      if (!ambience && !music) {
+      if (!ambience) {
         moved = true
         return
       }
@@ -47,7 +47,6 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
       if (scene) {
         scene = { ...scene, ...landscape }
         ambience?.update(scene)
-        music?.update(scene)
       }
     } catch (error) {
       console.warn('Cannot survey the soundscape.', error)
@@ -58,31 +57,36 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
   }
 
   function schedule() {
-    if (timer !== undefined || !running) return
+    if (timer !== undefined || (!ambience && !crowd)) return
     timer = window.setTimeout(update, 250)
   }
 
-  function update() {
+  function cancelUpdate() {
+    if (timer === undefined) return
     window.clearTimeout(timer)
     timer = undefined
+  }
+
+  function update() {
+    cancelUpdate()
     const position = camera()
     const { frame, overview, site } = position
     const view = soundView(position)
-    if (moved && !pending && (ambience || music)) void survey(view)
+    if (moved && !pending && ambience) void survey(view)
     let moving = 0, fighting = 0
     function sample(battle: GameSnapshot, origin: Point) {
-      const troops = activity(battle, origin, view, !!crowd)
+      const troops = activity(battle, origin, view)
       moving += troops.moving
       fighting += troops.fighting
     }
-    if (active && !overview && (crowd || music)) {
+    if (crowd && !overview) {
       schedule()
       if (frame) {
         sample(frame, site)
         if (frame.neighbors) for (const other of frame.neighbors) sample(other.frame, district(other.id))
       }
     }
-    intensity = overview || !active ? 0 : Math.max(intensity * .8, Math.min(1, Math.sqrt(fighting / 24)))
+    intensity = overview || !crowd ? 0 : Math.max(intensity * .8, Math.min(1, Math.sqrt(fighting / 24)))
     const next = { ...landscape, overview, distance: overview ? 1 : view.distance,
       battle: Math.round(intensity * 20) / 20, horde: Math.min(1, Math.sqrt(moving / 48)) }
     const previous = scene
@@ -92,7 +96,6 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
     scene = next
     crowd?.update(next)
     if (zoomed) ambience?.update(next)
-    music?.update(next)
   }
 
   function stopEffects() {
@@ -100,6 +103,7 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
     effects.disconnect(context.destination)
     crowd.stop()
     crowd = undefined
+    intensity = 0
     sounds.pause()
   }
 
@@ -120,9 +124,7 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
   function pause() {
     if (running === false) return
     running = active = false
-    window.clearTimeout(timer)
-    timer = undefined
-    intensity = 0
+    cancelUpdate()
     scene = undefined
     stopEffects()
     stopAmbience()
@@ -151,7 +153,6 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
       score.gain.setValueAtTime(preferences.music / 100, context.currentTime)
       score.connect(context.destination)
       music = createMusic(context, score)
-      scene = undefined
     }
     if (!preferences.ambience) stopAmbience()
     else if (!ambience) {
@@ -167,7 +168,8 @@ export function bindBattleAudio(context: AudioContext, { camera, district, world
       crowd = createCrowd(context, effects)
       scene = undefined
     }
-    if (!scene) update()
+    if (!crowd && !ambience) cancelUpdate()
+    else if (!scene) update()
   }
 
   function damage(frame: GameSnapshot, origin: Point, previous: GameSnapshot | undefined, reduced: boolean) {

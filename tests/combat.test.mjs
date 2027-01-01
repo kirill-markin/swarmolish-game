@@ -364,8 +364,7 @@ test('battle sounds follow the projected camera and only audible impacts compete
   })
   const view = soundView({ site, width: 1000, view: districtView(site, { ...center, zoom: 2 }, 1000, 600) })
   const frame = { count: 3, data: Float32Array.of(30, 25, 0, 0, -1, 0, 40, 35, 0, 0, 3, 0, 800, 0, 0, 0, 1, 0) }
-  assert.deepEqual(activity(frame, east, view, true), { moving: 1, fighting: 1 })
-  assert.deepEqual(activity(frame, east, view, false), { moving: 0, fighting: 1 })
+  assert.deepEqual(activity(frame, east, view), { moving: 1, fighting: 1 })
   const close = camera(2, center)
   assert.equal(close(-1070, 1525), 1)
   const edge = close(-820, 1525)

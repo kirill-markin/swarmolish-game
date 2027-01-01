@@ -14,6 +14,7 @@ import { resolveSettings } from './dimensions.ts'
 import { levelRoll, materialHp } from './level-recipe.ts'
 import { approachMargin, defenseTier, districtBounds, metropolisSize } from './settlement-size.ts'
 import { clipSettlementRoads, settlementEdge, type Approach } from './settlement-roads.ts'
+import { wardStreets } from './city-wards.ts'
 import { growth, growLots, openStreets } from './settlement-growth.ts'
 import { districtSquare, sanctumRadius, settlementSquares } from './settlement-squares.ts'
 import { fortifiedSuburb } from './outwork.ts'
@@ -70,7 +71,7 @@ function layout(site: WorldSite) {
   const walled = site.kind === 'Village' ? roll(8) === 0
     : site.kind === 'Town' ? roll(3) === 0 : site.kind === 'City' ? roll(5) !== 0 : scale !== 'farm'
   const catalog = !site.bank && !site.valley && walled && defenseTier(site) >= 3 ? buildingCatalogs[site.race].fortifications : undefined
-  const edge = !catalog && scale !== 'farm' && scale !== 'village'
+  const edge = !site.wards && !catalog && scale !== 'farm' && scale !== 'village'
     ? site.footprint.radius + 132 : settlementEdge(districtBounds(site))
   return { roll, edge, catalog }
 }
@@ -81,9 +82,10 @@ function survey(world: WorldSurface, site: WorldSite, { edge, catalog }: ReturnT
   const height = (p: Point) => world.relief.elevation(site.x + p.x, site.y + p.y)
   const base = height(center)
   const grade = (p: Point) => Math.abs(height(p) - base)
-  const sample = site.outworkReserve ? worldCells({ ...world, rockAt: world.originalRockAt }) : undefined
+  const sample = site.outworkReserve || site.landmark ? worldCells({ ...world, rockAt: world.originalRockAt }) : undefined
   function dry(p: Point, margin: number) {
     const x = site.x + p.x, y = site.y + p.y
+    if (site.channel && world.bridgeAt(x, y) >= margin) return true
     if (site.valley && Math.abs(p.y) + margin > 175) return false
     const wet = world.water.wetness(x, y, height(p))
     if (wet >= (site.bank ? -margin - 14 : -20) || world.fire(x, y, world.relief.inferno(x, y), wet) >= -16
@@ -393,11 +395,14 @@ function streetPlan(site: WorldSite, land: Land, entries: Entrance[], cityWall: 
             join(court, turn, kind)
           } else join(bridge, turn, kind)
           for (const flank of [-1, 1]) {
-            if (!branch(4)) continue
+            if (!branch(4) && !site.giant) continue
             const length = 200 + branch(86)
             const corner = atKeep(side, mid, flank * length)
             if (!insideCity(middle, corner.x, corner.y, 10)) continue
-            join(flank * avenue > 0 ? square : far, corner, 'lane')
+            const junction = flank * avenue > 0 ? square : far
+            if (site.giant && flank * avenue > 0 && insideCity(middle, corner.x, corner.y, 36)) {
+              streets.push(districtSquare(junction, corner, 24))
+            } else join(junction, corner, 'lane')
             if (branch(2)) {
               const bend = atKeep(side, mid + 46, flank * (length + 60))
               if (insideCity(middle, bend.x, bend.y, 10)) join(corner, bend, 'lane')
@@ -571,9 +576,10 @@ export function settlementRoutes(world: WorldSurface, site: WorldSite) {
     const { streets, plaza, connections } = !cityWall && growth(site) !== 'compact'
       ? openStreets(site, edge, entries.flatMap(e => e.roads))
       : streetPlan(site, candidate, entries, cityWall, fort, design.roll)
-    if (!clearGround(candidate, streets, cityWall)) continue
-    const suburb = cityWall && fortifiedSuburb(site, cityWall, streets, edge, land.dry)
-    const district = suburb && clearGround(candidate, suburb.streets, suburb.cityWall) ? suburb : { cityWall, streets }
+    const expanded = wardStreets(site, streets, cityWall, edge)
+    if (!clearGround(candidate, expanded, cityWall)) continue
+    const suburb = cityWall && (!site.wards || site.landmark || site.col === -2) && fortifiedSuburb(site, cityWall, expanded, edge, land.dry)
+    const district = suburb && clearGround(candidate, suburb.streets, suburb.cityWall) ? suburb : { cityWall, streets: expanded }
     if (district.streets.length > 2048) throw new RangeError(`Too many streets in ${site.name} on seed ${site.seed}`)
     const width = 2 * (edge + approachMargin)
     return { width, height: width, edge, roads, connections, ...district, plaza, keep: cityWall ? keepCenter(cityWall) : center, fort, roll: design.roll, dry: land.dry }
@@ -593,6 +599,19 @@ export function settlementPlan(world: WorldSurface, site: WorldSite) {
     return { ...routes, layout, bends, lots: [mill] }
   }
   const ordered = growLots(site, lots, streets, edge, bends.length ? edge : 0)
+  if (site.wards?.length) {
+    // Fill each quarter from its square outward so a low roll still leaves a lived-in street.
+    const rank = new Map(ordered.map(p => {
+      let nearest = Infinity
+      for (const w of site.wards!) {
+        const d = Math.hypot(site.x + p.x - w.x, site.y + p.y - w.y)
+        if (d < w.radius) nearest = Math.min(nearest, d / w.radius)
+      }
+      const priority = p.battery || p.trade || p.radius > 25 || p.farmLane
+      return [p, priority ? -1 : site.giant && !p.suburb ? 0 : Number.isFinite(nearest) ? nearest : 1]
+    }))
+    ordered.sort((a, b) => rank.get(a)! - rank.get(b)!)
+  }
   if (cityWall?.outwork) ordered.sort((a, b) => Number(b.street === streets.length - 1) - Number(a.street === streets.length - 1))
   return { ...routes, layout, bends, lots: ordered }
 }

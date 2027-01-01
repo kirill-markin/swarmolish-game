@@ -10,13 +10,15 @@ import { buildingCatalogs, recruitAt, type OutpostSpec } from '../content/buildi
 import { extent, protectedGround, fortGeometry, outerBank, overlaps, overlapsWater } from '../fort.ts'
 import { inSupportRange } from '../simulation/support-rules.ts'
 import type { random } from '../random.ts'
-import { distanceToSegmentSquared } from '../terrain.ts'
+import { distanceToSegmentSquared, tile } from '../terrain.ts'
 import { producerDoor, projection, radius, siteSpec, type GuardHome, type Level, type Point, type Tower } from '../world.ts'
 import { materialHp, settle } from './level-recipe.ts'
 import type { WorldSite } from './world-network.ts'
 import type { SettlementLot } from './settlement-lots.ts'
 import type { settlementPlan } from './settlement-plan.ts'
 import { postRadius, recruitPost, strongholdPost } from './recruits.ts'
+import { clearQuarterPath, quarterTrades } from './quarters.ts'
+import { segmentIndex, type Segment } from './world-grid.ts'
 
 const grid = 16
 // Two ranks of attackers fit between any building and its neighbors.
@@ -114,13 +116,17 @@ export function streetPosts(plan: ReturnType<typeof settlementPlan>,
   const walls = cityWall ? citySections(cityWall) : []
   const moat = fort && settlementMoat(fort, keep, cityWall)
   const sanctum = cityWall?.bastion ? streets.find(s => squareKind(s) === 'sanctum') : undefined
+  const paired = sanctum && defenders[1]?.creature.art === 'legendary'
   const candidates = [plaza, ...streets.flatMap(({ a, b }) => {
     const steps = Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 16)
     return Array.from({ length: steps }, (_, i) => ({ x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps }))
   })]
   for (const defender of defenders) {
     if (sanctum && defender.creature.art === 'legendary') {
-      homes.push({ ...defender, ...squarePoint(sanctum, .5, 0), patrol: [sanctum.a, sanctum.b] })
+      const flank = paired ? (homes.length ? 40 : -40) : 0
+      const patrol: GuardHome['patrol'] = paired
+        ? [squarePoint(sanctum, 0, flank), squarePoint(sanctum, 1, flank)] : [sanctum.a, sanctum.b]
+      homes.push({ ...defender, ...squarePoint(sanctum, .5, flank), patrol })
       continue
     }
     const size = postRadius(defender.creature)
@@ -163,7 +169,7 @@ function defendGates(lots: SettlementLot[], gates: readonly Point[], towers: Tow
 }
 
 export function populateLots(level: Level, lots: readonly SettlementLot[], choices: readonly OutpostSpec[], tier: number,
-  site: WorldSite, { plaza, streets, bends }: ReturnType<typeof settlementPlan>) {
+  site: WorldSite, { plaza, streets, bends, layout }: ReturnType<typeof settlementPlan>) {
   const { race, number, cityWall } = level
   const { strongholds, outposts } = buildingCatalogs[race]
   const walls = cityWall ? citySections(cityWall) : []
@@ -189,7 +195,16 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     const district = spec.art === 'barracks' || spec.art === 'stables' || spec.art === 'menagerie' ? 'parade'
       : cityWall?.winding && spec.art === 'hospital' ? 'civic' : cityWall?.winding && spec.art === 'workshop' ? 'market' : undefined
     const grounds = squares.filter(s => squareKind(s) === district)
-    if (grounds.length) {
+    const landmark = site.landmark
+    const pen = race === 'demons' && (spec.art === 'stables' || spec.art === 'aviary') && layout >= 10
+      ? towers.find(t => t.buildingId === outposts.menagerie?.[0].contentId) : undefined
+    if (pen) {
+      const gap = (p: Point) => (p.x - pen.x) ** 2 + (p.y - pen.y) ** 2
+      candidates.sort((a, b) => gap(a) - gap(b))
+    } else if (landmark?.kind === 'lava' && spec.art === 'workshop') {
+      const gap = (p: Point) => (p.x + site.x - landmark.x) ** 2 + (p.y + site.y - landmark.y) ** 2
+      candidates.sort((a, b) => gap(a) - gap(b))
+    } else if (grounds.length) {
       const gap = (p: Point) => Math.min(...grounds.map(({ a, b }) => distanceToSegmentSquared(p, a, b)))
       candidates.sort((a, b) => gap(a) - gap(b))
     } else if ((cityWall?.bastion || site.kind === 'Outpost') && (spec.bombard || spec.countsAs === 'watchtower' && spec.garrison)) {
@@ -220,7 +235,8 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
         maxHp: materialHp(spec.maxHp / baseDamage, material) }
       // Check future neighbors too. A vacant parcel can still become a house after this placement.
       const reserve = producing ? recruitPost(map, tower, towers.length, (exit, home, size) =>
-        clearPost(exit, size) && clearPost(home, size) && !crossesCityWall(walls, exit, home, size + 2)
+        clearPost(exit, size) && clearPost(home, size) && clearQuarterPath(site, exit, home, size + 2 * tile)
+        && !crossesCityWall(walls, exit, home, size + 2)
         && !lots.some(other => other !== lot && distanceToSegmentSquared(other, exit, home) < (other.radius + size + 4) ** 2)
         && !guards.some(g => g.reserveFor !== undefined && distanceToSegmentSquared(
           producerDoor(map, g.reserveFor, postRadius(g.creature)), exit, home) < (postRadius(g.creature) + size + 4) ** 2)
@@ -241,13 +257,26 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
     const spec = abbey && landmark.radius >= abbey.radius && site.seed % 2 ? abbey : strongholds.manor[0]
     buildings.push(settle({ ...landmark, hits: 240 }, spec, tier, level, [spec]))
     available.delete(landmark)
+    if (layout >= 10 && cityWall?.bastion) {
+      const other = spec === abbey ? strongholds.manor[0] : abbey
+      const lot = other && [...available].find(p => !p.suburb && p.radius >= other.radius
+        && (p.x - landmark.x) ** 2 + (p.y - landmark.y) ** 2 > 440 ** 2)
+      if (lot) {
+        buildings.push(settle({ ...lot, hits: 240 }, other, tier, level, [other]))
+        available.delete(lot)
+      }
+    }
   }
 
   // Only the difficulty budget buys garrisons and recruits. Every other home is still an objective.
   const house = outposts.house?.[0]
   if (!house) throw new RangeError(`Missing residential building for ${race}`)
   const hut = strongholds.hut[0]
-  const civilian = civilianLots(level, [...available], towers, Math.max(0, Math.round((lots.length + 1) * .59) - towers.filter(t => t.buildingId === house.contentId).length))
+  const homes = Math.max(0, Math.round((lots.length + 1) * .59) - towers.filter(t => t.buildingId === house.contentId).length)
+  const parcels = [...available]
+  const total = Math.max(0, parcels.length - homes)
+  const trades = layout >= 10 && lots.length >= 15 ? quarterTrades(map, parcels, walls, site, total) : undefined
+  const civilian = civilianLots(map, parcels, total, trades)
   for (const lot of available) {
     const { x, y } = lot
     const trade = civilian.get(lot)
@@ -267,19 +296,24 @@ export function populateLots(level: Level, lots: readonly SettlementLot[], choic
   return map
 }
 
-function civilianLots(level: Level, lots: SettlementLot[], towers: Tower[], homes: number) {
+function civilianLots(level: Level, lots: SettlementLot[], total: number, trades: Map<SettlementLot, CivilianSite> | undefined) {
   const designs = buildingCatalogs[level.race].civilian
   const keep = level.buildings[0]
-  const mill = towers.find(t => t.buildingId === buildingCatalogs[level.race].outposts.mill?.[0].contentId)
+  const mill = level.towers.find(t => t.buildingId === buildingCatalogs[level.race].outposts.mill?.[0].contentId)
   const chosen = new Map<SettlementLot, OutpostSpec>()
-  const total = Math.max(0, lots.length - homes)
-  const order = lots.map(lot => ({ lot, key: mix(level.seed ^ Math.imul(Math.round(lot.x), 317) ^ Math.round(lot.y)) }))
-    .sort((a, b) => a.key - b.key)
-  for (const [i, { lot, key }] of order.entries()) {
-    if (lot.trade) {
-      const shop = designs.get(lot.trade)
+  const nearby = segmentIndex<Segment & { spec: OutpostSpec }>([], 125, 125)
+  function assign(lot: SettlementLot, spec: OutpostSpec) {
+    chosen.set(lot, spec)
+    nearby.add({ a: lot, b: lot, radius: 0, spec })
+  }
+  const order = lots.map(lot => ({ lot, trade: trades?.get(lot), key: mix(level.seed ^ Math.imul(Math.round(lot.x), 317) ^ Math.round(lot.y)) }))
+    .sort((a, b) => Number(!!b.trade) - Number(!!a.trade) || a.key - b.key)
+  for (const [i, { lot, key, trade }] of order.entries()) {
+    const reserved = trade ?? lot.trade
+    if (reserved) {
+      const shop = designs.get(reserved)
       if (shop) {
-        chosen.set(lot, shop)
+        assign(lot, shop)
         continue
       }
     }
@@ -293,15 +327,9 @@ function civilianLots(level: Level, lots: SettlementLot[], towers: Tower[], home
     for (let j = 0; j < choices.length; j++) {
       const spec = designs.get(choices[(key + j) % choices.length])
       if (!spec) continue
-      let repeats = false
-      for (const [other, placed] of chosen) {
-        if (placed === spec && (other.x - x) ** 2 + (other.y - y) ** 2 < 125 ** 2) {
-          repeats = true
-          break
-        }
-      }
+      const repeats = nearby(x, y).some(({ a, spec: placed }) => placed === spec && (a.x - x) ** 2 + (a.y - y) ** 2 < 125 ** 2)
       if (repeats && (lot.radius >= 25 || j + 1 < choices.length)) continue
-      chosen.set(lot, spec)
+      assign(lot, spec)
       break
     }
   }

@@ -124,6 +124,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
     posts: BattleInput['guards'][number][], settlementSpecs: BattleInput['unitSpecs']['settlement'][number][],
     healingBudget: number[], objectives: Point[], sizes: number[],
   }) {
+  const detours = new WeakMap<GuardSnapshot, { goal: Point, step: Point, until: number }>()
   const postFacing = postFacings(level)
   const raidOpening = isClearing(level)
   const guards = level.guards.map((home, index) => {
@@ -555,7 +556,7 @@ export function createGuards(level: BattleInput, hp: readonly number[], grid: Re
   }
 
   return {
-    guards, hunt, opponents, landings, mixedPowers, activities, sentries, postFacing, blockedExit, recruitPosts, prepareSlots, equip,
+    guards, hunt, detours, opponents, landings, mixedPowers, activities, sentries, postFacing, blockedExit, recruitPosts, prepareSlots, equip,
     get locked() { return buffers.locked }, get backing() { return buffers.backing }, get patrolEnds() { return buffers.patrolEnds },
     get restUntil() { return buffers.restUntil }, get marchFacing() { return buffers.marchFacing }, get turnTicks() { return buffers.turnTicks },
     producer: (tower: number) => reserves.get(tower)!,
@@ -807,6 +808,8 @@ export function advanceGuards(
     if (!wartime || !attackers) return noTarget
     const g = guards[k], current = locked[k]
     const canAimUp = reachesAir(power, specs[k].movement)
+    // Local threats are handled immediately. Spread the first long routes across the alarm.
+    if (level.cityWall?.bastion && current === noTarget && (tick + k) % 12) return noTarget
     if ((tick + k - 1) % 6 && keepTarget(current, canAimUp)) return current
     const col = Math.floor(g.x / 96), row = Math.floor(g.y / 96)
     const key = (row * 65536 + col) * 2 + Number(canAimUp)
@@ -867,6 +870,15 @@ export function advanceGuards(
 
   function guardianTarget(k: number, power: Power): number {
     const guard = guards[k], hunt = guard.guardianHunt
+    const responder = state.hunt?.responder
+    if (responder?.guard === guard) {
+      if (!wartime || !actions.attackerCount) return noTarget
+      const canAimUp = reachesAir(power, specs[k].movement)
+      if (tick % 30 && keepTarget(locked[k], canAimUp)) return locked[k]
+      if (tick % 6) return noTarget
+      const offset = responder.target(units, actions.attackerCount, i => canAimUp || !grid.inAir(i))
+      return offset < 0 ? noTarget : track(offset)
+    }
     if (!hunt || hunt.returning || actions.wizardOffset < 0) return noTarget
     if (tick < hunt.retaliateUntil) {
       const soldier = nearestEnemy(k, power, guard, i => i !== actions.wizardOffset)
@@ -1240,8 +1252,19 @@ export function advanceGuards(
       waypoint = reachable(g.x, g.y, goal, body.radius, { range, post })
       if (!waypoint) continue
     } else if (!flying && !retreat) {
-      waypoint = approach(g.x, g.y, trail ?? destination, body.radius, goal && !trail ? band : undefined)
-      if (!waypoint) continue
+      // A distant moving target can keep the same turn through a crowded city for a few steps.
+      // Check attacks and passage every tick, and reroute immediately after a stall.
+      const end = trail ?? destination
+      const far = level.cityWall?.bastion && distance > band.max + 96
+      const cached = far && g.idleTicks === 1 && state.detours.get(g)
+      if (cached && tick < cached.until && (end.x - cached.goal.x) ** 2 + (end.y - cached.goal.y) ** 2 < 32 ** 2
+        && (g.x - cached.step.x) ** 2 + (g.y - cached.step.y) ** 2 > 8 ** 2) {
+        waypoint = cached.step
+      } else {
+        waypoint = approach(g.x, g.y, end, body.radius, goal && !trail ? band : undefined)
+        if (!waypoint) continue
+        if (far && waypoint !== end) state.detours.set(g, { goal: { x: end.x, y: end.y }, step: waypoint, until: tick + 5 + k % 4 })
+      }
       if (goal && waypoint === goal && phase >= 0) waypoint = formations?.spread(k, goal, actions.clearMarch) ?? goal
     }
     if (waypoint) {

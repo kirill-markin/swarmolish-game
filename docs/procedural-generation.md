@@ -4,11 +4,11 @@
 
 ### Zoom across scales
 
-Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–8 so unfinished battles in those campaigns still match their defenders and buildings.
+Keep the seed and [map layout](../src/generation/campaign-base.ts) together across saves, planning, preview and battles. Preserve the bounds, addresses, terrain and settlement geometry of layouts 3–9 so unfinished battles in those campaigns still match their defenders and buildings.
 
-New campaigns and Free Play use layout 9. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
+New campaigns and Free Play use layout 10. Shift the [world bounds](../src/generation/world-grid.ts) so the capital lies between 25% and 75% along each axis. The [campaign opening](../src/generation/campaign-start.ts) requires a large connected landmass after lakes form. Keep this rule separate from general terrain generation so other modes can allow island starts.
 
-The [relief generator](../src/generation/world-relief.ts) varies landform scale, fragmentation, sea level, relief and rainfall continuously by seed. Keep the outer ocean, let drainage follow the terrain, and derive biomes and inhabitants from local conditions. Avoid map templates and population quotas. Regional clustering varies independently of local site suitability. Compare density per unit of dry land across seeds.
+The [relief generator](../src/generation/world-relief.ts) varies landform scale, fragmentation, sea level, relief and rainfall continuously by seed. Keep the outer ocean, let drainage follow the terrain, and derive biomes and inhabitants from local conditions. Avoid map templates. Only the giant cities have a guaranteed count per faction. Regional clustering varies independently of local site suitability. Compare density per unit of dry land across seeds.
 
 The [opening clearing](../src/generation/opening-level.ts) can start before the planner finishes. Share its trail and groves with the planner. Keep the western trail and its shoulders clear for the [Peasant raid](game-design.md#battle-guidance). All settlements are playable regardless of road connections.
 
@@ -37,6 +37,8 @@ The planner builds the drainage graph and roads once, then prepares battle grids
 
 Keep the capital clearing and the village at the end of its western trail fixed. In new campaigns, reserve one Human Metropolis nearby and a Farmstead in the opposite direction. The city is a goal to return to later. Its ordinary defenses repel the starting army. Players can attempt the siege at any time under the usual attack rules.
 
+Before placing ordinary sites, [reserve a giant Metropolis](../src/generation/capitals.ts) in each faction’s home biome. A seed can add one more. Keep these cities well apart and outside the opening area. Each occupies one district, with one alarm and capture objective, and [two guardians](game-design.md#colossi).
+
 Elsewhere, [rank sites](../src/generation/settlement-rank.ts) by road connections, dry land, relief, spacing and seeded variation. Widely spaced citadels favor well-connected sites. Larger neighbors are more likely near them. The [defense tier](../src/generation/settlement-size.ts) depends on local size and seed. The planner [scores the occupied district](../src/generation/world-settlements.ts) for overview landmarks in the background and for other sites on demand. Use the recorded layout for a saved battle. Keep patrols, live damage and reinforcements out of the rating.
 
 After ranking, [reserve local landforms](../src/generation/settlement-land.ts) without moving campaign sites. A tributary joins an existing river where roads can reach the home bank. A cross-river district has one bridge shared by the atlas, roads and collision grid. Keep lots and their entrances on the same bank. In high country a pair of ridges can frame a valley. At some castles and strongholds an impassable ridge replaces the northern wall.
@@ -44,6 +46,8 @@ After ranking, [reserve local landforms](../src/generation/settlement-land.ts) w
 [Settlement growth](../src/generation/settlement-growth.ts) varies by seed and scale. Most farmsteads stay compact. Long streets follow a trade route, valley or river. Other plans group lots around two centers or extend a lane to outlying homes and lookouts. A shorter perimeter can protect just the core. Choose these patterns during generation and share the street plan with the atlas.
 
 Metropolises grow on widely spaced road hubs with room for an extended gate district. Layouts through 5 keep their smaller perimeter and 250-building limit. Promote smaller sites along their approaches into separate Outposts with their own alarm, capture and reward. Keep existing cities, fortresses and citadels. Favor both factions when the seed permits.
+
+In layout 10, [survey the approaches](../src/generation/city-wards.ts) before adding outer quarters to giant cities and spacious smaller cities. Fit a peak, lake or lava basin between streets and keep the terrain obstacle in both the atlas and battle. Where a clear [tributary](../src/generation/city-river.ts) can reach the river network, carry the waterfront road across it on a bridge. Vary the directions and lengths of the giant city's outer streets. Distribute occupied lots across the quarters and [group trades](../src/generation/quarters.ts) around local landmarks.
 
 In Campaign, the western village is an exception to the usual building counts. A wooden hut and a [distant windmill](../src/generation/settlement-plan.ts) with grain fields share a small Human guard. Free Play uses the usual village lots.
 
@@ -58,9 +62,10 @@ Initial enemy building counts include the central stronghold and suburbs. Terrai
 | Farm | Farmstead | 1–4 |
 | Village | Village | 5–15 |
 | Town | Town, Castle, Stronghold, Outpost | 15–35 |
-| City | City, Fortress | 35–80 |
-| Citadel | Citadel | 80–110 |
-| Metropolis | Metropolis | 210–320 |
+| City | City, Fortress | 35–110 |
+| Citadel | Citadel | 80–190 |
+| Metropolis | Metropolis | 210–320, up to 450 with a landmark |
+| Giant city | Metropolis | 500–650 |
 
 1. [Survey the terrain](../src/generation/settlement-plan.ts). Walls surround castles, strongholds, fortresses and citadels, plus some villages, towns and cities. Walled citadels and some fortresses also enclose the keep, sometimes with a moat. Align the long wall with gentler slopes and inset the plan if necessary for dry ground. Reserve broad frontages before choosing gate positions. [Perimeter geometry](../src/city-wall.ts) mixes diagonal, horizontal and vertical spans with unequal corners and recessed flanks. Full-size citadels can have a stone ward inside a wooden perimeter, with an armored keep. Some divide the outer neighborhoods with two gated walls.
 2. [Cut regional roads](../src/generation/settlement-roads.ts) at the district edge. Retain both ends of a through road and its paving alignment. Group approaches by side and favor the best road for the main entrance. One to four exterior gates lead to the plaza, secondary streets and lanes. Bend the lane around a broad frontage and route each avenue through the matching ward gate. Use the same survey for atlas roads and battle terrain.

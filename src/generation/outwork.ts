@@ -4,7 +4,7 @@ import { diagonalStep, type CityWall, type Outwork } from '../fort.ts'
 import { random } from '../random.ts'
 import { distanceToSegmentSquared, type Street } from '../terrain.ts'
 import type { Point } from '../world.ts'
-import { wantsOutwork } from './settlement-size.ts'
+import { inDistrict, wantsOutwork } from './settlement-size.ts'
 import type { SettlementLot } from './settlement-lots.ts'
 import type { WorldSite } from './world-network.ts'
 
@@ -53,6 +53,7 @@ export function fortifiedSuburb(site: WorldSite, city: CityWall, streets: Street
       const reach = 2 * half * Math.max(Math.abs(dx), Math.abs(dy))
       const radius = Math.sqrt((edge - 6) ** 2 - 4 * half ** 2 + reach ** 2) - reach - (city.bastion ? roll(145) : 0)
       const center = { x: Math.round(dx * radius), y: Math.round(dy * radius) }
+      if (!inDistrict(site, center, half * 2)) continue
       if (cityClearance(city, center.x, center.y) > -half * Math.SQRT2 - 20) continue
       if (through.some(s => distanceToSegmentSquared(center, s.a, s.b) < (half * Math.SQRT2 + s.radius + 6) ** 2)) continue
       const outline = { center, columns: spans, rows: spans, cuts, profile: 3 as const }

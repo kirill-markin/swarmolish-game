@@ -28,6 +28,8 @@
 
 ## Horde movement
 
+- During a march, nearby player troops of the same type pursuing the same target can form [squads](../src/simulation/formations.ts), even in a mixed army. Peasants cluster loosely, Shieldbearers march in ranks, Archers spread into a line and Knights split early for a charge. Demons, defenders and the opening raid keep their individual movement.
+- Keep positions until membership or width changes. Let stragglers catch up at up to 118% speed. Narrow to two files where possible, then widen again. Release troops for combat, blocked routes or a target change. Save member order, direction and regrouping timers with the battle. Older saves start without squads.
 - Keep [every faction](game-design.md#every-faction-fields-a-horde) efficient at swarm scale. For formation bonuses, first check nearby allies and facing with the spatial grid and keep shared routes. Let lines break at gates. Avoid scanning the whole army or recalculating a path per soldier each tick to maintain ranks.
 - Compare any new movement strategy against the existing horde on the same [crowd stress test](performance.md#crowd-stress-test), including a packed gate and a fresh breach. Check simulation time, memory and brush latency. Preserve responsiveness at the same troop counts.
 - Use [terrain routes](../src/simulation/navigation.ts) to bypass trees, mountains, water, ravines and cliff faces. Follow a clear line when possible. If a body fits beside a blocked tile center, rejoin the shared route through a reachable neighbor or wait if none is available. Crossing a slope connects low and high ground. Ground troops on both sides move 40% faster on roads and footpaths.

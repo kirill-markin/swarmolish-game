@@ -10,9 +10,8 @@
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   align-items: center;
 }
-#kingdom-cast :is(button, select) { min-height: 48px; height: auto; font: inherit; padding: 8px; cursor: pointer; }
-#kingdom-cast :is(button[data-race], label, select) { grid-column: 1 / -1; }
-#kingdom-cast select { width: 100%; }
+#kingdom-cast button.panel { min-height: 48px; height: auto; font: inherit; padding: 8px; cursor: pointer; }
+#kingdom-cast :is(button[data-race], label, .dropdown) { grid-column: 1 / -1; }
 #kingdom-cast button:is([aria-pressed=true], #cast-town) {
   color: var(--ui-action);
   border-color: var(--ui-action);

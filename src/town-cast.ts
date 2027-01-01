@@ -3,6 +3,7 @@ import type { WorldMap } from './campaign.ts'
 import type { Race } from './content/races.ts'
 import { bindBackdropDismiss } from './dialog-dismiss.ts'
 import type { Location } from './generation/campaign-base.ts'
+import { dropdown } from './input/dropdown.ts'
 import type { KingdomCast } from './input/hotbar-layout.ts'
 import { kingdomAction, kingdomBonuses, kingdomHealth, kingdomLimit, type KingdomState } from './kingdom.ts'
 import { raceName } from './locale/en/content.ts'
@@ -100,18 +101,12 @@ export function townChoice(spell: KingdomCast, state: KingdomState, site: Locati
   cast.textContent = castSpell
   cast.value = '0'
   if (spell === 'transfiguration' || spell === 'alliance' || !town) {
-    const select = document.createElement('select')
-    select.className = 'panel'
-    select.id = 'cast-faction'
-    select.ariaLabel = text.chooseFaction
-    for (const [index, action] of actions.entries()) {
-      if ('race' in action) select.add(new Option(raceName(action.race), String(index)))
-    }
     const label = document.createElement('label')
-    label.htmlFor = select.id
+    label.htmlFor = 'cast-faction'
     label.textContent = text.chooseFaction
-    select.onchange = () => { cast.value = select.value }
-    form.prepend(label, select)
+    const factions = actions.flatMap((action, value) => 'race' in action ? [{ label: raceName(action.race), value }] : [])
+    const picker = dropdown(label, factions, 0, index => { cast.value = String(index) })
+    form.prepend(label, picker.button, picker.list)
   }
   form.append(cast)
   return show()

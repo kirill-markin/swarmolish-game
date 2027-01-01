@@ -2,6 +2,7 @@ import { races, type Race } from './content/races.ts'
 import type { Location } from './generation/campaign-base.ts'
 import { townKind } from './generation/town.ts'
 import type { KingdomControls } from './journal-controls.ts'
+import { dropdown } from './input/dropdown.ts'
 import type { KingdomCast } from './input/hotbar-layout.ts'
 import { conquestBonus, kingdomBonuses, kingdomHealth, kingdomLimit, type KingdomState } from './kingdom.ts'
 import { townPreview } from './town-offer.ts'
@@ -53,17 +54,16 @@ export function renderTowns(panel: HTMLElement, owned: ReadonlyMap<number, Locat
       <label for="town-picker"><small>${text.settlementsOwned}</small></label>
       <b>${text.balance(points)}</b>
     </div>
-    <select id="town-picker" class="panel" aria-controls="town-actions"></select>
     <div id="town-actions" aria-live="polite"></div>`
-  const picker = panel.querySelector('select')!
   const details = panel.querySelector<HTMLElement>('#town-actions')!
-  picker.replaceChildren(...sites.map(site => {
+  const picker = dropdown(panel.querySelector('label')!, sites.map(site => {
     const town = byId.get(site.id)
     const faction = town?.ally ? text.allianceName(raceName(town.race), raceName(town.ally))
       : town ? raceName(town.race) : text.ruins
     const label = text.settlementOption(town?.capital ? text.capitalName(site.name) : site.name, faction, town?.level ?? 0)
-    return new Option(label, String(site.id), false, site.id === initial)
-  }))
+    return { label, value: site.id }
+  }), initial, show)
+  details.before(picker.button, picker.list)
 
   function show(id: number) {
     controls.select(id)
@@ -88,7 +88,7 @@ export function renderTowns(panel: HTMLElement, owned: ReadonlyMap<number, Locat
     if (!town && state.abilities.has('reconstruction') && !state.originalLevel) {
       details.append(loadingSettlements)
       void controls.rate(site).then(() => {
-        if (picker.isConnected && Number(picker.value) === id) show(id)
+        if (picker.button.isConnected && Number(picker.button.value) === id) show(id)
       }).catch(controls.fail)
       return
     }
@@ -119,8 +119,7 @@ export function renderTowns(panel: HTMLElement, owned: ReadonlyMap<number, Locat
     }
   }
 
-  picker.onchange = () => show(Number(picker.value))
-  show(Number(picker.value))
+  show(Number(picker.button.value))
   if (menu.abilities.has('divineConquest')) {
     const mode = document.createElement('p')
     mode.className = 'conquest-mode'

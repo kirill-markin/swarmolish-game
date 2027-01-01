@@ -5,6 +5,7 @@ import type { AnalyticsEvent, TrackArgs } from './analytics-schema.ts'
 import { automaticKey, choiceKey, permission, playerKey, sharingChoice } from './analytics-consent.ts'
 import { delivery, endpoint, requestOptions } from './analytics-delivery.ts'
 import * as privacy from './locale/en/privacy.ts'
+import { welcome } from './analytics-choice.ts'
 import './analytics.css'
 
 const campaignKey = 'swarmolish.analyticsCampaign'
@@ -89,11 +90,17 @@ function session(platform: AnalyticsPlatform, run: string | undefined, returning
   }
 }
 
-export async function connect(run: string | undefined, returning: boolean, imported: boolean, resetMetrics?: () => void): Promise<Sink | undefined> {
+export async function connect(run: string | undefined, returning: boolean, imported: boolean,
+  pause: (open: boolean) => void, resetMetrics?: () => void): Promise<Sink | undefined> {
+  const params = new URLSearchParams(location.search)
+  if (params.get('welcome') === 'preview') {
+    const dismiss = welcome(() => dismiss(), pause)
+    return
+  }
+  if (navigator.webdriver || params.get('analytics') === 'off') return
   const detected = analyticsPlatform(location.origin)
   if (!detected || detected !== import.meta.env.VITE_SWARM_PLATFORM) return
   const platform = detected
-  if (new URLSearchParams(location.search).get('analytics') === 'off') return
   if ((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl) return
   const config = await fetch(endpoint + 'config', { ...requestOptions, signal: AbortSignal.timeout(5000) })
   if (!config.ok) return
@@ -102,7 +109,7 @@ export async function connect(run: string | undefined, returning: boolean, impor
   let client: Sink | undefined
   let playing: boolean | undefined
   let ready: Fact | undefined
-  const prompt = document.createElement('aside')
+  let dismiss: (() => void) | undefined
   const checkbox = document.createElement('input')
   checkbox.id = 'share-analytics'
   checkbox.type = 'checkbox'
@@ -111,14 +118,17 @@ export async function connect(run: string | undefined, returning: boolean, impor
     choose(checkbox.checked)
   }
   function stopSharing() {
-    prompt.remove()
+    dismiss?.()
+    dismiss = undefined
     client?.stop()
     client = undefined
     checkbox.checked = false
   }
   function choose(enabled: boolean) {
+    const acceptedTerms = !!dismiss
     stopSharing()
     try {
+      if (acceptedTerms) localStorage.setItem('swarmolish.terms', 'v1')
       localStorage.setItem(choiceKey, enabled ? permission : 'no')
       if (enabled) refresh()
       else {
@@ -142,16 +152,7 @@ export async function connect(run: string | undefined, returning: boolean, impor
       checkbox.checked = true
       return
     }
-    prompt.className = 'panel'
-    prompt.id = 'analytics-choice'
-    prompt.innerHTML = `<div></div>
-      <button id="analytics-decline" class="panel">${privacy.decline}</button>
-      <button id="analytics-allow" class="panel">${privacy.allow}</button>`
-    prompt.firstChild!.textContent = privacy.notice
-    const buttons = prompt.querySelectorAll('button')
-    buttons[0].onclick = () => choose(false)
-    buttons[1].onclick = () => choose(true)
-    document.body.append(prompt)
+    dismiss = welcome(choose, pause)
   }
   refresh()
   // The game menu is loaded independently, sometimes after the first frame.

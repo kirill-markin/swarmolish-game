@@ -120,7 +120,11 @@ if (campaignStore?.status === 'invalid') {
 }
 const storage = campaignStore?.status === 'ready' ? campaignStore : undefined
 const metrics = import.meta.env.VITE_SWARM_ANALYTICS === 'true' ? createGameMetrics(track, setPlaying) : undefined
-startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.imported === true, metrics?.reset)
+let welcoming = false
+startAnalytics(storage?.runId, !!storage && !storage.firstVisit, storage?.imported === true, open => {
+  welcoming = open
+  syncBattlePause()
+}, metrics?.reset)
 let autosave: ReturnType<typeof battleAutosave> | undefined
 const live = storage?.live
 const stats = createKingdomStats(storage?.runId, metrics?.observe)
@@ -744,7 +748,7 @@ function previewAt({ x, y }: Point, level: Level, field: Level, current: GameSna
 
 function worldPaused() {
   return !sessionId || wizardHp === 0 || pageAway || document.hidden || !document.hasFocus()
-    || !!changing || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
+    || !!changing || welcoming || phoneNotice.open || kingdomDialog.open || menu.open || confirmation.open || training.open || handbook.open
 }
 
 function battleUnavailable() {
